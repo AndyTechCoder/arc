@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { libraryWidth } from '../shared/paging'
+import { usePaging } from './sidebar/paging'
 import { themeValues } from '../shared/themes'
 import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
@@ -11,6 +13,9 @@ import { Settings } from './settings/Settings'
 
 export function App() {
   const state = useUI()
+  const { root, stage } = usePaging()
+  const librarySlide = stage?.kind === 'library' ? stage : undefined
+  const libraryPage = state.library ?? librarySlide?.section
   useLayoutEffect(() => {
     let handle = requestAnimationFrame(() => {
       handle = requestAnimationFrame(() => {
@@ -23,6 +28,9 @@ export function App() {
   const natural = state.data.settings.appearance
   const theme = state.themePreview ?? space.theme
   const colors = themeValues(theme, natural === 'auto' ? state.dark : natural === 'dark')
+  const target = stage?.kind === 'space' ? state.data.spaces.find((sp) => sp.id === stage.id) : undefined
+  const destination =
+    target && themeValues(target.theme, natural === 'auto' ? state.dark : natural === 'dark')
   const little = state.options.mode === 'little'
   const settings = state.options.mode === 'settings'
   const drafting = state.panel?.kind === 'newSpace'
@@ -47,6 +55,9 @@ export function App() {
     'app',
     drafting ? 'drafting' : '',
     showingLibrary ? 'with-library' : '',
+    state.layout.sidebarHidden && (libraryPage || showingLibrary) ? 'library-from-hidden' : '',
+    librarySlide ? 'library-sliding' : '',
+    stage?.kind === 'space' || stage?.kind === 'end' ? 'space-sliding' : '',
     mac ? 'mac' : '',
     (settings ? state.dark : colors.dark) ? 'dark' : '',
     colors.lightInk ? 'light-ink' : '',
@@ -76,7 +87,7 @@ export function App() {
     if (!el || !state.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches)
       return
     const last = el.getAttribute('data-fill')
-    if (last && last !== colors.style['--gradient']) {
+    if (last && last !== colors.style['--gradient'] && !el.hasAttribute('data-finished-swipe')) {
       const layer = document.createElement('div')
       layer.className = 'theme-transition'
       layer.style.background = last
@@ -91,15 +102,13 @@ export function App() {
   }, [space.id])
   return (
     <div
+      ref={root}
       className={classes}
       style={
         {
           ...colors.style,
           '--sidebar-width': state.layout.sidebarWidth + 'px',
-          '--library-width':
-            state.library === 'spaces'
-              ? 'min(calc(100vw - 60px), ' + (216 + state.data.spaces.length * 264) + 'px)'
-              : 'min(417px, 62vw)',
+          '--library-width': libraryWidth(state.data.spaces.length, libraryPage === 'spaces'),
         } as CSSProperties
       }
     >
@@ -109,7 +118,22 @@ export function App() {
         <Settings />
       ) : (
         <>
-          {little ? <LittleToolbar /> : showingLibrary ? <Library /> : !drafting && <Sidebar />}
+          {little ? (
+            <LittleToolbar />
+          ) : (
+            !drafting &&
+            (!showingLibrary || !!librarySlide) && (
+              <Sidebar journey={stage?.kind === 'space' || stage?.kind === 'end' ? stage : undefined} />
+            )
+          )}
+          {libraryPage && <Library section={libraryPage} />}
+          {destination && (
+            <div
+              aria-hidden
+              className="swipe-color"
+              style={{ background: destination.style['--gradient'] }}
+            />
+          )}
           <Panes />
           {hidden && !edge && (
             <div

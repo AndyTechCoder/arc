@@ -543,11 +543,12 @@ body.grabbing * {
 .resizing-sidebar * {
   cursor: col-resize !important;
 }
+/* A non-zero duration on * would also animate the implicit transition-property: all on every element, delaying the first frame of direct manipulation. */
 .reduce-motion *,
 .reduce-motion *::after,
 .reduce-motion *::before {
   animation-duration: 1ms !important;
-  transition-duration: 1ms !important;
+  transition: none !important;
   animation-iteration-count: 1 !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -555,7 +556,7 @@ body.grabbing * {
   *::after,
   *::before {
     animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
+    transition: none !important;
     animation-iteration-count: 1 !important;
   }
 }

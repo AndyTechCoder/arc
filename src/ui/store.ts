@@ -467,6 +467,7 @@ export function showLibrary(section?: LibrarySection) {
       !['media', 'downloads', 'documents'].includes(section)
         ? 'media'
         : section
+    s.edge = false
     s.library = offered
     if (offered) s.lastLibrary = offered
   })

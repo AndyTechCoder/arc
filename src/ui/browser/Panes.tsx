@@ -202,6 +202,12 @@ export function Panes() {
         (s.mediaFullscreen ? ' media-fullscreen' : '')
       }
       aria-label="Browser content"
+      onPointerDownCapture={() => {
+        if (s.library)
+          update((d) => {
+            d.library = undefined
+          })
+      }}
     >
       {!pages.length && (
         <div className="empty-page" onDoubleClick={() => openBar()}>

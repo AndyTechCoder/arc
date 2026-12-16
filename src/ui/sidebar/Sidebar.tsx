@@ -5,7 +5,10 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
-  type WheelEvent,
+  type CSSProperties,
+  useLayoutEffect,
+  createContext,
+  useContext,
 } from 'react'
 import {
   ChevronDown,
@@ -50,7 +53,6 @@ import {
   focusSpace,
   focusTab,
   joinTabs,
-  moveSpace,
   openBar,
   openURL,
   resetTab,
@@ -61,6 +63,15 @@ import { itemMenu } from './context'
 import { beginDrag, indicator } from './drag'
 import { Shelf } from './Shelf'
 import { usePreviewHover } from './previewHover'
+import type { PageJourney } from './paging'
+import { themeValues } from '../../shared/themes'
+
+const PreviewSpace = createContext<Space | null>(null)
+function useListSelection() {
+  const s = useUI()
+  const preview = useContext(PreviewSpace)
+  return current(preview ? { ...s, spaceId: preview.id } : s)
+}
 
 function select(event: MouseEvent, id: ID, pageId?: ID) {
   event.stopPropagation()
@@ -136,7 +147,7 @@ function PeekBadge({ id, favorite = false }: { id: ID; favorite?: boolean }) {
 function Favorite({ item }: { item: Tab }) {
   const s = useUI()
   const page = activePage(item)
-  const selected = current(s).tab?.id === item.id
+  const selected = useListSelection().tab?.id === item.id
   const status = s.awake[page.id]
   const title = titleOf(item)
   const home = page.home ?? page
@@ -213,7 +224,7 @@ function Favorite({ item }: { item: Tab }) {
 
 function Favorites() {
   const s = useUI()
-  const { profile } = current(s)
+  const { profile } = useListSelection()
   const ids = profile.favorites
   const [actual, measure] = useState(innerWidth)
   useEffect(() => {
@@ -343,7 +354,7 @@ function Row({
   today?: boolean
 }) {
   const s = useUI()
-  const { tab } = current(s)
+  const { tab } = useListSelection()
   const folder = item.kind === 'folder'
   const open = folder && (s.layout.folders[item.id] ?? item.open)
   const title = titleOf(item)
@@ -541,38 +552,100 @@ function BlankHeader() {
   )
 }
 
-function SpaceList() {
+function SpaceRows({ space }: { space: Space }) {
+  const s = useUI()
+  const { tab } = current({ ...s, spaceId: space.id })
+  const blank = s.options.mode === 'blank'
+  const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
+  const { pinned, today } = space
+  const collapsedPreview = collapsed && tab && locate(s.data, tab.id, space.id)?.zone === 'pinned'
+  return (
+    <div className="space-list">
+      {blank ? <BlankHeader /> : <SpaceHeader space={space} />}
+      <div
+        className={'pinned' + (s.drag?.target?.zone === 'pinned' && !s.drag.over ? ' drop-zone' : '')}
+      >
+        {collapsed ? (
+          collapsedPreview ? (
+            <Row item={tab} />
+          ) : null
+        ) : (
+          pinned.map((id) => <Row key={id} item={s.data.items[id]} />)
+        )}
+      </div>
+      {!!(pinned.length && today.length) && (
+        <div className="rule">
+          <i />
+          <button onClick={() => execute('clearToday')} aria-label="Clear Unpinned Tabs">
+            Clear
+          </button>
+        </div>
+      )}
+      <div className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}>
+        <button
+          className="side-row new-tab"
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={() => openBar()}
+          aria-label="New Tab"
+        >
+          <span className="row-icon">
+            <PlusIcon size={17} />
+          </span>
+          <span>New Tab</span>
+          <Keys action="newTab" />
+        </button>
+        {today.map((id) => (
+          <Row key={id} item={s.data.items[id]} today />
+        ))}
+      </div>
+    </div>
+  )
+}
+function SpaceList({ journey }: { journey?: PageJourney }) {
   const s = useUI()
   const { space, tab } = current(s)
   const blank = s.options.mode === 'blank'
-  const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
-  const [pinned, today] = [space.pinned, space.today]
-  const prevIndex = useRef(0)
   const index = s.data.spaces.findIndex((sp) => sp.id === s.spaceId)
+  const prevIndex = useRef(index)
   const scroll = useRef<HTMLDivElement>(null)
-  const list = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  const next = journey?.kind === 'space' ? s.data.spaces.find((sp) => sp.id === journey.id) : undefined
+  const changeProfile = next && next.profileId !== space.profileId
+  const palette =
+    next &&
+    themeValues(
+      next.theme,
+      s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
+    )
+  useLayoutEffect(() => {
     const delta = index - prevIndex.current
     prevIndex.current = index
-    if (!delta || !s.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if (
+      !delta ||
+      !s.data.settings.animations ||
+      scroll.current?.closest('[data-finished-swipe]') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
       return
-    list.current?.animate(
+    const traveling = scroll.current?.querySelector('.space-page > .space-list')
+    traveling?.animate(
       [
-        { opacity: 0.25, transform: 'translateX(' + Math.sign(delta) * 84 + 'px)' },
-        { opacity: 1, transform: 'translateX(0)' },
+        {
+          transform:
+            'translateX(' + Math.sign(delta) * Math.min(innerWidth / 2, s.layout.sidebarWidth) + 'px)',
+        },
+        { transform: 'translateX(0)' },
       ],
-      { duration: 285, easing: 'cubic-bezier(.16,.86,.28,1)' },
+      { duration: 285, easing: 'cubic-bezier(.15,.78,.29,1)' },
     )
   }, [space.id])
   useEffect(() => {
     if (!tab) return
-    const row = scroll.current?.querySelector('.side-row.current')
+    const row = scroll.current?.querySelector('.space-page:not(.incoming) .side-row.current')
     row?.scrollIntoView({
       block: 'nearest',
       behavior: s.data.settings.animations ? 'smooth' : 'instant',
     })
   }, [space.id, tab?.id])
-  const collapsedPreview = collapsed && tab && locate(s.data, tab.id, space.id)?.zone === 'pinned'
   return (
     <div
       ref={scroll}
@@ -587,47 +660,25 @@ function SpaceList() {
           })
       }}
     >
-      {!blank && <Favorites />}
-      <div className="space-list" ref={list}>
-        {blank ? <BlankHeader /> : <SpaceHeader space={space} />}
-        <div
-          className={'pinned' + (s.drag?.target?.zone === 'pinned' && !s.drag.over ? ' drop-zone' : '')}
-        >
-          {collapsed ? (
-            collapsedPreview ? (
-              <Row item={tab} />
-            ) : null
-          ) : (
-            pinned.map((id) => <Row key={id} item={s.data.items[id]} />)
-          )}
+      {!blank && !changeProfile && <Favorites />}
+      <div className="page-track">
+        <div className="space-page outgoing">
+          {!blank && changeProfile && <Favorites />}
+          <SpaceRows space={space} />
         </div>
-        {!!(pinned.length && today.length) && (
-          <div className="rule">
-            <i />
-            <button onClick={() => execute('clearToday')} aria-label="Clear Unpinned Tabs">
-              Clear
-            </button>
-          </div>
+        {next && (
+          <PreviewSpace.Provider value={next}>
+            <div
+              className="space-page incoming"
+              style={palette?.style as CSSProperties}
+              inert
+              aria-hidden
+            >
+              {changeProfile && <Favorites />}
+              <SpaceRows space={next} />
+            </div>
+          </PreviewSpace.Provider>
         )}
-        <div
-          className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}
-        >
-          <button
-            className="side-row new-tab"
-            onDoubleClick={(e) => e.stopPropagation()}
-            onClick={() => openBar()}
-            aria-label="New Tab"
-          >
-            <span className="row-icon">
-              <PlusIcon size={17} />
-            </span>
-            <span>New Tab</span>
-            <Keys action="newTab" />
-          </button>
-          {today.map((id) => (
-            <Row key={id} item={s.data.items[id]} today />
-          ))}
-        </div>
       </div>
     </div>
   )
@@ -721,27 +772,11 @@ function Footer() {
   )
 }
 
-export function Sidebar() {
+export function Sidebar({ journey }: { journey?: PageJourney }) {
   usePreviewHover()
   const s = useUI()
   const { page } = current(s)
   const sidebar = useRef<HTMLElement>(null)
-  const gesture = useRef({ last: 0, total: 0, done: false })
-  function wheel(e: WheelEvent) {
-    if (Math.abs(e.deltaX) < Math.abs(e.deltaY) || s.drag) return
-    const value = gesture.current
-    if (performance.now() - value.last > 180) {
-      value.total = 0
-      value.done = false
-    }
-    value.last = performance.now()
-    if (value.done) return
-    value.total += e.deltaX
-    if (Math.abs(value.total) > 60) {
-      value.done = true
-      moveSpace(Math.sign(value.total), false)
-    }
-  }
   function key(e: KeyboardEvent) {
     if ((e.target as HTMLElement).tagName === 'INPUT' || e.altKey || e.metaKey || e.ctrlKey) return
     if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return
@@ -756,7 +791,6 @@ export function Sidebar() {
       ref={sidebar}
       className="sidebar"
       aria-label="Sidebar"
-      onWheel={wheel}
       onKeyDown={key}
       onMouseLeave={() => {
         if (get().edge && !get().panel && !get().drag && !get().editing)
@@ -771,7 +805,7 @@ export function Sidebar() {
           <Address page={page} />
         </div>
       )}
-      <SpaceList />
+      <SpaceList journey={journey} />
       <Shelf />
       <Footer />
       <div

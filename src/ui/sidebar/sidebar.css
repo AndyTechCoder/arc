@@ -1365,3 +1365,52 @@
 .light-ink .empty-favorites.receiving {
   background: rgb(0 0 0 / 0.24);
 }
+
+.page-track,
+.space-page {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+.space-page.incoming {
+  position: absolute;
+  inset: 0;
+  color: var(--ink);
+  transform: translateX(calc((1 - var(--swipe-progress)) * var(--swipe-direction) * var(--width)));
+  pointer-events: none;
+}
+.space-sliding .space-page.outgoing {
+  transform: translateX(calc(-1 * var(--swipe-progress) * var(--swipe-direction) * var(--width)));
+}
+.space-sliding .space-scroll {
+  overflow: clip;
+}
+.space-sliding .space-page .side-row {
+  animation: none;
+}
+.swipe-color {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--swipe-progress);
+}
+.library-sliding .sidebar {
+  transform-origin: var(--library-width) center;
+  transform: scale(var(--sidebar-scale));
+  transition: none;
+  opacity: var(--sidebar-alpha);
+}
+.library-sliding .library {
+  position: absolute;
+  z-index: 12;
+  animation: none;
+  top: 0;
+  left: 0;
+  transform: translateX(calc((var(--library-fraction) - 1) * 100%));
+  clip-path: inset(0);
+}
+[data-finished-swipe] .library {
+  animation: none;
+}

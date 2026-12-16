@@ -53,6 +53,7 @@ function engage(id: ID) {
     const found = findPage(s.data, id)
     if (found && current(s).tab?.id === found.tab.id) changeActivePage(s, found.tab, id)
     s.multi = []
+    s.library = undefined
     s.edge = false
     s.downloadPopup = undefined
     if (s.panel?.kind === 'bar' || s.panel?.kind === 'site') s.panel = undefined

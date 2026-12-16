@@ -14,7 +14,7 @@
   }
 }
 .library-rail {
-  width: 113px;
+  width: 112px;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -502,7 +502,7 @@
 .manager {
   display: flex;
   gap: 24px;
-  padding: 48px 26px 48px 27px;
+  padding: 48px 24px;
   flex: 1;
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -617,10 +617,9 @@
   cursor: grabbing;
 }
 .manager-add {
-  width: 29px;
-  height: 29px;
+  width: 48px;
+  height: 48px;
   align-self: center;
-  margin-left: 10px;
   display: grid;
   place-items: center;
   background: var(--accent);

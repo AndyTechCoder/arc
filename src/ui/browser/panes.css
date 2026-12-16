@@ -646,11 +646,25 @@ webview {
   }
 }
 .panes {
-  transition: left 85ms cubic-bezier(0.3, 0.7, 0.5, 1);
+  transition:
+    left 85ms cubic-bezier(0.3, 0.7, 0.5, 1),
+    transform 85ms cubic-bezier(0.3, 0.7, 0.5, 1);
 }
+/* Slide the existing browser surface under the right edge. Keep its layout
+   width stable so sites don't enter a tablet or phone layout in Library. */
 .app.with-library .panes {
-  left: var(--library-width);
-  transition: left 55ms var(--ease);
+  transition: transform 55ms var(--ease);
+}
+.app:is(.with-library, .library-sliding) .panes {
+  --home-start: var(--width);
+  left: var(--home-start);
+  transform: translateX(calc((var(--library-width) - var(--home-start)) * var(--library-fraction, 1)));
+}
+.app.library-from-hidden .panes {
+  --home-start: 10px;
+}
+.app:is(.library-sliding, [data-finished-swipe]) .panes {
+  transition: none;
 }
 .page-toolbar {
   height: 32px;

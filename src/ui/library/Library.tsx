@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Archive,
   ArrowDownToLine,
@@ -363,7 +363,6 @@ function Collection({ section }: { section: LibrarySection }) {
           <label>
             <Search size={15} />
             <input
-              autoFocus
               placeholder={'Search ' + name + '…'}
               aria-label={'Search ' + name}
               value={text}
@@ -397,15 +396,13 @@ function Collection({ section }: { section: LibrarySection }) {
   )
 }
 
-export function Library() {
+export function Library({ section }: { section: LibrarySection }) {
   const s = useUI()
-  const section = s.library
-  const wheel = useRef({ delta: 0, last: 0 })
   useEffect(() => {
-    if (section === 'spaces')
-      document.querySelector<HTMLElement>('.library-back')?.focus({ preventScroll: true })
-  }, [section])
-  if (!section) return null
+    if (!s.library) return
+    const control = section === 'spaces' ? '.library-back' : '.library-tools input'
+    document.querySelector<HTMLElement>(control)?.focus({ preventScroll: true })
+  }, [section, s.library])
   async function context(id: string) {
     if (id === 'archive') {
       const answer = await request('menu', {
@@ -430,18 +427,7 @@ export function Library() {
     }
   }
   return (
-    <aside
-      className={'library library-' + section}
-      aria-label="Library"
-      onWheel={(e) => {
-        if (section === 'spaces' || Math.abs(e.deltaY) > Math.abs(e.deltaX)) return
-        const now = performance.now()
-        if (now - wheel.current.last > 170) wheel.current.delta = 0
-        wheel.current.last = now
-        wheel.current.delta += e.deltaX
-        if (wheel.current.delta > 85) close()
-      }}
-    >
+    <aside className={'library library-' + section} aria-label="Library" inert={!s.library}>
       <div className="library-rail">
         <div className="library-titlebar">
           <Lights />
