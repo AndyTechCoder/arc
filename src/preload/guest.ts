@@ -293,3 +293,25 @@ ipcRenderer.once('resume-scroll', (_, position: { left: number; top: number }) =
   if (history.scrollRestoration === 'manual' || scrollY || scrollX) return
   window.scrollTo({ ...position, behavior: 'instant' })
 })
+// Signal the time of a native form edit so a window handoff can wait for
+// Chromium's own history update. Never read or transmit the field value.
+let lastEdit = 0
+document.addEventListener(
+  'input',
+  (e) => {
+    if (
+      !e.isTrusted ||
+      !(
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      )
+    )
+      return
+    const now = Date.now()
+    if (now - lastEdit < 100) return
+    lastEdit = now
+    ipcRenderer.send('arc:edited')
+  },
+  true,
+)

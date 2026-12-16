@@ -80,6 +80,9 @@ export interface GuestState {
   profileId: ID
   initialURL: string
   guestId?: number
+  elsewhere?: boolean
+  waitingForFrame?: boolean
+  resuming?: boolean
   ticket?: string
   back: boolean
   forward: boolean
@@ -219,7 +222,7 @@ export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.space
   if (id) s.mru = [id, ...s.mru.filter((i) => i !== id)].slice(0, 80)
 }
 
-function guestState(page: Page, profileId: ID): GuestState {
+export function guestState(page: Page, profileId: ID): GuestState {
   return {
     profileId,
     initialURL: page.url,

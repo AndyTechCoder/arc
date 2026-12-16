@@ -159,7 +159,7 @@ export interface Requests {
     { id: number; rect: { x: number; y: number; width: number; height: number } },
     string | null,
   ]
-  prepareGuest: [{ pageId: ID; profileId: ID; url: string }, string]
+  prepareGuest: [{ pageId: ID; profileId: ID; url: string }, { source: string; resumed: boolean } | null]
   cloneHistory: [{ profileId: ID; pages: { from: ID; to: ID }[] }, void]
   guestInfo: [
     {
@@ -201,6 +201,7 @@ export interface Requests {
 export interface Events {
   extensionsChanged: ID
   extensionTab: { key: string; profileId: ID; url: string; active: boolean }
+  yieldPage: { id: ID; profileId: ID }
   selectGuest: number
   closeGuest: number
   historyChanged: ID

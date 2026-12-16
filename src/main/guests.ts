@@ -16,6 +16,7 @@ import { installed, selectGuest, trackGuest, tabReady } from './extensions'
 import { pageMenu } from './menus'
 import { profileSession } from './sessions'
 import { startNavigation } from './navigationGuest'
+import { reservePage, attachPage, ownsPage } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
 
 const mac = process.platform === 'darwin'
@@ -121,13 +122,15 @@ const launches = new WeakMap<WebContents, Launch>()
 export async function prepareGuest(ctx: WindowContext, launch: Launch) {
   if (!webURL(launch.url)) throw Error('Unsupported URL')
   await installed(profileSession(ctx, launch.profileId))
+  const slot = await reservePage(ctx, launch)
+  if (!slot) return null
   const map = pending.get(ctx) ?? new Map<string, Launch>()
   pending.set(ctx, map)
   // This one-use identifier is consumed before Electron loads anything.
   const source = 'about:blank#' + crypto.randomUUID()
   map.set(source, launch)
   setTimeout(() => map.delete(source), 30000).unref()
-  return source
+  return { source, resumed: slot.resumed }
 }
 
 export function allowGuests(ctx: WindowContext) {
@@ -137,7 +140,8 @@ export function allowGuests(ctx: WindowContext) {
       (p) => partition(p.id, ctx.options.mode === 'incognito') === params.partition,
     )
     const launch = pending.get(ctx)?.get(params.src)
-    if (!profile || !launch || profile.id !== launch.profileId) return event.preventDefault()
+    if (!profile || !launch || profile.id !== launch.profileId || !ownsPage(ctx, launch))
+      return event.preventDefault()
     pending.get(ctx)?.delete(params.src)
     const session = profileSession(ctx, profile.id)
     // Creation happens synchronously, attachment can finish out of order
@@ -186,8 +190,10 @@ export function allowGuests(ctx: WindowContext) {
       console.error('Missing browser tab registration')
       return
     }
-    watchPreview(ctx, guest, launch)
-    startNavigation(ctx, guest, launch)
+    if (!ownsPage(ctx, launch)) return
+    const handoff = attachPage(ctx, launch, guest)
+    watchPreview(ctx, guest, launch, !!handoff)
+    startNavigation(ctx, guest, launch, handoff)
   })
 }
 

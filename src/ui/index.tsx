@@ -118,6 +118,24 @@ async function start() {
     const pageId = Object.keys(state.awake).find((p) => state.awake[p].guestId === id)
     return pageId ? findPage(state.data, pageId) : undefined
   }
+  on('yieldPage', ({ id, profileId }) => {
+    update((s) => {
+      const r = s.awake[id]
+      if (!r || r.profileId !== profileId) return
+      s.permissions = s.permissions.filter((p) => p.guestId !== r.guestId)
+      s.awake[id] = {
+        profileId,
+        initialURL: r.initialURL,
+        lastUsed: r.lastUsed,
+        back: false,
+        forward: false,
+        loading: false,
+        audible: false,
+        elsewhere: true,
+      }
+      if (s.mediaFullscreen === id) s.mediaFullscreen = undefined
+    })
+  })
   on('selectGuest', (id) => {
     const item = matchGuest(id)
     if (item && current().page?.id !== item.page.id) focusTab(item.tab.id, item.page.id)

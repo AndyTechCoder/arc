@@ -1,0 +1,173 @@
+import { test, expect, primary, type Desktop } from './browser'
+import type { Page } from 'playwright'
+
+async function focus(d: Desktop, page: Page) {
+  const win = await d.app.browserWindow(page)
+  await win.evaluate((w) => {
+    w.show()
+    w.focus()
+  })
+  await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(true)
+  await win.dispose()
+}
+async function title(page: Page) {
+  return page
+    .locator('.page-frame.active.visible webview')
+    .evaluate((el: Electron.WebviewTag) => el.getTitle())
+    .catch(() => '')
+}
+test('two regular windows follow one tab through navigation, back and foreground changes', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const a = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('location.assign("/postcard")')
+  await d.ready('A postcard from Rome')
+  await d.guest(
+    "new Promise(done=>{document.addEventListener('scrollend',()=>done(true),{once:true});scrollTo(0,701)})",
+  )
+  const start = await d.snapshot()
+  const id = start.spaces[0].activeId!
+  const tab = start.items[id]
+  expect(tab.kind).toBe('tab')
+  if (tab.kind !== 'tab') return
+  await expect
+    .poll(() =>
+      a.evaluate(
+        async (id) => !!(await window.arc.request('previews', { ids: [id] }))[id],
+        tab.activePage,
+      ),
+    )
+    .toBe(true)
+  const second = d.app.waitForEvent('window')
+  await d.guestKey('N', [primary])
+  const b = await second
+  await expect(b.locator('.command')).toBeVisible()
+  await focus(d, b)
+  await b.keyboard.press('Escape')
+  await b.locator('.side-row.tab').filter({ hasText: 'A postcard from Rome' }).click()
+  await expect.poll(() => title(b)).toBe('A postcard from Rome')
+  await expect(a.locator('.elsewhere img')).toBeVisible()
+  await expect(a.locator('webview')).toHaveCount(0)
+  await expect(a.locator('.side-row.current')).toContainText('A postcard from Rome')
+  await d.snap(info.outputPath('shared-tab.png'))
+  const active = b.locator('.page-frame.active.visible webview')
+  await expect
+    .poll(() => active.evaluate((el: Electron.WebviewTag) => el.executeJavaScript('scrollY')))
+    .toBe(701)
+  await b.getByRole('button', { name: 'Back', exact: true }).first().click()
+  await expect.poll(() => title(b)).toEqual('Hotel de Russie')
+  await expect(a.locator('.side-row.current')).toContainText('Hotel de Russie')
+  await focus(d, a)
+  await d.ready('Hotel de Russie')
+  await expect(b.locator('.elsewhere')).toHaveCount(1)
+  await expect(b.locator('webview')).toHaveCount(0)
+  const forward = a.getByRole('button', { name: 'Forward', exact: true }).first()
+  await expect(forward).toBeEnabled()
+  await forward.click()
+  await d.ready('A postcard from Rome')
+  await focus(d, b)
+  await expect.poll(() => title(b)).toBe('A postcard from Rome')
+  const after = await d.snapshot()
+  expect(after.spaces[0].today).toEqual([id])
+  expect(after.archive).toHaveLength(0)
+  await expect
+    .poll(() =>
+      d.app.evaluate(
+        ({ webContents }) =>
+          webContents.getAllWebContents().filter((w) => w.getType() === 'webview').length,
+      ),
+    )
+    .toBe(1)
+})
+
+test('Chromium hands off an edited text field without putting it into the saved workspace', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const a = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const id = await a
+    .locator('.page-frame.active webview')
+    .evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+  await d.guest('document.querySelector("input").select()')
+  await d.app.evaluate(({ webContents }, id) => webContents.fromId(id)!.insertText('draft for Rome'), id)
+  await expect.poll(() => d.guest('document.querySelector("input").value')).toBe('draft for Rome')
+  const second = d.app.waitForEvent('window')
+  await d.guestKey('N', [primary])
+  const b = await second
+  await expect(b.locator('.command')).toBeVisible()
+  await focus(d, b)
+  await b.keyboard.press('Escape')
+  await b.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await expect.poll(() => title(b)).toBe('Hotel de Russie')
+  const field = () =>
+    b
+      .locator('.page-frame.active webview')
+      .evaluate((el: Electron.WebviewTag) =>
+        el.executeJavaScript('document.querySelector("input").value'),
+      )
+  await expect.poll(field).toBe('draft for Rome')
+  expect(JSON.stringify(await d.snapshot())).not.toContain('draft for Rome')
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Testing')
+})
+
+test('both split panes follow rapid focus changes and a history clear discards the inactive preview', async ({
+  desktop: d,
+}) => {
+  const a = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const data = await d.snapshot()
+  const profileId = data.spaces[0].profileId
+  const tab = data.items[data.spaces[0].activeId!]
+  expect(tab.kind).toBe('tab')
+  if (tab.kind !== 'tab') return
+  const ids = tab.pages.map((p) => p.id)
+  await expect
+    .poll(() =>
+      a.evaluate(
+        async (ids) =>
+          Object.keys(await window.arc.request('previews', { ids, refreshVisible: true })).length,
+        ids,
+      ),
+    )
+    .toBe(2)
+  const second = d.app.waitForEvent('window')
+  await d.guestKey('N', [primary])
+  const b = await second
+  await expect(b.locator('.command')).toBeVisible()
+  await focus(d, b)
+  await b.keyboard.press('Escape')
+  await b.locator('.side-row.tab').filter({ hasText: 'Italian Gardens' }).click()
+  await expect.poll(() => title(b)).toBe('Italian Gardens')
+  await expect(a.locator('.elsewhere img')).toHaveCount(2)
+  for (const win of [a, b, a, b]) await focus(d, win)
+  await expect(a.locator('webview')).toHaveCount(0)
+  await expect(b.locator('.page-frame.visible webview')).toHaveCount(2)
+  await expect.poll(() => title(b)).toBe('Italian Gardens')
+  await expect
+    .poll(() =>
+      b
+        .locator('.page-frame.visible webview')
+        .evaluateAll((nodes) => nodes.map((el) => (el as Electron.WebviewTag).getTitle())),
+    )
+    .toEqual(['Hotel de Russie', 'Italian Gardens'])
+  await expect(a.locator('.elsewhere img')).toHaveCount(2)
+  await b.evaluate(
+    (profileId) => window.arc.request('clear', { profileId, kinds: ['history'] }),
+    profileId,
+  )
+  await expect(a.locator('.elsewhere img')).toHaveCount(0)
+  await expect(a.locator('.elsewhere')).toHaveCount(2)
+  await expect.poll(() => title(b)).toBe('Italian Gardens')
+})

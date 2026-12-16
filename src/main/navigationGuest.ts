@@ -1,6 +1,7 @@
 import { webContents, type WebContents } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
+import { forgetTransfers, ownsPage, type Handoff } from './ownership'
 import { fromGuest, type WindowContext } from './windows'
 import type { SavedNavigation } from './navigation'
 
@@ -8,6 +9,7 @@ type Launch = Requests['prepareGuest'][0]
 const live = new WeakMap<WebContents, Launch>()
 
 export function clearNavigation(ctx: WindowContext, profileId: string, url?: string) {
+  forgetTransfers(ctx, profileId)
   for (const guest of webContents.getAllWebContents()) {
     if (live.get(guest)?.profileId !== profileId || fromGuest(guest)?.library !== ctx.library) continue
     const history = guest.navigationHistory
@@ -20,7 +22,12 @@ export function clearNavigation(ctx: WindowContext, profileId: string, url?: str
   }
 }
 
-export function startNavigation(ctx: WindowContext, guest: WebContents, launch: Launch) {
+export function startNavigation(
+  ctx: WindowContext,
+  guest: WebContents,
+  launch: Launch,
+  handoff?: Handoff,
+) {
   live.set(guest, launch)
   const { library } = ctx
   const { pageId, profileId, url } = launch
@@ -30,7 +37,7 @@ export function startNavigation(ctx: WindowContext, guest: WebContents, launch: 
   let restoring = true
   // Only a settled, top-level web document can update its own record.
   function record() {
-    if (guest.isDestroyed() || ctx.window.isDestroyed()) return
+    if (guest.isDestroyed() || ctx.window.isDestroyed() || !ownsPage(ctx, launch)) return
     const current = guest.getURL()
     if (!webURL(current)) return
     const index = history.getActiveIndex()
@@ -65,8 +72,9 @@ export function startNavigation(ctx: WindowContext, guest: WebContents, launch: 
   })
   // Chromium handles history entries and navigation itself, including
   // repeated visits to one URL. Only the selected entry issues a request.
-  if (saved && saved.entries.length > 1) {
-    void history.restore({ entries: saved.entries, index: saved.index }).catch(() => {
+  const source = handoff ?? saved
+  if (source && (handoff || source.entries.length > 1)) {
+    void history.restore({ entries: source.entries, index: source.index }).catch(() => {
       if (!guest.isDestroyed() && !guest.getURL() && !guest.isLoading())
         void guest.loadURL(url).catch(() => {})
     })

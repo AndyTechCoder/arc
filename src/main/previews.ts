@@ -2,7 +2,7 @@ import type { WebContents } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { findPage, locate, spaceById } from '../shared/workspace'
 import { webURL } from '../shared/urls'
-import type { WindowContext } from './windows'
+import { windows, type WindowContext } from './windows'
 import type { WorkspaceStore } from './storage'
 
 type Source = Requests['prepareGuest'][0]
@@ -93,7 +93,12 @@ function schedule(entry: Entry, delay: number) {
     }, delay)
 }
 
-export function watchPreview(context: WindowContext, contents: WebContents, source: Source) {
+export function watchPreview(
+  context: WindowContext,
+  contents: WebContents,
+  source: Source,
+  resuming: boolean,
+) {
   const id = contents.id
   const entry: Entry = { context, contents, source, visible: false, epoch: 0 }
   guests.set(id, entry)
@@ -101,7 +106,9 @@ export function watchPreview(context: WindowContext, contents: WebContents, sour
     if (!event.isMainFrame) return
     entry.epoch++
     clearTimeout(entry.timer)
-    if (!event.isSameDocument) cache.get(context.store)?.delete(source.pageId)
+    if (!event.isSameDocument && !(resuming && event.url === source.url))
+      cache.get(context.store)?.delete(source.pageId)
+    resuming = false
   })
   contents.on('did-finish-load', () => schedule(entry, 350))
   contents.on('did-navigate-in-page', (_event, _url, main) => {
@@ -112,7 +119,9 @@ export function watchPreview(context: WindowContext, contents: WebContents, sour
     guests.delete(id)
     clearTimeout(entry.timer)
     entry.epoch++
-    if (!findPage(context.store.data, source.pageId)) cache.get(context.store)?.delete(source.pageId)
+    const saved = cache.get(context.store)?.get(source.pageId)
+    if (saved && !valid(context, source.pageId, saved.profileId, saved.url))
+      cache.get(context.store)?.delete(source.pageId)
   })
 }
 
@@ -129,10 +138,14 @@ export function clearPreviews(ctx: WindowContext, profileId: string, url?: strin
     entry.epoch++
     clearTimeout(entry.timer)
   }
-  const store = cache.get(ctx.store)
-  if (store)
-    for (const [key, saved] of store)
-      if (saved.profileId === profileId && (!url || url === saved.url)) store.delete(key)
+  const related = new Set([ctx.store])
+  for (const peer of windows.values()) if (peer.library === ctx.library) related.add(peer.store)
+  for (const workspace of related) {
+    const store = cache.get(workspace)
+    if (store)
+      for (const [key, saved] of store)
+        if (saved.profileId === profileId && (!url || url === saved.url)) store.delete(key)
+  }
 }
 export async function previews(ctx: WindowContext, { ids, refreshVisible }: Requests['previews'][0]) {
   const requested = new Set(ids.slice(0, 24))

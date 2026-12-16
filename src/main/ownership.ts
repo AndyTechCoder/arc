@@ -1,0 +1,131 @@
+import type { NavigationEntry, WebContents } from 'electron'
+import { setTimeout as delay } from 'node:timers/promises'
+import type { Requests } from '../shared/bridge'
+import { webURL } from '../shared/urls'
+import { findPage, locate, spaceById } from '../shared/workspace'
+import { send, type WindowContext } from './windows'
+import type { WorkspaceStore } from './storage'
+
+type Source = Requests['prepareGuest'][0]
+export interface Handoff {
+  index: number
+  entries: NavigationEntry[]
+}
+interface Seat {
+  context: WindowContext
+  source: Source
+  guest?: WebContents
+  handoff?: Handoff
+  edited?: number
+}
+
+// A tab can be selected in two regular windows. Never let two guests
+// navigate that shared sidebar entry independently. Standalone and private
+// windows have their own stores, even when they share a Profile.
+const owners = new WeakMap<WorkspaceStore, Map<string, Seat>>()
+
+function sameDocument(ctx: WindowContext, source: Source) {
+  const item = findPage(ctx.store.data, source.pageId)
+  if (!item || item.tab.sleeping || item.page.url !== source.url) return false
+  const pos = locate(ctx.store.data, item.tab.id, ctx.state.spaceId)
+  return !!pos && spaceById(ctx.store.data, pos.spaceId).profileId === source.profileId
+}
+
+function transfer(source: Source, prior: Seat): Handoff | undefined {
+  if (prior.source.profileId !== source.profileId || !sameDocument(prior.context, source)) return
+  const { guest } = prior
+  if (!guest || guest.isDestroyed()) return prior.source.url === source.url ? prior.handoff : undefined
+  if (guest.getURL() !== source.url) return
+  const history = guest.navigationHistory
+  const index = history.getActiveIndex()
+  const entries = history.getAllEntries()
+  if (entries[index]?.url !== source.url || entries.some((e) => !webURL(e.url))) return
+  // Pass the same tab's opaque Chromium session entries directly between
+  // WebContents in the main process. Do not decode them or put them in
+  // IPC, a durable snapshot, a duplicate tab, or a different partition.
+  return { index, entries }
+}
+
+// Chromium batches the active entry's form and scroll updates. During a
+// very fast window switch retain the outgoing renderer until that opaque
+// entry advances, or until the ordinary commit interval has passed.
+async function settleEdit(seat: Seat, source: Source, context: WindowContext) {
+  const { guest, edited } = seat
+  if (!edited || !guest || guest.isDestroyed() || Date.now() - edited >= 1500) return
+  const history = guest.navigationHistory
+  const index = history.getActiveIndex()
+  if (index < 0 || !history.length()) return
+  const start = history.getEntryAtIndex(index)?.pageState
+  while (
+    Date.now() - edited < 1500 &&
+    !guest.isDestroyed() &&
+    !context.window.isDestroyed() &&
+    context.window.isFocused() &&
+    guest.getURL() === source.url &&
+    history.getActiveIndex() === index &&
+    history.getEntryAtIndex(index)?.pageState === start
+  )
+    await delay(42)
+}
+export async function reservePage(context: WindowContext, source: Source) {
+  if (context.options.mode !== 'browser') return { resumed: false }
+  const { store, window } = context
+  if (window.isDestroyed()) return null
+  const group = owners.get(store) ?? new Map<string, Seat>()
+  owners.set(store, group)
+  const prior = group.get(source.pageId)
+  const seat: Seat = { context, source }
+  if (prior && prior.context !== context && !prior.context.window.isDestroyed()) {
+    if (!window.isFocused() || !sameDocument(context, source)) return null
+    if (prior.edited) {
+      await settleEdit(prior, source, context)
+      if (
+        window.isDestroyed() ||
+        !window.isFocused() ||
+        !sameDocument(context, source) ||
+        group.get(source.pageId) !== prior
+      )
+        return null
+    }
+    seat.handoff = transfer(source, prior)
+    prior.handoff = undefined
+    send(prior.context, 'yieldPage', { id: source.pageId, profileId: prior.source.profileId })
+    if (prior.guest && !prior.guest.isDestroyed()) prior.guest.setAudioMuted(true)
+  }
+  group.set(source.pageId, seat)
+  // A window may close or select another page before the webview attaches.
+  setTimeout(() => {
+    if (group.get(source.pageId) === seat && !seat.guest) group.delete(source.pageId)
+    seat.handoff = undefined
+  }, 5000).unref()
+  return { resumed: !!seat.handoff }
+}
+export function ownsPage(context: WindowContext, source: Source) {
+  return (
+    context.options.mode !== 'browser' ||
+    owners.get(context.store)?.get(source.pageId)?.source === source
+  )
+}
+export function attachPage(context: WindowContext, source: Source, guest: WebContents) {
+  const group = owners.get(context.store)
+  const seat = group?.get(source.pageId)
+  if (!group || !seat || seat.source !== source) return
+  seat.guest = guest
+  guest.ipc.on('arc:edited', (event) => {
+    if (!guest.isDestroyed() && event.senderFrame === guest.mainFrame) seat.edited = Date.now()
+  })
+  guest.on('did-navigate', () => {
+    seat.edited = undefined
+  })
+  guest.once('destroyed', () => {
+    if (group.get(source.pageId) === seat) group.delete(source.pageId)
+  })
+  const handoff = seat.handoff
+  seat.handoff = undefined
+  return handoff && sameDocument(context, source) ? handoff : undefined
+}
+export function forgetTransfers(context: WindowContext, profileId: string) {
+  for (const seat of owners.get(context.store)?.values() ?? []) {
+    if (seat.source.profileId === profileId) seat.handoff = undefined
+  }
+}

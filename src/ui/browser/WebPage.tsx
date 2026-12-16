@@ -7,6 +7,7 @@ import type { Boost, ID } from '../../shared/types'
 import {
   current,
   get,
+  guestState,
   liveViews,
   notifyError,
   pageById,
@@ -30,7 +31,7 @@ function boostStyle(boost?: Boost) {
 }
 
 function change(id: ID, edit: (runtime: GuestState) => void) {
-  if (!get().awake[id]) return
+  if (!get().awake[id] || get().awake[id].elsewhere) return
   update((s) => {
     if (s.awake[id]) edit(s.awake[id])
   })
@@ -59,7 +60,8 @@ function engage(id: ID) {
 }
 
 function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
-  if (!webURL(url)) return
+  if (!webURL(url) || get().awake[id]?.elsewhere) return
+  const resuming = get().awake[id]?.resuming
   update((s) => {
     const p = pageById(s, id)
     const runtime = s.awake[id]
@@ -70,13 +72,14 @@ function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
       p.zoom = undefined
       runtime.color = undefined
     }
+    delete runtime.resuming
     p.url = url
     p.title = view.getTitle() || displayURL(url)
     runtime.back = view.canGoBack()
     runtime.forward = view.canGoForward()
     s.status = undefined
   })
-  logVisit(id, true)
+  logVisit(id, !resuming)
 }
 
 function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
@@ -92,6 +95,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     if (!connected()) return
     change(id, (runtime) => {
       runtime.guestId = view.getWebContentsId()
+      delete runtime.waitingForFrame
     })
     ready()
   })
@@ -249,6 +253,18 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const site = profile?.sites[webURL(page?.url ?? '')?.origin ?? '']
   const pinned = !!page?.home
   const active = useUI((s) => current(s).page?.id === id)
+  const focused = useUI((s) => s.focused)
+  const elsewhere = runtime?.elsewhere
+  useLayoutEffect(() => {
+    // A new selection or a real focus transition can reclaim a tab. A
+    // notification that this window just yielded it cannot claim it back.
+    const state = get()
+    const currentPage = pageById(state, id)
+    if (visible && focused && currentPage && state.awake[id]?.elsewhere)
+      update((s) => {
+        s.awake[id] = { ...guestState(currentPage, s.awake[id].profileId), waitingForFrame: true }
+      })
+  }, [visible, focused, id])
   const autoPip = settings.pictureInPicture && site?.pictureInPicture !== false
   const muted = !!(page?.muted || site?.muted)
   const zoom = site?.zoom ?? page?.zoom ?? 1
@@ -258,7 +274,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   useLayoutEffect(() => {
     const parent = element.current
     const info = get().awake[id]
-    if (!parent || !info) return
+    if (!parent || !info || info.elsewhere) return
     const view = document.createElement('webview') as Electron.WebviewTag
     view.setAttribute(
       'partition',
@@ -276,9 +292,21 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     // Wait for Profile content scripts before the first page request, including
     // after a cold launch. A tab may have closed while the extensions loaded.
     void request('prepareGuest', { profileId: info.profileId, pageId: id, url: info.initialURL })
-      .then((source) => {
+      .then((registration) => {
         if (removed || !parent.isConnected) return
-        view.setAttribute('src', source)
+        if (!registration) {
+          change(id, (r) => {
+            r.elsewhere = true
+            r.loading = false
+          })
+          return
+        }
+        if (registration.resumed)
+          change(id, (r) => {
+            r.resuming = true
+            r.waitingForFrame = true
+          })
+        view.setAttribute('src', registration.source)
         parent.append(view)
         liveViews.set(id, view)
         const state = get()
@@ -297,7 +325,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       liveViews.delete(id)
       view.remove()
     }
-  }, [id, runtime?.profileId])
+  }, [id, runtime?.profileId, elsewhere])
 
   useEffect(() => {
     const view = liveViews.get(id)
@@ -383,10 +411,63 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
 
   return (
     <div className="web-container" ref={element} data-page-id={id}>
+      {visible && page && runtime && !runtime.error && (elsewhere || runtime.waitingForFrame) && (
+        <Elsewhere
+          key={runtime.profileId}
+          id={id}
+          url={page.url}
+          profileId={runtime.profileId}
+          waiting={!elsewhere}
+        />
+      )}
       {runtime?.error && <Failed id={id} error={runtime.error} />}
     </div>
   )
 })
+
+function Elsewhere({
+  id,
+  url,
+  profileId,
+  waiting,
+}: {
+  id: ID
+  url: string
+  profileId: ID
+  waiting: boolean
+}) {
+  const [image, show] = useState<{ url: string; data: string }>()
+  useEffect(() => {
+    let canceled = false
+    async function read() {
+      const pictures = await request('previews', { ids: [id] })
+      if (!canceled && pictures[id]) show({ url, data: pictures[id] })
+    }
+    void read()
+    const timer = setTimeout(read, 900)
+    const stop = window.arc.on('historyChanged', (target) => {
+      if (target !== profileId) return
+      canceled = true
+      clearTimeout(timer)
+      show(undefined)
+    })
+    return () => {
+      canceled = true
+      stop()
+      clearTimeout(timer)
+    }
+  }, [id, url, profileId])
+  if (waiting && image?.url !== url) return null
+  return (
+    <div
+      className={'elsewhere' + (waiting ? ' restoring' : '')}
+      role="img"
+      aria-label={waiting ? 'Restoring tab' : 'Tab open in another window'}
+    >
+      {image?.url === url && <img alt="" draggable={false} src={image.data} />}
+    </div>
+  )
+}
 
 function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']> }) {
   const certificate = error.code <= -200 && error.code >= -299
