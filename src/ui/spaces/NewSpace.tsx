@@ -118,7 +118,7 @@ export function NewSpace() {
     setCreating(true)
     finishTimer.current = window.setTimeout(finish, 2470)
   }
-  const width = Math.min(innerWidth / 2, s.data.settings.sidebarWidth)
+  const width = Math.min(innerWidth / 2, s.layout.sidebarWidth)
   return (
     <>
       <div className="panes draft-blank">

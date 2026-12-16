@@ -9,17 +9,18 @@ import {
   type Rectangle,
 } from 'electron'
 import { join } from 'node:path'
+import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
 import { allowGuests } from './guests'
 import { startMediaProtocol } from './files'
 import { applyIcon, serveIPC } from './ipc'
 import { installMenu } from './menus'
 import { LibraryDB, WorkspaceStore } from './storage'
-import { windows, send, type WindowContext } from './windows'
+import { windows, send, broadcast, type WindowContext } from './windows'
 import { cancelPrivateDownloads } from './downloads'
-import { createWorkspace } from '../shared/workspace'
+import { archiveTab, createWorkspace, pageFor, tabFor } from '../shared/workspace'
 import { routeFor, webURL } from '../shared/urls'
-import type { WindowOptions } from '../shared/bridge'
+import type { WindowOptions, WindowLayout } from '../shared/bridge'
 
 const mac = process.platform === 'darwin'
 const testing = !app.isPackaged && process.env.ARC_TEST_PROFILE
@@ -49,11 +50,16 @@ let library: LibraryDB
 let lastBrowserId: number | undefined
 const pending: string[] = []
 
-function mainBrowser(): WindowContext {
-  const ctx =
-    (lastBrowserId !== undefined && windows.get(lastBrowserId)) ||
-    [...windows.values()].find((w) => w.options.mode === 'browser') ||
-    open({ mode: 'browser' })
+function recentBrowser(spaceId?: string) {
+  const recent = lastBrowserId !== undefined ? windows.get(lastBrowserId) : undefined
+  if (recent && (!spaceId || recent.state.spaceId === spaceId)) return recent
+  return [...windows.values()].find(
+    (w) => w.options.mode === 'browser' && (!spaceId || w.state.spaceId === spaceId),
+  )
+}
+
+function mainBrowser(spaceId?: string): WindowContext {
+  const ctx = recentBrowser(spaceId) ?? recentBrowser() ?? open({ mode: 'browser', spaceId })
   if (ctx.window.isMinimized()) ctx.window.restore()
   ctx.window.show()
   ctx.window.focus()
@@ -84,7 +90,7 @@ function external(url: string) {
     (settings.littleArc ? 'little' : (settings.defaultSpace ?? 'current'))
   if (route === 'little') {
     const existing = [...windows.values()].find(
-      (w) => w.options.mode === 'little' && w.options.url === url,
+      (w) => w.options.mode === 'little' && w.state.little?.url === url,
     )
     if (existing) {
       existing.window.show()
@@ -92,7 +98,7 @@ function external(url: string) {
     }
     open({ mode: 'little', url })
   } else
-    send(mainBrowser(), 'link', {
+    send(mainBrowser(route === 'current' ? undefined : route), 'link', {
       url,
       spaceId: route === 'current' ? undefined : route,
       where: 'foreground',
@@ -150,6 +156,19 @@ function open(options: WindowOptions): WindowContext {
   }
   const store = isPrivate ? new WorkspaceStore(undefined, createWorkspace('incognito')) : workspace
   const db = isPrivate ? new LibraryDB() : library
+  const last = isPrivate ? undefined : recentBrowser()?.state
+  const prefs = store.data.settings
+  const layout =
+    last?.layout ??
+    db.get<WindowLayout>('window-layout', {
+      sidebarWidth: prefs.sidebarWidth,
+      sidebarHidden: prefs.sidebarHidden,
+      toolbar: prefs.toolbar,
+      folders: {},
+      collapsed: {},
+    })
+  const spaceId = options.spaceId ?? last?.spaceId ?? store.data.lastSpaceId
+  if (!isPrivate) options.spaceId = spaceId
   const icon = join(
     __dirname,
     store.data.settings.icon ? 'icon-' + store.data.settings.icon + '.png' : 'icon.png',
@@ -185,7 +204,20 @@ function open(options: WindowOptions): WindowContext {
     },
   })
   const id = window.webContents.id
-  const ctx: WindowContext = { window, library: db, store, options, ready: false, queue: [] }
+  const ctx: WindowContext = {
+    window,
+    library: db,
+    store,
+    options,
+    ready: false,
+    queue: [],
+    state: {
+      layout,
+      spaceId,
+      protectedIds: [],
+      little: little && options.url ? pageFor(options.url) : undefined,
+    },
+  }
   windows.set(id, ctx)
   if (!mac) window.setMenuBarVisibility(false)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -206,11 +238,24 @@ function open(options: WindowOptions): WindowContext {
   window.on('close', () => {
     if (mode === 'browser' && !window.isFullScreen() && !window.isMinimized())
       library.put('bounds', window.getNormalBounds())
+    if (mode === 'browser') library.put('window-layout', ctx.state.layout)
     if (!isPrivate) store.flush()
     else cancelPrivateDownloads(ctx)
   })
   window.on('closed', () => {
     windows.delete(id)
+    // This fires for the native traffic light, menu command, app quit and
+    // timeouts alike. A page promoted to a regular window is still open.
+    if (little && ctx.state.little && !ctx.promoted && webURL(ctx.state.little.url)) {
+      const page = ctx.state.little
+      const [, patches] = produceWithPatches(store.data, (data) => {
+        archiveTab(data, tabFor(page), { spaceId: ctx.state.spaceId, zone: 'today' }, 'little')
+      })
+      if (!store.commit(store.revision, patches)) {
+        broadcast(store, 'patch', { revision: store.revision, patches })
+        store.flush()
+      }
+    }
     if (isPrivate) setTimeout(() => db.close(), 1000)
   })
   void window.loadFile(join(__dirname, 'index.html'))
@@ -233,12 +278,20 @@ if (!testing && !app.requestSingleInstanceLock()) {
     if (!mac || testing) app.quit()
   })
   app.on('activate', () => {
-    if (!windows.size && workspace) mainBrowser()
+    if (!recentBrowser() && workspace) mainBrowser()
   })
   app
     .whenReady()
     .then(() => {
       workspace = new WorkspaceStore(home)
+      workspace.onWriteError = (error) => {
+        console.error('Failed to save the sidebar', error)
+        broadcast(
+          workspace,
+          'toast',
+          'Could not save the sidebar. Check available disk space. Arc will retry.',
+        )
+      }
       library = new LibraryDB(home)
       startMediaProtocol()
       applyIcon(workspace.data.settings.icon)

@@ -55,7 +55,7 @@ function select(event: MouseEvent, id: ID, pageId?: ID) {
   const target = data.items[id]
   if (event.shiftKey || event.metaKey || event.ctrlKey) {
     const origin = multi[0] ?? tab?.id
-    const order = [...tabsIn(data, space, true)]
+    const order = [...tabsIn(data, space, true, true, get().layout)]
     const i = origin ? order.indexOf(origin) : -1
     const j = order.indexOf(id)
     update((s) => {
@@ -69,9 +69,9 @@ function select(event: MouseEvent, id: ID, pageId?: ID) {
     return
   }
   if (target.kind === 'folder') {
-    organize((s) => {
+    update((s) => {
       const folder = s.data.items[id]
-      if (folder?.kind === 'folder') folder.open = !folder.open
+      if (folder?.kind === 'folder') s.layout.folders[id] = !(s.layout.folders[id] ?? folder.open)
     })
     return
   }
@@ -185,6 +185,7 @@ function Favorites() {
 
 function SpaceHeader({ space }: { space: Space }) {
   const s = useUI()
+  const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
   const editing = s.editing?.space && s.editing.id === space.id
   function save(name: string) {
     organize((d) => {
@@ -193,7 +194,7 @@ function SpaceHeader({ space }: { space: Space }) {
   }
   return (
     <div
-      className={'space-heading' + (space.collapsed ? ' collapsed' : '')}
+      className={'space-heading' + (collapsed ? ' collapsed' : '')}
       onContextMenu={(e) => {
         e.preventDefault()
         present({ kind: 'spaceMenu', id: space.id }, e.currentTarget)
@@ -201,11 +202,11 @@ function SpaceHeader({ space }: { space: Space }) {
     >
       <button
         className="collapse-space"
-        aria-label={space.collapsed ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'}
-        onClick={() => execute(space.collapsed ? 'expandPins' : 'collapsePins')}
+        aria-label={collapsed ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'}
+        onClick={() => execute(collapsed ? 'expandPins' : 'collapsePins')}
       >
         <span className="space-icon">{space.icon || <i />}</span>
-        {space.collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+        {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
       </button>
       {editing ? (
         <LineEdit label="Space name" value={space.name} save={save} />
@@ -240,6 +241,7 @@ function Row({
   const s = useUI()
   const { tab } = current(s)
   const folder = item.kind === 'folder'
+  const open = folder && (s.layout.folders[item.id] ?? item.open)
   const title = titleOf(item)
   const page = !folder && activePage(item)
   const split = !folder && item.pages.length > 1
@@ -263,13 +265,7 @@ function Row({
   ].join(' ')
   const offset = Math.min(depth * 16, 80)
   const nested = folder ? descendants(s.data, item.children) : []
-  const children = folder
-    ? item.open
-      ? item.children
-      : tab && nested.includes(tab.id)
-        ? [tab.id]
-        : []
-    : []
+  const children = folder ? (open ? item.children : tab && nested.includes(tab.id) ? [tab.id] : []) : []
   function rename(name: string) {
     organize((d) => {
       const target = d.data.items[item.id]
@@ -294,7 +290,7 @@ function Row({
         tabIndex={0}
         aria-label={title}
         aria-pressed={folder ? undefined : selected}
-        aria-expanded={folder ? item.open : undefined}
+        aria-expanded={folder ? open : undefined}
         {...itemEvents(item.id)}
         onDoubleClick={(e) => {
           e.stopPropagation()
@@ -323,7 +319,7 @@ function Row({
                 icon ? (
                   <span className="item-emoji">{icon}</span>
                 ) : (
-                  <FolderIcon open={item.open} />
+                  <FolderIcon open={open} />
                 )
               ) : (
                 <Favicon {...((page && (page.home ?? page)) || activePage(item))} icon={icon} />
@@ -405,6 +401,7 @@ function Row({
 function SpaceList() {
   const s = useUI()
   const { space, tab } = current(s)
+  const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
   const [pinned, today] = [space.pinned, space.today]
   const prevIndex = useRef(0)
   const index = s.data.spaces.findIndex((sp) => sp.id === s.spaceId)
@@ -431,7 +428,7 @@ function SpaceList() {
       behavior: s.data.settings.animations ? 'smooth' : 'instant',
     })
   }, [space.id, tab?.id])
-  const collapsedPreview = space.collapsed && tab && locate(s.data, tab.id, space.id)?.zone === 'pinned'
+  const collapsedPreview = collapsed && tab && locate(s.data, tab.id, space.id)?.zone === 'pinned'
   return (
     <div
       ref={scroll}
@@ -452,7 +449,7 @@ function SpaceList() {
         <div
           className={'pinned' + (s.drag?.target?.zone === 'pinned' && !s.drag.over ? ' drop-zone' : '')}
         >
-          {space.collapsed ? (
+          {collapsed ? (
             collapsedPreview ? (
               <Row item={tab} />
             ) : null
@@ -495,7 +492,7 @@ function SpaceList() {
 function resize(e: PointerEvent) {
   if (e.button !== 0) return
   e.preventDefault()
-  const original = get().data.settings.sidebarWidth
+  const original = get().layout.sidebarWidth
   document.body.classList.add('resizing-sidebar')
   let width = original
   function move(ev: globalThis.PointerEvent) {
@@ -509,13 +506,13 @@ function resize(e: PointerEvent) {
     document.body.classList.remove('resizing-sidebar')
     update((s) => {
       if (width < 110) {
-        s.data.settings.sidebarHidden = true
+        s.layout.sidebarHidden = true
         s.edge = false
-      } else s.data.settings.sidebarWidth = Math.min(innerWidth * 0.5, 440, Math.max(196, width))
+      } else s.layout.sidebarWidth = Math.min(innerWidth * 0.5, 440, Math.max(196, width))
     })
     document
       .querySelector<HTMLElement>('.app')
-      ?.style.setProperty('--sidebar-width', get().data.settings.sidebarWidth + 'px')
+      ?.style.setProperty('--sidebar-width', get().layout.sidebarWidth + 'px')
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
@@ -605,7 +602,7 @@ export function Sidebar() {
       }}
     >
       <WindowHeader />
-      {!s.data.settings.toolbar && (
+      {!s.layout.toolbar && (
         <div className="url-wrap">
           <Address page={page} />
         </div>
@@ -620,7 +617,7 @@ export function Sidebar() {
         onPointerDown={resize}
         onDoubleClick={() =>
           update((d) => {
-            d.data.settings.sidebarWidth = DEFAULT_WIDTH
+            d.layout.sidebarWidth = DEFAULT_WIDTH
           })
         }
       />

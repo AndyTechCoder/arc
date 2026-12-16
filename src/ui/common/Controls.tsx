@@ -10,7 +10,6 @@ import { createPortal } from 'react-dom'
 import { Check, Minus, Plus, X } from 'lucide-react'
 import { keyFor, shortcutText } from '../../shared/commands'
 import { dismiss, get, isMac, request, update, useUI } from '../store'
-import { archiveLittle } from '../browser/navigation'
 
 export function Keys({ action, keys }: { action?: string; keys?: string }) {
   const custom = useUI((s) => s.data.settings.shortcuts)
@@ -78,7 +77,6 @@ export function Lights() {
             className="close-light"
             aria-label="Close Window"
             onClick={() => {
-              if (get().options.mode === 'little') archiveLittle()
               void request('window', 'close')
             }}
           >

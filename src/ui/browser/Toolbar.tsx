@@ -135,13 +135,13 @@ export function WindowHeader() {
       <Lights />
       <IconButton
         action="sidebar"
-        label={s.data.settings.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'}
+        label={s.layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'}
         className="sidebar-button"
         onClick={() => execute('sidebar')}
       >
         <SidebarIcon size={19} />
       </IconButton>
-      {!s.data.settings.toolbar && <NavControls page={page} />}
+      {!s.layout.toolbar && <NavControls page={page} />}
     </div>
   )
 }
@@ -171,7 +171,7 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
         {},
         { label: 'Take a Capture…', id: 'capture', key: 'Mod+Shift+2', disabled: !status },
         {},
-        { label: 'Show Toolbar', checked: s.data.settings.toolbar, id: 'toolbar', key: 'Mod+Shift+D' },
+        { label: 'Show Toolbar', checked: s.layout.toolbar, id: 'toolbar', key: 'Mod+Shift+D' },
         ...(wide ? [{ label: 'Show Full URL', id: 'fullURL', checked: s.data.settings.fullURL }] : []),
       ],
     })
@@ -505,7 +505,7 @@ export function PageToolbar({
       }}
     >
       <div className="toolbar-left">
-        {s.data.settings.sidebarHidden && (
+        {s.layout.sidebarHidden && (
           <IconButton label="Show Sidebar" onClick={() => execute('sidebar')}>
             <PanelLeftOpen size={17} />
           </IconButton>

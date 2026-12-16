@@ -1,5 +1,5 @@
 import type { BrowserWindow, WebContents } from 'electron'
-import type { Events, WindowOptions } from '../shared/bridge'
+import type { Events, WindowOptions, WindowState } from '../shared/bridge'
 import type { WorkspaceStore, LibraryDB } from './storage'
 
 export interface WindowContext {
@@ -7,6 +7,8 @@ export interface WindowContext {
   store: WorkspaceStore
   library: LibraryDB
   options: WindowOptions
+  state: WindowState
+  promoted?: boolean
   ready: boolean
   queue: (() => void)[]
 }

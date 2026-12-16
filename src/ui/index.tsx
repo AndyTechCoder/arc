@@ -2,9 +2,9 @@ import { createRoot } from 'react-dom/client'
 import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
 import { navigateTo } from '../shared/urls'
 import { App } from './App'
-import { acceptPatch, current, get, init, request, toast, update } from './store'
+import { acceptPatch, current, get, init, request, subscribe, toast, update } from './store'
 import { execute, finishSwitcher, handleKey } from './browser/actions'
-import { archiveLittle, moveSpace, closeTabs, focusTab, openURL, handleLink } from './browser/navigation'
+import { moveSpace, closeTabs, focusTab, openURL, handleLink } from './browser/navigation'
 import './base.css'
 import './sidebar/sidebar.css'
 import './browser/panes.css'
@@ -18,19 +18,64 @@ import './browser/toolbar.css'
 import './tools/capture.css'
 import './tools/boost.css'
 
-function maintain() {
-  const state = get()
-  if (state.options.mode !== 'browser' || state.intro) return
+function protectedHere(state = get()) {
   const protectedIds = new Set<string>()
-  const { tab } = current()
+  const { tab } = current(state)
   if (tab) protectedIds.add(tab.id)
-  const now = Date.now()
-  const limit = state.data.settings.sleepMinutes * 60_000
+  for (const owner of Object.keys(state.parked)) protectedIds.add(owner)
   for (const [id, runtime] of Object.entries(state.awake)) {
     const entry = findPage(state.data, id)
     if (entry && (runtime.audible || runtime.media?.playing || runtime.media?.pip))
       protectedIds.add(entry.tab.id)
   }
+  return protectedIds
+}
+
+function trackWindow() {
+  let last: ReturnType<typeof get> | undefined
+  let ids: string[] = []
+  function report() {
+    const s = get()
+    const previous = last
+    last = s
+    if (
+      previous &&
+      s.awake === previous.awake &&
+      s.selected === previous.selected &&
+      s.parked === previous.parked &&
+      s.spaceId === previous.spaceId &&
+      s.layout === previous.layout &&
+      s.little === previous.little
+    )
+      return
+    const active = [...protectedHere(s)]
+    if (
+      previous &&
+      s.spaceId === previous.spaceId &&
+      s.layout === previous.layout &&
+      s.little === previous.little &&
+      ids.length === active.length &&
+      ids.every((id, i) => id === active[i])
+    )
+      return
+    ids = active
+    void request('windowState', {
+      layout: s.layout,
+      spaceId: s.spaceId,
+      little: s.little,
+      protectedIds: ids,
+    })
+  }
+  report()
+  subscribe(report)
+}
+
+async function maintain() {
+  if (get().options.mode !== 'browser' || get().intro) return
+  const protectedIds = new Set(await request('protectedTabs', undefined))
+  for (const id of protectedHere()) protectedIds.add(id)
+  const now = Date.now()
+  const limit = get().data.settings.sleepMinutes * 60_000
   update((s) => {
     autoArchive(s.data, now, protectedIds)
     if (!limit) return
@@ -45,6 +90,7 @@ function maintain() {
 async function start() {
   const boot = await request('bootstrap', undefined)
   init(boot)
+  if (boot.options.mode !== 'settings') trackWindow()
   const on = window.arc.on
   on('patch', acceptPatch)
   on('command', (id) => {
@@ -161,12 +207,20 @@ async function start() {
   if (boot.options.command) execute(boot.options.command)
   if (boot.recovered) toast('Recovered your sidebar from a previous save.')
   if (boot.options.mode === 'little') {
-    const hours = boot.data.settings.littleArchiveHours
-    if (hours > 0)
-      window.setTimeout(() => {
-        archiveLittle()
-        void request('window', 'close')
-      }, hours * HOUR)
+    let active = Date.now()
+    // Respect changes to the interval and never close the foreground window.
+    on('focus', () => {
+      active = Date.now()
+    })
+    setInterval(() => {
+      const s = get()
+      const hours = s.data.settings.littleArchiveHours
+      if (s.focused || s.permission || !hours) {
+        active = Date.now()
+        return
+      }
+      if (Date.now() - active >= hours * HOUR) void request('window', 'close')
+    }, 30_000)
   }
   if (boot.options.mode === 'browser') {
     maintain()

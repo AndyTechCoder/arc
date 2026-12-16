@@ -100,7 +100,7 @@ export function moveSpace(delta: number, wrap = true) {
 
 export function cycleTab(delta: number) {
   const { tab, space } = current()
-  const ids = tabsIn(get().data, space, true)
+  const ids = tabsIn(get().data, space, true, true, get().layout)
   if (!ids.length) return
   const index = tab ? ids.indexOf(tab.id) : -1
   focusTab(ids[(index + delta + ids.length) % ids.length])
@@ -284,7 +284,7 @@ export function openURL(
     } else selectInWindow(s, added.id, target.id)
     s.editing = undefined
   })
-  if (options.background && state.data.settings.sidebarHidden)
+  if (options.background && state.layout.sidebarHidden)
     toast('New Tab Created', 'View', 'focus:' + addedId)
   if (!options.background) focusContent()
 }
@@ -426,7 +426,6 @@ export function closeCurrent() {
     return
   }
   if (state.options.mode === 'little' || state.options.mode === 'settings') {
-    if (state.little) archiveLittle()
     void request('window', 'close')
     return
   }
@@ -438,14 +437,6 @@ export function closeCurrent() {
   if (state.multi.length) closeTabs(state.multi)
   else if (tab) closeTabs([tab.id])
   else void request('window', 'close')
-}
-
-export function archiveLittle() {
-  update((s) => {
-    if (!s.little) return
-    archiveTab(s.data, tabFor(s.little), { spaceId: s.spaceId, zone: 'today' }, 'little')
-    s.little = undefined
-  })
 }
 
 export function restoreEntry(entryId?: ID) {

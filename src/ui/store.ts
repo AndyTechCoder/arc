@@ -222,6 +222,10 @@ export function wake(s: BrowserState, page: Page, profileId: ID) {
 
 function reconcile(s: BrowserState) {
   if (s.options.mode === 'settings') return
+  for (const id of Object.keys(s.layout.folders))
+    if (s.data.items[id]?.kind !== 'folder') delete s.layout.folders[id]
+  for (const id of Object.keys(s.layout.collapsed))
+    if (!s.data.spaces.some((sp) => sp.id === id)) delete s.layout.collapsed[id]
   if (!s.data.spaces.some((space) => space.id === s.spaceId)) s.spaceId = s.data.spaces[0].id
   const { space, profile } = current(s)
   const selectedId = s.selected[space.id]
@@ -280,9 +284,15 @@ function commit(edit: Edit, record = false) {
     if (changes.length) {
       const conflict = window.arc.commit(revision, changes)
       if (conflict) {
-        state = { ...state, data: conflict.data }
+        state = produce({ ...state, data: conflict.data }, reconcile)
         revision = conflict.revision
         past.length = future.length = 0
+        for (const notify of listeners) notify()
+        if (conflict.rejected) {
+          console.error('Sidebar transaction rejected', conflict.rejected)
+          queueMicrotask(() => toast('That change could not be saved. Your previous tabs are intact.'))
+          return
+        }
         continue
       }
       revision++
@@ -354,7 +364,11 @@ export function init(boot: Bootstrap) {
   const options = boot.options
   const space = spaceById(data, options.spaceId ?? data.lastSpaceId)
   const selected: Record<ID, ID | null> = Object.fromEntries(data.spaces.map((v) => [v.id, v.activeId]))
-  if (!data.settings.restoreTabs && options.mode === 'browser') selected[space.id] = null
+  if (
+    (!data.settings.restoreTabs || options.command === 'newTab' || options.url) &&
+    options.mode === 'browser'
+  )
+    selected[space.id] = null
   const id = space.activeId
   state = {
     ...boot,

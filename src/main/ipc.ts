@@ -58,7 +58,7 @@ export function applyIcon(index: number) {
 
 export function serveIPC(
   open: (options: WindowOptions) => WindowContext,
-  main: () => WindowContext,
+  main: (spaceId?: string) => WindowContext,
   updateMenu: () => void,
   registerLittle: (value: boolean) => boolean,
 ) {
@@ -69,6 +69,7 @@ export function serveIPC(
       return {
         ...ctx.store.snapshot(),
         options: ctx.options,
+        layout: ctx.state.layout,
         windowId: ctx.window.id,
         platform: process.platform,
         version: app.getVersion(),
@@ -79,6 +80,12 @@ export function serveIPC(
         defaultBrowser: app.isDefaultProtocolClient('https'),
       }
     },
+    windowState: (ctx, state) => {
+      if (ctx.options.mode === 'settings') return
+      ctx.state = state
+    },
+    protectedTabs: (ctx) =>
+      [...windows.values()].flatMap((win) => (win.store === ctx.store ? win.state.protectedIds : [])),
     window: ({ window: win }, op) => {
       switch (op) {
         case 'close':
@@ -124,10 +131,12 @@ export function serveIPC(
       if (ctx.options.mode === 'incognito' && options.mode !== 'settings') options.mode = 'incognito'
       open(options)
     },
-    command: (_, { id, url, spaceId }) => {
-      const target = main()
-      if (url && webURL(url)) send(target, 'link', { where: 'foreground', url, spaceId })
-      else send(target, 'command', id)
+    command: (ctx, { id, url, spaceId }) => {
+      const target = main(spaceId)
+      if (url && webURL(url)) {
+        if (ctx.options.mode === 'little') ctx.promoted = true
+        send(target, 'link', { where: 'foreground', url, spaceId })
+      } else send(target, 'command', id)
     },
     menu: (ctx, { items, point }) => nativeMenu(ctx, items, point),
     share: (ctx, { url, point }) => {

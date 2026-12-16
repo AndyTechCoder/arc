@@ -65,7 +65,7 @@ function CardList({ ids, pos }: { ids: string[]; pos: Position }) {
                 if (folder)
                   update((s) => {
                     const f = s.data.items[id]
-                    if (f.kind === 'folder') f.open = !f.open
+                    if (f.kind === 'folder') s.layout.folders[id] = !(s.layout.folders[id] ?? f.open)
                   })
                 else focusTab(id, undefined, pos.spaceId)
               }}
@@ -74,14 +74,16 @@ function CardList({ ids, pos }: { ids: string[]; pos: Position }) {
                 item.icon ? (
                   <span>{item.icon}</span>
                 ) : (
-                  <FolderIcon size={19} open={item.open} />
+                  <FolderIcon size={19} open={s.layout.folders[id] ?? item.open} />
                 )
               ) : (
                 <Favicon {...activePage(item)} icon={item.icon} />
               )}
               <span className="truncate">{titleOf(item)}</span>
             </button>
-            {folder && item.open && <CardList ids={item.children} pos={into} />}
+            {folder && (s.layout.folders[id] ?? item.open) && (
+              <CardList ids={item.children} pos={into} />
+            )}
           </div>
         )
       })}

@@ -1,9 +1,25 @@
 import type { Patch } from 'immer'
-import type { Bookmark, Download, HistoryEntry, ID, Mode, Workspace } from './types'
+import type { Bookmark, Download, HistoryEntry, ID, Mode, Page, Workspace } from './types'
 
 export interface Snapshot {
+  rejected?: string
   revision: number
   data: Workspace
+}
+
+export interface WindowLayout {
+  sidebarWidth: number
+  sidebarHidden: boolean
+  toolbar: boolean
+  folders: Record<ID, boolean>
+  collapsed: Record<ID, boolean>
+}
+
+export interface WindowState {
+  layout: WindowLayout
+  spaceId: ID
+  protectedIds: ID[]
+  little?: Page
 }
 
 export interface WindowOptions {
@@ -17,6 +33,7 @@ export interface WindowOptions {
 
 export interface Bootstrap extends Snapshot {
   options: WindowOptions
+  layout: WindowLayout
   windowId: number
   platform: NodeJS.Platform
   version: string
@@ -110,6 +127,8 @@ export interface MenuPosition {
 export interface Requests {
   bootstrap: [undefined, Bootstrap]
   window: [WindowOp, void]
+  windowState: [WindowState, void]
+  protectedTabs: [undefined, ID[]]
   openWindow: [WindowOptions, void]
   command: [{ id: string; url?: string; spaceId?: string }, void]
   menu: [{ items: NativeMenuItem[]; point?: MenuPosition }, string | null]

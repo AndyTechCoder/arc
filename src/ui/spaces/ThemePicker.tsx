@@ -400,7 +400,7 @@ export function ThemePicker({ id }: { id: string }) {
         })
       }
       onClose={close}
-      x={s.anchor?.x ?? s.data.settings.sidebarWidth}
+      x={s.anchor?.x ?? s.layout.sidebarWidth}
       y={s.anchor?.y ?? 168}
     />
   )

@@ -19,8 +19,7 @@ export function App() {
   const settings = state.options.mode === 'settings'
   const drafting = state.panel?.kind === 'newSpace'
   const showingLibrary = !!state.library
-  const hidden =
-    state.data.settings.sidebarHidden && !little && !settings && !drafting && !showingLibrary
+  const hidden = state.layout.sidebarHidden && !little && !settings && !drafting && !showingLibrary
   const mac = state.platform === 'darwin'
   const edge = state.edge && hidden
   const timer = useRef(0)
@@ -70,7 +69,7 @@ export function App() {
       style={
         {
           ...colors.style,
-          '--sidebar-width': state.data.settings.sidebarWidth + 'px',
+          '--sidebar-width': state.layout.sidebarWidth + 'px',
           '--library-width':
             state.library === 'spaces'
               ? 'min(calc(100vw - 60px), ' + (216 + state.data.spaces.length * 264) + 'px)'

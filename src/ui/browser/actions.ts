@@ -463,7 +463,7 @@ export function execute(id: string) {
     return
   }
   if (id.startsWith('index:')) {
-    const ids = tabsIn(state.data, space, true, settingsData.includeFavorites)
+    const ids = tabsIn(state.data, space, true, settingsData.includeFavorites, state.layout)
     const index = Number(id.slice(6)) - 1
     const target = index === 8 ? ids.at(-1) : ids[index]
     if (target) focusTab(target)
@@ -524,13 +524,13 @@ export function execute(id: string) {
       organize((s) => {
         for (const item of Object.values(s.data.items))
           if (item.kind === 'folder' && locate(s.data, item.id)?.spaceId === s.spaceId)
-            item.open = id === 'expandFolders'
+            s.layout.folders[item.id] = id === 'expandFolders'
       })
       break
     case 'expandPins':
     case 'collapsePins':
-      patchWorkspace((data) => {
-        spaceById(data, space.id).collapsed = id === 'collapsePins'
+      update((s) => {
+        s.layout.collapsed[space.id] = id === 'collapsePins'
       })
       break
     case 'previousSpace':
@@ -548,17 +548,17 @@ export function execute(id: string) {
     case 'sidebar':
       update((s) => {
         s.edge = false
-        s.data.settings.sidebarHidden = !s.data.settings.sidebarHidden
+        s.layout.sidebarHidden = !s.layout.sidebarHidden
       })
       break
     case 'toolbar':
-      patchWorkspace((data) => {
-        data.settings.toolbar = !data.settings.toolbar
+      update((s) => {
+        s.layout.toolbar = !s.layout.toolbar
       })
       break
     case 'reveal':
       update((s) => {
-        s.edge = s.data.settings.sidebarHidden
+        s.edge = s.layout.sidebarHidden
       })
       requestAnimationFrame(() =>
         document.querySelector<HTMLElement>('.side-row.current,.favorite.current,.new-tab')?.focus(),

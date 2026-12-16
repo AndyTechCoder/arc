@@ -20,6 +20,10 @@ export class WorkspaceStore {
   recovered = false
   private file?: string
   private timer?: NodeJS.Timeout
+  private dirty = false
+  private backedUp = false
+  private warned = false
+  onWriteError?: (error: unknown) => void
 
   constructor(directory?: string, initial = createWorkspace()) {
     this.data = initial
@@ -32,7 +36,16 @@ export class WorkspaceStore {
         const data = validateWorkspace(JSON.parse(readFileSync(filename, 'utf8')))
         data.settings = { ...defaults(), ...data.settings }
         this.data = data
-        if (filename === this.file) copyFileSync(filename, this.file + '.bak')
+        this.dirty = filename !== this.file
+        this.backedUp = filename !== this.file
+        if (filename === this.file) {
+          try {
+            this.backup()
+          } catch (error) {
+            // Failure to write a backup does not make a readable profile corrupt.
+            console.warn('Unable to back up the sidebar', error)
+          }
+        }
         return
       } catch {
         // Preserve a malformed snapshot for recovery instead of overwriting it.
@@ -40,6 +53,14 @@ export class WorkspaceStore {
         copyFileSync(filename, filename + '.' + Date.now() + '.recovery')
       }
     }
+  }
+
+  private backup() {
+    if (!this.file) return
+    const temporary = this.file + '.bak.writing'
+    copyFileSync(this.file, temporary)
+    renameSync(temporary, this.file + '.bak')
+    this.backedUp = true
   }
 
   snapshot() {
@@ -50,9 +71,27 @@ export class WorkspaceStore {
   // sender retries against the latest tree instead of overwriting other edits.
   commit(revision: number, patches: Patch[]) {
     if (revision !== this.revision) return this.snapshot()
-    const next = applyPatches(this.data, patches)
-    this.data = next
+    try {
+      const next = applyPatches(this.data, patches)
+      // Reject a malformed transaction before broadcasting to other windows or
+      // replacing the durable tree. Text edits and drawing points cannot affect
+      // the sidebar's references, and can arrive many times per animation frame.
+      if (
+        patches.some(
+          (p) =>
+            p.path.length < 2 || !['docs', 'settings', 'boosts', 'media'].includes(String(p.path[0])),
+        )
+      )
+        validateWorkspace(next)
+      this.data = next
+    } catch (error) {
+      return {
+        ...this.snapshot(),
+        rejected: error instanceof Error ? error.message : 'Invalid sidebar operation',
+      }
+    }
     this.revision++
+    this.dirty = true
     if (this.file && !this.timer) {
       this.timer = setTimeout(() => this.flush(), 425)
     }
@@ -60,11 +99,29 @@ export class WorkspaceStore {
   }
 
   flush() {
-    if (!this.file) return
+    if (!this.file) return true
     clearTimeout(this.timer)
     this.timer = undefined
-    validateWorkspace(this.data)
-    atomicWrite(this.file, JSON.stringify(this.data))
+    if (!this.dirty && existsSync(this.file)) return true
+    try {
+      validateWorkspace(this.data)
+      atomicWrite(this.file, JSON.stringify(this.data))
+      if (!this.backedUp) this.backup()
+      this.dirty = false
+      this.warned = false
+      return true
+    } catch (error) {
+      // A failed write leaves the prior file in place. Keep the dirty snapshot
+      // in memory for the next retry instead of crashing every open window.
+      this.dirty = true
+      if (!this.warned) {
+        this.warned = true
+        this.onWriteError?.(error)
+      }
+      this.timer = setTimeout(() => this.flush(), 5000)
+      this.timer.unref()
+      return false
+    }
   }
 }
 

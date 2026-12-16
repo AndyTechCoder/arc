@@ -127,7 +127,8 @@ function Frame({
   const fullscreen = useUI((s) => s.mediaFullscreen)
   const little = useUI((s) => s.options.mode === 'little')
   const dev = useUI((s) => !peek && developer(page, s))
-  const toolbar = !little && (prefs.toolbar || dev || peek) && !fullscreen
+  const showToolbar = useUI((s) => s.layout.toolbar)
+  const toolbar = !little && (showToolbar || dev || peek) && !fullscreen
   const showing = visible && (!fullscreen || fullscreen === page.id)
   const className = [
     'page-frame',

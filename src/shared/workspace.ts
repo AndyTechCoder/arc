@@ -210,23 +210,33 @@ export function listAt(data: Workspace, pos: Position): ID[] | undefined {
   return pos.zone === 'favorites' ? profileFor(data, space).favorites : space[pos.zone]
 }
 
-export function descendants(data: Workspace, ids: ID[], visibleOnly = false): ID[] {
+type Expansion = { folders: Record<ID, boolean>; collapsed: Record<ID, boolean> }
+
+export function descendants(data: Workspace, ids: ID[], visibleOnly = false, layout?: Expansion): ID[] {
   const result: ID[] = []
   for (const id of ids) {
     const item = data.items[id]
     if (!item) continue
     result.push(id)
-    if (item.kind === 'folder' && (item.open || !visibleOnly)) {
-      result.push(...descendants(data, item.children, visibleOnly))
+    if (item.kind === 'folder' && ((layout?.folders[id] ?? item.open) || !visibleOnly)) {
+      result.push(...descendants(data, item.children, visibleOnly, layout))
     }
   }
   return result
 }
 
-export function tabsIn(data: Workspace, space: Space, visibleOnly = false, includeFavorites = true) {
+export function tabsIn(
+  data: Workspace,
+  space: Space,
+  visibleOnly = false,
+  includeFavorites = true,
+  layout?: Expansion,
+) {
   const ids = [
     ...(includeFavorites ? profileFor(data, space).favorites : []),
-    ...(visibleOnly && space.collapsed ? [] : descendants(data, space.pinned, visibleOnly)),
+    ...(visibleOnly && (layout?.collapsed[space.id] ?? space.collapsed)
+      ? []
+      : descendants(data, space.pinned, visibleOnly, layout)),
     ...space.today,
   ]
   return ids.filter((id) => data.items[id]?.kind === 'tab')
@@ -581,8 +591,18 @@ export function resizeSplit(tab: Tab, index: number, amount: number, min: number
 export function validateWorkspace(data: Workspace) {
   if (
     data?.schema !== 1 ||
-    !data.profiles?.length ||
-    !data.spaces?.length ||
+    !Array.isArray(data.profiles) ||
+    !data.profiles.length ||
+    !Array.isArray(data.spaces) ||
+    !data.spaces.length ||
+    !data.settings ||
+    !data.items ||
+    !Array.isArray(data.archive) ||
+    !Array.isArray(data.boosts) ||
+    !Array.isArray(data.media) ||
+    !data.docs ||
+    new Set(data.profiles.map((p) => p.id)).size !== data.profiles.length ||
+    new Set(data.spaces.map((s) => s.id)).size !== data.spaces.length ||
     !data.spaces.some((s) => s.id === data.lastSpaceId)
   )
     throw Error('Invalid workspace')
@@ -601,13 +621,19 @@ export function validateWorkspace(data: Workspace) {
         !item.pages.length ||
         item.pages.length > MAX_PANES ||
         item.pages.length !== item.weights.length ||
-        item.weights.some((w) => !(w > 0)) ||
+        !['horizontal', 'vertical'].includes(item.axis) ||
+        item.weights.some((w) => !Number.isFinite(w) || !(w > 0)) ||
         Math.abs(item.weights.reduce((a, b) => a + b, 0) - 1) > 0.00001 ||
         !item.pages.some((p) => p.id === item.activePage)
       )
         throw Error('Invalid split')
       for (const page of item.pages) {
-        if (pages.has(page.id) || !(webURL(page.url) || internalURL(page.url)))
+        if (
+          !page.id ||
+          pages.has(page.id) ||
+          !(webURL(page.url) || internalURL(page.url)) ||
+          (page.home && !webURL(page.home.url) && !internalURL(page.home.url))
+        )
           throw Error('Invalid page')
         pages.add(page.id)
       }

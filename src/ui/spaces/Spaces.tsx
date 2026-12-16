@@ -284,12 +284,12 @@ export function SpaceMenu({ id }: { id: ID }) {
         onClick={() => {
           dismiss()
           organize((d) => {
-            spaceById(d.data, id).collapsed = !space.collapsed
+            d.layout.collapsed[id] = !(d.layout.collapsed[id] ?? space.collapsed)
           })
         }}
       >
-        {space.collapsed ? <ChevronRight /> : <ChevronDown />}
-        {space.collapsed ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'}
+        {(s.layout.collapsed[id] ?? space.collapsed) ? <ChevronRight /> : <ChevronDown />}
+        {(s.layout.collapsed[id] ?? space.collapsed) ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'}
       </button>
       <hr />
       <button className="menu-line" onClick={() => execute('manageSpaces')}>
