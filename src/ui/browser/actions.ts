@@ -75,10 +75,10 @@ export function library(section: LibrarySection) {
   showLibrary(get().library === section ? undefined : section)
 }
 
-export function copyText(text: string, message = 'URL copied') {
+export function copyText(text: string, message = 'Copied Current URL', shareURL?: string) {
   if (!text) return
   void request('clipboard', { text })
-    .then(() => toast(message))
+    .then(() => toast(message, undefined, undefined, shareURL))
     .catch(notifyError)
 }
 
@@ -91,7 +91,14 @@ export async function copyPages(pages: Page[], mode = 'copy') {
       ?.executeJavaScript('window.getSelection()?.toString()')
     if (selected) links.unshift('> ' + String(selected).replaceAll('\n', '\n> ') + '\n')
   }
-  copyText(links.join('\n'), pages.length === 1 ? 'URL copied' : 'Copied ' + pages.length + ' URLs')
+  const single = pages.length === 1
+  const type = mode === 'markdown' ? ' as Markdown' : mode === 'quote' ? ' as Quote' : ''
+  const label = single
+    ? type
+      ? 'Copied URL' + type
+      : 'Copied Current URL'
+    : 'Copied ' + pages.length + ' URLs' + type
+  copyText(links.join('\n'), label, single && mode === 'copy' ? links[0] : undefined)
 }
 
 export function createFolder(position?: Position, ids = get().multi) {
@@ -568,7 +575,7 @@ export function execute(id: string) {
     case 'vertical':
       if (state.peek) promote(space.id, id === 'split' ? 'horizontal' : 'vertical')
       else if (tab && tab.pages.length < MAX_PANES) openBar(id)
-      else toast(tab ? 'This Split View already has four panes.' : 'Open a tab to start a Split View.')
+      else toast(tab ? 'Cannot Add New Pane' : 'Open a tab to start a Split View.')
       break
     case 'copy':
     case 'markdown':

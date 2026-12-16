@@ -662,31 +662,108 @@ body.grabbing * {
   display: flex;
   position: absolute;
   z-index: 120;
-  left: 50%;
-  bottom: 34px;
-  transform: translateX(-50%);
-  background: #1d1b25ec;
-  backdrop-filter: blur(12px);
-  color: #fcfcfe;
+  right: 19px;
+  --sheen: linear-gradient(#fff6, #fff3);
+  background: var(--sheen), linear-gradient(rgb(var(--toast) / 0.8), rgb(var(--toast) / 0.8)), #fff5;
+  color: #0d0c12;
   align-items: center;
-  gap: 9px;
-  padding: 10px 15px;
-  box-shadow: var(--panel-shadow);
+  gap: 14px;
+  padding: 10px 13px;
+  box-shadow:
+    0 1px 4px #0000001a,
+    0 6px 22px #00000014,
+    inset 0 0 0 1px #0000004d;
   border-radius: 12px;
-  animation: toast-in 0.29s var(--spring);
-  max-width: 85%;
+  corner-shape: superellipse(1.29);
+  transform-origin: center top;
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  font-weight: 570;
+  min-height: 42px;
+  animation: toast-in 400ms both;
+  max-width: min(85%, 460px);
   overflow-wrap: anywhere;
 }
+.toast.deep {
+  --sheen: linear-gradient(#0003, #0006);
+  color: white;
+}
+.toast.copied {
+  min-width: 195px;
+}
+.toast.copied > span {
+  flex: 1;
+}
+.little .toast {
+  right: 8px;
+}
 .toast button {
-  background: #fff2;
-  padding: 5px 9px;
+  background: #fff9;
+  box-shadow: inset 0 0 0 0.5px #0002;
+  height: 27px;
+  padding-inline: 9px;
   border-radius: 7px;
   font-size: 12px;
+  display: grid;
+  place-items: center;
+}
+.toast.deep button {
+  background: #ffffff26;
+  box-shadow: inset 0 0 0 0.5px #fff2;
+}
+.toast .toast-share {
+  width: 29px;
+  padding: 0;
+}
+.toast button:hover {
+  filter: brightness(1.12);
+}
+.toast button:active {
+  transform: scale(0.96);
+}
+.toast .toast-link {
+  font: inherit;
+  padding: 0;
+  height: auto;
+  background: none;
+  box-shadow: none;
+}
+.toast.leaving {
+  animation: toast-out 82ms ease-in forwards;
+}
+@media (min-resolution: 2dppx) {
+  .toast {
+    box-shadow:
+      0 6px 22px #00000014,
+      inset 0 0 0 0.5px #0000004d;
+  }
 }
 @keyframes toast-in {
-  from {
+  0% {
     opacity: 0;
-    transform: translate(-50%, 12px) scale(0.96);
+    transform: scale(0.41);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(0.72);
+  }
+  30% {
+    transform: scale(0.965);
+  }
+  47% {
+    transform: scale(1.043);
+  }
+  70% {
+    transform: scale(1.01);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: scale(0.65);
   }
 }
 .permission {

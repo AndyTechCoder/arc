@@ -1107,3 +1107,12 @@
 .mac .address-body {
   font-weight: 500;
 }
+.app:not(.mac) .sidebar-options kbd {
+  font-size: 10px;
+  padding-right: 6px;
+  letter-spacing: -0.04em;
+}
+.app:not(.mac) .sidebar-options button {
+  grid-template-columns: 32px auto 1fr;
+  gap: 2px;
+}

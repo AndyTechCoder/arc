@@ -118,12 +118,15 @@ jobs:
       - name: Start the native app from the read-only disk image
         if: github.event_name != 'pull_request'
         run: bash scripts/mac-smoke.sh
+        env:
+          COMPARE_LAUNCH: ${{ contains(github.event.head_commit.message, '[compare-mac]') }}
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: macOS-browser-tests
           path: |
             test-results/**/*.png
+            test-results/packaged-timing/*.jpg
             playwright-report/
           retention-days: 7
 
@@ -142,6 +145,8 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: Reference-window
-          path: test-results/reference-native.png
+          path: |
+            test-results/reference-native.png
+            test-results/reference-timing/*.jpg
           if-no-files-found: warn
           retention-days: 1

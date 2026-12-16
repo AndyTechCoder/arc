@@ -40,7 +40,11 @@ if ! "$stage/window-check" "$pid" >"$stage/window"; then
 fi
 read -r window width height <"$stage/window"
 echo "Observed $app window at ${width} x ${height} in $arch disk image."
-sleep 4
+if [[ "$kind" = reference || "${COMPARE_LAUNCH:-}" = true ]]; then
+  node scripts/window-frames.mjs "$window" "$kind"
+else
+  sleep 4
+fi
 kill -0 "$pid"
 if [[ "$window" =~ ^[1-9][0-9]*$ ]]; then
   screencapture -x -o -l "$window" "test-results/$kind-native.png" || echo "Window capture is unavailable on this runner."

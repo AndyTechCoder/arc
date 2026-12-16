@@ -110,7 +110,14 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   expanded?: ID
   find?: { query: string; matches: number; current: number }
   permission?: PermissionRequest
-  toast?: { message: string; action?: string; label?: string }
+  toast?: {
+    message: string
+    action?: string
+    label?: string
+    shareURL?: string
+    sequence: number
+    leaving?: boolean
+  }
   status?: string
   drag?: {
     ids: ID[]
@@ -433,17 +440,27 @@ export function showLibrary(section?: LibrarySection) {
 }
 
 let timer: ReturnType<typeof setTimeout>
-export function toast(message: string, label?: string, action?: string) {
+let sequence = 0
+export function toast(message: string, label?: string, action?: string, shareURL?: string) {
   clearTimeout(timer)
+  const next = ++sequence
   update((s) => {
-    s.toast = { message, action, label }
+    s.toast = { message, action, label, shareURL, sequence: next }
   })
   timer = setTimeout(
-    () =>
+    () => {
       update((s) => {
-        s.toast = undefined
-      }),
-    action ? 4100 : 2100,
+        if (s.toast?.sequence === next) s.toast.leaving = true
+      })
+      timer = setTimeout(
+        () =>
+          update((s) => {
+            if (s.toast?.sequence === next) s.toast = undefined
+          }),
+        82,
+      )
+    },
+    action || shareURL || message.startsWith('You can use') ? 4850 : 2600,
   )
 }
 

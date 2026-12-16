@@ -122,3 +122,31 @@ test('Space creation, Profile isolation, icon search and theme editing', async (
   expect(snapshot.settings.appearance).toBe('dark')
   expect(snapshot.spaces[2].profileId).toBe(snapshot.profiles[1].id)
 })
+
+test('copied links and background tabs use interactive notifications in the content corner', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await d.guestKey('C', [primary, 'shift'])
+  const note = p.locator('.toast')
+  await expect(note).toHaveText('Copied Current URL')
+  await expect(note.getByRole('button', { name: 'Share' })).toBeVisible()
+  expect(await p.evaluate(() => window.arc.request('clipboard', {}))).toBe(d.url)
+  await d.snap(info.outputPath('copy-link.png'))
+  const bounds = await note.boundingBox()
+  expect(bounds).toMatchObject({ height: 47, y: 58 })
+  expect(bounds!.width + bounds!.x).toBe(1005)
+  await d.guestKey('S', [primary])
+  await expect
+    .poll(() => p.locator('.page-frame.active webview').evaluate((el) => el.clientWidth))
+    .toBeGreaterThan(950)
+  await d.guestClick('#link', [primary])
+  await expect(note).toHaveText('New Tab Created')
+  expect(await d.guest('document.title')).toBe('Hotel de Russie')
+  await note.getByRole('button', { name: 'New Tab Created' }).click()
+  await expect(note).toHaveCount(0)
+  await d.ready('Italian Gardens')
+})

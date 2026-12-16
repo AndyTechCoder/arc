@@ -253,7 +253,7 @@ export function openURL(
   }
   const split = options.axis && tab
   if (split && tab.pages.length >= MAX_PANES) {
-    toast('A Split View can have up to four tabs.')
+    toast('Cannot Add New Pane')
     return
   }
   const dest = options.destination ?? { spaceId: space.id, zone: 'today' }
@@ -285,7 +285,13 @@ export function openURL(
     s.editing = undefined
   })
   if (options.background && state.layout.sidebarHidden)
-    toast('New Tab Created', 'View', 'focus:' + addedId)
+    toast(
+      dest.spaceId === space.id
+        ? 'New Tab Created'
+        : 'New Tab Created in ' + spaceById(state.data, dest.spaceId).name,
+      undefined,
+      'focus:' + addedId,
+    )
   if (!options.background) focusContent()
 }
 

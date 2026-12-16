@@ -79,3 +79,33 @@ export function paletteAccent(color: string) {
     ? '#1c25ff'
     : toHex({ ...c, s: Math.max(0.77, c.s), b: clamp(c.b * 0.76, 0.48, 0.88) })
 }
+
+// These colors deliberately keep the adjusted P3 components as the RGB fill.
+// Converting them back through toHex() changes the light/dark threshold.
+export function toastColors(colors: string[]) {
+  const moved = (colors.length ? colors : ['#666789']).map((hex) => {
+    const hsv = fromHex(hex)
+    const light = hsv.b * (1 - hsv.s / 2)
+    const sat = light === 0 || light === 1 ? 0 : (hsv.b - light) / Math.min(light, 1 - light)
+    const s = clamp(sat + (sat < 0.1 ? 0 : sat < 0.3 ? 0.4 : sat < 0.7 ? 0.2 : 0))
+    const l = clamp(
+      light +
+        (light < 0.1
+          ? sat < 0.2
+            ? 0.3
+            : 0.15
+          : light < 0.45 || light > 0.95
+            ? -0.05
+            : light < 0.8
+              ? 0.1
+              : -0.25),
+    )
+    return [0, 8, 4].map((i) => {
+      const k = (i + hsv.h / 30) % 12
+      return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+    })
+  })
+  const avg = [0, 1, 2].map((i) => moved.reduce((sum, c) => sum + c[i], 0) / moved.length)
+  const dark = (Math.max(...avg) + Math.min(...avg)) / 2 < 0.45
+  return { dark, rgb: avg.map((c) => Math.round(c * 255)).join(' ') }
+}

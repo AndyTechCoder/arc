@@ -7,7 +7,8 @@ import { ImportStart, ImportPreview } from './setup/Import'
 import { SpaceMenu, ChooseIcon, ProfilePicker, FolderPreview } from './spaces/Spaces'
 import { ThemePicker } from './spaces/ThemePicker'
 import { useEffect, useState } from 'react'
-import { Check, FileText, PanelTop, PlusSquare } from 'lucide-react'
+import { Toast } from './common/Toast'
+import { FileText, PanelTop, PlusSquare } from 'lucide-react'
 import { activePage, removeSpace, removeDocument, tabById, titleOf } from '../shared/workspace'
 import { webURL } from '../shared/urls'
 import { current, dismiss, request, update, hidePanel, organize, useUI, type Panel } from './store'
@@ -255,24 +256,7 @@ export function Overlays() {
   return (
     <>
       {s.panel && <PanelContent panel={s.panel} />}
-      {note && (
-        <div className="toast" role="status">
-          <Check size={15} strokeWidth={2.6} />
-          <span>{note.message}</span>
-          {note.action && (
-            <button
-              onClick={() => {
-                update((s) => {
-                  s.toast = undefined
-                })
-                execute(note.action!)
-              }}
-            >
-              {note.label}
-            </button>
-          )}
-        </div>
-      )}
+      {note && <Toast note={note} key={note.message} />}
       <Permissions />
     </>
   )
