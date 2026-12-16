@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,13 +9,10 @@ import {
   FolderPlus,
   Palette as PaletteIcon,
   Pencil,
-  Search,
   Share,
   Smile,
   Trash2,
-  X,
 } from 'lucide-react'
-import emoji from 'emojibase-data/en/compact.json'
 import { changeProfile, newProfile, profileFor, spaceById } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
 import type { ID, Space } from '../../shared/types'
@@ -24,143 +21,8 @@ import { IconButton, Keys, Modal, Popover } from '../common/Controls'
 import { confirm, createFolder, execute } from '../browser/actions'
 import { editItem, focusSpace } from '../browser/navigation'
 
-const quick = [
-  '🏡',
-  '🎧',
-  '💼',
-  '✨',
-  '🦊',
-  '🎒',
-  '🦉',
-  '🏄',
-  '🌊',
-  '🌵',
-  '🐝',
-  '🪐',
-  '🌈',
-  '☕',
-  '🌸',
-  '🍓',
-  '🍊',
-  '🌍',
-  '🎯',
-  '🎮',
-  '🎬',
-  '📚',
-  '🧩',
-  '🧑‍💻',
-  '📐',
-  '🔮',
-  '💡',
-  '💜',
-]
-const icons = emoji.map(({ label, unicode, tags, group }) => ({
-  label,
-  unicode,
-  group,
-  match: (label + ' ' + (tags ?? []).join(' ')).toLowerCase(),
-}))
-const groups = [
-  'Smileys & Emotion',
-  'People & Body',
-  '',
-  'Animals & Nature',
-  'Food & Drink',
-  'Travel & Places',
-  'Activities',
-  'Objects',
-  'Symbols',
-  'Flags',
-]
-
-export function EmojiGrid({ value, onPick }: { value: string; onPick: (icon: string) => void }) {
-  const [query, search] = useState('')
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (q)
-      return [{ title: 'Results', items: icons.filter((e) => e.match.includes(q) || e.unicode === q) }]
-    return [
-      {
-        title: 'Suggested',
-        items: quick.map((unicode) => ({
-          unicode,
-          label: icons.find((i) => i.unicode === unicode)?.label ?? unicode,
-        })),
-      },
-      ...groups
-        .map((title, group) => ({ title, items: icons.filter((e) => e.group === group) }))
-        .filter((g) => g.items.length),
-    ]
-  }, [query])
-  return (
-    <div className="emoji-grid">
-      <div className="search-box">
-        <Search size={14} />
-        <input
-          placeholder="Search emoji"
-          aria-label="Search emoji"
-          autoFocus
-          value={query}
-          onChange={(e) => search(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              if (results[0]?.items.length) onPick(results[0].items[0].unicode)
-            }
-          }}
-        />
-        {query && (
-          <button onClick={() => search('')} aria-label="Clear search">
-            <X size={13} />
-          </button>
-        )}
-      </div>
-      <div className="emoji-list" key={query}>
-        {results.map(({ title, items }) => (
-          <section key={title}>
-            <h4>{items.length ? title : 'No matching emoji'}</h4>
-            <div>
-              {items.map(({ unicode, label }, i) => (
-                <button
-                  key={i}
-                  title={label}
-                  aria-label={label}
-                  aria-pressed={value === unicode}
-                  onClick={() => onPick(unicode)}
-                  type="button"
-                >
-                  {unicode}
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-      <button type="button" className="remove-icon" onClick={() => onPick('')}>
-        Remove Icon
-      </button>
-    </div>
-  )
-}
-
-export function ChooseIcon({ id, space }: { id: ID; space?: boolean }) {
-  const s = useUI()
-  const selected = space ? s.data.spaces.find((v) => v.id === id) : s.data.items[id]
-  return (
-    <Modal className="icon-dialog" label="Change Icon">
-      <EmojiGrid
-        value={selected?.icon ?? ''}
-        onPick={(icon) => {
-          organize((d) => {
-            const item = space ? d.data.spaces.find((v) => v.id === id) : d.data.items[id]
-            if (item) item.icon = icon
-            hidePanel(d)
-          })
-        }}
-      />
-    </Modal>
-  )
-}
+import { SymbolMark } from '../common/SymbolMark'
+export { ChooseIcon } from './IconPicker'
 
 export function SpaceBadge({ space }: { space: Space }) {
   const dark = useUI((s) => s.dark)
@@ -169,7 +31,7 @@ export function SpaceBadge({ space }: { space: Space }) {
       className="space-badge"
       style={{ background: themeValues(space.theme, dark).style['--gradient'] }}
     >
-      {space.icon || <span>{space.name[0]}</span>}
+      {space.icon ? <SymbolMark icon={space.icon} size={25} /> : <span>{space.name[0]}</span>}
     </div>
   )
 }
@@ -198,7 +60,12 @@ export function SpaceMenu({ id }: { id: ID }) {
     <Popover className="space-menu" width={235}>
       <div className="row menu-space-title">
         <button
-          onClick={() => present({ kind: 'icon', id, space: true })}
+          onClick={(e) =>
+            present(
+              { kind: 'icon', id, space: true },
+              document.querySelector('.space-heading .space-icon') ?? e.currentTarget,
+            )
+          }
           aria-label="Choose Space icon"
         >
           <SpaceBadge space={space} />
@@ -239,7 +106,15 @@ export function SpaceMenu({ id }: { id: ID }) {
         <Pencil />
         Rename Space
       </button>
-      <button className="menu-line" onClick={() => present({ kind: 'icon', id, space: true })}>
+      <button
+        className="menu-line"
+        onClick={(e) =>
+          present(
+            { kind: 'icon', id, space: true },
+            document.querySelector('.space-heading .space-icon') ?? e.currentTarget,
+          )
+        }
+      >
         <Smile />
         Change Icon…
       </button>

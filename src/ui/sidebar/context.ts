@@ -104,7 +104,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
       editItem(id)
       break
     case 'icon':
-      present({ kind: 'icon', id }, anchor)
+      present({ kind: 'icon', id }, anchor.querySelector('.row-icon,.pane-chip') ?? anchor)
       break
     case 'resetInfo':
       organize((d) => {

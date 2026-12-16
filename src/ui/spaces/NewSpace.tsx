@@ -3,10 +3,11 @@ import { ChevronDown, CircleUserRound, Info, Palette, Plus } from 'lucide-react'
 import { closeItem, moveItems, newProfile, newSpace, selectTab, tabsIn } from '../../shared/workspace'
 import type { ID, Theme } from '../../shared/types'
 import { current, dismiss, hidePanel, organize, selectInWindow, update, useUI } from '../store'
-import { IconButton, Popover } from '../common/Controls'
+import { IconButton } from '../common/Controls'
 import { WindowHeader } from '../browser/Toolbar'
 import { focusSpace } from '../browser/navigation'
-import { EmojiGrid } from './Spaces'
+import { IconPicker } from './IconPicker'
+import { SymbolMark } from '../common/SymbolMark'
 import { ThemeCard } from './ThemePicker'
 
 const startTheme: Theme = {
@@ -53,7 +54,7 @@ function CreationArt({ icon, name, creating }: { icon: string; name: string; cre
           <div />
         </div>
         <div className="art-back">
-          <b>{icon || name.charAt(0).toUpperCase()}</b>
+          <b>{icon ? <SymbolMark icon={icon} size={36} /> : name.charAt(0).toUpperCase()}</b>
         </div>
       </div>
     </div>
@@ -65,13 +66,14 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
   const source = convert ? s.data.items[convert] : undefined
   const folder = source?.kind === 'folder' ? source : undefined
   const [name, setName] = useState(folder?.name ?? '')
-  const [icon, setIcon] = useState(folder?.icon?.startsWith('symbol:') ? '' : (folder?.icon ?? ''))
+  const [icon, setIcon] = useState(folder?.icon ?? '')
   const [drawer, setDrawer] = useState<'emoji' | 'theme'>()
   const theme = s.themePreview ?? startTheme
   const [profileId, select] = useState(current(s).profile.id)
   const [profileName, rename] = useState('')
   const [creating, setCreating] = useState(false)
   const field = useRef<HTMLInputElement>(null)
+  const iconButton = useRef<HTMLButtonElement>(null)
   const themeButton = useRef<HTMLButtonElement>(null)
   const newAccount = profileId === 'new'
   const valid = !!name.trim() && (!newAccount || !!profileName.trim())
@@ -88,7 +90,8 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
   }, [])
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || drawer === 'theme' || (!creating && !drawer)) return
+      if (e.key !== 'Escape' || drawer === 'theme' || drawer === 'emoji' || (!creating && !drawer))
+        return
       e.preventDefault()
       if (drawer) setDrawer(undefined)
       field.current?.focus()
@@ -158,11 +161,12 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
             <div className="draft-name">
               <button
                 type="button"
+                ref={iconButton}
                 aria-label="Choose a Space icon"
                 className={'draft-icon' + (icon ? ' chosen' : '')}
                 onClick={() => setDrawer('emoji')}
               >
-                {icon || <Plus size={11} />}
+                {icon ? <SymbolMark icon={icon} /> : <Plus size={11} />}
               </button>
               <input
                 ref={field}
@@ -237,30 +241,27 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
                 aria-label={'Switch to ' + sp.name}
                 onClick={() => focusSpace(sp.id)}
               >
-                {sp.icon || <i />}
+                {sp.icon ? <SymbolMark icon={sp.icon} /> : <i />}
               </button>
             ))}
-            <span className="space-dot current">{icon || <i />}</span>
+            <span className="space-dot current">{icon ? <SymbolMark icon={icon} /> : <i />}</span>
           </div>
         </div>
       </aside>
       {drawer === 'emoji' && (
-        <Popover
-          width={264}
-          height={265}
-          className="draft-emoji"
-          point={{ x: 14, y: field.current!.getBoundingClientRect().bottom + 7 }}
-          close={() => setDrawer(undefined)}
-        >
-          <EmojiGrid
-            value={icon}
-            onPick={(i) => {
-              setIcon(i)
-              setDrawer(undefined)
-              field.current?.focus()
-            }}
-          />
-        </Popover>
+        <IconPicker
+          value={icon}
+          anchor={iconButton.current?.getBoundingClientRect()}
+          close={() => {
+            setDrawer(undefined)
+            field.current?.focus()
+          }}
+          onPick={(i) => {
+            setIcon(i)
+            setDrawer(undefined)
+            field.current?.focus()
+          }}
+        />
       )}
       {drawer === 'theme' && (
         <ThemeCard

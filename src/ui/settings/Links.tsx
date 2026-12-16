@@ -1,3 +1,4 @@
+import { textIcon } from '../../shared/symbols'
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, CircleMinus, CornerDownRight, Info, Link, Plus, X } from 'lucide-react'
 import type { Route } from '../../shared/types'
@@ -30,7 +31,7 @@ function Destination({
         <option value="current">Most Recent Space</option>
         {spaces.map((space) => (
           <option value={space.id} key={space.id}>
-            {(space.icon + ' ' + space.name).trim()}
+            {(textIcon(space.icon) + ' ' + space.name).trim()}
           </option>
         ))}
       </optgroup>

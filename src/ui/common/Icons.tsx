@@ -1,5 +1,7 @@
 import { useId, type SVGProps } from 'react'
 import { FileText, Globe, NotebookPen, PenTool, SquarePlay } from 'lucide-react'
+import { SymbolMark, glyphImage } from './SymbolMark'
+import { symbolName } from '../../shared/symbols'
 import { hostOf } from '../../shared/urls'
 
 type Shape = SVGProps<SVGSVGElement> & { size?: number }
@@ -62,12 +64,14 @@ export const LibraryIcon = (props: Shape) => (
   </Symbol>
 )
 interface FolderProps {
+  icon?: string
   open?: boolean
   preview?: boolean
   size?: number
 }
-export function FolderIcon({ open = false, preview = false, size = 16 }: FolderProps) {
+export function FolderIcon({ open = false, preview = false, size = 16, icon }: FolderProps) {
   const fill = useId()
+  const symbol = symbolName(icon)
   return (
     <span
       className={'folder-glyph' + (open ? ' expanded' : preview ? ' previewed' : '')}
@@ -111,6 +115,11 @@ export function FolderIcon({ open = false, preview = false, size = 16 }: FolderP
           stroke="none"
         />
       </svg>
+      {symbol && (
+        <span className="folder-front folder-symbol">
+          <span style={{ maskImage: 'url("' + glyphImage(symbol) + '")' }} />
+        </span>
+      )}
     </span>
   )
 }
@@ -188,7 +197,7 @@ export function Favicon({
   if (icon)
     return (
       <span className="item-emoji" style={{ fontSize: size, width: size, height: size }}>
-        {icon}
+        <SymbolMark icon={icon} size={size} />
       </span>
     )
   if (favicon?.startsWith('data:image/'))

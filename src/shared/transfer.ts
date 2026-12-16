@@ -1,3 +1,4 @@
+import { symbolName } from './symbols'
 import { Parser } from 'htmlparser2'
 import type { Bookmark, ID, Position, Profile, Workspace, Zone } from './types'
 import { displayURL, webURL } from './urls'
@@ -62,6 +63,8 @@ const blank = (name: string, profile = ''): ImportSpace => ({
 
 function iconFor(record: Dict) {
   const icon = dict(dict(record.customInfo).iconType)
+  const rawName = string(icon.icon) || string(dict(icon.icon)._0)
+  if (symbolName('symbol:' + rawName)) return 'symbol:' + rawName
   const newer = string(icon.emoji_v2) || string(dict(icon.emoji_v2)._0) || string(icon.emoji)
   if (newer) return newer.slice(0, 32)
   if (

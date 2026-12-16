@@ -24,6 +24,7 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | Toolbars | 32 standard, 40 in Developer Mode | `src/ui/browser/toolbar.css` |
 | Settings | 684 × 650 window, 508 × 500 link routing editor | `src/ui/settings/` |
 | Site controls | 262 wide and a 48 × 32 opening tool cell | `src/ui/browser/SiteControl.tsx` |
+| Icon picker | 272 wide and 272 high, 254 × 27 search, 8 columns on a 31 point pitch. Folder picker 144 high | `src/ui/spaces/IconPicker.tsx` |
 | Theme picker | 355 × 503, five pages of nine swatches | `src/ui/spaces/ThemePicker.tsx` |
 | Boost | 183 wide and 588 high before viewport clamping | `src/ui/tools/BoostEditor.tsx` |
 
@@ -45,6 +46,7 @@ Run `node scripts/verify-welcome.mjs actual.png reference.png` with two matching
 - The official [export instructions](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc) and [service retirement FAQ](https://resources.arc.net/hc/en-us/articles/44413577819159-Arc-Sunset-Frequently-Asked-Questions) inform the local-first design and migration options.
 - [How-To Geek's Mac review](https://www.howtogeek.com/887230/arc-browser-review/) shows historical first-run typography, button placement and the Getting Started page.
 - The community's [Arc observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) and [comparison notes](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md) provide recent measurements, including panel geometry, color samples and interaction sequences. These are secondary observations and need independent checks against the target machine.
+- [Arc’s saved icon identifiers](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Sources/CraCore/ArcSpaceIcon.swift) supply the names and ordering of the 56 symbols. The artwork uses [Ionicons](https://ionicons.com/), with a 24-symbol subset for folders.
 - [Sidebar and export observations for Arc 1.170](https://github.com/bnfy/blanc/blob/main/docs/evidence/arc-1-170-mac-sidebar-and-export-2026-10-23.md) describe the distinction between a Markdown export and a saved sidebar.
 
 ## Implementation boundaries

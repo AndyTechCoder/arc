@@ -61,6 +61,7 @@ test('StorableSidebar restores ordered tab collections and avoids cyclic referen
             {
               id: 'w',
               title: 'Work',
+              customInfo: { iconType: { icon: 'airplane' } },
               profile: { custom: { _0: { directoryBasename: 'Profile 2' } } },
               containerIDs: ['pinned', 'pw'],
             },
@@ -88,6 +89,7 @@ test('StorableSidebar restores ordered tab collections and avoids cyclic referen
   assert.equal(w.profiles[0].favorites.length, 1)
   assert.notEqual(w.spaces[2].profileId, w.spaces[3].profileId)
   assert.equal(w.spaces[2].icon, '🌵')
+  assert.equal(w.spaces[3].icon, 'symbol:airplane')
   const split = tabsIn(w, w.spaces[2])
     .map((id) => tabById(w, id))
     .find((t) => t?.pages.length === 2)!

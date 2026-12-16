@@ -1,3 +1,4 @@
+import { SymbolMark } from '../common/SymbolMark'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
@@ -348,7 +349,7 @@ export function OpenIn() {
       <h3>Open in Space</h3>
       {s.data.spaces.map((sp) => (
         <button className="menu-line" key={sp.id} onClick={() => promote(sp.id)}>
-          <span className="space-small">{sp.icon || '•'}</span>
+          <span className="space-small">{sp.icon ? <SymbolMark icon={sp.icon} /> : '•'}</span>
           <span className="truncate">{sp.name}</span>
           {sp.id === space.id && <Check size={14} />}
         </button>

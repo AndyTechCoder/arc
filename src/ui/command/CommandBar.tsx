@@ -1,3 +1,4 @@
+import { SymbolMark } from '../common/SymbolMark'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import {
   ArrowRight,
@@ -29,7 +30,13 @@ function ResultIcon({ result: r, size = 15 }: { result?: Result; size?: number }
     return <Favicon url={r.url} favicon={r.favicon} size={size} />
   if (r.kind === 'tab') return <Favicon {...r.page} icon={r.icon} size={size} />
   if (r.kind === 'space' || r.kind === 'move')
-    return r.icon ? <span>{r.icon}</span> : <Globe size={size} />
+    return r.icon ? (
+      <span>
+        <SymbolMark icon={r.icon} size={size} />
+      </span>
+    ) : (
+      <Globe size={size} />
+    )
   if (r.kind === 'folder') return <FolderIcon size={size + 2} />
   if (r.kind === 'answer') return <Calculator size={size} />
   if (r.kind === 'command') {
@@ -295,7 +302,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                   {result.subtitle && !compact && <span> — {result.subtitle}</span>}
                   {result.kind === 'move' && !moving && (
                     <span className="move-target">
-                      {result.icon} {result.trailing}
+                      <SymbolMark icon={result.icon} size={12} /> {result.trailing}
                     </span>
                   )}
                 </div>

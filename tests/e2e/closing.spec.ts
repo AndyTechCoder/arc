@@ -134,13 +134,11 @@ test('the pin reset target swaps its subtitle with the modifier and separates th
   const key = async (type: 'keyDown' | 'keyUp') =>
     d.app.evaluate(
       ({ webContents }, { id, type, mod, primary }) => {
-        webContents
-          .fromId(id)
-          ?.sendInputEvent({
-            type,
-            keyCode: mod,
-            modifiers: type === 'keyDown' ? [primary === 'meta' ? 'meta' : 'control'] : [],
-          })
+        webContents.fromId(id)?.sendInputEvent({
+          type,
+          keyCode: mod,
+          modifiers: type === 'keyDown' ? [primary === 'meta' ? 'meta' : 'control'] : [],
+        })
       },
       { id: guestId, type, mod, primary },
     )
@@ -174,12 +172,15 @@ test('pin close, Archive this tab, and per-pane close have distinct pointer acti
   const row = p.locator('[data-item="' + id + '"]')
   await row.hover()
   await expect(row.locator('.row-close')).toHaveAttribute('title', 'Close and Keep Pinned')
-  const rect = (await row.boundingBox())!
-  expect(await row.locator('.row-close').boundingBox()).toMatchObject({
-    width: 24,
-    height: 24,
-    x: rect.x + rect.width - 30,
-  })
+  // Wait for the row's entry spring to finish before measuring its hit area.
+  await expect.poll(() => row.boundingBox()).toMatchObject({ x: 8, width: 212 })
+  await expect
+    .poll(() => row.locator('.row-close').boundingBox())
+    .toMatchObject({
+      width: 24,
+      height: 24,
+      x: 190,
+    })
   await row.locator('.row-close').click()
   await expect(row).not.toHaveClass(/current/)
   expect((await d.snapshot()).archive).toHaveLength(0)

@@ -1,3 +1,4 @@
+import { textIcon } from './symbols'
 import type { NativeMenuItem as Entry } from './bridge'
 import type { ID, Page, Space, Workspace } from './types'
 import { cleanURL, displayURL, webURL } from './urls'
@@ -70,7 +71,7 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
   const spaces = mainSpaces ?? data.spaces
   const destinations = spaces.map((sp) => ({
     id: (mainSpaces ? 'main:' : 'space:') + sp.id,
-    label: (sp.icon + '  ' + sp.name).trim(),
+    label: (textIcon(sp.icon) + '  ' + sp.name).trim(),
     checked: mainSpaces ? undefined : sp.id === spaceId,
   }))
   const move = sub(

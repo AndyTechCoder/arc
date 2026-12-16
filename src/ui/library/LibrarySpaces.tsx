@@ -1,3 +1,4 @@
+import { SymbolMark } from '../common/SymbolMark'
 import { useState, type CSSProperties, type DragEvent } from 'react'
 import { Ellipsis, GripHorizontal, Paintbrush, Plus } from 'lucide-react'
 import type { Position, Space } from '../../shared/types'
@@ -71,10 +72,10 @@ function CardList({ ids, pos }: { ids: string[]; pos: Position }) {
               }}
             >
               {folder ? (
-                item.icon ? (
+                item.icon && !item.icon.startsWith('symbol:') ? (
                   <span>{item.icon}</span>
                 ) : (
-                  <FolderIcon size={19} open={s.layout.folders[id] ?? item.open} />
+                  <FolderIcon icon={item.icon} size={19} open={s.layout.folders[id] ?? item.open} />
                 )
               ) : (
                 <Favicon {...activePage(item)} icon={item.icon} />
@@ -115,9 +116,9 @@ function Card({ space }: { space: Space }) {
         <button
           className="manager-emoji"
           aria-label={'Change icon for ' + space.name}
-          onClick={() => present({ kind: 'icon', id: space.id, space: true })}
+          onClick={(e) => present({ kind: 'icon', id: space.id, space: true }, e.currentTarget)}
         >
-          {space.icon || <i />}
+          {space.icon ? <SymbolMark icon={space.icon} size={18} /> : <i />}
         </button>
         {editing ? (
           <LineEdit

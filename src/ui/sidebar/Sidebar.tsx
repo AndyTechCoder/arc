@@ -1,3 +1,5 @@
+import { textIcon } from '../../shared/symbols'
+import { SymbolMark } from '../common/SymbolMark'
 import {
   useEffect,
   useState,
@@ -295,7 +297,7 @@ function SpaceHeader({ space }: { space: Space }) {
         aria-label={collapsed ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'}
         onClick={() => execute(collapsed ? 'expandPins' : 'collapsePins')}
       >
-        <span className="space-icon">{space.icon || <i />}</span>
+        <span className="space-icon">{space.icon ? <SymbolMark icon={space.icon} /> : <i />}</span>
         {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
       </button>
       {editing ? (
@@ -503,10 +505,11 @@ function Row({
             ) : (
               <span className="row-icon">
                 {folder ? (
-                  icon ? (
+                  icon && !icon.startsWith('symbol:') ? (
                     <span className="item-emoji">{icon}</span>
                   ) : (
                     <FolderIcon
+                      icon={icon}
                       open={open}
                       preview={
                         (s.panel?.kind === 'folder' && s.panel.id === item.id) ||
@@ -609,7 +612,7 @@ function BlankHeader() {
     try {
       const spaces = await request('mainSpaces', undefined)
       const target = await request('menu', {
-        items: spaces.map(({ id, name, icon }) => ({ id, label: (icon + ' ' + name).trim() })),
+        items: spaces.map(({ id, name, icon }) => ({ id, label: (textIcon(icon) + ' ' + name).trim() })),
       })
       if (target) await request('transferTabs', { spaceId: target, active: tab?.id })
     } catch (error) {
@@ -850,7 +853,7 @@ function Footer() {
                 present({ kind: 'spaceMenu', id: space.id }, e.currentTarget)
               }}
             >
-              {space.icon || <i />}
+              {space.icon ? <SymbolMark icon={space.icon} /> : <i />}
             </button>
           ))}
       </div>

@@ -1,3 +1,4 @@
+import { textIcon } from '../../shared/symbols'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   Archive,
@@ -322,7 +323,7 @@ function Filters({
             {chip('little', 'Little Arc')}
             {state.data.spaces
               .filter((space) => space.profileId === current(state).profile.id)
-              .map((sp) => chip(sp.id, (sp.icon + ' ' + sp.name).trim()))}
+              .map((sp) => chip(sp.id, (textIcon(sp.icon) + ' ' + sp.name).trim()))}
           </div>
         </>
       ) : (
