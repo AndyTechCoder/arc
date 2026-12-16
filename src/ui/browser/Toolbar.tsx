@@ -214,11 +214,13 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
   const internal = page?.url.startsWith('arc://')
   const label = !page
     ? 'Search or Enter URL…'
-    : internal
-      ? page.title
-      : wide && (s.data.settings.fullURL || page.developer || isLocal(page.url))
-        ? page.url
-        : displayURL(page.url)
+    : status?.loading && !status.hasDocument && page.title === displayURL(page.url)
+      ? 'about:blank'
+      : internal
+        ? page.title
+        : wide && (s.data.settings.fullURL || page.developer || isLocal(page.url))
+          ? page.url
+          : displayURL(page.url)
   function edit() {
     activate(page)
     openBar(page ? 'location' : 'new', undefined, undefined, undefined, !wide)
@@ -293,7 +295,6 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
           </IconButton>
         </div>
       )}
-      {status?.loading && <i className="url-progress" />}
     </div>
   )
 }

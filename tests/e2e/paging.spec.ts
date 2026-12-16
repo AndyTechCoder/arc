@@ -35,8 +35,16 @@ test('the Library translates the page during a swipe and keeps its layout when s
   await d.ready('Hotel de Russie')
   const frame = p.locator('.page-frame.active.visible')
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 228, width: 786 })
-  const original = await d.guest<number>('innerWidth')
-  await d.guest('window.sizes=[];window.addEventListener("resize",()=>sizes.push(innerWidth));true')
+  // A title can arrive before Chromium delivers the initial macOS resize.
+  // Start recording after the child surface has also presented its layout.
+  const original = await d.guest<number[]>(`new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      window.sizes = []
+      window.addEventListener('resize', () => sizes.push([innerWidth,innerHeight]))
+      resolve([innerWidth,innerHeight])
+    }))
+  })`)
+  expect(original[0]).toBe(786)
   const mid = await wheel(p, '.sidebar', -150)
   expect(mid.taken).toBe(true)
   expect(mid.width).toBe(786)
@@ -49,7 +57,7 @@ test('the Library translates the page during a swipe and keeps its layout when s
   await p.locator('.library-button').filter({ hasText: 'Spaces' }).click()
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 736, width: 786 })
   await d.snap(info.outputPath('library-paged.png'))
-  expect(await d.guest('innerWidth')).toBe(original)
+  expect(await d.guest('[innerWidth,innerHeight]')).toEqual(original)
   expect(await d.guest('sizes')).toEqual([])
   await p.getByText('Archived Tabs', { exact: true }).click()
   await expect(p.getByLabel('Search Archive')).toBeFocused()

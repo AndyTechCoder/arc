@@ -420,7 +420,6 @@ function Row({
   const { tab } = useListSelection()
   const folder = item.kind === 'folder'
   const open = folder && (s.layout.folders[item.id] ?? item.open)
-  const title = titleOf(item)
   const page = !folder && activePage(item)
   const split = !folder && item.pages.length > 1
   const selected = tab?.id === item.id
@@ -429,6 +428,20 @@ function Row({
   const paneClose = split && selected && today && !item.name && !item.icon
   const editing = s.editing?.id === item.id
   const status = page ? s.awake[page.id] : undefined
+  const untitled =
+    page &&
+    today &&
+    !split &&
+    !item.name &&
+    status?.loading &&
+    !status.hasDocument &&
+    page.title === displayURL(page.url)
+  const title =
+    page && !item.name && !split && status?.error
+      ? hostOf(status.error.url) || titleOf(item)
+      : untitled
+        ? 'Untitled'
+        : titleOf(item)
   const isPlaying = status?.audible
   const icon = item.icon
   const dev = today && page && developer(page, s)

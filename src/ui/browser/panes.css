@@ -878,3 +878,24 @@ webview {
     scale 140ms,
     opacity 140ms;
 }
+
+.load-track {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  z-index: 14;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgb(var(--rgb) / var(--track, 0));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.load-track i {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--rgb) / 0.71);
+}
+.little .load-track {
+  top: -5px;
+}

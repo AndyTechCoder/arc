@@ -72,6 +72,7 @@ function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
       p.zoom = undefined
       runtime.color = undefined
     }
+    runtime.hasDocument = true
     delete runtime.resuming
     p.url = url
     p.title = view.getTitle() || displayURL(url)
@@ -85,8 +86,12 @@ function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
 function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   let faviconURL = ''
   const connected = () => liveViews.get(id) === view && view.isConnected
-  view.addEventListener('did-start-loading', () => {
+  // did-start-loading also fires when a subframe starts long after the
+  // document is usable. Only full main-frame navigations own the Stop button.
+  view.addEventListener('did-start-navigation', (e) => {
+    if (!connected() || !e.isMainFrame || e.isInPlace || !webURL(e.url)) return
     change(id, (runtime) => {
+      if (!runtime.loading || runtime.hasDocument) runtime.loadStart = performance.now()
       runtime.loading = true
       runtime.error = undefined
     })
@@ -99,15 +104,18 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     })
     ready()
   })
-  view.addEventListener('did-stop-loading', () => {
-    if (!connected()) return
+  function complete() {
+    if (!connected() || !get().awake[id]?.loading) return
     change(id, (runtime) => {
       runtime.loading = false
       runtime.forward = view.canGoForward()
       runtime.back = view.canGoBack()
     })
-    logVisit(id, false)
-  })
+    if (get().awake[id]?.hasDocument) logVisit(id, false)
+  }
+  view.addEventListener('did-finish-load', complete)
+  // An aborted load may never emit did-finish-load.
+  view.addEventListener('did-stop-loading', complete)
   view.addEventListener('did-navigate', (e) => {
     faviconURL = ''
     if (connected()) updateLocation(view, id, e.url)
@@ -116,7 +124,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     if (e.isMainFrame && connected()) updateLocation(view, id, e.url)
   })
   view.addEventListener('page-title-updated', (event) => {
-    if (!event.title || !connected()) return
+    if (!event.title || !connected() || get().awake[id]?.error || !webURL(view.getURL())) return
     update((s) => {
       const page = pageById(s, id)
       if (!page) return

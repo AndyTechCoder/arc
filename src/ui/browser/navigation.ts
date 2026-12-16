@@ -175,6 +175,7 @@ export function replacePage(id: ID, url: string, title = '') {
     if (runtime) {
       delete runtime.error
       runtime.loading = true
+      runtime.loadStart = performance.now()
       runtime.lastUsed = Date.now()
     }
   })

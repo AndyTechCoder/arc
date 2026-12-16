@@ -195,6 +195,9 @@ export function allowGuests(ctx: WindowContext) {
     }
     if (!ownsPage(ctx, launch)) return
     const handoff = attachPage(ctx, launch, guest)
+    // Stop must be able to target this guest even if a server hasn't sent
+    // its HTTP headers. The embedder's dom-ready notification is too late.
+    send(ctx, 'guestReady', { pageId: launch.pageId, profileId: launch.profileId, id })
     watchPreview(ctx, guest, launch, !!handoff)
     startNavigation(ctx, guest, launch, handoff)
   })
@@ -242,11 +245,18 @@ export async function operateGuest(ctx: WindowContext, { id, op, index }: Reques
       if (history.canGoForward()) history.goForward()
       break
     case 'reload':
-      guest.reload()
+    case 'hardReload': {
+      // Chromium has nothing to reload after cancelling its first request
+      // before headers. Retry that launch in the same Profile and guest.
+      const launch = launches.get(guest)
+      if (launch && !webURL(guest.getURL())) {
+        void guest
+          .loadURL(launch.url, op === 'hardReload' ? { extraHeaders: 'Cache-Control: no-cache\n' } : {})
+          .catch(() => {})
+      } else if (op === 'hardReload') guest.reloadIgnoringCache()
+      else guest.reload()
       break
-    case 'hardReload':
-      guest.reloadIgnoringCache()
-      break
+    }
     case 'stop':
       guest.stop()
       break

@@ -1,0 +1,117 @@
+import { createServer, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { test, expect, primary } from './browser'
+
+// Hand the response back to the test so timings describe the UI, independent
+// of network speed and Mac runner load.
+async function controlled() {
+  const replies = new Map<string, ServerResponse>()
+  const server = createServer((req, res) => {
+    if (req.url === '/favicon.ico') {
+      res.writeHead(204)
+      res.end()
+      return
+    }
+    replies.set(req.url!, res)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    url: 'http://127.0.0.1:' + (server.address() as AddressInfo).port,
+    response: async (path: string) => {
+      await expect.poll(() => replies.has(path)).toBe(true)
+      const reply = replies.get(path)!
+      replies.delete(path)
+      return reply
+    },
+    close: () => {
+      server.close()
+      server.closeAllConnections()
+    },
+  }
+}
+
+test('the first document can be stopped before response headers and a slow load widens above its card', async ({
+  desktop: d,
+}, info) => {
+  const server = await controlled()
+  try {
+    await d.skip()
+    await d.open(server.url + '/pending')
+    const reply = await server.response('/pending')
+    const p = d.page
+    const bar = p.getByRole('progressbar', { name: 'Loading page' })
+    await expect(bar).toHaveAttribute('data-phase', 'waiting')
+    await expect(p.locator('.side-row.tab.current .row-title')).toHaveAttribute('data-tip', 'Untitled')
+    await expect(p.locator('.address-body')).toHaveText('about:blank')
+    await expect(p.getByLabel('Stop Loading', { exact: true })).toBeVisible()
+    await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 597, y: 3, width: 48, height: 4 })
+    await expect(bar).toHaveAttribute('data-phase', 'sweeping')
+    await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 556, y: 3, width: 130, height: 4 })
+    await d.snap(info.outputPath('load-track.png'))
+    await p.getByLabel('Hide Sidebar', { exact: true }).click()
+    await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 447, y: 3, width: 130, height: 4 })
+    await p.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+s')
+    await p.getByLabel('Stop Loading', { exact: true }).click()
+    await expect.poll(() => reply.destroyed).toBe(true)
+    await expect(bar).toHaveCount(0)
+    await p.getByLabel('Reload', { exact: true }).click()
+    const retry = await server.response('/pending')
+    retry.writeHead(200, { 'Content-Type': 'text/html' })
+    retry.end('<!doctype html><title>Second attempt</title><body>Ready')
+    await d.ready('Second attempt')
+    await expect(p.getByLabel('Reload', { exact: true })).toBeVisible()
+  } finally {
+    server.close()
+  }
+})
+
+test('a late child frame never restores Stop once the main document has finished', async ({
+  desktop: d,
+}) => {
+  const server = await controlled()
+  try {
+    await d.skip()
+    await d.open(server.url + '/parent')
+    const page = await server.response('/parent')
+    page.writeHead(200, { 'Content-Type': 'text/html' })
+    page.end(
+      '<!doctype html><title>The Colosseum</title><body>Early morning<script>window.addEventListener("load",()=>setTimeout(()=>{const f=document.createElement("iframe");f.src="/slow";document.body.append(f)},50))</script>',
+    )
+    await d.ready('The Colosseum')
+    const delay = await server.response('/slow')
+    await expect(d.page.getByLabel('Reload', { exact: true })).toBeVisible()
+    await expect(d.page.getByRole('progressbar', { name: 'Loading page' })).toHaveCount(0)
+    expect(delay.destroyed).toBe(false)
+    delay.end('Done')
+    await expect(d.page.getByLabel('Stop Loading', { exact: true })).toHaveCount(0)
+  } finally {
+    server.close()
+  }
+})
+
+test('a failed reload labels the row with the host but keeps its last good title on disk', async ({
+  desktop: d,
+}) => {
+  const server = await controlled()
+  try {
+    await d.skip()
+    await d.open(server.url + '/index')
+    const page = await server.response('/index')
+    page.writeHead(200, { 'Content-Type': 'text/html' })
+    page.end('<!doctype html><title>Roman Holiday</title><body>Hello')
+    await d.ready('Roman Holiday')
+    const row = d.page.locator('.side-row.current.tab')
+    await expect(row).toContainText('Roman Holiday')
+    const id = (await row.getAttribute('data-item'))!
+    server.close()
+    await d.guestKey('R', [primary])
+    await expect(d.page.locator('.load-failed')).toBeVisible()
+    await expect(row.locator('.row-title')).toHaveAttribute('data-tip', '127.0.0.1')
+    await expect(d.page.getByLabel('Reload', { exact: true })).toBeVisible()
+    const saved = (await d.snapshot()).items[id]
+    if (saved.kind !== 'tab') throw Error('The page disappeared')
+    expect(saved.pages[0].title).toBe('Roman Holiday')
+  } finally {
+    server.close()
+  }
+})

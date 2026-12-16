@@ -92,6 +92,8 @@ export interface GuestState {
   back: boolean
   forward: boolean
   loading: boolean
+  loadStart?: number
+  hasDocument?: boolean
   audible: boolean
   media?: MediaStatus
   color?: string
@@ -237,6 +239,7 @@ export function guestState(page: Page, profileId: ID): GuestState {
     back: false,
     forward: false,
     loading: true,
+    loadStart: performance.now(),
     audible: false,
     lastUsed: Date.now(),
   }

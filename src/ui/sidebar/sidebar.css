@@ -197,18 +197,6 @@
 .sidebar:hover .address:not(.wide):hover .camera {
   display: grid;
 }
-.url-progress {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 2.5px;
-  width: 44%;
-  border-radius: 20px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  box-shadow: 0 2px 6px var(--accent);
-  animation: glimmer 1.05s linear infinite;
-  pointer-events: none;
-}
 .space-scroll {
   overflow: auto hidden;
   overflow-y: auto;

@@ -205,6 +205,7 @@ export interface Events {
   extensionsChanged: ID
   extensionTab: { key: string; profileId: ID; url: string; active: boolean }
   yieldPage: { id: ID; profileId: ID }
+  guestReady: { pageId: ID; profileId: ID; id: number }
   selectGuest: number
   closeGuest: number
   historyChanged: ID

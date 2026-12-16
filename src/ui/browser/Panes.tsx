@@ -7,6 +7,7 @@ import { current, pageById, present, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
 import { closePeek, promote, changeActivePage, openBar } from './navigation'
 import { findInPage, stopFind } from './actions'
+import { LoadingBar } from './LoadingBar'
 import { WebPage } from './WebPage'
 import { animatePeek } from './peekMotion'
 import { PageToolbar, PeekToolbar } from './Toolbar'
@@ -179,7 +180,7 @@ function Frame({
 
 export function Panes() {
   const s = useUI()
-  const { tab, page } = current(s)
+  const { tab, page, status } = current(s)
   const [avoid, setAvoid] = useState(false)
   const split = !!(tab && tab.pages.length > 1 && !s.expanded && !s.mediaFullscreen)
   const pages = s.little ? [s.little] : (tab?.pages ?? [])
@@ -209,6 +210,13 @@ export function Panes() {
           })
       }}
     >
+      {page && status && !s.mediaFullscreen && (
+        <LoadingBar
+          key={'progress-' + page.id}
+          status={status}
+          animations={s.data.settings.animations}
+        />
+      )}
       {!pages.length && (
         <div className="empty-page" onDoubleClick={() => openBar()}>
           {s.options.mode === 'incognito' && (

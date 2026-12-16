@@ -126,6 +126,12 @@ async function start() {
     const pageId = Object.keys(state.awake).find((p) => state.awake[p].guestId === id)
     return pageId ? findPage(state.data, pageId) : undefined
   }
+  on('guestReady', ({ pageId, profileId, id }) => {
+    update((s) => {
+      const runtime = s.awake[pageId]
+      if (runtime && !runtime.elsewhere && runtime.profileId === profileId) runtime.guestId = id
+    })
+  })
   on('yieldPage', ({ id, profileId }) => {
     update((s) => {
       const r = s.awake[id]
