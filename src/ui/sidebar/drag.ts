@@ -1,7 +1,7 @@
 import type { PointerEvent as ReactPointer } from 'react'
 import type { ID } from '../../shared/types'
 import { descendants, duplicate, locate } from '../../shared/workspace'
-import { current, get, organize, update, type BrowserState } from '../store'
+import { current, get, organize, update, request, notifyError, type BrowserState } from '../store'
 import { joinTabs, moveTo, copyNavigation, revealItem } from '../browser/navigation'
 
 type Drag = NonNullable<BrowserState['drag']>
@@ -106,6 +106,21 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
       s.drag = undefined
     })
     if (!drag || ev.type === 'pointercancel') return
+    const outside =
+      ev.clientX < 0 || ev.clientY < 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight
+    if (
+      outside &&
+      ['blank', 'browser'].includes(get().options.mode) &&
+      ids.every((v) => get().data.items[v]?.kind === 'tab')
+    ) {
+      void request('transferTabs', {
+        ids,
+        active: current().tab?.id,
+        point: { x: ev.screenX, y: ev.screenY },
+      }).catch(notifyError)
+      return
+    }
+    if (get().options.mode === 'blank' && drag.target && drag.target.zone !== 'today') return
     if (drag.split) {
       joinTabs(drag.split.tabId, ids[0], drag.split.axis, drag.split.before)
     } else if (drag.target) {

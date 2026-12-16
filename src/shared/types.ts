@@ -2,7 +2,7 @@
 // navigation controls belong to the individual window, never to the sidebar file.
 export type ID = string
 export type Appearance = 'auto' | 'light' | 'dark'
-export type Mode = 'browser' | 'incognito' | 'little' | 'settings'
+export type Mode = 'browser' | 'blank' | 'incognito' | 'little' | 'settings'
 export type Axis = 'horizontal' | 'vertical'
 export type Theme = {
   wheel?: 'opposite' | 'analogous'

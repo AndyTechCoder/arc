@@ -135,6 +135,8 @@ export interface Requests {
   windowState: [WindowState, void]
   protectedTabs: [undefined, ID[]]
   openWindow: [WindowOptions, void]
+  transferTabs: [{ ids?: ID[]; spaceId?: ID; point?: { x: number; y: number }; active?: ID }, boolean]
+  mainSpaces: [undefined, { id: ID; name: string; icon: string }[]]
   command: [{ id: string; url?: string; spaceId?: string }, void]
   menu: [{ items: NativeMenuItem[]; point?: MenuPosition }, string | null]
   share: [{ url: string; point: MenuPosition }, void]

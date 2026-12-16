@@ -47,6 +47,7 @@ export function App() {
     edge ? 'edge' : '',
     state.focused ? '' : 'inactive',
     little ? 'little' : '',
+    state.options.mode === 'blank' ? 'standalone' : '',
     settings ? 'settings' : '',
     state.panel?.kind === 'bar' ? 'bar-open' : '',
   ].join(' ')

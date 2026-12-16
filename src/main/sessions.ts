@@ -60,7 +60,7 @@ export function answerPermission(ctx: WindowContext, { id, allow, save }: Reques
 function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
   const policy = (origin: string, keys: string[]) =>
     checkGrants(
-      ctx.store.data.profiles.find((p) => p.id === profileId)?.sites[origin]?.permissions,
+      ctx.shared.data.profiles.find((p) => p.id === profileId)?.sites[origin]?.permissions,
       keys,
     )
   ses.setPermissionCheckHandler((guest, permission, requestingOrigin, details) => {
@@ -93,17 +93,17 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
       if (!owner.window.isDestroyed()) send(owner, 'permissionClosed', id)
       if (guest.isDestroyed() || owner.window.isDestroyed()) return callback(false)
       const now = policy(origin, keys)
-      if (now.denied || !ctx.store.data.profiles.some((p) => p.id === profileId)) return callback(false)
+      if (now.denied || !ctx.shared.data.profiles.some((p) => p.id === profileId)) return callback(false)
       if (save) {
-        const [, changes] = produceWithPatches(ctx.store.data, (data) => {
+        const [, changes] = produceWithPatches(owner.store.data, (data) => {
           const profile = data.profiles.find((p) => p.id === profileId)!
           const site = (profile.sites[origin] ??= {})
           const grants = (site.permissions ??= {})
           for (const k of unanswered)
             if (now.unanswered.includes(k)) setGrant(grants, k, allow ? 'allow' : 'deny')
         })
-        if (changes.length && !ctx.store.commit(ctx.store.revision, changes))
-          broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches: changes })
+        if (changes.length && !owner.store.commit(owner.store.revision, changes))
+          broadcast(owner.store, 'patch', { revision: owner.store.revision, patches: changes })
       }
       callback(allow)
     }
@@ -159,7 +159,7 @@ export function profileSession(ctx: WindowContext, profileId: ID): Session {
     ses.setSpellCheckerEnabled(ctx.store.data.settings.spellcheck)
     setupPermissions(ses, ctx, profileId)
     listenForDownloads(ses, profileId)
-    installBlocker(ses, ctx.store, profileId)
+    installBlocker(ses, ctx.shared, profileId)
     if (!isPrivate) startExtensions(ctx, ses, profileId)
   }
   return ses

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useState,
   useRef,
   type KeyboardEvent,
   type MouseEvent,
@@ -27,7 +28,18 @@ import {
   tabsIn,
   titleOf,
 } from '../../shared/workspace'
-import { current, get, organize, peekOn, present, toast, update, useUI } from '../store'
+import {
+  current,
+  get,
+  organize,
+  peekOn,
+  present,
+  toast,
+  update,
+  useUI,
+  request,
+  notifyError,
+} from '../store'
 import { LineEdit, IconButton, Keys } from '../common/Controls'
 import { Favicon, FolderIcon, LibraryIcon, PlusIcon } from '../common/Icons'
 import { Address, WindowHeader } from '../browser/Toolbar'
@@ -421,9 +433,39 @@ function Row({
   )
 }
 
+function BlankHeader() {
+  const { space, tab } = current(useUI())
+  const [open, setOpen] = useState(false)
+  async function move() {
+    setOpen(true)
+    try {
+      const spaces = await request('mainSpaces', undefined)
+      const target = await request('menu', {
+        items: spaces.map(({ id, name, icon }) => ({ id, label: (icon + ' ' + name).trim() })),
+      })
+      if (target) await request('transferTabs', { spaceId: target, active: tab?.id })
+    } catch (error) {
+      notifyError(error)
+    } finally {
+      setOpen(false)
+    }
+  }
+  return (
+    <header className="blank-header">
+      This Window
+      {!!space.today.length && (
+        <button className={open ? 'opened' : ''} title="Move to main window" onClick={() => void move()}>
+          Move to…
+        </button>
+      )}
+    </header>
+  )
+}
+
 function SpaceList() {
   const s = useUI()
   const { space, tab } = current(s)
+  const blank = s.options.mode === 'blank'
   const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
   const [pinned, today] = [space.pinned, space.today]
   const prevIndex = useRef(0)
@@ -466,9 +508,9 @@ function SpaceList() {
           })
       }}
     >
-      <Favorites />
+      {!blank && <Favorites />}
       <div className="space-list" ref={list}>
-        <SpaceHeader space={space} />
+        {blank ? <BlankHeader /> : <SpaceHeader space={space} />}
         <div
           className={'pinned' + (s.drag?.target?.zone === 'pinned' && !s.drag.over ? ' drop-zone' : '')}
         >
@@ -565,31 +607,34 @@ function Footer() {
         <LibraryIcon size={18} />
       </IconButton>
       <div className="space-dots">
-        {s.data.spaces.map((space, i) => (
-          <button
-            key={space.id}
-            aria-label={'Switch to ' + space.name}
-            title={space.name + '  ' + (i < 9 ? '⌃' + (i + 1) : '')}
-            data-space={space.id}
-            className={
-              'space-dot' +
-              (space.id === s.spaceId ? ' current' : '') +
-              (s.drag?.target?.spaceId === space.id && s.spaceId !== space.id ? ' drag-over' : '')
-            }
-            onClick={() => focusSpace(space.id)}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              present({ kind: 'spaceMenu', id: space.id }, e.currentTarget)
-            }}
-          >
-            {space.icon || <i />}
-          </button>
-        ))}
+        {s.options.mode !== 'blank' &&
+          s.data.spaces.map((space, i) => (
+            <button
+              key={space.id}
+              aria-label={'Switch to ' + space.name}
+              title={space.name + '  ' + (i < 9 ? '⌃' + (i + 1) : '')}
+              data-space={space.id}
+              className={
+                'space-dot' +
+                (space.id === s.spaceId ? ' current' : '') +
+                (s.drag?.target?.spaceId === space.id && s.spaceId !== space.id ? ' drag-over' : '')
+              }
+              onClick={() => focusSpace(space.id)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                present({ kind: 'spaceMenu', id: space.id }, e.currentTarget)
+              }}
+            >
+              {space.icon || <i />}
+            </button>
+          ))}
       </div>
       <IconButton
         label="Create"
         className={'plus-btn' + (s.panel?.kind === 'plus' ? ' opened' : '')}
-        onClick={(e) => present({ kind: 'plus' }, e.currentTarget)}
+        onClick={(e) => {
+          if (s.options.mode !== 'blank') present({ kind: 'plus' }, e.currentTarget)
+        }}
       >
         <PlusIcon size={19} />
       </IconButton>

@@ -135,3 +135,80 @@ test('sidebar resizes past the compact breakpoint, hides and retains width durin
   await handle.dblclick()
   await expect(handle).toHaveAttribute('aria-valuenow', '228')
 })
+
+test('Blank Window shares cookies, keeps its own tabs, and can move them to a Space', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.cookie="signed=yes"')
+  const data = await d.snapshot()
+  const wait = d.app.waitForEvent('window')
+  if (process.platform === 'darwin') await d.guestKey('N', ['meta', 'control'])
+  else await d.page.evaluate(() => window.arc.request('command', { id: 'blank' }))
+  const blank = await wait
+  await expect(blank.locator('.blank-header')).toContainText('This Window')
+  await expect(blank.locator('.space-dot,.favorites,.space-heading')).toHaveCount(0)
+  await typeURL(blank, d.url + 'next')
+  await expect(blank.locator('.side-row.current')).toContainText('Italian Gardens')
+  const value = await blank
+    .locator('.page-frame.active webview')
+    .evaluate((el) => (el as Electron.WebviewTag).executeJavaScript('document.cookie'))
+  expect(value).toBe('signed=yes')
+  await blank.locator('.blank-header').hover()
+  await expect(blank.getByRole('button', { name: 'Move to…' })).toBeVisible()
+  expect((await d.snapshot()).spaces).toEqual(data.spaces)
+  const handle = await d.app.browserWindow(blank)
+  const png = await handle.evaluate(async (win) => (await win.capturePage()).toPNG().toString('base64'))
+  await info.attach('Blank Window', { body: Buffer.from(png, 'base64'), contentType: 'image/png' })
+  await handle.dispose()
+  const closed = blank.waitForEvent('close')
+  await blank
+    .evaluate((spaceId) => window.arc.request('transferTabs', { spaceId }), data.spaces[1].id)
+    .catch((e) => {
+      if (!blank.isClosed()) throw e
+    })
+  await closed
+  await d.ready('Italian Gardens')
+  await expect(d.page.locator('.space-name')).toHaveText('Work')
+  expect((await d.snapshot()).spaces[1].today).toHaveLength(1)
+  expect((await d.snapshot()).archive).toHaveLength(0)
+})
+
+test('tearing off Today moves the tab, tearing off a pin copies it, closing Blank never archives it', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const original = (await d.snapshot()).spaces[0].today[0]
+  async function tear() {
+    const wait = d.app.waitForEvent('window')
+    const success = await d.page.evaluate(
+      (id) => window.arc.request('transferTabs', { ids: [id], point: { x: 410, y: 380 } }),
+      original,
+    )
+    expect(success).toBe(true)
+    const b = await wait
+    await expect(b.locator('.blank-header')).toContainText('This Window')
+    await expect(b.locator('.side-row.current')).toContainText('Hotel de Russie')
+    return b
+  }
+  await d.guestKey('D', [process.platform === 'darwin' ? 'meta' : 'control'])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].pinned).toContain(original)
+  const copy = await tear()
+  expect((await d.snapshot()).spaces[0].pinned).toContain(original)
+  const copied = await copy.evaluate(async () => (await window.arc.request('bootstrap', undefined)).data)
+  expect(copied.spaces[0].today[0]).not.toEqual(original)
+  await closeNative(d, copy)
+  await d.guestKey('D', [process.platform === 'darwin' ? 'meta' : 'control'])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toContain(original)
+  const moved = await tear()
+  expect((await d.snapshot()).items[original]).toBeUndefined()
+  await closeNative(d, moved)
+  expect((await d.snapshot()).archive).toHaveLength(0)
+  await d.restart()
+  expect((await d.snapshot()).archive).toHaveLength(0)
+  expect((await d.snapshot()).items[original]).toBeUndefined()
+})

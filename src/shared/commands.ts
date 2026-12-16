@@ -16,6 +16,7 @@ export const COMMANDS = [
   action('location', 'Open Command Bar', 'Mod+L', 'address url location'),
   action('settings', 'Settings…', 'Mod+,', 'preferences'),
   action('newWindow', 'New Window', 'Mod+N'),
+  action('blank', 'Blank Window', 'Mod+Ctrl+N', 'this window standalone new'),
   action('incognito', 'New Incognito Window', 'Mod+Shift+N', 'private window'),
   action('little', 'New Little Arc Window', 'Mod+Alt+N', 'mini quick lookup'),
   action('moveHere', 'Open Little Arc or Peek in Current Space', 'Mod+O', 'expand'),

@@ -19,6 +19,7 @@ import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } fro
 import { chooseDirectory, controlDownload, downloadsDirectory } from './downloads'
 import { installed } from './extensions'
 import { nativeMenu } from './menus'
+import { transferTabs } from './standalone'
 import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
 import { broadcast, send, windows, type WindowContext } from './windows'
@@ -135,9 +136,16 @@ export function serveIPC(
       }
     },
     setTitle: (ctx, title) => ctx.window.setTitle(title.slice(0, 256)),
+    mainSpaces: (ctx) =>
+      ctx.options.mode === 'blank'
+        ? ctx.shared.data.spaces.map(({ name, id, icon }) => ({ name, id, icon }))
+        : [],
+    transferTabs: (ctx, options) => transferTabs(ctx, options, open, main),
     openWindow: (ctx, options) => {
       if (options.url && !webURL(options.url)) throw Error('Invalid address')
       if (ctx.options.mode === 'incognito' && options.mode !== 'settings') options.mode = 'incognito'
+      if (options.mode === 'incognito' && !options.profileId)
+        options.profileId = ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId
       open(options)
     },
     command: (ctx, { id, url, spaceId }) => {
@@ -279,7 +287,8 @@ export function serveIPC(
       const available = () =>
         ctx.options.mode === 'settings' &&
         ctx.store.data.profiles.some((p) => p.id === id) &&
-        !ctx.store.data.spaces.some((s) => s.profileId === id)
+        !ctx.store.data.spaces.some((s) => s.profileId === id) &&
+        ![...windows.values()].some((w) => w.options.mode === 'blank' && w.options.profileId === id)
       if (!available()) return false
       const ses = profileSession(ctx, id)
       await installed(ses)

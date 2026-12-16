@@ -382,7 +382,7 @@ export function init(boot: Bootstrap) {
     ...boot,
     spaceId: space.id,
     selected,
-    lastLibrary: 'archive',
+    lastLibrary: ['blank', 'incognito'].includes(options.mode) ? 'media' : 'archive',
     mru: [
       ...(id ? [id] : []),
       ...Object.values(data.items)
@@ -435,8 +435,14 @@ export function showLibrary(section?: LibrarySection) {
     hidePanel(s)
     s.find = undefined
     s.downloadPopup = undefined
-    s.library = section
-    if (section) s.lastLibrary = section
+    const offered =
+      section &&
+      ['blank', 'incognito'].includes(s.options.mode) &&
+      !['media', 'downloads', 'documents'].includes(section)
+        ? 'media'
+        : section
+    s.library = offered
+    if (offered) s.lastLibrary = offered
   })
 }
 

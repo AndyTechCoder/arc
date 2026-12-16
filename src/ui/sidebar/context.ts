@@ -101,7 +101,23 @@ export async function itemMenu(id: ID) {
         ]
       : []),
   ]
-  const result = await request('menu', { items: entries })
+  const blank = s.options.mode === 'blank'
+  if (blank) {
+    const spaces = await request('mainSpaces', undefined)
+    const at = entries.findIndex((v) => v.label === 'Move to')
+    if (at >= 0)
+      entries[at].submenu = spaces.map(({ id, name, icon }) => ({
+        id: 'main:' + id,
+        label: (icon + ' ' + name).trim(),
+      }))
+  }
+  const result = await request('menu', {
+    items: blank ? entries.filter((v) => !['pin', 'favorite', 'group'].includes(v.id ?? '')) : entries,
+  })
+  if (result?.startsWith('main:')) {
+    await request('transferTabs', { ids, active: id, spaceId: result.slice(5) })
+    return
+  }
   if (!result || !get().data.items[id]) return
   if (result.startsWith('space:')) {
     moveTo(ids, { spaceId: result.slice(6), zone: today ? 'today' : 'pinned' })

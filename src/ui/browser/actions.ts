@@ -409,6 +409,29 @@ export function execute(id: string) {
   const { tab, space, page } = current()
   const settingsData = state.data.settings
   const panel = state.panel
+  if (state.options.mode === 'blank') {
+    if (
+      [
+        'pin',
+        'favorite',
+        'move',
+        'newFolder',
+        'expandFolders',
+        'collapseFolders',
+        'expandPins',
+        'collapsePins',
+      ].includes(id)
+    ) {
+      dismiss()
+      toast('Use Move to… to put tabs in a Space.')
+      return
+    }
+    if (['newSpace', 'manageSpaces', 'import', 'archive', 'boosts'].includes(id)) {
+      dismiss()
+      void request('command', { id })
+      return
+    }
+  }
   if (id === 'openExtensions' || id === 'siteControls') {
     openControl(id === 'openExtensions')
     return
@@ -494,8 +517,11 @@ export function execute(id: string) {
     case 'newWindow':
       void request('openWindow', { mode: 'browser', command: 'newTab' })
       break
+    case 'blank':
+      void request('openWindow', { mode: 'blank', command: 'newTab' })
+      break
     case 'incognito':
-      void request('openWindow', { mode: 'incognito' })
+      void request('openWindow', { mode: 'incognito', profileId: current().profile.id })
       break
     case 'little':
       void request('openWindow', { mode: 'little', spaceId: space.id })

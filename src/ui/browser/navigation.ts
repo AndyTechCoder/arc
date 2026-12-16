@@ -92,7 +92,7 @@ export function moveSpace(delta: number, wrap = true) {
     return
   }
   if (!wrap && next === spaces.length) {
-    present({ kind: 'newSpace' })
+    if (get().options.mode === 'browser') present({ kind: 'newSpace' })
     return
   }
   const space = spaces[wrap ? (next + spaces.length) % spaces.length : next]
@@ -257,7 +257,10 @@ export function openURL(
     toast('Cannot Add New Pane')
     return
   }
-  const dest = options.destination ?? { spaceId: space.id, zone: 'today' }
+  const dest =
+    state.options.mode === 'blank'
+      ? { spaceId: space.id, zone: 'today' as const }
+      : (options.destination ?? { spaceId: space.id, zone: 'today' })
   // A promoted Peek comes out of a frozen window snapshot. A fresh value
   // keeps its live page ID while allowing a pinned split to set a home URL.
   const created = options.page ? { ...options.page } : pageFor(url, options.title)

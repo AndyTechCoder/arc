@@ -1,0 +1,118 @@
+import type { ID, Tab, Workspace } from './types'
+import {
+  createWorkspace,
+  locate,
+  repairSelections,
+  selectTab,
+  spaceById,
+  tabById,
+  uid,
+} from './workspace'
+
+// A Blank Window owns its sidebar but uses the regular Profile. Incognito
+// copies non-secret preferences and gets its own in-memory Chromium partition.
+export function separateWorkspace(
+  main: Workspace,
+  mode: 'incognito' | 'blank',
+  profileId?: ID,
+): Workspace {
+  const data = createWorkspace(mode)
+  const parent = main.profiles.find((p) => p.id === profileId) ?? main.profiles[0]
+  const space = data.spaces[0]
+  const profile = data.profiles[0]
+  if (mode === 'blank') {
+    space.name = 'This Window'
+    space.icon = ''
+    space.profileId = parent.id
+    data.profiles = [{ ...parent, favorites: [] }]
+    data.settings = main.settings
+    data.docs = main.docs
+    data.boosts = main.boosts
+    data.media = main.media
+  } else {
+    profile.engine = parent.engine
+    profile.searches = structuredClone(parent.searches)
+    profile.askDownload = parent.askDownload
+    profile.suggest = false
+    const s = main.settings
+    Object.assign(data.settings, {
+      shortcuts: { ...s.shortcuts },
+      priorities: { ...s.priorities },
+      devLocalhost: s.devLocalhost,
+      fullURL: s.fullURL,
+      animations: s.animations,
+      sounds: s.sounds,
+      blockAds: s.blockAds,
+      askDownload: s.askDownload,
+      peek: s.peek,
+      shiftPeek: s.shiftPeek,
+      pictureInPicture: s.pictureInPicture,
+      spellcheck: s.spellcheck,
+      boosts: false,
+    })
+  }
+  return data
+}
+
+export function transferPlan(data: Workspace, spaceId: ID, ids: ID[]) {
+  const space = spaceById(data, spaceId)
+  const copies: { from: ID; to: ID }[] = []
+  const tabs: Tab[] = []
+  const remove: ID[] = []
+  for (const id of new Set(ids)) {
+    const tab = tabById(data, id)
+    const pos = locate(data, id, space.id)
+    if (!tab || pos?.spaceId !== space.id) continue
+    const copy = structuredClone(tab)
+    delete copy.sleeping
+    if (pos.zone === 'today') remove.push(id)
+    else {
+      copy.id = uid()
+      for (const page of copy.pages) {
+        const newId = uid()
+        copies.push({ from: page.id, to: newId })
+        if (copy.activePage === page.id) copy.activePage = newId
+        page.id = newId
+        delete page.home
+      }
+    }
+    tabs.push(copy)
+  }
+  return { profileId: space.profileId, tabs, remove, copies }
+}
+
+export function receiveTabs(
+  data: Workspace,
+  spaceId: ID,
+  plan: ReturnType<typeof transferPlan>,
+  active?: ID,
+) {
+  const space = spaceById(data, spaceId)
+  const { tabs } = plan
+  if (!tabs.length || tabs.some((t) => data.items[t.id])) return false
+  for (const tab of tabs) data.items[tab.id] = tab
+  space.today.unshift(...tabs.map((t) => t.id))
+  selectTab(data, tabs.find((t) => t.id === active)?.id ?? tabs[0].id, space.id)
+  return true
+}
+export function finishTransfer(data: Workspace, spaceId: ID, ids: ID[]) {
+  const space = spaceById(data, spaceId)
+  space.today = space.today.filter((id) => !ids.includes(id))
+  for (const id of ids) delete data.items[id]
+  if (space.activeId && ids.includes(space.activeId)) space.activeId = null
+  repairSelections(data)
+}
+
+type Rect = { x: number; y: number; width: number; height: number }
+export function tearOffBounds(source: Rect, point: { x: number; y: number }, area: Rect) {
+  const width = Math.min(area.width - 40, source.width)
+  const height = Math.min(area.height - 40, source.height)
+  const clamp = (start: number, size: number, at: number, length: number) =>
+    Math.round(Math.min(start + size - length - 20, Math.max(start + 20, at - length / 2)))
+  return {
+    width,
+    height,
+    x: clamp(area.x, area.width, point.x, width),
+    y: clamp(area.y, area.height, point.y, height),
+  }
+}

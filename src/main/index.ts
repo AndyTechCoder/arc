@@ -18,8 +18,9 @@ import { applyIcon, serveIPC } from './ipc'
 import { installMenu } from './menus'
 import { LibraryDB, WorkspaceStore } from './storage'
 import { windows, send, broadcast, type WindowContext } from './windows'
-import { cancelPrivateDownloads } from './downloads'
-import { archiveTab, createWorkspace, pageFor, tabFor } from '../shared/workspace'
+import { cancelPrivateDownloads, downloadsDirectory } from './downloads'
+import { separateWorkspace } from '../shared/standalone'
+import { archiveTab, pageFor, tabFor } from '../shared/workspace'
 import { routeFor, webURL } from '../shared/urls'
 import type { WindowOptions, WindowLayout } from '../shared/bridge'
 
@@ -155,9 +156,18 @@ function open(options: WindowOptions): WindowContext {
       return existing
     }
   }
-  const store = isPrivate ? new WorkspaceStore(undefined, createWorkspace('incognito')) : workspace
+  const separate = mode === 'blank' || isPrivate
+  const openingProfile =
+    options.profileId ??
+    workspace.data.spaces.find((s) => s.id === recentBrowser()?.state.spaceId)?.profileId
+  const store = separate
+    ? new WorkspaceStore(
+        undefined,
+        separateWorkspace(workspace.data, mode, isPrivate ? openingProfile : options.profileId),
+      )
+    : workspace
   const db = isPrivate ? new LibraryDB() : library
-  const last = isPrivate ? undefined : recentBrowser()?.state
+  const last = recentBrowser()?.state
   const prefs = store.data.settings
   const layout =
     last?.layout ??
@@ -168,8 +178,11 @@ function open(options: WindowOptions): WindowContext {
       folders: {},
       collapsed: {},
     })
-  const spaceId = options.spaceId ?? last?.spaceId ?? store.data.lastSpaceId
-  if (!isPrivate) options.spaceId = spaceId
+  const spaceId = separate
+    ? store.data.lastSpaceId
+    : (options.spaceId ?? last?.spaceId ?? store.data.lastSpaceId)
+  options.spaceId = spaceId
+  if (separate) options.profileId = store.data.profiles[0].id
   const icon = join(
     __dirname,
     store.data.settings.icon ? 'icon-' + store.data.settings.icon + '.png' : 'icon.png',
@@ -212,6 +225,7 @@ function open(options: WindowOptions): WindowContext {
     window,
     library: db,
     store,
+    shared: isPrivate ? store : workspace,
     options,
     ready: false,
     queue: [],
@@ -223,6 +237,11 @@ function open(options: WindowOptions): WindowContext {
     },
   }
   windows.set(id, ctx)
+  if (isPrivate) {
+    const owner = recentBrowser()
+    if (owner)
+      db.put('directory-' + store.data.profiles[0].id, downloadsDirectory(owner, openingProfile))
+  }
   if (!mac) window.setMenuBarVisibility(false)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())

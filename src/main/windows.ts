@@ -5,6 +5,7 @@ import type { WorkspaceStore, LibraryDB } from './storage'
 export interface WindowContext {
   window: BrowserWindow
   store: WorkspaceStore
+  shared: WorkspaceStore
   library: LibraryDB
   options: WindowOptions
   state: WindowState
@@ -34,6 +35,34 @@ export function broadcast<K extends keyof Events>(
 ) {
   for (const ctx of windows.values()) {
     if (ctx.store === store && ctx !== except) send(ctx, name, payload)
+  }
+  // Only the standalone window's list, selection and archive are private to
+  // it. Keep preferences, saved media and library data in the Profile.
+  const sender = [...windows.values()].find((c) => c.store === store)
+  if (!sender) return
+  const peers = new Set([
+    sender.shared,
+    ...[...windows.values()].filter((c) => c.shared === sender.shared).map((c) => c.store),
+  ])
+  peers.delete(store)
+  if (!peers.size) return
+  if (name === 'patch') {
+    const { patches } = payload as Events['patch']
+    for (const peer of peers) {
+      const changes = patches.flatMap((p) => {
+        const [area, i, key] = p.path
+        if (['settings', 'docs', 'media', 'boosts'].includes(String(area))) return [p]
+        if (area !== 'profiles' || typeof i !== 'number' || !key || key === 'favorites') return []
+        const at = peer.data.profiles.findIndex((v) => v.id === store.data.profiles[i]?.id)
+        if (at < 0) return []
+        return [{ ...p, path: ['profiles', at, ...p.path.slice(2)] }]
+      })
+      if (!changes.length || peer.commit(peer.revision, changes)) continue
+      for (const c of windows.values())
+        if (c.store === peer) send(c, 'patch', { revision: peer.revision, patches: changes })
+    }
+  } else if (name === 'download' || name === 'removeDownload' || name === 'historyChanged') {
+    for (const c of windows.values()) if (peers.has(c.store)) send(c, name, payload)
   }
 }
 export function partition(id: string, incognito: boolean) {

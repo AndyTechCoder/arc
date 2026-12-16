@@ -447,23 +447,29 @@ export function Library() {
           <Lights />
         </div>
         <div className="rail-controls">
-          {pages.map(([id, title, Icon]) => (
-            <button
-              key={id}
-              className="library-button"
-              aria-pressed={section === id}
-              onClick={() => showLibrary(id)}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                void context(id)
-              }}
-            >
-              <i>
-                <Icon size={19} strokeWidth={2} />
-              </i>
-              {title}
-            </button>
-          ))}
+          {pages
+            .filter(
+              ([id]) =>
+                !['blank', 'incognito'].includes(s.options.mode) ||
+                ['media', 'downloads', 'documents'].includes(id),
+            )
+            .map(([id, title, Icon]) => (
+              <button
+                key={id}
+                className="library-button"
+                aria-pressed={section === id}
+                onClick={() => showLibrary(id)}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  void context(id)
+                }}
+              >
+                <i>
+                  <Icon size={19} strokeWidth={2} />
+                </i>
+                {title}
+              </button>
+            ))}
         </div>
         <div className="rail-bottom">
           <IconButton label="Back to Sidebar" className="library-back" action="library" onClick={close}>

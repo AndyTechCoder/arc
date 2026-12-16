@@ -45,7 +45,11 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   const library = ctx.library
   const owner = () => {
     const candidates = [...windows.values()].filter(
-      (c) => c.store === ctx.store && c.options.mode === 'browser' && !c.window.isDestroyed(),
+      (c) =>
+        c.shared === ctx.shared &&
+        (c.options.mode === 'browser' ||
+          (c.options.mode === 'blank' && c.options.profileId === profileId)) &&
+        !c.window.isDestroyed(),
     )
     return candidates.find((c) => c.window.isFocused()) ?? candidates[0]
   }
@@ -55,7 +59,11 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
       const target =
         (windowId !== undefined
           ? [...windows.values()].find(
-              (c) => c.window.id === windowId && c.store === ctx.store && c.options.mode === 'browser',
+              (c) =>
+                c.window.id === windowId &&
+                c.shared === ctx.shared &&
+                (c.options.mode === 'browser' ||
+                  (c.options.mode === 'blank' && c.options.profileId === profileId)),
             )
           : undefined) ?? owner()
       if (!target || !url || !webURL(url)) throw Error('This tab cannot be opened.')

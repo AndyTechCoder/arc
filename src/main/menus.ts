@@ -51,6 +51,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
         ...actions(
           'newTab',
           'newWindow',
+          'blank',
           'incognito',
           'little',
           '-',
