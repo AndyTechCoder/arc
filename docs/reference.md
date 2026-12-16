@@ -49,6 +49,7 @@ Run `node scripts/verify-welcome.mjs actual.png reference.png` with two matching
 - [How-To Geek's Mac review](https://www.howtogeek.com/887230/arc-browser-review/) shows historical first-run typography, button placement and the Getting Started page.
 - The community's [Arc observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) and [comparison notes](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md) provide recent measurements, including panel geometry, color samples and interaction sequences. These are secondary observations and need independent checks against the target machine.
 - [Arc’s saved icon identifiers](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Sources/CraCore/ArcSpaceIcon.swift) supply the names and ordering of the 56 symbols. The artwork uses [Ionicons](https://ionicons.com/), with a 24-symbol subset for folders.
+- [Public sidebar fixtures](https://github.com/VictorKildahl/cra/tree/main/Tests/Fixtures) and [saved window colors](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Tests/CraCoreTests/Fixtures/arc-window-themes.json) helped check the shape of Arc's on-disk JSON. The test suite builds its own small samples and imports no account or cookie data.
 - [Sidebar and export observations for Arc 1.170](https://github.com/bnfy/blanc/blob/main/docs/evidence/arc-1-170-mac-sidebar-and-export-2026-10-23.md) describe the distinction between a Markdown export and a saved sidebar.
 
 ## Implementation boundaries

@@ -179,7 +179,7 @@ export function CheckBox({
   checked,
   onChange,
 }: {
-  label: string
+  label: ReactNode
   checked: boolean
   onChange: (next: boolean) => void
 }) {

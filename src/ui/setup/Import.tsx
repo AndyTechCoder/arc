@@ -23,6 +23,9 @@ import {
   type Panel,
 } from '../store'
 import { CheckBox, Modal } from '../common/Controls'
+import { SymbolMark } from '../common/SymbolMark'
+import { themeValues, themeList } from '../../shared/themes'
+import type { ImportSpace } from '../../shared/transfer'
 
 export async function exportFile(kind: 'markdown' | 'html') {
   const markdown = kind === 'markdown'
@@ -58,8 +61,8 @@ export function ImportStart({ setup }: { setup?: boolean }) {
       <div className="import-help">
         <h4>Coming from Arc on Mac?</h4>
         <p>
-          For titles, folders, Favorites, and splits, choose <b>StorableSidebar.json</b> in Arc’s
-          Application Support folder. In the file picker, press ⇧⌘G and enter the path below.
+          For Space themes, titles, folders, Favorites, and splits, choose <b>StorableSidebar.json</b> in
+          Arc’s Application Support folder. In the file picker, press ⇧⌘G and enter the path below.
         </p>
         <code>~/Library/Application Support/Arc/</code>
       </div>
@@ -84,10 +87,36 @@ function preview(body: string): Plan | Error {
   }
 }
 
+function SpaceLabel({ source, index }: { source: ImportSpace; index: number }) {
+  const s = useUI()
+  const appearance = s.data.settings.appearance
+  const paint = source.theme ?? themeList[(s.data.spaces.length + index) % themeList.length]
+  const theme = themeValues(paint, appearance === 'auto' ? s.dark : appearance === 'dark')
+  return (
+    <>
+      <span
+        className="import-space"
+        style={{ background: theme.style['--gradient'], color: theme.style['--ink'] }}
+        aria-hidden="true"
+      >
+        {source.icon ? <SymbolMark icon={source.icon} size={14} /> : source.name[0]}
+      </span>
+      <span className="import-name">
+        <span className="truncate">{source.name}</span>
+        {source.profile && <small className="truncate">{source.profile}</small>}
+      </span>
+    </>
+  )
+}
+
 export function ImportPreview({ panel }: { panel: Extract<Panel, { kind: 'importPreview' }> }) {
   const plan = useMemo(() => preview(panel.text), [panel.text])
   const options = useMemo(() => (plan instanceof Error ? [] : plan.spaces.map(counts)), [plan])
-  const [selection, select] = useState(() => options.flatMap(({ links }, i) => (links ? [i] : [])))
+  const [selection, select] = useState(() =>
+    options.flatMap(({ links }, i) =>
+      links || (!(plan instanceof Error) && plan.source === 'Arc sidebar') ? [i] : [],
+    ),
+  )
   const [asFavorites, check] = useState(false)
   const s = useUI()
   const { profile } = current(s)
@@ -154,7 +183,7 @@ export function ImportPreview({ panel }: { panel: Extract<Panel, { kind: 'import
         {options.map(({ links, folders, splits }, i) => (
           <div key={i} className="import-summary-row">
             <CheckBox
-              label={(plan.spaces[i].icon + ' ' + plan.spaces[i].name).trim()}
+              label={<SpaceLabel source={plan.spaces[i]} index={i} />}
               checked={selection.includes(i)}
               onChange={(checked) =>
                 select(checked ? [...selection, i] : selection.filter((v) => v !== i))
@@ -168,9 +197,16 @@ export function ImportPreview({ panel }: { panel: Extract<Panel, { kind: 'import
           </div>
         ))}
       </div>
-      {s.data.profiles.length > 1 && (
+      {plan.source === 'Arc sidebar' && (
+        <p className="import-tip">
+          Favorites are shared by Spaces in the same Profile.{' '}
+          {plan.spaces.some((s) => s.profile) &&
+            'Custom Profiles are created separately, without sign-ins or passwords.'}
+        </p>
+      )}
+      {s.data.profiles.length > 1 && plan.spaces.some((s) => !s.profile) && (
         <label className="profile-row row">
-          Import into
+          {plan.source === 'Arc sidebar' ? 'Map Default to' : 'Import into'}
           <i className="spacer" />
           <select value={profileId} onChange={(e) => setProfile(e.target.value)}>
             {s.data.profiles.map((p) => (

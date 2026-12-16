@@ -150,3 +150,83 @@ test('unpacked extension runs with its granted host, reloads, then uninstalls', 
   await d.page.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(d.page.locator('.extension-row')).toHaveCount(0)
 })
+
+test('selected Arc Space imports shared Favorites, its saved colors and a focused vertical split offline', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  const file = join(d.profile, 'StorableSidebar.json')
+  const color = { red: 0.33, green: 0.75, blue: 0.9, alpha: 1, colorSpace: 'extendedSRGB' }
+  const link = (url: string) => ({ data: { tab: { savedURL: url } } })
+  const sidebar = {
+    containers: [
+      { global: {} },
+      {
+        spaces: [
+          's',
+          { title: 'Source', containerIDs: [] },
+          't',
+          {
+            title: 'Research',
+            containerIDs: ['pinned', 'p'],
+            customInfo: {
+              iconType: { icon: 'book' },
+              windowTheme: {
+                background: {
+                  single: {
+                    _0: { style: { color: { _0: { blendedSingleColor: { _0: { color } } } } } },
+                  },
+                },
+              },
+            },
+          },
+        ],
+        topAppsContainerIDs: [{ default: true }, 'fav'],
+        items: {
+          fav: { childrenIds: ['trip'] },
+          trip: link(d.url + 'elsewhere'),
+          p: { childrenIds: ['pair'] },
+          pair: {
+            childrenIds: ['first', 'last'],
+            data: {
+              splitView: {
+                layoutOrientation: 'vertical',
+                itemWidthFactors: ['last', 0.61],
+                focusItemID: 'last',
+              },
+            },
+          },
+          first: link(d.url),
+          last: link(d.url + 'next'),
+        },
+      },
+    ],
+  }
+  await writeFile(file, JSON.stringify({ sidebar }))
+  await d.app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+  }, file)
+  await p.getByLabel('Continue', { exact: true }).click()
+  await p.getByRole('button', { name: /Import Spaces/ }).click()
+  await p.getByRole('button', { name: /Choose File/ }).click()
+  const preview = p.getByRole('dialog', { name: 'Import Preview' })
+  await preview.getByRole('checkbox', { name: 'Source' }).click()
+  await expect(preview.getByRole('checkbox', { name: 'Research' })).toBeChecked()
+  await expect(preview.locator('[data-symbol="book"]')).toBeVisible()
+  await d.snap(info.outputPath('import-spaces.png'))
+  await preview.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(p.locator('.space-name')).toHaveText('Research')
+  const imported = await d.snapshot()
+  expect(imported.spaces).toHaveLength(3)
+  expect(imported.spaces.at(-1)?.theme.colors).toEqual(['#54bfe6'])
+  await expect(p.locator('.favorite')).toHaveCount(1)
+  await expect(p.locator('webview')).toHaveCount(0)
+  const pair = imported.items[imported.spaces.at(-1)!.pinned[0]]
+  if (pair.kind !== 'tab') throw Error('Missing split')
+  expect(pair.axis).toBe('vertical')
+  expect(pair.weights).toEqual([0.39, 0.61])
+  expect(pair.activePage).toBe(pair.pages[1].id)
+  await p.locator('.pane-chip').last().click()
+  await d.ready('Italian Gardens')
+  await expect(p.locator('.page-frame.visible webview')).toHaveCount(2)
+})

@@ -1,0 +1,121 @@
+import type { Theme, ThemeFill } from './types'
+import { clamp, paletteAccent } from './colors'
+
+// The macOS Codable representation alternates dictionary keys and values
+// when the key type is not a native string (for example, a Space identifier).
+export type Dict = Record<string, unknown>
+export const dict = (value: unknown): Dict =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Dict) : {}
+export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+export const string = (value: unknown) => (typeof value === 'string' ? value : '')
+export const unwrap = (value: unknown) => dict(value)._0 ?? value
+export function pairs(value: unknown): [unknown, unknown][] {
+  if (!Array.isArray(value)) return Object.entries(dict(value))
+  const entries: [unknown, unknown][] = []
+  for (let i = 0; i < value.length - 1; i += 2) entries.push([value[i], value[i + 1]])
+  return entries
+}
+export function records(raw: unknown) {
+  const result: Dict[] = []
+  function insert(id: string, data: unknown) {
+    const object = dict(data)
+    if (typeof object.id === 'string') result.push(object)
+    else if (id && Object.keys(object).length) result.push({ ...object, id })
+  }
+  if (Array.isArray(raw)) {
+    for (let i = 0; i < raw.length; i++) {
+      const entry = raw[i]
+      if (typeof entry === 'string' && typeof raw[i + 1] === 'object') insert(entry, raw[++i])
+      else insert('', entry)
+    }
+  } else for (const [id, data] of Object.entries(dict(raw))) insert(id, data)
+  return result
+}
+function unit(value: unknown, fallback: number) {
+  return typeof value === 'number' && Number.isFinite(value) ? clamp(value) : fallback
+}
+function color(raw: unknown) {
+  const value = dict(unwrap(raw))
+  const channels = [value.red, value.green, value.blue]
+  if (unit(value.alpha, 1) === 0 || channels.some((v) => !Number.isFinite(v))) return
+  // Extended-sRGB channels can lie outside the screen gamut. Bound the
+  // rendered color to sRGB before admitting it into a CSS custom property.
+  return (
+    '#' +
+    channels
+      .map((v) =>
+        Math.round(unit(v, 0) * 255)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  )
+}
+function readFill(raw: unknown): ThemeFill | undefined {
+  const root = dict(unwrap(raw))
+  const style = dict(unwrap(dict(root.style).color))
+  const gradient = style.blendedGradient ?? root.blendedGradient
+  const single = style.blendedSingleColor ?? root.blendedSingleColor
+  const value = dict(unwrap(gradient ?? single))
+  const colors = (gradient ? [...list(value.baseColors), ...list(value.overlayColors)] : [value.color])
+    .map(color)
+    .filter((v): v is string => !!v)
+    .slice(0, 3)
+  if (!colors.length) return
+  const wheel = string(value.wheel) || Object.keys(dict(value.wheel))[0]
+  const modifiers = dict(value.modifiers)
+  const material = value.translucencyStyle ?? root.contentOverBackgroundAppearance
+  return {
+    colors,
+    wheel: wheel === 'complimentary' || wheel === 'complementary' ? 'opposite' : 'analogous',
+    angle: 135,
+    intensity: unit(modifiers.intensityFactor, 0.8),
+    grain: unit(modifiers.noiseFactor, 0),
+    material: material === 'dark' || material === 'light' ? material : undefined,
+    vibrant: typeof root.isVibrant === 'boolean' ? root.isVibrant : undefined,
+    accent: paletteAccent(colors[0]),
+  }
+}
+
+export function readArcTheme(raw: unknown): Theme | undefined {
+  const window = dict(raw)
+  const background = dict(window.background)
+  const auto = dict(background.appearanceBased)
+  const light = readFill(auto.light)
+  const darkFill = readFill(auto.dark)
+  const fill = readFill(background.single) ?? light ?? darkFill ?? readFill(window)
+  if (!fill) return
+  const palette = dict(window.primaryColorPalette)
+  const shadedDark = color(palette.shadedDark)
+  const shaded = color(palette.shaded)
+  const midTone = color(palette.midTone)
+  const tintedLight = color(palette.tintedLight)
+  return {
+    ...fill,
+    appearance: 'auto',
+    darkFill: light ? darkFill : undefined,
+    palette:
+      shadedDark && shaded && midTone && tintedLight
+        ? { shadedDark, shaded, midTone, tintedLight }
+        : undefined,
+  }
+}
+
+export function splitLayout(source: Dict, children: string[]) {
+  const factors = new Map(pairs(source.itemWidthFactors))
+  const values = children.map((id) => {
+    const value = factors.get(id)
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1 ? value : 0
+  })
+  const explicit = values.reduce((sum, x) => sum + x, 0)
+  const omitted = values.filter((v) => v === 0).length
+  const remainder = omitted && explicit < 1 ? (1 - explicit) / omitted : 1 / children.length
+  const filled = values.map((w) => w || remainder)
+  const total = filled.reduce((sum, w) => sum + w, 0)
+  const axis = source.layoutOrientation ?? source.axis
+  return {
+    vertical: axis === 'vertical' || Object.hasOwn(dict(axis), 'vertical'),
+    weights: filled.map((w) => w / total),
+    focused: Math.max(0, children.indexOf(string(source.focusItemID))),
+  }
+}

@@ -42,7 +42,7 @@ The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/
 
 ## Move a workspace
 
-Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. The available structure depends on the source. A Markdown export, for instance, cannot convey everything in a live sidebar.
+Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. A saved sidebar can restore Profile groupings, shared Favorites, nested folders, split proportions and focus, mute settings, and supported Space colors. A Markdown export contains less information about how tabs were arranged.
 
 Keep a separate backup of your original profile. The import does not transfer cookies, passwords, sign-ins or browser sync. The browser can export links as Markdown or bookmark HTML and save documents for offline viewing.
 

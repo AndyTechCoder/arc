@@ -4,14 +4,20 @@ export type ID = string
 export type Appearance = 'auto' | 'light' | 'dark'
 export type Mode = 'browser' | 'blank' | 'incognito' | 'little' | 'settings'
 export type Axis = 'horizontal' | 'vertical'
-export type Theme = {
+export type ThemeFill = {
   wheel?: 'opposite' | 'analogous'
   colors: string[]
   angle: number
   intensity: number
   grain: number
-  appearance: Appearance
+  material?: 'light' | 'dark'
+  vibrant?: boolean
   accent: string
+}
+export type Theme = ThemeFill & {
+  appearance: Appearance
+  darkFill?: ThemeFill
+  palette?: { shadedDark: string; shaded: string; midTone: string; tintedLight: string }
 }
 
 export type Bookmark = {

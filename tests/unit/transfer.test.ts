@@ -147,3 +147,115 @@ test('Chrome bookmark JSON and Markdown links, including brackets and parenthese
   assert.throws(() => parseImport('{'))
   assert.throws(() => parseImport('- https://name:password@example.org/'))
 })
+
+test('a small standalone container cannot hide the shared sidebar, split order or selected Profile Favorites', () => {
+  const entry = (id: string) => ({
+    data: {
+      tab: {
+        savedTitle: 'Page ' + id,
+        savedURL: 'https://local.invalid/' + id,
+        savedMuteStatus: id === 'two',
+      },
+    },
+  })
+  const space = (id: string, title: string) => ({
+    id,
+    title,
+    profile: { default: {} },
+    containerIDs: ['pinned', id + '-root'],
+  })
+  const globalSidebar = {
+    spaces: ['one', space('one', 'One'), 'two', space('two', 'Two')],
+    spaceIDs: ['two', 'one'],
+    topAppsContainerIDs: [{ default: true }, 'stars'],
+    items: {
+      stars: { childrenIds: ['favorite'] },
+      'one-root': { childrenIds: ['split'] },
+      'two-root': { childrenIds: ['link'] },
+      favorite: entry('favorite'),
+      link: entry('link'),
+      split: {
+        title: 'Research',
+        childrenIds: ['left', 'right', 'third'],
+        data: {
+          splitView: {
+            layoutOrientation: 'vertical',
+            itemWidthFactors: ['third', 0.23, 'left', 0.52],
+            focusItemID: 'right',
+            customInfo: { iconType: { icon: { _0: 'planet' } } },
+          },
+        },
+      },
+      left: entry('one'),
+      right: entry('two'),
+      third: entry('three'),
+    },
+  }
+  const source = JSON.stringify({
+    sidebar: {
+      containers: [
+        { littleBrowser: {} },
+        { global: {} },
+        { spaces: ['spare', { title: 'Spare' }], items: [] },
+        globalSidebar,
+      ],
+    },
+  })
+  const plan = parseImport(source)
+  assert.deepEqual(
+    plan.spaces.map((s) => s.name),
+    ['Two', 'One'],
+  )
+  const model = createWorkspace()
+  const { inserted, imported } = importPlan(model, plan, model.profiles[0].id, [1])
+  assert.equal(imported, 4)
+  assert.equal(inserted.length, 1)
+  validateWorkspace(model)
+  const favorite = tabById(model, model.profiles[0].favorites[0])!
+  assert.equal(favorite.pages[0].url, 'https://local.invalid/favorite')
+  const trio = tabById(model, model.spaces.at(-1)!.pinned[0])!
+  assert.equal(trio.name, 'Research')
+  assert.equal(trio.icon, 'symbol:planet')
+  assert.equal(trio.axis, 'vertical')
+  assert.deepEqual(trio.weights, [0.52, 0.25, 0.23])
+  assert.equal(trio.activePage, trio.pages[1].id)
+  assert.equal(trio.pages[1].muted, true)
+  assert.deepEqual(
+    trio.pages.map((p) => p.title),
+    ['Page one', 'Page two', 'Page three'],
+  )
+  const both = createWorkspace()
+  assert.equal(importPlan(both, plan, both.profiles[0].id, [0, 1]).imported, 5)
+  assert.equal(both.profiles[0].favorites.length, 1)
+  validateWorkspace(both)
+})
+
+test('invalid split children never move the focus to a different pane and sparse factors remain valid', () => {
+  const source = {
+    spaces: [{ id: 'one', containerIDs: { unpinned: 'today' } }],
+    items: [
+      { id: 'today', childrenIds: ['split'] },
+      {
+        id: 'split',
+        data: {
+          splitView: {
+            focusItemID: 'b',
+            itemWidthFactors: ['a', 0.25, 'gone', 0.2, 'b', 99],
+          },
+        },
+        childrenIDs: ['gone', 'a', 'b'],
+      },
+      { id: 'gone', data: { tab: { savedURL: 'javascript:void(0)' } } },
+      { id: 'a', data: { tab: { savedURL: 'https://a.test' } } },
+      { id: 'b', data: { tab: { savedURL: 'https://b.test' } } },
+    ],
+  }
+  const plan = parseImport(JSON.stringify(source))
+  const model = createWorkspace()
+  importPlan(model, plan, model.profiles[0].id, [0])
+  assert.equal(plan.skipped, 1)
+  const tile = tabById(model, model.spaces[2].today[0])!
+  assert.equal(tile.activePage, tile.pages[1].id)
+  assert.deepEqual(tile.weights, [0.25, 0.75])
+  validateWorkspace(model)
+})

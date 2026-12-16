@@ -21,7 +21,12 @@ export const THEMES = {
 } satisfies Record<string, Theme>
 
 export const themeList = Object.values(THEMES)
-export const cloneTheme = (theme: Theme): Theme => ({ ...theme, colors: [...theme.colors] })
+export const cloneTheme = (theme: Theme): Theme => ({
+  ...theme,
+  colors: [...theme.colors],
+  ...(theme.darkFill ? { darkFill: { ...theme.darkFill, colors: [...theme.darkFill.colors] } } : {}),
+  ...(theme.palette ? { palette: { ...theme.palette } } : {}),
+})
 
 function hex(rgb: number[]) {
   return (
@@ -45,8 +50,9 @@ function mix(a: string, b: string, weight: number) {
   return hex(rgb(a).map((channel, i) => channel * (1 - weight) + right[i] * weight))
 }
 
-export function themeValues(theme: Theme, isDark: boolean) {
-  const dark = theme.appearance === 'auto' ? isDark : theme.appearance === 'dark'
+export function themeValues(source: Theme, isDark: boolean) {
+  const dark = source.appearance === 'auto' ? isDark : source.appearance === 'dark'
+  const theme = dark && source.darkFill ? { ...source, ...source.darkFill } : source
   const base = dark ? '#1e1d21' : '#ededef'
   const raw = theme.colors.length ? theme.colors : dark ? ['#01021f', '#100625'] : ['#b4c5ff', '#dab9f7']
   const colors = raw.map((c) => {
@@ -61,7 +67,7 @@ export function themeValues(theme: Theme, isDark: boolean) {
       0,
     ) / colors.length
   const lightInk = avg < 142
-  const tones = primaryPalette(theme.colors[0])
+  const tones = theme.palette ?? primaryPalette(theme.colors[0])
   const accent = lightInk ? mix(theme.accent, '#ffffff', 0.56) : theme.accent
   return {
     dark,

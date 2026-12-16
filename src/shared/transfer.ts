@@ -1,6 +1,17 @@
+import {
+  dict,
+  list,
+  records,
+  string,
+  unwrap,
+  pairs,
+  splitLayout,
+  readArcTheme,
+  type Dict,
+} from './arcFormat'
 import { symbolName } from './symbols'
 import { Parser } from 'htmlparser2'
-import type { Bookmark, ID, Position, Profile, Workspace, Zone } from './types'
+import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme } from './types'
 import { displayURL, webURL } from './urls'
 import { themeList } from './themes'
 import {
@@ -18,12 +29,21 @@ import {
 
 export type ImportItem =
   | { type: 'group'; name: string; children: ImportItem[]; icon?: string }
-  | { type: 'tab'; pages: Bookmark[]; name?: string; icon?: string; vertical?: boolean }
+  | {
+      type: 'tab'
+      pages: (Bookmark & { muted?: boolean })[]
+      name?: string
+      icon?: string
+      vertical?: boolean
+      weights?: number[]
+      focused?: number
+    }
 
 export interface ImportSpace {
   name: string
   icon: string
   profile: string
+  theme?: Theme
   favorites: ImportItem[]
   pinned: ImportItem[]
   today: ImportItem[]
@@ -37,21 +57,12 @@ export interface Plan {
 
 const MAX_LINKS = 30_000
 const MAX_DEPTH = 64
-type Dict = Record<string, unknown>
-const dict = (value: unknown): Dict =>
-  value && typeof value === 'object' && !Array.isArray(value) ? (value as Dict) : {}
-const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 const values = (value: unknown) => (Array.isArray(value) ? value : Object.values(dict(value)))
-const string = (value: unknown) => (typeof value === 'string' ? value : '')
 const title = (value: unknown) =>
   string(value)
     .replace(/[\r\n]+/g, ' ')
     .trim()
     .slice(0, 512)
-const records = (value: unknown) =>
-  values(value)
-    .map(dict)
-    .filter((item) => typeof item.id === 'string')
 const blank = (name: string, profile = ''): ImportSpace => ({
   name,
   profile,
@@ -63,9 +74,9 @@ const blank = (name: string, profile = ''): ImportSpace => ({
 
 function iconFor(record: Dict) {
   const icon = dict(dict(record.customInfo).iconType)
-  const rawName = string(icon.icon) || string(dict(icon.icon)._0)
+  const rawName = string(unwrap(icon.icon)) || string(unwrap(icon.symbol))
   if (symbolName('symbol:' + rawName)) return 'symbol:' + rawName
-  const newer = string(icon.emoji_v2) || string(dict(icon.emoji_v2)._0) || string(icon.emoji)
+  const newer = string(unwrap(icon.emoji_v2)) || string(unwrap(icon.emoji))
   if (newer) return newer.slice(0, 32)
   if (
     typeof icon.emoji === 'number' &&
@@ -103,7 +114,7 @@ class Reader {
     return space
   }
   finish() {
-    if (!this.count)
+    if (!this.count && !(this.plan.source === 'Arc sidebar' && this.plan.spaces.length))
       throw Error('No web links were found. Choose an Arc export, an Arc sidebar, or browser bookmarks.')
     return this.plan
   }
@@ -222,43 +233,47 @@ function readBookmarkJson(data: Dict) {
 }
 
 function profileKey(raw: unknown) {
-  const profile = dict(raw)
-  const custom = dict(profile.custom)
-  return title(dict(custom._0).directoryBasename) || title(custom.directoryBasename) || ''
+  const profile = dict(unwrap(raw))
+  const custom = dict(unwrap(profile.custom))
+  const name = title(custom.directoryBasename ?? profile.directoryBasename)
+  return name === 'Default' ? '' : name
 }
 
 function sectionID(raw: Dict, zone: 'pinned' | 'unpinned') {
   for (const sections of [raw.newContainerIDs, raw.containerIDs]) {
-    const direct = string(dict(sections)[zone])
-    if (direct) return direct
-    const entries = list(sections)
-    for (let i = 0; i < entries.length; i++) {
-      if (entries[i] === zone || Object.hasOwn(dict(entries[i]), zone)) return string(entries[i + 1])
+    for (const [key, id] of pairs(sections)) {
+      if ((key === zone || Object.hasOwn(dict(key), zone)) && string(id)) return string(id)
     }
   }
   return ''
 }
 
-// Arc stores maps as alternating key/value arrays, including typed container
-// keys on newer builds. Follow ordered child references, never parent pointers.
+// The first container may be a one-Space Little Arc placeholder. Prefer
+// the global sidebar and fall back to the most populated actual collection.
+function fullSidebar(sidebar: Dict): Dict {
+  const candidates = values(sidebar.containers).map(dict)
+  const populated = candidates.filter((c) => c.items && c.spaces)
+  if (!populated.length) return sidebar
+  const size = (value: unknown) =>
+    Array.isArray(value) ? value.length : Object.keys(dict(value)).length
+  const weight = (c: Dict) => size(c.items) + size(c.spaces)
+  return populated.reduce((best, c) => (weight(c) > weight(best) ? c : best))
+}
+
 function readSidebar(data: Dict) {
   const reader = new Reader('Arc sidebar')
   const sidebar = dict(data.sidebar ?? data)
-  const container =
-    values(sidebar.containers)
-      .map(dict)
-      .find((c) => c.items && c.spaces) ?? sidebar
+  const container = fullSidebar(sidebar)
   const items = new Map(records(container.items).map((item) => [string(item.id), item]))
   const favorites = new Map<string, string>()
   for (const [id, item] of items) {
     const type = dict(dict(dict(item.data).itemContainer).containerType)
-    if (Object.hasOwn(type, 'topApps')) favorites.set(profileKey(dict(type.topApps)._0), id)
+    if (Object.hasOwn(type, 'topApps')) favorites.set(profileKey(type.topApps), id)
   }
-  const top = list(container.topAppsContainerIDs)
-  for (let i = 0; i < top.length - 1; i += 2)
-    if (typeof top[i + 1] === 'string') favorites.set(profileKey(top[i]), string(top[i + 1]))
+  for (const [profile, id] of pairs(container.topAppsContainerIDs))
+    if (string(id)) favorites.set(profileKey(profile), string(id))
   const visited = new Set<string>()
-  function children(id: string, depth = 0): ImportItem[] {
+  function children(id: string, depth = 0, paneIDs?: string[]): ImportItem[] {
     const item = items.get(id)
     if (!item || depth > MAX_DEPTH) return []
     const output: ImportItem[] = []
@@ -271,13 +286,18 @@ function readSidebar(data: Dict) {
       }
       visited.add(key)
       const payload = dict(entry.data)
-      const icon = iconFor(entry)
+      const icon = iconFor(entry) || iconFor(dict(payload.tab ?? payload.list ?? payload.splitView))
       const name = title(entry.title)
       if (payload.tab) {
         const source = dict(payload.tab)
         const link = reader.link(source.savedURL ?? source.url, source.savedTitle ?? entry.title)
-        if (link?.type === 'tab')
+        if (link?.type === 'tab') {
+          paneIDs?.push(key)
+          const mute = source.savedMuteStatus
+          if (mute === true || mute === 'muted' || Object.hasOwn(dict(mute), 'muted'))
+            link.pages[0].muted = true
           output.push({ ...link, name: name || undefined, icon: icon || undefined })
+        }
       } else if (payload.list) {
         output.push({
           type: 'group',
@@ -286,16 +306,24 @@ function readSidebar(data: Dict) {
           children: children(key, depth + 1),
         })
       } else if (payload.splitView) {
-        const tabs = children(key, depth + 1)
+        const ids: string[] = []
+        const tabs = children(key, depth + 1, ids)
         const pages = tabs.flatMap((item) => (item.type === 'tab' ? item.pages : []))
-        if (pages.length > MAX_PANES) output.push(...tabs)
+        if (
+          pages.length > MAX_PANES ||
+          ids.length !== pages.length ||
+          tabs.some((t) => t.type === 'group')
+        )
+          output.push(...tabs)
         else if (pages.length)
           output.push({
             type: 'tab',
             pages,
             name: name || undefined,
-            vertical: dict(payload.splitView).axis === 'vertical',
+            icon: icon || undefined,
+            ...splitLayout(dict(payload.splitView), ids),
           })
+        else reader.plan.skipped++
       } else if (payload.itemContainer) output.push(...children(key, depth + 1))
       else reader.plan.skipped++
     }
@@ -303,16 +331,19 @@ function readSidebar(data: Dict) {
   }
   const spaces = records(container.spaces)
   const order = list(container.spaceIDs ?? container.spaceIds).map(string)
-  if (order.length) spaces.sort((a, b) => order.indexOf(string(a.id)) - order.indexOf(string(b.id)))
-  const handled = new Set<string>()
+  if (order.length) {
+    const index = new Map(order.map((id, i) => [id, i]))
+    spaces.sort((a, b) => (index.get(string(a.id)) ?? Infinity) - (index.get(string(b.id)) ?? Infinity))
+  }
+  const sharedFavorites = new Map<string, ImportItem[]>()
   for (const value of spaces) {
     const profile = profileKey(value.profile)
     const space = reader.space(string(value.title ?? value.name), profile)
     space.icon = iconFor(value)
-    if (!handled.has(profile)) {
-      space.favorites = children(favorites.get(profile) ?? '')
-      handled.add(profile)
-    }
+    space.theme = readArcTheme(dict(value.customInfo).windowTheme)
+    if (!sharedFavorites.has(profile))
+      sharedFavorites.set(profile, children(favorites.get(profile) ?? ''))
+    space.favorites = sharedFavorites.get(profile)!
     space.pinned = children(sectionID(value, 'pinned'))
     space.today = children(sectionID(value, 'unpinned'))
   }
@@ -370,7 +401,17 @@ export function importInto(data: Workspace, spaceId: ID) {
       return id || undefined
     }
     if (zone === 'favorites') {
-      if (profile!.favorites.some((id) => tabById(data, id)?.pages[0]?.url === item.pages[0].url)) return
+      if (
+        profile.favorites.some((id) => {
+          const prior = tabById(data, id)
+          return (
+            prior &&
+            prior.pages.length === item.pages.length &&
+            prior.pages.every((page, i) => page.url === item.pages[i].url)
+          )
+        })
+      )
+        return
       if (profile!.favorites.length >= MAX_FAVORITES) zone = 'pinned'
     }
     const pos: Position = {
@@ -379,13 +420,18 @@ export function importInto(data: Workspace, spaceId: ID) {
       folderId,
       index: zone === 'today' ? space.today.length : undefined,
     }
-    const [first, ...rest] = item.pages.map((p) => pageFor(p.url, p.title))
+    const [first, ...rest] = item.pages.map((p) => {
+      const page = pageFor(p.url, p.title)
+      if (p.muted) page.muted = true
+      return page
+    })
     const tab = addTab(data, first, pos, false)
     for (const page of rest) {
       if (zone !== 'today') page.home = bookmark(page)
       tab.pages.push(page)
     }
-    tab.weights = tab.pages.map(() => 1 / tab.pages.length)
+    tab.weights = item.weights ? [...item.weights] : tab.pages.map(() => 1 / tab.pages.length)
+    tab.activePage = tab.pages[item.focused ?? 0]?.id ?? first.id
     tab.axis = item.vertical ? 'vertical' : 'horizontal'
     tab.name = item.name
     tab.icon = item.icon
@@ -407,6 +453,7 @@ export function importPlan(
   const current = data.profiles.find((v) => v.id === profileId) ?? data.profiles[0]
   const profiles = new Map<string, Profile>([['', current]])
   const inserted: ID[] = []
+  const shared = new Set<string>()
   let imported = 0
   for (const index of selected) {
     const source = plan.spaces[index]
@@ -420,14 +467,17 @@ export function importPlan(
     const space = newSpace(
       source.name,
       profile.id,
-      themeList[data.spaces.length % themeList.length],
+      source.theme ?? themeList[data.spaces.length % themeList.length],
       source.icon,
     )
     data.spaces.push(space)
     inserted.push(space.id)
     const { add, count } = importInto(data, space.id)
     const markdown = plan.source === 'Markdown'
-    for (const fav of source.favorites) add(fav, markdown && !asFavorites ? 'pinned' : 'favorites')
+    if (plan.source !== 'Arc sidebar' || !shared.has(source.profile)) {
+      for (const fav of source.favorites) add(fav, markdown && !asFavorites ? 'pinned' : 'favorites')
+      shared.add(source.profile)
+    }
     for (const item of source.pinned) add(item, 'pinned')
     for (const item of source.today) add(item, 'today')
     imported += count()

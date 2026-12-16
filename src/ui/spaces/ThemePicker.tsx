@@ -177,6 +177,10 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
     change({
       ...value,
       colors: list,
+      darkFill: undefined,
+      palette: undefined,
+      material: undefined,
+      vibrant: true,
       angle: 135,
       wheel: arrangement,
       accent: paletteAccent(list[0] ?? '#8389ff'),
@@ -371,8 +375,22 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
             </IconButton>
           </div>
           <div className="texture-controls">
-            <Intensity value={value.intensity} change={(intensity) => change({ ...value, intensity })} />
-            <Grain value={value.grain} change={(grain) => change({ ...value, grain })} />
+            <Intensity
+              value={value.intensity}
+              change={(intensity) =>
+                change({
+                  ...value,
+                  intensity,
+                  darkFill: value.darkFill && { ...value.darkFill, intensity },
+                })
+              }
+            />
+            <Grain
+              value={value.grain}
+              change={(grain) =>
+                change({ ...value, grain, darkFill: value.darkFill && { ...value.darkFill, grain } })
+              }
+            />
           </div>
         </div>
       </div>
