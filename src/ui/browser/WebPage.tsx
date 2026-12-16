@@ -100,6 +100,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   })
   view.addEventListener('dom-ready', () => {
     if (!connected()) return
+    view.dataset.guestId = String(view.getWebContentsId())
     change(id, (runtime) => {
       runtime.guestId = view.getWebContentsId()
       delete runtime.waitingForFrame

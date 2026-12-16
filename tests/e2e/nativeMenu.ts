@@ -5,7 +5,7 @@ import { expect, type Desktop } from './browser'
 // belong to the renderer's DOM and cannot be picked with page.locator.
 export async function pick(
   d: Desktop,
-  row: Locator,
+  row: Locator | (() => Promise<void>),
   path: string[],
   option = false,
   button: 'right' | 'left' = 'right',
@@ -38,7 +38,8 @@ export async function pick(
       }
     }
   }, path)
-  await row.click({ button, modifiers: option ? ['Alt'] : [] })
+  if (typeof row === 'function') await row()
+  else await row.click({ button, modifiers: option ? ['Alt'] : [] })
   await expect
     .poll(() => d.app.evaluate(({ Menu }) => (Menu as typeof Menu & { picked?: string }).picked))
     .toBe('selected')

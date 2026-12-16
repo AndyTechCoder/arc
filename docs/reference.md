@@ -14,6 +14,7 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | --- | --- | --- |
 | First launch | 952 × 696 on a 1,024 × 768 display, title 545 × 60, Continue 68 × 40 | `src/ui/setup/`, `scripts/verify-welcome.mjs` |
 | Sidebar | 228 wide, 8 inset for the address field at y 46, field height 36 | `src/ui/sidebar/` |
+| Capture Image | On a 1,688 pt page, place a 160 pt image at x 627.5, surrounded by the 4 pt ring. The 273 pt menu begins at 801.5 | `src/shared/capture.ts`, `tests/e2e/pageMenu.spec.ts` |
 | Loading | A 48 × 4 pulse above the page, then a 130 × 4 sweep at 3 seconds. Stop belongs to the main frame | `src/shared/loading.ts`, `tests/e2e/loading.spec.ts` |
 | Developer Mode | Separate Reload and chevron hover targets, persistent cache preference per hostname, a one-time shortcut, and the site popover anchored to the sidebar | `src/ui/browser/Toolbar.tsx`, `tests/e2e/refresh.spec.ts` |
 | Main page | x 228, y 10, right and bottom margins 10 | `src/ui/browser/Panes.tsx` |

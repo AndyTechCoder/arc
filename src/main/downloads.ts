@@ -53,6 +53,14 @@ export function availablePath(directory: string, filename: string) {
   return path
 }
 
+// A context-menu “Save … As” must ask where to save even when the
+// Profile sends ordinary downloads straight to its downloads directory.
+const prompted = new WeakMap<WebContents, { url: string; expires: number }>()
+export function downloadAs(guest: WebContents, url: string) {
+  if (guest.isDestroyed()) return
+  prompted.set(guest, { url: url.split('#')[0], expires: Date.now() + 30_000 })
+  guest.downloadURL(url)
+}
 export function listenForDownloads(ses: Session, profileId: ID) {
   ses.on('will-download', (event, item, guest: WebContents) => {
     const ctx = fromGuest(guest)
@@ -65,9 +73,16 @@ export function listenForDownloads(ses: Session, profileId: ID) {
     const point = { x: pointer.x - bounds.x, y: pointer.y - bounds.y }
     const filename = item.getFilename()
     const destination = availablePath(downloadsDirectory(ctx, profileId), filename)
+    const pending = prompted.get(guest)
+    const explicit =
+      pending &&
+      pending.expires > Date.now() &&
+      item.getURLChain().some((s) => s.split('#')[0] === pending.url)
+    if (explicit) prompted.delete(guest)
     const ask =
-      ctx.store.data.profiles.find((p) => p.id === profileId)?.askDownload ??
-      ctx.store.data.settings.askDownload
+      explicit ||
+      (ctx.store.data.profiles.find((p) => p.id === profileId)?.askDownload ??
+        ctx.store.data.settings.askDownload)
     if (ask) item.setSaveDialogOptions({ defaultPath: destination })
     else item.setSavePath(destination)
     const data: Download = {

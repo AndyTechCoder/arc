@@ -68,3 +68,18 @@ export function portraitGeometry(width: number, height: number) {
     totalHeight: Math.round(totalHeight * ratio),
   }
 }
+
+// The image remains at its page size while space permits. The center of the
+// card and its menu falls on the page's midline. In a very narrow pane the
+// menu may use space next to the pane, as for a regular rectangular capture.
+export function centeredImage(box: Box, width: number, height: number): Box {
+  const reserve = width >= 400 ? 273 : 0
+  const scale = Math.min(
+    1,
+    Math.max(1, width - reserve - 50) / box.width,
+    Math.max(1, height - 24) / box.height,
+  )
+  const w = box.width * scale,
+    h = box.height * scale
+  return { x: (width - reserve - w) / 2, y: (height - h) / 2, width: w, height: h }
+}

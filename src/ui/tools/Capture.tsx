@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { boxFor, cropBox, scaleBox, type Box, type Point } from '../../shared/capture'
+import { boxFor, centeredImage, cropBox, scaleBox, type Box, type Point } from '../../shared/capture'
 import type { Page } from '../../shared/types'
 import {
   current,
@@ -22,7 +22,7 @@ import { shutter } from '../common/sound'
 
 type CaptureMode = Extract<Panel, { kind: 'capture' }>
 type Source = { image: HTMLImageElement; frame: Box; page: Page }
-type Target = { box: Box; image: string }
+type Target = { box: Box; image: string; from?: Box }
 
 export function Capture({ panel }: { panel: CaptureMode }) {
   const page = useUI((s) => current(s).page)
@@ -98,8 +98,38 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
     }
     if (!panel.box) return
     const box = cropBox(scaleBox(panel.box, frame.width, frame.height), frame.width, frame.height)
-    return { box, image: cropImage(image, box, frame) }
+    const moveImage = panel.mode === 'image'
+    return {
+      box: moveImage ? centeredImage(box, frame.width, frame.height) : box,
+      from: moveImage ? box : undefined,
+      image: cropImage(image, box, frame),
+    }
   })
+  const lens = useRef<HTMLDivElement>(null)
+  const from = target?.from
+  useEffect(() => {
+    if (!from || !target || !lens.current || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return
+    const { box } = target
+    const lift = lens.current.animate(
+      [
+        {
+          transformOrigin: 'top left',
+          transform:
+            'translate(' +
+            (from.x - box.x) +
+            'px,' +
+            (from.y - box.y) +
+            'px) scale(' +
+            from.width / box.width +
+            ')',
+        },
+        { transformOrigin: 'top left', transform: 'none' },
+      ],
+      { duration: 320, easing: 'cubic-bezier(.2,.84,.2,1.06)' },
+    )
+    return () => lift.cancel()
+  }, [from])
   const selected = !!target
   useEffect(() => {
     if (selected) shutter()
@@ -228,6 +258,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
         )}
         {rect && (
           <div
+            ref={lens}
             className={'cap-lens' + (hover && !drag && !target ? ' moving' : '')}
             style={position(rect)}
           >
@@ -266,6 +297,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
         <CaptureMenu
           key={target.image.length}
           image={target.image}
+          centered={!!target.from}
           frame={{ ...target.box, x: target.box.x + frame.x, y: target.box.y + frame.y }}
           page={page}
           edit={() => edit(true)}

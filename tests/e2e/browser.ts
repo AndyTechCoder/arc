@@ -123,6 +123,7 @@ export class Desktop {
     selector: string,
     modifiers: Electron.MouseInputEvent['modifiers'] = [],
     locator = '.page-frame.active webview',
+    button: 'left' | 'right' = 'left',
   ) {
     const { id, x, y } = await this.page
       .locator(locator)
@@ -139,14 +140,14 @@ export class Desktop {
         }
       }, selector)
     await this.app.evaluate(
-      ({ webContents }, { id, x, y, modifiers }) => {
+      ({ webContents }, { id, x, y, modifiers, button }) => {
         const wc = webContents.fromId(id)!
         wc.focus()
         wc.sendInputEvent({ type: 'mouseMove', x, y, modifiers })
-        wc.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, x, y, modifiers })
-        wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x, y, modifiers })
+        wc.sendInputEvent({ type: 'mouseDown', button, clickCount: 1, x, y, modifiers })
+        wc.sendInputEvent({ type: 'mouseUp', button, clickCount: 1, x, y, modifiers })
       },
-      { id, x, y, modifiers },
+      { id, x, y, modifiers, button },
     )
   }
   async guest<T = unknown>(script: string, locator = '.page-frame.active webview'): Promise<T> {

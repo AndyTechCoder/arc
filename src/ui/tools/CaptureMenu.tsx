@@ -20,12 +20,14 @@ export function CaptureMenu({
   page,
   frame,
   image,
+  centered,
   edit,
   retake,
 }: {
   page: Page
   frame: Box
   image: string
+  centered?: boolean
   edit: () => void
   retake: () => void
 }) {
@@ -34,7 +36,7 @@ export function CaptureMenu({
   const [busy, wait] = useState(false)
   const [saved, setSaved] = useState(false)
   const incognito = s.options.mode === 'incognito'
-  const x = frame.x + frame.width + 8.5
+  const x = frame.x + frame.width + (centered ? 14 : 8.5)
   const matches = (title: string) => title.toLowerCase().includes(query.toLowerCase())
   const destinations = Object.values(s.data.docs).filter(
     (d) => d.type === 'easel' && d.profileId === current(s).profile.id && matches(d.title),

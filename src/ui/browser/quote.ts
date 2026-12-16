@@ -63,11 +63,11 @@ function imageCard(page: Page, text: string) {
   return canvas.toDataURL()
 }
 
-export async function shareQuote(page: Page, selection?: string) {
+export async function shareQuote(page: Page) {
   try {
     const id = get().awake[page.id]?.guestId
     if (!id || !permitsQuote(page.url)) return toast('Shared Quotes are unavailable on this page.')
-    const text = selection ?? (await request('guest', { id, op: 'selection' }))
+    const text = await request('guest', { id, op: 'selection' })
     if (typeof text !== 'string' || !text.trim())
       return toast('Highlight text on the page to share a quote.')
     const state = get()

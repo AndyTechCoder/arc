@@ -103,7 +103,16 @@ export interface LinkMessage {
   id?: number
   url: string
   rect?: { x: number; y: number; width: number; height: number }
-  where: 'current' | 'foreground' | 'background' | 'little' | 'peek' | 'split' | 'window' | 'external'
+  where:
+    | 'current'
+    | 'foreground'
+    | 'background'
+    | 'little'
+    | 'peek'
+    | 'split'
+    | 'window'
+    | 'private'
+    | 'external'
   spaceId?: string
 }
 export interface PermissionRequest {
@@ -230,15 +239,14 @@ export interface Events {
   focus: boolean
   shortcutPress: string
   shortcutRelease: string
-  context: {
-    id: number
-    link?: string
-    selection?: string
-    image?: string
-    x: number
-    y: number
-    action: string
-  }
+  context:
+    | { id: number; link: string; action: 'quote' }
+    | {
+        id: number
+        link: string
+        action: 'captureImage'
+        box: { x: number; y: number; width: number; height: number }
+      }
 }
 
 export interface ArcBridge {

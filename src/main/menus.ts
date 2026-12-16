@@ -1,6 +1,8 @@
 import {
+  app,
   BrowserWindow,
   Menu,
+  MenuItem,
   clipboard,
   type MenuItemConstructorOptions as MenuEntry,
   type WebContents,
@@ -8,8 +10,11 @@ import {
 } from 'electron'
 import { extensionMenu } from './extensions'
 import { accelerator, commandsById, keyFor } from '../shared/commands'
-import { permitsQuote } from '../shared/quotes'
-import { cleanURL, webURL } from '../shared/urls'
+import { permitsQuote, quoteURL } from '../shared/quotes'
+import { profileFor, spaceById } from '../shared/workspace'
+import { downloadAs } from './downloads'
+import { mediaAction } from './pageMedia'
+import { ENGINES, webURL } from '../shared/urls'
 import type { NativeMenuItem, MenuPosition, LinkMessage } from '../shared/bridge'
 import { send, windows, type WindowContext } from './windows'
 
@@ -242,34 +247,112 @@ export function pageMenu(
     click: action(id),
     enabled,
   })
-  if (webURL(p.linkURL)) {
+  const url = guest.getURL()
+  const operate = mediaAction(ctx, guest, p)
+  const link = webURL(p.linkURL)
+  const source = webURL(p.srcURL)
+  const engine = profileFor(ctx.store.data, spaceById(ctx.store.data, ctx.state.spaceId)).engine
+  const selected = p.selectionText.trim()
+  const short =
+    selected.replace(/\s+/g, ' ').slice(0, 42).toWellFormed() + (selected.length > 42 ? '…' : '')
+  const label = short.replaceAll('&', '&&')
+  const search: MenuEntry = {
+    label: 'Search ' + engine + ' for "' + label + '"',
+    click: open(
+      'foreground',
+      ENGINES[engine].replace('%s', encodeURIComponent(selected.slice(0, 8000).toWellFormed())),
+    ),
+  }
+  const print: MenuEntry = { label: 'Print…', click: () => guest.print() }
+  if (link) {
     items.push(
       { label: 'Open Link in New Tab', click: open('background') },
-      { label: 'Open Link in Peek', click: open('peek') },
+      { label: 'Open Link in New Window', click: open('window') },
       { label: 'Open Link in Split View', click: open('split') },
       { label: 'Open Link in Little Arc', click: open('little') },
-      { label: 'Open Link in New Window', click: open('window') },
+      { label: 'Open Link in Incognito Window', click: open('private') },
       divider,
-      { label: 'Save Link As…', click: () => guest.downloadURL(p.linkURL) },
-      { label: 'Copy Link Address', click: () => clipboard.writeText(cleanURL(p.linkURL)) },
+      { label: 'Save Link As…', click: () => downloadAs(guest, p.linkURL) },
+      { label: 'Copy Link Address', click: () => clipboard.writeText(p.linkURL) },
       divider,
     )
   }
-  if (p.mediaType === 'image') {
-    if (webURL(p.srcURL))
-      items.push(
-        { label: 'Open Image in New Tab', click: open('foreground', p.srcURL) },
-        { label: 'Save Image As…', click: () => guest.downloadURL(p.srcURL) },
-        { label: 'Copy Image Address', click: () => clipboard.writeText(p.srcURL) },
-      )
-    items.push({ label: 'Copy Image', click: () => guest.copyImageAt(p.x, p.y) }, divider)
+  if (p.mediaType === 'image' || p.mediaType === 'canvas') {
+    if (source) items.push({ label: 'Open Image in New Tab', click: open('background', p.srcURL) })
+    items.push(
+      {
+        label: 'Save Image As…',
+        enabled: !!source || p.hasImageContents,
+        click: source ? () => downloadAs(guest, p.srcURL) : operate('saveImage'),
+      },
+      { label: 'Capture Image…', enabled: p.hasImageContents, click: operate('capture') },
+      { label: 'Copy Image', enabled: p.hasImageContents, click: operate('copyImage') },
+    )
+    if (source) {
+      items.push({ label: 'Copy Image Address', click: () => clipboard.writeText(p.srcURL) })
+      if (engine === 'Google')
+        items.push({
+          label: 'Search Google for Image',
+          click: open(
+            'foreground',
+            'https://lens.google.com/uploadbyurl?url=' + encodeURIComponent(p.srcURL),
+          ),
+        })
+    }
+    items.push(divider)
+  } else if (p.mediaType === 'video' || p.mediaType === 'audio') {
+    const video = p.mediaType === 'video'
+    const media = video ? 'Video' : 'Audio'
+    const f = p.mediaFlags
+    items.push(
+      {
+        label: 'Loop',
+        type: 'checkbox',
+        checked: f.isLooping,
+        enabled: f.canLoop,
+        click: operate('loop'),
+      },
+      {
+        label: 'Show all controls',
+        type: 'checkbox',
+        checked: f.isControlsVisible,
+        enabled: f.canToggleControls,
+        click: operate('controls'),
+      },
+      divider,
+      { label: 'Open ' + media + ' in New Tab', enabled: !!source, click: open('background', p.srcURL) },
+    )
+    if (video)
+      items.push({ label: 'Save Video Frame As…', enabled: !f.inError, click: operate('saveFrame') })
+    items.push({
+      label: 'Save ' + media + ' As…',
+      enabled: !!source && f.canSave,
+      click: () => downloadAs(guest, p.srcURL),
+    })
+    if (video)
+      items.push({ label: 'Copy Video Frame', enabled: !f.inError, click: operate('copyFrame') })
+    items.push({
+      label: 'Copy ' + media + ' Address',
+      enabled: !!source,
+      click: () => clipboard.writeText(p.srcURL),
+    })
+    if (video)
+      items.push({
+        label: 'Picture-in-Picture',
+        type: 'checkbox',
+        enabled: f.canShowPictureInPicture,
+        checked: f.isShowingPictureInPicture,
+        click: operate('pip'),
+      })
+    items.push(divider)
   }
   if (p.isEditable) {
     if (p.misspelledWord) {
       items.push(
-        ...p.dictionarySuggestions
-          .slice(0, 5)
-          .map((text) => ({ label: text, click: () => guest.replaceMisspelling(text) })),
+        ...p.dictionarySuggestions.slice(0, 5).map((text) => ({
+          label: text.replaceAll('&', '&&'),
+          click: () => guest.replaceMisspelling(text),
+        })),
         {
           label: 'Add to Dictionary',
           click: () => guest.session.addWordToSpellCheckerDictionary(p.misspelledWord),
@@ -277,6 +360,8 @@ export function pageMenu(
         divider,
       )
     }
+    if ((mac || process.platform === 'win32') && app.isEmojiPanelSupported())
+      items.push({ label: 'Emoji and symbols', click: () => app.showEmojiPanel() }, divider)
     items.push(
       { label: 'Undo', enabled: p.editFlags.canUndo, click: () => guest.undo() },
       { label: 'Redo', enabled: p.editFlags.canRedo, click: () => guest.redo() },
@@ -284,60 +369,63 @@ export function pageMenu(
       { label: 'Cut', enabled: p.editFlags.canCut, click: () => guest.cut() },
       { label: 'Copy', enabled: p.editFlags.canCopy, click: () => guest.copy() },
       { label: 'Paste', enabled: p.editFlags.canPaste, click: () => guest.paste() },
-      { label: 'Select All', click: () => guest.selectAll() },
+      {
+        label: 'Paste and Match Style',
+        enabled: p.editFlags.canPaste,
+        click: () => guest.pasteAndMatchStyle(),
+      },
+      { label: 'Select All', enabled: p.editFlags.canSelectAll, click: () => guest.selectAll() },
+      divider,
+      {
+        label: 'Writing direction',
+        submenu: [
+          { label: 'Default', click: operate('auto') },
+          { label: 'Left to right', click: operate('ltr') },
+          { label: 'Right to left', click: operate('rtl') },
+        ],
+      },
       divider,
     )
-  } else if (p.selectionText) {
-    const url = guest.getURL()
-    if (ctx.store.data.settings.sharedQuotes && permitsQuote(url) && p.selectionText.trim())
+  } else if (selected) {
+    if (!link) {
+      if (mac)
+        items.push(
+          { label: "Look up '" + label + "'", click: () => guest.showDefinitionForSelection() },
+          divider,
+        )
+      items.push(search)
+    }
+    items.push({ label: 'Copy', click: () => guest.copy() })
+    const target = quoteURL(url, selected)
+    if (target) items.push({ label: 'Copy link to highlight', click: () => clipboard.writeText(target) })
+    if (link) items.push(search)
+    if (ctx.store.data.settings.sharedQuotes && permitsQuote(url))
       items.push({
         label: 'Share Quote',
         click: () => {
           if (!guest.isDestroyed() && guest.getURL() === url)
-            send(ctx, 'context', {
-              id: guest.id,
-              action: 'quote',
-              link: url,
-              x: p.x,
-              y: p.y,
-              selection: p.selectionText.trim().slice(0, 8000),
-            })
+            send(ctx, 'context', { id: guest.id, action: 'quote', link: url })
         },
       })
-    items.push(
-      { label: 'Copy', click: () => guest.copy() },
-      {
-        label: 'Search for “' + p.selectionText.slice(0, 42) + '”',
-        click: () =>
-          send(ctx, 'context', {
-            id: guest.id,
-            selection: p.selectionText,
-            x: p.x,
-            y: p.y,
-            action: 'search',
-          }),
-      },
-      divider,
-    )
+    items.push(print, divider)
   }
-  if (!items.length) {
+  const plainPage = !items.length
+  if (plainPage) {
     items.push(
       command('Back', 'back', referrer || guest.navigationHistory.canGoBack()),
       command('Forward', 'forward', guest.navigationHistory.canGoForward()),
       command('Reload', 'reload'),
       divider,
-      command('Copy URL', 'copy'),
       command('Save As…', 'save'),
-      command('Print…', 'print'),
+      print,
       divider,
-      command('Capture…', 'capture'),
-      command('New Boost', 'boost'),
-      divider,
-      command('View Page Source', 'source'),
     )
   }
-  items.push({ label: 'Inspect Element', click: () => guest.inspectElement(p.x, p.y) })
   const menu = Menu.buildFromTemplate(items)
-  for (const entry of extensionMenu(guest, p)) menu.append(entry)
+  const extensions = extensionMenu(guest, p)
+  for (const entry of extensions) menu.append(entry)
+  if (extensions.length) menu.append(new MenuItem(divider))
+  if (plainPage) menu.append(new MenuItem(command('View Page Source', 'source')))
+  menu.append(new MenuItem({ label: 'Inspect', click: operate('inspect') }))
   menu.popup({ window: ctx.window })
 }

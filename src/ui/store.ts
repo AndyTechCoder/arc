@@ -71,7 +71,7 @@ export type Panel =
   | { kind: 'boost'; id: ID }
   | {
       kind: 'capture'
-      mode: 'area' | 'full' | 'visible' | 'portrait'
+      mode: 'area' | 'image' | 'full' | 'visible' | 'portrait'
       box?: { x: number; y: number; width: number; height: number }
     }
   | { kind: 'switcher'; ids: ID[]; index: number; started: number; modifier: string }

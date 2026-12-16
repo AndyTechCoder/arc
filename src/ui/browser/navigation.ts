@@ -462,8 +462,9 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       break
     case 'little':
     case 'window':
+    case 'private':
       void request('openWindow', {
-        mode: where === 'little' ? 'little' : 'browser',
+        mode: where === 'little' ? 'little' : where === 'private' ? 'incognito' : 'browser',
         url: msg.url,
         profileId: profile.id,
         spaceId: space.id,
