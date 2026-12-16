@@ -138,6 +138,8 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     y: number
     dx: number
     dy: number
+    tileWidth?: number
+    slot?: number
     target?: Position
     over?: ID
     split?: { axis: Axis; before: boolean; tabId: ID }

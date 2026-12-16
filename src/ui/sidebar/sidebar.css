@@ -217,8 +217,9 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  padding: 0 3px 9px;
-  margin: 0 -3px;
+  /* Leave paint space above the first row for the overlapping close button. */
+  padding: 6px 7px 9px;
+  margin: -6px -7px 0;
   scrollbar-width: none;
   overscroll-behavior: contain;
 }
@@ -229,9 +230,6 @@
   flex: 1 0 auto;
 }
 .favorites {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   margin-bottom: 11px;
   flex: none;
   position: relative;
@@ -239,33 +237,34 @@
 .favorites.none {
   margin-bottom: 0;
 }
-.fav-row {
+.favorites.empty {
+  margin-bottom: 15px;
+}
+.favorite-slot {
+  position: absolute;
   display: flex;
-  gap: 8px;
-  height: 47px;
+}
+.reordering .favorite-slot {
+  transition:
+    left 0.15s ease-out,
+    top 0.15s ease-out,
+    width 0.15s ease-out;
 }
 .favorite {
   position: relative;
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 12px;
   background: var(--tile-fill);
-  transition:
-    background 0.12s,
-    box-shadow 0.13s,
-    transform 0.14s var(--spring);
 }
 .favorite:hover {
   background: var(--tile-hover);
 }
 .favorite:active {
-  transform: scale(0.95);
-}
-.favorite.current {
-  background: var(--active-fill);
-  box-shadow: var(--active-shadow);
+  transform: scale(0.99);
 }
 .favorite .row-close.fav-close {
   position: absolute;
@@ -1166,4 +1165,203 @@
 }
 .standalone .new-tab {
   padding-left: 12px;
+}
+
+.folder-glyph {
+  --folder-front: var(--tone-light);
+  --folder-edge: var(--tone-deep);
+  --hinge: 0px;
+  --turn: 0deg;
+  --tilt: 0deg;
+  --flap: 0deg;
+  display: inline-block;
+  position: relative;
+  flex: none;
+  pointer-events: none;
+  color: var(--folder-edge);
+}
+.light-ink .folder-glyph {
+  --folder-front: var(--tone-deep);
+  --folder-edge: var(--tone-light);
+}
+.folder-glyph.previewed {
+  --hinge: 1.5px;
+  --turn: 16deg;
+  --tilt: 14deg;
+  --flap: -15deg;
+}
+.folder-glyph.expanded {
+  --hinge: 3px;
+  --turn: 32deg;
+  --tilt: 28deg;
+  --flap: -30deg;
+}
+.folder-glyph > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 0 100%;
+  transition: transform 250ms cubic-bezier(0.25, 0.1, 0.25, 1);
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+@media (min-resolution: 1.5dppx) {
+  .folder-glyph > svg {
+    stroke-width: 1.5;
+  }
+}
+.folder-glyph .folder-back {
+  transform: perspective(343.295px) translateX(var(--hinge)) rotateY(var(--turn)) rotateX(var(--tilt));
+}
+.folder-glyph .folder-front {
+  transform: perspective(343.295px) translateX(var(--hinge)) rotateY(var(--turn)) rotateX(var(--flap));
+}
+.folder-shade {
+  opacity: 0;
+  transition: opacity 250ms ease;
+}
+.folder-back .folder-shade {
+  opacity: 0.2;
+}
+.previewed .folder-shade {
+  opacity: 0.55;
+}
+.expanded .folder-shade {
+  opacity: 1;
+}
+
+.favorite.drag-source {
+  opacity: 0;
+}
+.drag-preview.favorite-drag {
+  justify-content: center;
+  gap: 4px;
+  height: 47px;
+  padding: 0 2px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.67);
+  box-shadow:
+    0 2px 14px #0002,
+    0 1px 3px #0001;
+}
+.favorite.split:not(.current) {
+  background: transparent;
+}
+.favorite-panes {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 2px;
+  border-radius: inherit;
+  corner-shape: inherit;
+  overflow: hidden;
+}
+.favorite-panes.vertical {
+  flex-direction: column;
+}
+.favorite-panes button {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--tile-fill);
+  transition: background 0.15s ease-out;
+}
+.favorite-panes button > * {
+  max-width: 100%;
+  max-height: 100%;
+}
+.favorite.split:hover .favorite-panes button {
+  background: var(--tile-hover);
+}
+.favorite.split.current .favorite-panes button {
+  background: transparent;
+}
+.empty-favorites {
+  --badge: var(--tone-deep);
+  --star: var(--tone-light);
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: #ffffff24;
+  text-align: center;
+  color: var(--ink);
+  font-weight: 400;
+}
+.empty-favorites .dashes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--badge);
+  stroke-opacity: 0.3;
+  stroke-dasharray: 5.5 4.5;
+}
+.light-ink .empty-favorites {
+  --badge: #ffffffeb;
+  --star: var(--tone-deep);
+  background: #00000022;
+}
+.empty-star {
+  position: absolute;
+  top: 11.65px;
+  left: calc(50% - 8.1px);
+  width: 16.2px;
+  height: 16.2px;
+  background: var(--badge);
+  color: var(--star);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.light-ink .empty-star {
+  box-shadow: 0 0 6px var(--star);
+}
+.empty-favorites strong {
+  position: absolute;
+  inset: 33.5px 10px auto;
+  line-height: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.22px;
+}
+.favorite-hint {
+  display: block;
+  margin: auto;
+  margin-top: 53px;
+  width: min(150px, 100%);
+  font-size: 11px;
+  line-height: 15px;
+  opacity: 0.7;
+}
+.empty-favorites button {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  opacity: 0.7;
+}
+.empty-favorites.receiving {
+  background: #ffffff52;
+}
+.empty-favorites.receiving .dashes {
+  stroke-dasharray: none;
+  stroke-opacity: 1;
+}
+.empty-favorites.receiving :is(strong, .empty-star, .favorite-hint) {
+  opacity: 0.5;
+}
+.light-ink .empty-favorites.receiving {
+  background: rgb(0 0 0 / 0.24);
 }

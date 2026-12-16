@@ -1,4 +1,5 @@
 import type { Theme } from './types'
+import { primaryPalette } from './colors'
 
 function preset(colors: string[], accent: string, angle = 145, grain = 0.15, intensity = 0.85): Theme {
   return { colors, accent, angle, grain, intensity, appearance: 'auto' }
@@ -60,6 +61,7 @@ export function themeValues(theme: Theme, isDark: boolean) {
       0,
     ) / colors.length
   const lightInk = avg < 142
+  const tones = primaryPalette(theme.colors[0])
   const accent = lightInk ? mix(theme.accent, '#ffffff', 0.56) : theme.accent
   return {
     dark,
@@ -68,6 +70,10 @@ export function themeValues(theme: Theme, isDark: boolean) {
       '--gradient': 'linear-gradient(' + theme.angle + 'deg in oklab,' + fills.join(',') + ' 76%)',
       '--base': colors[0],
       '--grain': theme.grain * 0.35,
+      '--tone-deep': tones.shadedDark,
+      '--tone-dim': tones.shaded,
+      '--tone-mid': tones.midTone,
+      '--tone-light': tones.tintedLight,
       '--accent': accent,
       '--tint': theme.accent,
       '--ink': lightInk ? '#fcfcff' : mix('#070611', theme.accent, 0.08),

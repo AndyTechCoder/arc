@@ -137,3 +137,6 @@
   font: inherit;
   text-wrap: balance;
 }
+.tab-preview.recent-pages {
+  animation-duration: 70ms;
+}

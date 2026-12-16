@@ -1,4 +1,4 @@
-import type { SVGProps } from 'react'
+import { useId, type SVGProps } from 'react'
 import { FileText, Globe, NotebookPen, PenTool, SquarePlay } from 'lucide-react'
 import { hostOf } from '../../shared/urls'
 
@@ -61,32 +61,75 @@ export const LibraryIcon = (props: Shape) => (
     <circle cx="12.8" cy="1.86" r="1.25" />
   </Symbol>
 )
-export const FolderIcon = ({ open = false, ...props }: Shape & { open?: boolean }) => (
-  <Symbol size={20} {...props} strokeWidth={1.45}>
-    {open ? (
-      <>
+interface FolderProps {
+  open?: boolean
+  preview?: boolean
+  size?: number
+}
+export function FolderIcon({ open = false, preview = false, size = 16 }: FolderProps) {
+  const fill = useId()
+  return (
+    <span
+      className={'folder-glyph' + (open ? ' expanded' : preview ? ' previewed' : '')}
+      style={{ width: size, height: size }}
+      aria-hidden
+    >
+      <svg viewBox="0 0 16 16" className="folder-back">
+        <defs>
+          <linearGradient id={fill + 'b'} x1="0" y1="0" x2=".6" y2="1">
+            <stop stopOpacity={0} />
+            <stop offset="1" stopOpacity=".36" />
+          </linearGradient>
+        </defs>
         <path
-          d="M4.1 16.9 1.4 5.7q-.4-2.2 1.7-2.2h3.5l2.5 1.9h5.3q1.1 0 1.3 1.25l.3 1.3"
-          fill="currentColor"
-          fillOpacity=".35"
+          d="M2.5.5H6q.6 0 1.05.4L8.7 2.2q.45.3 1 .3h3.8q2 0 2 2v9q0 2-2 2h-11q-2 0-2-2v-11q0-2 2-2Z"
+          fill="var(--tone-mid)"
         />
         <path
-          d="m4 16.4 2.7-7.05q.45-1.17 1.74-1.17h9.18q1.95 0 1.25 1.67l-2.36 5.65q-.5 1.4-1.96 1.4H5.2q-1 0-1.2-.5Z"
-          fill="var(--paper)"
+          className="folder-shade"
+          d="M2.5.5H6q.6 0 1.05.4L8.7 2.2q.45.3 1 .3h3.8q2 0 2 2v9q0 2-2 2h-11q-2 0-2-2v-11q0-2 2-2Z"
+          fill={'url(#' + fill + 'b)'}
+          stroke="none"
         />
-      </>
-    ) : (
-      <>
-        <path
-          d="M2 8.3V4.6A1.8 1.8 0 0 1 3.85 2.8h3.87c1.15 0 1.45 1.7 2.97 1.7H16q2 0 2 2v2"
-          fill="currentColor"
-          fillOpacity=".23"
+      </svg>
+      <svg viewBox="0 0 16 16" className="folder-front">
+        <defs>
+          <linearGradient id={fill + 'f'} x1=".1" y1="0" x2=".9" y2="1">
+            <stop stopOpacity={0} />
+            <stop offset="1" stopOpacity=".15" />
+          </linearGradient>
+        </defs>
+        <rect x=".5" y="4.5" width="15" height="11" rx="2" fill="var(--folder-front)" />
+        <rect
+          className="folder-shade"
+          x=".5"
+          y="4.5"
+          width="15"
+          height="11"
+          rx="2"
+          fill={'url(#' + fill + 'f)'}
+          stroke="none"
         />
-        <rect x="2" y="7" width="16" height="10.9" rx="1.85" fill="var(--paper)" />
-      </>
-    )}
-  </Symbol>
-)
+      </svg>
+    </span>
+  )
+}
+export function ArchiveIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      aria-hidden
+    >
+      <path d="m2.75 2.75 8.5 8.5m0-8.5-8.5 8.5" />
+    </svg>
+  )
+}
 export const PlusIcon = (props: Shape) => (
   <Symbol {...props}>
     <path d="M10 3v14M3 10h14" strokeWidth="1.95" />

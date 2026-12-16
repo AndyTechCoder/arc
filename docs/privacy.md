@@ -14,7 +14,7 @@ Each regular Profile has separate Chromium site storage, cookies, history, permi
 
 On macOS the application directory is `~/Library/Application Support/Arc Rebuilt/`. `Sidebar.json` and a backup contain the workspace, including tab addresses, pinned destinations, archived tabs, documents, Boosts and preferences. `Library.sqlite` contains visit records, navigation history, Command Bar preferences and download records. Saved navigation contains page addresses, titles and scroll offsets. The browser excludes Chromium’s serialized page state, which can contain form values. Treat these files as private. Anyone who can read them can recover information about your activity.
 
-Under **Settings → Tabs → Show Arc Previews** you can turn off folder search and recent pages on hover. Recent pages for Linear, Notion, Figma and Confluence come from the current Profile’s local history. Hovering does not load those websites. Choosing a recent page opens its address.
+Under **Settings → General → Previews Settings** you can turn off folder search and recent pages on hover. Recent pages for Linear, Notion, Figma and Confluence come from the current Profile’s local history. Hovering does not load those websites. Choosing a recent page opens its address.
 
 Tab previews are small images of the web page, including anything visible in it. The app keeps up to 40 in memory per workspace. A shared tab can be active in only one regular window at a time. Switching that tab between windows passes Chromium's session history within the same Profile in memory. Chromium may restore form edits. The new page loads again, so a site's running scripts, media or unsaved changes can reset. Save important drafts first.
 

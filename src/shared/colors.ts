@@ -29,12 +29,15 @@ export function fromHex(color: string): HSB {
   return { h: (h * 60 + 360) % 360, s: hi ? d / hi : 0, b: hi }
 }
 
-export function toHex({ h, s, b }: HSB) {
+function p3({ h, s, b }: HSB) {
   const channel = (i: number) => {
     const k = (i + (h % 360) / 60 + 6) % 6
     return linear(b * (1 - s * clamp(Math.min(k, 4 - k))))
   }
-  const [x, y, z] = [5, 3, 1].map(channel)
+  return [5, 3, 1].map(channel)
+}
+export function toHex(hsb: HSB) {
+  const [x, y, z] = p3(hsb)
   return (
     '#' +
     [
@@ -108,4 +111,62 @@ export function toastColors(colors: string[]) {
   const avg = [0, 1, 2].map((i) => moved.reduce((sum, c) => sum + c[i], 0) / moved.length)
   const dark = (Math.max(...avg) + Math.min(...avg)) / 2 < 0.45
   return { dark, rgb: avg.map((c) => Math.round(c * 255)).join(' ') }
+}
+
+interface PrimaryPalette {
+  shadedDark: string
+  shaded: string
+  midTone: string
+  tintedLight: string
+}
+
+// Fixed reference for Arc's colorless space. Its four blue tones cannot
+// all be derived from a single visible background color.
+const systemPalette: PrimaryPalette = {
+  shadedDark: '#1f2aff',
+  shaded: '#2f39ff',
+  midTone: '#8389ff',
+  tintedLight: '#ecedff',
+}
+const palettes = new Map<string, PrimaryPalette>()
+export function primaryPalette(color?: string): PrimaryPalette {
+  if (!color || /^#(?:01021f|010220|c8caff)$/i.test(color)) return systemPalette
+  const saved = palettes.get(color)
+  if (saved) return saved
+  const { h, s, b } = fromHex(color)
+  const l = b * (1 - s / 2)
+  const sat = l <= 0 || l >= 1 ? 0 : (b - l) / Math.min(l, 1 - l)
+  function at(level: number) {
+    const value = level + sat * Math.min(level, 1 - level)
+    return { h, s: value ? 2 * (1 - level / value) : 0, b: value }
+  }
+  // Preserve Display P3 hue and HSL saturation. Search the linear-light
+  // luminance, not the average of the three gamma-encoded channels.
+  function luminance(level: number) {
+    const v = at(level)
+    const [r, g, b] = p3(v)
+    return 0.22897456 * r + 0.69173852 * g + 0.07928691 * b
+  }
+  const original = luminance(l)
+  function bound(low: number, high: number) {
+    const target = clamp(original, low, high)
+    if (target === original) return color!
+    let left = 0,
+      right = 1
+    for (let i = 0; i < 18; i++) {
+      const mid = (left + right) / 2
+      if (luminance(mid) < target) left = mid
+      else right = mid
+    }
+    return toHex(at((left + right) / 2))
+  }
+  const result = {
+    shadedDark: bound(0, 0.096),
+    shaded: bound(0, 0.495),
+    midTone: bound(0.306, 0.495),
+    tintedLight: bound(0.86, 1),
+  }
+  if (palettes.size >= 128) palettes.delete(palettes.keys().next().value!)
+  palettes.set(color, result)
+  return result
 }

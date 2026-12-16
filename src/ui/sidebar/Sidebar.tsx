@@ -16,6 +16,7 @@ import {
   Search,
   Volume2,
   VolumeX,
+  Star,
   X,
 } from 'lucide-react'
 import type { ID, SidebarItem, Space, Tab } from '../../shared/types'
@@ -41,7 +42,7 @@ import {
   notifyError,
 } from '../store'
 import { LineEdit, IconButton, Keys } from '../common/Controls'
-import { Favicon, FolderIcon, LibraryIcon, PlusIcon } from '../common/Icons'
+import { ArchiveIcon, Favicon, FolderIcon, LibraryIcon, PlusIcon } from '../common/Icons'
 import { Address, WindowHeader } from '../browser/Toolbar'
 import {
   closeTabs,
@@ -142,24 +143,46 @@ function Favorite({ item }: { item: Tab }) {
   const host = hostOf(home.url)
   const special = ['youtube.com', 'calendar.google.com', 'mail.google.com'].includes(host)
   const music = status?.audible && musicSite(host)
+  const split = item.pages.length > 1
   return (
     <div
       data-item={item.id}
-      className={'favorite ' + (selected ? 'current ' : '') + indicator(item.id, s.drag)}
+      className={
+        'favorite ' +
+        (selected ? 'current ' : '') +
+        (split ? 'split ' : '') +
+        (s.drag?.ids.includes(item.id) ? 'drag-source' : '')
+      }
       tabIndex={0}
       role="button"
       aria-pressed={selected}
       aria-label={title}
-      title={title}
+      title={split ? undefined : title}
       onClick={(e) => select(e, item.id)}
       {...itemEvents(item.id)}
     >
-      <Favicon
-        {...home}
-        favicon={special ? undefined : home.favicon}
-        icon={item.icon}
-        size={host === 'youtube.com' ? 21 : host === 'calendar.google.com' ? 20 : 16}
-      />
+      {split ? (
+        <div className={'favorite-panes ' + item.axis}>
+          {item.pages.map((part) => (
+            <button
+              key={part.id}
+              data-part={part.id}
+              aria-label={part.title}
+              title={part.title}
+              onClick={(event) => select(event, item.id, part.id)}
+            >
+              <Favicon {...(part.home ?? part)} size={item.pages.length > 2 ? 12 : 16} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Favicon
+          {...home}
+          favicon={special ? undefined : home.favicon}
+          icon={item.icon}
+          size={host === 'youtube.com' ? 21 : host === 'calendar.google.com' ? 20 : 16}
+        />
+      )}
       {music && (
         <span className="music-particles" aria-hidden>
           <i>♪</i>
@@ -192,24 +215,62 @@ function Favorites() {
   const s = useUI()
   const { profile } = current(s)
   const ids = profile.favorites
-  const columns = ids.length < 5 ? ids.length : ids.length < 7 ? 3 : 4
+  const [actual, measure] = useState(innerWidth)
+  useEffect(() => {
+    const resized = () => measure(innerWidth)
+    window.addEventListener('resize', resized)
+    return () => window.removeEventListener('resize', resized)
+  }, [])
+  const width = Math.min(s.layout.sidebarWidth, actual / 2)
+  const drag = s.drag
+  const slot = drag?.slot
+  const order = slot !== undefined && drag ? favoriteDrop(ids, drag.ids[0], slot).order : ids
+  const grid = favoriteGrid(width, order.length)
+  const offer = ids.length === 0 && (!profile.dismissedFavorites || slot !== undefined)
+  const moving = order.length > 0 && !!drag
   return (
     <div
       className={
-        'favorites' +
-        (s.drag?.target?.zone === 'favorites' ? ' drop-zone' : '') +
-        (ids.length ? '' : ' none')
+        'favorites' + (offer ? ' empty' : !ids.length ? ' none' : '') + (moving ? ' reordering' : '')
       }
       data-testid="favorites"
+      style={{ height: offer ? 93.5 : grid.height }}
     >
-      {Array.from({ length: Math.ceil(ids.length / (columns || 1)) }, (_, i) => (
-        <div key={i} className="fav-row">
-          {ids.slice(i * columns, i * columns + columns).map((id) => {
-            const item = tabById(s.data, id)
-            return item && <Favorite key={id} item={item} />
-          })}
+      {offer ? (
+        <div className={'empty-favorites' + (slot !== undefined ? ' receiving' : '')}>
+          <svg className="dashes" aria-hidden>
+            <rect x="0" y="0" width="100%" height="100%" rx="12.5" />
+          </svg>
+          <span className="empty-star">
+            <Star strokeWidth={0} size={12} fill="currentColor" />
+          </span>
+          <strong>Drag to add Favorites</strong>
+          <span className="favorite-hint">Favorites keep your most used sites and apps close</span>
+          {!drag && (
+            <button
+              aria-label="Dismiss Favorites"
+              onClick={() =>
+                update((d) => {
+                  current(d).profile.dismissedFavorites = true
+                })
+              }
+            >
+              <X size={12} strokeWidth={2.35} />
+            </button>
+          )}
         </div>
-      ))}
+      ) : (
+        ids.map((id) => {
+          const item = tabById(s.data, id)
+          return (
+            item && (
+              <div className="favorite-slot" key={id} style={grid.frame(order.indexOf(id))}>
+                <Favorite item={item} />
+              </div>
+            )
+          )
+        })
+      )}
     </div>
   )
 }
@@ -262,7 +323,14 @@ function SpaceHeader({ space }: { space: Space }) {
 }
 
 import { developer } from '../browser/site'
-import { musicSite, MIN_WIDTH, MAX_WIDTH, sidebarDrag } from '../../shared/sidebar'
+import {
+  favoriteGrid,
+  favoriteDrop,
+  musicSite,
+  MIN_WIDTH,
+  MAX_WIDTH,
+  sidebarDrag,
+} from '../../shared/sidebar'
 import { displayURL, hostOf } from '../../shared/urls'
 
 function Row({
@@ -355,7 +423,13 @@ function Row({
                 icon ? (
                   <span className="item-emoji">{icon}</span>
                 ) : (
-                  <FolderIcon open={open} />
+                  <FolderIcon
+                    open={open}
+                    preview={
+                      (s.panel?.kind === 'folder' && s.panel.id === item.id) ||
+                      s.drag?.target?.folderId === item.id
+                    }
+                  />
                 )
               ) : (
                 <Favicon {...((page && (page.home ?? page)) || activePage(item))} icon={icon} />
@@ -417,7 +491,7 @@ function Row({
                       closeTabs([item.id])
                     }}
                   >
-                    {today ? <X size={14} strokeWidth={2.4} /> : <Minus size={15} strokeWidth={2.4} />}
+                    {today ? <ArchiveIcon /> : <Minus size={15} strokeWidth={2.4} />}
                   </button>
                 )}
               </>
@@ -740,6 +814,30 @@ export function DragPreview() {
   const { x, y, dx, dy, ids } = s.drag
   const item = s.data.items[ids[0]]
   if (!item) return null
+  const count = current(s).profile.favorites.length
+  const targetWidth =
+    s.drag.slot !== undefined && count
+      ? favoriteGrid(
+          Math.min(s.layout.sidebarWidth, innerWidth / 2),
+          count + (s.drag.tileWidth ? 0 : 1),
+        ).frame(0).width
+      : undefined
+  const width = s.drag.tileWidth ?? targetWidth
+  if (width && item.kind === 'tab')
+    return (
+      <div
+        className="drag-preview favorite-drag"
+        style={{
+          width,
+          left: x - (s.drag.tileWidth ? dx : width / 2),
+          top: y - (s.drag.tileWidth ? dy : 23.5),
+        }}
+      >
+        {item.pages.map((p) => (
+          <Favicon key={p.id} {...(p.home ?? p)} icon={item.icon} />
+        ))}
+      </div>
+    )
   return (
     <div
       className={'drag-preview' + (s.drag.split ? ' split' : '')}

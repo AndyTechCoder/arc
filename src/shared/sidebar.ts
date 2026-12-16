@@ -41,3 +41,35 @@ const music = [
 export function musicSite(hostname: string) {
   return music.some((domain) => domain === hostname || hostname.endsWith('.' + domain))
 }
+
+// Arc keeps tiles at least 47 pt wide. After finding the minimum number
+// of rows, it balances them without stretching an incomplete last row.
+export function favoriteGrid(width: number, count: number) {
+  const widest = Math.max(1, Math.min(4, Math.floor((width - 8) / 55)))
+  const rows = Math.ceil(count / widest)
+  const columns = rows ? Math.ceil(count / rows) : 1
+  const tileWidth = (width - 8) / columns - 8
+  const height = rows ? rows * 55 - 8 : 0
+  function frame(i: number) {
+    return {
+      left: Math.round((i % columns) * (tileWidth + 8) * 2) / 2,
+      top: Math.floor(i / columns) * 55,
+      width: tileWidth,
+      height: 47,
+    }
+  }
+  function slot(x: number, y: number) {
+    const row = Math.min(rows - 1, Math.max(0, Math.floor((y + 4) / 55)))
+    const col = Math.min(columns - 1, Math.max(0, Math.floor((x + 4) / (tileWidth + 8))))
+    return Math.max(0, Math.min(count - 1, row * columns + col))
+  }
+  return { rows, columns, height, frame, slot }
+}
+
+export function favoriteDrop(ids: string[], id: string, slot: number) {
+  const source = ids.indexOf(id)
+  const order = ids.filter((item) => item !== id)
+  order.splice(slot, 0, id)
+  // Insertion points in the durable model refer to the original order.
+  return { order, index: source >= 0 && source < slot ? slot + 1 : slot }
+}

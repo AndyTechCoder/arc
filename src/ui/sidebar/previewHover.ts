@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { recentService } from '../../shared/preview'
 import { activePage } from '../../shared/workspace'
-import { dismiss, get, present, update, type Panel } from '../store'
+import { current, dismiss, get, present, update, type Panel } from '../store'
 import { focusContent } from '../browser/navigation'
 
 function preview(panel = get().panel) {
@@ -26,11 +26,7 @@ function candidate(row: HTMLElement): Panel | undefined {
   if (item?.kind === 'folder') {
     if (s.data.settings.folderPreview && item.children.length && !(s.layout.folders[id] ?? item.open))
       return { kind: 'folder', id, hover: true }
-  } else if (
-    item?.kind === 'tab' &&
-    s.data.settings.recentPreview &&
-    !row.closest('[data-zone="today"]')
-  ) {
+  } else if (item?.kind === 'tab' && s.data.settings.recentPreview && current(s).tab?.id !== id) {
     const page = activePage(item)
     const service = page.home && recentService(page.home.url)
     if (service) return { kind: 'recentPages', id, service }
@@ -74,31 +70,41 @@ export function usePreviewHover() {
     function scheduleExit() {
       const active = preview()
       if (!active || (active.kind === 'folder' && !active.hover) || leave !== undefined) return
-      leave = window.setTimeout(() => {
-        const el = document.querySelector<HTMLElement>('.tab-preview')
-        if (preview() !== active || el?.dataset.menu) {
-          cancelExit()
-          return
-        }
-        function done() {
-          if (preview() === active) exit(true)
-          cancelExit()
-        }
-        if (
-          !el ||
-          !get().data.settings.animations ||
-          matchMedia('(prefers-reduced-motion:reduce)').matches
-        ) {
-          done()
-          return
-        }
-        fade = el.animate([{ opacity: 1 }, { opacity: 0 }], {
-          duration: 80,
-          easing: 'ease-out',
-          fill: 'both',
-        })
-        fade.onfinish = done
-      }, 38)
+      leave = window.setTimeout(
+        () => {
+          const el = document.querySelector<HTMLElement>('.tab-preview')
+          if (preview() !== active || el?.dataset.menu) {
+            cancelExit()
+            return
+          }
+          function done() {
+            if (preview() === active) exit(true)
+            cancelExit()
+          }
+          if (
+            !el ||
+            !get().data.settings.animations ||
+            matchMedia('(prefers-reduced-motion:reduce)').matches
+          ) {
+            done()
+            return
+          }
+          const folder = active.kind === 'folder'
+          fade = el.animate(
+            [
+              { opacity: 1, transform: 'scale(1)' },
+              { opacity: 0, transform: folder ? 'scale(1)' : 'scale(.9)' },
+            ],
+            {
+              duration: folder ? 80 : 68,
+              easing: 'ease-out',
+              fill: 'both',
+            },
+          )
+          fade.onfinish = done
+        },
+        active.kind === 'folder' ? 38 : 170,
+      )
     }
     function over(target: EventTarget | null) {
       const el = target instanceof Element ? target : null
@@ -118,14 +124,17 @@ export function usePreviewHover() {
       scheduleExit()
       if (!next || !candidate(next)) return
       row = next
-      enter = window.setTimeout(() => {
-        if (row !== next || !next.isConnected || !next.matches(':hover')) return
-        const panel = candidate(next)
-        if (panel && (!get().panel || preview())) {
-          cancelExit()
-          present(panel, next)
-        }
-      }, 450)
+      enter = window.setTimeout(
+        () => {
+          if (row !== next || !next.isConnected || !next.matches(':hover')) return
+          const panel = candidate(next)
+          if (panel && (!get().panel || preview())) {
+            cancelExit()
+            present(panel, next)
+          }
+        },
+        next.classList.contains('folder') ? 450 : 250,
+      )
     }
     function onOver(e: PointerEvent) {
       if (e.pointerType !== 'touch' && !e.buttons) over(e.target)

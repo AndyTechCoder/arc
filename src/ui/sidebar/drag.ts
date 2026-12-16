@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointer } from 'react'
 import type { ID } from '../../shared/types'
-import { descendants, duplicate, locate } from '../../shared/workspace'
+import { favoriteGrid, favoriteDrop } from '../../shared/sidebar'
+import { descendants, duplicate, locate, MAX_FAVORITES } from '../../shared/workspace'
 import { current, get, organize, update, request, notifyError, type BrowserState } from '../store'
 import { joinTabs, moveTo, copyNavigation, revealItem } from '../browser/navigation'
 
@@ -8,7 +9,7 @@ type Drag = NonNullable<BrowserState['drag']>
 function targetAt(drag: Drag, x: number, y: number): Partial<Drag> {
   const el = document.elementFromPoint(x, y)
   const state = get()
-  const { tab, space } = current(state)
+  const { tab, space, profile } = current(state)
   const spaceId = space.id
   const spaceButton = el?.closest<HTMLElement>('[data-space]')
   if (spaceButton?.dataset.space)
@@ -16,6 +17,28 @@ function targetAt(drag: Drag, x: number, y: number): Partial<Drag> {
   const node = el?.closest<HTMLElement>('[data-item]')
   const id = node?.dataset.item
   const folder = drag.ids.some((id) => state.data.items[id]?.kind === 'folder')
+  const favorites = profile.favorites
+  const holder = document.querySelector<HTMLElement>('.favorites')
+  const sidebar = holder?.getBoundingClientRect()
+  const source = drag.ids[0]
+  const fromFavorite = favorites.includes(source)
+  if (
+    sidebar &&
+    !folder &&
+    drag.ids.length === 1 &&
+    state.options.mode !== 'blank' &&
+    x >= sidebar.x - 8 &&
+    x <= sidebar.right + 8 &&
+    y >= sidebar.y - 6 &&
+    y <= sidebar.bottom + (!favorites.length && sidebar.height === 0 ? 39 : 5)
+  ) {
+    const count = favorites.length + (fromFavorite ? 0 : 1)
+    if (count > MAX_FAVORITES) return {}
+    const grid = favoriteGrid(sidebar.width + 16, count)
+    const slot = grid.slot(x - sidebar.x, y - sidebar.y)
+    const { index } = favoriteDrop(favorites, source, slot)
+    return { slot, target: { spaceId, zone: 'favorites', index } }
+  }
   if (node && id && !drag.ids.includes(id) && state.data.items[id]) {
     const item = state.data.items[id]
     const pos = locate(state.data, id, spaceId)
@@ -23,8 +46,7 @@ function targetAt(drag: Drag, x: number, y: number): Partial<Drag> {
     const box = node.getBoundingClientRect()
     const fx = (x - box.left) / box.width
     const fy = (y - box.top) / box.height
-    if (pos.zone === 'favorites')
-      return { over: id, target: { ...pos, index: pos.index! + (fx > 0.5 ? 1 : 0) } }
+    if (pos.zone === 'favorites') return {}
     if (fy > 0.24 && fy < 0.76) {
       if (item.kind === 'folder') return { over: id, target: { spaceId, zone: 'pinned', folderId: id } }
       if (!folder && drag.ids.length === 1 && fx > 0.1) {
@@ -33,7 +55,7 @@ function targetAt(drag: Drag, x: number, y: number): Partial<Drag> {
     }
     return { over: id, target: { ...pos, index: pos.index! + (fy > 0.5 ? 1 : 0) } }
   }
-  if (el?.closest('.favorites,.url-wrap')) return { target: { spaceId, zone: 'favorites' } }
+  if (el?.closest('.favorites,.url-wrap')) return {}
   if (el?.closest('.space-heading,.pinned,.rule')) return { target: { spaceId, zone: 'pinned' } }
   if (el?.closest('.today,.space-scroll,.new-tab,.space-list'))
     return {
@@ -64,7 +86,12 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     startY = e.clientY
   const state = get()
   const ids = state.multi.includes(id) ? [...state.multi] : [id]
-  const base = { ids, dx: startX - rect.x, dy: startY - rect.y }
+  const base = {
+    ids,
+    dx: startX - rect.x,
+    dy: startY - rect.y,
+    tileWidth: e.currentTarget.classList.contains('favorite') ? rect.width : undefined,
+  }
   let started = false
   const pointer = e.currentTarget
   const pointerId = e.pointerId

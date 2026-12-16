@@ -96,6 +96,7 @@ export interface Profile {
   name: string
   icon: string
   favorites: ID[]
+  dismissedFavorites?: boolean
   archiveHours: number
   engine: SearchEngine
   sites: Record<string, SitePreferences>

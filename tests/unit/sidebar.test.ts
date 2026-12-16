@@ -22,3 +22,48 @@ test('music playback decorations are limited to music sites', () => {
   assert.equal(musicSite('youtube.com'), false)
   assert.equal(musicSite('notspotify.com'), false)
 })
+
+import { favoriteDrop, favoriteGrid } from '../../src/shared/sidebar'
+import { primaryPalette } from '../../src/shared/colors'
+
+test('Favorite rows keep equal width across the 228 pt breakpoint and incomplete last rows', () => {
+  for (const [width, n, expected] of [
+    [228, 4, 4],
+    [227, 4, 2],
+    [200, 4, 2],
+    [140, 4, 2],
+    [100, 4, 1],
+    [347, 5, 3],
+    [347, 6, 3],
+    [347, 7, 4],
+    [347, 9, 3],
+    [200, 9, 3],
+    [140, 6, 2],
+  ]) {
+    const grid = favoriteGrid(width, n)
+    assert.equal(grid.columns, expected)
+    for (let i = 0; i < n; i++) {
+      const box = grid.frame(i)
+      assert.equal(grid.slot(box.left + box.width / 2, box.top + 20), i)
+      assert.equal(box.width, grid.frame(0).width)
+      assert.ok(box.width >= 47)
+    }
+  }
+  assert.deepEqual(favoriteGrid(347, 4).frame(1), { left: 85, top: 0, width: 76.75, height: 47 })
+  assert.equal(favoriteGrid(347, 4).frame(3).left, 254.5)
+  assert.equal(favoriteGrid(228, 5).slot(203, 95), 4)
+  assert.deepEqual(favoriteDrop(['a', 'b', 'c', 'd'], 'b', 3), { order: ['a', 'c', 'd', 'b'], index: 4 })
+  assert.deepEqual(favoriteDrop(['a', 'b', 'c', 'd'], 'e', 1), {
+    order: ['a', 'e', 'b', 'c', 'd'],
+    index: 1,
+  })
+})
+
+test('theme glyph tones preserve dark colors, pale greens and slate saturation', () => {
+  assert.equal(primaryPalette('#666789').shadedDark, '#545571')
+  assert.equal(primaryPalette('#26456b').shadedDark, '#26456b')
+  assert.equal(primaryPalette('#defdeb').tintedLight, '#defdeb')
+  assert.equal(primaryPalette('#01021f').midTone, '#8389ff')
+  assert.equal(primaryPalette().shadedDark, '#1f2aff')
+  assert.equal(primaryPalette('#000000').tintedLight, '#efefef')
+})
