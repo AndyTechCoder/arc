@@ -136,3 +136,25 @@ test('a quick Control-Tab switches without flashing the panel', async ({ desktop
   await d.ready('Hotel de Russie')
   await expect(p.locator('body')).toHaveAttribute('data-showed', 'no')
 })
+
+test('an empty first compositor surface and a transient capture error still produce a preview', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.app.evaluate(({ app, nativeImage }) => {
+    app.on('web-contents-created', (_, guest) => {
+      if (guest.getType() !== 'webview') return
+      const capture = guest.capturePage.bind(guest)
+      let attempt = 0
+      guest.capturePage = async (...args) => {
+        attempt++
+        if (attempt === 1) return nativeImage.createEmpty()
+        if (attempt === 2) throw new Error('UnknownVizError')
+        return capture(...args)
+      }
+    })
+  })
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await waitForPreview(d)
+})

@@ -1,6 +1,7 @@
 import type { WebContents } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { findPage, locate, spaceById } from '../shared/workspace'
+import { paintedFrame } from './paint'
 import { webURL } from '../shared/urls'
 import { windows, type WindowContext } from './windows'
 import type { WorkspaceStore } from './storage'
@@ -44,14 +45,14 @@ async function capture(entry: Entry) {
   if (contents.isDestroyed() || contents.isLoadingMainFrame() || context.window.isDestroyed()) return
   const url = contents.getURL()
   if (!webURL(url) || !valid(context, pageId, profileId, url)) return
-  const frame = contents.mainFrame
+  const allowed = () =>
+    entry.epoch === epoch && !context.window.isDestroyed() && valid(context, pageId, profileId, url)
   try {
-    const image = await contents.capturePage()
+    const image = await paintedFrame(contents, allowed)
     if (
       image.isEmpty() ||
       contents.isDestroyed() ||
       entry.epoch !== epoch ||
-      contents.mainFrame !== frame ||
       contents.getURL() !== url ||
       context.window.isDestroyed() ||
       !valid(context, pageId, profileId, url)
@@ -88,8 +89,20 @@ function refresh(entry: Entry) {
 function schedule(entry: Entry, delay: number) {
   clearTimeout(entry.timer)
   if (entry.visible)
-    entry.timer = setTimeout(() => {
-      void refresh(entry)
+    entry.timer = setTimeout(async () => {
+      entry.timer = undefined
+      const epoch = entry.epoch
+      await refresh(entry)
+      // A fast load can finish before the embedder marks the page
+      // visible. A dropped initial capture needs one later opportunity.
+      if (
+        delay !== 1350 &&
+        entry.visible &&
+        entry.epoch === epoch &&
+        !entry.timer &&
+        !cache.get(entry.context.store)?.has(entry.source.pageId)
+      )
+        schedule(entry, 1350)
     }, delay)
 }
 
@@ -106,11 +119,16 @@ export function watchPreview(
     if (!event.isMainFrame) return
     entry.epoch++
     clearTimeout(entry.timer)
+    entry.timer = undefined
+    entry.last = undefined
     if (!event.isSameDocument && !(resuming && event.url === source.url))
       cache.get(context.store)?.delete(source.pageId)
     resuming = false
   })
   contents.on('did-finish-load', () => schedule(entry, 350))
+  contents.on('did-stop-loading', () => {
+    if (!entry.last && !entry.pending && !entry.timer) schedule(entry, 350)
+  })
   contents.on('did-navigate-in-page', (_event, _url, main) => {
     if (main) schedule(entry, 450)
   })
