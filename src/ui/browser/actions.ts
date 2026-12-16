@@ -673,9 +673,7 @@ export function execute(id: string) {
       present({ kind: 'newSpace' })
       break
     case 'editSpace':
-      update((s) => {
-        s.editing = { space: true, id: space.id }
-      })
+      present({ kind: 'spaceDialog', action: 'rename', id: space.id })
       break
     case 'resetSpace':
       for (const item of tabsIn(state.data, space)) resetTab(item)

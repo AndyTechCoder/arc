@@ -1,0 +1,197 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { GitPullRequest, RefreshCw } from 'lucide-react'
+import type { GitHubFeed, ID } from '../../shared/types'
+import { makeFolder, locate } from '../../shared/workspace'
+import { githubFolder } from '../../shared/spaceMenu'
+import { feedKey, syncPulls, validFeed } from '../../shared/pulls'
+import { dismiss, get, hidePanel, notifyError, organize, request, toast, update, useUI } from '../store'
+import { revealItem } from '../browser/navigation'
+import { Modal } from '../common/Controls'
+
+export async function refreshPulls(id: ID, manual = false) {
+  const item = get().data.items[id]
+  if (item?.kind !== 'folder' || !item.github || get().options.mode !== 'browser') return
+  const key = feedKey(item.github)
+  try {
+    const { pulls, error } = await request('pulls', { id, refresh: manual })
+    const folder = get().data.items[id]
+    if (folder?.kind !== 'folder' || !folder.github || feedKey(folder.github) !== key) return
+    if (error) {
+      if (manual) toast(error)
+      return
+    }
+    update((s) => {
+      syncPulls(s.data, id, key, pulls)
+    })
+    if (manual)
+      toast(
+        pulls.length
+          ? 'Updated ' + pulls.length + ' pull request' + (pulls.length === 1 ? '' : 's')
+          : 'No open pull requests',
+      )
+  } catch (error) {
+    if (manual) notifyError(error)
+  }
+}
+
+// Only poll in the focused browser. The main process coalesces different
+// windows requesting the same feed in one Profile.
+export function useLiveFolders() {
+  const enabled = useUI((s) => s.options.mode === 'browser' && !s.intro && s.focused)
+  useEffect(() => {
+    if (!enabled) return
+    function refresh() {
+      const s = get()
+      if (s.drag || s.editing) return
+      for (const item of Object.values(s.data.items))
+        if (item.kind === 'folder' && item.github) void refreshPulls(item.id)
+    }
+    const first = setTimeout(refresh, 1200)
+    const timer = setInterval(refresh, 300_000)
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
+  }, [enabled])
+}
+
+export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
+  const s = useUI()
+  const space = s.data.spaces.find((v) => v.id === spaceId)
+  const found = id ? s.data.items[id] : space && githubFolder(s.data, space)
+  const folder = found?.kind === 'folder' ? found : undefined
+  const feed = folder?.github
+  const [login, setLogin] = useState(feed?.login ?? '')
+  const [repo, setRepo] = useState(feed?.repo ?? '')
+  const [team, setTeam] = useState(feed?.team ?? '')
+  const [authors, setAuthors] = useState(feed?.authors ?? true)
+  const [reviews, setReviews] = useState(feed?.reviews ?? true)
+  const config: GitHubFeed = {
+    login: login.trim().replace(/^@/, ''),
+    repo: repo.trim() || undefined,
+    authors,
+    reviews,
+    team: (reviews && team.trim()) || undefined,
+  }
+  const ok = space && validFeed(config) && (!id || !!feed) && s.options.mode === 'browser'
+  function save(e: FormEvent) {
+    e.preventDefault()
+    if (!ok) return
+    let target: ID | undefined
+    organize((d) => {
+      hidePanel(d)
+      const owner = d.data.spaces.find((sp) => sp.id === spaceId)
+      if (!owner || (id && locate(d.data, id)?.spaceId !== spaceId)) return
+      target =
+        id ??
+        githubFolder(d.data, owner)?.id ??
+        makeFolder(d.data, { spaceId, zone: 'pinned' }, 'Pull Requests')
+      const entry = target ? d.data.items[target] : undefined
+      if (entry?.kind !== 'folder') return
+      entry.github = config
+      d.layout.folders[entry.id] = true
+      revealItem(d, entry.id, spaceId)
+    })
+    if (target) void refreshPulls(target, true)
+  }
+  function disconnect() {
+    if (!folder) return
+    organize((d) => {
+      const group = d.data.items[folder.id]
+      if (group?.kind === 'folder') {
+        delete group.github
+        for (const key of group.children) {
+          const item = d.data.items[key]
+          if (item?.kind === 'tab' && item.pull?.managedBy === group.id) delete item.pull
+        }
+      }
+      hidePanel(d)
+    })
+    toast('Live Folder turned into a regular folder')
+  }
+  return (
+    <Modal className="github-folder" label="GitHub Live Folder">
+      <form onSubmit={save}>
+        <div className="feed-glyph">
+          <GitPullRequest size={24} />
+        </div>
+        <h2>GitHub Live Folder</h2>
+        <p>
+          Keep open pull requests in {space?.name}. GitHub receives these public search terms every five
+          minutes while you’re browsing. Your sign-in stays separate.
+        </p>
+        <label>
+          GitHub username
+          <input
+            className="field"
+            autoFocus
+            spellCheck={false}
+            maxLength={40}
+            autoComplete="off"
+            placeholder="Username"
+            value={login}
+            onChange={(e) => setLogin(e.target.value)}
+          />
+        </label>
+        <label>
+          Repository <span>Optional</span>
+          <input
+            className="field"
+            placeholder="owner/repository"
+            spellCheck={false}
+            maxLength={140}
+            value={repo}
+            onChange={(e) => setRepo(e.target.value)}
+          />
+        </label>
+        <label className="feed-switch">
+          <input type="checkbox" checked={authors} onChange={(e) => setAuthors(e.target.checked)} /> Pull
+          requests I opened
+        </label>
+        <label className="feed-switch">
+          <input type="checkbox" checked={reviews} onChange={(e) => setReviews(e.target.checked)} /> My
+          review requests
+        </label>
+        {reviews && (
+          <label>
+            Team <span>Optional</span>
+            <input
+              className="field"
+              spellCheck={false}
+              placeholder="organization/team"
+              maxLength={140}
+              value={team}
+              onChange={(e) => setTeam(e.target.value)}
+            />
+          </label>
+        )}
+        {feed && (
+          <button type="button" className="feed-stop" onClick={disconnect}>
+            Stop updates and keep tabs
+          </button>
+        )}
+        <div className="actions">
+          {feed && folder && (
+            <button
+              type="button"
+              className="secondary"
+              aria-label="Refresh pull requests"
+              onClick={() => {
+                dismiss()
+                void refreshPulls(folder.id, true)
+              }}
+            >
+              <RefreshCw size={15} />
+            </button>
+          )}
+          <button type="button" className="secondary" onClick={dismiss}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={!ok}>
+            {feed ? 'Save' : 'Create Live Folder'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

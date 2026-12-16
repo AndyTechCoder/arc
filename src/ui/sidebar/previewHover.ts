@@ -5,7 +5,9 @@ import { current, dismiss, get, present, update, type Panel } from '../store'
 import { focusContent } from '../browser/navigation'
 
 function preview(panel = get().panel) {
-  return panel?.kind === 'folder' || panel?.kind === 'recentPages' ? panel : undefined
+  return panel?.kind === 'folder' || panel?.kind === 'recentPages' || panel?.kind === 'pull'
+    ? panel
+    : undefined
 }
 
 function candidate(row: HTMLElement): Panel | undefined {
@@ -17,6 +19,10 @@ function candidate(row: HTMLElement): Panel | undefined {
   if (item?.kind === 'folder') {
     if (s.data.settings.folderPreview && item.children.length && !(s.layout.folders[id] ?? item.open))
       return { kind: 'folder', id, hover: true }
+  } else if (item?.kind === 'tab' && item.pull && s.data.settings.folderPreview) {
+    const owner = s.data.items[item.pull.managedBy]
+    if (owner?.kind === 'folder' && owner.github && owner.children.includes(id))
+      return { kind: 'pull', id }
   } else if (item?.kind === 'tab' && s.data.settings.recentPreview && current(s).tab?.id !== id) {
     const page = activePage(item)
     const service = page.home && recentService(page.home.url)

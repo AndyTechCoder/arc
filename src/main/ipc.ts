@@ -1,3 +1,4 @@
+import { pulls, pullDetails } from './pulls'
 import { join } from 'node:path'
 import {
   app,
@@ -68,6 +69,8 @@ export function serveIPC(
   registerLittle: (value: boolean) => boolean,
 ) {
   const handlers: Handlers = {
+    pulls,
+    pullDetails,
     bootstrap: (ctx) => {
       ctx.ready = true
       setImmediate(() => ctx.queue.splice(0).forEach((deliver) => deliver()))

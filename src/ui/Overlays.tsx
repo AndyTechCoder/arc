@@ -1,18 +1,20 @@
+import { GitHubFolder } from './spaces/GitHubFolder'
 import { SidebarMenu } from './browser/Toolbar'
 import { BoostEditor } from './tools/BoostEditor'
 import { Capture } from './tools/Capture'
 import { OpenIn, SiteControl, SplitMenu } from './browser/SiteControl'
 import { NewSpace } from './spaces/NewSpace'
 import { ImportStart, ImportPreview } from './setup/Import'
-import { SpaceMenu, ChooseIcon, ProfilePicker } from './spaces/Spaces'
+import { SpaceDialog, ChooseIcon, ProfilePicker } from './spaces/Spaces'
 import { ShareDialog } from './sidebar/Share'
 import { PinnedEditor, RenameFavorite } from './sidebar/PinnedEditor'
+import { PullPreview } from './sidebar/PullPreview'
 import { TabPreview } from './sidebar/TabPreview'
 import { ThemePicker } from './spaces/ThemePicker'
 import { Switcher } from './browser/Switcher'
 import { Toast } from './common/Toast'
 import { CreationMenu } from './sidebar/CreationMenu'
-import { removeSpace, removeDocument } from '../shared/workspace'
+import { removeDocument } from '../shared/workspace'
 import { webURL } from '../shared/urls'
 import { current, dismiss, request, update, hidePanel, organize, useUI, type Panel } from './store'
 import { Modal } from './common/Controls'
@@ -66,7 +68,6 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
       if (p.action === 'archive')
         s.data.archive = s.data.archive.filter((a) => a.profileId !== profileId)
       if (p.action === 'document' && p.target) removeDocument(s.data, p.target)
-      if (p.action === 'space' && p.target) removeSpace(s.data, p.target)
       if (p.action === 'boost' && p.target)
         s.data.boosts = s.data.boosts.filter((b) => b.id !== p.target)
       hidePanel(s)
@@ -95,8 +96,10 @@ function PanelContent({ panel: p }: { panel: Panel }) {
       return <ImportStart setup={p.setup} />
     case 'importPreview':
       return <ImportPreview panel={p} key={p.file} />
-    case 'spaceMenu':
-      return <SpaceMenu id={p.id} />
+    case 'github':
+      return <GitHubFolder spaceId={p.spaceId} id={p.id} />
+    case 'spaceDialog':
+      return <SpaceDialog panel={p} />
     case 'shareGroup':
       return <ShareDialog ids={p.ids} space={p.space} />
     case 'renameFavorite':
@@ -110,7 +113,9 @@ function PanelContent({ panel: p }: { panel: Panel }) {
     case 'icon':
       return <ChooseIcon id={p.id} space={p.space} />
     case 'profile':
-      return <ProfilePicker id={p.spaceId} create={p.create} />
+      return <ProfilePicker id={p.spaceId} create={p.create} initial={p.profileId} />
+    case 'pull':
+      return <PullPreview key={p.id} id={p.id} />
     case 'folder':
     case 'recentPages':
       return <TabPreview key={p.id} panel={p} />

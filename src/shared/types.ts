@@ -40,7 +40,26 @@ interface Item {
   icon?: string
 }
 
+export interface PullRequest {
+  url: string
+  title: string
+  author: string
+  repo: string
+  number: number
+  updated: number
+  comments: number
+  draft: boolean
+  review: boolean
+}
+export interface GitHubFeed {
+  login: string
+  repo?: string
+  authors: boolean
+  reviews: boolean
+  team?: string
+}
 export interface Tab extends Item {
+  pull?: PullRequest & { managedBy: ID }
   kind: 'tab'
   name?: string
   pages: Page[]
@@ -54,6 +73,7 @@ export interface Tab extends Item {
 
 export interface Folder extends Item {
   kind: 'folder'
+  github?: GitHubFeed
   name: string
   open: boolean
   children: ID[]

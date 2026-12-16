@@ -9,6 +9,7 @@ import { focusSpace, focusTab } from '../browser/navigation'
 import { get, organize, present, toast, update, useUI } from '../store'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { IconButton, LineEdit } from '../common/Controls'
+import { openSpaceMenu } from '../spaces/menu'
 import { moveSpaceAt } from '../spaces/Spaces'
 
 type Drop = { kind: 'item'; id: string } | { kind: 'space'; id: string }
@@ -180,7 +181,9 @@ function Card({ space }: { space: Space }) {
         </button>
         <IconButton
           label={space.name + ' options'}
-          onClick={(e) => present({ kind: 'spaceMenu', id: space.id }, e.currentTarget)}
+          onClick={(e) =>
+            void openSpaceMenu(space.id, 'library', e.currentTarget, { x: e.clientX, y: e.clientY })
+          }
         >
           <Ellipsis size={17} />
         </IconButton>

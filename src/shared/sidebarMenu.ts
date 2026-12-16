@@ -137,6 +137,13 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
   }
   if (item.kind === 'folder')
     return [
+      ...(item.github
+        ? [
+            action('refreshPulls', 'Refresh Pull Requests'),
+            action('liveSettings', 'Edit Live Folder…'),
+            divider,
+          ]
+        : []),
       action('share', 'Share Folder…', !canShare),
       divider,
       action('newFolder', 'New Nested Folder…'),

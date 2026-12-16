@@ -1,3 +1,4 @@
+import { pick } from './nativeMenu'
 import { test, expect, mod, primary } from './browser'
 
 test('first launch, keyboard navigation, pinning and native split shortcuts', async ({
@@ -114,8 +115,7 @@ test('Space creation, Profile isolation, icon search and theme editing', async (
   expect((await d.snapshot()).profiles).toHaveLength(2)
   expect((await d.snapshot()).spaces[2].icon).toBe('🌵')
   await p.locator('.space-heading').hover()
-  await p.getByLabel('Edit Space', { exact: true }).click()
-  await p.getByText('Edit Theme…').click()
+  await pick(d, p.getByLabel('Edit Space', { exact: true }), ['Edit Theme Color…'], false, 'left')
   await d.snap(info.outputPath('theme.png'))
   await p.getByLabel('Add color').click()
   await p.getByRole('button', { name: 'Dark', exact: true }).click()

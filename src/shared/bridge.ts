@@ -1,5 +1,5 @@
 import type { Patch } from 'immer'
-import type { Bookmark, Download, HistoryEntry, ID, Mode, Page, Workspace } from './types'
+import type { PullRequest, Bookmark, Download, HistoryEntry, ID, Mode, Page, Workspace } from './types'
 
 export interface Snapshot {
   rejected?: string
@@ -137,6 +137,8 @@ export interface Requests {
   windowState: [WindowState, void]
   shieldPages: [boolean, void]
   protectedTabs: [undefined, ID[]]
+  pullDetails: [ID, import('./pulls').PullDetails | null]
+  pulls: [{ id: ID; refresh?: boolean }, { pulls: PullRequest[]; error?: string }]
   previews: [{ ids: ID[]; refreshVisible?: boolean }, Record<ID, string>]
   openWindow: [WindowOptions, void]
   transferTabs: [{ ids?: ID[]; spaceId?: ID; point?: { x: number; y: number }; active?: ID }, boolean]

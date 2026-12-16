@@ -1,3 +1,4 @@
+import { logoGithub } from 'ionicons/icons'
 import { useId, type SVGProps } from 'react'
 import { FileText, Globe, NotebookPen, PenTool, SquarePlay } from 'lucide-react'
 import { SymbolMark, glyphImage } from './SymbolMark'
@@ -94,13 +95,25 @@ export function LibraryIcon({ size = 32, ...props }: Shape) {
     </svg>
   )
 }
+const githubMask =
+  'data:image/svg+xml,' + encodeURIComponent(logoGithub.slice(logoGithub.indexOf(',') + 1))
+export function GithubMark({ size = 16 }: { size?: number }) {
+  return (
+    <span
+      className="symbol-mark"
+      aria-hidden
+      style={{ width: size, height: size, maskImage: 'url("' + githubMask + '")' }}
+    />
+  )
+}
 interface FolderProps {
+  github?: boolean
   icon?: string
   open?: boolean
   preview?: boolean
   size?: number
 }
-export function FolderIcon({ open = false, preview = false, size = 16, icon }: FolderProps) {
+export function FolderIcon({ open = false, preview = false, size = 16, icon, github }: FolderProps) {
   const fill = useId()
   const symbol = symbolName(icon)
   return (
@@ -146,9 +159,9 @@ export function FolderIcon({ open = false, preview = false, size = 16, icon }: F
           stroke="none"
         />
       </svg>
-      {symbol && (
+      {(symbol || github) && (
         <span className="folder-front folder-symbol">
-          <span style={{ maskImage: 'url("' + glyphImage(symbol) + '")' }} />
+          <span style={{ maskImage: 'url("' + (symbol ? glyphImage(symbol) : githubMask) + '")' }} />
         </span>
       )}
     </span>

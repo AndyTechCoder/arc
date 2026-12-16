@@ -1,3 +1,4 @@
+import { openSpaceMenu } from '../spaces/menu'
 import { textIcon } from '../../shared/symbols'
 import { SymbolMark } from '../common/SymbolMark'
 import {
@@ -12,17 +13,7 @@ import {
   createContext,
   useContext,
 } from 'react'
-import {
-  ChevronDown,
-  ChevronRight,
-  Ellipsis,
-  Minus,
-  Search,
-  Volume2,
-  VolumeX,
-  Star,
-  X,
-} from 'lucide-react'
+import { ChevronDown, Ellipsis, Minus, Search, Volume2, VolumeX, Star, X } from 'lucide-react'
 import type { ID, Page, SidebarItem, Space, Tab } from '../../shared/types'
 import {
   activePage,
@@ -47,7 +38,7 @@ import {
 } from '../store'
 import { LineEdit, IconButton, Keys } from '../common/Controls'
 import { Dock } from './Dock'
-import { ArchiveIcon, Favicon, FolderIcon, PlusIcon } from '../common/Icons'
+import { GithubMark, ArchiveIcon, Favicon, FolderIcon, PlusIcon } from '../common/Icons'
 import { Address, WindowHeader } from '../browser/Toolbar'
 import {
   closeTabs,
@@ -281,45 +272,59 @@ function SpaceHeader({ space }: { space: Space }) {
   const s = useUI()
   const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
   const editing = s.editing?.space && s.editing.id === space.id
+  function menu(e: MouseEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!editing) void openSpaceMenu(space.id, 'header', e.currentTarget, { x: e.clientX, y: e.clientY })
+  }
+  function toggle() {
+    if (editing) return
+    if (!space.pinned.length) return editItem(space.id, true)
+    execute(collapsed ? 'expandPins' : 'collapsePins')
+  }
   function save(name: string) {
     organize((d) => {
-      d.data.spaces.find((p) => p.id === space.id)!.name = name
+      const item = d.data.spaces.find((p) => p.id === space.id)
+      if (item) item.name = name
     })
   }
   return (
     <div
       className={'space-heading' + (collapsed ? ' collapsed' : '')}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        present({ kind: 'spaceMenu', id: space.id }, e.currentTarget)
+      onContextMenu={menu}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) toggle()
       }}
+      onDoubleClick={(e) => e.stopPropagation()}
     >
       <button
         className="collapse-space"
         aria-label={collapsed ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'}
-        onClick={() => execute(collapsed ? 'expandPins' : 'collapsePins')}
+        onClick={toggle}
       >
         <span className="space-icon">{space.icon ? <SymbolMark icon={space.icon} /> : <i />}</span>
-        {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+        <ChevronDown size={17} strokeWidth={3} />
       </button>
       {editing ? (
         <LineEdit label="Space name" value={space.name} save={save} />
       ) : (
-        <button
-          className="space-name truncate"
-          onClick={() => execute(collapsed ? 'expandPins' : 'collapsePins')}
-          onDoubleClick={() => editItem(space.id, true)}
-        >
+        <button className="space-name truncate" onClick={toggle}>
           {space.name}
         </button>
       )}
-      <button
-        aria-label="Edit Space"
-        className="space-edit"
-        onClick={(e) => present({ kind: 'spaceMenu', id: space.id }, e.currentTarget.parentElement)}
-      >
-        Edit <Ellipsis size={14} strokeWidth={2.4} />
-      </button>
+      {editing ? (
+        <button
+          className="space-done"
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => e.currentTarget.parentElement?.querySelector('input')?.blur()}
+        >
+          Done
+        </button>
+      ) : (
+        <button aria-label="Edit Space" className="space-edit" onClick={menu}>
+          <Ellipsis size={17} strokeWidth={2.8} />
+        </button>
+      )}
     </div>
   )
 }
@@ -424,6 +429,10 @@ function Row({
   const split = !folder && item.pages.length > 1
   const selected = tab?.id === item.id
   const away = !split && page && page.home && page.url !== page.home.url
+  const pull = !folder && item.pull
+  const owner = pull && s.data.items[pull.managedBy]
+  const live =
+    pull && owner && owner.kind === 'folder' && owner.github && owner.children.includes(item.id) && pull
   const keep = !!(!today && (selected || away))
   const paneClose = split && selected && today && !item.name && !item.icon
   const editing = s.editing?.id === item.id
@@ -453,6 +462,7 @@ function Row({
     split && !item.name && !item.icon ? 'split-tab' : '',
     editing ? 'editing' : '',
     indicator(item.id, s.drag),
+    live && !away ? 'pull-row' : '',
     away ? 'away' : '',
     dev ? 'developer' : '',
   ].join(' ')
@@ -526,6 +536,7 @@ function Row({
                   ) : (
                     <FolderIcon
                       icon={icon}
+                      github={!!item.github}
                       open={open}
                       preview={
                         (s.panel?.kind === 'folder' && s.panel.id === item.id) ||
@@ -533,6 +544,8 @@ function Row({
                       }
                     />
                   )
+                ) : live && !icon ? (
+                  <GithubMark />
                 ) : (
                   <Favicon {...((page && (page.home ?? page)) || activePage(item))} icon={icon} />
                 )}
@@ -544,12 +557,13 @@ function Row({
               <LineEdit label={folder ? 'Folder name' : 'Tab name'} value={title} save={rename} />
             ) : (
               <span
-                data-tip={folder && s.data.settings.folderPreview ? undefined : title}
+                data-tip={(folder || live) && s.data.settings.folderPreview ? undefined : title}
                 data-tip-cursor
                 dir="auto"
                 className="row-title truncate"
               >
                 {away && page ? page.title || displayURL(page.url) : title}
+                {live && !away && <small className="truncate">{live.author}</small>}
                 {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
               </span>
             )}
@@ -766,6 +780,16 @@ function SpaceList({ journey }: { journey?: PageJourney }) {
     <div
       ref={scroll}
       className="space-scroll"
+      onContextMenu={(e) => {
+        if (
+          blank ||
+          e.defaultPrevented ||
+          (e.target as Element).closest('input,.favorite,.side-row:not(.new-tab)')
+        )
+          return
+        e.preventDefault()
+        void openSpaceMenu(space.id, 'sidebar', e.currentTarget)
+      }}
       onDoubleClick={(e) => {
         if (!(e.target as Element).closest('button,input,.side-row')) openBar()
       }}

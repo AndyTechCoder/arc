@@ -401,6 +401,7 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
   const pos = dest ?? { ...source, index: source.index! + 1 }
   if (item.kind === 'folder') {
     const copy = { ...item, id: uid(), children: [] as ID[] }
+    delete copy.github
     if (!insert(data, copy, pos)) return
     for (const child of [...item.children])
       duplicate(data, child, { spaceId: pos.spaceId, zone: 'pinned', folderId: copy.id })
@@ -417,6 +418,7 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
     lastActive: Date.now(),
   }
   delete copy.referrerId
+  delete copy.pull
   if (pos.zone !== 'today') copy.sleeping = true
   else delete copy.sleeping
   return insert(data, copy, pos) ? copy.id : undefined
@@ -508,6 +510,31 @@ export function autoArchive(data: Workspace, now: number, protectedTabs: Set<ID>
     }
   }
   return archived
+}
+
+// Convert the two Space-owned lists in a single transaction. Favorites
+// belong to a Profile and stay there. Preserve page IDs, split sizes,
+// nested folders, named pins and the user's routing decisions.
+export function spaceIntoFolder(data: Workspace, sourceId: ID, destinationId: ID) {
+  const source = data.spaces.find((s) => s.id === sourceId)
+  const destination = data.spaces.find((s) => s.id === destinationId)
+  if (!source || !destination || source.id === destination.id) return
+  const folder = newFolder(source.name)
+  folder.children = [...source.pinned, ...source.today]
+  for (const id of source.today) {
+    const tab = tabById(data, id)
+    if (tab) setZone(tab, true)
+  }
+  data.items[folder.id] = folder
+  destination.pinned.push(folder.id)
+  destination.collapsed = false
+  if (source.activeId && descendants(data, folder.children).includes(source.activeId))
+    destination.activeId = source.activeId
+  if (data.lastSpaceId === sourceId) data.lastSpaceId = destinationId
+  if (data.settings.defaultSpace === sourceId) data.settings.defaultSpace = destinationId
+  for (const route of data.settings.routes) if (route.target === sourceId) route.target = destinationId
+  data.spaces.splice(data.spaces.indexOf(source), 1)
+  return folder.id
 }
 
 export function removeSpace(data: Workspace, id: ID) {

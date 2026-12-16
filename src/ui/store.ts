@@ -47,16 +47,18 @@ export type Panel =
     }
   | { kind: 'plus' }
   | { kind: 'sidebarMenu' }
-  | { kind: 'spaceMenu'; id: ID }
+  | { kind: 'spaceDialog'; id: ID; action: 'rename' | 'delete' | 'export'; to?: ID }
+  | { kind: 'github'; spaceId: ID; id?: ID }
   | { kind: 'site'; cycle?: number; released?: boolean }
   | { kind: 'theme'; spaceId: ID }
   | { kind: 'newSpace'; move?: ID[]; convert?: ID }
   | { kind: 'editPin'; id: ID }
   | { kind: 'renameFavorite'; id: ID }
   | { kind: 'shareGroup'; ids: ID[]; space?: ID }
-  | { kind: 'profile'; spaceId: ID; create?: boolean }
+  | { kind: 'profile'; spaceId: ID; create?: boolean; profileId?: ID }
   | { kind: 'icon'; id: ID; space?: boolean }
   | { kind: 'folder'; id: ID; hover?: boolean }
+  | { kind: 'pull'; id: ID }
   | { kind: 'recentPages'; id: ID; service: RecentService }
   | {
       kind: 'confirm'

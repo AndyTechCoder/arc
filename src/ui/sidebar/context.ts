@@ -1,3 +1,4 @@
+import { refreshPulls } from '../spaces/GitHubFolder'
 import { archiveRange, sidebarMenu } from '../../shared/sidebarMenu'
 import {
   activePage,
@@ -88,6 +89,12 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     return
   }
   switch (result) {
+    case 'refreshPulls':
+      await refreshPulls(id, true)
+      break
+    case 'liveSettings':
+      present({ kind: 'github', spaceId, id })
+      break
     case 'moveNew':
       present({ kind: 'newSpace', move: ids })
       break

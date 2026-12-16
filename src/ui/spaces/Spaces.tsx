@@ -1,26 +1,16 @@
-import { useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  ArrowLeft,
-  ArrowRight,
-  ChevronDown,
-  ChevronRight,
-  CircleUserRound,
-  Columns3,
-  FolderPlus,
-  Palette as PaletteIcon,
-  Pencil,
-  Share,
-  Smile,
-  Trash2,
-} from 'lucide-react'
-import { changeProfile, newProfile, profileFor, spaceById } from '../../shared/workspace'
+  changeProfile,
+  newProfile,
+  spaceById,
+  removeSpace,
+  spaceIntoFolder,
+} from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
 import type { ID, Space } from '../../shared/types'
-import { dismiss, hidePanel, organize, present, toast, useUI } from '../store'
-import { IconButton, Keys, Modal, Popover } from '../common/Controls'
-import { confirm, createFolder, execute } from '../browser/actions'
-import { editItem, focusSpace } from '../browser/navigation'
-
+import { dismiss, hidePanel, organize, selectInWindow, toast, useUI, type Panel } from '../store'
+import { Keys, Modal } from '../common/Controls'
+import { AppMark } from '../common/Icons'
 import { SymbolMark } from '../common/SymbolMark'
 export { ChooseIcon } from './IconPicker'
 
@@ -43,152 +33,116 @@ export function moveSpaceAt(id: ID, to: number) {
     if (index < 0 || to < 0 || to >= spaces.length) return
     const [space] = spaces.splice(index, 1)
     spaces.splice(to, 0, space)
-    if (s.panel?.kind === 'spaceMenu') hidePanel(s)
   })
 }
 
-export function SpaceMenu({ id }: { id: ID }) {
-  const s = useUI()
-  const space = spaceById(s.data, id)
-  const profile = profileFor(s.data, space)
-  const index = s.data.spaces.indexOf(space)
-  function focus() {
-    if (id !== s.spaceId) focusSpace(id)
-    else dismiss()
+export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'spaceDialog' }> }) {
+  const state = useUI()
+  const input = useRef<HTMLInputElement>(null)
+  const space = state.data.spaces.find((s) => s.id === p.id)
+  const destination = state.data.spaces.find((s) => s.id === p.to)
+  const [name, rename] = useState(space?.name ?? '')
+  const editing = p.action === 'rename'
+  const removing = p.action === 'delete'
+  const unavailable =
+    !space || (removing && state.data.spaces.length === 1) || (p.action === 'export' && !destination)
+  useLayoutEffect(() => {
+    if (unavailable) {
+      dismiss()
+      return
+    }
+    input.current?.focus()
+    input.current?.select()
+  }, [unavailable])
+  if (!space || unavailable) return null
+  const title = editing
+    ? 'Rename “' + space.name + '”'
+    : removing
+      ? 'Delete your “' + space.name + '” Space?'
+      : 'Turn “' + space.name + '” into a Folder?'
+  const body = removing
+    ? 'This will archive all the tabs and folders inside it.'
+    : 'Move Pinned and Today tabs into a folder in “' +
+      destination?.name +
+      '” and remove this Space.' +
+      (destination?.profileId !== space.profileId
+        ? ' Tabs will reload in the new Profile. Save open drafts first.'
+        : '')
+  const primary = editing ? 'Rename' : removing ? 'Delete' : 'Export'
+  function finish(e: FormEvent) {
+    e.preventDefault()
+    if (editing && !name.trim()) return
+    let exported = false
+    organize((s) => {
+      hidePanel(s)
+      const current = s.data.spaces.find((sp) => sp.id === p.id)
+      if (!current) return
+      if (editing) {
+        current.name = name.trim()
+        return
+      }
+      if (removing) {
+        const index = s.data.spaces.indexOf(current)
+        if (removeSpace(s.data, p.id) && s.spaceId === p.id) {
+          const next = s.data.spaces[Math.max(0, index - 1)]
+          s.data.lastSpaceId = next.id
+          s.spaceId = next.id
+        }
+        return
+      }
+      if (p.to) {
+        const folder = spaceIntoFolder(s.data, p.id, p.to)
+        if (!folder) return
+        s.layout.collapsed[p.to] = false
+        s.layout.folders[folder] = true
+        if (s.spaceId === p.id) {
+          const target = spaceById(s.data, p.to)
+          if (s.library) {
+            s.selected[p.to] = target.activeId
+            s.spaceId = p.to
+          } else selectInWindow(s, target.activeId, p.to)
+        }
+        exported = true
+      }
+    })
+    if (exported) toast('Space turned into folder')
   }
   return (
-    <Popover className="space-menu" width={235}>
-      <div className="row menu-space-title">
-        <button
-          onClick={(e) =>
-            present(
-              { kind: 'icon', id, space: true },
-              document.querySelector('.space-heading .space-icon') ?? e.currentTarget,
-            )
-          }
-          aria-label="Choose Space icon"
-        >
-          <SpaceBadge space={space} />
-        </button>
-        <button
-          className="truncate"
-          onClick={() => {
-            focus()
-            editItem(id, true)
-          }}
-        >
-          {space.name}
-        </button>
-        <i className="spacer" />
-        <IconButton
-          label="Move Space left"
-          disabled={index === 0}
-          onClick={() => moveSpaceAt(id, index - 1)}
-        >
-          <ArrowLeft size={15} />
-        </IconButton>
-        <IconButton
-          label="Move Space right"
-          disabled={index === s.data.spaces.length - 1}
-          onClick={() => moveSpaceAt(id, index + 1)}
-        >
-          <ArrowRight size={15} />
-        </IconButton>
-      </div>
-      <hr />
-      <button
-        className="menu-line"
-        onClick={() => {
-          focus()
-          editItem(id, true)
-        }}
-      >
-        <Pencil />
-        Rename Space
-      </button>
-      <button
-        className="menu-line"
-        onClick={(e) =>
-          present(
-            { kind: 'icon', id, space: true },
-            document.querySelector('.space-heading .space-icon') ?? e.currentTarget,
-          )
-        }
-      >
-        <Smile />
-        Change Icon…
-      </button>
-      <button
-        className="menu-line"
-        onClick={() => {
-          focus()
-          present({ kind: 'theme', spaceId: id })
-        }}
-      >
-        <PaletteIcon />
-        Edit Theme…
-      </button>
-      <button className="menu-line" onClick={() => present({ kind: 'profile', spaceId: id })}>
-        <CircleUserRound />
-        Profile<em className="truncate">{profile.name}</em>
-        <ChevronRight size={12} />
-      </button>
-      <hr />
-      <button
-        className="menu-line"
-        onClick={() => {
-          focus()
-          createFolder()
-        }}
-      >
-        <FolderPlus />
-        New Folder
-      </button>
-      <button
-        className="menu-line"
-        onClick={() => {
-          dismiss()
-          organize((d) => {
-            d.layout.collapsed[id] = !(d.layout.collapsed[id] ?? space.collapsed)
-          })
-        }}
-      >
-        {(s.layout.collapsed[id] ?? space.collapsed) ? <ChevronRight /> : <ChevronDown />}
-        {(s.layout.collapsed[id] ?? space.collapsed) ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'}
-      </button>
-      <hr />
-      <button className="menu-line" onClick={() => present({ kind: 'shareGroup', ids: [], space: id })}>
-        <Share />
-        Share Space…
-      </button>
-      <button className="menu-line" onClick={() => execute('manageSpaces')}>
-        <Columns3 />
-        Manage Spaces…
-      </button>
-      <button
-        className="menu-line"
-        disabled={s.data.spaces.length === 1}
-        onClick={() =>
-          confirm(
-            'Delete “' + space.name + '”?',
-            'All the tabs in this Space will move to the Archive. Other Spaces and Favorites will stay as they are.',
-            'Delete Space',
-            'space',
-            id,
-          )
-        }
-      >
-        <Trash2 />
-        Delete Space…
-      </button>
-    </Popover>
+    <Modal className={'space-dialog ' + p.action} label={title}>
+      <form onSubmit={finish}>
+        {!editing && <AppMark size={52} />}
+        <h2 className="truncate">{title}</h2>
+        {editing ? (
+          <input
+            ref={input}
+            className="field"
+            value={name}
+            aria-label="Space name"
+            maxLength={300}
+            spellCheck={false}
+            onChange={(e) => rename(e.target.value)}
+          />
+        ) : (
+          <p>{body}</p>
+        )}
+        <div className="actions">
+          <button type="button" className="secondary" autoFocus={!editing} onClick={dismiss}>
+            Cancel <kbd>ESC</kbd>
+          </button>
+          <button className={removing ? 'danger' : 'primary'} disabled={editing && !name.trim()}>
+            {primary}
+            <kbd>↩︎</kbd>
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
-export function ProfilePicker({ id, create }: { id: ID; create?: boolean }) {
+export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolean; initial?: ID }) {
   const s = useUI()
   const space = spaceById(s.data, id)
-  const [profileId, select] = useState(create ? 'new' : space.profileId)
+  const [profileId, select] = useState(create ? 'new' : (initial ?? space.profileId))
   const [name, rename] = useState('')
   const creating = profileId === 'new'
   const settingsMode = s.options.mode === 'settings'
@@ -200,7 +154,7 @@ export function ProfilePicker({ id, create }: { id: ID; create?: boolean }) {
       const chosen = creating ? newProfile(name.trim()) : d.data.profiles.find((p) => p.id === profileId)
       if (!chosen) return
       if (creating) d.data.profiles.push(chosen)
-      if (!settingsMode) changeProfile(d.data, id, chosen.id)
+      if (!settingsMode && d.data.spaces.some((sp) => sp.id === id)) changeProfile(d.data, id, chosen.id)
       hidePanel(d)
     })
     if (settingsMode) toast('Profile created')

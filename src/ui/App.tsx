@@ -11,9 +11,11 @@ import { Tooltips } from './common/Tooltips'
 import { Overlays } from './Overlays'
 import { Library } from './library/Library'
 import { Intro } from './setup/Intro'
+import { useLiveFolders } from './spaces/GitHubFolder'
 import { Settings } from './settings/Settings'
 
 export function App() {
+  useLiveFolders()
   const state = useUI()
   const { root, stage } = usePaging()
   const librarySlide = stage?.kind === 'library' ? stage : undefined
@@ -55,7 +57,8 @@ export function App() {
   }, [edge, state.layout.sidebarWidth])
   useEffect(() => () => clearTimeout(timer.current), [hidden])
   const shield =
-    !!state.panel && !['folder', 'recentPages', 'boost', 'bar', 'switcher'].includes(state.panel.kind)
+    !!state.panel &&
+    !['folder', 'pull', 'recentPages', 'boost', 'bar', 'switcher'].includes(state.panel.kind)
   useLayoutEffect(() => {
     void request('shieldPages', shield)
   }, [shield])

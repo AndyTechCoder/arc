@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { ID, Space } from '../../shared/types'
 import { focusSpace } from '../browser/navigation'
 import { SymbolMark } from '../common/SymbolMark'
+import { openSpaceMenu } from '../spaces/menu'
 import { moveSpaceAt } from '../spaces/Spaces'
 import { get, present, useUI } from '../store'
 import { DownloadDock } from './Downloads'
@@ -207,7 +208,7 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
             onContextMenu={(e) => {
               e.preventDefault()
               cancel()
-              present({ kind: 'spaceMenu', id: space.id }, e.currentTarget)
+              void openSpaceMenu(space.id, 'dock', e.currentTarget)
             }}
           >
             <Glyph space={space} />

@@ -203,7 +203,7 @@ async function start() {
   on('focus', (value) =>
     update((s) => {
       s.focused = value
-      if (!value && s.panel && ['switcher', 'recentPages', 'folder'].includes(s.panel.kind)) {
+      if (!value && s.panel && ['switcher', 'pull', 'recentPages', 'folder'].includes(s.panel.kind)) {
         s.panel = undefined
         s.anchor = undefined
       }

@@ -140,3 +140,81 @@
 .tab-preview.recent-pages {
   animation-duration: 70ms;
 }
+
+.pull-row .row-title {
+  line-height: 16px;
+}
+.pull-row .row-title small {
+  display: block;
+  font-size: 11px;
+  line-height: 12px;
+  font-weight: 435;
+  opacity: 0.62;
+}
+.pull-preview {
+  padding: 6px;
+  background: rgb(34 34 38 / 92%);
+  max-height: calc(100vh - 16px);
+}
+.pull-preview .row {
+  gap: 6px;
+  color: #ffffffac;
+  font-size: 12px;
+  font-weight: 450;
+}
+.pull-preview .open {
+  color: #7ed698;
+}
+.pull-preview .merged {
+  color: #ca9ffe;
+}
+.pull-preview .closed {
+  color: #ff8176;
+}
+.pull-preview .draft {
+  color: #a8aab1;
+}
+.pull-preview button {
+  border-radius: 6.5px;
+  padding: 6px;
+  text-align: left;
+}
+.pull-summary {
+  flex: none;
+}
+.pull-summary strong {
+  color: white;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+  margin-block: 8px;
+  line-height: 18px;
+  font-weight: 560;
+  letter-spacing: -0.012em;
+}
+.pull-preview small {
+  padding: 4px 6px;
+  font-size: 12px;
+  color: #ffcf79;
+}
+.pull-preview button:hover {
+  background: #ffffff1c;
+}
+.pull-preview b {
+  color: white;
+}
+.pull-stats {
+  border-block: 1px solid #ffffff1a;
+  padding: 8px 6px;
+  margin-block: 4px;
+}
+.pull-stats b {
+  text-transform: capitalize;
+}
+.pull-preview .pull-failure {
+  padding: 4px 6px 4px 26px;
+  font-size: 12px;
+  color: #ffb0ac;
+}

@@ -1,0 +1,224 @@
+import type { GitHubFeed, ID, PullRequest, Workspace } from './types'
+import { locate, openTab, tabById } from './workspace'
+
+const userPattern = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/i
+const repoPattern = /^(?!\.{1,2}$)[a-z0-9_.-]{1,100}$/i
+export function validScope(value: string) {
+  const [user, repo, ...extra] = value.split('/')
+  return !extra.length && userPattern.test(user) && !!repo && repoPattern.test(repo)
+}
+export function validFeed(feed: GitHubFeed) {
+  return (
+    !!feed &&
+    (feed.authors || feed.reviews) &&
+    userPattern.test(feed.login) &&
+    (!feed.repo || validScope(feed.repo)) &&
+    (!feed.team || validScope(feed.team))
+  )
+}
+
+export function feedKey(feed: GitHubFeed) {
+  return [feed.login, feed.repo, feed.team, feed.authors, feed.reviews].join(':').toLowerCase()
+}
+
+export function searches(feed: GitHubFeed) {
+  if (!validFeed(feed)) return []
+  const suffix = feed.repo ? ' repo:' + feed.repo : ''
+  const filters = [
+    ...(feed.authors ? ['author:' + feed.login] : []),
+    ...(feed.reviews ? ['review-requested:' + feed.login] : []),
+    ...(feed.reviews && feed.team ? ['team-review-requested:' + feed.team] : []),
+  ]
+  return filters.map((filter) => {
+    const url = new URL('https://api.github.com/search/issues')
+    url.searchParams.set('q', 'is:pr is:open ' + filter + suffix)
+    url.searchParams.set('sort', 'updated')
+    url.searchParams.set('order', 'desc')
+    url.searchParams.set('per_page', '50')
+    return { url: url.href, review: !filter.startsWith('author:') }
+  })
+}
+
+export function parsePull(link: string) {
+  const url = URL.parse(link)
+  if (url?.origin !== 'https://github.com' || url.username || url.password) return
+  const match = /^\/([^/]+\/[^/]+)\/pull\/([1-9]\d{0,9})(?:\/(?:files|commits|checks))?\/?$/i.exec(
+    url.pathname,
+  )
+  if (!match || !validScope(match[1])) return
+  return {
+    repo: match[1],
+    number: Number(match[2]),
+    url: url.origin + '/' + match[1] + '/pull/' + match[2],
+  }
+}
+const text = (v: unknown) =>
+  typeof v === 'string'
+    ? v
+        .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
+        .trim()
+        .slice(0, 280)
+    : ''
+const record = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+
+export function parseSearch(body: unknown, review: boolean, feed: GitHubFeed) {
+  const data = record(body)
+  if (!Array.isArray(data.items) || data.incomplete_results === true)
+    throw Error('GitHub returned an incomplete list.')
+  const rows: PullRequest[] = []
+  for (const item of data.items.slice(0, 50)) {
+    const raw = record(item)
+    const info = parsePull(text(raw.html_url))
+    const author = text(record(raw.user).login)
+    const title = text(raw.title)
+    const updated = Date.parse(text(raw.updated_at))
+    if (!info || !title || !author || !Number.isFinite(updated)) continue
+    if (feed.repo && feed.repo.toLowerCase() !== info.repo.toLowerCase()) continue
+    if (!review && author.toLowerCase() !== feed.login.toLowerCase()) continue
+    if (raw.state !== 'open' || !raw.pull_request) continue
+    rows.push({
+      ...info,
+      author,
+      title,
+      updated,
+      comments: Math.max(0, Math.floor(Number(raw.comments) || 0)),
+      review,
+      draft: raw.draft === true,
+    })
+  }
+  return rows
+}
+
+export function uniquePulls(rows: PullRequest[]) {
+  const merged = new Map<string, PullRequest>()
+  for (const row of rows) {
+    const key = row.url.toLowerCase()
+    const prior = merged.get(key)
+    if (!prior) merged.set(key, row)
+    else
+      merged.set(key, {
+        ...(row.updated > prior.updated ? row : prior),
+        review: row.review || prior.review,
+      })
+  }
+  return [...merged.values()].sort((a, b) => b.updated - a.updated).slice(0, 100)
+}
+
+// A refresh never navigates or closes a live page, overwrites a renamed
+// pin, or removes something that the user dropped into this folder.
+export function syncPulls(data: Workspace, folderId: ID, config: string, rows: PullRequest[]) {
+  const folder = data.items[folderId]
+  const place = locate(data, folderId)
+  if (!place || folder?.kind !== 'folder' || !folder.github || feedKey(folder.github) !== config)
+    return false
+  const previous = [...folder.children]
+  const byURL = new Map<string, ID>()
+  for (const id of previous) {
+    const tab = tabById(data, id)
+    if (!tab || tab.pages.length !== 1) continue
+    const link = tab.pages[0].home?.url ?? tab.pages[0].url
+    const pull = parsePull(link)
+    if (pull) byURL.set(pull.url.toLowerCase(), id)
+  }
+  const seen = new Set<ID>()
+  const front: ID[] = []
+  for (const row of rows) {
+    const id = byURL.get(row.url.toLowerCase())
+    if (id) {
+      const item = tabById(data, id)!
+      seen.add(id)
+      if (item.pull?.managedBy !== folderId) continue
+      if (
+        item.pull.updated !== row.updated ||
+        item.pull.review !== row.review ||
+        item.pull.draft !== row.draft ||
+        item.pull.title !== row.title ||
+        item.pull.comments !== row.comments
+      )
+        item.pull = { ...row, managedBy: folderId }
+      const p = item.pages[0]
+      if (p.home) p.home.title = row.title
+      if (item.sleeping) p.title = row.title
+      front.push(id)
+    } else {
+      const tab = openTab(
+        data,
+        row.url,
+        { spaceId: place.spaceId, folderId, zone: 'pinned' },
+        row.title,
+        false,
+      )
+      tab.pull = { ...row, managedBy: folderId }
+      tab.sleeping = true
+      front.push(tab.id)
+    }
+  }
+  for (const id of previous) {
+    const tab = tabById(data, id)
+    if (!tab || tab.pull?.managedBy !== folderId || seen.has(id)) continue
+    if (
+      tab.sleeping &&
+      !tab.name &&
+      !tab.icon &&
+      tab.pages.length === 1 &&
+      tab.pages[0].home?.url === tab.pull.url
+    ) {
+      delete data.items[id]
+    } else delete tab.pull
+  }
+  const listed = new Set(front)
+  const next = [...front, ...previous.filter((id) => data.items[id] && !listed.has(id))]
+  if (next.length !== folder.children.length || next.some((id, i) => folder.children[i] !== id))
+    folder.children = next
+  return true
+}
+
+export interface PullDetails {
+  checks?: { name: string; result: 'success' | 'failure' | 'waiting'; run?: number }[]
+  state: 'merged' | 'open' | 'closed' | 'draft'
+  additions: number
+  deletions: number
+  files: number
+  conflicts: boolean
+}
+function count(n: unknown) {
+  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : 0
+}
+export function readDetails(body: unknown) {
+  const raw = record(body)
+  const sha = text(record(raw.head).sha)
+  if (!/^[0-9a-f]{40,64}$/i.test(sha) || !['open', 'closed'].includes(text(raw.state))) return
+  const details: PullDetails = {
+    state:
+      raw.merged === true
+        ? 'merged'
+        : raw.state === 'closed'
+          ? 'closed'
+          : raw.draft === true
+            ? 'draft'
+            : 'open',
+    additions: count(raw.additions),
+    deletions: count(raw.deletions),
+    files: count(raw.changed_files),
+    conflicts: raw.mergeable === false,
+  }
+  return { sha, details }
+}
+export function readChecks(body: unknown): PullDetails['checks'] {
+  const runs = record(body).check_runs
+  if (!Array.isArray(runs)) return
+  return runs.slice(0, 100).map((raw) => {
+    const run = record(raw)
+    return {
+      name: text(run.name),
+      run: count(run.id) || undefined,
+      result:
+        run.status !== 'completed'
+          ? 'waiting'
+          : ['success', 'neutral', 'skipped'].includes(text(run.conclusion))
+            ? 'success'
+            : 'failure',
+    }
+  })
+}

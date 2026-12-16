@@ -913,7 +913,7 @@ webview {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgb(var(--panel-rgb));
+  background: var(--panel);
   color: var(--ui);
   box-shadow:
     0 1px 5px #0003,

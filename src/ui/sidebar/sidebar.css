@@ -218,7 +218,7 @@
   flex: 1 0 auto;
 }
 .favorites {
-  margin-bottom: 11px;
+  margin-bottom: 8px;
   flex: none;
   position: relative;
 }
@@ -226,7 +226,7 @@
   margin-bottom: 0;
 }
 .favorites.empty {
-  margin-bottom: 15px;
+  margin-bottom: 12px;
 }
 .favorite-slot {
   position: absolute;
@@ -296,41 +296,50 @@
 .space-heading {
   display: flex;
   align-items: center;
-  height: 32px;
-  gap: 3px;
+  height: 36px;
+  padding: 0 5.5px 0 5px;
+  border-radius: 12px;
   flex: none;
-  padding: 0 5px 0 2px;
   position: relative;
   color: rgb(var(--rgb) / 0.46);
-  margin-bottom: 2px;
+  margin-bottom: 1px;
+  --space-symbol: rgb(var(--rgb) / 0.59);
 }
-.space-heading:hover {
-  color: rgb(var(--rgb) / 0.64);
+.space-heading:is(:hover, .showing-menu, :has(:focus-visible)) {
+  background: var(--hover-fill);
+}
+.app.light-ink .space-heading:is(:hover, .showing-menu, :has(:focus-visible)) {
+  background: rgb(255 255 255 / 0.1);
 }
 .collapse-space {
   position: relative;
-  width: 31px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 7px;
   flex: none;
+  color: var(--space-symbol);
 }
 .collapse-space > svg {
   position: absolute;
   opacity: 0;
+  transition: transform 0.12s ease;
 }
-.collapse-space:hover {
-  background: var(--hover-fill);
-}
-.collapse-space:hover .space-icon {
+.space-heading:is(:hover, .showing-menu, .collapsed, :focus-within) .space-icon {
   opacity: 0;
 }
-.collapse-space:hover > svg {
+.space-heading:is(:hover, .showing-menu, .collapsed, :focus-within) .collapse-space > svg {
   opacity: 1;
+}
+.space-heading.collapsed .collapse-space > svg {
+  transform: rotate(-90deg);
 }
 .space-icon {
   font-size: 16px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
 }
 .space-icon i,
 .space-dot i {
@@ -341,38 +350,56 @@
   background: rgb(var(--rgb) / 0.46);
 }
 .space-name {
-  font-weight: 610;
-  letter-spacing: -0.012em;
+  font-size: 13px;
+  font-weight: 600;
   text-align: left;
-  padding: 4px 0;
-  flex: 0 1 auto;
+  flex: 1;
+  padding: 0 5.5px;
+  height: 100%;
+  letter-spacing: -0.012em;
 }
-.space-heading.collapsed .space-name {
-  font-weight: 690;
-  color: rgb(var(--rgb) / 0.59);
-}
+.space-done,
 .space-edit {
   margin-left: auto;
-  align-items: center;
-  gap: 3px;
-  border-radius: 6px;
-  display: flex;
-  padding: 4px 6px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  color: var(--space-symbol);
   flex: none;
-  font-size: 11px;
-  font-weight: 560;
+  height: 26px;
+  width: 26px;
+  border-radius: 6px;
+}
+.space-edit {
+  /* Its 17 pt ellipsis must not enlarge the sidebar's scrollable area
+     while the hit region is collapsed. */
+  overflow: clip;
   opacity: 0;
+  width: 2px;
 }
-.space-heading:hover .space-edit,
-.space-edit:focus-visible {
+.space-done {
+  width: 32px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.space-heading:is(:hover, .showing-menu, :has(:focus-visible)) .space-edit {
   opacity: 1;
+  width: 26px;
 }
-.space-edit:hover {
+.space-edit:hover::before,
+.space-done:hover::before {
+  position: absolute;
+  inset: 1px;
   background: var(--hover-fill);
+  content: '';
+  border-radius: 6px;
 }
 .space-heading .line-edit {
+  flex: 1;
   color: var(--ink);
+  font-size: 13px;
   font-weight: 600;
+  padding: 0 5.5px;
 }
 .pinned,
 .today {
@@ -1084,7 +1111,7 @@
       linear(0, 0.235 4%, 0.485 11%, 0.7 18%, 0.848 25%, 0.966 36%, 1.015 51%, 1.009 70%, 1),
     visibility 0s;
 }
-.app.light-ink .space-heading:not(:hover) {
+.app.light-ink .space-heading {
   color: #ffffff73;
 }
 .music-particles {

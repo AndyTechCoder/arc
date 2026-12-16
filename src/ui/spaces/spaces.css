@@ -84,30 +84,101 @@
 .space-badge > span {
   font-weight: 750;
 }
-.menu-space-title {
-  padding: 4px 5px;
-  gap: 6px;
+.space-dialog {
+  width: min(450px, 95vw);
+  min-height: 273px;
+  padding: 41px 27px 27.5px 37.5px;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px #ffffff33,
+    0 16px 50px #0b0c1e46;
+  animation: space-sheet-in 0.19s var(--ease);
 }
-.menu-space-title > .icon-btn {
-  width: 22px;
-  height: 23px;
+.dark .space-dialog {
+  background: #161c2f;
 }
-.menu-space-title .space-badge {
-  width: 28px;
-  height: 28px;
-  font-size: 16px;
-  border-radius: 7px;
+.space-dialog form > svg {
+  display: block;
+  margin: 0 0 21px 5px;
 }
-.menu-space-title > .truncate {
+.space-dialog h2 {
+  font-size: 19px;
+  line-height: 25px;
+  letter-spacing: -0.025em;
+  margin: 0 10.5px 13px 0;
+}
+.space-dialog p {
+  line-height: 20px;
+  min-height: 35px;
+  margin: 0 10.5px 0 0;
+}
+.space-dialog.rename {
+  min-height: 221px;
+  padding-top: 53px;
+  padding-bottom: 26.5px;
+}
+.space-dialog.rename h2 {
+  margin-bottom: 21.5px;
+}
+.space-dialog .field {
+  width: calc(100% - 10.5px);
+  height: 36.5px;
   font-size: 14px;
-  font-weight: 650;
+  padding-inline: 10px;
 }
-.space-menu .menu-line em {
-  max-width: 110px;
+.space-dialog .actions {
+  gap: 8px;
+  margin-top: 21.5px;
+}
+.space-dialog .actions button {
+  height: 37px;
+  width: 109px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  box-shadow: 0 1.5px #0002;
+  border-radius: 8px;
+}
+.space-dialog .actions .primary {
+  width: 108.5px;
+  background: #414bfb;
+}
+.space-dialog .actions .danger {
+  background: #e2492c;
+  color: #fff;
+  box-shadow: 0 1.5px #41232a;
+}
+.space-dialog .actions :is(.danger, .primary):hover {
+  filter: brightness(1.07);
+}
+.space-dialog .actions :is(.danger, .primary):active {
+  filter: brightness(0.91);
+}
+.space-dialog .actions kbd {
+  padding: 1px 3px;
+  margin: 0;
+  background: rgb(var(--panel-rgb) / 0.08);
+  border-radius: 4px;
+  font-size: 10px;
+}
+.space-dialog .actions :is(.danger, .primary) kbd {
+  background: #ffffff1f;
+  box-shadow: inset 0 0 0 0.5px #ffffff36;
+  color: white;
   font-size: 12px;
 }
-.space-menu .menu-line > svg:first-child {
-  opacity: 0.74;
+@keyframes space-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .profile-row {
   margin: 16px 0 12px;
@@ -1049,4 +1120,64 @@
   width: 27px;
   opacity: 0.76;
   border-radius: 6px;
+}
+
+.github-folder {
+  width: min(426px, 95vw);
+}
+.feed-glyph {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  background: var(--ui);
+  color: var(--panel);
+}
+.github-folder p {
+  font-size: 13px;
+  line-height: 1.44;
+  color: color-mix(in srgb, var(--ui) 72%, transparent);
+}
+.github-folder label {
+  display: block;
+  font-size: 13px;
+  font-weight: 580;
+  margin-top: 13px;
+}
+.github-folder label > span {
+  color: var(--muted);
+  font-weight: 425;
+  margin-left: 3px;
+}
+.github-folder input.field {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  margin-top: 5px;
+  display: block;
+  font-size: 14px;
+  font-weight: 445;
+}
+.github-folder .feed-switch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-block: 13px -4px;
+  font-weight: 465;
+}
+.feed-switch input {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  accent-color: var(--blue);
+}
+.feed-stop {
+  font-size: 12px;
+  margin-top: 15px;
+  color: var(--blue);
+}
+.github-folder .actions button[aria-label] {
+  margin-right: auto;
 }
