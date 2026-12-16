@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { actionFor, keyStroke } from '../shared/commands'
 import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
+import { backToReferrer } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
 import { installed, selectGuest, trackGuest, tabReady } from './extensions'
 import { pageMenu } from './menus'
@@ -183,7 +184,11 @@ export function allowGuests(ctx: WindowContext) {
     trackGuest(ctx, guest)
     bindInput(ctx, guest)
     handleNewWindow(ctx, guest)
-    guest.on('context-menu', (_, params) => pageMenu(ctx, guest, params))
+    guest.on('context-menu', (_, params) => {
+      const pageId = launches.get(guest)?.pageId
+      const parent = pageId && backToReferrer(ctx.store.data, pageId, ctx.state.spaceId)
+      pageMenu(ctx, guest, params, !!parent || ctx.options.mode === 'little')
+    })
     guest.on('will-navigate', (event, url) => {
       if (webURL(url)) return
       event.preventDefault()
@@ -245,6 +250,7 @@ export async function operateGuest(ctx: WindowContext, { id, op, index }: Reques
   switch (op) {
     case 'back':
       if (history.canGoBack()) history.goBack()
+      else return 'noBackEntry'
       break
     case 'forward':
       if (history.canGoForward()) history.goForward()

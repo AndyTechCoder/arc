@@ -268,6 +268,24 @@ export function findPage(data: Workspace, id: ID) {
   return undefined
 }
 
+// Only a single Today page can return across tabs. A pin keeps its
+// referrer in case it is unpinned, but only traverses its own history.
+export function backToReferrer(data: Workspace, pageId: ID, spaceId: ID) {
+  const source = findPage(data, pageId)?.tab
+  const space = data.spaces.find((s) => s.id === spaceId)
+  if (
+    !space ||
+    !source ||
+    !source.referrerId ||
+    source.pages.length !== 1 ||
+    !space.today.includes(source.id)
+  )
+    return
+  const parent = tabById(data, source.referrerId)
+  if (!parent || parent.id === source.id || !tabsIn(data, space).includes(parent.id)) return
+  return parent
+}
+
 function setZone(tab: Tab, pinned: boolean) {
   for (const p of tab.pages) {
     if (pinned) p.home ??= bookmark(p)
@@ -398,6 +416,7 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
     weights: [...item.weights],
     lastActive: Date.now(),
   }
+  delete copy.referrerId
   if (pos.zone !== 'today') copy.sleeping = true
   else delete copy.sleeping
   return insert(data, copy, pos) ? copy.id : undefined

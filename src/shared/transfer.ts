@@ -31,6 +31,8 @@ export type ImportItem =
   | { type: 'group'; name: string; children: ImportItem[]; icon?: string }
   | {
       type: 'tab'
+      sourceIds?: string[]
+      referrer?: string
       pages: (Bookmark & { muted?: boolean })[]
       name?: string
       icon?: string
@@ -296,7 +298,13 @@ function readSidebar(data: Dict) {
           const mute = source.savedMuteStatus
           if (mute === true || mute === 'muted' || Object.hasOwn(dict(mute), 'muted'))
             link.pages[0].muted = true
-          output.push({ ...link, name: name || undefined, icon: icon || undefined })
+          output.push({
+            ...link,
+            name: name || undefined,
+            icon: icon || undefined,
+            sourceIds: [key],
+            referrer: string(unwrap(source.referrerID ?? entry.referrerID)) || undefined,
+          })
         }
       } else if (payload.list) {
         output.push({
@@ -321,6 +329,7 @@ function readSidebar(data: Dict) {
             pages,
             name: name || undefined,
             icon: icon || undefined,
+            sourceIds: [key, ...ids],
             ...splitLayout(dict(payload.splitView), ids),
           })
         else reader.plan.skipped++
@@ -384,7 +393,11 @@ export function counts(space: ImportSpace) {
   return { links, folders, splits }
 }
 
-export function importInto(data: Workspace, spaceId: ID) {
+export function importInto(
+  data: Workspace,
+  spaceId: ID,
+  onTab?: (tab: Extract<ImportItem, { type: 'tab' }>, id: ID) => void,
+) {
   const space = data.spaces.find((s) => s.id === spaceId)
   if (!space) throw Error('This Space is no longer available.')
   const profile = profileFor(data, space)
@@ -437,6 +450,7 @@ export function importInto(data: Workspace, spaceId: ID) {
     tab.icon = item.icon
     // The import itself makes no requests to any of these sites.
     tab.sleeping = true
+    onTab?.(item, tab.id)
     imported += tab.pages.length
     return tab.id
   }
@@ -454,6 +468,8 @@ export function importPlan(
   const profiles = new Map<string, Profile>([['', current]])
   const inserted: ID[] = []
   const shared = new Set<string>()
+  const mapped = new Map<string, ID>()
+  const links = new Map<ID, string>()
   let imported = 0
   for (const index of selected) {
     const source = plan.spaces[index]
@@ -472,7 +488,10 @@ export function importPlan(
     )
     data.spaces.push(space)
     inserted.push(space.id)
-    const { add, count } = importInto(data, space.id)
+    const { add, count } = importInto(data, space.id, (tab, id) => {
+      for (const original of tab.sourceIds ?? []) mapped.set(original, id)
+      if (tab.referrer) links.set(id, tab.referrer)
+    })
     const markdown = plan.source === 'Markdown'
     if (plan.source !== 'Arc sidebar' || !shared.has(source.profile)) {
       for (const fav of source.favorites) add(fav, markdown && !asFavorites ? 'pinned' : 'favorites')
@@ -481,6 +500,13 @@ export function importPlan(
     for (const item of source.pinned) add(item, 'pinned')
     for (const item of source.today) add(item, 'today')
     imported += count()
+  }
+  // A child can precede its opener in an Arc sidebar. Only resolve
+  // IDs through this import, never against existing tabs or another file.
+  for (const [id, original] of links) {
+    const target = mapped.get(original)
+    const tab = tabById(data, id)
+    if (tab && target && target !== id) tab.referrerId = target
   }
   return { inserted, imported }
 }

@@ -4,6 +4,7 @@ import { produce } from 'immer'
 import {
   activePage,
   autoArchive,
+  backToReferrer,
   changeProfile,
   closeItem,
   combine,
@@ -140,4 +141,32 @@ test('Air Traffic Control compares normalized addresses in rule order', () => {
   assert.equal(routeFor('https://example.com/?id=sport', rules), 'little')
   assert.equal(routeFor('https://example.com/#Sport', rules), 'little')
   assert.equal(routeFor('https://example.com/travel?foo=sport', rules.reverse()), 'little')
+})
+
+test('Back never closes a pin, a split, a duplicate, or a tab separated from its opener', () => {
+  const data = createWorkspace()
+  const [a, b] = data.spaces
+  const pos = { spaceId: a.id, zone: 'today' } as const
+  const parent = openTab(data, 'https://example.org/', pos)
+  const child = openTab(data, 'https://example.org/link', pos)
+  child.referrerId = parent.id
+  const back = () => backToReferrer(data, child.activePage, a.id)?.id
+  assert.equal(back(), parent.id)
+  togglePin(data, child.id, a.id)
+  assert.equal(back(), undefined)
+  togglePin(data, child.id, a.id)
+  assert.equal(back(), parent.id)
+  moveItems(data, [parent.id], { spaceId: b.id, zone: 'pinned' })
+  assert.equal(back(), undefined)
+  moveItems(data, [parent.id], { spaceId: a.id, zone: 'favorites' })
+  assert.equal(back(), parent.id)
+  const copy = duplicate(data, child.id)!
+  assert.equal(tabById(data, copy)?.referrerId, undefined)
+  combine(data, child.id, copy, 'horizontal', false, a.id)
+  assert.equal(back(), undefined)
+  splitApart(data, child.id, a.id)
+  assert.equal(back(), parent.id)
+  closeItem(data, parent.id, a.id, 'removed')
+  assert.equal(back(), undefined)
+  validateWorkspace(data)
 })

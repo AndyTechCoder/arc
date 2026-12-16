@@ -4,7 +4,8 @@ import { navigateTo } from '../shared/urls'
 import { App } from './App'
 import { acceptPatch, current, get, init, request, subscribe, toast, update } from './store'
 import { execute, finishSwitcher, handleKey } from './browser/actions'
-import { moveSpace, closeTabs, focusTab, openURL, handleLink } from './browser/navigation'
+import { nativeSwipe } from './browser/historySwipe'
+import { closeTabs, focusTab, openURL, handleLink } from './browser/navigation'
 import './base.css'
 import './sidebar/sidebar.css'
 import './sidebar/dock.css'
@@ -209,7 +210,7 @@ async function start() {
       if (!value && !s.panel && !s.drag) s.edge = false
     }),
   )
-  on('sidebarSwipe', (direction) => moveSpace(direction === 'left' ? 1 : -1, false))
+  on('swipe', nativeSwipe)
   window.addEventListener('keydown', handleKey)
   window.addEventListener('keyup', (e) => {
     if (['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) finishSwitcher(e.key)

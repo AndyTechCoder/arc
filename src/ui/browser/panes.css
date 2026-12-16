@@ -901,3 +901,40 @@ webview {
 .little .load-track {
   top: -5px;
 }
+
+.history-swipe {
+  position: absolute;
+  z-index: 5;
+  left: -46px;
+  top: calc(50% - 20px);
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgb(var(--panel-rgb));
+  color: var(--ui);
+  box-shadow:
+    0 1px 5px #0003,
+    0 0 0 0.5px #0001;
+  opacity: 0;
+  transform: translateX(0);
+  transition:
+    transform 0.18s var(--ease),
+    opacity 0.18s linear;
+}
+.history-swipe.reverse {
+  inset-inline: auto -46px;
+  scale: -1 1;
+}
+.history-swipe.shown {
+  transition: none;
+  transform: translateX(var(--distance));
+  opacity: 0.85;
+}
+.history-swipe.shown.ready {
+  opacity: 1;
+  background: #2478ed;
+  color: white;
+}

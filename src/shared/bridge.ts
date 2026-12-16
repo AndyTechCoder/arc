@@ -222,7 +222,7 @@ export interface Events {
   fullscreen: boolean
   appearance: boolean
   toast: string
-  sidebarSwipe: 'left' | 'right'
+  swipe: { direction: 'left' | 'right'; x: number; y: number }
   focus: boolean
   shortcutPress: string
   shortcutRelease: string

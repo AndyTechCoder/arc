@@ -251,7 +251,10 @@ function open(options: WindowOptions): WindowContext {
   window.on('enter-full-screen', () => send(ctx, 'fullscreen', true))
   window.on('leave-full-screen', () => send(ctx, 'fullscreen', false))
   window.on('swipe', (_, direction) => {
-    if (direction === 'left' || direction === 'right') send(ctx, 'sidebarSwipe', direction)
+    if (direction !== 'left' && direction !== 'right') return
+    const cursor = screen.getCursorScreenPoint()
+    const bounds = window.getContentBounds()
+    send(ctx, 'swipe', { direction, x: cursor.x - bounds.x, y: cursor.y - bounds.y })
   })
   window.on('focus', () => {
     if (mode === 'browser') lastBrowserId = id

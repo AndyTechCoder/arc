@@ -1,6 +1,7 @@
 // Runs in the guest's isolated world. Do not expose Electron, runtime state,
 // filesystem paths, or application callbacks in the page's main world.
 import './tint'
+import { watchHistorySwipe } from '../shared/historySwipe'
 import { ipcRenderer } from 'electron'
 import type { MediaStatus } from '../shared/bridge'
 
@@ -10,6 +11,12 @@ let previousVideo: HTMLVideoElement | null = null
 let autoEntered = false
 
 const post = (type: string, value?: unknown) => ipcRenderer.sendToHost(type, value)
+
+watchHistorySwipe(
+  window,
+  () => config.visible && !zapMode && !document.fullscreenElement,
+  (distance, released) => post('history-swipe', { distance, released }),
+)
 
 function linkIn(event: MouseEvent) {
   return event

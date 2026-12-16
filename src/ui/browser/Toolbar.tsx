@@ -18,9 +18,11 @@ import {
   SquareTerminal,
   X,
 } from 'lucide-react'
+import { watchHistorySwipe } from '../../shared/historySwipe'
+import { swipeHistory } from './historySwipe'
 import type { HistoryEntry, Page, Profile } from '../../shared/types'
 import { displayURL, isLocal, navigateTo, webURL } from '../../shared/urls'
-import { findPage } from '../../shared/workspace'
+import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
 import { current, dismiss, present, request, toast, update, useUI } from '../store'
 import { NARROW_WIDTH } from '../../shared/sidebar'
 import {
@@ -66,7 +68,11 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
   const status = useUI((s) => page && s.awake[page.id])
   const pressed = useRef(false)
   const timer = useRef(0)
-  const enabled = forward ? status?.forward : status?.back
+  const parent = useUI((s) =>
+    page && !forward ? backToReferrer(s.data, page.id, s.spaceId) : undefined,
+  )
+  const little = useUI((s) => !!page && s.little?.id === page.id)
+  const enabled = forward ? status?.forward : status?.back || !!parent || little
   const op = forward ? 'forward' : 'back'
   const Icon = forward ? ForwardIcon : BackIcon
   async function history(point: { x: number; y: number }, tab = false) {
@@ -76,15 +82,20 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
     if (tab) {
       const item = list[index + (forward ? 1 : -1)]
       if (item) openURL(item.url, { title: item.title })
+      else if (parent) openURL(activePage(parent).url, { title: titleOf(parent) })
       return
     }
     const id = await request('menu', {
       point,
-      items: list
-        .map(({ title, url }, i) => ({ id: String(i), label: title || url, checked: i === index }))
-        .reverse(),
+      items: [
+        ...list
+          .map(({ title, url }, i) => ({ id: String(i), label: title || url, checked: i === index }))
+          .reverse(),
+        ...(parent && !index ? [{}, { id: 'referrer', label: titleOf(parent) }] : []),
+      ],
     })
-    if (id) void guestAction('restore', page, Number(id))
+    if (id === 'referrer') void guestAction('back', page)
+    else if (id) void guestAction('restore', page, Number(id))
   }
   function point(e: MouseEvent) {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -692,8 +703,18 @@ export function PageToolbar({
 
 export function LittleToolbar() {
   const { space, page } = current(useUI())
+  const bar = useRef<HTMLDivElement>(null)
+  const id = page?.id
+  useEffect(() => {
+    if (!bar.current || !id) return
+    return watchHistorySwipe(
+      bar.current,
+      () => true,
+      (distance, released) => swipeHistory(id, distance, released),
+    )
+  }, [id])
   return (
-    <div className="little-toolbar">
+    <div className="little-toolbar" ref={bar}>
       <Lights />
       <NavControls page={page} />
       <Address page={page} wide />

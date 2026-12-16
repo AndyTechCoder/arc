@@ -6,6 +6,7 @@ import {
   activePage,
   addTab,
   archiveTab,
+  backToReferrer,
   closeItem,
   combine,
   findPage,
@@ -146,7 +147,21 @@ export async function guestAction(op: GuestOp, page = current().page, index?: nu
   const id = get().awake[page.id]?.guestId
   if (!id) return
   if (op === 'reload' && ignoresCache(page)) op = 'hardReload'
-  return request('guest', { id, op, index }).catch(notifyError)
+  const result = await request('guest', { id, op, index }).catch(notifyError)
+  if (op === 'back' && result === 'noBackEntry') {
+    const s = get()
+    const { page: active, tab } = current(s)
+    if (active?.id !== page.id || s.awake[page.id]?.guestId !== id) return
+    if (s.little?.id === page.id) {
+      await request('window', 'close')
+      return
+    }
+    if (!tab) return
+    const parent = backToReferrer(s.data, page.id, s.spaceId)
+    if (parent) closeTabs([tab.id], false, false, parent.id)
+    return
+  }
+  return result
 }
 
 function loadInGuest(id: ID, url: string) {
@@ -227,6 +242,7 @@ export function openURL(
   options: {
     background?: boolean
     destination?: Position
+    referrerId?: ID
     title?: string
     replace?: boolean
     page?: Page
@@ -307,6 +323,13 @@ export function openURL(
       s.peekNew = undefined
     }
     const added = addTab(s.data, created, dest, !options.background)
+    if (
+      options.referrerId &&
+      !split &&
+      dest.zone === 'today' &&
+      tabsIn(s.data, target).includes(options.referrerId)
+    )
+      added.referrerId = options.referrerId
     if (dest.zone === 'pinned') revealItem(s, added.id, dest.spaceId)
     addedId = added.id
     if (options.background) {
@@ -376,7 +399,12 @@ export function promote(spaceId = get().spaceId, axis?: Axis) {
       request('window', 'close'),
     )
   } else {
-    openURL(page.url, { page, destination: { spaceId, zone: 'today' }, axis })
+    openURL(page.url, {
+      page,
+      destination: { spaceId, zone: 'today' },
+      axis,
+      referrerId: state.peekOwner,
+    })
   }
 }
 
@@ -389,10 +417,18 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
   const state = get()
   const { space, profile, page } = current(state)
   const destination: Position = { spaceId: msg.spaceId ?? space.id, zone: 'today' }
-  const sourceId = Object.keys(state.awake).find((id) => state.awake[id].guestId === msg.id)
+  const sourceId =
+    msg.id === undefined
+      ? undefined
+      : Object.keys(state.awake).find((id) => state.awake[id].guestId === msg.id)
   const source = sourceId ? pageById(state, sourceId) : page
   const pos = sourceId && findPage(state.data, sourceId)
   const original = pos && locate(state.data, pos.tab.id, space.id)
+  const referrerId = pos
+    ? pos.tab.id
+    : sourceId && state.peek?.id === sourceId
+      ? state.peekOwner
+      : undefined
   if (original && !msg.spaceId) {
     destination.spaceId = original.spaceId
     if (original.zone === 'today') destination.index = (original.index ?? 0) + 1
@@ -412,10 +448,10 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       if (source) replacePage(source.id, msg.url)
       break
     case 'background':
-      openURL(msg.url, { background: true, destination })
+      openURL(msg.url, { background: true, destination, referrerId })
       break
     case 'foreground':
-      openURL(msg.url, { destination })
+      openURL(msg.url, { destination, referrerId })
       break
     case 'split':
       openURL(msg.url, { axis: 'horizontal' })
@@ -436,7 +472,7 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
   }
 }
 
-export function closeTabs(ids: ID[], remove = false, clearing = false) {
+export function closeTabs(ids: ID[], remove = false, clearing = false, returnTo?: ID) {
   if (!ids.length) return
   const { spaceId } = get()
   const active = current().tab?.id
@@ -458,6 +494,7 @@ export function closeTabs(ids: ID[], remove = false, clearing = false) {
     const adjacent =
       at !== -1 && !clearing ? space.today.slice(at + 1).find((id) => !ids.includes(id)) : undefined
     const fallback =
+      returnTo ??
       adjacent ??
       s.mru.find(
         (id) =>

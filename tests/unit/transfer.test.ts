@@ -259,3 +259,31 @@ test('invalid split children never move the focus to a different pane and sparse
   assert.deepEqual(tile.weights, [0.25, 0.75])
   validateWorkspace(model)
 })
+
+test('Arc tab referrers can point forward in the file but never into the existing profile', () => {
+  const model = createWorkspace()
+  const existing = Object.keys(model.items)[0]
+  const tab = (id: string, referrerID?: string) => ({
+    id,
+    data: { tab: { savedURL: 'https://example.com/' + id, referrerID } },
+  })
+  const plan = parseImport(
+    JSON.stringify({
+      spaces: [{ id: 'one', containerIDs: { unpinned: 'today' } }],
+      items: [
+        { id: 'today', childrenIDs: ['child', 'opener', 'other', 'loop'] },
+        tab('child', 'opener'),
+        tab('opener'),
+        tab('other', existing),
+        tab('loop', 'loop'),
+      ],
+    }),
+  )
+  importPlan(model, plan, model.profiles[0].id, [0])
+  const [child, opener, other, loop] = model.spaces[2].today
+  assert.equal(tabById(model, child)!.referrerId, opener)
+  assert.ok(opener && opener !== 'opener')
+  assert.equal(tabById(model, other)!.referrerId, undefined)
+  assert.equal(tabById(model, loop)!.referrerId, undefined)
+  validateWorkspace(model)
+})

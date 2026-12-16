@@ -56,6 +56,8 @@ Run `node scripts/verify-welcome.mjs actual.png reference.png` with two matching
 - [Public sidebar fixtures](https://github.com/VictorKildahl/cra/tree/main/Tests/Fixtures) and [saved window colors](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Tests/CraCoreTests/Fixtures/arc-window-themes.json) helped check the shape of Arc's on-disk JSON. The test suite builds its own small samples and imports no account or cookie data.
 - [Sidebar and export observations for Arc 1.170](https://github.com/bnfy/blanc/blob/main/docs/evidence/arc-1-170-mac-sidebar-and-export-2026-10-23.md) describe the distinction between a Markdown export and a saved sidebar.
 
+The toolbar, keyboard and trackpad use the [link opener](https://github.com/VictorKildahl/cra/issues/370) when a Today tab reaches its first history entry. A [Little Arc window](https://github.com/VictorKildahl/cra/issues/495) closes at that point. The two-finger gesture uses trusted horizontal wheel deltas, skipping scrollable containers and pages that opt out of overscroll. The 64 point threshold, release debounce and progress indicator are approximations. The automated tests inject wheel events, so native trackpad momentum still needs testing on hardware.
+
 A pane drop on an existing split's edge inserts a pane. The reference shows a ring when the pointer is over the center of a pane, but does not show the result of releasing there. This implementation exchanges the pane with the dragged row, preserving both live documents and making no new archive entry. The seam and edge hit regions are estimates.
 
 ## Implementation boundaries

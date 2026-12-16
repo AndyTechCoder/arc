@@ -45,6 +45,7 @@ export interface Tab extends Item {
   name?: string
   pages: Page[]
   activePage: ID
+  referrerId?: ID
   axis: Axis
   weights: number[]
   lastActive: number

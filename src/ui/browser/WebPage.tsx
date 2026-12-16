@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
+import { swipeHistory } from './historySwipe'
+import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
 import { bookmark, findPage } from '../../shared/workspace'
 import { displayURL, hostOf, webURL } from '../../shared/urls'
 import { tintFor } from '../../shared/boost'
@@ -196,6 +197,9 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     switch (channel) {
       case 'link':
         handleLink({ ...value, id: view.getWebContentsId() })
+        break
+      case 'history-swipe':
+        swipeHistory(id, value.distance, value.released)
         break
       case 'engage':
         engage(id)
@@ -454,6 +458,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
           waiting={!elsewhere}
         />
       )}
+      <div className="history-swipe" aria-hidden="true">
+        <ArrowLeft size={22} strokeWidth={2.25} />
+      </div>
       {runtime?.error && <Failed id={id} error={runtime.error} />}
     </div>
   )

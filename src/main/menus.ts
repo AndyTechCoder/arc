@@ -224,7 +224,12 @@ export function nativeMenu(ctx: WindowContext, items: NativeMenuItem[], point?: 
   })
 }
 
-export function pageMenu(ctx: WindowContext, guest: WebContents, p: ContextMenuParams) {
+export function pageMenu(
+  ctx: WindowContext,
+  guest: WebContents,
+  p: ContextMenuParams,
+  referrer = false,
+) {
   const items: MenuEntry[] = []
   const action = (id: string) => () => send(ctx, 'command', id)
   const open =
@@ -300,7 +305,7 @@ export function pageMenu(ctx: WindowContext, guest: WebContents, p: ContextMenuP
   }
   if (!items.length) {
     items.push(
-      command('Back', 'back', guest.navigationHistory.canGoBack()),
+      command('Back', 'back', referrer || guest.navigationHistory.canGoBack()),
       command('Forward', 'forward', guest.navigationHistory.canGoForward()),
       command('Reload', 'reload'),
       divider,
