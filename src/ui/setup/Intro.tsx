@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, Check, FolderInput } from 'lucide-react'
+import { ArrowRight, Check, FolderInput, Volume2, VolumeX } from 'lucide-react'
+import { WelcomeMesh } from './WelcomeMesh'
+import { WelcomeMark, WelcomeType } from './WelcomeType'
 import { Favicon, AppMark } from '../common/Icons'
 import { Lights } from '../common/Controls'
 import { THEMES, cloneTheme } from '../../shared/themes'
 import { openTab, profileFor } from '../../shared/workspace'
-import { get, present, update, useUI } from '../store'
+import { get, present, update, useUI, request } from '../store'
 import { welcomeMusic } from '../common/sound'
 
 const favorites = [
@@ -15,6 +17,19 @@ const favorites = [
 
 export function Intro() {
   const [step, setStep] = useState(0)
+  const [skipMotion, settle] = useState(
+    () => !get().data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  useEffect(() => {
+    if (get().platform !== 'darwin') return
+    const done = () => void request('endDim', undefined)
+    if (skipMotion || step) {
+      done()
+      return
+    }
+    const timer = setTimeout(done, 4450)
+    return () => clearTimeout(timer)
+  }, [skipMotion, step])
   const [color, setColor] = useState(0)
   const [sites, setSites] = useState([true, true, false])
   const choices = Object.entries(THEMES).slice(0, 8)
@@ -42,6 +57,10 @@ export function Intro() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (get().panel || e.defaultPrevented || e.target instanceof HTMLButtonElement) return
+      if (e.key === 'Escape' && !step) {
+        settle(true)
+        return
+      }
       if (e.key === 'Enter') {
         if (step) finish()
         else setStep(1)
@@ -51,26 +70,54 @@ export function Intro() {
     return () => window.removeEventListener('keydown', onKey)
   })
   return (
-    <div className={'intro' + (step ? ' intro-options' : '')}>
-      <div className="intro-mesh" />
-      <div className="intro-grain" />
+    <div
+      className={
+        'intro' + (step ? ' intro-options' : '') + (skipMotion || step ? ' settled' : ' starting')
+      }
+      onClick={(e) => {
+        if (!(e.target as Element).closest('button') && !step) settle(true)
+      }}
+    >
+      <WelcomeMesh />
       <div className="intro-controls">
         <Lights custom />
+        <button
+          className="sound-switch"
+          aria-label={sounds ? 'Mute sound' : 'Enable sound'}
+          onClick={() =>
+            update((d) => {
+              d.data.settings.sounds = !d.data.settings.sounds
+            })
+          }
+        >
+          {sounds ? <Volume2 size={16} /> : <VolumeX size={16} />}
+        </button>
         <button onClick={() => finish(true)} aria-label="Skip Setup">
           Skip
         </button>
       </div>
       {!step ? (
-        <div className="meet-title">
-          <h1>
-            Meet the
-            <br />
-            internet again.
-          </h1>
-          <button className="welcome-next" aria-label="Continue" onClick={() => setStep(1)}>
-            <ArrowRight size={22} strokeWidth={2.7} />
-          </button>
-        </div>
+        <>
+          <WelcomeMark />
+          <div className="meet-title">
+            <WelcomeType />
+            <button className="welcome-next" aria-label="Continue" onClick={() => setStep(1)}>
+              <svg
+                viewBox="0 0 18 16"
+                width="18"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M2 8.5H15M10 3.3L15.2 8.5L10 13.7" />
+              </svg>
+            </button>
+          </div>
+        </>
       ) : (
         <div className="setup">
           <AppMark size={52} />

@@ -4,8 +4,21 @@ test('first launch, keyboard navigation, pinning and native split shortcuts', as
   desktop: d,
 }, info) => {
   const { page: p } = d
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) => w.setContentSize(952, 696))
   await d.snap(info.outputPath('intro.png'))
-  await p.getByLabel('Continue', { exact: true }).click()
+  const title = p.getByRole('heading', { name: 'A browser for you.' })
+  const arrow = p.getByLabel('Continue', { exact: true })
+  expect(await title.boundingBox()).toMatchObject({ width: 545, height: 60 })
+  expect(await arrow.boundingBox()).toMatchObject({ width: 68, height: 40 })
+  const measured = await p.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  expect(await arrow.boundingBox()).toMatchObject({
+    x: (measured.width - 68) / 2,
+    y: measured.height / 2 + 25,
+  })
+  await arrow.click()
+  await win.evaluate((w) => w.setContentSize(1024, 640))
+  await win.dispose()
   await p.getByText('Start Browsing').click()
   await p.mouse.move(705, 333)
   await expect(p.locator('.favorite')).toHaveCount(2)

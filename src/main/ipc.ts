@@ -125,6 +125,9 @@ export function serveIPC(
           break
       }
     },
+    endDim: (ctx) => {
+      hideWelcome(ctx.window)
+    },
     trafficLights: (ctx, { visible, floating, intro }) => {
       if (process.platform === 'darwin') {
         const { window: win, options } = ctx
