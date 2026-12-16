@@ -43,10 +43,20 @@ echo "Observed $app window at ${width} x ${height} in $arch disk image."
 if [[ "$kind" = reference || "${COMPARE_LAUNCH:-}" = true ]]; then
   node scripts/window-frames.mjs "$window" "$kind"
 else
-  sleep 4
+  # Allow the last staggered letters and arrow to settle even when the
+  # runner has animations enabled.
+  sleep 9
 fi
 kill -0 "$pid"
 if [[ "$window" =~ ^[1-9][0-9]*$ ]]; then
-  screencapture -x -o -l "$window" "test-results/$kind-native.png" || echo "Window capture is unavailable on this runner."
+  capture="test-results/$kind-native.png"
+  if screencapture -x -o -l "$window" "$capture"; then
+    if [[ "$kind" = packaged ]]; then
+      node scripts/verify-welcome.mjs "$capture" "" "$width" "$height"
+    fi
+  elif [[ "$kind" = packaged ]]; then
+    echo "Failed to capture the packaged app's window."
+    exit 1
+  fi
 fi
 kill -0 "$pid"

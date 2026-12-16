@@ -21,9 +21,9 @@ npm start
 ## Try a browsing session
 
 1. Open **New Tab** with ⌘T. Type an address or a search, or press Tab with an empty field to see commands. ⌘L edits the current address. With a site shortcut such as `git` in the field, press Tab to search GitHub. ⌘Return opens a result in the background and keeps the bar open.
-2. Use ⌘D to pin. Drag a tab into a folder or up to Favorites. Double-click a tab's title to rename it. ⌘W archives a Today tab or closes a pinned page while keeping its pin. ⇧⌘T brings back a closed tab.
+2. Use ⌘D to pin. Drag a tab into a folder or up to Favorites. Hover over a closed folder and type to filter its tabs. Click either half of a split Favorite to select that pane. Double-click a tab's title to rename it. ⌘W archives a Today tab or closes a pinned page while keeping its pin. ⇧⌘T brings back a closed tab.
 3. Shift-click a link to Peek. Press Escape to dismiss it or ⌘O to keep it. Use ⌃⇧= to add a split, then drag the divider to adjust the panes.
-4. Switch Spaces with ⌥⌘← and ⌥⌘→. Spaces with the same Profile share Favorites and sign-ins. Use a separate Profile for an independent cookie jar, history, extensions and site preferences.
+4. Tap ⌃Tab to return to the previous tab. Hold Control to browse the five most recent tabs. Switch Spaces with ⌥⌘← and ⌥⌘→. Spaces with the same Profile share Favorites and sign-ins. Use a separate Profile for an independent cookie jar, history, extensions and site preferences.
 5. Hide the sidebar with ⌘S, then move to the left edge to reveal it. ⇧⌘D toggles the toolbar. Open Site Control Center to change site preferences, create a Boost or capture the page.
 6. Open Library with ⇧⌘L to find downloads, screenshots, Easels, Notes, Spaces, Boosts and archived tabs. ⌘, opens Settings.
 
@@ -43,6 +43,7 @@ Keep a separate backup of your original profile. The import does not transfer co
 
 This is an independent reconstruction in development. The Browser Company has no involvement in the project. There is no connection to Arc's account, Sync, Max or cloud sharing services. Site compatibility, extension APIs, platform gestures, accessibility and rendering can differ from Arc. Chromium builds used by Electron do not include all proprietary media and identity services. This project has no automatic security update channel. Use an isolated test profile while evaluating it.
 
+- A shared tab can be active in one normal window at a time. Refocusing it in another window restores Chromium history and scroll position. Scripts and media reload, and unsaved changes may be lost. See [how previews and handoff work](docs/privacy.md).
 - Sidebar state, documents and preferences live in `Sidebar.json`. History and downloads use SQLite. These files are readable by the local account. Private windows use in-memory browser state. Files explicitly downloaded remain on disk.
 - Page contents are sandboxed with context isolation. Only the trusted interface gets the browser's IPC bridge. Optional extensions and custom Boost JavaScript can change sites and read page data. Only use code you trust.
 - [Online search suggestions](docs/privacy.md) are off by default. Turning them on sends search text to the configured provider. Browsing and extensions can contact external services.

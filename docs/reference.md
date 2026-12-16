@@ -12,8 +12,12 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 
 | Area | Reference measurement | Where to inspect |
 | --- | --- | --- |
+| First launch | 952 × 696 on a 1,024 × 768 display, title 545 × 60, Continue 68 × 40 | `src/ui/setup/`, `scripts/verify-welcome.mjs` |
 | Sidebar | 228 wide, 8 inset for the address field at y 46, field height 36 | `src/ui/sidebar/` |
 | Main page | x 228, y 10, right and bottom margins 10 | `src/ui/browser/Panes.tsx` |
+| Favorites | 47 high, 8 gap, four tiles in one row down to 228, then two rows at 227 | `src/shared/sidebar.ts` |
+| Folder preview | 240 wide, 45 row pitch and a maximum height of 320, 4 from the sidebar | `src/ui/sidebar/TabPreview.tsx` |
+| Tab Switcher | 941 × 190 for five tabs, 158 × 105 preview inside each tile | `src/ui/browser/Switcher.tsx` |
 | Command Bar | 766 × 328 at x 129 and y 151 with five results | `src/ui/command/` |
 | Two-pane split | 388 wide for each frame, 10 gap, active ring inside the frame | `src/ui/browser/panes.css` |
 | Toolbars | 32 standard, 40 in Developer Mode | `src/ui/browser/toolbar.css` |
@@ -25,6 +29,14 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 Use `npm run test:e2e` to generate views. The harness uses Electron's composed-window capture after fonts and finite animations finish, because resizing a guest during capture can change the page's media queries. Tests also check the viewport reported by the actual guest.
 
 Layout tests cover specific states. They cannot establish that two different applications are indistinguishable. To verify a change on macOS, compare the same window size, display scale, OS appearance, keyboard layout, motion preference, Space theme, pinned items, URL and page zoom. Check focus transitions, menus, edge reveal, trackpad momentum and dragging at normal speed, then step through recordings. Changes in the OS font, the Chromium release, and native titlebar or vibrancy settings can all change the result.
+
+## Native first-launch comparison
+
+On December 16, 2026 the macOS runner opened the checksum-verified Arc image in a fresh login and took a window-only capture. A separate run launched the ad hoc signed Arm64 build from its own read-only image. Both windows measured 952 × 696. No account was used. The original app, screenshots, and audio stay out of the repository.
+
+For commit [004547c](https://github.com/AndyTechCoder/arc/commit/004547cb9007cef286ab478421392017455dbd19), the two settled window captures differed by 3.39 levels per 8-bit RGB channel on average. The bright pixels for the title overlapped by 96.08% and those for the Continue button by 99.34%. Overlap is intersection divided by union, with red above 160 defining the foreground in each region. Both elements had matching outer bounds. The independently drawn lettering, motion, sound and grain still differ. These figures apply only to this first-launch frame, with the display settings used on that runner.
+
+Run `node scripts/verify-welcome.mjs actual.png reference.png` with two matching, settled 1× window captures for a fresh comparison. Without a reference image it checks expected bounds, visible area and four background samples. Pass the logical width and height after the two filenames for Retina captures. CI uses the PID of the launched app and a window ID to avoid capturing unrelated windows. macOS runners can have Reduce Motion enabled, so the test suite also pauses the animation at three known times in a separate window.
 
 ## Sources
 
