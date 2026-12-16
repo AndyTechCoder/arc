@@ -16,7 +16,7 @@ import { webURL } from '../shared/urls'
 import { answerPermission, extensions, profileSession } from './sessions'
 import { capture, importFile, mediaAction, saveFile, shareCapture, clearProfileMedia } from './files'
 import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
-import { chooseDirectory, controlDownload, downloadsDirectory } from './downloads'
+import { chooseDirectory, controlDownload, downloadImages, downloadsDirectory } from './downloads'
 import { installed } from './extensions'
 import { nativeMenu } from './menus'
 import { transferTabs } from './standalone'
@@ -273,6 +273,7 @@ export function serveIPC(
       return []
     },
     download: (ctx, { id, op }) => controlDownload(ctx, id, op),
+    downloadImages: (ctx, { profileId, ids }) => downloadImages(ctx, profileId, ids),
     permission: answerPermission,
     import: importFile,
     saveFile,

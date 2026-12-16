@@ -7,6 +7,7 @@ import { execute, finishSwitcher, handleKey } from './browser/actions'
 import { moveSpace, closeTabs, focusTab, openURL, handleLink } from './browser/navigation'
 import './base.css'
 import './sidebar/sidebar.css'
+import './sidebar/dock.css'
 import './sidebar/preview.css'
 import './browser/panes.css'
 import './command/command.css'
@@ -161,28 +162,17 @@ async function start() {
       s.permissions = s.permissions.filter((p) => p.id !== id)
     }),
   )
-  let downloadTimer = 0
   on('download', (d) => {
     update((s) => {
       const index = s.downloads.findIndex((v) => v.id === d.id)
       if (index === -1) s.downloads.unshift(d)
       else s.downloads[index] = d
-      if (d.state === 'completed') s.downloadPopup = d.id
     })
-    if (d.state === 'completed') {
-      clearTimeout(downloadTimer)
-      downloadTimer = window.setTimeout(
-        () =>
-          update((s) => {
-            s.downloadPopup = undefined
-          }),
-        6800,
-      )
-    }
   })
   on('removeDownload', (id) =>
     update((s) => {
       s.downloads = s.downloads.filter((d) => d.id !== id)
+      if (s.downloadPopup?.id === id) s.downloadPopup = undefined
     }),
   )
   on('shortcutRelease', finishSwitcher)

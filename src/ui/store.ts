@@ -148,7 +148,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     over?: ID
     split?: { axis: Axis; before: boolean; tabId: ID }
   }
-  downloadPopup?: ID
+  downloadPopup?: { id: ID; profileId: ID; image?: string; fading?: boolean }
   settingsSection: string
   shortcutRecording?: string
   editingZap?: boolean

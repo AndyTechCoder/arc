@@ -10,7 +10,7 @@ test('downloads, Archive filters and restoring a tab', async ({ desktop: d }, in
   await d.open()
   await d.ready('Hotel de Russie')
   await d.guest('document.getElementById("file").click()')
-  await expect(p.locator('.shelf-download')).toContainText('Rome.txt')
+  await expect(p.locator('.download-bin')).toHaveAttribute('data-file', 'Rome.txt')
   await expect
     .poll(() => readFile(join(d.profile, 'Rome.txt'), 'utf8').catch(() => ''))
     .toBe('Travel journal')

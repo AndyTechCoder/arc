@@ -46,7 +46,8 @@ import {
   notifyError,
 } from '../store'
 import { LineEdit, IconButton, Keys } from '../common/Controls'
-import { ArchiveIcon, Favicon, FolderIcon, LibraryIcon, PlusIcon } from '../common/Icons'
+import { DownloadDock } from './Downloads'
+import { ArchiveIcon, Favicon, FolderIcon, PlusIcon } from '../common/Icons'
 import { Address, WindowHeader } from '../browser/Toolbar'
 import {
   closeTabs,
@@ -831,9 +832,7 @@ function Footer() {
   const s = useUI()
   return (
     <div className="sidebar-footer">
-      <IconButton label="Library" action="library" onClick={() => execute('library')}>
-        <LibraryIcon size={18} />
-      </IconButton>
+      <DownloadDock />
       <div className="space-dots">
         {s.options.mode !== 'blank' &&
           s.data.spaces.map((space, i) => (

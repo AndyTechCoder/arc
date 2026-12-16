@@ -1,0 +1,102 @@
+import { readFile, symlink, unlink } from 'node:fs/promises'
+import { join } from 'node:path'
+import { test, expect, type Desktop } from './browser'
+
+async function prepare(d: Desktop) {
+  await d.skip()
+  await d.app.evaluate(({ app }, profile) => app.setPath('downloads', profile), d.profile)
+  await d.open()
+  await d.ready('Hotel de Russie')
+}
+const download = (d: Desktop) => d.guest('document.querySelector("#file").click()')
+
+test('the completed file travels to the Library and lands under the thumbnail', async ({
+  desktop: d,
+}, info) => {
+  await prepare(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const element = document.querySelector('.download-flight')
+      const animation = element?.getAnimations()[0]
+      if (!animation) return
+      observer.disconnect()
+      animation.pause()
+      animation.currentTime = Number(animation.effect?.getTiming().duration) / 2
+    })
+    observer.observe(document.querySelector('.flight-layer')!, { childList: true })
+  })
+  await download(d)
+  await expect(p.locator('.download-bin')).toHaveAttribute('data-file', 'Rome.txt')
+  const flight = p.locator('.download-flight')
+  await expect(flight).toHaveCSS('opacity', '1')
+  const frames = await flight.evaluate((el) =>
+    (el.getAnimations()[0].effect as KeyframeEffect).getKeyframes().map((f) => {
+      const matrix = new DOMMatrix(String(f.transform))
+      return { x: matrix.e, y: matrix.f, diameter: Math.hypot(matrix.a, matrix.b) * 48 }
+    }),
+  )
+  expect(frames.length).toBeGreaterThan(40)
+  expect(frames[0].diameter).toBeCloseTo(32, 1)
+  expect(Math.max(...frames.map((f) => f.diameter))).toBeGreaterThan(47)
+  await d.snap(info.outputPath('download-flight.png'))
+  const bin = (await p.locator('.download-bin').boundingBox())!
+  expect(bin).toMatchObject({ width: 32, height: 32 })
+  expect(frames.at(-1)!.x).toBeCloseTo(bin.x + 16, 1)
+  expect(frames.at(-1)!.y).toBeCloseTo(bin.y + 16, 1)
+  await flight.evaluate((el) => el.getAnimations()[0].finish())
+  await expect(flight).toHaveCount(0)
+  await expect(p.locator('.download-bin')).toBeVisible()
+  await p.getByLabel('Library', { exact: true }).click()
+  await expect(p.locator('.library')).toBeVisible()
+  await expect(p.locator('.download-bin')).toHaveCount(0)
+})
+
+test('recent Downloads are ordered, draggable and scoped to regular files in the active Profile', async ({
+  desktop: d,
+}, info) => {
+  await prepare(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await download(d)
+  const bin = p.locator('.download-bin')
+  await expect(bin).toHaveAttribute('data-file', 'Rome.txt')
+  await expect(p.locator('.download-flight')).toHaveCount(0)
+  await download(d)
+  await expect(bin).toHaveAttribute('data-file', 'Rome (1).txt')
+  const library = p.getByLabel('Library', { exact: true })
+  await library.hover()
+  const labels = p.locator('.file-label strong')
+  await expect(labels).toHaveText(['Rome.txt', 'Rome (1).txt'])
+  const [a, b] = await p
+    .locator('.recent-thumbnail')
+    .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().toJSON()))
+  expect(a).toMatchObject({ x: 8, width: 40, height: 40 })
+  expect(b.y - a.y).toBe(56)
+  expect((await bin.boundingBox())!.y).toBeGreaterThan(b.y + b.height)
+  expect((await labels.first().boundingBox())?.x).toBe(61)
+  await expect(p.locator('.file-label').first()).toHaveAttribute('draggable', 'true')
+  await d.snap(info.outputPath('dock-files.png'))
+  await p.mouse.move(110, 60)
+  await expect(labels).toHaveCount(0)
+  const result = await p.evaluate(async () => {
+    const { downloads } = await window.arc.request('bootstrap', undefined)
+    return window.arc.request('downloadImages', {
+      profileId: 'unknown',
+      ids: downloads.map((d) => d.id),
+    })
+  })
+  expect(result).toEqual([])
+  const first = join(d.profile, 'Rome.txt')
+  const second = join(d.profile, 'Rome (1).txt')
+  await unlink(first)
+  await symlink(second, first)
+  await library.hover()
+  await expect(labels).toHaveText(['Rome (1).txt'])
+  await labels.first().hover()
+  await p.getByLabel('Remove from List', { exact: true }).click()
+  await expect(labels).toHaveCount(0)
+  await expect(bin).toHaveCount(0)
+  expect(await readFile(second, 'utf8')).toBe('Travel journal')
+})

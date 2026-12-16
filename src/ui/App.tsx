@@ -6,6 +6,7 @@ import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
 import { LittleToolbar } from './browser/Toolbar'
 import { Panes } from './browser/Panes'
+import { DownloadFlights } from './sidebar/Downloads'
 import { Overlays } from './Overlays'
 import { Library } from './library/Library'
 import { Intro } from './setup/Intro'
@@ -157,6 +158,7 @@ export function App() {
             />
           )}
           <DragPreview />
+          <DownloadFlights />
         </>
       )}
       <Overlays />

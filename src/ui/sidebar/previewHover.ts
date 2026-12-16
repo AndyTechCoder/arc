@@ -11,16 +11,7 @@ function preview(panel = get().panel) {
 function candidate(row: HTMLElement): Panel | undefined {
   const s = get()
   const id = row.dataset.item
-  if (
-    !id ||
-    (s.panel && !preview()) ||
-    !s.focused ||
-    s.drag ||
-    s.editing ||
-    s.find ||
-    s.multi.length ||
-    s.downloadPopup
-  )
+  if (!id || (s.panel && !preview()) || !s.focused || s.drag || s.editing || s.find || s.multi.length)
     return
   const item = s.data.items[id]
   if (item?.kind === 'folder') {

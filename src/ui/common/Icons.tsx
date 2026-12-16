@@ -53,16 +53,42 @@ export const SiteIcon = (props: Shape) => (
     <circle cx="8.7" cy="12.5" r="1.46" strokeWidth="1.25" />
   </Symbol>
 )
-export const LibraryIcon = (props: Shape) => (
-  <Symbol {...props} stroke="none" fill="currentColor">
-    <path
-      fillRule="evenodd"
-      d="M3.4 10.1c0-.52.41-.93.93-.93h11.34c.52 0 .93.41.93.93v5.47a2.8 2.8 0 0 1-2.8 2.8H6.2a2.8 2.8 0 0 1-2.8-2.8zm4.5 1.75c0 .5.41.84.86.84h2.48a.84.84 0 1 0 0-1.68H8.76a.86.86 0 0 0-.86.84Z"
-    />
-    <path d="M2.35 7.5a1.55 1.55 0 0 1 .64-2.92l2.15-.16.92-2.6a.84.84 0 0 1 1.4-.24l1.86 2.24 2.72.5c.66.14.76.8.43 1.24l-1.54 1.56zm11.13-.24.91-2.1c.22-.57.91-.77 1.4-.44l2.46 1.73a.64.64 0 0 1-.3 1.16z" />
-    <circle cx="12.8" cy="1.86" r="1.25" />
-  </Symbol>
-)
+export function LibraryIcon({ size = 32, ...props }: Shape) {
+  const clip = useId()
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="currentColor" aria-hidden {...props}>
+      <defs>
+        <clipPath id={clip}>
+          <rect width="32" height="14.5" />
+        </clipPath>
+      </defs>
+      <g clipPath={'url(#' + clip + ')'}>
+        <path
+          className="library-star"
+          stroke="currentColor"
+          strokeWidth=".65"
+          strokeLinejoin="round"
+          d="M0-4.4 1.48-2.03 4.19-1.36 2.39.78 2.59 3.57 0 2.5-2.59 3.57-2.39.78-4.19-1.36-1.48-2.03Z"
+        />
+        <g className="library-dot">
+          <circle r=".95" />
+        </g>
+        <g className="library-triangle">
+          <path
+            d="M0-1.93 1.68.97H-1.68Z"
+            stroke="currentColor"
+            strokeWidth=".52"
+            strokeLinejoin="round"
+          />
+        </g>
+      </g>
+      <path
+        fillRule="evenodd"
+        d="M10 16.5q0-.5.5-.5h11q.5 0 .5.5v6a2.5 2.5 0 0 1-2.5 2.5h-7a2.5 2.5 0 0 1-2.5-2.5zM15.25 17a1 1 0 0 0 0 2h1.5a1 1 0 0 0 0-2z"
+      />
+    </svg>
+  )
+}
 interface FolderProps {
   icon?: string
   open?: boolean

@@ -1,10 +1,20 @@
-import { app, dialog, shell, type DownloadItem, type Session, type WebContents } from 'electron'
+import {
+  app,
+  dialog,
+  nativeImage,
+  screen,
+  shell,
+  type DownloadItem,
+  type Session,
+  type WebContents,
+} from 'electron'
+import { lstat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { basename, join, parse } from 'node:path'
 import type { DownloadOp } from '../shared/bridge'
 import type { Download, ID } from '../shared/types'
 import { uid } from '../shared/workspace'
-import { broadcast, fromGuest, type WindowContext } from './windows'
+import { broadcast, fromGuest, send, type WindowContext } from './windows'
 
 const running = new Map<ID, { item: DownloadItem; data: Download }>()
 export const downloadsDirectory = (ctx: WindowContext, profileId?: ID) =>
@@ -50,6 +60,9 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       event.preventDefault()
       return
     }
+    const pointer = screen.getCursorScreenPoint()
+    const bounds = ctx.window.getContentBounds()
+    const point = { x: pointer.x - bounds.x, y: pointer.y - bounds.y }
     const filename = item.getFilename()
     const destination = availablePath(downloadsDirectory(ctx, profileId), filename)
     const ask =
@@ -95,6 +108,8 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       data.state = state
       report()
       running.delete(data.id)
+      if (state === 'completed' && !ctx.window.isDestroyed())
+        send(ctx, 'downloadComplete', { id: data.id, profileId, point })
     })
     report()
   })
@@ -145,4 +160,50 @@ export function cancelPrivateDownloads(ctx: WindowContext) {
   for (const { item, data } of running.values()) {
     if (ctx.store.data.profiles.some((p) => p.id === data.profileId)) item.cancel()
   }
+}
+
+// Resolve IDs only through this window's own download store. Never
+// generate a preview from a caller-provided filesystem path.
+export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[]) {
+  if (!ctx.store.data.profiles.some((p) => p.id === profileId)) return []
+  const wanted = new Set(ids.slice(0, 32))
+  const files = ctx.library
+    .downloads()
+    .filter((d) => d.profileId === profileId && d.state === 'completed' && wanted.has(d.id) && d.path)
+  const result: { id: ID; image?: string }[] = []
+  for (const file of files) {
+    if (result.length >= 6) break
+    const stat = await lstat(file.path).catch(() => undefined)
+    if (!stat?.isFile()) continue
+    result.push({ id: file.id })
+  }
+  await Promise.all(
+    result.map(async (item) => {
+      const file = files.find((f) => f.id === item.id)!
+      try {
+        if (
+          process.platform === 'darwin' &&
+          /\.(?:png|jpe?g|gif|heic|webp|avif|mov|mp4|txt|pdf|md|rtf)$/i.test(file.name)
+        ) {
+          const thumbnail = await nativeImage.createThumbnailFromPath(file.path, {
+            width: 96,
+            height: 96,
+          })
+          if (!thumbnail.isEmpty()) {
+            item.image = thumbnail.toDataURL()
+            return
+          }
+        }
+      } catch {
+        /* A thumbnail provider is optional. Use the OS file icon below. */
+      }
+      try {
+        const image = await app.getFileIcon(file.path, { size: 'normal' })
+        if (!image.isEmpty()) item.image = image.toDataURL()
+      } catch {
+        /* The file name and a generic document glyph still work. */
+      }
+    }),
+  )
+  return result
 }

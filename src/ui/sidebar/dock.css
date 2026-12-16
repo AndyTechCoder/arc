@@ -1,0 +1,276 @@
+/* The box and the falling shapes are clipped separately. Keeping SVG
+   transforms on the inner shapes lets a fast pointer reverse the motion. */
+.download-dock {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  app-region: no-drag;
+  flex: none;
+}
+.icon-btn.library-trigger {
+  width: 32px;
+  height: 32px;
+  --library-ease: linear(
+    0,
+    0.067 5.68%,
+    0.2 11.36%,
+    0.42 22.72%,
+    0.639 34.1%,
+    0.77 45.45%,
+    0.864 56.8%,
+    0.925 68.18%,
+    0.965 79.5%,
+    0.99 90.91%,
+    1
+  );
+}
+.library-star,
+.library-dot,
+.library-triangle {
+  transition: transform 0.44s var(--library-ease);
+}
+.library-star {
+  transform: translate(13.5px, 13.22px) rotate(-8deg);
+}
+.library-dot {
+  transform: translate(18px, 8.5px);
+}
+.library-triangle {
+  transform: translate(20.7px, 12.25px) rotate(12deg);
+}
+.library-trigger:is(:hover, :focus-visible) .library-star {
+  transform: translate(13.1px, 11.35px) rotate(104deg);
+}
+.library-trigger:is(:hover, :focus-visible) .library-dot {
+  transform: translate(19px, 6px);
+}
+.library-trigger:is(:hover, :focus-visible) .library-triangle {
+  transform: translate(22.17px, 10.97px) rotate(-121deg);
+}
+.flight-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  overflow: clip;
+  pointer-events: none;
+}
+.download-flight {
+  position: absolute;
+  top: -24px;
+  left: -24px;
+  width: 48px;
+  height: 48px;
+  background: #04072a;
+  border: 2.5px solid #efefff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 14px 4px #666eff5c,
+    0 1px 5px #0003;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+}
+.download-flight::after {
+  content: '';
+  width: 23px;
+  height: 25px;
+  background: white;
+  clip-path: polygon(42% 0, 58% 0, 58% 72%, 89% 43%, 100% 55%, 50% 100%, 0 55%, 11% 43%, 42% 72%);
+}
+.download-bin,
+.recent-thumbnail {
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #394075;
+  overflow: hidden;
+  flex: none;
+  corner-shape: superellipse(1.28);
+  box-shadow:
+    0 1px 2px #0002,
+    0 4px 10px #0b071924;
+}
+.download-bin {
+  width: 32px;
+  height: 32px;
+  position: absolute;
+  left: 9px;
+  top: -12px;
+  border-radius: 8px;
+  animation: bin-bounce 0.4s ease-in-out;
+  transition:
+    opacity 0.15s,
+    background 0.15s;
+}
+.inactive .download-bin {
+  opacity: 0.71;
+  background: #eee;
+}
+.download-bin.fading {
+  opacity: 0;
+}
+@keyframes bin-bounce {
+  0% {
+    transform: translateY(-6px);
+  }
+  37.5% {
+    transform: translateY(12px);
+  }
+  72% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+.floating-download {
+  position: absolute;
+  bottom: 21px;
+  left: 2px;
+  width: 32px;
+  height: 32px;
+  z-index: 13;
+}
+.floating-download .download-bin {
+  inset: 0;
+}
+.download-bin img,
+.recent-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.recent-files {
+  position: absolute;
+  z-index: 5;
+  bottom: 39px;
+  left: -8px;
+  width: var(--width);
+  app-region: no-drag;
+}
+.recent-files::after {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  left: 0;
+  right: 0;
+  height: 7px;
+}
+.recent-download {
+  display: flex;
+  height: 56px;
+  padding: 0 8px;
+  position: relative;
+  animation: download-row-enter 0.12s ease-out backwards;
+  animation-delay: calc(var(--order) * 25ms);
+}
+.recent-download::before {
+  content: '';
+  position: absolute;
+  inset: 3px 4px;
+  border-radius: 9px;
+  pointer-events: none;
+}
+.recent-download:hover::before,
+.recent-download:focus-within::before {
+  background: var(--hover-fill);
+}
+.recent-files.closing {
+  pointer-events: none;
+}
+.recent-files.closing .recent-download {
+  animation: download-row-leave 50ms ease-in both;
+  animation-delay: calc(var(--order) * 12ms);
+}
+@keyframes download-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes download-row-leave {
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.file-label {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  position: relative;
+  flex: 1;
+  text-align: left;
+}
+.recent-thumbnail {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+}
+.file-label strong,
+.file-label small {
+  display: block;
+  font-size: 14px;
+  line-height: 18px;
+  color: rgb(var(--rgb) / 0.82);
+  font-weight: 480;
+}
+.file-label small {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--rgb) / 0.5);
+  font-weight: 410;
+}
+.recent-actions {
+  position: relative;
+  display: none;
+  align-items: center;
+  gap: 1px;
+}
+.recent-actions button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+.recent-actions button:hover {
+  background: rgb(var(--rgb) / 0.09);
+}
+.recent-download:is(:hover, :focus-within) .recent-actions {
+  display: flex;
+}
+@property --tray-alpha {
+  syntax: '<number>';
+  initial-value: 1;
+  inherits: false;
+}
+/* Mask the scrolling viewport, without affecting the scroll geometry. */
+.sidebar.display-files .space-scroll {
+  mask-image: linear-gradient(
+    to top,
+    rgb(0 0 0 / var(--tray-alpha)) var(--tray-stop),
+    black calc(var(--tray-stop) + var(--tray-mask))
+  );
+  transition: --tray-alpha 0.13s ease;
+}
+.sidebar.with-files .space-scroll {
+  --tray-alpha: 0;
+  transition-duration: 0.18s;
+}
+@starting-style {
+  .sidebar.with-files .space-scroll {
+    --tray-alpha: 1;
+  }
+}
+.sidebar.display-files .shelf {
+  transition: opacity 0.13s;
+}
+.sidebar.with-files .shelf {
+  opacity: 0;
+  pointer-events: none;
+}

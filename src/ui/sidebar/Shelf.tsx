@@ -1,6 +1,5 @@
 import {
   ArrowDownToLine,
-  Check,
   Folder,
   Pause,
   PictureInPicture2,
@@ -69,9 +68,7 @@ export function Shelf() {
   const s = useUI()
   const { tab, profile } = current(s)
   const downloads = s.downloads.filter(
-    (d) =>
-      d.profileId === profile.id &&
-      (['progressing', 'paused'].includes(d.state) || s.downloadPopup === d.id),
+    (d) => d.profileId === profile.id && ['progressing', 'paused'].includes(d.state),
   )
   const players = Object.entries(s.awake).filter(
     ([id, r]) => r.profileId === profile.id && r.media && !tab?.pages.some((p) => p.id === id),
@@ -81,27 +78,11 @@ export function Shelf() {
     <div className="shelf">
       {downloads.slice(0, 2).map((d) => (
         <div className="shelf-download" key={d.id}>
-          <button
-            className="download-open"
-            onClick={() =>
-              d.state === 'completed'
-                ? void request('download', { op: 'open', id: d.id })
-                : library('downloads')
-            }
-            draggable={d.state === 'completed'}
-            onDragStart={(e) => {
-              e.preventDefault()
-              void request('download', { id: d.id, op: 'drag' })
-            }}
-          >
-            {d.state === 'completed' ? <Check size={16} /> : <ArrowDownToLine size={16} />}
+          <button className="download-open" onClick={() => library('downloads')}>
+            <ArrowDownToLine size={16} />
             <span className="truncate">
               {d.name}
-              <small>
-                {d.state === 'completed'
-                  ? 'Downloaded'
-                  : sizeText(d.bytes) + (d.size ? ' of ' + sizeText(d.size) : '')}
-              </small>
+              <small>{sizeText(d.bytes) + (d.size ? ' of ' + sizeText(d.size) : '')}</small>
             </span>
           </button>
           <DownloadControls download={d} />
