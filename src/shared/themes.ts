@@ -50,31 +50,106 @@ function mix(a: string, b: string, weight: number) {
   return hex(rgb(a).map((channel, i) => channel * (1 - weight) + right[i] * weight))
 }
 
-export function themeValues(source: Theme, isDark: boolean) {
+// An empty pad has no editable handles. Its two appearance-dependent
+// backdrops are kept separate from the catalog of explicit Space colors.
+export const emptyTheme: Theme = {
+  colors: [],
+  appearance: 'auto',
+  angle: 135,
+  grain: 0,
+  intensity: 0.8,
+  accent: '#1f2aff',
+}
+export const solidAlpha = (intensity: number) => 0.19 + 0.55 * Math.max(0, Math.min(intensity, 1))
+
+type Environment = { systemDark?: boolean; focused?: boolean }
+type Material = { floor: number; transmission: number }
+const flat = (floor: number): Material => ({ floor, transmission: 0 })
+export function themeGround(
+  mode: 'light' | 'dark',
+  single: boolean,
+  dark: boolean,
+  { systemDark = dark, focused = true }: Environment,
+): Material {
+  if (!focused) {
+    if (!dark) return flat(252)
+    if (!systemDark) return flat(207)
+    return flat(single ? 25 : mode === 'dark' ? 27.5 : 209)
+  }
+  if (!dark) return { floor: 166, transmission: 0.315 }
+  if (single && systemDark) return { floor: 35, transmission: 0.35 }
+  if (!single && mode === 'dark') return { floor: 40, transmission: 0.35 }
+  return { floor: 63, transmission: 0.529 }
+}
+
+function darkKey(key: string) {
+  const channels = rgb(key)
+  return Math.max(...channels) + Math.min(...channels) < 255
+}
+const inferred = (colors: string[]) => (darkKey(colors[0]) ? 'dark' : 'light')
+
+// Express the ground as an intercept and slope so native glass, flat
+// previews and the inactive state can use the same picked color.
+export function materialColor(key: string, alpha: number, material: Material, backdrop: number) {
+  const grey = material.floor + material.transmission * backdrop
+  return hex(rgb(key).map((channel) => alpha * channel + (1 - alpha) * grey))
+}
+
+function gradient(colors: string[], angle: number, overlay: boolean) {
+  const axis = angle + 'deg in oklab,'
+  if (colors.length === 1) return 'linear-gradient(' + axis + colors[0] + ',' + colors[0] + ')'
+  if (overlay && colors.length === 3)
+    return (
+      'linear-gradient(' +
+      (angle - 90) +
+      'deg in oklab,transparent,' +
+      colors[2] +
+      ' 76%),linear-gradient(' +
+      axis +
+      colors[0] +
+      ',' +
+      colors[1] +
+      ' 76%)'
+    )
+  return 'linear-gradient(' + axis + colors.join(',') + ' 76%)'
+}
+export function themeValues(source: Theme, isDark: boolean, env: Environment = {}) {
   const dark = source.appearance === 'auto' ? isDark : source.appearance === 'dark'
   const theme = dark && source.darkFill ? { ...source, ...source.darkFill } : source
-  const base = dark ? '#1e1d21' : '#ededef'
-  const raw = theme.colors.length ? theme.colors : dark ? ['#01021f', '#100625'] : ['#b4c5ff', '#dab9f7']
-  const colors = raw.map((c) => {
-    if (raw.length === 1) return mix(dark ? '#9c9b9d' : '#ededee', c, 0.68 * theme.intensity + 0.18)
-    if (dark && theme.appearance === 'auto' && !theme.wheel) return mix(base, c, theme.intensity * 0.34)
-    return mix(dark ? '#5e5e5e' : '#ededef', c, theme.intensity)
-  })
-  const fills = colors.length > 1 ? colors : [colors[0], colors[0]]
-  const avg =
-    colors.reduce(
-      (s, color) => s + rgb(color).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0),
-      0,
-    ) / colors.length
-  const lightInk = avg < 142
+  const empty = !theme.colors.length
+  const raw = empty ? (dark ? ['#01021f', '#1a001f'] : ['#c8caff', '#ffe5e5']) : theme.colors
+  const mode = theme.material ?? inferred(raw)
+  const preset = !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
+  const glass = themeGround(mode, raw.length === 1, dark, env)
+  const base = empty ? flat(dark ? 94 : 241) : glass
+  const alpha = solidAlpha(empty && !dark ? 0.5 : theme.intensity)
+  // Keep the launch palettes' illustrated stops. Custom picks, including
+  // pale colors on Dark, retain their own hue in either appearance.
+  const colors = preset
+    ? raw.map((c) => {
+        if (dark && theme.appearance === 'auto') return mix('#1e1d21', c, theme.intensity * 0.34)
+        return mix(dark ? '#5e5e5e' : '#ededef', c, theme.intensity)
+      })
+    : raw.map((c) => materialColor(c, alpha, base, 127.5))
+  const opacity = preset ? 0.89 : 1 - (1 - alpha) * base.transmission
+  const native = preset
+    ? colors
+    : raw.map((c) =>
+        hex(rgb(c).map((channel) => (channel * alpha + base.floor * (1 - alpha)) / opacity)),
+      )
+  const inkBase = colors[0]
+  const lightInk = preset ? darkKey(inkBase) : mode === 'dark'
   const tones = theme.palette ?? primaryPalette(theme.colors[0])
   const accent = lightInk ? mix(theme.accent, '#ffffff', 0.56) : theme.accent
   return {
     dark,
     lightInk,
     style: {
-      '--gradient': 'linear-gradient(' + theme.angle + 'deg in oklab,' + fills.join(',') + ' 76%)',
+      '--gradient': gradient(colors, theme.angle, !preset),
+      '--window-fill': gradient(native, theme.angle, !preset),
+      '--window-opacity': opacity,
       '--base': colors[0],
+      '--key': raw[0],
       '--grain': theme.grain * 0.35,
       '--tone-deep': tones.shadedDark,
       '--tone-dim': tones.shaded,

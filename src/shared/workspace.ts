@@ -121,7 +121,9 @@ export function createWorkspace(mode: Mode = 'browser'): Workspace {
   const first = newSpace(
     privateMode ? 'Incognito' : 'Personal',
     profile.id,
-    privateMode ? { ...THEMES.Graphite, appearance: 'dark' } : THEMES.Lilac,
+    privateMode
+      ? { ...THEMES.Graphite, colors: ['#262528'], material: 'dark', vibrant: true, appearance: 'dark' }
+      : THEMES.Lilac,
     privateMode ? '🕶️' : '🤠',
   )
   const data: Workspace = {

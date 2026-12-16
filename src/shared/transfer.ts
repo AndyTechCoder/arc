@@ -13,7 +13,7 @@ import { symbolName } from './symbols'
 import { Parser } from 'htmlparser2'
 import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme } from './types'
 import { displayURL, webURL } from './urls'
-import { themeList } from './themes'
+import { themeList, emptyTheme } from './themes'
 import {
   addTab,
   bookmark,
@@ -349,7 +349,7 @@ function readSidebar(data: Dict) {
     const profile = profileKey(value.profile)
     const space = reader.space(string(value.title ?? value.name), profile)
     space.icon = iconFor(value)
-    space.theme = readArcTheme(dict(value.customInfo).windowTheme)
+    space.theme = readArcTheme(dict(value.customInfo).windowTheme) ?? emptyTheme
     if (!sharedFavorites.has(profile))
       sharedFavorites.set(profile, children(favorites.get(profile) ?? ''))
     space.favorites = sharedFavorites.get(profile)!

@@ -127,9 +127,10 @@ test('horizontal gestures follow page history and the opener, yielding to scroll
   await d.guest(
     `document.body.insertAdjacentHTML("afterbegin",'<div id="strip" style="position:fixed;inset:0;overflow:auto"><div style="width:200vw;height:100px">Swipe</div></div>');strip.scrollLeft=300`,
   )
+  await d.guest('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))')
   await gesture(99)
   await d.ready('Italian Gardens')
-  expect(await d.guest('strip.scrollLeft')).toBeLessThan(300)
+  await expect.poll(() => d.guest('strip.scrollLeft')).toBeLessThan(300)
   await d.guest('strip.remove(); document.documentElement.style.overscrollBehaviorX="contain"')
   await gesture(100)
   await d.ready('Italian Gardens')

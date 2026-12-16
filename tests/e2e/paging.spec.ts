@@ -113,6 +113,13 @@ test('a change of Profile moves Favorites with the Space, and reduced motion ski
   await p.getByLabel('New profile name').fill('Reading')
   await p.getByRole('button', { name: 'Create Space' }).click()
   await expect(p.locator('.space-name')).toHaveText('Study')
+  await expect(p.locator('.drafting,.incoming')).toHaveCount(0)
+  await p.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
   const mid = await wheel(p, '.sidebar', -115)
   expect(mid.fixed).toBe(123)
   await expect(p.locator('.space-name')).toHaveText(['Work'])

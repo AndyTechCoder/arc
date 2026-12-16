@@ -8,6 +8,19 @@ export const paints = [
   ['#ffffff', '#e6e6e6', '#cccccc', '#b2b2b2', '#808080', '#666666', '#333333', '#1a1a1a', '#000000'],
 ]
 
+// Arc stores extended RGB channels. The catalog values below retain the
+// original rounding after converting the first swatch's HSB turn back to sRGB.
+const secondSwatches = [
+  '#eff1e3',
+  '#efb19b',
+  '#a6727f',
+  '#eaaf5a',
+  '#f0e941',
+  '#a4f454',
+  '#38e5e7',
+  '#7f7edc',
+  '#7f6589',
+]
 export const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.min(high, value))
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
 const gamma = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
@@ -15,13 +28,16 @@ export type HSB = { h: number; s: number; b: number }
 
 // The picker turns the colour in Display P3. Doing those rotations directly
 // in sRGB makes even familiar pairs (red/teal) visibly drift.
-export function fromHex(color: string): HSB {
+export function displayP3(color: string) {
   const [x, y, z] = [1, 3, 5].map((i) => linear(parseInt(color.slice(i, i + 2), 16) / 255))
-  const [r, g, b] = [
+  return [
     0.82246197 * x + 0.17753803 * y,
     0.0331942 * x + 0.9668058 * y,
     0.0170826 * x + 0.0723974 * y + 0.91052 * z,
   ].map(gamma)
+}
+export function fromHex(color: string): HSB {
+  const [r, g, b] = displayP3(color)
   const hi = Math.max(r, g, b),
     lo = Math.min(r, g, b)
   const d = hi - lo
@@ -63,7 +79,12 @@ export function angles(count: number, wheel: Theme['wheel']) {
 export function arrange(base: string, count: number, wheel: Theme['wheel'] = 'analogous') {
   if (!count) return []
   const c = fromHex(base)
-  return angles(count, wheel).map((rotation, i) => (i === 0 ? base : toHex({ ...c, h: c.h + rotation })))
+  const catalog = wheel === 'analogous' ? paints[1].indexOf(base) : -1
+  return angles(count, wheel).map((rotation, i) => {
+    if (i === 0) return base
+    if (i === 1 && catalog >= 0) return secondSwatches[catalog]
+    return toHex({ ...c, h: c.h + rotation })
+  })
 }
 export function padPoint(color: string) {
   const c = fromHex(color)

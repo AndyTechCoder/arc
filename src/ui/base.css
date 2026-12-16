@@ -157,8 +157,8 @@ a {
   background: linear-gradient(transparent, transparent);
 }
 .app.mac::before {
-  background: var(--gradient);
-  opacity: 0.89;
+  background: var(--window-fill);
+  opacity: var(--window-opacity);
   z-index: -2;
 }
 .app.dark {

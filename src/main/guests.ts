@@ -16,6 +16,7 @@ import { backToReferrer } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
 import { installed, selectGuest, trackGuest, tabReady } from './extensions'
 import { pageMenu } from './menus'
+import { watchMenuTarget } from './pageMedia'
 import { profileSession } from './sessions'
 import { paintedFrame } from './paint'
 import { startNavigation } from './navigationGuest'
@@ -185,6 +186,7 @@ export function allowGuests(ctx: WindowContext) {
     trackGuest(ctx, guest)
     bindInput(ctx, guest)
     handleNewWindow(ctx, guest)
+    watchMenuTarget(guest)
     guest.on('context-menu', (_, params) => {
       const pageId = launches.get(guest)?.pageId
       const parent = pageId && backToReferrer(ctx.store.data, pageId, ctx.state.spaceId)

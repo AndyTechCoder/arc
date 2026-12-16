@@ -110,6 +110,12 @@ test('Share Split View previews only the two sites, pastes into another Space, a
   await d.enter(d.url + 'next')
   await d.ready('Italian Gardens')
   const split = p.locator('.side-row.split-tab')
+  await expect
+    .poll(async () => {
+      const data = await d.snapshot()
+      return tabById(data, data.spaces[0].today[0])?.pages[1]?.title
+    })
+    .toBe('Italian Gardens')
   await pick(d, split, ['Convert to Vertical Split View'])
   await expect(p.locator('.page-frame.visible')).toHaveCount(2)
   await pick(d, split, ['Share Split View…'])

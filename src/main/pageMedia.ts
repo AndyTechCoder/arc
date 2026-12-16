@@ -23,11 +23,37 @@ type Operation =
   | 'rtl'
   | 'auto'
 
-// Serialized in Chromium's isolated world. Look up the hit element again
-// after the user chooses an operation. No page-provided JavaScript runs.
+// Electron's native event coordinates differ between Cocoa and Aura.
+// Keep the actual DOM target of a trusted right click in a separate world.
+// The page cannot create a trusted event or inspect this weak reference.
+function recordTarget() {
+  window.addEventListener(
+    'contextmenu',
+    (e) => {
+      if (!e.isTrusted) return
+      const node = e.composedPath().find((n): n is Element => n instanceof Element)
+      if (node)
+        Reflect.set(globalThis, 'arcMenuTarget', { node: new WeakRef(node), x: e.clientX, y: e.clientY })
+    },
+    true,
+  )
+}
+export function watchMenuTarget(guest: WebContents) {
+  guest.on('dom-ready', () => {
+    if (!guest.isDestroyed())
+      void guest
+        .executeJavaScriptInIsolatedWorld(218, [{ code: '(' + recordTarget.toString() + ')()' }])
+        .catch(() => {})
+  })
+}
+
 async function operateAt(op: Operation, x: number, y: number) {
-  let element = document.elementFromPoint(x, y)
-  while (element?.shadowRoot) {
+  const hit = Reflect.get(globalThis, 'arcMenuTarget') as
+    { node: WeakRef<Element>; x: number; y: number } | undefined
+  if (op === 'copyFrame' || op === 'inspect') return { point: { x: hit?.x ?? x, y: hit?.y ?? y } }
+  let element = hit ? hit.node.deref() : document.elementFromPoint(x, y)
+  if (!element?.isConnected) return
+  while (!hit && element?.shadowRoot) {
     const inner = element.shadowRoot.elementFromPoint(x, y)
     if (!inner || inner === element) break
     element = inner
@@ -124,15 +150,20 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
       if (!bounds || !valid()) return
       const x = Math.round(p.x - bounds.x),
         y = Math.round(p.y - bounds.y)
-      if (op === 'inspect') return guest.inspectElement(x, y)
-      if (op === 'copyFrame') return guest.copyVideoFrameAt(x, y)
       const zoom = guest.getZoomFactor()
       const point = [op, x / zoom, y / zoom]
       const code = '(' + operateAt.toString() + ')(...' + JSON.stringify(point) + ')'
-      const result: { box: Box; data?: string } | true | undefined =
+      const result:
+        { box: Box; data?: string } | { point: { x: number; y: number } } | true | undefined =
         await guest.executeJavaScriptInIsolatedWorld(218, [{ code }], true)
       if (!valid() || result === true) return
       if (!result) throw Error('Media is no longer visible.')
+      if ('point' in result) {
+        const a = Math.round(result.point.x * zoom),
+          b = Math.round(result.point.y * zoom)
+        if (op === 'copyFrame') return guest.copyVideoFrameAt(a, b)
+        return guest.inspectElement(a, b)
+      }
       const { box, data } = result
       if (op === 'capture') {
         send(ctx, 'context', { action: 'captureImage', id: guest.id, link: documentURL, box })

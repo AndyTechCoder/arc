@@ -18,20 +18,35 @@ test('real guest link menus open a background tab and a separate private session
   const [source, child] = spaces[0].today
   expect(items[child]).toMatchObject({ referrerId: source, pages: [{ url: d.url + 'next' }] })
   expect(await d.guest('document.title')).toBe('Hotel de Russie')
-  const next = d.app.waitForEvent('window')
+  await expect(d.page.locator('.side-row').filter({ hasText: 'Italian Gardens' })).toHaveCount(1)
+  const next = d.app.waitForEvent('window', {
+    predicate: async (win) => {
+      try {
+        await win.locator('.app').waitFor({ timeout: 5000 })
+        return await win.evaluate(
+          async () => (await window.arc.request('bootstrap', undefined)).options.mode === 'incognito',
+        )
+      } catch {
+        return false
+      }
+    },
+    timeout: 12000,
+  })
   await choose(d, '#new', 'Open Link in Incognito Window')
   const win = await next
+  await expect(win.locator('.page-frame.active.visible webview')).toHaveCount(1)
   await expect
     .poll(() =>
       win
-        .locator('webview')
+        .locator('.page-frame.active.visible webview')
         .first()
-        .evaluate((el) => (el as Electron.WebviewTag).getTitle()),
+        .evaluate((el) => (el as Electron.WebviewTag).getTitle())
+        .catch(() => ''),
     )
     .toBe('Around Rome')
   expect(
     await win
-      .locator('webview')
+      .locator('.page-frame.active.visible webview')
       .first()
       .evaluate((el) =>
         (el as Electron.WebviewTag).executeJavaScript('localStorage.getItem("session")'),

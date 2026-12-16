@@ -31,10 +31,11 @@ export function App() {
   const { space, page } = current(state)
   const natural = state.data.settings.appearance
   const theme = state.themePreview ?? space.theme
-  const colors = themeValues(theme, natural === 'auto' ? state.dark : natural === 'dark')
+  const appearanceDark = natural === 'auto' ? state.dark : natural === 'dark'
+  const environment = { systemDark: state.dark, focused: state.focused }
+  const colors = themeValues(theme, appearanceDark, environment)
   const target = stage?.kind === 'space' ? state.data.spaces.find((sp) => sp.id === stage.id) : undefined
-  const destination =
-    target && themeValues(target.theme, natural === 'auto' ? state.dark : natural === 'dark')
+  const destination = target && themeValues(target.theme, appearanceDark, environment)
   const little = state.options.mode === 'little'
   const settings = state.options.mode === 'settings'
   const drafting = state.panel?.kind === 'newSpace'

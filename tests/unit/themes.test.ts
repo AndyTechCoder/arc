@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { arrange, paints, displayP3 } from '../../src/shared/colors'
+import { themeGround, materialColor, solidAlpha, themeValues, emptyTheme } from '../../src/shared/themes'
+
+test('the empty pad resolves both Arc defaults and a fixed four-tone primary palette', () => {
+  const light = themeValues(emptyTheme, false)
+  const dark = themeValues(emptyTheme, true)
+  assert.equal(light.style['--key'], '#c8caff')
+  assert.equal(dark.style['--key'], '#01021f')
+  assert.equal(dark.style['--base'], '#232436')
+  assert.equal(dark.style['--tone-mid'], '#8389ff')
+  assert.equal(light.style['--tone-mid'], dark.style['--tone-mid'])
+  assert.equal(light.lightInk, false)
+  assert.equal(dark.lightInk, true)
+  assert.deepEqual(emptyTheme.colors, [])
+})
+test('solid and gradient materials fit measured Arc foreground and inactive patches', () => {
+  const check = (hex: string, expected: number[], tolerance = 3) => {
+    for (const [i, value] of expected.entries()) {
+      const actual = parseInt(hex.slice(i * 2 + 1, i * 2 + 3), 16)
+      assert.ok(Math.abs(actual - value) <= tolerance, hex + ' vs ' + expected.join('/'))
+    }
+  }
+  const key = '#26456b'
+  const one = themeGround('light', true, true, { systemDark: true })
+  // The two navy readings on this display were captured in Display P3.
+  const p3 = (hex: string) =>
+    '#' +
+    displayP3(hex)
+      .map((v) =>
+        Math.round(255 * v)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  check(p3(materialColor(key, solidAlpha(1), one, 0)), [42, 60, 86])
+  check(p3(materialColor(key, solidAlpha(1), one, 255)), [66, 83, 110])
+  const inactive = themeGround('dark', true, true, { systemDark: true, focused: false })
+  check(materialColor(key, solidAlpha(0.8), inactive, 255), [33, 53, 77])
+  assert.equal(inactive.transmission, 0)
+  const active = themeGround('light', false, true, {})
+  check(materialColor('#6cbad9', solidAlpha(0.8), active, 0), [94, 139, 162])
+  check(materialColor('#6cbad9', solidAlpha(0.8), active, 255), [144, 187, 210])
+  const dark = themeGround('dark', false, true, {})
+  check(materialColor('#666789', solidAlpha(0.8), dark, 0), [79, 78, 100])
+  check(materialColor('#666789', solidAlpha(0.8), dark, 255), [112, 112, 134])
+})
+test('page two brand pairs retain their extended RGB rounding and overlay', () => {
+  assert.deepEqual(
+    paints[1].map((color) => arrange(color, 3)[1]),
+    ['#eff1e3', '#efb19b', '#a6727f', '#eaaf5a', '#f0e941', '#a4f454', '#38e5e7', '#7f7edc', '#7f6589'],
+  )
+  const theme = { ...emptyTheme, colors: arrange('#6cbad9', 3), vibrant: true }
+  const picked = themeValues(theme, true)
+  assert.equal(picked.lightInk, false)
+  assert.match(picked.style['--gradient'], /45deg.*transparent.*135deg.*76%/)
+  assert.ok(picked.style['--window-opacity'] < 1)
+  assert.equal(themeValues(theme, true, { focused: false }).style['--window-opacity'], 1)
+})

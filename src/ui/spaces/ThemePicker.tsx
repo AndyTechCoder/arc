@@ -10,7 +10,16 @@ import {
 import { ChevronLeft, ChevronRight, Minus, Moon, Plus, Sparkles, Sun } from 'lucide-react'
 import { THEMES, cloneTheme } from '../../shared/themes'
 import type { Theme } from '../../shared/types'
-import { angles, arrange, clamp, padColor, padPoint, paints, paletteAccent } from '../../shared/colors'
+import {
+  angles,
+  arrange,
+  clamp,
+  fromHex,
+  padColor,
+  padPoint,
+  paints,
+  paletteAccent,
+} from '../../shared/colors'
 import { get, hidePanel, organize, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
 
@@ -46,7 +55,7 @@ function Intensity(control: Control) {
   const x = 11.5 + value * 202.8
   const points = Array.from(
     { length: 337 },
-    (_, i) => (i / 336) * 224 + ',' + (27 + 14.25 * value * Math.sin((i / 336) * 14 * Math.PI)),
+    (_, i) => (i / 336) * 224 + ',' + (27 - 14.25 * value * Math.sin((i / 336) * 12 * Math.PI)),
   ).join(' ')
   return (
     <div
@@ -121,16 +130,16 @@ function Grain(control: Control) {
       <div className="grain-preview">
         <div style={{ opacity: value }} />
       </div>
-      {Array.from({ length: 32 }, (_, i) => (
+      {Array.from({ length: 20 }, (_, i) => (
         <i
           key={i}
           style={{
-            transform: 'rotate(' + i * 11.25 + 'deg) translateY(-30px)',
-            opacity: i / 32 < value ? 0.59 : 0.19,
+            transform: 'rotate(' + i * 18 + 'deg) translateY(-32px)',
+            opacity: i / 20 < value ? 0.59 : 0.19,
           }}
         />
       ))}
-      <span style={{ transform: 'rotate(' + value * 360 + 'deg) translateY(-30px)' }} />
+      <span style={{ transform: 'rotate(' + value * 360 + 'deg) translateY(-32px)' }} />
     </div>
   )
 }
@@ -149,8 +158,8 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
   const chosen = colors[0] || '#6cbad9'
   const wheel = value.wheel ?? 'analogous'
   const points = colors.map(padPoint)
-  const left = clamp(x + 7, 8, innerWidth - 361)
-  const top = clamp(y - 249, 8, Math.max(8, innerHeight - 511))
+  const left = clamp(x + 14, 8, innerWidth - 363)
+  const top = clamp(y - 249, 14, Math.max(8, innerHeight - 522))
   const mark = clamp(y - top, 18, 477)
   function close() {
     if (closing.current) return
@@ -180,7 +189,7 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
       darkFill: undefined,
       palette: undefined,
       material: undefined,
-      vibrant: true,
+      vibrant: !!list.length,
       angle: 135,
       wheel: arrangement,
       accent: paletteAccent(list[0] ?? '#8389ff'),
@@ -267,6 +276,22 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
                 dragging.current = undefined
               }}
             >
+              <svg className="pad-grid" width="340" height="340" aria-hidden="true">
+                <defs>
+                  <pattern id="pad-dots" width={17} height={17} patternUnits="userSpaceOnUse">
+                    {Array.from({ length: 16 }, (_, i) => (
+                      <circle
+                        key={i}
+                        cx={2.125 + (i % 4) * 4.25}
+                        cy={2.125 + Math.floor(i / 4) * 4.25}
+                        r=".62"
+                        fill="currentColor"
+                      />
+                    ))}
+                  </pattern>
+                </defs>
+                <rect width="340" height="340" fill="url(#pad-dots)" />
+              </svg>
               {points.length > 1 && (
                 <svg width="340" height="340" viewBox="0 0 340 340">
                   <polyline
@@ -317,6 +342,7 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
                 <IconButton
                   key={id}
                   label={name}
+                  data-tip={name === 'Auto' ? 'Automatic Appearance' : name + ' Appearance'}
                   aria-pressed={global === id}
                   onClick={() =>
                     update((d) => {
@@ -324,26 +350,31 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
                     })
                   }
                 >
-                  <Icon size={18} />
+                  <Icon
+                    size={17}
+                    fill={id === 'light' ? 'none' : 'currentColor'}
+                    strokeWidth={id === 'light' ? 2 : 1.6}
+                  />
                 </IconButton>
               ))}
-              <div className="spacer" />
+            </div>
+            <div className="pad-options pad-color-controls">
               <IconButton
                 label="Remove color"
                 disabled={!count}
                 onClick={() => colorsWith(arrange(chosen, count - 1, wheel))}
               >
-                <Minus size={17} />
+                <Minus size={17} strokeWidth={3} />
               </IconButton>
               <IconButton
                 label="Add color"
-                disabled={count >= 3}
+                disabled={count >= 3 || (count === 1 && fromHex(chosen).s < 0.001)}
                 onClick={() => {
                   const next = count <= 1 ? 'opposite' : wheel
                   colorsWith(arrange(chosen, count + 1, next), next)
                 }}
               >
-                <Plus size={17} />
+                <Plus size={17} strokeWidth={3} />
               </IconButton>
             </div>
           </div>

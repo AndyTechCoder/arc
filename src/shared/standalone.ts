@@ -48,6 +48,9 @@ export function separateWorkspace(
       shiftPeek: s.shiftPeek,
       pictureInPicture: s.pictureInPicture,
       spellcheck: s.spellcheck,
+      sharedQuotes: s.sharedQuotes,
+      translateTarget: s.translateTarget,
+      translateNeverHosts: [...s.translateNeverHosts],
       boosts: false,
     })
   }

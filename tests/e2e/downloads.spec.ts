@@ -69,6 +69,7 @@ test('recent Downloads are ordered, draggable and scoped to regular files in the
   await library.hover()
   const labels = p.locator('.file-label strong')
   await expect(labels).toHaveText(['Rome.txt', 'Rome (1).txt'])
+  await d.snap(info.outputPath('dock-files.png'))
   const [a, b] = await p
     .locator('.recent-thumbnail')
     .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().toJSON()))
@@ -77,7 +78,6 @@ test('recent Downloads are ordered, draggable and scoped to regular files in the
   expect((await bin.boundingBox())!.y).toBeGreaterThan(b.y + b.height)
   expect((await labels.first().boundingBox())?.x).toBe(61)
   await expect(p.locator('.file-label').first()).toHaveAttribute('draggable', 'true')
-  await d.snap(info.outputPath('dock-files.png'))
   await p.mouse.move(110, 60)
   await expect(labels).toHaveCount(0)
   const result = await p.evaluate(async () => {

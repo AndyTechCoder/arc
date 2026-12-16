@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronDown, CircleUserRound, Info, Palette, Plus } from 'lucide-react'
 import { closeItem, moveItems, newProfile, newSpace, selectTab, tabsIn } from '../../shared/workspace'
+import { emptyTheme as startTheme } from '../../shared/themes'
 import type { ID, Theme } from '../../shared/types'
 import { current, dismiss, hidePanel, organize, selectInWindow, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
@@ -9,15 +10,6 @@ import { focusSpace } from '../browser/navigation'
 import { IconPicker } from './IconPicker'
 import { SymbolMark } from '../common/SymbolMark'
 import { ThemeCard } from './ThemePicker'
-
-const startTheme: Theme = {
-  colors: ['#01021f', '#100625'],
-  angle: 156,
-  grain: 0,
-  intensity: 0.8,
-  appearance: 'auto',
-  accent: '#1c25ff',
-}
 
 function CreationArt({ icon, name, creating }: { icon: string; name: string; creating: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
