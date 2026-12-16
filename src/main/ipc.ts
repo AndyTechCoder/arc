@@ -19,6 +19,7 @@ import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } fro
 import { chooseDirectory, controlDownload, downloadsDirectory } from './downloads'
 import { installed } from './extensions'
 import { nativeMenu } from './menus'
+import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
 import { broadcast, send, windows, type WindowContext } from './windows'
 
@@ -123,12 +124,14 @@ export function serveIPC(
           break
       }
     },
-    trafficLights: (ctx, { visible, floating }) => {
+    trafficLights: (ctx, { visible, floating, intro }) => {
       if (process.platform === 'darwin') {
         const { window: win, options } = ctx
         if (options.mode === 'browser' || options.mode === 'incognito')
           win.setWindowButtonPosition(floating ? { x: 20, y: 24 } : { x: 14, y: 18 })
-        win.setWindowButtonVisibility(visible)
+        if (options.mode === 'browser' && intro) showWelcome(win)
+        else hideWelcome(win)
+        win.setWindowButtonVisibility(visible && !intro)
       }
     },
     setTitle: (ctx, title) => ctx.window.setTitle(title.slice(0, 256)),

@@ -62,9 +62,12 @@
 .intro-controls > button:hover {
   background: #fff3;
 }
+.intro .lights {
+  gap: 11px;
+}
 .intro .lights button {
-  background: #293e6340;
-  box-shadow: none;
+  background: rgb(0 0 0 /0.13);
+  box-shadow: 0 0 0 0.65px #ffffff26;
 }
 .intro .lights:hover .close-light {
   background: #ff5e59;

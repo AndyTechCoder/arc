@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
 import { allowGuests } from './guests'
+import { welcomeBounds } from './welcome'
 import { startMediaProtocol } from './files'
 import { applyIcon, serveIPC } from './ipc'
 import { installMenu } from './menus'
@@ -173,8 +174,10 @@ function open(options: WindowOptions): WindowContext {
     __dirname,
     store.data.settings.icon ? 'icon-' + store.data.settings.icon + '.png' : 'icon.png',
   )
+  const welcome = mac && mode === 'browser' && !store.data.onboarded
   const window = new BrowserWindow({
-    ...bounds(options),
+    ...(welcome ? welcomeBounds() : bounds(options)),
+    enableLargerThanScreen: welcome,
     minWidth: settings ? Math.min(684, screen.getPrimaryDisplay().workArea.width) : little ? 408 : 590,
     minHeight: settings ? 490 : little ? 280 : 360,
     resizable: !settings,
@@ -203,6 +206,7 @@ function open(options: WindowOptions): WindowContext {
       spellcheck: false,
     },
   })
+  if (welcome) window.setWindowButtonVisibility(false)
   const id = window.webContents.id
   const ctx: WindowContext = {
     window,

@@ -7,6 +7,7 @@ import { AppMark } from '../common/Icons'
 import { IconButton, Popover } from '../common/Controls'
 import { portraitColors, portraitImage, stops } from './captureImage'
 import { saveCapture } from './captureActions'
+import { shutter } from '../common/sound'
 
 export function Portrait({ source, frame, page }: { source: string; frame: Box; page: Page }) {
   const s = useUI()
@@ -30,6 +31,7 @@ export function Portrait({ source, frame, page }: { source: string; frame: Box; 
     try {
       const result = await portraitImage(source, colors, settings.watermark)
       await saveCapture(result, page, { copy: true })
+      shutter()
       dismiss()
       toast('Screenshot Copied to Clipboard')
     } catch (e) {

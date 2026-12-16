@@ -23,38 +23,32 @@ test('restores the exact Back and Forward index for repeated URLs, including aft
   await step('Back', 'Around Rome')
   await step('Back', 'Italian Gardens')
   const stack = () =>
-    d.page
-      .locator('.page-frame.active webview')
-      .evaluate(async (el) =>
-        window.arc.request('guest', {
-          id: (el as Electron.WebviewTag).getWebContentsId(),
-          op: 'history',
-        }),
-      )
-  await expect
-    .poll(stack)
-    .toMatchObject({
-      index: 1,
-      entries: [
-        { url: d.url },
-        { url: d.url + 'next' },
-        { url: d.url + 'elsewhere' },
-        { url: d.url + 'next' },
-      ],
-    })
+    d.page.locator('.page-frame.active webview').evaluate(async (el) =>
+      window.arc.request('guest', {
+        id: (el as Electron.WebviewTag).getWebContentsId(),
+        op: 'history',
+      }),
+    )
+  await expect.poll(stack).toMatchObject({
+    index: 1,
+    entries: [
+      { url: d.url },
+      { url: d.url + 'next' },
+      { url: d.url + 'elsewhere' },
+      { url: d.url + 'next' },
+    ],
+  })
   await d.restart()
   await d.ready('Italian Gardens')
-  await expect
-    .poll(stack)
-    .toMatchObject({
-      index: 1,
-      entries: [
-        { url: d.url },
-        { url: d.url + 'next' },
-        { url: d.url + 'elsewhere' },
-        { url: d.url + 'next' },
-      ],
-    })
+  await expect.poll(stack).toMatchObject({
+    index: 1,
+    entries: [
+      { url: d.url },
+      { url: d.url + 'next' },
+      { url: d.url + 'elsewhere' },
+      { url: d.url + 'next' },
+    ],
+  })
   await step('Forward', 'Around Rome')
   await step('Forward', 'Italian Gardens')
   await d.guestKey('W', [primary])

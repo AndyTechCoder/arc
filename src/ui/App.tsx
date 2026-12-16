@@ -59,6 +59,7 @@ export function App() {
       void request('trafficLights', {
         visible: !state.mediaFullscreen && (!hidden || edge || state.intro),
         floating: edge,
+        intro: state.intro,
       })
   }, [hidden, edge, mac, state.mediaFullscreen, state.intro])
   useEffect(() => {

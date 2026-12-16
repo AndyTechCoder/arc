@@ -4,7 +4,8 @@ import { Favicon, AppMark } from '../common/Icons'
 import { Lights } from '../common/Controls'
 import { THEMES, cloneTheme } from '../../shared/themes'
 import { openTab, profileFor } from '../../shared/workspace'
-import { get, present, update } from '../store'
+import { get, present, update, useUI } from '../store'
+import { welcomeMusic } from '../common/sound'
 
 const favorites = [
   ['YouTube', 'https://www.youtube.com/'],
@@ -17,6 +18,11 @@ export function Intro() {
   const [color, setColor] = useState(0)
   const [sites, setSites] = useState([true, true, false])
   const choices = Object.entries(THEMES).slice(0, 8)
+  const sounds = useUI((s) => s.data.settings.sounds)
+  useEffect(() => {
+    if (sounds && !step) return welcomeMusic()
+    return
+  }, [sounds, step])
   function finish(skip = false) {
     update((d) => {
       const space = d.data.spaces[0]
@@ -49,7 +55,7 @@ export function Intro() {
       <div className="intro-mesh" />
       <div className="intro-grain" />
       <div className="intro-controls">
-        <Lights />
+        <Lights custom />
         <button onClick={() => finish(true)} aria-label="Skip Setup">
           Skip
         </button>

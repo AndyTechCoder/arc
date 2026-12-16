@@ -18,6 +18,7 @@ import { cropImage } from './captureImage'
 import { CaptureMenu } from './CaptureMenu'
 import { CaptureEdit } from './CaptureEdit'
 import { Portrait } from './Portrait'
+import { shutter } from '../common/sound'
 
 type CaptureMode = Extract<Panel, { kind: 'capture' }>
 type Source = { image: HTMLImageElement; frame: Box; page: Page }
@@ -99,6 +100,10 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
     const box = cropBox(scaleBox(panel.box, frame.width, frame.height), frame.width, frame.height)
     return { box, image: cropImage(image, box, frame) }
   })
+  const selected = !!target
+  useEffect(() => {
+    if (selected) shutter()
+  }, [selected])
   const [hover, setHover] = useState<Box>()
   const [drag, setDrag] = useState<Box>()
   const [editing, edit] = useState(false)

@@ -66,9 +66,9 @@ export function IconButton({
   )
 }
 
-export function Lights() {
+export function Lights({ custom = false }: { custom?: boolean } = {}) {
   const full = useUI((s) => s.fullscreen)
-  const mac = isMac()
+  const mac = isMac() && !custom
   return (
     <div className={'lights' + (mac || full ? ' native' : '')} aria-hidden={mac || full}>
       {!mac && !full && (

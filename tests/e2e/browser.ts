@@ -48,9 +48,9 @@ export class Desktop {
     this.page = await this.app.firstWindow()
     this.page.setDefaultTimeout(7000)
     await this.page.locator('.app').waitFor()
-    await this.app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].setContentSize(1024, 640),
-    )
+    const browser = await this.app.browserWindow(this.page)
+    await browser.evaluate((win) => win.setContentSize(1024, 640))
+    await browser.dispose()
   }
   async shutdown() {
     await this.app.close()
