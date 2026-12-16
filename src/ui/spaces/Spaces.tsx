@@ -9,30 +9,19 @@ import {
   FolderPlus,
   Palette as PaletteIcon,
   Pencil,
-  Plus,
   Search,
   Smile,
   Trash2,
   X,
 } from 'lucide-react'
 import emoji from 'emojibase-data/en/compact.json'
-import {
-  activePage,
-  changeProfile,
-  descendants,
-  newProfile,
-  profileFor,
-  spaceById,
-  titleOf,
-} from '../../shared/workspace'
+import { changeProfile, newProfile, profileFor, spaceById } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
 import type { ID, Space } from '../../shared/types'
-import { displayURL } from '../../shared/urls'
 import { dismiss, hidePanel, organize, present, toast, useUI } from '../store'
 import { IconButton, Keys, Modal, Popover } from '../common/Controls'
-import { Favicon, FolderIcon } from '../common/Icons'
 import { confirm, createFolder, execute } from '../browser/actions'
-import { editItem, focusSpace, focusTab, openBar } from '../browser/navigation'
+import { editItem, focusSpace } from '../browser/navigation'
 
 const quick = [
   '🏡',
@@ -398,75 +387,6 @@ export function ProfilePicker({ id, create }: { id: ID; create?: boolean }) {
           </button>
         </div>
       </form>
-    </Modal>
-  )
-}
-
-export function FolderPreview({ id }: { id: ID }) {
-  const s = useUI()
-  const folder = s.data.items[id]
-  const [term, search] = useState('')
-  const [index, select] = useState(0)
-  if (folder?.kind !== 'folder') return null
-  const items = descendants(s.data, folder.children).flatMap((key) => {
-    const tab = s.data.items[key]
-    if (tab.kind === 'folder') return []
-    const page = activePage(tab)
-    if (!(titleOf(tab) + ' ' + page.url).toLowerCase().includes(term.toLowerCase())) return []
-    return [{ page, tab }]
-  })
-  return (
-    <Modal label="Preview Folder" className="preview-folder">
-      <header className="row">
-        <FolderIcon open size={23} />
-        <h2 className="truncate">{folder.name}</h2>
-        <i className="spacer" />
-        <IconButton
-          label="New Tab in Folder"
-          onClick={() => openBar('new', '', { spaceId: s.spaceId, folderId: id, zone: 'pinned' })}
-        >
-          <Plus size={16} />
-        </IconButton>
-      </header>
-      <div className="search-box">
-        <Search size={15} />
-        <input
-          autoFocus
-          aria-label="Search folder"
-          placeholder="Find a tab…"
-          value={term}
-          onChange={(e) => {
-            search(e.target.value)
-            select(0)
-          }}
-          onKeyDown={(e) => {
-            if (!items.length) return
-            if (e.key === 'Enter') focusTab(items[index].tab.id)
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              const next = (index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
-              select(next)
-              document.getElementById('preview-' + next)?.scrollIntoView({ block: 'nearest' })
-            }
-          }}
-        />
-      </div>
-      <div className="folder-preview-list">
-        {items.map(({ tab, page }, i) => (
-          <button
-            key={tab.id}
-            id={'preview-' + i}
-            className={'menu-line' + (i === index ? ' highlight' : '')}
-            onMouseMove={() => select(i)}
-            onClick={() => focusTab(tab.id)}
-          >
-            <Favicon {...page} icon={tab.icon} />
-            <span className="truncate">{titleOf(tab)}</span>
-            <em className="truncate">{displayURL(page.url)}</em>
-          </button>
-        ))}
-        {!items.length && <div>{term ? 'No matching tabs' : 'This folder is empty.'}</div>}
-      </div>
     </Modal>
   )
 }

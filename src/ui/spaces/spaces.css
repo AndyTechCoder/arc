@@ -218,36 +218,6 @@
 .remove-icon:hover {
   color: var(--ui);
 }
-.preview-folder {
-  width: min(540px, 95vw);
-  padding: 16px;
-}
-.preview-folder h2 {
-  margin: 0;
-  font-size: 17px;
-}
-.preview-folder header > svg {
-  color: var(--accent);
-}
-.preview-folder header {
-  margin-bottom: 13px;
-}
-.folder-preview-list {
-  overflow: auto;
-  max-height: 50vh;
-  margin-top: 8px;
-}
-.folder-preview-list button {
-  height: 39px;
-}
-.folder-preview-list em {
-  max-width: 43%;
-}
-.folder-preview-list > div {
-  text-align: center;
-  padding: 20px;
-  color: var(--muted);
-}
 .app.drafting .panes:not(.draft-blank) {
   visibility: hidden;
   pointer-events: none;

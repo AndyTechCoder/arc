@@ -4,7 +4,8 @@ import { Capture } from './tools/Capture'
 import { OpenIn, SiteControl, SplitMenu } from './browser/SiteControl'
 import { NewSpace } from './spaces/NewSpace'
 import { ImportStart, ImportPreview } from './setup/Import'
-import { SpaceMenu, ChooseIcon, ProfilePicker, FolderPreview } from './spaces/Spaces'
+import { SpaceMenu, ChooseIcon, ProfilePicker } from './spaces/Spaces'
+import { TabPreview } from './sidebar/TabPreview'
 import { ThemePicker } from './spaces/ThemePicker'
 import { Switcher } from './browser/Switcher'
 import { Toast } from './common/Toast'
@@ -159,7 +160,8 @@ function PanelContent({ panel: p }: { panel: Panel }) {
     case 'profile':
       return <ProfilePicker id={p.spaceId} create={p.create} />
     case 'folder':
-      return <FolderPreview id={p.id} />
+    case 'recentPages':
+      return <TabPreview key={p.id} panel={p} />
     case 'clearData':
       return <ClearData id={p.profileId} />
     case 'boost':

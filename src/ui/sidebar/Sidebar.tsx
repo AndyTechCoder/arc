@@ -59,6 +59,7 @@ import { duplicateTab, execute } from '../browser/actions'
 import { itemMenu } from './context'
 import { beginDrag, indicator } from './drag'
 import { Shelf } from './Shelf'
+import { usePreviewHover } from './previewHover'
 
 function select(event: MouseEvent, id: ID, pageId?: ID) {
   event.stopPropagation()
@@ -366,7 +367,11 @@ function Row({
             {editing ? (
               <LineEdit label={folder ? 'Folder name' : 'Tab name'} value={title} save={rename} />
             ) : (
-              <span title={title} dir="auto" className="row-title truncate">
+              <span
+                title={folder && s.data.settings.folderPreview ? undefined : title}
+                dir="auto"
+                className="row-title truncate"
+              >
                 {title}
                 {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
               </span>
@@ -381,7 +386,7 @@ function Row({
                 className="row-action"
                 onClick={(e) => {
                   e.stopPropagation()
-                  present({ kind: 'folder', id: item.id }, e.currentTarget)
+                  present({ kind: 'folder', id: item.id }, e.currentTarget.closest('.side-row'))
                 }}
               >
                 <Search size={14} />
@@ -643,6 +648,7 @@ function Footer() {
 }
 
 export function Sidebar() {
+  usePreviewHover()
   const s = useUI()
   const { page } = current(s)
   const sidebar = useRef<HTMLElement>(null)

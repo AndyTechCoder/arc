@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { applyPatches, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
 import type { Bootstrap, Events, MediaStatus, PermissionRequest } from '../shared/bridge'
+import type { RecentService } from '../shared/preview'
 import type { Axis, ID, Page, Position, Theme, Workspace } from '../shared/types'
 import {
   activePage,
@@ -51,7 +52,8 @@ export type Panel =
   | { kind: 'newSpace' }
   | { kind: 'profile'; spaceId: ID; create?: boolean }
   | { kind: 'icon'; id: ID; space?: boolean }
-  | { kind: 'folder'; id: ID }
+  | { kind: 'folder'; id: ID; hover?: boolean }
+  | { kind: 'recentPages'; id: ID; service: RecentService }
   | {
       kind: 'confirm'
       title: string

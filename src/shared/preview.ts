@@ -1,0 +1,125 @@
+import type { HistoryEntry, ID, Workspace } from './types'
+import { activePage, descendants, tabById, titleOf } from './workspace'
+import { hostOf, webURL } from './urls'
+
+export const services = {
+  linear: {
+    name: 'Linear',
+    query: 'linear.app',
+    create: 'https://linear.app/new',
+    empty: 'Recent Linear projects and issues appear here.',
+  },
+  notion: {
+    name: 'Notion',
+    query: 'notion.so',
+    create: 'https://notion.so/new',
+    empty: 'Recent Notion docs appear here.',
+  },
+  figma: {
+    name: 'Figma',
+    query: 'figma.com',
+    create: 'https://figma.com/new',
+    empty: 'Recent Figma files appear here.',
+  },
+  confluence: {
+    name: 'Confluence',
+    query: 'atlassian.net/wiki',
+    create: 'https://confluence.new',
+    empty: 'Recent Confluence pages appear here.',
+  },
+}
+export type RecentService = keyof typeof services
+
+export function recentService(url: string): RecentService | undefined {
+  const target = webURL(url)
+  if (target?.protocol !== 'https:') return
+  const host = hostOf(url)
+  if (host === 'calendar.notion.so') return
+  if (host.endsWith('.atlassian.net') && /^\/wiki(\/|$)/.test(target.pathname)) return 'confluence'
+  if (host === 'notion.so' || host.endsWith('.notion.so')) return 'notion'
+  if (host === 'figma.com') return 'figma'
+  if (host === 'linear.app') return 'linear'
+  return undefined
+}
+
+export function recentItems(service: RecentService, entries: HistoryEntry[]) {
+  const pages: HistoryEntry[] = []
+  const seen = new Set<string>()
+  for (const entry of entries) {
+    if (recentService(entry.url) !== service) continue
+    const target = new URL(entry.url)
+    const path = target.pathname.replace(/\/+$/, '').toLowerCase()
+    if (
+      !path ||
+      /(?:^|\/)(?:new|signin|login|logout|auth|oauth|signup|samlauthcallback|externalintegrationauthcallback|googlepopupcallback|oauth2callback)(?:\/|$)/.test(
+        path,
+      )
+    )
+      continue
+    if (service === 'figma' && path.startsWith('/files/recent')) continue
+    const key = target.origin + target.pathname
+    if (seen.has(key)) continue
+    seen.add(key)
+    const title = entry.title.replace(/\s+[-–—|·]\s+(?:Notion|Figma|Linear|Confluence)$/i, '').trim()
+    pages.push({ ...entry, title: title || entry.title })
+    if (pages.length === 8) break
+  }
+  return pages
+}
+
+function normalized(text: string) {
+  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+}
+export function folderTabs(data: Workspace, id: ID, query = '') {
+  const folder = data.items[id]
+  if (folder?.kind !== 'folder') return []
+  const words = normalized(query.trim()).split(/\s+/)
+  return descendants(data, folder.children)
+    .flatMap((key) => {
+      const tab = tabById(data, key)
+      if (!tab) return []
+      const title = titleOf(tab)
+      const text = normalized(
+        [title, ...tab.pages.flatMap((p) => [p.title, p.url, p.home?.url])].join(' '),
+      )
+      if (!words.every((word) => text.includes(word))) return []
+      return [{ page: activePage(tab), tab, title }]
+    })
+    .sort((a, b) => b.tab.lastActive - a.tab.lastActive)
+}
+
+export function previewAge(timestamp: number, now = Date.now()) {
+  if (!timestamp) return ''
+  const minutes = (now - timestamp) / 60000
+  const units = [
+    [525600, 'year'],
+    [43200, 'month'],
+    [10080, 'week'],
+    [1440, 'day'],
+    [60, 'hour'],
+    [1, 'minute'],
+  ] as const
+  for (const [size, name] of units) {
+    const n = Math.floor(minutes / size)
+    if (n > 0) return n + ' ' + name + (n === 1 ? '' : 's') + ' ago'
+  }
+  return 'Just now'
+}
+
+export function previewFrame(
+  right: number,
+  center: number,
+  rows: number,
+  width: number,
+  height: number,
+  header = 53,
+) {
+  const w = Math.min(240, width - 36)
+  const h = Math.min(320, height - 36, header + 45 * Math.max(1, rows))
+  return {
+    width: w,
+    height: h,
+    left: Math.min(right + 4, width - w - 18),
+    top: Math.max(18, Math.min(height - h - 18, Math.round(center - h / 2))),
+  }
+}

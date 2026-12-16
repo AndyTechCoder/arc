@@ -7,6 +7,7 @@ import { execute, finishSwitcher, handleKey } from './browser/actions'
 import { moveSpace, closeTabs, focusTab, openURL, handleLink } from './browser/navigation'
 import './base.css'
 import './sidebar/sidebar.css'
+import './sidebar/preview.css'
 import './browser/panes.css'
 import './command/command.css'
 import './setup/intro.css'
@@ -199,7 +200,10 @@ async function start() {
   on('focus', (value) =>
     update((s) => {
       s.focused = value
-      if (!value && s.panel?.kind === 'switcher') s.panel = undefined
+      if (!value && s.panel && ['switcher', 'recentPages', 'folder'].includes(s.panel.kind)) {
+        s.panel = undefined
+        s.anchor = undefined
+      }
       if (!value && !s.panel && !s.drag) s.edge = false
     }),
   )
