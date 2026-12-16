@@ -69,7 +69,9 @@ export class Desktop {
       await document.fonts.ready
       const finite = document
         .getAnimations()
-        .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+        .filter(
+          (a) => a.playState !== 'paused' && Number.isFinite(a.effect?.getComputedTiming().endTime),
+        )
       await Promise.allSettled(finite.map((a) => a.finished))
     })
     // CDP Page.captureScreenshot transiently stretches every webview to the

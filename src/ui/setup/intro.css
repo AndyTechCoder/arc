@@ -15,9 +15,6 @@
   isolation: isolate;
   overflow: hidden;
 }
-.mac .intro {
-  background: transparent;
-}
 .intro-mesh,
 .intro-grain,
 .intro-mesh canvas {

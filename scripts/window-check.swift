@@ -1,11 +1,14 @@
 // CI smoke test for the native, packaged window. No accessibility or
 // automation privileges are required to enumerate the runner's windows.
+import AppKit
 import CoreGraphics
 import Foundation
 
 guard let argument=CommandLine.arguments.dropFirst().first,
       let pid=Int(argument) else { exit(2) }
 
+let motion=NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+fputs("Host Reduce Motion is \(motion).\n",stderr)
 let until=Date().addingTimeInterval(45)
 repeat {
     let list=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]

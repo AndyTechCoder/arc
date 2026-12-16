@@ -4,7 +4,8 @@ test('search scopes, completion ranges, Escape restoration, calculator, action o
   desktop: d,
 }, info) => {
   const p = d.page
-  await p.keyboard.press('Escape')
+  const reduced = await p.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  if (!reduced) await p.keyboard.press('Escape')
   await expect(p.locator('.intro.settled')).toBeVisible()
   await d.skip()
   await p.keyboard.press(mod + '+t')

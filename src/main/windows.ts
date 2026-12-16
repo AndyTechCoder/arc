@@ -11,6 +11,7 @@ export interface WindowContext {
   state: WindowState
   promoted?: boolean
   ready: boolean
+  firstPaint?: () => void
   queue: (() => void)[]
 }
 

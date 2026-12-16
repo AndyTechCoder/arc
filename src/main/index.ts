@@ -62,6 +62,7 @@ function recentBrowser(spaceId?: string) {
 
 function mainBrowser(spaceId?: string): WindowContext {
   const ctx = recentBrowser(spaceId) ?? recentBrowser() ?? open({ mode: 'browser', spaceId })
+  if (ctx.firstPaint) return ctx
   if (ctx.window.isMinimized()) ctx.window.restore()
   ctx.window.show()
   ctx.window.focus()
@@ -257,7 +258,29 @@ function open(options: WindowOptions): WindowContext {
     send(ctx, 'focus', true)
   })
   window.on('blur', () => send(ctx, 'focus', false))
-  window.once('ready-to-show', () => window.show())
+  // A hidden webContents can submit its first (empty) document before the
+  // workspace IPC reply reaches React. Wait for both compositor and chrome.
+  let canShow = false
+  let painted = false
+  let fallback: NodeJS.Timeout | undefined
+  const present = () => {
+    if (!ctx.firstPaint || !canShow || !painted || window.isDestroyed()) return
+    ctx.firstPaint = undefined
+    clearTimeout(fallback)
+    window.show()
+  }
+  ctx.firstPaint = () => {
+    painted = true
+    present()
+  }
+  window.once('ready-to-show', () => {
+    canShow = true
+    // Do not strand a hidden window if the renderer misses a frame callback.
+    fallback = setTimeout(() => ctx.firstPaint?.(), 4000)
+    fallback.unref()
+    present()
+  })
+  window.once('closed', () => clearTimeout(fallback))
   window.on('close', () => {
     if (mode === 'browser' && !window.isFullScreen() && !window.isMinimized())
       library.put('bounds', window.getNormalBounds())

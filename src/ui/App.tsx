@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { themeValues } from '../shared/themes'
 import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
@@ -11,6 +11,14 @@ import { Settings } from './settings/Settings'
 
 export function App() {
   const state = useUI()
+  useLayoutEffect(() => {
+    let handle = requestAnimationFrame(() => {
+      handle = requestAnimationFrame(() => {
+        void request('firstPaint', undefined)
+      })
+    })
+    return () => cancelAnimationFrame(handle)
+  }, [])
   const { space, page } = current(state)
   const natural = state.data.settings.appearance
   const theme = state.themePreview ?? space.theme

@@ -125,6 +125,7 @@ export function serveIPC(
           break
       }
     },
+    firstPaint: (ctx) => ctx.firstPaint?.(),
     endDim: (ctx) => {
       hideWelcome(ctx.window)
     },
