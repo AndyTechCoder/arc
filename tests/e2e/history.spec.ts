@@ -86,7 +86,9 @@ test('resumes a long page at its scroll offset without replaying the prior form'
   expect(await d.guest('document.querySelector("input").value')).toBe('Testing')
 })
 
-test('Duplicate Tab opens its own copy of the navigation history', async ({ desktop: d }) => {
+test('Duplicate keeps the original active and copies its navigation history independently', async ({
+  desktop: d,
+}) => {
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
@@ -94,6 +96,14 @@ test('Duplicate Tab opens its own copy of the navigation history', async ({ desk
   await d.ready('Italian Gardens')
   const active = await d.page.locator('.page-frame.active .web-container').getAttribute('data-page-id')
   await d.page.evaluate(() => window.arc.request('command', { id: 'duplicate' }))
+  const rows = d.page.locator('.today .side-row.tab')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toHaveClass(/current/)
+  await expect(d.page.locator('.page-frame.active .web-container')).toHaveAttribute(
+    'data-page-id',
+    active!,
+  )
+  await rows.nth(1).click()
   await expect(d.page.locator('.page-frame.active .web-container')).not.toHaveAttribute(
     'data-page-id',
     active!,

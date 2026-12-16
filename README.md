@@ -22,10 +22,11 @@ npm start
 
 1. Open **New Tab** with ⌘T. Type an address or a search, or press Tab with an empty field to see commands. ⌘L edits the current address. With a site shortcut such as `git` in the field, press Tab to search GitHub. ⌘Return opens a result in the background and keeps the bar open.
 2. Use ⌘D to pin. Drag a tab into a folder or up to Favorites. Hover over a closed folder and type to filter its tabs. Click either half of a split Favorite to select that pane. Double-click a tab's title to rename it. ⌘W archives a Today tab or closes a pinned page while keeping its pin. ⇧⌘T brings back a closed tab.
-3. Shift-click a link to Peek. Press Escape to dismiss it or ⌘O to keep it. Use ⌃⇧= to add a split, then drag the divider to adjust the panes.
-4. Tap ⌃Tab to return to the previous tab. Hold Control to browse the five most recent tabs. Swipe horizontally over the sidebar to switch Spaces, or use ⌥⌘← and ⌥⌘→. Swipe right in the first Space to open Library without resizing the page. Spaces with the same Profile share Favorites and sign-ins. Use a separate Profile for an independent cookie jar, history, extensions and site preferences.
-5. Hide the sidebar with ⌘S, then move to the left edge to reveal it. ⇧⌘D toggles the toolbar. Open Site Control Center to change site preferences, create a Boost or capture the page.
-6. Open Library with ⇧⌘L to find downloads, screenshots, Easels, Notes, Spaces, Boosts and archived tabs. ⌘, opens Settings.
+3. Right-click a pinned tab and choose **Edit Pinned Page → Edit…** to change where it resets. In the Today list, hold Option while opening a tab’s menu to archive above it or archive the other tabs.
+4. Shift-click a link to Peek. Press Escape to dismiss it or ⌘O to keep it. Use ⌃⇧= to add a split, then drag the divider to adjust the panes.
+5. Tap ⌃Tab to return to the previous tab. Hold Control to browse the five most recent tabs. Swipe horizontally over the sidebar to switch Spaces, or use ⌥⌘← and ⌥⌘→. Swipe right in the first Space to open Library without resizing the page. Spaces with the same Profile share Favorites and sign-ins. Use a separate Profile for an independent cookie jar, history, extensions and site preferences.
+6. Hide the sidebar with ⌘S, then move to the left edge to reveal it. ⇧⌘D toggles the toolbar. Open Site Control Center to change site preferences, create a Boost or capture the page.
+7. Open Library with ⇧⌘L to find downloads, screenshots, Easels, Notes, Spaces, Boosts and archived tabs. ⌘, opens Settings.
 
 On Linux most Command shortcuts use Control. Keyboard shortcuts and their precedence over page shortcuts can be edited in Settings.
 
@@ -44,6 +45,8 @@ The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/
 Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. The available structure depends on the source. A Markdown export, for instance, cannot convey everything in a live sidebar.
 
 Keep a separate backup of your original profile. The import does not transfer cookies, passwords, sign-ins or browser sync. The browser can export links as Markdown or bookmark HTML and save documents for offline viewing.
+
+Right-click a folder, split or selection to share it. **Copy Link** creates an `arc://share/` link for someone to paste into Arc Rebuilt. **Save HTML…** saves the list for any browser. Review the addresses before sharing. Anyone with the file or link can read the included titles and URLs. A shared snapshot stays the same when you edit the original.
 
 ## Scope and privacy
 

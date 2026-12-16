@@ -177,7 +177,10 @@ export function activePage(tab: Tab): Page {
 export function titleOf(item: SidebarItem) {
   return item.kind === 'folder'
     ? item.name
-    : item.name || item.pages.map((p) => p.title || displayURL(p.url)).join('  /  ')
+    : item.name ||
+        (item.icon && item.pages.length > 1
+          ? item.pages.length + ' Tabs'
+          : item.pages.map((p) => p.title || displayURL(p.url)).join('  /  '))
 }
 
 export function bookmark(page: Page): Bookmark {
@@ -354,6 +357,16 @@ export function moveItems(data: Workspace, selection: ID[], dest: Position): boo
   return true
 }
 
+export function changeFavoriteProfile(data: Workspace, id: ID, profileId: ID) {
+  const source = data.profiles.find((p) => p.favorites.includes(id))
+  const target = data.profiles.find((p) => p.id === profileId)
+  if (!source || !target || source === target || target.favorites.length >= MAX_FAVORITES) return false
+  source.favorites.splice(source.favorites.indexOf(id), 1)
+  target.favorites.push(id)
+  repairSelections(data)
+  return true
+}
+
 export function makeFolder(data: Workspace, pos: Position, name = 'Untitled', children: ID[] = []) {
   const folder = newFolder(name)
   if (!insert(data, folder, { ...pos, zone: 'pinned' })) return
@@ -376,7 +389,7 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
     return copy.id
   }
   const pages = item.pages.map((p) => ({ ...p, id: uid(), home: p.home ? { ...p.home } : undefined }))
-  const active = pages[item.pages.findIndex((p) => p.id === item.activePage)]
+  const active = pages[0]
   const copy = {
     ...item,
     pages,
@@ -385,6 +398,8 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
     weights: [...item.weights],
     lastActive: Date.now(),
   }
+  if (pos.zone !== 'today') copy.sleeping = true
+  else delete copy.sleeping
   return insert(data, copy, pos) ? copy.id : undefined
 }
 
@@ -429,7 +444,8 @@ export function closeItem(
     for (const space of data.spaces) if (space.activeId === id) chooseNext(data, space, [id])
     return
   } else {
-    archiveTab(data, item, pos, reason)
+    // Removing a Favorite is undoable but never puts its URL in the Archive.
+    if (pos.zone !== 'favorites' || reason !== 'removed') archiveTab(data, item, pos, reason)
   }
   listAt(data, pos)!.splice(pos.index!, 1)
   delete data.items[id]

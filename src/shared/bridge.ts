@@ -95,6 +95,8 @@ export interface NativeMenuItem {
   disabled?: boolean
   checked?: boolean
   submenu?: NativeMenuItem[]
+  shareURL?: string
+  optionId?: string | null
 }
 export interface LinkMessage {
   id?: number

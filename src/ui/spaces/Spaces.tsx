@@ -10,6 +10,7 @@ import {
   Palette as PaletteIcon,
   Pencil,
   Search,
+  Share,
   Smile,
   Trash2,
   X,
@@ -281,6 +282,10 @@ export function SpaceMenu({ id }: { id: ID }) {
         {(s.layout.collapsed[id] ?? space.collapsed) ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'}
       </button>
       <hr />
+      <button className="menu-line" onClick={() => present({ kind: 'shareGroup', ids: [], space: id })}>
+        <Share />
+        Share Space…
+      </button>
       <button className="menu-line" onClick={() => execute('manageSpaces')}>
         <Columns3 />
         Manage Spaces…

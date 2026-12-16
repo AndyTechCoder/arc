@@ -167,7 +167,10 @@ export const test = base.extend<Fixtures>({
     let hits = 0
     const server = createServer((req, res) => {
       const uri = req.url ?? '/'
-      if (uri === '/cached') {
+      if (uri === '/redirect') {
+        res.writeHead(302, { Location: '/next' })
+        res.end()
+      } else if (uri === '/cached') {
         res.writeHead(200, { 'Cache-Control': 'max-age=7200, immutable', 'Content-Type': 'text/plain' })
         res.end(String(++hits))
       } else if (uri === '/download') {

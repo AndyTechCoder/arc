@@ -5,6 +5,8 @@ import { OpenIn, SiteControl, SplitMenu } from './browser/SiteControl'
 import { NewSpace } from './spaces/NewSpace'
 import { ImportStart, ImportPreview } from './setup/Import'
 import { SpaceMenu, ChooseIcon, ProfilePicker } from './spaces/Spaces'
+import { ShareDialog } from './sidebar/Share'
+import { PinnedEditor, RenameFavorite } from './sidebar/PinnedEditor'
 import { TabPreview } from './sidebar/TabPreview'
 import { ThemePicker } from './spaces/ThemePicker'
 import { Switcher } from './browser/Switcher'
@@ -151,8 +153,14 @@ function PanelContent({ panel: p }: { panel: Panel }) {
       return <ImportPreview panel={p} key={p.file} />
     case 'spaceMenu':
       return <SpaceMenu id={p.id} />
+    case 'shareGroup':
+      return <ShareDialog ids={p.ids} space={p.space} />
+    case 'renameFavorite':
+      return <RenameFavorite id={p.id} />
+    case 'editPin':
+      return <PinnedEditor id={p.id} />
     case 'newSpace':
-      return <NewSpace />
+      return <NewSpace move={p.move} convert={p.convert} />
     case 'theme':
       return <ThemePicker id={p.spaceId} />
     case 'icon':

@@ -1,5 +1,5 @@
 import { resultKey, type Result } from '../../shared/ranking'
-import { navigateTo } from '../../shared/urls'
+import { isShareURL, navigateTo } from '../../shared/urls'
 import type { SiteSearch } from '../../shared/types'
 import { current, get, present, request, update } from '../store'
 import { copyText, execute } from '../browser/actions'
@@ -44,7 +44,7 @@ export function runResult(
     return
   }
   const choice = resultKey(result)
-  if (choice && !site && state.options.mode !== 'incognito')
+  if (choice && !site && state.options.mode !== 'incognito' && !isShareURL(choice))
     void request('recordPick', { profileId: profile.id, query: text.trim(), choice })
   switch (result.kind) {
     case 'answer':

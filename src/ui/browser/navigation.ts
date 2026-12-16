@@ -561,6 +561,13 @@ export function separate(tabId: ID, pageId?: ID, close = false) {
 }
 
 export function editItem(id: ID, space = false, fresh = false) {
+  if (!space && locate(get().data, id, get().spaceId)?.zone === 'favorites') {
+    present(
+      { kind: 'renameFavorite', id },
+      document.querySelector('.favorite[data-item="' + CSS.escape(id) + '"]'),
+    )
+    return
+  }
   update((s) => {
     hidePanel(s)
     s.editing = { id, space, fresh }

@@ -1,220 +1,188 @@
-import type { NativeMenuItem as Entry } from '../../shared/bridge'
-import { activePage, descendants, locate, tabById } from '../../shared/workspace'
-import type { ID } from '../../shared/types'
-import { current, get, organize, present, request, update } from '../store'
+import { archiveRange, sidebarMenu } from '../../shared/sidebarMenu'
+import {
+  activePage,
+  bookmark,
+  changeFavoriteProfile,
+  combine,
+  descendants,
+  locate,
+  tabById,
+  tabsIn,
+} from '../../shared/workspace'
+import type { ID, Page } from '../../shared/types'
+import { current, get, organize, present, request, selectInWindow, update } from '../store'
 import {
   closeTabs,
   editItem,
+  focusContent,
   focusTab,
+  joinTabs,
   moveTo,
   openBar,
-  resetTab,
   separate,
 } from '../browser/navigation'
-import { confirm, copyPages, createFolder, duplicateTab, execute } from '../browser/actions'
+import { confirm, copyPages, createFolder, duplicateItems, editBoost, execute } from '../browser/actions'
 
-const item = (id: string, label: string, key?: string, disabled = false): Entry => ({
-  id,
-  label,
-  key,
-  disabled,
-})
-const divider: Entry = {}
-export async function itemMenu(id: ID) {
+function toggleMute(pages: Page[]) {
+  const mute = !pages.some((p) => p.muted)
+  const ids = new Set(pages.map((p) => p.id))
+  update((s) => {
+    for (const item of Object.values(s.data.items)) {
+      if (item.kind === 'tab') for (const p of item.pages) if (ids.has(p.id)) p.muted = mute
+    }
+  })
+}
+
+export async function itemMenu(id: ID, anchor: Element, option = false) {
   const s = get()
-  const data = s.data
-  const spaceId = s.spaceId
+  const { data, spaceId } = s
+  const { space, tab } = current(s)
   const selected = data.items[id]
   const pos = locate(data, id, spaceId)
   if (!pos || !selected) return
   const ids = s.multi.includes(id) ? s.multi : [id]
-  const many = ids.length > 1
+  const mainSpaces = s.options.mode === 'blank' ? await request('mainSpaces', undefined) : undefined
+  const playing = new Set(
+    Object.keys(s.awake).filter((k) => s.awake[k]?.audible || s.awake[k]?.media?.playing),
+  )
+  const entries = sidebarMenu(data, { id, ids, spaceId, current: tab?.id, option, playing, mainSpaces })
+  if (!entries.length) return
+  // Opening a native menu suspends focus. A different window can edit
+  // this Space while it is open, so re-check the selection on return.
+  const result = await request('menu', { items: entries })
+  const state = get()
+  if (
+    !result ||
+    state.spaceId !== spaceId ||
+    ids.some((key) => !state.data.items[key] || locate(state.data, key, spaceId)?.spaceId !== spaceId)
+  )
+    return
+  const targets = descendants(state.data, ids).flatMap((key) => tabById(state.data, key)?.pages ?? [])
   const folder = selected.kind === 'folder'
-  const today = pos.zone === 'today'
-  const favorite = pos.zone === 'favorites'
-  const page = !folder ? activePage(selected) : undefined
-  const nested = descendants(data, ids)
-  const move: Entry[] = [
-    ...(!folder
-      ? [
-          item('pin', today ? 'Pin to Sidebar' : 'Move to Today'),
-          item('favorite', favorite ? 'Remove from Favorites' : 'Add to Favorites'),
-        ]
-      : []),
-    divider,
-    ...data.spaces
-      .filter((space) => space.id !== spaceId)
-      .map((space) => item('space:' + space.id, (space.icon ? space.icon + '  ' : '') + space.name)),
-    ...descendants(data, current(s).space.pinned)
-      .filter((key) => data.items[key].kind === 'folder' && !nested.includes(key))
-      .map((id) => item('folder:' + id, data.items[id].name ?? 'Folder')),
-  ]
-  const entries: Entry[] = [
-    ...(folder && !many
-      ? [
-          item('new', 'New Tab in Folder'),
-          item('newFolder', 'New Folder'),
-          item('preview', 'Preview Folder'),
-          divider,
-        ]
-      : []),
-    ...(!folder && !many
-      ? [
-          item('pin', today ? 'Pin Tab' : 'Unpin Tab', 'Mod+D'),
-          item('favorite', favorite ? 'Remove from Favorites' : 'Add to Favorites'),
-          ...(!today
-            ? [
-                item('reset', 'Reset to Pinned URL', undefined, page?.home?.url === page?.url),
-                item('replace', 'Replace Pin with Current URL'),
-              ]
-            : []),
-          divider,
-        ]
-      : []),
-    ...(!many
-      ? [item('rename', 'Rename…'), item('icon', 'Change Icon…'), item('duplicate', 'Duplicate')]
-      : []),
-    { label: 'Move to', submenu: move },
-    ...(many ? [item('group', 'New Folder with ' + ids.length + ' Items')] : []),
-    ...(!folder && !many
-      ? [
-          item('mute', page?.muted ? 'Unmute Tab' : 'Mute Tab'),
-          ...(selected.pages.length > 1
-            ? [item('flip', 'Flip Split View'), item('apart', 'Separate All Tabs')]
-            : [item('split', 'Open in Split View'), item('little', 'Open in Little Arc')]),
-        ]
-      : []),
-    divider,
-    item('copy', folder || many ? 'Copy All Links' : 'Copy URL', 'Mod+Shift+C'),
-    item('markdown', 'Copy as Markdown'),
-    divider,
-    ...(today || many
-      ? [item('close', many ? 'Archive ' + ids.length + ' Tabs' : 'Archive Tab', 'Mod+W')]
-      : []),
-    ...(today && !many
-      ? [item('others', 'Archive Other Tabs'), item('below', 'Archive Tabs Below')]
-      : []),
-    ...(!today && !many
-      ? [
-          ...(!folder ? [item('close', 'Close Tab', 'Mod+W')] : []),
-          item('remove', folder ? 'Delete Folder…' : 'Remove from Sidebar'),
-        ]
-      : []),
-  ]
-  const blank = s.options.mode === 'blank'
-  if (blank) {
-    const spaces = await request('mainSpaces', undefined)
-    const at = entries.findIndex((v) => v.label === 'Move to')
-    if (at >= 0)
-      entries[at].submenu = spaces.map(({ id, name, icon }) => ({
-        id: 'main:' + id,
-        label: (icon + ' ' + name).trim(),
-      }))
-  }
-  const result = await request('menu', {
-    items: blank ? entries.filter((v) => !['pin', 'favorite', 'group'].includes(v.id ?? '')) : entries,
-  })
-  if (result?.startsWith('main:')) {
+  if (result.startsWith('main:')) {
     await request('transferTabs', { ids, active: id, spaceId: result.slice(5) })
     return
   }
-  if (!result || !get().data.items[id]) return
   if (result.startsWith('space:')) {
-    moveTo(ids, { spaceId: result.slice(6), zone: today ? 'today' : 'pinned' })
+    const destination = result.slice(6)
+    if (destination !== spaceId)
+      moveTo(ids, {
+        spaceId: destination,
+        zone: ids.every((key) => space.today.includes(key)) ? 'today' : 'pinned',
+      })
     return
   }
-  if (result.startsWith('folder:')) {
-    moveTo(ids, { spaceId, zone: 'pinned', folderId: result.slice(7) })
+  if (result.startsWith('profile:')) {
+    organize((d) => {
+      changeFavoriteProfile(d.data, id, result.slice(8))
+    })
+    return
+  }
+  if (result.startsWith('part:')) {
+    const [, pageId, action] = result.split(':')
+    const page = tabById(state.data, id)?.pages.find((p) => p.id === pageId)
+    if (!page) return
+    if (action === 'separate' || action === 'archive') separate(id, page.id, action === 'archive')
+    if (action === 'mute') toggleMute([page])
+    if (action === 'copy' || action === 'markdown') void copyPages([page], action)
     return
   }
   switch (result) {
+    case 'moveNew':
+      present({ kind: 'newSpace', move: ids })
+      break
+    case 'convert':
+      if (folder) present({ kind: 'newSpace', convert: id })
+      break
     case 'group':
       createFolder({ spaceId, zone: 'pinned' }, ids)
       break
-    case 'new':
-      openBar('new', '', { spaceId, zone: 'pinned', folderId: id })
-      break
     case 'newFolder':
       createFolder({ spaceId, zone: 'pinned', folderId: id }, [])
-      break
-    case 'preview':
-      present({ kind: 'folder', id })
-      break
-    case 'pin':
-      moveTo(ids, { spaceId, zone: today ? 'pinned' : 'today' })
-      break
-    case 'favorite':
-      moveTo(ids, { spaceId, zone: favorite ? 'pinned' : 'favorites' })
       break
     case 'rename':
       editItem(id)
       break
     case 'icon':
-      present({ kind: 'icon', id })
+      present({ kind: 'icon', id }, anchor)
       break
-    case 'reset':
-      resetTab(id)
+    case 'resetInfo':
+      organize((d) => {
+        const t = tabById(d.data, id)
+        if (!t) return
+        delete t.icon
+        delete t.name
+      })
+      break
+    case 'edit':
+      present({ kind: 'editPin', id }, anchor)
       break
     case 'replace':
-      organize((state) => {
-        for (const p of tabById(state.data, id)?.pages ?? [])
-          p.home = { url: p.url, title: p.title, favicon: p.favicon }
+      organize((d) => {
+        const t = tabById(d.data, id)
+        if (!t || t.pages.length !== 1) return
+        const p = activePage(t)
+        if (p.home) p.home = bookmark(p)
       })
       break
     case 'mute':
-      update((state) => {
-        const t = tabById(state.data, id)!
-        activePage(t).muted = !page?.muted
-      })
+      toggleMute(targets)
+      break
+    case 'boost':
+      if (current().tab?.id === id) editBoost()
       break
     case 'duplicate':
-      duplicateTab(id)
+      duplicateItems(ids)
+      break
+    case 'share':
+      present({ kind: 'shareGroup', ids })
       break
     case 'copy':
     case 'markdown':
-      void copyPages(
-        nested.flatMap((key) => tabById(data, key)?.pages ?? []),
-        result,
-      )
+      void copyPages(targets, result)
       break
-    case 'little':
-      if (page) void request('openWindow', { mode: 'little', spaceId, url: page.url })
-      break
-    case 'split':
-      if (current().tab?.id === id) execute('split')
-      else {
-        const active = current().tab?.id
-        if (!active) {
-          focusTab(id)
-          execute('split')
-          break
-        }
-        const { joinTabs } = await import('../browser/navigation')
-        joinTabs(active, id, 'horizontal')
+    case 'split': {
+      if (ids.length > 1) {
+        const order = tabsIn(state.data, current().space).filter((i) => ids.includes(i))
+        if (order.length !== ids.length) break
+        organize((d) => {
+          for (const key of order.slice(1)) combine(d.data, order[0], key, 'horizontal', false, spaceId)
+          selectInWindow(d, order[0])
+        })
+        focusContent()
+        break
       }
+      const active = current().tab?.id
+      if (active && active !== id) joinTabs(active, id, 'horizontal')
+      else {
+        if (!active) focusTab(id)
+        execute('split')
+      }
+      break
+    }
+    case 'add':
+      focusTab(id)
+      openBar(!folder && selected.axis === 'vertical' ? 'vertical' : 'split')
       break
     case 'apart':
       separate(id)
       break
     case 'flip':
-      focusTab(id)
-      execute('flip')
+      organize((d) => {
+        const t = tabById(d.data, id)
+        if (t && t.pages.length > 1) t.axis = t.axis === 'vertical' ? 'horizontal' : 'vertical'
+      })
       break
     case 'close':
       closeTabs(ids)
       break
     case 'others':
-      closeTabs(
-        current().space.today.filter((i) => i !== id),
-        false,
-        true,
-      )
-      break
+    case 'above':
     case 'below':
-      closeTabs(current().space.today.slice(pos.index! + 1), false, true)
+      closeTabs(archiveRange(current().space.today, ids, result), false, true)
       break
     case 'remove':
-      if (folder)
+      if (folder && ids.length === 1)
         confirm(
           'Delete “' + selected.name + '”?',
           'Tabs inside this folder will be moved to the Archive.',
@@ -222,6 +190,7 @@ export async function itemMenu(id: ID) {
           'folder',
           id,
         )
-      else closeTabs([id], true)
+      else closeTabs(ids, true)
+      break
   }
 }

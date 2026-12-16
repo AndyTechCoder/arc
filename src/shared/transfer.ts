@@ -350,6 +350,50 @@ export function counts(space: ImportSpace) {
   return { links, folders, splits }
 }
 
+export function importInto(data: Workspace, spaceId: ID) {
+  const space = data.spaces.find((s) => s.id === spaceId)
+  if (!space) throw Error('This Space is no longer available.')
+  const profile = profileFor(data, space)
+  let imported = 0
+  const add = (item: ImportItem, zone: Zone, folderId?: ID): ID | undefined => {
+    if (item.type === 'group') {
+      const id = makeFolder(data, { spaceId: space.id, zone: 'pinned', folderId }, item.name)
+      const folder = id && data.items[id]
+      if (id && folder && folder.kind === 'folder') {
+        folder.icon = item.icon
+        folder.open = false
+        for (const child of item.children) add(child, 'pinned', id)
+      }
+      return id || undefined
+    }
+    if (zone === 'favorites') {
+      if (profile!.favorites.some((id) => tabById(data, id)?.pages[0]?.url === item.pages[0].url)) return
+      if (profile!.favorites.length >= MAX_FAVORITES) zone = 'pinned'
+    }
+    const pos: Position = {
+      spaceId: space.id,
+      zone,
+      folderId,
+      index: zone === 'today' ? space.today.length : undefined,
+    }
+    const [first, ...rest] = item.pages.map((p) => pageFor(p.url, p.title))
+    const tab = addTab(data, first, pos, false)
+    for (const page of rest) {
+      if (zone !== 'today') page.home = bookmark(page)
+      tab.pages.push(page)
+    }
+    tab.weights = tab.pages.map(() => 1 / tab.pages.length)
+    tab.axis = item.vertical ? 'vertical' : 'horizontal'
+    tab.name = item.name
+    tab.icon = item.icon
+    // The import itself makes no requests to any of these sites.
+    tab.sleeping = true
+    imported += tab.pages.length
+    return tab.id
+  }
+  return { add, count: () => imported }
+}
+
 export function importPlan(
   data: Workspace,
   plan: Plan,
@@ -378,46 +422,12 @@ export function importPlan(
     )
     data.spaces.push(space)
     inserted.push(space.id)
-    const add = (item: ImportItem, zone: Zone, folderId?: ID) => {
-      if (item.type === 'group') {
-        const id = makeFolder(data, { spaceId: space.id, zone: 'pinned', folderId }, item.name)
-        const folder = id && data.items[id]
-        if (id && folder && folder.kind === 'folder') {
-          folder.icon = item.icon
-          folder.open = false
-          for (const child of item.children) add(child, 'pinned', id)
-        }
-        return
-      }
-      if (zone === 'favorites') {
-        if (profile!.favorites.some((id) => tabById(data, id)?.pages[0]?.url === item.pages[0].url))
-          return
-        if (profile!.favorites.length >= MAX_FAVORITES) zone = 'pinned'
-      }
-      const pos: Position = {
-        spaceId: space.id,
-        zone,
-        folderId,
-        index: zone === 'today' ? space.today.length : undefined,
-      }
-      const [first, ...rest] = item.pages.map((p) => pageFor(p.url, p.title))
-      const tab = addTab(data, first, pos, false)
-      for (const page of rest) {
-        if (zone !== 'today') page.home = bookmark(page)
-        tab.pages.push(page)
-      }
-      tab.weights = tab.pages.map(() => 1 / tab.pages.length)
-      tab.axis = item.vertical ? 'vertical' : 'horizontal'
-      tab.name = item.name
-      tab.icon = item.icon
-      // The import itself makes no requests to any of these sites.
-      tab.sleeping = true
-      imported += tab.pages.length
-    }
+    const { add, count } = importInto(data, space.id)
     const markdown = plan.source === 'Markdown'
     for (const fav of source.favorites) add(fav, markdown && !asFavorites ? 'pinned' : 'favorites')
     for (const item of source.pinned) add(item, 'pinned')
     for (const item of source.today) add(item, 'today')
+    imported += count()
   }
   return { inserted, imported }
 }

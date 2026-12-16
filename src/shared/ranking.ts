@@ -2,7 +2,7 @@ import { COMMANDS, type Command } from './commands'
 import { calculate } from './calculator'
 import { popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
-import { asAddress, displayURL, navigateTo } from './urls'
+import { asAddress, displayURL, isShareURL, navigateTo } from './urls'
 import { activePage, MAX_PANES, profileFor, tabById, tabsIn, titleOf } from './workspace'
 
 type Base = { title: string; subtitle?: string; trailing?: string }
@@ -167,6 +167,8 @@ export function matches(args: Query): Result[] {
   const profile = profileFor(data, space)
   const actionsOnly = args.actionsOnly || /^\/\s/.test(input)
   const q = input.trim().replace(/^\/\s+/, '')
+  if (isShareURL(q) && !site && !actionsOnly && mode !== 'move')
+    return [{ kind: 'address', url: q, title: 'Shared Links', trailing: 'Open in Arc Rebuilt' }]
   const options: Array<{ score: number; item: Result }> = []
   const add = (score: number, item: Result) => {
     if (score <= 0) return

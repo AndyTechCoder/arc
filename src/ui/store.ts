@@ -49,7 +49,10 @@ export type Panel =
   | { kind: 'spaceMenu'; id: ID }
   | { kind: 'site'; cycle?: number; released?: boolean }
   | { kind: 'theme'; spaceId: ID }
-  | { kind: 'newSpace' }
+  | { kind: 'newSpace'; move?: ID[]; convert?: ID }
+  | { kind: 'editPin'; id: ID }
+  | { kind: 'renameFavorite'; id: ID }
+  | { kind: 'shareGroup'; ids: ID[]; space?: ID }
   | { kind: 'profile'; spaceId: ID; create?: boolean }
   | { kind: 'icon'; id: ID; space?: boolean }
   | { kind: 'folder'; id: ID; hover?: boolean }

@@ -111,7 +111,6 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
           'toolbar',
           'expandPins',
           'collapsePins',
-          'reveal',
           '-',
           'stop',
           'reload',
@@ -168,20 +167,13 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
         'pin',
         'moveTo',
         'newFolder',
-        'duplicate',
-        'rename',
-        '-',
-        'collapseFolders',
-        'expandFolders',
         '-',
         'nextTab',
         'previousTab',
-        'switcher',
-        'reverseSwitcher',
+        'reveal',
         '-',
         'clearToday',
         'resetSpace',
-        'reset',
       ),
     },
     { label: 'Archive', submenu: actions('back', 'forward', '-', 'history', 'archive', 'clearArchive') },
@@ -207,6 +199,9 @@ export function nativeMenu(ctx: WindowContext, items: NativeMenuItem[], point?: 
   return new Promise<string | null>((resolve) => {
     const convert = (item: NativeMenuItem): MenuEntry => {
       if (!item.label) return divider
+      if (mac && item.shareURL && webURL(item.shareURL)) {
+        return { label: item.label, role: 'shareMenu', sharingItem: { urls: [item.shareURL] } }
+      }
       return {
         label: item.label.replace(/&/g, '&&'),
         type: item.submenu ? 'submenu' : item.checked === undefined ? 'normal' : 'checkbox',
@@ -215,7 +210,8 @@ export function nativeMenu(ctx: WindowContext, items: NativeMenuItem[], point?: 
         enabled: !item.disabled,
         accelerator: item.key ? accelerator(item.key, mac) : undefined,
         registerAccelerator: false,
-        click: () => resolve(item.id ?? null),
+        click: (_item, _window, event) =>
+          resolve(event?.altKey && item.optionId !== undefined ? item.optionId : (item.id ?? null)),
       }
     }
     const menu = Menu.buildFromTemplate(items.map(convert))

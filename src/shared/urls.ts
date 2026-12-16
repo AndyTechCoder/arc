@@ -17,7 +17,17 @@ export function webURL(text: string): URL | null {
   return url && !url.username && !url.password && ['http:', 'https:'].includes(url.protocol) ? url : null
 }
 
+export const SHARE_PREFIX = 'arc://share/#'
+export function isShareURL(url: string) {
+  return (
+    url.startsWith(SHARE_PREFIX) &&
+    url.length <= 65536 &&
+    /^[A-Za-z0-9_-]+$/.test(url.slice(SHARE_PREFIX.length))
+  )
+}
+
 export function internalURL(url: string) {
+  if (isShareURL(url)) return true
   return /^arc:\/\/(?:welcome|basics|newtab|tasks|history|extensions|downloads|settings|archive|boosts|shortcuts|[a-z-]+\/[\da-f-]+)\/?$/i.test(
     url,
   )
@@ -33,6 +43,7 @@ export function isLocal(url: string) {
 }
 
 export function displayURL(url: string) {
+  if (isShareURL(url)) return 'Shared Links'
   if (url.startsWith('arc://')) return url.replace(/\/$/, '')
   const parsed = webURL(url)
   if (!parsed) return url
@@ -52,6 +63,7 @@ export function sameSite(a: string, b: string) {
 export function asAddress(input: string): string | null {
   const value = input.trim()
   if (!value || /[\u0000-\u001f\u007f]/.test(value)) return null
+  if (isShareURL(value)) return value
   if (internalURL(value)) return value.toLowerCase().replace(/\/$/, '')
   const absolute = webURL(value)
   if (absolute) return absolute.href

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronDown, CircleUserRound, Info, Palette, Plus } from 'lucide-react'
-import { newProfile, newSpace } from '../../shared/workspace'
-import type { Theme } from '../../shared/types'
+import { closeItem, moveItems, newProfile, newSpace, selectTab, tabsIn } from '../../shared/workspace'
+import type { ID, Theme } from '../../shared/types'
 import { current, dismiss, hidePanel, organize, selectInWindow, update, useUI } from '../store'
 import { IconButton, Popover } from '../common/Controls'
 import { WindowHeader } from '../browser/Toolbar'
@@ -60,10 +60,12 @@ function CreationArt({ icon, name, creating }: { icon: string; name: string; cre
   )
 }
 
-export function NewSpace() {
+export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
   const s = useUI()
-  const [name, setName] = useState('')
-  const [icon, setIcon] = useState('')
+  const source = convert ? s.data.items[convert] : undefined
+  const folder = source?.kind === 'folder' ? source : undefined
+  const [name, setName] = useState(folder?.name ?? '')
+  const [icon, setIcon] = useState(folder?.icon?.startsWith('symbol:') ? '' : (folder?.icon ?? ''))
   const [drawer, setDrawer] = useState<'emoji' | 'theme'>()
   const theme = s.themePreview ?? startTheme
   const [profileId, select] = useState(current(s).profile.id)
@@ -103,8 +105,21 @@ export function NewSpace() {
       if (newAccount) d.data.profiles.push(profile)
       const space = newSpace(name.trim(), profile.id, theme, icon)
       d.data.spaces.push(space)
+      const old = current(d)
+      const group = convert ? d.data.items[convert] : undefined
+      const ids = group?.kind === 'folder' ? [...group.children] : (move ?? [])
+      if (ids.length)
+        moveItems(d.data, ids, {
+          spaceId: space.id,
+          zone: ids.every((k) => old.space.today.includes(k)) ? 'today' : 'pinned',
+        })
+      if (group?.kind === 'folder' && !group.children.length)
+        closeItem(d.data, group.id, d.spaceId, 'removed')
       d.data.lastSpaceId = space.id
-      selectInWindow(d, null, space.id)
+      const active =
+        old.tab && ids.length && tabsIn(d.data, space).includes(old.tab.id) ? old.tab.id : null
+      if (active) selectTab(d.data, active, space.id)
+      selectInWindow(d, active, space.id)
       hidePanel(d)
     })
   }

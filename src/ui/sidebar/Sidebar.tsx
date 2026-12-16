@@ -116,7 +116,7 @@ function itemEvents(id: ID) {
     onContextMenu: (e: MouseEvent) => {
       e.preventDefault()
       e.stopPropagation()
-      void itemMenu(id)
+      void itemMenu(id, e.currentTarget, e.altKey).catch(notifyError)
     },
     onPointerDown: (e: PointerEvent<HTMLElement>) => beginDrag(e, id),
     onAuxClick: (e: MouseEvent) => {
@@ -172,7 +172,7 @@ function Favorite({ item }: { item: Tab }) {
       onClick={(e) => select(e, item.id)}
       {...itemEvents(item.id)}
     >
-      {split ? (
+      {split && !item.icon ? (
         <div className={'favorite-panes ' + item.axis}>
           {item.pages.map((part) => (
             <button
@@ -372,7 +372,7 @@ function Row({
     selected ? 'current' : '',
     folder ? 'folder' : 'tab',
     s.multi.includes(item.id) ? 'multi' : '',
-    split && !item.name ? 'split-tab' : '',
+    split && !item.name && !item.icon ? 'split-tab' : '',
     editing ? 'editing' : '',
     indicator(item.id, s.drag),
     away ? 'away' : '',
@@ -415,7 +415,7 @@ function Row({
           if (!editing) select(e, item.id)
         }}
       >
-        {split && !item.name && !editing ? (
+        {split && !item.name && !item.icon && !editing ? (
           item.pages.map((p) => (
             <button
               key={p.id}

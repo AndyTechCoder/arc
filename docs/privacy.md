@@ -27,3 +27,9 @@ Tab previews are small images of the web page, including anything visible in it.
 Choose **Site Control Center** to change a site's permissions. Extensions and custom Boost scripts you enable may see and change page contents. Install only extensions you trust. A page capture may include names, account details or other private information. Review the image or document before sharing it.
 
 Arc Rebuilt is a development build. It has no automatic security update channel. Keep an independent backup and use a separate test profile when evaluating it.
+
+## Shared links
+
+A single-page Share submenu on a Mac uses the system share menu. For a group of tabs, the share sheet builds a snapshot locally. It includes the website addresses, labels, folders and split orientations. A pin contributes its pinned destination. Internal pages, Notes, Easels, Favorites from outside the selection, site data, and history are excluded. URLs themselves can contain sensitive information, including access tokens. Review the list before copying.
+
+The group link embeds this data in the address. It is an unencrypted, URL-safe encoding of a JSON document under `arc://share/#`. There is no server or revocation mechanism. Pasting the link into Arc Rebuilt displays its contents without loading the websites. Adding them to the sidebar generates fresh IDs and sleeping tabs. The HTML option produces a standalone document with escaped labels, a restrictive content security policy and ordinary web links.

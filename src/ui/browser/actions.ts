@@ -8,7 +8,6 @@ import {
   locate,
   makeFolder,
   MAX_PANES,
-  selectTab,
   tabById,
   tabsIn,
   uid,
@@ -27,7 +26,6 @@ import {
   patchWorkspace,
   present,
   request,
-  selectInWindow,
   showLibrary,
   toast,
   undo,
@@ -36,6 +34,7 @@ import {
 } from '../store'
 import {
   closeCurrent,
+  editItem,
   revealItem,
   copyNavigation,
   closePeek,
@@ -124,22 +123,27 @@ export function duplicateTab(id: ID, inSplit = false) {
     if (!tab) return
     focusTab(id)
     openURL(activePage(tab).url, { axis: 'horizontal' })
-  } else {
-    let copy: ID | undefined
-    organize((s) => {
-      copy = duplicate(
+  } else duplicateItems([id])
+}
+
+export function duplicateItems(ids: ID[]) {
+  const copies = new Map<ID, ID>()
+  organize((s) => {
+    copies.clear()
+    for (const id of ids) {
+      const pos = locate(s.data, id, s.spaceId)
+      if (!pos) continue
+      const copy = duplicate(
         s.data,
         id,
-        source.zone === 'favorites' ? { spaceId: s.spaceId, zone: 'today' } : undefined,
+        pos.zone === 'favorites' ? { spaceId: s.spaceId, zone: 'today' } : undefined,
       )
-      if (copy && tabById(s.data, copy)) {
-        selectTab(s.data, copy, source.spaceId)
-        selectInWindow(s, copy, source.spaceId)
-        revealItem(s, copy, source.spaceId)
-      }
-    })
-    if (copy) copyNavigation(id, copy)
-  }
+      if (copy) copies.set(id, copy)
+    }
+    // Duplicating a sidebar item must not change which page owns focus.
+    hidePanel(s)
+  })
+  for (const [original, copy] of copies) copyNavigation(original, copy)
 }
 
 export function makeDocument(type: 'note' | 'easel', split = false) {
@@ -384,9 +388,7 @@ function runForTab(id: string, tab: Tab) {
       duplicateTab(tab.id)
       break
     case 'rename':
-      update((d) => {
-        d.editing = { id: tab.id }
-      })
+      editItem(tab.id)
       break
     case 'mute':
       update((d) => {
