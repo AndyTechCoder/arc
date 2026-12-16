@@ -125,9 +125,11 @@ test('the pin reset target swaps its subtitle with the modifier and separates th
   await icon.hover()
   await expect(pin.locator('.pin-subtitle')).toHaveText('Back to Pinned URL')
   await expect(pin.locator('.row-close')).toBeHidden()
+  // Measure the settled row. The arrival spring briefly overshoots its
+  // final size by a fraction of a point on fast navigations.
+  await d.snap(info.outputPath('reset-pin.png'))
   const a = (await pin.boundingBox())!
   expect(await icon.boundingBox()).toMatchObject({ x: a.x, y: a.y, width: 36, height: 36 })
-  await d.snap(info.outputPath('reset-pin.png'))
   const guestId = await p
     .locator('.page-frame.active webview')
     .evaluate((webview) => (webview as Electron.WebviewTag).getWebContentsId())
