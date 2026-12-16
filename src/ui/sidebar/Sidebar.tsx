@@ -46,13 +46,12 @@ import {
   notifyError,
 } from '../store'
 import { LineEdit, IconButton, Keys } from '../common/Controls'
-import { DownloadDock } from './Downloads'
+import { Dock } from './Dock'
 import { ArchiveIcon, Favicon, FolderIcon, PlusIcon } from '../common/Icons'
 import { Address, WindowHeader } from '../browser/Toolbar'
 import {
   closeTabs,
   editItem,
-  focusSpace,
   focusTab,
   joinTabs,
   openBar,
@@ -170,7 +169,8 @@ function Favorite({ item }: { item: Tab }) {
       role="button"
       aria-pressed={selected}
       aria-label={title}
-      title={split ? undefined : title}
+      data-tip={split ? undefined : title}
+      data-tip-cursor
       onClick={(e) => select(e, item.id)}
       {...itemEvents(item.id)}
     >
@@ -181,7 +181,8 @@ function Favorite({ item }: { item: Tab }) {
               key={part.id}
               data-part={part.id}
               aria-label={part.title}
-              title={part.title}
+              data-tip={part.title}
+              data-tip-cursor
               onClick={(event) => select(event, item.id, part.id)}
             >
               <Favicon {...(part.home ?? part)} size={item.pages.length > 2 ? 12 : 16} />
@@ -478,7 +479,8 @@ function Row({
               key={p.id}
               className={'pane-chip' + (p.id === item.activePage ? ' active' : '')}
               onClick={(e) => select(e, item.id, p.id)}
-              title={p.title}
+              data-tip={p.title}
+              data-tip-cursor
             >
               <Favicon {...p} />
               <span className="truncate">{p.title}</span>
@@ -488,7 +490,7 @@ function Row({
                   role="button"
                   tabIndex={-1}
                   aria-label={'Archive ' + p.title}
-                  title="Archive this item"
+                  data-tip="Archive this item"
                   onClick={(e) => {
                     e.stopPropagation()
                     separate(item.id, p.id, true)
@@ -529,7 +531,8 @@ function Row({
               <LineEdit label={folder ? 'Folder name' : 'Tab name'} value={title} save={rename} />
             ) : (
               <span
-                title={folder && s.data.settings.folderPreview ? undefined : title}
+                data-tip={folder && s.data.settings.folderPreview ? undefined : title}
+                data-tip-cursor
                 dir="auto"
                 className="row-title truncate"
               >
@@ -573,7 +576,8 @@ function Row({
                   <button
                     className="row-close"
                     aria-label={(keep ? 'Close ' : 'Archive ') + title}
-                    title={
+                    data-tip-action={keep || selected ? 'close' : undefined}
+                    data-tip={
                       keep
                         ? split
                           ? 'Close this item'
@@ -828,47 +832,6 @@ function resize(e: PointerEvent) {
   window.addEventListener('blur', up)
 }
 
-function Footer() {
-  const s = useUI()
-  return (
-    <div className="sidebar-footer">
-      <DownloadDock />
-      <div className="space-dots">
-        {s.options.mode !== 'blank' &&
-          s.data.spaces.map((space, i) => (
-            <button
-              key={space.id}
-              aria-label={'Switch to ' + space.name}
-              title={space.name + '  ' + (i < 9 ? '⌃' + (i + 1) : '')}
-              data-space={space.id}
-              className={
-                'space-dot' +
-                (space.id === s.spaceId ? ' current' : '') +
-                (s.drag?.target?.spaceId === space.id && s.spaceId !== space.id ? ' drag-over' : '')
-              }
-              onClick={() => focusSpace(space.id)}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                present({ kind: 'spaceMenu', id: space.id }, e.currentTarget)
-              }}
-            >
-              {space.icon ? <SymbolMark icon={space.icon} /> : <i />}
-            </button>
-          ))}
-      </div>
-      <IconButton
-        label="Create"
-        className={'plus-btn' + (s.panel?.kind === 'plus' ? ' opened' : '')}
-        onClick={(e) => {
-          if (s.options.mode !== 'blank') present({ kind: 'plus' }, e.currentTarget)
-        }}
-      >
-        <PlusIcon size={19} />
-      </IconButton>
-    </div>
-  )
-}
-
 export function Sidebar({ journey }: { journey?: PageJourney }) {
   usePreviewHover()
   const s = useUI()
@@ -890,7 +853,13 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
       aria-label="Sidebar"
       onKeyDown={key}
       onMouseLeave={() => {
-        if (get().edge && !get().panel && !get().drag && !get().editing)
+        if (
+          get().edge &&
+          !get().panel &&
+          !get().drag &&
+          !get().editing &&
+          !sidebar.current?.querySelector('.dragging-space')
+        )
           update((d) => {
             d.edge = false
           })
@@ -904,7 +873,7 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
       )}
       <SpaceList journey={journey} />
       <Shelf />
-      <Footer />
+      <Dock journey={journey} />
       <div
         className="sidebar-resize"
         role="separator"

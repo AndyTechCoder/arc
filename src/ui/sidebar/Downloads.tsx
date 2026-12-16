@@ -140,7 +140,6 @@ function DownloadBin() {
       key={badge.id}
       className={'download-bin' + (badge.fading ? ' fading' : '')}
       draggable
-      title={download.name}
       data-file={download.name}
       onDragStart={(e) => {
         e.preventDefault()

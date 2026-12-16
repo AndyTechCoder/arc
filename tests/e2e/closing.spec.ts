@@ -171,7 +171,7 @@ test('pin close, Archive this tab, and per-pane close have distinct pointer acti
   const id = await p.locator('.side-row.current').getAttribute('data-item')
   const row = p.locator('[data-item="' + id + '"]')
   await row.hover()
-  await expect(row.locator('.row-close')).toHaveAttribute('title', 'Close and Keep Pinned')
+  await expect(row.locator('.row-close')).toHaveAttribute('data-tip', 'Close and Keep Pinned')
   // Wait for the row's entry spring to finish before measuring its hit area.
   await expect.poll(() => row.boundingBox()).toMatchObject({ x: 8, width: 212 })
   await expect
@@ -184,7 +184,7 @@ test('pin close, Archive this tab, and per-pane close have distinct pointer acti
   await row.locator('.row-close').click()
   await expect(row).not.toHaveClass(/current/)
   expect((await d.snapshot()).archive).toHaveLength(0)
-  await expect(row.locator('.row-close')).toHaveAttribute('title', 'Archive this tab')
+  await expect(row.locator('.row-close')).toHaveAttribute('data-tip', 'Archive this tab')
   await row.locator('.row-close').click()
   await expect(row).toHaveCount(0)
   expect((await d.snapshot()).archive[0].tab.id).toBe(id)

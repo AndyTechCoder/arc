@@ -11,72 +11,16 @@ import { TabPreview } from './sidebar/TabPreview'
 import { ThemePicker } from './spaces/ThemePicker'
 import { Switcher } from './browser/Switcher'
 import { Toast } from './common/Toast'
-import { FileText, PanelTop, PlusSquare } from 'lucide-react'
+import { CreationMenu } from './sidebar/CreationMenu'
 import { removeSpace, removeDocument } from '../shared/workspace'
 import { webURL } from '../shared/urls'
 import { current, dismiss, request, update, hidePanel, organize, useUI, type Panel } from './store'
-import { Keys, Modal } from './common/Controls'
-import { AddSpaceIcon, AppMark, BoostIcon, EaselIcon, FolderIcon } from './common/Icons'
+import { Modal } from './common/Controls'
+import { AppMark } from './common/Icons'
 import { CommandBar } from './command/CommandBar'
-import { execute } from './browser/actions'
 import { closeTabs } from './browser/navigation'
 import { ExtensionMenu, ClearData } from './browser/Utility'
 import { Shortcuts } from './browser/InternalPage'
-
-const plusItems = [
-  ['newSpace', 'New Space', AddSpaceIcon],
-  ['newFolder', 'New Folder', FolderIcon],
-  null,
-  ['newEasel', 'New Easel', EaselIcon],
-  ['newNote', 'New Note', FileText],
-  ['boost', 'New Boost', BoostIcon],
-  null,
-  ['split', 'New Split View', PanelTop],
-  ['newTab', 'New Tab', PlusSquare],
-] as const
-
-function PlusMenu() {
-  const s = useUI()
-  return (
-    <div
-      className="dismiss-layer"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) dismiss()
-      }}
-    >
-      <div
-        className="floating-panel plus-menu"
-        role="menu"
-        aria-label="Create"
-        style={{
-          left: (s.anchor?.x ?? 188) + (s.anchor?.width ?? 32) / 2 - 188,
-          bottom: s.anchor ? innerHeight - s.anchor.y + 13 : 56,
-        }}
-      >
-        {plusItems.map((item, i) => {
-          if (!item) return <hr key={i} />
-          const [id, title, Icon] = item
-          if (id === 'split' && !current(s).tab) return null
-          return (
-            <button
-              key={id}
-              className="menu-line"
-              role="menuitem"
-              onClick={() => {
-                dismiss()
-                execute(id)
-              }}
-            >
-              <Icon size={20} />
-              {title}
-              {!['newFolder', 'newSpace', 'split'].includes(id) && <Keys action={id} />}
-            </button>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
 
 function Permissions() {
   const s = useUI()
@@ -189,7 +133,7 @@ function PanelContent({ panel: p }: { panel: Panel }) {
     case 'bar':
       return <CommandBar key={p.mode} bar={p} />
     case 'plus':
-      return <PlusMenu />
+      return <CreationMenu />
     case 'sidebarMenu':
       return <SidebarMenu />
     case 'switcher':

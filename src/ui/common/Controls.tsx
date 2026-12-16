@@ -6,10 +6,9 @@ import {
   type ReactNode,
   type CSSProperties,
 } from 'react'
-import { createPortal } from 'react-dom'
 import { Check, Minus, Plus, X } from 'lucide-react'
 import { keyFor, shortcutText } from '../../shared/commands'
-import { dismiss, get, isMac, request, update, useUI } from '../store'
+import { dismiss, isMac, request, update, useUI } from '../store'
 
 export function Keys({ action, keys }: { action?: string; keys?: string }) {
   const custom = useUI((s) => s.data.settings.shortcuts)
@@ -24,44 +23,16 @@ export function IconButton({
   className = '',
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; action?: string }) {
-  const [pos, setPos] = useState<DOMRect>()
-  const timer = useRef<number>(0)
-  const hide = () => {
-    window.clearTimeout(timer.current)
-    setPos(undefined)
-  }
-  useEffect(() => () => window.clearTimeout(timer.current), [])
   return (
     <button
       type="button"
       aria-label={label}
+      data-tip={label}
+      data-tip-action={action}
       className={'icon-btn ' + className}
-      onMouseEnter={(e) => {
-        const target = e.currentTarget
-        timer.current = window.setTimeout(() => {
-          if (target.matches(':hover') && !get().drag) setPos(target.getBoundingClientRect())
-        }, 610)
-      }}
-      onMouseLeave={hide}
-      onMouseDown={hide}
-      onBlur={hide}
       {...rest}
     >
       {children}
-      {pos &&
-        createPortal(
-          <div
-            className="tip"
-            style={{
-              left: Math.min(innerWidth - 75, Math.max(75, pos.x + pos.width / 2)),
-              top: pos.bottom + 36 > innerHeight ? pos.top - 34 : pos.bottom + 6,
-            }}
-          >
-            {label}
-            {action && <Keys action={action} />}
-          </div>,
-          document.body,
-        )}
     </button>
   )
 }

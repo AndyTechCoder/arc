@@ -50,8 +50,7 @@ test('Notes, Easel objects and an exported offline collection persist across ses
   const p = d.page
   await d.skip()
   const create = p.getByRole('button', { name: 'Create', exact: true })
-  await create.click()
-  await p.getByRole('menuitem', { name: 'New Note' }).click()
+  await p.evaluate(() => window.arc.request('command', { id: 'newNote' }))
   await p.getByLabel('Note title').fill('Italy')
   await p.getByLabel('Note', { exact: true }).fill('## Rome\n\nVisit the **gardens**.')
   await p.getByLabel('Preview Markdown').click()

@@ -253,7 +253,13 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
         void menu()
       }}
     >
-      <button className="address-body" aria-label="Edit URL" title={page?.url} onClick={edit}>
+      <button
+        className="address-body"
+        aria-label="Edit URL"
+        data-tip={page?.title || page?.url}
+        data-tip-cursor
+        onClick={edit}
+      >
         {!page && <Search size={14} strokeWidth={2.1} />}
         <span dir="ltr">{label}</span>
       </button>
@@ -453,7 +459,8 @@ function BarAddress({ page, peek = false }: { page: Page; peek?: boolean }) {
       <button
         className="toolbar-url"
         aria-label="Edit URL"
-        title={page.url}
+        data-tip={page.title || page.url}
+        data-tip-cursor
         onClick={() => openBar('location')}
       >
         <span className="truncate">

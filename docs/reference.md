@@ -18,6 +18,8 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | Favorites | 47 high, 8 gap, four tiles in one row down to 228, then two rows at 227 | `src/shared/sidebar.ts` |
 | Folder preview | 240 wide, 45 row pitch and a maximum height of 320, 4 from the sidebar | `src/ui/sidebar/TabPreview.tsx` |
 | Swipe | 1 point per point of drag, 417 travel for Library, damped release at 30.6 rad/s | `src/shared/paging.ts`, `tests/e2e/paging.spec.ts` |
+| Dock | 50 high, 34 × 32 Space targets, 28 high tooltips, 210 × 290 Create menu with six rows | `src/ui/sidebar/Dock.tsx`, `tests/e2e/dock.spec.ts` |
+| Downloads | 90 point rise, acceleration 2630 points per second squared, 32 point Library thumbnail, 56 point recent-file rows | `src/shared/downloads.ts`, `tests/e2e/downloads.spec.ts` |
 | Tab Switcher | 941 × 190 for five tabs, 158 × 105 preview inside each tile | `src/ui/browser/Switcher.tsx` |
 | Command Bar | 766 × 328 at x 129 and y 151 with five results | `src/ui/command/` |
 | Two-pane split | 388 wide for each frame, 10 gap, active ring inside the frame | `src/ui/browser/panes.css` |

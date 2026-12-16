@@ -7,6 +7,7 @@ import { Sidebar, DragPreview } from './sidebar/Sidebar'
 import { LittleToolbar } from './browser/Toolbar'
 import { Panes } from './browser/Panes'
 import { DownloadFlights } from './sidebar/Downloads'
+import { Tooltips } from './common/Tooltips'
 import { Overlays } from './Overlays'
 import { Library } from './library/Library'
 import { Intro } from './setup/Intro'
@@ -45,7 +46,8 @@ export function App() {
     const leave = (e: PointerEvent) => {
       if (e.clientX <= Math.min(state.layout.sidebarWidth, innerWidth / 2) + 10) return
       update((s) => {
-        if (!s.editing && !s.drag && !s.panel) s.edge = false
+        if (!s.editing && !s.drag && !s.panel && !document.querySelector('.dragging-space'))
+          s.edge = false
       })
     }
     window.addEventListener('pointermove', leave)
@@ -162,6 +164,7 @@ export function App() {
         </>
       )}
       <Overlays />
+      <Tooltips />
     </div>
   )
 }

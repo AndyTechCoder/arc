@@ -145,6 +145,8 @@ export function usePaging() {
     function wheel(e: WheelEvent) {
       const target = e.target instanceof Element ? e.target : null
       if (!target?.closest('.sidebar,.library') || e.ctrlKey || e.metaKey || e.altKey) return
+      const rail = target.closest('.space-dots')
+      if (rail && (rail.scrollWidth > rail.clientWidth || rail.matches('.dragging-space'))) return
       const s = get()
       if (s.drag || s.editing || s.panel || s.mediaFullscreen || s.intro || !s.focused) return
       const shift = e.shiftKey && !e.deltaX

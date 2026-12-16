@@ -274,3 +274,198 @@
   opacity: 0;
   pointer-events: none;
 }
+.sidebar-footer {
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  color: rgb(var(--rgb) / 0.54);
+  app-region: drag;
+}
+.sidebar-footer > .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+.space-dots {
+  display: flex;
+  align-items: center;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  max-width: calc(100% - 64px);
+  height: 32px;
+  overscroll-behavior: contain;
+  app-region: no-drag;
+}
+.space-dot {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 32px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 20px;
+  filter: grayscale(1);
+  opacity: 0.48;
+  transition:
+    opacity 0.15s ease,
+    filter 0.15s ease,
+    background-color 0.2s;
+  touch-action: none;
+}
+.space-dot.current,
+.space-dot:hover,
+.space-dot.drag-over,
+.floating-space {
+  filter: grayscale(0);
+  opacity: 1;
+}
+.space-dot:hover,
+.space-dot.drag-over {
+  background: rgb(0 0 0/0.05);
+}
+.light-ink .space-dot:is(:hover, .drag-over) {
+  background: rgb(255 255 255/0.078);
+}
+.dragging-space .space-dot {
+  transition: translate 0.17s var(--ease);
+  background: transparent;
+}
+.space-dot.lifted {
+  opacity: 0;
+}
+.floating-space {
+  position: fixed;
+  pointer-events: none;
+  z-index: 110;
+  color: rgb(var(--rgb) / 0.68);
+  filter: drop-shadow(0 3px 3px #0003);
+}
+.switching .space-dot {
+  transition: none;
+}
+.switching .space-dot.current {
+  filter: grayscale(var(--swipe-progress));
+  opacity: calc(1 - var(--swipe-progress) * 0.52);
+}
+.switching .space-dot.incoming {
+  filter: grayscale(calc(1 - var(--swipe-progress)));
+  opacity: calc(0.48 + var(--swipe-progress) * 0.52);
+}
+[data-finished-swipe] .space-dot {
+  transition: none;
+}
+.plus-btn svg {
+  transition: transform 0.18s cubic-bezier(0.31, 1.5, 0.45, 1);
+}
+.plus-btn.opened svg {
+  transform: rotate(45deg);
+}
+
+.plus-menu {
+  --fill: color-mix(in srgb, var(--tone-deep) 1%, white);
+  --menu-hover: color-mix(in srgb, var(--tone-deep) 20%, white);
+  --shortcuts: color-mix(in srgb, var(--tone-deep) 50%, white);
+  --disabled: #ababab;
+  --menu-curve: cubic-bezier(0.215, 0.61, 0.355, 1);
+  position: absolute;
+  flex: none;
+  outline: none;
+  width: 210px;
+  height: 290px;
+  padding: 8px;
+  border-radius: 12px;
+  transform-origin: var(--tip-x) calc(100% + 12px);
+  color: #000;
+  background: var(--fill);
+  filter: drop-shadow(0 0.5px 1px #0003) drop-shadow(0 6px 10px #0002);
+  animation: creation-in 0.1s var(--menu-curve) both;
+  app-region: no-drag;
+}
+.plus-menu.menu-dark {
+  --fill: color-mix(in srgb, var(--tone-deep) 20%, black);
+  --menu-hover: color-mix(in srgb, color-mix(in srgb, var(--tone-light) 27%, black) 48%, var(--fill));
+  --shortcuts: color-mix(in srgb, var(--tone-light) 61%, black);
+  --disabled: #797881;
+  color: white;
+}
+.plus-menu.closing {
+  animation: creation-out 70ms var(--menu-curve) both;
+  pointer-events: none;
+}
+.plus-tail {
+  position: absolute;
+  left: calc(var(--tip-x) - 13px);
+  bottom: -11.5px;
+  color: var(--fill);
+}
+.plus-menu hr {
+  height: 1px;
+  margin: 8px 2px;
+  border: none;
+  background: var(--menu-hover);
+}
+.creation-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 0 13px 0 11px;
+  height: 40px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 590;
+  line-height: 17px;
+}
+.creation-row > svg {
+  flex: none;
+}
+.creation-row kbd {
+  margin-left: auto;
+  color: var(--shortcuts);
+  font-size: 13px;
+  font-weight: 470;
+}
+.creation-row.chosen {
+  background: var(--menu-hover);
+}
+.creation-row:disabled {
+  opacity: 1;
+  color: var(--disabled);
+}
+.creation-row:disabled kbd {
+  color: inherit;
+}
+@keyframes creation-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes creation-out {
+  to {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+}
+
+/* Ctrl+Shift+E needs more horizontal room than the three Mac glyphs. */
+.app:not(.mac) .creation-row kbd {
+  font-size: 11.5px;
+  letter-spacing: -0.25px;
+}
+.app:not(.mac) .creation-row {
+  column-gap: 7px;
+}
+.app:not(.mac) .creation-row > svg {
+  margin-right: 6px;
+}

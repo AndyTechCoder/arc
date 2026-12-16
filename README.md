@@ -24,9 +24,9 @@ npm start
 2. Use ⌘D to pin. Drag a tab into a folder or up to Favorites. Hover over a closed folder and type to filter its tabs. Click either half of a split Favorite to select that pane. Double-click a tab's title to rename it. ⌘W archives a Today tab or closes a pinned page while keeping its pin. ⇧⌘T brings back a closed tab.
 3. Right-click a pinned tab and choose **Edit Pinned Page → Edit…** to change where it resets. In the Today list, hold Option while opening a tab’s menu to archive above it or archive the other tabs.
 4. Shift-click a link to Peek. Press Escape to dismiss it or ⌘O to keep it. Use ⌃⇧= to add a split, then drag the divider to adjust the panes.
-5. Tap ⌃Tab to return to the previous tab. Hold Control to browse the five most recent tabs. Swipe horizontally over the sidebar to switch Spaces, or use ⌥⌘← and ⌥⌘→. Swipe right in the first Space to open Library without resizing the page. Spaces with the same Profile share Favorites and sign-ins. Use a separate Profile for an independent cookie jar, history, extensions and site preferences.
+5. Tap ⌃Tab to return to the previous tab. Hold Control to browse the five most recent tabs. Swipe horizontally over the sidebar to switch Spaces, or use ⌥⌘← and ⌥⌘→. Swipe right in the first Space to open Library without resizing the page. Drag a Space icon in the bottom row to reorder it. Spaces with the same Profile share Favorites and sign-ins. Use a separate Profile for an independent cookie jar, history, extensions and site preferences.
 6. Hide the sidebar with ⌘S, then move to the left edge to reveal it. ⇧⌘D toggles the toolbar. Open Site Control Center to change site preferences, create a Boost or capture the page.
-7. Open Library with ⇧⌘L to find downloads, screenshots, Easels, Notes, Spaces, Boosts and archived tabs. ⌘, opens Settings.
+7. Open Library with ⇧⌘L to find downloads, screenshots, Easels, Notes, Spaces, Boosts and archived tabs. Hover over Library to see recent downloads. Drag a file from there to another application, or right-click for file actions. ⌘, opens Settings.
 
 On Linux most Command shortcuts use Control. Keyboard shortcuts and their precedence over page shortcuts can be edited in Settings.
 
