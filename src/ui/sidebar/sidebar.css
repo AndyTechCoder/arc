@@ -1601,3 +1601,26 @@
   margin-top: 7px;
   font-weight: 400;
 }
+
+.window-header .dev-refresh {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-right: -2px;
+}
+.window-header .dev-refresh .icon-btn {
+  width: 14px;
+  height: 32px;
+  padding: 0;
+  border-radius: 5px;
+}
+.window-header .dev-refresh .refresh-button {
+  width: 20px;
+}
+.window-header .dev-refresh .icon-btn[aria-expanded='true'] {
+  background: rgb(var(--rgb) / 0.095);
+}
+
+.sidebar:has(.site-trigger.active) .url-actions {
+  opacity: 1;
+}

@@ -78,7 +78,7 @@ export type WindowOp =
   | 'defaultBrowser'
   | 'about'
   | 'startDrag'
-export type ClearKind = 'history' | 'cache' | 'cookies'
+export type ClearKind = 'history' | 'cache' | 'cookies' | 'cookiesOnly'
 export interface ExtensionInfo {
   id: string
   name: string
@@ -162,6 +162,7 @@ export interface Requests {
     string | null,
   ]
   prepareGuest: [{ pageId: ID; profileId: ID; url: string }, { source: string; resumed: boolean } | null]
+  canReclaim: [Requests['prepareGuest'][0], boolean]
   cloneHistory: [{ profileId: ID; pages: { from: ID; to: ID }[] }, void]
   guestInfo: [
     {

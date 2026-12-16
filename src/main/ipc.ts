@@ -22,6 +22,7 @@ import { nativeMenu } from './menus'
 import { transferTabs } from './standalone'
 import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
+import { canReclaim } from './ownership'
 import { clearPreviews, previews } from './previews'
 import { broadcast, send, windows, type WindowContext } from './windows'
 
@@ -205,6 +206,10 @@ export function serveIPC(
           origin,
           storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'],
         })
+      // A developer's Clear Cookies action should leave other web data,
+      // including locally saved drafts and service workers, intact.
+      if (origin && kinds.includes('cookiesOnly'))
+        await ses.clearStorageData({ origin, storages: ['cookies'] })
       if (kinds.includes('cache')) {
         if (origin)
           await ses.clearData({
@@ -216,6 +221,7 @@ export function serveIPC(
       }
     },
     previews,
+    canReclaim,
     prepareGuest,
     cloneHistory: (ctx, { profileId, pages }) => {
       if (!ctx.store.data.profiles.some((p) => p.id === profileId)) return

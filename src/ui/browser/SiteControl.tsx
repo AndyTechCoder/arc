@@ -108,7 +108,7 @@ export function SiteControl({ panel }: { panel: Extract<Panel, { kind: 'site' }>
   const secure = url.protocol === 'https:' && !status?.error
   const incognito = s.options.mode === 'incognito'
   const a = s.anchor
-  const point = a ? { x: a.x + a.width / 2 - 131, y: a.y + a.height - 4 } : undefined
+  const point = a ? { x: a.x + a.width / 2 - 131, y: a.y + a.height + 10 } : undefined
   const percent = Math.round(100 * (site?.zoom ?? page.zoom ?? 1))
   async function share(button: Element) {
     const r = button.getBoundingClientRect()
@@ -143,200 +143,206 @@ export function SiteControl({ panel }: { panel: Extract<Panel, { kind: 'site' }>
     })
     if (result === 'site') show(true)
     else if (result === 'cookies' || result === 'cache') {
-      await request('clear', { profileId: profile.id, origin, kinds: [result] })
+      await request('clear', {
+        profileId: profile.id,
+        origin,
+        kinds: [result === 'cookies' ? 'cookiesOnly' : 'cache'],
+      })
       dismiss()
-      toast(result === 'cookies' ? 'Site data cleared' : 'Cache cleared')
+      toast(result === 'cookies' ? 'Cookies cleared' : 'Cache cleared')
       void guestAction('reload', page)
     } else if (result) execute(result)
   }
   return (
-    <Popover className="site-card" width={262} height={420} point={point}>
-      {details ? (
-        <div className="site-detail">
-          <header>
-            <IconButton label="Back to Site Controls" onClick={() => show(false)}>
-              <ArrowLeft size={16} />
-            </IconButton>
-            <span className="truncate">{url.host}</span>
-          </header>
-          <div className="site-security">
-            {secure ? <LockKeyhole size={18} /> : <LockKeyholeOpen size={18} />}
-            <span>
-              {secure ? 'Connection is secure' : status?.error ? 'Connection failed' : 'Not secure'}
-            </span>
-          </div>
-          <SitePermissions profile={profile} origin={origin} />
-          <div className="site-zoom">
-            Zoom
-            <i className="spacer" />
-            <IconButton label="Zoom Out" onClick={() => zoom(-1)}>
-              <Minus size={15} />
-            </IconButton>
-            <button onClick={() => zoom(0)} title="Reset Zoom">
-              {percent}%
-            </button>
-            <IconButton label="Zoom In" onClick={() => zoom(1)}>
-              <Plus size={15} />
-            </IconButton>
-          </div>
-          <button
-            className="menu-line"
-            onClick={() => {
-              siteEdit(profile.id, origin, (v) => {
-                delete v.permissions
-              })
-              toast('Permissions reset')
-            }}
-          >
-            Reset Permissions
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="site-tools">
-            <IconButton label="Share" onClick={(e) => void share(e.currentTarget).catch(notifyError)}>
-              <ArrowUpFromLine size={18} />
-            </IconButton>
-            <IconButton label="New Boost" disabled={!prefs.boosts} onClick={() => execute('boost')}>
-              <BoostIcon size={21} />
-            </IconButton>
-            <IconButton
-              label="Capture a portion of this page"
-              action="capture"
-              onClick={() => execute('capture')}
-            >
-              <Scan size={18} />
-            </IconButton>
-            <IconButton
-              label="Capture the full page"
-              action="captureFull"
-              onClick={() => execute('captureFull')}
-            >
-              <PanelTop size={18} />
-            </IconButton>
-          </div>
-          {!incognito && (
-            <div className="site-extensions">
-              <h3>
-                Extensions<button onClick={() => execute('extensions')}>Manage</button>
-              </h3>
-              <div className="site-grid">
-                {ext.map((item) => {
-                  const pinned = profile.pinnedExtensions?.includes(item.id)
-                  return (
-                    <div key={item.id} className={'site-ext' + (chosen === item ? ' chosen' : '')}>
-                      <IconButton label={item.name} onClick={() => runExtension(profile.id, item)}>
-                        {item.icon ? (
-                          <img alt="" width={18} height={18} src={item.icon} />
-                        ) : (
-                          <Puzzle size={17} />
-                        )}
-                      </IconButton>
-                      <button
-                        className="pin-ext"
-                        aria-label={(pinned ? 'Unpin ' : 'Pin ') + item.name}
-                        aria-pressed={!!pinned}
-                        onClick={() => pinExtension(profile.id, item.id)}
-                      >
-                        <Pin size={10} fill="currentColor" />
-                      </button>
-                    </div>
-                  )
-                })}
-                <IconButton label="Add Extension" onClick={() => execute('addExtension')}>
-                  <Plus size={18} />
-                </IconButton>
-              </div>
+    <Popover className="site-card" width={262} height={346} point={point} arrow>
+      <div className="site-card-content">
+        {details ? (
+          <div className="site-detail">
+            <header>
+              <IconButton label="Back to Site Controls" onClick={() => show(false)}>
+                <ArrowLeft size={16} />
+              </IconButton>
+              <span className="truncate">{url.host}</span>
+            </header>
+            <div className="site-security">
+              {secure ? <LockKeyhole size={18} /> : <LockKeyholeOpen size={18} />}
+              <span>
+                {secure ? 'Connection is secure' : status?.error ? 'Connection failed' : 'Not secure'}
+              </span>
             </div>
-          )}
-          {prefs.boosts && !!boosts.length && (
-            <div className="site-extensions">
-              <h3>
-                Boosts<button onClick={() => execute('boosts')}>Manage</button>
-              </h3>
-              {boosts.map((item) => (
-                <div key={item.id} className="boost-site-row">
-                  <Setting
-                    title={item.name}
-                    enabled={item.enabled}
-                    subtitle={item.enabled ? 'Enabled' : 'Disabled'}
-                    onClick={() =>
-                      patchWorkspace((data) => {
-                        const b = data.boosts.find((v) => v.id === item.id)
-                        if (b) b.enabled = !b.enabled
-                      })
-                    }
-                  >
-                    <BoostIcon size={17} />
-                  </Setting>
-                  <IconButton label={'Edit ' + item.name} onClick={() => editBoost(item.id)}>
-                    <ChevronRight size={15} />
-                  </IconButton>
-                </div>
-              ))}
-            </div>
-          )}
-          <h3>Settings</h3>
-          <div className="site-settings">
-            <Setting
-              title="Developer Mode"
-              enabled={dev}
-              subtitle={dev ? 'On' : 'Off'}
-              onClick={() => toggleDeveloper(page)}
-            >
-              <CodeXml size={19} />
-            </Setting>
-            <Setting
-              title="Block Ads & Trackers"
-              enabled={blocked}
-              subtitle={blocked ? 'On' : 'Off'}
-              onClick={() => {
-                if (!prefs.blockAds) {
-                  toast('Turn on ad blocking in Advanced Settings.')
-                  return
-                }
-                siteEdit(profile.id, origin, (v) => {
-                  v.blockAds = !blocked
-                })
-                void guestAction('reload', page)
-              }}
-            >
-              <ShieldCheck size={19} />
-            </Setting>
-            <Setting
-              title="Automatic Picture-In-Picture"
-              enabled={pip}
-              subtitle={pip ? 'Allowed' : 'Blocked'}
-              onClick={() => {
-                if (!prefs.pictureInPicture) {
-                  toast('Turn on Picture in Picture in Advanced Settings.')
-                  return
-                }
-                siteEdit(profile.id, origin, (v) => {
-                  v.pictureInPicture = !pip
-                })
-              }}
-            >
-              <PictureInPicture2 size={18} />
-            </Setting>
-          </div>
-          <footer>
-            <button onClick={() => show(true)}>
-              {secure ? <LockKeyhole size={14} /> : <LockKeyholeOpen size={14} />}
-              {secure ? 'Secure' : 'Not Secure'}
-            </button>
-            <i className="spacer" />
-            {percent !== 100 && (
-              <button aria-label="Reset Zoom" onClick={() => zoom(0)}>
+            <SitePermissions profile={profile} origin={origin} />
+            <div className="site-zoom">
+              Zoom
+              <i className="spacer" />
+              <IconButton label="Zoom Out" onClick={() => zoom(-1)}>
+                <Minus size={15} />
+              </IconButton>
+              <button onClick={() => zoom(0)} title="Reset Zoom">
                 {percent}%
               </button>
+              <IconButton label="Zoom In" onClick={() => zoom(1)}>
+                <Plus size={15} />
+              </IconButton>
+            </div>
+            <button
+              className="menu-line"
+              onClick={() => {
+                siteEdit(profile.id, origin, (v) => {
+                  delete v.permissions
+                })
+                toast('Permissions reset')
+              }}
+            >
+              Reset Permissions
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="site-tools">
+              <IconButton label="Share" onClick={(e) => void share(e.currentTarget).catch(notifyError)}>
+                <ArrowUpFromLine size={18} />
+              </IconButton>
+              <IconButton label="New Boost" disabled={!prefs.boosts} onClick={() => execute('boost')}>
+                <BoostIcon size={21} />
+              </IconButton>
+              <IconButton
+                label="Capture a portion of this page"
+                action="capture"
+                onClick={() => execute('capture')}
+              >
+                <Scan size={18} />
+              </IconButton>
+              <IconButton
+                label="Capture the full page"
+                action="captureFull"
+                onClick={() => execute('captureFull')}
+              >
+                <PanelTop size={18} />
+              </IconButton>
+            </div>
+            {!incognito && (
+              <div className="site-extensions">
+                <h3>
+                  Extensions<button onClick={() => execute('extensions')}>Manage</button>
+                </h3>
+                <div className="site-grid">
+                  {ext.map((item) => {
+                    const pinned = profile.pinnedExtensions?.includes(item.id)
+                    return (
+                      <div key={item.id} className={'site-ext' + (chosen === item ? ' chosen' : '')}>
+                        <IconButton label={item.name} onClick={() => runExtension(profile.id, item)}>
+                          {item.icon ? (
+                            <img alt="" width={18} height={18} src={item.icon} />
+                          ) : (
+                            <Puzzle size={17} />
+                          )}
+                        </IconButton>
+                        <button
+                          className="pin-ext"
+                          aria-label={(pinned ? 'Unpin ' : 'Pin ') + item.name}
+                          aria-pressed={!!pinned}
+                          onClick={() => pinExtension(profile.id, item.id)}
+                        >
+                          <Pin size={10} fill="currentColor" />
+                        </button>
+                      </div>
+                    )
+                  })}
+                  <IconButton label="Add Extension" onClick={() => execute('addExtension')}>
+                    <Plus size={18} />
+                  </IconButton>
+                </div>
+              </div>
             )}
-            <IconButton label="More" onClick={() => void more().catch(notifyError)}>
-              <Ellipsis size={18} />
-            </IconButton>
-          </footer>
-        </>
-      )}
+            {prefs.boosts && !!boosts.length && (
+              <div className="site-extensions">
+                <h3>
+                  Boosts<button onClick={() => execute('boosts')}>Manage</button>
+                </h3>
+                {boosts.map((item) => (
+                  <div key={item.id} className="boost-site-row">
+                    <Setting
+                      title={item.name}
+                      enabled={item.enabled}
+                      subtitle={item.enabled ? 'Enabled' : 'Disabled'}
+                      onClick={() =>
+                        patchWorkspace((data) => {
+                          const b = data.boosts.find((v) => v.id === item.id)
+                          if (b) b.enabled = !b.enabled
+                        })
+                      }
+                    >
+                      <BoostIcon size={17} />
+                    </Setting>
+                    <IconButton label={'Edit ' + item.name} onClick={() => editBoost(item.id)}>
+                      <ChevronRight size={15} />
+                    </IconButton>
+                  </div>
+                ))}
+              </div>
+            )}
+            <h3>Settings</h3>
+            <div className="site-settings">
+              <Setting
+                title="Developer Mode"
+                enabled={dev}
+                subtitle={dev ? 'On' : 'Off'}
+                onClick={() => toggleDeveloper(page)}
+              >
+                <CodeXml size={19} />
+              </Setting>
+              <Setting
+                title="Block Ads & Trackers"
+                enabled={blocked}
+                subtitle={blocked ? 'On' : 'Off'}
+                onClick={() => {
+                  if (!prefs.blockAds) {
+                    toast('Turn on ad blocking in Advanced Settings.')
+                    return
+                  }
+                  siteEdit(profile.id, origin, (v) => {
+                    v.blockAds = !blocked
+                  })
+                  void guestAction('reload', page)
+                }}
+              >
+                <ShieldCheck size={19} />
+              </Setting>
+              <Setting
+                title="Automatic Picture-In-Picture"
+                enabled={pip}
+                subtitle={pip ? 'Allowed' : 'Blocked'}
+                onClick={() => {
+                  if (!prefs.pictureInPicture) {
+                    toast('Turn on Picture in Picture in Advanced Settings.')
+                    return
+                  }
+                  siteEdit(profile.id, origin, (v) => {
+                    v.pictureInPicture = !pip
+                  })
+                }}
+              >
+                <PictureInPicture2 size={18} />
+              </Setting>
+            </div>
+            <footer>
+              <button onClick={() => show(true)}>
+                {secure ? <LockKeyhole size={14} /> : <LockKeyholeOpen size={14} />}
+                {secure ? 'Secure' : 'Not Secure'}
+              </button>
+              <i className="spacer" />
+              {percent !== 100 && (
+                <button aria-label="Reset Zoom" onClick={() => zoom(0)}>
+                  {percent}%
+                </button>
+              )}
+              <IconButton label="More" onClick={() => void more().catch(notifyError)}>
+                <Ellipsis size={18} />
+              </IconButton>
+            </footer>
+          </>
+        )}
+      </div>
     </Popover>
   )
 }

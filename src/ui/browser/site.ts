@@ -15,10 +15,32 @@ import {
   type BrowserState,
 } from '../store'
 
+function pageProfile(page: Page, s: BrowserState) {
+  return s.data.profiles.find((p) => p.id === s.awake[page.id]?.profileId) ?? current(s).profile
+}
+
+// A refresh choice follows this hostname through new tabs, ports and
+// restarts. Cookie and permission decisions remain scoped to their origin.
+export function ignoresCache(page: Page, s: BrowserState = get()) {
+  const host = webURL(page.url)?.hostname
+  return !!host && !!pageProfile(page, s).ignoreCacheHosts?.includes(host)
+}
+
+export function chooseReload(page: Page, force: boolean) {
+  const host = webURL(page.url)?.hostname
+  if (!host || ignoresCache(page) === force) return
+  update((s) => {
+    const profile = pageProfile(page, s)
+    const list = (profile.ignoreCacheHosts ??= [])
+    if (force) list.push(host)
+    else profile.ignoreCacheHosts = list.filter((h) => h !== host)
+  })
+}
+
 export function developer(page: Page, s: BrowserState = get()) {
   const origin = webURL(page.url)?.origin
   if (!origin) return false
-  const profile = s.data.profiles.find((p) => p.id === s.awake[page.id]?.profileId) ?? current(s).profile
+  const profile = pageProfile(page, s)
   return (
     profile.sites[origin]?.developer ??
     page.developer ??
@@ -73,9 +95,14 @@ export function openControl(cycle = false) {
     })
     return
   }
+  const sidebar =
+    !s.layout.sidebarHidden || s.edge ? document.querySelector('.sidebar .site-trigger') : null
   const anchor =
-    document.querySelector('.page-frame.active .site-trigger,.little-toolbar .site-trigger') ??
-    document.querySelector('.sidebar .site-trigger')
+    document.querySelector(
+      '.page-frame.active .normal-toolbar .site-trigger,.little-toolbar .site-trigger',
+    ) ??
+    sidebar ??
+    document.querySelector('.page-frame.active .site-trigger')
   present({ kind: 'site', cycle: cycle ? 0 : undefined }, anchor)
 }
 

@@ -23,9 +23,25 @@ import { displayURL, isLocal, navigateTo, webURL } from '../../shared/urls'
 import { findPage } from '../../shared/workspace'
 import { current, dismiss, present, request, toast, update, useUI } from '../store'
 import { NARROW_WIDTH } from '../../shared/sidebar'
-import { developer, orderedExtensions, pinExtension, runExtension } from './site'
+import {
+  chooseReload,
+  developer,
+  ignoresCache,
+  openControl,
+  orderedExtensions,
+  pinExtension,
+  runExtension,
+} from './site'
+import { keyFor } from '../../shared/commands'
 import { useExtensions } from './Utility'
-import { BackIcon, ForwardIcon, ReloadIcon, SidebarIcon, SiteIcon } from '../common/Icons'
+import {
+  BackIcon,
+  ForwardIcon,
+  IgnoreCacheIcon,
+  ReloadIcon,
+  SidebarIcon,
+  SiteIcon,
+} from '../common/Icons'
 import { IconButton, Lights, Keys, Popover } from '../common/Controls'
 import {
   changeActivePage,
@@ -109,9 +125,74 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
   )
 }
 
+function Refresh({ page }: { page?: Page }) {
+  const status = useUI((s) => page && s.awake[page.id])
+  const dev = useUI((s) => s.options.mode !== 'little' && page && developer(page, s))
+  const force = useUI((s) => page && ignoresCache(page, s))
+  const bindings = useUI((s) => s.data.settings.shortcuts)
+  const [shown, setShown] = useState(false)
+  async function choose(e: MouseEvent<HTMLButtonElement>) {
+    if (!page) return
+    activate(page)
+    const r = e.currentTarget.getBoundingClientRect()
+    setShown(true)
+    const result = await request('menu', {
+      items: [
+        { label: 'Reload', id: 'reload', checked: !force, key: keyFor('reload', bindings) },
+        {
+          label: 'Refresh (Ignore Cache)',
+          id: 'forceReload',
+          checked: !!force,
+          key: keyFor('forceReload', bindings),
+        },
+        {},
+        {
+          label: 'Clear Cookies and Refresh',
+          id: 'clearSiteCookies',
+          key: keyFor('clearSiteCookies', bindings),
+        },
+      ],
+      point: { x: r.left + 4, y: r.top + 18 },
+    }).finally(() => setShown(false))
+    if (!result || current().page?.id !== page.id || current().page?.url !== page.url) return
+    if (result === 'reload' || result === 'forceReload') chooseReload(page, result === 'forceReload')
+    execute(result)
+  }
+  const Glyph = force ? IgnoreCacheIcon : ReloadIcon
+  const main = (
+    <IconButton
+      label={status?.loading ? 'Stop Loading' : 'Reload'}
+      disabled={!status}
+      className="refresh-button"
+      data-ignore-cache={force || undefined}
+      data-tip={status?.loading ? 'Stop Loading' : force ? 'Refresh (Ignore Cache)' : 'Reload'}
+      action={status?.loading ? 'stop' : 'reload'}
+      onClick={(e) => {
+        activate(page)
+        void guestAction(status?.loading ? 'stop' : e.shiftKey ? 'hardReload' : 'reload', page)
+      }}
+    >
+      {status?.loading ? <X size={17} strokeWidth={2.4} /> : <Glyph size={19} />}
+    </IconButton>
+  )
+  if (!dev) return main
+  return (
+    <div className="dev-refresh">
+      {main}
+      <IconButton
+        label="Reload Options"
+        aria-haspopup="menu"
+        aria-expanded={shown}
+        onClick={(e) => void choose(e)}
+      >
+        <ChevronDown size={12} strokeWidth={2.25} />
+      </IconButton>
+    </div>
+  )
+}
+
 export function NavControls({ page, narrow = false }: { page?: Page; narrow?: boolean }) {
   const more = useUI((s) => s.panel?.kind === 'sidebarMenu')
-  const status = useUI((s) => page && s.awake[page.id])
   return (
     <div className="nav-controls">
       <Direction page={page} />
@@ -125,17 +206,7 @@ export function NavControls({ page, narrow = false }: { page?: Page; narrow?: bo
           {more ? <X size={17} /> : <Ellipsis size={18} />}
         </IconButton>
       ) : (
-        <IconButton
-          label={status?.loading ? 'Stop Loading' : 'Reload'}
-          disabled={!status}
-          action={status?.loading ? 'stop' : 'reload'}
-          onClick={(e) => {
-            activate(page)
-            void guestAction(status?.loading ? 'stop' : e.shiftKey ? 'hardReload' : 'reload', page)
-          }}
-        >
-          {status?.loading ? <X size={17} strokeWidth={2.4} /> : <ReloadIcon size={19} />}
-        </IconButton>
+        <Refresh page={page} />
       )}
     </div>
   )
@@ -151,8 +222,8 @@ export function SidebarMenu() {
     dismiss()
     const origin = page && webURL(page.url)?.origin
     if (!origin) return
-    await request('clear', { profileId: profile.id, origin, kinds: ['cookies'] })
-    toast('Site data cleared')
+    await request('clear', { profileId: profile.id, origin, kinds: ['cookiesOnly'] })
+    toast('Cookies cleared')
     void guestAction('reload', page)
   }
   return (
@@ -516,7 +587,14 @@ export function PageToolbar({
   if (dev)
     return (
       <div className="page-toolbar dev-toolbar">
-        <IconButton label="Site Settings" className="site-trigger" onClick={site}>
+        <IconButton
+          label="Site Settings"
+          className="site-trigger"
+          onClick={() => {
+            activate(page)
+            openControl()
+          }}
+        >
           <Lock size={15} />
         </IconButton>
         <DeveloperAddress page={page} profile={profile} />

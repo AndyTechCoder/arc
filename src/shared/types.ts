@@ -106,6 +106,7 @@ export interface Profile {
   archiveHours: number
   engine: SearchEngine
   sites: Record<string, SitePreferences>
+  ignoreCacheHosts?: string[]
   searches: SiteSearch[]
   pinnedExtensions?: ID[]
   suggest?: boolean

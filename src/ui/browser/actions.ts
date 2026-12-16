@@ -696,7 +696,7 @@ export function execute(id: string) {
     case 'clearSiteCache': {
       const origin = page && webURL(page.url)?.origin
       if (!page || !origin) break
-      const kind = id === 'clearSiteCache' ? 'cache' : 'cookies'
+      const kind = id === 'clearSiteCache' ? 'cache' : 'cookiesOnly'
       void request('clear', { profileId: current().profile.id, origin, kinds: [kind] })
         .then(() => {
           if (pageById(get(), page.id)?.url === page.url)

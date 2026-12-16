@@ -256,7 +256,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
         )
       : undefined,
   )
-  const [doc, setDoc] = useState(0)
+  // A tab can return to this window with a new WebContents before it has
+  // committed a document. Keep DOM readiness tied to the actual element.
+  const [doc, setDoc] = useState<{ view: Electron.WebviewTag }>()
   const styleKey = useRef<string>('')
   const site = profile?.sites[webURL(page?.url ?? '')?.origin ?? '']
   const pinned = !!page?.home
@@ -264,15 +266,34 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const focused = useUI((s) => s.focused)
   const elsewhere = runtime?.elsewhere
   useLayoutEffect(() => {
-    // A new selection or a real focus transition can reclaim a tab. A
-    // notification that this window just yielded it cannot claim it back.
-    const state = get()
-    const currentPage = pageById(state, id)
-    if (visible && focused && currentPage && state.awake[id]?.elsewhere)
-      update((s) => {
-        s.awake[id] = { ...guestState(currentPage, s.awake[id].profileId), waitingForFrame: true }
-      })
-  }, [visible, focused, id])
+    // Focus and "yield" arrive over separate IPC paths. React may batch a
+    // brief blur/focus pair, or the prior reservation may resolve last.
+    // Reconcile both signals against the native window before reclaiming.
+    const profileId = runtime?.profileId
+    const url = page?.url
+    if (!visible || !focused || !elsewhere || !profileId || !url) return
+    let stale = false
+    // When cycling through windows the compositor can briefly give each
+    // one focus. Leave its thumbnail in place until focus has settled.
+    const timer = window.setTimeout(() => {
+      void request('canReclaim', { pageId: id, profileId, url })
+        .then((mine) => {
+          if (!mine || stale) return
+          update((s) => {
+            const p = pageById(s, id)
+            const status = s.awake[id]
+            if (!s.focused || !status?.elsewhere || status.profileId !== profileId || p?.url !== url)
+              return
+            s.awake[id] = { ...guestState(p, profileId), waitingForFrame: true }
+          })
+        })
+        .catch(notifyError)
+    }, 55)
+    return () => {
+      clearTimeout(timer)
+      stale = true
+    }
+  }, [visible, focused, elsewhere, id, runtime?.profileId, page?.url])
   const autoPip = settings.pictureInPicture && site?.pictureInPicture !== false
   const muted = !!(page?.muted || site?.muted)
   const zoom = site?.zoom ?? page?.zoom ?? 1
@@ -282,7 +303,10 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   useLayoutEffect(() => {
     const parent = element.current
     const info = get().awake[id]
-    if (!parent || !info || info.elsewhere) return
+    if (!parent || !info || info.elsewhere) {
+      setDoc(undefined)
+      return
+    }
     const view = document.createElement('webview') as Electron.WebviewTag
     view.setAttribute(
       'partition',
@@ -295,7 +319,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     let removed = false
     bindPage(view, id, () => {
       styleKey.current = ''
-      setDoc((d) => d + 1)
+      setDoc({ view })
     })
     // Wait for Profile content scripts before the first page request, including
     // after a cold launch. A tab may have closed while the extensions loaded.
@@ -323,7 +347,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
           !state.panel &&
           !state.editing &&
           !state.find &&
-          state.focused
+          state.focused &&
+          (!info.waitingForFrame || document.hasFocus())
         )
           view.focus()
       })
@@ -337,7 +362,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
 
   useEffect(() => {
     const view = liveViews.get(id)
-    if (!view || !runtime?.guestId || !doc) return
+    if (!view || !runtime?.guestId || doc?.view !== view) return
     void view
       .send('configure', {
         optionLittle: settings.optionLittle,
@@ -377,7 +402,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const tint = tintFor(boost)
   useEffect(() => {
     const view = liveViews.get(id)
-    if (view && doc) void view.send('tint', tint).catch(() => {})
+    if (view && doc?.view === view) void view.send('tint', tint).catch(() => {})
   }, [
     doc,
     id,
@@ -392,7 +417,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const css = boostStyle(boost)
   useEffect(() => {
     const view = liveViews.get(id)
-    if (!view || !doc) return
+    if (!view || doc?.view !== view) return
     let disposed = false
     if (styleKey.current) void view.removeInsertedCSS(styleKey.current).catch(() => {})
     styleKey.current = ''
@@ -400,8 +425,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       void view
         .insertCSS(css)
         .then((key) => {
-          if (disposed) void view.removeInsertedCSS(key).catch(() => {})
-          else styleKey.current = key
+          if (!disposed) styleKey.current = key
+          else if (view.isConnected && liveViews.get(id) === view)
+            void view.removeInsertedCSS(key).catch(() => {})
         })
         .catch(() => {})
     return () => {
@@ -412,7 +438,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   useEffect(() => {
     // JavaScript is local, per-site and opt-in. Never execute scripts from an import.
     const view = liveViews.get(id)
-    if (!view || !doc || !boost?.jsEnabled || !boost.js) return
+    if (!view || doc?.view !== view || !boost?.jsEnabled || !boost.js) return
     if (hostOf(view.getURL()) !== boost.host || webURL(view.getURL())?.origin !== boost.jsOrigin) return
     void view.executeJavaScript(boost.js).catch(notifyError)
   }, [doc, id, boost?.jsEnabled, boost?.host, boost?.jsOrigin, boost?.js])

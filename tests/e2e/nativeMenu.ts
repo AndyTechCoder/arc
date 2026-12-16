@@ -3,7 +3,13 @@ import { expect, type Desktop } from './browser'
 
 // Use the built native Menu and actual click callback. OS menus do not
 // belong to the renderer's DOM and cannot be picked with page.locator.
-export async function pick(d: Desktop, row: Locator, path: string[], option = false) {
+export async function pick(
+  d: Desktop,
+  row: Locator,
+  path: string[],
+  option = false,
+  button: 'right' | 'left' = 'right',
+) {
   await d.app.evaluate(({ Menu }, labels) => {
     const menuClass = Menu as typeof Menu & { picked?: string }
     delete menuClass.picked
@@ -32,7 +38,7 @@ export async function pick(d: Desktop, row: Locator, path: string[], option = fa
       }
     }
   }, path)
-  await row.click({ button: 'right', modifiers: option ? ['Alt'] : [] })
+  await row.click({ button, modifiers: option ? ['Alt'] : [] })
   await expect
     .poll(() => d.app.evaluate(({ Menu }) => (Menu as typeof Menu & { picked?: string }).picked))
     .toBe('selected')

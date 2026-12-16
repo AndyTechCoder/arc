@@ -873,3 +873,15 @@ body.grabbing * {
 .dialog.shortcut-modal {
   padding: 0;
 }
+
+.popover-tip {
+  pointer-events: none;
+  position: absolute;
+  display: block;
+  top: -10px;
+  margin-left: -15px;
+  width: 30px;
+  height: 10px;
+  background: var(--popover-fill, var(--panel));
+  clip-path: path('M0 10C6 10 8 5 12 1 Q15 -1 18 1C22 5 24 10 30 10Z');
+}

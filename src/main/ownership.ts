@@ -31,10 +31,17 @@ function sameDocument(ctx: WindowContext, source: Source) {
   return !!pos && spaceById(ctx.store.data, pos.spaceId).profileId === source.profileId
 }
 
+// A renderer may receive a delayed yield immediately after the next focus
+// event. Ask the native window to arbitrate before recreating the guest.
+export function canReclaim(ctx: WindowContext, source: Source) {
+  return !ctx.window.isDestroyed() && ctx.window.isFocused() && sameDocument(ctx, source)
+}
+
 function transfer(source: Source, prior: Seat): Handoff | undefined {
   if (prior.source.profileId !== source.profileId || !sameDocument(prior.context, source)) return
   const { guest } = prior
-  if (!guest || guest.isDestroyed()) return prior.source.url === source.url ? prior.handoff : undefined
+  if (!guest || guest.isDestroyed() || !guest.getURL())
+    return prior.source.url === source.url ? prior.handoff : undefined
   if (guest.getURL() !== source.url) return
   const history = guest.navigationHistory
   const index = history.getActiveIndex()
@@ -116,13 +123,14 @@ export function attachPage(context: WindowContext, source: Source, guest: WebCon
   })
   guest.on('did-navigate', () => {
     seat.edited = undefined
+    seat.handoff = undefined
   })
   guest.once('destroyed', () => {
     if (group.get(source.pageId) === seat) group.delete(source.pageId)
   })
-  const handoff = seat.handoff
-  seat.handoff = undefined
-  return handoff && sameDocument(context, source) ? handoff : undefined
+  // A second switch can race the first navigation. Hold the in-flight
+  // entry until commit so it can travel to the final foreground window.
+  return seat.handoff && sameDocument(context, source) ? seat.handoff : undefined
 }
 export function forgetTransfers(context: WindowContext, profileId: string) {
   for (const seat of owners.get(context.store)?.values() ?? []) {

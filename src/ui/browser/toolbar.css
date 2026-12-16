@@ -258,9 +258,12 @@
   font-size: 11px;
 }
 .site-card {
-  padding: 13px;
+  padding: 0;
+  overflow: visible;
   border-radius: 14px;
-  background: #f7f7f8;
+  --popover-fill: rgb(248 248 250/0.81);
+  background: var(--popover-fill);
+  backdrop-filter: blur(23px) saturate(1.35);
   --site-title: #29292d;
   --site-sub: #858589;
   --site-tile: #eaeaec;
@@ -274,8 +277,15 @@
     0 2px 5px #0001,
     0 15px 44px #08070f30;
 }
+.site-card-content {
+  padding: 13px;
+  border-radius: inherit;
+  max-height: calc(100vh - 20px);
+  overflow: auto;
+  scrollbar-width: none;
+}
 .dark .site-card {
-  background: #272728;
+  --popover-fill: rgb(38 38 40/0.77);
   --site-title: #dbdbdb;
   --site-sub: #979798;
   --site-tile: #353436;

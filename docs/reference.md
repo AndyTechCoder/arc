@@ -14,6 +14,8 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | --- | --- | --- |
 | First launch | 952 × 696 on a 1,024 × 768 display, title 545 × 60, Continue 68 × 40 | `src/ui/setup/`, `scripts/verify-welcome.mjs` |
 | Sidebar | 228 wide, 8 inset for the address field at y 46, field height 36 | `src/ui/sidebar/` |
+| Loading | A 48 × 4 pulse above the page, then a 130 × 4 sweep at 3 seconds. Stop belongs to the main frame | `src/shared/loading.ts`, `tests/e2e/loading.spec.ts` |
+| Developer Mode | Separate Reload and chevron hover targets, persistent cache preference per hostname, a one-time shortcut, and the site popover anchored to the sidebar | `src/ui/browser/Toolbar.tsx`, `tests/e2e/refresh.spec.ts` |
 | Main page | x 228, y 10, right and bottom margins 10 | `src/ui/browser/Panes.tsx` |
 | Favorites | 47 high, 8 gap, four tiles in one row down to 228, then two rows at 227 | `src/shared/sidebar.ts` |
 | Folder preview | 240 wide, 45 row pitch and a maximum height of 320, 4 from the sidebar | `src/ui/sidebar/TabPreview.tsx` |
@@ -48,6 +50,7 @@ Run `node scripts/verify-welcome.mjs actual.png reference.png` with two matching
 - The official [export instructions](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc) and [service retirement FAQ](https://resources.arc.net/hc/en-us/articles/44413577819159-Arc-Sunset-Frequently-Asked-Questions) inform the local-first design and migration options.
 - [How-To Geek's Mac review](https://www.howtogeek.com/887230/arc-browser-review/) shows historical first-run typography, button placement and the Getting Started page.
 - The community's [Arc observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) and [comparison notes](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md) provide recent measurements, including panel geometry, color samples and interaction sequences. These are secondary observations and need independent checks against the target machine.
+- [Arc screenshots and recordings](https://github.com/VictorKildahl/cra/issues/942) show the Developer Mode controls, reload menu, sidebar, popover placement, and drag behavior. The [side-by-side split recordings](https://github.com/VictorKildahl/cra/issues/1125) distinguish the time spent near an insertion line from the hold in the middle of a row.
 - [Arc’s saved icon identifiers](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Sources/CraCore/ArcSpaceIcon.swift) supply the names and ordering of the 56 symbols. The artwork uses [Ionicons](https://ionicons.com/), with a 24-symbol subset for folders.
 - [Public sidebar fixtures](https://github.com/VictorKildahl/cra/tree/main/Tests/Fixtures) and [saved window colors](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Tests/CraCoreTests/Fixtures/arc-window-themes.json) helped check the shape of Arc's on-disk JSON. The test suite builds its own small samples and imports no account or cookie data.
 - [Sidebar and export observations for Arc 1.170](https://github.com/bnfy/blanc/blob/main/docs/evidence/arc-1-170-mac-sidebar-and-export-2026-10-23.md) describe the distinction between a Markdown export and a saved sidebar.

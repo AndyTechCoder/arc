@@ -26,7 +26,12 @@ test('Developer bar, site preferences, split controls and zoom follow the active
   const card = p.locator('.site-card')
   await expect(card).toBeVisible()
   await d.snap(info.outputPath('site-controls.png'))
-  expect((await card.boundingBox())!.width).toBe(262)
+  const anchor = await p.locator('.sidebar .site-trigger').boundingBox()
+  const box = (await card.boundingBox())!
+  expect(box.width).toBe(262)
+  expect(box.x + box.width / 2).toBeCloseTo(anchor!.x + anchor!.width / 2, 1)
+  expect(box.y).toBeCloseTo(anchor!.y + anchor!.height + 10, 1)
+  await expect(card.locator('.popover-tip')).toBeVisible()
   expect(await card.locator('.site-tools button').first().boundingBox()).toMatchObject({
     width: 48,
     height: 32,

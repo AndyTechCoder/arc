@@ -113,6 +113,7 @@ export function Popover({
   className = '',
   close = dismiss,
   point,
+  arrow = false,
 }: {
   children: ReactNode
   width?: number
@@ -120,6 +121,7 @@ export function Popover({
   className?: string
   close?: () => void
   point?: { x: number; y: number }
+  arrow?: boolean
 }) {
   const anchor = useUI((s) => s.anchor)
   const ref = useRef<HTMLDivElement>(null)
@@ -143,6 +145,13 @@ export function Popover({
       }}
     >
       <div ref={ref} className={'popover ' + className} style={{ left, top, width }}>
+        {arrow && anchor && y <= top + 1 && (
+          <i
+            className="popover-tip"
+            aria-hidden
+            style={{ left: Math.max(23, Math.min(width - 23, anchor.x + anchor.width / 2 - left)) }}
+          />
+        )}
         {children}
       </div>
     </div>

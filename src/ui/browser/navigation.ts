@@ -1,3 +1,4 @@
+import { ignoresCache } from './site'
 import { animatePeek } from './peekMotion'
 import type { GuestOp, LinkMessage } from '../../shared/bridge'
 import type { Axis, ID, Page, Position, Tab } from '../../shared/types'
@@ -47,7 +48,8 @@ import {
 export function focusContent() {
   requestAnimationFrame(() => {
     const { page } = current()
-    if (page && !get().panel && !get().find && !get().editing) liveViews.get(page.id)?.focus()
+    if (page && get().focused && !get().panel && !get().find && !get().editing)
+      liveViews.get(page.id)?.focus()
   })
 }
 
@@ -143,6 +145,7 @@ export async function guestAction(op: GuestOp, page = current().page, index?: nu
   if (!page) return
   const id = get().awake[page.id]?.guestId
   if (!id) return
+  if (op === 'reload' && ignoresCache(page)) op = 'hardReload'
   return request('guest', { id, op, index }).catch(notifyError)
 }
 

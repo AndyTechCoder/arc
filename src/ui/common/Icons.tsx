@@ -45,6 +45,11 @@ export const ReloadIcon = (props: Shape) => (
     <path d="M13.3 4.1a6.95 6.95 0 1 0 3.65 6.1M10.4 1l3.1 3.1-3.1 3.1" />
   </Symbol>
 )
+export const IgnoreCacheIcon = (props: Shape) => (
+  <Symbol {...props}>
+    <path d="M11.15 4.1a6.35 6.35 0 1 0 5.73 6.32M8.2 1.1l3 3-3 3m4.2-6 3 3-3 3" />
+  </Symbol>
+)
 export const SiteIcon = (props: Shape) => (
   <Symbol {...props}>
     <rect x="2.1" y="2.1" width="15.8" height="15.8" rx="4.1" />
