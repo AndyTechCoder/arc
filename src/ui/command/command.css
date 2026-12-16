@@ -213,3 +213,10 @@
 .dark .command-layer {
   --bar: rgb(30 30 30/0.91);
 }
+
+.mac .result-main strong,
+.mac .result-trailing,
+.mac .result kbd,
+.mac .command-input input::placeholder {
+  font-weight: 500;
+}

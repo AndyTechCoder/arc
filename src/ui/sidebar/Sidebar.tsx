@@ -27,7 +27,7 @@ import {
   tabsIn,
   titleOf,
 } from '../../shared/workspace'
-import { current, get, organize, peekOn, present, update, useUI } from '../store'
+import { current, get, organize, peekOn, present, toast, update, useUI } from '../store'
 import { LineEdit, IconButton, Keys } from '../common/Controls'
 import { Favicon, FolderIcon, LibraryIcon, PlusIcon } from '../common/Icons'
 import { Address, WindowHeader } from '../browser/Toolbar'
@@ -125,6 +125,10 @@ function Favorite({ item }: { item: Tab }) {
   const selected = current(s).tab?.id === item.id
   const status = s.awake[page.id]
   const title = titleOf(item)
+  const home = page.home ?? page
+  const host = hostOf(home.url)
+  const special = ['youtube.com', 'calendar.google.com', 'mail.google.com'].includes(host)
+  const music = status?.audible && musicSite(host)
   return (
     <div
       data-item={item.id}
@@ -137,10 +141,24 @@ function Favorite({ item }: { item: Tab }) {
       onClick={(e) => select(e, item.id)}
       {...itemEvents(item.id)}
     >
-      <Favicon {...(page.home ?? page)} icon={item.icon} size={20} />
+      <Favicon
+        {...home}
+        favicon={special ? undefined : home.favicon}
+        icon={item.icon}
+        size={host === 'youtube.com' ? 21 : host === 'calendar.google.com' ? 20 : 16}
+      />
+      {music && (
+        <span className="music-particles" aria-hidden>
+          <i>♪</i>
+          <i>♫</i>
+          <i>♪</i>
+          <i>♫</i>
+          <i>♪</i>
+        </span>
+      )}
       <PeekBadge id={item.id} favorite />
       {status?.loading && <span className="mini-progress" />}
-      {status?.audible && <Volume2 className="fav-sound" size={11} />}
+      {status?.audible && !music && <Volume2 className="fav-sound" size={11} />}
       {status && (
         <button
           className="fav-close row-close"
@@ -211,7 +229,11 @@ function SpaceHeader({ space }: { space: Space }) {
       {editing ? (
         <LineEdit label="Space name" value={space.name} save={save} />
       ) : (
-        <button className="space-name truncate" onClick={() => editItem(space.id, true)}>
+        <button
+          className="space-name truncate"
+          onClick={() => execute(collapsed ? 'expandPins' : 'collapsePins')}
+          onDoubleClick={() => editItem(space.id, true)}
+        >
           {space.name}
         </button>
       )}
@@ -227,7 +249,8 @@ function SpaceHeader({ space }: { space: Space }) {
 }
 
 import { developer } from '../browser/site'
-import { displayURL } from '../../shared/urls'
+import { musicSite, MIN_WIDTH, MAX_WIDTH, sidebarDrag } from '../../shared/sidebar'
+import { displayURL, hostOf } from '../../shared/urls'
 
 function Row({
   item,
@@ -492,30 +515,46 @@ function SpaceList() {
 function resize(e: PointerEvent) {
   if (e.button !== 0) return
   e.preventDefault()
-  const original = get().layout.sidebarWidth
+  const start = get().layout.sidebarWidth
+  const pointer = e.clientX
+  let last = e.timeStamp
+  let x = pointer
+  let canSnap = start > DEFAULT_WIDTH
   document.body.classList.add('resizing-sidebar')
-  let width = original
   function move(ev: globalThis.PointerEvent) {
-    width = ev.clientX
-    const next = Math.min(innerWidth * 0.5, 440, Math.max(196, width))
-    document.querySelector<HTMLElement>('.app')?.style.setProperty('--sidebar-width', next + 'px')
+    if (ev.clientX === x) return
+    const speed = (1000 * (ev.clientX - x)) / Math.max(1, ev.timeStamp - last)
+    last = ev.timeStamp
+    x = ev.clientX
+    if (start + x - pointer >= DEFAULT_WIDTH) canSnap = true
+    const next = sidebarDrag(start, x - pointer, speed, innerWidth, canSnap)
+    update((d) => {
+      d.layout.sidebarWidth = next.width
+      d.layout.sidebarHidden = next.hidden
+      d.edge = false
+    })
   }
   function up() {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    window.removeEventListener('blur', up)
     document.body.classList.remove('resizing-sidebar')
-    update((s) => {
-      if (width < 110) {
-        s.layout.sidebarHidden = true
-        s.edge = false
-      } else s.layout.sidebarWidth = Math.min(innerWidth * 0.5, 440, Math.max(196, width))
-    })
-    document
-      .querySelector<HTMLElement>('.app')
-      ?.style.setProperty('--sidebar-width', get().layout.sidebarWidth + 'px')
+    if (get().layout.sidebarHidden && !get().data.settings.sidebarHintSeen) {
+      update((s) => {
+        s.data.settings.sidebarHintSeen = true
+      })
+      toast(
+        'You can use ' +
+          (get().platform === 'darwin' ? '⌘S' : 'Ctrl+S') +
+          ' to easily show and hide your Sidebar!',
+      )
+    }
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
+  window.addEventListener('blur', up)
 }
 
 function Footer() {
@@ -614,6 +653,25 @@ export function Sidebar() {
         className="sidebar-resize"
         role="separator"
         aria-label="Resize Sidebar"
+        aria-orientation="vertical"
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={Math.min(innerWidth / 2, MAX_WIDTH)}
+        aria-valuenow={Math.min(innerWidth / 2, s.layout.sidebarWidth)}
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+          e.preventDefault()
+          update((d) => {
+            const width = sidebarDrag(
+              d.layout.sidebarWidth,
+              (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1),
+              0,
+              innerWidth,
+              false,
+            ).width
+            d.layout.sidebarWidth = width
+          })
+        }}
         onPointerDown={resize}
         onDoubleClick={() =>
           update((d) => {

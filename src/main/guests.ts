@@ -174,6 +174,33 @@ export async function fetchIcon(ctx: WindowContext, id: number, url: string) {
   }
 }
 
+// Chromium can report UnknownVizError between DOM readiness and the first
+// submitted compositor frame, particularly for a newly shown Mac window.
+// Retrying only that condition must not capture a different document.
+async function visibleCapture(guest: WebContents) {
+  const frame = guest.mainFrame
+  const url = guest.getURL()
+  for (const delay of [0, 32, 64, 128, 256]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+    if (guest.isDestroyed() || guest.mainFrame !== frame || guest.getURL() !== url)
+      throw Error('The tab changed during the capture.')
+    try {
+      const image = await guest.capturePage()
+      if (
+        !image.isEmpty() &&
+        !guest.isDestroyed() &&
+        guest.mainFrame === frame &&
+        guest.getURL() === url
+      )
+        return image.toDataURL()
+    } catch (error) {
+      if (!/UnknownVizError|EmptyBitmap|SurfaceUnavailable/i.test(String(error))) throw error
+    }
+    if (!guest.isDestroyed()) guest.invalidate()
+  }
+  throw Error('The page is still drawing. Try the capture again.')
+}
+
 export async function operateGuest(ctx: WindowContext, { id, op, index }: Requests['guest'][0]) {
   const guest = ownedGuest(ctx, id)
   const history = guest.navigationHistory
@@ -266,7 +293,7 @@ export async function operateGuest(ctx: WindowContext, { id, op, index }: Reques
       break
     }
     case 'captureVisible':
-      return (await guest.capturePage()).toDataURL()
+      return visibleCapture(guest)
     case 'fullCapture': {
       const dbg = guest.debugger
       if (dbg.isAttached()) throw Error('Close Developer Tools to capture this page.')

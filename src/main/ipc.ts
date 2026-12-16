@@ -122,8 +122,13 @@ export function serveIPC(
           break
       }
     },
-    trafficLights: (ctx, visible) => {
-      if (process.platform === 'darwin') ctx.window.setWindowButtonVisibility(visible)
+    trafficLights: (ctx, { visible, floating }) => {
+      if (process.platform === 'darwin') {
+        const { window: win, options } = ctx
+        if (options.mode === 'browser' || options.mode === 'incognito')
+          win.setWindowButtonPosition(floating ? { x: 20, y: 24 } : { x: 14, y: 18 })
+        win.setWindowButtonVisibility(visible)
+      }
     },
     setTitle: (ctx, title) => ctx.window.setTitle(title.slice(0, 256)),
     openWindow: (ctx, options) => {

@@ -176,6 +176,7 @@ async function start() {
   on('focus', (value) =>
     update((s) => {
       s.focused = value
+      if (!value && !s.panel && !s.drag) s.edge = false
     }),
   )
   on('sidebarSwipe', (direction) => moveSpace(direction === 'left' ? 1 : -1, false))

@@ -133,7 +133,8 @@ a {
     0 1px 2px rgb(0 0 0 / 0.16), 0 0.5px 0 rgb(0 0 0 / 0.04), inset 0 0 0 0.5px rgb(255 255 255 / 0.42);
   --hover-fill: rgb(var(--rgb)/0.06);
   --pressed-fill: rgb(var(--rgb)/0.1);
-  --tile-fill: rgb(var(--rgb)/0.056);
+  --tile-fill: rgb(var(--rgb)/0.045);
+  --tile-hover: rgb(var(--rgb)/0.09);
 }
 .app::before,
 .app::after {
@@ -175,7 +176,8 @@ a {
   --active-fill: rgb(255 255 255 / 0.21);
   --active-shadow: 0 1px 2px #0003, inset 0 0 0 0.7px #ffffff19;
   --hover-fill: rgb(255 255 255 / 0.09);
-  --tile-fill: rgb(255 255 255 / 0.09);
+  --tile-fill: rgb(255 255 255 / 0.095);
+  --tile-hover: rgb(255 255 255 / 0.145);
 }
 .app.light-ink::after {
   mix-blend-mode: screen;

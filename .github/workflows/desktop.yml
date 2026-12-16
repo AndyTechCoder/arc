@@ -113,8 +113,11 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-      - name: Exercise the Mac build with the standard Chromium sandbox
+      - name: Exercise the Mac browser with the standard Chromium sandbox
         run: npm run test:e2e
+      - name: Start the native app from the read-only disk image
+        if: github.event_name != 'pull_request'
+        run: bash scripts/mac-smoke.sh
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -123,3 +126,22 @@ jobs:
             test-results/**/*.png
             playwright-report/
           retention-days: 7
+
+  reference:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[compare-mac]')
+    runs-on: macos-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Inspect the signed reference application's initial window
+        run: bash scripts/mac-smoke.sh reference
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Reference-window
+          path: test-results/reference-native.png
+          if-no-files-found: warn
+          retention-days: 1

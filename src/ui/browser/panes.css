@@ -470,7 +470,11 @@ webview {
 .welcome-page {
   background: #fafafa;
   color: #222;
-  font-family: -apple-system, BlinkMacSystemFont, Inter, sans-serif;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
   scrollbar-width: none;
 }
 .welcome-first,

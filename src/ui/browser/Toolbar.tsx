@@ -5,6 +5,8 @@ import {
   ChevronDown,
   Columns2,
   Crosshair,
+  Ellipsis,
+  RefreshCw,
   Globe,
   Link,
   LockKeyhole,
@@ -19,11 +21,12 @@ import {
 import type { HistoryEntry, Page, Profile } from '../../shared/types'
 import { displayURL, isLocal, navigateTo, webURL } from '../../shared/urls'
 import { findPage } from '../../shared/workspace'
-import { current, present, request, update, useUI } from '../store'
-import { orderedExtensions, pinExtension, runExtension } from './site'
+import { current, dismiss, present, request, toast, update, useUI } from '../store'
+import { NARROW_WIDTH } from '../../shared/sidebar'
+import { developer, orderedExtensions, pinExtension, runExtension } from './site'
 import { useExtensions } from './Utility'
 import { BackIcon, ForwardIcon, ReloadIcon, SidebarIcon, SiteIcon } from '../common/Icons'
-import { IconButton, Lights } from '../common/Controls'
+import { IconButton, Lights, Keys, Popover } from '../common/Controls'
 import {
   changeActivePage,
   guestAction,
@@ -106,24 +109,78 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
   )
 }
 
-export function NavControls({ page }: { page?: Page }) {
+export function NavControls({ page, narrow = false }: { page?: Page; narrow?: boolean }) {
+  const more = useUI((s) => s.panel?.kind === 'sidebarMenu')
   const status = useUI((s) => page && s.awake[page.id])
   return (
     <div className="nav-controls">
       <Direction page={page} />
       <Direction page={page} forward />
-      <IconButton
-        label={status?.loading ? 'Stop Loading' : 'Reload'}
-        disabled={!status}
-        action={status?.loading ? 'stop' : 'reload'}
-        onClick={(e) => {
-          activate(page)
-          void guestAction(status?.loading ? 'stop' : e.shiftKey ? 'hardReload' : 'reload', page)
-        }}
-      >
-        {status?.loading ? <X size={17} strokeWidth={2.4} /> : <ReloadIcon size={19} />}
-      </IconButton>
+      {narrow ? (
+        <IconButton
+          label="Sidebar Options"
+          aria-expanded={more}
+          onClick={(e) => present({ kind: 'sidebarMenu' }, e.currentTarget)}
+        >
+          {more ? <X size={17} /> : <Ellipsis size={18} />}
+        </IconButton>
+      ) : (
+        <IconButton
+          label={status?.loading ? 'Stop Loading' : 'Reload'}
+          disabled={!status}
+          action={status?.loading ? 'stop' : 'reload'}
+          onClick={(e) => {
+            activate(page)
+            void guestAction(status?.loading ? 'stop' : e.shiftKey ? 'hardReload' : 'reload', page)
+          }}
+        >
+          {status?.loading ? <X size={17} strokeWidth={2.4} /> : <ReloadIcon size={19} />}
+        </IconButton>
+      )}
     </div>
+  )
+}
+
+export function SidebarMenu() {
+  const s = useUI()
+  const { page, status, profile } = current(s)
+  const a = s.anchor
+  const dev = page && developer(page, s)
+  const point = a && { x: a.x + a.width / 2 - 100, y: a.y + a.height + 16 }
+  async function clear() {
+    dismiss()
+    const origin = page && webURL(page.url)?.origin
+    if (!origin) return
+    await request('clear', { profileId: profile.id, origin, kinds: ['cookies'] })
+    toast('Site data cleared')
+    void guestAction('reload', page)
+  }
+  return (
+    <Popover className="sidebar-options" width={200} height={dev ? 176 : 96} point={point}>
+      <button disabled={!status} onClick={() => execute('reload')}>
+        <ReloadIcon size={18} />
+        Reload
+        <Keys action="reload" />
+      </button>
+      {dev && (
+        <>
+          <button disabled={!status} onClick={() => execute('forceReload')}>
+            <RefreshCw size={16} />
+            Force Reload
+            <Keys action="forceReload" />
+          </button>
+          <button disabled={!status} onClick={() => void clear()}>
+            <RefreshCw size={16} />
+            Clear Cookies
+          </button>
+        </>
+      )}
+      <button onClick={() => execute('sidebar')}>
+        <SidebarIcon size={19} />
+        Toggle Sidebar
+        <Keys action="sidebar" />
+      </button>
+    </Popover>
   )
 }
 
@@ -131,17 +188,22 @@ export function WindowHeader() {
   const s = useUI()
   const { page } = current(s)
   return (
-    <div className="window-header">
+    <div className={'window-header' + (s.layout.sidebarWidth < NARROW_WIDTH ? ' narrow' : '')}>
       <Lights />
-      <IconButton
-        action="sidebar"
-        label={s.layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'}
-        className="sidebar-button"
-        onClick={() => execute('sidebar')}
-      >
-        <SidebarIcon size={19} />
-      </IconButton>
-      {!s.layout.toolbar && <NavControls page={page} />}
+      {(s.layout.sidebarWidth >= NARROW_WIDTH ||
+        (s.layout.toolbar && !(page && developer(page, s)))) && (
+        <IconButton
+          action="sidebar"
+          label={s.layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'}
+          className="sidebar-button"
+          onClick={() => execute('sidebar')}
+        >
+          <SidebarIcon size={19} />
+        </IconButton>
+      )}
+      {(!s.layout.toolbar || (page && developer(page, s))) && (
+        <NavControls page={page} narrow={s.layout.sidebarWidth < NARROW_WIDTH} />
+      )}
     </div>
   )
 }

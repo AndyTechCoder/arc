@@ -93,3 +93,45 @@ test('native Little Arc close archives its latest location exactly once, promoti
   expect(state.lastSpaceId).toBe(state.spaces[1].id)
   expect(state.spaces[1].today.length).toBe(1)
 })
+
+test('sidebar resizes past the compact breakpoint, hides and retains width during edge reveal', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  const handle = p.getByRole('separator', { name: 'Resize Sidebar' })
+  async function resize(width: number) {
+    const rect = (await handle.boundingBox())!
+    const from = rect.x + rect.width / 2
+    const original = await p.locator('.sidebar').evaluate((el) => el.getBoundingClientRect().width)
+    await p.mouse.move(from, 180)
+    await p.mouse.down()
+    await p.mouse.move(from + width - original, 180, { steps: 8 })
+    await p.mouse.up()
+  }
+  await resize(211)
+  const options = p.getByRole('button', { name: 'Sidebar Options' })
+  await expect(options).toBeVisible()
+  expect(await options.boundingBox()).toMatchObject({ width: 28 })
+  await options.click()
+  const menu = p.locator('.sidebar-options')
+  await expect(menu).toBeVisible()
+  await d.snap(info.outputPath('compact.png'))
+  expect(await menu.boundingBox()).toMatchObject({ width: 200, height: 96 })
+  await p.keyboard.press('Escape')
+  await resize(100)
+  await expect(handle).toHaveAttribute('aria-valuenow', '164')
+  await resize(65)
+  await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
+  await p.mouse.move(2, 214)
+  await expect(p.locator('.app')).toHaveClass(/edge/)
+  await d.snap(info.outputPath('floating.png'))
+  expect(await p.locator('.sidebar').boundingBox()).toMatchObject({ x: 6, width: 164 })
+  await p.mouse.move(101, 214)
+  await p.mouse.move(332, 214)
+  await expect(p.locator('.app')).not.toHaveClass(/edge/)
+  await p.keyboard.press(mod + '+s')
+  await expect(handle).toHaveAttribute('aria-valuenow', '164')
+  await handle.dblclick()
+  await expect(handle).toHaveAttribute('aria-valuenow', '228')
+})

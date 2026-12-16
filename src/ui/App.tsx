@@ -23,6 +23,18 @@ export function App() {
   const mac = state.platform === 'darwin'
   const edge = state.edge && hidden
   const timer = useRef(0)
+  useEffect(() => {
+    if (!edge) return
+    const leave = (e: PointerEvent) => {
+      if (e.clientX <= Math.min(state.layout.sidebarWidth, innerWidth / 2) + 10) return
+      update((s) => {
+        if (!s.editing && !s.drag && !s.panel) s.edge = false
+      })
+    }
+    window.addEventListener('pointermove', leave)
+    return () => window.removeEventListener('pointermove', leave)
+  }, [edge, state.layout.sidebarWidth])
+  useEffect(() => () => clearTimeout(timer.current), [hidden])
   const classes = [
     'app',
     drafting ? 'drafting' : '',
@@ -43,7 +55,11 @@ export function App() {
     void request('setTitle', label)
   }, [page?.title, little, settings])
   useEffect(() => {
-    if (mac) void request('trafficLights', !state.mediaFullscreen && (!hidden || edge || state.intro))
+    if (mac)
+      void request('trafficLights', {
+        visible: !state.mediaFullscreen && (!hidden || edge || state.intro),
+        floating: edge,
+      })
   }, [hidden, edge, mac, state.mediaFullscreen, state.intro])
   useEffect(() => {
     const el = document.querySelector('.app')
@@ -92,9 +108,15 @@ export function App() {
                 timer.current = window.setTimeout(
                   () =>
                     update((s) => {
-                      s.edge = true
+                      if (
+                        s.focused &&
+                        !s.panel &&
+                        !s.drag &&
+                        !document.body.classList.contains('resizing-sidebar')
+                      )
+                        s.edge = true
                     }),
-                  115,
+                  142,
                 )
               }}
               onMouseLeave={() => clearTimeout(timer.current)}

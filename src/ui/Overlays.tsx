@@ -1,3 +1,4 @@
+import { SidebarMenu } from './browser/Toolbar'
 import { BoostEditor } from './tools/BoostEditor'
 import { Capture } from './tools/Capture'
 import { OpenIn, SiteControl, SplitMenu } from './browser/SiteControl'
@@ -217,6 +218,8 @@ function PanelContent({ panel: p }: { panel: Panel }) {
       return <CommandBar key={p.mode} bar={p} />
     case 'plus':
       return <PlusMenu />
+    case 'sidebarMenu':
+      return <SidebarMenu />
     case 'switcher':
       return <Switcher panel={p} />
     case 'shortcuts':

@@ -124,6 +124,7 @@ export interface Route {
 
 export interface Preferences {
   sidebarWidth: number
+  sidebarHintSeen?: boolean
   sidebarHidden: boolean
   toolbar: boolean
   fullURL: boolean

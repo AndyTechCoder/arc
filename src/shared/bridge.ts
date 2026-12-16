@@ -181,7 +181,7 @@ export interface Requests {
   globalLittle: [boolean, boolean]
   defaultBrowser: [undefined, boolean]
   deleteProfile: [ID, boolean]
-  trafficLights: [boolean, void]
+  trafficLights: [{ visible: boolean; floating: boolean }, void]
   setTitle: [string, void]
 }
 
