@@ -1,7 +1,9 @@
 import { COMMANDS, type Command } from './commands'
-import type { HistoryEntry, ID, Page, SiteSearch, Space, Workspace } from './types'
+import { calculate } from './calculator'
+import { popularAddress } from './search'
+import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import { asAddress, displayURL, navigateTo } from './urls'
-import { activePage, descendants, profileFor, tabById, tabsIn, titleOf } from './workspace'
+import { activePage, MAX_PANES, profileFor, tabById, tabsIn, titleOf } from './workspace'
 
 type Base = { title: string; subtitle?: string; trailing?: string }
 export type Result = Base &
@@ -10,7 +12,8 @@ export type Result = Base &
     | { kind: 'space' | 'move'; id: ID; icon: string }
     | { kind: 'tab'; id: ID; page: Page; icon?: string; spaceId: ID }
     | { kind: 'history' | 'address' | 'search'; url: string; favicon?: string }
-    | { kind: 'folder'; id: ID }
+    | { kind: 'folder'; id: ID; spaceId: ID; pin: boolean }
+    | { kind: 'answer'; value: string }
   )
 
 export function matchScore(needle: string, haystack: string) {
@@ -47,79 +50,225 @@ interface Query {
   suggestions: string[]
   site?: SiteSearch
   actionsOnly: boolean
+  windowMode?: Mode
+  layout?: { sidebarHidden: boolean; toolbar: boolean }
+  memory?: { choice?: string; usage: Record<string, number> }
+  complete?: boolean
 }
 
+export function resultKey(result: Result) {
+  switch (result.kind) {
+    case 'command':
+      return 'action:' + result.action.id
+    case 'space':
+    case 'move':
+      return result.kind + ':' + result.id
+    case 'folder':
+      return (result.pin ? 'pin:' : 'open:') + result.id
+    case 'tab':
+      return result.page.url
+    case 'history':
+    case 'address':
+      return result.url
+    case 'search':
+      return 'search'
+    default:
+      return ''
+  }
+}
+
+// The application menu describes both toggle states in one title. The bar
+// names only the action a press would perform, in the current window.
+const blankDisabled = new Set([
+  'pin',
+  'favorite',
+  'moveTo',
+  'newFolder',
+  'expandFolders',
+  'collapseFolders',
+  'expandPins',
+  'collapsePins',
+  'manageSpaces',
+  'newSpace',
+  'editSpace',
+  'previousSpace',
+  'nextSpace',
+  'profile',
+  'theme',
+  'resetSpace',
+])
+const pageRequired = new Set([
+  'close',
+  'duplicate',
+  'rename',
+  'mute',
+  'pin',
+  'favorite',
+  'print',
+  'reset',
+  'reload',
+  'forceReload',
+  'source',
+  'back',
+  'forward',
+  'copy',
+  'split',
+  'splitTop',
+  'splitLeft',
+  'splitRight',
+  'splitBottom',
+  'vertical',
+  'capture',
+  'portrait',
+  'save',
+  'moveTo',
+])
+const splitRequired = new Set(['removePane', 'separate', 'unsplit', 'flip', 'expandPane'])
+const startingActions = ['close', 'closeWindow', 'sidebar', 'nextTab', 'reopen']
+const splitActions = ['split', 'splitTop', 'splitLeft', 'splitRight', 'splitBottom']
+function actionTitle(args: Query, action: Command) {
+  const { id } = action
+  const tab = tabById(args.data, args.currentId)
+  if (id === 'newTab' || id === 'location') return
+  if (
+    (id === 'clearSiteCache' || id === 'clearSiteCookies') &&
+    (!tab || !/^https?:/.test(activePage(tab).url))
+  )
+    return
+  if (args.windowMode === 'blank' && blankDisabled.has(id)) return
+  if (!tab && pageRequired.has(id) && args.windowMode !== 'little') return
+  if (splitRequired.has(id) && (!tab || tab.pages.length < 2)) return
+  if (tab && tab.pages.length >= MAX_PANES && (splitActions.includes(id) || id === 'vertical')) return
+  if (id === 'sidebar') return args.layout?.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'
+  if (id === 'toolbar') return args.layout?.toolbar ? 'Hide Toolbar' : 'Show Toolbar'
+  if (id === 'moveHere' && args.windowMode !== 'little') return
+  if (id === 'pin' && tab) return activePage(tab).home ? 'Unpin Tab' : 'Pin Tab'
+  if (id === 'reset' && tab && !activePage(tab).home) return
+  if (id === 'mute' && tab) return activePage(tab).muted ? 'Unmute Tab' : 'Mute Tab'
+  return action.title
+}
+
+function folders(data: Workspace, space: Space) {
+  const targets: { id: ID; name: string; path: string }[] = []
+  function visit(ids: ID[], prefix: string) {
+    for (const id of ids) {
+      const folder = data.items[id]
+      if (folder?.kind !== 'folder') continue
+      const path = prefix + ' / ' + folder.name
+      targets.push({ id, name: folder.name, path })
+      visit(folder.children, path)
+    }
+  }
+  visit(space.pinned, space.name)
+  return targets
+}
 export function matches(args: Query): Result[] {
-  const { data, space, currentId, input, mode, history, recent, suggestions, site } = args
+  const { data, space, currentId, input, mode, history, recent, suggestions, site, memory } = args
   const profile = profileFor(data, space)
-  const actionsOnly = args.actionsOnly || mode === 'actions' || /^\/\s/.test(input)
+  const actionsOnly = args.actionsOnly || /^\/\s/.test(input)
   const q = input.trim().replace(/^\/\s+/, '')
   const options: Array<{ score: number; item: Result }> = []
   const add = (score: number, item: Result) => {
-    if (score > 0) options.push({ score, item })
+    if (score <= 0) return
+    if (q && memory?.choice && memory.choice === resultKey(item)) score += 155
+    options.push({ score, item })
   }
-  if (mode === 'move') {
-    for (const target of data.spaces)
-      add(matchScore(q, target.name), {
-        kind: 'move',
-        id: target.id,
-        icon: target.icon,
-        title: target.name,
-        trailing: 'Move to Space',
-      })
-    for (const id of descendants(data, space.pinned)) {
-      const folder = data.items[id]
-      if (folder.kind === 'folder')
-        add(matchScore(q, folder.name), {
-          kind: 'folder',
-          id,
-          title: folder.name,
-          trailing: 'Move to Folder',
-        })
-    }
-    return options
-      .sort((a, b) => b.score - a.score)
-      .map(({ item }) => item)
-      .slice(0, 8)
-  }
+  const ranked = () => options.sort((a, b) => b.score - a.score).map(({ item }) => item)
   const split = mode === 'split' || mode === 'vertical'
-  if (!site && !split && mode !== 'location') {
-    for (const action of COMMANDS) {
-      const score = q
-        ? Math.max(matchScore(q, action.title), matchScore(q, action.aliases ?? '') * 0.9)
-        : actionsOnly
-          ? 1
-          : 0
-      add(score, { kind: 'command', title: action.title, action })
-    }
-    if (q)
-      for (const item of data.spaces) {
-        if (item.id === space.id) continue
-        add(matchScore(q, item.name), {
+  const moving = mode === 'move'
+  const active = tabById(data, currentId)
+  const pinned = active && activePage(active).home
+  if (!site && !split && (q || moving) && args.windowMode !== 'blank') {
+    for (const target of data.spaces) {
+      if (moving) {
+        add(matchScore(q, target.name), {
+          kind: 'move',
+          id: target.id,
+          icon: target.icon,
+          title: target.name,
+          trailing: 'Move to Space',
+        })
+      } else if (target.id !== space.id && args.windowMode !== 'little') {
+        add(matchScore(q, target.name), {
           kind: 'space',
-          id: item.id,
-          icon: item.icon,
-          title: item.name,
+          id: target.id,
+          icon: target.icon,
+          title: target.name,
           trailing: 'Focus Space',
         })
+        if (active) {
+          const moveTitle = 'Move to ' + (pinned ? 'Pinned' : 'Today') + ' in '
+          const score = Math.max(
+            matchScore(q, moveTitle + target.name),
+            matchScore(q, 'move to ' + target.name),
+          )
+          if (score >= 40)
+            add(score + 2, {
+              kind: 'move',
+              id: target.id,
+              icon: target.icon,
+              title: moveTitle,
+              trailing: target.name,
+            })
+        }
       }
+      if (args.windowMode === 'little') continue
+      for (const folder of folders(data, target)) {
+        const match = q.replace(/^(?:open|pin to) +/i, '')
+        const score = matchScore(match, folder.name)
+        if (score < 40 && !moving) continue
+        const base = { id: folder.id, spaceId: target.id, kind: 'folder' as const }
+        if (!moving && !/^pin to /i.test(q))
+          add(score + 1, { ...base, pin: false, title: 'Open ' + folder.path })
+        if ((moving || active) && !/^open /i.test(q))
+          add(score, {
+            ...base,
+            pin: true,
+            title: moving ? folder.path : 'Pin to ' + folder.path,
+            trailing: moving ? 'Move to Folder' : undefined,
+          })
+      }
+    }
   }
-  if (actionsOnly)
-    return options
-      .sort((a, b) => b.score - a.score)
-      .map(({ item }) => item)
-      .slice(0, 8)
+  if (moving) return ranked()
+  if (!site && !split && (actionsOnly || q)) {
+    for (const action of COMMANDS) {
+      const title = actionTitle(args, action)
+      if (!title) continue
+      if (
+        (action.id === 'clearSiteCache' || action.id === 'clearSiteCookies') &&
+        q &&
+        !title.toLowerCase().startsWith(q.toLowerCase())
+      )
+        continue
+      const count = memory?.usage[action.id] ?? 0
+      let score = q ? Math.max(matchScore(q, title), matchScore(q, action.aliases ?? '') * 0.9) : 1
+      if (!score) continue
+      if (q && action.id === 'clearSiteCache') score += 1
+      const priority = startingActions.indexOf(action.id)
+      if (!q) score += count ? 10 + Math.log2(count) : priority < 0 ? 0 : 5 - priority
+      else if (/^spl(?:i|it)?$/i.test(q) && splitActions.includes(action.id))
+        score = 100 - splitActions.indexOf(action.id)
+      else if (q) score += Math.min(6, Math.log2(1 + count))
+      // The default result of a short web query must not accidentally
+      // execute a command like Close Window, Clear Archive or Quit.
+      if (!actionsOnly && q.length < 3) score = Math.min(score, 58)
+      add(score, { kind: 'command', title, action })
+    }
+  }
+  if (actionsOnly) return ranked()
   const typed = q ? navigateTo(q, profile, site) : null
-  const address = !site && asAddress(q)
+  if (site) return typed ? [{ kind: 'search', url: typed, title: q, trailing: site.name }] : []
+  const address = asAddress(q)
   const used = new Set<string>()
-  if (!site) {
-    const seenTabs = new Set<ID>()
+  const seenTabs = new Set<ID>()
+  if (args.windowMode !== 'little')
     for (const target of [
       space,
       ...data.spaces.filter((s) => s.id !== space.id && s.profileId === profile.id && !split),
     ]) {
       for (const id of tabsIn(data, target)) {
-        if (id === currentId || seenTabs.has(id) || mode === 'location') continue
+        if (id === currentId || seenTabs.has(id)) continue
         seenTabs.add(id)
         const tab = tabById(data, id)!
         const title = titleOf(tab)
@@ -130,6 +279,7 @@ export function matches(args: Query): Result[] {
               matchScore(q, title),
               matchScore(q, displayURL(page.url)),
               matchScore(q, page.url) * 0.76,
+              typed === page.url ? 140 : 0,
             )
           : recency === -1
             ? tab.sleeping
@@ -138,58 +288,75 @@ export function matches(args: Query): Result[] {
             : 70 - recency
         if (!score) continue
         used.add(page.url)
-        add(score + (q ? 5 : 0), {
-          kind: 'tab',
-          id,
-          page,
-          icon: tab.icon,
-          title,
-          spaceId: target.id,
-          trailing: target.id !== space.id ? target.name : split ? 'Add to Split' : 'Switch to Tab',
-        })
+        add(
+          score +
+            (q ? 5 : 0) +
+            (q && tab.name && tab.name.toLowerCase().startsWith(q.toLowerCase()) ? 9 : 0),
+          {
+            kind: 'tab',
+            id,
+            page,
+            icon: tab.icon,
+            title,
+            spaceId: target.id,
+            trailing: target.id !== space.id ? target.name : split ? 'Add to Split' : 'Switch to Tab',
+          },
+        )
       }
     }
-    for (const [i, row] of history.entries()) {
-      if (used.has(row.url) || typed === row.url) continue
-      used.add(row.url)
-      const score = q
-        ? Math.max(
-            matchScore(q, displayURL(row.url)),
-            matchScore(q, row.title),
-            matchScore(q, row.url) * 0.8,
-          )
-        : 42 - i
-      if (score)
-        add(score - 3 + Math.min(7, row.visits), {
-          kind: 'history',
-          title: row.title || displayURL(row.url),
-          subtitle: row.url.replace(/^https?:\/\//, ''),
-          url: row.url,
-          favicon: row.favicon,
-        })
-    }
+  for (const [i, row] of history.entries()) {
+    if (used.has(row.url) || typed === row.url) continue
+    used.add(row.url)
+    const score = q
+      ? Math.max(
+          matchScore(q, displayURL(row.url)),
+          matchScore(q, row.title),
+          matchScore(q, row.url) * 0.8,
+        )
+      : 42 - i
+    if (score)
+      add(score - 3 + Math.min(7, row.visits), {
+        kind: 'history',
+        title: row.title || displayURL(row.url),
+        subtitle: row.url.replace(/^https?:\/\//, ''),
+        url: row.url,
+        favicon: row.favicon,
+      })
   }
-  if (typed && address === typed && !used.has(typed))
+  const answer = calculate(q)
+  if (answer) add(180, { kind: 'answer', value: answer, title: answer, subtitle: q, trailing: 'Copy' })
+  const domain = args.complete === false ? undefined : popularAddress(q)
+  if (domain && !used.has(domain.url))
+    add(94, { kind: 'address', url: domain.url, title: domain.host, trailing: 'Go to URL' })
+  if (typed && address === typed && (!used.has(typed) || split || mode === 'location'))
     add(150, { kind: 'address', url: typed, title: q, trailing: 'Go to URL' })
   else if (typed && !address) {
-    add(84, { kind: 'search', url: typed, title: q, trailing: site?.name ?? profile.engine })
+    add(84, { kind: 'search', url: typed, title: q, trailing: profile.engine })
     for (const [i, word] of suggestions.entries()) {
       if (word.toLowerCase() === q.toLowerCase()) continue
-      const url = navigateTo(word, profile, site)
+      const url = navigateTo(word, profile)
       if (url) add(64 - i, { kind: 'search', title: word, url })
     }
   }
-  const limit = 5
-  const result = options
-    .sort((a, b) => b.score - a.score)
-    .map((v) => v.item)
-    .slice(0, limit)
-  if (!q && !site && result.length < limit && !split) {
-    for (const id of ['newSpace', 'newFolder', 'split', 'library', 'shortcuts']) {
-      if (result.length >= limit) break
+  const result = ranked()
+  const whatYouTyped = result.findIndex((r) => r.kind === 'search' && r.title === q)
+  if (whatYouTyped > 1) result.splice(1, 0, ...result.splice(whatYouTyped, 1))
+  if (!q && !split) {
+    for (const id of [
+      'newSpace',
+      'newFolder',
+      'split',
+      'library',
+      'shortcuts',
+      'settings',
+      'help',
+      'history',
+    ]) {
+      if (result.length >= 5) break
       const action = COMMANDS.find((c) => c.id === id)!
-      result.push({ kind: 'command', title: action.title, action })
+      const title = actionTitle(args, action)
+      if (title) result.push({ kind: 'command', title, action })
     }
   }
-  return result
+  return result.slice(0, 5)
 }

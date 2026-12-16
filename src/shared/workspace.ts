@@ -15,6 +15,7 @@ import type {
   Theme,
   Workspace,
 } from './types'
+import { siteSearches } from './search'
 import { THEMES, cloneTheme } from './themes'
 import { displayURL, internalURL, webURL } from './urls'
 
@@ -34,22 +35,7 @@ export function newProfile(name = 'Default'): Profile {
     archiveHours: 12,
     engine: 'Google',
     sites: {},
-    searches: [
-      {
-        id: uid(),
-        name: 'YouTube',
-        keyword: 'youtube',
-        template: 'https://www.youtube.com/results?search_query=%s',
-      },
-      {
-        id: uid(),
-        name: 'Wikipedia',
-        keyword: 'wiki',
-        template: 'https://en.wikipedia.org/wiki/Special:Search?search=%s',
-      },
-      { id: uid(), name: 'GitHub', keyword: 'github', template: 'https://github.com/search?q=%s' },
-      { id: uid(), name: 'ChatGPT', keyword: 'gpt', template: 'https://chatgpt.com/?q=%s' },
-    ],
+    searches: siteSearches(),
   }
 }
 

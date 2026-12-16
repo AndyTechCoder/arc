@@ -20,7 +20,7 @@ npm start
 
 ## Try a browsing session
 
-1. Open **New Tab** with ⌘T. Type an address or a search, or press Tab with an empty field to see commands. ⌘L edits the current address.
+1. Open **New Tab** with ⌘T. Type an address or a search, or press Tab with an empty field to see commands. ⌘L edits the current address. With a site shortcut such as `git` in the field, press Tab to search GitHub. ⌘Return opens a result in the background and keeps the bar open.
 2. Use ⌘D to pin. Drag a tab into a folder or up to Favorites. Double-click a tab's title to rename it. ⌘W archives a Today tab or closes a pinned page while keeping its pin. ⇧⌘T brings back a closed tab.
 3. Shift-click a link to Peek. Press Escape to dismiss it or ⌘O to keep it. Use ⌃⇧= to add a split, then drag the divider to adjust the panes.
 4. Switch Spaces with ⌥⌘← and ⌥⌘→. Spaces with the same Profile share Favorites and sign-ins. Use a separate Profile for an independent cookie jar, history, extensions and site preferences.
@@ -45,7 +45,7 @@ This is an independent reconstruction in development. The Browser Company has no
 
 - Sidebar state, documents and preferences live in `Sidebar.json`. History and downloads use SQLite. These files are readable by the local account. Private windows use in-memory browser state. Files explicitly downloaded remain on disk.
 - Page contents are sandboxed with context isolation. Only the trusted interface gets the browser's IPC bridge. Optional extensions and custom Boost JavaScript can change sites and read page data. Only use code you trust.
-- Online search suggestions are off by default. Turning them on sends search text to the configured provider. Browsing and extensions can contact external services.
+- [Online search suggestions](docs/privacy.md) are off by default. Turning them on sends search text to the configured provider. Browsing and extensions can contact external services.
 
 ## Test and package
 

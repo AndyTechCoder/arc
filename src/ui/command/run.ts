@@ -1,0 +1,101 @@
+import { resultKey, type Result } from '../../shared/ranking'
+import { navigateTo } from '../../shared/urls'
+import type { SiteSearch } from '../../shared/types'
+import { current, get, present, request, update } from '../store'
+import { copyText, execute } from '../browser/actions'
+import {
+  focusSpace,
+  focusTab,
+  joinTabs,
+  moveTo,
+  openURL,
+  promote,
+  revealItem,
+} from '../browser/navigation'
+import type { Bar } from './useResults'
+
+export function runResult(
+  bar: Bar,
+  result: Result | undefined,
+  text: string,
+  site: SiteSearch | undefined,
+  actions: boolean,
+  background: boolean,
+  force: boolean,
+) {
+  const state = get()
+  const { profile, tab, page } = current(state)
+  const split = bar.mode === 'split' || bar.mode === 'vertical'
+  const axis = bar.mode === 'vertical' ? 'vertical' : 'horizontal'
+  const shouldKeep =
+    background && !split && state.options.mode !== 'little' && bar.mode !== 'move' && !actions
+  const options = {
+    background: shouldKeep,
+    replace: bar.mode === 'location' && !shouldKeep,
+    destination: shouldKeep ? undefined : bar.destination,
+    axis: split ? (axis as 'horizontal' | 'vertical') : undefined,
+    before: bar.before,
+  }
+  if (force || !result) {
+    if (!actions && bar.mode !== 'move') {
+      const url = navigateTo(text, profile, site)
+      if (url) openURL(url, options)
+    }
+    return
+  }
+  const choice = resultKey(result)
+  if (choice && !site && state.options.mode !== 'incognito')
+    void request('recordPick', { profileId: profile.id, query: text.trim(), choice })
+  switch (result.kind) {
+    case 'answer':
+      present()
+      copyText(result.value, 'Copied Answer')
+      break
+    case 'command':
+      present()
+      execute(result.action.id)
+      break
+    case 'space':
+      focusSpace(result.id)
+      break
+    case 'move':
+    case 'folder': {
+      const spaceId = result.kind === 'folder' ? result.spaceId : result.id
+      if (result.kind === 'folder' && !result.pin) {
+        focusSpace(spaceId)
+        update((s) => {
+          revealItem(s, result.id, spaceId)
+          s.layout.folders[result.id] = true
+          if (s.layout.sidebarHidden) s.edge = true
+        })
+        requestAnimationFrame(() => {
+          const row = document.querySelector<HTMLElement>('[data-item="' + CSS.escape(result.id) + '"]')
+          row?.scrollIntoView({ block: 'nearest' })
+          row?.focus({ preventScroll: true })
+        })
+      } else if (state.little || state.peek) promote(spaceId)
+      else if (tab)
+        moveTo(
+          [tab.id],
+          {
+            spaceId,
+            zone: result.kind === 'move' && !page?.home ? 'today' : 'pinned',
+            folderId: result.kind === 'folder' ? result.id : undefined,
+          },
+          true,
+        )
+      break
+    }
+    case 'tab':
+      if (shouldKeep) openURL(result.page.url, { title: result.title, background: true })
+      else if (split && tab) joinTabs(tab.id, result.id, axis, bar.before)
+      else if (bar.destination || state.little)
+        openURL(result.page.url, { destination: bar.destination, title: result.title })
+      else focusTab(result.id, undefined, result.spaceId)
+      break
+    case 'address':
+    case 'history':
+    case 'search':
+      openURL(result.url, { ...options, title: result.kind === 'history' ? result.title : '' })
+  }
+}

@@ -56,18 +56,28 @@ export function Intro() {
   }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (get().panel || e.defaultPrevented || e.target instanceof HTMLButtonElement) return
-      if (e.key === 'Escape' && !step) {
+      if (get().panel || e.defaultPrevented) return
+      if (e.key === 'Escape' && !step && !skipMotion) {
+        e.preventDefault()
+        e.stopPropagation()
         settle(true)
         return
       }
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
         if (step) finish()
         else setStep(1)
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+    const changed = () => {
+      if (reduce.matches) settle(true)
+    }
+    reduce.addEventListener('change', changed)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      reduce.removeEventListener('change', changed)
+    }
   })
   return (
     <div

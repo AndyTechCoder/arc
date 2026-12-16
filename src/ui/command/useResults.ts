@@ -1,0 +1,116 @@
+import { useEffect, useMemo, useState } from 'react'
+import { matches } from '../../shared/ranking'
+import type { HistoryEntry, SiteSearch } from '../../shared/types'
+import { asAddress } from '../../shared/urls'
+import { current, request, useUI, type Panel } from '../store'
+
+export type Bar = Extract<Panel, { kind: 'bar' }>
+interface LocalMatches {
+  profileId: string
+  query: string
+  history: HistoryEntry[]
+  choice?: string
+  usage: Record<string, number>
+}
+export function useResults(
+  bar: Bar,
+  text: string,
+  actions: boolean,
+  complete: boolean,
+  site?: SiteSearch,
+) {
+  const state = useUI()
+  const { tab, profile, space } = current(state)
+  const [local, cache] = useState<LocalMatches>()
+  const [remote, suggest] = useState<{ profileId: string; query: string; items: string[] }>()
+  const query = text.trim()
+  const moving = bar.mode === 'move'
+  const remoteEnabled =
+    state.options.mode !== 'incognito' &&
+    (profile.suggest ?? state.data.settings.suggest) &&
+    ['Google', 'Bing', 'DuckDuckGo'].includes(profile.engine)
+  useEffect(() => {
+    if (site || moving) return
+    let stale = false
+    const profileId = profile.id
+    Promise.all([
+      request('commandMemory', { profileId, query }),
+      actions ? [] : request('history', { profileId, query, limit: 15, ranked: Boolean(query) }),
+    ]).then(([memory, history]) => {
+      if (!stale) cache({ profileId, query, history, ...memory })
+    })
+    return () => {
+      stale = true
+    }
+  }, [query, profile.id, site, actions, moving])
+  useEffect(() => {
+    if (
+      !remoteEnabled ||
+      site ||
+      moving ||
+      actions ||
+      query.length < 2 ||
+      query.length > 140 ||
+      asAddress(query) ||
+      /^(?:\w+:|\/)|[@\\]/.test(query)
+    )
+      return
+    let stale = false
+    const profileId = profile.id
+    const timer = setTimeout(() => {
+      void request('suggestion', { profileId, query }).then((items) => {
+        if (!stale) suggest({ profileId, query, items })
+      })
+    }, 175)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [query, profile.id, profile.engine, site, actions, moving, remoteEnabled])
+  const results = useMemo(() => {
+    const currentProfile = local?.profileId === profile.id ? local : undefined
+    return matches({
+      data: state.data,
+      space,
+      input: text,
+      mode: bar.mode,
+      history: currentProfile?.query === query ? currentProfile.history : [],
+      memory: currentProfile && {
+        choice: currentProfile.query === query ? currentProfile.choice : undefined,
+        usage: currentProfile.usage,
+      },
+      recent: state.mru,
+      layout: state.layout,
+      windowMode: state.options.mode,
+      suggestions:
+        remoteEnabled && remote?.profileId === profile.id && remote.query === query ? remote.items : [],
+      site,
+      actionsOnly: actions,
+      currentId: tab?.id,
+      complete,
+    })
+  }, [
+    local,
+    remote,
+    profile.id,
+    state.data,
+    space,
+    bar.mode,
+    text,
+    query,
+    state.mru,
+    state.layout,
+    state.options.mode,
+    site,
+    actions,
+    tab?.id,
+    complete,
+    remoteEnabled,
+  ])
+  function forget(url: string) {
+    void request('forget', { profileId: profile.id, url })
+    if (local)
+      cache({ ...local, choice: undefined, history: local.history.filter((row) => row.url !== url) })
+  }
+  return { results, forget, remoteEnabled }
+}

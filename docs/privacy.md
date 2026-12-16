@@ -1,0 +1,25 @@
+# Your data in Arc Rebuilt
+
+This project runs locally without an Arc account. It does not upload your workspace to the project maintainers or The Browser Company.
+
+## What happens when you type
+
+**Online search suggestions start off.** The Command Bar checks open tabs, local history, a list of common addresses, folders, commands and shortcuts. Arithmetic is evaluated locally. Picking a result can change the order of later results in that Profile. A local database keeps up to 2,048 associations between a hash of a query and the chosen result, which can include a URL. Short queries can be guessed from their hashes. The database also keeps action counts.
+
+In **Settings → Profiles**, choose the Profile and turn on **Include search engine suggestions** to send eligible text to the selected provider after a short pause. Google, DuckDuckGo and Bing have suggestion integrations. Queries that already look like addresses, scoped Site Search terms and Incognito suggestions stay local while you type. Submitting a web search sends the terms to its provider, including in Incognito. Opening a site contacts that site and may load resources from others.
+
+## On this computer
+
+Each regular Profile has separate Chromium site storage, cookies, history, permissions, extensions and Favorites. Spaces with the same Profile use that same sign-in state. A Blank Window also uses its opening Profile for browsing data. A new set of tabs in a Blank Window doesn't give you a private session.
+
+On macOS the application directory is `~/Library/Application Support/Arc Rebuilt/`. `Sidebar.json` and a backup contain the workspace, including tab addresses, pinned destinations, archived tabs, documents, Boosts and preferences. `Library.sqlite` contains visit records, navigation history, Command Bar preferences and download records. Saved navigation contains page addresses, titles and scroll offsets. The browser excludes Chromium’s serialized page state, which can contain form values. Treat these files as private. Anyone who can read them can recover information about your activity.
+
+- **Clear Browsing Data** in Settings or the Command Bar lets you clear history, cookies and site data, or cache for the selected Profile. Clearing history also removes saved navigation records and learned Command Bar selections in the chosen period. It leaves the sidebar, pinned destinations, archived tabs and downloaded files in place.
+- **View Archive** lets you remove archived tabs. **View Downloads** manages download records and files. Exports, copies and backups you keep are separate.
+- Incognito uses a separate in-memory session and disables extensions and online suggestions. Downloaded files, anything you copy or share, and records held by sites, networks and your operating system may remain after the window closes.
+
+## Site access
+
+Choose **Site Control Center** to change a site's permissions. Extensions and custom Boost scripts you enable may see and change page contents. Install only extensions you trust. A page capture may include names, account details or other private information. Review the image or document before sharing it.
+
+Arc Rebuilt is a development build. It has no automatic security update channel. Keep an independent backup and use a separate test profile when evaluating it.

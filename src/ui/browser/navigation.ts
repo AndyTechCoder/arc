@@ -107,17 +107,23 @@ export function cycleTab(delta: number) {
   focusTab(ids[(index + delta + ids.length) % ids.length])
 }
 
-export function openBar(mode: BarMode = 'new', text?: string, destination?: Position) {
+export function openBar(
+  mode: BarMode = 'new',
+  text?: string,
+  destination?: Position,
+  before?: boolean,
+  compact = false,
+) {
   const panel = get().panel
-  if (mode === 'location' && !text && !get().library) {
-    const field = document.querySelector<HTMLInputElement>('.page-frame.active.visible .dev-field input')
-    if (field) {
-      present()
-      field.focus()
-      field.select()
-      return
-    }
-  }
+  const placement = compact
+    ? 'compact'
+    : mode === 'location' &&
+        !text &&
+        !get().library &&
+        !get().peek &&
+        document.querySelector('.page-frame.active.visible .dev-toolbar')
+      ? 'developer'
+      : undefined
   if (panel?.kind === 'bar' && panel.mode === mode && !text) {
     present()
     focusContent()
@@ -128,7 +134,7 @@ export function openBar(mode: BarMode = 'new', text?: string, destination?: Posi
       s.find = undefined
       s.multi = []
       hidePanel(s)
-      s.panel = { kind: 'bar', mode, text, destination }
+      s.panel = { kind: 'bar', mode, text, destination, before, placement }
     })
   }
 }
@@ -239,7 +245,7 @@ export function openURL(
       } as Record<string, string>
     )[url]
   }
-  if (options.replace && page) {
+  if (options.replace && !options.background && page) {
     replacePage(page.id, url, options.title)
     return
   }
@@ -266,7 +272,7 @@ export function openURL(
   const created = options.page ? { ...options.page } : pageFor(url, options.title)
   let addedId = ''
   organize((s) => {
-    hidePanel(s)
+    if (!options.background || s.panel?.kind !== 'bar') hidePanel(s)
     const target = spaceById(s.data, dest.spaceId)
     if (s.peek?.id === created.id) {
       s.peek = undefined
@@ -513,16 +519,20 @@ export function pin(tab: Tab, spaceId = get().spaceId) {
   })
 }
 
-export function moveTo(ids: ID[], dest: Position) {
+export function moveTo(ids: ID[], dest: Position, follow = false) {
   const active = current().tab?.id
   let moved = false
   organize((s) => {
     moved = moveItems(s.data, ids, dest)
     if (!moved) return
     if (dest.zone === 'pinned' && ids.length) revealItem(s, ids[0], dest.spaceId)
-    if (active && ids.includes(active) && dest.spaceId === s.spaceId) {
+    if (active && ids.includes(active) && (dest.spaceId === s.spaceId || follow)) {
+      if (dest.spaceId !== s.spaceId) {
+        s.selected[s.spaceId] = null
+        spaceById(s.data, s.spaceId).activeId = null
+      }
       selectTab(s.data, active, dest.spaceId)
-      selectInWindow(s, active)
+      selectInWindow(s, active, dest.spaceId)
     }
     s.multi = []
     hidePanel(s)

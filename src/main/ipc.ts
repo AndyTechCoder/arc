@@ -175,6 +175,8 @@ export function serveIPC(
       return clipboard.readText()
     },
     openExternal: openProtocol,
+    commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
+    recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
     history: (ctx, arg) =>
       ctx.library.history(arg.profileId, arg.query, arg.limit, arg.offset, arg.ranked),
     visit: (ctx, arg) => {

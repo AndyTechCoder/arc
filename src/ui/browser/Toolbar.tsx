@@ -221,7 +221,7 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
         : displayURL(page.url)
   function edit() {
     activate(page)
-    openBar(page ? 'location' : 'new')
+    openBar(page ? 'location' : 'new', undefined, undefined, undefined, !wide)
   }
   async function menu() {
     activate(page)
@@ -324,6 +324,7 @@ function PinnedButtons({ profile }: { profile: Profile }) {
 }
 
 function DeveloperAddress({ page, profile }: { page: Page; profile: Profile }) {
+  const overlay = useUI((s) => s.panel?.kind === 'bar' && s.panel.placement === 'developer')
   const [text, edit] = useState<string>()
   const [rows, list] = useState<HistoryEntry[]>([])
   const [highlight, choose] = useState(-1)
@@ -351,7 +352,7 @@ function DeveloperAddress({ page, profile }: { page: Page; profile: Profile }) {
     focusContent()
   }
   return (
-    <div className="dev-field">
+    <div className="dev-field" aria-hidden={overlay}>
       <input
         ref={field}
         role="combobox"

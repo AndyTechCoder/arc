@@ -1,10 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { commandsById } from '../shared/commands'
 import { DatabaseSync } from 'node:sqlite'
 import { applyPatches, enablePatches, type Patch } from 'immer'
 import { createWorkspace, defaults, validateWorkspace } from '../shared/workspace'
 import type { Bookmark, Download, HistoryEntry, ID, Workspace } from '../shared/types'
 import { webURL } from '../shared/urls'
+import { upgradeSearches } from '../shared/search'
 import { navigationSnapshot, type SavedNavigation } from './navigation'
 
 enablePatches()
@@ -36,6 +39,7 @@ export class WorkspaceStore {
       try {
         const data = validateWorkspace(JSON.parse(readFileSync(filename, 'utf8')))
         data.settings = { ...defaults(), ...data.settings }
+        for (const profile of data.profiles) upgradeSearches(profile)
         this.data = data
         this.dirty = filename !== this.file
         this.backedUp = filename !== this.file
@@ -126,6 +130,10 @@ export class WorkspaceStore {
   }
 }
 
+function queryHash(query: string) {
+  return createHash('sha256').update(query.toLowerCase().trim()).digest('hex')
+}
+
 export class LibraryDB {
   private db: DatabaseSync
   constructor(directory?: string) {
@@ -141,11 +149,56 @@ export class LibraryDB {
       CREATE INDEX IF NOT EXISTS history_date ON history(profile,lastVisit DESC);
       CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY, profile TEXT, started INTEGER, payload TEXT);
       CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS picks(
+        profile TEXT NOT NULL, queryHash TEXT NOT NULL, choice TEXT NOT NULL, touched INTEGER NOT NULL,
+        PRIMARY KEY(profile,queryHash)
+      );
+      CREATE INDEX IF NOT EXISTS picks_date ON picks(profile,touched DESC);
+      CREATE TABLE IF NOT EXISTS actionUsage(
+        profile TEXT NOT NULL, id TEXT NOT NULL, uses INTEGER NOT NULL, touched INTEGER NOT NULL,
+        PRIMARY KEY(profile,id)
+      );
       CREATE TABLE IF NOT EXISTS navigation(
         profile TEXT NOT NULL, page TEXT NOT NULL, touched INTEGER NOT NULL, payload TEXT NOT NULL,
         PRIMARY KEY(profile,page)
       );
     `)
+  }
+
+  // Learn from a selection, never from a keystroke alone. An exact query
+  // lookup only influences a row that independently matches this search.
+  recordPick(profile: ID, query: string, choice: string, now = Date.now()) {
+    if (choice.startsWith('action:') && commandsById.has(choice.slice(7))) {
+      this.db
+        .prepare(
+          `INSERT INTO actionUsage VALUES(?,?,1,?)
+        ON CONFLICT(profile,id) DO UPDATE SET uses=uses+1,touched=excluded.touched`,
+        )
+        .run(profile, choice.slice(7), now)
+    }
+    if (!query.trim() || query.length > 128 || !choice || choice.length > 2048) return
+    this.db
+      .prepare('INSERT OR REPLACE INTO picks VALUES(?,?,?,?)')
+      .run(profile, queryHash(query), choice, now)
+    this.db
+      .prepare(
+        `DELETE FROM picks WHERE rowid IN
+       (SELECT rowid FROM picks WHERE profile=? ORDER BY touched DESC LIMIT -1 OFFSET 2048)`,
+      )
+      .run(profile)
+  }
+  commandMemory(profile: ID, query: string) {
+    const match =
+      query.trim() && query.length <= 128
+        ? this.db
+            .prepare('SELECT choice FROM picks WHERE profile=? AND queryHash=?')
+            .get(profile, queryHash(query))
+        : undefined
+    const usage = this.db.prepare('SELECT id,uses FROM actionUsage WHERE profile=?').all(profile)
+    return {
+      choice: match ? String(match.choice) : undefined,
+      usage: Object.fromEntries(usage.map((r) => [String(r.id), Number(r.uses)])),
+    }
   }
 
   visit(profile: ID, page: Bookmark, count = true, now = Date.now()) {
@@ -223,6 +276,7 @@ export class LibraryDB {
   removeHistory(profile: ID, url?: string, since = 0) {
     if (url) {
       this.db.prepare('DELETE FROM history WHERE profile=? AND url=?').run(profile, url)
+      this.db.prepare('DELETE FROM picks WHERE profile=? AND choice=?').run(profile, url)
       this.db
         .prepare(
           "DELETE FROM navigation WHERE profile=? AND EXISTS (SELECT 1 FROM json_each(payload,'$.entries') WHERE value->>'url'=?)",
@@ -230,11 +284,14 @@ export class LibraryDB {
         .run(profile, url)
     } else {
       this.db.prepare('DELETE FROM history WHERE profile=? AND lastVisit>=?').run(profile, since)
+      this.db.prepare('DELETE FROM picks WHERE profile=? AND touched>=?').run(profile, since)
+      this.db.prepare('DELETE FROM actionUsage WHERE profile=? AND touched>=?').run(profile, since)
       this.db.prepare('DELETE FROM navigation WHERE profile=? AND touched>=?').run(profile, since)
     }
   }
 
   clearProfile(id: ID) {
+    this.removeHistory(id)
     this.db.prepare('DELETE FROM downloads WHERE profile=?').run(id)
     this.put('extensions-' + id, [])
     this.put('directory-' + id, '')

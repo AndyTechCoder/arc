@@ -35,7 +35,14 @@ export interface Anchor {
 }
 
 export type Panel =
-  | { kind: 'bar'; mode: BarMode; text?: string; destination?: Position }
+  | {
+      kind: 'bar'
+      mode: BarMode
+      text?: string
+      destination?: Position
+      before?: boolean
+      placement?: 'compact' | 'developer'
+    }
   | { kind: 'plus' }
   | { kind: 'sidebarMenu' }
   | { kind: 'spaceMenu'; id: ID }

@@ -608,10 +608,18 @@ export function execute(id: string) {
       break
     case 'split':
     case 'vertical':
-      if (state.peek) promote(space.id, id === 'split' ? 'horizontal' : 'vertical')
-      else if (tab && tab.pages.length < MAX_PANES) openBar(id)
+    case 'splitTop':
+    case 'splitBottom':
+    case 'splitLeft':
+    case 'splitRight': {
+      const horizontal = ['split', 'splitLeft', 'splitRight'].includes(id)
+      const before = id === 'splitTop' || id === 'splitLeft'
+      if (state.peek) promote(space.id, horizontal ? 'horizontal' : 'vertical')
+      else if (tab && tab.pages.length < MAX_PANES)
+        openBar(horizontal ? 'split' : 'vertical', undefined, undefined, before)
       else toast(tab ? 'Cannot Add New Pane' : 'Open a tab to start a Split View.')
       break
+    }
     case 'copy':
     case 'markdown':
     case 'quote':
@@ -665,6 +673,19 @@ export function execute(id: string) {
     case 'findPrev':
       findInPage(false)
       break
+    case 'clearSiteCookies':
+    case 'clearSiteCache': {
+      const origin = page && webURL(page.url)?.origin
+      if (!page || !origin) break
+      const kind = id === 'clearSiteCache' ? 'cache' : 'cookies'
+      void request('clear', { profileId: current().profile.id, origin, kinds: [kind] })
+        .then(() => {
+          if (pageById(get(), page.id)?.url === page.url)
+            void guestAction(kind === 'cache' ? 'hardReload' : 'reload', page)
+        })
+        .catch(notifyError)
+      break
+    }
     case 'forceReload':
       void guestAction('hardReload')
       break

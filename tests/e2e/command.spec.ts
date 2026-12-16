@@ -1,0 +1,173 @@
+import { test, expect, mod, primary } from './browser'
+
+test('search scopes, completion ranges, Escape restoration, calculator, action order', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.intro.settled')).toBeVisible()
+  await d.skip()
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.pressSequentially('twit')
+  await expect(field).toHaveValue('twitch.tv')
+  await expect
+    .poll(() => field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd]))
+    .toEqual([4, 9])
+  await expect(p.locator('.site-hint')).toHaveText('Search XTab')
+  await field.press('Tab')
+  await expect(field).toHaveValue('')
+  await expect(field).toHaveAttribute('placeholder', 'Search…')
+  await field.press('Backspace')
+  await expect(field).toHaveValue('twit')
+  await field.fill('gm')
+  await expect(p.locator('.site-hint')).toHaveCount(0)
+  await field.fill('git')
+  await field.press('Space')
+  await expect(p.locator('.scope,.site-hint')).toHaveCount(0)
+  await field.press('Backspace')
+  await field.press('Tab')
+  await field.fill('test repo')
+  const row = p.locator('.result.selected')
+  await expect(row).toHaveCSS('background-color', 'rgb(116, 63, 199)')
+  await expect(p.locator('.scope')).toHaveText('GitHub')
+  await expect(p.locator('.result')).toHaveCount(1)
+  await d.snap(info.outputPath('search-github.png'))
+  await field.press('Escape')
+  await expect(field).toHaveValue('')
+  await field.press('Tab')
+  await expect(p.locator('.scope')).toHaveText('Actions')
+  await expect(row).toContainText('Archive Tab')
+  await field.fill('spl')
+  await expect(row).toContainText('Add Split View')
+  await expect(p.locator('.result-main strong').first()).toHaveText('Add Split View')
+  expect((await p.locator('.result-main strong').allTextContents()).slice(1, 5)).toEqual([
+    'Add Top Split',
+    'Add Left Split',
+    'Add Right Split',
+    'Add Bottom Split',
+  ])
+  await d.snap(info.outputPath('search-actions.png'))
+  await field.press('Escape')
+  await expect(field).toHaveValue('')
+  await field.fill('4*(22+3)/2')
+  await expect(row).toContainText('50')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await expect.poll(() => p.evaluate(() => window.arc.request('clipboard', {}))).toEqual('50')
+})
+
+test('background Return duplicates a Switch to Tab while keeping the same tab and editor', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('T', [primary])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const front = (await d.snapshot()).spaces[0].activeId
+  await d.guestKey('T', [primary])
+  const field = p.locator('.command input')
+  await field.fill('Hotel de Russ')
+  await expect(p.locator('.result.selected')).toContainText('Switch to Tab')
+  for (const count of [3, 4]) {
+    await field.press(mod + '+Enter')
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('Hotel de Russ')
+    await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(count)
+    const data = await d.snapshot()
+    const { activeId, today } = data.spaces[0]
+    expect(activeId).toBe(front)
+    expect(data.items[today[0]]).toMatchObject({ kind: 'tab', pages: [{ url: d.url }] })
+    await expect(p.locator('.side-row.current')).toContainText('Italian Gardens')
+    await expect(p.getByText('New Tab Created')).toHaveCount(0)
+  }
+  await d.snap(info.outputPath('search-background.png'))
+  await field.press('Escape')
+  await d.guestKey('L', [primary])
+  const developer = p.locator('.page-frame.active.visible .dev-toolbar')
+  const overlay = p.locator('.command')
+  const rect = (await developer.boundingBox())!
+  expect(await overlay.boundingBox()).toMatchObject({ x: rect.x, y: rect.y, width: rect.width })
+  await expect(overlay.locator('.bar-info')).toHaveCount(0)
+  await field.fill(d.url + 'postcard')
+  await field.press(mod + '+Enter')
+  await expect(field).toBeFocused()
+  expect((await d.snapshot()).spaces[0].activeId).toBe(front)
+  await d.snap(info.outputPath('search-developer.png'))
+  await field.press('Escape')
+})
+
+test('the sidebar field anchors a compact search and the suggestions notice can be dismissed', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const address = p.locator('.sidebar .address')
+  const frame = (await address.boundingBox())!
+  await address.locator('.address-body').click()
+  const bar = p.locator('.command')
+  await expect(bar).toBeVisible()
+  await expect.poll(() => bar.boundingBox()).toMatchObject({ x: frame.x, y: frame.y, width: 350 })
+  await bar.locator('input').fill('')
+  await d.snap(info.outputPath('search-compact.png'))
+  await p.keyboard.press('Escape')
+  await p.keyboard.press(mod + '+l')
+  await expect(bar).toBeVisible()
+  expect(await bar.boundingBox()).toMatchObject({ width: 766 })
+  await p.keyboard.press('Escape')
+  await p.keyboard.press(mod + '+t')
+  const infoButton = p.getByRole('button', { name: 'About Search Suggestions' })
+  await infoButton.click()
+  await expect(infoButton).toHaveCount(0)
+  await expect(bar.getByText('Search engine suggestions are off.')).toBeVisible()
+  expect(await bar.boundingBox()).toMatchObject({ height: 328 })
+  expect(await bar.locator('.suggestions-notice').boundingBox()).toMatchObject({ height: 60 })
+  await d.snap(info.outputPath('search-notice.png'))
+  await bar.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(bar.locator('.suggestions-notice')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await p.keyboard.press(mod + '+t')
+  await expect(bar).toBeVisible()
+  await expect(infoButton).toHaveCount(0)
+  expect((await d.snapshot()).settings.suggestionsNoticeDismissed).toBe(true)
+})
+test('folder commands reveal and pin, Move follows the current page, and Add Left Split inserts before it', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const start = (await d.snapshot()).spaces[0].activeId!
+  async function command(query: string, title: string) {
+    await d.guestKey('T', [primary])
+    await p.locator('.command input').fill(query)
+    await p.locator('.result').filter({ hasText: title }).first().click()
+    await expect(p.locator('.command')).toHaveCount(0)
+  }
+  await command('pin to arc basics', 'Pin to Personal / Arc Basics')
+  await expect(p.locator('.folder')).toHaveAttribute('aria-expanded', 'true')
+  const pinned = await d.snapshot()
+  const folder = pinned.items[pinned.spaces[0].pinned[1]]
+  expect(folder.kind === 'folder' && folder.children.at(-1)).toBe(start)
+  await d.guestKey('D', [primary])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toContain(start)
+  await command('move', 'Move to Today in')
+  await expect.poll(async () => (await d.snapshot()).spaces[1].activeId).toBe(start)
+  expect((await d.snapshot()).spaces[0].activeId).toBeNull()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('T', [primary])
+  await p.locator('.command input').fill('add left split')
+  await p.locator('.result').filter({ hasText: 'Add Left Split' }).first().click()
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const split = (await d.snapshot()).items[start]
+  expect(split).toMatchObject({
+    kind: 'tab',
+    axis: 'horizontal',
+    pages: [{ url: d.url + 'next' }, { url: d.url }],
+  })
+})

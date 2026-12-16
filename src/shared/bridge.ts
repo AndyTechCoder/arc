@@ -148,6 +148,8 @@ export interface Requests {
     HistoryEntry[],
   ]
   visit: [{ profileId: ID; page: Bookmark; count: boolean }, void]
+  commandMemory: [{ profileId: ID; query: string }, { choice?: string; usage: Record<string, number> }]
+  recordPick: [{ profileId: ID; query: string; choice: string }, void]
   forget: [{ profileId: ID; url: string }, void]
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
   favicon: [{ id: number; url: string }, string | null]

@@ -1,0 +1,135 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createWorkspace, makeFolder, newProfile, openTab } from '../../src/shared/workspace'
+import { calculate } from '../../src/shared/calculator'
+import {
+  completeAddress,
+  matchSite,
+  popularAddress,
+  siteColor,
+  upgradeSearches,
+} from '../../src/shared/search'
+import { matches } from '../../src/shared/ranking'
+import { LibraryDB } from '../../src/main/storage'
+import { navigateTo } from '../../src/shared/urls'
+
+test('the active search keyword is independent of its colour and host completion', () => {
+  const p = newProfile()
+  assert.equal(p.searches.length, 19)
+  assert.equal(matchSite(p.searches, 'youT')?.name, 'YouTube')
+  assert.equal(matchSite(p.searches, 'gmail'), undefined)
+  assert.equal(matchSite(p.searches, 'gm'), undefined)
+  assert.equal(matchSite(p.searches, 'mail')?.name, 'Gmail')
+  assert.equal(matchSite(p.searches, 'git '), undefined)
+  assert.equal(matchSite(p.searches, 'twit')?.name, 'X')
+  assert.equal(popularAddress('twit')?.host, 'twitch.tv')
+  assert.equal(
+    completeAddress('Git', 'https://github.com/owner/repo?private=1#location'),
+    'hub.com/owner/repo',
+  )
+  assert.equal(completeAddress('git', 'https://user@github.com/'), '')
+  assert.equal(completeAddress('www.', 'https://www.example.com/?q=test'), 'example.com')
+  const site = matchSite(p.searches, 'you')!
+  site.keyword = 'yt'
+  assert.equal(siteColor(site), '#ff0000')
+  assert.equal(
+    navigateTo('tea & coffee', p, site),
+    'https://www.youtube.com/results?search_query=tea%20%26%20coffee',
+  )
+  p.searches = p.searches.slice(0, 4)
+  upgradeSearches(p)
+  assert.equal(p.searches.length, 4)
+})
+test('calculator handles precedence and rejects partial, unsafe and non-finite input', () => {
+  for (const [expression, result] of Object.entries({
+    '3*10-2': '28',
+    '-2^2': '-4',
+    '3 × (5 + 2) ÷ 2': '10.5',
+    '2^3^2': '512',
+    '0.1 + 0.2': '0.3',
+    '1e3 * 12%': '120',
+    '(1+3)=': '4',
+  }))
+    assert.equal(calculate(expression), result, expression)
+  for (const expression of [
+    '1',
+    '-23.25',
+    '1234.',
+    'https://1+2',
+    '1/0',
+    '(1+2',
+    '1+',
+    '1e-2',
+    '2+alert(1)',
+    '1+1'.repeat(200),
+    'NaN*2',
+    '3+4;2',
+    '2.0.1',
+  ])
+    assert.equal(calculate(expression), undefined, expression)
+})
+test('a chosen result only boosts a matching row in the same profile until history is cleared', () => {
+  const db = new LibraryDB()
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const a = space.profileId
+  const args = {
+    space,
+    data,
+    mode: 'new' as const,
+    input: 'sett',
+    recent: [],
+    actionsOnly: false,
+    suggestions: [],
+    history: [],
+  }
+  const page = { url: 'https://test.example/other', title: 'Other Settings', visits: 1, lastVisit: 1 }
+  assert.equal(matches({ ...args, history: [page] })[0].kind, 'command')
+  db.recordPick(a, ' Sett ', page.url, 12)
+  const memory = db.commandMemory(a, 'sett')
+  assert.equal(matches({ ...args, history: [page], memory })[0].kind, 'history')
+  assert.equal(matches({ ...args, memory })[0].kind, 'command')
+  assert.equal(db.commandMemory('other', 'sett').choice, undefined)
+  db.recordPick(a, '', 'action:sidebar', 25)
+  const used = db.commandMemory(a, '')
+  assert.equal(matches({ ...args, input: '', memory: used, actionsOnly: true })[0].title, 'Hide Sidebar')
+  db.removeHistory(a, page.url)
+  assert.equal(db.commandMemory(a, 'sett').choice, undefined)
+  db.removeHistory(a, undefined, 26)
+  assert.equal(db.commandMemory(a, '').usage.sidebar, 1)
+  db.clearProfile(a)
+  assert.deepEqual(db.commandMemory(a, '').usage, {})
+  db.close()
+})
+test('folder suggestions match a single path component and can follow tabs across Spaces', () => {
+  const data = createWorkspace()
+  const [first, second] = data.spaces
+  const root = { zone: 'pinned' as const, spaceId: second.id }
+  const parent = makeFolder(data, root, 'Travel')!
+  makeFolder(data, { ...root, folderId: parent }, 'Itinerary')
+  const run = (input: string) =>
+    matches({
+      data,
+      space: first,
+      currentId: first.activeId!,
+      input,
+      mode: 'new',
+      actionsOnly: false,
+      recent: [],
+      suggestions: [],
+      history: [],
+    })
+  const folders = (query: string) =>
+    run(query)
+      .filter((r) => r.kind === 'folder')
+      .map((r) => r.title)
+  assert.deepEqual(folders('itiner'), [
+    'Open Work / Travel / Itinerary',
+    'Pin to Work / Travel / Itinerary',
+  ])
+  assert.deepEqual(folders('travel'), ['Open Work / Travel', 'Pin to Work / Travel'])
+  assert.equal(run('move')[0].kind, 'move')
+  openTab(data, 'https://test.example/', { zone: 'today', spaceId: second.id }, 'Example')
+  assert.equal(run('Example')[0].kind, 'tab')
+  assert.equal(run('Example')[1].kind, 'search')
+})

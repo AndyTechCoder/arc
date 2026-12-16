@@ -116,6 +116,8 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
           'stop',
           'reload',
           'forceReload',
+          'clearSiteCookies',
+          'clearSiteCache',
           'clearData',
           '-',
           'split',
