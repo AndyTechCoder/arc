@@ -1,0 +1,203 @@
+import type { Patch } from 'immer'
+import type { Bookmark, Download, HistoryEntry, ID, Mode, Workspace } from './types'
+
+export interface Snapshot {
+  revision: number
+  data: Workspace
+}
+
+export interface WindowOptions {
+  mode: Mode
+  url?: string
+  profileId?: string
+  spaceId?: string
+  section?: string
+  command?: string
+}
+
+export interface Bootstrap extends Snapshot {
+  options: WindowOptions
+  windowId: number
+  platform: NodeJS.Platform
+  version: string
+  chromium: string
+  dark: boolean
+  recovered: boolean
+  downloads: Download[]
+  defaultBrowser: boolean
+}
+
+export type GuestOp =
+  | 'back'
+  | 'forward'
+  | 'reload'
+  | 'hardReload'
+  | 'stop'
+  | 'devtools'
+  | 'console'
+  | 'network'
+  | 'inspect'
+  | 'print'
+  | 'save'
+  | 'history'
+  | 'source'
+  | 'restore'
+  | 'fullCapture'
+  | 'captureVisible'
+  | 'selectAll'
+export type DownloadOp = 'open' | 'show' | 'cancel' | 'pause' | 'resume' | 'remove' | 'drag'
+export type WindowOp =
+  | 'close'
+  | 'minimize'
+  | 'maximize'
+  | 'fullscreen'
+  | 'hide'
+  | 'quit'
+  | 'defaultBrowser'
+  | 'about'
+  | 'startDrag'
+export type ClearKind = 'history' | 'cache' | 'cookies'
+export interface ExtensionInfo {
+  id: string
+  name: string
+  version: string
+  path: string
+  icon?: string
+  popup?: string
+  options?: string
+}
+export interface NativeMenuItem {
+  id?: string
+  label?: string
+  key?: string
+  disabled?: boolean
+  checked?: boolean
+  submenu?: NativeMenuItem[]
+}
+export interface LinkMessage {
+  id?: number
+  url: string
+  where: 'current' | 'foreground' | 'background' | 'little' | 'peek' | 'split' | 'window' | 'external'
+  spaceId?: string
+}
+export interface PermissionRequest {
+  id: ID
+  guestId: number
+  origin: string
+  permission: string
+  label: string
+}
+export interface MediaStatus {
+  playing: boolean
+  video: boolean
+  duration: number
+  position: number
+  title: string
+  artist: string
+  artwork?: string
+  pip: boolean
+}
+export interface ImportFile {
+  text: string
+  name: string
+}
+export interface MenuPosition {
+  x: number
+  y: number
+}
+
+export interface Requests {
+  bootstrap: [undefined, Bootstrap]
+  window: [WindowOp, void]
+  openWindow: [WindowOptions, void]
+  command: [{ id: string; url?: string; spaceId?: string }, void]
+  menu: [{ items: NativeMenuItem[]; point?: MenuPosition }, string | null]
+  share: [{ url: string; point: MenuPosition }, void]
+  shareCapture: [{ image: string; point: MenuPosition }, void]
+  clipboard: [{ text?: string }, string]
+  openExternal: [string, void]
+  history: [
+    { profileId: ID; query?: string; limit?: number; offset?: number; ranked?: boolean },
+    HistoryEntry[],
+  ]
+  visit: [{ profileId: ID; page: Bookmark; count: boolean }, void]
+  forget: [{ profileId: ID; url: string }, void]
+  clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
+  favicon: [{ id: number; url: string }, string | null]
+  guest: [{ id: number; op: GuestOp; index?: number }, Bookmark[] | string | void]
+  prepareGuest: [ID, void]
+  guestInfo: [
+    {
+      id: number
+      pinned: boolean
+      peek: boolean
+      shiftPeek: boolean
+      visible: boolean
+      active: boolean
+      ticket?: string
+    },
+    void,
+  ]
+  suggestion: [{ profileId: ID; query: string }, string[]]
+  download: [{ id: ID; op: DownloadOp }, void]
+  permission: [{ id: ID; allow: boolean }, void]
+  import: [undefined, ImportFile | null]
+  saveFile: [{ name: string; data: string | Uint8Array }, boolean]
+  capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]
+  media: [{ id: ID; op: 'copy' | 'open' | 'show' | 'save' | 'remove' | 'drag' }, void]
+  extensions: [
+    { profileId: ID; op: 'list' | 'add' | 'remove' | 'open' | 'options'; id?: ID },
+    ExtensionInfo[],
+  ]
+  tasks: [undefined, { pid: number; type: string; name: string; cpu: number; memory: number }[]]
+  chooseDownloadPath: [{ profileId: ID; reset?: boolean }, string]
+  downloadPath: [ID | undefined, string]
+  openDownloads: [ID | undefined, void]
+  captureKeys: [boolean, void]
+  globalLittle: [boolean, boolean]
+  defaultBrowser: [undefined, boolean]
+  deleteProfile: [ID, boolean]
+  trafficLights: [boolean, void]
+  setTitle: [string, void]
+}
+
+export interface Events {
+  extensionsChanged: ID
+  extensionTab: { key: string; profileId: ID; url: string; active: boolean }
+  selectGuest: number
+  closeGuest: number
+  historyChanged: ID
+  patch: { revision: number; patches: Patch[] }
+  command: string
+  link: LinkMessage
+  permission: PermissionRequest
+  download: Download
+  removeDownload: string
+  fullscreen: boolean
+  appearance: boolean
+  toast: string
+  sidebarSwipe: 'left' | 'right'
+  focus: boolean
+  shortcutRelease: string
+  context: {
+    id: number
+    link?: string
+    selection?: string
+    image?: string
+    x: number
+    y: number
+    action: string
+  }
+}
+
+export interface ArcBridge {
+  request<K extends keyof Requests>(name: K, args: Requests[K][0]): Promise<Requests[K][1]>
+  on<K extends keyof Events>(name: K, listener: (data: Events[K]) => void): () => void
+  commit(revision: number, patches: Patch[]): Snapshot | null
+}
+
+declare global {
+  interface Window {
+    arc: ArcBridge
+  }
+}

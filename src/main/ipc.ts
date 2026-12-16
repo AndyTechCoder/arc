@@ -1,0 +1,270 @@
+import { join } from 'node:path'
+import {
+  app,
+  clipboard,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  ShareMenu,
+  shell,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from 'electron'
+import type { Patch } from 'immer'
+import type { Requests, WindowOptions } from '../shared/bridge'
+import { webURL } from '../shared/urls'
+import { answerPermission, extensions, profileSession } from './sessions'
+import { capture, importFile, mediaAction, saveFile, shareCapture } from './files'
+import { configureGuest, fetchIcon, operateGuest } from './guests'
+import { chooseDirectory, controlDownload, downloadsDirectory } from './downloads'
+import { installed } from './extensions'
+import { nativeMenu } from './menus'
+import { broadcast, send, windows, type WindowContext } from './windows'
+
+type Handlers = {
+  [K in keyof Requests]: (
+    ctx: WindowContext,
+    args: Requests[K][0],
+  ) => Requests[K][1] | Promise<Requests[K][1]>
+}
+
+function trustedContext(event: IpcMainEvent | IpcMainInvokeEvent) {
+  const ctx = windows.get(event.sender.id)
+  if (!ctx || event.senderFrame !== ctx.window.webContents.mainFrame)
+    throw Error('Untrusted browser request')
+  return ctx
+}
+
+async function openProtocol(ctx: WindowContext, text: string) {
+  const url = URL.parse(text)
+  if (!url || !['mailto:', 'tel:', 'sms:'].includes(url.protocol)) return
+  const { response } = await dialog.showMessageBox(ctx.window, {
+    type: 'question',
+    message: 'Open this link in another application?',
+    detail: text.slice(0, 250),
+    buttons: ['Cancel', 'Open'],
+    cancelId: 0,
+    defaultId: 0,
+  })
+  if (response === 1) await shell.openExternal(url.href)
+}
+
+export function applyIcon(index: number) {
+  if (!Number.isInteger(index) || index < 0 || index > 6) return
+  const file = join(__dirname, index ? 'icon-' + index + '.png' : 'icon.png')
+  if (process.platform === 'darwin') app.dock?.setIcon(file)
+  else for (const c of windows.values()) c.window.setIcon(file)
+}
+
+export function serveIPC(
+  open: (options: WindowOptions) => WindowContext,
+  main: () => WindowContext,
+  updateMenu: () => void,
+  registerLittle: (value: boolean) => boolean,
+) {
+  const handlers: Handlers = {
+    bootstrap: (ctx) => {
+      ctx.ready = true
+      setImmediate(() => ctx.queue.splice(0).forEach((deliver) => deliver()))
+      return {
+        ...ctx.store.snapshot(),
+        options: ctx.options,
+        windowId: ctx.window.id,
+        platform: process.platform,
+        version: app.getVersion(),
+        chromium: process.versions.chrome,
+        dark: nativeTheme.shouldUseDarkColors,
+        recovered: ctx.store.recovered,
+        downloads: ctx.library.downloads(),
+        defaultBrowser: app.isDefaultProtocolClient('https'),
+      }
+    },
+    window: ({ window: win }, op) => {
+      switch (op) {
+        case 'close':
+          win.close()
+          break
+        case 'quit':
+          app.quit()
+          break
+        case 'minimize':
+          win.minimize()
+          break
+        case 'maximize':
+          if (win.isMaximized()) win.unmaximize()
+          else win.maximize()
+          break
+        case 'fullscreen':
+          win.setFullScreen(!win.isFullScreen())
+          break
+        case 'hide':
+          win.hide()
+          break
+        case 'about':
+          app.showAboutPanel()
+          break
+        case 'defaultBrowser':
+          if (app.isPackaged) {
+            app.setAsDefaultProtocolClient('https')
+            app.setAsDefaultProtocolClient('http')
+          } else {
+            void dialog.showMessageBox(win, {
+              message: 'Install the packaged app to set it as your default browser.',
+            })
+          }
+          break
+      }
+    },
+    trafficLights: (ctx, visible) => {
+      if (process.platform === 'darwin') ctx.window.setWindowButtonVisibility(visible)
+    },
+    setTitle: (ctx, title) => ctx.window.setTitle(title.slice(0, 256)),
+    openWindow: (ctx, options) => {
+      if (options.url && !webURL(options.url)) throw Error('Invalid address')
+      if (ctx.options.mode === 'incognito' && options.mode !== 'settings') options.mode = 'incognito'
+      open(options)
+    },
+    command: (_, { id, url, spaceId }) => {
+      const target = main()
+      if (url && webURL(url)) send(target, 'link', { where: 'foreground', url, spaceId })
+      else send(target, 'command', id)
+    },
+    menu: (ctx, { items, point }) => nativeMenu(ctx, items, point),
+    share: (ctx, { url, point }) => {
+      if (process.platform === 'darwin' && webURL(url))
+        new ShareMenu({ urls: [url] }).popup({
+          window: ctx.window,
+          x: Math.round(point.x),
+          y: Math.round(point.y),
+        })
+    },
+    clipboard: async (_, { text }) => {
+      if (text !== undefined) {
+        await clipboard.writeText(text)
+        return text
+      }
+      return clipboard.readText()
+    },
+    openExternal: openProtocol,
+    history: (ctx, arg) =>
+      ctx.library.history(arg.profileId, arg.query, arg.limit, arg.offset, arg.ranked),
+    visit: (ctx, arg) => {
+      ctx.library.visit(arg.profileId, arg.page, arg.count)
+    },
+    forget: (ctx, arg) => {
+      ctx.library.removeHistory(arg.profileId, arg.url)
+      broadcast(ctx.store, 'historyChanged', arg.profileId)
+    },
+    clear: async (ctx, { profileId, kinds, since, origin }) => {
+      const ses = profileSession(ctx, profileId)
+      if (kinds.includes('history')) {
+        ctx.library.removeHistory(profileId, undefined, since)
+        broadcast(ctx.store, 'historyChanged', profileId)
+      }
+      if (kinds.includes('cookies'))
+        await ses.clearStorageData({
+          origin,
+          storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'],
+        })
+      if (kinds.includes('cache')) await ses.clearCache()
+    },
+    prepareGuest: (ctx, profileId) => installed(profileSession(ctx, profileId)),
+    guest: operateGuest,
+    guestInfo: configureGuest,
+    favicon: (ctx, { id, url }) => fetchIcon(ctx, id, url),
+    suggestion: async (ctx, { profileId, query }) => {
+      const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
+      if (
+        !(profile?.suggest ?? ctx.store.data.settings.suggest) ||
+        ctx.options.mode === 'incognito' ||
+        !query ||
+        query.length > 140
+      )
+        return []
+      const ses = profileSession(ctx, profileId)
+      const endpoints: Record<string, string> = {
+        Google: 'https://suggestqueries.google.com/complete/search?client=firefox&q=',
+        Bing: 'https://api.bing.com/osjson.aspx?query=',
+        DuckDuckGo: 'https://duckduckgo.com/ac/?type=list&q=',
+      }
+      const endpoint = profile && endpoints[profile.engine]
+      if (!endpoint) return []
+      try {
+        const response = await ses.fetch(endpoint + encodeURIComponent(query), {
+          credentials: 'omit',
+          signal: AbortSignal.timeout(1700),
+        })
+        const body = (await response.json()) as unknown[]
+        if (Array.isArray(body[1])) return body[1].filter((item) => typeof item === 'string').slice(0, 5)
+      } catch {
+        /* Offline search keeps local history and the typed query. */
+      }
+      return []
+    },
+    download: (ctx, { id, op }) => controlDownload(ctx, id, op),
+    permission: (ctx, { id, allow }) => answerPermission(ctx, id, allow),
+    import: importFile,
+    saveFile,
+    capture,
+    shareCapture,
+    media: mediaAction,
+    extensions,
+    tasks: () =>
+      app
+        .getAppMetrics()
+        .map(({ pid, type, name, cpu, memory }) => ({
+          pid,
+          type,
+          name: name ?? type,
+          cpu: cpu.percentCPUUsage,
+          memory: memory.workingSetSize,
+        })),
+    captureKeys: (ctx, capture) => {
+      if (ctx.options.mode === 'settings') ctx.window.webContents.setIgnoreMenuShortcuts(capture)
+    },
+    globalLittle: (ctx, value) => ctx.options.mode === 'settings' && registerLittle(value),
+    defaultBrowser: () => app.isDefaultProtocolClient('https'),
+    deleteProfile: async (ctx, id) => {
+      const available = () =>
+        ctx.options.mode === 'settings' &&
+        ctx.store.data.profiles.some((p) => p.id === id) &&
+        !ctx.store.data.spaces.some((s) => s.profileId === id)
+      if (!available()) return false
+      const ses = profileSession(ctx, id)
+      await installed(ses)
+      if (!available()) return false
+      for (const ext of ses.extensions.getAllExtensions())
+        await extensions(ctx, { profileId: id, op: 'remove', id: ext.id })
+      await ses.clearData()
+      await ses.clearCache()
+      ctx.library.removeHistory(id)
+      ctx.library.clearProfile(id)
+      return available()
+    },
+    openDownloads: async (ctx, id) => {
+      await shell.openPath(downloadsDirectory(ctx, id))
+    },
+    chooseDownloadPath: chooseDirectory,
+    downloadPath: downloadsDirectory,
+  }
+  ipcMain.handle('arc:request', (event, name: keyof Requests, arg: unknown) => {
+    const ctx = trustedContext(event)
+    if (!Object.hasOwn(handlers, name)) throw Error('Unknown request')
+    return handlers[name](ctx, arg as never)
+  })
+  ipcMain.on('arc:commit', (event, revision: number, patches: Patch[]) => {
+    const ctx = trustedContext(event)
+    const response = ctx.store.commit(revision, patches)
+    event.returnValue = response
+    if (!response) {
+      broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
+      if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'shortcuts')) updateMenu()
+      if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'icon'))
+        applyIcon(ctx.store.data.settings.icon)
+      if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'spellcheck')) {
+        for (const p of ctx.store.data.profiles)
+          profileSession(ctx, p.id).setSpellCheckerEnabled(ctx.store.data.settings.spellcheck)
+      }
+    }
+  })
+}

@@ -1,0 +1,62 @@
+# Arc Rebuilt
+
+An independent desktop browser modeled on Arc for macOS. It uses Electron and Chromium for real pages, a custom interface written in TypeScript and React, and a local workspace. It runs without an Arc account.
+
+![The Command Bar in a new workspace](docs/screenshots/command-bar.png)
+
+## Run it
+
+Use Node.js 24, npm, and a desktop session. On macOS, install the native dependencies for the architecture you'll use to run the app.
+
+```sh
+npm ci
+npm run setup:electron
+npm start
+```
+
+`npm run dev` restarts the app when files in `src/` change. The browser uses its own **Arc Rebuilt** application data directory. On a Mac that's `~/Library/Application Support/Arc Rebuilt/`. Development and packaged builds share this directory.
+
+[Desktop builds](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml) are attached to workflow runs on `main`. Choose Apple Silicon or Intel for your Mac. These are development builds with an ad hoc signature. They have no Apple Developer ID or notarization, so macOS may block downloaded copies. Building from source is an alternative.
+
+## Try a browsing session
+
+1. Open **New Tab** with ⌘T. Type an address or a search, or press Tab with an empty field to see commands. ⌘L edits the current address.
+2. Use ⌘D to pin. Drag a tab into a folder or up to Favorites. Double-click a tab's title to rename it. ⌘W archives a Today tab or closes a pinned page while keeping its pin. ⇧⌘T brings back a closed tab.
+3. Shift-click a link to Peek. Press Escape to dismiss it or ⌘O to keep it. Use ⌃⇧= to add a split, then drag the divider to adjust the panes.
+4. Switch Spaces with ⌥⌘← and ⌥⌘→. Spaces with the same Profile share Favorites and sign-ins. Use a separate Profile for an independent cookie jar, history, extensions and site preferences.
+5. Hide the sidebar with ⌘S, then move to the left edge to reveal it. ⇧⌘D toggles the toolbar. Open Site Control Center to change site preferences, create a Boost or capture the page.
+6. Open Library with ⇧⌘L to find downloads, screenshots, Easels, Notes, Spaces, Boosts and archived tabs. ⌘, opens Settings.
+
+On Linux most Command shortcuts use Control. Keyboard shortcuts and their precedence over page shortcuts can be edited in Settings.
+
+| Edit a Space | Change a website with a Boost |
+| --- | --- |
+| ![The Space theme picker](docs/screenshots/theme.png) | ![The Boost editor over a local sample page](docs/screenshots/boost.png) |
+
+## Move a workspace
+
+Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. The available structure depends on the source. A Markdown export, for instance, cannot convey everything in a live sidebar.
+
+Keep a separate backup of your original profile. The import does not transfer cookies, passwords, sign-ins or browser sync. The browser can export links as Markdown or bookmark HTML and save documents for offline viewing.
+
+## Scope and privacy
+
+This is an independent reconstruction in development. The Browser Company has no involvement in the project. There is no connection to Arc's account, Sync, Max or cloud sharing services. Site compatibility, extension APIs, platform gestures, accessibility and rendering can differ from Arc. Chromium builds used by Electron do not include all proprietary media and identity services. This project has no automatic security update channel. Use an isolated test profile while evaluating it.
+
+- Sidebar state, documents and preferences live in `Sidebar.json`. History and downloads use SQLite. These files are readable by the local account. Private windows use in-memory browser state. Files explicitly downloaded remain on disk.
+- Page contents are sandboxed with context isolation. Only the trusted interface gets the browser's IPC bridge. Optional extensions and custom Boost JavaScript can change sites and read page data. Only use code you trust.
+- Online search suggestions are off by default. Turning them on sends search text to the configured provider. Browsing and extensions can contact external services.
+
+## Test and package
+
+```sh
+npm run check
+npm test
+npm run test:e2e
+# Run on a Mac to produce both .dmg and .zip files in release/
+npm run package -- --mac dmg zip --arm64 --x64
+```
+
+The desktop suite uses temporary profiles and a local HTTP server. With a headless Linux desktop use `xvfb-run -a -s '-screen 0 1600x1000x24' npm run test:e2e`. Tests capture actual application windows in `test-results/`. Generated files and reference binaries are excluded from the repository.
+
+[Implementation and reference notes](docs/reference.md) cover measurements, visual checks and areas that still need side-by-side comparison. Build-time notices for bundled dependencies are in `dist/THIRD-PARTY-NOTICES.txt`.

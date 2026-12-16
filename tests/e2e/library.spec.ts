@@ -1,0 +1,153 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { strFromU8, unzipSync } from 'fflate'
+import { expect, test, primary } from './browser'
+
+test('downloads, Archive filters and restoring a tab', async ({ desktop: d }, info) => {
+  const p = d.page
+  await d.skip()
+  await d.app.evaluate(({ app }, profile) => app.setPath('downloads', profile), d.profile)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.getElementById("file").click()')
+  await expect(p.locator('.shelf-download')).toContainText('Rome.txt')
+  await expect
+    .poll(() => readFile(join(d.profile, 'Rome.txt'), 'utf8').catch(() => ''))
+    .toBe('Travel journal')
+  await d.guestKey('W', [primary])
+  await expect(p.locator('.page-frame.visible')).toHaveCount(1)
+  await expect(p.locator('.side-row.current')).toContainText('Getting Started')
+  await p.getByLabel('Library', { exact: true }).click()
+  await expect(p.locator('.library-row')).toHaveCount(1)
+  await d.snap(info.outputPath('archive.png'))
+  expect(await p.getByLabel('Library', { exact: true }).boundingBox()).toMatchObject({
+    width: 417,
+    x: 0,
+    y: 0,
+  })
+  await p.getByText('Filter', { exact: true }).click()
+  await p.getByRole('button', { name: 'Auto-Closed' }).click()
+  await expect(p.locator('.library-row')).toHaveCount(0)
+  await p.getByText('Reset Filters').click()
+  await p.getByText('Done', { exact: true }).click()
+  await p.getByRole('button', { name: 'Downloads', exact: true }).click()
+  await expect(p.locator('.download-row')).toContainText('Rome.txt')
+  await p.getByText('Spaces', { exact: true }).click()
+  await expect(p.locator('.manager-card')).toHaveCount(2)
+  await d.snap(info.outputPath('spaces.png'))
+  await p.getByText('Archived Tabs', { exact: true }).click()
+  await p.getByLabel('Search Archive').fill('Hotel')
+  await p.locator('.library-row').hover()
+  await p.getByRole('button', { name: 'Restore Tab' }).click()
+  await expect(p.locator('.library')).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).archive).toHaveLength(0)
+})
+
+test('Notes, Easel objects and an exported offline collection persist across sessions', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  const create = p.getByRole('button', { name: 'Create', exact: true })
+  await create.click()
+  await p.getByRole('menuitem', { name: 'New Note' }).click()
+  await p.getByLabel('Note title').fill('Italy')
+  await p.getByLabel('Note', { exact: true }).fill('## Rome\n\nVisit the **gardens**.')
+  await p.getByLabel('Preview Markdown').click()
+  await expect(p.locator('.note-preview strong')).toHaveText('gardens')
+  await create.click()
+  await p.getByRole('menuitem', { name: 'New Easel' }).click()
+  await p.getByLabel('Easel title').fill('City guide')
+  await p.getByLabel('Sticky Note', { exact: true }).click()
+  await p.getByLabel('Easel canvas').click({ position: { x: 80, y: 92 } })
+  await p.locator('.canvas-text').fill('Meet at noon')
+  await p.locator('.canvas-text').press('Tab')
+  await p.getByRole('button', { name: 'Link', exact: true }).click()
+  await p.getByPlaceholder('Paste a URL').fill(d.url + 'next')
+  await p.getByRole('button', { name: 'Add', exact: true }).click()
+  await d.snap(info.outputPath('easel.png'))
+  const zip = join(d.profile, 'Easels.zip')
+  await d.app.evaluate(({ dialog }, path) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: path })
+  }, zip)
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Easels', exact: true }).click()
+  await expect(p.locator('.document-tile')).toHaveCount(2)
+  await p.getByText('Export All Easels').click()
+  await expect(p.getByRole('status')).toHaveText('Easels exported')
+  const files = unzipSync(await readFile(zip))
+  expect(strFromU8(files['index.html'])).toContain('City guide')
+  const canvas = strFromU8(files['Easel-1/index.html'])
+  expect(canvas).toContain('data:image/png;base64,')
+  expect(canvas).toContain(d.url + 'next')
+  const objects = JSON.parse(strFromU8(files['Easel-1/easel.json'])).objects
+  expect(objects[0].text).toBe('Meet at noon')
+  await p.locator('.document-tile').filter({ hasText: 'Italy' }).click()
+  await expect(p.locator('.page-frame.peek .note-editor textarea')).toHaveValue(/gardens/)
+  await p.getByLabel('Close Peek').click()
+  await d.restart()
+  const docs = Object.values((await d.snapshot()).docs)
+  expect(docs).toHaveLength(2)
+  expect(docs.find((doc) => doc.type === 'easel')?.objects).toHaveLength(2)
+  await expect(d.page.locator('.easel-title')).toHaveValue('City guide')
+})
+
+test('import preview uses the native dialog result and keeps sites offline until selection', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  const path = join(d.profile, 'Arc Data Export.md')
+  await writeFile(path, '# Travel\n\n## Favorites\n- ' + d.url + '\n\n## Italy\n- ' + d.url + 'next\n')
+  await d.app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+  }, path)
+  await p.getByLabel('Continue', { exact: true }).click()
+  await p.getByRole('button', { name: /Import Spaces/ }).click()
+  await p.getByRole('button', { name: /Choose File/ }).click()
+  await expect(p.getByRole('dialog', { name: 'Import Preview' })).toContainText('2 tabs · 1 folder')
+  expect((await d.snapshot()).spaces).toHaveLength(2)
+  await p.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(p.locator('.space-name')).toHaveText('Travel')
+  await expect(p.locator('webview')).toHaveCount(0)
+  await p.locator('.side-row.folder').click()
+  await p.locator('.folder-contents .side-row').click()
+  await d.ready('Italian Gardens')
+})
+
+test('unpacked extension runs with its granted host, reloads, then uninstalls', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  const { mkdir } = await import('node:fs/promises')
+  const path = join(d.profile, 'e2e-extension')
+  await mkdir(path)
+  await writeFile(
+    join(path, 'manifest.json'),
+    JSON.stringify({
+      manifest_version: 3,
+      name: 'Travel Marker',
+      version: '1.2.0',
+      content_scripts: [{ matches: ['http://127.0.0.1/*'], js: ['mark.js'] }],
+    }),
+  )
+  await writeFile(join(path, 'mark.js'), "document.body.dataset.travel='running'")
+  await d.app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  }, path)
+  await d.open('arc://extensions')
+  await p.getByRole('button', { name: /Load unpacked/ }).click()
+  await expect(p.locator('.extension-row')).toContainText('Travel Marker')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => d.guest('document.body.dataset.travel')).toBe('running')
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => d.guest('document.body.dataset.travel')).toBe('running')
+  await d.page.locator('.side-row').filter({ hasText: 'Extensions' }).first().click()
+  await d.page.getByLabel('Remove Travel Marker').click()
+  await d.page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(d.page.locator('.extension-row')).toHaveCount(0)
+})

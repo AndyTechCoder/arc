@@ -1,0 +1,110 @@
+import { useEffect, useRef, type CSSProperties } from 'react'
+import { themeValues } from '../shared/themes'
+import { current, request, update, useUI } from './store'
+import { Sidebar, DragPreview } from './sidebar/Sidebar'
+import { LittleToolbar } from './browser/Toolbar'
+import { Panes } from './browser/Panes'
+import { Overlays } from './Overlays'
+import { Library } from './library/Library'
+import { Intro } from './setup/Intro'
+import { Settings } from './settings/Settings'
+
+export function App() {
+  const state = useUI()
+  const { space, page } = current(state)
+  const natural = state.data.settings.appearance
+  const theme = state.themePreview ?? space.theme
+  const colors = themeValues(theme, natural === 'auto' ? state.dark : natural === 'dark')
+  const little = state.options.mode === 'little'
+  const settings = state.options.mode === 'settings'
+  const drafting = state.panel?.kind === 'newSpace'
+  const showingLibrary = !!state.library
+  const hidden =
+    state.data.settings.sidebarHidden && !little && !settings && !drafting && !showingLibrary
+  const mac = state.platform === 'darwin'
+  const edge = state.edge && hidden
+  const timer = useRef(0)
+  const classes = [
+    'app',
+    drafting ? 'drafting' : '',
+    showingLibrary ? 'with-library' : '',
+    mac ? 'mac' : '',
+    (settings ? state.dark : colors.dark) ? 'dark' : '',
+    colors.lightInk ? 'light-ink' : '',
+    !state.data.settings.animations ? 'reduce-motion' : '',
+    hidden ? 'sidebar-hidden' : '',
+    edge ? 'edge' : '',
+    state.focused ? '' : 'inactive',
+    little ? 'little' : '',
+    settings ? 'settings' : '',
+    state.panel?.kind === 'bar' ? 'bar-open' : '',
+  ].join(' ')
+  useEffect(() => {
+    const label = settings ? 'Arc Settings' : little ? 'Little Arc' : (page?.title ?? 'Arc Rebuilt')
+    void request('setTitle', label)
+  }, [page?.title, little, settings])
+  useEffect(() => {
+    if (mac) void request('trafficLights', !state.mediaFullscreen && (!hidden || edge || state.intro))
+  }, [hidden, edge, mac, state.mediaFullscreen, state.intro])
+  useEffect(() => {
+    const el = document.querySelector('.app')
+    if (!el || !state.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return
+    const last = el.getAttribute('data-fill')
+    if (last && last !== colors.style['--gradient']) {
+      const layer = document.createElement('div')
+      layer.className = 'theme-transition'
+      layer.style.background = last
+      el.appendChild(layer)
+      const animation = layer.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 340,
+        easing: 'ease-out',
+      })
+      animation.onfinish = () => layer.remove()
+    }
+    el.setAttribute('data-fill', colors.style['--gradient'])
+  }, [space.id])
+  return (
+    <div
+      className={classes}
+      style={
+        {
+          ...colors.style,
+          '--sidebar-width': state.data.settings.sidebarWidth + 'px',
+          '--library-width':
+            state.library === 'spaces'
+              ? 'min(calc(100vw - 60px), ' + (216 + state.data.spaces.length * 264) + 'px)'
+              : 'min(417px, 62vw)',
+        } as CSSProperties
+      }
+    >
+      {state.intro ? (
+        <Intro />
+      ) : settings ? (
+        <Settings />
+      ) : (
+        <>
+          {little ? <LittleToolbar /> : showingLibrary ? <Library /> : !drafting && <Sidebar />}
+          <Panes />
+          {hidden && !edge && (
+            <div
+              className="edge-sensor"
+              onMouseEnter={() => {
+                timer.current = window.setTimeout(
+                  () =>
+                    update((s) => {
+                      s.edge = true
+                    }),
+                  115,
+                )
+              }}
+              onMouseLeave={() => clearTimeout(timer.current)}
+            />
+          )}
+          <DragPreview />
+        </>
+      )}
+      <Overlays />
+    </div>
+  )
+}

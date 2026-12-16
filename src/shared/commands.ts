@@ -1,0 +1,263 @@
+export interface Command {
+  id: string
+  title: string
+  key?: string
+  aliases?: string
+}
+
+const action = (id: string, title: string, key?: string, aliases?: string): Command => ({
+  id,
+  title,
+  key,
+  aliases,
+})
+export const COMMANDS = [
+  action('newTab', 'New Tab', 'Mod+T'),
+  action('location', 'Open Command Bar', 'Mod+L', 'address url location'),
+  action('settings', 'Settings…', 'Mod+,', 'preferences'),
+  action('newWindow', 'New Window', 'Mod+N'),
+  action('incognito', 'New Incognito Window', 'Mod+Shift+N', 'private window'),
+  action('little', 'New Little Arc Window', 'Mod+Alt+N', 'mini quick lookup'),
+  action('moveHere', 'Open Little Arc or Peek in Current Space', 'Mod+O', 'expand'),
+  action('moveTo', 'Open in Another Space…', 'Mod+Shift+O'),
+  action('closeWindow', 'Close Window', 'Mod+Shift+W'),
+  action('reopen', 'Restore Last Closed Tab', 'Mod+Shift+T', 'undo close reopen'),
+  action('close', 'Archive Tab', 'Mod+W', 'close tab'),
+  action('clearToday', 'Clear Unpinned Tabs', 'Mod+Shift+K', 'clear today close tabs'),
+  action('pin', 'Pin/Unpin Tab', 'Mod+D', 'bookmark'),
+  action('favorite', 'Add to Favorites', undefined, 'star'),
+  action('reset', 'Reset Tab to Original URL', undefined, 'go home'),
+  action('resetSpace', 'Reset All Tabs in This Space'),
+  action('duplicate', 'Duplicate Tab'),
+  action('rename', 'Rename Current Item'),
+  action('mute', 'Mute/Unmute Tab'),
+  action('newFolder', 'New Folder…', 'Mod+Alt+Shift+N'),
+  action('collapseFolders', 'Collapse All Folders'),
+  action('expandFolders', 'Expand All Folders'),
+  action('collapsePins', 'Collapse Pinned Section'),
+  action('expandPins', 'Expand Pinned Section'),
+  action('newSpace', 'New Space…'),
+  action('editSpace', 'Rename Space'),
+  action('theme', 'Edit Theme…', undefined, 'color appearance gradient'),
+  action('manageSpaces', 'Manage Spaces…'),
+  action('profile', 'Change Profile'),
+  action('newProfile', 'New Profile'),
+  action('previousSpace', 'Previous Space', 'Mod+Alt+Left'),
+  action('nextSpace', 'Next Space', 'Mod+Alt+Right'),
+  action('previousTab', 'Previous Tab', 'Mod+Alt+Up'),
+  action('nextTab', 'Next Tab', 'Mod+Alt+Down'),
+  action('switcher', 'Tab Switcher', 'Ctrl+Tab', 'recent tabs'),
+  action('reverseSwitcher', 'Tab Switcher (Backward)', 'Ctrl+Shift+Tab'),
+  action('sidebar', 'Show/Hide Sidebar', 'Mod+S'),
+  action('toolbar', 'Show/Hide Toolbar', 'Mod+Shift+D'),
+  action('reveal', 'Reveal Current Tab', 'Ctrl+Space', 'focus sidebar'),
+  action('split', 'Add Split View', 'Ctrl+Shift+=', 'split horizontal side by side'),
+  action('vertical', 'Add Vertical Split View', undefined, 'split stack top bottom'),
+  action('removePane', 'Close This Split Pane', 'Ctrl+Shift+-', 'remove split'),
+  action('separate', 'Separate Page from Split View'),
+  action('unsplit', 'Separate All Split Tabs'),
+  action('flip', 'Flip Split View'),
+  action('expandPane', 'Expand Current Split'),
+  action('back', 'Go Back', 'Mod+['),
+  action('forward', 'Go Forward', 'Mod+]'),
+  action('reload', 'Refresh the Page', 'Mod+R', 'reload'),
+  action('forceReload', 'Force Refresh the Page', 'Mod+Shift+R', 'bypass cache'),
+  action('stop', 'Stop Loading', 'Mod+.'),
+  action('find', 'Find in Page…', 'Mod+F'),
+  action('findNext', 'Find Next', 'Mod+G'),
+  action('findPrev', 'Find Previous', 'Mod+Shift+G'),
+  action('zoomIn', 'Zoom In', 'Mod+='),
+  action('zoomOut', 'Zoom Out', 'Mod+-'),
+  action('resetZoom', 'Zoom to Actual Size', 'Mod+0', 'reset zoom'),
+  action('copy', 'Copy URL', 'Mod+Shift+C', 'share clean link'),
+  action('markdown', 'Copy URL as Markdown', 'Mod+Alt+Shift+C'),
+  action('quote', 'Copy URL as Quote', 'Mod+Ctrl+Shift+C'),
+  action('paste', 'Paste URL as New Tab', 'Mod+Alt+V'),
+  action('print', 'Print…', 'Mod+P'),
+  action('save', 'Save Page As…', 'Mod+Shift+S'),
+  action('capture', 'Capture…', 'Mod+Shift+2', 'screenshot'),
+  action('captureVisible', 'Capture Window', undefined, 'screenshot'),
+  action('captureFull', 'Capture Full Page', undefined, 'screenshot scroll'),
+  action('portrait', 'Capture in Portrait Mode', undefined, 'screenshot'),
+  action('history', 'View History', 'Mod+Y', 'browsing history'),
+  action('archive', 'View Archive', undefined, 'closed tabs'),
+  action('clearArchive', 'Clear Archive'),
+  action('library', 'View Library', 'Mod+Shift+L'),
+  action('downloads', 'View Downloads', 'Mod+Shift+J'),
+  action('media', 'View Media', undefined, 'screenshots'),
+  action('documents', 'View Easels & Notes'),
+  action('newNote', 'New Note', 'Ctrl+Shift+N'),
+  action('noteSplit', 'New Note in Split View', 'Ctrl+Alt+N'),
+  action('newEasel', 'New Easel', 'Ctrl+Shift+E', 'mood board canvas'),
+  action('boosts', 'View Boosts'),
+  action('boost', 'New Boost', undefined, 'edit boost zap style css'),
+  action('openExtensions', 'Open Extensions', 'Mod+E', 'pinned picker'),
+  action('siteControls', 'Site Control Center', undefined, 'site settings permissions'),
+  action('extensions', 'Manage Extensions…'),
+  action('addExtension', 'Add Extension…', undefined, 'install extension'),
+  action('source', 'View Source', 'Mod+Alt+U'),
+  action('devtools', 'Developer Tools', 'Mod+Alt+I', 'inspector console devtools'),
+  action('console', 'Toggle Console', 'Mod+Alt+J'),
+  action('network', 'Toggle Network Panel'),
+  action('inspect', 'Inspect Elements', 'Mod+Alt+C'),
+  action('devMode', 'Toggle Developer Mode', 'Ctrl+D', 'dev tab'),
+  action('clearData', 'Clear Browsing Data…', undefined, 'cookies cache history'),
+  action('fullscreen', 'Enter/Exit Full Screen', 'Mod+Ctrl+F'),
+  action('shortcuts', 'Essential Keyboard Shortcuts'),
+  action('import', 'Import from Another Browser…', '', 'bookmarks'),
+  action('export', 'Export Data…', undefined, 'bookmarks'),
+  action('defaultBrowser', 'Set as Default Browser…'),
+  action('routes', 'Air Traffic Control…', undefined, 'link routing'),
+  action('light', 'Switch to Light Mode'),
+  action('dark', 'Switch to Dark Mode'),
+  action('auto', 'Switch to Automatic Appearance'),
+  action('help', 'Getting Started', undefined, 'welcome guide'),
+  action('taskManager', 'Open Task Manager'),
+  action('about', 'About Arc Rebuilt'),
+]
+
+export const commandsById = new Map(COMMANDS.map((c) => [c.id, c]))
+export const keyFor = (id: string, custom: Record<string, string> = {}) =>
+  custom[id] ?? commandsById.get(id)?.key ?? ''
+
+const symbols: Record<string, string> = {
+  Mod: '⌘',
+  Ctrl: '⌃',
+  Alt: '⌥',
+  Shift: '⇧',
+  Left: '←',
+  Up: '↑',
+  Down: '↓',
+  Right: '→',
+  Tab: '⇥',
+  Enter: '↵',
+  Space: 'Space',
+  Backspace: '⌫',
+  Escape: 'Esc',
+}
+export function shortcutText(keys: string, mac: boolean) {
+  if (!keys) return ''
+  const parts = keys.split('+')
+  if (mac) {
+    const order = ['Ctrl', 'Alt', 'Shift', 'Mod']
+    return [...order.filter((token) => parts.includes(token)), parts.at(-1)!]
+      .map((token) => symbols[token] ?? token)
+      .join('')
+  }
+  return parts.map((token) => (token === 'Mod' ? 'Ctrl' : token)).join('+')
+}
+
+export function accelerator(key: string, mac: boolean) {
+  if (!key || (!mac && key.includes('Mod+') && key.includes('Ctrl+'))) return undefined
+  return key.replace('Mod+', 'CommandOrControl+')
+}
+
+type Stroke = {
+  code: string
+  key: string
+  alt: boolean
+  meta: boolean
+  control: boolean
+  shift: boolean
+}
+const punctuation: Record<string, string> = {
+  Minus: '-',
+  Equal: '=',
+  Period: '.',
+  Comma: ',',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Semicolon: ';',
+  Quote: "'",
+  Backquote: '`',
+  Slash: '/',
+  Backslash: '\\',
+  Space: ' ',
+}
+export function keyStroke(input: Stroke, mac: boolean) {
+  const { code, key, control, meta, alt, shift } = input
+  if (['Control', 'Meta', 'Shift', 'Alt', 'AltGraph'].includes(key)) return ''
+  const plain =
+    punctuation[code] ??
+    (/^(?:Key[A-Z]|Digit\d|Arrow\w+)$/.test(code) ? code.replace(/^(Key|Digit|Arrow)/, '') : key)
+  return [
+    (mac ? meta : control) && 'Mod',
+    mac && control && 'Ctrl',
+    alt && 'Alt',
+    shift && 'Shift',
+    plain === ' ' ? 'Space' : plain.length === 1 ? plain.toUpperCase() : plain,
+  ]
+    .filter(Boolean)
+    .join('+')
+}
+
+export function actionFor(stroke: string, custom: Record<string, string>, mac: boolean) {
+  if (!stroke) return
+  const customId = Object.keys(custom).find((id) => custom[id] === stroke)
+  if (customId) return customId
+  if (/^Mod\+[1-9]$/.test(stroke)) return 'index:' + stroke.slice(-1)
+  if (/^(?:Ctrl|Alt)\+[1-9]$/.test(stroke)) return 'space:' + stroke.slice(-1)
+  const normalized = mac ? stroke : stroke.replace('Mod+', 'Ctrl+')
+  const canonical =
+    COMMANDS.find((c) => c.key === stroke && !(c.id in custom)) ??
+    COMMANDS.find((c) => c.key === normalized && !(c.id in custom))
+  if (canonical) return canonical.id
+  return (
+    {
+      F12: 'devtools',
+      F11: 'fullscreen',
+      F5: 'reload',
+      'Alt+Left': 'back',
+      'Alt+Right': 'forward',
+      'Mod+Left': 'back',
+      'Mod+Right': 'forward',
+      'Mod+Shift+=': 'zoomIn',
+      'Mod+Shift+-': 'zoomOut',
+      'Mod+Shift+Left': 'previousTab',
+      'Mod+Shift+Right': 'nextTab',
+      'Mod+Shift+[': 'previousTab',
+      'Mod+Shift+]': 'nextTab',
+      'Mod+Escape': 'escape',
+      ...(!mac
+        ? {
+            'Mod+H': 'history',
+            'Mod+J': 'downloads',
+            'Mod+Shift+I': 'devtools',
+            'Mod+Alt+E': 'newEasel',
+          }
+        : {}),
+    } as Record<string, string>
+  )[stroke]
+}
+
+// Compare the actual key combination, independent of the order its modifiers
+// appear in a menu. Ctrl is the standard primary key outside macOS.
+export function normalizeStroke(stroke: string, mac: boolean) {
+  if (!stroke) return ''
+  const parts = stroke.split('+')
+  const key = parts.pop()!
+  const order = ['Mod', 'Ctrl', 'Alt', 'Shift']
+  if (!mac && parts.includes('Ctrl') && !parts.includes('Mod')) parts[parts.indexOf('Ctrl')] = 'Mod'
+  return [...order.filter((k) => parts.includes(k)), key].join('+')
+}
+
+export function matchingShortcut(
+  id: string,
+  stroke: string,
+  custom: Record<string, string>,
+  mac: boolean,
+) {
+  return COMMANDS.find(
+    (c) => c.id !== id && normalizeStroke(keyFor(c.id, custom), mac) === normalizeStroke(stroke, mac),
+  )
+}
+
+export function validShortcut(stroke: string) {
+  return (
+    /^(?:(?:Mod|Ctrl|Alt|Shift)\+)*(?:(?:F[1-9]|F1[0-9]|F2[0-4]))$/.test(stroke) ||
+    (/^(Mod|Ctrl|Alt)\+/.test(stroke) &&
+      /^(?:[A-Z0-9]|[-=.,[\]\/;'\\\x60]|Space|Tab|Escape|Enter|Backspace|Up|Down|Left|Right|Delete|Home|End|PageDown|PageUp)$/.test(
+        stroke.split('+').at(-1)!,
+      ))
+  )
+}

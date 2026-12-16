@@ -1,0 +1,145 @@
+import { getDomain } from 'tldts'
+import type { Bookmark, Profile, Route, SearchEngine, SiteSearch } from './types'
+
+export const ENGINES: Record<SearchEngine, string> = {
+  Google: 'https://www.google.com/search?q=%s',
+  DuckDuckGo: 'https://duckduckgo.com/?q=%s',
+  Bing: 'https://www.bing.com/search?q=%s',
+  Ecosia: 'https://www.ecosia.org/search?q=%s',
+  Kagi: 'https://kagi.com/search?q=%s',
+  Perplexity: 'https://www.perplexity.ai/search?q=%s',
+  Brave: 'https://search.brave.com/search?q=%s',
+}
+
+export function webURL(text: string): URL | null {
+  if (!/^https?:\/\//i.test(text)) return null
+  const url = URL.parse(text)
+  return url && !url.username && !url.password && ['http:', 'https:'].includes(url.protocol) ? url : null
+}
+
+export function internalURL(url: string) {
+  return /^arc:\/\/(?:welcome|basics|newtab|tasks|history|extensions|downloads|settings|archive|boosts|shortcuts|[a-z-]+\/[\da-f-]+)\/?$/i.test(
+    url,
+  )
+}
+
+export function hostOf(url: string): string {
+  return webURL(url)?.hostname.replace(/^www\./i, '') ?? ''
+}
+
+export function isLocal(url: string) {
+  const host = webURL(url)?.hostname ?? ''
+  return /^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1\])$/.test(host) || host.endsWith('.localhost')
+}
+
+export function displayURL(url: string) {
+  if (url.startsWith('arc://')) return url.replace(/\/$/, '')
+  const parsed = webURL(url)
+  if (!parsed) return url
+  return parsed.host.replace(/^www\./, '')
+}
+
+export function sameSite(a: string, b: string) {
+  const hostA = hostOf(a)
+  const hostB = hostOf(b)
+  if (!hostA || !hostB) return false
+  const base = (host: string) => getDomain(host, { allowPrivateDomains: true }) ?? host
+  return base(hostA) === base(hostB)
+}
+
+// Classify before constructing a search. A bare port is not a scheme, and
+// pasted script/data URLs must never execute in either the shell or the guest.
+export function asAddress(input: string): string | null {
+  const value = input.trim()
+  if (!value || /[\u0000-\u001f\u007f]/.test(value)) return null
+  if (internalURL(value)) return value.toLowerCase().replace(/\/$/, '')
+  const absolute = webURL(value)
+  if (absolute) return absolute.href
+  const [authority] = value.split(/[/?#]/, 1)
+  if (!authority || /[\s@\\]/.test(authority)) return null
+  const local =
+    /^(?:localhost|(?:[a-z\d-]+\.)*localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:]+\]|[\w-]+:\d+)(?::\d+)?$/i.test(
+      authority,
+    )
+  if (!local && !/\.[\p{L}\d-]{2,}\.?(?::\d+)?$/u.test(authority)) return null
+  const parsed = webURL((local ? 'http://' : 'https://') + value)
+  if (!parsed || parsed.hostname.startsWith('.') || parsed.hostname.includes('..')) return null
+  return parsed.href
+}
+
+export function navigateTo(text: string, profile: Profile, site?: SiteSearch) {
+  const query = text.trim()
+  if (!query) return null
+  if (!site) {
+    const address = asAddress(query)
+    if (address) return address
+    if (
+      /^(?:javascript|vbscript|file|data|blob|chrome|arc|about|view-source|devtools|https?):/i.test(
+        query,
+      )
+    )
+      return null
+  }
+  const url = (site?.template ?? ENGINES[profile.engine]).replaceAll('%s', encodeURIComponent(query))
+  return webURL(url)?.href ?? null
+}
+
+const tracking =
+  /^(?:utm_[a-z_]+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|igsh|twclid|srsltid|_hsenc|_hsmi|vero_id|yclid|gbraid|wbraid|ref_src|ref_url)$/i
+export function cleanURL(input: string) {
+  const url = webURL(input)
+  if (!url?.search) return input
+  // Keep encoding, duplicate keys and signed URLs intact.
+  if (
+    [...url.searchParams.keys()].some((key) =>
+      /^(?:x-amz-signature|signature|sig|x-goog-signature)$/i.test(key),
+    )
+  )
+    return input
+  const query = url.search
+    .slice(1)
+    .split('&')
+    .filter((entry) => {
+      const key = entry.split('=', 1)[0]
+      return (
+        !tracking.test(key) &&
+        !(key === 'si' && /^(?:youtu\.be|(?:www\.)?youtube\.com|open\.spotify\.com)$/.test(url.hostname))
+      )
+    })
+  url.search = query.join('&')
+  return url.href
+}
+
+export function markdownLink(item: Bookmark) {
+  const title = (item.title || displayURL(item.url)).replace(/[\r\n]+/g, ' ').replace(/[\\[\]]/g, '\\$&')
+  return '[' + title + '](' + cleanURL(item.url).replaceAll('(', '%28').replaceAll(')', '%29') + ')'
+}
+
+export function routeFor(url: string, rules: Route[]): Route['target'] | undefined {
+  const parsed = webURL(url)
+  if (!parsed) return
+  const normalize = (s: string) =>
+    s
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+  const path = (s: string) => s.split(/[?#]/)[0].replace(/\/+$/, '')
+  const href = normalize(parsed.href)
+  return rules.find(({ pattern, match }) => {
+    const needle = normalize(pattern)
+    if (!needle) return false
+    switch (match) {
+      case 'equals':
+        return path(href) === path(needle)
+      case 'host':
+        return parsed.hostname === needle || parsed.hostname.endsWith('.' + needle)
+      case 'startsWith':
+        return href.startsWith(needle)
+      case 'endsWith':
+        return href.endsWith(needle)
+      case 'contains':
+        return href.includes(needle)
+    }
+  })?.target
+}

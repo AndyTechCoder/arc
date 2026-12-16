@@ -1,0 +1,215 @@
+.command-layer {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 70;
+  pointer-events: none;
+  --bar: color-mix(in srgb, var(--paper) 98%, var(--tint));
+  --focus: color-mix(in srgb, var(--tint) 47%, #f7f7f9);
+}
+.dark .command-layer {
+  --bar: color-mix(in srgb, var(--paper) 93%, #fff);
+  --focus: color-mix(in srgb, var(--tint) 64%, #a5a5ad);
+}
+.command {
+  width: min(766px, calc(100vw - 44px));
+  max-height: calc(100vh - 40px);
+  margin-top: -10px;
+  border-radius: 12px;
+  background: var(--bar);
+  color: var(--ui);
+  --rgb: var(--panel-rgb);
+  box-shadow:
+    0 0 0 0.8px #0002,
+    0 15px 52px #00000024,
+    0 25px 95px #00000042,
+    0 3px 32px #0000000f;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  animation: command-in 0.21s var(--out);
+  overflow: hidden;
+}
+@keyframes command-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.965) translateY(4px);
+  }
+  75% {
+    opacity: 1;
+  }
+}
+.command-input {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  gap: 8px;
+  padding: 0 10px 0 8px;
+  margin: 0 12px;
+  box-shadow: inset 0 -1px var(--line);
+  flex: none;
+}
+.command-leading {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.command-input input {
+  flex: 1;
+  background: none;
+  border: 0;
+  padding: 0;
+  line-height: 24px;
+  font-size: 18px;
+  letter-spacing: -0.035em;
+  font-weight: 510;
+}
+.command-input input::placeholder {
+  color: rgb(var(--panel-rgb) / 0.27);
+  font-weight: 560;
+}
+.command-input .bar-info {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: rgb(var(--panel-rgb) / 0.55);
+  background: rgb(255 255 255/0.6);
+  box-shadow: 0 2px 16px #0002;
+}
+.dark .command-input .bar-info {
+  background: #ffffff12;
+}
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px 12px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.result {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  height: 46px;
+  padding-inline: 10px 13px;
+  border-radius: 6px;
+  font-size: 13px;
+  letter-spacing: -0.015em;
+  line-height: 18px;
+}
+.result.selected {
+  background: var(--focus);
+  color: white;
+}
+.result-main {
+  flex: 1;
+  min-width: 0;
+}
+.result-main strong {
+  font-weight: 560;
+}
+.result-main span {
+  opacity: 0.43;
+}
+.result.selected .result-main span {
+  opacity: 0.77;
+}
+.result-icon,
+.result-arrow {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+}
+.result-icon.result-command,
+.result-arrow {
+  background: rgb(var(--panel-rgb) / 0.055);
+  color: rgb(var(--panel-rgb) / 0.55);
+}
+.selected .result-icon,
+.selected .result-arrow {
+  background: #fff;
+  color: var(--focus);
+}
+.result-trailing,
+.result kbd {
+  opacity: 0.39;
+  font-weight: 550;
+}
+.result.selected .result-trailing,
+.result.selected kbd {
+  opacity: 1;
+}
+.delete-suggestion {
+  display: none;
+  padding: 4px;
+  border-radius: 6px;
+}
+.result.selected .delete-suggestion {
+  display: flex;
+}
+.delete-suggestion:hover {
+  background: #ffffff40;
+}
+.no-result,
+.bar-help {
+  padding: 18px 20px;
+  color: var(--muted);
+}
+.bar-help b {
+  color: var(--ui);
+}
+.bar-help p {
+  margin: 7px 0;
+}
+.bar-help button {
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+}
+.scope,
+.site-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 12px;
+}
+.scope,
+.site-hint kbd {
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgb(var(--panel-rgb) / 0.07);
+}
+.scope {
+  color: var(--tint);
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  font-size: 14px;
+}
+@media (max-width: 570px) {
+  .command {
+    width: calc(100vw - 22px);
+  }
+  .result-trailing,
+  .site-hint {
+    display: none;
+  }
+}
+.command-layer {
+  --bar: rgb(245 245 245/0.97);
+}
+.command {
+  animation: none;
+  backdrop-filter: blur(26px);
+}
+.dark .command-layer {
+  --bar: rgb(30 30 30/0.91);
+}

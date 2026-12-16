@@ -1,0 +1,407 @@
+import {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  type CSSProperties,
+  type PointerEvent,
+  type KeyboardEvent,
+} from 'react'
+import { ChevronLeft, ChevronRight, Minus, Moon, Plus, Sparkles, Sun } from 'lucide-react'
+import { THEMES, cloneTheme } from '../../shared/themes'
+import type { Theme } from '../../shared/types'
+import { angles, arrange, clamp, padColor, padPoint, paints, paletteAccent } from '../../shared/colors'
+import { get, hidePanel, organize, update, useUI } from '../store'
+import { IconButton } from '../common/Controls'
+
+type Control = { value: number; change: (next: number) => void }
+function nudge(e: KeyboardEvent, control: Control) {
+  const distance = e.shiftKey ? 0.1 : 0.025
+  switch (e.key) {
+    case 'ArrowDown':
+    case 'ArrowLeft':
+      control.change(clamp(control.value - distance))
+      break
+    case 'ArrowUp':
+    case 'ArrowRight':
+      control.change(clamp(control.value + distance))
+      break
+    case 'Home':
+      control.change(0)
+      break
+    case 'End':
+      control.change(1)
+      break
+    default:
+      return
+  }
+  e.preventDefault()
+}
+function Intensity(control: Control) {
+  const { value, change } = control
+  const move = (e: PointerEvent) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    change(clamp((((e.clientX - rect.x) / rect.width) * 226 - 11.5) / 202.8))
+  }
+  const x = 11.5 + value * 202.8
+  const points = Array.from(
+    { length: 337 },
+    (_, i) => (i / 336) * 224 + ',' + (27 + 14.25 * value * Math.sin((i / 336) * 14 * Math.PI)),
+  ).join(' ')
+  return (
+    <div
+      className="wave"
+      role="slider"
+      aria-label="Intensity"
+      aria-valuenow={Math.round(value * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      tabIndex={0}
+      onKeyDown={(e) => nudge(e, control)}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        move(e)
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e)
+      }}
+    >
+      <svg width="224" height="54" viewBox="0 0 224 54">
+        <polyline
+          points={points}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="5"
+          strokeLinecap="round"
+          opacity=".15"
+        />
+        <polyline
+          points={points}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="5"
+          strokeLinecap="round"
+          opacity=".42"
+          style={{ clipPath: 'inset(-6px ' + (224 - x) + 'px -6px -6px)' }}
+        />
+      </svg>
+      <span style={{ left: x, width: 11.4 + 14.1 * value, height: 40.5 + 12.7 * value }} />
+    </div>
+  )
+}
+function Grain(control: Control) {
+  const { value, change } = control
+  function move(e: PointerEvent) {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - (rect.x + rect.width / 2),
+      y = e.clientY - (rect.y + rect.height / 2)
+    if (Math.hypot(x, y) < 7) return
+    const next = (1 + Math.atan2(x, -y) / (Math.PI * 2)) % 1
+    if (e.type === 'pointermove' && Math.abs(next - value) > 0.75) change(value < 0.5 ? 0 : 1)
+    else change(next)
+  }
+  return (
+    <div
+      className="grain-dial"
+      role="slider"
+      aria-label="Grain"
+      aria-valuenow={Math.round(value * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      tabIndex={0}
+      onKeyDown={(e) => nudge(e, control)}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        move(e)
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e)
+      }}
+    >
+      <div className="grain-preview">
+        <div style={{ opacity: value }} />
+      </div>
+      {Array.from({ length: 32 }, (_, i) => (
+        <i
+          key={i}
+          style={{
+            transform: 'rotate(' + i * 11.25 + 'deg) translateY(-30px)',
+            opacity: i / 32 < value ? 0.59 : 0.19,
+          }}
+        />
+      ))}
+      <span style={{ transform: 'rotate(' + value * 360 + 'deg) translateY(-30px)' }} />
+    </div>
+  )
+}
+
+type Props = { value: Theme; change: (next: Theme) => void; onClose: () => void; x: number; y: number }
+let remembered = 0
+export function ThemeCard({ value, change, onClose, x, y }: Props) {
+  const global = useUI((s) => s.data.settings.appearance)
+  const [page, setPage] = useState(remembered)
+  const stack = useRef<Theme[]>([])
+  const ref = useRef<HTMLDivElement>(null)
+  const closing = useRef(false)
+  const dragging = useRef<number | undefined>(undefined)
+  const colors = value.colors
+  const count = colors.length
+  const chosen = colors[0] || '#6cbad9'
+  const wheel = value.wheel ?? 'analogous'
+  const points = colors.map(padPoint)
+  const left = clamp(x + 7, 8, innerWidth - 361)
+  const top = clamp(y - 249, 8, Math.max(8, innerHeight - 511))
+  const mark = clamp(y - top, 18, 477)
+  function close() {
+    if (closing.current) return
+    closing.current = true
+    const el = ref.current
+    if (
+      !el ||
+      !get().data.settings.animations ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      onClose()
+      return
+    }
+    const anim = el.animate(
+      [
+        { transform: 'scale(1)', opacity: 1 },
+        { transform: 'scale(.03)', opacity: 0 },
+      ],
+      { duration: 148, easing: 'ease-in', fill: 'forwards' },
+    )
+    anim.onfinish = onClose
+  }
+  function colorsWith(list: string[], arrangement = wheel) {
+    change({
+      ...value,
+      colors: list,
+      angle: 135,
+      wheel: arrangement,
+      accent: paletteAccent(list[0] ?? '#8389ff'),
+    })
+  }
+  function move(e: PointerEvent) {
+    const index = dragging.current
+    if (index === undefined) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const px = ((e.clientX - r.x) * 340) / r.width
+    const py = ((e.clientY - r.y) * 340) / r.height
+    const turn = angles(count, wheel)[index] ?? 0
+    const primary = padColor(px, py, chosen, turn)
+    colorsWith(arrange(primary, Math.max(1, count), wheel))
+  }
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !get().data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return
+    const frames = Array.from({ length: 50 }, (_, i) => {
+      const t = (i / 49) * 0.45
+      const spring = 1 - Math.exp(-14.41 * t) * (Math.cos(11.57 * t) + 1.245 * Math.sin(11.57 * t))
+      return { transform: 'scale(' + (0.19 + 0.81 * spring) + ')', opacity: Math.min(1, spring * 1.45) }
+    })
+    el.animate(frames, { duration: 450 })
+  }, [])
+  useEffect(() => {
+    function key(e: globalThis.KeyboardEvent) {
+      if (e.key === 'Escape' || (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement))) {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        close()
+      } else if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
+        e.stopImmediatePropagation()
+        e.preventDefault()
+        const last = stack.current.pop()
+        if (last) change(last)
+      }
+    }
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('blur', close)
+    return () => {
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('blur', close)
+    }
+  })
+  function remember() {
+    stack.current.push(cloneTheme(value))
+    if (stack.current.length > 60) stack.current.shift()
+  }
+  function turnPage(delta: number) {
+    remembered = (page + delta + paints.length) % paints.length
+    setPage(remembered)
+  }
+  return (
+    <div
+      className="dismiss-layer theme-layer"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+    >
+      <div
+        ref={ref}
+        className="floating-panel theme-editor"
+        role="dialog"
+        aria-label="Edit Theme"
+        onPointerDownCapture={remember}
+        style={
+          { left, top, '--mark': mark + 'px', transformOrigin: '1px ' + mark + 'px' } as CSSProperties
+        }
+      >
+        <div className="theme-container">
+          <div className="pad">
+            <div
+              className="dot-sheet"
+              onPointerDown={(e) => {
+                const index = (e.target as HTMLElement).dataset.handle
+                dragging.current = index === undefined ? 0 : Number(index)
+                e.currentTarget.setPointerCapture(e.pointerId)
+                if (index === undefined) move(e)
+              }}
+              onPointerMove={move}
+              onLostPointerCapture={() => {
+                dragging.current = undefined
+              }}
+            >
+              {points.length > 1 && (
+                <svg width="340" height="340" viewBox="0 0 340 340">
+                  <polyline
+                    points={points.map(({ x, y }) => x + ',' + y).join(' ')}
+                    fill="none"
+                    stroke="currentColor"
+                    opacity=".35"
+                    strokeWidth="1.6"
+                    strokeDasharray="2 4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              )}
+              {!count && <p>Tap to pick a color for this space</p>}
+              {points.map(({ x, y }, i) => (
+                <button
+                  key={i}
+                  data-handle={i}
+                  className="pad-knob"
+                  style={{ left: x, top: y, background: colors[i] }}
+                  aria-label={'Adjust color ' + (i + 1)}
+                  onKeyDown={(e) => {
+                    if (!e.key.startsWith('Arrow')) return
+                    e.preventDefault()
+                    remember()
+                    const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+                    const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+                    const step = e.shiftKey ? 10 : 2
+                    const primary = padColor(
+                      x + dx * step,
+                      y + dy * step,
+                      chosen,
+                      angles(count, wheel)[i],
+                    )
+                    colorsWith(arrange(primary, count, wheel))
+                  }}
+                />
+              ))}
+            </div>
+            <div className="pad-options">
+              {(
+                [
+                  ['auto', 'Auto', Sparkles],
+                  ['light', 'Light', Sun],
+                  ['dark', 'Dark', Moon],
+                ] as const
+              ).map(([id, name, Icon]) => (
+                <IconButton
+                  key={id}
+                  label={name}
+                  aria-pressed={global === id}
+                  onClick={() =>
+                    update((d) => {
+                      d.data.settings.appearance = id
+                    })
+                  }
+                >
+                  <Icon size={18} />
+                </IconButton>
+              ))}
+              <div className="spacer" />
+              <IconButton
+                label="Remove color"
+                disabled={!count}
+                onClick={() => colorsWith(arrange(chosen, count - 1, wheel))}
+              >
+                <Minus size={17} />
+              </IconButton>
+              <IconButton
+                label="Add color"
+                disabled={count >= 3}
+                onClick={() => {
+                  const next = count <= 1 ? 'opposite' : wheel
+                  colorsWith(arrange(chosen, count + 1, next), next)
+                }}
+              >
+                <Plus size={17} />
+              </IconButton>
+            </div>
+          </div>
+          <div className="paint-strip">
+            <IconButton label="Previous colors" onClick={() => turnPage(-1)}>
+              <ChevronLeft size={16} />
+            </IconButton>
+            <div className="paint-swatches" key={page}>
+              {paints[page].map((color, index) => {
+                const list = arrange(color, page === 1 ? 3 : 1)
+                return (
+                  <button
+                    key={color}
+                    type="button"
+                    title={color}
+                    aria-label={'Preset ' + (index + 1)}
+                    aria-pressed={chosen === color && count === list.length}
+                    style={{
+                      background:
+                        page === 1 ? 'linear-gradient(135deg in oklab,' + list.join(',') + ')' : color,
+                    }}
+                    onClick={() => colorsWith(list, 'analogous')}
+                  />
+                )
+              })}
+            </div>
+            <IconButton label="Next colors" onClick={() => turnPage(1)}>
+              <ChevronRight size={16} />
+            </IconButton>
+          </div>
+          <div className="texture-controls">
+            <Intensity value={value.intensity} change={(intensity) => change({ ...value, intensity })} />
+            <Grain value={value.grain} change={(grain) => change({ ...value, grain })} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function ThemePicker({ id }: { id: string }) {
+  const s = useUI()
+  const space = s.data.spaces.find((v) => v.id === id)
+  const initial = space?.theme ?? THEMES.Lilac
+  function close() {
+    organize((s) => {
+      const target = s.data.spaces.find((v) => v.id === id)
+      if (target && s.themePreview) target.theme = cloneTheme(s.themePreview)
+      hidePanel(s)
+    })
+  }
+  return (
+    <ThemeCard
+      value={s.themePreview ?? initial}
+      change={(next) =>
+        update((d) => {
+          d.themePreview = next
+        })
+      }
+      onClose={close}
+      x={s.anchor?.x ?? s.data.settings.sidebarWidth}
+      y={s.anchor?.y ?? 168}
+    />
+  )
+}

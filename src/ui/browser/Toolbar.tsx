@@ -1,0 +1,547 @@
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import {
+  ArrowUpRight,
+  Camera,
+  ChevronDown,
+  Columns2,
+  Crosshair,
+  Globe,
+  Link,
+  LockKeyhole,
+  LockKeyholeOpen,
+  PanelLeftOpen,
+  Puzzle,
+  Scan,
+  Search,
+  SquareTerminal,
+  X,
+} from 'lucide-react'
+import type { HistoryEntry, Page, Profile } from '../../shared/types'
+import { displayURL, isLocal, navigateTo, webURL } from '../../shared/urls'
+import { findPage } from '../../shared/workspace'
+import { current, present, request, update, useUI } from '../store'
+import { orderedExtensions, pinExtension, runExtension } from './site'
+import { useExtensions } from './Utility'
+import { BackIcon, ForwardIcon, ReloadIcon, SidebarIcon, SiteIcon } from '../common/Icons'
+import { IconButton, Lights } from '../common/Controls'
+import {
+  changeActivePage,
+  guestAction,
+  openBar,
+  openURL,
+  promote,
+  replacePage,
+  focusContent,
+} from './navigation'
+import { copyPages, execute } from './actions'
+
+function activate(p?: Page) {
+  if (!p) return
+  update((s) => {
+    const found = findPage(s.data, p.id)
+    if (found) changeActivePage(s, found.tab, p.id)
+  })
+}
+
+function Direction({ page, forward = false }: { page?: Page; forward?: boolean }) {
+  const status = useUI((s) => page && s.awake[page.id])
+  const pressed = useRef(false)
+  const timer = useRef(0)
+  const enabled = forward ? status?.forward : status?.back
+  const op = forward ? 'forward' : 'back'
+  const Icon = forward ? ForwardIcon : BackIcon
+  async function history(point: { x: number; y: number }, tab = false) {
+    const list = await guestAction('history', page)
+    if (!Array.isArray(list) || !list.length) return
+    const index = list.findLastIndex((v) => v.url === page?.url)
+    if (tab) {
+      const item = list[index + (forward ? 1 : -1)]
+      if (item) openURL(item.url, { title: item.title })
+      return
+    }
+    const id = await request('menu', {
+      point,
+      items: list
+        .map(({ title, url }, i) => ({ id: String(i), label: title || url, checked: i === index }))
+        .reverse(),
+    })
+    if (id) void guestAction('restore', page, Number(id))
+  }
+  function point(e: MouseEvent) {
+    const rect = e.currentTarget.getBoundingClientRect()
+    return { x: rect.left, y: rect.bottom }
+  }
+  return (
+    <IconButton
+      label={forward ? 'Forward' : 'Back'}
+      action={op}
+      disabled={!enabled}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        void history(point(e))
+      }}
+      onPointerDown={(e) => {
+        pressed.current = false
+        const p = point(e)
+        if (e.button === 0)
+          timer.current = window.setTimeout(() => {
+            pressed.current = true
+            void history(p)
+          }, 480)
+      }}
+      onPointerUp={() => clearTimeout(timer.current)}
+      onPointerLeave={() => clearTimeout(timer.current)}
+      onAuxClick={(e) => {
+        if (e.button === 1) void history(point(e), true)
+      }}
+      onClick={(e) => {
+        activate(page)
+        if (pressed.current) return
+        if (e.metaKey || e.ctrlKey) void history(point(e), true)
+        else void guestAction(op, page)
+      }}
+    >
+      <Icon size={19} />
+    </IconButton>
+  )
+}
+
+export function NavControls({ page }: { page?: Page }) {
+  const status = useUI((s) => page && s.awake[page.id])
+  return (
+    <div className="nav-controls">
+      <Direction page={page} />
+      <Direction page={page} forward />
+      <IconButton
+        label={status?.loading ? 'Stop Loading' : 'Reload'}
+        disabled={!status}
+        action={status?.loading ? 'stop' : 'reload'}
+        onClick={(e) => {
+          activate(page)
+          void guestAction(status?.loading ? 'stop' : e.shiftKey ? 'hardReload' : 'reload', page)
+        }}
+      >
+        {status?.loading ? <X size={17} strokeWidth={2.4} /> : <ReloadIcon size={19} />}
+      </IconButton>
+    </div>
+  )
+}
+
+export function WindowHeader() {
+  const s = useUI()
+  const { page } = current(s)
+  return (
+    <div className="window-header">
+      <Lights />
+      <IconButton
+        action="sidebar"
+        label={s.data.settings.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'}
+        className="sidebar-button"
+        onClick={() => execute('sidebar')}
+      >
+        <SidebarIcon size={19} />
+      </IconButton>
+      {!s.data.settings.toolbar && <NavControls page={page} />}
+    </div>
+  )
+}
+
+export function Address({ page, wide = false }: { page?: Page; wide?: boolean }) {
+  const s = useUI()
+  const status = page && s.awake[page.id]
+  const internal = page?.url.startsWith('arc://')
+  const label = !page
+    ? 'Search or Enter URL…'
+    : internal
+      ? page.title
+      : wide && (s.data.settings.fullURL || page.developer || isLocal(page.url))
+        ? page.url
+        : displayURL(page.url)
+  function edit() {
+    activate(page)
+    openBar(page ? 'location' : 'new')
+  }
+  async function menu() {
+    activate(page)
+    const action = await request('menu', {
+      items: [
+        { label: 'Edit URL', id: 'location', key: 'Mod+L' },
+        { label: 'Copy URL', id: 'copy', key: 'Mod+Shift+C', disabled: !page },
+        { label: 'Copy URL as Markdown', id: 'markdown', disabled: !page },
+        {},
+        { label: 'Take a Capture…', id: 'capture', key: 'Mod+Shift+2', disabled: !status },
+        {},
+        { label: 'Show Toolbar', checked: s.data.settings.toolbar, id: 'toolbar', key: 'Mod+Shift+D' },
+        ...(wide ? [{ label: 'Show Full URL', id: 'fullURL', checked: s.data.settings.fullURL }] : []),
+      ],
+    })
+    if (action === 'fullURL')
+      update((d) => {
+        d.data.settings.fullURL = !d.data.settings.fullURL
+      })
+    else if (action) execute(action)
+  }
+  return (
+    <div
+      className={
+        'address' + (wide ? ' wide' : '') + (status?.loading ? ' loading' : '') + (!page ? ' empty' : '')
+      }
+      onContextMenu={(e) => {
+        e.preventDefault()
+        void menu()
+      }}
+    >
+      <button className="address-body" aria-label="Edit URL" title={page?.url} onClick={edit}>
+        {!page && <Search size={14} strokeWidth={2.1} />}
+        <span dir="ltr">{label}</span>
+      </button>
+      {page && !internal && (
+        <div className="url-actions">
+          {!wide && (
+            <IconButton
+              label="Take a Capture"
+              action="capture"
+              className="camera"
+              onClick={() => {
+                activate(page)
+                execute('capture')
+              }}
+            >
+              <Camera size={15} />
+            </IconButton>
+          )}
+          <IconButton label="Copy URL" action="copy" onClick={() => void copyPages([page])}>
+            <Link size={15} strokeWidth={2.1} />
+          </IconButton>
+          <IconButton
+            label="Site Control Center"
+            className={'site-trigger ' + (s.panel?.kind === 'site' ? 'active' : '')}
+            onClick={(e) => {
+              activate(page)
+              present({ kind: 'site' }, e.currentTarget)
+            }}
+          >
+            <SiteIcon size={17} />
+          </IconButton>
+        </div>
+      )}
+      {status?.loading && <i className="url-progress" />}
+    </div>
+  )
+}
+
+function PinnedButtons({ profile }: { profile: Profile }) {
+  const { items } = useExtensions(profile.id)
+  return (
+    <div className="bar-pins">
+      {orderedExtensions(profile, items)
+        .filter((e) => profile.pinnedExtensions?.includes(e.id))
+        .map((item) => (
+          <IconButton
+            label={item.name}
+            key={item.id}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              void request('menu', {
+                items: [
+                  { id: 'unpin', label: 'Unpin from Toolbar' },
+                  { id: 'extensions', label: 'Manage Extensions…' },
+                ],
+              }).then((action) => {
+                if (action === 'unpin') pinExtension(profile.id, item.id)
+                else if (action) execute(action)
+              })
+            }}
+            onClick={() => runExtension(profile.id, item)}
+          >
+            {item.icon ? <img src={item.icon} alt="" width={16} height={16} /> : <Puzzle size={16} />}
+          </IconButton>
+        ))}
+    </div>
+  )
+}
+
+function DeveloperAddress({ page, profile }: { page: Page; profile: Profile }) {
+  const [text, edit] = useState<string>()
+  const [rows, list] = useState<HistoryEntry[]>([])
+  const [highlight, choose] = useState(-1)
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (text === undefined || text === page.url) {
+      list([])
+      return
+    }
+    let closed = false
+    void request('history', { profileId: profile.id, query: text, limit: 7, ranked: true }).then(
+      (entries) => {
+        if (!closed) list(entries.filter((entry) => entry.url !== text))
+      },
+    )
+    return () => {
+      closed = true
+    }
+  }, [text, page.url, profile.id])
+  function submit(value: string) {
+    const next = navigateTo(value, profile)
+    if (!next) return
+    field.current?.blur()
+    replacePage(page.id, next)
+    focusContent()
+  }
+  return (
+    <div className="dev-field">
+      <input
+        ref={field}
+        role="combobox"
+        aria-label="Developer URL"
+        aria-expanded={rows.length > 0}
+        aria-autocomplete="list"
+        spellCheck="false"
+        autoComplete="off"
+        value={text ?? page.url}
+        onFocus={(e) => {
+          edit(page.url)
+          e.currentTarget.select()
+          choose(-1)
+        }}
+        onBlur={(e) => {
+          edit(undefined)
+          choose(-1)
+          list([])
+          e.currentTarget.scrollLeft = 0
+        }}
+        onChange={(e) => {
+          edit(e.target.value)
+          choose(-1)
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (['ArrowDown', 'ArrowUp', 'Escape', 'Enter'].includes(e.key)) {
+            e.preventDefault()
+            e.stopPropagation()
+            if (e.key === 'Escape') {
+              e.currentTarget.blur()
+              focusContent()
+            } else if (e.key === 'Enter') submit(rows[highlight]?.url ?? e.currentTarget.value)
+            else
+              choose(
+                Math.min(rows.length - 1, Math.max(-1, highlight + (e.key === 'ArrowDown' ? 1 : -1))),
+              )
+          }
+        }}
+      />
+      {!!rows.length && (
+        <div role="listbox" className="dev-results">
+          {rows.map((entry, i) => (
+            <button
+              role="option"
+              aria-selected={highlight === i}
+              key={entry.url}
+              onMouseEnter={() => choose(i)}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                submit(entry.url)
+              }}
+            >
+              <span className="truncate">{entry.url}</span>
+              <small className="truncate">{entry.title}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function BarAddress({ page }: { page: Page }) {
+  const full = useUI((s) => s.data.settings.fullURL)
+  const parsed = webURL(page.url)
+  const tail =
+    parsed && full ? (parsed.pathname === '/' ? '' : parsed.pathname) + parsed.search + parsed.hash : ''
+  async function menu() {
+    const action = await request('menu', {
+      items: [
+        { label: 'Copy URL', id: 'copy', key: 'Mod+Shift+C' },
+        { label: full ? 'Hide Full URL' : 'Show Full URL', id: 'fullURL' },
+        {},
+        { label: 'Hide Toolbar', key: 'Mod+Shift+D', id: 'toolbar' },
+      ],
+    })
+    if (action === 'fullURL')
+      update((d) => {
+        d.data.settings.fullURL = !d.data.settings.fullURL
+      })
+    else if (action) execute(action)
+  }
+  return (
+    <div
+      className="toolbar-address"
+      onContextMenu={(e) => {
+        e.preventDefault()
+        void menu()
+      }}
+    >
+      <IconButton label="Copy Current URL" action="copy" onClick={() => void copyPages([page])}>
+        <Link size={15} />
+      </IconButton>
+      <button
+        className="toolbar-url"
+        aria-label="Edit URL"
+        title={page.url}
+        onClick={() => openBar('location')}
+      >
+        <span className="truncate">
+          {parsed ? displayURL(page.url) : page.title}
+          <span>{tail}</span>
+        </span>
+      </button>
+    </div>
+  )
+}
+
+export function PageToolbar({
+  page,
+  dev = false,
+  split,
+  active,
+}: {
+  page: Page
+  dev?: boolean
+  split: boolean
+  active: boolean
+}) {
+  const s = useUI()
+  const runtime = s.awake[page.id]
+  const profile = s.data.profiles.find((p) => p.id === runtime?.profileId) ?? current(s).profile
+  const color = runtime?.color
+  const pins = profile.pinnedExtensions?.length ? <PinnedButtons profile={profile} /> : null
+  const site = (e: MouseEvent) => present({ kind: 'site' }, e.currentTarget)
+  const options = (
+    <IconButton
+      label={split ? 'Split View Options' : 'Split View Menu'}
+      className="bar-split"
+      onClick={(e) => present({ kind: 'developer' }, e.currentTarget)}
+    >
+      <Columns2 size={16} />
+    </IconButton>
+  )
+  const secure = page.url.startsWith('https:') && !runtime?.error
+  const Lock = secure ? LockKeyhole : LockKeyholeOpen
+  if (dev)
+    return (
+      <div className="page-toolbar dev-toolbar">
+        <IconButton label="Site Settings" className="site-trigger" onClick={site}>
+          <Lock size={15} />
+        </IconButton>
+        <DeveloperAddress page={page} profile={profile} />
+        <IconButton label="Copy Link" action="copy" onClick={() => void copyPages([page])}>
+          <Link size={16} />
+        </IconButton>
+        <i className="dev-rule capture-tools" />
+        <IconButton
+          label="Capture Window"
+          className="capture-tools"
+          onClick={(e) => present({ kind: 'capture', mode: 'portrait' }, e.currentTarget)}
+        >
+          <Camera size={17} />
+        </IconButton>
+        <IconButton label="Capture" className="capture-tools" onClick={() => execute('capture')}>
+          <Scan size={16} />
+        </IconButton>
+        <i className="dev-rule dev-tools" />
+        <IconButton
+          label="Toggle Console"
+          className="dev-tools"
+          action="console"
+          onClick={() => execute('console')}
+        >
+          <SquareTerminal size={16} />
+        </IconButton>
+        <IconButton
+          label="Toggle Network Panel"
+          className="dev-tools"
+          onClick={() => execute('network')}
+        >
+          <Globe size={16} />
+        </IconButton>
+        <IconButton
+          label="Inspect Element"
+          className="dev-tools"
+          action="inspect"
+          onClick={() => execute('inspect')}
+        >
+          <Crosshair size={16} />
+        </IconButton>
+        <i className="dev-rule dev-tools" />
+        <IconButton label="Extensions Menu" className="ext-menu" onClick={site}>
+          <Puzzle size={16} />
+        </IconButton>
+        {pins}
+        {options}
+      </div>
+    )
+  return (
+    <div
+      className="page-toolbar normal-toolbar"
+      style={{
+        backgroundColor:
+          color && color !== 'rgba(0, 0, 0, 0)'
+            ? 'color-mix(in srgb, ' + color + ' 24%, var(--paper))'
+            : undefined,
+      }}
+    >
+      <div className="toolbar-left">
+        {s.data.settings.sidebarHidden && (
+          <IconButton label="Show Sidebar" onClick={() => execute('sidebar')}>
+            <PanelLeftOpen size={17} />
+          </IconButton>
+        )}
+        <NavControls page={page} />
+      </div>
+      <BarAddress page={page} />
+      <div className="toolbar-right">
+        {(!split || active) && (
+          <>
+            {pins}
+            {webURL(page.url) && (
+              <IconButton label="Site Control Center" className="site-trigger" onClick={site}>
+                <SiteIcon size={18} />
+              </IconButton>
+            )}
+            {options}
+          </>
+        )}
+        {split && (
+          <IconButton
+            label="Close Split View Pane"
+            action="removePane"
+            className="close-split"
+            onClick={() => execute('removePane')}
+          >
+            <X size={16} />
+          </IconButton>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function LittleToolbar() {
+  const { space, page } = current(useUI())
+  return (
+    <div className="little-toolbar">
+      <Lights />
+      <NavControls page={page} />
+      <Address page={page} wide />
+      <div className="open-in">
+        <button onClick={() => promote()} disabled={!page}>
+          Open in {space.name}
+          <ArrowUpRight size={14} />
+        </button>
+        <button aria-label="Choose Space" onClick={(e) => present({ kind: 'openIn' }, e.currentTarget)}>
+          <ChevronDown size={13} />
+        </button>
+      </div>
+    </div>
+  )
+}

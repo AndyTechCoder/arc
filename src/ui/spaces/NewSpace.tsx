@@ -1,0 +1,264 @@
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { ChevronDown, CircleUserRound, Info, Palette, Plus } from 'lucide-react'
+import { newProfile, newSpace } from '../../shared/workspace'
+import type { Theme } from '../../shared/types'
+import { current, dismiss, hidePanel, organize, selectInWindow, update, useUI } from '../store'
+import { IconButton, Popover } from '../common/Controls'
+import { WindowHeader } from '../browser/Toolbar'
+import { focusSpace } from '../browser/navigation'
+import { EmojiGrid } from './Spaces'
+import { ThemeCard } from './ThemePicker'
+
+const startTheme: Theme = {
+  colors: ['#01021f', '#100625'],
+  angle: 156,
+  grain: 0,
+  intensity: 0.8,
+  appearance: 'auto',
+  accent: '#1c25ff',
+}
+
+function CreationArt({ icon, name, creating }: { icon: string; name: string; creating: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !creating) return
+    const top = el.getBoundingClientRect().top
+    const dy = innerHeight * 0.515 - top - el.offsetHeight / 2
+    const frames = Array.from({ length: 169 }, (_, i) => {
+      const t = i / 120
+      const a = 7.85 * t
+      const progress = 1 - (1 + a) * Math.exp(-a)
+      const height = progress < 0.5 ? 41 + 2 * progress * 68 : 79 + (1 - progress) * 60
+      return {
+        transform:
+          'translateY(' +
+          dy * progress +
+          'px) perspective(150px) rotateX(' +
+          180 * progress +
+          'deg) scaleY(' +
+          height / 79 +
+          ')',
+      }
+    })
+    const turn = el.animate(frames, { duration: 1400, delay: 300, fill: 'forwards', easing: 'linear' })
+    return () => turn.cancel()
+  }, [creating])
+  return (
+    <div className="draft-art">
+      <div className="turning-card" ref={ref}>
+        <div className="art-front">
+          <div />
+          <div />
+          <div />
+        </div>
+        <div className="art-back">
+          <b>{icon || name.charAt(0).toUpperCase()}</b>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function NewSpace() {
+  const s = useUI()
+  const [name, setName] = useState('')
+  const [icon, setIcon] = useState('')
+  const [drawer, setDrawer] = useState<'emoji' | 'theme'>()
+  const theme = s.themePreview ?? startTheme
+  const [profileId, select] = useState(current(s).profile.id)
+  const [profileName, rename] = useState('')
+  const [creating, setCreating] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  const themeButton = useRef<HTMLButtonElement>(null)
+  const newAccount = profileId === 'new'
+  const valid = !!name.trim() && (!newAccount || !!profileName.trim())
+  const finishTimer = useRef(0)
+  function change(theme: Theme) {
+    update((d) => {
+      d.themePreview = theme
+    })
+  }
+  useLayoutEffect(() => {
+    change(startTheme)
+    field.current?.focus()
+    return () => clearTimeout(finishTimer.current)
+  }, [])
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || drawer === 'theme' || (!creating && !drawer)) return
+      e.preventDefault()
+      if (drawer) setDrawer(undefined)
+      field.current?.focus()
+    }
+    window.addEventListener('keydown', escape, true)
+    return () => window.removeEventListener('keydown', escape, true)
+  }, [drawer, creating])
+  function finish() {
+    organize((d) => {
+      const profile = newAccount
+        ? newProfile(profileName.trim())
+        : d.data.profiles.find((p) => p.id === profileId)
+      if (!profile) return
+      if (newAccount) d.data.profiles.push(profile)
+      const space = newSpace(name.trim(), profile.id, theme, icon)
+      d.data.spaces.push(space)
+      d.data.lastSpaceId = space.id
+      selectInWindow(d, null, space.id)
+      hidePanel(d)
+    })
+  }
+  function create(e: FormEvent) {
+    e.preventDefault()
+    if (!valid || drawer || creating) return
+    if (!s.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finish()
+      return
+    }
+    setCreating(true)
+    finishTimer.current = window.setTimeout(finish, 2470)
+  }
+  const width = Math.min(innerWidth / 2, s.data.settings.sidebarWidth)
+  return (
+    <>
+      <div className="panes draft-blank">
+        <div className="empty-page" />
+      </div>
+      <aside
+        className={'sidebar draft-sidebar' + (creating ? ' creating' : '')}
+        aria-label="New Space"
+        onWheel={(e) => {
+          if (!creating && !drawer && e.deltaX < -40) dismiss()
+        }}
+      >
+        <WindowHeader />
+        <form className="draft-form" onSubmit={create}>
+          <CreationArt creating={creating} name={name} icon={icon} />
+          <h2>Create a Space</h2>
+          <p>
+            Separate the parts of your life,
+            <br /> with their own tabs and themes.
+          </p>
+          <div className="draft-fields">
+            <div className="draft-name">
+              <button
+                type="button"
+                aria-label="Choose a Space icon"
+                className={'draft-icon' + (icon ? ' chosen' : '')}
+                onClick={() => setDrawer('emoji')}
+              >
+                {icon || <Plus size={11} />}
+              </button>
+              <input
+                ref={field}
+                autoFocus
+                maxLength={80}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Space name…"
+                aria-label="Space name"
+              />
+            </div>
+            <div className="draft-profile">
+              <CircleUserRound size={16} className="draft-label-icon" />
+              <label htmlFor="new-space-profile">Profile</label>
+              <IconButton label="You can use a Profile to give this Space its own logins, history, and browsing data.">
+                <Info size={13} />
+              </IconButton>
+              <div className="draft-select">
+                <select
+                  id="new-space-profile"
+                  value={profileId}
+                  onChange={(e) => select(e.target.value)}
+                >
+                  {s.data.profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                  <option value="new">New Profile…</option>
+                </select>
+                <ChevronDown size={12} />
+              </div>
+            </div>
+            {newAccount && (
+              <input
+                className="draft-profile-name"
+                maxLength={80}
+                autoFocus
+                aria-label="New profile name"
+                placeholder="Profile name…"
+                value={profileName}
+                onChange={(e) => rename(e.target.value)}
+              />
+            )}
+            <button
+              ref={themeButton}
+              type="button"
+              className="draft-theme"
+              onClick={() => setDrawer('theme')}
+            >
+              <Palette className="draft-label-icon" size={16} />
+              Choose a Theme
+              <i className="spacer" />
+              <span />
+            </button>
+          </div>
+          <div className="draft-submit">
+            <button disabled={!valid || creating} type="submit" className="create-space">
+              Create Space
+            </button>
+            <button type="button" onClick={dismiss}>
+              Cancel
+            </button>
+          </div>
+        </form>
+        <div className="sidebar-footer">
+          <div className="space-dots">
+            {s.data.spaces.map((sp) => (
+              <button
+                className="space-dot"
+                key={sp.id}
+                aria-label={'Switch to ' + sp.name}
+                onClick={() => focusSpace(sp.id)}
+              >
+                {sp.icon || <i />}
+              </button>
+            ))}
+            <span className="space-dot current">{icon || <i />}</span>
+          </div>
+        </div>
+      </aside>
+      {drawer === 'emoji' && (
+        <Popover
+          width={264}
+          height={265}
+          className="draft-emoji"
+          point={{ x: 14, y: field.current!.getBoundingClientRect().bottom + 7 }}
+          close={() => setDrawer(undefined)}
+        >
+          <EmojiGrid
+            value={icon}
+            onPick={(i) => {
+              setIcon(i)
+              setDrawer(undefined)
+              field.current?.focus()
+            }}
+          />
+        </Popover>
+      )}
+      {drawer === 'theme' && (
+        <ThemeCard
+          value={theme}
+          change={change}
+          onClose={() => {
+            setDrawer(undefined)
+            field.current?.focus()
+          }}
+          x={width}
+          y={(themeButton.current?.getBoundingClientRect().top ?? 315) + 18}
+        />
+      )}
+    </>
+  )
+}

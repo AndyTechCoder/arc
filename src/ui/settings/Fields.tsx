@@ -1,0 +1,113 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { ChevronDown, ChevronsUpDown, type LucideIcon } from 'lucide-react'
+import type { Preferences } from '../../shared/types'
+import { patchWorkspace, useUI } from '../store'
+import { Modal, Toggle } from '../common/Controls'
+
+type Switch = {
+  [K in keyof Preferences]-?: Preferences[K] extends boolean ? K : never
+}[keyof Preferences]
+export function preference<K extends keyof Preferences>(name: K, value: Preferences[K]) {
+  patchWorkspace((d) => {
+    d.settings[name] = value
+  })
+}
+export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={'pref-card ' + className}>{children}</div>
+}
+type Field = { label: string; help?: string; icon?: LucideIcon; color?: string }
+export function Row({
+  label,
+  help,
+  icon: Icon,
+  color,
+  children,
+  short = false,
+}: { children?: ReactNode; short?: boolean } & Field) {
+  return (
+    <div className={'pref-field' + (short ? ' short' : '')}>
+      {Icon && (
+        <span className="pref-tile" style={{ background: color }}>
+          <Icon size={14} strokeWidth={2.2} />
+        </span>
+      )}
+      <span className="pref-name">
+        {label}
+        {help && <small>{help}</small>}
+      </span>
+      {children}
+    </div>
+  )
+}
+export function Option({ name, disabled, ...props }: { name: Switch; disabled?: boolean } & Field) {
+  const value = useUI((s) => s.data.settings[name])
+  return (
+    <Row short {...props}>
+      <Toggle
+        label={props.label}
+        checked={value}
+        disabled={disabled}
+        onChange={(v) => preference(name, v)}
+      />
+    </Row>
+  )
+}
+export function Choice({
+  label,
+  value,
+  onChange,
+  children,
+  compact = false,
+}: {
+  label: string
+  value: string | number
+  onChange: (value: string) => void
+  children: ReactNode
+  compact?: boolean
+}) {
+  return (
+    <label className={'pref-popup' + (compact ? ' compact' : '')}>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+        {children}
+      </select>
+      {compact ? <ChevronDown size={12} /> : <ChevronsUpDown size={13} strokeWidth={2.3} />}
+    </label>
+  )
+}
+
+export function Sheet({
+  title,
+  close,
+  children,
+  className = '',
+  width = 422,
+}: {
+  title: string
+  close: () => void
+  children: ReactNode
+  className?: string
+  width?: number
+}) {
+  const latest = useRef(close)
+  latest.current = close
+  useEffect(() => {
+    const target = document.activeElement
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      event.stopPropagation()
+      event.preventDefault()
+      latest.current()
+    }
+    window.addEventListener('keydown', escape, true)
+    return () => {
+      window.removeEventListener('keydown', escape, true)
+      if (target instanceof HTMLElement && target.isConnected) target.focus()
+    }
+  }, [])
+  return (
+    <Modal label={title} close={close} className={'pref-sheet ' + className} style={{ width }}>
+      <h2>{title}</h2>
+      {children}
+    </Modal>
+  )
+}

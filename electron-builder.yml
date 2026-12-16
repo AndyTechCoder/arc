@@ -1,0 +1,71 @@
+appId: com.andytechcoder.arc-rebuilt
+productName: Arc Rebuilt
+copyright: Independent browser project by AndyTechCoder
+artifactName: Arc-Rebuilt-${version}-${os}-${arch}.${ext}
+directories:
+  output: release
+files:
+  - dist/**/*
+  - package.json
+  - "!**/*.map"
+  - "!**/*.d.ts"
+asar: true
+npmRebuild: false
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+protocols:
+  - name: Web links
+    schemes:
+      - http
+      - https
+mac:
+  category: public.app-category.productivity
+  icon: dist/icon.icns
+  identity: "-"
+  hardenedRuntime: true
+  notarize: false
+  target:
+    - dmg
+    - zip
+  extendInfo:
+    NSCameraUsageDescription: Allow access when a site you approve uses your camera.
+    NSMicrophoneUsageDescription: Allow access when a site you approve uses your microphone.
+    NSLocationUsageDescription: Share your location with sites you approve.
+    NSLocationWhenInUseUsageDescription: Share your location with sites you approve.
+    NSLocalNetworkUsageDescription: Connect to nearby devices when you grant a site permission.
+    NSHighResolutionCapable: true
+    NSUserActivityTypes:
+      - NSUserActivityTypeBrowsingWeb
+dmg:
+  title: Arc Rebuilt
+  sign: false
+  icon: dist/icon.icns
+  iconSize: 108
+  window:
+    width: 540
+    height: 380
+  contents:
+    - x: 132
+      y: 184
+    - x: 408
+      y: 184
+      type: link
+      path: /Applications
+linux:
+  icon: dist/icon.png
+  category: Network
+  executableName: arc-rebuilt
+  target:
+    - tar.gz
+  mimeTypes:
+    - x-scheme-handler/https
+    - x-scheme-handler/http
+    - text/html
+win:
+  icon: dist/icon.png
+  target:
+    - zip

@@ -1,0 +1,750 @@
+import { openControl, toggleDeveloper, releaseControl } from './site'
+import { actionFor, keyStroke } from '../../shared/commands'
+import type { ID, Page, Position, Tab } from '../../shared/types'
+import {
+  activePage,
+  duplicate,
+  locate,
+  makeFolder,
+  MAX_PANES,
+  selectTab,
+  spaceById,
+  tabById,
+  tabsIn,
+  uid,
+} from '../../shared/workspace'
+import { asAddress, cleanURL, hostOf, markdownLink, webURL } from '../../shared/urls'
+import {
+  current,
+  dismiss,
+  get,
+  hidePanel,
+  isMac,
+  liveViews,
+  notifyError,
+  organize,
+  pageById,
+  patchWorkspace,
+  present,
+  request,
+  selectInWindow,
+  showLibrary,
+  toast,
+  undo,
+  update,
+  type LibrarySection,
+} from '../store'
+import {
+  closeCurrent,
+  closePeek,
+  closeTabs,
+  cycleTab,
+  focusContent,
+  focusSpace,
+  focusTab,
+  guestAction,
+  moveSpace,
+  moveTo,
+  openBar,
+  openURL,
+  pin,
+  promote,
+  resetTab,
+  restoreEntry,
+  separate,
+} from './navigation'
+
+export function settings(section = 'Account') {
+  dismiss()
+  if (get().options.mode === 'settings')
+    update((s) => {
+      s.settingsSection = section
+    })
+  else void request('openWindow', { mode: 'settings', section })
+}
+
+export function library(section: LibrarySection) {
+  if (get().options.mode === 'little' || get().options.mode === 'settings') {
+    void request('command', { id: section })
+    return
+  }
+  if (section === 'history' || section === 'extensions' || section === 'tasks') {
+    openURL('arc://' + section)
+    return
+  }
+  showLibrary(get().library === section ? undefined : section)
+}
+
+export function copyText(text: string, message = 'URL copied') {
+  if (!text) return
+  void request('clipboard', { text })
+    .then(() => toast(message))
+    .catch(notifyError)
+}
+
+export async function copyPages(pages: Page[], mode = 'copy') {
+  if (!pages.length) return
+  const links = pages.map((p) => (mode === 'copy' ? cleanURL(p.url) : markdownLink(p)))
+  if (mode === 'quote') {
+    const selected = await liveViews
+      .get(pages[0].id)
+      ?.executeJavaScript('window.getSelection()?.toString()')
+    if (selected) links.unshift('> ' + String(selected).replaceAll('\n', '\n> ') + '\n')
+  }
+  copyText(links.join('\n'), pages.length === 1 ? 'URL copied' : 'Copied ' + pages.length + ' URLs')
+}
+
+export function createFolder(position?: Position, ids = get().multi) {
+  const spaceId = get().spaceId
+  organize((s) => {
+    hidePanel(s)
+    const id = makeFolder(s.data, position ?? { spaceId, zone: 'pinned' }, 'Untitled', ids)
+    if (id) s.editing = { id, fresh: true }
+    s.multi = []
+  })
+}
+
+export function duplicateTab(id: ID, inSplit = false) {
+  const source = locate(get().data, id, get().spaceId)
+  if (!source) return
+  if (inSplit) {
+    const tab = tabById(get().data, id)
+    if (!tab) return
+    focusTab(id)
+    openURL(activePage(tab).url, { axis: 'horizontal' })
+  } else {
+    organize((s) => {
+      const copy = duplicate(
+        s.data,
+        id,
+        source.zone === 'favorites' ? { spaceId: s.spaceId, zone: 'today' } : undefined,
+      )
+      if (copy && tabById(s.data, copy)) {
+        selectTab(s.data, copy, source.spaceId)
+        selectInWindow(s, copy, source.spaceId)
+      }
+    })
+  }
+}
+
+export function makeDocument(type: 'note' | 'easel', split = false) {
+  const provider = current().profile.noteProvider
+  if (type === 'note' && provider) {
+    const urls = {
+      'Confluence Page': 'https://make.page',
+      'Google Doc': 'https://doc.new',
+      'Notion Page': 'https://app.notion.com/new',
+      'Word Doc': 'https://word.new',
+    }
+    return openURL(urls[provider], { axis: split ? 'horizontal' : undefined })
+  }
+  const id = uid()
+  const title = type === 'note' ? 'Untitled Note' : 'Untitled Easel'
+  const base = { id, title, profileId: current().profile.id, updated: Date.now() }
+  patchWorkspace((data) => {
+    data.docs[id] = type === 'note' ? { ...base, type, body: '' } : { ...base, type, objects: [] }
+  })
+  openURL('arc://' + type + '/' + id, {
+    title,
+    axis: split ? 'horizontal' : undefined,
+    destination: { spaceId: get().spaceId, zone: 'pinned' },
+  })
+}
+
+export function editBoost(id?: ID) {
+  const { profile, page } = current()
+  if (!get().data.settings.boosts) {
+    toast('Enable Boosts in Advanced Settings.')
+    return
+  }
+  if (!page || !webURL(page.url)) {
+    toast('Open a website to create a Boost.')
+    return
+  }
+  const host = hostOf(page.url)
+  const existing = get().data.boosts.find(
+    (b) => b.profileId === profile.id && b.host === host && (!id || b.id === id),
+  )
+  const boostId = existing?.id ?? uid()
+  if (!existing)
+    patchWorkspace((data) => {
+      data.boosts.push({
+        id: boostId,
+        profileId: profile.id,
+        host,
+        name: 'My Boost',
+        enabled: true,
+        hue: 0,
+        saturation: 100,
+        brightness: 100,
+        contrast: 100,
+        invert: false,
+        font: '',
+        size: 100,
+        case: 'none',
+        hidden: [],
+        css: '',
+        js: '',
+        jsEnabled: false,
+      })
+    })
+  present({ kind: 'boost', id: boostId })
+}
+
+export function zoom(delta: number) {
+  const { page } = current()
+  if (!page || !webURL(page.url)) return
+  const steps = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]
+  const view = liveViews.get(page.id)
+  const now = view?.getZoomFactor() ?? page.zoom ?? 1
+  const level =
+    delta === 0
+      ? 1
+      : delta > 0
+        ? (steps.find((n) => n > now + 0.001) ?? 5)
+        : (steps.findLast((n) => n < now - 0.001) ?? 0.25)
+  update((s) => {
+    const p = pageById(s, page.id)
+    if (!p) return
+    p.zoom = level
+    const { profile } = current(s)
+    const origin = webURL(page.url)!.origin
+    profile.sites[origin] ??= {}
+    profile.sites[origin].zoom = level
+  })
+  view?.setZoomFactor(level)
+  toast(
+    'Zoom  ' + Math.round(level * 100) + '%',
+    level !== 1 ? 'Reset' : undefined,
+    level !== 1 ? 'resetZoom' : undefined,
+  )
+}
+
+export function findInPage(next?: boolean, query?: string) {
+  const { page } = current()
+  const view = page && liveViews.get(page.id)
+  const text = query ?? get().find?.query ?? ''
+  if (!view) return
+  if (text) view.findInPage(text, { forward: next !== false, findNext: next !== undefined })
+  else view.stopFindInPage('clearSelection')
+  update((s) => {
+    s.find = {
+      query: text,
+      current: text ? (s.find?.current ?? 0) : 0,
+      matches: text ? (s.find?.matches ?? 0) : 0,
+    }
+  })
+}
+
+export function stopFind() {
+  const { page } = current()
+  if (page) liveViews.get(page.id)?.stopFindInPage('clearSelection')
+  update((s) => {
+    s.find = undefined
+  })
+  focusContent()
+}
+
+export function closePanel() {
+  const { panel, little, options } = get()
+  if (panel?.kind === 'bar' && options.mode === 'little' && !little) {
+    void request('window', 'close')
+    return
+  }
+  dismiss()
+  focusContent()
+}
+export function escape() {
+  const s = get()
+  if (s.editingZap) {
+    update((s) => {
+      s.editingZap = false
+      s.picker = false
+    })
+    return
+  }
+  if (s.panel) {
+    closePanel()
+    return
+  }
+  if (s.library) {
+    showLibrary()
+    focusContent()
+    return
+  }
+  if (s.find) {
+    stopFind()
+    return
+  }
+  if (s.peek) {
+    closePeek()
+    return
+  }
+  if (s.multi.length || s.drag || s.editing || s.expanded || s.edge || s.downloadPopup) {
+    update((d) => {
+      d.multi = []
+      d.drag = undefined
+      d.editing = undefined
+      d.expanded = undefined
+      d.edge = false
+      d.downloadPopup = undefined
+    })
+    return
+  }
+  if (s.options.mode === 'little') {
+    closeCurrent()
+    return
+  }
+  if (s.options.mode === 'settings') {
+    void request('window', 'close')
+    return
+  }
+  if (current().status?.loading) void guestAction('stop')
+}
+
+export function switcher(direction: number) {
+  const { panel, data, mru, spaceId } = get()
+  const { tab, profile } = current()
+  const ids =
+    panel?.kind === 'switcher'
+      ? panel.ids
+      : [...new Set([...(tab ? [tab.id] : []), ...mru, ...tabsIn(data, current().space)])]
+          .filter((id) => {
+            const pos = locate(data, id, spaceId)
+            return pos && spaceById(data, pos.spaceId).profileId === profile.id
+          })
+          .slice(0, 5)
+  if (!ids.length) return
+  const index = ((panel?.kind === 'switcher' ? panel.index : 0) + direction + ids.length) % ids.length
+  present({
+    kind: 'switcher',
+    ids,
+    index,
+    started: panel?.kind === 'switcher' ? panel.started : performance.now(),
+  })
+}
+export function finishSwitcher() {
+  releaseControl()
+  const p = get().panel
+  if (p?.kind === 'switcher') focusTab(p.ids[p.index])
+}
+export function confirm(
+  title: string,
+  description: string,
+  label: string,
+  action: string,
+  target?: string,
+) {
+  present({ kind: 'confirm', title, description, label, action, target })
+}
+
+function runForTab(id: string, tab: Tab) {
+  const s = get()
+  const spaceId = s.spaceId
+  const page = activePage(tab)
+  switch (id) {
+    case 'pin':
+      pin(tab)
+      break
+    case 'favorite':
+      moveTo([tab.id], { spaceId, zone: 'favorites' })
+      break
+    case 'reset':
+      resetTab(tab.id)
+      break
+    case 'duplicate':
+      duplicateTab(tab.id)
+      break
+    case 'rename':
+      update((d) => {
+        d.editing = { id: tab.id }
+      })
+      break
+    case 'mute':
+      update((d) => {
+        const p = pageById(d, page.id)
+        if (p) p.muted = !p.muted
+      })
+      break
+    case 'removePane':
+      if (tab.pages.length > 1) separate(tab.id, page.id, true)
+      break
+    case 'separate':
+      separate(tab.id, page.id)
+      break
+    case 'unsplit':
+      separate(tab.id)
+      break
+    case 'flip':
+      update((d) => {
+        tabById(d.data, tab.id)!.axis = tab.axis === 'horizontal' ? 'vertical' : 'horizontal'
+      })
+      break
+    case 'expandPane':
+      if (tab.pages.length > 1)
+        update((d) => {
+          d.expanded = d.expanded ? undefined : page.id
+        })
+      break
+  }
+}
+
+export function execute(id: string) {
+  const state = get()
+  const { tab, space, page } = current()
+  const settingsData = state.data.settings
+  const panel = state.panel
+  if (id === 'openExtensions' || id === 'siteControls') {
+    openControl(id === 'openExtensions')
+    return
+  }
+  if (id === 'devMode' && page) {
+    toggleDeveloper(page)
+    return
+  }
+  if (id === 'escape') {
+    if (!state.library) escape()
+    return
+  }
+  if (state.options.mode === 'settings' && !id.startsWith('settings:') && id !== 'settings') {
+    if (id === 'close' || id === 'closeWindow') void request('window', 'close')
+    else void request('command', { id })
+    return
+  }
+  if (id === 'close') {
+    closeCurrent()
+    return
+  }
+  if (id === 'switcher' || id === 'reverseSwitcher') {
+    switcher(id === 'switcher' ? 1 : -1)
+    return
+  }
+  if (id === 'newTab' || id === 'location') {
+    openBar(id === 'newTab' ? 'new' : 'location')
+    return
+  }
+  if (
+    id === 'library' ||
+    id === 'manageSpaces' ||
+    [
+      'history',
+      'archive',
+      'downloads',
+      'media',
+      'documents',
+      'boosts',
+      'extensions',
+      'taskManager',
+    ].includes(id)
+  ) {
+    library(
+      (id === 'library'
+        ? state.lastLibrary
+        : id === 'manageSpaces'
+          ? 'spaces'
+          : id === 'taskManager'
+            ? 'tasks'
+            : id) as LibrarySection,
+    )
+    return
+  }
+  if (panel) dismiss()
+  if (id.startsWith('focus:')) {
+    focusTab(id.slice(6))
+    return
+  }
+  if (id.startsWith('settings:')) {
+    settings(id.slice(9))
+    return
+  }
+  if (id.startsWith('space:')) {
+    const target = state.data.spaces[Number(id.slice(6)) - 1]
+    if (target) focusSpace(target.id)
+    return
+  }
+  if (id.startsWith('index:')) {
+    const ids = tabsIn(state.data, space, true, settingsData.includeFavorites)
+    const index = Number(id.slice(6)) - 1
+    const target = index === 8 ? ids.at(-1) : ids[index]
+    if (target) focusTab(target)
+    return
+  }
+  switch (id) {
+    case 'undo':
+      undo()
+      break
+    case 'redo':
+      undo(true)
+      break
+    case 'newWindow':
+      void request('openWindow', { mode: 'browser', command: 'newTab' })
+      break
+    case 'incognito':
+      void request('openWindow', { mode: 'incognito' })
+      break
+    case 'little':
+      void request('openWindow', { mode: 'little', spaceId: space.id })
+      break
+    case 'closeWindow':
+      void request('window', 'close')
+      break
+    case 'fullscreen':
+    case 'defaultBrowser':
+      void request('window', id)
+      break
+    case 'about':
+      present({ kind: 'about' })
+      break
+    case 'moveHere':
+      if (state.peek || state.little) promote()
+      else openBar('move')
+      break
+    case 'moveTo':
+      openBar('move')
+      break
+    case 'clearToday':
+      closeTabs(space.today, false, true)
+      break
+    case 'reopen':
+      restoreEntry()
+      break
+    case 'clearArchive':
+      confirm(
+        'Clear Archive?',
+        'This permanently removes archived tabs from this profile.',
+        'Clear Archive',
+        'archive',
+      )
+      break
+    case 'newFolder':
+      createFolder()
+      break
+    case 'collapseFolders':
+    case 'expandFolders':
+      organize((s) => {
+        for (const item of Object.values(s.data.items))
+          if (item.kind === 'folder' && locate(s.data, item.id)?.spaceId === s.spaceId)
+            item.open = id === 'expandFolders'
+      })
+      break
+    case 'expandPins':
+    case 'collapsePins':
+      patchWorkspace((data) => {
+        spaceById(data, space.id).collapsed = id === 'collapsePins'
+      })
+      break
+    case 'previousSpace':
+      moveSpace(-1)
+      break
+    case 'nextSpace':
+      moveSpace(1)
+      break
+    case 'nextTab':
+      cycleTab(1)
+      break
+    case 'previousTab':
+      cycleTab(-1)
+      break
+    case 'sidebar':
+      update((s) => {
+        s.edge = false
+        s.data.settings.sidebarHidden = !s.data.settings.sidebarHidden
+      })
+      break
+    case 'toolbar':
+      patchWorkspace((data) => {
+        data.settings.toolbar = !data.settings.toolbar
+      })
+      break
+    case 'reveal':
+      update((s) => {
+        s.edge = s.data.settings.sidebarHidden
+      })
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>('.side-row.current,.favorite.current,.new-tab')?.focus(),
+      )
+      break
+    case 'split':
+    case 'vertical':
+      if (state.peek) promote(space.id, id === 'split' ? 'horizontal' : 'vertical')
+      else if (tab && tab.pages.length < MAX_PANES) openBar(id)
+      else toast(tab ? 'This Split View already has four panes.' : 'Open a tab to start a Split View.')
+      break
+    case 'copy':
+    case 'markdown':
+    case 'quote':
+      if (state.multi.length)
+        void copyPages(
+          state.multi.flatMap((item) => tabById(state.data, item)?.pages ?? []),
+          id,
+        )
+      else if (page) void copyPages([page], id)
+      break
+    case 'paste':
+      void request('clipboard', {}).then((v) => {
+        const url = asAddress(v)
+        if (url) openURL(url)
+        else openBar('new', v)
+      })
+      break
+    case 'settings':
+      settings()
+      break
+    case 'routes':
+      settings('Links/Routes')
+      break
+    case 'newProfile':
+    case 'profile':
+      present({ kind: 'profile', spaceId: space.id, create: id === 'newProfile' })
+      break
+    case 'theme':
+      present({ kind: 'theme', spaceId: space.id })
+      break
+    case 'newSpace':
+      present({ kind: 'newSpace' })
+      break
+    case 'editSpace':
+      update((s) => {
+        s.editing = { space: true, id: space.id }
+      })
+      break
+    case 'resetSpace':
+      for (const item of tabsIn(state.data, space)) resetTab(item)
+      break
+    case 'find':
+      findInPage()
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLInputElement>('.find input')?.select()
+      })
+      break
+    case 'findNext':
+      findInPage(true)
+      break
+    case 'findPrev':
+      findInPage(false)
+      break
+    case 'forceReload':
+      void guestAction('hardReload')
+      break
+    case 'reload':
+    case 'back':
+    case 'forward':
+    case 'stop':
+    case 'source':
+    case 'inspect':
+    case 'devtools':
+    case 'network':
+    case 'console':
+    case 'print':
+    case 'save':
+      void guestAction(id)
+      break
+    case 'zoomIn':
+    case 'zoomOut':
+    case 'resetZoom':
+      zoom(id === 'zoomIn' ? 1 : id === 'zoomOut' ? -1 : 0)
+      break
+    case 'light':
+    case 'dark':
+    case 'auto':
+      patchWorkspace((d) => {
+        d.settings.appearance = id
+      })
+      break
+    case 'newNote':
+    case 'newEasel':
+    case 'noteSplit':
+      makeDocument(id === 'newEasel' ? 'easel' : 'note', id === 'noteSplit')
+      break
+    case 'boost':
+      editBoost()
+      break
+    case 'capture':
+    case 'captureFull':
+    case 'captureVisible':
+    case 'portrait':
+      if (page && liveViews.has(page.id))
+        present({
+          kind: 'capture',
+          mode:
+            id === 'captureFull'
+              ? 'full'
+              : id === 'captureVisible'
+                ? 'visible'
+                : id === 'portrait'
+                  ? 'portrait'
+                  : 'area',
+        })
+      else toast('Open a web page to take a Capture.')
+      break
+    case 'shortcuts':
+      present({ kind: 'shortcuts' })
+      break
+    case 'help':
+      openURL('arc://welcome', { title: 'Getting Started' })
+      break
+    case 'clearData':
+      present({ kind: 'clearData' })
+      break
+    case 'addExtension':
+      openURL('https://chromewebstore.google.com/')
+      break
+    case 'import':
+      present({ kind: 'import' })
+      break
+    case 'export':
+      settings('Advanced')
+      break
+    default:
+      if (tab) runForTab(id, tab)
+  }
+}
+
+export function handleKey(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || get().shortcutRecording) return
+  const { panel, intro, editing } = get()
+  const editor =
+    event.target instanceof HTMLElement &&
+    (event.target.matches('input,textarea,select') || event.target.isContentEditable)
+  if (event.key === 'Escape' && !editing) {
+    event.preventDefault()
+    if (intro && !panel)
+      update((s) => {
+        s.data.onboarded = true
+        s.intro = false
+      })
+    else escape()
+    return
+  }
+  if (intro) return
+  const stroke = keyStroke(
+    {
+      key: event.key,
+      code: event.code,
+      meta: event.metaKey,
+      control: event.ctrlKey,
+      shift: event.shiftKey,
+      alt: event.altKey,
+    },
+    isMac(),
+  )
+  const cmd = actionFor(stroke, get().data.settings.shortcuts, isMac())
+  if (editor && (/^(Mod\+(?:Shift\+)?(Z|Left|Right|Up|Down|Backspace))$/.test(stroke) || !cmd)) return
+  if (!editor && ['Mod+Z', 'Mod+Shift+Z'].includes(stroke)) {
+    if (undo(event.shiftKey)) event.preventDefault()
+    return
+  }
+  if (panel?.kind === 'switcher' && ['Enter', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault()
+    if (event.key === 'Enter') finishSwitcher()
+    else switcher(event.key === 'ArrowRight' ? 1 : -1)
+    return
+  }
+  if (!cmd) return
+  event.preventDefault()
+  if (
+    !event.repeat ||
+    ['switcher', 'reverseSwitcher', 'nextTab', 'previousTab', 'zoomIn', 'zoomOut'].includes(cmd)
+  )
+    execute(cmd)
+}

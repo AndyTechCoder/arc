@@ -1,0 +1,635 @@
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type WheelEvent,
+} from 'react'
+import {
+  ChevronDown,
+  ChevronRight,
+  Ellipsis,
+  Minus,
+  RotateCcw,
+  Search,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
+import type { ID, SidebarItem, Space, Tab } from '../../shared/types'
+import {
+  activePage,
+  DEFAULT_WIDTH,
+  descendants,
+  locate,
+  tabById,
+  tabsIn,
+  titleOf,
+} from '../../shared/workspace'
+import { current, get, organize, present, update, useUI } from '../store'
+import { LineEdit, IconButton, Keys } from '../common/Controls'
+import { Favicon, FolderIcon, LibraryIcon, PlusIcon } from '../common/Icons'
+import { Address, WindowHeader } from '../browser/Toolbar'
+import {
+  closeTabs,
+  editItem,
+  focusSpace,
+  focusTab,
+  joinTabs,
+  moveSpace,
+  openBar,
+  openURL,
+  resetTab,
+  separate,
+} from '../browser/navigation'
+import { duplicateTab, execute } from '../browser/actions'
+import { itemMenu } from './context'
+import { beginDrag, indicator } from './drag'
+import { Shelf } from './Shelf'
+
+function select(event: MouseEvent, id: ID, pageId?: ID) {
+  event.stopPropagation()
+  const { data, multi } = get()
+  const { tab, space } = current()
+  const target = data.items[id]
+  if (event.shiftKey || event.metaKey || event.ctrlKey) {
+    const origin = multi[0] ?? tab?.id
+    const order = [...tabsIn(data, space, true)]
+    const i = origin ? order.indexOf(origin) : -1
+    const j = order.indexOf(id)
+    update((s) => {
+      if (event.shiftKey && i >= 0 && j >= 0) s.multi = order.slice(Math.min(i, j), Math.max(i, j) + 1)
+      else if (s.multi.includes(id)) s.multi = s.multi.filter((item) => item !== id)
+      else {
+        if (!s.multi.length && tab && tab.id !== id) s.multi.push(tab.id)
+        s.multi.push(id)
+      }
+    })
+    return
+  }
+  if (target.kind === 'folder') {
+    organize((s) => {
+      const folder = s.data.items[id]
+      if (folder?.kind === 'folder') folder.open = !folder.open
+    })
+    return
+  }
+  if (event.altKey) {
+    if (target.pages.length > 1) separate(id)
+    else if (tab?.id === id) duplicateTab(id, true)
+    else if (tab) {
+      joinTabs(tab.id, id, 'horizontal')
+    }
+    return
+  }
+  focusTab(id, pageId)
+}
+
+function itemEvents(id: ID) {
+  return {
+    onContextMenu: (e: MouseEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      void itemMenu(id)
+    },
+    onPointerDown: (e: PointerEvent<HTMLElement>) => beginDrag(e, id),
+    onAuxClick: (e: MouseEvent) => {
+      if (e.button === 1 && get().data.items[id]?.kind === 'tab') closeTabs([id])
+    },
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.target !== e.currentTarget) return
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        ;(e.currentTarget as HTMLElement).click()
+      }
+      if (e.key === 'Backspace') closeTabs([id])
+      if (e.key === 'F2') editItem(id)
+    },
+  }
+}
+
+function Favorite({ item }: { item: Tab }) {
+  const s = useUI()
+  const page = activePage(item)
+  const selected = current(s).tab?.id === item.id
+  const status = s.awake[page.id]
+  const title = titleOf(item)
+  return (
+    <div
+      data-item={item.id}
+      className={'favorite ' + (selected ? 'current ' : '') + indicator(item.id, s.drag)}
+      tabIndex={0}
+      role="button"
+      aria-pressed={selected}
+      aria-label={title}
+      title={title}
+      onClick={(e) => select(e, item.id)}
+      {...itemEvents(item.id)}
+    >
+      <Favicon {...(page.home ?? page)} icon={item.icon} size={20} />
+      {status?.loading && <span className="mini-progress" />}
+      {status?.audible && <Volume2 className="fav-sound" size={11} />}
+      {status && (
+        <button
+          className="fav-close row-close"
+          aria-label={'Close ' + title}
+          onClick={(e) => {
+            e.stopPropagation()
+            closeTabs([item.id])
+          }}
+        >
+          <Minus size={12} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Favorites() {
+  const s = useUI()
+  const { profile } = current(s)
+  const ids = profile.favorites
+  const columns = ids.length < 5 ? ids.length : ids.length < 7 ? 3 : 4
+  return (
+    <div
+      className={
+        'favorites' +
+        (s.drag?.target?.zone === 'favorites' ? ' drop-zone' : '') +
+        (ids.length ? '' : ' none')
+      }
+      data-testid="favorites"
+    >
+      {Array.from({ length: Math.ceil(ids.length / (columns || 1)) }, (_, i) => (
+        <div key={i} className="fav-row">
+          {ids.slice(i * columns, i * columns + columns).map((id) => {
+            const item = tabById(s.data, id)
+            return item && <Favorite key={id} item={item} />
+          })}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function SpaceHeader({ space }: { space: Space }) {
+  const s = useUI()
+  const editing = s.editing?.space && s.editing.id === space.id
+  function save(name: string) {
+    organize((d) => {
+      d.data.spaces.find((p) => p.id === space.id)!.name = name
+    })
+  }
+  return (
+    <div
+      className={'space-heading' + (space.collapsed ? ' collapsed' : '')}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        present({ kind: 'spaceMenu', id: space.id }, e.currentTarget)
+      }}
+    >
+      <button
+        className="collapse-space"
+        aria-label={space.collapsed ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'}
+        onClick={() => execute(space.collapsed ? 'expandPins' : 'collapsePins')}
+      >
+        <span className="space-icon">{space.icon || <i />}</span>
+        {space.collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+      </button>
+      {editing ? (
+        <LineEdit label="Space name" value={space.name} save={save} />
+      ) : (
+        <button className="space-name truncate" onClick={() => editItem(space.id, true)}>
+          {space.name}
+        </button>
+      )}
+      <button
+        aria-label="Edit Space"
+        className="space-edit"
+        onClick={(e) => present({ kind: 'spaceMenu', id: space.id }, e.currentTarget.parentElement)}
+      >
+        Edit <Ellipsis size={14} strokeWidth={2.4} />
+      </button>
+    </div>
+  )
+}
+
+import { developer } from '../browser/site'
+import { displayURL } from '../../shared/urls'
+
+function Row({
+  item,
+  depth = 0,
+  today = false,
+}: {
+  item: SidebarItem
+  depth?: number
+  today?: boolean
+}) {
+  const s = useUI()
+  const { tab } = current(s)
+  const folder = item.kind === 'folder'
+  const title = titleOf(item)
+  const page = !folder && activePage(item)
+  const split = !folder && item.pages.length > 1
+  const selected = tab?.id === item.id
+  const away = page && page.home && page.url !== page.home.url
+  const editing = s.editing?.id === item.id
+  const status = page ? s.awake[page.id] : undefined
+  const isPlaying = status?.audible
+  const icon = item.icon
+  const dev = today && page && developer(page, s)
+  const classes = [
+    'side-row',
+    selected ? 'current' : '',
+    folder ? 'folder' : 'tab',
+    s.multi.includes(item.id) ? 'multi' : '',
+    split && !item.name ? 'split-tab' : '',
+    editing ? 'editing' : '',
+    indicator(item.id, s.drag),
+    away ? 'away' : '',
+    dev ? 'developer' : '',
+  ].join(' ')
+  const offset = Math.min(depth * 16, 80)
+  const nested = folder ? descendants(s.data, item.children) : []
+  const children = folder
+    ? item.open
+      ? item.children
+      : tab && nested.includes(tab.id)
+        ? [tab.id]
+        : []
+    : []
+  function rename(name: string) {
+    organize((d) => {
+      const target = d.data.items[item.id]
+      if (target) target.name = name
+    })
+  }
+  function reset(e: MouseEvent) {
+    if (!away || !page) return
+    e.stopPropagation()
+    if (e.metaKey || e.ctrlKey) openURL(page.url, { title: page.title, background: true })
+    resetTab(item.id, page.id)
+    focusTab(item.id)
+  }
+  return (
+    <>
+      <div
+        className={classes}
+        data-item={item.id}
+        data-testid={folder ? 'folder' : 'tab'}
+        style={{ marginLeft: offset }}
+        role="button"
+        tabIndex={0}
+        aria-label={title}
+        aria-pressed={folder ? undefined : selected}
+        aria-expanded={folder ? item.open : undefined}
+        {...itemEvents(item.id)}
+        onDoubleClick={(e) => {
+          e.stopPropagation()
+          editItem(item.id)
+        }}
+        onClick={(e) => {
+          if (!editing) select(e, item.id)
+        }}
+      >
+        {split && !item.name && !editing ? (
+          item.pages.map((p) => (
+            <button
+              key={p.id}
+              className={'pane-chip' + (p.id === item.activePage ? ' active' : '')}
+              onClick={(e) => select(e, item.id, p.id)}
+              title={p.title}
+            >
+              <Favicon {...p} />
+              <span className="truncate">{p.title}</span>
+            </button>
+          ))
+        ) : (
+          <>
+            <span className="row-icon" onClick={reset} title={away ? 'Reset to Pinned URL' : undefined}>
+              {folder ? (
+                icon ? (
+                  <span className="item-emoji">{icon}</span>
+                ) : (
+                  <FolderIcon open={item.open} />
+                )
+              ) : (
+                <Favicon {...((page && (page.home ?? page)) || activePage(item))} icon={icon} />
+              )}
+              {away && <RotateCcw className="reset-pin" size={15} />}
+              {status?.loading && <span className="loader" />}
+            </span>
+            {editing ? (
+              <LineEdit label={folder ? 'Folder name' : 'Tab name'} value={title} save={rename} />
+            ) : (
+              <span title={title} dir="auto" className="row-title truncate">
+                {title}
+                {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
+              </span>
+            )}
+          </>
+        )}
+        {!editing && (
+          <>
+            {folder ? (
+              <button
+                aria-label="Preview Folder"
+                className="row-action"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  present({ kind: 'folder', id: item.id }, e.currentTarget)
+                }}
+              >
+                <Search size={14} />
+              </button>
+            ) : (
+              <>
+                {page && (isPlaying || page.muted) && (
+                  <button
+                    className="row-action visible"
+                    aria-label={page.muted ? 'Unmute Tab' : 'Mute Tab'}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      update((s) => {
+                        const t = tabById(s.data, item.id)!
+                        activePage(t).muted = !page.muted
+                      })
+                    }}
+                  >
+                    {page.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                  </button>
+                )}
+                {(today || !item.sleeping) && (
+                  <button
+                    className="row-close"
+                    aria-label={today ? 'Archive ' + title : 'Close ' + title}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      closeTabs([item.id])
+                    }}
+                  >
+                    {today ? <X size={14} strokeWidth={2.4} /> : <Minus size={15} strokeWidth={2.4} />}
+                  </button>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+      {folder && (
+        <div className={'folder-contents' + (children.length ? ' open' : '')}>
+          <div>
+            {children.map((id) => (
+              <Row key={id} item={s.data.items[id]} depth={depth + 1} />
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+function SpaceList() {
+  const s = useUI()
+  const { space, tab } = current(s)
+  const [pinned, today] = [space.pinned, space.today]
+  const prevIndex = useRef(0)
+  const index = s.data.spaces.findIndex((sp) => sp.id === s.spaceId)
+  const scroll = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const delta = index - prevIndex.current
+    prevIndex.current = index
+    if (!delta || !s.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return
+    list.current?.animate(
+      [
+        { opacity: 0.25, transform: 'translateX(' + Math.sign(delta) * 84 + 'px)' },
+        { opacity: 1, transform: 'translateX(0)' },
+      ],
+      { duration: 285, easing: 'cubic-bezier(.16,.86,.28,1)' },
+    )
+  }, [space.id])
+  useEffect(() => {
+    if (!tab) return
+    const row = scroll.current?.querySelector('.side-row.current')
+    row?.scrollIntoView({
+      block: 'nearest',
+      behavior: s.data.settings.animations ? 'smooth' : 'instant',
+    })
+  }, [space.id, tab?.id])
+  const collapsedPreview = space.collapsed && tab && locate(s.data, tab.id, space.id)?.zone === 'pinned'
+  return (
+    <div
+      ref={scroll}
+      className="space-scroll"
+      onDoubleClick={(e) => {
+        if (!(e.target as Element).closest('button,input,.side-row')) openBar()
+      }}
+      onMouseDown={(e) => {
+        if (!(e.target as Element).closest('button,.side-row,.favorite,input'))
+          update((d) => {
+            d.multi = []
+          })
+      }}
+    >
+      <Favorites />
+      <div className="space-list" ref={list}>
+        <SpaceHeader space={space} />
+        <div
+          className={'pinned' + (s.drag?.target?.zone === 'pinned' && !s.drag.over ? ' drop-zone' : '')}
+        >
+          {space.collapsed ? (
+            collapsedPreview ? (
+              <Row item={tab} />
+            ) : null
+          ) : (
+            pinned.map((id) => <Row key={id} item={s.data.items[id]} />)
+          )}
+        </div>
+        {!!(pinned.length && today.length) && (
+          <div className="rule">
+            <i />
+            <button onClick={() => execute('clearToday')} aria-label="Clear Unpinned Tabs">
+              Clear
+            </button>
+          </div>
+        )}
+        <div
+          className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}
+        >
+          <button
+            className="side-row new-tab"
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={() => openBar()}
+            aria-label="New Tab"
+          >
+            <span className="row-icon">
+              <PlusIcon size={17} />
+            </span>
+            <span>New Tab</span>
+            <Keys action="newTab" />
+          </button>
+          {today.map((id) => (
+            <Row key={id} item={s.data.items[id]} today />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function resize(e: PointerEvent) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  const original = get().data.settings.sidebarWidth
+  document.body.classList.add('resizing-sidebar')
+  let width = original
+  function move(ev: globalThis.PointerEvent) {
+    width = ev.clientX
+    const next = Math.min(innerWidth * 0.5, 440, Math.max(196, width))
+    document.querySelector<HTMLElement>('.app')?.style.setProperty('--sidebar-width', next + 'px')
+  }
+  function up() {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    document.body.classList.remove('resizing-sidebar')
+    update((s) => {
+      if (width < 110) {
+        s.data.settings.sidebarHidden = true
+        s.edge = false
+      } else s.data.settings.sidebarWidth = Math.min(innerWidth * 0.5, 440, Math.max(196, width))
+    })
+    document
+      .querySelector<HTMLElement>('.app')
+      ?.style.setProperty('--sidebar-width', get().data.settings.sidebarWidth + 'px')
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+}
+
+function Footer() {
+  const s = useUI()
+  return (
+    <div className="sidebar-footer">
+      <IconButton label="Library" action="library" onClick={() => execute('library')}>
+        <LibraryIcon size={18} />
+      </IconButton>
+      <div className="space-dots">
+        {s.data.spaces.map((space, i) => (
+          <button
+            key={space.id}
+            aria-label={'Switch to ' + space.name}
+            title={space.name + '  ' + (i < 9 ? '⌃' + (i + 1) : '')}
+            data-space={space.id}
+            className={
+              'space-dot' +
+              (space.id === s.spaceId ? ' current' : '') +
+              (s.drag?.target?.spaceId === space.id && s.spaceId !== space.id ? ' drag-over' : '')
+            }
+            onClick={() => focusSpace(space.id)}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              present({ kind: 'spaceMenu', id: space.id }, e.currentTarget)
+            }}
+          >
+            {space.icon || <i />}
+          </button>
+        ))}
+      </div>
+      <IconButton
+        label="Create"
+        className={'plus-btn' + (s.panel?.kind === 'plus' ? ' opened' : '')}
+        onClick={(e) => present({ kind: 'plus' }, e.currentTarget)}
+      >
+        <PlusIcon size={19} />
+      </IconButton>
+    </div>
+  )
+}
+
+export function Sidebar() {
+  const s = useUI()
+  const { page } = current(s)
+  const sidebar = useRef<HTMLElement>(null)
+  const gesture = useRef({ last: 0, total: 0, done: false })
+  function wheel(e: WheelEvent) {
+    if (Math.abs(e.deltaX) < Math.abs(e.deltaY) || s.drag) return
+    const value = gesture.current
+    if (performance.now() - value.last > 180) {
+      value.total = 0
+      value.done = false
+    }
+    value.last = performance.now()
+    if (value.done) return
+    value.total += e.deltaX
+    if (Math.abs(value.total) > 60) {
+      value.done = true
+      moveSpace(Math.sign(value.total), false)
+    }
+  }
+  function key(e: KeyboardEvent) {
+    if ((e.target as HTMLElement).tagName === 'INPUT' || e.altKey || e.metaKey || e.ctrlKey) return
+    if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return
+    const all = [...sidebar.current!.querySelectorAll<HTMLElement>('.side-row,.favorite')]
+    const idx = all.indexOf(e.target as HTMLElement)
+    if (idx === -1) return
+    e.preventDefault()
+    all[(idx + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus()
+  }
+  return (
+    <aside
+      ref={sidebar}
+      className="sidebar"
+      aria-label="Sidebar"
+      onWheel={wheel}
+      onKeyDown={key}
+      onMouseLeave={() => {
+        if (get().edge && !get().panel && !get().drag && !get().editing)
+          update((d) => {
+            d.edge = false
+          })
+      }}
+    >
+      <WindowHeader />
+      {!s.data.settings.toolbar && (
+        <div className="url-wrap">
+          <Address page={page} />
+        </div>
+      )}
+      <SpaceList />
+      <Shelf />
+      <Footer />
+      <div
+        className="sidebar-resize"
+        role="separator"
+        aria-label="Resize Sidebar"
+        onPointerDown={resize}
+        onDoubleClick={() =>
+          update((d) => {
+            d.data.settings.sidebarWidth = DEFAULT_WIDTH
+          })
+        }
+      />
+    </aside>
+  )
+}
+
+export function DragPreview() {
+  const s = useUI()
+  if (!s.drag) return null
+  const { x, y, dx, dy, ids } = s.drag
+  const item = s.data.items[ids[0]]
+  if (!item) return null
+  return (
+    <div
+      className={'drag-preview' + (s.drag.split ? ' split' : '')}
+      style={{ left: x - Math.min(dx, 170), top: y - dy }}
+    >
+      {item.kind === 'tab' ? <Favicon {...activePage(item)} icon={item.icon} /> : <FolderIcon />}
+      <span className="truncate">{titleOf(item)}</span>
+      {ids.length > 1 && <b>{ids.length}</b>}
+    </div>
+  )
+}

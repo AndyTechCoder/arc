@@ -1,0 +1,147 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  counts,
+  exportBookmarks,
+  exportMarkdown,
+  importPlan,
+  parseImport,
+} from '../../src/shared/transfer'
+import {
+  createWorkspace,
+  MAX_FAVORITES,
+  tabById,
+  tabsIn,
+  validateWorkspace,
+} from '../../src/shared/workspace'
+
+test('Arc Markdown is grouped by Space and heading depth, retaining original address encoding', () => {
+  const text =
+    '# Atlas\n\n## Favorites\n- https://example.org/guide/?a=%29&utm_source=mail\n\n## Reference\n- https://example.org/1\n\n### Saved\n- https://example.org/2\n\n## Tools\n- https://example.org/3\n\n# Reading\n\n## Favorites\n- https://example.org/4\n'
+  const plan = parseImport(text)
+  assert.deepEqual(counts(plan.spaces[0]), { links: 4, folders: 3, splits: 0 })
+  const w = createWorkspace()
+  importPlan(w, plan, w.profiles[0].id, [0, 1])
+  assert.equal(w.spaces.length, 4)
+  validateWorkspace(w)
+  assert.equal(exportMarkdown(w).split('# Atlas')[1], text.split('# Atlas')[1])
+  assert.equal(w.profiles[0].favorites.length, 0)
+  assert.equal(
+    tabsIn(w, w.spaces[2]).every((id) => tabById(w, id)?.sleeping),
+    true,
+  )
+})
+
+test('StorableSidebar restores ordered tab collections and avoids cyclic references', () => {
+  const root = (id: string, childrenIds: string[], containerType = {}) => ({
+    id,
+    childrenIds,
+    data: { itemContainer: { containerType } },
+  })
+  const link = (id: string) => ({
+    id,
+    title: id.toUpperCase(),
+    data: { tab: { savedURL: 'https://example.org/' + id, savedTitle: 'Site ' + id } },
+  })
+  const data = {
+    sidebar: {
+      containers: [
+        { global: {} },
+        {
+          spaces: [
+            's',
+            {
+              id: 's',
+              title: 'Study',
+              profile: { default: true },
+              newContainerIDs: [{ pinned: {} }, 'p', { unpinned: {} }, 't'],
+              customInfo: { iconType: { emoji_v2: '🌵' } },
+            },
+            'w',
+            {
+              id: 'w',
+              title: 'Work',
+              profile: { custom: { _0: { directoryBasename: 'Profile 2' } } },
+              containerIDs: ['pinned', 'pw'],
+            },
+          ],
+          items: [
+            root('p', ['a', 'b']),
+            root('t', ['c']),
+            root('fav', ['d'], { topApps: { _0: { default: true } } }),
+            { id: 'a', data: { list: {} }, title: 'Ideas', childrenIds: ['a', 'duo'] },
+            { id: 'duo', data: { splitView: {} }, childrenIds: ['e', 'f'] },
+            root('pw', ['g']),
+            ...'bcdefg'.split('').map(link),
+          ].flatMap((item) => [item.id, item]),
+        },
+      ],
+    },
+  }
+  const plan = parseImport(JSON.stringify(data))
+  assert.equal(plan.skipped, 1)
+  assert.deepEqual(counts(plan.spaces[0]), { links: 5, folders: 1, splits: 1 })
+  const w = createWorkspace()
+  const { imported } = importPlan(w, plan, w.profiles[0].id, [0, 1])
+  assert.equal(imported, 6)
+  validateWorkspace(w)
+  assert.equal(w.profiles[0].favorites.length, 1)
+  assert.notEqual(w.spaces[2].profileId, w.spaces[3].profileId)
+  assert.equal(w.spaces[2].icon, '🌵')
+  const split = tabsIn(w, w.spaces[2])
+    .map((id) => tabById(w, id))
+    .find((t) => t?.pages.length === 2)!
+  assert.equal(split.pages[0].home?.url, 'https://example.org/e')
+  assert.deepEqual(split.weights, [0.5, 0.5])
+  const today = tabById(w, w.spaces[2].today[0])!
+  assert.equal(today.name, 'C')
+  assert.equal(today.pages[0].home, undefined)
+})
+
+test('bookmark HTML import is inert, decodes entities, and rejects non-web URLs', () => {
+  const plan = parseImport(
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><H3>News &amp; More</H3><DL><p><DT><A HREF="https://a.test/?q=1&amp;x=2">Example &lt;1&gt;</A><DT><A HREF="javascript:alert(1)">Broken</A></DL><p></DL>',
+  )
+  assert.equal(plan.skipped, 1)
+  assert.deepEqual(plan.spaces[0].pinned, [
+    {
+      type: 'group',
+      name: 'News & More',
+      children: [{ type: 'tab', pages: [{ url: 'https://a.test/?q=1&x=2', title: 'Example <1>' }] }],
+    },
+  ])
+  const w = createWorkspace()
+  importPlan(w, plan, w.profiles[0].id, [0])
+  validateWorkspace(w)
+  const html = exportBookmarks(w)
+  assert.match(html, /Example &lt;1&gt;/)
+  assert.equal(counts(parseImport(html).spaces[0]).links, 1)
+})
+
+test('excess Favorites spill into pinned tabs without data loss', () => {
+  const links = Array.from({ length: 20 }, (_, i) => '- https://example.org/' + i)
+  const plan = parseImport('# Overflow\n## Favorites\n' + links.join('\n'))
+  const w = createWorkspace()
+  importPlan(w, plan, w.profiles[0].id, [0], true)
+  assert.equal(w.profiles[0].favorites.length, MAX_FAVORITES)
+  assert.equal(w.spaces[2].pinned.length, 20 - MAX_FAVORITES)
+  validateWorkspace(w)
+})
+
+test('Chrome bookmark JSON and Markdown links, including brackets and parentheses', () => {
+  const plan = parseImport(
+    JSON.stringify({
+      roots: {
+        bookmark_bar: { name: 'Bookmarks bar', children: [{ name: 'A', url: 'https://example.org' }] },
+      },
+    }),
+  )
+  assert.equal(counts(plan.spaces[0]).links, 1)
+  assert.deepEqual(parseImport('- [Web \\[1\\]](https://example.org/a(b)c)').spaces[0].pinned[0], {
+    type: 'tab',
+    pages: [{ title: 'Web [1]', url: 'https://example.org/a(b)c' }],
+  })
+  assert.throws(() => parseImport('no bookmarks here'))
+  assert.throws(() => parseImport('{'))
+  assert.throws(() => parseImport('- https://name:password@example.org/'))
+})

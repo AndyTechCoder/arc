@@ -1,0 +1,511 @@
+import { Parser } from 'htmlparser2'
+import type { Bookmark, ID, Position, Profile, Workspace, Zone } from './types'
+import { displayURL, webURL } from './urls'
+import { themeList } from './themes'
+import {
+  addTab,
+  bookmark,
+  makeFolder,
+  MAX_FAVORITES,
+  MAX_PANES,
+  newProfile,
+  newSpace,
+  pageFor,
+  profileFor,
+  tabById,
+} from './workspace'
+
+export type ImportItem =
+  | { type: 'group'; name: string; children: ImportItem[]; icon?: string }
+  | { type: 'tab'; pages: Bookmark[]; name?: string; icon?: string; vertical?: boolean }
+
+export interface ImportSpace {
+  name: string
+  icon: string
+  profile: string
+  favorites: ImportItem[]
+  pinned: ImportItem[]
+  today: ImportItem[]
+}
+
+export interface Plan {
+  spaces: ImportSpace[]
+  source: 'Arc sidebar' | 'Markdown' | 'Bookmarks'
+  skipped: number
+}
+
+const MAX_LINKS = 30_000
+const MAX_DEPTH = 64
+type Dict = Record<string, unknown>
+const dict = (value: unknown): Dict =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Dict) : {}
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+const values = (value: unknown) => (Array.isArray(value) ? value : Object.values(dict(value)))
+const string = (value: unknown) => (typeof value === 'string' ? value : '')
+const title = (value: unknown) =>
+  string(value)
+    .replace(/[\r\n]+/g, ' ')
+    .trim()
+    .slice(0, 512)
+const records = (value: unknown) =>
+  values(value)
+    .map(dict)
+    .filter((item) => typeof item.id === 'string')
+const blank = (name: string, profile = ''): ImportSpace => ({
+  name,
+  profile,
+  icon: '',
+  favorites: [],
+  pinned: [],
+  today: [],
+})
+
+function iconFor(record: Dict) {
+  const icon = dict(dict(record.customInfo).iconType)
+  const newer = string(icon.emoji_v2) || string(dict(icon.emoji_v2)._0) || string(icon.emoji)
+  if (newer) return newer.slice(0, 32)
+  if (
+    typeof icon.emoji === 'number' &&
+    Number.isInteger(icon.emoji) &&
+    icon.emoji > 0 &&
+    icon.emoji <= 0x10ffff
+  )
+    return String.fromCodePoint(icon.emoji)
+  return ''
+}
+
+// Read only bookmark-shaped fields into a fresh, inert tree. No imported
+// scripts, saved permissions, extension paths or source identifiers survive.
+class Reader {
+  plan: Plan
+  private count = 0
+  constructor(source: Plan['source']) {
+    this.plan = { source, spaces: [], skipped: 0 }
+  }
+  link(raw: unknown, label: unknown): ImportItem | undefined {
+    const value = string(raw).trim()
+    const url = value.length <= 32_768 && webURL(value)
+    if (!url) {
+      this.plan.skipped++
+      return
+    }
+    if (++this.count > MAX_LINKS)
+      throw Error('This file contains more than 30,000 links. Import a smaller selection.')
+    return { type: 'tab', pages: [{ url: url.href, title: title(label) || displayURL(url.href) }] }
+  }
+  space(label: string, profile = '') {
+    if (this.plan.spaces.length >= 500) throw Error('This file contains more than 500 Spaces.')
+    const space = blank(title(label) || 'Space ' + (this.plan.spaces.length + 1), profile)
+    this.plan.spaces.push(space)
+    return space
+  }
+  finish() {
+    if (!this.count)
+      throw Error('No web links were found. Choose an Arc export, an Arc sidebar, or browser bookmarks.')
+    return this.plan
+  }
+}
+
+function readMarkdown(body: string) {
+  const reader = new Reader('Markdown')
+  let space: ImportSpace | undefined
+  let zone: Zone = 'pinned'
+  const parents: { level: number; children: ImportItem[] }[] = []
+  for (const raw of body.split(/\r?\n/)) {
+    const line = raw.trim()
+    const heading = line.match(/^(#{1,64})\s+(.+)$/)
+    if (heading) {
+      const level = heading[1].length
+      const name = title(heading[2])
+      if (level === 1) {
+        space = reader.space(name)
+        zone = 'pinned'
+        parents.length = 0
+        continue
+      }
+      space ??= reader.space('Imported')
+      while (parents.length && parents.at(-1)!.level >= level) parents.pop()
+      if (
+        level === 2 &&
+        /^(favorites?|favourites?|pinned(?: tabs?)?|today(?: tabs?)?|unpinned(?: tabs?)?)$/i.test(name)
+      ) {
+        zone = /^fav/i.test(name) ? 'favorites' : /^(today|unpinned)/i.test(name) ? 'today' : 'pinned'
+        continue
+      }
+      zone = 'pinned'
+      const children: ImportItem[] = []
+      const root = parents.at(-1)?.children ?? space.pinned
+      root.push({ type: 'group', name, children })
+      parents.push({ level, children })
+      continue
+    }
+    const bullet = line.replace(/^(?:[-*+]|\d+[.)])\s+/, '')
+    const marked = bullet.match(/^\[(.*)\]\((.+)\)$/)
+    if (!marked && !/^<?[\w-]+:/.test(bullet)) continue
+    const label = marked?.[1]?.replace(/\\([\\[\]])/g, '$1')
+    const href = (marked?.[2] ?? bullet).trim().replace(/^<|>$/g, '')
+    const link = reader.link(href, label)
+    if (link) {
+      space ??= reader.space('Imported')
+      const target = parents.at(-1)?.children ?? space[zone]
+      target.push(link)
+    }
+  }
+  return reader.finish()
+}
+
+function readHtml(body: string) {
+  const reader = new Reader('Bookmarks')
+  const root = reader.space('Bookmarks').pinned
+  const stack: ImportItem[][] = [root]
+  let next: ImportItem[] | undefined
+  let capturing = '',
+    label = '',
+    url = ''
+  const parser = new Parser(
+    {
+      onopentag(name, attrs) {
+        if (name === 'dl') {
+          if (stack.length > MAX_DEPTH) throw Error('This bookmarks file is nested too deeply.')
+          stack.push(next ?? stack.at(-1)!)
+          next = undefined
+        }
+        if (name === 'a' || name === 'h3') {
+          label = ''
+          capturing = name
+          url = attrs.href
+        }
+      },
+      ontext(text) {
+        if (capturing && label.length < 512) label += text
+      },
+      onclosetag(name) {
+        if (name === 'dl' && stack.length > 1) stack.pop()
+        if (name !== capturing) return
+        capturing = ''
+        if (name === 'h3') {
+          next = []
+          stack.at(-1)!.push({ type: 'group', name: title(label) || 'Untitled', children: next })
+        } else if (name === 'a') {
+          const link = reader.link(url, label)
+          if (link) stack.at(-1)!.push(link)
+        }
+      },
+    },
+    { decodeEntities: true },
+  )
+  parser.end(body)
+  return reader.finish()
+}
+
+function readBookmarkJson(data: Dict) {
+  const reader = new Reader('Bookmarks')
+  const space = reader.space('Bookmarks')
+  function visit(value: unknown, into: ImportItem[], level: number) {
+    if (level > MAX_DEPTH) throw Error('This bookmarks file is nested too deeply.')
+    const item = dict(value)
+    if (Array.isArray(item.children)) {
+      const children: ImportItem[] = []
+      for (const child of item.children) visit(child, children, level + 1)
+      if (children.length)
+        into.push({ type: 'group', name: title(item.name) || title(item.title) || 'Untitled', children })
+    } else if (item.url || item.uri) {
+      const link = reader.link(item.url ?? item.uri, item.name ?? item.title)
+      if (link) into.push(link)
+    }
+  }
+  for (const root of values(data.roots ?? data.children)) visit(root, space.pinned, 0)
+  return reader.finish()
+}
+
+function profileKey(raw: unknown) {
+  const profile = dict(raw)
+  const custom = dict(profile.custom)
+  return title(dict(custom._0).directoryBasename) || title(custom.directoryBasename) || ''
+}
+
+function sectionID(raw: Dict, zone: 'pinned' | 'unpinned') {
+  for (const sections of [raw.newContainerIDs, raw.containerIDs]) {
+    const direct = string(dict(sections)[zone])
+    if (direct) return direct
+    const entries = list(sections)
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i] === zone || Object.hasOwn(dict(entries[i]), zone)) return string(entries[i + 1])
+    }
+  }
+  return ''
+}
+
+// Arc stores maps as alternating key/value arrays, including typed container
+// keys on newer builds. Follow ordered child references, never parent pointers.
+function readSidebar(data: Dict) {
+  const reader = new Reader('Arc sidebar')
+  const sidebar = dict(data.sidebar ?? data)
+  const container =
+    values(sidebar.containers)
+      .map(dict)
+      .find((c) => c.items && c.spaces) ?? sidebar
+  const items = new Map(records(container.items).map((item) => [string(item.id), item]))
+  const favorites = new Map<string, string>()
+  for (const [id, item] of items) {
+    const type = dict(dict(dict(item.data).itemContainer).containerType)
+    if (Object.hasOwn(type, 'topApps')) favorites.set(profileKey(dict(type.topApps)._0), id)
+  }
+  const top = list(container.topAppsContainerIDs)
+  for (let i = 0; i < top.length - 1; i += 2)
+    if (typeof top[i + 1] === 'string') favorites.set(profileKey(top[i]), string(top[i + 1]))
+  const visited = new Set<string>()
+  function children(id: string, depth = 0): ImportItem[] {
+    const item = items.get(id)
+    if (!item || depth > MAX_DEPTH) return []
+    const output: ImportItem[] = []
+    for (const child of list(item.childrenIds ?? item.childrenIDs)) {
+      const key = string(child)
+      const entry = items.get(key)
+      if (!entry || visited.has(key) || depth === MAX_DEPTH) {
+        reader.plan.skipped++
+        continue
+      }
+      visited.add(key)
+      const payload = dict(entry.data)
+      const icon = iconFor(entry)
+      const name = title(entry.title)
+      if (payload.tab) {
+        const source = dict(payload.tab)
+        const link = reader.link(source.savedURL ?? source.url, source.savedTitle ?? entry.title)
+        if (link?.type === 'tab')
+          output.push({ ...link, name: name || undefined, icon: icon || undefined })
+      } else if (payload.list) {
+        output.push({
+          type: 'group',
+          name: name || 'Untitled',
+          icon: icon || undefined,
+          children: children(key, depth + 1),
+        })
+      } else if (payload.splitView) {
+        const tabs = children(key, depth + 1)
+        const pages = tabs.flatMap((item) => (item.type === 'tab' ? item.pages : []))
+        if (pages.length > MAX_PANES) output.push(...tabs)
+        else if (pages.length)
+          output.push({
+            type: 'tab',
+            pages,
+            name: name || undefined,
+            vertical: dict(payload.splitView).axis === 'vertical',
+          })
+      } else if (payload.itemContainer) output.push(...children(key, depth + 1))
+      else reader.plan.skipped++
+    }
+    return output
+  }
+  const spaces = records(container.spaces)
+  const order = list(container.spaceIDs ?? container.spaceIds).map(string)
+  if (order.length) spaces.sort((a, b) => order.indexOf(string(a.id)) - order.indexOf(string(b.id)))
+  const handled = new Set<string>()
+  for (const value of spaces) {
+    const profile = profileKey(value.profile)
+    const space = reader.space(string(value.title ?? value.name), profile)
+    space.icon = iconFor(value)
+    if (!handled.has(profile)) {
+      space.favorites = children(favorites.get(profile) ?? '')
+      handled.add(profile)
+    }
+    space.pinned = children(sectionID(value, 'pinned'))
+    space.today = children(sectionID(value, 'unpinned'))
+  }
+  return reader.finish()
+}
+
+export function parseImport(text: string): Plan {
+  const body = text.trim()
+  if (body.startsWith('{')) {
+    let parsed: Dict
+    try {
+      parsed = dict(JSON.parse(body))
+    } catch {
+      throw Error('This JSON file is incomplete or damaged.')
+    }
+    if (parsed.sidebar || parsed.containers || (parsed.items && parsed.spaces))
+      return readSidebar(parsed)
+    return readBookmarkJson(parsed)
+  }
+  if (/<(?:!doctype\s+netscape|a\s+[^>]*href\s*=|dl[>\s])/i.test(body)) return readHtml(body)
+  return readMarkdown(body)
+}
+
+export function counts(space: ImportSpace) {
+  let links = 0,
+    folders = 0,
+    splits = 0
+  function visit(item: ImportItem) {
+    if (item.type === 'group') {
+      folders++
+      item.children.forEach(visit)
+    } else {
+      links += item.pages.length
+      if (item.pages.length > 1) splits++
+    }
+  }
+  for (const item of [...space.favorites, ...space.pinned, ...space.today]) visit(item)
+  return { links, folders, splits }
+}
+
+export function importPlan(
+  data: Workspace,
+  plan: Plan,
+  profileId: ID,
+  selected: number[],
+  asFavorites = false,
+) {
+  const current = data.profiles.find((v) => v.id === profileId) ?? data.profiles[0]
+  const profiles = new Map<string, Profile>([['', current]])
+  const inserted: ID[] = []
+  let imported = 0
+  for (const index of selected) {
+    const source = plan.spaces[index]
+    if (!source) continue
+    let profile = profiles.get(source.profile)
+    if (!profile) {
+      profile = newProfile(source.profile)
+      data.profiles.push(profile)
+      profiles.set(source.profile, profile)
+    }
+    const space = newSpace(
+      source.name,
+      profile.id,
+      themeList[data.spaces.length % themeList.length],
+      source.icon,
+    )
+    data.spaces.push(space)
+    inserted.push(space.id)
+    const add = (item: ImportItem, zone: Zone, folderId?: ID) => {
+      if (item.type === 'group') {
+        const id = makeFolder(data, { spaceId: space.id, zone: 'pinned', folderId }, item.name)
+        const folder = id && data.items[id]
+        if (id && folder && folder.kind === 'folder') {
+          folder.icon = item.icon
+          folder.open = false
+          for (const child of item.children) add(child, 'pinned', id)
+        }
+        return
+      }
+      if (zone === 'favorites') {
+        if (profile!.favorites.some((id) => tabById(data, id)?.pages[0]?.url === item.pages[0].url))
+          return
+        if (profile!.favorites.length >= MAX_FAVORITES) zone = 'pinned'
+      }
+      const pos: Position = {
+        spaceId: space.id,
+        zone,
+        folderId,
+        index: zone === 'today' ? space.today.length : undefined,
+      }
+      const [first, ...rest] = item.pages.map((p) => pageFor(p.url, p.title))
+      const tab = addTab(data, first, pos, false)
+      for (const page of rest) {
+        if (zone !== 'today') page.home = bookmark(page)
+        tab.pages.push(page)
+      }
+      tab.weights = tab.pages.map(() => 1 / tab.pages.length)
+      tab.axis = item.vertical ? 'vertical' : 'horizontal'
+      tab.name = item.name
+      tab.icon = item.icon
+      // The import itself makes no requests to any of these sites.
+      tab.sleeping = true
+      imported += tab.pages.length
+    }
+    const markdown = plan.source === 'Markdown'
+    for (const fav of source.favorites) add(fav, markdown && !asFavorites ? 'pinned' : 'favorites')
+    for (const item of source.pinned) add(item, 'pinned')
+    for (const item of source.today) add(item, 'today')
+  }
+  return { inserted, imported }
+}
+
+// Match Arc's Export Data layout. Spaces are level-one headings, followed
+// by a Favorites list and recursively nested folder headings with bare URLs.
+export function exportMarkdown(data: Workspace) {
+  const lines: string[] = []
+  function heading(name: string, level: number) {
+    if (lines.length) lines.push('')
+    lines.push('#'.repeat(level) + ' ' + title(name))
+  }
+  function writeTabs(ids: ID[]) {
+    for (const id of ids) {
+      const tab = tabById(data, id)
+      if (!tab) continue
+      for (const page of tab.pages) {
+        const url = page.home?.url ?? page.url
+        if (webURL(url)) lines.push('- ' + url)
+      }
+    }
+  }
+  function folders(ids: ID[], level: number) {
+    for (const id of ids) {
+      const folder = data.items[id]
+      if (folder.kind !== 'folder') continue
+      heading(folder.name, level)
+      writeTabs(folder.children)
+      folders(folder.children, level + 1)
+    }
+  }
+  for (const [i, space] of data.spaces.entries()) {
+    heading(space.name || 'Space ' + (i + 1), 1)
+    heading('Favorites', 2)
+    writeTabs([...profileFor(data, space).favorites, ...space.pinned, ...space.today])
+    folders(space.pinned, 2)
+  }
+  return lines.join('\n') + '\n'
+}
+
+function escapeHTML(s: string) {
+  return s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+}
+
+export function exportBookmarks(data: Workspace) {
+  const out = [
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
+    '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
+    '<TITLE>Bookmarks</TITLE>',
+    '<H1>Bookmarks</H1>',
+    '<DL><p>',
+  ]
+  function group(name: string, depth: number, contents: () => void) {
+    const pad = '    '.repeat(depth)
+    out.push(pad + '<DT><H3>' + escapeHTML(name) + '</H3>', pad + '<DL><p>')
+    contents()
+    out.push(pad + '</DL><p>')
+  }
+  function write(ids: ID[], depth: number) {
+    for (const id of ids) {
+      const item = data.items[id]
+      if (item.kind === 'folder') group(item.name, depth, () => write(item.children, depth + 1))
+      else
+        for (const page of item.pages) {
+          const link = page.home ?? page
+          if (webURL(link.url))
+            out.push(
+              '    '.repeat(depth) +
+                '<DT><A HREF="' +
+                escapeHTML(link.url) +
+                '">' +
+                escapeHTML(item.name || link.title || link.url) +
+                '</A>',
+            )
+        }
+    }
+  }
+  for (const space of data.spaces)
+    group(space.name, 1, () => {
+      const fav = profileFor(data, space).favorites
+      if (fav.length) group('Favorites', 2, () => write(fav, 3))
+      write(space.pinned, 2)
+      if (space.today.length) group('Today', 2, () => write(space.today, 3))
+    })
+  out.push('</DL><p>')
+  return out.join('\n') + '\n'
+}

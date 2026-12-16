@@ -1,0 +1,288 @@
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  globalShortcut,
+  nativeTheme,
+  protocol,
+  screen,
+  type Rectangle,
+} from 'electron'
+import { join } from 'node:path'
+import { existsSync, mkdirSync } from 'node:fs'
+import { allowGuests } from './guests'
+import { startMediaProtocol } from './files'
+import { applyIcon, serveIPC } from './ipc'
+import { installMenu } from './menus'
+import { LibraryDB, WorkspaceStore } from './storage'
+import { windows, send, type WindowContext } from './windows'
+import { cancelPrivateDownloads } from './downloads'
+import { createWorkspace } from '../shared/workspace'
+import { routeFor, webURL } from '../shared/urls'
+import type { WindowOptions } from '../shared/bridge'
+
+const mac = process.platform === 'darwin'
+const testing = !app.isPackaged && process.env.ARC_TEST_PROFILE
+// Do not let an Electron error dialog hang a headless test run.
+if (testing)
+  process.on('uncaughtException', (error) => {
+    console.error('Uncaught exception', error)
+    app.exit(1)
+  })
+const home = testing || join(app.getPath('appData'), 'Arc Rebuilt')
+app.setPath('userData', home)
+if (testing) {
+  const downloads = join(home, 'Downloads')
+  mkdirSync(downloads, { recursive: true })
+  app.setPath('downloads', downloads)
+}
+app.setName('Arc Rebuilt')
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'arc-media',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+  },
+])
+
+let workspace: WorkspaceStore
+let library: LibraryDB
+let lastBrowserId: number | undefined
+const pending: string[] = []
+
+function mainBrowser(): WindowContext {
+  const ctx =
+    (lastBrowserId !== undefined && windows.get(lastBrowserId)) ||
+    [...windows.values()].find((w) => w.options.mode === 'browser') ||
+    open({ mode: 'browser' })
+  if (ctx.window.isMinimized()) ctx.window.restore()
+  ctx.window.show()
+  ctx.window.focus()
+  return ctx
+}
+
+function registerLittle(value: boolean) {
+  const accelerator = 'CommandOrControl+Alt+N'
+  if (!value) {
+    if (globalShortcut.isRegistered(accelerator)) globalShortcut.unregister(accelerator)
+    return true
+  }
+  return (
+    globalShortcut.isRegistered(accelerator) ||
+    globalShortcut.register(accelerator, () => open({ mode: 'little' }))
+  )
+}
+
+function external(url: string) {
+  if (!webURL(url)) return
+  if (!workspace) {
+    pending.push(url)
+    return
+  }
+  const settings = workspace.data.settings
+  const route =
+    routeFor(url, settings.routes) ??
+    (settings.littleArc ? 'little' : (settings.defaultSpace ?? 'current'))
+  if (route === 'little') {
+    const existing = [...windows.values()].find(
+      (w) => w.options.mode === 'little' && w.options.url === url,
+    )
+    if (existing) {
+      existing.window.show()
+      return
+    }
+    open({ mode: 'little', url })
+  } else
+    send(mainBrowser(), 'link', {
+      url,
+      spaceId: route === 'current' ? undefined : route,
+      where: 'foreground',
+    })
+}
+
+function bounds(options: WindowOptions) {
+  const area = screen.getPrimaryDisplay().workArea
+  const small = options.mode === 'little'
+  const settings = options.mode === 'settings'
+  const size = {
+    width: Math.min(area.width, settings ? 684 : small ? 790 : 1280),
+    height: Math.min(area.height, settings ? 650 : small ? 610 : 832),
+  }
+  if (settings)
+    return {
+      ...size,
+      x: area.x + Math.round((area.width - size.width) / 2),
+      y: area.y + Math.round((area.height - size.height) * 0.2),
+    }
+  if (small || options.mode === 'incognito') return size
+  const saved = library.get<Rectangle | null>('bounds', null)
+  if (
+    !saved ||
+    !screen
+      .getAllDisplays()
+      .some(
+        ({ workArea: r }) =>
+          saved.x + 80 < r.x + r.width &&
+          saved.x + saved.width > r.x + 80 &&
+          saved.y >= r.y - 4 &&
+          saved.y + 60 < r.y + r.height,
+      )
+  )
+    return size
+  if ([...windows.values()].some((c) => c.options.mode === 'browser')) {
+    saved.x += 22
+    saved.y += 22
+  }
+  return saved
+}
+
+function open(options: WindowOptions): WindowContext {
+  const { mode } = options
+  const isPrivate = mode === 'incognito'
+  const settings = mode === 'settings'
+  const little = mode === 'little'
+  if (settings) {
+    const existing = [...windows.values()].find((w) => w.options.mode === 'settings')
+    if (existing) {
+      existing.window.show()
+      if (options.section) send(existing, 'command', 'settings:' + options.section)
+      return existing
+    }
+  }
+  const store = isPrivate ? new WorkspaceStore(undefined, createWorkspace('incognito')) : workspace
+  const db = isPrivate ? new LibraryDB() : library
+  const icon = join(
+    __dirname,
+    store.data.settings.icon ? 'icon-' + store.data.settings.icon + '.png' : 'icon.png',
+  )
+  const window = new BrowserWindow({
+    ...bounds(options),
+    minWidth: settings ? Math.min(684, screen.getPrimaryDisplay().workArea.width) : little ? 408 : 590,
+    minHeight: settings ? 490 : little ? 280 : 360,
+    resizable: !settings,
+    minimizable: !settings,
+    maximizable: !settings,
+    title: settings ? 'Arc Settings' : little ? 'Little Arc' : 'Arc Rebuilt',
+    show: false,
+    frame: mac,
+    titleBarStyle: mac ? 'hidden' : undefined,
+    trafficLightPosition: mac ? { x: settings ? 8 : 14, y: settings ? 8 : little ? 15 : 18 } : undefined,
+    fullscreenable: !settings,
+    autoHideMenuBar: true,
+    hasShadow: true,
+    roundedCorners: true,
+    vibrancy: mac ? 'under-window' : undefined,
+    visualEffectState: mac ? 'active' : undefined,
+    ...(existsSync(icon) ? { icon } : {}),
+    backgroundColor: mac ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#24252e' : '#e5e5e8',
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      webviewTag: !settings,
+      nodeIntegration: false,
+      preload: join(__dirname, 'shell.cjs'),
+      webSecurity: true,
+      spellcheck: false,
+    },
+  })
+  const id = window.webContents.id
+  const ctx: WindowContext = { window, library: db, store, options, ready: false, queue: [] }
+  windows.set(id, ctx)
+  if (!mac) window.setMenuBarVisibility(false)
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-navigate', (event) => event.preventDefault())
+  window.webContents.on('will-redirect', (event) => event.preventDefault())
+  if (!settings) allowGuests(ctx)
+  window.on('enter-full-screen', () => send(ctx, 'fullscreen', true))
+  window.on('leave-full-screen', () => send(ctx, 'fullscreen', false))
+  window.on('swipe', (_, direction) => {
+    if (direction === 'left' || direction === 'right') send(ctx, 'sidebarSwipe', direction)
+  })
+  window.on('focus', () => {
+    if (mode === 'browser') lastBrowserId = id
+    send(ctx, 'focus', true)
+  })
+  window.on('blur', () => send(ctx, 'focus', false))
+  window.once('ready-to-show', () => window.show())
+  window.on('close', () => {
+    if (mode === 'browser' && !window.isFullScreen() && !window.isMinimized())
+      library.put('bounds', window.getNormalBounds())
+    if (!isPrivate) store.flush()
+    else cancelPrivateDownloads(ctx)
+  })
+  window.on('closed', () => {
+    windows.delete(id)
+    if (isPrivate) setTimeout(() => db.close(), 1000)
+  })
+  void window.loadFile(join(__dirname, 'index.html'))
+  return ctx
+}
+
+if (!testing && !app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    external(url)
+  })
+  app.on('second-instance', (_, args) => {
+    const url = args.find((arg) => webURL(arg))
+    if (url) external(url)
+    else mainBrowser()
+  })
+  app.on('window-all-closed', () => {
+    if (!mac || testing) app.quit()
+  })
+  app.on('activate', () => {
+    if (!windows.size && workspace) mainBrowser()
+  })
+  app
+    .whenReady()
+    .then(() => {
+      workspace = new WorkspaceStore(home)
+      library = new LibraryDB(home)
+      startMediaProtocol()
+      applyIcon(workspace.data.settings.icon)
+      const updateMenu = () => installMenu(mainBrowser, workspace.data.settings.shortcuts)
+      serveIPC(open, mainBrowser, updateMenu, registerLittle)
+      if (workspace.data.settings.globalLittle && !registerLittle(true))
+        workspace.data.settings.globalLittle = false
+      if (!testing)
+        app.on('before-quit', (event) => {
+          if (!workspace.data.settings.warnBeforeQuit) return
+          if (
+            dialog.showMessageBoxSync({
+              type: 'question',
+              buttons: ['Cancel', 'Quit'],
+              defaultId: 1,
+              cancelId: 0,
+              message: 'Quit Arc?',
+              detail: 'All open windows will close.',
+            }) !== 1
+          )
+            event.preventDefault()
+        })
+      updateMenu()
+      nativeTheme.on('updated', () => {
+        for (const ctx of windows.values()) send(ctx, 'appearance', nativeTheme.shouldUseDarkColors)
+      })
+      app.setAboutPanelOptions({
+        applicationName: 'Arc Rebuilt',
+        applicationVersion: app.getVersion(),
+        copyright: 'Independent recreation. Not affiliated with The Browser Company.',
+        version: 'Chromium ' + process.versions.chrome,
+      })
+      const arg = process.argv.find((s) => webURL(s))
+      if (arg) pending.push(arg)
+      if (!pending.length) open({ mode: 'browser' })
+      else pending.splice(0).forEach(external)
+      app.on('will-quit', () => {
+        globalShortcut.unregisterAll()
+        workspace.flush()
+        library.close()
+      })
+    })
+    .catch((error) => {
+      console.error(error)
+      app.exit(1)
+    })
+}

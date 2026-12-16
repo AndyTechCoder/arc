@@ -1,0 +1,649 @@
+import type {
+  ArchiveEntry,
+  Axis,
+  Bookmark,
+  Folder,
+  ID,
+  Mode,
+  Page,
+  Position,
+  Preferences,
+  Profile,
+  SidebarItem,
+  Space,
+  Tab,
+  Theme,
+  Workspace,
+} from './types'
+import { THEMES, cloneTheme } from './themes'
+import { displayURL, internalURL, webURL } from './urls'
+
+export const uid = () => crypto.randomUUID() as ID
+export const MAX_FAVORITES = 12
+export const MAX_PANES = 4
+export const DEFAULT_WIDTH = 228
+export const MAX_ARCHIVE = 1500
+export const HOUR = 3_600_000
+
+export function newProfile(name = 'Default'): Profile {
+  return {
+    id: uid(),
+    name,
+    icon: '🙂',
+    favorites: [],
+    archiveHours: 12,
+    engine: 'Google',
+    sites: {},
+    searches: [
+      {
+        id: uid(),
+        name: 'YouTube',
+        keyword: 'youtube',
+        template: 'https://www.youtube.com/results?search_query=%s',
+      },
+      {
+        id: uid(),
+        name: 'Wikipedia',
+        keyword: 'wiki',
+        template: 'https://en.wikipedia.org/wiki/Special:Search?search=%s',
+      },
+      { id: uid(), name: 'GitHub', keyword: 'github', template: 'https://github.com/search?q=%s' },
+      { id: uid(), name: 'ChatGPT', keyword: 'gpt', template: 'https://chatgpt.com/?q=%s' },
+    ],
+  }
+}
+
+export function newSpace(name: string, profileId: ID, theme: Theme = THEMES.Lilac, icon = ''): Space {
+  return {
+    id: uid(),
+    name,
+    icon,
+    profileId,
+    theme: cloneTheme(theme),
+    pinned: [],
+    today: [],
+    collapsed: false,
+    activeId: null,
+  }
+}
+
+export function pageFor(url: string, title = '', favicon?: string): Page {
+  return { id: uid(), url, title: title || displayURL(url), favicon }
+}
+
+export function tabFor(page: Page, now = Date.now()): Tab {
+  return {
+    id: uid(),
+    kind: 'tab',
+    pages: [page],
+    activePage: page.id,
+    axis: 'horizontal',
+    weights: [1],
+    lastActive: now,
+  }
+}
+
+export function newFolder(name: string): Folder {
+  return { id: uid(), kind: 'folder', name, children: [], open: true }
+}
+
+export function defaults(): Preferences {
+  return {
+    sidebarWidth: DEFAULT_WIDTH,
+    sidebarHidden: false,
+    toolbar: false,
+    fullURL: false,
+    appearance: 'auto',
+    peek: true,
+    shiftPeek: true,
+    littleArc: true,
+    littleArchiveHours: 6,
+    routes: [{ id: uid(), match: 'contains', pattern: 'meet.google.com', target: 'current' }],
+    pictureInPicture: true,
+    blockAds: true,
+    boosts: true,
+    animations: true,
+    sounds: true,
+    suggest: false,
+    includeFavorites: true,
+    shortcuts: {},
+    askDownload: false,
+    restoreTabs: true,
+    captureHintSeen: false,
+    portrait: { mode: 'site', value: 0.1, watermark: true },
+    globalLittle: false,
+    optionLittle: true,
+    warnBeforeQuit: false,
+    folderPreview: true,
+    recentPreview: true,
+    dragFromTop: false,
+    accountName: 'Account',
+    icon: 0,
+    priorities: {},
+    devLocalhost: true,
+    spellcheck: true,
+    sleepMinutes: 30,
+  }
+}
+
+export function createWorkspace(mode: Mode = 'browser'): Workspace {
+  const privateMode = mode === 'incognito'
+  const profile = newProfile(privateMode ? 'Incognito' : 'Default')
+  const first = newSpace(
+    privateMode ? 'Incognito' : 'Personal',
+    profile.id,
+    privateMode ? { ...THEMES.Graphite, appearance: 'dark' } : THEMES.Lilac,
+    privateMode ? '🕶️' : '🤠',
+  )
+  const data: Workspace = {
+    schema: 1,
+    lastSpaceId: first.id,
+    profiles: [profile],
+    spaces: [first],
+    items: {},
+    archive: [],
+    settings: defaults(),
+    docs: {},
+    boosts: [],
+    media: [],
+    onboarded: mode !== 'browser',
+  }
+  if (mode === 'browser') {
+    data.spaces.push(newSpace('Work', profile.id, THEMES.Sky, '🚀'))
+    const welcome = openTab(
+      data,
+      'arc://welcome',
+      { spaceId: first.id, zone: 'pinned' },
+      'Getting Started',
+    )
+    const basics = newFolder('Arc Basics')
+    basics.open = false
+    data.items[basics.id] = basics
+    first.pinned.push(basics.id)
+    for (const [url, title] of [
+      ['arc://basics', 'Learn Arc in Minutes'],
+      ['arc://shortcuts', 'Essential Shortcuts'],
+    ]) {
+      openTab(data, url, { spaceId: first.id, zone: 'pinned', folderId: basics.id }, title, false)
+    }
+    first.activeId = welcome.id
+  }
+  return data
+}
+
+export function spaceById(data: Workspace, id: ID) {
+  return data.spaces.find((s) => s.id === id) ?? data.spaces[0]
+}
+
+export function profileFor(data: Workspace, space: Space) {
+  return data.profiles.find((p) => p.id === space.profileId) ?? data.profiles[0]
+}
+
+export function tabById(data: Workspace, id?: ID | null) {
+  const item = id && data.items[id]
+  return item && item.kind === 'tab' ? item : undefined
+}
+
+export function activePage(tab: Tab): Page {
+  return tab.pages.find((p) => p.id === tab.activePage) ?? tab.pages[0]
+}
+
+export function titleOf(item: SidebarItem) {
+  return item.kind === 'folder'
+    ? item.name
+    : item.name || item.pages.map((p) => p.title || displayURL(p.url)).join('  /  ')
+}
+
+export function bookmark(page: Page): Bookmark {
+  return { url: page.url, title: page.title, favicon: page.favicon }
+}
+
+// A position describes an insertion gap in the list BEFORE a move. This keeps
+// pointer drops, keyboard commands and multi-select moves consistent.
+export function listAt(data: Workspace, pos: Position): ID[] | undefined {
+  const space = data.spaces.find((s) => s.id === pos.spaceId)
+  if (!space) return
+  if (pos.folderId) {
+    const folder = data.items[pos.folderId]
+    return folder?.kind === 'folder' && pos.zone === 'pinned' ? folder.children : undefined
+  }
+  return pos.zone === 'favorites' ? profileFor(data, space).favorites : space[pos.zone]
+}
+
+export function descendants(data: Workspace, ids: ID[], visibleOnly = false): ID[] {
+  const result: ID[] = []
+  for (const id of ids) {
+    const item = data.items[id]
+    if (!item) continue
+    result.push(id)
+    if (item.kind === 'folder' && (item.open || !visibleOnly)) {
+      result.push(...descendants(data, item.children, visibleOnly))
+    }
+  }
+  return result
+}
+
+export function tabsIn(data: Workspace, space: Space, visibleOnly = false, includeFavorites = true) {
+  const ids = [
+    ...(includeFavorites ? profileFor(data, space).favorites : []),
+    ...(visibleOnly && space.collapsed ? [] : descendants(data, space.pinned, visibleOnly)),
+    ...space.today,
+  ]
+  return ids.filter((id) => data.items[id]?.kind === 'tab')
+}
+
+export function locate(
+  data: Workspace,
+  id: ID,
+  preferredSpace = data.lastSpaceId,
+): Position | undefined {
+  const search = (ids: ID[], pos: Position): Position | undefined => {
+    const index = ids.indexOf(id)
+    if (index !== -1) return { ...pos, index }
+    for (const child of ids) {
+      const item = data.items[child]
+      if (item?.kind === 'folder') {
+        const found = search(item.children, { ...pos, folderId: child })
+        if (found) return found
+      }
+    }
+    return undefined
+  }
+  const first = spaceById(data, preferredSpace)
+  for (const space of [first, ...data.spaces.filter((s) => s.id !== first.id)]) {
+    for (const zone of ['favorites', 'today', 'pinned'] as const) {
+      const pos = { spaceId: space.id, zone }
+      const found = search(listAt(data, pos)!, pos)
+      if (found) return found
+    }
+  }
+  return undefined
+}
+
+export function findPage(data: Workspace, id: ID) {
+  for (const item of Object.values(data.items)) {
+    if (item.kind !== 'tab') continue
+    const page = item.pages.find((p) => p.id === id)
+    if (page) return { tab: item, page }
+  }
+  return undefined
+}
+
+function setZone(tab: Tab, pinned: boolean) {
+  for (const p of tab.pages) {
+    if (pinned) p.home ??= bookmark(p)
+    else delete p.home
+  }
+}
+
+export function selectTab(data: Workspace, id: ID, spaceId: ID, pageId?: ID, now = Date.now()) {
+  const tab = tabById(data, id)
+  const space = spaceById(data, spaceId)
+  if (!tab || !tabsIn(data, space).includes(id)) return
+  tab.lastActive = now
+  if (tab.sleeping) delete tab.sleeping
+  if (pageId && tab.pages.some((p) => p.id === pageId)) tab.activePage = pageId
+  space.activeId = id
+  data.lastSpaceId = space.id
+}
+
+function insert(data: Workspace, item: SidebarItem, pos: Position) {
+  const list = listAt(data, pos)
+  if (!list || (pos.zone === 'favorites' && list.length >= MAX_FAVORITES)) return false
+  if (item.kind === 'folder' && pos.zone !== 'pinned') return false
+  data.items[item.id] = item
+  if (item.kind === 'tab') setZone(item, pos.zone !== 'today')
+  list.splice(pos.index ?? (pos.zone === 'today' ? 0 : list.length), 0, item.id)
+  return true
+}
+
+export function addTab(data: Workspace, page: Page, pos: Position, focus = true): Tab {
+  const tab = tabFor(page)
+  if (!insert(data, tab, pos)) {
+    // A full favorites row must never discard an opened URL.
+    insert(data, tab, { spaceId: spaceById(data, pos.spaceId).id, zone: 'today' })
+  }
+  if (focus) selectTab(data, tab.id, pos.spaceId)
+  return tab
+}
+
+export function openTab(data: Workspace, url: string, pos: Position, title = '', focus = true) {
+  return addTab(data, pageFor(url, title), pos, focus)
+}
+
+function chooseNext(data: Workspace, space: Space, excluding: ID[] = []) {
+  const candidates = tabsIn(data, space)
+    .map((id) => tabById(data, id)!)
+    .filter((t) => !excluding.includes(t.id) && !t.sleeping)
+    .sort((a, b) => b.lastActive - a.lastActive)
+  space.activeId = candidates[0]?.id ?? null
+}
+
+export function repairSelections(data: Workspace) {
+  for (const s of data.spaces) {
+    if (s.activeId && !tabsIn(data, s).includes(s.activeId)) chooseNext(data, s)
+  }
+}
+
+export function moveItems(data: Workspace, selection: ID[], dest: Position): boolean {
+  const target = listAt(data, dest)
+  if (!target || !selection.length) return false
+  if (dest.folderId && locate(data, dest.folderId)?.spaceId !== dest.spaceId) return false
+  const all = [...new Set(selection)].filter((id) => data.items[id])
+  const nested = new Set(
+    all.flatMap((id) => {
+      const item = data.items[id]
+      return item.kind === 'folder' ? descendants(data, item.children) : []
+    }),
+  )
+  const ids = all.filter((id) => !nested.has(id))
+  if (!ids.length || (dest.folderId && (ids.includes(dest.folderId) || nested.has(dest.folderId))))
+    return false
+  if (dest.zone !== 'pinned' && ids.some((id) => data.items[id].kind === 'folder')) return false
+  if (dest.zone === 'favorites' && new Set([...target, ...ids]).size > MAX_FAVORITES) return false
+  let index = dest.index ?? (dest.zone === 'today' ? 0 : target.length)
+  for (const id of ids) {
+    const source = locate(data, id, dest.spaceId)
+    if (!source) continue
+    const list = listAt(data, source)!
+    if (list === target && source.index! < index) index--
+    list.splice(source.index!, 1)
+    const item = data.items[id]
+    if (item.kind === 'tab') setZone(item, dest.zone !== 'today')
+  }
+  target.splice(Math.max(0, index), 0, ...ids)
+  if (dest.folderId) (data.items[dest.folderId] as Folder).open = true
+  if (dest.zone === 'pinned') spaceById(data, dest.spaceId).collapsed = false
+  repairSelections(data)
+  return true
+}
+
+export function makeFolder(data: Workspace, pos: Position, name = 'Untitled', children: ID[] = []) {
+  const folder = newFolder(name)
+  if (!insert(data, folder, { ...pos, zone: 'pinned' })) return
+  if (children.length)
+    moveItems(data, children, { spaceId: pos.spaceId, zone: 'pinned', folderId: folder.id })
+  spaceById(data, pos.spaceId).collapsed = false
+  return folder.id
+}
+
+export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefined {
+  const item = data.items[id]
+  const source = locate(data, id)
+  if (!item || !source) return
+  const pos = dest ?? { ...source, index: source.index! + 1 }
+  if (item.kind === 'folder') {
+    const copy = { ...item, id: uid(), children: [] as ID[] }
+    if (!insert(data, copy, pos)) return
+    for (const child of [...item.children])
+      duplicate(data, child, { spaceId: pos.spaceId, zone: 'pinned', folderId: copy.id })
+    return copy.id
+  }
+  const pages = item.pages.map((p) => ({ ...p, id: uid(), home: p.home ? { ...p.home } : undefined }))
+  const active = pages[item.pages.findIndex((p) => p.id === item.activePage)]
+  const copy = {
+    ...item,
+    pages,
+    id: uid(),
+    activePage: active.id,
+    weights: [...item.weights],
+    lastActive: Date.now(),
+  }
+  return insert(data, copy, pos) ? copy.id : undefined
+}
+
+export function togglePin(data: Workspace, id: ID, spaceId: ID) {
+  const pos = locate(data, id, spaceId)
+  if (!pos || data.items[id].kind === 'folder') return false
+  return moveItems(data, [id], { spaceId, zone: pos.zone === 'today' ? 'pinned' : 'today' })
+}
+
+export function archiveTab(
+  data: Workspace,
+  tab: Tab,
+  from: Position,
+  reason: ArchiveEntry['reason'],
+  when = Date.now(),
+) {
+  const profileId = spaceById(data, from.spaceId).profileId
+  data.archive.unshift({ id: uid(), when, profileId, from, tab, reason })
+  if (data.archive.length > MAX_ARCHIVE) data.archive.length = MAX_ARCHIVE
+}
+
+export function resetPage(page: Page) {
+  if (!page.home) return
+  Object.assign(page, page.home)
+}
+
+export function closeItem(
+  data: Workspace,
+  id: ID,
+  spaceId: ID,
+  reason: ArchiveEntry['reason'] = 'closed',
+) {
+  const item = data.items[id]
+  const pos = locate(data, id, spaceId)
+  if (!item || !pos) return
+  if (item.kind === 'folder') {
+    for (const child of [...item.children].reverse()) closeItem(data, child, spaceId, 'removed')
+  } else if (pos.zone !== 'today' && reason === 'closed') {
+    // ⌘W on a pin unloads it. Removing it is a separate, explicit action.
+    item.sleeping = true
+    item.pages.forEach(resetPage)
+    for (const space of data.spaces) if (space.activeId === id) chooseNext(data, space, [id])
+    return
+  } else {
+    archiveTab(data, item, pos, reason)
+  }
+  listAt(data, pos)!.splice(pos.index!, 1)
+  delete data.items[id]
+  for (const s of data.spaces) if (s.activeId === id) chooseNext(data, s)
+}
+
+export function restore(data: Workspace, entryId: ID, target?: ID) {
+  const entryIndex = data.archive.findIndex((a) => a.id === entryId)
+  if (entryIndex === -1) return
+  const { tab, from, profileId } = data.archive[entryIndex]
+  const space =
+    data.spaces.find((s) => s.id === (target ?? from.spaceId) && s.profileId === profileId) ??
+    data.spaces.find((s) => s.profileId === profileId)
+  if (!space) return
+  const pos = { ...from, spaceId: space.id }
+  if (pos.folderId && locate(data, pos.folderId)?.spaceId !== space.id) delete pos.folderId
+  if (data.items[tab.id] || !insert(data, tab, pos)) return
+  data.archive.splice(entryIndex, 1)
+  selectTab(data, tab.id, space.id)
+  return tab.id
+}
+
+export function autoArchive(data: Workspace, now: number, protectedTabs: Set<ID>) {
+  const archived: ID[] = []
+  for (const space of data.spaces) {
+    const { archiveHours } = profileFor(data, space)
+    if (!archiveHours) continue
+    // Scan backwards so removal doesn't alter the indices of subsequent entries.
+    for (const id of [...space.today].reverse()) {
+      const tab = tabById(data, id)
+      if (
+        !tab ||
+        protectedTabs.has(id) ||
+        space.activeId === id ||
+        now - tab.lastActive < archiveHours * HOUR
+      )
+        continue
+      closeItem(data, id, space.id, 'auto')
+      archived.push(id)
+    }
+  }
+  return archived
+}
+
+export function removeSpace(data: Workspace, id: ID) {
+  const space = data.spaces.find((s) => s.id === id)
+  if (!space || data.spaces.length === 1) return false
+  for (const child of [...space.today, ...space.pinned]) closeItem(data, child, id, 'removed')
+  data.spaces.splice(data.spaces.indexOf(space), 1)
+  if (data.lastSpaceId === id) data.lastSpaceId = data.spaces[0].id
+  if (data.settings.defaultSpace === id) delete data.settings.defaultSpace
+  data.settings.routes = data.settings.routes.filter((r) => r.target !== id)
+  return true
+}
+
+export function changeProfile(data: Workspace, spaceId: ID, profileId: ID) {
+  const space = spaceById(data, spaceId)
+  if (!data.profiles.some((p) => p.id === profileId)) return
+  space.profileId = profileId
+  repairSelections(data)
+}
+
+function equalize(tab: Tab) {
+  tab.weights = tab.pages.map(() => 1 / tab.pages.length)
+}
+
+export function combine(
+  data: Workspace,
+  targetId: ID,
+  sourceId: ID,
+  axis: Axis,
+  before: boolean,
+  spaceId: ID,
+) {
+  if (sourceId === targetId) return false
+  const target = tabById(data, targetId)
+  const source = tabById(data, sourceId)
+  const src = locate(data, sourceId, spaceId)
+  const dest = locate(data, targetId, spaceId)
+  if (
+    !target ||
+    !source ||
+    !src ||
+    !dest ||
+    src.spaceId !== dest.spaceId ||
+    target.pages.length + source.pages.length > MAX_PANES
+  )
+    return false
+  listAt(data, src)!.splice(src.index!, 1)
+  target.pages.splice(before ? 0 : target.pages.length, 0, ...source.pages)
+  target.axis = axis
+  setZone(target, dest.zone !== 'today')
+  equalize(target)
+  delete data.items[source.id]
+  repairSelections(data)
+  selectTab(data, targetId, dest.spaceId, source.activePage)
+  return true
+}
+
+export function extractPage(tab: Tab, pageId: ID) {
+  const index = tab.pages.findIndex((p) => p.id === pageId)
+  if (index === -1 || tab.pages.length <= 1) return
+  const [page] = tab.pages.splice(index, 1)
+  if (page.id === tab.activePage) tab.activePage = tab.pages[Math.min(index, tab.pages.length - 1)].id
+  equalize(tab)
+  return page
+}
+
+export function separatePage(data: Workspace, tabId: ID, pageId: ID, spaceId: ID, close = false) {
+  const tab = tabById(data, tabId)
+  const pos = locate(data, tabId, spaceId)
+  if (!tab || !pos) return
+  const page = extractPage(tab, pageId)
+  if (!page) return
+  if (close) {
+    delete page.home
+    archiveTab(data, tabFor(page), { spaceId, zone: 'today', index: 0 }, 'closed')
+    return
+  }
+  return addTab(data, page, { ...pos, index: pos.index! + 1 }).id
+}
+
+export function splitApart(data: Workspace, tabId: ID, spaceId: ID) {
+  const tab = tabById(data, tabId)
+  if (!tab || tab.pages.length < 2) return
+  const active = tab.activePage
+  let id = tab.id
+  for (const page of tab.pages.slice(1).reverse()) {
+    const newId = separatePage(data, tabId, page.id, spaceId)
+    if (page.id === active && newId) id = newId
+  }
+  selectTab(data, id, spaceId)
+}
+
+export function resizeSplit(tab: Tab, index: number, amount: number, min: number) {
+  if (index < 0 || index >= tab.weights.length - 1 || !Number.isFinite(amount)) return
+  const total = tab.weights[index] + tab.weights[index + 1]
+  const bound = Math.min(min, total / 2)
+  tab.weights[index] = Math.min(total - bound, Math.max(bound, amount))
+  tab.weights[index + 1] = total - tab.weights[index]
+}
+
+// Validate on disk reads and imports. Workspaces form a forest. Shared favorites
+// live once under a profile even when several spaces use that same profile.
+export function validateWorkspace(data: Workspace) {
+  if (
+    data?.schema !== 1 ||
+    !data.profiles?.length ||
+    !data.spaces?.length ||
+    !data.spaces.some((s) => s.id === data.lastSpaceId)
+  )
+    throw Error('Invalid workspace')
+  const seen = new Set<ID>()
+  const pages = new Set<ID>()
+  const visit = (id: ID, folders: boolean, depth = 0) => {
+    const item = data.items[id]
+    if (seen.has(id) || !item || item.id !== id || depth > 128) throw Error('Invalid sidebar reference')
+    seen.add(id)
+    if (item.kind === 'folder') {
+      if (!folders) throw Error('Invalid folder position')
+      item.children.forEach((child) => visit(child, true, depth + 1))
+    } else {
+      if (
+        item.kind !== 'tab' ||
+        !item.pages.length ||
+        item.pages.length > MAX_PANES ||
+        item.pages.length !== item.weights.length ||
+        item.weights.some((w) => !(w > 0)) ||
+        Math.abs(item.weights.reduce((a, b) => a + b, 0) - 1) > 0.00001 ||
+        !item.pages.some((p) => p.id === item.activePage)
+      )
+        throw Error('Invalid split')
+      for (const page of item.pages) {
+        if (pages.has(page.id) || !(webURL(page.url) || internalURL(page.url)))
+          throw Error('Invalid page')
+        pages.add(page.id)
+      }
+    }
+  }
+  for (const profile of data.profiles) {
+    if (profile.favorites.length > MAX_FAVORITES) throw Error('Too many Favorites')
+    profile.favorites.forEach((id) => visit(id, false))
+  }
+  for (const s of data.spaces) {
+    if (!data.profiles.some((p) => p.id === s.profileId)) throw Error('Invalid profile reference')
+    s.pinned.forEach((id) => visit(id, true))
+    s.today.forEach((id) => visit(id, false))
+    if (s.activeId && !tabsIn(data, s).includes(s.activeId)) throw Error('Invalid selection')
+  }
+  if (Object.keys(data.items).length !== seen.size) throw Error('Orphaned items')
+  return data
+}
+
+export function removeDocument(data: Workspace, id: ID) {
+  const doc = data.docs[id]
+  if (!doc) return
+  const url = 'arc://' + doc.type + '/' + id
+  const keep = (tab: Tab) => {
+    for (const page of [...tab.pages]) {
+      if (page.url === url) extractPage(tab, page.id)
+      else if (page.home?.url === url) page.home = bookmark(page)
+    }
+    return !tab.pages.some((p) => p.url === url)
+  }
+  for (const item of Object.values(data.items)) {
+    if (item.kind === 'tab' && !keep(item)) {
+      const pos = locate(data, item.id)
+      if (pos) closeItem(data, item.id, pos.spaceId, 'removed')
+    }
+  }
+  data.archive = data.archive.filter((entry) => keep(entry.tab))
+  delete data.docs[id]
+}

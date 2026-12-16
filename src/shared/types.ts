@@ -1,0 +1,255 @@
+// Only serializable, durable data lives here. Chromium processes, hover state and
+// navigation controls belong to the individual window, never to the sidebar file.
+export type ID = string
+export type Appearance = 'auto' | 'light' | 'dark'
+export type Mode = 'browser' | 'incognito' | 'little' | 'settings'
+export type Axis = 'horizontal' | 'vertical'
+export type Theme = {
+  wheel?: 'opposite' | 'analogous'
+  colors: string[]
+  angle: number
+  intensity: number
+  grain: number
+  appearance: Appearance
+  accent: string
+}
+
+export type Bookmark = {
+  url: string
+  title: string
+  favicon?: string
+}
+
+export interface Page extends Bookmark {
+  id: ID
+  // Navigating a pinned tab never overwrites its original destination.
+  home?: Bookmark
+  muted?: boolean
+  zoom?: number
+  developer?: boolean
+}
+
+interface Item {
+  id: ID
+  icon?: string
+}
+
+export interface Tab extends Item {
+  kind: 'tab'
+  name?: string
+  pages: Page[]
+  activePage: ID
+  axis: Axis
+  weights: number[]
+  lastActive: number
+  sleeping?: boolean
+}
+
+export interface Folder extends Item {
+  kind: 'folder'
+  name: string
+  open: boolean
+  children: ID[]
+}
+
+export type SidebarItem = Tab | Folder
+export type Zone = 'favorites' | 'pinned' | 'today'
+export interface Position {
+  spaceId: ID
+  zone: Zone
+  folderId?: ID
+  index?: number
+}
+
+export interface Space {
+  id: ID
+  name: string
+  icon: string
+  profileId: ID
+  theme: Theme
+  pinned: ID[]
+  today: ID[]
+  collapsed: boolean
+  activeId: ID | null
+}
+
+export type SearchEngine = 'Google' | 'DuckDuckGo' | 'Bing' | 'Ecosia' | 'Kagi' | 'Perplexity' | 'Brave'
+export interface SiteSearch {
+  id: ID
+  name: string
+  keyword: string
+  template: string
+}
+
+export type Grant = 'allow' | 'deny'
+export interface SitePreferences {
+  permissions?: Record<string, Grant>
+  zoom?: number
+  blockAds?: boolean
+  developer?: boolean
+  pictureInPicture?: boolean
+  muted?: boolean
+}
+
+export interface Profile {
+  id: ID
+  name: string
+  icon: string
+  favorites: ID[]
+  archiveHours: number
+  engine: SearchEngine
+  sites: Record<string, SitePreferences>
+  searches: SiteSearch[]
+  pinnedExtensions?: ID[]
+  suggest?: boolean
+  askDownload?: boolean
+  noteProvider?: 'Confluence Page' | 'Google Doc' | 'Notion Page' | 'Word Doc'
+}
+
+export interface ArchiveEntry {
+  id: ID
+  when: number
+  profileId: ID
+  from: Position
+  tab: Tab
+  reason: 'closed' | 'auto' | 'cleared' | 'peek' | 'little' | 'removed'
+}
+
+export interface Route {
+  id: ID
+  match: 'contains' | 'equals' | 'host' | 'startsWith' | 'endsWith'
+  pattern: string
+  target: ID | 'little' | 'current'
+}
+
+export interface Preferences {
+  sidebarWidth: number
+  sidebarHidden: boolean
+  toolbar: boolean
+  fullURL: boolean
+  appearance: Appearance
+  peek: boolean
+  shiftPeek: boolean
+  littleArc: boolean
+  globalLittle: boolean
+  optionLittle: boolean
+  warnBeforeQuit: boolean
+  folderPreview: boolean
+  recentPreview: boolean
+  dragFromTop: boolean
+  accountName: string
+  icon: number
+  priorities: Record<string, 'web' | 'both' | 'browser'>
+  defaultSpace?: ID
+  littleArchiveHours: number
+  captureHintSeen: boolean
+  portrait: { mode: 'site' | 'color' | 'theme'; value: number; watermark: boolean }
+  routes: Route[]
+  pictureInPicture: boolean
+  blockAds: boolean
+  boosts: boolean
+  animations: boolean
+  sounds: boolean
+  suggest: boolean
+  includeFavorites: boolean
+  shortcuts: Record<string, string>
+  askDownload: boolean
+  restoreTabs: boolean
+  devLocalhost: boolean
+  spellcheck: boolean
+  sleepMinutes: number
+}
+
+export type Note = {
+  id: ID
+  type: 'note'
+  title: string
+  body: string
+  updated: number
+  profileId: ID
+}
+
+export type EaselObject = {
+  id: ID
+  kind: 'text' | 'sticky' | 'rectangle' | 'ellipse' | 'pen' | 'image' | 'link' | 'arrow'
+  x: number
+  y: number
+  width: number
+  height: number
+  color: string
+  text?: string
+  href?: string
+  points?: number[][]
+  fontSize?: number
+}
+
+export type Easel = {
+  id: ID
+  type: 'easel'
+  title: string
+  objects: EaselObject[]
+  updated: number
+  profileId: ID
+}
+
+export interface Boost {
+  id: ID
+  profileId: ID
+  host: string
+  name: string
+  enabled: boolean
+  hue: number
+  strength?: number
+  darkOffset?: number
+  jsOrigin?: string
+  saturation: number
+  brightness: number
+  contrast: number
+  invert: boolean
+  font: string
+  size: number
+  case: 'none' | 'lowercase' | 'uppercase' | 'capitalize'
+  hidden: string[]
+  css: string
+  js: string
+  jsEnabled: boolean
+}
+
+export interface MediaItem {
+  id: ID
+  name: string
+  url: string
+  created: number
+  profileId: ID
+}
+
+export interface Workspace {
+  schema: 1
+  onboarded: boolean
+  profiles: Profile[]
+  spaces: Space[]
+  lastSpaceId: ID
+  items: Record<ID, SidebarItem>
+  archive: ArchiveEntry[]
+  settings: Preferences
+  docs: Record<ID, Note | Easel>
+  boosts: Boost[]
+  media: MediaItem[]
+}
+
+export interface HistoryEntry extends Bookmark {
+  lastVisit: number
+  visits: number
+}
+
+export interface Download {
+  id: ID
+  profileId: ID
+  name: string
+  source: string
+  bytes: number
+  size: number
+  state: 'progressing' | 'completed' | 'cancelled' | 'interrupted' | 'paused'
+  started: number
+  path: string
+}

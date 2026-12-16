@@ -1,0 +1,143 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { produce } from 'immer'
+import {
+  activePage,
+  autoArchive,
+  changeProfile,
+  closeItem,
+  combine,
+  createWorkspace,
+  duplicate,
+  HOUR,
+  locate,
+  makeFolder,
+  moveItems,
+  newProfile,
+  openTab,
+  resizeSplit,
+  restore,
+  selectTab,
+  splitApart,
+  tabById,
+  togglePin,
+  validateWorkspace,
+} from '../../src/shared/workspace'
+import { asAddress, cleanURL, navigateTo, routeFor, sameSite, webURL } from '../../src/shared/urls'
+
+test('Spaces share favorites by profile and do not share Today tabs', () => {
+  const data = createWorkspace()
+  const [a, b] = data.spaces
+  const tab = openTab(data, 'https://example.org/', { spaceId: a.id, zone: 'today' })
+  selectTab(data, tab.id, b.id)
+  assert.equal(b.activeId, null)
+  moveItems(data, [tab.id], { spaceId: a.id, zone: 'favorites' })
+  selectTab(data, tab.id, b.id)
+  assert.equal(b.activeId, tab.id)
+  const profile = newProfile('Study')
+  data.profiles.push(profile)
+  changeProfile(data, b.id, profile.id)
+  assert.equal(b.activeId, null)
+  assert.equal(a.activeId, tab.id)
+  validateWorkspace(data)
+})
+
+test('closing a pin unloads its page and preserves its pinned URL', () => {
+  const data = createWorkspace()
+  const spaceId = data.lastSpaceId
+  const tab = openTab(data, 'https://example.com/a', { spaceId, zone: 'today' })
+  togglePin(data, tab.id, spaceId)
+  activePage(tab).url = 'https://example.com/b'
+  closeItem(data, tab.id, spaceId)
+  assert.equal(activePage(tab).url, 'https://example.com/a')
+  assert.equal(tab.sleeping, true)
+  assert.equal(data.archive.length, 0)
+  closeItem(data, tab.id, spaceId, 'removed')
+  assert.equal(data.archive.length, 1)
+  assert.equal(restore(data, data.archive[0].id), tab.id)
+  assert.equal(data.spaces[0].activeId, tab.id)
+  validateWorkspace(data)
+})
+
+test('auto archive respects profile timer, active and protected tabs', () => {
+  const data = createWorkspace()
+  const pos = { spaceId: data.lastSpaceId, zone: 'today' } as const
+  const now = Date.now()
+  const [a, b, c] = ['a', 'b', 'c'].map((s) => openTab(data, 'https://example.org/' + s, pos))
+  a.lastActive = b.lastActive = c.lastActive = now - 12 * HOUR
+  assert.deepEqual(autoArchive(data, now - 1, new Set()), [])
+  assert.deepEqual(autoArchive(data, now, new Set([b.id])), [a.id])
+  assert.equal(data.spaces[0].activeId, c.id)
+  restore(data, data.archive[0].id)
+  assert.equal(data.spaces[0].activeId, a.id)
+  validateWorkspace(data)
+})
+
+test('reject folder cycles, retain order when moving selected siblings under Immer', () => {
+  let data = createWorkspace()
+  const pos = { spaceId: data.lastSpaceId, zone: 'pinned' } as const
+  const a = makeFolder(data, pos, 'Outer')!
+  const b = makeFolder(data, { ...pos, folderId: a }, 'Inner')!
+  const [first, second] = data.spaces[0].pinned
+  data = produce(data, (draft) => {
+    assert.equal(moveItems(draft, [a], { ...pos, folderId: b }), false)
+    assert.equal(moveItems(draft, [first, second], { ...pos, index: 3 }), true)
+    assert.deepEqual([...draft.spaces[0].pinned], [a, first, second])
+    duplicate(draft, a)
+  })
+  assert.equal(locate(data, b)?.folderId, a)
+  validateWorkspace(data)
+})
+
+test('a split stays a single sidebar item and separates without losing page identities', () => {
+  const data = createWorkspace()
+  const spaceId = data.lastSpaceId
+  const items = Array.from({ length: 5 }, (_, i) =>
+    openTab(data, 'https://example.org/' + i, { spaceId, zone: 'today' }),
+  )
+  const ids = items.map((tab) => activePage(tab).id)
+  for (let i = 1; i < 5; i++)
+    assert.equal(combine(data, items[0].id, items[i].id, 'horizontal', false, spaceId), i < 4)
+  const tab = items[0]
+  resizeSplit(tab, 0, -1, 0.1)
+  assert.deepEqual(tab.weights, [0.1, 0.4, 0.25, 0.25])
+  validateWorkspace(data)
+  splitApart(data, tab.id, spaceId)
+  assert.deepEqual(
+    data.spaces[0].today.map((id) => activePage(tabById(data, id)!).id),
+    [ids[4], ...ids.slice(0, 4)],
+  )
+  validateWorkspace(data)
+})
+
+test('address parsing, site ownership and clean copy', () => {
+  assert.equal(asAddress('localhost:3000/hi there'), 'http://localhost:3000/hi%20there')
+  assert.equal(asAddress('[::1]:8080'), 'http://[::1]:8080/')
+  assert.equal(asAddress('example.com'), 'https://example.com/')
+  assert.equal(asAddress('index.html file'), null)
+  assert.equal(sameSite('https://a.example.co.uk', 'https://b.example.co.uk'), true)
+  assert.equal(sameSite('https://a.github.io', 'https://b.github.io'), false)
+  assert.equal(webURL('https://me:password@something.org/'), null)
+  assert.equal(navigateTo('javascript:alert(1)', createWorkspace().profiles[0]), null)
+  assert.equal(
+    cleanURL('https://a.com/p?q=a%20b&utm_medium=social&a=2&a=3#test'),
+    'https://a.com/p?q=a%20b&a=2&a=3#test',
+  )
+  assert.equal(
+    routeFor('https://notexample.com', [
+      { id: '1', match: 'host', pattern: 'example.com', target: 'little' },
+    ]),
+    undefined,
+  )
+})
+test('Air Traffic Control compares normalized addresses in rule order', () => {
+  const rules = [
+    { id: 'a', pattern: 'example.com/Travel', match: 'equals' as const, target: 'work' },
+    { id: 'b', pattern: 'sport', match: 'contains' as const, target: 'little' },
+  ]
+  assert.equal(routeFor('https://www.EXAMPLE.com/travel/?sport=atlanta#sport', rules), 'work')
+  assert.equal(routeFor('http://example.com/travel/more', rules), undefined)
+  assert.equal(routeFor('https://example.com/?id=sport', rules), 'little')
+  assert.equal(routeFor('https://example.com/#Sport', rules), 'little')
+  assert.equal(routeFor('https://example.com/travel?foo=sport', rules.reverse()), 'little')
+})

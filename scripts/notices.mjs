@@ -1,0 +1,43 @@
+import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+// Follow actual esbuild inputs, including transitive dependencies. Runtime
+// packages outside the bundle are tracked separately by npm's lock file.
+export async function writeNotices(results) {
+  const { packages } = JSON.parse(await readFile('package-lock.json', 'utf8'))
+  const modules = Object.keys(packages).filter((path) => path.startsWith('node_modules/'))
+  const inputs = new Set(results.flatMap((r) => Object.keys(r.metafile.inputs)))
+  const included = modules.filter(
+    (path) =>
+      !packages[path].dev ||
+      path === 'node_modules/electron' ||
+      [...inputs].some(
+        (file) => file.startsWith(path + '/') && !file.slice(path.length).includes('/node_modules/'),
+      ),
+  )
+  const entries = await Promise.all(
+    included.sort().map(async (path) => {
+      const { name, version, license } = JSON.parse(await readFile(join(path, 'package.json'), 'utf8'))
+      const licenses = (await readdir(path)).filter((file) =>
+        /^(?:licen[cs]e|copying|notice)(?:[.\-_].*)?$/i.test(file),
+      )
+      const texts = await Promise.all(licenses.sort().map((file) => readFile(join(path, file), 'utf8')))
+      const link = 'https://www.npmjs.com/package/' + name + '/v/' + version
+      const sources = packages[path].resolved
+      return [
+        name + ' ' + version + ' (' + (license || packages[path].license || 'see package') + ')',
+        link,
+        sources,
+        ...texts.map((s) => s.trim()),
+      ]
+        .filter(Boolean)
+        .join('\n')
+    }),
+  )
+  const heading =
+    'Third-party software in Arc Rebuilt\n\nSource packages for these dependencies are available at the respective links below. See also the Electron and Chromium notices distributed with the desktop application.'
+  await writeFile(
+    'dist/THIRD-PARTY-NOTICES.txt',
+    [heading, ...entries].join('\n\n' + '-'.repeat(72) + '\n\n') + '\n',
+  )
+}

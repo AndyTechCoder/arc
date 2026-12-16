@@ -1,0 +1,185 @@
+import { test as base, expect } from '@playwright/test'
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
+import { createServer } from 'node:http'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import type { AddressInfo } from 'node:net'
+import type { Workspace } from '../../src/shared/types'
+
+export const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
+const webpage = (title: string) =>
+  '<!doctype html><meta charset="utf-8"><title>' +
+  title +
+  '</title>' +
+  '<style>body{background:#f5f1e6;color:#302411;max-width:690px;margin:8% auto;font:19px Georgia;padding:0 8%}header{color:#71563f;font:12px Arial;letter-spacing:3px;border-bottom:1px solid #4322;padding-bottom:12px}h1{font-size:46px;font-weight:400}a{color:inherit;font-size:17px;display:block;margin:15px 0}input{padding:12px;background:#ffffff77;border-radius:6px;border:1px solid #0002;font-size:17px}</style>' +
+  '<header>TRAVEL JOURNAL</header><h1>' +
+  title +
+  '</h1><p>Rome, Italy</p><a id="link" href="/next">Explore the gardens</a><a id="new" href="/elsewhere" target="_blank">Around the city</a><a id="file" href="/download">Download guide</a><input aria-label="Notes" value="Testing"/>'
+
+export class Desktop {
+  app!: ElectronApplication
+  page!: Page
+  errors: string[] = []
+  constructor(
+    readonly profile: string,
+    readonly url: string,
+  ) {}
+  async launch() {
+    // Narrow fallback for isolated Linux test containers with no user namespaces.
+    const flags =
+      process.platform === 'linux' && process.env.ARC_E2E_NO_SANDBOX === '1'
+        ? ['--no-sandbox', '--disable-gpu']
+        : []
+    this.app = await electron.launch({
+      args: ['.', ...flags],
+      env: { ...process.env, ARC_TEST_PROFILE: this.profile },
+      timeout: 20_000,
+    })
+    this.app.process().stderr?.on('data', (data) => {
+      const message = String(data)
+      if (/Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
+        console.log(message.slice(0, 1200))
+    })
+    this.app.on('window', (page) =>
+      page.on('pageerror', (error) => this.errors.push(error.stack ?? error.message)),
+    )
+    this.page = await this.app.firstWindow()
+    this.page.setDefaultTimeout(7000)
+    await this.page.locator('.app').waitFor()
+    await this.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1024, 640),
+    )
+  }
+  async shutdown() {
+    await this.app.close()
+  }
+  async restart() {
+    await this.shutdown()
+    await this.launch()
+  }
+  async skip() {
+    await this.page.getByRole('button', { name: 'Skip Setup' }).click()
+    await expect(this.page.locator('.side-row.current')).toContainText('Getting Started')
+  }
+  async snap(file: string) {
+    // Capture the settled state. Keep production motion on for these runs.
+    await this.page.evaluate(async () => {
+      await document.fonts.ready
+      const finite = document
+        .getAnimations()
+        .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+      await Promise.allSettled(finite.map((a) => a.finished))
+    })
+    // CDP Page.captureScreenshot transiently stretches every webview to the
+    // outer window size. Capture the composed window without changing layout.
+    const main = await this.app.browserWindow(this.page)
+    const data = await main.evaluate(async (win) => (await win.capturePage()).toDataURL())
+    await main.dispose()
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, Buffer.from(data.split(',')[1], 'base64'))
+  }
+  async snapshot(): Promise<Workspace> {
+    return this.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).data)
+  }
+  async open(url = this.url) {
+    await this.page.locator('button.new-tab,.side-row.new-tab').first().click()
+    await this.enter(url)
+  }
+  async enter(value: string) {
+    const bar = this.page.getByRole('combobox', { name: /Search or Enter URL/ })
+    await bar.fill(value)
+    await bar.press('Enter')
+    await expect(bar).toHaveCount(0)
+  }
+  // CDP's page.keyboard skips Electron's before-input-event when a guest
+  // owns focus. Send native key events to the actual guest in these tests.
+  async guestKey(
+    keyCode: string,
+    modifiers: Electron.KeyboardInputEvent['modifiers'] = [],
+    locator = '.page-frame.active webview',
+  ) {
+    const id = await this.page
+      .locator(locator)
+      .first()
+      .evaluate((element) => (element as Electron.WebviewTag).getWebContentsId())
+    await this.app.evaluate(
+      ({ webContents }, { id, keyCode, modifiers }) => {
+        const wc = webContents.fromId(id)!
+        wc.focus()
+        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+        wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+      },
+      { id, keyCode, modifiers },
+    )
+  }
+  async guest<T = unknown>(script: string, locator = '.page-frame.active webview'): Promise<T> {
+    return this.page
+      .locator(locator)
+      .first()
+      .evaluate((node, js) => (node as Electron.WebviewTag).executeJavaScript(js, true), script)
+  }
+  async ready(title: string) {
+    await expect
+      .poll(() => this.guest<string>('document.title').catch(() => ''), {
+        message: 'Waiting for web page ' + title,
+      })
+      .toBe(title)
+  }
+}
+type Fixtures = { desktop: Desktop }
+export const test = base.extend<Fixtures>({
+  desktop: async ({}, use, testInfo) => {
+    const profile = await mkdtemp(join(tmpdir(), 'arc-e2e-'))
+    const server = createServer((req, res) => {
+      const uri = req.url ?? '/'
+      if (uri === '/download') {
+        res.writeHead(200, {
+          'Content-Type': 'text/plain',
+          'Content-Disposition': 'attachment; filename=Rome.txt',
+        })
+        res.end('Travel journal')
+      } else if (uri === '/favicon.ico') {
+        res.writeHead(204)
+        res.end()
+      } else {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(
+          webpage(
+            uri === '/'
+              ? 'Hotel de Russie'
+              : uri === '/next'
+                ? 'Italian Gardens'
+                : uri === '/elsewhere'
+                  ? 'Around Rome'
+                  : 'A postcard from Rome',
+          ),
+        )
+      }
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const desktop = new Desktop(
+      profile,
+      'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/',
+    )
+    try {
+      await desktop.launch()
+      await use(desktop)
+      expect(desktop.errors).toEqual([])
+    } finally {
+      if (desktop.app?.process().exitCode === null) {
+        if (testInfo.status !== testInfo.expectedStatus && desktop.page && !desktop.page.isClosed()) {
+          const screenshot = await desktop.page.screenshot({ timeout: 2500 }).catch(() => undefined)
+          if (screenshot)
+            await testInfo.attach('Window at failure', { body: screenshot, contentType: 'image/png' })
+        }
+        await desktop.shutdown()
+      }
+      server.close()
+      server.closeAllConnections()
+      await rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
+    }
+  },
+})
+export { expect }
+export const primary = process.platform === 'darwin' ? 'meta' : 'control'

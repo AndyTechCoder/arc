@@ -1,0 +1,63 @@
+import type { Easel, Page } from '../../shared/types'
+import { uid } from '../../shared/workspace'
+import { current, dismiss, get, patchWorkspace, request, toast } from '../store'
+import { openURL } from '../browser/navigation'
+import { loadImage } from './Easel'
+
+export function captureName(page: Page) {
+  return (page.title || 'Capture').replace(/[\\/:*?"<>|]/g, '-').slice(0, 115)
+}
+export async function saveCapture(
+  image: string,
+  page: Page,
+  flags: { copy?: boolean; store?: boolean },
+) {
+  const name = captureName(page)
+  const profileId = current().profile.id
+  const store = !!flags.store && get().options.mode !== 'incognito'
+  const id = await request('capture', { name, image, copy: !!flags.copy, store })
+  if (store)
+    patchWorkspace((d) => {
+      d.media.unshift({ id, name, created: Date.now(), url: page.url, profileId })
+    })
+  return id
+}
+export async function sendToEasel(image: string, page: Page, id?: string) {
+  if (get().options.mode === 'incognito') return
+  const profileId = current().profile.id
+  const result = await loadImage(image)
+  const media = await request('capture', { name: captureName(page), image, store: true, copy: false })
+  const docId = id ?? uid()
+  const width = Math.min(result.naturalWidth, 580)
+  const height = (width * result.naturalHeight) / result.naturalWidth
+  const doc: Easel = {
+    type: 'easel',
+    id: docId,
+    title: 'Untitled Easel',
+    updated: Date.now(),
+    profileId,
+    objects: [],
+  }
+  patchWorkspace((data) => {
+    if (!id) data.docs[docId] = doc
+    const target = data.docs[docId]
+    if (!target || target.type !== 'easel') return
+    const top = target.objects.reduce((top, obj) => Math.max(top, obj.y + obj.height + 30), 50)
+    target.objects.push({
+      kind: 'image',
+      id: uid(),
+      x: 50,
+      y: top,
+      width,
+      height,
+      color: '#fff',
+      href: 'arc-media://' + media,
+    })
+    target.updated = Date.now()
+  })
+  dismiss()
+  const title = get().data.docs[docId]?.title
+  if (!id && get().options.mode === 'browser')
+    openURL('arc://easel/' + docId, { title, destination: { zone: 'pinned', spaceId: get().spaceId } })
+  else toast('Added to ' + title)
+}

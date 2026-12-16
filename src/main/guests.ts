@@ -1,0 +1,294 @@
+import { BrowserWindow, dialog, nativeImage, webContents, type WebContents, type Input } from 'electron'
+import { join } from 'node:path'
+import { actionFor, keyStroke } from '../shared/commands'
+import type { Requests } from '../shared/bridge'
+import { sameSite, webURL } from '../shared/urls'
+import { partition, send, type WindowContext } from './windows'
+import { selectGuest, trackGuest, tabReady } from './extensions'
+import { pageMenu } from './menus'
+import { profileSession } from './sessions'
+
+const mac = process.platform === 'darwin'
+const guestPreferences = new Map<number, Requests['guestInfo'][0]>()
+
+export function ownedGuest(ctx: WindowContext, id: number) {
+  const guest = webContents.fromId(id)
+  if (!guest || guest.isDestroyed() || guest.hostWebContents !== ctx.window.webContents)
+    throw Error('Tab is no longer available')
+  return guest
+}
+
+export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo'][0]) {
+  const guest = ownedGuest(ctx, settings.id)
+  if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
+  if (settings.active && !guestPreferences.get(settings.id)?.active) selectGuest(guest)
+  guestPreferences.set(settings.id, settings)
+}
+
+function bindInput(ctx: WindowContext, guest: WebContents) {
+  guest.on('before-input-event', (event, input: Input) => {
+    if (input.type === 'keyUp') {
+      if (input.key === 'Control' || input.key === 'Meta') send(ctx, 'shortcutRelease', input.key)
+      return
+    }
+    if (input.type !== 'keyDown' || input.isComposing) return
+    const key = keyStroke(input, mac)
+    guest.setIgnoreMenuShortcuts(false)
+    // Let focused page editors handle cursor movement and normal editing.
+    if (
+      key === 'Mod+Left' ||
+      key === 'Mod+Right' ||
+      key === 'Mod+Shift+Left' ||
+      key === 'Mod+Shift+Right'
+    )
+      return
+    if (key === 'Escape') {
+      send(ctx, 'command', 'escape')
+      return
+    }
+    const cmd = actionFor(key, ctx.store.data.settings.shortcuts, mac)
+    if (cmd) {
+      const priority = ctx.store.data.settings.priorities[cmd]
+      if (priority === 'web' || priority === 'both') guest.setIgnoreMenuShortcuts(true)
+      if (priority === 'web') return
+      if (priority !== 'both') event.preventDefault()
+      if (
+        !input.isAutoRepeat ||
+        ['switcher', 'reverseSwitcher', 'nextTab', 'previousTab', 'zoomIn', 'zoomOut'].includes(cmd)
+      ) {
+        send(ctx, 'command', cmd)
+      }
+    }
+  })
+}
+
+function handleNewWindow(ctx: WindowContext, guest: WebContents) {
+  guest.setWindowOpenHandler(({ url, disposition, features, postBody }) => {
+    if (url !== 'about:blank' && !webURL(url)) return { action: 'deny' }
+    // A script popup may need a live opener or POST body, as in a login.
+    if (url === 'about:blank' || postBody || (features && disposition === 'new-window')) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 640,
+          height: 720,
+          parent: ctx.window,
+          autoHideMenuBar: true,
+          webPreferences: {
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+            webviewTag: false,
+            session: guest.session,
+            preload: undefined,
+          },
+        },
+      }
+    }
+    const pref = guestPreferences.get(guest.id)
+    const peek = pref?.pinned && pref.peek && !sameSite(guest.getURL(), url)
+    send(ctx, 'link', {
+      id: guest.id,
+      url,
+      where: disposition === 'background-tab' ? 'background' : peek ? 'peek' : 'foreground',
+    })
+    return { action: 'deny' }
+  })
+  guest.on('did-create-window', (popup) => {
+    popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    popup.webContents.on('will-navigate', (event, href) => {
+      if (!webURL(href)) event.preventDefault()
+    })
+  })
+}
+
+export function allowGuests(ctx: WindowContext) {
+  const shell = ctx.window.webContents
+  shell.on('will-attach-webview', (event, prefs, params) => {
+    const profile = ctx.store.data.profiles.find(
+      (p) => partition(p.id, ctx.options.mode === 'incognito') === params.partition,
+    )
+    if (!profile || !webURL(params.src)) return event.preventDefault()
+    profileSession(ctx, profile.id)
+    Object.assign(prefs, {
+      nodeIntegration: false,
+      nodeIntegrationInSubFrames: false,
+      nodeIntegrationInWorker: false,
+      webviewTag: false,
+      webSecurity: true,
+      sandbox: true,
+      contextIsolation: true,
+      allowRunningInsecureContent: false,
+      plugins: true,
+      safeDialogs: true,
+      spellcheck: ctx.store.data.settings.spellcheck,
+      preload: join(__dirname, 'guest.cjs'),
+    })
+  })
+  shell.on('did-attach-webview', (_, guest) => {
+    const id = guest.id
+    trackGuest(ctx, guest)
+    bindInput(ctx, guest)
+    handleNewWindow(ctx, guest)
+    guest.on('context-menu', (_, params) => pageMenu(ctx, guest, params))
+    guest.on('will-navigate', (event, url) => {
+      if (webURL(url)) return
+      event.preventDefault()
+      if (/^(?:mailto|tel|sms):/i.test(url)) send(ctx, 'link', { url, where: 'external', id })
+    })
+    guest.on('will-redirect', (event, url, _inPlace, main) => {
+      if (main && !webURL(url)) event.preventDefault()
+    })
+    guest.once('destroyed', () => guestPreferences.delete(id))
+  })
+}
+
+export async function fetchIcon(ctx: WindowContext, id: number, url: string) {
+  const guest = ownedGuest(ctx, id)
+  if (!webURL(url) && !/^data:image\/(?:png|gif|x-icon|jpeg|webp);base64,/i.test(url)) return null
+  try {
+    const response = await guest.session.fetch(url, {
+      credentials: 'omit',
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!response.ok || Number(response.headers.get('content-length')) > 1024 * 1024 || !response.body)
+      return null
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let bytes = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+      if (bytes > 1024 * 1024) {
+        await reader.cancel()
+        return null
+      }
+      chunks.push(value)
+    }
+    const icon = nativeImage.createFromBuffer(Buffer.concat(chunks))
+    if (icon.isEmpty()) return null
+    return icon.resize({ width: 32, height: 32 }).toDataURL()
+  } catch {
+    return null
+  }
+}
+
+export async function operateGuest(ctx: WindowContext, { id, op, index }: Requests['guest'][0]) {
+  const guest = ownedGuest(ctx, id)
+  const history = guest.navigationHistory
+  switch (op) {
+    case 'back':
+      if (history.canGoBack()) history.goBack()
+      break
+    case 'forward':
+      if (history.canGoForward()) history.goForward()
+      break
+    case 'reload':
+      guest.reload()
+      break
+    case 'hardReload':
+      guest.reloadIgnoringCache()
+      break
+    case 'stop':
+      guest.stop()
+      break
+    case 'history':
+      return history.getAllEntries().map(({ title, url }) => ({ title, url }))
+    case 'restore':
+      if (index !== undefined && index >= 0 && index < history.length()) history.goToIndex(index)
+      break
+    case 'print':
+      guest.print()
+      break
+    case 'devtools':
+    case 'console':
+    case 'network':
+    case 'inspect': {
+      if (op === 'devtools' && guest.isDevToolsOpened()) {
+        guest.closeDevTools()
+        break
+      }
+      // These commands run in Chromium's own tools, never in the web page.
+      const shown = async () => {
+        const tools = guest.devToolsWebContents
+        if (!tools || tools.isDestroyed() || op === 'devtools') return
+        const command =
+          op === 'inspect'
+            ? 'DevToolsAPI.enterInspectElementMode()'
+            : op === 'network'
+              ? 'DevToolsAPI.showPanel("network")'
+              : 'DevToolsAPI.showPanel("console")'
+        await tools.executeJavaScript(command).catch(() => {})
+      }
+      if (guest.isDevToolsOpened()) {
+        guest.devToolsWebContents?.focus()
+        await shown()
+      } else {
+        guest.once('devtools-opened', () => {
+          void shown()
+        })
+        guest.openDevTools({ mode: 'detach' })
+      }
+      break
+    }
+    case 'selectAll':
+      guest.selectAll()
+      break
+    case 'source': {
+      const url = webURL(guest.getURL())
+      if (!url) break
+      const source = new BrowserWindow({
+        title: 'View Source',
+        width: 920,
+        height: 680,
+        autoHideMenuBar: true,
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          session: guest.session,
+        },
+      })
+      source.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      await source.loadURL('view-source:' + url.href)
+      break
+    }
+    case 'save': {
+      const result = await dialog.showSaveDialog(ctx.window, {
+        defaultPath:
+          guest
+            .getTitle()
+            .replace(/[\\/:*?"<>|]/g, '-')
+            .slice(0, 120) + '.html',
+      })
+      if (result.filePath) await guest.savePage(result.filePath, 'HTMLComplete')
+      break
+    }
+    case 'captureVisible':
+      return (await guest.capturePage()).toDataURL()
+    case 'fullCapture': {
+      const dbg = guest.debugger
+      if (dbg.isAttached()) throw Error('Close Developer Tools to capture this page.')
+      dbg.attach()
+      try {
+        const { cssContentSize: size } = await dbg.sendCommand('Page.getLayoutMetrics')
+        const scale = Math.min(
+          1,
+          16000 / size.width,
+          16000 / size.height,
+          Math.sqrt(32_000_000 / (size.width * size.height)),
+        )
+        const result = await dbg.sendCommand('Page.captureScreenshot', {
+          format: 'png',
+          captureBeyondViewport: true,
+          clip: { x: 0, y: 0, width: size.width, height: size.height, scale },
+        })
+        return 'data:image/png;base64,' + result.data
+      } finally {
+        if (dbg.isAttached()) dbg.detach()
+      }
+    }
+  }
+  return undefined
+}

@@ -1,0 +1,411 @@
+import { useSyncExternalStore } from 'react'
+import { applyPatches, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
+import type { Bootstrap, Events, MediaStatus, PermissionRequest } from '../shared/bridge'
+import type { Axis, ID, Page, Position, Theme, Workspace } from '../shared/types'
+import {
+  activePage,
+  findPage,
+  locate,
+  pageFor,
+  profileFor,
+  spaceById,
+  tabById,
+  tabsIn,
+  uid,
+} from '../shared/workspace'
+import { webURL } from '../shared/urls'
+
+enablePatches()
+export type LibrarySection =
+  | 'archive'
+  | 'downloads'
+  | 'documents'
+  | 'media'
+  | 'boosts'
+  | 'spaces'
+  | 'history'
+  | 'extensions'
+  | 'tasks'
+export type BarMode = 'new' | 'location' | 'split' | 'vertical' | 'move' | 'actions'
+export interface Anchor {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type Panel =
+  | { kind: 'bar'; mode: BarMode; text?: string; destination?: Position }
+  | { kind: 'plus' }
+  | { kind: 'spaceMenu'; id: ID }
+  | { kind: 'site'; cycle?: number; released?: boolean }
+  | { kind: 'theme'; spaceId: ID }
+  | { kind: 'newSpace' }
+  | { kind: 'profile'; spaceId: ID; create?: boolean }
+  | { kind: 'icon'; id: ID; space?: boolean }
+  | { kind: 'folder'; id: ID }
+  | {
+      kind: 'confirm'
+      title: string
+      description: string
+      label: string
+      action: string
+      target?: string
+    }
+  | { kind: 'boost'; id: ID }
+  | {
+      kind: 'capture'
+      mode: 'area' | 'full' | 'visible' | 'portrait'
+      box?: { x: number; y: number; width: number; height: number }
+    }
+  | { kind: 'switcher'; ids: ID[]; index: number; started: number }
+  | { kind: 'openIn' }
+  | { kind: 'shortcuts' }
+  | { kind: 'import'; setup?: boolean }
+  | { kind: 'importPreview'; file: string; text: string; setup?: boolean }
+  | { kind: 'clearData'; profileId?: ID }
+  | { kind: 'extensions' }
+  | { kind: 'developer' }
+  | { kind: 'about' }
+
+export interface GuestState {
+  profileId: ID
+  initialURL: string
+  guestId?: number
+  ticket?: string
+  back: boolean
+  forward: boolean
+  loading: boolean
+  audible: boolean
+  media?: MediaStatus
+  color?: string
+  error?: { code: number; reason: string; url: string }
+  lastUsed: number
+}
+
+export interface BrowserState extends Omit<Bootstrap, 'revision'> {
+  spaceId: ID
+  selected: Record<ID, ID | null>
+  mru: ID[]
+  awake: Record<ID, GuestState>
+  multi: ID[]
+  peek?: Page
+  little?: Page
+  intro: boolean
+  panel?: Panel
+  library?: LibrarySection
+  lastLibrary: LibrarySection
+  anchor?: Anchor
+  editing?: { id: ID; space?: boolean; fresh?: boolean }
+  themePreview?: Theme
+  edge: boolean
+  focused: boolean
+  fullscreen: boolean
+  mediaFullscreen?: ID
+  expanded?: ID
+  find?: { query: string; matches: number; current: number }
+  permission?: PermissionRequest
+  toast?: { message: string; action?: string; label?: string }
+  status?: string
+  drag?: {
+    ids: ID[]
+    pageId?: ID
+    x: number
+    y: number
+    dx: number
+    dy: number
+    target?: Position
+    over?: ID
+    split?: { axis: Axis; before: boolean; tabId: ID }
+  }
+  downloadPopup?: ID
+  settingsSection: string
+  shortcutRecording?: string
+  editingZap?: boolean
+  picker?: boolean
+  pickedSelector?: { path: string; related?: string }
+}
+
+let state: BrowserState
+let revision = 0
+const listeners = new Set<() => void>()
+type Edit = (state: BrowserState) => void
+interface Change {
+  undo: Patch[]
+  redo: Patch[]
+}
+const past: Change[] = []
+const future: Change[] = []
+
+export function get() {
+  return state
+}
+export function isMac() {
+  return state.platform === 'darwin'
+}
+export function subscribe(fn: () => void) {
+  listeners.add(fn)
+  return () => {
+    listeners.delete(fn)
+  }
+}
+export function useUI(): BrowserState
+export function useUI<T>(select: (data: BrowserState) => T): T
+export function useUI<T>(select?: (data: BrowserState) => T) {
+  return useSyncExternalStore(subscribe, () => (select ? select(state) : state))
+}
+export function current(s = state) {
+  const space = spaceById(s.data, s.spaceId)
+  const profile = profileFor(s.data, space)
+  const id = s.selected[space.id] === undefined ? space.activeId : s.selected[space.id]
+  const tab = s.options.mode === 'little' ? undefined : tabById(s.data, id)
+  const primary = s.little ?? (tab && activePage(tab))
+  const page = s.peek ?? primary
+  const status = page && s.awake[page.id]
+  return { space, profile, tab, primary, page, status }
+}
+
+export function pageById(s: BrowserState, id: ID) {
+  if (s.peek?.id === id) return s.peek
+  if (s.little?.id === id) return s.little
+  return findPage(s.data, id)?.page
+}
+
+export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.spaceId) {
+  s.library = undefined
+  s.spaceId = spaceId
+  s.selected[spaceId] = id
+  s.expanded = undefined
+  s.peek = undefined
+  s.find = undefined
+  s.multi = []
+  s.status = undefined
+  if (id) s.mru = [id, ...s.mru.filter((i) => i !== id)].slice(0, 80)
+}
+
+function guestState(page: Page, profileId: ID): GuestState {
+  return {
+    profileId,
+    initialURL: page.url,
+    back: false,
+    forward: false,
+    loading: true,
+    audible: false,
+    lastUsed: Date.now(),
+  }
+}
+export function wake(s: BrowserState, page: Page, profileId: ID) {
+  if (webURL(page.url) && s.awake[page.id]?.profileId !== profileId)
+    s.awake[page.id] = guestState(page, profileId)
+}
+
+function reconcile(s: BrowserState) {
+  if (s.options.mode === 'settings') return
+  if (!s.data.spaces.some((space) => space.id === s.spaceId)) s.spaceId = s.data.spaces[0].id
+  const { space, profile } = current(s)
+  const selectedId = s.selected[space.id]
+  if (
+    selectedId &&
+    (!tabsIn(s.data, space).includes(selectedId) || tabById(s.data, selectedId)?.sleeping)
+  )
+    s.selected[space.id] = space.activeId
+  const { tab } = current(s)
+  const live = new Set<ID>()
+  for (const item of Object.values(s.data.items)) {
+    if (item.kind !== 'tab' || item.sleeping) continue
+    for (const page of item.pages) {
+      const runtime = s.awake[page.id]
+      if (!runtime || !webURL(page.url)) continue
+      const pos = locate(s.data, item.id, s.spaceId)
+      if (pos && spaceById(s.data, pos.spaceId).profileId === runtime.profileId) live.add(page.id)
+    }
+  }
+  for (const id of Object.keys(s.awake)) {
+    if (!live.has(id) && s.little?.id !== id && s.peek?.id !== id) delete s.awake[id]
+  }
+  if (s.intro) return
+  for (const page of [...(tab?.pages ?? []), s.little, s.peek]) {
+    if (page) wake(s, page, profile.id)
+  }
+  if (s.expanded && !tab?.pages.some((p) => p.id === s.expanded)) s.expanded = undefined
+}
+
+function dataOnly(patches: Patch[]) {
+  return patches.filter((p) => p.path[0] === 'data').map((p) => ({ ...p, path: p.path.slice(1) }))
+}
+
+function commit(edit: Edit, record = false) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const [next, patches, inverse] = produceWithPatches(state, (draft) => {
+      edit(draft)
+    })
+    if (!patches.length) return
+    const changes = dataOnly(patches)
+    if (changes.length) {
+      const conflict = window.arc.commit(revision, changes)
+      if (conflict) {
+        state = { ...state, data: conflict.data }
+        revision = conflict.revision
+        past.length = future.length = 0
+        continue
+      }
+      revision++
+      if (record) {
+        past.push({ undo: dataOnly(inverse), redo: changes })
+        if (past.length > 30) past.shift()
+        future.length = 0
+      }
+    }
+    state =
+      next.data !== state.data ||
+      next.spaceId !== state.spaceId ||
+      next.peek !== state.peek ||
+      next.little !== state.little ||
+      next.intro !== state.intro ||
+      next.selected !== state.selected
+        ? produce(next, reconcile)
+        : next
+    for (const notify of listeners) notify()
+    return
+  }
+  throw Error('Another window is editing this Space. Try again.')
+}
+
+export function update(edit: Edit) {
+  commit(edit)
+}
+export function organize(edit: Edit) {
+  commit(edit, true)
+}
+
+export function undo(redo = false) {
+  const source = redo ? future : past
+  const change = source.pop()
+  if (!change) return false
+  try {
+    update((s) => {
+      s.data = applyPatches(s.data, redo ? change.redo : change.undo)
+      s.spaceId = s.data.lastSpaceId
+      s.selected = {}
+      s.multi = []
+      s.panel = undefined
+      s.editing = undefined
+      s.peek = undefined
+    })
+    ;(redo ? past : future).push(change)
+    return true
+  } catch {
+    future.length = past.length = 0
+    return false
+  }
+}
+
+export function acceptPatch({ revision: next, patches }: Events['patch']) {
+  if (next <= revision) return
+  state = { ...state, data: applyPatches(state.data, patches) }
+  revision = next
+  past.length = future.length = 0
+  const [result] = produceWithPatches(state, reconcile)
+  state = result
+  for (const notify of listeners) notify()
+}
+
+export function init(boot: Bootstrap) {
+  revision = boot.revision
+  const data = boot.data
+  const options = boot.options
+  const space = spaceById(data, options.spaceId ?? data.lastSpaceId)
+  const selected: Record<ID, ID | null> = Object.fromEntries(data.spaces.map((v) => [v.id, v.activeId]))
+  if (!data.settings.restoreTabs && options.mode === 'browser') selected[space.id] = null
+  const id = space.activeId
+  state = {
+    ...boot,
+    spaceId: space.id,
+    selected,
+    lastLibrary: 'archive',
+    mru: [
+      ...(id ? [id] : []),
+      ...Object.values(data.items)
+        .filter((i) => i.kind === 'tab' && i.id !== id && !i.sleeping)
+        .sort((a, b) => (b.kind === 'tab' ? b.lastActive : 0) - (a.kind === 'tab' ? a.lastActive : 0))
+        .map((i) => i.id),
+    ].slice(0, 80),
+    awake: {},
+    multi: [],
+    focused: true,
+    fullscreen: false,
+    edge: false,
+    intro: !data.onboarded && options.mode === 'browser',
+    settingsSection: options.section ?? 'Account',
+    little: options.mode === 'little' && options.url ? pageFor(options.url) : undefined,
+    panel:
+      (options.mode === 'little' && !options.url) || options.mode === 'incognito'
+        ? { kind: 'bar', mode: 'new' }
+        : undefined,
+  }
+  reconcile(state)
+}
+
+export function hidePanel(s: BrowserState) {
+  s.panel = undefined
+  s.anchor = undefined
+  s.themePreview = undefined
+  s.editingZap = false
+  s.picker = false
+  s.pickedSelector = undefined
+}
+export function present(panel?: Panel, anchor?: Element | Anchor | null) {
+  const rect = anchor instanceof Element ? anchor.getBoundingClientRect() : anchor
+  update((s) => {
+    hidePanel(s)
+    if (panel?.kind === 'newSpace' || panel?.kind === 'bar') s.library = undefined
+    s.panel = panel
+    if (rect) s.anchor = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+  })
+}
+export function dismiss() {
+  present()
+}
+
+export function showLibrary(section?: LibrarySection) {
+  update((s) => {
+    hidePanel(s)
+    s.find = undefined
+    s.downloadPopup = undefined
+    s.library = section
+    if (section) s.lastLibrary = section
+  })
+}
+
+let timer: ReturnType<typeof setTimeout>
+export function toast(message: string, label?: string, action?: string) {
+  clearTimeout(timer)
+  update((s) => {
+    s.toast = { message, action, label }
+  })
+  timer = setTimeout(
+    () =>
+      update((s) => {
+        s.toast = undefined
+      }),
+    action ? 4100 : 2100,
+  )
+}
+
+export function notifyError(error: unknown) {
+  console.error(error)
+  toast(
+    error instanceof Error
+      ? error.message.replace(/^Error invoking remote method .*?Error: /, '')
+      : 'Unable to complete the action.',
+  )
+}
+
+export function patchWorkspace(fn: (data: Workspace) => void) {
+  update((s) => {
+    fn(s.data)
+  })
+}
+export const request = window.arc.request
+export const liveViews = new Map<ID, Electron.WebviewTag>()
+export const draftId = uid

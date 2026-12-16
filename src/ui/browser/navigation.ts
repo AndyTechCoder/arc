@@ -1,0 +1,503 @@
+import type { GuestOp, LinkMessage } from '../../shared/bridge'
+import type { Axis, ID, Page, Position, Tab } from '../../shared/types'
+import {
+  activePage,
+  addTab,
+  archiveTab,
+  closeItem,
+  combine,
+  locate,
+  MAX_PANES,
+  pageFor,
+  resetPage,
+  restore,
+  selectTab,
+  spaceById,
+  splitApart,
+  tabById,
+  tabFor,
+  tabsIn,
+  togglePin,
+  moveItems,
+  separatePage,
+} from '../../shared/workspace'
+import { displayURL, internalURL, routeFor, sameSite, webURL } from '../../shared/urls'
+import {
+  current,
+  get,
+  hidePanel,
+  liveViews,
+  notifyError,
+  organize,
+  pageById,
+  present,
+  showLibrary,
+  request,
+  selectInWindow,
+  toast,
+  update,
+  wake,
+  type BarMode,
+  type BrowserState,
+} from '../store'
+
+export function focusContent() {
+  requestAnimationFrame(() => {
+    const { page } = current()
+    if (page && !get().panel && !get().find && !get().editing) liveViews.get(page.id)?.focus()
+  })
+}
+
+export function focusTab(id: ID, pageId?: ID, spaceId?: ID) {
+  const state = get()
+  const pos = locate(state.data, id, spaceId ?? state.spaceId)
+  if (!pos || !tabById(state.data, id)) return
+  update((s) => {
+    hidePanel(s)
+    s.editing = undefined
+    selectTab(s.data, id, pos.spaceId, pageId)
+    selectInWindow(s, id, pos.spaceId)
+    const tab = tabById(s.data, id)!
+    for (const page of tab.pages) if (s.awake[page.id]) s.awake[page.id].lastUsed = Date.now()
+  })
+  focusContent()
+}
+
+export function focusSpace(id: ID) {
+  const state = get()
+  if (!state.data.spaces.some((space) => space.id === id)) return
+  update((s) => {
+    const space = spaceById(s.data, id)
+    const tabId = s.selected[id] === undefined ? space.activeId : s.selected[id]
+    s.data.lastSpaceId = id
+    selectInWindow(s, tabId, id)
+    if (tabId) selectTab(s.data, tabId, id)
+    s.editing = undefined
+    hidePanel(s)
+  })
+  focusContent()
+}
+
+export function moveSpace(delta: number, wrap = true) {
+  const {
+    data: { spaces },
+    spaceId,
+  } = get()
+  const next = spaces.findIndex((s) => s.id === spaceId) + delta
+  if (!wrap && next < 0) {
+    showLibrary(get().lastLibrary)
+    return
+  }
+  if (!wrap && next === spaces.length) {
+    present({ kind: 'newSpace' })
+    return
+  }
+  const space = spaces[wrap ? (next + spaces.length) % spaces.length : next]
+  if (space) focusSpace(space.id)
+}
+
+export function cycleTab(delta: number) {
+  const { tab, space } = current()
+  const ids = tabsIn(get().data, space, true)
+  if (!ids.length) return
+  const index = tab ? ids.indexOf(tab.id) : -1
+  focusTab(ids[(index + delta + ids.length) % ids.length])
+}
+
+export function openBar(mode: BarMode = 'new', text?: string, destination?: Position) {
+  const panel = get().panel
+  if (mode === 'location' && !text && !get().library) {
+    const field = document.querySelector<HTMLInputElement>('.page-frame.active.visible .dev-field input')
+    if (field) {
+      present()
+      field.focus()
+      field.select()
+      return
+    }
+  }
+  if (panel?.kind === 'bar' && panel.mode === mode && !text) {
+    present()
+    focusContent()
+  } else {
+    update((s) => {
+      s.editing = undefined
+      s.library = undefined
+      s.find = undefined
+      s.multi = []
+      hidePanel(s)
+      s.panel = { kind: 'bar', mode, text, destination }
+    })
+  }
+}
+
+export async function guestAction(op: GuestOp, page = current().page, index?: number) {
+  if (!page) return
+  const id = get().awake[page.id]?.guestId
+  if (!id) return
+  return request('guest', { id, op, index }).catch(notifyError)
+}
+
+function loadInGuest(id: ID, url: string) {
+  const view = liveViews.get(id)
+  if (!view || !webURL(url)) return
+  void view.loadURL(url).catch((error: Error) => {
+    if (!error.message.includes('ERR_ABORTED')) console.warn(error.message)
+  })
+}
+
+export function replacePage(id: ID, url: string, title = '') {
+  if (!webURL(url) && !internalURL(url)) return
+  const previous = pageById(get(), id)
+  if (!previous) return
+  const reload = previous.url === url
+  update((s) => {
+    const page = pageById(s, id)
+    if (!page) return
+    hidePanel(s)
+    s.find = undefined
+    page.url = url
+    if (!reload) {
+      page.title = title || displayURL(url)
+      page.favicon = undefined
+      delete page.developer
+      delete page.zoom
+    }
+    const runtime = s.awake[id]
+    if (runtime) {
+      delete runtime.error
+      runtime.loading = true
+      runtime.lastUsed = Date.now()
+    }
+  })
+  if (reload) void guestAction('reload', previous)
+  else loadInGuest(id, url)
+  focusContent()
+}
+
+export function resetTab(tabId: ID, pageId?: ID) {
+  const changes: { id: ID; url: string }[] = []
+  update((s) => {
+    const tab = tabById(s.data, tabId)
+    if (!tab) return
+    for (const page of tab.pages) {
+      if ((pageId && pageId !== page.id) || !page.home || page.url === page.home.url) continue
+      resetPage(page)
+      changes.push({ id: page.id, url: page.url })
+    }
+  })
+  for (const change of changes) loadInGuest(change.id, change.url)
+}
+
+export function openURL(
+  url: string,
+  options: {
+    background?: boolean
+    destination?: Position
+    title?: string
+    replace?: boolean
+    page?: Page
+    axis?: Axis
+    before?: boolean
+  } = {},
+) {
+  const state = get()
+  const { tab, space, page } = current(state)
+  if (!webURL(url) && !internalURL(url)) {
+    toast('This address can’t be opened.')
+    return
+  }
+  const virtual: Record<string, string> = {
+    'arc://settings': 'settings',
+    'arc://archive': 'archive',
+    'arc://downloads': 'downloads',
+    'arc://boosts': 'boosts',
+  }
+  if (virtual[url]) {
+    if (url === 'arc://settings') void request('openWindow', { mode: 'settings' })
+    else showLibrary(virtual[url] as 'archive' | 'downloads' | 'boosts')
+    return
+  }
+  if (['arc://history', 'arc://extensions', 'arc://tasks'].includes(url)) {
+    const existing = Object.values(state.data.items).find(
+      (item) =>
+        item.kind === 'tab' &&
+        item.pages.some((p) => p.url === url) &&
+        tabsIn(state.data, space).includes(item.id),
+    )
+    if (existing) {
+      focusTab(existing.id)
+      return
+    }
+    options.title = (
+      {
+        'arc://history': 'History',
+        'arc://extensions': 'Extensions',
+        'arc://tasks': 'Task Manager',
+      } as Record<string, string>
+    )[url]
+  }
+  if (options.replace && page) {
+    replacePage(page.id, url, options.title)
+    return
+  }
+  if (state.options.mode === 'little') {
+    if (state.little) replacePage(state.little.id, url, options.title)
+    else
+      update((s) => {
+        hidePanel(s)
+        s.little = pageFor(url, options.title)
+      })
+    return
+  }
+  const split = options.axis && tab
+  if (split && tab.pages.length >= MAX_PANES) {
+    toast('A Split View can have up to four tabs.')
+    return
+  }
+  const dest = options.destination ?? { spaceId: space.id, zone: 'today' }
+  const created = options.page ?? pageFor(url, options.title)
+  let addedId = ''
+  organize((s) => {
+    hidePanel(s)
+    const target = spaceById(s.data, dest.spaceId)
+    const added = addTab(s.data, created, dest, !options.background)
+    addedId = added.id
+    if (options.background) {
+      wake(s, created, target.profileId)
+      return
+    }
+    if (
+      split &&
+      options.axis &&
+      combine(s.data, tab.id, added.id, options.axis, !!options.before, space.id)
+    ) {
+      selectInWindow(s, tab.id, space.id)
+    } else selectInWindow(s, added.id, target.id)
+    s.editing = undefined
+  })
+  if (options.background && state.data.settings.sidebarHidden)
+    toast('New Tab Created', 'View', 'focus:' + addedId)
+  if (!options.background) focusContent()
+}
+
+export function peek(url: string, title?: string) {
+  if (!webURL(url) && !internalURL(url)) return
+  update((s) => {
+    hidePanel(s)
+    s.library = undefined
+    s.peek = pageFor(url, title)
+    s.find = undefined
+  })
+  focusContent()
+}
+
+export function closePeek(archive = true) {
+  if (!get().peek) return
+  organize((s) => {
+    if (archive && s.peek)
+      archiveTab(s.data, tabFor(s.peek), { spaceId: s.spaceId, zone: 'today' }, 'peek')
+    s.peek = undefined
+    s.find = undefined
+    hidePanel(s)
+  })
+  focusContent()
+}
+
+export function promote(spaceId = get().spaceId, axis?: Axis) {
+  const state = get()
+  const page = state.peek ?? state.little
+  if (!page) return
+  if (state.options.mode === 'little') {
+    void request('command', { id: 'open', url: page.url, spaceId }).then(() =>
+      request('window', 'close'),
+    )
+  } else {
+    openURL(page.url, { page, destination: { spaceId, zone: 'today' }, axis })
+  }
+}
+
+export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { where: 'check' })) {
+  if (msg.where === 'external') {
+    void request('openExternal', msg.url)
+    return
+  }
+  if (!webURL(msg.url)) return
+  const state = get()
+  const { space, profile, page } = current(state)
+  const destination: Position = { spaceId: msg.spaceId ?? space.id, zone: 'today' }
+  const sourceId = Object.keys(state.awake).find((id) => state.awake[id].guestId === msg.id)
+  const source = sourceId ? pageById(state, sourceId) : page
+  const where =
+    msg.where === 'check' && source ? (sameSite(source.url, msg.url) ? 'current' : 'peek') : msg.where
+  switch (where) {
+    case 'current':
+      if (source) replacePage(source.id, msg.url)
+      break
+    case 'background':
+      openURL(msg.url, { background: true, destination })
+      break
+    case 'foreground':
+      openURL(msg.url, { destination })
+      break
+    case 'split':
+      openURL(msg.url, { axis: 'horizontal' })
+      break
+    case 'peek':
+      if (state.options.mode === 'little') openURL(msg.url)
+      else peek(msg.url)
+      break
+    case 'little':
+    case 'window':
+      void request('openWindow', {
+        mode: where === 'little' ? 'little' : 'browser',
+        url: msg.url,
+        profileId: profile.id,
+        spaceId: space.id,
+      })
+      break
+  }
+}
+
+export function closeTabs(ids: ID[], remove = false, clearing = false) {
+  if (!ids.length) return
+  const { spaceId } = get()
+  const active = current().tab?.id
+  organize((s) => {
+    const fallback = s.mru.find(
+      (id) =>
+        !ids.includes(id) &&
+        tabsIn(s.data, current(s).space).includes(id) &&
+        !tabById(s.data, id)?.sleeping,
+    )
+    for (const id of ids.slice().reverse())
+      closeItem(s.data, id, spaceId, remove ? 'removed' : clearing ? 'cleared' : 'closed')
+    s.multi = []
+    s.editing = undefined
+    hidePanel(s)
+    if (active && (!s.data.items[active] || ids.includes(active))) {
+      const next = fallback && s.data.items[fallback] ? fallback : spaceById(s.data, spaceId).activeId
+      selectInWindow(s, next)
+      if (next) selectTab(s.data, next, spaceId)
+    }
+    s.mru = s.mru.filter((id) => !ids.includes(id))
+  })
+  if (clearing) toast(ids.length + ' tab' + (ids.length === 1 ? '' : 's') + ' archived', 'Undo', 'undo')
+  focusContent()
+}
+
+export function closeCurrent() {
+  const state = get()
+  if (state.panel) {
+    present()
+    return
+  }
+  if (state.library) {
+    showLibrary()
+    return
+  }
+  if (state.options.mode === 'little' || state.options.mode === 'settings') {
+    if (state.little) archiveLittle()
+    void request('window', 'close')
+    return
+  }
+  if (state.peek) {
+    closePeek()
+    return
+  }
+  const { tab } = current()
+  if (state.multi.length) closeTabs(state.multi)
+  else if (tab) closeTabs([tab.id])
+  else void request('window', 'close')
+}
+
+export function archiveLittle() {
+  update((s) => {
+    if (!s.little) return
+    archiveTab(s.data, tabFor(s.little), { spaceId: s.spaceId, zone: 'today' }, 'little')
+    s.little = undefined
+  })
+}
+
+export function restoreEntry(entryId?: ID) {
+  const state = get()
+  const profile = current().profile.id
+  const entry = entryId
+    ? state.data.archive.find((a) => a.id === entryId)
+    : state.data.archive.find((a) => a.profileId === profile)
+  if (!entry) {
+    toast('No recently archived tabs.')
+    return
+  }
+  const route = routeFor(activePage(entry.tab).url, state.data.settings.routes)
+  organize((s) => {
+    hidePanel(s)
+    if (entry.reason === 'peek' && !entryId) {
+      s.data.archive = s.data.archive.filter((a) => a.id !== entry.id)
+      s.peek = activePage(entry.tab)
+    } else {
+      const id = restore(
+        s.data,
+        entry.id,
+        route === 'current' ? s.spaceId : route === 'little' ? undefined : route,
+      )
+      if (id) selectInWindow(s, id, s.data.lastSpaceId)
+    }
+  })
+  focusContent()
+}
+
+export function pin(tab: Tab, spaceId = get().spaceId) {
+  organize((s) => {
+    togglePin(s.data, tab.id, spaceId)
+  })
+}
+
+export function moveTo(ids: ID[], dest: Position) {
+  const active = current().tab?.id
+  let moved = false
+  organize((s) => {
+    moved = moveItems(s.data, ids, dest)
+    if (!moved) return
+    if (active && ids.includes(active) && dest.spaceId === s.spaceId) {
+      selectTab(s.data, active, dest.spaceId)
+      selectInWindow(s, active)
+    }
+    s.multi = []
+    hidePanel(s)
+  })
+  if (!moved)
+    toast(dest.zone === 'favorites' ? 'You can keep up to 12 Favorites.' : 'Can’t move that item here.')
+}
+
+export function joinTabs(targetId: ID, sourceId: ID, axis: Axis, before = false) {
+  let combined = false
+  organize((s) => {
+    combined = combine(s.data, targetId, sourceId, axis, before, s.spaceId)
+    if (combined) selectInWindow(s, targetId)
+    hidePanel(s)
+  })
+  if (!combined) toast('Select up to four tabs in the same Space.')
+  else focusContent()
+}
+
+export function separate(tabId: ID, pageId?: ID, close = false) {
+  organize((s) => {
+    if (pageId) separatePage(s.data, tabId, pageId, s.spaceId, close)
+    else splitApart(s.data, tabId, s.spaceId)
+    selectInWindow(s, current(s).space.activeId)
+  })
+}
+
+export function editItem(id: ID, space = false, fresh = false) {
+  update((s) => {
+    hidePanel(s)
+    s.editing = { id, space, fresh }
+  })
+}
+
+export function changeActivePage(s: BrowserState, tab: Tab, pageId: ID) {
+  if (tab.activePage !== pageId && tab.pages.some((p) => p.id === pageId)) {
+    tab.activePage = pageId
+    s.find = undefined
+  }
+}

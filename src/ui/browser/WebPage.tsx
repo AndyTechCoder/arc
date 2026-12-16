@@ -1,0 +1,434 @@
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
+import { bookmark, findPage } from '../../shared/workspace'
+import { displayURL, hostOf, webURL } from '../../shared/urls'
+import { tintFor } from '../../shared/boost'
+import type { Boost, ID } from '../../shared/types'
+import {
+  current,
+  get,
+  liveViews,
+  notifyError,
+  pageById,
+  request,
+  toast,
+  update,
+  useUI,
+  type GuestState,
+} from '../store'
+import { changeActivePage, guestAction, handleLink, openBar } from './navigation'
+
+function boostStyle(boost?: Boost) {
+  if (!boost?.enabled) return ''
+  const rules: string[] = []
+  if (boost.font)
+    rules.push('*:not([class*="icon"]):not(svg *) {font-family:' + boost.font + ' !important;}')
+  if (boost.size !== 100) rules.push('html {font-size:' + boost.size + '% !important;}')
+  if (boost.case !== 'none') rules.push('body * {text-transform:' + boost.case + ' !important;}')
+  for (const selector of boost.hidden) rules.push(selector + ' {display:none !important;}')
+  return rules.join('\n') + '\n' + boost.css
+}
+
+function change(id: ID, edit: (runtime: GuestState) => void) {
+  if (!get().awake[id]) return
+  update((s) => {
+    if (s.awake[id]) edit(s.awake[id])
+  })
+}
+
+function logVisit(id: ID, count: boolean) {
+  const s = get()
+  const page = pageById(s, id)
+  const runtime = s.awake[id]
+  if (page && runtime && webURL(page.url) && !runtime.error) {
+    void request('visit', { profileId: runtime.profileId, page: bookmark(page), count }).catch(
+      notifyError,
+    )
+  }
+}
+
+function engage(id: ID) {
+  update((s) => {
+    const found = findPage(s.data, id)
+    if (found && current(s).tab?.id === found.tab.id) changeActivePage(s, found.tab, id)
+    s.multi = []
+    s.edge = false
+    s.downloadPopup = undefined
+    if (s.panel?.kind === 'bar' || s.panel?.kind === 'site') s.panel = undefined
+  })
+}
+
+function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
+  if (!webURL(url)) return
+  update((s) => {
+    const p = pageById(s, id)
+    const runtime = s.awake[id]
+    if (!p || !runtime) return
+    if (hostOf(p.url) !== hostOf(url)) {
+      p.favicon = undefined
+      p.developer = undefined
+      p.zoom = undefined
+      runtime.color = undefined
+    }
+    p.url = url
+    p.title = view.getTitle() || displayURL(url)
+    runtime.back = view.canGoBack()
+    runtime.forward = view.canGoForward()
+    s.status = undefined
+  })
+  logVisit(id, true)
+}
+
+function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
+  let faviconURL = ''
+  const connected = () => liveViews.get(id) === view && view.isConnected
+  view.addEventListener('did-start-loading', () => {
+    change(id, (runtime) => {
+      runtime.loading = true
+      runtime.error = undefined
+    })
+  })
+  view.addEventListener('dom-ready', () => {
+    if (!connected()) return
+    change(id, (runtime) => {
+      runtime.guestId = view.getWebContentsId()
+    })
+    ready()
+  })
+  view.addEventListener('did-stop-loading', () => {
+    if (!connected()) return
+    change(id, (runtime) => {
+      runtime.loading = false
+      runtime.forward = view.canGoForward()
+      runtime.back = view.canGoBack()
+    })
+    logVisit(id, false)
+  })
+  view.addEventListener('did-navigate', (e) => {
+    faviconURL = ''
+    if (connected()) updateLocation(view, id, e.url)
+  })
+  view.addEventListener('did-navigate-in-page', (e) => {
+    if (e.isMainFrame && connected()) updateLocation(view, id, e.url)
+  })
+  view.addEventListener('page-title-updated', (event) => {
+    if (!event.title || !connected()) return
+    update((s) => {
+      const page = pageById(s, id)
+      if (!page) return
+      page.title = event.title.slice(0, 800)
+      if (page.home && page.home.url === page.url) page.home.title = page.title
+    })
+    logVisit(id, false)
+  })
+  view.addEventListener('page-favicon-updated', async (event) => {
+    if (!connected()) return
+    const url = event.favicons.find((f) => !f.endsWith('.svg')) || event.favicons[0]
+    if (!url || faviconURL === url) return
+    faviconURL = url
+    const icon = await request('favicon', { id: view.getWebContentsId(), url }).catch(() => null)
+    if (!icon || !connected() || faviconURL !== url) return
+    update((s) => {
+      const page = pageById(s, id)
+      if (!page) return
+      page.favicon = icon
+      if (page.home && page.url === page.home.url) page.home.favicon = icon
+    })
+    logVisit(id, false)
+  })
+  view.addEventListener('did-fail-load', (e) => {
+    if (!e.isMainFrame || e.errorCode === -3 || !connected()) return
+    change(id, (runtime) => {
+      runtime.loading = false
+      runtime.error = { code: e.errorCode, reason: e.errorDescription, url: e.validatedURL }
+    })
+  })
+  view.addEventListener('render-process-gone', () => {
+    if (!connected()) return
+    change(id, (r) => {
+      r.loading = false
+      r.error = { code: 0, reason: 'Page process ended', url: r.initialURL }
+    })
+  })
+  view.addEventListener('focus', () => {
+    if (connected()) engage(id)
+  })
+  view.addEventListener('enter-html-full-screen', () =>
+    update((s) => {
+      s.mediaFullscreen = id
+    }),
+  )
+  view.addEventListener('leave-html-full-screen', () =>
+    update((s) => {
+      s.mediaFullscreen = undefined
+    }),
+  )
+  view.addEventListener('update-target-url', (e) => {
+    if (current().page?.id !== id) return
+    update((s) => {
+      s.status = webURL(e.url)?.href
+    })
+  })
+  view.addEventListener('found-in-page', (event) => {
+    if (current().page?.id !== id) return
+    const { matches, activeMatchOrdinal } = event.result
+    update((s) => {
+      if (s.find) {
+        s.find.matches = matches
+        s.find.current = activeMatchOrdinal
+      }
+    })
+  })
+  view.addEventListener('ipc-message', ({ channel, args: [value] }) => {
+    if (!connected()) return
+    switch (channel) {
+      case 'link':
+        handleLink({ ...value, id: view.getWebContentsId() })
+        break
+      case 'engage':
+        engage(id)
+        break
+      case 'page-color':
+        change(id, (r) => {
+          r.color = value
+        })
+        break
+      case 'notice':
+        toast(value)
+        break
+      case 'capture-target':
+        if (current().page?.id === id && get().panel?.kind === 'capture')
+          window.dispatchEvent(new CustomEvent('captureTarget', { detail: value }))
+        break
+      case 'capture-gesture':
+        if (current().page?.id === id && !get().panel) {
+          update((s) => {
+            s.panel = { kind: 'capture', mode: 'area', box: value }
+          })
+        }
+        break
+      case 'media':
+        change(id, (r) => {
+          r.media = value ?? undefined
+          r.audible = value?.playing ?? false
+        })
+        break
+      case 'zap':
+        update((s) => {
+          s.editingZap = false
+          if (s.panel?.kind !== 'boost' || !value?.path) return
+          if (s.picker) {
+            s.picker = false
+            s.pickedSelector = value
+            return
+          }
+          const boostId = s.panel.id
+          const boost = s.data.boosts.find((b) => b.id === boostId)
+          if (boost && !boost.hidden.includes(value.path)) boost.hidden.push(value.path)
+        })
+        break
+    }
+  })
+}
+
+export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible: boolean }) {
+  const element = useRef<HTMLDivElement>(null)
+  const runtime = useUI((s) => s.awake[id])
+  const page = useUI((s) => pageById(s, id))
+  const settings = useUI((s) => s.data.settings)
+  const profile = useUI((s) => s.data.profiles.find((p) => p.id === s.awake[id]?.profileId))
+  const boost = useUI((s) =>
+    s.data.settings.boosts && page
+      ? s.data.boosts.find(
+          (b) => b.profileId === profile?.id && b.host === hostOf(page.url) && b.enabled,
+        )
+      : undefined,
+  )
+  const [doc, setDoc] = useState(0)
+  const styleKey = useRef<string>('')
+  const site = profile?.sites[webURL(page?.url ?? '')?.origin ?? '']
+  const pinned = !!page?.home
+  const active = useUI((s) => current(s).page?.id === id)
+  const autoPip = settings.pictureInPicture && site?.pictureInPicture !== false
+  const muted = !!(page?.muted || site?.muted)
+  const zoom = site?.zoom ?? page?.zoom ?? 1
+
+  // Keep one guest per page ID. Reordering pins and splitting a tab changes
+  // geometry only, so forms, scroll position, playback and back stacks survive.
+  useLayoutEffect(() => {
+    const parent = element.current
+    const info = get().awake[id]
+    if (!parent || !info) return
+    const view = document.createElement('webview') as Electron.WebviewTag
+    view.setAttribute(
+      'partition',
+      (get().options.mode === 'incognito' ? 'private-' : 'persist:arc-') + info.profileId,
+    )
+    view.setAttribute('aria-label', 'Web content')
+    view.setAttribute('src', info.initialURL)
+    let removed = false
+    bindPage(view, id, () => {
+      styleKey.current = ''
+      setDoc((d) => d + 1)
+    })
+    // Wait for Profile content scripts before the first page request, including
+    // after a cold launch. A tab may have closed while the extensions loaded.
+    void request('prepareGuest', info.profileId)
+      .then(() => {
+        if (removed || !parent.isConnected) return
+        parent.append(view)
+        liveViews.set(id, view)
+        const state = get()
+        if (
+          current(state).page?.id === id &&
+          !state.panel &&
+          !state.editing &&
+          !state.find &&
+          state.focused
+        )
+          view.focus()
+      })
+      .catch(notifyError)
+    return () => {
+      removed = true
+      liveViews.delete(id)
+      view.remove()
+    }
+  }, [id, runtime?.profileId])
+
+  useEffect(() => {
+    const view = liveViews.get(id)
+    if (!view || !runtime?.guestId || !doc) return
+    void view
+      .send('configure', {
+        optionLittle: settings.optionLittle,
+        pinned: pinned && settings.peek,
+        shiftPeek: settings.shiftPeek,
+        autoPip,
+        visible,
+      })
+      .catch(() => {})
+    void request('guestInfo', {
+      id: runtime.guestId,
+      pinned,
+      peek: settings.peek,
+      shiftPeek: settings.shiftPeek,
+      visible,
+      active,
+      ticket: runtime.ticket,
+    }).catch(() => {})
+    view.setAudioMuted(muted)
+    if (Math.abs(view.getZoomFactor() - zoom) > 0.0001) view.setZoomFactor(zoom)
+  }, [
+    doc,
+    runtime?.guestId,
+    visible,
+    active,
+    runtime?.ticket,
+    settings.peek,
+    settings.optionLittle,
+    settings.shiftPeek,
+    autoPip,
+    pinned,
+    id,
+    muted,
+    zoom,
+  ])
+
+  const tint = tintFor(boost)
+  useEffect(() => {
+    const view = liveViews.get(id)
+    if (view && doc) void view.send('tint', tint).catch(() => {})
+  }, [
+    doc,
+    id,
+    tint?.strength,
+    tint?.hue,
+    tint?.darkOffset,
+    tint?.brightness,
+    tint?.contrast,
+    tint?.saturation,
+    tint?.invert,
+  ])
+  const css = boostStyle(boost)
+  useEffect(() => {
+    const view = liveViews.get(id)
+    if (!view || !doc) return
+    let disposed = false
+    if (styleKey.current) void view.removeInsertedCSS(styleKey.current).catch(() => {})
+    styleKey.current = ''
+    if (css)
+      void view
+        .insertCSS(css)
+        .then((key) => {
+          if (disposed) void view.removeInsertedCSS(key).catch(() => {})
+          else styleKey.current = key
+        })
+        .catch(() => {})
+    return () => {
+      disposed = true
+    }
+  }, [css, doc, id])
+
+  useEffect(() => {
+    // JavaScript is local, per-site and opt-in. Never execute scripts from an import.
+    const view = liveViews.get(id)
+    if (!view || !doc || !boost?.jsEnabled || !boost.js) return
+    if (hostOf(view.getURL()) !== boost.host || webURL(view.getURL())?.origin !== boost.jsOrigin) return
+    void view.executeJavaScript(boost.js).catch(notifyError)
+  }, [doc, id, boost?.jsEnabled, boost?.host, boost?.jsOrigin, boost?.js])
+
+  return (
+    <div className="web-container" ref={element} data-page-id={id}>
+      {runtime?.error && <Failed id={id} error={runtime.error} />}
+    </div>
+  )
+})
+
+function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']> }) {
+  const certificate = error.code <= -200 && error.code >= -299
+  const offline = error.code === -106
+  const Icon = certificate ? LockKeyhole : offline ? CloudOff : TriangleAlert
+  return (
+    <div className="load-failed">
+      <div>
+        <Icon size={40} strokeWidth={1.5} />
+        <h1>
+          {certificate
+            ? 'Your connection isn’t private'
+            : offline
+              ? 'You’re offline'
+              : error.code === 0
+                ? 'This tab stopped responding'
+                : 'This site can’t be reached'}
+        </h1>
+        <p>
+          {certificate
+            ? 'The certificate for this site could not be verified.'
+            : offline
+              ? 'Check your internet connection, then try again.'
+              : 'Check the address for ' + displayURL(error.url) + ' and try again.'}
+        </p>
+        <small>{error.reason}</small>
+        <div className="row">
+          <button
+            className="primary"
+            onClick={() => {
+              if (error.code === 0)
+                update((s) => {
+                  delete s.awake[id]
+                  s.selected = { ...s.selected }
+                })
+              else void guestAction('reload', pageById(get(), id))
+            }}
+          >
+            Reload
+          </button>
+          <button className="secondary" onClick={() => openBar('location')}>
+            Edit Address
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
