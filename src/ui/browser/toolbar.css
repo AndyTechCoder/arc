@@ -507,3 +507,50 @@
   justify-content: center;
   color: var(--muted);
 }
+
+.share-quote {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 24px;
+  gap: 4px;
+  line-height: 15px;
+  color: rgb(var(--rgb) / 0.89);
+  background: rgb(var(--rgb) / 0.09);
+  box-shadow:
+    inset 0 0 0 0.5px rgb(var(--rgb) / 0.11),
+    0 1px 2px #00000009;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 0 8px;
+  border-radius: 7px;
+  margin-inline: 4px 6px;
+  animation: quote-enter 0.24s var(--spring);
+}
+.share-quote:hover {
+  background: rgb(var(--rgb) / 0.16);
+}
+.share-quote:active {
+  transform: scale(0.96);
+}
+.address.quoting .url-actions {
+  display: none;
+}
+.page-toolbar .share-quote {
+  app-region: no-drag;
+}
+@keyframes quote-enter {
+  from {
+    opacity: 0;
+    transform: translateX(4px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@container (width < 520px) {
+  .page-toolbar .share-quote span {
+    display: none;
+  }
+}

@@ -94,6 +94,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     change(id, (runtime) => {
       if (!runtime.loading || runtime.hasDocument) runtime.loadStart = performance.now()
       runtime.loading = true
+      runtime.highlight = false
       runtime.error = undefined
     })
   })
@@ -203,6 +204,11 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
         break
       case 'engage':
         engage(id)
+        break
+      case 'highlight':
+        change(id, (r) => {
+          r.highlight = value === true
+        })
         break
       case 'page-color':
         change(id, (r) => {

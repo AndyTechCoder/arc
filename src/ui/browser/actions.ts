@@ -1,3 +1,4 @@
+import { shareQuote } from './quote'
 import { openControl, toggleDeveloper, releaseControl } from './site'
 import { actionFor, keyStroke, keyFor } from '../../shared/commands'
 import { recentTabs, switcherIndex } from '../../shared/switcher'
@@ -85,13 +86,8 @@ export function copyText(text: string, message = 'Copied Current URL', shareURL?
 
 export async function copyPages(pages: Page[], mode = 'copy') {
   if (!pages.length) return
+  if (mode === 'quote' && pages.length === 1) return shareQuote(pages[0])
   const links = pages.map((p) => (mode === 'copy' ? cleanURL(p.url) : markdownLink(p)))
-  if (mode === 'quote') {
-    const selected = await liveViews
-      .get(pages[0].id)
-      ?.executeJavaScript('window.getSelection()?.toString()')
-    if (selected) links.unshift('> ' + String(selected).replaceAll('\n', '\n> ') + '\n')
-  }
   const single = pages.length === 1
   const type = mode === 'markdown' ? ' as Markdown' : mode === 'quote' ? ' as Quote' : ''
   const label = single

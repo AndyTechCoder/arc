@@ -79,6 +79,7 @@ export function defaults(): Preferences {
     sidebarHidden: false,
     toolbar: false,
     fullURL: false,
+    sharedQuotes: true,
     appearance: 'auto',
     peek: true,
     shiftPeek: true,

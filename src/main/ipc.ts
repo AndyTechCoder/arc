@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import {
   app,
   clipboard,
+  ClipboardItem,
+  nativeImage,
   dialog,
   ipcMain,
   nativeTheme,
@@ -13,6 +15,7 @@ import {
 } from 'electron'
 import type { Patch } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
+import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL } from '../shared/urls'
 import { answerPermission, extensions, profileSession } from './sessions'
 import { capture, importFile, mediaAction, saveFile, shareCapture, clearProfileMedia } from './files'
@@ -175,6 +178,22 @@ export function serveIPC(
           x: Math.round(point.x),
           y: Math.round(point.y),
         })
+    },
+    copyQuote: async (_, { address, title, text, image }) => {
+      const url = quoteURL(address, text)
+      if (!url || text.length > 8000 || image.length > 4_000_000)
+        throw Error('This selection can’t be shared.')
+      const picture = nativeImage.createFromDataURL(image)
+      if (picture.isEmpty()) throw Error('Couldn’t create the quote image.')
+      const markup = quoteHTML(text, title.slice(0, 500), url)
+      await clipboard.write([
+        new ClipboardItem({
+          'text/plain': new Blob([url], { type: 'text/plain' }),
+          'text/html': new Blob([markup], { type: 'text/html' }),
+          'image/png': new Blob([new Uint8Array(picture.toPNG())], { type: 'image/png' }),
+        }),
+      ])
+      return url
     },
     clipboard: async (_, { text }) => {
       if (text !== undefined) {

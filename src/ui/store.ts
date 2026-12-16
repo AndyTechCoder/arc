@@ -97,6 +97,7 @@ export interface GuestState {
   loading: boolean
   loadStart?: number
   hasDocument?: boolean
+  highlight?: boolean
   audible: boolean
   media?: MediaStatus
   color?: string

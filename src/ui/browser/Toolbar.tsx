@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   ArrowUpRight,
   Camera,
+  Quote,
   ChevronDown,
   Columns2,
   Crosshair,
@@ -21,9 +22,11 @@ import {
 import { watchHistorySwipe } from '../../shared/historySwipe'
 import { swipeHistory } from './historySwipe'
 import type { HistoryEntry, Page, Profile } from '../../shared/types'
-import { displayURL, isLocal, navigateTo, webURL } from '../../shared/urls'
+import { shareQuote } from './quote'
+import { permitsQuote } from '../../shared/quotes'
+import { cleanURL, displayURL, isLocal, navigateTo, webURL } from '../../shared/urls'
 import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
-import { current, dismiss, present, request, toast, update, useUI } from '../store'
+import { current, get, pageById, dismiss, present, request, toast, update, useUI } from '../store'
 import { NARROW_WIDTH } from '../../shared/sidebar'
 import {
   chooseReload,
@@ -290,6 +293,60 @@ export function WindowHeader() {
   )
 }
 
+async function addressMenu(page?: Page, toolbar = false, compact = false) {
+  activate(page)
+  const s = get()
+  const web = page && webURL(page.url)
+  const ready = !!web && !!s.awake[page!.id]?.hasDocument
+  const action = await request('menu', {
+    items: [
+      { label: 'Copy URL', id: 'copy', disabled: !web },
+      {
+        label: 'Share',
+        shareURL: web ? cleanURL(web.href) : undefined,
+        disabled: !web,
+        submenu: [
+          { label: 'Copy Link', id: 'copy' },
+          { label: 'Copy Link as Markdown', id: 'markdown' },
+        ],
+      },
+      { label: 'Capture…', id: 'capture', disabled: !ready },
+      { label: 'Capture Full Page', id: 'captureFull', disabled: !ready },
+      {},
+      ...(!compact ? [{ label: toolbar ? 'Show in Sidebar' : 'Show as Toolbar', id: 'toolbar' }] : []),
+      ...(toolbar || compact
+        ? [{ label: 'Show Full URL', checked: s.data.settings.fullURL, id: 'fullURL' }]
+        : []),
+      { label: 'Enable Shared Quotes', id: 'quotes', checked: s.data.settings.sharedQuotes },
+    ],
+  })
+  if (!action) return
+  if (action === 'fullURL' || action === 'quotes') {
+    const key = action === 'quotes' ? 'sharedQuotes' : 'fullURL'
+    update((d) => {
+      d.data.settings[key] = !d.data.settings[key]
+    })
+    return
+  }
+  if (page && pageById(get(), page.id)?.url !== page.url) return
+  if ((action === 'copy' || action === 'markdown') && page) void copyPages([page], action)
+  else execute(action)
+}
+
+function QuoteButton({ page }: { page: Page }) {
+  return (
+    <button
+      aria-label="Share Quote"
+      className="share-quote"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => void shareQuote(page)}
+    >
+      <Quote size={13} fill="currentColor" strokeWidth={1.45} />
+      <span>Share Quote</span>
+    </button>
+  )
+}
+
 export function Address({ page, wide = false }: { page?: Page; wide?: boolean }) {
   const s = useUI()
   const status = page && s.awake[page.id]
@@ -307,34 +364,19 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
     activate(page)
     openBar(page ? 'location' : 'new', undefined, undefined, undefined, !wide)
   }
-  async function menu() {
-    activate(page)
-    const action = await request('menu', {
-      items: [
-        { label: 'Edit URL', id: 'location', key: 'Mod+L' },
-        { label: 'Copy URL', id: 'copy', key: 'Mod+Shift+C', disabled: !page },
-        { label: 'Copy URL as Markdown', id: 'markdown', disabled: !page },
-        {},
-        { label: 'Take a Capture…', id: 'capture', key: 'Mod+Shift+2', disabled: !status },
-        {},
-        { label: 'Show Toolbar', checked: s.layout.toolbar, id: 'toolbar', key: 'Mod+Shift+D' },
-        ...(wide ? [{ label: 'Show Full URL', id: 'fullURL', checked: s.data.settings.fullURL }] : []),
-      ],
-    })
-    if (action === 'fullURL')
-      update((d) => {
-        d.data.settings.fullURL = !d.data.settings.fullURL
-      })
-    else if (action) execute(action)
-  }
+  const quoting = !!(page && status?.highlight && s.data.settings.sharedQuotes && permitsQuote(page.url))
   return (
     <div
       className={
-        'address' + (wide ? ' wide' : '') + (status?.loading ? ' loading' : '') + (!page ? ' empty' : '')
+        'address' +
+        (quoting ? ' quoting' : '') +
+        (wide ? ' wide' : '') +
+        (status?.loading ? ' loading' : '') +
+        (!page ? ' empty' : '')
       }
       onContextMenu={(e) => {
         e.preventDefault()
-        void menu()
+        void addressMenu(page, false, wide)
       }}
     >
       <button
@@ -347,6 +389,7 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
         {!page && <Search size={14} strokeWidth={2.1} />}
         <span dir="ltr">{label}</span>
       </button>
+      {page && quoting && <QuoteButton page={page} />}
       {page && !internal && (
         <div className="url-actions">
           {!wide && (
@@ -513,29 +556,18 @@ function BarAddress({ page, peek = false }: { page: Page; peek?: boolean }) {
     parsed && (peek || full)
       ? (parsed.pathname === '/' ? '' : parsed.pathname) + parsed.search + parsed.hash
       : ''
-  async function menu() {
-    const action = await request('menu', {
-      items: [
-        { label: 'Copy URL', id: 'copy', key: 'Mod+Shift+C' },
-        { label: full ? 'Hide Full URL' : 'Show Full URL', id: 'fullURL' },
-        {},
-        { label: 'Hide Toolbar', key: 'Mod+Shift+D', id: 'toolbar' },
-      ],
-    })
-    if (action === 'fullURL')
-      update((d) => {
-        d.data.settings.fullURL = !d.data.settings.fullURL
-      })
-    else if (action) execute(action)
-  }
+  const quoting = useUI(
+    (s) => !!(s.data.settings.sharedQuotes && s.awake[page.id]?.highlight && permitsQuote(page.url)),
+  )
   return (
     <div
       className="toolbar-address"
       onContextMenu={(e) => {
         e.preventDefault()
-        void menu()
+        void addressMenu(page, true, peek)
       }}
     >
+      {quoting && <QuoteButton page={page} />}
       <IconButton label="Copy Current URL" action="copy" onClick={() => void copyPages([page])}>
         <Link size={15} />
       </IconButton>
@@ -609,6 +641,9 @@ export function PageToolbar({
           <Lock size={15} />
         </IconButton>
         <DeveloperAddress page={page} profile={profile} />
+        {runtime?.highlight && get().data.settings.sharedQuotes && permitsQuote(page.url) && (
+          <QuoteButton page={page} />
+        )}
         <IconButton label="Copy Link" action="copy" onClick={() => void copyPages([page])}>
           <Link size={16} />
         </IconButton>

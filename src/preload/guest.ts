@@ -1,6 +1,7 @@
 // Runs in the guest's isolated world. Do not expose Electron, runtime state,
 // filesystem paths, or application callbacks in the page's main world.
 import './tint'
+import { permitsQuote, quoteSelection } from '../shared/quotes'
 import { watchHistorySwipe } from '../shared/historySwipe'
 import { ipcRenderer } from 'electron'
 import type { MediaStatus } from '../shared/bridge'
@@ -17,6 +18,23 @@ watchHistorySwipe(
   () => config.visible && !zapMode && !document.fullscreenElement,
   (distance, released) => post('history-swipe', { distance, released }),
 )
+
+let hadHighlight = false
+let checkingSelection = false
+function changedSelection() {
+  if (checkingSelection) return
+  checkingSelection = true
+  requestAnimationFrame(() => {
+    checkingSelection = false
+    const active = permitsQuote(location.href) && !!quoteSelection()
+    if (hadHighlight === active) return
+    hadHighlight = active
+    post('highlight', active)
+  })
+}
+document.addEventListener('selectionchange', changedSelection)
+document.addEventListener('focusin', changedSelection)
+window.addEventListener('pageshow', changedSelection)
 
 function linkIn(event: MouseEvent) {
   return event

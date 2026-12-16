@@ -32,6 +32,8 @@ Closing an active pin stores its last page in a window-local list of up to 50 re
 
 ## Shared links
 
+**Share Quote** builds a text-fragment link, formatted quotation and PNG card on your device and writes them to the clipboard. The URL includes words from your selection, even in plain text. Anyone with the link can read those words. The recipient’s app decides which clipboard format to use. This build has no hosted preview service. Turn off the button under **Settings → Advanced → Enable Shared Quotes**.
+
 A single-page Share submenu on a Mac uses the system share menu. For a group of tabs, the share sheet builds a snapshot locally. It includes the website addresses, labels, folders and split orientations. A pin contributes its pinned destination. Internal pages, Notes, Easels, Favorites from outside the selection, site data, and history are excluded. URLs themselves can contain sensitive information, including access tokens. Review the list before copying.
 
 The group link embeds this data in the address. It is an unencrypted, URL-safe encoding of a JSON document under `arc://share/#`. There is no server or revocation mechanism. Pasting the link into Arc Rebuilt displays its contents without loading the websites. Adding them to the sidebar generates fresh IDs and sleeping tabs. The HTML option produces a standalone document with escaped labels, a restrictive content security policy and ordinary web links.

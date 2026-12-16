@@ -62,6 +62,7 @@ export type GuestOp =
   | 'print'
   | 'save'
   | 'history'
+  | 'selection'
   | 'source'
   | 'restore'
   | 'fullCapture'
@@ -148,6 +149,7 @@ export interface Requests {
   share: [{ url: string; point: MenuPosition }, void]
   shareCapture: [{ image: string; point: MenuPosition }, void]
   clipboard: [{ text?: string }, string]
+  copyQuote: [{ address: string; title: string; text: string; image: string }, string]
   openExternal: [string, void]
   history: [
     { profileId: ID; query?: string; limit?: number; offset?: number; ranked?: boolean },

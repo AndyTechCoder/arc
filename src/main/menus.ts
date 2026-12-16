@@ -8,6 +8,7 @@ import {
 } from 'electron'
 import { extensionMenu } from './extensions'
 import { accelerator, commandsById, keyFor } from '../shared/commands'
+import { permitsQuote } from '../shared/quotes'
 import { cleanURL, webURL } from '../shared/urls'
 import type { NativeMenuItem, MenuPosition, LinkMessage } from '../shared/bridge'
 import { send, windows, type WindowContext } from './windows'
@@ -287,6 +288,22 @@ export function pageMenu(
       divider,
     )
   } else if (p.selectionText) {
+    const url = guest.getURL()
+    if (ctx.store.data.settings.sharedQuotes && permitsQuote(url) && p.selectionText.trim())
+      items.push({
+        label: 'Share Quote',
+        click: () => {
+          if (!guest.isDestroyed() && guest.getURL() === url)
+            send(ctx, 'context', {
+              id: guest.id,
+              action: 'quote',
+              link: url,
+              x: p.x,
+              y: p.y,
+              selection: p.selectionText.trim().slice(0, 8000),
+            })
+        },
+      })
     items.push(
       { label: 'Copy', click: () => guest.copy() },
       {

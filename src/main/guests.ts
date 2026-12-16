@@ -10,6 +10,7 @@ import {
 import { join } from 'node:path'
 import { actionFor, keyStroke } from '../shared/commands'
 import type { Requests } from '../shared/bridge'
+import { quoteSelection } from '../shared/quotes'
 import { webURL } from '../shared/urls'
 import { backToReferrer } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
@@ -312,6 +313,12 @@ export async function operateGuest(ctx: WindowContext, { id, op, index }: Reques
         guest.openDevTools({ mode: 'detach' })
       }
       break
+    }
+    case 'selection': {
+      const result = await guest.executeJavaScriptInIsolatedWorld(218, [
+        { code: '(' + quoteSelection.toString() + ')()' },
+      ])
+      return typeof result === 'string' ? result : ''
     }
     case 'selectAll':
       guest.selectAll()

@@ -1,6 +1,8 @@
 import { createRoot } from 'react-dom/client'
 import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
 import { navigateTo } from '../shared/urls'
+import { shareQuote } from './browser/quote'
+import { pageById } from './store'
 import { App } from './App'
 import { acceptPatch, current, get, init, request, subscribe, toast, update } from './store'
 import { execute, finishSwitcher, handleKey } from './browser/actions'
@@ -184,6 +186,12 @@ async function start() {
   )
   on('shortcutRelease', finishSwitcher)
   on('context', (e) => {
+    if (e.action === 'quote' && e.selection) {
+      const state = get()
+      const id = Object.keys(state.awake).find((k) => state.awake[k].guestId === e.id)
+      const page = id && pageById(state, id)
+      if (page && page.url === e.link) void shareQuote(page, e.selection)
+    }
     if (e.action === 'search' && e.selection) {
       const url = navigateTo(e.selection, current().profile)
       if (url) openURL(url)

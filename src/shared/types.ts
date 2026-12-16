@@ -157,6 +157,7 @@ export interface Preferences {
   sidebarHidden: boolean
   toolbar: boolean
   fullURL: boolean
+  sharedQuotes: boolean
   appearance: Appearance
   peek: boolean
   shiftPeek: boolean

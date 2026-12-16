@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  Quote,
   AppWindow,
   AudioLines,
   Check,
@@ -273,6 +274,12 @@ function Advanced() {
           icon={PanelTop}
           color="#8174ed"
           name="fullURL"
+        />
+        <Option
+          label="Enable Shared Quotes when highlighting text"
+          name="sharedQuotes"
+          icon={Quote}
+          color="#7255e8"
         />
         <Option
           label="Automatically enable Developer Mode on localhost"
