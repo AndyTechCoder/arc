@@ -9,6 +9,7 @@ export interface WindowContext {
   library: LibraryDB
   options: WindowOptions
   state: WindowState
+  shieldPages?: boolean
   promoted?: boolean
   ready: boolean
   firstPaint?: () => void

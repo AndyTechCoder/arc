@@ -39,6 +39,11 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
 }
 
 function bindInput(ctx: WindowContext, guest: WebContents) {
+  // An embedded Chromium surface can still receive an event for the last
+  // compositor frame just as a popover opens. Never send that click through.
+  guest.on('before-mouse-event', (event, input) => {
+    if (ctx.shieldPages && input.type !== 'mouseLeave') event.preventDefault()
+  })
   guest.on('before-input-event', (event, input: Input) => {
     if (input.type === 'keyUp') {
       if (['Control', 'Meta', 'Shift', 'Alt'].includes(input.key))

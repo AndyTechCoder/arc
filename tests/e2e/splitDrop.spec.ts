@@ -152,3 +152,35 @@ test('an interior insertion keeps the split direction, exchanging a center pane 
   ])
   expect(data.archive).toHaveLength(0)
 })
+
+test('picking up a Today tab selects it, dropping onto a closed folder inserts first and only peeks the selected child', async ({
+  desktop: d,
+}, info) => {
+  const { first } = await two(d)
+  const p = d.page
+  const folder = p.locator('.side-row.folder').filter({ hasText: 'Arc Basics' })
+  const original = (await first.getAttribute('data-item'))!
+  const target = (await folder.getAttribute('data-item'))!
+  const frame = (await folder.boundingBox())!
+  await lift(d, first)
+  await d.ready('Hotel de Russie')
+  await p.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2)
+  await expect(folder).toHaveClass(/drop-into/)
+  await expect(folder).toHaveAttribute('aria-expanded', 'false')
+  await p.mouse.up()
+  await expect(folder).toHaveAttribute('aria-expanded', 'false')
+  await expect(first).toHaveClass(/current/)
+  await expect(p.locator('.pinned .side-row.tab')).toHaveCount(2)
+  const data = await d.snapshot()
+  const parent = data.items[target]
+  if (parent.kind !== 'folder') throw Error('Missing folder')
+  expect(parent.open).toBe(false)
+  expect(parent.children[0]).toBe(original)
+  expect(parent.children.length).toBeGreaterThan(1)
+  expect(await d.guest('document.querySelector("input").value')).toBe('Morning note')
+  await d.snap(info.outputPath('folder-drop.png'))
+  await p.locator('.side-row.tab').filter({ hasText: 'Italian Gardens' }).click()
+  await expect(first).toHaveCount(0)
+  await folder.click()
+  await expect(first).toHaveCount(1)
+})

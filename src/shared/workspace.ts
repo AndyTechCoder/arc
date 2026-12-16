@@ -324,7 +324,7 @@ export function repairSelections(data: Workspace) {
   }
 }
 
-export function moveItems(data: Workspace, selection: ID[], dest: Position): boolean {
+export function moveItems(data: Workspace, selection: ID[], dest: Position, reveal = true): boolean {
   const target = listAt(data, dest)
   if (!target || !selection.length) return false
   if (dest.folderId && locate(data, dest.folderId)?.spaceId !== dest.spaceId) return false
@@ -351,7 +351,7 @@ export function moveItems(data: Workspace, selection: ID[], dest: Position): boo
     if (item.kind === 'tab') setZone(item, dest.zone !== 'today')
   }
   target.splice(Math.max(0, index), 0, ...ids)
-  if (dest.folderId) (data.items[dest.folderId] as Folder).open = true
+  if (dest.folderId && reveal) (data.items[dest.folderId] as Folder).open = true
   if (dest.zone === 'pinned') spaceById(data, dest.spaceId).collapsed = false
   repairSelections(data)
   return true

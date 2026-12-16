@@ -54,7 +54,13 @@ export function App() {
     return () => window.removeEventListener('pointermove', leave)
   }, [edge, state.layout.sidebarWidth])
   useEffect(() => () => clearTimeout(timer.current), [hidden])
+  const shield =
+    !!state.panel && !['folder', 'recentPages', 'boost', 'bar', 'switcher'].includes(state.panel.kind)
+  useLayoutEffect(() => {
+    void request('shieldPages', shield)
+  }, [shield])
   const classes = [
+    shield ? 'shield-pages' : '',
     'app',
     drafting ? 'drafting' : '',
     showingLibrary ? 'with-library' : '',

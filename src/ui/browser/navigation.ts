@@ -587,13 +587,13 @@ export function pin(tab: Tab, spaceId = get().spaceId) {
   })
 }
 
-export function moveTo(ids: ID[], dest: Position, follow = false) {
+export function moveTo(ids: ID[], dest: Position, follow = false, reveal = true) {
   const active = current().tab?.id
   let moved = false
   organize((s) => {
-    moved = moveItems(s.data, ids, dest)
+    moved = moveItems(s.data, ids, dest, reveal)
     if (!moved) return
-    if (dest.zone === 'pinned' && ids.length) revealItem(s, ids[0], dest.spaceId)
+    if (reveal && dest.zone === 'pinned' && ids.length) revealItem(s, ids[0], dest.spaceId)
     if (active && ids.includes(active) && (dest.spaceId === s.spaceId || follow)) {
       if (dest.spaceId !== s.spaceId) {
         s.selected[s.spaceId] = null

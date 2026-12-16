@@ -135,6 +135,7 @@ export interface Requests {
   bootstrap: [undefined, Bootstrap]
   window: [WindowOp, void]
   windowState: [WindowState, void]
+  shieldPages: [boolean, void]
   protectedTabs: [undefined, ID[]]
   previews: [{ ids: ID[]; refreshVisible?: boolean }, Record<ID, string>]
   openWindow: [WindowOptions, void]

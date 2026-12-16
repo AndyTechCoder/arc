@@ -126,6 +126,19 @@ export function Popover({
   const anchor = useUI((s) => s.anchor)
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState(height)
+  // Let the compositor present the modal mouse shield before making a
+  // menu over a webview interactive. Measuring while hidden also prevents
+  // the first row from jumping after ResizeObserver reports its size.
+  const [ready, show] = useState(
+    () => !document.querySelector('.page-frame.visible webview') || className.includes('edit-pin'),
+  )
+  useEffect(() => {
+    if (ready) return
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => show(true))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [ready])
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -144,7 +157,17 @@ export function Popover({
         if (e.target === e.currentTarget) close()
       }}
     >
-      <div ref={ref} className={'popover ' + className} style={{ left, top, width }}>
+      <div
+        ref={ref}
+        className={'popover ' + className}
+        style={{
+          left,
+          top,
+          width,
+          visibility: ready ? undefined : 'hidden',
+          animationPlayState: ready ? undefined : 'paused',
+        }}
+      >
         {arrow && anchor && y <= top + 1 && (
           <i
             className="popover-tip"

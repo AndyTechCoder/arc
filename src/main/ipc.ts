@@ -89,6 +89,9 @@ export function serveIPC(
       if (ctx.options.mode === 'settings') return
       ctx.state = state
     },
+    shieldPages: (ctx, active) => {
+      ctx.shieldPages = active === true
+    },
     protectedTabs: (ctx) =>
       [...windows.values()].flatMap((win) => (win.store === ctx.store ? win.state.protectedIds : [])),
     window: ({ window: win }, op) => {

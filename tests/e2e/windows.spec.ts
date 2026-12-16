@@ -212,3 +212,36 @@ test('tearing off Today moves the tab, tearing off a pin copies it, closing Blan
   expect((await d.snapshot()).archive).toHaveLength(0)
   expect((await d.snapshot()).items[original]).toBeUndefined()
 })
+
+test('a Little Arc menu shields the underlying website even when input is routed straight to its Chromium surface', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const wait = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Alt+n')
+  const page = await wait
+  await typeURL(page, d.url)
+  d.page = page
+  await d.ready('Hotel de Russie')
+  await d.guest('window.presses=0;document.addEventListener("pointerdown",()=>presses++,true)')
+  await page.getByLabel('Choose Space').click()
+  const menu = page.locator('.open-in-menu')
+  await expect(menu).toBeVisible()
+  const press = async () => {
+    const id = await page
+      .locator('.page-frame.active webview')
+      .evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+    await d.app.evaluate(({ webContents }, id) => {
+      const wc = webContents.fromId(id)!
+      for (const type of ['mouseDown', 'mouseUp'] as const)
+        wc.sendInputEvent({ type, x: 660, y: 76, clickCount: 1, button: 'left' })
+    }, id)
+    return d.guest('new Promise(r=>requestAnimationFrame(()=>r(presses)))')
+  }
+  expect(await press()).toBe(0)
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(page.locator('.app')).not.toHaveClass(/shield-pages/)
+  expect(await press()).toBe(1)
+})

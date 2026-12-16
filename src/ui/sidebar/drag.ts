@@ -2,8 +2,25 @@ import type { PointerEvent as ReactPointer } from 'react'
 import type { ID } from '../../shared/types'
 import { favoriteGrid, favoriteDrop } from '../../shared/sidebar'
 import { rowDrop, rowSplitDelay, paneDrop } from '../../shared/splitDrop'
-import { descendants, duplicate, locate, MAX_FAVORITES, tabById, tabsIn } from '../../shared/workspace'
-import { current, get, organize, update, request, notifyError, type BrowserState } from '../store'
+import {
+  descendants,
+  duplicate,
+  locate,
+  MAX_FAVORITES,
+  tabById,
+  tabsIn,
+  selectTab,
+} from '../../shared/workspace'
+import {
+  current,
+  get,
+  organize,
+  selectInWindow,
+  update,
+  request,
+  notifyError,
+  type BrowserState,
+} from '../store'
 import { joinTabs, moveTo, copyNavigation, revealItem } from '../browser/navigation'
 
 type Drag = NonNullable<BrowserState['drag']>
@@ -51,7 +68,8 @@ function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
     const fy = (y - box.top) / box.height
     if (pos.zone === 'favorites') return {}
     if (fy > 0.24 && fy < 0.76) {
-      if (item.kind === 'folder') return { over: id, target: { spaceId, zone: 'pinned', folderId: id } }
+      if (item.kind === 'folder')
+        return { over: id, target: { spaceId, zone: 'pinned', folderId: id, index: 0 } }
       if (origin && drag.ids.length === 1 && locate(state.data, source, spaceId)?.spaceId === spaceId) {
         const proposal = rowDrop(item, origin.pages.length, fx < 0.5)
         if (proposal) {
@@ -112,6 +130,16 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     startY = e.clientY
   const state = get()
   const ids = state.multi.includes(id) ? [...state.multi] : [id]
+  const original = current(state).tab?.id
+  const pickUp =
+    ids.length === 1 &&
+    state.data.items[id]?.kind === 'tab' &&
+    original !== id &&
+    locate(state.data, id, state.spaceId)?.zone === 'today' &&
+    !e.altKey &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.shiftKey
   const base = {
     ids,
     dx: startX - rect.x,
@@ -152,6 +180,11 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
       started = true
       pointer.setPointerCapture?.(pointerId)
       document.body.classList.add('grabbing')
+      if (pickUp)
+        update((s) => {
+          selectTab(s.data, id, s.spaceId)
+          selectInWindow(s, id)
+        })
     }
     const box = document.querySelector('.space-scroll')
     if (box) {
@@ -194,7 +227,14 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
       s.drag = undefined
     })
     if (pointer.hasPointerCapture(pointerId)) pointer.releasePointerCapture(pointerId)
-    if (!drag || !ev || ev.type === 'pointercancel') return
+    if (!drag || !ev || ev.type === 'pointercancel') {
+      if (pickUp && current().tab?.id === id)
+        update((s) => {
+          if (original) selectTab(s.data, original, state.spaceId)
+          selectInWindow(s, original ?? null, state.spaceId)
+        })
+      return
+    }
     const outside =
       ev.clientX < 0 || ev.clientY < 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight
     if (
@@ -229,7 +269,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
           }
         })
         for (const [item, copy] of copies) copyNavigation(item, copy)
-      } else moveTo(ids, drag.target)
+      } else moveTo(ids, drag.target, false, !drag.target.folderId)
     }
   }
   window.addEventListener('keydown', escape, true)
