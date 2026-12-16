@@ -348,7 +348,8 @@ function DeveloperAddress({ page, profile }: { page: Page; profile: Profile }) {
     const next = navigateTo(value, profile)
     if (!next) return
     field.current?.blur()
-    replacePage(page.id, next)
+    if (current().page?.id === page.id) openURL(next, { replace: true })
+    else replacePage(page.id, next)
     focusContent()
   }
   return (

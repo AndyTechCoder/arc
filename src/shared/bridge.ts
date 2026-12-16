@@ -219,6 +219,7 @@ export interface Events {
   toast: string
   sidebarSwipe: 'left' | 'right'
   focus: boolean
+  shortcutPress: string
   shortcutRelease: string
   context: {
     id: number

@@ -28,6 +28,8 @@ Choose **Site Control Center** to change a site's permissions. Extensions and cu
 
 Arc Rebuilt is a development build. It has no automatic security update channel. Keep an independent backup and use a separate test profile when evaluating it.
 
+Closing an active pin stores its last page in a window-local list of up to 50 recently closed pins. ⇧⌘T restores it in sequence with closed Today tabs and Peeks. The list is discarded on window close or when that Profile’s history is cleared. Normal navigation history uses the same on-disk policy as other tabs.
+
 ## Shared links
 
 A single-page Share submenu on a Mac uses the system share menu. For a group of tabs, the share sheet builds a snapshot locally. It includes the website addresses, labels, folders and split orientations. A pin contributes its pinned destination. Internal pages, Notes, Easels, Favorites from outside the selection, site data, and history are excluded. URLs themselves can contain sensitive information, including access tokens. Review the list before copying.

@@ -46,6 +46,8 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       return
     }
     if (input.type !== 'keyDown' || input.isComposing) return
+    if (['Meta', 'Control', 'Alt', 'Shift'].includes(input.key) && !input.isAutoRepeat)
+      send(ctx, 'shortcutPress', input.key)
     const key = keyStroke(input, mac)
     guest.setIgnoreMenuShortcuts(false)
     // Let focused page editors handle cursor movement and normal editing.

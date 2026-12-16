@@ -24,7 +24,7 @@ import {
   moveItems,
   separatePage,
 } from '../../shared/workspace'
-import { displayURL, internalURL, routeFor, sameSite, webURL } from '../../shared/urls'
+import { displayURL, internalURL, routeFor, webURL } from '../../shared/urls'
 import {
   current,
   get,
@@ -183,6 +183,27 @@ export function replacePage(id: ID, url: string, title = '') {
   focusContent()
 }
 
+// Move the live page itself into Today. Keeping its ID preserves the
+// Chromium history, scroll position, unsent forms and media playback.
+export function separatePinned(tabId: ID) {
+  organize((s) => {
+    const tab = tabById(s.data, tabId)
+    if (!tab || tab.pages.length !== 1) return
+    const source = activePage(tab)
+    if (!source.home || source.home.url === source.url) return
+    const old = { ...source }
+    delete old.home
+    const fresh = pageFor(source.home.url, source.home.title, source.home.favicon)
+    fresh.home = { ...source.home }
+    tab.pages = [fresh]
+    tab.activePage = fresh.id
+    addTab(s.data, old, { spaceId: s.spaceId, zone: 'today' }, false)
+    selectTab(s.data, tabId, s.spaceId)
+    selectInWindow(s, tabId)
+  })
+  focusContent()
+}
+
 export function resetTab(tabId: ID, pageId?: ID) {
   const changes: { id: ID; url: string }[] = []
   update((s) => {
@@ -245,7 +266,9 @@ export function openURL(
       } as Record<string, string>
     )[url]
   }
-  if (options.replace && !options.background && page) {
+  const nextHost = webURL(url)?.hostname
+  const replacePinned = page?.home && nextHost && nextHost !== webURL(page.url)?.hostname
+  if (options.replace && !options.background && page && !replacePinned) {
     replacePage(page.id, url, options.title)
     return
   }
@@ -375,7 +398,11 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
     if (parent?.zone === 'today') destination.index = (parent.index ?? 0) + 1
   }
   const where =
-    msg.where === 'check' && source ? (sameSite(source.url, msg.url) ? 'current' : 'peek') : msg.where
+    msg.where === 'check' && source
+      ? webURL(source.url)?.hostname === webURL(msg.url)?.hostname
+        ? 'current'
+        : 'peek'
+      : msg.where
   switch (where) {
     case 'current':
       if (source) replacePage(source.id, msg.url)
@@ -410,12 +437,30 @@ export function closeTabs(ids: ID[], remove = false, clearing = false) {
   const { spaceId } = get()
   const active = current().tab?.id
   organize((s) => {
-    const fallback = s.mru.find(
-      (id) =>
-        !ids.includes(id) &&
-        tabsIn(s.data, current(s).space).includes(id) &&
-        !tabById(s.data, id)?.sleeping,
-    )
+    const { tab, space, profile } = current(s)
+    if (tab && ids.includes(tab.id) && !remove && !clearing && activePage(tab).home) {
+      const pages = tab.pages.map((p) => ({ ...p, home: p.home ? { ...p.home } : undefined }))
+      s.closedPins.unshift({
+        id: tab.id,
+        spaceId,
+        profileId: profile.id,
+        when: Date.now(),
+        pages,
+        activePage: tab.activePage,
+      })
+      if (s.closedPins.length > 50) s.closedPins.length = 50
+    }
+    const at = active ? space.today.indexOf(active) : -1
+    const adjacent =
+      at !== -1 && !clearing ? space.today.slice(at + 1).find((id) => !ids.includes(id)) : undefined
+    const fallback =
+      adjacent ??
+      s.mru.find(
+        (id) =>
+          !ids.includes(id) &&
+          tabsIn(s.data, current(s).space).includes(id) &&
+          !tabById(s.data, id)?.sleeping,
+      )
     for (const id of ids.slice().reverse())
       closeItem(s.data, id, spaceId, remove ? 'removed' : clearing ? 'cleared' : 'closed')
     s.multi = []
@@ -451,7 +496,10 @@ export function closeCurrent() {
     return
   }
   const { tab } = current()
-  if (state.multi.length) closeTabs(state.multi)
+  if (state.multi.length) {
+    const includesToday = state.multi.some((id) => current().space.today.includes(id))
+    closeTabs(state.multi, includesToday)
+  } else if (tab && tab.pages.length > 1 && !activePage(tab).home) separate(tab.id, tab.activePage, true)
   else if (tab) closeTabs([tab.id])
   else void request('window', 'close')
 }
@@ -462,6 +510,21 @@ export function restoreEntry(entryId?: ID) {
   const entry = entryId
     ? state.data.archive.find((a) => a.id === entryId)
     : state.data.archive.find((a) => a.profileId === profile)
+  const pin = !entryId && state.closedPins.find((row) => row.profileId === profile)
+  if (pin && (!entry || pin.when >= entry.when)) {
+    organize((s) => {
+      const tab = tabById(s.data, pin.id)
+      const pos = locate(s.data, pin.id, pin.spaceId)
+      if (!tab || !pos || !tab.sleeping) return
+      tab.pages = pin.pages.map((p) => ({ ...p, home: p.home && { ...p.home } }))
+      hidePanel(s)
+      selectTab(s.data, pin.id, pos.spaceId, pin.activePage)
+      selectInWindow(s, pin.id, pos.spaceId)
+      revealItem(s, pin.id, pos.spaceId)
+    })
+    focusContent()
+    return
+  }
   if (!entry) {
     toast('No recently archived tabs.')
     return
@@ -479,6 +542,7 @@ export function restoreEntry(entryId?: ID) {
         s.data,
         entry.id,
         route === 'current' ? s.spaceId : route === 'little' ? undefined : route,
+        !entryId,
       )
       if (id) selectInWindow(s, id, s.data.lastSpaceId)
     }

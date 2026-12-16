@@ -452,7 +452,7 @@ export function closeItem(
   for (const s of data.spaces) if (s.activeId === id) chooseNext(data, s)
 }
 
-export function restore(data: Workspace, entryId: ID, target?: ID) {
+export function restore(data: Workspace, entryId: ID, target?: ID, atIndex = true) {
   const entryIndex = data.archive.findIndex((a) => a.id === entryId)
   if (entryIndex === -1) return
   const { tab, from, profileId } = data.archive[entryIndex]
@@ -462,6 +462,7 @@ export function restore(data: Workspace, entryId: ID, target?: ID) {
   if (!space) return
   const pos = { ...from, spaceId: space.id }
   if (pos.folderId && locate(data, pos.folderId)?.spaceId !== space.id) delete pos.folderId
+  if (!pos.folderId && (!atIndex || from.spaceId !== space.id || from.folderId)) delete pos.index
   if (data.items[tab.id] || !insert(data, tab, pos)) return
   data.archive.splice(entryIndex, 1)
   selectTab(data, tab.id, space.id)

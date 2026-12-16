@@ -266,21 +266,6 @@
 .favorite:active {
   transform: scale(0.99);
 }
-.favorite .row-close.fav-close {
-  position: absolute;
-  right: -2px;
-  top: -4px;
-  height: 16px;
-  width: 16px;
-  border-radius: 50%;
-  background: var(--paper);
-  color: var(--ui);
-  box-shadow: 0 1px 3px #0003;
-  display: none;
-}
-.favorite:hover .row-close {
-  display: grid;
-}
 .fav-sound {
   position: absolute;
   right: 4px;
@@ -481,26 +466,67 @@
   font-family: ui-monospace, monospace;
   font-size: 12px;
 }
-.away .row-title {
-  opacity: 0.78;
+
+.side-row .return-pin {
+  width: 36px;
+  height: 36px;
+  margin: 0 -8px;
+  border-radius: 12px;
+  corner-shape: inherit;
+  position: relative;
+  z-index: 1;
 }
-.away .row-icon::before {
+.side-row.away .row-title {
+  padding-left: 4px;
+}
+.pin-slash {
+  position: absolute;
+  left: 30px;
+  font-size: 12px;
+  opacity: 0.48;
+  font-weight: 530;
+  transform: rotate(5deg);
+}
+.pin-subtitle {
+  position: absolute;
+  left: 36px;
+  bottom: 3.5px;
+  font-size: 10.5px;
+  line-height: 12px;
+  font-weight: 480;
+  letter-spacing: -0.1px;
+  color: var(--ink);
+  opacity: 0.58;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.away:hover .pin-slash {
+  display: none;
+}
+.away:has(.return-pin:hover) .row-title {
+  transform: translateY(-6px);
+  padding-left: 0;
+}
+.away:not(.current):hover:not(.editing) {
+  background: transparent;
+}
+.away:not(.current):hover:has(.return-pin:not(:hover))::before {
   content: '';
   position: absolute;
-  bottom: -4px;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--accent);
+  inset: 0 0 0 30px;
+  border-radius: inherit;
+  background: var(--hover-fill);
+  pointer-events: none;
 }
-.row-icon .reset-pin {
+.return-pin:hover {
+  background: var(--hover-fill);
+}
+.current .return-pin:hover {
+  background: rgb(var(--rgb) / 0.048);
+  border-radius: 12px 0 0 12px;
+}
+.side-row:has(.return-pin:hover) :is(.row-close, .row-action) {
   display: none;
-}
-.row-icon:hover:has(.reset-pin) > :not(.reset-pin) {
-  display: none;
-}
-.row-icon:hover .reset-pin {
-  display: block;
 }
 .row-close,
 .row-action {
@@ -508,10 +534,10 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 23px;
-  height: 23px;
-  border-radius: 7px;
-  margin-left: -6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  margin-left: 5px;
   margin-right: -2px;
   opacity: 0.6;
   transition:
@@ -575,8 +601,22 @@
   border-radius: 5px;
   display: none;
 }
-.space-list:hover .rule button {
-  display: block;
+.rule .icon-btn {
+  width: auto;
+  height: 18px;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--rgb) / 0.38);
+}
+.light-ink .rule .icon-btn {
+  color: rgb(255 255 255 / 0.29);
+}
+.sidebar:hover .rule button {
+  display: flex;
+}
+.sidebar .rule .icon-btn:hover {
+  color: var(--ink);
 }
 .rule button:hover {
   background: var(--hover-fill);
@@ -614,17 +654,53 @@
 .pane-chip {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 8px;
   height: 100%;
   flex: 1;
   padding: 0 6px;
-  border-radius: 8px;
-  background: rgb(var(--rgb) / 0.06);
+  border-radius: 6px;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  background: transparent;
+}
+.current .pane-chip {
+  background: rgb(var(--rgb) / 0.07);
 }
 .pane-chip:hover,
 .current .pane-chip.active {
   background: rgb(var(--rgb) / 0.09);
 }
+.pane-chip .truncate {
+  flex: 1;
+  text-align: left;
+}
+.side-row.split-tab .pane-archive {
+  margin: 0 -4px 0 -7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+.side-row.split-tab .row-close:not(.pane-archive) {
+  margin-right: 2px;
+  margin-left: 1px;
+}
+.side-row.split-tab:has(.pane-chip:nth-of-type(3)):hover .pane-chip:has(.pane-archive) .truncate {
+  display: none;
+}
+.side-row.split-tab:has(.pane-chip:nth-of-type(3)):hover .pane-chip:has(.pane-archive) {
+  justify-content: space-between;
+}
+.side-row.split-tab:has(.pane-chip:nth-of-type(4)):hover .pane-chip:has(.pane-archive) {
+  padding: 0 3px;
+  gap: 2px;
+}
+.side-row.split-tab:has(.pane-chip:nth-of-type(4)):hover .pane-archive {
+  width: 19px;
+  margin: 0;
+}
+
 .pane-chip span:empty {
   display: none;
 }
@@ -1247,7 +1323,7 @@
     0 2px 14px #0002,
     0 1px 3px #0001;
 }
-.favorite.split:not(.current) {
+.favorite.split:has(.favorite-panes):not(.current) {
   background: transparent;
 }
 .favorite-panes {

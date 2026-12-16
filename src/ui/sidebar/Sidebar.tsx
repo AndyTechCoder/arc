@@ -15,14 +15,13 @@ import {
   ChevronRight,
   Ellipsis,
   Minus,
-  RotateCcw,
   Search,
   Volume2,
   VolumeX,
   Star,
   X,
 } from 'lucide-react'
-import type { ID, SidebarItem, Space, Tab } from '../../shared/types'
+import type { ID, Page, SidebarItem, Space, Tab } from '../../shared/types'
 import {
   activePage,
   DEFAULT_WIDTH,
@@ -54,8 +53,8 @@ import {
   focusTab,
   joinTabs,
   openBar,
-  openURL,
   resetTab,
+  separatePinned,
   separate,
 } from '../browser/navigation'
 import { duplicateTab, execute } from '../browser/actions'
@@ -206,18 +205,6 @@ function Favorite({ item }: { item: Tab }) {
       <PeekBadge id={item.id} favorite />
       {status?.loading && <span className="mini-progress" />}
       {status?.audible && !music && <Volume2 className="fav-sound" size={11} />}
-      {status && (
-        <button
-          className="fav-close row-close"
-          aria-label={'Close ' + title}
-          onClick={(e) => {
-            e.stopPropagation()
-            closeTabs([item.id])
-          }}
-        >
-          <Minus size={12} />
-        </button>
-      )}
     </div>
   )
 }
@@ -344,6 +331,78 @@ import {
 } from '../../shared/sidebar'
 import { displayURL, hostOf } from '../../shared/urls'
 
+function PinIcon({ id, page, icon }: { id: ID; page: Page; icon?: string }) {
+  const [hover, setHover] = useState<'reset' | 'separate'>()
+  useEffect(() => {
+    if (!hover) return
+    const modifier = (e: globalThis.KeyboardEvent) =>
+      setHover(e.metaKey || e.ctrlKey ? 'separate' : 'reset')
+    const leave = () => setHover(undefined)
+    const start = window.arc.on('shortcutPress', (key) => {
+      if (key === 'Meta' || key === 'Control') setHover('separate')
+    })
+    const stop = window.arc.on('shortcutRelease', (key) => {
+      if (key === 'Meta' || key === 'Control') setHover('reset')
+    })
+    window.addEventListener('keydown', modifier, true)
+    window.addEventListener('keyup', modifier, true)
+    window.addEventListener('blur', leave)
+    return () => {
+      start()
+      stop()
+      window.removeEventListener('keydown', modifier, true)
+      window.removeEventListener('keyup', modifier, true)
+      window.removeEventListener('blur', leave)
+    }
+  }, [!!hover])
+  function reset(e: MouseEvent) {
+    e.stopPropagation()
+    if (e.metaKey || e.ctrlKey) separatePinned(id)
+    else {
+      resetTab(id, page.id)
+      focusTab(id)
+    }
+  }
+  const label = hover === 'separate' ? 'Separate From Pinned Tab' : 'Back to Pinned URL'
+  return (
+    <button
+      className="row-icon return-pin"
+      aria-label={label}
+      onMouseEnter={(e) => setHover(e.metaKey || e.ctrlKey ? 'separate' : 'reset')}
+      onMouseLeave={() => setHover(undefined)}
+      onClick={reset}
+    >
+      {hover === 'reset' ? <Favicon {...(page.home ?? page)} icon={icon} /> : <Favicon {...page} />}
+      <PeekBadge id={id} />
+      <span className="pin-slash" aria-hidden>
+        /
+      </span>
+      {hover && <span className="pin-subtitle">{label}</span>}
+    </button>
+  )
+}
+
+function closeFromRow(e: MouseEvent, id: ID, keep: boolean, today: boolean) {
+  e.stopPropagation()
+  const el = e.currentTarget.closest('.side-row')
+  if (
+    el &&
+    keep &&
+    get().data.settings.animations &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    // Sample the critical spring on the row, independent of React updates.
+    el.animate(
+      Array.from({ length: 30 }, (_, i) => {
+        const x = (14 * i) / 120
+        return { transform: 'scale(' + (i === 29 ? 1 : 1 - 0.1 * (1 + x) * Math.exp(-x)) + ')' }
+      }),
+      { duration: 242, easing: 'linear' },
+    )
+  }
+  closeTabs([id], !today && !keep)
+}
+
 function Row({
   item,
   depth = 0,
@@ -361,7 +420,9 @@ function Row({
   const page = !folder && activePage(item)
   const split = !folder && item.pages.length > 1
   const selected = tab?.id === item.id
-  const away = page && page.home && page.url !== page.home.url
+  const away = !split && page && page.home && page.url !== page.home.url
+  const keep = !!(!today && (selected || away))
+  const paneClose = split && selected && today && !item.name && !item.icon
   const editing = s.editing?.id === item.id
   const status = page ? s.awake[page.id] : undefined
   const isPlaying = status?.audible
@@ -386,13 +447,6 @@ function Row({
       const target = d.data.items[item.id]
       if (target) target.name = name
     })
-  }
-  function reset(e: MouseEvent) {
-    if (!away || !page) return
-    e.stopPropagation()
-    if (e.metaKey || e.ctrlKey) openURL(page.url, { title: page.title, background: true })
-    resetTab(item.id, page.id)
-    focusTab(item.id)
   }
   return (
     <>
@@ -425,30 +479,48 @@ function Row({
             >
               <Favicon {...p} />
               <span className="truncate">{p.title}</span>
+              {paneClose && (
+                <span
+                  className="pane-archive row-close"
+                  role="button"
+                  tabIndex={-1}
+                  aria-label={'Archive ' + p.title}
+                  title="Archive this item"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    separate(item.id, p.id, true)
+                  }}
+                >
+                  <ArchiveIcon />
+                </span>
+              )}
             </button>
           ))
         ) : (
           <>
-            <span className="row-icon" onClick={reset} title={away ? 'Reset to Pinned URL' : undefined}>
-              {folder ? (
-                icon ? (
-                  <span className="item-emoji">{icon}</span>
+            {away && page && !editing ? (
+              <PinIcon id={item.id} page={page} icon={icon} />
+            ) : (
+              <span className="row-icon">
+                {folder ? (
+                  icon ? (
+                    <span className="item-emoji">{icon}</span>
+                  ) : (
+                    <FolderIcon
+                      open={open}
+                      preview={
+                        (s.panel?.kind === 'folder' && s.panel.id === item.id) ||
+                        s.drag?.target?.folderId === item.id
+                      }
+                    />
+                  )
                 ) : (
-                  <FolderIcon
-                    open={open}
-                    preview={
-                      (s.panel?.kind === 'folder' && s.panel.id === item.id) ||
-                      s.drag?.target?.folderId === item.id
-                    }
-                  />
-                )
-              ) : (
-                <Favicon {...((page && (page.home ?? page)) || activePage(item))} icon={icon} />
-              )}
-              {away && <RotateCcw className="reset-pin" size={15} />}
-              {status?.loading && <span className="loader" />}
-              {!folder && <PeekBadge id={item.id} />}
-            </span>
+                  <Favicon {...((page && (page.home ?? page)) || activePage(item))} icon={icon} />
+                )}
+                {status?.loading && <span className="loader" />}
+                {!folder && <PeekBadge id={item.id} />}
+              </span>
+            )}
             {editing ? (
               <LineEdit label={folder ? 'Folder name' : 'Tab name'} value={title} save={rename} />
             ) : (
@@ -457,7 +529,7 @@ function Row({
                 dir="auto"
                 className="row-title truncate"
               >
-                {title}
+                {away && page ? page.title || displayURL(page.url) : title}
                 {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
               </span>
             )}
@@ -493,16 +565,22 @@ function Row({
                     {page.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
                   </button>
                 )}
-                {(today || !item.sleeping) && (
+                {!paneClose && (
                   <button
                     className="row-close"
-                    aria-label={today ? 'Archive ' + title : 'Close ' + title}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      closeTabs([item.id])
-                    }}
+                    aria-label={(keep ? 'Close ' : 'Archive ') + title}
+                    title={
+                      keep
+                        ? split
+                          ? 'Close this item'
+                          : 'Close and Keep Pinned'
+                        : split
+                          ? 'Archive this item'
+                          : 'Archive this tab'
+                    }
+                    onClick={(e) => closeFromRow(e, item.id, keep, today)}
                   >
-                    {today ? <ArchiveIcon /> : <Minus size={15} strokeWidth={2.4} />}
+                    {keep ? <Minus size={18} strokeWidth={8 / 3} /> : <ArchiveIcon />}
                   </button>
                 )}
               </>
@@ -573,12 +651,29 @@ function SpaceRows({ space }: { space: Space }) {
           pinned.map((id) => <Row key={id} item={s.data.items[id]} />)
         )}
       </div>
-      {!!(pinned.length && today.length) && (
+      {!!today.length && (
         <div className="rule">
           <i />
-          <button onClick={() => execute('clearToday')} aria-label="Clear Unpinned Tabs">
+          <IconButton
+            onClick={() => execute('clearToday')}
+            label="Clear Today tabs"
+            aria-label="Clear Unpinned Tabs"
+            action="clearToday"
+          >
+            <svg
+              width="9"
+              height="11"
+              viewBox="0 0 9 11"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.25"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M4.5 1v9M1 6.5l3.5 3.5L8 6.5" />
+            </svg>
             Clear
-          </button>
+          </IconButton>
         </div>
       )}
       <div className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}>

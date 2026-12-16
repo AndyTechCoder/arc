@@ -105,6 +105,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   mru: ID[]
   awake: Record<ID, GuestState>
   multi: ID[]
+  closedPins: { profileId: ID; spaceId: ID; id: ID; activePage: ID; pages: Page[]; when: number }[]
   peek?: Page
   peekOwner?: ID
   peekNew?: ID
@@ -273,6 +274,22 @@ function reconcile(s: BrowserState) {
       panel.ids = remaining
     }
   }
+  if (s.closedPins.length) {
+    const remaining = s.closedPins.filter((entry) => {
+      const item = tabById(s.data, entry.id)
+      if (!item?.sleeping || item.pages.length !== entry.pages.length) return false
+      const pos = locate(s.data, item.id, entry.spaceId)
+      return (
+        !!pos &&
+        pos.zone !== 'today' &&
+        spaceById(s.data, pos.spaceId).profileId === entry.profileId &&
+        item.pages.every(
+          (p, i) => p.id === entry.pages[i].id && p.home?.url === entry.pages[i].home?.url,
+        )
+      )
+    })
+    if (remaining.length !== s.closedPins.length) s.closedPins = remaining
+  }
   const live = new Set<ID>()
   for (const [owner, preview] of Object.entries(s.parked)) {
     const parent = tabById(s.data, owner)
@@ -424,6 +441,7 @@ export function init(boot: Bootstrap) {
     permissions: [],
     peekOrigins: {},
     multi: [],
+    closedPins: [],
     focused: true,
     fullscreen: false,
     edge: false,

@@ -94,6 +94,12 @@ async function start() {
   if (boot.options.mode !== 'settings') trackWindow()
   const on = window.arc.on
   on('patch', acceptPatch)
+  on('historyChanged', (profileId) => {
+    if (get().closedPins.some((pin) => pin.profileId === profileId))
+      update((s) => {
+        s.closedPins = s.closedPins.filter((pin) => pin.profileId !== profileId)
+      })
+  })
   on('command', (id) => {
     if (get().shortcutRecording) return
     if (get().intro && !['closeWindow', 'fullscreen', 'newWindow', 'settings', 'about'].includes(id))
