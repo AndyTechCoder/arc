@@ -1,0 +1,198 @@
+import {
+  languageCode,
+  languageName,
+  targetLanguage,
+  translationRoute,
+  type PageLanguage,
+  type TranslationBatch,
+  type TranslationTask,
+} from '../../shared/languages'
+import { webURL } from '../../shared/urls'
+import { current, dismiss, get, liveViews, request, toast, update, type BrowserState } from '../store'
+import type { Page } from '../../shared/types'
+
+type Session = {
+  job: string
+  document: string
+  from: string
+  to: string
+  engine?: Engine
+  idle?: ReturnType<typeof setTimeout>
+}
+const sessions = new Map<string, Session>()
+const send = (id: string, task: TranslationTask) =>
+  liveViews
+    .get(id)
+    ?.send('translation', task)
+    .catch(() => {})
+
+class Engine {
+  // A worker only sees text strings and verified model buffers. It has no
+  // access to the guest DOM, the Electron bridge, cookies or Profile data.
+  private worker = new Worker('./translate/translator-worker.js')
+  private sequence = 0
+  private pending?: { id: number; resolve: (v: unknown) => void; reject: () => void }
+  private terminated = false
+  private loaded = false
+  constructor() {
+    this.worker.onmessage = ({ data }) => {
+      const pending = this.pending
+      if (!pending || data?.id !== pending.id) return
+      this.pending = undefined
+      if (data.error) pending.reject()
+      else pending.resolve(data.result)
+    }
+    this.worker.onerror = () => this.dispose()
+  }
+  dispose() {
+    this.terminated = true
+    this.worker.terminate()
+    this.pending?.reject()
+    this.pending = undefined
+  }
+  private call(name: string, args: unknown[], transfer: ArrayBuffer[] = []) {
+    return new Promise<unknown>((resolve, reject) => {
+      if (this.terminated || this.pending) return reject(Error('Translation paused'))
+      const id = ++this.sequence
+      const timer = setTimeout(() => this.dispose(), 60_000)
+      this.pending = {
+        id,
+        resolve: (value) => {
+          clearTimeout(timer)
+          resolve(value)
+        },
+        reject: () => {
+          clearTimeout(timer)
+          reject(Error('Language model unavailable'))
+        },
+      }
+      this.worker.postMessage({ name, id, args }, transfer)
+    })
+  }
+  async process({ from, to }: Session, lines: string[]) {
+    const models = translationRoute(from, to)
+    if (!models.length) throw Error('Language pair unavailable')
+    if (!this.loaded) {
+      await this.call('initialize', [{ cacheSize: 0, useNativeIntGemm: false }])
+      for (const pair of models) {
+        if (this.terminated) throw Error('Translation paused')
+        const pack = await request('translationPack', pair)
+        const unpack = (bytes: Uint8Array) =>
+          bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+            ? (bytes.buffer as ArrayBuffer)
+            : bytes.slice().buffer
+        const model = unpack(pack.model),
+          shortlist = unpack(pack.shortlist),
+          vocabs = pack.vocabs.map(unpack)
+        await this.call(
+          'loadTranslationModel',
+          [pair, { model, shortlist, vocabs }],
+          [model, shortlist, ...vocabs],
+        )
+      }
+      this.loaded = true
+    }
+    const translated = (await this.call('translate', [
+      { models, texts: lines.map((text) => ({ text, html: false, qualityScores: false })) },
+    ])) as { target: { text: string } }[]
+    if (translated.length !== lines.length) throw Error('Incomplete result')
+    return translated.map(({ target }) => target.text.trim())
+  }
+}
+
+export function disposeTranslation(id: string) {
+  const state = sessions.get(id)
+  if (!state) return
+  clearTimeout(state.idle)
+  sessions.delete(id)
+  state.engine?.dispose()
+}
+
+function set(id: string, doc: string, patch: Partial<PageLanguage>) {
+  update((s) => {
+    const language = s.awake[id]?.language
+    if (language?.document === doc) Object.assign(language, patch)
+  })
+}
+export function original(id: string, announce = true) {
+  const language = get().awake[id]?.language
+  if (!language) return
+  disposeTranslation(id)
+  void send(id, { document: language.document, op: 'original' })
+  set(id, language.document, { translated: undefined, pending: undefined })
+  if (announce) toast('Translated back to ' + languageName(language.code))
+}
+
+export function defaultLanguage(s: BrowserState = get()) {
+  return targetLanguage(s.data.settings, navigator.language)
+}
+export function translationAvailable(s: BrowserState, page?: Page) {
+  const lang = page && s.awake[page.id]?.language
+  const host = page && webURL(page.url)?.hostname
+  return !!(
+    host &&
+    lang?.code &&
+    (lang.translated ||
+      lang.pending ||
+      (lang.code !== defaultLanguage(s) && !s.data.settings.translateNeverHosts.includes(host)))
+  )
+}
+
+export async function translate(page: Page, to = defaultLanguage()) {
+  const lang = get().awake[page.id]?.language
+  if (!lang || !webURL(page.url)) return toast('Translation error (page unavailable)')
+  if (get().panel?.kind === 'translate') dismiss()
+  let from = lang.code
+  if (!from) {
+    const { languages } = await import('../../shared/languages')
+    const source = await request('menu', {
+      items: languages.filter((c) => c !== to).map((code) => ({ id: code, label: languageName(code) })),
+    })
+    if (!source || !languageCode(source) || get().awake[page.id]?.language?.document !== lang.document)
+      return
+    from = source
+  }
+  if (from === to) {
+    if (lang.translated || lang.pending) original(page.id)
+    else toast('This page is already in ' + languageName(from) + '.')
+    return
+  }
+  if (!translationRoute(from, to).length) return
+  disposeTranslation(page.id)
+  const job = crypto.randomUUID()
+  sessions.set(page.id, { job, document: lang.document, from, to })
+  set(page.id, lang.document, { pending: to, translated: undefined, code: from })
+  void send(page.id, { op: 'begin', document: lang.document, job })
+}
+
+export async function translateBatch(id: string, batch: TranslationBatch) {
+  const session = sessions.get(id)
+  if (!session || session.job !== batch.job || session.document !== batch.document) return
+  const active = () =>
+    sessions.get(id) === session && get().awake[id]?.language?.document === batch.document
+  clearTimeout(session.idle)
+  try {
+    if (!batch.lines.length) throw Error('No translatable text')
+    session.engine ??= new Engine()
+    const results = await session.engine.process(session, batch.lines)
+    if (!active()) return
+    session.idle = setTimeout(() => {
+      session.engine?.dispose()
+      session.engine = undefined
+    }, 45_000)
+    void send(id, { op: 'apply', document: batch.document, job: session.job, results })
+    if (batch.initial) {
+      set(id, batch.document, { translated: session.to, pending: undefined })
+      if (current().page?.id === id) toast('Translated to ' + languageName(session.to))
+    }
+  } catch {
+    if (!active()) return
+    original(id, false)
+    if (current().page?.id === id)
+      toast(
+        batch.lines.length
+          ? 'Translation error (language pack unavailable)'
+          : 'Translation error (no text)',
+      )
+  }
+}

@@ -1,6 +1,7 @@
 // Runs in the guest's isolated world. Do not expose Electron, runtime state,
 // filesystem paths, or application callbacks in the page's main world.
 import './tint'
+import './translation'
 import { permitsQuote, quoteSelection } from '../shared/quotes'
 import { watchHistorySwipe } from '../shared/historySwipe'
 import { ipcRenderer } from 'electron'

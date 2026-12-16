@@ -158,6 +158,8 @@ export interface Preferences {
   toolbar: boolean
   fullURL: boolean
   sharedQuotes: boolean
+  translateTarget: string
+  translateNeverHosts: string[]
   appearance: Appearance
   peek: boolean
   shiftPeek: boolean

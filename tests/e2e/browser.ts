@@ -174,6 +174,14 @@ export const test = base.extend<Fixtures>({
       if (uri === '/redirect') {
         res.writeHead(302, { Location: '/next' })
         res.end()
+      } else if (uri === '/fr') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(`<!doctype html><html lang="fr-FR"><title>Jardin de Paris</title>
+        <style>body{max-width:600px;margin:10vh auto;background:#f2ede4;color:#154739;font:21px Georgia}h1{font:48px Georgia;margin:0 0 20px}small{letter-spacing:2px;text-transform:uppercase;display:block;font:12px system-ui;margin-bottom:48px}a{color:inherit}</style>
+        <body><small>Paris, France</small><h1>La vie est belle.</h1>
+        <p>Je voudrais réserver une chambre pour deux personnes.</p>
+        <a href="/next" translate="no">Jardin de Paris</a>
+        <input type="hidden" value="La vie est belle."><div contenteditable="true" hidden>Bonjour le monde !</div></body></html>`)
       } else if (uri === '/cached') {
         res.writeHead(200, { 'Cache-Control': 'max-age=7200, immutable', 'Content-Type': 'text/plain' })
         res.end(String(++hits))

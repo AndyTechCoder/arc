@@ -14,6 +14,7 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | --- | --- | --- |
 | First launch | 952 × 696 on a 1,024 × 768 display, title 545 × 60, Continue 68 × 40 | `src/ui/setup/`, `scripts/verify-welcome.mjs` |
 | Sidebar | 228 wide, 8 inset for the address field at y 46, field height 36 | `src/ui/sidebar/` |
+| Translate | 36 pt URL field with a 17 pt prompt, 32 × 24 toolbar button, 236 × 102 pt popover body, 104 × 32 buttons | `src/ui/browser/Translation.tsx`, `tests/e2e/translation.spec.ts` |
 | Capture Image | On a 1,688 pt page, place a 160 pt image at x 627.5, surrounded by the 4 pt ring. The 273 pt menu begins at 801.5 | `src/shared/capture.ts`, `tests/e2e/pageMenu.spec.ts` |
 | Loading | A 48 × 4 pulse above the page, then a 130 × 4 sweep at 3 seconds. Stop belongs to the main frame | `src/shared/loading.ts`, `tests/e2e/loading.spec.ts` |
 | Developer Mode | Separate Reload and chevron hover targets, persistent cache preference per hostname, a one-time shortcut, and the site popover anchored to the sidebar | `src/ui/browser/Toolbar.tsx`, `tests/e2e/refresh.spec.ts` |
@@ -62,6 +63,12 @@ Run `node scripts/verify-welcome.mjs actual.png reference.png` with two matching
 The toolbar, keyboard and trackpad use the [link opener](https://github.com/VictorKildahl/cra/issues/370) when a Today tab reaches its first history entry. A [Little Arc window](https://github.com/VictorKildahl/cra/issues/495) closes at that point. The two-finger gesture uses trusted horizontal wheel deltas, skipping scrollable containers and pages that opt out of overscroll. The 64 point threshold, release debounce and progress indicator are approximations. The automated tests inject wheel events, so native trackpad momentum still needs testing on hardware.
 
 A pane drop on an existing split's edge inserts a pane. The reference shows a ring when the pointer is over the center of a pane, but does not show the result of releasing there. This implementation exchanges the pane with the dragged row, preserving both live documents and making no new archive entry. The seam and edge hit regions are estimates.
+
+## Local translation
+
+The [reported translation states and screenshots](https://github.com/VictorKildahl/cra/issues/942) informed the popover and options. The language engine is [Bergamot](https://github.com/browsermt/bergamot-translator) with [Mozilla’s pinned model files](https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records). The catalog lists 57 pairs with English in both directions. Other pairs use English as an intermediate language. The browser fetches only the required files on demand. `scripts/pin-models.mjs` refreshes the checked-in manifest for review by maintainers. The model binaries are not distributed with the app.
+
+Tests check the manifest for every source and destination, reject a damaged pack and run a real French-to-English translation in a temporary profile. The translation tests do not establish accuracy for all languages.
 
 ## Implementation boundaries
 

@@ -38,6 +38,14 @@ A single-page Share submenu on a Mac uses the system share menu. For a group of 
 
 The group link embeds this data in the address. It is an unencrypted, URL-safe encoding of a JSON document under `arc://share/#`. There is no server or revocation mechanism. Pasting the link into Arc Rebuilt displays its contents without loading the websites. Adding them to the sidebar generates fresh IDs and sleeping tabs. The HTML option produces a standalone document with escaped labels, a restrictive content security policy and ordinary web links.
 
+## Page translation
+
+Language detection uses the page’s declared language or a local sample of text. It does not contact a service. Choose **Translation Available** in the address field, the translation icon in the toolbar, or **Translate to…** in the page menu to start. Arc Rebuilt downloads missing language files from `firefox-settings-attachments.cdn.mozilla.net` without Profile cookies. Mozilla’s CDN can see your network address and the requested language files. Page text, its URL and the words you select are not sent for translation. The page itself can observe changes to its text.
+
+A local WebAssembly worker translates text in the main document. It skips form controls, editable fields, code and text marked as untranslatable. **Use Original** puts the original text back wherever the site has left the translation in place. Subframes, text inside images, some dynamic layouts and text divided across many elements may be untranslated or incomplete.
+
+Downloaded files are checked against their published length and SHA-256 digest before use, including on cache hits. Regular windows share the files under `Translation Models` in the application directory. Incognito may read installed packs but keeps new ones in memory. **Settings → Advanced** lets you remove language files, select the target language and reset the list of sites where you suppressed the prompt.
+
 ## GitHub Live Folders
 
 Creating a Live Folder explicitly enables a public GitHub search. The browser sends the username, optional repository and optional team slug to `api.github.com`. It requests up to 50 open pull requests per selected filter and shows the most recently updated 100 unique entries. The active browser checks roughly every five minutes. Results can be incomplete if a search exceeds its limit. Hovering a pull request with folder previews enabled can request that public pull request and the checks for its head commit. GitHub's unauthenticated rate limits apply. The browser sends no login cookies or API tokens. Private repositories and private team membership are unavailable.

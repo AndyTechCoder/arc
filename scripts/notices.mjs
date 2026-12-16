@@ -11,6 +11,7 @@ export async function writeNotices(results) {
     (path) =>
       !packages[path].dev ||
       path === 'node_modules/electron' ||
+      path === 'node_modules/@browsermt/bergamot-translator' ||
       [...inputs].some(
         (file) => file.startsWith(path + '/') && !file.slice(path.length).includes('/node_modules/'),
       ),
@@ -28,6 +29,13 @@ export async function writeNotices(results) {
         name + ' ' + version + ' (' + (license || packages[path].license || 'see package') + ')',
         link,
         sources,
+        ...(name === '@browsermt/bergamot-translator'
+          ? [
+              'Unmodified translation worker and WebAssembly',
+              'Source: https://github.com/browsermt/bergamot-translator/tree/4917c11',
+              'License: https://www.mozilla.org/MPL/2.0/',
+            ]
+          : []),
         ...texts.map((s) => s.trim()),
       ]
         .filter(Boolean)

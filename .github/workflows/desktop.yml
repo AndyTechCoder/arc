@@ -35,6 +35,7 @@ jobs:
         run: xvfb-run -a -s '-screen 0 1600x1000x24' npm run test:e2e
         env:
           ARC_E2E_NO_SANDBOX: '1'
+          ARC_TEST_DOWNLOAD_MODEL: '1'
       - name: Package Linux
         run: npm run package -- --linux tar.gz --x64 --config.electronDist=node_modules/electron/dist
       - uses: actions/upload-artifact@v6
@@ -115,6 +116,8 @@ jobs:
           retention-days: 14
       - name: Exercise the Mac browser with the standard Chromium sandbox
         run: npm run test:e2e
+        env:
+          ARC_TEST_DOWNLOAD_MODEL: '1'
       - name: Start the native app from the read-only disk image
         if: github.event_name != 'pull_request'
         run: bash scripts/mac-smoke.sh

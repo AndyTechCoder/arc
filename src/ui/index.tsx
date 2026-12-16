@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
+import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
 import { pageById } from './store'
 import { App } from './App'
@@ -190,6 +191,7 @@ async function start() {
     const page = id && pageById(state, id)
     if (!page || page.url !== e.link) return
     if (e.action === 'quote') void shareQuote(page)
+    if (e.action === 'translate') void translate(page)
     if (e.action === 'captureImage' && current(state).page?.id === page.id)
       update((s) => {
         s.panel = { kind: 'capture', mode: 'image', box: e.box }

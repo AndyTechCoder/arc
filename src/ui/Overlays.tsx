@@ -2,6 +2,7 @@ import { GitHubFolder } from './spaces/GitHubFolder'
 import { SidebarMenu } from './browser/Toolbar'
 import { BoostEditor } from './tools/BoostEditor'
 import { Capture } from './tools/Capture'
+import { TranslateBubble } from './browser/Translation'
 import { OpenIn, SiteControl, SplitMenu } from './browser/SiteControl'
 import { NewSpace } from './spaces/NewSpace'
 import { ImportStart, ImportPreview } from './setup/Import'
@@ -129,6 +130,8 @@ function PanelContent({ panel: p }: { panel: Panel }) {
       return <SplitMenu />
     case 'openIn':
       return <OpenIn />
+    case 'translate':
+      return <TranslateBubble id={p.id} />
     case 'site':
       return <SiteControl panel={p} />
     case 'extensions':

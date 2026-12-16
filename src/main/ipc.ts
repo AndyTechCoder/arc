@@ -1,3 +1,4 @@
+import { translationPack, translationStorage } from './translation'
 import { pulls, pullDetails } from './pulls'
 import { join } from 'node:path'
 import {
@@ -179,6 +180,8 @@ export function serveIPC(
           y: Math.round(point.y),
         })
     },
+    translationPack,
+    translationStorage,
     copyQuote: async (_, { address, title, text, image }) => {
       const url = quoteURL(address, text)
       if (!url || text.length > 8000 || image.length > 4_000_000)

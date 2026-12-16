@@ -1,0 +1,166 @@
+import { ipcRenderer } from 'electron'
+import { detectAll } from 'tinyld/light'
+import { languageCode, type TranslationBatch, type TranslationTask } from '../shared/languages'
+
+// All node references stay inside the document's isolated preload. A new
+// navigation owns a different key even if the URL and guest ID are unchanged.
+let key = ''
+let active: ReturnType<typeof translateDocument> | undefined
+const skip =
+  'script,style,noscript,template,code,pre,kbd,samp,svg,math,canvas,textarea,input,select,[contenteditable]:not([contenteditable="false"]),[role=textbox],.notranslate,[hidden],[aria-hidden=true]'
+function allowed(node: Text) {
+  const el = node.parentElement
+  return !!el && el instanceof HTMLElement && el.translate && !el.isContentEditable && !el.closest(skip)
+}
+function meaningful(value: string) {
+  return /\p{L}/u.test(value) && !/^(?:https?:\/\/|www\.)\S+$|^\S+@\S+\.\S+$/i.test(value)
+}
+function detect() {
+  const root = document.documentElement
+  if (
+    !root ||
+    !document.body ||
+    !root.translate ||
+    document.querySelector('meta[name="google"][content*="notranslate" i]')
+  )
+    return ''
+  const declared = languageCode(
+    root.lang ||
+      document
+        .querySelector<HTMLMetaElement>('meta[http-equiv="content-language" i]')
+        ?.content.split(',')[0],
+  )
+  if (declared) return declared
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  let sample = ''
+  for (let k = 0; k < 400 && sample.length < 3500; k++) {
+    const node = walker.nextNode() as Text | null
+    if (!node) break
+    if (allowed(node)) sample += ' ' + node.data.slice(0, 3500 - sample.length).trim()
+  }
+  if (sample.trim().length < 100) return ''
+  const [top, next] = detectAll(sample)
+  return top && top.accuracy > 0.08 && (!next || top.accuracy > next.accuracy * 1.6)
+    ? (languageCode(top.lang) ?? '')
+    : ''
+}
+function identify() {
+  active?.restore()
+  active = undefined
+  key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+  ipcRenderer.sendToHost('language', { code: detect(), document: key })
+}
+document.addEventListener('DOMContentLoaded', identify, { once: true })
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) identify()
+})
+
+type Part = { node: Text; raw: string; source: string }
+function translateDocument(job: string) {
+  const restored = new WeakMap<Text, { raw: string; applied: string }>()
+  const pending = new Set<Text>()
+  const memo = new Map<string, string>()
+  let inFlight: Part[] | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let initial = true
+  let disposed = false
+
+  function apply({ node, raw, source }: Part, output: string) {
+    if (!output || source === output || !node.isConnected || node.data !== raw || !allowed(node)) return
+    const result = raw.replace(source, () => output)
+    restored.set(node, { raw, applied: result })
+    node.data = result
+  }
+  function visit(element: Node, callback: (text: Text) => void) {
+    if (element instanceof Text) {
+      callback(element)
+      return
+    }
+    const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    let node: Node | null
+    while ((node = nodes.nextNode())) callback(node as Text)
+  }
+  function queue(node: Text) {
+    if (pending.size >= 30_000 || !node.length || restored.get(node)?.applied === node.data) return
+    if (node.length <= 20_000 && meaningful(node.data.trim()) && allowed(node)) pending.add(node)
+  }
+  function send(first: boolean) {
+    if (disposed || inFlight) return
+    const batch: Part[] = []
+    const lines = new Set<string>()
+    let chars = 0
+    for (const node of pending) {
+      pending.delete(node)
+      const raw = node.data
+      if (!node.isConnected || !allowed(node) || restored.get(node)?.applied === raw) continue
+      const source = raw.trim()
+      if (!meaningful(source)) continue
+      const item = { node, raw, source }
+      if (memo.has(source)) {
+        apply(item, memo.get(source)!)
+        continue
+      }
+      batch.push(item)
+      if (!lines.has(source)) chars += source.length
+      lines.add(source)
+      if (lines.size >= (first ? 10 : 36) || chars >= (first ? 530 : 2400)) break
+    }
+    if (!batch.length && !first) return
+    inFlight = batch
+    const message: TranslationBatch = { document: key, job, lines: [...lines], initial }
+    ipcRenderer.sendToHost('translation-batch', message)
+    initial = false
+  }
+  const monitor = new MutationObserver((changes) => {
+    for (const c of changes) {
+      if (c.type === 'characterData') queue(c.target as Text)
+      else for (const child of c.addedNodes) visit(child, queue)
+    }
+    if (pending.size && !inFlight && timer === undefined)
+      timer = setTimeout(() => {
+        timer = undefined
+        send(false)
+      }, 180)
+  })
+  visit(document.body, queue)
+  monitor.observe(document.body, { subtree: true, characterData: true, childList: true })
+  send(true)
+  return {
+    job,
+    accept(results: string[]) {
+      if (!inFlight || disposed) return
+      let index = 0
+      const translations = new Map<string, string>()
+      for (const part of inFlight) {
+        if (!translations.has(part.source)) {
+          const value = results[index++] || part.source
+          translations.set(part.source, value)
+          if (memo.size < 4000) memo.set(part.source, value)
+        }
+        apply(part, translations.get(part.source)!)
+      }
+      inFlight = undefined
+      send(false)
+    },
+    restore() {
+      disposed = true
+      monitor.disconnect()
+      clearTimeout(timer)
+      if (document.body)
+        visit(document.body, (node) => {
+          const previous = restored.get(node)
+          if (previous && node.data === previous.applied && allowed(node)) node.data = previous.raw
+        })
+    },
+  }
+}
+
+ipcRenderer.on('translation', (_, task: TranslationTask) => {
+  if (!key || key !== task.document || !document.body) return
+  if (task.op === 'apply') {
+    if (active?.job === task.job) active.accept(task.results)
+    return
+  }
+  active?.restore()
+  active = task.op === 'begin' ? translateDocument(task.job) : undefined
+})

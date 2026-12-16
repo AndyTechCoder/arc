@@ -10,6 +10,7 @@ import {
 } from 'electron'
 import { extensionMenu } from './extensions'
 import { accelerator, commandsById, keyFor } from '../shared/commands'
+import { languageName, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
 import { profileFor, spaceById } from '../shared/workspace'
 import { downloadAs } from './downloads'
@@ -376,6 +377,7 @@ export function pageMenu(
       },
       { label: 'Select All', enabled: p.editFlags.canSelectAll, click: () => guest.selectAll() },
       divider,
+      command('Language Settings', 'settings:Advanced'),
       {
         label: 'Writing direction',
         submenu: [
@@ -418,6 +420,14 @@ export function pageMenu(
       divider,
       command('Save As…', 'save'),
       print,
+      {
+        label: 'Translate to ' + languageName(targetLanguage(ctx.store.data.settings, app.getLocale())),
+        enabled: !!webURL(url),
+        click: () => {
+          if (!guest.isDestroyed() && guest.getURL() === url)
+            send(ctx, 'context', { id: guest.id, link: url, action: 'translate' })
+        },
+      },
       divider,
     )
   }

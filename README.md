@@ -42,6 +42,8 @@ On Linux most Command shortcuts use Control. Keyboard shortcuts and their preced
 
 The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/screenshots/folder-preview.png) show two more states. Screenshots are from [the macOS test run](https://github.com/AndyTechCoder/arc/actions/runs/49909874512). The first is a native window capture. The in-app snapshots omit macOS window buttons.
 
+On a foreign-language page, choose **Translation Available** under the URL, then **Translate**. Use **Options** to change languages or stop seeing prompts for the site. **Use Original** restores the page. The browser downloads language packs from Mozilla on demand and translates locally. [How translation handles your data](docs/privacy.md#page-translation).
+
 ## Move a workspace
 
 Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. A saved sidebar can restore Profile groupings, shared Favorites, nested folders, links to the originating tab, split proportions and focus, mute settings, and supported Space colors. A Markdown export contains less information about how tabs were arranged.
@@ -70,5 +72,7 @@ npm run package -- --mac dmg zip --arm64 --x64
 ```
 
 The desktop suite uses temporary profiles and a local HTTP server. With a headless Linux desktop use `xvfb-run -a -s '-screen 0 1600x1000x24' npm run test:e2e`. Tests capture actual application windows in `test-results/`. Generated files and reference binaries are excluded from the repository.
+
+The full translation test uses `ARC_TEST_DOWNLOAD_MODEL=1 npm run test:e2e` to fetch a French model from Mozilla. For offline tests, set `ARC_TEST_MODELS` to a directory containing the verified French-to-English files named by their SHA-256 digests. Without either variable the model download test is skipped.
 
 [Implementation and reference notes](docs/reference.md) cover measurements, visual checks and areas that still need side-by-side comparison. Build-time notices for bundled dependencies are in `dist/THIRD-PARTY-NOTICES.txt`.

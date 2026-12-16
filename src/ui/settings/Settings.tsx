@@ -18,6 +18,7 @@ import {
   UserRound,
   Zap,
 } from 'lucide-react'
+import { languageName, languages, targetLanguage } from '../../shared/languages'
 import { current, present, request, useUI } from '../store'
 import { CheckBox, Lights, LineEdit } from '../common/Controls'
 import { settings } from '../browser/actions'
@@ -249,6 +250,55 @@ function Icon() {
   )
 }
 
+function Languages() {
+  const settings = useUI((s) => s.data.settings)
+  const [bytes, setBytes] = useState(0)
+  useEffect(() => {
+    void request('translationStorage', {}).then(setBytes)
+  }, [])
+  return (
+    <Card>
+      <Row
+        label="Translate pages to"
+        help="Translation runs on this device. On first use, Arc downloads language packs from Mozilla."
+      >
+        <Choice
+          label="Translate pages to"
+          value={settings.translateTarget}
+          onChange={(value) => preference('translateTarget', value)}
+        >
+          <option value="">
+            Automatic ({languageName(targetLanguage({ translateTarget: '' }, navigator.language))})
+          </option>
+          {languages.map((code) => (
+            <option key={code} value={code}>
+              {languageName(code)}
+            </option>
+          ))}
+        </Choice>
+      </Row>
+      <Row label="Translation">
+        <button
+          className="pref-button"
+          disabled={!settings.translateNeverHosts.length}
+          onClick={() => preference('translateNeverHosts', [])}
+        >
+          Reset Translated-site Prompts
+        </button>
+      </Row>
+      {bytes > 0 && (
+        <Row label="Language packs" help={Math.ceil(bytes / 1_000_000) + ' MB stored on this device.'}>
+          <button
+            className="pref-button"
+            onClick={() => void request('translationStorage', { clear: true }).then(setBytes)}
+          >
+            Remove Downloads
+          </button>
+        </Row>
+      )}
+    </Card>
+  )
+}
 function Advanced() {
   return (
     <>
@@ -303,6 +353,7 @@ function Advanced() {
         />
         <Option label="Enable Boosts on websites you visit" icon={Zap} color="#f5a300" name="boosts" />
       </Card>
+      <Languages />
       <Card>
         <Row label="Extensions">
           <button className="pref-button" onClick={() => void request('command', { id: 'extensions' })}>

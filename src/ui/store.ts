@@ -49,6 +49,7 @@ export type Panel =
   | { kind: 'sidebarMenu' }
   | { kind: 'spaceDialog'; id: ID; action: 'rename' | 'delete' | 'export'; to?: ID }
   | { kind: 'github'; spaceId: ID; id?: ID }
+  | { kind: 'translate'; id: ID }
   | { kind: 'site'; cycle?: number; released?: boolean }
   | { kind: 'theme'; spaceId: ID }
   | { kind: 'newSpace'; move?: ID[]; convert?: ID }
@@ -98,6 +99,7 @@ export interface GuestState {
   loadStart?: number
   hasDocument?: boolean
   highlight?: boolean
+  language?: import('../shared/languages').PageLanguage
   audible: boolean
   media?: MediaStatus
   color?: string

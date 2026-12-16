@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { disposeTranslation, translateBatch } from './translate'
 import { swipeHistory } from './historySwipe'
 import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
 import { bookmark, findPage } from '../../shared/workspace'
@@ -121,7 +122,13 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   view.addEventListener('did-stop-loading', complete)
   view.addEventListener('did-navigate', (e) => {
     faviconURL = ''
-    if (connected()) updateLocation(view, id, e.url)
+    if (connected()) {
+      disposeTranslation(id)
+      change(id, (r) => {
+        delete r.language
+      })
+      updateLocation(view, id, e.url)
+    }
   })
   view.addEventListener('did-navigate-in-page', (e) => {
     if (e.isMainFrame && connected()) updateLocation(view, id, e.url)
@@ -205,6 +212,15 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
         break
       case 'engage':
         engage(id)
+        break
+      case 'language':
+        disposeTranslation(id)
+        change(id, (r) => {
+          r.language = value
+        })
+        break
+      case 'translation-batch':
+        void translateBatch(id, value)
         break
       case 'highlight':
         change(id, (r) => {
@@ -366,6 +382,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       .catch(notifyError)
     return () => {
       removed = true
+      disposeTranslation(id)
       liveViews.delete(id)
       view.remove()
     }

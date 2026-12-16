@@ -210,6 +210,8 @@ export interface Requests {
   globalLittle: [boolean, boolean]
   defaultBrowser: [undefined, boolean]
   deleteProfile: [ID, boolean]
+  translationPack: [{ from: string; to: string }, import('./languages').TranslationPack]
+  translationStorage: [{ clear?: boolean }, number]
   firstPaint: [undefined, void]
   endDim: [undefined, void]
   trafficLights: [{ visible: boolean; floating: boolean; intro: boolean }, void]
@@ -240,7 +242,7 @@ export interface Events {
   shortcutPress: string
   shortcutRelease: string
   context:
-    | { id: number; link: string; action: 'quote' }
+    | { id: number; link: string; action: 'quote' | 'translate' }
     | {
         id: number
         link: string

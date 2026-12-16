@@ -80,6 +80,8 @@ export function defaults(): Preferences {
     toolbar: false,
     fullURL: false,
     sharedQuotes: true,
+    translateTarget: '',
+    translateNeverHosts: [],
     appearance: 'auto',
     peek: true,
     shiftPeek: true,

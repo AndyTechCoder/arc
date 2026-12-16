@@ -14,7 +14,15 @@ const common = {
   define: { 'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production') },
   bundle: true,
 }
-await mkdir('dist', { recursive: true })
+await mkdir('dist/translate', { recursive: true })
+// Keep the MPL-licensed Bergamot worker unchanged and isolated from both
+// the app's main process and the code of pages being translated.
+await Promise.all(
+  ['translator-worker.js', 'bergamot-translator-worker.js', 'bergamot-translator-worker.wasm'].map(
+    (file) =>
+      copyFile('node_modules/@browsermt/bergamot-translator/worker/' + file, 'dist/translate/' + file),
+  ),
+)
 const [, , main, ui] = await Promise.all([
   buildIcons(),
   copyFile('src/ui/index.html', 'dist/index.html'),

@@ -22,6 +22,8 @@ import {
 import { watchHistorySwipe } from '../../shared/historySwipe'
 import { swipeHistory } from './historySwipe'
 import type { HistoryEntry, Page, Profile } from '../../shared/types'
+import { TranslationButton } from './Translation'
+import { translationAvailable } from './translate'
 import { shareQuote } from './quote'
 import { permitsQuote } from '../../shared/quotes'
 import { cleanURL, displayURL, isLocal, navigateTo, webURL } from '../../shared/urls'
@@ -370,6 +372,7 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
       className={
         'address' +
         (quoting ? ' quoting' : '') +
+        (!wide && !quoting && translationAvailable(s, page) ? ' translatable' : '') +
         (wide ? ' wide' : '') +
         (status?.loading ? ' loading' : '') +
         (!page ? ' empty' : '')
@@ -389,6 +392,9 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
         {!page && <Search size={14} strokeWidth={2.1} />}
         <span dir="ltr">{label}</span>
       </button>
+      {page && !wide && !quoting && (
+        <TranslationButton sidebar activate={() => activate(page)} page={page} />
+      )}
       {page && quoting && <QuoteButton page={page} />}
       {page && !internal && (
         <div className="url-actions">
@@ -683,6 +689,7 @@ export function PageToolbar({
           <Crosshair size={16} />
         </IconButton>
         <i className="dev-rule dev-tools" />
+        <TranslationButton page={page} activate={() => activate(page)} />
         <IconButton label="Extensions Menu" className="ext-menu" onClick={site}>
           <Puzzle size={16} />
         </IconButton>
@@ -713,6 +720,7 @@ export function PageToolbar({
         {(!split || active) && (
           <>
             {pins}
+            <TranslationButton page={page} activate={() => activate(page)} />
             {webURL(page.url) && (
               <IconButton label="Site Control Center" className="site-trigger" onClick={site}>
                 <SiteIcon size={18} />
