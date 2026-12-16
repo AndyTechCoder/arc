@@ -36,6 +36,8 @@ import {
 } from '../store'
 import {
   closeCurrent,
+  revealItem,
+  copyNavigation,
   closePeek,
   closeTabs,
   cycleTab,
@@ -106,7 +108,10 @@ export function createFolder(position?: Position, ids = get().multi) {
   organize((s) => {
     hidePanel(s)
     const id = makeFolder(s.data, position ?? { spaceId, zone: 'pinned' }, 'Untitled', ids)
-    if (id) s.editing = { id, fresh: true }
+    if (id) {
+      revealItem(s, id)
+      s.editing = { id, fresh: true }
+    }
     s.multi = []
   })
 }
@@ -120,8 +125,9 @@ export function duplicateTab(id: ID, inSplit = false) {
     focusTab(id)
     openURL(activePage(tab).url, { axis: 'horizontal' })
   } else {
+    let copy: ID | undefined
     organize((s) => {
-      const copy = duplicate(
+      copy = duplicate(
         s.data,
         id,
         source.zone === 'favorites' ? { spaceId: s.spaceId, zone: 'today' } : undefined,
@@ -129,8 +135,10 @@ export function duplicateTab(id: ID, inSplit = false) {
       if (copy && tabById(s.data, copy)) {
         selectTab(s.data, copy, source.spaceId)
         selectInWindow(s, copy, source.spaceId)
+        revealItem(s, copy, source.spaceId)
       }
     })
+    if (copy) copyNavigation(id, copy)
   }
 }
 
@@ -566,6 +574,7 @@ export function execute(id: string) {
     case 'reveal':
       update((s) => {
         s.edge = s.layout.sidebarHidden
+        if (tab) revealItem(s, tab.id)
       })
       requestAnimationFrame(() =>
         document.querySelector<HTMLElement>('.side-row.current,.favorite.current,.new-tab')?.focus(),

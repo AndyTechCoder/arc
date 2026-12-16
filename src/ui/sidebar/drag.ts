@@ -2,7 +2,7 @@ import type { PointerEvent as ReactPointer } from 'react'
 import type { ID } from '../../shared/types'
 import { descendants, duplicate, locate } from '../../shared/workspace'
 import { current, get, organize, update, type BrowserState } from '../store'
-import { joinTabs, moveTo } from '../browser/navigation'
+import { joinTabs, moveTo, copyNavigation, revealItem } from '../browser/navigation'
 
 type Drag = NonNullable<BrowserState['drag']>
 function targetAt(drag: Drag, x: number, y: number): Partial<Drag> {
@@ -111,13 +111,20 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     } else if (drag.target) {
       if (ev.altKey) {
         const target = drag.target
+        const copies = new Map<ID, ID>()
         organize((s) => {
+          copies.clear()
           for (const item of ids) {
             const child = target.folderId
             if (child && descendants(s.data, [item]).includes(child)) continue
-            duplicate(s.data, item, target)
+            const copy = duplicate(s.data, item, target)
+            if (copy) {
+              copies.set(item, copy)
+              revealItem(s, copy, target.spaceId)
+            }
           }
         })
+        for (const [item, copy] of copies) copyNavigation(item, copy)
       } else moveTo(ids, drag.target)
     }
   }

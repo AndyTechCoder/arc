@@ -5,6 +5,7 @@ import { applyPatches, enablePatches, type Patch } from 'immer'
 import { createWorkspace, defaults, validateWorkspace } from '../shared/workspace'
 import type { Bookmark, Download, HistoryEntry, ID, Workspace } from '../shared/types'
 import { webURL } from '../shared/urls'
+import { navigationSnapshot, type SavedNavigation } from './navigation'
 
 enablePatches()
 
@@ -140,6 +141,10 @@ export class LibraryDB {
       CREATE INDEX IF NOT EXISTS history_date ON history(profile,lastVisit DESC);
       CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY, profile TEXT, started INTEGER, payload TEXT);
       CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS navigation(
+        profile TEXT NOT NULL, page TEXT NOT NULL, touched INTEGER NOT NULL, payload TEXT NOT NULL,
+        PRIMARY KEY(profile,page)
+      );
     `)
   }
 
@@ -173,9 +178,60 @@ export class LibraryDB {
     return rows as unknown as HistoryEntry[]
   }
 
+  saveNavigation(profile: ID, page: ID, url: string, stack: SavedNavigation, now = Date.now()) {
+    const snapshot = navigationSnapshot(stack, url)
+    if (!snapshot)
+      this.db.prepare('DELETE FROM navigation WHERE profile=? AND page=?').run(profile, page)
+    else
+      this.db
+        .prepare('INSERT OR REPLACE INTO navigation VALUES (?,?,?,?)')
+        .run(profile, page, now, JSON.stringify(snapshot))
+  }
+
+  navigation(profile: ID, page: ID, url: string): SavedNavigation | undefined {
+    const row = this.db
+      .prepare('SELECT payload FROM navigation WHERE profile=? AND page=?')
+      .get(profile, page)
+    if (!row) return
+    try {
+      return navigationSnapshot(JSON.parse(String(row.payload)), url)
+    } catch {
+      return
+    }
+  }
+
+  copyNavigation(profile: ID, from: ID, to: ID) {
+    this.db
+      .prepare(
+        'INSERT OR IGNORE INTO navigation SELECT profile,?,touched,payload FROM navigation WHERE profile=? AND page=?',
+      )
+      .run(to, profile, from)
+  }
+
+  // Removed items are undoable for this session. Trim their records when
+  // the browser next starts and only durable tabs and archives can return.
+  pruneNavigation(workspace: Workspace) {
+    const live = new Set<string>()
+    for (const item of Object.values(workspace.items))
+      if (item.kind === 'tab') for (const page of item.pages) live.add(page.id)
+    for (const entry of workspace.archive) for (const page of entry.tab.pages) live.add(page.id)
+    this.db
+      .prepare('DELETE FROM navigation WHERE page NOT IN (SELECT value FROM json_each(?))')
+      .run(JSON.stringify([...live]))
+  }
+
   removeHistory(profile: ID, url?: string, since = 0) {
-    if (url) this.db.prepare('DELETE FROM history WHERE profile=? AND url=?').run(profile, url)
-    else this.db.prepare('DELETE FROM history WHERE profile=? AND lastVisit>=?').run(profile, since)
+    if (url) {
+      this.db.prepare('DELETE FROM history WHERE profile=? AND url=?').run(profile, url)
+      this.db
+        .prepare(
+          "DELETE FROM navigation WHERE profile=? AND EXISTS (SELECT 1 FROM json_each(payload,'$.entries') WHERE value->>'url'=?)",
+        )
+        .run(profile, url)
+    } else {
+      this.db.prepare('DELETE FROM history WHERE profile=? AND lastVisit>=?').run(profile, since)
+      this.db.prepare('DELETE FROM navigation WHERE profile=? AND touched>=?').run(profile, since)
+    }
   }
 
   clearProfile(id: ID) {

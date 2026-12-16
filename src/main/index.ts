@@ -293,6 +293,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
         )
       }
       library = new LibraryDB(home)
+      if (!workspace.recovered) library.pruneNavigation(workspace.data)
       startMediaProtocol()
       applyIcon(workspace.data.settings.icon)
       const updateMenu = () => installMenu(mainBrowser, workspace.data.settings.shortcuts)

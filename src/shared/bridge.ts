@@ -15,6 +15,11 @@ export interface WindowLayout {
   collapsed: Record<ID, boolean>
 }
 
+export interface PageHistory {
+  entries: { url: string; title: string }[]
+  index: number
+}
+
 export interface WindowState {
   layout: WindowLayout
   spaceId: ID
@@ -144,12 +149,13 @@ export interface Requests {
   forget: [{ profileId: ID; url: string }, void]
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
   favicon: [{ id: number; url: string }, string | null]
-  guest: [{ id: number; op: GuestOp; index?: number }, Bookmark[] | string | void]
+  guest: [{ id: number; op: GuestOp; index?: number }, PageHistory | string | void]
   linkImage: [
     { id: number; rect: { x: number; y: number; width: number; height: number } },
     string | null,
   ]
-  prepareGuest: [ID, void]
+  prepareGuest: [{ pageId: ID; profileId: ID; url: string }, string]
+  cloneHistory: [{ profileId: ID; pages: { from: ID; to: ID }[] }, void]
   guestInfo: [
     {
       id: number

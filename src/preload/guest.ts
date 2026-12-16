@@ -282,3 +282,14 @@ window.addEventListener(
   },
   true,
 )
+
+// Retain the document scroll offset on tab suspension, without reading
+// form values, document text, or the page's JavaScript history state.
+function reportPosition() {
+  ipcRenderer.send('arc:position', { left: scrollX, top: scrollY })
+}
+document.addEventListener('scrollend', reportPosition)
+ipcRenderer.once('resume-scroll', (_, position: { left: number; top: number }) => {
+  if (history.scrollRestoration === 'manual' || scrollY || scrollX) return
+  window.scrollTo({ ...position, behavior: 'instant' })
+})

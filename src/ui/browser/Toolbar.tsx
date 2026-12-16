@@ -54,9 +54,9 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
   const op = forward ? 'forward' : 'back'
   const Icon = forward ? ForwardIcon : BackIcon
   async function history(point: { x: number; y: number }, tab = false) {
-    const list = await guestAction('history', page)
-    if (!Array.isArray(list) || !list.length) return
-    const index = list.findLastIndex((v) => v.url === page?.url)
+    const stack = await guestAction('history', page)
+    if (!stack || typeof stack !== 'object') return
+    const { entries: list, index } = stack
     if (tab) {
       const item = list[index + (forward ? 1 : -1)]
       if (item) openURL(item.url, { title: item.title })

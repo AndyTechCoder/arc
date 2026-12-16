@@ -1,12 +1,21 @@
-import { BrowserWindow, dialog, nativeImage, webContents, type WebContents, type Input } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  nativeImage,
+  webContents,
+  type WebContents,
+  type Input,
+} from 'electron'
 import { join } from 'node:path'
 import { actionFor, keyStroke } from '../shared/commands'
 import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { partition, send, type WindowContext } from './windows'
-import { selectGuest, trackGuest, tabReady } from './extensions'
+import { installed, selectGuest, trackGuest, tabReady } from './extensions'
 import { pageMenu } from './menus'
 import { profileSession } from './sessions'
+import { startNavigation } from './navigationGuest'
 
 const mac = process.platform === 'darwin'
 const guestPreferences = new Map<number, Requests['guestInfo'][0]>()
@@ -102,14 +111,43 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
   })
 }
 
+type Launch = Requests['prepareGuest'][0]
+const pending = new WeakMap<WindowContext, Map<string, Launch>>()
+const launches = new WeakMap<WebContents, Launch>()
+
+export async function prepareGuest(ctx: WindowContext, launch: Launch) {
+  if (!webURL(launch.url)) throw Error('Unsupported URL')
+  await installed(profileSession(ctx, launch.profileId))
+  const map = pending.get(ctx) ?? new Map<string, Launch>()
+  pending.set(ctx, map)
+  // This one-use identifier is consumed before Electron loads anything.
+  const source = 'about:blank#' + crypto.randomUUID()
+  map.set(source, launch)
+  setTimeout(() => map.delete(source), 30000).unref()
+  return source
+}
+
 export function allowGuests(ctx: WindowContext) {
   const shell = ctx.window.webContents
   shell.on('will-attach-webview', (event, prefs, params) => {
     const profile = ctx.store.data.profiles.find(
       (p) => partition(p.id, ctx.options.mode === 'incognito') === params.partition,
     )
-    if (!profile || !webURL(params.src)) return event.preventDefault()
-    profileSession(ctx, profile.id)
+    const launch = pending.get(ctx)?.get(params.src)
+    if (!profile || !launch || profile.id !== launch.profileId) return event.preventDefault()
+    pending.get(ctx)?.delete(params.src)
+    const session = profileSession(ctx, profile.id)
+    // Creation happens synchronously, attachment can finish out of order
+    // when loading several panes. Pair by WebContents, never by URL/order.
+    const pair = (_: Electron.Event, guest: WebContents) => {
+      if (guest.hostWebContents === shell && guest.session === session) launches.set(guest, launch)
+    }
+    app.once('web-contents-created', pair)
+    queueMicrotask(() => app.off('web-contents-created', pair))
+    // Leave the initial document uncommitted until the host pairs this
+    // exact guest with its page ID. Even loading about:blank consumes the
+    // one opportunity to call Chromium's navigationHistory.restore().
+    params.src = ''
     Object.assign(prefs, {
       nodeIntegration: false,
       nodeIntegrationInSubFrames: false,
@@ -140,6 +178,12 @@ export function allowGuests(ctx: WindowContext) {
       if (main && !webURL(url)) event.preventDefault()
     })
     guest.once('destroyed', () => guestPreferences.delete(id))
+    const launch = launches.get(guest)
+    if (!launch) {
+      console.error('Missing browser tab registration')
+      return
+    }
+    startNavigation(ctx, guest, launch)
   })
 }
 
@@ -221,7 +265,10 @@ export async function operateGuest(ctx: WindowContext, { id, op, index }: Reques
       guest.stop()
       break
     case 'history':
-      return history.getAllEntries().map(({ title, url }) => ({ title, url }))
+      return {
+        entries: history.getAllEntries().map(({ title, url }) => ({ title, url })),
+        index: history.getActiveIndex(),
+      }
     case 'restore':
       if (index !== undefined && index >= 0 && index < history.length()) history.goToIndex(index)
       break

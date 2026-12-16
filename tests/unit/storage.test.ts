@@ -79,3 +79,30 @@ test('a failed atomic save preserves the previous file and retries the dirty wor
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('session history is profile scoped, bounded and never writes encoded form state', () => {
+  const db = new LibraryDB()
+  const entries = Array.from({ length: 100 }, (_, n) => ({
+    url: 'https://docs.test/' + n,
+    title: 'Page ' + n,
+    pageState: 'sensitive',
+  }))
+  entries[51].url = 'file:///untrusted'
+  const url = entries[50].url
+  db.saveNavigation('personal', 'page', url, { entries, index: 50, scroll: { top: 123.5, left: 0 } })
+  assert.equal(db.navigation('work', 'page', url), undefined)
+  assert.equal(db.navigation('personal', 'page', 'https://docs.test/1'), undefined)
+  const saved = db.navigation('personal', 'page', url)!
+  assert.equal(saved.entries.length, 48)
+  assert.equal(saved.index, 24)
+  assert.equal(saved.scroll?.top, 123.5)
+  assert.deepEqual(saved.entries[24], { url, title: 'Page 50' })
+  assert.equal(JSON.stringify(saved).includes('sensitive'), false)
+  assert.equal(JSON.stringify(saved).includes('file:'), false)
+  db.copyNavigation('personal', 'page', 'clone')
+  assert.deepEqual(db.navigation('personal', 'clone', url), saved)
+  db.removeHistory('personal', entries[49].url)
+  assert.equal(db.navigation('personal', 'clone', url), undefined)
+  assert.equal(db.navigation('personal', 'page', url), undefined)
+  db.close()
+})

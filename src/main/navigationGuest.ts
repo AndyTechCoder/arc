@@ -1,0 +1,74 @@
+import { webContents, type WebContents } from 'electron'
+import type { Requests } from '../shared/bridge'
+import { webURL } from '../shared/urls'
+import { fromGuest, type WindowContext } from './windows'
+import type { SavedNavigation } from './navigation'
+
+type Launch = Requests['prepareGuest'][0]
+const live = new WeakMap<WebContents, Launch>()
+
+export function clearNavigation(ctx: WindowContext, profileId: string, url?: string) {
+  for (const guest of webContents.getAllWebContents()) {
+    if (live.get(guest)?.profileId !== profileId || fromGuest(guest)?.library !== ctx.library) continue
+    const history = guest.navigationHistory
+    if (!url) history.clear()
+    else
+      for (let i = history.length() - 1; i >= 0; i--) {
+        if (i !== history.getActiveIndex() && history.getEntryAtIndex(i)?.url === url)
+          history.removeEntryAtIndex(i)
+      }
+  }
+}
+
+export function startNavigation(ctx: WindowContext, guest: WebContents, launch: Launch) {
+  live.set(guest, launch)
+  const { library } = ctx
+  const { pageId, profileId, url } = launch
+  const saved = library.navigation(profileId, pageId, url)
+  const history = guest.navigationHistory
+  let scroll = saved?.scroll
+  let restoring = true
+  // Only a settled, top-level web document can update its own record.
+  function record() {
+    if (guest.isDestroyed() || ctx.window.isDestroyed()) return
+    const current = guest.getURL()
+    if (!webURL(current)) return
+    const index = history.getActiveIndex()
+    const entries = history.getAllEntries()
+    if (entries[index]?.url !== current) return
+    try {
+      library.saveNavigation(profileId, pageId, current, { index, entries, scroll })
+    } catch {
+      // Running out of disk space must not interrupt navigation.
+      console.warn('Could not save tab history')
+    }
+  }
+  guest.on('did-navigate', (_, current) => {
+    if (current !== url || !restoring) scroll = undefined
+    record()
+  })
+  guest.on('did-navigate-in-page', (_, current, main) => {
+    if (!main) return
+    if (current !== url || !restoring) scroll = undefined
+    record()
+  })
+  guest.on('did-finish-load', () => {
+    if (restoring && scroll && guest.getURL() === url) guest.send('resume-scroll', scroll)
+    restoring = false
+    record()
+  })
+  guest.ipc.on('arc:position', (event, position: SavedNavigation['scroll']) => {
+    if (guest.isDestroyed() || event.senderFrame !== guest.mainFrame || restoring || !position) return
+    if (!Number.isFinite(position.left) || !Number.isFinite(position.top)) return
+    scroll = position
+    record()
+  })
+  // Chromium handles history entries and navigation itself, including
+  // repeated visits to one URL. Only the selected entry issues a request.
+  if (saved && saved.entries.length > 1) {
+    void history.restore({ entries: saved.entries, index: saved.index }).catch(() => {
+      if (!guest.isDestroyed() && !guest.getURL() && !guest.isLoading())
+        void guest.loadURL(url).catch(() => {})
+    })
+  } else void guest.loadURL(url).catch(() => {})
+}

@@ -12,6 +12,7 @@ const webpage = (title: string) =>
   '<!doctype html><meta charset="utf-8"><title>' +
   title +
   '</title>' +
+  (title === 'A postcard from Rome' ? '<style>body{min-height:3000px}</style>' : '') +
   '<style>body{background:#f5f1e6;color:#302411;max-width:690px;margin:8% auto;font:19px Georgia;padding:0 8%}header{color:#71563f;font:12px Arial;letter-spacing:3px;border-bottom:1px solid #4322;padding-bottom:12px}h1{font-size:46px;font-weight:400}a{color:inherit;font-size:17px;display:block;margin:15px 0}input{padding:12px;background:#ffffff77;border-radius:6px;border:1px solid #0002;font-size:17px}</style>' +
   '<header>TRAVEL JOURNAL</header><h1>' +
   title +

@@ -8,6 +8,7 @@ import {
   closeItem,
   combine,
   findPage,
+  descendants,
   locate,
   MAX_PANES,
   pageFor,
@@ -270,6 +271,7 @@ export function openURL(
       s.peekNew = undefined
     }
     const added = addTab(s.data, created, dest, !options.background)
+    if (dest.zone === 'pinned') revealItem(s, added.id, dest.spaceId)
     addedId = added.id
     if (options.background) {
       wake(s, created, target.profileId)
@@ -475,9 +477,36 @@ export function restoreEntry(entryId?: ID) {
   focusContent()
 }
 
+export function revealItem(s: BrowserState, id: ID, preferred = s.spaceId) {
+  let pos = locate(s.data, id, preferred)
+  if (!pos || pos.zone !== 'pinned') return
+  s.layout.collapsed[pos.spaceId] = false
+  while (pos?.folderId) {
+    s.layout.folders[pos.folderId] = true
+    pos = locate(s.data, pos.folderId, preferred)
+  }
+}
+
+export function copyNavigation(source: ID, copy: ID) {
+  const { data, spaceId } = get()
+  const a = locate(data, source, spaceId),
+    b = locate(data, copy, spaceId)
+  if (!a || !b) return
+  const profileId = spaceById(data, a.spaceId).profileId
+  if (profileId !== spaceById(data, b.spaceId).profileId) return
+  const gather = (id: ID) => descendants(data, [id]).flatMap((item) => tabById(data, item)?.pages ?? [])
+  const originals = gather(source)
+  const copies = gather(copy)
+  if (originals.length !== copies.length) return
+  const pages = originals.flatMap((p, i) =>
+    p.url === copies[i].url && webURL(p.url) ? [{ from: p.id, to: copies[i].id }] : [],
+  )
+  if (pages.length) void request('cloneHistory', { profileId, pages }).catch(notifyError)
+}
+
 export function pin(tab: Tab, spaceId = get().spaceId) {
   organize((s) => {
-    togglePin(s.data, tab.id, spaceId)
+    if (togglePin(s.data, tab.id, spaceId)) revealItem(s, tab.id, spaceId)
   })
 }
 
@@ -487,6 +516,7 @@ export function moveTo(ids: ID[], dest: Position) {
   organize((s) => {
     moved = moveItems(s.data, ids, dest)
     if (!moved) return
+    if (dest.zone === 'pinned' && ids.length) revealItem(s, ids[0], dest.spaceId)
     if (active && ids.includes(active) && dest.spaceId === s.spaceId) {
       selectTab(s.data, active, dest.spaceId)
       selectInWindow(s, active)

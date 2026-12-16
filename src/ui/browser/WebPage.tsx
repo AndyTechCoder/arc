@@ -268,7 +268,6 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     // setWindowOpenHandler. Electron otherwise drops them before dispatch.
     view.setAttribute('allowpopups', '')
     view.setAttribute('aria-label', 'Web content')
-    view.setAttribute('src', info.initialURL)
     let removed = false
     bindPage(view, id, () => {
       styleKey.current = ''
@@ -276,9 +275,10 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     })
     // Wait for Profile content scripts before the first page request, including
     // after a cold launch. A tab may have closed while the extensions loaded.
-    void request('prepareGuest', info.profileId)
-      .then(() => {
+    void request('prepareGuest', { profileId: info.profileId, pageId: id, url: info.initialURL })
+      .then((source) => {
         if (removed || !parent.isConnected) return
+        view.setAttribute('src', source)
         parent.append(view)
         liveViews.set(id, view)
         const state = get()

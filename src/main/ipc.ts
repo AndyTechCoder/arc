@@ -15,10 +15,11 @@ import type { Requests, WindowOptions } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { answerPermission, extensions, profileSession } from './sessions'
 import { capture, importFile, mediaAction, saveFile, shareCapture } from './files'
-import { configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
+import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
 import { chooseDirectory, controlDownload, downloadsDirectory } from './downloads'
 import { installed } from './extensions'
 import { nativeMenu } from './menus'
+import { clearNavigation } from './navigationGuest'
 import { broadcast, send, windows, type WindowContext } from './windows'
 
 type Handlers = {
@@ -166,12 +167,14 @@ export function serveIPC(
       ctx.library.visit(arg.profileId, arg.page, arg.count)
     },
     forget: (ctx, arg) => {
+      clearNavigation(ctx, arg.profileId, arg.url)
       ctx.library.removeHistory(arg.profileId, arg.url)
       broadcast(ctx.store, 'historyChanged', arg.profileId)
     },
     clear: async (ctx, { profileId, kinds, since, origin }) => {
       const ses = profileSession(ctx, profileId)
       if (kinds.includes('history')) {
+        clearNavigation(ctx, profileId)
         ctx.library.removeHistory(profileId, undefined, since)
         broadcast(ctx.store, 'historyChanged', profileId)
       }
@@ -182,7 +185,11 @@ export function serveIPC(
         })
       if (kinds.includes('cache')) await ses.clearCache()
     },
-    prepareGuest: (ctx, profileId) => installed(profileSession(ctx, profileId)),
+    prepareGuest,
+    cloneHistory: (ctx, { profileId, pages }) => {
+      if (!ctx.store.data.profiles.some((p) => p.id === profileId)) return
+      for (const { from, to } of pages) ctx.library.copyNavigation(profileId, from, to)
+    },
     guest: operateGuest,
     guestInfo: configureGuest,
     linkImage: async (ctx, { id, rect }) => {
