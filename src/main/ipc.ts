@@ -14,7 +14,7 @@ import type { Patch } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { answerPermission, extensions, profileSession } from './sessions'
-import { capture, importFile, mediaAction, saveFile, shareCapture } from './files'
+import { capture, importFile, mediaAction, saveFile, shareCapture, clearProfileMedia } from './files'
 import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
 import { chooseDirectory, controlDownload, downloadsDirectory } from './downloads'
 import { installed } from './extensions'
@@ -175,6 +175,8 @@ export function serveIPC(
       broadcast(ctx.store, 'historyChanged', arg.profileId)
     },
     clear: async (ctx, { profileId, kinds, since, origin }) => {
+      if (origin !== undefined && (!webURL(origin) || webURL(origin)?.origin !== origin))
+        throw Error('Invalid site origin')
       const ses = profileSession(ctx, profileId)
       if (kinds.includes('history')) {
         clearNavigation(ctx, profileId)
@@ -186,7 +188,15 @@ export function serveIPC(
           origin,
           storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'],
         })
-      if (kinds.includes('cache')) await ses.clearCache()
+      if (kinds.includes('cache')) {
+        if (origin)
+          await ses.clearData({
+            dataTypes: ['cache'],
+            origins: [origin],
+            originMatchingMode: 'origin-in-all-contexts',
+          })
+        else await ses.clearCache()
+      }
     },
     prepareGuest,
     cloneHistory: (ctx, { profileId, pages }) => {
@@ -245,7 +255,7 @@ export function serveIPC(
       return []
     },
     download: (ctx, { id, op }) => controlDownload(ctx, id, op),
-    permission: (ctx, { id, allow }) => answerPermission(ctx, id, allow),
+    permission: answerPermission,
     import: importFile,
     saveFile,
     capture,
@@ -280,6 +290,8 @@ export function serveIPC(
       await ses.clearCache()
       ctx.library.removeHistory(id)
       ctx.library.clearProfile(id)
+      if (!available()) return false
+      await clearProfileMedia(ctx, id)
       return available()
     },
     openDownloads: async (ctx, id) => {

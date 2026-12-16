@@ -1,4 +1,5 @@
 import { type Grant, type Profile, type SitePreferences } from '../../shared/types'
+import { setGrant } from '../../shared/permissions'
 import { patchWorkspace } from '../store'
 import { Choice } from './Fields'
 
@@ -37,7 +38,7 @@ export function SitePermissions({
   const all: ReadonlyArray<readonly [string, string]> = [
     ...permissions,
     ...Object.keys(active ?? {})
-      .filter((key) => !permissions.some(([k]) => k === key))
+      .filter((key) => key !== 'media' && !permissions.some(([k]) => k === key))
       .map((key) => [key, key === 'media' ? 'Camera and microphone' : key] as const),
   ]
   return (
@@ -54,13 +55,7 @@ export function SitePermissions({
               onChange={(value) =>
                 siteEdit(profile.id, origin, (site) => {
                   const grants = (site.permissions ??= {})
-                  if (key.startsWith('media:') && grants.media) {
-                    const other = key === 'media:video' ? 'media:audio' : 'media:video'
-                    grants[other] ??= grants.media
-                    delete grants.media
-                  }
-                  if (value === 'ask') delete grants[key]
-                  else grants[key] = value as Grant
+                  setGrant(grants, key, value === 'ask' ? undefined : (value as Grant))
                 })
               }
             >

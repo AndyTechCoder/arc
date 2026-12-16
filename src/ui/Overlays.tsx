@@ -110,23 +110,17 @@ function Switcher({ panel }: { panel: Extract<Panel, { kind: 'switcher' }> }) {
 
 function Permissions() {
   const s = useUI()
-  const permission = s.permission
-  if (!permission) return null
-  const matching = Object.entries(s.awake).find(([, runtime]) => runtime.guestId === permission.guestId)
-  if (!matching || matching[0] !== current(s).page?.id) return null
-  const { origin, label, id, permission: key } = permission
+  const { page, status } = current(s)
+  const permission = s.permissions.find(
+    (p) => p.guestId === status?.guestId && p.origin === webURL(page?.url ?? '')?.origin,
+  )
+  if (!permission || !s.focused || s.library || s.panel) return null
+  const { origin, label, id } = permission
   function answer(allow: boolean, save: boolean) {
-    if (save)
-      update((d) => {
-        const { profile } = current(d)
-        profile.sites[origin] ??= {}
-        profile.sites[origin].permissions ??= {}
-        profile.sites[origin].permissions![key] = allow ? 'allow' : 'deny'
-      })
     update((d) => {
-      d.permission = undefined
+      d.permissions = d.permissions.filter((p) => p.id !== id)
     })
-    void request('permission', { id, allow })
+    void request('permission', { id, allow, save })
   }
   return (
     <div className="permission floating-panel">

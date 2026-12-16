@@ -162,9 +162,13 @@ type Fixtures = { desktop: Desktop }
 export const test = base.extend<Fixtures>({
   desktop: async ({}, use, testInfo) => {
     const profile = await mkdtemp(join(tmpdir(), 'arc-e2e-'))
+    let hits = 0
     const server = createServer((req, res) => {
       const uri = req.url ?? '/'
-      if (uri === '/download') {
+      if (uri === '/cached') {
+        res.writeHead(200, { 'Cache-Control': 'max-age=7200, immutable', 'Content-Type': 'text/plain' })
+        res.end(String(++hits))
+      } else if (uri === '/download') {
         res.writeHead(200, {
           'Content-Type': 'text/plain',
           'Content-Disposition': 'attachment; filename=Rome.txt',

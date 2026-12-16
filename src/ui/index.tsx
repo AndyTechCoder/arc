@@ -128,7 +128,12 @@ async function start() {
   })
   on('permission', (p) =>
     update((s) => {
-      s.permission = p
+      s.permissions.push(p)
+    }),
+  )
+  on('permissionClosed', (id) =>
+    update((s) => {
+      s.permissions = s.permissions.filter((p) => p.id !== id)
     }),
   )
   let downloadTimer = 0
@@ -216,7 +221,7 @@ async function start() {
     setInterval(() => {
       const s = get()
       const hours = s.data.settings.littleArchiveHours
-      if (s.focused || s.permission || !hours) {
+      if (s.focused || s.permissions.length || !hours) {
         active = Date.now()
         return
       }

@@ -109,7 +109,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   mediaFullscreen?: ID
   expanded?: ID
   find?: { query: string; matches: number; current: number }
-  permission?: PermissionRequest
+  permissions: PermissionRequest[]
   toast?: {
     message: string
     action?: string
@@ -392,6 +392,7 @@ export function init(boot: Bootstrap) {
     ].slice(0, 80),
     awake: {},
     parked: {},
+    permissions: [],
     peekOrigins: {},
     multi: [],
     focused: true,

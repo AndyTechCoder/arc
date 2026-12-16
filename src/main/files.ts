@@ -20,7 +20,7 @@ export function startMediaProtocol() {
         headers: {
           'Access-Control-Allow-Origin': '*',
           'Content-Type': 'image/png',
-          'Cache-Control': 'private, max-age=600',
+          'Cache-Control': 'private, no-store',
         },
       })
     } catch {
@@ -126,5 +126,28 @@ export async function mediaAction(ctx: WindowContext, { id, op }: Requests['medi
         icon: nativeImage.createFromPath(path).resize({ width: 112 }),
       })
       break
+  }
+}
+
+export async function clearProfileMedia(ctx: WindowContext, profileId: string) {
+  const { docs, media } = ctx.store.data
+  const remove = new Set<string>()
+  const keep = new Set<string>()
+  const files = (owner: string) => (owner === profileId ? remove : keep)
+  for (const item of media) files(item.profileId).add(item.id)
+  for (const doc of Object.values(docs)) {
+    if (doc.type !== 'easel') continue
+    for (const item of doc.objects) {
+      const match = item.href?.match(/^arc-media:\/\/([0-9a-f-]{36})\/?$/i)
+      if (match) files(doc.profileId).add(match[1])
+    }
+  }
+  for (const id of remove) {
+    if (keep.has(id)) continue
+    try {
+      await unlink(mediaPath(id))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
   }
 }

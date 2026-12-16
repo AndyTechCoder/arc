@@ -8,11 +8,13 @@ import {
   type WebContents,
 } from 'electron'
 import { join } from 'node:path'
+import { produceWithPatches } from 'immer'
+import { checkGrants, permissionKeys, setGrant } from '../shared/permissions'
 import { readFile } from 'node:fs/promises'
 import { listenForDownloads } from './downloads'
 import { installed, startExtensions, storeExtension, removeExtension } from './extensions'
 import { installBlocker } from './filters'
-import { fromGuest, partition, send, type WindowContext } from './windows'
+import { fromGuest, partition, send, broadcast, type WindowContext } from './windows'
 import { uid } from '../shared/workspace'
 import { webURL } from '../shared/urls'
 import type { ID } from '../shared/types'
@@ -21,7 +23,7 @@ import type { ExtensionInfo, Requests } from '../shared/bridge'
 const initialized = new WeakSet<Session>()
 const pending = new Map<
   string,
-  { guest: WebContents; origin: string; finish: (allow: boolean) => void }
+  { guest: WebContents; origin: string; finish: (allow: boolean, save?: boolean) => void }
 >()
 const permissionNames: Record<string, string> = {
   notifications: 'send notifications',
@@ -47,51 +49,71 @@ const implicit = new Set([
   'background-sync',
 ])
 
-export function answerPermission(ctx: WindowContext, id: string, allow: boolean) {
+export function answerPermission(ctx: WindowContext, { id, allow, save }: Requests['permission'][0]) {
   const request = pending.get(id)
   if (!request || request.guest.isDestroyed() || fromGuest(request.guest) !== ctx) return
-  request.finish(allow && webURL(request.guest.getURL())?.origin === request.origin)
+  if (!ctx.window.isFocused() || webURL(request.guest.getURL())?.origin !== request.origin)
+    return request.finish(false)
+  request.finish(allow, save)
 }
 
 function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
-  const grant = (origin: string, key: string) =>
-    ctx.store.data.profiles.find((p) => p.id === profileId)?.sites[origin]?.permissions?.[key]
+  const policy = (origin: string, keys: string[]) =>
+    checkGrants(
+      ctx.store.data.profiles.find((p) => p.id === profileId)?.sites[origin]?.permissions,
+      keys,
+    )
   ses.setPermissionCheckHandler((guest, permission, requestingOrigin, details) => {
     const origin = webURL(requestingOrigin)?.origin
     if (!origin || (guest && origin !== webURL(guest.getURL())?.origin)) return false
-    const key =
-      permission === 'media' && details.mediaType && details.mediaType !== 'unknown'
-        ? 'media:' + details.mediaType
-        : permission
-    return (
-      implicit.has(key) ||
-      grant(origin, key) === 'allow' ||
-      (permission === 'media' && grant(origin, 'media') === 'allow')
-    )
+    if (implicit.has(permission)) return true
+    return policy(
+      origin,
+      permissionKeys(permission, details.mediaType ? [details.mediaType] : undefined),
+    ).allowed
   })
   ses.setPermissionRequestHandler((guest, permission, callback, details) => {
     const owner = fromGuest(guest)
-    const url = webURL(details.requestingUrl)
-    const origin = url?.origin
+    const origin = webURL(details.requestingUrl)?.origin
     if (!owner || !origin || origin !== webURL(guest.getURL())?.origin) return callback(false)
     if (implicit.has(permission)) return callback(true)
-    const key =
-      permission === 'media' && 'mediaTypes' in details && details.mediaTypes?.length === 1
-        ? 'media:' + details.mediaTypes[0]
-        : permission
-    if (!permissionNames[key]) return callback(false)
-    const existing = grant(origin, key)
-    if (existing) return callback(existing === 'allow')
+    const keys = permissionKeys(permission, 'mediaTypes' in details ? details.mediaTypes : undefined)
+    if (keys.some((k) => !Object.hasOwn(permissionNames, k))) return callback(false)
+    const { denied, allowed, unanswered } = policy(origin, keys)
+    if (denied || allowed) return callback(allowed)
+    // Bound a misbehaving page to a handful of outstanding prompts.
+    if ([...pending.values()].filter((p) => p.guest === guest).length >= 5) return callback(false)
+    const key = unanswered.length > 1 ? 'media' : unanswered[0]
     const id = uid()
-    const finish = (allow: boolean) => {
+    const finish = (allow: boolean, save = false) => {
       if (!pending.delete(id)) return
       clearTimeout(timeout)
-      guest.removeListener('destroyed', cancel)
+      guest.off('destroyed', cancel)
+      guest.off('did-start-navigation', navigating)
+      if (!owner.window.isDestroyed()) send(owner, 'permissionClosed', id)
+      if (guest.isDestroyed() || owner.window.isDestroyed()) return callback(false)
+      const now = policy(origin, keys)
+      if (now.denied || !ctx.store.data.profiles.some((p) => p.id === profileId)) return callback(false)
+      if (save) {
+        const [, changes] = produceWithPatches(ctx.store.data, (data) => {
+          const profile = data.profiles.find((p) => p.id === profileId)!
+          const site = (profile.sites[origin] ??= {})
+          const grants = (site.permissions ??= {})
+          for (const k of unanswered)
+            if (now.unanswered.includes(k)) setGrant(grants, k, allow ? 'allow' : 'deny')
+        })
+        if (changes.length && !ctx.store.commit(ctx.store.revision, changes))
+          broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches: changes })
+      }
       callback(allow)
     }
     const cancel = () => finish(false)
+    const navigating = (event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => {
+      if (event.isMainFrame && !event.isSameDocument) cancel()
+    }
     const timeout = setTimeout(cancel, 60_000)
     guest.once('destroyed', cancel)
+    guest.on('did-start-navigation', navigating)
     pending.set(id, { guest, origin, finish })
     send(owner, 'permission', {
       id,

@@ -170,7 +170,7 @@ export interface Requests {
   ]
   suggestion: [{ profileId: ID; query: string }, string[]]
   download: [{ id: ID; op: DownloadOp }, void]
-  permission: [{ id: ID; allow: boolean }, void]
+  permission: [{ id: ID; allow: boolean; save: boolean }, void]
   import: [undefined, ImportFile | null]
   saveFile: [{ name: string; data: string | Uint8Array }, boolean]
   capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]
@@ -201,6 +201,7 @@ export interface Events {
   command: string
   link: LinkMessage
   permission: PermissionRequest
+  permissionClosed: ID
   download: Download
   removeDownload: string
   fullscreen: boolean
