@@ -92,7 +92,7 @@ export function usePaging() {
       const s = get()
       return (
         s.focused &&
-        !s.panel &&
+        (!s.panel || s.panel.kind === 'theme') &&
         !s.editing &&
         !s.drag &&
         s.spaceId === track.space &&
@@ -143,12 +143,25 @@ export function usePaging() {
       animation = requestAnimationFrame(draw)
     }
     function wheel(e: WheelEvent) {
-      const target = e.target instanceof Element ? e.target : null
+      let target = e.target instanceof Element ? e.target : null
+      if (target?.matches('.theme-layer') && get().panel?.kind === 'theme')
+        target =
+          document
+            .elementsFromPoint(e.clientX, e.clientY)
+            .find((el) => el.closest('.sidebar,.library')) ?? null
       if (!target?.closest('.sidebar,.library') || e.ctrlKey || e.metaKey || e.altKey) return
       const rail = target.closest('.space-dots')
       if (rail && (rail.scrollWidth > rail.clientWidth || rail.matches('.dragging-space'))) return
       const s = get()
-      if (s.drag || s.editing || s.panel || s.mediaFullscreen || s.intro || !s.focused) return
+      if (
+        s.drag ||
+        s.editing ||
+        (s.panel && s.panel.kind !== 'theme') ||
+        s.mediaFullscreen ||
+        s.intro ||
+        !s.focused
+      )
+        return
       const shift = e.shiftKey && !e.deltaX
       const dx =
         (shift ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 10 : e.deltaMode === 2 ? libraryTravel : 1)

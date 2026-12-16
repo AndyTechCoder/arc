@@ -13,14 +13,19 @@ export function nativeSwipe({ x, y, direction }: { x: number; y: number; directi
   if (
     performance.now() - lastGesture < 250 ||
     !s.focused ||
-    s.panel ||
+    (s.panel && s.panel.kind !== 'theme') ||
     s.editing ||
     s.drag ||
     s.intro ||
     s.mediaFullscreen
   )
     return
-  const target = document.elementFromPoint(x, y)
+  let target = document.elementFromPoint(x, y)
+  if (s.panel?.kind === 'theme') {
+    if (!target?.matches('.theme-layer')) return
+    target = document.elementsFromPoint(x, y).find((el) => el.closest('.sidebar,.library')) ?? null
+    if (!target) return
+  }
   if (target?.closest('.sidebar,.library')) {
     if (s.library && direction === 'left') {
       showLibrary()

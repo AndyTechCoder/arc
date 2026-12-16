@@ -636,25 +636,12 @@
   backdrop-filter: blur(40px) saturate(1.45);
 }
 .dark .theme-editor {
-  --card-color: color-mix(in srgb, var(--key, var(--base)) 12%, #303034);
-  background: color-mix(in srgb, var(--card-color) 74%, transparent);
+  --card-color: color-mix(in srgb, var(--key, var(--base)) 16%, #303339);
+  background: color-mix(in srgb, var(--card-color) 70%, transparent);
   box-shadow:
     0 0 0 0.8px #000a,
     0 9px 40px #0006,
     inset 0 0 0 0.8px #fff3;
-}
-.theme-editor::before {
-  content: '';
-  position: absolute;
-  top: calc(var(--mark) - 8px);
-  left: -7px;
-  width: 15px;
-  height: 15px;
-  border-radius: 3px;
-  transform: rotate(45deg);
-  background: var(--card-color);
-  clip-path: polygon(0 0, 100% 100%, 0 100%);
-  box-shadow: -1px 1px 1px #0001;
 }
 .theme-container {
   display: flex;
@@ -673,7 +660,7 @@
   flex: none;
   border-radius: 7px;
   overflow: hidden;
-  background: rgb(var(--panel-rgb) / 0.044);
+  background: rgb(var(--panel-rgb) / 0.04);
 }
 .dot-sheet {
   position: absolute;
@@ -685,7 +672,7 @@
   color: rgb(var(--panel-rgb));
 }
 .pad-grid {
-  opacity: 0.145;
+  opacity: 0.2;
 }
 .dot-sheet p {
   font-size: 14px;
@@ -773,8 +760,12 @@
   transform: translate(-50%, -50%) scale(1.1);
   transition-duration: 0.1s;
 }
+.dot-sheet:active,
 .dot-sheet .pad-knob:active {
   cursor: grabbing;
+}
+.dot-sheet:has(.pad-knob:hover) .pad-knob:active {
+  transform: translate(-50%, -50%) scale(0.92);
 }
 .paint-strip {
   display: flex;
@@ -786,6 +777,8 @@
 .paint-strip .icon-btn {
   cursor: pointer;
   color: rgb(var(--rgb) / 0.55);
+  width: 32px;
+  height: 32px;
 }
 .paint-swatches {
   display: flex;

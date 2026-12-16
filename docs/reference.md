@@ -32,7 +32,7 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | Settings | 684 × 650 window, 508 × 500 link routing editor | `src/ui/settings/` |
 | Site controls | 262 wide and a 48 × 32 opening tool cell | `src/ui/browser/SiteControl.tsx` |
 | Icon picker | 272 wide and 272 high, 254 × 27 search, 8 columns on a 31 point pitch. Folder picker 144 high | `src/ui/spaces/IconPicker.tsx` |
-| Theme picker | 355 × 503, five pages of nine swatches | `src/ui/spaces/ThemePicker.tsx` |
+| Theme picker | 355 × 508 in the #942 recording, 340 square pad, five pages of nine swatches, Display P3 color wheels | `src/ui/spaces/ThemePicker.tsx` |
 | Boost | 183 wide and 588 high before viewport clamping | `src/ui/tools/BoostEditor.tsx` |
 
 Use `npm run test:e2e` to generate views. The harness uses Electron's composed-window capture after fonts and finite animations finish, because resizing a guest during capture can change the page's media queries. Tests also check the viewport reported by the actual guest.

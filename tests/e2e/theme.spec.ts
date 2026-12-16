@@ -17,6 +17,9 @@ test('the pad centers its controls, commits on dismissal and opens empty after r
   await p.getByRole('button', { name: 'Dark', exact: true }).click()
   await d.snap(info.outputPath('theme-dark.png'))
   const pad = (await p.locator('.pad').boundingBox())!
+  const grey = (await p.getByLabel('Adjust color 1').boundingBox())!
+  expect(Math.abs(grey.x + grey.width / 2 - pad.x - 243)).toBeLessThan(0.5)
+  expect(grey.y + grey.height / 2 - pad.y).toBe(170)
   const light = (await p.getByRole('button', { name: 'Light', exact: true }).boundingBox())!
   const plus = (await p.getByLabel('Add color').boundingBox())!
   expect([pad.width, pad.height]).toEqual([340, 340])
@@ -45,4 +48,35 @@ test('the pad centers its controls, commits on dismissal and opens empty after r
     colors: ['#6cbad9', '#7f7edc', '#5cd8b8'],
     wheel: 'analogous',
   })
+})
+
+test('grabbing the rim preserves its offset, and swiping commits that Space’s color before the new list lands', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.locator('.space-heading').hover()
+  await pick(d, p.getByLabel('Edit Space', { exact: true }), ['Edit Theme Color…'], false, 'left')
+  await p.getByLabel('Preset 4').click()
+  const primary = p.getByLabel('Adjust color 1')
+  const before = (await primary.boundingBox())!
+  const cx = before.x + before.width / 2,
+    cy = before.y + before.height / 2
+  await p.mouse.move(cx + 13, cy + 6)
+  await p.mouse.down()
+  await p.mouse.move(cx - 12, cy + 42, { steps: 20 })
+  await p.mouse.up()
+  const after = (await primary.boundingBox())!
+  expect(Math.abs(after.x + after.width / 2 - (cx - 25))).toBeLessThan(2)
+  expect(Math.abs(after.y + after.height / 2 - (cy + 36))).toBeLessThan(2)
+  const original = await d.snapshot()
+  await p.mouse.move(86, 360)
+  await p.mouse.wheel(178, 0)
+  await expect(p.locator('.theme-editor')).toHaveCount(0)
+  await expect(p.locator('.space-name')).toHaveText([original.spaces[1].name])
+  const next = await d.snapshot()
+  expect(next.spaces[1].theme).toEqual(original.spaces[1].theme)
+  expect(next.spaces[0].theme.colors).toHaveLength(1)
+  expect(next.spaces[0].theme.colors[0]).not.toBe('#f25e6b')
+  await expect(p.locator('.theme-transition')).toHaveCount(0)
 })

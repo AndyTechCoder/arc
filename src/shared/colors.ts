@@ -88,8 +88,11 @@ export function arrange(base: string, count: number, wheel: Theme['wheel'] = 'an
 }
 export function padPoint(color: string) {
   const c = fromHex(color)
+  // Neutrals have no hue. Black sits at the centre and the recorded
+  // #333333 knob lies 73 pt to the right. Keep brighter greys on that ray.
+  if (c.s < 0.001) return { x: 170 + 147.5 * c.b ** 0.437, y: 170 }
   const rad = (c.h * Math.PI) / 180
-  const radius = c.b < 0.01 ? 0 : Math.min(160.2, (1 - c.s) * 178)
+  const radius = Math.min(160.2, (1 - c.s) * 178)
   return { x: 170 + Math.sin(rad) * radius, y: 170 - Math.cos(rad) * radius }
 }
 export function padColor(x: number, y: number, original: string, offset: number) {

@@ -15,6 +15,7 @@ import {
   tabsIn,
   uid,
 } from '../shared/workspace'
+import { cloneTheme } from '../shared/themes'
 import { webURL } from '../shared/urls'
 
 enablePatches()
@@ -460,7 +461,7 @@ export function init(boot: Bootstrap) {
     settingsSection: options.section ?? 'Account',
     little: options.mode === 'little' && options.url ? pageFor(options.url) : undefined,
     panel:
-      (options.mode === 'little' && !options.url) || options.mode === 'incognito'
+      (options.mode === 'little' || options.mode === 'incognito') && !options.url
         ? { kind: 'bar', mode: 'new' }
         : undefined,
   }
@@ -468,6 +469,13 @@ export function init(boot: Bootstrap) {
 }
 
 export function hidePanel(s: BrowserState) {
+  // Commands and gestures can replace the editor before its exit animation
+  // finishes. Keep the latest preview on every dismissal path.
+  if (s.panel?.kind === 'theme' && s.themePreview) {
+    const { spaceId } = s.panel
+    const space = s.data.spaces.find((item) => item.id === spaceId)
+    if (space) space.theme = cloneTheme(s.themePreview)
+  }
   s.panel = undefined
   s.anchor = undefined
   s.themePreview = undefined

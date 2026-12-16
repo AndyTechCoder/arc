@@ -155,6 +155,7 @@ export interface Requests {
   mainSpaces: [undefined, { id: ID; name: string; icon: string }[]]
   command: [{ id: string; url?: string; spaceId?: string }, void]
   menu: [{ items: NativeMenuItem[]; point?: MenuPosition }, string | null]
+  pointer: [undefined, { x: number; y: number }]
   share: [{ url: string; point: MenuPosition }, void]
   shareCapture: [{ image: string; point: MenuPosition }, void]
   clipboard: [{ text?: string }, string]

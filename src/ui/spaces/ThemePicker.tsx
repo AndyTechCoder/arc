@@ -3,7 +3,6 @@ import {
   useRef,
   useEffect,
   useLayoutEffect,
-  type CSSProperties,
   type PointerEvent,
   type KeyboardEvent,
 } from 'react'
@@ -144,15 +143,26 @@ function Grain(control: Control) {
   )
 }
 
-type Props = { value: Theme; change: (next: Theme) => void; onClose: () => void; x: number; y: number }
+function coordinates(e: PointerEvent) {
+  const rect = e.currentTarget.getBoundingClientRect()
+  return { x: ((e.clientX - rect.x) * 340) / rect.width, y: ((e.clientY - rect.y) * 340) / rect.height }
+}
+type Props = {
+  navigating?: boolean
+  value: Theme
+  change: (next: Theme) => void
+  onClose: () => void
+  x: number
+  y: number
+}
 let remembered = 0
-export function ThemeCard({ value, change, onClose, x, y }: Props) {
+export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
   const global = useUI((s) => s.data.settings.appearance)
   const [page, setPage] = useState(remembered)
   const stack = useRef<Theme[]>([])
   const ref = useRef<HTMLDivElement>(null)
   const closing = useRef(false)
-  const dragging = useRef<number | undefined>(undefined)
+  const dragging = useRef<{ index: number; dx: number; dy: number; base: string } | undefined>(undefined)
   const colors = value.colors
   const count = colors.length
   const chosen = colors[0] || '#6cbad9'
@@ -195,14 +205,15 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
       accent: paletteAccent(list[0] ?? '#8389ff'),
     })
   }
+  useLayoutEffect(() => {
+    if (navigating) close()
+  }, [navigating])
   function move(e: PointerEvent) {
-    const index = dragging.current
-    if (index === undefined) return
-    const r = e.currentTarget.getBoundingClientRect()
-    const px = ((e.clientX - r.x) * 340) / r.width
-    const py = ((e.clientY - r.y) * 340) / r.height
-    const turn = angles(count, wheel)[index] ?? 0
-    const primary = padColor(px, py, chosen, turn)
+    const drag = dragging.current
+    if (!drag) return
+    const { x, y } = coordinates(e)
+    const turn = angles(count, wheel)[drag.index] ?? 0
+    const primary = padColor(x + drag.dx, y + drag.dy, drag.base, turn)
     colorsWith(arrange(primary, Math.max(1, count), wheel))
   }
   useLayoutEffect(() => {
@@ -212,7 +223,7 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
     const frames = Array.from({ length: 50 }, (_, i) => {
       const t = (i / 49) * 0.45
       const spring = 1 - Math.exp(-14.41 * t) * (Math.cos(11.57 * t) + 1.245 * Math.sin(11.57 * t))
-      return { transform: 'scale(' + (0.19 + 0.81 * spring) + ')', opacity: Math.min(1, spring * 1.45) }
+      return { transform: 'scale(' + spring + ')', opacity: Math.min(1, spring) }
     })
     el.animate(frames, { duration: 450 })
   }, [])
@@ -257,9 +268,7 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
         role="dialog"
         aria-label="Edit Theme"
         onPointerDownCapture={remember}
-        style={
-          { left, top, '--mark': mark + 'px', transformOrigin: '1px ' + mark + 'px' } as CSSProperties
-        }
+        style={{ left, top, transformOrigin: '1.5px ' + mark + 'px' }}
       >
         <div className="theme-container">
           <div className="pad">
@@ -267,7 +276,11 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
               className="dot-sheet"
               onPointerDown={(e) => {
                 const index = (e.target as HTMLElement).dataset.handle
-                dragging.current = index === undefined ? 0 : Number(index)
+                if (e.button !== 0) return
+                const pt = coordinates(e)
+                const n = index === undefined ? 0 : Number(index)
+                const anchor = index === undefined ? pt : points[n]
+                dragging.current = { index: n, dx: anchor.x - pt.x, dy: anchor.y - pt.y, base: chosen }
                 e.currentTarget.setPointerCapture(e.pointerId)
                 if (index === undefined) move(e)
               }}
@@ -394,7 +407,9 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
                     aria-pressed={chosen === color && count === list.length}
                     style={{
                       background:
-                        page === 1 ? 'linear-gradient(135deg in oklab,' + list.join(',') + ')' : color,
+                        page === 1
+                          ? 'linear-gradient(135deg in oklab,' + list.slice(0, 2).join(',') + ')'
+                          : color,
                     }}
                     onClick={() => colorsWith(list, 'analogous')}
                   />
@@ -429,15 +444,13 @@ export function ThemeCard({ value, change, onClose, x, y }: Props) {
   )
 }
 
-export function ThemePicker({ id }: { id: string }) {
+export function ThemePicker({ id, navigating }: { id: string; navigating: boolean }) {
   const s = useUI()
   const space = s.data.spaces.find((v) => v.id === id)
   const initial = space?.theme ?? THEMES.Lilac
   function close() {
     organize((s) => {
-      const target = s.data.spaces.find((v) => v.id === id)
-      if (target && s.themePreview) target.theme = cloneTheme(s.themePreview)
-      hidePanel(s)
+      if (s.panel?.kind === 'theme' && s.panel.spaceId === id) hidePanel(s)
     })
   }
   return (
@@ -449,7 +462,8 @@ export function ThemePicker({ id }: { id: string }) {
         })
       }
       onClose={close}
-      x={s.anchor?.x ?? s.layout.sidebarWidth}
+      navigating={navigating}
+      x={s.anchor?.x ?? (s.layout.sidebarHidden ? 7 : s.layout.sidebarWidth)}
       y={s.anchor?.y ?? 168}
     />
   )

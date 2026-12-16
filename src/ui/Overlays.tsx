@@ -90,7 +90,7 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
   )
 }
 
-function PanelContent({ panel: p }: { panel: Panel }) {
+function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: boolean }) {
   const s = useUI()
   switch (p.kind) {
     case 'import':
@@ -110,7 +110,7 @@ function PanelContent({ panel: p }: { panel: Panel }) {
     case 'newSpace':
       return <NewSpace move={p.move} convert={p.convert} />
     case 'theme':
-      return <ThemePicker id={p.spaceId} />
+      return <ThemePicker id={p.spaceId} navigating={navigating} />
     case 'icon':
       return <ChooseIcon id={p.id} space={p.space} />
     case 'profile':
@@ -173,12 +173,12 @@ function PanelContent({ panel: p }: { panel: Panel }) {
   }
 }
 
-export function Overlays() {
+export function Overlays({ navigating }: { navigating: boolean }) {
   const s = useUI()
   const note = s.toast
   return (
     <>
-      {s.panel && <PanelContent panel={s.panel} />}
+      {s.panel && <PanelContent panel={s.panel} navigating={navigating} />}
       {note && <Toast note={note} key={note.message} />}
       <Permissions />
     </>

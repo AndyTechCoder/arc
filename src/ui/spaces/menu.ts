@@ -35,11 +35,14 @@ export async function openSpaceMenu(
         break
       case 'theme': {
         const bounds = card?.getBoundingClientRect()
+        const position = bounds
+          ? { x: bounds.right, y: bounds.top + 25 }
+          : {
+              x: state.layout.sidebarHidden ? 7 : Math.min(state.layout.sidebarWidth, innerWidth / 2),
+              y: (await request('pointer', undefined)).y,
+            }
         if (!bounds && state.spaceId !== id) focusSpace(id)
-        present(
-          { kind: 'theme', spaceId: id },
-          bounds ? { x: bounds.right, y: bounds.top + 25, width: 0, height: 0 } : null,
-        )
+        present({ kind: 'theme', spaceId: id }, { ...position, width: 0, height: 0 })
         break
       }
       case 'newProfile':

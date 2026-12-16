@@ -95,12 +95,22 @@ export function App() {
         intro: state.intro,
       })
   }, [hidden, edge, mac, state.mediaFullscreen, state.intro])
-  useEffect(() => {
-    const el = document.querySelector('.app')
-    if (!el || !state.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const previousSpace = useRef(space.id)
+  const gradient = colors.style['--gradient']
+  useLayoutEffect(() => {
+    const el = root.current
+    if (!el) return
+    const last = el.dataset.fill
+    el.dataset.fill = gradient
+    const different = space.id !== previousSpace.current
+    previousSpace.current = space.id
+    if (
+      !different ||
+      !state.data.settings.animations ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
       return
-    const last = el.getAttribute('data-fill')
-    if (last && last !== colors.style['--gradient'] && !el.hasAttribute('data-finished-swipe')) {
+    if (last && last !== gradient && !el.hasAttribute('data-finished-swipe')) {
       const layer = document.createElement('div')
       layer.className = 'theme-transition'
       layer.style.background = last
@@ -111,8 +121,7 @@ export function App() {
       })
       animation.onfinish = () => layer.remove()
     }
-    el.setAttribute('data-fill', colors.style['--gradient'])
-  }, [space.id])
+  }, [space.id, gradient])
   return (
     <div
       ref={root}
@@ -173,7 +182,7 @@ export function App() {
           <DownloadFlights />
         </>
       )}
-      <Overlays />
+      <Overlays navigating={!!stage} />
       <Tooltips />
     </div>
   )
