@@ -134,6 +134,7 @@ export interface Requests {
   window: [WindowOp, void]
   windowState: [WindowState, void]
   protectedTabs: [undefined, ID[]]
+  previews: [{ ids: ID[]; refreshVisible?: boolean }, Record<ID, string>]
   openWindow: [WindowOptions, void]
   transferTabs: [{ ids?: ID[]; spaceId?: ID; point?: { x: number; y: number }; active?: ID }, boolean]
   mainSpaces: [undefined, { id: ID; name: string; icon: string }[]]

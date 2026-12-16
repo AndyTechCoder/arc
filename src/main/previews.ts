@@ -1,0 +1,158 @@
+import type { WebContents } from 'electron'
+import type { Requests } from '../shared/bridge'
+import { findPage, locate, spaceById } from '../shared/workspace'
+import { webURL } from '../shared/urls'
+import type { WindowContext } from './windows'
+import type { WorkspaceStore } from './storage'
+
+type Source = Requests['prepareGuest'][0]
+interface Preview {
+  url: string
+  profileId: string
+  data: string
+}
+interface Entry {
+  source: Source
+  context: WindowContext
+  contents: WebContents
+  visible: boolean
+  timer?: NodeJS.Timeout
+  pending?: Promise<void>
+  last?: number
+  epoch: number
+}
+const guests = new Map<number, Entry>()
+// A private or standalone workspace gets its own cache. No screen or
+// application window capture is involved, only the guest's document.
+const cache = new WeakMap<WorkspaceStore, Map<string, Preview>>()
+
+function valid(ctx: WindowContext, pageId: string, profileId: string, url: string) {
+  const data = ctx.store.data
+  const item = findPage(data, pageId)
+  if (!item || item.tab.sleeping || item.page.url !== url) return false
+  const location = locate(data, item.tab.id, ctx.state.spaceId)
+  return Boolean(location && spaceById(data, location.spaceId).profileId === profileId)
+}
+
+async function capture(entry: Entry) {
+  const {
+    source: { pageId, profileId },
+    context,
+    contents,
+    epoch,
+  } = entry
+  if (contents.isDestroyed() || contents.isLoadingMainFrame() || context.window.isDestroyed()) return
+  const url = contents.getURL()
+  if (!webURL(url) || !valid(context, pageId, profileId, url)) return
+  const frame = contents.mainFrame
+  try {
+    const image = await contents.capturePage()
+    if (
+      image.isEmpty() ||
+      contents.isDestroyed() ||
+      entry.epoch !== epoch ||
+      contents.mainFrame !== frame ||
+      contents.getURL() !== url ||
+      context.window.isDestroyed() ||
+      !valid(context, pageId, profileId, url)
+    )
+      return
+    const { width, height } = image.getSize()
+    const factor = Math.min(630 / width, 480 / height, 1)
+    if (!width || !height) return
+    const small = image.resize({
+      width: Math.max(1, Math.round(width * factor)),
+      height: Math.max(1, Math.round(height * factor)),
+      quality: 'good',
+    })
+    const data = 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64')
+    const store = cache.get(context.store) ?? new Map<string, Preview>()
+    cache.set(context.store, store)
+    store.delete(pageId)
+    store.set(pageId, { url, profileId, data })
+    while (store.size > 40) store.delete(store.keys().next().value!)
+    entry.last = Date.now()
+  } catch {
+    // No surface yet, a closing guest, or a navigation in progress. The
+    // next paint can still supply a preview.
+  }
+}
+
+function refresh(entry: Entry) {
+  if (!entry.pending)
+    entry.pending = capture(entry).finally(() => {
+      entry.pending = undefined
+    })
+  return entry.pending
+}
+function schedule(entry: Entry, delay: number) {
+  clearTimeout(entry.timer)
+  if (entry.visible)
+    entry.timer = setTimeout(() => {
+      void refresh(entry)
+    }, delay)
+}
+
+export function watchPreview(context: WindowContext, contents: WebContents, source: Source) {
+  const id = contents.id
+  const entry: Entry = { context, contents, source, visible: false, epoch: 0 }
+  guests.set(id, entry)
+  contents.on('did-start-navigation', (event) => {
+    if (!event.isMainFrame) return
+    entry.epoch++
+    clearTimeout(entry.timer)
+    if (!event.isSameDocument) cache.get(context.store)?.delete(source.pageId)
+  })
+  contents.on('did-finish-load', () => schedule(entry, 350))
+  contents.on('did-navigate-in-page', (_event, _url, main) => {
+    if (main) schedule(entry, 450)
+  })
+  contents.ipc.on('arc:position', () => schedule(entry, 650))
+  contents.once('destroyed', () => {
+    guests.delete(id)
+    clearTimeout(entry.timer)
+    entry.epoch++
+    if (!findPage(context.store.data, source.pageId)) cache.get(context.store)?.delete(source.pageId)
+  })
+}
+
+export function setPreviewVisible(id: number, visible: boolean) {
+  const entry = guests.get(id)
+  if (!entry || entry.visible === visible) return
+  if (!visible && Date.now() - (entry.last ?? 0) > 1000) void refresh(entry)
+  entry.visible = visible
+  schedule(entry, 320)
+}
+export function clearPreviews(ctx: WindowContext, profileId: string, url?: string) {
+  for (const entry of guests.values()) {
+    if (entry.context.library !== ctx.library || entry.source.profileId !== profileId) continue
+    entry.epoch++
+    clearTimeout(entry.timer)
+  }
+  const store = cache.get(ctx.store)
+  if (store)
+    for (const [key, saved] of store)
+      if (saved.profileId === profileId && (!url || url === saved.url)) store.delete(key)
+}
+export async function previews(ctx: WindowContext, { ids, refreshVisible }: Requests['previews'][0]) {
+  const requested = new Set(ids.slice(0, 24))
+  if (refreshVisible) {
+    const active = [...guests.values()].filter(
+      (g) => g.visible && g.context === ctx && requested.has(g.source.pageId),
+    )
+    await Promise.all(active.map(refresh))
+  }
+  const previews: Record<string, string> = {}
+  const store = cache.get(ctx.store)
+  if (store)
+    for (const id of requested) {
+      const saved = store.get(id)
+      if (!saved) continue
+      if (!valid(ctx, id, saved.profileId, saved.url)) {
+        store.delete(id)
+        continue
+      }
+      previews[id] = saved.data
+    }
+  return previews
+}

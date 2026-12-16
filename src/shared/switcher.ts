@@ -1,0 +1,31 @@
+import type { ID, Tab, Workspace } from './types'
+
+export function recentTabs(data: Workspace, active: ID | undefined, mru: ID[]) {
+  // The visible tab always occupies slot zero. A tab opened in the
+  // background is otherwise as recent as one visited in the foreground.
+  const tie = new Map(mru.map((id, i) => [id, i]))
+  return Object.values(data.items)
+    .filter((t): t is Tab => t.kind === 'tab' && !t.sleeping)
+    .sort(
+      (a, b) =>
+        Number(b.id === active) - Number(a.id === active) ||
+        b.lastActive - a.lastActive ||
+        (tie.get(a.id) ?? Infinity) - (tie.get(b.id) ?? Infinity),
+    )
+    .slice(0, 5)
+    .map((t) => t.id)
+}
+export function switcherIndex(count: number, direction: number, previous?: number) {
+  if (!count) return 0
+  const start = previous ?? (direction < 0 ? 0 : -1)
+  return (start + direction + count) % count
+}
+export function switcherSize(count: number, windowWidth: number, windowHeight: number) {
+  const width = 31 + count * 182
+  const scale = Math.min(1, (windowWidth - 24) / width, (windowHeight - 24) / 190)
+  return {
+    scale,
+    x: Math.round((windowWidth - width * scale) / 2),
+    y: Math.round((windowHeight - 190 * scale) / 2),
+  }
+}

@@ -16,6 +16,7 @@ import { installed, selectGuest, trackGuest, tabReady } from './extensions'
 import { pageMenu } from './menus'
 import { profileSession } from './sessions'
 import { startNavigation } from './navigationGuest'
+import { setPreviewVisible, watchPreview } from './previews'
 
 const mac = process.platform === 'darwin'
 const guestPreferences = new Map<number, Requests['guestInfo'][0]>()
@@ -31,13 +32,15 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   const guest = ownedGuest(ctx, settings.id)
   if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
   if (settings.active && !guestPreferences.get(settings.id)?.active) selectGuest(guest)
+  setPreviewVisible(settings.id, settings.visible)
   guestPreferences.set(settings.id, settings)
 }
 
 function bindInput(ctx: WindowContext, guest: WebContents) {
   guest.on('before-input-event', (event, input: Input) => {
     if (input.type === 'keyUp') {
-      if (input.key === 'Control' || input.key === 'Meta') send(ctx, 'shortcutRelease', input.key)
+      if (['Control', 'Meta', 'Shift', 'Alt'].includes(input.key))
+        send(ctx, 'shortcutRelease', input.key)
       return
     }
     if (input.type !== 'keyDown' || input.isComposing) return
@@ -183,6 +186,7 @@ export function allowGuests(ctx: WindowContext) {
       console.error('Missing browser tab registration')
       return
     }
+    watchPreview(ctx, guest, launch)
     startNavigation(ctx, guest, launch)
   })
 }

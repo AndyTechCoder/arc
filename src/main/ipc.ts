@@ -22,6 +22,7 @@ import { nativeMenu } from './menus'
 import { transferTabs } from './standalone'
 import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
+import { clearPreviews, previews } from './previews'
 import { broadcast, send, windows, type WindowContext } from './windows'
 
 type Handlers = {
@@ -184,6 +185,7 @@ export function serveIPC(
       ctx.library.visit(arg.profileId, arg.page, arg.count)
     },
     forget: (ctx, arg) => {
+      clearPreviews(ctx, arg.profileId, arg.url)
       clearNavigation(ctx, arg.profileId, arg.url)
       ctx.library.removeHistory(arg.profileId, arg.url)
       broadcast(ctx.store, 'historyChanged', arg.profileId)
@@ -193,6 +195,7 @@ export function serveIPC(
         throw Error('Invalid site origin')
       const ses = profileSession(ctx, profileId)
       if (kinds.includes('history')) {
+        clearPreviews(ctx, profileId)
         clearNavigation(ctx, profileId)
         ctx.library.removeHistory(profileId, undefined, since)
         broadcast(ctx.store, 'historyChanged', profileId)
@@ -212,6 +215,7 @@ export function serveIPC(
         else await ses.clearCache()
       }
     },
+    previews,
     prepareGuest,
     cloneHistory: (ctx, { profileId, pages }) => {
       if (!ctx.store.data.profiles.some((p) => p.id === profileId)) return

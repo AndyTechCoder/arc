@@ -1,5 +1,6 @@
 import { openControl, toggleDeveloper, releaseControl } from './site'
-import { actionFor, keyStroke } from '../../shared/commands'
+import { actionFor, keyStroke, keyFor } from '../../shared/commands'
+import { recentTabs, switcherIndex } from '../../shared/switcher'
 import type { ID, Page, Position, Tab } from '../../shared/types'
 import {
   activePage,
@@ -8,7 +9,6 @@ import {
   makeFolder,
   MAX_PANES,
   selectTab,
-  spaceById,
   tabById,
   tabsIn,
   uid,
@@ -318,30 +318,43 @@ export function escape() {
 }
 
 export function switcher(direction: number) {
-  const { panel, data, mru, spaceId } = get()
-  const { tab, profile } = current()
-  const ids =
-    panel?.kind === 'switcher'
-      ? panel.ids
-      : [...new Set([...(tab ? [tab.id] : []), ...mru, ...tabsIn(data, current().space)])]
-          .filter((id) => {
-            const pos = locate(data, id, spaceId)
-            return pos && spaceById(data, pos.spaceId).profileId === profile.id
-          })
-          .slice(0, 5)
-  if (!ids.length) return
-  const index = ((panel?.kind === 'switcher' ? panel.index : 0) + direction + ids.length) % ids.length
+  const { panel, data, mru, options } = get()
+  if (options.mode === 'little' || options.mode === 'settings') return
+  const { tab } = current()
+  const previous = panel?.kind === 'switcher' ? panel : undefined
+  const ids = previous?.ids ?? recentTabs(data, tab?.id, mru)
+  if (!ids.length || (!previous && ids.length === 1 && tab)) return
+  const index = switcherIndex(ids.length, direction, previous?.index ?? (tab ? 0 : undefined))
+  const key = keyFor(direction > 0 ? 'switcher' : 'reverseSwitcher', data.settings.shortcuts)
+  const modifier = key.includes('Ctrl+')
+    ? 'Control'
+    : key.includes('Mod+')
+      ? isMac()
+        ? 'Meta'
+        : 'Control'
+      : key.includes('Alt+')
+        ? 'Alt'
+        : 'Shift'
   present({
     kind: 'switcher',
     ids,
     index,
-    started: panel?.kind === 'switcher' ? panel.started : performance.now(),
+    started: previous?.started ?? performance.now(),
+    modifier: previous?.modifier ?? modifier,
   })
 }
-export function finishSwitcher() {
-  releaseControl()
+
+export function finishSwitcher(key?: string) {
+  if (!key || key === 'Control' || key === 'Meta') releaseControl()
   const p = get().panel
-  if (p?.kind === 'switcher') focusTab(p.ids[p.index])
+  if (p?.kind === 'switcher' && (!key || key === p.modifier)) focusTab(p.ids[p.index])
+}
+export function closeSwitcherCard() {
+  const p = get().panel
+  if (p?.kind !== 'switcher') return
+  closeTabs([p.ids[p.index]])
+  const ids = p.ids.filter((id) => id !== p.ids[p.index] && !!tabById(get().data, id))
+  if (ids.length) present({ ...p, ids, index: Math.min(p.index, ids.length - 1) })
 }
 export function confirm(
   title: string,
@@ -450,6 +463,10 @@ export function execute(id: string) {
     return
   }
   if (id === 'close') {
+    if (panel?.kind === 'switcher') {
+      closeSwitcherCard()
+      return
+    }
     closeCurrent()
     return
   }
@@ -797,10 +814,10 @@ export function handleKey(event: KeyboardEvent) {
     if (undo(event.shiftKey)) event.preventDefault()
     return
   }
-  if (panel?.kind === 'switcher' && ['Enter', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+  if (panel?.kind === 'switcher' && ['Enter', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(event.key)) {
     event.preventDefault()
     if (event.key === 'Enter') finishSwitcher()
-    else switcher(event.key === 'ArrowRight' ? 1 : -1)
+    else switcher(event.key === 'ArrowRight' || (event.key === 'Tab' && !event.shiftKey) ? 1 : -1)
     return
   }
   if (!cmd) return

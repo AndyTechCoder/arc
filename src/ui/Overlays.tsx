@@ -6,17 +6,17 @@ import { NewSpace } from './spaces/NewSpace'
 import { ImportStart, ImportPreview } from './setup/Import'
 import { SpaceMenu, ChooseIcon, ProfilePicker, FolderPreview } from './spaces/Spaces'
 import { ThemePicker } from './spaces/ThemePicker'
-import { useEffect, useState } from 'react'
+import { Switcher } from './browser/Switcher'
 import { Toast } from './common/Toast'
 import { FileText, PanelTop, PlusSquare } from 'lucide-react'
-import { activePage, removeSpace, removeDocument, tabById, titleOf } from '../shared/workspace'
+import { removeSpace, removeDocument } from '../shared/workspace'
 import { webURL } from '../shared/urls'
 import { current, dismiss, request, update, hidePanel, organize, useUI, type Panel } from './store'
 import { Keys, Modal } from './common/Controls'
-import { AddSpaceIcon, AppMark, BoostIcon, EaselIcon, Favicon, FolderIcon } from './common/Icons'
+import { AddSpaceIcon, AppMark, BoostIcon, EaselIcon, FolderIcon } from './common/Icons'
 import { CommandBar } from './command/CommandBar'
-import { closePanel, execute } from './browser/actions'
-import { focusTab, closeTabs } from './browser/navigation'
+import { execute } from './browser/actions'
+import { closeTabs } from './browser/navigation'
 import { ExtensionMenu, ClearData } from './browser/Utility'
 import { Shortcuts } from './browser/InternalPage'
 
@@ -67,39 +67,6 @@ function PlusMenu() {
               <Icon size={20} />
               {title}
               {!['newFolder', 'newSpace', 'split'].includes(id) && <Keys action={id} />}
-            </button>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
-function Switcher({ panel }: { panel: Extract<Panel, { kind: 'switcher' }> }) {
-  const s = useUI()
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    const t = setTimeout(() => setVisible(true), 120)
-    return () => clearTimeout(t)
-  }, [])
-  if (!visible) return null
-  return (
-    <div
-      className="shade switcher-layer"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) closePanel()
-      }}
-    >
-      <div className="switcher floating-panel">
-        {panel.ids.map((id, i) => {
-          const tab = tabById(s.data, id)
-          if (!tab) return null
-          return (
-            <button key={id} className={i === panel.index ? 'picked' : ''} onClick={() => focusTab(id)}>
-              <div>
-                <Favicon {...activePage(tab)} icon={tab.icon} size={38} />
-              </div>
-              <span>{titleOf(tab)}</span>
             </button>
           )
         })}

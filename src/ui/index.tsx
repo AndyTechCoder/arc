@@ -181,13 +181,14 @@ async function start() {
   on('focus', (value) =>
     update((s) => {
       s.focused = value
+      if (!value && s.panel?.kind === 'switcher') s.panel = undefined
       if (!value && !s.panel && !s.drag) s.edge = false
     }),
   )
   on('sidebarSwipe', (direction) => moveSpace(direction === 'left' ? 1 : -1, false))
   window.addEventListener('keydown', handleKey)
   window.addEventListener('keyup', (e) => {
-    if (e.key === 'Control' || e.key === 'Meta') finishSwitcher()
+    if (['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) finishSwitcher(e.key)
   })
   window.addEventListener(
     'pointerdown',

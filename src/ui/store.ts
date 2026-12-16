@@ -66,7 +66,7 @@ export type Panel =
       mode: 'area' | 'full' | 'visible' | 'portrait'
       box?: { x: number; y: number; width: number; height: number }
     }
-  | { kind: 'switcher'; ids: ID[]; index: number; started: number }
+  | { kind: 'switcher'; ids: ID[]; index: number; started: number; modifier: string }
   | { kind: 'openIn' }
   | { kind: 'shortcuts' }
   | { kind: 'import'; setup?: boolean }
@@ -251,6 +251,18 @@ function reconcile(s: BrowserState) {
     s.selected[space.id] = space.activeId
   const { tab } = current(s)
   if (s.peekOwner && s.peekOwner !== tab?.id) syncPeeks(s, tab?.id)
+  const panel = s.panel
+  if (panel?.kind === 'switcher') {
+    const remaining = panel.ids.filter(
+      (id) => s.data.items[id]?.kind === 'tab' && !tabById(s.data, id)?.sleeping,
+    )
+    if (!remaining.length) hidePanel(s)
+    else if (remaining.length !== panel.ids.length) {
+      const selected = remaining.indexOf(panel.ids[panel.index])
+      panel.index = selected >= 0 ? selected : Math.min(panel.index, remaining.length - 1)
+      panel.ids = remaining
+    }
+  }
   const live = new Set<ID>()
   for (const [owner, preview] of Object.entries(s.parked)) {
     const parent = tabById(s.data, owner)
