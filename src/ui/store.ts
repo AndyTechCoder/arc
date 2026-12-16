@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { applyPatches, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
 import type { Bootstrap, Events, MediaStatus, PermissionRequest } from '../shared/bridge'
 import type { RecentService } from '../shared/preview'
-import type { Axis, ID, Page, Position, Theme, Workspace } from '../shared/types'
+import type { SplitDrop } from '../shared/splitDrop'
+import type { ID, Page, Position, Theme, Workspace } from '../shared/types'
 import {
   activePage,
   findPage,
@@ -148,7 +149,9 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     slot?: number
     target?: Position
     over?: ID
-    split?: { axis: Axis; before: boolean; tabId: ID }
+    rowWidth?: number
+    holding?: ID
+    split?: SplitDrop
   }
   downloadPopup?: { id: ID; profileId: ID; image?: string; fading?: boolean }
   settingsSection: string

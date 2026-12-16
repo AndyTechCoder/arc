@@ -609,10 +609,16 @@ export function moveTo(ids: ID[], dest: Position, follow = false) {
     toast(dest.zone === 'favorites' ? 'You can keep up to 12 Favorites.' : 'Can’t move that item here.')
 }
 
-export function joinTabs(targetId: ID, sourceId: ID, axis: Axis, before = false) {
+export function joinTabs(
+  targetId: ID,
+  sourceId: ID,
+  axis: Axis,
+  before = false,
+  placement?: import('../../shared/splitDrop').Placement,
+) {
   let combined = false
   organize((s) => {
-    combined = combine(s.data, targetId, sourceId, axis, before, s.spaceId)
+    combined = combine(s.data, targetId, sourceId, axis, before, s.spaceId, placement)
     if (combined) selectInWindow(s, targetId)
     hidePanel(s)
   })

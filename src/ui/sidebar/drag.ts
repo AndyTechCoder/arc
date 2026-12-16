@@ -1,12 +1,13 @@
 import type { PointerEvent as ReactPointer } from 'react'
 import type { ID } from '../../shared/types'
 import { favoriteGrid, favoriteDrop } from '../../shared/sidebar'
-import { descendants, duplicate, locate, MAX_FAVORITES } from '../../shared/workspace'
+import { rowDrop, rowSplitDelay, paneDrop } from '../../shared/splitDrop'
+import { descendants, duplicate, locate, MAX_FAVORITES, tabById, tabsIn } from '../../shared/workspace'
 import { current, get, organize, update, request, notifyError, type BrowserState } from '../store'
 import { joinTabs, moveTo, copyNavigation, revealItem } from '../browser/navigation'
 
 type Drag = NonNullable<BrowserState['drag']>
-function targetAt(drag: Drag, x: number, y: number): Partial<Drag> {
+function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
   const el = document.elementFromPoint(x, y)
   const state = get()
   const { tab, space, profile } = current(state)
@@ -39,7 +40,9 @@ function targetAt(drag: Drag, x: number, y: number): Partial<Drag> {
     const { index } = favoriteDrop(favorites, source, slot)
     return { slot, target: { spaceId, zone: 'favorites', index } }
   }
-  if (node && id && !drag.ids.includes(id) && state.data.items[id]) {
+  if (node && id && drag.ids.includes(id)) return {}
+  const origin = tabById(state.data, source)
+  if (node && id && state.data.items[id]) {
     const item = state.data.items[id]
     const pos = locate(state.data, id, spaceId)
     if (!pos) return {}
@@ -49,8 +52,12 @@ function targetAt(drag: Drag, x: number, y: number): Partial<Drag> {
     if (pos.zone === 'favorites') return {}
     if (fy > 0.24 && fy < 0.76) {
       if (item.kind === 'folder') return { over: id, target: { spaceId, zone: 'pinned', folderId: id } }
-      if (!folder && drag.ids.length === 1 && fx > 0.1) {
-        return { over: id, split: { tabId: id, axis: 'horizontal', before: fx < 0.5 } }
+      if (origin && drag.ids.length === 1 && locate(state.data, source, spaceId)?.spaceId === spaceId) {
+        const proposal = rowDrop(item, origin.pages.length, fx < 0.5)
+        if (proposal) {
+          if (ready === id) return { over: id, split: proposal }
+          return { over: id, holding: id, target: { ...pos, index: pos.index! + (fy > 0.5 ? 1 : 0) } }
+        }
       }
     }
     return { over: id, target: { ...pos, index: pos.index! + (fy > 0.5 ? 1 : 0) } }
@@ -62,18 +69,37 @@ function targetAt(drag: Drag, x: number, y: number): Partial<Drag> {
       target: { spaceId, zone: 'today', index: el?.closest('.new-tab') ? 0 : space.today.length },
     }
   const panes = el?.closest('.panes')
-  if (panes && tab && !folder && drag.ids.length === 1 && drag.ids[0] !== tab.id) {
-    const rect = panes.getBoundingClientRect()
-    const px = (x - rect.x) / rect.width
-    const py = (y - rect.y) / rect.height
-    const vertical = Math.min(py, 1 - py) < 0.27 && Math.min(px, 1 - px) > 0.2
-    return {
-      split: {
-        axis: vertical ? 'vertical' : 'horizontal',
-        before: (vertical ? py : px) < 0.5,
-        tabId: tab.id,
-      },
+  if (
+    panes &&
+    tab &&
+    origin &&
+    drag.ids.length === 1 &&
+    !state.peek &&
+    !state.expanded &&
+    !state.mediaFullscreen
+  ) {
+    if (locate(state.data, source, spaceId)?.spaceId !== spaceId) return {}
+    let target = tab
+    if (source === tab.id) {
+      const ids = tabsIn(state.data, space)
+      const prior = state.mru.find(
+        (id) => id !== source && ids.includes(id) && !tabById(state.data, id)?.sleeping,
+      )
+      const fallback = tabById(state.data, prior)
+      if (!fallback || !fallback.pages.every((p) => p.url.startsWith('arc://') || state.awake[p.id]))
+        return {}
+      target = fallback
     }
+    const rect = panes.getBoundingClientRect()
+    const split = paneDrop(
+      target,
+      origin.pages.length,
+      rect,
+      x - rect.left,
+      y - rect.top,
+      state.drag?.split,
+    )
+    return { split }
   }
   return {}
 }
@@ -91,18 +117,42 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     dx: startX - rect.x,
     dy: startY - rect.y,
     tileWidth: e.currentTarget.classList.contains('favorite') ? rect.width : undefined,
+    rowWidth: rect.width,
   }
   let started = false
   const pointer = e.currentTarget
   const pointerId = e.pointerId
+  let holding: ID | undefined
+  let ready: ID | undefined
+  let holdTimer = 0
+  function position(x: number, y: number) {
+    const drag: Drag = { ...base, x, y }
+    Object.assign(drag, targetAt(drag, x, y, ready))
+    const center = drag.holding ?? (drag.split?.surface === 'row' ? drag.over : undefined)
+    if (holding !== center) {
+      clearTimeout(holdTimer)
+      holding = center
+      ready = undefined
+      if (center)
+        holdTimer = window.setTimeout(() => {
+          const last = get().drag
+          if (!last || last.holding !== center) return
+          ready = center
+          position(last.x, last.y)
+        }, rowSplitDelay)
+    }
+    update((s) => {
+      s.drag = drag
+    })
+  }
   function move(ev: PointerEvent) {
+    if (ev.pointerId !== pointerId) return
     if (!started) {
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return
       started = true
       pointer.setPointerCapture?.(pointerId)
       document.body.classList.add('grabbing')
     }
-    const drag: Drag = { ...base, x: ev.clientX, y: ev.clientY }
     const box = document.querySelector('.space-scroll')
     if (box) {
       const r = box.getBoundingClientRect()
@@ -111,12 +161,23 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
         if (ev.clientY > r.bottom - 22) box.scrollBy(0, 10)
       }
     }
-    Object.assign(drag, targetAt(drag, drag.x, drag.y))
-    update((s) => {
-      s.drag = drag
-    })
+    position(ev.clientX, ev.clientY)
   }
-  function done(ev: PointerEvent) {
+  function escape(event: KeyboardEvent) {
+    if (started && event.key === 'Escape') {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      done()
+    }
+  }
+  function cancel() {
+    done()
+  }
+  function done(ev?: PointerEvent) {
+    if (ev && ev.pointerId !== pointerId) return
+    clearTimeout(holdTimer)
+    window.removeEventListener('keydown', escape, true)
+    window.removeEventListener('blur', cancel)
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', done)
     window.removeEventListener('pointercancel', done)
@@ -132,7 +193,8 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     update((s) => {
       s.drag = undefined
     })
-    if (!drag || ev.type === 'pointercancel') return
+    if (pointer.hasPointerCapture(pointerId)) pointer.releasePointerCapture(pointerId)
+    if (!drag || !ev || ev.type === 'pointercancel') return
     const outside =
       ev.clientX < 0 || ev.clientY < 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight
     if (
@@ -149,7 +211,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     }
     if (get().options.mode === 'blank' && drag.target && drag.target.zone !== 'today') return
     if (drag.split) {
-      joinTabs(drag.split.tabId, ids[0], drag.split.axis, drag.split.before)
+      joinTabs(drag.split.tabId, ids[0], drag.split.axis, drag.split.index === 0, drag.split)
     } else if (drag.target) {
       if (ev.altKey) {
         const target = drag.target
@@ -170,6 +232,8 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
       } else moveTo(ids, drag.target)
     }
   }
+  window.addEventListener('keydown', escape, true)
+  window.addEventListener('blur', cancel)
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', done)
   window.addEventListener('pointercancel', done)
@@ -179,7 +243,8 @@ export function indicator(id: ID, drag: BrowserState['drag']) {
   if (!drag) return ''
   if (drag.ids.includes(id)) return 'drag-source'
   if (drag.over !== id) return ''
-  if (drag.split) return drag.split.before ? 'drop-left' : 'drop-right'
+  if (drag.holding) return 'drop-hold'
+  if (drag.split) return drag.split.index === 0 ? 'drop-left' : 'drop-right'
   if (drag.target?.folderId === id) return 'drop-into'
   const pos = locate(get().data, id, get().spaceId)
   if (!pos) return ''

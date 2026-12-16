@@ -520,23 +520,34 @@ export function combine(
   axis: Axis,
   before: boolean,
   spaceId: ID,
+  placement?: import('./splitDrop').Placement,
 ) {
   if (sourceId === targetId) return false
   const target = tabById(data, targetId)
   const source = tabById(data, sourceId)
   const src = locate(data, sourceId, spaceId)
   const dest = locate(data, targetId, spaceId)
-  if (
-    !target ||
-    !source ||
-    !src ||
-    !dest ||
-    src.spaceId !== dest.spaceId ||
-    target.pages.length + source.pages.length > MAX_PANES
-  )
-    return false
+  if (!target || !source || !src || !dest || src.spaceId !== dest.spaceId) return false
+  const index = placement?.index ?? (before ? 0 : target.pages.length)
+  if (!Number.isInteger(index) || index < 0 || index > target.pages.length) return false
+  if (placement?.kind === 'replace') {
+    // Preserve the displaced pane in the source row with the very same
+    // page ID. No page is closed, archived or reloaded by an exchange.
+    if (source.pages.length !== 1 || target.pages.length < 2 || index >= target.pages.length)
+      return false
+    const incoming = source.pages[0]
+    const previous = target.pages[index]
+    target.pages[index] = incoming
+    source.pages[0] = previous
+    source.activePage = previous.id
+    setZone(source, src.zone !== 'today')
+    setZone(target, dest.zone !== 'today')
+    selectTab(data, targetId, dest.spaceId, incoming.id)
+    return true
+  }
+  if (target.pages.length + source.pages.length > MAX_PANES) return false
   listAt(data, src)!.splice(src.index!, 1)
-  target.pages.splice(before ? 0 : target.pages.length, 0, ...source.pages)
+  target.pages.splice(index, 0, ...source.pages)
   target.axis = axis
   setZone(target, dest.zone !== 'today')
   equalize(target)

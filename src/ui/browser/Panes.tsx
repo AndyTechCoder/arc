@@ -2,6 +2,7 @@ import { useLayoutEffect, useState, type CSSProperties, type PointerEvent } from
 import { Expand, ChevronDown, ChevronUp, Columns2, X } from 'lucide-react'
 import type { Page, Tab } from '../../shared/types'
 import { webURL } from '../../shared/urls'
+import { previewWeights } from '../../shared/splitDrop'
 import { resizeSplit, tabById } from '../../shared/workspace'
 import { current, pageById, present, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
@@ -13,11 +14,11 @@ import { animatePeek } from './peekMotion'
 import { PageToolbar, PeekToolbar } from './Toolbar'
 import { InternalPage } from './InternalPage'
 
-function geometry(tab: Tab, index: number): CSSProperties {
+function geometry(tab: Pick<Tab, 'weights' | 'axis'>, index: number): CSSProperties {
   const vertical = tab.axis === 'vertical'
   const offset = tab.weights.slice(0, index).reduce((a, b) => a + b, 0)
   const fraction = tab.weights[index]
-  const n = tab.pages.length - 1
+  const n = tab.weights.length - 1
   const start = 'calc(' + offset * 100 + '% + ' + (index - offset * n) * 10 + 'px)'
   const span = 'calc(' + fraction * 100 + '% - ' + fraction * n * 10 + 'px)'
   return vertical ? { top: start, height: span } : { left: start, width: span }
@@ -180,7 +181,13 @@ function Frame({
 
 export function Panes() {
   const s = useUI()
-  const { tab, page, status } = current(s)
+  const { tab: selected, page, status } = current(s)
+  const drop = s.drag?.split
+  const preview = drop?.surface === 'pane' ? drop : undefined
+  const tab = preview ? tabById(s.data, preview.tabId) : selected
+  const inserting = preview?.kind === 'insert'
+  const target =
+    preview && tab ? { weights: previewWeights(preview, tab), axis: preview.axis } : undefined
   const [avoid, setAvoid] = useState(false)
   const split = !!(tab && tab.pages.length > 1 && !s.expanded && !s.mediaFullscreen)
   const pages = s.little ? [s.little] : (tab?.pages ?? [])
@@ -189,7 +196,6 @@ export function Panes() {
     ...pages.map((p) => p.id),
     ...(s.peek ? [s.peek.id] : []),
   ])
-  const preview = s.drag?.split
   const peekId = s.peek?.id
   useLayoutEffect(() => {
     if (peekId && s.peekNew === peekId) void animatePeek(peekId)
@@ -239,7 +245,9 @@ export function Panes() {
         const index = pages.findIndex((p) => p.id === id)
         const peek = s.peek?.id === id
         const visible = peek || (index !== -1 && (!s.expanded || id === s.expanded))
-        const style = split && index !== -1 ? geometry(tab!, index) : {}
+        const shifted = inserting && index >= preview.index ? index + preview.count : index
+        const style =
+          index === -1 ? {} : target ? geometry(target, shifted) : split ? geometry(tab!, index) : {}
         return (
           <Frame
             key={id}
@@ -253,6 +261,7 @@ export function Panes() {
         )
       })}
       {split &&
+        !inserting &&
         tab!.pages.slice(1).map((p, i) => <Divider key={'handle' + p.id} tab={tab!} index={i + 1} />)}
       {s.peek && !s.mediaFullscreen && (
         <div className="peek-tools">
@@ -267,9 +276,34 @@ export function Panes() {
           </IconButton>
         </div>
       )}
-      {preview && preview.tabId === tab?.id && (
-        <div className={'split-preview ' + preview.axis + (preview.before ? ' before' : ' after')} />
-      )}
+      {preview &&
+        target &&
+        Array.from({ length: inserting ? preview.count : 1 }, (_, i) => (
+          <div
+            key={'offer-' + i}
+            aria-hidden="true"
+            className={'split-preview ' + preview.kind + ' ' + preview.axis}
+            style={geometry(target, preview.index + i)}
+          />
+        ))}
+      {inserting &&
+        target &&
+        target.weights.slice(1).map((_, i) => {
+          const pos = geometry(target, i + 1)
+          return (
+            <div
+              key={'gap-' + i}
+              className={'split-divider offered ' + target.axis}
+              style={
+                target.axis === 'vertical'
+                  ? { top: 'calc(' + pos.top + ' - 10px)' }
+                  : { left: 'calc(' + pos.left + ' - 10px)' }
+              }
+            >
+              <i />
+            </div>
+          )
+        })}
       {s.find && <FindBar />}
       {s.status && !s.drag && !s.panel && (
         <div className={'status-pill' + (avoid ? ' right' : '')} onMouseEnter={() => setAvoid(!avoid)}>

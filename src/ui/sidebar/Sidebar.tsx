@@ -935,8 +935,11 @@ export function DragPreview() {
           count + (s.drag.tileWidth ? 0 : 1),
         ).frame(0).width
       : undefined
+  const pane = s.drag.split?.surface === 'pane'
+  const page = item.kind === 'tab' ? activePage(item) : undefined
+  const dev = page && !pane && locate(s.data, item.id, s.spaceId)?.zone === 'today' && developer(page, s)
   const width = s.drag.tileWidth ?? targetWidth
-  if (width && item.kind === 'tab')
+  if (!pane && width && item.kind === 'tab')
     return (
       <div
         className="drag-preview favorite-drag"
@@ -953,11 +956,18 @@ export function DragPreview() {
     )
   return (
     <div
-      className={'drag-preview' + (s.drag.split ? ' split' : '')}
-      style={{ left: x - Math.min(dx, 170), top: y - dy }}
+      className={'drag-preview' + (pane ? ' split' : '') + (dev ? ' developer' : '')}
+      style={
+        pane ? { left: x - 108, top: y - 119 } : { left: x - dx, top: y - dy, width: s.drag.rowWidth }
+      }
     >
-      {item.kind === 'tab' ? <Favicon {...activePage(item)} icon={item.icon} /> : <FolderIcon />}
-      <span className="truncate">{titleOf(item)}</span>
+      <div className="row-icon">
+        {page ? <Favicon {...page} icon={item.icon} size={pane ? 32 : 16} /> : <FolderIcon />}
+      </div>
+      <span className="row-title truncate">
+        {titleOf(item)}
+        {dev && page && <small>{displayURL(page.url)}</small>}
+      </span>
       {ids.length > 1 && <b>{ids.length}</b>}
     </div>
   )

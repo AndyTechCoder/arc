@@ -1,0 +1,93 @@
+import type { Axis, ID, Tab } from './types'
+import { MAX_PANES } from './workspace'
+
+export const rowSplitDelay = (1000 * 13) / 60
+export const paneGap = 10
+export type Placement = { kind: 'insert' | 'replace'; index: number }
+export type SplitDrop = Placement & {
+  axis: Axis
+  tabId: ID
+  surface: 'row' | 'pane'
+  count: number
+}
+
+export function rowDrop(tab: Tab, count: number, left: boolean): SplitDrop | undefined {
+  if (tab.pages.length + count > MAX_PANES) return
+  return {
+    surface: 'row',
+    kind: 'insert',
+    axis: tab.pages.length > 1 ? tab.axis : 'horizontal',
+    tabId: tab.id,
+    count,
+    index: left ? 0 : tab.pages.length,
+  }
+}
+
+function range(weights: number[], length: number, i: number, count = 1) {
+  const usable = length - paneGap * (weights.length - 1)
+  const sum = (a: number, b: number) => weights.slice(a, b).reduce((acc, x) => acc + x, 0)
+  const start = sum(0, i) * usable + paneGap * i
+  const end = start + sum(i, i + count) * usable + paneGap * (count - 1)
+  return { start, end }
+}
+
+export function previewWeights(drop: SplitDrop, tab: Tab) {
+  if (drop.kind === 'replace') return tab.weights
+  const total = tab.pages.length + drop.count
+  return new Array<number>(total).fill(1 / total)
+}
+
+// Coordinates relative to the page card. Once a pane opens under the
+// pointer, its entire area remains a drop target, including near corners.
+export function paneDrop(
+  tab: Tab,
+  count: number,
+  rect: { width: number; height: number },
+  x: number,
+  y: number,
+  prior?: SplitDrop,
+): SplitDrop | undefined {
+  const { width, height } = rect
+  if (x < 0 || y < 0 || x > width || y > height || !count) return
+  const base = { surface: 'pane' as const, tabId: tab.id, count }
+  const canInsert = tab.pages.length + count <= MAX_PANES
+  if (
+    prior?.surface === 'pane' &&
+    prior.tabId === tab.id &&
+    prior.kind === 'insert' &&
+    canInsert &&
+    prior.count === count
+  ) {
+    const vertical = prior.axis === 'vertical'
+    const open = range(previewWeights(prior, tab), vertical ? height : width, prior.index, count)
+    const position = vertical ? y : x
+    if (position >= open.start && position <= open.end) return prior
+  }
+  if (tab.pages.length === 1) {
+    // Leave a short dead area where a drag crosses the sidebar.
+    if (!canInsert || x < 32) return
+    const vertical = Math.min(y, height - y) < Math.min(x, width - x)
+    const before = vertical ? y < height / 2 : x < width / 2
+    return { ...base, kind: 'insert', axis: vertical ? 'vertical' : 'horizontal', index: before ? 0 : 1 }
+  }
+  const axis = tab.axis
+  const position = axis === 'vertical' ? y : x
+  const extent = axis === 'vertical' ? height : width
+  for (let index = 0; index < tab.pages.length; index++) {
+    const { start, end } = range(tab.weights, extent, index)
+    const edge = Math.min(28, (end - start) * 0.22)
+    if (position < start + edge) {
+      if (canInsert) return { ...base, axis, kind: 'insert', index }
+      return
+    }
+    if (position <= end - edge) {
+      if (count === 1) return { ...base, axis, kind: 'replace', index }
+      return
+    }
+    if (position <= end + paneGap / 2) {
+      if (canInsert) return { ...base, axis, kind: 'insert', index: index + 1 }
+      return
+    }
+  }
+  return undefined
+}
