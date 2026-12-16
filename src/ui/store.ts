@@ -90,6 +90,10 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   awake: Record<ID, GuestState>
   multi: ID[]
   peek?: Page
+  peekOwner?: ID
+  peekNew?: ID
+  parked: Record<ID, Page>
+  peekOrigins: Record<ID, { sourceId: ID; rect: Anchor }>
   little?: Page
   intro: boolean
   panel?: Panel
@@ -168,7 +172,24 @@ export function current(s = state) {
 export function pageById(s: BrowserState, id: ID) {
   if (s.peek?.id === id) return s.peek
   if (s.little?.id === id) return s.little
+  const parked = Object.values(s.parked).find((p) => p.id === id)
+  if (parked) return parked
   return findPage(s.data, id)?.page
+}
+
+// A Peek is attached to a tab. Selecting a different tab hides the card
+// without tearing down its guest or losing scroll position and form state.
+export function syncPeeks(s: BrowserState, id?: ID | null) {
+  if (s.peekOwner === id && s.peek) return
+  if (s.peek && s.peekOwner) s.parked[s.peekOwner] = s.peek
+  s.peek = id ? s.parked[id] : undefined
+  if (id && s.peek) delete s.parked[id]
+  s.peekOwner = s.peek && id ? id : undefined
+  s.peekNew = undefined
+}
+
+export function peekOn(s: BrowserState, id: ID) {
+  return s.peekOwner === id ? s.peek : s.parked[id]
 }
 
 export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.spaceId) {
@@ -176,7 +197,7 @@ export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.space
   s.spaceId = spaceId
   s.selected[spaceId] = id
   s.expanded = undefined
-  s.peek = undefined
+  syncPeeks(s, id)
   s.find = undefined
   s.multi = []
   s.status = undefined
@@ -210,7 +231,22 @@ function reconcile(s: BrowserState) {
   )
     s.selected[space.id] = space.activeId
   const { tab } = current(s)
+  if (s.peekOwner && s.peekOwner !== tab?.id) syncPeeks(s, tab?.id)
   const live = new Set<ID>()
+  for (const [owner, preview] of Object.entries(s.parked)) {
+    const parent = tabById(s.data, owner)
+    const pos = parent && locate(s.data, owner, s.spaceId)
+    if (
+      !parent ||
+      parent.sleeping ||
+      !pos ||
+      spaceById(s.data, pos.spaceId).profileId !== s.awake[preview.id]?.profileId
+    ) {
+      delete s.parked[owner]
+    } else live.add(preview.id)
+  }
+  for (const id of Object.keys(s.peekOrigins))
+    if (id !== s.peek?.id && !live.has(id)) delete s.peekOrigins[id]
   for (const item of Object.values(s.data.items)) {
     if (item.kind !== 'tab' || item.sleeping) continue
     for (const page of item.pages) {
@@ -291,6 +327,8 @@ export function undo(redo = false) {
       s.panel = undefined
       s.editing = undefined
       s.peek = undefined
+      s.peekOwner = undefined
+      s.peekNew = undefined
     })
     ;(redo ? past : future).push(change)
     return true
@@ -331,6 +369,8 @@ export function init(boot: Bootstrap) {
         .map((i) => i.id),
     ].slice(0, 80),
     awake: {},
+    parked: {},
+    peekOrigins: {},
     multi: [],
     focused: true,
     fullscreen: false,

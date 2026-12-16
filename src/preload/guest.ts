@@ -36,13 +36,21 @@ function handleLink(event: MouseEvent) {
           ? 'peek'
           : event.altKey
             ? 'split'
-            : config.pinned && link.hostname !== location.hostname
-              ? 'check'
-              : null
+            : config.pinned && link.target.toLowerCase() === '_blank'
+              ? 'peek'
+              : config.pinned && link.hostname !== location.hostname
+                ? 'check'
+                : null
   if (!where) return
   event.preventDefault()
   event.stopImmediatePropagation()
-  post('link', { url: link.href, where })
+  const box = link.getBoundingClientRect()
+  const x = Math.max(0, box.left)
+  const y = Math.max(0, box.top)
+  const width = Math.min(innerWidth, box.right) - x
+  const height = Math.min(innerHeight, box.bottom) - y
+  const rect = width > 0 && height > 0 ? { x, y, width, height } : undefined
+  post('link', { url: link.href, where, rect })
 }
 window.addEventListener('click', handleLink, true)
 window.addEventListener('auxclick', handleLink, true)

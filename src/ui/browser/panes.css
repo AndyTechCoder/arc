@@ -276,55 +276,82 @@ webview {
 }
 .peek-backdrop {
   position: absolute;
-  inset: 0;
+  inset: -10px;
   z-index: 12;
-  background: #15152452;
-  backdrop-filter: blur(5px);
-  border-radius: inherit;
-  animation: appear 0.19s ease-out;
+  cursor: default;
+}
+.panes {
+  --peek-left: calc(10% + 1px);
+  --peek-width: calc(80% + 8px);
+}
+.sidebar-hidden .panes {
+  --peek-left: calc(10% - 8px);
+  --peek-width: calc(80% + 16px);
+}
+.panes.has-peek:not(.media-fullscreen) > .page-frame.visible:not(.peek) {
+  opacity: 0.28;
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.33, 1, 0.67, 1);
 }
 .page-frame.peek {
   z-index: 13;
-  top: 6%;
-  left: 8%;
-  width: 84%;
-  height: 88%;
-  --frame-radius: 11px;
+  top: 2px;
+  left: var(--peek-left);
+  width: var(--peek-width);
+  height: calc(100% - 4px);
+  transform-origin: top left;
+  --frame-radius: 8px;
   box-shadow:
-    0 18px 88px #0006,
-    0 2px 18px #0001;
-  animation: peek-in 310ms cubic-bezier(0.15, 0.8, 0.22, 1.06);
+    0 12px 36px #0003,
+    0 1px 5px #0001;
 }
-@keyframes peek-in {
-  0% {
-    opacity: 0.1;
-    transform: translateY(15px) scale(0.91);
-  }
-  60% {
-    opacity: 1;
-  }
+.peek-picture {
+  position: fixed;
+  z-index: 80;
+  transform-origin: top left;
+  pointer-events: none;
+  border-radius: 8px;
+}
+.peek-toolbar {
+  background: var(--paper);
+  app-region: no-drag;
 }
 .peek-tools {
   position: absolute;
   z-index: 14;
-  right: calc(92% + 8px);
-  top: 6%;
+  top: 9px;
+  left: min(calc(100% - 30px), calc(var(--peek-left) + var(--peek-width) + 13px));
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  animation: arrive 0.26s var(--out);
+  align-items: flex-start;
+  transform-origin: top left;
+  gap: 10.5px;
 }
 .peek-tools .icon-btn {
-  width: 26px;
-  height: 26px;
-  background: #f5f5f7ed;
-  box-shadow: 0 1px 8px #0003;
-  border-radius: 50%;
-  color: #3a393d;
+  width: 34px;
+  height: 33px;
+  background: color-mix(in srgb, var(--tint) 12%, #060509);
+  color: color-mix(in srgb, var(--tint) 18%, white);
+  box-shadow: 0 1px 4px #0001;
+  border-radius: 30px;
+  transition:
+    transform 180ms var(--spring),
+    filter 100ms linear;
 }
 .peek-tools .icon-btn:hover {
-  background: white;
   transform: scale(1.07);
+  filter: brightness(1.24);
+}
+.peek-tools .icon-btn:active {
+  transform: scale(0.92);
+}
+@container page (width<450px) {
+  .page-frame .peek-toolbar .toolbar-address {
+    max-width: calc(100% - 120px);
+  }
+  .page-frame .peek-toolbar .toolbar-right {
+    flex: 0;
+  }
 }
 .find {
   position: absolute;

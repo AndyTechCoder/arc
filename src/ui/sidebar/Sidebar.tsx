@@ -27,7 +27,7 @@ import {
   tabsIn,
   titleOf,
 } from '../../shared/workspace'
-import { current, get, organize, present, update, useUI } from '../store'
+import { current, get, organize, peekOn, present, update, useUI } from '../store'
 import { LineEdit, IconButton, Keys } from '../common/Controls'
 import { Favicon, FolderIcon, LibraryIcon, PlusIcon } from '../common/Icons'
 import { Address, WindowHeader } from '../browser/Toolbar'
@@ -109,6 +109,16 @@ function itemEvents(id: ID) {
   }
 }
 
+function PeekBadge({ id, favorite = false }: { id: ID; favorite?: boolean }) {
+  const peek = useUI((s) => peekOn(s, id))
+  if (!peek) return null
+  return (
+    <span className="peek-badge" title={'Peek: ' + peek.title}>
+      <Favicon {...peek} size={favorite ? 16 : 12} />
+    </span>
+  )
+}
+
 function Favorite({ item }: { item: Tab }) {
   const s = useUI()
   const page = activePage(item)
@@ -128,6 +138,7 @@ function Favorite({ item }: { item: Tab }) {
       {...itemEvents(item.id)}
     >
       <Favicon {...(page.home ?? page)} icon={item.icon} size={20} />
+      <PeekBadge id={item.id} favorite />
       {status?.loading && <span className="mini-progress" />}
       {status?.audible && <Volume2 className="fav-sound" size={11} />}
       {status && (
@@ -319,6 +330,7 @@ function Row({
               )}
               {away && <RotateCcw className="reset-pin" size={15} />}
               {status?.loading && <span className="loader" />}
+              {!folder && <PeekBadge id={item.id} />}
             </span>
             {editing ? (
               <LineEdit label={folder ? 'Folder name' : 'Tab name'} value={title} save={rename} />

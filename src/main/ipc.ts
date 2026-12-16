@@ -15,7 +15,7 @@ import type { Requests, WindowOptions } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { answerPermission, extensions, profileSession } from './sessions'
 import { capture, importFile, mediaAction, saveFile, shareCapture } from './files'
-import { configureGuest, fetchIcon, operateGuest } from './guests'
+import { configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
 import { chooseDirectory, controlDownload, downloadsDirectory } from './downloads'
 import { installed } from './extensions'
 import { nativeMenu } from './menus'
@@ -171,6 +171,25 @@ export function serveIPC(
     prepareGuest: (ctx, profileId) => installed(profileSession(ctx, profileId)),
     guest: operateGuest,
     guestInfo: configureGuest,
+    linkImage: async (ctx, { id, rect }) => {
+      const guest = ownedGuest(ctx, id)
+      const { x, y, width, height } = rect
+      if (
+        ![x, y, width, height].every(Number.isSafeInteger) ||
+        x < 0 ||
+        y < 0 ||
+        width <= 0 ||
+        height <= 0 ||
+        width * height > 3_000_000
+      )
+        return null
+      try {
+        const image = await guest.capturePage(rect)
+        return image.isEmpty() ? null : image.toDataURL()
+      } catch {
+        return null
+      }
+    },
     favicon: (ctx, { id, url }) => fetchIcon(ctx, id, url),
     suggestion: async (ctx, { profileId, query }) => {
       const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
@@ -210,15 +229,13 @@ export function serveIPC(
     media: mediaAction,
     extensions,
     tasks: () =>
-      app
-        .getAppMetrics()
-        .map(({ pid, type, name, cpu, memory }) => ({
-          pid,
-          type,
-          name: name ?? type,
-          cpu: cpu.percentCPUUsage,
-          memory: memory.workingSetSize,
-        })),
+      app.getAppMetrics().map(({ pid, type, name, cpu, memory }) => ({
+        pid,
+        type,
+        name: name ?? type,
+        cpu: cpu.percentCPUUsage,
+        memory: memory.workingSetSize,
+      })),
     captureKeys: (ctx, capture) => {
       if (ctx.options.mode === 'settings') ctx.window.webContents.setIgnoreMenuShortcuts(capture)
     },

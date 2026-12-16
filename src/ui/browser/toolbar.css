@@ -28,6 +28,7 @@
   border-radius: 6px;
 }
 .page-toolbar .nav-controls {
+  margin-left: 0;
   gap: 4px;
 }
 .page-toolbar .nav-controls .icon-btn {

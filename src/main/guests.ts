@@ -2,7 +2,7 @@ import { BrowserWindow, dialog, nativeImage, webContents, type WebContents, type
 import { join } from 'node:path'
 import { actionFor, keyStroke } from '../shared/commands'
 import type { Requests } from '../shared/bridge'
-import { sameSite, webURL } from '../shared/urls'
+import { webURL } from '../shared/urls'
 import { partition, send, type WindowContext } from './windows'
 import { selectGuest, trackGuest, tabReady } from './extensions'
 import { pageMenu } from './menus'
@@ -86,7 +86,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
       }
     }
     const pref = guestPreferences.get(guest.id)
-    const peek = pref?.pinned && pref.peek && !sameSite(guest.getURL(), url)
+    const peek = pref?.pinned && pref.peek
     send(ctx, 'link', {
       id: guest.id,
       url,

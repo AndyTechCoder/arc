@@ -77,6 +77,7 @@ export interface NativeMenuItem {
 export interface LinkMessage {
   id?: number
   url: string
+  rect?: { x: number; y: number; width: number; height: number }
   where: 'current' | 'foreground' | 'background' | 'little' | 'peek' | 'split' | 'window' | 'external'
   spaceId?: string
 }
@@ -125,6 +126,10 @@ export interface Requests {
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
   favicon: [{ id: number; url: string }, string | null]
   guest: [{ id: number; op: GuestOp; index?: number }, Bookmark[] | string | void]
+  linkImage: [
+    { id: number; rect: { x: number; y: number; width: number; height: number } },
+    string | null,
+  ]
   prepareGuest: [ID, void]
   guestInfo: [
     {

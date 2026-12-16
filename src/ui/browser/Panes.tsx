@@ -1,5 +1,5 @@
-import { useState, type CSSProperties, type PointerEvent } from 'react'
-import { ArrowUpRight, ChevronDown, ChevronUp, Columns2, X } from 'lucide-react'
+import { useLayoutEffect, useState, type CSSProperties, type PointerEvent } from 'react'
+import { Expand, ChevronDown, ChevronUp, Columns2, X } from 'lucide-react'
 import type { Page, Tab } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { resizeSplit, tabById } from '../../shared/workspace'
@@ -8,7 +8,8 @@ import { IconButton } from '../common/Controls'
 import { closePeek, promote, changeActivePage, openBar } from './navigation'
 import { findInPage, stopFind } from './actions'
 import { WebPage } from './WebPage'
-import { PageToolbar } from './Toolbar'
+import { animatePeek } from './peekMotion'
+import { PageToolbar, PeekToolbar } from './Toolbar'
 import { InternalPage } from './InternalPage'
 
 function geometry(tab: Tab, index: number): CSSProperties {
@@ -125,8 +126,8 @@ function Frame({
   const prefs = useUI((s) => s.data.settings)
   const fullscreen = useUI((s) => s.mediaFullscreen)
   const little = useUI((s) => s.options.mode === 'little')
-  const dev = useUI((s) => developer(page, s))
-  const toolbar = !little && (prefs.toolbar || dev) && !fullscreen
+  const dev = useUI((s) => !peek && developer(page, s))
+  const toolbar = !little && (prefs.toolbar || dev || peek) && !fullscreen
   const showing = visible && (!fullscreen || fullscreen === page.id)
   const className = [
     'page-frame',
@@ -151,7 +152,12 @@ function Frame({
       style={style}
       onPointerDownCapture={activate}
     >
-      {toolbar && <PageToolbar page={page} dev={dev} split={split} active={active} />}
+      {toolbar &&
+        (peek ? (
+          <PeekToolbar page={page} />
+        ) : (
+          <PageToolbar page={page} dev={dev} split={split} active={active} />
+        ))}
       {webURL(page.url) ? <WebPage id={page.id} visible={showing} /> : <InternalPage page={page} />}
       {prefs.dragFromTop && !toolbar && !fullscreen && <div className="drag-from-page" />}
       {split && !toolbar && !fullscreen && (
@@ -182,6 +188,10 @@ export function Panes() {
     ...(s.peek ? [s.peek.id] : []),
   ])
   const preview = s.drag?.split
+  const peekId = s.peek?.id
+  useLayoutEffect(() => {
+    if (peekId && s.peekNew === peekId) void animatePeek(peekId)
+  }, [peekId, s.peekNew])
   return (
     <main
       className={
@@ -205,7 +215,9 @@ export function Panes() {
           )}
         </div>
       )}
-      {s.peek && <div className="peek-backdrop" onClick={() => closePeek()} />}
+      {s.peek && !s.mediaFullscreen && (
+        <div className="peek-backdrop" onClick={() => void closePeek()} />
+      )}
       {[...ids].map((id) => {
         const item = pageById(s, id)
         if (!item) return null
@@ -219,7 +231,7 @@ export function Panes() {
             page={item}
             visible={visible}
             active={id === page?.id}
-            peek={peek}
+            peek={peek || Object.values(s.parked).some((p) => p.id === id)}
             split={split && index !== -1}
             style={style}
           />
@@ -227,13 +239,13 @@ export function Panes() {
       })}
       {split &&
         tab!.pages.slice(1).map((p, i) => <Divider key={'handle' + p.id} tab={tab!} index={i + 1} />)}
-      {s.peek && (
+      {s.peek && !s.mediaFullscreen && (
         <div className="peek-tools">
-          <IconButton label="Close Peek" onClick={() => closePeek()}>
+          <IconButton label="Close Peek" action="close" onClick={() => void closePeek()}>
             <X size={17} />
           </IconButton>
-          <IconButton label="Open in New Tab" action="moveHere" onClick={() => promote()}>
-            <ArrowUpRight size={17} />
+          <IconButton label="Expand Peek" action="moveHere" onClick={() => promote()}>
+            <Expand size={16} />
           </IconButton>
           <IconButton label="Open in Split View" onClick={() => promote(s.spaceId, 'horizontal')}>
             <Columns2 size={15} />

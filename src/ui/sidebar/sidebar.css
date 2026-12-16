@@ -906,3 +906,51 @@
   background: #ffffff61;
   box-shadow: inset 0 0 0 2px #0000002b;
 }
+
+.peek-badge {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  width: 15px;
+  height: 15px;
+  bottom: -3px;
+  right: -4px;
+  border-radius: 5px;
+  background: white;
+  box-shadow: 0 1.5px 4px #0004;
+  z-index: 2;
+  animation: badge-spring 410ms both;
+}
+.dark .peek-badge {
+  background: black;
+}
+.favorite .peek-badge {
+  width: 20px;
+  height: 20px;
+  top: -4px;
+  right: -4px;
+  border-radius: 6px;
+}
+.favorite:hover .peek-badge {
+  visibility: hidden;
+}
+@keyframes badge-spring {
+  0% {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+  44% {
+    opacity: 1;
+    transform: scale(0.95);
+  }
+  63% {
+    transform: scale(1.08);
+  }
+  85% {
+    transform: scale(1.02);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

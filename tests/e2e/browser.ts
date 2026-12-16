@@ -113,6 +113,36 @@ export class Desktop {
       { id, keyCode, modifiers },
     )
   }
+  async guestClick(
+    selector: string,
+    modifiers: Electron.MouseInputEvent['modifiers'] = [],
+    locator = '.page-frame.active webview',
+  ) {
+    const { id, x, y } = await this.page
+      .locator(locator)
+      .first()
+      .evaluate(async (node, selector) => {
+        const view = node as Electron.WebviewTag
+        const { x, y, width, height } = await view.executeJavaScript(
+          'document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect().toJSON()',
+        )
+        return {
+          id: view.getWebContentsId(),
+          x: Math.round(x + width / 2),
+          y: Math.round(y + height / 2),
+        }
+      }, selector)
+    await this.app.evaluate(
+      ({ webContents }, { id, x, y, modifiers }) => {
+        const wc = webContents.fromId(id)!
+        wc.focus()
+        wc.sendInputEvent({ type: 'mouseMove', x, y, modifiers })
+        wc.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, x, y, modifiers })
+        wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x, y, modifiers })
+      },
+      { id, x, y, modifiers },
+    )
+  }
   async guest<T = unknown>(script: string, locator = '.page-frame.active webview'): Promise<T> {
     return this.page
       .locator(locator)

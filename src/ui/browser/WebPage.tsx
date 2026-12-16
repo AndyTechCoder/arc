@@ -264,6 +264,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       'partition',
       (get().options.mode === 'incognito' ? 'private-' : 'persist:arc-') + info.profileId,
     )
+    // Route target=_blank and window.open to the main process's explicit
+    // setWindowOpenHandler. Electron otherwise drops them before dispatch.
+    view.setAttribute('allowpopups', '')
     view.setAttribute('aria-label', 'Web content')
     view.setAttribute('src', info.initialURL)
     let removed = false

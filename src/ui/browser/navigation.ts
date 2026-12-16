@@ -1,3 +1,4 @@
+import { animatePeek } from './peekMotion'
 import type { GuestOp, LinkMessage } from '../../shared/bridge'
 import type { Axis, ID, Page, Position, Tab } from '../../shared/types'
 import {
@@ -6,6 +7,7 @@ import {
   archiveTab,
   closeItem,
   combine,
+  findPage,
   locate,
   MAX_PANES,
   pageFor,
@@ -255,11 +257,18 @@ export function openURL(
     return
   }
   const dest = options.destination ?? { spaceId: space.id, zone: 'today' }
-  const created = options.page ?? pageFor(url, options.title)
+  // A promoted Peek comes out of a frozen window snapshot. A fresh value
+  // keeps its live page ID while allowing a pinned split to set a home URL.
+  const created = options.page ? { ...options.page } : pageFor(url, options.title)
   let addedId = ''
   organize((s) => {
     hidePanel(s)
     const target = spaceById(s.data, dest.spaceId)
+    if (s.peek?.id === created.id) {
+      s.peek = undefined
+      s.peekOwner = undefined
+      s.peekNew = undefined
+    }
     const added = addTab(s.data, created, dest, !options.background)
     addedId = added.id
     if (options.background) {
@@ -280,23 +289,34 @@ export function openURL(
   if (!options.background) focusContent()
 }
 
-export function peek(url: string, title?: string) {
+export function peek(url: string, title?: string, sourceId?: ID, rect?: LinkMessage['rect']) {
   if (!webURL(url) && !internalURL(url)) return
   update((s) => {
     hidePanel(s)
     s.library = undefined
     s.peek = pageFor(url, title)
+    s.peekOwner = current(s).tab?.id
+    s.peekNew = s.peek.id
+    if (sourceId && rect) s.peekOrigins[s.peek.id] = { sourceId, rect }
     s.find = undefined
   })
   focusContent()
 }
 
-export function closePeek(archive = true) {
-  if (!get().peek) return
+let closing: ID | undefined
+export async function closePeek(archive = true) {
+  const id = get().peek?.id
+  if (!id || closing === id) return
+  closing = id
+  await animatePeek(id, true)
+  if (closing === id) closing = undefined
+  if (get().peek?.id !== id) return
   organize((s) => {
     if (archive && s.peek)
       archiveTab(s.data, tabFor(s.peek), { spaceId: s.spaceId, zone: 'today' }, 'peek')
     s.peek = undefined
+    s.peekOwner = undefined
+    s.peekNew = undefined
     s.find = undefined
     hidePanel(s)
   })
@@ -327,6 +347,16 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
   const destination: Position = { spaceId: msg.spaceId ?? space.id, zone: 'today' }
   const sourceId = Object.keys(state.awake).find((id) => state.awake[id].guestId === msg.id)
   const source = sourceId ? pageById(state, sourceId) : page
+  const pos = sourceId && findPage(state.data, sourceId)
+  const original = pos && locate(state.data, pos.tab.id, space.id)
+  if (original && !msg.spaceId) {
+    destination.spaceId = original.spaceId
+    if (original.zone === 'today') destination.index = (original.index ?? 0) + 1
+  } else if (source && state.peek?.id === source.id) {
+    const anchor = current(state).tab
+    const parent = anchor && locate(state.data, anchor.id, space.id)
+    if (parent?.zone === 'today') destination.index = (parent.index ?? 0) + 1
+  }
   const where =
     msg.where === 'check' && source ? (sameSite(source.url, msg.url) ? 'current' : 'peek') : msg.where
   switch (where) {
@@ -344,7 +374,7 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       break
     case 'peek':
       if (state.options.mode === 'little') openURL(msg.url)
-      else peek(msg.url)
+      else peek(msg.url, undefined, sourceId, msg.rect)
       break
     case 'little':
     case 'window':
@@ -434,6 +464,8 @@ export function restoreEntry(entryId?: ID) {
     if (entry.reason === 'peek' && !entryId) {
       s.data.archive = s.data.archive.filter((a) => a.id !== entry.id)
       s.peek = activePage(entry.tab)
+      s.peekOwner = current(s).tab?.id
+      s.peekNew = s.peek.id
     } else {
       const id = restore(
         s.data,

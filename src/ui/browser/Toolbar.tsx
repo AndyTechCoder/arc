@@ -353,11 +353,13 @@ function DeveloperAddress({ page, profile }: { page: Page; profile: Profile }) {
   )
 }
 
-function BarAddress({ page }: { page: Page }) {
+function BarAddress({ page, peek = false }: { page: Page; peek?: boolean }) {
   const full = useUI((s) => s.data.settings.fullURL)
   const parsed = webURL(page.url)
   const tail =
-    parsed && full ? (parsed.pathname === '/' ? '' : parsed.pathname) + parsed.search + parsed.hash : ''
+    parsed && (peek || full)
+      ? (parsed.pathname === '/' ? '' : parsed.pathname) + parsed.search + parsed.hash
+      : ''
   async function menu() {
     const action = await request('menu', {
       items: [
@@ -395,6 +397,18 @@ function BarAddress({ page }: { page: Page }) {
           <span>{tail}</span>
         </span>
       </button>
+    </div>
+  )
+}
+
+export function PeekToolbar({ page }: { page: Page }) {
+  return (
+    <div className="page-toolbar peek-toolbar">
+      <div className="toolbar-left">
+        <NavControls page={page} />
+      </div>
+      <BarAddress page={page} peek />
+      <div className="toolbar-right" />
     </div>
   )
 }
