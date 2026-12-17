@@ -368,3 +368,24 @@ test('dragging a Today tab onto an Easel adds a card and keeps the source in the
   await source.click()
   await d.ready('Hotel de Russie')
 })
+
+test('Library opens a saved Easel in Peek with only close and expand controls', async ({
+  desktop: d,
+}, info) => {
+  const { p, title } = await easel(d)
+  await title.fill('A route through Rome')
+  await title.press('Enter')
+  await p.locator('.side-row.tab').filter({ hasText: 'Getting Started' }).click()
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Easels', exact: true }).click()
+  await expect(p.getByText('Your Easels are yours to keep')).toBeVisible()
+  await d.snap(info.outputPath('easel-library.png'))
+  await p.locator('.document-tile').filter({ hasText: 'A route through Rome' }).click()
+  await expect(p.locator('.page-frame.peek .easel-editor')).toBeVisible()
+  await expect(p.locator('.page-frame.peek .peek-toolbar')).toHaveCount(0)
+  await expect(p.locator('.peek-tools button')).toHaveCount(2)
+  await d.snap(info.outputPath('easel-peek.png'))
+  await p.locator('.page-frame.peek canvas').click({ position: { x: 145, y: 234 } })
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.page-frame.peek')).toHaveCount(0)
+})

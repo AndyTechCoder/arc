@@ -508,6 +508,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     const k = e.key.toLowerCase()
     if (k === 'escape') {
       if (drag.current) clear()
+      else if (tool === 'select' && !picked && root.current?.closest('.page-frame.peek')) return
       else choose('select')
     } else if (primary && !e.altKey && k === 'z') revert(e.shiftKey)
     else if (primary && !e.altKey && k === 'v') void paste().catch(notifyError)

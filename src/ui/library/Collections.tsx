@@ -245,10 +245,14 @@ export function Documents({ query }: { query: string }) {
         </button>
       </div>
       {!!easels.length && (
-        <button className="export-all" onClick={() => void save()} disabled={exporting}>
-          <Download size={15} />
-          {exporting ? 'Preparing…' : 'Export All Easels'}
-        </button>
+        <div className="easel-export">
+          <EaselIcon size={23} />
+          <strong>Your Easels are yours to keep</strong>
+          <button className="export-all" onClick={() => void save()} disabled={exporting}>
+            <Download size={14} />
+            {exporting ? 'Preparing…' : 'Export All Easels'}
+          </button>
+        </div>
       )}
       {!visible.length ? (
         <Empty

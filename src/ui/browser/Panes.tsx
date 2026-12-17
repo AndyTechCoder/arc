@@ -146,7 +146,8 @@ function Frame({
   const little = useUI((s) => s.options.mode === 'little')
   const dev = useUI((s) => !peek && developer(page, s))
   const showToolbar = useUI((s) => s.layout.toolbar)
-  const toolbar = !little && (showToolbar || dev || peek || split) && !fullscreen
+  const easelPeek = peek && page.url.startsWith('arc://easel/')
+  const toolbar = !little && !easelPeek && (showToolbar || dev || peek || split) && !fullscreen
   const showing = visible && (!fullscreen || fullscreen === page.id)
   const className = [
     'page-frame',
@@ -327,9 +328,11 @@ export function Panes() {
           <IconButton label="Expand Peek" action="moveHere" onClick={() => promote()}>
             <Expand size={16} />
           </IconButton>
-          <IconButton label="Open in Split View" onClick={() => promote(s.spaceId, 'horizontal')}>
-            <Columns2 size={15} />
-          </IconButton>
+          {!s.peek.url.startsWith('arc://easel/') && (
+            <IconButton label="Open in Split View" onClick={() => promote(s.spaceId, 'horizontal')}>
+              <Columns2 size={15} />
+            </IconButton>
+          )}
         </div>
       )}
       {offer && target && (

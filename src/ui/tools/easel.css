@@ -340,3 +340,19 @@
 body.grabbing .easel-editor.easel-drop {
   cursor: copy !important;
 }
+
+.page-frame.peek .easel-editor {
+  background: #fafafa;
+}
+.page-frame.peek .easel-editor.easel-night {
+  background: #0b0b0b;
+}
+.easel-frame:is(.rectangle, .ellipse, .image, .pen) {
+  --selection: #7fb8d6;
+}
+.easel-frame:is(.rectangle, .ellipse, .image, .pen) .corner::before {
+  width: 3px;
+  height: 3px;
+  background: #11171a;
+  box-shadow: 0 0 0 2.25px var(--selection);
+}
