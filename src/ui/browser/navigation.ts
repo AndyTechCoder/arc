@@ -54,7 +54,7 @@ import {
 export function focusContent() {
   requestAnimationFrame(() => {
     const { page } = current()
-    if (page && get().focused && !get().panel && !get().find && !get().editing)
+    if (page && get().focused && !get().panel && !get().find && !get().editing && !get().sidebarRing)
       liveViews.get(page.id)?.focus()
   })
 }
@@ -460,6 +460,8 @@ export function openURL(
     if (dest.zone === 'pinned') revealItem(s, added.id, dest.spaceId)
     addedId = added.id
     if (options.background) {
+      if (!s.layout.sidebarHidden && s.spaceId === target.id && dest.zone !== 'favorites')
+        s.sidebarReveal = { spaceId: target.id, id: added.id }
       wake(s, created, target.profileId)
       return
     }

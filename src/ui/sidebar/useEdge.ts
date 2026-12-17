@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { EdgeDwell, type EdgePoint } from '../../shared/edge'
-import { get, request, update } from '../store'
+import { get, request, update, useUI } from '../store'
 
 // Only one browser root is mounted in each window. A guest is its own
 // renderer and does not bubble pointer events to this root.
@@ -11,6 +11,26 @@ export function sampleGuest(view: Electron.WebviewTag, position: EdgePoint) {
   observe({ x: bounds.left + position.x * bounds.width, y: bounds.top + position.y * bounds.height })
 }
 export function useEdge(enabled: boolean) {
+  const heldByKey = useUI((s) => s.edgeFromKey)
+  useLayoutEffect(() => {
+    if (!enabled || !heldByKey) return
+    // Give the pointer time to cross the page. Entering the floating
+    // sidebar hands it back to the ordinary edge tracking.
+    function release(inside: boolean) {
+      if (!get().edgeFromKey) return
+      update((s) => {
+        s.edgeFromKey = undefined
+        if (!inside && !s.panel && !s.editing && !s.drag) s.edge = false
+      })
+    }
+    const timer = window.setTimeout(() => release(!!document.querySelector('.sidebar:hover')), 3000)
+    const click = (event: PointerEvent) => release(!!(event.target as Element).closest('.sidebar'))
+    window.addEventListener('pointerdown', click, true)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('pointerdown', click, true)
+    }
+  }, [enabled, heldByKey])
   // The first move can land as soon as a player covers the window.
   // Observe the strip in the same commit that puts it on screen.
   useLayoutEffect(() => {
@@ -42,6 +62,13 @@ export function useEdge(enabled: boolean) {
         width: innerWidth,
         height: innerHeight,
         sidebarWidth: Math.min(innerWidth / 2, s.layout.sidebarWidth),
+      }
+      if (s.edgeFromKey) {
+        if (point.x < 0 || point.x > env.sidebarWidth || point.y < 0 || point.y >= env.height)
+          return clear()
+        update((d) => {
+          d.edgeFromKey = undefined
+        })
       }
       const action = intent.sample(point, env, performance.now(), s.edge)
       if (typeof action === 'number') timer = window.setTimeout(() => visit(point), Math.ceil(action))

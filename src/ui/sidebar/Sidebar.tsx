@@ -42,6 +42,8 @@ import {
   usesToolbar,
 } from '../store'
 import { LineEdit, IconButton, Keys } from '../common/Controls'
+import { SidebarSearch, ringId } from './SidebarSearch'
+import { TabViewport } from './TabViewport'
 import { FolderContents } from './FolderContents'
 import { Dock } from './Dock'
 import { GithubMark, ArchiveIcon, Favicon, FolderIcon, PlusIcon } from '../common/Icons'
@@ -69,6 +71,10 @@ import type { PageJourney } from './paging'
 import { themeValues } from '../../shared/themes'
 
 const PreviewSpace = createContext<Space | null>(null)
+function choosingNewTab(s: ReturnType<typeof get>) {
+  return !!pendingSplit(s) || (s.panel?.kind === 'bar' && s.panel.mode === 'new')
+}
+
 function useListSelection() {
   const s = useUI()
   const preview = useContext(PreviewSpace)
@@ -185,7 +191,8 @@ function RecordingDot() {
 function Favorite({ item }: { item: Tab }) {
   const s = useUI()
   const page = activePage(item)
-  const selected = useListSelection().tab?.id === item.id && !pendingSplit(s)
+  const { tab, space } = useListSelection()
+  const selected = tab?.id === item.id && !(space.id === s.spaceId && choosingNewTab(s))
   const status = s.awake[page.id]
   const title = titleOf(item)
   const home = page.home ?? page
@@ -196,6 +203,7 @@ function Favorite({ item }: { item: Tab }) {
   const split = item.pages.length > 1
   return (
     <div
+      id={ringId(space.id, item.id)}
       data-item={item.id}
       data-sharing={
         item.pages.some((p) => s.sharing.some((share) => share.sharedPage === p.id)) || undefined
@@ -475,12 +483,12 @@ function Row({
   today?: boolean
 }) {
   const s = useUI()
-  const { tab } = useListSelection()
+  const { tab, space } = useListSelection()
   const folder = item.kind === 'folder'
   const open = folder && (s.layout.folders[item.id] ?? item.open)
   const page = !folder && activePage(item)
   const split = !folder && item.pages.length > 1
-  const selected = tab?.id === item.id && !pendingSplit(s)
+  const selected = tab?.id === item.id && !(space.id === s.spaceId && choosingNewTab(s))
   const away = !split && page && page.home && page.url !== page.home.url
   const pull = !folder && item.pull
   const owner = pull && s.data.items[pull.managedBy]
@@ -549,6 +557,7 @@ function Row({
           (!folder && item.pages.some((p) => s.sharing.some((share) => share.sharedPage === p.id))) ||
           undefined
         }
+        id={ringId(space.id, item.id)}
         data-item={item.id}
         data-testid={folder ? 'folder' : 'tab'}
         style={{ marginLeft: offset }}
@@ -770,77 +779,83 @@ function BlankHeader() {
   )
 }
 
-function SpaceRows({ space }: { space: Space }) {
+function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, number> }) {
   const s = useUI()
   const { tab } = current({ ...s, spaceId: space.id })
   const blank = s.options.mode === 'blank'
   const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
   const { pinned, today } = space
-  const adding = !!pendingSplit(s) && space.id === s.spaceId
+  const adding = choosingNewTab(s) && space.id === s.spaceId
   const collapsedPreview = collapsed && tab && locate(s.data, tab.id, space.id)?.zone === 'pinned'
   return (
     <div className="space-list">
       {blank ? <BlankHeader /> : <SpaceHeader space={space} />}
-      <div
-        className={'pinned' + (s.drag?.target?.zone === 'pinned' && !s.drag.over ? ' drop-zone' : '')}
-      >
-        {collapsed ? (
-          collapsedPreview ? (
-            <Row item={tab} />
-          ) : null
-        ) : (
-          pinned.map((id) => <Row key={id} item={s.data.items[id]} />)
-        )}
-      </div>
-      {!!today.length && (
-        <div className="rule">
-          <i />
-          <IconButton
-            onClick={() => execute('clearToday')}
-            label="Clear Today tabs"
-            aria-label="Clear Unpinned Tabs"
-            action="clearToday"
-          >
-            <svg
-              width="9"
-              height="11"
-              viewBox="0 0 9 11"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.25"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M4.5 1v9M1 6.5l3.5 3.5L8 6.5" />
-            </svg>
-            Clear
-          </IconButton>
-        </div>
-      )}
-      <div className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}>
-        <button
-          className={'side-row new-tab' + (adding ? ' current' : '')}
-          aria-pressed={adding}
-          onDoubleClick={(e) => e.stopPropagation()}
-          onClick={() => openBar()}
-          aria-label="New Tab"
+      <TabViewport spaceId={space.id} active={tab?.id} adding={adding} positions={positions}>
+        <div
+          className={'pinned' + (s.drag?.target?.zone === 'pinned' && !s.drag.over ? ' drop-zone' : '')}
         >
-          <span className="row-icon">
-            <PlusIcon size={17} />
-          </span>
-          <span>New Tab</span>
-          <Keys action="newTab" />
-        </button>
-        {today.map((id) => (
-          <Row key={id} item={s.data.items[id]} today />
-        ))}
-      </div>
+          {collapsed ? (
+            collapsedPreview ? (
+              <Row item={tab} />
+            ) : null
+          ) : (
+            pinned.map((id) => <Row key={id} item={s.data.items[id]} />)
+          )}
+        </div>
+        {!!today.length && (
+          <div className="rule">
+            <i />
+            <IconButton
+              onClick={() => execute('clearToday')}
+              label="Clear Today tabs"
+              aria-label="Clear Unpinned Tabs"
+              action="clearToday"
+            >
+              <svg
+                width="9"
+                height="11"
+                viewBox="0 0 9 11"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4.5 1v9M1 6.5l3.5 3.5L8 6.5" />
+              </svg>
+              Clear
+            </IconButton>
+          </div>
+        )}
+        <div
+          className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}
+        >
+          <button
+            className={'side-row new-tab' + (adding ? ' current' : '')}
+            id={ringId(space.id, null)}
+            aria-pressed={adding}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={() => openBar()}
+            aria-label="New Tab"
+          >
+            <span className="row-icon">
+              <PlusIcon size={17} />
+            </span>
+            <span>New Tab</span>
+            <Keys action="newTab" />
+          </button>
+          {today.map((id) => (
+            <Row key={id} item={s.data.items[id]} today />
+          ))}
+        </div>
+      </TabViewport>
     </div>
   )
 }
 function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?: ReactNode }) {
   const s = useUI()
-  const { space, tab } = current(s)
+  const { space } = current(s)
+  const positions = useRef(new Map<ID, number>()).current
   const blank = s.options.mode === 'blank'
   const index = s.data.spaces.findIndex((sp) => sp.id === s.spaceId)
   const prevIndex = useRef(index)
@@ -878,18 +893,11 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
       { duration: 285, easing: 'cubic-bezier(.15,.78,.29,1)' },
     )
   }, [space.id, drafting])
-  useEffect(() => {
-    if (!tab) return
-    const row = scroll.current?.querySelector('.space-page:not(.incoming) .side-row.current')
-    row?.scrollIntoView({
-      block: 'nearest',
-      behavior: s.data.settings.animations ? 'smooth' : 'instant',
-    })
-  }, [space.id, tab?.id])
   return (
     <div
       ref={scroll}
-      className="space-scroll"
+      id="sidebar-stops"
+      className="space-deck"
       onContextMenu={(e) => {
         if (
           blank ||
@@ -915,7 +923,7 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
       <div className="page-track">
         <div className="space-page outgoing">
           {!blank && changeProfile && <Favorites />}
-          <SpaceRows space={space} />
+          <SpaceRows space={space} positions={positions} />
         </div>
         {next && (
           <PreviewSpace.Provider value={next}>
@@ -926,7 +934,7 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
               aria-hidden
             >
               {changeProfile && <Favorites />}
-              <SpaceRows space={next} />
+              <SpaceRows space={next} positions={positions} />
             </div>
           </PreviewSpace.Provider>
         )}
@@ -1020,7 +1028,11 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
       {drafting ? <div className="window-header" /> : <WindowHeader />}
       {!usesToolbar(s) && (
         <div className="url-wrap">
-          <Address page={page} pins={pins.inline} count={pins.count} />
+          {s.sidebarRing ? (
+            <SidebarSearch />
+          ) : (
+            <Address page={page} pins={pins.inline} count={pins.count} />
+          )}
         </div>
       )}
       <SpaceList journey={journey} extensions={pins.grid} />

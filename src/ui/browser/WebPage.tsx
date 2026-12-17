@@ -63,6 +63,7 @@ function engage(id: ID) {
     if (found && current(s).tab?.id === found.tab.id) changeActivePage(s, found.tab, id)
     s.multi = []
     s.library = undefined
+    s.sidebarRing = undefined
     if (s.edge && !document.querySelector('.sidebar:hover')) s.edge = false
     if (s.panel?.kind === 'bar' || s.panel?.kind === 'site') s.panel = undefined
   })
@@ -452,6 +453,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
           current(state).page?.id === id &&
           !state.panel &&
           !state.editing &&
+          !state.sidebarRing &&
           !state.find &&
           state.focused &&
           (!info.waitingForFrame || document.hasFocus())

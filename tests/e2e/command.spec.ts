@@ -82,11 +82,13 @@ test('background Return duplicates a Switch to Tab while keeping the same tab an
     const { activeId, today } = data.spaces[0]
     expect(activeId).toBe(front)
     expect(data.items[today[0]]).toMatchObject({ kind: 'tab', pages: [{ url: d.url }] })
-    await expect(p.locator('.side-row.current')).toContainText('Italian Gardens')
+    await expect(p.locator('.side-row.current')).toContainText('New Tab')
+    await expect(p.locator('.page-frame.active webview')).toBeVisible()
     await expect(p.getByText('New Tab Created')).toHaveCount(0)
   }
   await d.snap(info.outputPath('search-background.png'))
   await field.press('Escape')
+  await expect(p.locator('.side-row.current')).toContainText('Italian Gardens')
   await d.guestKey('L', [primary])
   const developer = p.locator('.page-frame.active.visible .dev-toolbar')
   const overlay = p.locator('.command')

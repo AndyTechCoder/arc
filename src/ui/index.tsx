@@ -248,7 +248,7 @@ async function start() {
     }
     if (cmd === 'escape') {
       if (s.peek && !s.mediaFullscreen && !s.panel && !s.find) askClosePeek('escape')
-      else if (s.mediaFullscreen || s.find || s.panel) execute('escape')
+      else if (s.mediaFullscreen || s.find || s.panel || s.edge) execute('escape')
       return
     }
     const title = commandsById.get(cmd)?.title

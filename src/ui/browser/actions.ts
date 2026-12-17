@@ -26,6 +26,7 @@ import {
   get,
   hidePanel,
   isMac,
+  usesToolbar,
   liveViews,
   notifyError,
   organize,
@@ -281,6 +282,13 @@ export function closePanel() {
 }
 export function escape() {
   const s = get()
+  if (s.sidebarRing) {
+    update((d) => {
+      d.sidebarRing = undefined
+    })
+    focusContent()
+    return
+  }
   if (s.editingZap) {
     update((s) => {
       s.editingZap = false
@@ -687,12 +695,22 @@ export function execute(id: string) {
       break
     case 'reveal':
       update((s) => {
-        s.edge = s.layout.sidebarHidden
-        if (tab) revealItem(s, tab.id)
+        if (!tab) return
+        if (s.layout.sidebarHidden) {
+          s.edge = !s.edge
+          if (!s.edge) return
+          s.edgeFromKey = true
+        }
+        revealItem(s, tab.id)
+        s.sidebarReveal = { spaceId: space.id, id: tab.id }
+        if (!s.layout.sidebarHidden && !usesToolbar(s)) {
+          hidePanel(s)
+          s.find = undefined
+          s.library = undefined
+          s.editing = undefined
+          s.sidebarRing = { spaceId: space.id, id: tab.id }
+        }
       })
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>('.side-row.current,.favorite.current,.new-tab')?.focus(),
-      )
       break
     case 'split':
     case 'vertical':

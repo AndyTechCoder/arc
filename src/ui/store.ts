@@ -130,6 +130,8 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   awake: Record<ID, GuestState>
   webUIHistory: Record<ID, PageHistory & { reload?: number }>
   multi: ID[]
+  sidebarReveal?: { spaceId: ID; id: ID }
+  sidebarRing?: { spaceId: ID; id: ID | null }
   closedPins: { profileId: ID; spaceId: ID; id: ID; activePage: ID; pages: Page[]; when: number }[]
   peek?: Page
   peekOwner?: ID
@@ -147,6 +149,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   editing?: { id: ID; space?: boolean; fresh?: boolean }
   themePreview?: Theme
   edge: boolean
+  edgeFromKey?: boolean
   focused: boolean
   fullscreen: boolean
   mediaFullscreen?: ID
@@ -278,6 +281,7 @@ export function peekOn(s: BrowserState, id: ID) {
 export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.spaceId) {
   s.library = undefined
   s.spaceId = spaceId
+  s.sidebarRing = undefined
   s.selected[spaceId] = id
   syncPeeks(s, id)
   s.find = undefined
@@ -407,6 +411,20 @@ function commit(edit: Edit, record = false) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const [next, patches, inverse] = produceWithPatches(state, (draft) => {
       edit(draft)
+      if (draft.edgeFromKey && (!draft.edge || !draft.layout.sidebarHidden || !draft.focused))
+        draft.edgeFromKey = undefined
+      if (
+        draft.sidebarRing &&
+        (draft.panel ||
+          draft.find ||
+          draft.editing ||
+          draft.library ||
+          !draft.focused ||
+          draft.layout.sidebarHidden ||
+          usesToolbar(draft) ||
+          draft.spaceId !== draft.sidebarRing.spaceId)
+      )
+        draft.sidebarRing = undefined
     })
     if (!patches.length) return
     const changes = dataOnly(patches)

@@ -253,7 +253,7 @@ export function DownloadDock() {
   useLayoutEffect(() => {
     const side = root.current?.closest<HTMLElement>('.sidebar')
     if (!side || !height) return
-    const viewport = side.querySelector('.space-scroll')
+    const viewport = side.querySelector('.space-deck')
     const measure = () => {
       // Align the mask with the tray even if an audio player or a download is in progress.
       const shelf = viewport

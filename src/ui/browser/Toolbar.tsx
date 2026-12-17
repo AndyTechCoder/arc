@@ -46,6 +46,7 @@ import {
 import { NARROW_WIDTH } from '../../shared/sidebar'
 import { chooseReload, developer, ignoresCache, openControl } from './site'
 import { keyFor } from '../../shared/commands'
+import { SearchMark } from '../sidebar/SidebarSearch'
 import { ToolbarPins } from './ExtensionPins'
 import {
   BackIcon,
@@ -442,24 +443,7 @@ export function Address({
         data-tip-cursor
         onClick={edit}
       >
-        {!page &&
-          (wide ? (
-            <Search size={14} strokeWidth={2.1} />
-          ) : (
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 14 14"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <circle cx="6.43" cy="6.43" r="4.625" />
-              <path d="M9.77 9.77 12.2 12.2" />
-            </svg>
-          ))}
+        {!page && (wide ? <Search size={14} strokeWidth={2.1} /> : <SearchMark />)}
         <span dir="ltr">{label}</span>
       </button>
       {page && !wide && !quoting && (

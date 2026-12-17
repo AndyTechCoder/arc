@@ -1,0 +1,322 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { test, expect, primary, type Desktop } from './browser'
+import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
+import { THEMES } from '../../src/shared/themes'
+
+// Use the same two Favorites, three folders, two tabs and window size
+// as the pinning film. The actual page and its title come from loopback.
+async function journal(d: Desktop, more = 0) {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const spaceId = space.id
+  data.items = {}
+  space.theme = THEMES.Graphite
+  space.pinned = []
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  for (const [title, host] of [
+    ['YouTube', 'youtube.com'],
+    ['Google Calendar', 'calendar.google.com'],
+  ]) {
+    const tab = openTab(data, 'https://' + host + '/', { zone: 'favorites', spaceId }, title, false)
+    tab.sleeping = true
+  }
+  for (const name of ['Interesting Finds', 'Dinner Ideas', 'Family Trip']) {
+    const folder = newFolder(name)
+    folder.open = name === 'Family Trip'
+    data.items[folder.id] = folder
+    space.pinned.push(folder.id)
+  }
+  const today = { spaceId, zone: 'today' as const }
+  openTab(data, d.url, today, 'Hotel de Russie', false)
+  for (let i = 0; i < more; i++) {
+    const extra = openTab(
+      data,
+      d.url + 'archive/' + i,
+      { ...today, index: i + 1 },
+      'Article ' + i,
+      false,
+    )
+    extra.sleeping = true
+  }
+  openTab(data, d.url + 'hotels', { ...today, index: more + 1 }, 'Top 10 Hotels in Rome')
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await d.ready('A postcard from Rome')
+  await d.guest('document.title = "Top 10 Hotels in Rome"')
+  await p.mouse.move(700, 355)
+  await expect(p.locator('.side-row.current')).toContainText('Top 10 Hotels')
+  return p
+}
+
+test('the sidebar keeps the measured address, tile and tab frames before and after pinning a tab', async ({
+  desktop: d,
+}, info) => {
+  const p = await journal(d)
+  const rows = p.locator('.side-row')
+  const boxes = () =>
+    p
+      .locator('.sidebar .address,.favorite,.space-heading,.side-row,.rule i,.sidebar-footer')
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect()
+          return [x, y, width, height]
+        }),
+      )
+  await d.snap(info.outputPath('pinning-start.png'))
+  expect(await boxes()).toEqual([
+    [8, 46, 212, 36],
+    [8, 90, 102, 47],
+    [118, 90, 102, 47],
+    [8, 145, 212, 36],
+    [8, 182, 212, 36],
+    [8, 223, 212, 36],
+    [8, 264, 212, 36],
+    [18, 310.5, 192, 1],
+    [8, 322, 212, 36],
+    [8, 363, 212, 36],
+    [8, 404, 212, 36],
+    [8, 590, 212, 50],
+  ])
+  const web = p.locator('.page-frame.visible webview')
+  expect(await web.boundingBox()).toEqual({ x: 228, y: 10, width: 786, height: 620 })
+  await p.mouse.move(98, 422)
+  await p.mouse.down()
+  await p.mouse.move(104, 282, { steps: 12 })
+  await expect(p.locator('.drag-preview')).toBeVisible()
+  await p.mouse.up()
+  const nested = rows.filter({ hasText: 'Top 10 Hotels' })
+  await expect(p.locator('.pinned .current')).toContainText('Top 10 Hotels')
+  await p.mouse.move(700, 355)
+  await d.snap(info.outputPath('pinning-end.png'))
+  expect(await nested.boundingBox()).toEqual({ x: 24, y: 305, width: 196, height: 36 })
+  expect((await p.locator('.new-tab').boundingBox())?.y).toBe(363)
+  expect(await web.boundingBox()).toEqual({ x: 228, y: 10, width: 786, height: 620 })
+})
+
+test('only tab rows move, New Tab takes and returns the selection, and a manual gesture interrupts the reveal', async ({
+  desktop: d,
+}, info) => {
+  const p = await journal(d, 40)
+  const box = p.locator('.space-scroll')
+  const viewport = p.locator('.tab-viewport')
+  const last = p.locator('.side-row.tab').last()
+  const fresh = p.locator('.side-row.new-tab')
+  const jump = p.getByRole('button', { name: 'Scroll to Current Tab' })
+  const bottom = async () => {
+    const b = (await last.boundingBox())!
+    return b.y + b.height
+  }
+  const fixed = () =>
+    p
+      .locator('.favorite,.space-heading,.sidebar-footer')
+      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().y))
+  const scrollTop = () => box.evaluate((node) => node.scrollTop)
+  await expect.poll(bottom).toBe(590)
+  expect(await fixed()).toEqual([90, 90, 145, 590])
+  const active = (await d.snapshot()).spaces[0].activeId
+  await box.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  await expect.poll(bottom).toBe(590 - 121)
+  await expect(viewport).toHaveClass(/above/)
+  await expect(viewport).not.toHaveClass(/below/)
+  await d.snap(info.outputPath('sidebar-last.png'))
+  await d.guestKey('T', [primary])
+  await expect(fresh).toHaveAttribute('aria-pressed', 'true')
+  await expect(last).toHaveAttribute('aria-pressed', 'false')
+  const top = (await box.boundingBox())!.y
+  await expect.poll(async () => (await fresh.boundingBox())?.y).toBe(top)
+  expect((await d.snapshot()).spaces[0].activeId).toBe(active)
+  await expect(jump).toHaveClass(/down/)
+  await expect(viewport).toHaveClass(/below/)
+  await d.snap(info.outputPath('sidebar-new.png'))
+  await p.keyboard.press('Escape')
+  await expect(last).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(bottom).toBe(590)
+  await expect(jump).toHaveCount(0)
+  const end = await scrollTop()
+  await d.guestKey('L', [primary])
+  await expect(p.locator('.command input')).toBeFocused()
+  expect(await scrollTop()).toBe(end)
+  await expect(last).toHaveAttribute('aria-pressed', 'true')
+  await p.keyboard.press('Escape')
+  // An in-flight automatic scroll yields to the next user scroll.
+  await box.evaluate((el) => {
+    const trigger = document.querySelector<HTMLElement>('.new-tab')!
+    trigger.click()
+    return new Promise<void>((done) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          el.dispatchEvent(new WheelEvent('wheel', { deltaY: -31, bubbles: true }))
+          el.scrollTop = 460
+          done()
+        }),
+      ),
+    )
+  })
+  await expect(fresh).toHaveAttribute('aria-pressed', 'true')
+  await d.snap(info.outputPath('sidebar-override.png'))
+  expect(await scrollTop()).toBe(460)
+  await p.keyboard.press('Escape')
+  await expect.poll(bottom).toBe(590)
+  await box.evaluate((el) => (el.scrollTop = 0))
+  await expect(jump).toHaveClass(/down/)
+  await expect(viewport).not.toHaveClass(/above/)
+  await jump.click()
+  await expect.poll(bottom).toBe(590)
+  expect(await fixed()).toEqual([90, 90, 145, 590])
+})
+test('a page opened behind the current one scrolls into view and the jump button keeps the active page', async ({
+  desktop: d,
+}) => {
+  const p = await journal(d, 40)
+  const box = p.locator('.space-scroll')
+  await box.evaluate((el) => (el.scrollTop = 0))
+  await p.locator('.side-row.tab').first().click()
+  await d.ready('Hotel de Russie')
+  await box.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  const jump = p.getByRole('button', { name: 'Scroll to Current Tab' })
+  await expect(jump).toHaveClass(/up/)
+  await d.guestClick('#link', [primary])
+  const next = p.locator('.side-row.tab').filter({ hasText: 'Italian Gardens' })
+  await expect(next).toHaveCount(1)
+  const top = (await box.boundingBox())!.y
+  await expect.poll(async () => (await next.boundingBox())!.y).toBe(top)
+  await expect(p.locator('.side-row.current')).toContainText('Hotel de Russie')
+  await expect(jump).toHaveClass(/up/)
+  await jump.click()
+  await expect.poll(async () => (await p.locator('.side-row.current').boundingBox())!.y).toBe(top)
+  await expect(jump).toHaveCount(0)
+})
+
+const command = (d: Desktop, id: string) =>
+  d.page.evaluate((id) => window.arc.request('command', { id }), id)
+
+test('Reveal gives the field the keys, wraps through visible rows and keeps a folder in focus as it opens', async ({
+  desktop: d,
+}, info) => {
+  const p = await journal(d)
+  const ring = p.locator('#sidebar-key-target')
+  const field = p.getByRole('textbox', { name: 'Search Sidebar' })
+  const reveal = async () => {
+    await command(d, 'reveal')
+    await expect(field).toBeFocused()
+    await expect(field).toHaveAttribute('placeholder', 'Search...')
+    await expect(ring).toHaveAccessibleName('Top 10 Hotels in Rome')
+  }
+  await reveal()
+  const active = (await d.snapshot()).spaces[0].activeId
+  const step = async (key: string, name: string) => {
+    await field.press(key)
+    await expect(ring).toHaveAccessibleName(name)
+    await expect(field).toBeFocused()
+  }
+  await step('ArrowDown', 'YouTube')
+  await step('ArrowDown', 'Google Calendar')
+  await step('ArrowDown', 'Interesting Finds')
+  await step('Enter', 'Interesting Finds')
+  await expect(ring).toHaveAttribute('aria-expanded', 'true')
+  await step('Enter', 'Interesting Finds')
+  await expect(ring).toHaveAttribute('aria-expanded', 'false')
+  await d.snap(info.outputPath('sidebar-ring.png'))
+  await step('ArrowUp', 'Google Calendar')
+  await step('ArrowUp', 'YouTube')
+  await step('ArrowUp', 'Top 10 Hotels in Rome')
+  await step('ArrowUp', 'Hotel de Russie')
+  await step('ArrowUp', 'New Tab')
+  await step('ArrowUp', 'Family Trip')
+  expect((await d.snapshot()).spaces[0].activeId).toBe(active)
+  await field.press('Escape')
+  await expect(ring).toHaveCount(0)
+  await expect(p.locator('.sidebar .address')).toContainText('127.0.0.1')
+  await expect.poll(() => d.guest('document.hasFocus()')).toBeTruthy()
+  await reveal()
+  await field.press('h')
+  const input = p.locator('.command input')
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('h')
+  expect((await p.locator('.command').boundingBox())!.x).toBe(8)
+  await expect(ring).toHaveCount(0)
+  // Reopen immediately as Chromium is returning focus to the guest.
+  for (let n = 0; n < 3; n++) {
+    if (n) {
+      await field.press('h')
+      await expect(input).toBeFocused()
+    }
+    await input.press('Escape')
+    await reveal()
+  }
+  await d.guestClick('input')
+  await expect(ring).toHaveCount(0)
+  await expect.poll(() => d.guest('document.activeElement.tagName')).toBe('INPUT')
+  await reveal()
+  await p.mouse.click(28, 490)
+  await expect(ring).toHaveCount(0)
+  await reveal()
+  await step('ArrowUp', 'Hotel de Russie')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await expect(ring).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  await expect(p.locator('.side-row.current')).toHaveAccessibleName('Hotel de Russie')
+})
+
+test('Reveal scrolls to an off-screen row, and with the toolbar visible leaves the keys on the page', async ({
+  desktop: d,
+}) => {
+  const p = await journal(d, 32)
+  const box = p.locator('.space-scroll')
+  const current = p.locator('.side-row.current')
+  const field = p.getByRole('textbox', { name: 'Search Sidebar' })
+  await box.evaluate((el) => (el.scrollTop = 0))
+  await d.guestKey('Space', ['control'])
+  await expect(field).toBeFocused()
+  await expect.poll(async () => (await current.boundingBox())?.y).toBe(554)
+  await field.press('ArrowDown')
+  await expect(p.locator('#sidebar-key-target')).toHaveAccessibleName('YouTube')
+  await field.press('Escape')
+  await command(d, 'toolbar')
+  await expect(p.locator('.sidebar .address')).toHaveCount(0)
+  await box.evaluate((el) => (el.scrollTop = 0))
+  await command(d, 'reveal')
+  await expect.poll(async () => (await current.boundingBox())?.y).toBe(554)
+  await expect(field).toHaveCount(0)
+  await expect(p.locator('#sidebar-key-target')).toHaveCount(0)
+  await expect.poll(() => d.guest('document.hasFocus()')).toBeTruthy()
+})
+
+test('with the sidebar hidden, Control-Space toggles a temporary overlay and keeps the page width', async ({
+  desktop: d,
+}) => {
+  const p = await journal(d, 18)
+  const root = p.locator('.app')
+  await command(d, 'sidebar')
+  await expect(root).toHaveClass(/sidebar-hidden/)
+  const web = p.locator('.page-frame.active webview')
+  await expect.poll(async () => (await web.boundingBox())?.width).toBe(1004)
+  const toggle = () => d.guestKey('Space', ['control'])
+  async function open() {
+    await toggle()
+    await expect(root).toHaveClass(/\bedge\b/)
+    await expect(p.locator('#sidebar-key-target')).toHaveCount(0)
+    await expect(p.locator('.side-row.current')).toBeInViewport()
+    expect((await web.boundingBox())?.width).toBe(1004)
+  }
+  await open()
+  await toggle()
+  await expect(root).not.toHaveClass(/\bedge\b/)
+  await open()
+  await d.guestKey('Escape')
+  await expect(root).not.toHaveClass(/\bedge\b/)
+  await open()
+  await d.guestClick('input')
+  await expect(root).not.toHaveClass(/\bedge\b/)
+  expect(await d.guest('document.activeElement.tagName')).toBe('INPUT')
+  await open()
+  const stamp = performance.now()
+  await expect(root).not.toHaveClass(/\bedge\b/, { timeout: 5200 })
+  expect(performance.now() - stamp).toBeGreaterThan(2350)
+  await expect(root).toHaveClass(/sidebar-hidden/)
+})

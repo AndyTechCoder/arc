@@ -250,7 +250,7 @@
   inherits: false;
 }
 /* Mask the scrolling viewport, without affecting the scroll geometry. */
-.sidebar.display-files .space-scroll {
+.sidebar.display-files .space-deck {
   mask-image: linear-gradient(
     to top,
     rgb(0 0 0 / var(--tray-alpha)) var(--tray-stop),
@@ -258,12 +258,12 @@
   );
   transition: --tray-alpha 0.13s ease;
 }
-.sidebar.with-files .space-scroll {
+.sidebar.with-files .space-deck {
   --tray-alpha: 0;
   transition-duration: 0.18s;
 }
 @starting-style {
-  .sidebar.with-files .space-scroll {
+  .sidebar.with-files .space-deck {
     --tray-alpha: 1;
   }
 }
