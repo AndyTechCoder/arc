@@ -1,5 +1,6 @@
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
+import { answerSheet } from './sheets'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback } from './appKit'
 import { setGrip } from './windowDrag'
@@ -89,6 +90,7 @@ export function serveIPC(
 ) {
   allowDisplayRequests()
   const handlers: Handlers = {
+    sheetAnswer: answerSheet,
     sidebarBackups: (ctx) => backups(ctx).list(),
     saveSidebar: (ctx) => backups(ctx).save(ctx.store.data, 'manual')!,
     previewSidebar: (ctx, id) => backups(ctx).preview(id, ctx.store.data),

@@ -12,7 +12,7 @@ const palettes = [
   ['#faf3d7', '#efd19c', '#ee3b31', '#ee6542', '#2660a5', '#0b315a', '#d62d30'],
   ['#fff2b9', '#ffb653', '#e45389', '#ff9163', '#0c97ed', '#533cce', '#bf50b4'],
 ]
-function svg(i) {
+function svg(i, surface = 'tile') {
   const [top, bottom, leg, end, curve, foot, cross] = palettes[i]
   const blur = i === 3 ? '#59e8ff' : '#0c0c10'
   const trim = i === 3 ? '#1a1557' : i === 5 ? '#fffbec' : 'white'
@@ -50,8 +50,12 @@ function svg(i) {
     <clipPath id="cutout"><use href="#tilePath"/></clipPath>
     <g id="mount"><path d="${arch}"/><path d="${smile}"/></g>
   </defs>
-  <use href="#tilePath" fill="#000" opacity=".17" filter="url(#shadow)"/>
-  <use href="#tilePath" fill="url(#tile)" stroke="#ffffff" stroke-opacity=".5" stroke-width=".6"/>
+  ${
+    surface === 'mark'
+      ? ''
+      : `<use href="#tilePath" fill="#000" opacity=".17" filter="url(#shadow)"/>
+  <use href="#tilePath" fill="${surface === 'dim' ? '#a3a5af' : 'url(#tile)'}" stroke="#ffffff" stroke-opacity=".5" stroke-width=".6"/>`
+  }
   <g clip-path="url(#cutout)">${garnish}</g>
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
     <use href="#mount" stroke-width="47" stroke="${blur}" opacity=".31" filter="url(#shadow)"/>
@@ -66,8 +70,8 @@ function svg(i) {
  </svg>`
 }
 
-function image(i, size) {
-  return new Resvg(svg(i), { fitTo: { mode: 'width', value: size } }).render().asPng()
+function image(i, size, surface) {
+  return new Resvg(svg(i, surface), { fitTo: { mode: 'width', value: size } }).render().asPng()
 }
 function record(code, bytes) {
   const buffer = Buffer.alloc(8)
@@ -82,6 +86,8 @@ export async function buildIcons() {
   await Promise.all([
     writeFile('dist/icon.icns', record('icns', Buffer.concat(chunks))),
     writeFile('dist/icon.png', cache.get(512)),
+    writeFile('dist/icon-sheet.png', image(0, 256, 'dim')),
+    writeFile('dist/icon-mark.png', image(0, 256, 'mark')),
     ...palettes.slice(1).map((_, i) => writeFile('dist/icon-' + (i + 1) + '.png', image(i + 1, 256))),
   ])
 }

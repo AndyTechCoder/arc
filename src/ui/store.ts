@@ -127,6 +127,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   peekOrigins: Record<ID, { sourceId: ID; rect: Anchor }>
   little?: Page
   intro: boolean
+  sheet?: Events['sheet']
   panel?: Panel
   library?: LibrarySection
   lastLibrary: LibrarySection

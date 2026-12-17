@@ -11,6 +11,7 @@ import { LittleToolbar } from './browser/Toolbar'
 import { Panes } from './browser/Panes'
 import { DownloadFlights } from './sidebar/Downloads'
 import { Tooltips } from './common/Tooltips'
+import { BrowserSheet } from './common/DialogSheet'
 import { Overlays } from './Overlays'
 import { Library } from './library/Library'
 import { Intro } from './setup/Intro'
@@ -73,8 +74,9 @@ export function App() {
   useEdge(hidden && !held && state.focused && !state.intro)
   const spring = useMemo(() => edgeSpring(state.layout.sidebarWidth), [state.layout.sidebarWidth])
   const shield =
-    !!state.panel &&
-    !['folder', 'pull', 'recentPages', 'boost', 'bar', 'switcher'].includes(state.panel.kind)
+    !!state.sheet ||
+    (!!state.panel &&
+      !['folder', 'pull', 'recentPages', 'boost', 'bar', 'switcher'].includes(state.panel.kind))
   useLayoutEffect(() => {
     void request('shieldPages', shield)
   }, [shield])
@@ -192,6 +194,7 @@ export function App() {
         </>
       )}
       {!player && overlays}
+      {state.sheet && <BrowserSheet key={state.sheet.id} sheet={state.sheet} />}
     </div>
   )
 }

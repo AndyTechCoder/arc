@@ -24,6 +24,7 @@ import { profileSession } from './sessions'
 import { applyPageFilters } from './filters'
 import { pageShortcuts } from './shortcutChoice'
 import { watchDisplay, displayFocus } from './display'
+import { sheetFocus, sheetActive, cancelSheet } from './sheets'
 import { watchDocument } from './unload'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
@@ -50,6 +51,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
     if (settings.visible) void picture(guest, 'return')
     else if (settings.autoPip && ctx.store.data.settings.pictureInPicture) void picture(guest, 'leave')
   }
+  sheetFocus(ctx, guest, settings.active && settings.visible)
   displayFocus(guest, settings.active && settings.visible)
   setPreviewVisible(settings.id, settings.visible)
   guestPreferences.set(settings.id, settings)
@@ -61,9 +63,14 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
   // An embedded Chromium surface can still receive an event for the last
   // compositor frame just as a popover opens. Never send that click through.
   guest.on('before-mouse-event', (event, input) => {
-    if (ctx.shieldPages && input.type !== 'mouseLeave') event.preventDefault()
+    if ((ctx.shieldPages || sheetActive(ctx)) && input.type !== 'mouseLeave') event.preventDefault()
   })
   guest.on('before-input-event', (event, input: Input) => {
+    if (sheetActive(ctx)) {
+      event.preventDefault()
+      if (input.type === 'keyDown' && input.key === 'Escape') cancelSheet(ctx)
+      return
+    }
     if (input.type === 'keyUp') {
       if (['Control', 'Meta', 'Shift', 'Alt'].includes(input.key))
         send(ctx, 'shortcutRelease', input.key)

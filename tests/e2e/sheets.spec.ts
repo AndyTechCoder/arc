@@ -1,0 +1,216 @@
+import { test, expect, mod, type Desktop } from './browser'
+import { applicationAction } from './nativeMenu'
+
+async function warn(d: Desktop) {
+  const wait = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await wait
+  await settings.getByRole('tab', { name: 'General' }).click()
+  await settings.getByRole('switch', { name: 'Warn before quitting' }).click()
+  await expect.poll(async () => (await d.snapshot()).settings.warnBeforeQuit).toBe(true)
+  await settings.close()
+  await d.page.bringToFront()
+  const win = await d.app.browserWindow(d.page)
+  await win.evaluate((w) => w.focus())
+  await win.dispose()
+}
+
+const quit = (d: Desktop) => d.app.evaluate(({ app }) => app.quit())
+
+// Failed assertions must not leave a warning waiting on the test harness.
+test.afterEach(async ({ desktop: d }, info) => {
+  if (info.status === info.expectedStatus || d.app.process().exitCode !== null) return
+  await d.app
+    .evaluate(({ dialog }) => {
+      dialog.showMessageBoxSync = () => 1
+    })
+    .catch(() => {})
+  await d.page.keyboard.press('Escape').catch(() => {})
+  await d.page
+    .evaluate(async () => {
+      const { revision } = await window.arc.request('bootstrap', undefined)
+      window.arc.commit(revision, [
+        { op: 'replace', path: ['settings', 'warnBeforeQuit'], value: false },
+      ])
+    })
+    .catch(() => {})
+})
+
+test('Quit respects the app appearance, preserves Command Bar input and remembers suppression', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await warn(d)
+  await applicationAction(d, 'light')
+  const p = d.page
+  await p.locator('.new-tab').first().click()
+  const input = p.locator('.command input')
+  await input.fill('Rome to Naples by train')
+  await quit(d)
+  const card = p.getByRole('dialog', { name: 'Quit Arc?' })
+  await expect(card).toBeVisible()
+  await expect(card).toHaveCSS('background-color', 'rgb(250, 251, 255)')
+  await d.snap(info.outputPath('quit-light.png'))
+  expect(await card.boundingBox()).toMatchObject({ width: 450, height: 248, x: 287, y: 196 })
+  expect(await card.getByRole('button', { name: 'Quit', exact: true }).boundingBox()).toMatchObject({
+    width: 85,
+    height: 37,
+  })
+  await quit(d)
+  await expect(card).toHaveCount(1)
+  await p.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await expect(input).toHaveValue('Rome to Naples by train')
+  await expect(input).toBeFocused()
+  await p.keyboard.press('Escape')
+  await expect(input).toHaveCount(0)
+  await applicationAction(d, 'dark')
+  await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('dark')
+  await p.locator('.new-tab').first().click()
+  await input.fill('Rome to Naples by train')
+  await quit(d)
+  await expect(card).toHaveCSS('background-color', 'rgb(22, 28, 47)')
+  await d.snap(info.outputPath('quit-dark.png'))
+  await card.getByRole('button', { name: 'Cancel' }).click()
+  await expect(input).toHaveValue('Rome to Naples by train')
+  expect((await d.snapshot()).settings.warnBeforeQuit).toBe(true)
+  await quit(d)
+  const closed = d.app.waitForEvent('close')
+  await card
+    .getByRole('button', { name: 'Quit, and don’t ask again' })
+    .click()
+    .catch((e) => {
+      if (!String(e).includes('closed')) throw e
+    })
+  await closed
+  await d.launch()
+  expect((await d.snapshot()).settings.warnBeforeQuit).toBe(false)
+})
+
+test('Return on the quit sheet still lets a document veto leaving', async ({ desktop: d }) => {
+  await d.skip()
+  await warn(d)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('input')
+  await d.guest(
+    "window.onbeforeunload=()=> 'Draft';document.querySelector('input').value='Unsent edit';true",
+  )
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = (...args: unknown[]) => {
+      Object.assign(dialog, { draftPrompt: (args.at(-1) as Electron.MessageBoxSyncOptions).message })
+      return 0
+    }
+  })
+  await quit(d)
+  const card = d.page.getByRole('dialog', { name: 'Quit Arc?' })
+  await expect(card.getByRole('button', { name: 'Quit', exact: true })).toBeEnabled()
+  await d.page.keyboard.press('Enter')
+  await expect(card).toHaveCount(0)
+  await expect
+    .poll(() => d.app.evaluate(({ dialog }) => Reflect.get(dialog, 'draftPrompt')))
+    .toBe('Leave site?')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Unsent edit')
+  await d.guest('window.onbeforeunload=null;true')
+  await quit(d)
+  await expect(card).toBeVisible()
+  const closed = d.app.waitForEvent('close')
+  await card
+    .getByRole('button', { name: 'Quit, and don’t ask again' })
+    .click()
+    .catch((e) => {
+      if (!String(e).includes('closed')) throw e
+    })
+  await closed
+  await d.launch()
+})
+
+test('a local store page shows the full permission list, delays Add and drops a stale install', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await applicationAction(d, 'dark')
+  const profileId = (await d.snapshot()).profiles[0].id
+  // Exercise the real store preload on a synthetic document. Nothing leaves
+  // this test Profile and no extension is downloaded or installed.
+  await d.app.evaluate(({ session }, profileId) => {
+    const ses = session.fromPartition('persist:arc-' + profileId)
+    ses.protocol.handle(
+      'https',
+      (req) =>
+        new Response(
+          '<!doctype html><title>Local Store</title><p>' + new URL(req.url).pathname + '</p>',
+          { headers: { 'Content-Type': 'text/html' } },
+        ),
+    )
+  }, profileId)
+  await d.open('https://chromewebstore.google.com/detail/local')
+  await d.ready('Local Store')
+  await expect
+    .poll(() => d.guest('typeof chrome.webstorePrivate?.beginInstallWithManifest3'))
+    .toBe('function')
+  const iconUrl = await d.page.evaluate(() => {
+    const el = document.createElement('canvas')
+    el.width = el.height = 128
+    const c = el.getContext('2d')!
+    c.fillStyle = '#33f43d'
+    c.fillRect(16, 16, 96, 96)
+    c.fillStyle = '#fff'
+    for (const x of [29, 78]) c.fillRect(x, 31, 20, 20)
+    c.fillStyle = '#101211'
+    for (const x of [34, 82]) c.fillRect(x, 31, 14, 14)
+    return el.toDataURL()
+  })
+  const attempt = (access = false) => {
+    const manifest = JSON.stringify({
+      name: 'Snake',
+      manifest_version: 3,
+      version: '1.0.0',
+      ...(access
+        ? {
+            permissions: ['activeTab', 'storage'],
+            host_permissions: Array.from({ length: 47 }, (_, i) => 'https://site-' + i + '.example/*'),
+            content_scripts: [
+              {
+                matches: ['https://site-1.example/*', 'https://only-in-scripts.example/*'],
+                js: ['mark.js'],
+              },
+            ],
+          }
+        : {}),
+    })
+    const details = { manifest, iconUrl, localizedName: 'Snake', id: 'a'.repeat(32) }
+    return d.guest(
+      "window.result='';void chrome.webstorePrivate.beginInstallWithManifest3(" +
+        JSON.stringify(details) +
+        ').then(v=>window.result=v);true',
+    )
+  }
+  const card = d.page.getByRole('dialog', { name: 'Add the “Snake” extension to Arc?' })
+  const add = card.getByRole('button', { name: 'Add Extension' })
+  await attempt()
+  await expect(add).toBeDisabled()
+  await expect(card).toContainText('This extension requires no special permissions.')
+  await expect(add).toBeEnabled()
+  await d.snap(info.outputPath('install-extension.png'))
+  expect(await card.boundingBox()).toMatchObject({ width: 450, height: 243 })
+  expect(await add.boundingBox()).toMatchObject({ width: 146, height: 37 })
+  await d.page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await expect.poll(() => d.guest('window.result')).toBe('user_cancelled')
+  await attempt(true)
+  const access = card.locator('li')
+  await expect(access).toHaveCount(50)
+  await expect(access.last()).toHaveText('https://only-in-scripts.example/*')
+  await expect(add).toBeEnabled()
+  await d.snap(info.outputPath('install-permissions.png'))
+  await d.guest("location.href='/detail/left';true")
+  await expect(card).toHaveCount(0)
+  await expect.poll(() => d.guest('location.pathname')).toBe('/detail/left')
+  expect(
+    await d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+      profileId,
+    ),
+  ).toEqual([])
+})

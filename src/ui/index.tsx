@@ -150,11 +150,35 @@ async function start() {
   const on = window.arc.on
   on('patch', acceptPatch)
   on('sidebarRestored', acceptRestore)
+  on('sheet', (sheet) => {
+    const state = get()
+    if (
+      sheet.kind === 'install' &&
+      (state.intro ||
+        state.panel ||
+        state.library ||
+        state.drag ||
+        current(state).status?.guestId !== sheet.guestId)
+    ) {
+      void request('sheetAnswer', { id: sheet.id, choice: 'cancel' })
+      return
+    }
+    update((s) => {
+      s.sheet = sheet
+    })
+  })
+  on('sheetClosed', (id) =>
+    update((s) => {
+      if (s.sheet?.id === id) s.sheet = undefined
+    }),
+  )
+  const modal = () => !!get().sheet || !!document.querySelector('dialog.dialog-sheet[open]')
   on('displayRequest', (question) => {
     const s = get()
     if (
       current(s).status?.guestId !== question.guestId ||
       s.panel ||
+      s.sheet ||
       !s.focused ||
       s.intro ||
       s.drag ||
@@ -181,6 +205,7 @@ async function start() {
       })
   })
   on('extensionAction', (id) => {
+    if (modal()) return
     const { profile } = current()
     if (get().options.mode === 'incognito') return
     void request('extensions', { profileId: profile.id, op: 'list' }).then((items) => {
@@ -189,6 +214,11 @@ async function start() {
     })
   })
   on('command', (id) => {
+    if (modal()) {
+      if (id === 'escape' || id === 'closeWindow')
+        document.querySelector<HTMLDialogElement>('dialog.dialog-sheet:modal')?.requestClose()
+      return
+    }
     if (get().shortcutRecording) return
     if (get().intro && !['closeWindow', 'fullscreen', 'newWindow', 'settings', 'about'].includes(id))
       return
@@ -197,7 +227,8 @@ async function start() {
   on('pageKey', ({ guestId, cmd, stroke, handled }) => {
     const s = get()
     const { page } = current(s)
-    if (!page || s.awake[page.id]?.guestId !== guestId || s.intro || s.shortcutRecording) return
+    if (modal() || !page || s.awake[page.id]?.guestId !== guestId || s.intro || s.shortcutRecording)
+      return
     if (!handled) {
       if (s.toast?.retry)
         update((d) => {
@@ -352,7 +383,9 @@ async function start() {
       if (!value && !s.panel && !s.drag) s.edge = false
     }),
   )
-  on('swipe', nativeSwipe)
+  on('swipe', (value) => {
+    if (!modal()) nativeSwipe(value)
+  })
   window.addEventListener('keydown', handleKey)
   window.addEventListener('keyup', (e) => {
     if (['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) finishSwitcher(e.key)
@@ -360,7 +393,7 @@ async function start() {
   window.addEventListener(
     'pointerdown',
     (e) => {
-      if (get().panel?.kind === 'bar' && !(e.target as Element).closest('.command'))
+      if (!modal() && get().panel?.kind === 'bar' && !(e.target as Element).closest('.command'))
         update((s) => {
           s.panel = undefined
         })

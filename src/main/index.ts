@@ -13,6 +13,7 @@ import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
 import { startExtensionIcons } from './extensions'
 import { allowGuests } from './guests'
+import { askSheet } from './sheets'
 import { guardWindow, guardQuit } from './unload'
 import { WindowSession, type Reopening } from './windowSession'
 import { welcomeBounds } from './welcome'
@@ -24,7 +25,7 @@ import { windows, send, broadcast, type WindowContext } from './windows'
 import { cancelPrivateDownloads, downloadsDirectory } from './downloads'
 import { installAppleEvents } from './scripting/service'
 import { separateWorkspace } from '../shared/standalone'
-import { archiveTab, pageFor, tabFor } from '../shared/workspace'
+import { archiveTab, pageFor, tabFor, uid } from '../shared/workspace'
 import { routeFor, webURL } from '../shared/urls'
 import type { WindowOptions, WindowLayout } from '../shared/bridge'
 import type { Appearance } from '../shared/types'
@@ -73,6 +74,45 @@ function mainBrowser(spaceId?: string): WindowContext {
   ctx.window.show()
   ctx.window.focus()
   return ctx
+}
+
+function confirmQuit() {
+  if (!workspace.data.settings.warnBeforeQuit) return true
+  const visible = [...windows.values()].filter(
+    (c) =>
+      c.ready &&
+      !c.window.isDestroyed() &&
+      c.window.isVisible() &&
+      !c.window.isMinimized() &&
+      !c.window.webContents.isCrashed(),
+  )
+  const ctx =
+    visible.find((c) => c.window.isFocused()) ??
+    visible.find((c) => c.options.mode === 'browser') ??
+    visible[0]
+  // The Mac application may still be running with no open windows.
+  if (!ctx)
+    return (
+      dialog.showMessageBoxSync({
+        type: 'question',
+        buttons: ['Cancel', 'Quit'],
+        defaultId: 1,
+        cancelId: 0,
+        message: 'Quit Arc?',
+        detail: 'All open windows will close.',
+      }) === 1
+    )
+  if (!ctx.window.isFocused()) ctx.window.focus()
+  return askSheet(ctx, { id: uid(), kind: 'quit' }).then((choice) => {
+    if (choice === 'suppress') {
+      const [, patches] = produceWithPatches(workspace.data, (d) => {
+        d.settings.warnBeforeQuit = false
+      })
+      if (!workspace.commit(workspace.revision, patches))
+        broadcast(workspace, 'patch', { revision: workspace.revision, patches })
+    }
+    return choice !== 'cancel'
+  })
 }
 
 function registerLittle(value: boolean) {
@@ -411,20 +451,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
       serveIPC(open, mainBrowser, updateMenu, registerLittle, applyAppearance)
       if (workspace.data.settings.globalLittle && !registerLittle(true))
         workspace.data.settings.globalLittle = false
-      guardQuit(
-        () =>
-          Boolean(testing) ||
-          !workspace.data.settings.warnBeforeQuit ||
-          dialog.showMessageBoxSync({
-            type: 'question',
-            buttons: ['Cancel', 'Quit'],
-            defaultId: 1,
-            cancelId: 0,
-            message: 'Quit Arc?',
-            detail: 'All open windows will close.',
-          }) === 1,
-        () => windowSession.finish(),
-      )
+      guardQuit(confirmQuit, () => windowSession.finish())
       updateMenu()
       installAppleEvents(open, !!testing)
       nativeTheme.on('updated', () => {

@@ -1,4 +1,5 @@
 import { app, dialog, type WebContents } from 'electron'
+import { cancelSheet, sheetActive } from './sheets'
 import { webURL } from '../shared/urls'
 import { send, type WindowContext } from './windows'
 import { findPage } from '../shared/workspace'
@@ -179,6 +180,11 @@ export function guardWindow(context: WindowContext) {
   let confirmed = false
   win.on('close', (event) => {
     if (confirmed || quitting || context.promoted || event.defaultPrevented) return
+    if (sheetActive(context)) {
+      event.preventDefault()
+      cancelSheet(context)
+      return
+    }
     // A completed move emptied this temporary window. Its documents
     // already consented, but their webviews may be one frame behind.
     if (context.options.mode === 'blank' && !context.store.data.spaces[0].today.length) return
@@ -197,28 +203,39 @@ export function guardWindow(context: WindowContext) {
   })
 }
 
-export function guardQuit(warn: () => boolean, save: () => void) {
+export function guardQuit(warn: () => boolean | Promise<boolean>, save: () => void) {
+  let asking = false
   app.on('before-quit', (event) => {
     if (event.defaultPrevented) return
     if (quitting) {
       save()
       return
     }
-    if (checking || !warn()) {
+    if (checking || asking) {
       event.preventDefault()
       return
     }
-    const targets = candidates(() => true)
-    if (!targets.length) {
+    const response = warn()
+    if (response === true && !candidates(() => true).length) {
       quitting = true
       save()
       return
     }
     event.preventDefault()
-    void confirm(targets).then((allow) => {
-      if (!allow) return
-      quitting = true
-      app.quit()
-    })
+    if (response === false) return
+    asking = true
+    // Re-read the documents after the browser sheet. Other windows can
+    // still receive edits while the quit question is being answered.
+    void Promise.resolve(response)
+      .then((allow) => allow && confirm(candidates(() => true)))
+      .then((allow) => {
+        if (!allow) return
+        quitting = true
+        app.quit()
+      })
+      .catch((error) => console.error('Could not confirm quit', error))
+      .finally(() => {
+        asking = false
+      })
   })
 }

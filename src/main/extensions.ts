@@ -1,4 +1,5 @@
 import { BrowserWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
+import { askSheet } from './sheets'
 import { refreshExtensions } from './extensionIndex'
 import { join, sep, isAbsolute } from 'node:path'
 import { readdir, readFile } from 'node:fs/promises'
@@ -127,38 +128,63 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     loadExtensions: !disabled.length,
     allowUnpackedExtensions: false,
     minimumManifestVersion: 3,
-    beforeInstall: async ({ frame, manifest, localizedName, id }) => {
+    beforeInstall: async ({ frame, manifest, localizedName, id, icon }) => {
       const origin = webURL(frame.url)?.origin
       const guest = webContents.fromFrame(frame)
-      const win = guest && fromGuest(guest)?.window
+      const owner = guest && fromGuest(guest)
       if (
-        !win ||
+        !owner ||
+        !/^[a-p]{32}$/.test(id) ||
+        manifest.manifest_version !== 3 ||
         frame !== guest.mainFrame ||
         guest.session !== ses ||
         origin !== 'https://chromewebstore.google.com' ||
-        !win.isFocused()
+        !owner.window.isFocused()
       )
         return { action: 'deny' }
       if (disabledExtensions(ctx, profileId).some((item) => item.id === id)) {
-        const target = fromGuest(guest)
-        if (target) send(target, 'toast', 'This extension is off. Enable it in Manage Extensions.')
+        send(owner, 'toast', 'This extension is off. Enable it in Manage Extensions.')
         return { action: 'deny' }
       }
-      const access = [...(manifest.permissions ?? []), ...(manifest.host_permissions ?? [])]
-        .map(String)
-        .slice(0, 40)
-      const detail =
-        'Only add extensions you trust. This extension can use the following permissions in this Profile.\n\n' +
-        (access.join('\n').slice(0, 1500) || 'No additional permissions requested.') +
-        '\n\n' +
-        id
-      const approved = await ask(
-        win,
-        'Add “' + (localizedName || manifest.name) + '”?',
-        detail,
-        'Add Extension',
+      // Some extensions declare access only under content_scripts. Include
+      // those match patterns even without an explicit host_permissions list.
+      const access = new Set([
+        ...(manifest.permissions ?? []),
+        ...(manifest.host_permissions ?? []),
+        ...(manifest.content_scripts ?? []).flatMap((script) => script.matches ?? []),
+      ])
+      const clean = (s: string) =>
+        String(s)
+          .replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/gu, ' ')
+          .trim()
+      const name = clean(localizedName || manifest.name)
+      if (!name || name.length > 256 || [...access].some((p) => typeof p !== 'string' || !clean(p)))
+        return { action: 'deny' }
+      const choice = await askSheet(
+        owner,
+        {
+          kind: 'install',
+          id: uid(),
+          name,
+          guestId: guest.id,
+          icon:
+            icon?.isEmpty() === false ? icon.resize({ width: 128, height: 128 }).toDataURL() : undefined,
+          access: [...access].map(clean),
+        },
+        guest,
       )
-      return { action: approved ? 'allow' : 'deny' }
+      if (
+        choice !== 'accept' ||
+        guest.isDestroyed() ||
+        frame.isDestroyed() ||
+        guest.mainFrame !== frame ||
+        webURL(frame.url)?.origin !== origin ||
+        owner.window.isDestroyed() ||
+        !owner.window.isFocused() ||
+        disabledExtensions(owner, profileId).some((item) => item.id === id)
+      )
+        return { action: 'deny' }
+      return { action: 'allow' }
     },
   })
     .then(async () => {

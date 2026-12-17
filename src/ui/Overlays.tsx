@@ -1,3 +1,4 @@
+import { DialogSheet } from './common/DialogSheet'
 import { ScreenPicker, SharingStatus } from './browser/ScreenPicker'
 import { GitHubFolder } from './spaces/GitHubFolder'
 import { SidebarMenu } from './browser/Toolbar'
@@ -43,18 +44,9 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
     })
   }
   return (
-    <Modal label={p.title}>
-      <h2>{p.title}</h2>
+    <DialogSheet variant="delete" title={p.title} action={p.label} onConfirm={accept}>
       <p>{p.description}</p>
-      <div className="actions">
-        <button className="secondary" autoFocus onClick={dismiss}>
-          Cancel <kbd>ESC</kbd>
-        </button>
-        <button className="danger" onClick={accept}>
-          {p.label}
-        </button>
-      </div>
-    </Modal>
+    </DialogSheet>
   )
 }
 

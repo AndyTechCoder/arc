@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useState, type FormEvent } from 'react'
 import {
   changeProfile,
   newProfile,
@@ -11,7 +11,7 @@ import type { ID, Space } from '../../shared/types'
 import { dismiss, hidePanel, organize, selectInWindow, toast, useUI, type Panel } from '../store'
 import { canCloseTabs } from '../browser/navigation'
 import { Keys, Modal } from '../common/Controls'
-import { AppMark } from '../common/Icons'
+import { DialogSheet } from '../common/DialogSheet'
 import { SymbolMark } from '../common/SymbolMark'
 export { ChooseIcon } from './IconPicker'
 
@@ -39,7 +39,6 @@ export function moveSpaceAt(id: ID, to: number) {
 
 export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'spaceDialog' }> }) {
   const state = useUI()
-  const input = useRef<HTMLInputElement>(null)
   const space = state.data.spaces.find((s) => s.id === p.id)
   const destination = state.data.spaces.find((s) => s.id === p.to)
   const [name, rename] = useState(space?.name ?? '')
@@ -52,8 +51,6 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
       dismiss()
       return
     }
-    input.current?.focus()
-    input.current?.select()
   }, [unavailable])
   if (!space || unavailable) return null
   const title = editing
@@ -70,8 +67,7 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
         ? ' Tabs will reload in the new Profile. Save open drafts first.'
         : '')
   const primary = editing ? 'Rename' : removing ? 'Delete' : 'Export'
-  async function finish(e: FormEvent) {
-    e.preventDefault()
+  async function finish() {
     if (!space || (editing && !name.trim())) return
     if (
       !editing &&
@@ -115,34 +111,26 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
     if (exported) toast('Space turned into folder')
   }
   return (
-    <Modal className={'space-dialog ' + p.action} label={title}>
-      <form onSubmit={finish}>
-        {!editing && <AppMark size={52} />}
-        <h2 className="truncate">{title}</h2>
-        {editing ? (
-          <input
-            ref={input}
-            className="field"
-            value={name}
-            aria-label="Space name"
-            maxLength={300}
-            spellCheck={false}
-            onChange={(e) => rename(e.target.value)}
-          />
-        ) : (
-          <p>{body}</p>
-        )}
-        <div className="actions">
-          <button type="button" className="secondary" autoFocus={!editing} onClick={dismiss}>
-            Cancel <kbd>ESC</kbd>
-          </button>
-          <button className={removing ? 'danger' : 'primary'} disabled={editing && !name.trim()}>
-            {primary}
-            <kbd>↩︎</kbd>
-          </button>
-        </div>
-      </form>
-    </Modal>
+    <DialogSheet
+      variant={p.action}
+      title={title}
+      action={primary}
+      disabled={editing && !name.trim()}
+      onConfirm={finish}
+    >
+      {editing ? (
+        <input
+          className="field"
+          value={name}
+          aria-label="Space name"
+          maxLength={300}
+          spellCheck={false}
+          onChange={(e) => rename(e.target.value)}
+        />
+      ) : (
+        <p>{body}</p>
+      )}
+    </DialogSheet>
   )
 }
 

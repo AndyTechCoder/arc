@@ -182,7 +182,13 @@ export type ScriptAction =
   | { type: 'set'; spaceId: string; tabId: string; url: string }
   | { type: 'close' | 'select' | 'back' | 'forward' | 'reload' | 'stop'; spaceId: string; tabId: string }
 
+export type SheetRequest =
+  | { id: string; kind: 'quit' }
+  | { id: string; kind: 'install'; name: string; icon?: string; access: string[]; guestId: number }
+export type SheetChoice = 'cancel' | 'accept' | 'suppress'
+export const installDelay = 500
 export interface Requests {
+  sheetAnswer: [{ id: string; choice: SheetChoice | 'shown' }, boolean]
   sidebarBackups: [undefined, import('./recovery').BackupEntry[]]
   saveSidebar: [undefined, string]
   previewSidebar: [string, import('./recovery').BackupPreview]
@@ -287,6 +293,8 @@ export interface Requests {
 }
 
 export interface Events {
+  sheet: SheetRequest
+  sheetClosed: string
   sidebarRestored: Snapshot & { owner: boolean }
   displayRequest: ScreenQuestion
   displayDismiss: string

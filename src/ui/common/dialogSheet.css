@@ -1,0 +1,271 @@
+.dialog-sheet {
+  --sheet-secondary: #fff;
+  --sheet-edge: #dbdbdb;
+  --sheet-lip: #e2e2e2;
+  --sheet-primary: #3239fb;
+  --sheet-primary-lip: #3438b2;
+  --sheet-ink: #171717;
+  --sheet-subtle: #525661;
+  --sheet-key: #e5e5e5;
+  --sheet-key-ink: #727272;
+  --sheet-tint: #0000000b;
+  width: min(450px, calc(100vw - 20px));
+  max-width: none;
+  max-height: calc(100vh - 20px);
+  margin: auto;
+  padding: 38px 27px 27.5px 37.5px;
+  border: none;
+  background: #fafbff;
+  color: #191b1f;
+  border-radius: 16px;
+  corner-shape: squircle;
+  box-shadow:
+    0 0 0 0.55px #11132e4d,
+    0 15px 42px #080b1b40;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  text-align: left;
+  app-region: no-drag;
+  animation: sheet-in 185ms cubic-bezier(0.2, 0.68, 0.21, 1);
+}
+.dialog-sheet.night {
+  --sheet-secondary: #302f60;
+  --sheet-edge: #6362a9;
+  --sheet-lip: #10132b;
+  --sheet-primary: #3339f1;
+  --sheet-primary-lip: #272d83;
+  --sheet-ink: #efeff7;
+  --sheet-subtle: #b6b8c7;
+  --sheet-key: #4e4c77;
+  --sheet-key-ink: #b9b9df;
+  --sheet-tint: #ffffff0d;
+  background: #161c2f;
+  color: white;
+  box-shadow:
+    inset 0 0 0 1px #ffffff33,
+    0 0 0 0.75px #040714,
+    0 15px 42px #0005;
+  color-scheme: dark;
+}
+.dialog-sheet::backdrop {
+  background: rgb(5 7 15 / 22%);
+  animation: appear 0.18s ease-out;
+}
+.dialog-sheet.night::backdrop {
+  background: #0008;
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+.dialog-sheet .sheet-art {
+  height: 62px;
+  width: max-content;
+  margin: 0 0 14px -7px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.sheet-art .sheet-app {
+  width: 63px;
+  height: 63px;
+  margin-left: 7px;
+}
+.sheet-art .sheet-mark {
+  width: 77px;
+  height: 77px;
+}
+.dialog-sheet.install .sheet-app {
+  width: 77px;
+  height: 77px;
+  margin-left: 0;
+}
+.sheet-art > svg + img {
+  margin-left: 6px;
+}
+.dialog-sheet h2 {
+  margin-right: 10.5px;
+  outline: none;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 610;
+  letter-spacing: -0.024em;
+}
+.dialog-sheet p {
+  margin: 13px 10.5px 0 0;
+  min-height: 36px;
+  color: var(--sheet-subtle);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: -0.016em;
+}
+.dialog-sheet.install p {
+  min-height: 20px;
+  margin-top: 6px;
+}
+.sheet-access {
+  max-height: clamp(90px, 100vh - 270px, 280px);
+  margin: 10px 10.5px 0 0;
+  background: var(--sheet-tint);
+  border-radius: 8px;
+  padding: 9px 11px;
+  line-height: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+.sheet-access b {
+  font-weight: 600;
+}
+.sheet-access ul {
+  padding-left: 17px;
+  margin: 2px 0 0;
+  font-weight: 450;
+}
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 21.5px 0 0 -10px;
+}
+.dialog-sheet.install .sheet-actions {
+  margin-top: 14.5px;
+}
+.dialog-sheet.quit .sheet-actions {
+  margin-top: 45.5px;
+}
+.sheet-actions button {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 7px;
+  height: 37px;
+  padding-inline: 12px;
+  background: var(--sheet-secondary);
+  color: var(--sheet-ink);
+  box-shadow:
+    inset 0 0 0 1px var(--sheet-edge),
+    0 1.5px var(--sheet-lip);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 505;
+  letter-spacing: -0.013em;
+}
+.sheet-actions .sheet-suppress {
+  width: 176px;
+  margin-right: auto;
+}
+.sheet-actions .sheet-cancel {
+  width: 109px;
+}
+.sheet-actions .sheet-submit {
+  min-width: 85px;
+  color: #fff;
+  background: var(--sheet-primary);
+  box-shadow: 0 1.5px var(--sheet-primary-lip);
+}
+.dialog-sheet.night:not(.delete) .sheet-submit {
+  box-shadow:
+    inset 0 0 0 1px #ffffff25,
+    0 1.5px var(--sheet-primary-lip);
+}
+.dialog-sheet.quit .sheet-submit {
+  width: 85px;
+}
+.dialog-sheet.install .sheet-submit {
+  width: 146px;
+}
+.dialog-sheet.delete .sheet-submit {
+  --sheet-primary: #e2492c;
+  --sheet-primary-lip: #b03d2a;
+}
+.dialog-sheet.delete.night .sheet-submit {
+  --sheet-primary-lip: #41232a;
+}
+.sheet-actions kbd {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: var(--sheet-key);
+  color: var(--sheet-key-ink);
+  height: 20px;
+  width: 35px;
+  font-size: 11px;
+  font-weight: 730;
+  letter-spacing: 0;
+  border-radius: 4px;
+}
+.sheet-actions .submit-key {
+  width: 28px;
+  background: #464dfb;
+  color: white;
+  box-shadow:
+    inset 0 0 0 1.5px #6b71fe,
+    0 0 0 0.5px #ffffff30;
+}
+.dialog-sheet.delete .submit-key {
+  background: #e55b41;
+  box-shadow: inset 0 0 0 1px #e86d56;
+}
+.sheet-actions button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  transition: background-color 90ms;
+}
+.sheet-actions button:hover::after {
+  background: #00000009;
+}
+.dialog-sheet.night .sheet-actions button:not(.sheet-submit):hover::after {
+  background: #ffffff1a;
+}
+.sheet-actions .sheet-submit:hover::after {
+  background: #0000001a;
+}
+.dialog-sheet .sheet-actions button:active::after {
+  background: #0003;
+}
+.dialog-sheet.rename {
+  padding-top: 53px;
+  padding-bottom: 26.5px;
+}
+.dialog-sheet.rename h2 {
+  margin-bottom: 22.5px;
+}
+.dialog-sheet.rename .field {
+  width: calc(100% - 10.5px);
+  height: 36.5px;
+  font-size: 14px;
+  color: inherit;
+  background: var(--sheet-tint);
+  padding-inline: 10px;
+}
+.dialog-sheet.rename .sheet-submit {
+  width: 108.5px;
+}
+@media (max-width: 465px) {
+  .sheet-actions {
+    flex-wrap: wrap;
+  }
+  .sheet-actions .sheet-suppress {
+    flex-basis: 100%;
+    margin-bottom: 6px;
+  }
+  .dialog-sheet {
+    padding-inline: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog-sheet,
+  .dialog-sheet::backdrop {
+    animation: none;
+  }
+}
