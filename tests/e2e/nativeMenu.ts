@@ -44,3 +44,11 @@ export async function pick(
     .poll(() => d.app.evaluate(({ Menu }) => (Menu as typeof Menu & { picked?: string }).picked))
     .toBe('selected')
 }
+
+export const applicationAction = (d: Desktop, id: string) =>
+  d.app.evaluate(({ Menu, BrowserWindow }, id) => {
+    const entry = Menu.getApplicationMenu()!.getMenuItemById(id)
+    if (!entry?.enabled || !entry.visible) throw new Error('Unavailable menu command ' + id)
+    const win = BrowserWindow.getFocusedWindow()
+    Reflect.apply(entry.click, entry, [{}, win, win?.webContents])
+  }, id)

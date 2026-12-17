@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from 're
 import { Share } from 'lucide-react'
 import { toastColors } from '../../shared/colors'
 import { webURL } from '../../shared/urls'
-import { current, request, update, useUI, type BrowserState } from '../store'
-import { execute, copyText } from '../browser/actions'
+import { current, update, useUI, type BrowserState } from '../store'
+import { execute, shareLink } from '../browser/actions'
 import { developer } from '../browser/site'
 
 export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
@@ -36,17 +36,7 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
   async function share(event: MouseEvent) {
     if (!shareURL) return
     const { x, bottom: y } = event.currentTarget.getBoundingClientRect()
-    const point = { x, y }
-    if (state.platform === 'darwin') return request('share', { url: shareURL, point })
-    const result = await request('menu', {
-      point,
-      items: [
-        { id: 'copy', label: 'Copy Link' },
-        { id: 'email', label: 'Email Link…' },
-      ],
-    })
-    if (result === 'copy') copyText(shareURL)
-    if (result === 'email') void request('openExternal', 'mailto:?body=' + encodeURIComponent(shareURL))
+    await shareLink(shareURL, { x, y })
   }
   function activate() {
     if (!note.action) return

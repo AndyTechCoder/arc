@@ -75,6 +75,7 @@ export function serveIPC(
   main: (spaceId?: string) => WindowContext,
   updateMenu: () => void,
   registerLittle: (value: boolean) => boolean,
+  applyAppearance: (value: import('../shared/types').Appearance) => void,
 ) {
   const handlers: Handlers = {
     pulls,
@@ -115,8 +116,31 @@ export function serveIPC(
       [...windows.values()]
         .flatMap((win) => (win.store === ctx.store ? win.state.protectedIds : []))
         .concat(activeEdits(ctx)),
-    window: ({ window: win }, op) => {
+    window: async (ctx, op) => {
+      const win = ctx.window
       switch (op) {
+        case 'stayOnTop':
+          win.setAlwaysOnTop(!win.isAlwaysOnTop(), 'floating')
+          syncViewMenu(ctx)
+          break
+        case 'copyInfo':
+          await clipboard.writeText(
+            [
+              app.getName() + ' ' + app.getVersion() + ' (' + process.arch + ')',
+              'Chromium ' + process.versions.chrome,
+              'Electron ' + process.versions.electron,
+              (process.platform === 'darwin' ? 'macOS' : process.platform) +
+                ' ' +
+                process.getSystemVersion(),
+            ].join('\n'),
+          )
+          send(ctx, 'toast', 'Copied Arc Info')
+          break
+        case 'revealData': {
+          const error = await shell.openPath(app.getPath('userData'))
+          if (error) send(ctx, 'toast', 'Could not open the Arc data folder.')
+          break
+        }
         case 'close':
           win.close()
           break
@@ -381,7 +405,11 @@ export function serveIPC(
     event.returnValue = response
     if (!response) {
       broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
+      if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'appearance'))
+        applyAppearance(ctx.store.data.settings.appearance)
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'shortcuts')) updateMenu()
+      else if (patches.some((p) => ['spaces', 'profiles', 'archive'].includes(String(p.path[0]))))
+        syncViewMenu(ctx)
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'icon'))
         applyIcon(ctx.store.data.settings.icon)
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'spellcheck')) {

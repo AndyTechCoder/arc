@@ -25,6 +25,7 @@ import { separateWorkspace } from '../shared/standalone'
 import { archiveTab, pageFor, tabFor } from '../shared/workspace'
 import { routeFor, webURL } from '../shared/urls'
 import type { WindowOptions, WindowLayout } from '../shared/bridge'
+import type { Appearance } from '../shared/types'
 
 const mac = process.platform === 'darwin'
 const testing = !app.isPackaged && process.env.ARC_TEST_PROFILE
@@ -262,10 +263,12 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   window.webContents.on('will-redirect', (event) => event.preventDefault())
   if (!settings) allowGuests(ctx)
   window.on('enter-full-screen', () => {
+    syncViewMenu(ctx)
     ctx.nativeFullscreen = true
     send(ctx, 'fullscreen', true)
   })
   window.on('leave-full-screen', () => {
+    syncViewMenu(ctx)
     ctx.nativeFullscreen = false
     send(ctx, 'fullscreen', false)
   })
@@ -275,6 +278,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     const bounds = window.getContentBounds()
     send(ctx, 'swipe', { direction, x: cursor.x - bounds.x, y: cursor.y - bounds.y })
   })
+  window.on('always-on-top-changed', () => syncViewMenu(ctx))
   window.on('focus', () => {
     syncViewMenu(ctx)
     if (mode === 'browser') {
@@ -341,6 +345,23 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   return ctx
 }
 
+function applyAppearance(choice: Appearance) {
+  // Chromium's color scheme is app-wide. Share this one preference
+  // with separate window stores, with no tab or site data attached.
+  const source = choice === 'light' || choice === 'dark' ? choice : 'system'
+  if (nativeTheme.themeSource !== source) nativeTheme.themeSource = source
+  const stores = new Set([workspace, ...[...windows.values()].map((c) => c.store)])
+  for (const store of stores) {
+    if (store.data.settings.appearance === choice) continue
+    const [, patches] = produceWithPatches(store.data, (d) => {
+      d.settings.appearance = choice
+    })
+    if (!store.commit(store.revision, patches))
+      broadcast(store, 'patch', { revision: store.revision, patches })
+  }
+  for (const ctx of windows.values()) syncViewMenu(ctx)
+}
+
 if (!testing && !app.requestSingleInstanceLock()) {
   app.quit()
 } else {
@@ -381,8 +402,9 @@ if (!testing && !app.requestSingleInstanceLock()) {
       if (!workspace.recovered) library.pruneNavigation(workspace.data)
       startMediaProtocol()
       applyIcon(workspace.data.settings.icon)
+      applyAppearance(workspace.data.settings.appearance)
       const updateMenu = () => installMenu(mainBrowser, workspace.data.settings.shortcuts)
-      serveIPC(open, mainBrowser, updateMenu, registerLittle)
+      serveIPC(open, mainBrowser, updateMenu, registerLittle, applyAppearance)
       if (workspace.data.settings.globalLittle && !registerLittle(true))
         workspace.data.settings.globalLittle = false
       guardQuit(

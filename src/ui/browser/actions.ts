@@ -93,6 +93,27 @@ export async function copyText(text: string, message = 'Copied Current URL', sha
   }
 }
 
+const projectURL = 'https://github.com/AndyTechCoder/arc'
+export async function shareLink(address: string, anchor?: { x: number; y: number }) {
+  if (!webURL(address)) return
+  const url = cleanURL(address)
+  const page = document
+    .querySelector('.page-frame.visible.active .web-container')
+    ?.getBoundingClientRect()
+  const point =
+    anchor ?? (page ? { x: page.x + page.width / 2, y: page.top } : { x: innerWidth / 2, y: 42 })
+  if (isMac()) return request('share', { url, point })
+  const result = await request('menu', {
+    point,
+    items: [
+      { id: 'copy', label: 'Copy Link' },
+      { id: 'email', label: 'Email Link…' },
+    ],
+  })
+  if (result === 'copy') void copyText(url)
+  if (result === 'email') void request('openExternal', 'mailto:?body=' + encodeURIComponent(url))
+}
+
 export async function copyPages(pages: Page[], mode = 'copy') {
   if (!pages.length) return
   if (mode === 'quote' && pages.length === 1) return shareQuote(pages[0])
@@ -560,6 +581,9 @@ export function execute(id: string) {
       if (state.mediaFullscreen) leavePlayer(state.mediaFullscreen)
       else void request('window', 'fullscreen')
       break
+    case 'stayOnTop':
+    case 'copyInfo':
+    case 'revealData':
     case 'defaultBrowser':
       void request('window', id)
       break
@@ -782,6 +806,24 @@ export function execute(id: string) {
       break
     case 'shortcuts':
       present({ kind: 'shortcuts' })
+      break
+    case 'share':
+      if (page) void shareLink(page.url)
+      break
+    case 'shareArc':
+      void shareLink(projectURL)
+      break
+    case 'privacy':
+      openURL(projectURL + '/blob/main/docs/privacy.md')
+      break
+    case 'releaseNotes':
+      openURL(projectURL + '/commits/main/')
+      break
+    case 'contact':
+      openURL(projectURL + '/issues')
+      break
+    case 'helpCenter':
+      openURL('https://resources.arc.net/hc/en-us')
       break
     case 'help':
       openURL('arc://welcome', { title: 'Getting Started' })

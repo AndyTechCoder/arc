@@ -29,6 +29,10 @@ npm start
 7. Open Library with ⇧⌘L to find downloads, screenshots, Easels, Notes, Spaces, Boosts and archived tabs. Hover over Library to see recent downloads. Drag a file from there to another application, or right-click for file actions. ⌘, opens Settings.
 8. Start audio, switch tabs, and hover over the mini player above the Space icons. Click its speaker to change volume or its site icon to return to the tab. Calls can offer microphone and camera controls when the site supports them. Closing a call card hides it and leaves the call running.
 
+Hover over a link and hold a modifier to see where it will open. ⌘-click opens it in the background, ⇧⌘-click switches to it, and ⌥-click adds a split. ⌘F searches the current pane, ⌘G repeats the search and ⇧⌘G goes back. On macOS, ⌘J scrolls to the current text selection.
+
+Choose **Window → Stay On Top** to float just that window. **View → Appearance** changes the browser and sites that follow the system color scheme in every window.
+
 Use ⌘N for another window with its own selected tab, sidebar width, toolbar and open folders. Quit with both windows open to bring them back together next time. Change this under **Settings → Advanced → When opening Arc, restore windows from previous session**.
 
 Right-click a Space name, its bottom icon, or the empty sidebar for Space actions. **Export into Folder** moves pinned and Today tabs into another Space and removes the original Space. Favorites stay with the original Profile. **Live Folders → GitHub** can follow public pull requests from a specified account and show review requests. See [what it sends](docs/privacy.md#github-live-folders).

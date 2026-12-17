@@ -22,6 +22,7 @@ export const COMMANDS = [
   action('moveHere', 'Open Little Arc or Peek in Current Space', 'Mod+O', 'expand'),
   action('moveTo', 'Open in Another Space…', 'Mod+Shift+O'),
   action('closeWindow', 'Close Window', 'Mod+Shift+W'),
+  action('stayOnTop', 'Stay On Top', undefined, 'floating window'),
   action('reopen', 'Restore Last Closed Tab', 'Mod+Shift+T', 'undo close reopen'),
   action('close', 'Archive Tab', 'Mod+W', 'close tab'),
   action('clearToday', 'Clear Unpinned Tabs', 'Mod+Shift+K', 'clear today close tabs'),
@@ -82,6 +83,7 @@ export const COMMANDS = [
   action('markdown', 'Copy URL as Markdown', 'Mod+Alt+Shift+C'),
   action('quote', 'Copy URL as Quote', 'Mod+Ctrl+Shift+C'),
   action('paste', 'Paste URL as New Tab', 'Mod+Alt+V'),
+  action('share', 'Share…', undefined, 'current url page link'),
   action('print', 'Print…', 'Mod+P'),
   action('save', 'Save Page As…', 'Mod+Shift+S'),
   action('capture', 'Capture…', 'Mod+Shift+2', 'screenshot'),
@@ -122,6 +124,11 @@ export const COMMANDS = [
   action('auto', 'Switch to Automatic Appearance'),
   action('help', 'Getting Started', undefined, 'welcome guide'),
   action('taskManager', 'Open Task Manager'),
+  action('revealData', 'Reveal Arc Data', undefined, 'troubleshooting folder'),
+  action('copyInfo', 'Copy Arc Info', undefined, 'troubleshooting version chromium'),
+  action('helpCenter', 'Visit Help Center'),
+  action('releaseNotes', 'Release Notes'),
+  action('contact', 'Contact the Team', undefined, 'report an issue support'),
   action('about', 'About Arc Rebuilt'),
 ]
 

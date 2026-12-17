@@ -106,6 +106,12 @@ Arc's shortcut priority values and the two Peek confirmation states are describe
 
 The close control changes to a red confirmation when a Peek has a live microphone or camera. The reference gives a 10 second reset for a call and 1 second for Escape, with a 0.25 second spring response and 0.8 damping. Asking for confirmation when a site keeps Escape is an inference from those states. The original caller was unverified. At narrow widths the pill shifts left just enough to keep its label visible.
 
+## Mac menus
+
+The [File](https://github.com/VictorKildahl/cra/issues/279) and [Tabs](https://github.com/VictorKildahl/cra/issues/622) captures distinguish hidden keyboard commands from the items drawn in the menus. File keeps the Note shortcuts without showing those rows. Share opens the system picker at the top center of a web page and has no effect in an empty Space. Tabs shows the destination of an open Peek or Little Arc. The menu checkmarks track the active window for Stay On Top and the app for Appearance.
+
+Release Notes opens this project's commit history. Contact the Team opens the project's issues page. No report is filed automatically. The Help Center links to The Browser Company’s documentation for the original browser. Reveal Arc Data opens this app's data folder and Copy Arc Info copies only version and platform details.
+
 ## Find
 
 [The November 22 screenshot](https://github.com/VictorKildahl/cra/issues/689) shows a 300 × 32 pt bar inset 10 pt from the top right, a 5 pt radius, and an empty field with a search symbol and close control. The shape and layout were checked against that capture. The result count layout is an estimate. In Electron's [Find API](https://www.electronjs.org/docs/latest/api/web-contents#contentsfindinpagetext-options), `findNext` is true for a new search. Enter, ⇧Enter and ⌘G continue the same search. The last term stays in the window, separated by Profile. Closing the window or clearing the Profile's history forgets it. The Find and Replace item in Arc’s menu is disabled on normal web pages.

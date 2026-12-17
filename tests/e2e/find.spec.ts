@@ -1,11 +1,6 @@
 import { test, expect, primary, mod, type Desktop } from './browser'
 
-const menu = (d: Desktop, id: string) =>
-  d.app.evaluate(({ Menu, BrowserWindow }, id) => {
-    const entry = Menu.getApplicationMenu()!.getMenuItemById(id)!
-    if (!entry.enabled) throw new Error('Disabled menu command ' + id)
-    entry.click(undefined, BrowserWindow.getFocusedWindow()!, undefined)
-  }, id)
+import { applicationAction as menu } from './nativeMenu'
 const field = (d: Desktop) => d.page.getByRole('textbox', { name: 'Find in page' })
 const count = (d: Desktop) => d.page.locator('.find [role=status]')
 

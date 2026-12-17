@@ -10,6 +10,8 @@ In **Settings → Profiles**, choose the Profile and turn on **Include search en
 
 ## On this computer
 
+**View → Appearance** applies to all windows, including Blank and Incognito. Changing the setting in any window also changes the saved preference. Websites can detect the current light or dark mode through the standard `prefers-color-scheme` media query. Sharing your Space palette is a separate setting.
+
 Each regular Profile has separate Chromium site storage, cookies, history, permissions, extensions and Favorites. Spaces with the same Profile use that same sign-in state. A Blank Window also uses its opening Profile for browsing data. A new set of tabs in a Blank Window doesn't give you a private session.
 
 On macOS the application directory is `~/Library/Application Support/Arc Rebuilt/`. `Sidebar.json` and a backup contain the workspace, including tab addresses, pinned destinations, archived tabs, documents, Boosts and preferences. `Library.sqlite` contains visit records, navigation history, Command Bar preferences and download records. Saved navigation contains page addresses, titles and scroll offsets. The browser excludes Chromium’s serialized page state, which can contain form values. Treat these files as private. Anyone who can read them can recover information about your activity.

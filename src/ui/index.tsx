@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client'
+import { webURL } from '../shared/urls'
 import { commandsById, shortcutText } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
 import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
@@ -44,6 +45,7 @@ function trackWindow() {
   let last: ReturnType<typeof get> | undefined
   let ids: string[] = []
   let previousCount = 0
+  let menuSignature = ''
   function report() {
     const s = get()
     const previous = last
@@ -52,6 +54,7 @@ function trackWindow() {
       previous &&
       s.awake === previous.awake &&
       s.data.items === previous.data.items &&
+      s.peek === previous.peek &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.selected === previous.selected &&
       s.parked === previous.parked &&
@@ -60,11 +63,22 @@ function trackWindow() {
       s.little === previous.little
     )
       return
-    const paneCount = current(s).tab?.pages.length ?? 0
+    const { tab, page, status } = current(s)
+    const paneCount = tab?.pages.length ?? 0
+    const menu = {
+      web: !!page && !!webURL(page.url),
+      pinned: !!page?.home,
+      peek: !!s.peek,
+      loading: !!status?.loading,
+      back: !!status?.back || !!tab?.referrerId,
+      forward: !!status?.forward,
+    }
+    const signature = JSON.stringify(menu)
     const active = [...protectedHere(s)]
     if (
       previous &&
       paneCount === previousCount &&
+      menuSignature === signature &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.selected === previous.selected &&
       s.spaceId === previous.spaceId &&
@@ -76,7 +90,9 @@ function trackWindow() {
       return
     ids = active
     previousCount = paneCount
+    menuSignature = signature
     void request('windowState', {
+      menu,
       paneCount,
       selected: s.options.mode === 'browser' ? s.selected : undefined,
       layout: s.layout,

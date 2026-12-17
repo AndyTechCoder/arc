@@ -1,0 +1,155 @@
+import { test, expect, primary, type Desktop } from './browser'
+import { applicationAction as menu } from './nativeMenu'
+
+const item = (d: Desktop, id: string) =>
+  d.app.evaluate(({ Menu }, id) => {
+    const item = Menu.getApplicationMenu()!.getMenuItemById(id)!
+    return {
+      enabled: item.enabled,
+      checked: item.checked,
+      visible: item.visible,
+      label: item.label,
+      accelerator: item.accelerator,
+    }
+  }, id)
+const labels = (d: Desktop, name: string) =>
+  d.app.evaluate(({ Menu }, name) => {
+    const group = Menu.getApplicationMenu()!.items.find((item) => item.label === name)!
+    return group
+      .submenu!.items.filter((item) => item.visible)
+      .map((item) => (item.type === 'separator' ? '|' : item.label))
+  }, name)
+
+test('File and Tabs match the visible Mac sections and follow pin, Peek and empty Space transitions', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await expect
+    .poll(() => labels(d, 'File'))
+    .toEqual([
+      'New Tab…',
+      'New Window',
+      'Blank Window',
+      'New Incognito Window',
+      'New Little Arc Window',
+      'Restore Last Closed Tab',
+      '|',
+      'Open Command Bar',
+      '|',
+      'New Profile',
+      'New Easel',
+      '|',
+      'Close Window',
+      'Close Tab',
+      '|',
+      'Share…',
+      'Capture…',
+      'Capture Full Page',
+      'Capture in Portrait Mode',
+      'Save Page As',
+      'Print',
+    ])
+  expect(await labels(d, 'Tabs')).toEqual([
+    'New Tab…',
+    'Pin Tab',
+    'New Folder…',
+    '|',
+    'Next Tab',
+    'Previous Tab',
+    'Reveal Tab in Sidebar',
+    '|',
+    'Clear Today',
+    'Reset all tabs in this Space',
+  ])
+  expect(await item(d, 'share')).toMatchObject({ enabled: true })
+  await menu(d, 'pin')
+  await expect.poll(() => item(d, 'pin')).toMatchObject({ label: 'Unpin Tab' })
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  await expect
+    .poll(() => item(d, 'moveHere'))
+    .toMatchObject({ visible: true, enabled: true, label: 'Open in Personal' })
+  await menu(d, 'moveHere')
+  await expect(d.page.locator('.page-frame.peek')).toHaveCount(0)
+  await expect.poll(() => item(d, 'moveHere')).toMatchObject({ visible: false })
+  await d.guestKey('Right', [primary, 'alt'])
+  await expect(d.page.locator('.space-name')).toHaveText('Work')
+  await expect.poll(() => item(d, 'close')).toMatchObject({ visible: false })
+  await expect.poll(() => item(d, 'share')).toMatchObject({ enabled: true })
+  await menu(d, 'share')
+  for (const id of ['print', 'find', 'pin', 'reveal', 'clearToday', 'capture'])
+    expect(await item(d, id)).toMatchObject({ enabled: false })
+})
+
+test('Stay On Top and the checked Appearance follow the focused native window', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await menu(d, 'stayOnTop')
+  const first = await d.app.browserWindow(d.page)
+  await expect.poll(() => first.evaluate((w) => w.isAlwaysOnTop())).toBe(true)
+  await expect.poll(() => item(d, 'stayOnTop')).toMatchObject({ checked: true })
+  const next = d.app.waitForEvent('window')
+  await menu(d, 'newWindow')
+  const second = await next
+  await expect(second.locator('.command')).toBeVisible()
+  await expect.poll(() => item(d, 'stayOnTop')).toMatchObject({ checked: false })
+  await second.keyboard.press('Escape')
+  await menu(d, 'dark')
+  await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('dark')
+  await expect.poll(() => item(d, 'dark')).toMatchObject({ checked: true })
+  const isDark = () => d.guest('matchMedia("(prefers-color-scheme:dark)").matches')
+  await expect.poll(isDark).toBe(true)
+  await first.evaluate((w) => w.focus())
+  await expect.poll(() => item(d, 'stayOnTop')).toMatchObject({ checked: true })
+  expect(await item(d, 'dark')).toMatchObject({ checked: true })
+  await menu(d, 'stayOnTop')
+  await expect.poll(() => first.evaluate((w) => w.isAlwaysOnTop())).toBe(false)
+  await menu(d, 'light')
+  await expect.poll(isDark).toBe(false)
+  await expect.poll(() => item(d, 'light')).toMatchObject({ checked: true })
+  expect(await item(d, 'dark')).toMatchObject({ checked: false })
+  await first.dispose()
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  expect(await isDark()).toBe(false)
+  expect(await d.app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('light')
+  await menu(d, 'auto')
+  await expect.poll(() => d.app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system')
+  await expect.poll(() => item(d, 'auto')).toMatchObject({ checked: true })
+})
+
+test('troubleshooting opens only the app data location and copies version info without the profile path or the current address', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const read = () =>
+    d.app.evaluate(
+      () => (globalThis as typeof globalThis & { trace: { path: string; text: string } }).trace,
+    )
+  await d.app.evaluate(({ shell, clipboard }) => {
+    const trace = ((globalThis as typeof globalThis & { trace: { path: string; text: string } }).trace =
+      { path: '', text: '' })
+    shell.openPath = async (path) => {
+      trace.path = path
+      return ''
+    }
+    clipboard.writeText = async (text) => {
+      trace.text = text
+    }
+  })
+  await menu(d, 'revealData')
+  await expect.poll(async () => (await read()).path).toBe(d.profile)
+  await menu(d, 'copyInfo')
+  await expect.poll(async () => (await read()).text).toMatch(/Arc Rebuilt .*\nChromium .*\nElectron /)
+  expect((await read()).text).not.toContain(d.profile)
+  expect((await read()).text).not.toContain(d.url)
+  await menu(d, 'taskManager')
+  await expect(d.page.locator('.side-row.current')).toContainText('Task Manager')
+})

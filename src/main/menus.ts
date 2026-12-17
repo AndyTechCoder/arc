@@ -24,18 +24,87 @@ const divider: MenuEntry = { type: 'separator' }
 export function syncViewMenu(ctx: WindowContext) {
   const menu = Menu.getApplicationMenu()
   if (!menu || ctx.window.isDestroyed() || !ctx.window.isFocused()) return
-  const { layout, paneCount = 0 } = ctx.state
-  const main = ctx.options.mode !== 'little' && ctx.options.mode !== 'settings'
-  const command = (id: string, enabled: boolean, label?: string) => {
+  const { layout, paneCount = 0, menu: active, little } = ctx.state
+  const { mode } = ctx.options
+  const main = mode !== 'little' && mode !== 'settings'
+  const browser = mode === 'browser'
+  const space = spaceById(ctx.store.data, ctx.state.spaceId)
+  const page = !!(paneCount || little)
+  const web = !!active?.web
+  const peek = !!active?.peek
+  const command = (id: string, enabled: boolean, label?: string, visible?: boolean) => {
     const item = menu.getMenuItemById(id)
     if (!item) return
     if (item.enabled !== enabled) item.enabled = enabled
     if (label && item.label !== label) item.label = label
+    if (visible !== undefined && item.visible !== visible) item.visible = visible
+  }
+  const check = (id: string, value: boolean) => {
+    const item = menu.getMenuItemById(id)
+    if (item && item.checked !== value) item.checked = value
   }
   command('toolbar', main && paneCount < 2, layout.toolbar ? 'Hide Toolbar' : 'Show Toolbar')
   command('sidebar', main, layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar')
+  command('expandPins', browser && !!layout.collapsed[space.id])
+  command('collapsePins', browser && !layout.collapsed[space.id])
+  command('newProfile', browser)
+  command('close', page || mode === 'settings', 'Close Tab', page || mode === 'settings')
+  command('pin', browser && page && !peek, active?.pinned ? 'Unpin Tab' : 'Pin Tab')
+  command('moveHere', !!(little || peek), 'Open in ' + space.name, !!(little || peek))
+  command('reveal', main && page)
+  command('newFolder', browser)
+  command('clearToday', main && space.today.length > 0)
+  command(
+    'resetSpace',
+    browser && (space.pinned.length > 0 || !!profileFor(ctx.store.data, space).favorites.length),
+  )
+  command('back', web && (!!active?.back || !!little))
+  command('forward', web && !!active?.forward)
+  command('stop', web && !!active?.loading)
+  command('clearArchive', ctx.store.data.archive.length > 0)
+  // Share remains available in an empty Space. With no address to share
+  // the Mac command quietly returns.
+  command('share', main || little != null)
+  for (const id of [
+    'capture',
+    'captureFull',
+    'portrait',
+    'save',
+    'print',
+    'find',
+    'findSelection',
+    'findNext',
+    'findPrev',
+    'jumpSelection',
+    'zoomIn',
+    'zoomOut',
+    'resetZoom',
+    'source',
+    'devtools',
+    'inspect',
+    'console',
+    'devMode',
+    'network',
+    'reload',
+    'forceReload',
+    'clearSiteCookies',
+    'clearSiteCache',
+  ])
+    command(id, web)
   for (const id of ['split', 'vertical']) command(id, main && paneCount > 0 && paneCount < MAX_PANES)
   for (const id of ['removePane', 'separate', 'expandPane']) command(id, main && paneCount > 1)
+  for (const id of ['theme', 'editSpace', 'profile', 'newSpace', 'previousSpace', 'nextSpace'])
+    command(id, browser)
+  // Electron's native radio setter selects the receiver even for false.
+  // Selecting just the desired row clears the others as a group.
+  check(ctx.store.data.settings.appearance, true)
+  command(
+    'fullscreen',
+    mode !== 'settings',
+    ctx.window.isFullScreen() ? 'Exit Full Screen' : 'Enter Full Screen',
+  )
+  command('stayOnTop', mode !== 'settings')
+  check('stayOnTop', ctx.window.isAlwaysOnTop())
 }
 export function installMenu(show: () => WindowContext, keys: Record<string, string>) {
   const invoke = (id: string) => {
@@ -55,7 +124,11 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     {
       label: 'Arc',
       submenu: [
-        ...actions('about', '-', 'settings', 'import', 'defaultBrowser', '-'),
+        ...actions('about', '-', 'settings'),
+        cmd('shareArc', 'Share Arc Rebuilt'),
+        ...actions('defaultBrowser', 'import', '-'),
+        cmd('privacy', 'Privacy Policy'),
+        divider,
         ...(mac
           ? [
               { role: 'services' as const },
@@ -72,32 +145,26 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     {
       label: 'File',
       submenu: [
+        cmd('newTab', 'New Tab…'),
         ...actions(
-          'newTab',
           'newWindow',
           'blank',
           'incognito',
           'little',
-          '-',
           'reopen',
+          '-',
           'location',
           '-',
-          'boost',
           'newProfile',
-          'newNote',
-          'noteSplit',
           'newEasel',
-          '-',
-          'closeWindow',
-          'close',
-          '-',
-          'capture',
-          'captureFull',
-          'portrait',
-          '-',
-          'save',
-          'print',
         ),
+        // The Mac menu keeps Notes' keys registered after hiding the rows.
+        ...['newNote', 'noteSplit', 'boost'].map((id) => ({ ...cmd(id), visible: false })),
+        ...actions('-', 'closeWindow'),
+        cmd('close', 'Close Tab'),
+        ...actions('-', 'share', 'capture', 'captureFull', 'portrait'),
+        cmd('save', 'Save Page As'),
+        cmd('print', 'Print'),
       ],
     },
     {
@@ -135,7 +202,16 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     {
       label: 'View',
       submenu: [
-        { label: 'Appearance', submenu: actions('auto', 'light', 'dark') },
+        {
+          label: 'Appearance',
+          submenu: [
+            { label: 'Websites, Easels, and Notes will use:', enabled: false },
+            ...['auto', 'light', 'dark'].map((id, index) => ({
+              ...cmd(id, ['Automatic', 'Light', 'Dark'][index]),
+              type: 'radio' as const,
+            })),
+          ],
+        },
         divider,
         ...actions(
           'sidebar',
@@ -163,15 +239,11 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
         ),
         {
           label: 'Developer',
-          submenu: actions(
-            'source',
-            'devtools',
-            'console',
-            'network',
-            'inspect',
-            'devMode',
-            'taskManager',
-          ),
+          submenu: [
+            ...actions('source', 'devtools', 'inspect'),
+            cmd('console', 'JavaScript Console'),
+            ...actions('network', 'devMode'),
+          ],
         },
         divider,
         cmd('fullscreen'),
@@ -193,19 +265,17 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     },
     {
       label: 'Tabs',
-      submenu: actions(
-        'newTab',
-        'pin',
-        'moveTo',
-        'newFolder',
-        '-',
-        'nextTab',
-        'previousTab',
-        'reveal',
-        '-',
-        'clearToday',
-        'resetSpace',
-      ),
+      submenu: [
+        { ...cmd('newTab', 'New Tab…'), id: 'tabsNewTab' },
+        cmd('pin', 'Pin Tab'),
+        { ...cmd('moveHere'), visible: false },
+        cmd('newFolder'),
+        ...actions('-', 'nextTab', 'previousTab'),
+        { ...cmd('reveal'), accelerator: keys.reveal ? accelerator(keys.reveal, mac) : undefined },
+        divider,
+        cmd('clearToday', 'Clear Today'),
+        cmd('resetSpace', 'Reset all tabs in this Space'),
+      ],
     },
     { label: 'Archive', submenu: actions('back', 'forward', '-', 'history', 'archive', 'clearArchive') },
     { label: 'Extensions', submenu: actions('openExtensions', 'addExtension', 'extensions') },
@@ -215,13 +285,21 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
       submenu: [
         { role: 'minimize' },
         { role: 'zoom' },
+        { ...cmd('stayOnTop'), type: 'checkbox' },
         divider,
         ...actions('library', 'downloads', 'documents', 'media', 'boosts'),
         divider,
         ...(mac ? [{ role: 'front' as const }] : [cmd('newWindow')]),
       ],
     },
-    { label: 'Help', role: 'help', submenu: actions('help', 'shortcuts', 'taskManager', 'export') },
+    {
+      label: 'Help',
+      role: 'help',
+      submenu: [
+        ...actions('help', 'shortcuts', 'releaseNotes', 'contact', 'helpCenter', '-', 'export'),
+        { label: 'Troubleshooting', submenu: actions('taskManager', 'revealData', 'copyInfo') },
+      ],
+    },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
   const win = BrowserWindow.getFocusedWindow()

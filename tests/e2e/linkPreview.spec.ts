@@ -119,8 +119,8 @@ test('a subframe can show its destination, then a Little Arc keeps a Shift-click
   const box = (await d.page.locator(selected + ' webview').boundingBox())!
   await d.page.mouse.move(box.x + 26, box.y + 42)
   await d.page.mouse.move(box.x + 35, box.y + 16, { steps: 6 })
-  await d.snap(info.outputPath('link-frame.png'))
   await expect(d.page.locator('.status-pill')).toHaveText('fast.com')
+  await d.snap(info.outputPath('link-frame.png'))
   await d.guest('document.querySelector("iframe").remove();true')
   await expect(d.page.locator('.status-pill')).toHaveCount(0)
   const second = d.app.waitForEvent('window')

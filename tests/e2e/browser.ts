@@ -39,6 +39,8 @@ export class Desktop {
     this.app = await electron.launch({
       // The fixture suite must never open a physical camera or microphone.
       args: ['.', ...flags, '--use-fake-device-for-media-stream'],
+      // Let Electron change live sites’ color scheme with the Appearance menu.
+      colorScheme: null,
       env: { ...process.env, ARC_TEST_PROFILE: this.profile },
       timeout: 20_000,
     })

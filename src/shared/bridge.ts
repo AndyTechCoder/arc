@@ -27,6 +27,14 @@ export interface WindowState {
   spaceId: ID
   protectedIds: ID[]
   paneCount?: number
+  menu?: {
+    web: boolean
+    pinned: boolean
+    peek: boolean
+    loading: boolean
+    back: boolean
+    forward: boolean
+  }
   little?: Page
 }
 
@@ -86,6 +94,9 @@ export type WindowOp =
   | 'hide'
   | 'quit'
   | 'defaultBrowser'
+  | 'stayOnTop'
+  | 'revealData'
+  | 'copyInfo'
   | 'about'
   | 'startDrag'
 export type ClearKind = 'history' | 'cache' | 'cookies' | 'cookiesOnly'

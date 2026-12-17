@@ -36,6 +36,7 @@ export function separateWorkspace(
     profile.suggest = false
     const s = main.settings
     Object.assign(data.settings, {
+      appearance: s.appearance,
       shortcuts: { ...s.shortcuts },
       priorities: { ...s.priorities },
       devLocalhost: s.devLocalhost,
