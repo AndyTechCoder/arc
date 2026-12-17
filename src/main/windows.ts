@@ -10,6 +10,9 @@ export interface WindowContext {
   options: WindowOptions
   state: WindowState
   shieldPages?: boolean
+  windowChanged?: () => void
+  inactive?: boolean
+  sharedTab?: boolean
   promoted?: boolean
   ready: boolean
   firstPaint?: () => void

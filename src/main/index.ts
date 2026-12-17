@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
 import { allowGuests } from './guests'
+import { WindowSession, type Reopening } from './windowSession'
 import { welcomeBounds } from './welcome'
 import { startMediaProtocol } from './files'
 import { applyIcon, serveIPC } from './ipc'
@@ -49,6 +50,7 @@ protocol.registerSchemesAsPrivileged([
 
 let workspace: WorkspaceStore
 let library: LibraryDB
+let windowSession: WindowSession
 let lastBrowserId: number | undefined
 const pending: string[] = []
 
@@ -144,7 +146,7 @@ function bounds(options: WindowOptions) {
   return saved
 }
 
-function open(options: WindowOptions): WindowContext {
+function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   const { mode } = options
   const isPrivate = mode === 'incognito'
   const settings = mode === 'settings'
@@ -168,9 +170,14 @@ function open(options: WindowOptions): WindowContext {
       )
     : workspace
   const db = isPrivate ? new LibraryDB() : library
-  const last = recentBrowser()?.state
+  const previous = recentBrowser()
+  const last = previous?.state
+  const fullscreen =
+    reopen?.fullscreen ??
+    (mode === 'browser' && options.command === 'newTab' && previous?.window.isFullScreen())
   const prefs = store.data.settings
   const layout =
+    reopen?.layout ??
     last?.layout ??
     db.get<WindowLayout>('window-layout', {
       sidebarWidth: prefs.sidebarWidth,
@@ -190,7 +197,7 @@ function open(options: WindowOptions): WindowContext {
   )
   const welcome = mac && mode === 'browser' && !store.data.onboarded
   const window = new BrowserWindow({
-    ...(welcome ? welcomeBounds() : bounds(options)),
+    ...(welcome ? welcomeBounds() : (reopen?.frame ?? bounds(options))),
     enableLargerThanScreen: welcome,
     minWidth: settings ? Math.min(684, screen.getPrimaryDisplay().workArea.width) : little ? 408 : 590,
     minHeight: settings ? 490 : little ? 280 : 360,
@@ -228,16 +235,20 @@ function open(options: WindowOptions): WindowContext {
     store,
     shared: isPrivate ? store : workspace,
     options,
+    inactive: reopen?.inactive,
+    sharedTab: reopen?.sharedTab,
     ready: false,
     queue: [],
     state: {
       layout,
       spaceId,
-      protectedIds: [],
+      selected: reopen?.selected,
+      protectedIds: reopen?.active ? [reopen.active] : [],
       little: little && options.url ? pageFor(options.url) : undefined,
     },
   }
   windows.set(id, ctx)
+  windowSession.track(ctx)
   if (isPrivate) {
     const owner = recentBrowser()
     if (owner)
@@ -257,7 +268,11 @@ function open(options: WindowOptions): WindowContext {
     send(ctx, 'swipe', { direction, x: cursor.x - bounds.x, y: cursor.y - bounds.y })
   })
   window.on('focus', () => {
-    if (mode === 'browser') lastBrowserId = id
+    if (mode === 'browser') {
+      lastBrowserId = id
+      ctx.inactive = false
+      ctx.sharedTab = false
+    }
     send(ctx, 'focus', true)
   })
   window.on('blur', () => send(ctx, 'focus', false))
@@ -270,7 +285,11 @@ function open(options: WindowOptions): WindowContext {
     if (!ctx.firstPaint || !canShow || !painted || window.isDestroyed()) return
     ctx.firstPaint = undefined
     clearTimeout(fallback)
-    window.show()
+    if (reopen?.maximized && !fullscreen) window.maximize()
+    if (reopen?.inactive) window.showInactive()
+    else window.show()
+    if (fullscreen) window.setFullScreen(true)
+    else if (reopen?.minimized) window.minimize()
   }
   ctx.firstPaint = () => {
     painted = true
@@ -342,6 +361,12 @@ if (!testing && !app.requestSingleInstanceLock()) {
         )
       }
       library = new LibraryDB(home)
+      windowSession = new WindowSession(
+        library,
+        workspace,
+        () => windows.values(),
+        () => lastBrowserId,
+      )
       if (!workspace.recovered) library.pruneNavigation(workspace.data)
       startMediaProtocol()
       applyIcon(workspace.data.settings.icon)
@@ -364,6 +389,9 @@ if (!testing && !app.requestSingleInstanceLock()) {
           )
             event.preventDefault()
         })
+      app.on('before-quit', (event) => {
+        if (!event.defaultPrevented) windowSession.finish()
+      })
       updateMenu()
       nativeTheme.on('updated', () => {
         for (const ctx of windows.values()) send(ctx, 'appearance', nativeTheme.shouldUseDarkColors)
@@ -376,8 +404,13 @@ if (!testing && !app.requestSingleInstanceLock()) {
       })
       const arg = process.argv.find((s) => webURL(s))
       if (arg) pending.push(arg)
-      if (!pending.length) open({ mode: 'browser' })
-      else pending.splice(0).forEach(external)
+      const primary = screen.getPrimaryDisplay()
+      const displays = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)]
+      const previous = windowSession.previous(displays.map((d) => d.workArea))
+      if (previous.length) {
+        for (const frame of previous) open({ mode: 'browser', spaceId: frame.spaceId }, frame)
+      } else if (!pending.length) open({ mode: 'browser' })
+      pending.splice(0).forEach(external)
       app.on('will-quit', () => {
         globalShortcut.unregisterAll()
         workspace.flush()

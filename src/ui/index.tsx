@@ -46,6 +46,7 @@ function trackWindow() {
     if (
       previous &&
       s.awake === previous.awake &&
+      s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.selected === previous.selected &&
       s.parked === previous.parked &&
       s.spaceId === previous.spaceId &&
@@ -56,6 +57,8 @@ function trackWindow() {
     const active = [...protectedHere(s)]
     if (
       previous &&
+      s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
+      s.selected === previous.selected &&
       s.spaceId === previous.spaceId &&
       s.layout === previous.layout &&
       s.little === previous.little &&
@@ -65,6 +68,7 @@ function trackWindow() {
       return
     ids = active
     void request('windowState', {
+      selected: s.options.mode === 'browser' ? s.selected : undefined,
       layout: s.layout,
       spaceId: s.spaceId,
       little: s.little,

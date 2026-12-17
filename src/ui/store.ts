@@ -429,13 +429,16 @@ export function init(boot: Bootstrap) {
   const data = boot.data
   const options = boot.options
   const space = spaceById(data, options.spaceId ?? data.lastSpaceId)
-  const selected: Record<ID, ID | null> = Object.fromEntries(data.spaces.map((v) => [v.id, v.activeId]))
+  const selected: Record<ID, ID | null> = {
+    ...Object.fromEntries(data.spaces.map((v) => [v.id, v.activeId])),
+    ...boot.selected,
+  }
   if (
     (!data.settings.restoreTabs || options.command === 'newTab' || options.url) &&
     options.mode === 'browser'
   )
     selected[space.id] = null
-  const id = space.activeId
+  const id = selected[space.id]
   state = {
     ...boot,
     spaceId: space.id,
@@ -454,7 +457,7 @@ export function init(boot: Bootstrap) {
     peekOrigins: {},
     multi: [],
     closedPins: [],
-    focused: true,
+    focused: !boot.inactive,
     fullscreen: false,
     edge: false,
     intro: !data.onboarded && options.mode === 'browser',
@@ -466,6 +469,14 @@ export function init(boot: Bootstrap) {
         : undefined,
   }
   reconcile(state)
+  // If two windows displayed the same tab at quit, the first one owns
+  // every pane. The duplicate will reclaim it when actually focused.
+  if (boot.sharedTab) {
+    for (const guest of Object.values(state.awake)) {
+      guest.elsewhere = true
+      guest.loading = false
+    }
+  }
 }
 
 export function hidePanel(s: BrowserState) {

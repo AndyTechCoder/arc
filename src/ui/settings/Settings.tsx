@@ -317,7 +317,7 @@ function Advanced() {
       </Card>
       <Card>
         <Option
-          label="When opening Arc, restore tabs from previous session"
+          label="When opening Arc, restore windows from previous session"
           icon={AppWindow}
           color="#ff8e31"
           name="restoreTabs"

@@ -115,6 +115,14 @@ test('Chromium hands off an edited text field without putting it into the saved 
   await d.restart()
   await d.ready('Hotel de Russie')
   expect(await d.guest('document.querySelector("input").value')).toBe('Testing')
+  const shells = d.app.windows().filter((w) => w.url().startsWith('file:'))
+  expect(shells).toHaveLength(2)
+  const background = shells.find((w) => w !== d.page)!
+  await expect(background.locator('.elsewhere')).toHaveCount(1)
+  await expect(background.locator('webview')).toHaveCount(0)
+  await focus(d, background)
+  await expect.poll(() => title(background)).toBe('Hotel de Russie')
+  await expect(d.page.locator('webview')).toHaveCount(0)
 })
 
 test('both split panes follow rapid focus changes and a history clear discards the inactive preview', async ({

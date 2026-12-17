@@ -85,6 +85,9 @@ export function serveIPC(
         ...ctx.store.snapshot(),
         options: ctx.options,
         layout: ctx.state.layout,
+        selected: ctx.state.selected,
+        inactive: ctx.inactive,
+        sharedTab: ctx.sharedTab,
         windowId: ctx.window.id,
         platform: process.platform,
         version: app.getVersion(),
@@ -100,6 +103,7 @@ export function serveIPC(
     windowState: (ctx, state) => {
       if (ctx.options.mode === 'settings') return
       ctx.state = state
+      ctx.windowChanged?.()
     },
     shieldPages: (ctx, active) => {
       ctx.shieldPages = active === true

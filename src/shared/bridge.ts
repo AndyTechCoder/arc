@@ -20,7 +20,9 @@ export interface PageHistory {
   index: number
 }
 
+export type WindowSelections = Record<ID, ID | null>
 export interface WindowState {
+  selected?: WindowSelections
   layout: WindowLayout
   spaceId: ID
   protectedIds: ID[]
@@ -38,6 +40,9 @@ export interface WindowOptions {
 
 export interface Bootstrap extends Snapshot {
   options: WindowOptions
+  selected?: WindowSelections
+  inactive?: boolean
+  sharedTab?: boolean
   layout: WindowLayout
   windowId: number
   platform: NodeJS.Platform
