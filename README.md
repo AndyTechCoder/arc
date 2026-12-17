@@ -89,13 +89,15 @@ Enable **Settings → Max → ChatGPT in the Command Bar** for ⌥⌘G, or type 
 
 Open **Settings → Advanced → More Settings…** or type `arc://settings` in the Command Bar. Search for DNS, downloads, memory, site search or permissions. **Site settings** applies to the current Profile. You can block requests for a permission by default and make exceptions for specific sites. **Use secure DNS** applies to all windows and starts with the system provider.
 
-To allow ads on one site, open **Site Control Center → Block Ads & Trackers**. Turn on **Settings → General → Block Cookie Banners** to hide supported banners. Both features use [local filter lists](assets/filters/NOTICE.txt).
+To allow ads on one site, open **Site Control Center → Block Ads & Trackers**. Turn on **More Settings → Privacy and security → Block cookie banners** to hide supported banners. Both features use [local filter lists](assets/filters/NOTICE.txt).
 
 To let sites adapt to your Space, enable **Settings → Advanced → Allow websites to get your theme data**. Sites can use properties such as `var(--arc-palette-background)` and `var(--arc-palette-title)`. See [site access](docs/privacy.md#site-access) for the privacy implications.
 
 On a foreign-language page, choose **Translation Available** under the URL, then **Translate**. Use **Options** to change languages or stop seeing prompts for the site. **Use Original** restores the page. The browser downloads language packs from Mozilla on demand and translates locally. [How translation handles your data](docs/privacy.md#page-translation).
 
 ## Move a workspace
+
+**Settings → Advanced → Export Data** saves `Arc Data Export.md` with the links in every Space. To export bookmarks instead, use **More Settings → Your profile → Export bookmarks as HTML**.
 
 Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. A saved sidebar can restore Profile groupings, shared Favorites, nested folders, links to the originating tab, split proportions and focus, mute settings, and supported Space colors. A Markdown export contains less information about how tabs were arranged.
 

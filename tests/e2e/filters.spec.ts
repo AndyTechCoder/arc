@@ -1,4 +1,4 @@
-import { test, expect, type Desktop } from './browser'
+import { test, expect, mod, type Desktop } from './browser'
 
 const example = (d: Desktop, sub = 'news') => d.url.replace('127.0.0.1', sub + '.localhost') + 'filters'
 const status = (d: Desktop, selector?: string) =>
@@ -24,21 +24,20 @@ const regular = {
 const unblocked = { ...regular, ad: true, loaded: ['/ads/cbr.js', '/_lib/ga.js', ...regular.loaded] }
 
 async function preference(d: Desktop, cookies: boolean, enabled: boolean) {
-  const next = d.app.waitForEvent('window')
-  await d.page.evaluate(() => window.arc.request('command', { id: 'settings' }))
-  const prefs = await next
-  await prefs.getByRole('tab', { name: cookies ? 'General' : 'Advanced' }).click()
-  const option = prefs.getByRole('switch', {
-    name: cookies ? 'Block Cookie Banners' : 'Block common ads and trackers',
+  await d.open('arc://settings/' + (cookies ? 'privacy' : 'security'))
+  const settings = d.page.locator('.web-settings')
+  const option = settings.getByRole('switch', {
+    name: cookies ? 'Block cookie banners' : 'Block common ads and trackers',
+    exact: true,
   })
   await expect(option).toHaveAttribute('aria-checked', String(!enabled))
   await option.click()
   await expect
     .poll(async () => (await d.snapshot()).settings[cookies ? 'blockCookieBanners' : 'blockAds'])
     .toBe(enabled)
-  const handle = await d.app.browserWindow(prefs)
-  await handle.evaluate((w) => w.close())
-  await handle.dispose()
+  await d.page.keyboard.press(mod + '+w')
+  await expect(settings).toHaveCount(0)
+  await d.ready('Filter test')
 }
 
 test('EasyList and EasyPrivacy apply to requests, dynamic elements, and individual site exceptions', async ({

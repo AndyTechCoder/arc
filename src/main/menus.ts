@@ -600,7 +600,7 @@ export function pageMenu(
       },
       { label: 'Select All', enabled: p.editFlags.canSelectAll, click: () => guest.selectAll() },
       divider,
-      command('Language Settings', 'settings:Advanced'),
+      command('Language Settings', 'settings:Advanced/Languages'),
       {
         label: 'Writing direction',
         submenu: [

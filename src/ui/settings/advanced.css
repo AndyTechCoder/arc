@@ -1,0 +1,71 @@
+.advanced-settings {
+  --audio-color: #0088ff;
+  --window-color: #35c759;
+  --link-color: #ff393c;
+  --web-color: #cb30e0;
+}
+.dark .advanced-settings {
+  --audio-color: #0091ff;
+  --window-color: #31d158;
+  --link-color: #ff4246;
+  --web-color: #db33f2;
+}
+.advanced-settings > .pref-card + .pref-card {
+  margin-top: 10px;
+}
+.advanced-settings > .pref-card .pref-field {
+  gap: 8px;
+  line-height: 16px;
+  padding: 9px 9px 10px;
+  min-height: 39px;
+}
+.advanced-settings > .pref-card .pref-field:not(:first-child) {
+  padding-top: 10px;
+  min-height: 41px;
+}
+.advanced-settings > .pref-card .pref-field:last-child {
+  padding-bottom: 9px;
+  min-height: 40px;
+}
+.advanced-settings > .pref-card .pref-field:only-child {
+  min-height: 38px;
+}
+.advanced-settings > .pref-card .pref-field:last-child:has(small) {
+  min-height: 50px;
+}
+.advanced-settings > .pref-card small {
+  margin-top: 0;
+  line-height: 14px;
+  opacity: 0.85;
+}
+.advanced-settings > .pref-card .pref-field .pref-tile {
+  border-radius: 4px;
+  box-shadow: none;
+  background: var(--audio-color);
+}
+.advanced-settings > .pref-card:nth-child(2) .pref-tile {
+  background: var(--window-color);
+}
+.advanced-settings > .pref-card:nth-child(2) .pref-field:nth-child(n + 3) .pref-tile {
+  background: var(--link-color);
+}
+.advanced-settings > .pref-card:nth-child(3) .pref-tile {
+  background: var(--web-color);
+}
+.advanced-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.advanced-actions button {
+  padding: 0 7px;
+  font-size: 13px;
+  width: 119px;
+}
+.advanced-actions button:nth-child(2) {
+  width: 208px;
+}
+.advanced-actions button:last-child {
+  width: 95.5px;
+  margin-left: auto;
+}

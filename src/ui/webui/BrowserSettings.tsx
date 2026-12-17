@@ -45,7 +45,7 @@ const sections: [SettingsRoute | 'extensions', LucideIcon][] = [
   ['help', Globe2],
 ]
 const keywords: Partial<Record<SettingsRoute, string>> = {
-  '': 'import bookmarks manage profile name account sidebar spaces',
+  '': 'import export html bookmarks manage profile name account sidebar spaces',
   privacy: 'cookie banners ad blockers tracker',
   security:
     'secure dns service provider https encryption ads trackers protection boosts cloudflare google',
@@ -60,7 +60,8 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   performance: 'sleep inactive tabs memory saver task manager',
   languages: 'translate translation spell check spelling language packs',
   downloads: 'folder ask save location files',
-  accessibility: 'motion animate transitions sound effects keyboard shortcuts',
+  accessibility:
+    'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs',
   system: 'developer mode localhost picture in picture video window dragging data folder',
   help: 'version updates report issue chromium build privacy',
 }

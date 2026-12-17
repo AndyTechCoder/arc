@@ -297,7 +297,7 @@ export function SiteControl({ panel }: { panel: Extract<Panel, { kind: 'site' }>
                 subtitle={blocked ? 'On' : 'Off'}
                 onClick={() => {
                   if (!prefs.blockAds) {
-                    toast('Turn on ad blocking in Advanced Settings.')
+                    toast('Turn on ad blocking in More Settings → Security.')
                     return
                   }
                   siteEdit(profile.id, origin, (v) => {

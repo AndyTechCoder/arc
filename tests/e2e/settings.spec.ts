@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { test, expect, mod, type Desktop } from './browser'
 
 // The window may disappear on key down before Chromium acknowledges key up.
@@ -140,13 +142,22 @@ test('Link destinations, custom shortcuts, command dispatch and dark mode', asyn
   } else await expect(feedback).toHaveCount(0)
   const first = (await cards.first().boundingBox())!
   const switchCard = (await cards.nth(1).boundingBox())!
-  expect(switchCard.y - first.y - first.height).toBe(9)
-  const rows = cards.nth(1).locator('.pref-field.short')
+  expect(switchCard.y - first.y - first.height).toBe(10)
+  const offset = process.platform === 'darwin' ? 0 : 41
+  expect(first).toMatchObject({ x: 64, y: 108, width: 556, height: 81 - offset })
+  expect(switchCard).toMatchObject({ x: 64, y: 199 - offset, width: 556, height: 173 })
+  expect(await cards.last().boundingBox()).toMatchObject({ y: 382 - offset, height: 122 })
+  expect(await page.getByRole('button', { name: 'Export Data' }).boundingBox()).toMatchObject({
+    x: 524.5,
+    y: 514 - offset,
+    width: 95.5,
+    height: 24,
+  })
+  const rows = cards.nth(1).locator('.pref-field')
   const heights = await rows.evaluateAll((items) =>
     items.map((row) => row.getBoundingClientRect().height),
   )
-  expect(heights.length).toBeGreaterThanOrEqual(4)
-  expect(heights).toEqual([36, ...heights.slice(1).map(() => 37)])
+  expect(heights).toEqual([39, 41, 41, 50])
   await page.screenshot({ path: info.outputPath('advanced-dark.png') })
   await closeWith(page, 'Escape')
   await d.page.keyboard.press(mod + '+Shift+u')
@@ -247,4 +258,30 @@ test('Max changes six switches together, remembers separate choices and explains
     hoverCards: false,
     instantLinks: false,
   })
+})
+
+test('Export Data saves each Space as Markdown and More Settings can save bookmark HTML', async ({
+  desktop: d,
+}) => {
+  const page = await open(d)
+  const dir = d.profile
+  const files = ['Arc Data Export.md', 'Bookmarks.html']
+  await d.app.evaluate(({ dialog }, directory) => {
+    dialog.showSaveDialog = async (_win, options?: Electron.SaveDialogOptions) => {
+      const name = options?.defaultPath
+      if (name !== 'Arc Data Export.md' && name !== 'Bookmarks.html')
+        return { canceled: true, filePath: '' }
+      return { canceled: false, filePath: directory + '/' + name }
+    }
+  }, dir)
+  const saved = (file: string) => readFile(join(dir, file), 'utf8').catch(() => '')
+  await page.getByRole('tab', { name: 'Advanced' }).click()
+  await page.getByRole('button', { name: 'Export Data' }).click()
+  const spaces = (await d.snapshot()).spaces
+  for (const space of spaces) await expect.poll(() => saved(files[0])).toContain('# ' + space.name)
+  await page.getByRole('button', { name: 'More Settings…' }).click()
+  const web = d.page.locator('.web-settings')
+  await web.getByRole('button', { name: 'Export bookmarks as HTML' }).click()
+  await expect.poll(() => saved(files[1])).toContain('<!DOCTYPE NETSCAPE-Bookmark-file-1>')
+  for (const space of spaces) expect(await saved(files[1])).toContain('<H3>' + space.name + '</H3>')
 })

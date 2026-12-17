@@ -92,7 +92,7 @@ A permission request shows the website's host and any nonstandard port. **Not No
 
 Extensions and custom Boost scripts you enable may see and change page contents. Install only extensions you trust. A page capture may include names, account details or other private information. Review the image or document before sharing it.
 
-**Block common ads and trackers** in Settings → Advanced starts on. Use **Block Ads & Trackers** in Site Control Center to make an exception for one origin in this Profile. **Block Cookie Banners** in Settings → General starts off. It uses separate rules. Hiding a notice leaves the consent decision to you. If the page becomes unusable, turn the setting off and reload.
+**Block common ads and trackers** in More Settings → Privacy and security → Security starts on. Use **Block Ads & Trackers** in Site Control Center to make an exception for one origin in this Profile. **Block cookie banners** in More Settings → Privacy and security starts off. It uses separate rules. Hiding a notice leaves the consent decision to you. If the page becomes unusable, turn the setting off and reload.
 
 Filtering uses local [subscription snapshots](../assets/filters/NOTICE.txt). The browser compares requests to the rules. For element hiding, the page’s isolated helper passes classes, IDs and link targets to the browser process on your computer. It does not send them to the list publishers. The browser neither downloads scripts from the publishers nor runs scriptlets in subscriptions. Changing the settings updates CSS immediately. Reload to retry requests the browser already blocked.
 
@@ -152,7 +152,7 @@ Language detection uses the page’s declared language or a local sample of text
 
 A local WebAssembly worker translates text in the main document. It skips form controls, editable fields, code and text marked as untranslatable. **Use Original** puts the original text back wherever the site has left the translation in place. Subframes, text inside images, some dynamic layouts and text divided across many elements may be untranslated or incomplete.
 
-Downloaded files are checked against their published length and SHA-256 digest before use, including on cache hits. Regular windows share the files under `Translation Models` in the application directory. Incognito may read installed packs but keeps new ones in memory. **Settings → Advanced** lets you remove language files, select the target language and reset the list of sites where you suppressed the prompt.
+Downloaded files are checked against their published length and SHA-256 digest before use, including on cache hits. Regular windows share the files under `Translation Models` in the application directory. Incognito may read installed packs but keeps new ones in memory. In **More Settings → Languages**, remove language files, select the target language or reset the list of sites where you suppressed the prompt. **Settings → Advanced → Reset Translated-site Prompts** clears the same list.
 
 ## GitHub Live Folders
 

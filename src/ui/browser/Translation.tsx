@@ -87,7 +87,7 @@ export function TranslateBubble({ id }: { id: string }) {
       patchWorkspace((d) => {
         if (!d.settings.translateNeverHosts.includes(host)) d.settings.translateNeverHosts.push(host)
       })
-    } else if (selection === 'settings') settings('Advanced')
+    } else if (selection === 'settings') settings('Advanced/Languages')
     else if (languages.includes(selection)) void translate(page!, selection)
   }
   const message = lang.translated

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CircleUserRound, ExternalLink, FolderOpen, X } from 'lucide-react'
 import { languageName, languages, targetLanguage } from '../../shared/languages'
 import type { Appearance } from '../../shared/types'
+import { exportFile } from '../setup/Import'
 import { execute, settings } from '../browser/actions'
 import { preference } from '../settings/Fields'
 import { notifyError, request, useUI } from '../store'
@@ -165,6 +166,7 @@ export function Other(props: SectionProps) {
               action={() => settings('Profiles')}
             />
             <Jump label="Import bookmarks and settings" action={() => execute('import')} />
+            <Jump label="Export bookmarks as HTML" action={() => void exportFile('html')} />
             <Jump label="Privacy and security" action={() => go('privacy')} />
           </Group>
           <Group title="Arc">
@@ -242,6 +244,7 @@ export function Other(props: SectionProps) {
       return (
         <Group title="Accessibility">
           <Setting label="Animate transitions" name="animations" />
+          <Setting label="Include Favorites in numbered tab shortcuts" name="includeFavorites" />
           <Setting label="Play Arc sound effects" name="sounds" />
           <Jump label="Customize keyboard shortcuts" action={() => settings('Shortcuts')} />
         </Group>
