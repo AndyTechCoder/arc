@@ -1,0 +1,190 @@
+import { test, expect, mod, type Desktop } from './browser'
+import type { Events } from '../../src/shared/bridge'
+
+// Send an ordinary Chromium wheel event to the page. Only the OS phase is
+// simulated. A script-created WheelEvent must not operate browser controls.
+async function webGesture(d: Desktop, value: Events['scrollPhase'] | number, deltaY = 0) {
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  await d.app.evaluate(
+    ({ webContents }, { id, value, deltaY }) => {
+      const guest = webContents.fromId(id)!
+      guest.focus()
+      if (typeof value === 'number') {
+        guest.sendInputEvent({
+          type: 'mouseWheel',
+          x: 140,
+          y: 185,
+          deltaX: value,
+          deltaY,
+          canScroll: true,
+          hasPreciseScrollingDeltas: true,
+        })
+      } else guest.send('history-phase', value)
+    },
+    { id, value, deltaY },
+  )
+}
+
+test('trackpad history waits for release, can retreat or cancel, and ignores a second impulse during momentum', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('history.pushState({}, "", "#one"); history.pushState({}, "", "#two")')
+  await expect(d.page.getByRole('button', { name: 'Back', exact: true }).first()).toBeEnabled()
+  const arrow = d.page.locator('.page-frame.visible .history-swipe')
+  const hash = () => d.guest<string>('location.hash')
+  const send = (v: Events['scrollPhase'] | number) => webGesture(d, v)
+  await send('begin')
+  await send(86)
+  await expect(arrow).toContainClass('shown ready')
+  // Longer than both the 86 ms release and 180 ms grouping heuristics.
+  await d.page.waitForTimeout(285)
+  await expect(arrow).toContainClass('shown ready')
+  expect(await hash()).toBe('#two')
+  await send(-54)
+  await expect(arrow).toHaveClass('history-swipe shown')
+  await send('end')
+  await expect(arrow).not.toHaveClass(/shown/)
+  expect(await hash()).toBe('#two')
+  await send('begin')
+  await send(90)
+  await expect(arrow).toContainClass('shown ready')
+  await send('cancel')
+  await expect(arrow).not.toHaveClass(/shown/)
+  expect(await hash()).toBe('#two')
+  await send('begin')
+  await send(33)
+  await expect(arrow).toHaveClass('history-swipe shown')
+  await d.page.waitForTimeout(225)
+  await send(44)
+  await expect(arrow).toContainClass('shown ready')
+  await d.snap(info.outputPath('history-gesture.png'))
+  await send('end')
+  await send('momentum')
+  await expect.poll(hash).toBe('#one')
+  await d.page.waitForTimeout(280)
+  await send(130)
+  await d.page.waitForTimeout(220)
+  expect(await hash()).toBe('#one')
+  await expect(arrow).not.toHaveClass(/shown/)
+  await send('stop')
+  await send('begin')
+  await send(-90)
+  await expect(arrow).toHaveClass(/reverse/)
+  await expect(arrow).toHaveClass(/ready/)
+  await send('end')
+  await expect.poll(hash).toBe('#two')
+})
+
+test('a script, a vertical start and a mid-gesture URL change cannot navigate on release', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('history.pushState({}, "", "#one")')
+  await expect(d.page.getByRole('button', { name: 'Back', exact: true }).first()).toBeEnabled()
+  const arrow = d.page.locator('.page-frame.visible .history-swipe')
+  const send = (v: Events['scrollPhase'] | number) => webGesture(d, v)
+  await send('begin')
+  await d.guest('window.dispatchEvent(new WheelEvent("wheel", {deltaX:-400, bubbles:true}))')
+  await send('end')
+  expect(await d.guest('location.hash')).toBe('#one')
+  await send('begin')
+  await webGesture(d, 2, 36)
+  await d.page.waitForTimeout(220)
+  await send(91)
+  await d.page.waitForTimeout(115)
+  await expect(arrow).not.toHaveClass(/shown/)
+  await send('end')
+  expect(await d.guest('location.hash')).toBe('#one')
+  await expect(arrow).not.toHaveClass(/shown/)
+  await send('begin')
+  await send(97)
+  await expect(arrow).toContainClass('shown ready')
+  await d.guest('history.pushState({}, "", "#two")')
+  await send('end')
+  await expect(arrow).not.toHaveClass(/shown/)
+  expect(await d.guest('location.hash')).toBe('#two')
+})
+
+test('settings history accepts trackpad gestures over the scrollable content and holds the route through cancellation', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open('arc://settings/privacy')
+  const p = d.page
+  const settings = p.locator('.web-settings')
+  await settings.getByRole('button', { name: 'Security', exact: true }).click()
+  await expect(settings).toHaveAttribute('data-route', 'security')
+  const arrow = settings.locator('.history-swipe')
+  await settings.locator('main').hover()
+  await d.scrollPhase('begin')
+  await p.mouse.wheel(-90, 0)
+  await expect(arrow).toHaveClass(/ready/)
+  await d.scrollPhase('cancel')
+  await expect(arrow).not.toHaveClass(/shown/)
+  await expect(settings).toHaveAttribute('data-route', 'security')
+  await d.scrollPhase('begin')
+  await p.mouse.wheel(-90, 0)
+  await expect(arrow).toContainClass('shown ready')
+  await p.waitForTimeout(195)
+  await expect(settings).toHaveAttribute('data-route', 'security')
+  await d.scrollPhase('end')
+  await expect(settings).toHaveAttribute('data-route', 'privacy')
+  await d.scrollPhase('momentum')
+  await p.waitForTimeout(275)
+  await p.mouse.wheel(96, 0)
+  await p.waitForTimeout(160)
+  await expect(settings).toHaveAttribute('data-route', 'privacy')
+  await d.scrollPhase('stop')
+  await d.scrollPhase('begin')
+  await p.mouse.wheel(90, 0)
+  await expect(arrow).toHaveClass(/reverse/)
+  await d.scrollPhase('end')
+  await expect(settings).toHaveAttribute('data-route', 'security')
+})
+
+test('Little Arc keeps the toolbar swipe pending until release and cancellation cannot close its last page', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const browser = d.page
+  const opened = d.app.waitForEvent('window')
+  await browser.keyboard.press(mod + '+Alt+n')
+  d.page = await opened
+  const little = d.page
+  await d.enter(d.url)
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  const arrow = little.locator('.history-swipe')
+  const pull = async () => {
+    await little.locator('.little-toolbar').hover()
+    await d.scrollPhase('begin')
+    await little.mouse.wheel(-105, 0)
+    await expect(arrow).toContainClass('shown ready')
+    await little.waitForTimeout(275)
+    await expect(arrow).toContainClass('shown ready')
+  }
+  await pull()
+  await d.ready('Italian Gardens')
+  await d.scrollPhase('end')
+  await d.ready('Hotel de Russie')
+  await pull()
+  await d.scrollPhase('cancel')
+  await expect(arrow).not.toHaveClass(/shown/)
+  await d.ready('Hotel de Russie')
+  await pull()
+  const closed = little.waitForEvent('close')
+  const win = await d.app.browserWindow(little)
+  await win.evaluate((w) => w.webContents.send('arc:notice:scrollPhase', 'end'))
+  await closed
+  await win.dispose()
+  d.page = browser
+  await expect(browser.locator('.side-row.current')).toContainText('Getting Started')
+})

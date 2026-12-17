@@ -12,7 +12,7 @@ import { watchHistorySwipe } from '../shared/historySwipe'
 import { ipcRenderer } from 'electron'
 import { invokeSession, readSession, stopPresentation } from './mediaSession'
 import { hasTransport, type PlaybackAction } from '../shared/nowPlaying'
-import type { MediaStatus } from '../shared/bridge'
+import type { Events, MediaStatus } from '../shared/bridge'
 
 let config = {
   optionLittle: true,
@@ -64,6 +64,18 @@ watchHistorySwipe(
   window,
   () => config.visible && !document.fullscreenElement,
   (distance, released) => post('history-swipe', { distance, released }),
+  (notify) => {
+    const phase = (_: Electron.IpcRendererEvent, name: Events['scrollPhase']) => notify(name)
+    const hide = (_: Electron.IpcRendererEvent, next: typeof config) => {
+      if (!next.visible) notify('cancel')
+    }
+    ipcRenderer.on('history-phase', phase)
+    ipcRenderer.on('configure', hide)
+    return () => {
+      ipcRenderer.off('history-phase', phase)
+      ipcRenderer.off('configure', hide)
+    }
+  },
 )
 
 // When a page enters element full screen, Chromium can put its view above

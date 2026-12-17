@@ -11,7 +11,7 @@ import {
 import { join } from 'node:path'
 import { menuHistoryLimit } from '../shared/backForward'
 import { actionFor, keyStroke } from '../shared/commands'
-import type { Requests } from '../shared/bridge'
+import type { Events, Requests } from '../shared/bridge'
 import { quoteSelection } from '../shared/quotes'
 import { webURL } from '../shared/urls'
 import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
@@ -41,6 +41,18 @@ export function ownedGuest(ctx: WindowContext, id: number) {
   if (!guest || guest.isDestroyed() || guest.hostWebContents !== ctx.window.webContents)
     throw Error('Tab is no longer available')
   return guest
+}
+
+// A scrolling split need not own keyboard focus. Only visible panes in the
+// key window receive the boundary. The original wheel event chooses the pane.
+export function scrollPhase(ctx: WindowContext, phase: Events['scrollPhase']) {
+  send(ctx, 'scrollPhase', phase)
+  for (const entry of guestPreferences.values()) {
+    if (!entry.visible) continue
+    const guest = webContents.fromId(entry.id)
+    if (guest && !guest.isDestroyed() && guest.hostWebContents === ctx.window.webContents)
+      guest.send('history-phase', phase)
+  }
 }
 
 export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo'][0]) {

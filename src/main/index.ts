@@ -13,7 +13,7 @@ import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
 import { startExtensionIcons } from './extensions'
 import { appKit } from './appKit'
-import { allowGuests } from './guests'
+import { allowGuests, scrollPhase } from './guests'
 import { askSheet } from './sheets'
 import { guardWindow, guardQuit } from './unload'
 import { WindowSession, type Reopening } from './windowSession'
@@ -461,7 +461,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
         const phase = (['begin', 'end', 'cancel', 'momentum', 'stop'] as const)[code - 1]
         const active = BrowserWindow.getFocusedWindow()
         const owner = active && windows.get(active.webContents.id)
-        if (phase && owner?.ready) send(owner, 'scrollPhase', phase)
+        if (phase && owner?.ready) scrollPhase(owner, phase)
       })
       nativeTheme.on('updated', () => {
         for (const ctx of windows.values()) send(ctx, 'appearance', nativeTheme.shouldUseDarkColors)

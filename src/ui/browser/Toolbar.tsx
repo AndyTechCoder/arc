@@ -774,6 +774,7 @@ export function LittleToolbar() {
       bar.current,
       () => true,
       (distance, released) => swipeHistory(id, distance, released),
+      (notify) => window.arc.on('scrollPhase', notify),
     )
   }, [id])
   return (

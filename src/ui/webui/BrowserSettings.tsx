@@ -20,6 +20,8 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
+import { watchHistorySwipe } from '../../shared/historySwipe'
+import { swipeHistory } from '../browser/historySwipe'
 import { settingsPages, settingsURL, type SettingsRoute } from '../../shared/browserSettings'
 import type { Page } from '../../shared/types'
 import { current, get, useUI } from '../store'
@@ -138,6 +140,16 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
     else go(up)
   }
   useLayoutEffect(() => {
+    const surface = root.current
+    if (!surface || drawer) return
+    return watchHistorySwipe(
+      surface,
+      () => !!surface.closest('.page-frame.visible') && !get().panel,
+      (distance, released) => swipeHistory(page.id, distance, released, surface),
+      (notify) => window.arc.on('scrollPhase', notify),
+    )
+  }, [page.id, route, drawer, reload])
+  useLayoutEffect(() => {
     if (!root.current) return
     const observer = new ResizeObserver(([entry]) => {
       collapse(entry.contentRect.width <= 980)
@@ -218,6 +230,9 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
         }
       }}
     >
+      <div className="history-swipe" aria-hidden="true">
+        <ArrowLeft size={22} strokeWidth={2.25} />
+      </div>
       <header className="ws-header" data-raised={scrolled || (!search && !!up)}>
         {(!narrow || !expanded) && (
           <div className="ws-brand">

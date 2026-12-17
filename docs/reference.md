@@ -255,3 +255,9 @@ The [2× Back menu and hold timing](https://github.com/VictorKildahl/cra/issues/
 Arc’s [July 2022 notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) describe the card in Preferences. The February 22, 2024 update adds anniversary stickers. The [Settings comparison](https://github.com/VictorKildahl/cra/issues/372) and [card observations from December 4](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md) describe a 240 × 360 pt card, 5% enlargement, up to 2° on each axis and the return to flat over about 300 ms. The light fades over 800 ms. Only the original rectangle accepts pointer movement. Reduce Motion holds a stationary light.
 
 The drawing, stamps, color choices and nickname are original, and the printed date belongs to the local library. No account service or invitation code is involved. The desktop tests compare the saved PNG and clipboard pixels to the flat 3× drawing and check that the gift sheet only exposes the repository URL. These checks do not compare the artwork with an authenticated Arc account.
+
+## Page swipes
+
+The same local AppKit phase monitor used for moving between Spaces also reports to the isolated preload in each visible pane of the key window. Chromium supplies the trusted wheel events, including the target and distance. A pause while fingers are down keeps the current progress. Releasing settles it once. Cancelling, switching pages or moving vertically cannot commit a later horizontal delta. Momentum never starts another trip. The fallback for hardware without phases still waits for 86 ms of inactivity.
+
+Tests simulate gesture boundaries around real Chromium wheel events inside a tab, over the browser settings scroll area and on the bar in Little Arc. They cover a hold, reversal, cancellation, inertia, page-owned scrolling and a change of address during a gesture. Physical trackpad response still needs checking on macOS.

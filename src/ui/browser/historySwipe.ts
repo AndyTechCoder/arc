@@ -42,31 +42,32 @@ export function nativeSwipe({ x, y, direction }: { x: number; y: number; directi
   if (page) void guestAction(direction === 'right' ? 'back' : 'forward', page)
 }
 
-export function swipeHistory(id: string, distance: number, released: boolean) {
+export function swipeHistory(id: string, distance: number, released: boolean, internal?: HTMLElement) {
   const s = get()
-  const view = liveViews.get(id)
-  if (!view) return
-  const indicator = view.parentElement?.querySelector<HTMLElement>('.history-swipe')
+  const surface = internal ?? liveViews.get(id)?.parentElement
+  const indicator = surface?.querySelector<HTMLElement>('.history-swipe')
   if (!indicator) return
   const page = pageById(s, id)
   const status = s.awake[id]
+  const stack = s.settingsHistory[id]
   const back = distance < 0
   const enabled = back
-    ? status?.back || s.little?.id === id || backToReferrer(s.data, id, s.spaceId)
-    : status?.forward
+    ? status?.back || !!stack?.index || s.little?.id === id || backToReferrer(s.data, id, s.spaceId)
+    : status?.forward || (stack && stack.index < stack.entries.length - 1)
   const allowed =
     !!page &&
     enabled &&
     !!distance &&
     !s.mediaFullscreen &&
     !s.panel &&
+    !s.sheet &&
     !s.library &&
     !s.drag &&
     !s.editing &&
     s.focused &&
     !status?.loading &&
     (!s.peek || s.peek.id === id) &&
-    !!view.closest('.page-frame.visible')
+    !!indicator.closest('.page-frame.visible')
   const progress = Math.abs(distance) / historyDistance
   indicator.classList.toggle('shown', !!allowed && !released)
   if (!allowed) return

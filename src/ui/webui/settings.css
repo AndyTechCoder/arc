@@ -139,7 +139,7 @@
 .ws-body main {
   flex: 1;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
 }
 .ws-body main::-webkit-scrollbar {
