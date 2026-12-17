@@ -35,8 +35,7 @@ async function load(file: Asset, incognito: boolean) {
       ? globalThis.fetch
       : net.fetch.bind(net)
   const response = await download(
-    'https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/' +
-      file.path,
+    'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/' + file.path,
     {
       signal: AbortSignal.timeout(120_000),
       credentials: 'omit',
@@ -46,7 +45,9 @@ async function load(file: Asset, incognito: boolean) {
   )
   if (!response.ok || !response.body) throw Error('Model download failed (' + response.status + ').')
   const data = new Uint8Array(file.size)
-  const reader = response.body.getReader()
+  // Registry objects are gzip archives. Bound the decoded stream by the
+  // exact uncompressed length in Mozilla's signed catalog before caching.
+  const reader = response.body.pipeThrough(new DecompressionStream('gzip')).getReader()
   let index = 0
   try {
     while (true) {

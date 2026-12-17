@@ -39,10 +39,11 @@ test('each language has an integrity-pinned route to every other language', () =
     }
   }
   for (const record of Object.values(models)) {
-    assert.match(record.version, /^\d+\.\d+$/)
+    assert.match(record.version, /^\d+\.\d+(?:a1)?$/)
     assert.ok([3, 4].includes(record.files.length))
     for (const file of record.files) {
-      assert.match(file.path, /^[\w-]+\.(bin|spm)$/)
+      assert.match(file.path, /^models\/[\w-]+\/[\w.-]+\/exported\/[\w.-]+\.(bin|spm)\.gz$/)
+      assert.ok(!file.path.includes('..'))
       assert.match(file.hash, /^[0-9a-f]{64}$/)
       assert.ok(file.size > 0 && file.size <= 67_108_864)
     }

@@ -46,7 +46,7 @@ test('a real local language pack translates, observes changes, then restores the
     for (const { hash } of models['fr>en'].files)
       await copyFile(join(fixture, hash), join(destination, hash))
     await d.app.evaluate(({ net }) => {
-      net.fetch = async () => {
+      globalThis.fetch = net.fetch = async () => {
         throw Error('Unexpected network request')
       }
     })
@@ -114,7 +114,7 @@ test('rejects a malformed language pack without changing the page or sharing its
       if (options?.credentials !== 'omit' || options?.redirect !== 'error' || options.body)
         throw Error('Unexpected request')
       log.push(String(resource))
-      return new Response('bad file')
+      return new Response(new Blob(['bad file']).stream().pipeThrough(new CompressionStream('gzip')))
     }
     net.fetch = invalid
     globalThis.fetch = invalid
@@ -136,7 +136,7 @@ test('rejects a malformed language pack without changing the page or sharing its
     models['fr>en'].files
       .map(
         (f) =>
-          'https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/' +
+          'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/' +
           f.path,
       )
       .sort(),

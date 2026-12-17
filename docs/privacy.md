@@ -40,7 +40,7 @@ The group link embeds this data in the address. It is an unencrypted, URL-safe e
 
 ## Page translation
 
-Language detection uses the page’s declared language or a local sample of text. It does not contact a service. Choose **Translation Available** in the address field, the translation icon in the toolbar, or **Translate to…** in the page menu to start. Arc Rebuilt downloads missing language files from `firefox-settings-attachments.cdn.mozilla.net` without Profile cookies. Mozilla’s CDN can see your network address and the requested language files. Page text, its URL and the words you select are not sent for translation. The page itself can observe changes to its text.
+Language detection uses the page’s declared language or a local sample of text. It does not contact a service. Choose **Translation Available** in the address field, the translation icon in the toolbar, or **Translate to…** in the page menu to start. Arc Rebuilt downloads missing language files from [Mozilla’s public model registry](https://github.com/mozilla/translations) on `storage.googleapis.com` without Profile cookies. The storage provider can see your network address and the requested language files. Page text, its URL and the words you select are not sent for translation. The page itself can observe changes to its text.
 
 A local WebAssembly worker translates text in the main document. It skips form controls, editable fields, code and text marked as untranslatable. **Use Original** puts the original text back wherever the site has left the translation in place. Subframes, text inside images, some dynamic layouts and text divided across many elements may be untranslated or incomplete.
 
