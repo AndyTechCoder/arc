@@ -350,6 +350,7 @@ export class LibraryDB {
     this.put('extensions-' + id, [])
     this.put('disabled-extensions-' + id, [])
     this.put('directory-' + id, '')
+    this.db.prepare('DELETE FROM prefs WHERE key=?').run('protected-data-' + id)
   }
   saveDownload(item: Download) {
     this.db

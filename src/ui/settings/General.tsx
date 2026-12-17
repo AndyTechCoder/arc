@@ -3,7 +3,7 @@ import { CheckBox, Toggle } from '../common/Controls'
 import { DialogSheet } from '../common/DialogSheet'
 import { useUI } from '../store'
 import { settings } from '../browser/actions'
-import { Card, Option, preference, Row } from './Fields'
+import { Card, InfoButton, Option, preference, Row } from './Fields'
 
 const previewOptions = [
   ['folderPreview', 'Arc Folders'],
@@ -90,23 +90,7 @@ export function General() {
         <div className="pref-field short">
           <span className="pref-name">
             {updates}
-            <button
-              aria-label="Learn more about automatic update checks"
-              className="update-info"
-              onClick={() => show('info')}
-            >
-              <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
-                <circle cx="7" cy="7" r="5.95" fill="none" stroke="currentColor" strokeWidth="1.07" />
-                <circle cx="6.9" cy="4.1" r=".87" />
-                <path
-                  stroke="currentColor"
-                  strokeWidth="1.04"
-                  strokeLinecap="round"
-                  fill="none"
-                  d="M6 6.6h1.15v3.6M5.84 10.2h2.55"
-                />
-              </svg>
-            </button>
+            <InfoButton label="Learn more about automatic update checks" action={() => show('info')} />
           </span>
           <Toggle
             label={updates}

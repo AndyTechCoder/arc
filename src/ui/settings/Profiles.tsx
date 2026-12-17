@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Bell, ChevronRight, Minus, Pencil, Plus, Shield, Trash2, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Minus, Pencil, Plus, Trash2 } from 'lucide-react'
+import { DataRow, FolderMark, ProfileRename } from './ProfileSymbols'
+import { DialogSheet } from '../common/DialogSheet'
 import { upsertSearch, validateSearch } from '../../shared/search'
 import { ENGINES } from '../../shared/urls'
 import { newProfile, removeDocument, uid } from '../../shared/workspace'
@@ -16,7 +18,7 @@ import {
   useUI,
 } from '../store'
 import { IconButton, Toggle } from '../common/Controls'
-import { Card, Choice, Row, Sheet } from './Fields'
+import { Card, Choice, InfoButton, Row, Sheet } from './Fields'
 import { SitePermissions } from './Permissions'
 
 function change(id: string, edit: (p: Profile) => void) {
@@ -224,28 +226,7 @@ function Privacy({
   )
 }
 
-function DataRow({
-  title,
-  icon: Icon,
-  color,
-  action,
-}: {
-  title: string
-  icon: LucideIcon
-  color: string
-  action: () => void
-}) {
-  return (
-    <button className="pref-action" onClick={action}>
-      <i style={{ background: color }}>
-        <Icon size={15} />
-      </i>
-      <span>{title}</span>
-      <ChevronRight size={14} />
-    </button>
-  )
-}
-type Pane = 'rename' | 'create' | 'remove' | 'search' | 'security' | 'notifications'
+type Pane = 'rename' | 'create' | 'remove' | 'search' | 'security' | 'notifications' | 'info' | 'archive'
 
 export function Profiles() {
   const state = useUI()
@@ -331,7 +312,11 @@ export function Profiles() {
   }
   return (
     <>
-      <p>Use Profiles to keep browsing data like logins, cookies, and history separate across Spaces.</p>
+      <p>
+        Profiles help keep your data separate across Spaces — like history, logins, cookies, and
+        extensions. You can use any Profile across one or more Spaces.{' '}
+        <button onClick={() => show('info')}>Learn more.</button>
+      </p>
       <div className="profile-settings-grid">
         <Card className="profile-list">
           <h3>Your Profiles</h3>
@@ -342,12 +327,30 @@ export function Profiles() {
                 <button
                   key={q.id}
                   aria-pressed={q.id === p.id}
+                  aria-label={q.name + ' — ' + count + (count === 1 ? ' Space' : ' Spaces')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                      e.preventDefault()
+                      const sibling =
+                        e.key === 'ArrowDown'
+                          ? e.currentTarget.nextElementSibling
+                          : e.currentTarget.previousElementSibling
+                      if (sibling instanceof HTMLButtonElement) {
+                        sibling.focus()
+                        sibling.click()
+                      }
+                    }
+                    if (e.key === 'F2') {
+                      select(q.id)
+                      show('rename')
+                    }
+                  }}
                   onDoubleClick={() => show('rename')}
                   onClick={() => select(q.id)}
                 >
                   <span>{q.name}</span>
                   <small>
-                    — {count} {count === 1 ? 'Space' : 'Spaces'}
+                    {count} {count === 1 ? 'Space' : 'Spaces'}
                   </small>
                 </button>
               )
@@ -355,7 +358,7 @@ export function Profiles() {
           </div>
           <footer>
             <IconButton label="Add Profile" onClick={() => show('create')}>
-              <Plus size={15} />
+              <Plus size={16} strokeWidth={1.7} />
             </IconButton>
             <IconButton
               label="Delete Profile"
@@ -363,11 +366,10 @@ export function Profiles() {
               title={hasSpaces ? 'Assign its Spaces to a different Profile first' : undefined}
               onClick={() => show('remove')}
             >
-              <Minus size={15} />
+              <Minus size={16} strokeWidth={1.7} />
             </IconButton>
-            <i className="spacer" />
             <IconButton label="Rename Profile" onClick={() => show('rename')}>
-              <Pencil size={13} />
+              <ProfileRename />
             </IconButton>
           </footer>
         </Card>
@@ -406,7 +408,11 @@ export function Profiles() {
             </Row>
           </Card>
           <Card>
-            <Row label="Archive tabs after">
+            <div className="pref-field">
+              <span className="pref-name">
+                Archive tabs after
+                <InfoButton label="Learn more about Auto-Archive" action={() => show('archive')} />
+              </span>
               <Choice
                 label="Archive tabs after"
                 value={p.archiveHours}
@@ -421,7 +427,7 @@ export function Profiles() {
                 <option value="168">7 days</option>
                 <option value="720">30 days</option>
               </Choice>
-            </Row>
+            </div>
             <Row label="New documents">
               <Choice
                 label="New documents"
@@ -432,13 +438,16 @@ export function Profiles() {
                   })
                 }
               >
-                <option value="">Arc Note</option>
+                <option value="" title="Arc Note">
+                  ——
+                </option>
                 {['Confluence Page', 'Google Doc', 'Notion Page', 'Word Doc'].map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </Choice>
             </Row>
             <Row label="Download location">
+              {!ask && <FolderMark />}
               <Choice
                 label="Download location"
                 value={ask ? 'ask' : 'location'}
@@ -454,28 +463,58 @@ export function Profiles() {
             </Row>
           </Card>
           <h3>Your Data and Settings</h3>
-          <Card>
+          <Card className="profile-data">
+            <DataRow title="Privacy and Security" action={() => show('security')} />
             <DataRow
-              title="Privacy and Security"
-              icon={Shield}
-              color="#2774e9"
-              action={() => show('security')}
+              title="Passwords"
+              action={() =>
+                void request('openManager', { profileId: p.id, section: 'passwords' }).catch(notifyError)
+              }
             />
             <DataRow
-              title="Notifications"
-              icon={Bell}
-              color="#fc4b55"
-              action={() => show('notifications')}
+              title="Credit Cards"
+              action={() =>
+                void request('openManager', { profileId: p.id, section: 'cards' }).catch(notifyError)
+              }
             />
+            <DataRow title="Notifications" action={() => show('notifications')} />
             <DataRow
               title="Clear Browsing Data"
-              icon={Trash2}
-              color="#86858e"
               action={() => present({ kind: 'clearData', profileId: p.id })}
             />
           </Card>
         </div>
       </div>
+      {(pane === 'info' || pane === 'archive') && (
+        <DialogSheet
+          variant="info"
+          title={pane === 'info' ? 'Profiles and Spaces' : 'Auto-Archive'}
+          action="Done"
+          onConfirm={close}
+          onCancel={close}
+        >
+          {pane === 'info' ? (
+            <>
+              <p>
+                Spaces with the same Profile share Favorites, signed-in accounts, history, cookies, site
+                permissions and extensions. Each Space keeps its own tabs and folders.
+              </p>
+              <p>
+                Click + to add a Profile. From a Space’s menu, choose Change Profile to switch. You may
+                need to sign in again.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                Arc archives inactive Today tabs after the time you choose for this Profile. Favorites
+                and Pinned tabs stay in the sidebar.
+              </p>
+              <p>Open the Library and choose Archive to find a tab or bring it back.</p>
+            </>
+          )}
+        </DialogSheet>
+      )}
       {(pane === 'create' || pane === 'rename') && (
         <Sheet title={pane === 'create' ? 'New Profile' : 'Rename Profile'} close={close}>
           <form onSubmit={name}>
@@ -503,7 +542,7 @@ export function Profiles() {
         <Sheet title={'Delete “' + p.name + '”?'} close={deleting ? () => {} : close}>
           <p>
             This permanently removes this Profile’s Favorites, history, extensions, browsing data, Notes,
-            Easels, and Boosts from this device. Downloaded files stay on disk.
+            Easels, Boosts, saved passwords and cards from this device. Downloaded files stay on disk.
           </p>
           <div className="actions">
             <button className="secondary" disabled={deleting} onClick={close}>

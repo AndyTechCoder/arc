@@ -212,6 +212,7 @@ export interface Requests {
   switchDisplay: [{ id: string; guestId: number; pageId: string; url: string }, boolean]
   scriptReply: [{ ticket: string; ok: boolean; id?: string }, void]
   bootstrap: [undefined, Bootstrap]
+  openManager: [{ profileId: ID; section: import('./savedData').ManagerSection }, void]
   buildAction: [BuildNotice & { action: 'dismiss' | 'open' }, void]
   window: [WindowOp, void]
   windowState: [WindowState, void]

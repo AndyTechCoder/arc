@@ -39,13 +39,13 @@
   max-width: 346px;
   margin-right: auto;
 }
-.general-settings .update-info {
+.settings .pref-description {
   width: 22px;
   height: 16px;
   display: grid;
   place-items: center;
 }
-.general-settings .update-info:hover {
+.settings .pref-description:hover {
   color: var(--pref-blue);
 }
 .settings .dialog-sheet:is(.previews, .info) {

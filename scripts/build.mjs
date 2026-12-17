@@ -50,7 +50,7 @@ await Promise.all(
 const [, , main, ui] = await Promise.all([
   buildIcons(),
   Promise.all(
-    ['index.html', 'updates.html', 'updates.css'].map((file) =>
+    ['index.html', 'updates.html', 'updates.css', 'manager.html'].map((file) =>
       copyFile('src/ui/' + file, 'dist/' + file),
     ),
   ),
@@ -59,6 +59,7 @@ const [, , main, ui] = await Promise.all([
     define: { ...common.define, ARC_BUILD: JSON.stringify(stamp) },
     entryPoints: {
       updates: 'src/preload/updates.ts',
+      'saved-data': 'src/preload/savedData.ts',
       main: 'src/main/index.ts',
       'history-worker': 'src/main/historyWorker.ts',
       'history-import': 'src/main/historyImportWorker.ts',
@@ -74,7 +75,11 @@ const [, , main, ui] = await Promise.all([
   }),
   build({
     ...common,
-    entryPoints: { app: 'src/ui/index.tsx', 'easel-worker': 'src/ui/tools/easelWorker.ts' },
+    entryPoints: {
+      app: 'src/ui/index.tsx',
+      manager: 'src/ui/saved/Manager.tsx',
+      'easel-worker': 'src/ui/tools/easelWorker.ts',
+    },
     platform: 'browser',
     // Only bundle searchable labels and emoji. Tone and variation tables can
     // otherwise double the size of the renderer process's startup script.

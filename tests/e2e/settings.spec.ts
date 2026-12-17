@@ -76,6 +76,32 @@ test('Settings uses a fixed frame, precise cards, independent Profiles and immed
   await page.getByRole('button', { name: 'Profile Settings…' }).click()
   await expect(page.getByRole('tab', { name: 'Profiles' })).toHaveAttribute('aria-selected', 'true')
   await page.screenshot({ path: info.outputPath('profiles.png') })
+  expect(await page.locator('.profile-settings-grid').boundingBox()).toEqual({
+    x: 64,
+    y: 160,
+    width: 556,
+    height: 478,
+  })
+  expect(await page.locator('.profile-list').boundingBox()).toMatchObject({
+    x: 64,
+    width: 205,
+    height: 478,
+  })
+  expect(await page.locator('.profile-list [aria-pressed=true]').boundingBox()).toEqual({
+    x: 80,
+    y: 202,
+    width: 173,
+    height: 32,
+  })
+  const profileCards = page.locator('.profile-settings-grid > div:last-child > .pref-card')
+  expect(await profileCards.first().boundingBox()).toEqual({ x: 279, y: 160, width: 341, height: 126 })
+  expect(await profileCards.nth(1).boundingBox()).toEqual({ x: 279, y: 294, width: 341, height: 134 })
+  expect(await profileCards.last().boundingBox()).toEqual({ x: 279, y: 458, width: 341, height: 180 })
+  await expect(profileCards.last().getByRole('button')).toHaveCount(5)
+  await page.getByRole('button', { name: 'Learn more about Auto-Archive' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Today tabs')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: 'Add Profile' }).click()
   await page.getByRole('textbox', { name: 'Profile name' }).fill('Travel')
   await page.getByRole('button', { name: 'Create Profile' }).click()

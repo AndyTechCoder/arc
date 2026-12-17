@@ -6,6 +6,7 @@ import { extensionMenu } from './extensionMenu'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
+import { openManager, closeManager } from './savedDataWindow'
 import { actOnBuild, noticeFor, syncUpdateChecks } from './updateNotices'
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
@@ -150,6 +151,7 @@ export function serveIPC(
     pulls,
     pullDetails,
     scriptReply,
+    openManager,
     buildAction: actOnBuild,
     bootstrap: (ctx) => {
       ctx.ready = true
@@ -525,6 +527,7 @@ export function serveIPC(
       await ses.clearData()
       await ses.clearCache()
       stopHistoryWrites(ctx, id)
+      closeManager(id)
       ctx.library.clearProfile(id)
       if (!available()) return false
       await clearProfileMedia(ctx, id)
