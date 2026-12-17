@@ -50,6 +50,10 @@ export async function writeNotices(results) {
     [
       heading,
       'OpenAI glyph from Simple Icons 13.21.0 (CC0)\nhttps://github.com/simple-icons/simple-icons/blob/13.21.0/icons/openai.svg\nBrand names and trademarks belong to their respective owners.',
+      'Getting Started photographs, used under the Pexels License (https://www.pexels.com/license/)\n' +
+        'Pixabay, Upholstered Bed Near Cabinet, https://www.pexels.com/photo/262048/\n' +
+        'Tobias Bjørkli, Brown Wooden House Near Trees, https://www.pexels.com/photo/2360673/\n' +
+        'Ella Olsson, Close-Up Photo Of Stacked Brownies, https://www.pexels.com/photo/3026804/',
       await readFile('assets/filters/NOTICE.txt', 'utf8'),
       'Open Screen Cast, Eureka and Cast CRL public root certificates\nhttps://chromium.googlesource.com/openscreen/+/refs/heads/main/cast/common/certificate/\n' +
         (await readFile('assets/cast/LICENSE', 'utf8')),

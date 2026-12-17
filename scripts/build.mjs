@@ -100,7 +100,7 @@ const [, , main, ui] = await Promise.all([
     ],
     target: 'chrome140',
     format: 'esm',
-    loader: { '.woff2': 'file', '.svg': 'file', '.png': 'file' },
+    loader: { '.woff2': 'file', '.svg': 'file', '.png': 'file', '.jpg': 'file' },
     assetNames: 'assets/[name]-[hash]',
   }),
   buildFilters(),

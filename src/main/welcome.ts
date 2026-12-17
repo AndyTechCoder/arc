@@ -1,17 +1,9 @@
 import { BaseWindow, screen, type BrowserWindow } from 'electron'
+import { welcomeFrame } from '../shared/welcomeFrame'
 
-// The initial Mac window sits inside the display by 36 points on each
-// side. Use the entire display for this calculation, including the Dock.
 export function welcomeBounds() {
-  const { bounds: r, workArea } = screen.getPrimaryDisplay()
-  const width = Math.min(1240, Math.max(590, r.width - 72))
-  const height = Math.min(800, Math.max(360, r.height - 72))
-  return {
-    width,
-    height,
-    x: r.x + Math.round((r.width - width) / 2),
-    y: Math.max(workArea.y, r.y + Math.round((r.height - height) / 2) - 5),
-  }
+  const { bounds, workArea } = screen.getPrimaryDisplay()
+  return welcomeFrame(bounds, workArea.y)
 }
 
 // A non-interactive dimmer behind the welcome window. Never cover another

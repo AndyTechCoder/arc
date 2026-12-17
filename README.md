@@ -20,6 +20,8 @@ npm start
 
 ## Try a browsing session
 
+**Getting Started** plays four short demonstrations of pinning, switching Spaces, splitting a tab and opening the Command Bar. Click a lesson to jump to it. The demonstrations work offline. Open **Arc Basics → Learn Arc in Minutes** for a guide you can follow at your own pace.
+
 1. Open **New Tab** with ⌘T. Type an address or a search, or press Tab with an empty field to see commands. ⌘L edits the current address. With a site shortcut such as `git` in the field, press Tab to search GitHub. ⌘Return opens a result in the background and keeps the bar open.
 2. Use ⌘D to pin. Drag a tab into a folder or up to Favorites. Hover over a closed folder and type to filter its tabs. Click either half of a split Favorite to select that pane. Double-click a tab's title to rename it. ⌘W archives a Today tab or closes a pinned page while keeping its pin. ⇧⌘T brings back a closed tab.
    On a quiet Favorite, ⌘W switches away and keeps the page loaded. A Favorite away from its saved address returns home in the background. An audible Favorite unloads. Choose **Close Tab** in a Favorite’s own menu to unload it even when silent. ⌘-click the tile to move the live page to Today and reload the saved address.

@@ -5,6 +5,7 @@ import { execute } from './actions'
 import { openBar, openURL } from './navigation'
 import { Keys } from '../common/Controls'
 import { useUI } from '../store'
+import { Tour } from '../setup/tour/Tour'
 import { TaskManager } from './Utility'
 import { ExtensionsPage } from '../webui/Extensions'
 import { SharedPage } from '../sidebar/Share'
@@ -71,7 +72,7 @@ export function Shortcuts() {
   )
 }
 
-export function InternalPage({ page }: { page: Page }) {
+export function InternalPage({ page, visible }: { page: Page; visible: boolean }) {
   const [active, setActive] = useState<number | null>(null)
   const doc = useUI((s) => s.data.docs[page.url.split('/').at(-1)!])
   const route = settingsRoute(page.url)
@@ -81,6 +82,8 @@ export function InternalPage({ page }: { page: Page }) {
   if (view) return <HistoryPage page={page} view={view} />
   const extensions = extensionView(page.url)
   if (extensions) return <ExtensionsPage page={page} view={extensions} />
+  if (page.url === 'arc://welcome' || page.url === 'arc://welcome/')
+    return <Tour pageId={page.id} visible={visible} />
   if (page.url === 'arc://tasks') return <TaskManager />
   if (doc) return <DocumentPage doc={doc} />
   if (page.url === 'arc://shortcuts')
@@ -105,48 +108,46 @@ export function InternalPage({ page }: { page: Page }) {
     )
   return (
     <div className="internal welcome-page">
-      {page.url !== 'arc://basics' && (
-        <section className="welcome-first">
-          <div className="welcome-copy">
-            <h1>Glad to see you here.</h1>
-            <p>
-              We know you don’t <em>need</em> a new browser, so we built you a new way to use the
-              internet, altogether.
-            </p>
-            <p>
-              First things first. Everything important in Arc lives in your{' '}
-              <button onClick={() => execute('sidebar')}>sidebar</button>.
-            </p>
-            <p>Your sidebar has three handy sections to keep you on track, in flow, and at peace.</p>
-            <div className="learn-tabs">
-              {sections.map(({ name, icon: Icon }, index) => (
-                <button
-                  key={name}
-                  aria-pressed={active === index}
-                  onClick={() => setActive(active === index ? null : index)}
-                >
-                  <Icon size={16} strokeWidth={2.2} />
-                  {name}
-                </button>
-              ))}
-            </div>
-            <p key={active ?? 'home'} className="learn-description">
-              {active === null
-                ? 'There’s a whole lot more to discover in here (and across the internet). Let us help you settle in.'
-                : sections[active].description}
-            </p>
+      <section className="welcome-first">
+        <div className="welcome-copy">
+          <h1>Glad to see you here.</h1>
+          <p>
+            We know you don’t <em>need</em> a new browser, so we built you a new way to use the internet,
+            altogether.
+          </p>
+          <p>
+            First things first. Everything important in Arc lives in your{' '}
+            <button onClick={() => execute('sidebar')}>sidebar</button>.
+          </p>
+          <p>Your sidebar has three handy sections to keep you on track, in flow, and at peace.</p>
+          <div className="learn-tabs">
+            {sections.map(({ name, icon: Icon }, index) => (
+              <button
+                key={name}
+                aria-pressed={active === index}
+                onClick={() => setActive(active === index ? null : index)}
+              >
+                <Icon size={16} strokeWidth={2.2} />
+                {name}
+              </button>
+            ))}
           </div>
-          <button
-            className="meet"
-            onClick={(e) =>
-              e.currentTarget.parentElement?.nextElementSibling?.scrollIntoView({ behavior: 'smooth' })
-            }
-          >
-            Meet Arc
-            <ArrowDown size={23} />
-          </button>
-        </section>
-      )}
+          <p key={active ?? 'home'} className="learn-description">
+            {active === null
+              ? 'There’s a whole lot more to discover in here (and across the internet). Let us help you settle in.'
+              : sections[active].description}
+          </p>
+        </div>
+        <button
+          className="meet"
+          onClick={(e) =>
+            e.currentTarget.parentElement?.nextElementSibling?.scrollIntoView({ behavior: 'smooth' })
+          }
+        >
+          Meet Arc
+          <ArrowDown size={23} />
+        </button>
+      </section>
       <section className="welcome-second">
         <div className="welcome-copy">
           <h1>Meet Arc</h1>

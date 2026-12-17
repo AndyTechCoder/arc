@@ -179,7 +179,11 @@ function Frame({
     >
       {toolbar &&
         (peek ? <PeekToolbar page={page} /> : <PageToolbar page={page} dev={dev} split={split} />)}
-      {webURL(page.url) ? <WebPage id={page.id} visible={showing} /> : <InternalPage page={page} />}
+      {webURL(page.url) ? (
+        <WebPage id={page.id} visible={showing} />
+      ) : (
+        <InternalPage page={page} visible={showing} />
+      )}
       {showing && <LinkPreview id={page.id} peek={peek} little={little} />}
     </section>
   )

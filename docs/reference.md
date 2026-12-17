@@ -59,6 +59,14 @@ For commit [004547c](https://github.com/AndyTechCoder/arc/commit/004547cb9007cef
 
 Run `node scripts/verify-welcome.mjs actual.png reference.png` with two matching, settled 1× window captures for a fresh comparison. Without a reference image it checks expected bounds, visible area and four background samples. Pass the logical width and height after the two filenames for Retina captures. CI uses the PID of the launched app and a window ID to avoid capturing unrelated windows. macOS runners can have Reduce Motion enabled, so the test suite also pauses the animation at three known times in a separate window.
 
+The December 17 Intel reference window measured 1280 × 800. Its title covered x 369–912, y 340–400. The white Continue button occupied x 606–674, y 425–465, using exclusive upper bounds. This sets the cap for the initial frame on large displays. The first attempt to press Continue had no visible effect. The optional CI check limits itself to the initial arrow and does not interact with any sign-in or terms screen.
+
+## Getting Started
+
+Arc 1.177 includes a modern Getting Started page alongside the legacy guide. The four lessons in its WelcomeToArcFeature resources cover pins, Spaces, Split View and New Tab. Each example runs 510 frames at 60 Hz. The tour here draws a local 960 × 600 stage from scratch. The folder drop at frame 229, Space changes at 140 and 290, split at 191, resize from 383 and Command Bar at 94 follow the respective recordings. The colored light comes from gradients based on samples of the two background treatments. The positions of the lesson controls, text sizes and reveal curves are estimates. No signed-in screenshot of this page was available.
+
+Open **Arc Basics → Learn Arc in Minutes** for the older guide. Reduced motion leaves the examples paused until Play. The player keeps the position for the last twelve tour pages in each window only in memory. No visit to an example website is required. The replacement photos come from [Pixabay](https://www.pexels.com/photo/262048/), [Tobias Bjørkli](https://www.pexels.com/photo/2360673/) and [Ella Olsson](https://www.pexels.com/photo/3026804/) under the [Pexels License](https://www.pexels.com/license/). The application includes their credits in the third-party notices.
+
 ## Sources
 
 - The Browser Company's [macOS release notes for 2024–2026](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) and [2023 release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe how behavior changed over time.
