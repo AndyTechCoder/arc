@@ -73,6 +73,8 @@ export const COMMANDS = [
   action('find', 'Find in Page…', 'Mod+F'),
   action('findNext', 'Find Next', 'Mod+G'),
   action('findPrev', 'Find Previous', 'Mod+Shift+G'),
+  action('findSelection', 'Use Selection to Find'),
+  action('jumpSelection', 'Jump to Selection', 'Mod+J'),
   action('zoomIn', 'Zoom In', 'Mod+='),
   action('zoomOut', 'Zoom Out', 'Mod+-'),
   action('resetZoom', 'Zoom to Actual Size', 'Mod+0', 'reset zoom'),
@@ -124,8 +126,8 @@ export const COMMANDS = [
 ]
 
 export const commandsById = new Map(COMMANDS.map((c) => [c.id, c]))
-export const keyFor = (id: string, custom: Record<string, string> = {}) =>
-  custom[id] ?? commandsById.get(id)?.key ?? ''
+export const keyFor = (id: string, custom: Record<string, string> = {}, mac = true) =>
+  custom[id] ?? (!mac && id === 'jumpSelection' ? '' : (commandsById.get(id)?.key ?? ''))
 
 const symbols: Record<string, string> = {
   Mod: '⌘',
@@ -206,9 +208,9 @@ export function actionFor(stroke: string, custom: Record<string, string>, mac: b
   if (/^(?:Ctrl|Alt)\+[1-9]$/.test(stroke)) return 'space:' + stroke.slice(-1)
   const normalized = mac ? stroke : stroke.replace('Mod+', 'Ctrl+')
   if (/^Ctrl\+Shift\+[1-4]$/.test(normalized)) return 'pane:' + stroke.slice(-1)
-  const canonical =
-    COMMANDS.find((c) => c.key === stroke && !(c.id in custom)) ??
-    COMMANDS.find((c) => c.key === normalized && !(c.id in custom))
+  const lookup = (value: string) =>
+    COMMANDS.find((c) => c.key === value && !(c.id in custom) && (mac || c.id !== 'jumpSelection'))
+  const canonical = lookup(stroke) ?? (normalized === stroke ? undefined : lookup(normalized))
   if (canonical) return canonical.id
   return (
     {
@@ -256,7 +258,8 @@ export function matchingShortcut(
   mac: boolean,
 ) {
   return COMMANDS.find(
-    (c) => c.id !== id && normalizeStroke(keyFor(c.id, custom), mac) === normalizeStroke(stroke, mac),
+    (c) =>
+      c.id !== id && normalizeStroke(keyFor(c.id, custom, mac), mac) === normalizeStroke(stroke, mac),
   )
 }
 

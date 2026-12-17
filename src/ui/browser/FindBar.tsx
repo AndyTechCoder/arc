@@ -1,0 +1,156 @@
+import { useLayoutEffect, useRef } from 'react'
+import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
+import type { ID } from '../../shared/types'
+import { current, get, liveViews, update, useUI } from '../store'
+import { IconButton } from '../common/Controls'
+import { focusContent, guestAction } from './navigation'
+
+// Keep searches out of shared workspaces, history and the system clipboard.
+// A Private or Blank Window has its own renderer and its own last queries.
+const previous = new Map<ID, string>()
+export function forgetSearch(profileId: ID) {
+  previous.delete(profileId)
+  if (get().find && current().profile.id === profileId) stopFind()
+}
+
+function selectInput() {
+  requestAnimationFrame(() => {
+    const field = document.querySelector<HTMLInputElement>('.find input')
+    field?.focus()
+    field?.select()
+  })
+}
+
+export async function findSelection() {
+  const { page } = current()
+  if (!page) return
+  const result = await guestAction('selection', page)
+  if (current().page?.id !== page.id || typeof result !== 'string' || !result) return
+  findInPage(undefined, result.replace(/[\r\n]+/g, ' ').slice(0, 2048))
+  selectInput()
+}
+
+export function openFind() {
+  if (!get().find) findInPage()
+  selectInput()
+}
+
+export function findInPage(next?: boolean, query?: string) {
+  const { page, profile } = current()
+  const view = page && liveViews.get(page.id)
+  const last = get().find
+  if (!view || !page) return
+  const text = query ?? last?.query ?? previous.get(profile.id) ?? ''
+  const continuing = next !== undefined && last?.pageId === page.id && last?.query === text
+  let requestId: number | undefined
+  if (text) {
+    // Electron passes findNext to Blink's new_session flag. Reusing
+    // the current session is what advances the highlighted match.
+    requestId = view.findInPage(text, { forward: next !== false, findNext: !continuing })
+    previous.set(profile.id, text)
+  } else {
+    if (last?.query) view.stopFindInPage('clearSelection')
+    previous.delete(profile.id)
+  }
+  update((state) => {
+    state.find = {
+      pageId: page.id,
+      requestId,
+      query: text,
+      current: continuing ? last.current : 0,
+      matches: continuing ? last.matches : 0,
+      pending: !!text,
+      left: last?.left,
+    }
+  })
+}
+
+export function foundInPage(view: Electron.WebviewTag, pageId: ID, result: Electron.FoundInPageResult) {
+  const find = get().find
+  if (
+    !find ||
+    find.pageId !== pageId ||
+    find.requestId !== result.requestId ||
+    liveViews.get(pageId) !== view
+  )
+    return
+  const { matches, activeMatchOrdinal, selectionArea: area, finalUpdate } = result
+  const width = view.clientWidth
+  update((state) => {
+    const current = state.find!
+    if (matches >= 0) current.matches = matches
+    if (activeMatchOrdinal >= 0) current.current = activeMatchOrdinal
+    if (finalUpdate) current.pending = false
+    if (!current.matches) current.left = false
+    else if (area?.width) current.left = area.y < 45 && area.x + area.width > width - 314 && width > 330
+  })
+}
+
+export function stopFind() {
+  update((s) => {
+    s.find = undefined
+  })
+  focusContent()
+}
+
+export function FindBar({ id }: { id: ID }) {
+  const find = useUI((s) => (s.find?.pageId === id ? s.find : undefined))
+  const open = !!find
+  const input = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (!open) return
+    const view = liveViews.get(id)
+    input.current?.focus()
+    return () => {
+      if (view?.isConnected) view.stopFindInPage('clearSelection')
+    }
+  }, [id, open])
+  if (!find) return null
+  const { matches, query, pending } = find
+  return (
+    <div className={'find' + (find.left ? ' left' : '')} role="search" aria-label="Find in page">
+      <Search aria-hidden size={16} strokeWidth={2.25} />
+      <input
+        ref={input}
+        value={query}
+        aria-label="Find in page"
+        placeholder="Find in page…"
+        maxLength={2048}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => findInPage(undefined, e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.key !== 'Enter') return
+          e.preventDefault()
+          if (query) findInPage(!e.shiftKey)
+        }}
+      />
+      <span role="status" aria-live="polite">
+        {query && (matches ? find.current + '/' + matches : !pending && 'NOT FOUND')}
+      </span>
+      {!!matches && (
+        <>
+          <IconButton
+            label="Previous Match"
+            action="findPrev"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => findInPage(false)}
+          >
+            <ArrowUp size={14} />
+          </IconButton>
+          <IconButton
+            label="Next Match"
+            action="findNext"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => findInPage(true)}
+          >
+            <ArrowDown size={14} />
+          </IconButton>
+        </>
+      )}
+      <IconButton label="Close Find" onClick={stopFind}>
+        <X size={15} strokeWidth={2.4} />
+      </IconButton>
+    </div>
+  )
+}

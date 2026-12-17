@@ -1,0 +1,121 @@
+import { test, expect, primary, mod, type Desktop } from './browser'
+
+const menu = (d: Desktop, id: string) =>
+  d.app.evaluate(({ Menu, BrowserWindow }, id) => {
+    const entry = Menu.getApplicationMenu()!.getMenuItemById(id)!
+    if (!entry.enabled) throw new Error('Disabled menu command ' + id)
+    entry.click(undefined, BrowserWindow.getFocusedWindow()!, undefined)
+  }, id)
+const field = (d: Desktop) => d.page.getByRole('textbox', { name: 'Find in page' })
+const count = (d: Desktop) => d.page.locator('.find [role=status]')
+
+test('Find positions itself over the page and navigation wraps in both directions without leaving the field', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("p").textContent="Rome, Rome, and Rome"')
+  await d.guestKey('F', [primary])
+  const input = field(d)
+  await expect(input).toBeFocused()
+  await expect(input).toHaveAttribute('placeholder', 'Find in page…')
+  await d.snap(info.outputPath('find-empty.png'))
+  const where = await d.page.locator('.find').boundingBox()
+  const page = await d.page.locator('.page-frame.active webview').boundingBox()
+  expect(where).toMatchObject({
+    x: page!.x + page!.width - 310,
+    y: page!.y + 10,
+    width: 300,
+    height: 32,
+  })
+  await expect(d.page.getByRole('button', { name: 'Next Match' })).toHaveCount(0)
+  await input.fill('Rome')
+  await expect(count(d)).toHaveText('1/3')
+  await input.press('Enter')
+  await expect(count(d)).toHaveText('2/3')
+  await d.snap(info.outputPath('find-three.png'))
+  await input.press(mod + '+g')
+  await expect(count(d)).toHaveText('3/3')
+  await d.page.getByRole('button', { name: 'Next Match' }).click()
+  await expect(count(d)).toHaveText('1/3')
+  await expect(input).toBeFocused()
+  await input.press('Shift+Enter')
+  await expect(count(d)).toHaveText('3/3')
+  await input.press(mod + '+Shift+g')
+  await expect(count(d)).toHaveText('2/3')
+  await input.press(mod + '+f')
+  await expect
+    .poll(() => input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd]))
+    .toEqual([0, 4])
+  await input.press('Escape')
+  await expect(input).toHaveCount(0)
+  await d.guestKey('F', [primary])
+  await expect(input).toHaveValue('Rome')
+  await input.fill('Milan')
+  await expect(count(d)).toHaveText('NOT FOUND')
+  await d.snap(info.outputPath('find-none.png'))
+  await input.fill('')
+  await expect(count(d)).toHaveText('')
+  await d.page.getByRole('button', { name: 'Close Find' }).click()
+  await expect(input).toHaveCount(0)
+  await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+})
+
+test('Use Selection to Find and Jump to Selection work on the live selection without copying to the clipboard', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await d.app.evaluate(({ clipboard }) => {
+    clipboard.writeText = () => {
+      throw new Error('Find wrote to the clipboard')
+    }
+    clipboard.write = () => {
+      throw new Error('Find wrote to the clipboard')
+    }
+  })
+  await d.guest(`const label=document.getElementById('long-quote')
+    getSelection().selectAllChildren(label);scrollTo(0,0);true`)
+  expect(await d.guest('scrollY')).toBe(0)
+  await menu(d, 'jumpSelection')
+  await expect.poll(() => d.guest('scrollY')).toBeGreaterThan(1000)
+  await menu(d, 'findSelection')
+  await expect(field(d)).toHaveValue('Postcard from Villa Borghese')
+  await expect(count(d)).toHaveText('1/1')
+  await field(d).press('Escape')
+  expect(JSON.stringify(await d.snapshot())).not.toContain('Postcard from Villa Borghese')
+})
+
+test('a new search ignores late results, avoids the highlighted match, and stays on the active split or Peek', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  await d.guest(
+    `document.body.insertAdjacentHTML('beforeend','<div style="position:fixed;right:15px;top:13px">Top right</div>')`,
+  )
+  await d.guestKey('F', [primary])
+  const active = d.page.locator('.page-frame.active.split .find')
+  await expect(active).toBeVisible()
+  const input = field(d)
+  await input.fill('q')
+  await input.fill('Top right')
+  await expect(count(d)).toHaveText('1/1')
+  await expect(active).toHaveClass(/left/)
+  await input.fill('Rome')
+  await expect(count(d)).toHaveText('1/1')
+  await expect(active).not.toHaveClass(/left/)
+  await d.guestClick('#new', ['shift'])
+  await d.ready('Around Rome')
+  await expect(field(d)).toHaveCount(0)
+  await d.guestKey('F', [primary])
+  await expect(d.page.locator('.page-frame.peek .find')).toBeVisible()
+  await expect(field(d)).toHaveValue('Rome')
+  await field(d).press('Escape')
+  await expect(d.page.locator('.page-frame.peek')).toBeVisible()
+})

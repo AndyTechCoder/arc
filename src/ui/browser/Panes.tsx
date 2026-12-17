@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { Expand, ChevronDown, ChevronUp, Columns2, PhoneOff, X } from 'lucide-react'
+import { Expand, Columns2, PhoneOff, X } from 'lucide-react'
 import type { Page, Tab } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { previewText } from '../../shared/linkPreview'
@@ -10,7 +10,6 @@ import { MAX_PANES, tabById } from '../../shared/workspace'
 import { current, dismiss, pageById, pendingSplit, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
 import { closePeek, promote, changeActivePage, openBar, leavePlayer } from './navigation'
-import { findInPage, stopFind } from './actions'
 import { LoadingBar } from './LoadingBar'
 import { WebPage } from './WebPage'
 import { animatePeek } from './peekMotion'
@@ -122,37 +121,6 @@ function LinkPreview({ id, peek, little }: { id: string; peek: boolean; little: 
         {address}
       </bdi>
       {suffix && <span>{' ' + suffix}</span>}
-    </div>
-  )
-}
-
-function FindBar() {
-  const find = useUI((s) => s.find)
-  if (!find) return null
-  return (
-    <div className="find">
-      <input
-        value={find.query}
-        aria-label="Find in page"
-        placeholder="Find in Page"
-        autoFocus
-        onChange={(e) => findInPage(undefined, e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') findInPage(!e.shiftKey)
-        }}
-      />
-      <span>
-        {find.query ? (find.matches ? find.current + ' of ' + find.matches : 'No results') : ''}
-      </span>
-      <IconButton label="Previous Match" onClick={() => findInPage(false)}>
-        <ChevronUp size={15} />
-      </IconButton>
-      <IconButton label="Next Match" onClick={() => findInPage(true)}>
-        <ChevronDown size={15} />
-      </IconButton>
-      <IconButton label="Close Find" onClick={stopFind}>
-        <X size={14} />
-      </IconButton>
     </div>
   )
 }
@@ -405,7 +373,6 @@ export function Panes() {
             </div>
           )
         })}
-      {s.find && <FindBar />}
     </main>
   )
 }

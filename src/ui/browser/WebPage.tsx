@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { disposeTranslation, translateBatch } from './translate'
+import { FindBar, foundInPage } from './FindBar'
 import { swipeHistory } from './historySwipe'
 import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
 import { bookmark, findPage } from '../../shared/workspace'
@@ -132,6 +133,10 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
           if (s.peekClose?.id === id) s.peekClose = undefined
           if (s.toast?.retry?.pageId === id) s.toast = undefined
         })
+      if (get().find?.pageId === id)
+        update((s) => {
+          s.find = undefined
+        })
       change(id, (r) => {
         delete r.language
         delete r.media
@@ -232,14 +237,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   }
   view.addEventListener('update-target-url', (e) => linkTarget(webURL(e.url)?.href))
   view.addEventListener('found-in-page', (event) => {
-    if (current().page?.id !== id) return
-    const { matches, activeMatchOrdinal } = event.result
-    update((s) => {
-      if (s.find) {
-        s.find.matches = matches
-        s.find.current = activeMatchOrdinal
-      }
-    })
+    if (connected()) foundInPage(view, id, event.result)
   })
   view.addEventListener('ipc-message', ({ channel, args: [value] }) => {
     if (!connected()) return
@@ -615,6 +613,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       <div className="history-swipe" aria-hidden="true">
         <ArrowLeft size={22} strokeWidth={2.25} />
       </div>
+      {visible && !elsewhere && <FindBar id={id} />}
       {runtime?.error && <Failed id={id} error={runtime.error} />}
     </div>
   )

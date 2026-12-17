@@ -4,6 +4,7 @@ import { askClosePeek } from './browser/navigation'
 import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
 import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
+import { forgetSearch } from './browser/FindBar'
 import { pageById } from './store'
 import { App } from './App'
 import { acceptPatch, current, get, init, request, subscribe, toast, update } from './store'
@@ -112,6 +113,7 @@ async function start() {
   const on = window.arc.on
   on('patch', acceptPatch)
   on('historyChanged', (profileId) => {
+    forgetSearch(profileId)
     if (get().closedPins.some((pin) => pin.profileId === profileId))
       update((s) => {
         s.closedPins = s.closedPins.filter((pin) => pin.profileId !== profileId)

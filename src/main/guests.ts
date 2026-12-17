@@ -323,6 +323,26 @@ export async function fetchIcon(ctx: WindowContext, id: number, url: string) {
   }
 }
 
+// Scroll the current range without changing focus, selection, or the
+// clipboard. A tall enclosing paragraph may itself span many screens.
+function jumpToSelection() {
+  const field = document.activeElement
+  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+    field.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    return
+  }
+  const selection = document.getSelection()
+  if (!selection?.rangeCount || selection.isCollapsed) return
+  const range = selection.getRangeAt(0).cloneRange()
+  range.collapse(true)
+  const container = range.startContainer
+  const element = container instanceof Element ? container : container.parentElement
+  element?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  const rect = range.getBoundingClientRect()
+  if (rect.y < 0 || rect.bottom > innerHeight)
+    window.scrollBy({ top: rect.y - innerHeight / 2, behavior: 'instant' })
+}
+
 export async function operateGuest(ctx: WindowContext, { id, op, index }: Requests['guest'][0]) {
   const guest = ownedGuest(ctx, id)
   const history = guest.navigationHistory
@@ -399,6 +419,11 @@ export async function operateGuest(ctx: WindowContext, { id, op, index }: Reques
       }
       break
     }
+    case 'jumpSelection':
+      await guest.executeJavaScriptInIsolatedWorld(218, [
+        { code: '(' + jumpToSelection.toString() + ')()' },
+      ])
+      break
     case 'selection': {
       const result = await guest.executeJavaScriptInIsolatedWorld(218, [
         { code: '(' + quoteSelection.toString() + ')()' },

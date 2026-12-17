@@ -135,7 +135,15 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   focused: boolean
   fullscreen: boolean
   mediaFullscreen?: ID
-  find?: { query: string; matches: number; current: number }
+  find?: {
+    pageId: ID
+    requestId?: number
+    query: string
+    matches: number
+    current: number
+    pending: boolean
+    left?: boolean
+  }
   permissions: PermissionRequest[]
   toast?: {
     message: string
@@ -297,6 +305,7 @@ function reconcile(s: BrowserState) {
         : !tab?.pages.some((p) => p.id === s.status?.pageId))
   )
     s.status = undefined
+  if (s.find && current(s).page?.id !== s.find.pageId) s.find = undefined
   if (s.peekClose && s.peekClose.id !== s.peek?.id) s.peekClose = undefined
   if (s.toast?.retry && current(s).page?.id !== s.toast.retry.pageId) s.toast = undefined
   const panel = s.panel

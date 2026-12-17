@@ -12,7 +12,7 @@ import { dismiss, isMac, request, update, useUI } from '../store'
 
 export function Keys({ action, keys }: { action?: string; keys?: string }) {
   const custom = useUI((s) => s.data.settings.shortcuts)
-  const text = shortcutText(keys ?? keyFor(action!, custom), isMac())
+  const text = shortcutText(keys ?? keyFor(action!, custom, isMac()), isMac())
   return text ? <kbd>{text}</kbd> : null
 }
 

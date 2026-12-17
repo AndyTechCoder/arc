@@ -412,34 +412,67 @@ webview {
   position: absolute;
   display: flex;
   align-items: center;
-  padding: 6px 7px;
+  padding: 0 4px 0 9px;
   top: 10px;
-  right: 11px;
-  width: min(350px, 90%);
-  border-radius: 11px;
-  box-shadow: var(--panel-shadow);
-  background: var(--panel);
-  color: var(--ui);
-  --rgb: var(--panel-rgb);
+  right: 10px;
+  width: min(300px, calc(100% - 20px));
+  height: 32px;
+  border-radius: 5px;
+  box-shadow:
+    0 3px 12px rgb(0 0 0 / 22%),
+    0 1px 3px rgb(0 0 0 / 8%);
+  background: #141c31;
+  color: #ffffffeb;
+  --rgb: 255 255 255;
   z-index: 18;
-  animation: arrive 0.19s var(--spring);
+  animation: arrive 0.16s var(--spring);
+}
+.find.left {
+  right: auto;
+  left: 10px;
+}
+.find > svg {
+  color: #ffffff8c;
+  margin-right: 7px;
+  flex-shrink: 0;
 }
 .find input {
   flex: 1;
-  height: 25px;
+  height: 24px;
   border: 0;
   background: transparent;
-  padding: 0 6px;
+  padding: 0;
   font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  caret-color: #ff4d9e;
+}
+.find input::placeholder {
+  color: #ffffff8c;
+  opacity: 1;
 }
 .find span {
-  color: var(--muted);
-  font-size: 11px;
-  padding: 0 6px;
+  flex-shrink: 0;
+  color: #ffffffa6;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin: 0 4px;
 }
 .find .icon-btn {
+  flex-shrink: 0;
   width: 24px;
   height: 24px;
+  border-radius: 4px;
+}
+@container page (width < 178px) {
+  .find > svg,
+  .find span {
+    display: none;
+  }
+  .find .icon-btn {
+    width: 19px;
+  }
 }
 .status-pill {
   pointer-events: none;

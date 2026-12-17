@@ -45,7 +45,9 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
       y: centerY - 14,
     }
   if (!tip) return
-  const shortcut = tipAction ? keyFor(tipAction, s.data.settings.shortcuts) : undefined
+  const shortcut = tipAction
+    ? keyFor(tipAction, s.data.settings.shortcuts, s.platform === 'darwin')
+    : undefined
   if (tipCursor !== undefined)
     return { element, text: tip, shortcut, anchor: 'cursor', x: x + 13, y: y + 14 }
   return { element, text: tip, shortcut, anchor: 'control', x: centerX + 8, y: centerY + 7 }

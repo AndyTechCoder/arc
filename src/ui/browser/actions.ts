@@ -1,4 +1,5 @@
 import { shareQuote } from './quote'
+import { openFind, findSelection, findInPage, stopFind } from './FindBar'
 import { openControl, toggleDeveloper, releaseControl } from './site'
 import { actionFor, keyStroke, keyFor } from '../../shared/commands'
 import { expandedWeights } from '../../shared/splitLayout'
@@ -241,31 +242,6 @@ export function zoom(delta: number) {
     level !== 1 ? 'Reset' : undefined,
     level !== 1 ? 'resetZoom' : undefined,
   )
-}
-
-export function findInPage(next?: boolean, query?: string) {
-  const { page } = current()
-  const view = page && liveViews.get(page.id)
-  const text = query ?? get().find?.query ?? ''
-  if (!view) return
-  if (text) view.findInPage(text, { forward: next !== false, findNext: next !== undefined })
-  else view.stopFindInPage('clearSelection')
-  update((s) => {
-    s.find = {
-      query: text,
-      current: text ? (s.find?.current ?? 0) : 0,
-      matches: text ? (s.find?.matches ?? 0) : 0,
-    }
-  })
-}
-
-export function stopFind() {
-  const { page } = current()
-  if (page) liveViews.get(page.id)?.stopFindInPage('clearSelection')
-  update((s) => {
-    s.find = undefined
-  })
-  focusContent()
 }
 
 export function closePanel() {
@@ -723,10 +699,13 @@ export function execute(id: string) {
       for (const item of tabsIn(state.data, space)) resetTab(item)
       break
     case 'find':
-      findInPage()
-      requestAnimationFrame(() => {
-        document.querySelector<HTMLInputElement>('.find input')?.select()
-      })
+      openFind()
+      break
+    case 'findSelection':
+      void findSelection()
+      break
+    case 'jumpSelection':
+      void guestAction('jumpSelection')
       break
     case 'findNext':
       findInPage(true)

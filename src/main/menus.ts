@@ -47,7 +47,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
   const cmd = (id: string, title?: string): MenuEntry => ({
     id,
     label: title ?? commandsById.get(id)?.title ?? id,
-    accelerator: accelerator(keyFor(id, keys), mac),
+    accelerator: accelerator(keyFor(id, keys, mac), mac),
     click: () => invoke(id),
   })
   const actions = (...ids: string[]) => ids.map((id) => (id === '-' ? divider : cmd(id)))
@@ -114,7 +114,14 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
         { role: 'delete' },
         { role: 'selectAll' },
         divider,
-        { label: 'Find', submenu: actions('find', 'findNext', 'findPrev') },
+        {
+          label: 'Find',
+          submenu: [
+            cmd('find', 'Find…'),
+            { label: 'Find and Replace', enabled: false, accelerator: 'Alt+CommandOrControl+F' },
+            ...actions('findNext', 'findPrev', 'findSelection', 'jumpSelection'),
+          ],
+        },
         ...(mac
           ? [
               {

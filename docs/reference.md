@@ -106,6 +106,10 @@ Arc's shortcut priority values and the two Peek confirmation states are describe
 
 The close control changes to a red confirmation when a Peek has a live microphone or camera. The reference gives a 10 second reset for a call and 1 second for Escape, with a 0.25 second spring response and 0.8 damping. Asking for confirmation when a site keeps Escape is an inference from those states. The original caller was unverified. At narrow widths the pill shifts left just enough to keep its label visible.
 
+## Find
+
+[The November 22 screenshot](https://github.com/VictorKildahl/cra/issues/689) shows a 300 × 32 pt bar inset 10 pt from the top right, a 5 pt radius, and an empty field with a search symbol and close control. The shape and layout were checked against that capture. The result count layout is an estimate. In Electron's [Find API](https://www.electronjs.org/docs/latest/api/web-contents#contentsfindinpagetext-options), `findNext` is true for a new search. Enter, ⇧Enter and ⌘G continue the same search. The last term stays in the window, separated by Profile. Closing the window or clearing the Profile's history forgets it. The Find and Replace item in Arc’s menu is disabled on normal web pages.
+
 ## Link previews
 
 [The 2× captures and recording](https://github.com/VictorKildahl/cra/issues/689) show a fade of about 0.2 seconds with immediate changes to the words while modifiers are held. The 50 ms grace period on exit is an estimate to keep the capsule visible across small gaps. [Space colors and combined modifiers](https://github.com/VictorKildahl/cra/issues/1771) informed the fill and wording. A separate [Mac comparison](https://github.com/VictorKildahl/cra/pull/1837) shows a preview at the lower left of each hovered surface, including a Peek, Little Arc or inactive split. That comparison used 1.178. The reference disk image here is 1.177.

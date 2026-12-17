@@ -74,8 +74,8 @@ export function Shortcuts() {
   const input = useRef<HTMLInputElement>(null)
   const prefs = useUI((s) => s.data.settings)
   const recording = useUI((s) => s.shortcutRecording)
-  const key = selected ? keyFor(selected.id, prefs.shortcuts) : ''
-  const actions = sorted.filter((c) => matches(c, keyFor(c.id, prefs.shortcuts), filter))
+  const key = selected ? keyFor(selected.id, prefs.shortcuts, isMac()) : ''
+  const actions = sorted.filter((c) => matches(c, keyFor(c.id, prefs.shortcuts, isMac()), filter))
   const priority = selected
     ? (prefs.priorities[selected.id] ?? (isMac() && selected.id === 'fullscreen' ? 'web' : 'browser'))
     : 'browser'
@@ -89,7 +89,7 @@ export function Shortcuts() {
     patchWorkspace((d) => {
       const values = d.settings.shortcuts
       if (displace) values[displace] = ''
-      if (newKey === keyFor(id)) delete values[id]
+      if (newKey === keyFor(id, {}, isMac())) delete values[id]
       else values[id] = newKey
     })
     warn('')
@@ -226,7 +226,7 @@ export function Shortcuts() {
                   {c.title}
                 </button>
                 <button className="keycap" aria-label={'Record ' + c.title} onClick={() => record(c)}>
-                  {recording === c.id ? '…' : label(keyFor(c.id, prefs.shortcuts))}
+                  {recording === c.id ? '…' : label(keyFor(c.id, prefs.shortcuts, isMac()))}
                 </button>
               </div>
             ))}
@@ -234,7 +234,7 @@ export function Shortcuts() {
           </div>
           <div className="shortcut-detail">
             <div className="shortcut-graphic">
-              <span className="keycap">{selected ? label(selected.key ?? '') : '⌘'}</span>
+              <span className="keycap">{selected ? label(keyFor(selected.id, {}, isMac())) : '⌘'}</span>
               <ArrowRight size={13} />
               <button
                 disabled={!selected}
@@ -281,8 +281,8 @@ export function Shortcuts() {
             <div className="shift-bottom">
               <button
                 className="pref-button"
-                disabled={!selected || key === keyFor(selected.id)}
-                onClick={() => selected && assign(selected.id, selected.key ?? '')}
+                disabled={!selected || key === keyFor(selected.id, {}, isMac())}
+                onClick={() => selected && assign(selected.id, keyFor(selected.id, {}, isMac()))}
               >
                 Reset Shortcut to Default
               </button>

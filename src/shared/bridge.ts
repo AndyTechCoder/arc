@@ -71,6 +71,7 @@ export type GuestOp =
   | 'save'
   | 'history'
   | 'selection'
+  | 'jumpSelection'
   | 'source'
   | 'restore'
   | 'fullCapture'
