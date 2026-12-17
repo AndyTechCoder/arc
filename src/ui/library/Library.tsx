@@ -1,14 +1,10 @@
 import { textIcon } from '../../shared/symbols'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, useLayoutEffect, type ReactNode } from 'react'
 import {
-  Archive,
-  ArrowDownToLine,
   ArrowLeft,
-  Columns3,
   Download as DownloadIcon,
   File,
   Gift,
-  Image,
   ListFilter,
   PackageOpen,
   RotateCcw,
@@ -29,7 +25,8 @@ import {
   type LibrarySection,
 } from '../store'
 import { IconButton, Lights } from '../common/Controls'
-import { BoostIcon, EaselIcon, Favicon } from '../common/Icons'
+import { RailIcon } from './RailIcon'
+import { Favicon } from '../common/Icons'
 import { DownloadControls, sizeText } from '../sidebar/Shelf'
 import { execute } from '../browser/actions'
 import { focusContent, restoreEntry } from '../browser/navigation'
@@ -37,12 +34,12 @@ import { LibrarySpaces } from './LibrarySpaces'
 import { BoostList, Documents, Media } from './Collections'
 
 const pages = [
-  ['media', 'Media', Image],
-  ['downloads', 'Downloads', ArrowDownToLine],
-  ['documents', 'Easels', EaselIcon],
-  ['spaces', 'Spaces', Columns3],
-  ['boosts', 'Boosts', BoostIcon],
-  ['archive', 'Archived Tabs', Archive],
+  ['media', 'Media'],
+  ['downloads', 'Downloads'],
+  ['documents', 'Easels'],
+  ['spaces', 'Spaces'],
+  ['boosts', 'Boosts'],
+  ['archive', 'Archived Tabs'],
 ] as const
 
 function close() {
@@ -404,6 +401,17 @@ export function Library({ section }: { section: LibrarySection }) {
     const control = section === 'spaces' ? '.library-back' : '.library-tools input'
     document.querySelector<HTMLElement>(control)?.focus({ preventScroll: true })
   }, [section, s.library])
+  const limited = ['blank', 'incognito'].includes(s.options.mode)
+  const shown = limited ? pages.slice(0, 3) : pages
+  const short = '(max-height: ' + (96 + 64 * shown.length) + 'px)'
+  const [compact, setCompact] = useState(() => matchMedia(short).matches)
+  useLayoutEffect(() => {
+    const media = matchMedia(short)
+    const resize = () => setCompact(media.matches)
+    resize()
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [short])
   async function context(id: string) {
     if (id === 'archive') {
       const answer = await request('menu', {
@@ -433,36 +441,33 @@ export function Library({ section }: { section: LibrarySection }) {
         <div className="library-titlebar">
           <Lights />
         </div>
-        <div className="rail-controls">
-          {pages
-            .filter(
-              ([id]) =>
-                !['blank', 'incognito'].includes(s.options.mode) ||
-                ['media', 'downloads', 'documents'].includes(id),
-            )
-            .map(([id, title, Icon]) => (
-              <button
-                key={id}
-                className="library-button"
-                aria-pressed={section === id}
-                onClick={() => showLibrary(id)}
-                onContextMenu={(e) => {
-                  e.preventDefault()
-                  void context(id)
-                }}
-              >
-                <i>
-                  <Icon size={19} strokeWidth={2} />
-                </i>
-                {title}
-              </button>
-            ))}
+        <div
+          className={'rail-controls' + (compact ? ' rail-compact' : '')}
+          style={{ maxHeight: shown.length * 100 }}
+        >
+          {shown.map(([id, title]) => (
+            <button
+              key={id}
+              className="library-button"
+              aria-label={title}
+              data-tip={compact ? title : undefined}
+              aria-pressed={section === id}
+              onClick={() => showLibrary(id)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                void context(id)
+              }}
+            >
+              <RailIcon page={id} selected={section === id} animate={s.data.settings.animations} />
+              <span>{title}</span>
+            </button>
+          ))}
         </div>
         <div className="rail-bottom">
           <IconButton label="Back to Sidebar" className="library-back" action="library" onClick={close}>
             <ArrowLeft size={19} />
           </IconButton>
-          <IconButton label="Getting Started" onClick={() => execute('help')}>
+          <IconButton label="Share Arc Rebuilt" onClick={() => execute('shareArc')}>
             <Gift size={17} />
           </IconButton>
         </div>

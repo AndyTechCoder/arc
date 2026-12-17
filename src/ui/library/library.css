@@ -14,13 +14,13 @@
   }
 }
 .library-rail {
-  width: 112px;
+  width: 113px;
   flex: none;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: stretch;
-  padding: 0 8px;
+  padding: 0 7px 0 8px;
   background: linear-gradient(90deg, transparent, #ffffff12);
   border-right: 1px solid rgb(var(--rgb) / 0.065);
 }
@@ -33,48 +33,101 @@
   app-region: drag;
 }
 .rail-controls {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: clamp(0px, calc((100vh - 576px) / 5), 20px);
-  overflow: auto;
-  scrollbar-width: none;
+  display: grid;
+  align-items: center;
+  grid-auto-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
 }
 .library-button {
-  height: clamp(43px, calc((100vh - 96px) / 6), 80px);
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  color: rgb(var(--rgb) / 0.61);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  border-radius: 13px;
-  flex: none;
-  transition: background 0.14s;
+  height: 100%;
+  max-height: 80px;
+  color: rgb(0 0 0 / 70%);
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 700;
+  letter-spacing: -0.08px;
+  isolation: isolate;
+  --rail-opacity: 0.7;
+  --rail-ink: var(--tone-deep);
+  --rail-paper: transparent;
 }
-.library-button:hover {
-  background: rgb(var(--rgb) / 0.046);
+.library-button::before {
+  position: absolute;
+  content: '';
+  inset: 0;
+  z-index: -1;
+  border-radius: 12px;
+  corner-shape: superellipse(1.28);
+  transition: inset 180ms
+    linear(
+      0,
+      0.157 10%,
+      0.425 20%,
+      0.656 30%,
+      0.817 40%,
+      0.917 50%,
+      0.973 60%,
+      0.999 70%,
+      1.012 80%,
+      1.015 88%,
+      1
+    );
 }
-.library-button i {
-  width: 28px;
-  height: 27px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
+.library-button:active::before {
+  inset: 2px;
+}
+.library-button:hover::before {
+  background: rgb(0 0 0 / 5%);
 }
 .library-button[aria-pressed='true'] {
-  background: rgb(var(--rgb) / 0.073);
-  color: rgb(var(--rgb) / 0.82);
+  color: #000;
+  --rail-paper: var(--tone-light);
+  --rail-opacity: 1;
 }
-.library-button[aria-pressed='true'] i {
-  color: var(--accent);
+.library-button[aria-pressed='true']::before {
+  background: rgb(0 0 0 / 10%);
 }
-.library-button[aria-pressed='true'] i svg {
-  stroke-width: 2.3;
+.light-ink .library-button {
+  color: rgb(255 255 255 / 60.2%);
+  --rail-ink: var(--tone-light);
+}
+.light-ink .library-button:hover::before {
+  background: rgb(255 255 255 / 4.3%);
+}
+.light-ink .library-button[aria-pressed='true'] {
+  color: rgb(255 255 255 / 86%);
+  --rail-paper: var(--tone-deep);
+}
+.light-ink .library-button[aria-pressed='true']::before {
+  background: rgb(255 255 255 / 8.6%);
+}
+.rail-icon {
+  overflow: visible;
+  flex: none;
+  pointer-events: none;
+  color: var(--rail-ink);
+  opacity: var(--rail-opacity);
+}
+.library-button span {
+  display: block;
+  overflow: hidden;
+  padding-top: 4px;
+  height: 17px;
+  transition:
+    height 0.16s var(--ease),
+    padding-top 0.16s var(--ease),
+    opacity 95ms;
+}
+.rail-compact .library-button span {
+  padding-top: 0;
+  height: 0;
+  opacity: 0;
 }
 .rail-bottom {
   display: flex;
@@ -652,28 +705,11 @@
   transform: scale(1.1);
 }
 @media (max-height: 500px) {
-  .library-rail .library-button {
-    flex-direction: row;
-    font-size: 11px;
-    gap: 2px;
-  }
-  .library-button i {
-    width: 19px;
-  }
-  .library-button i svg {
-    width: 15px;
-  }
   .manager {
     padding-block: 20px;
   }
 }
 @media (max-width: 653px) {
-  .library-rail {
-    width: 94px;
-  }
-  .library-button {
-    font-size: 10px;
-  }
   .collection-grid {
     padding-inline: 8px;
     gap: 8px;

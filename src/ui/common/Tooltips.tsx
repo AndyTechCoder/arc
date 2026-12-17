@@ -105,7 +105,10 @@ export function Tooltips() {
         setTip(next)
       }
       if (displayed || el.hasAttribute('data-tip-profile')) return show()
-      showing = window.setTimeout(show, el.matches('.space-dot,[data-dock]') ? 610 : 1600)
+      showing = window.setTimeout(
+        show,
+        el.matches('.library-button') ? 450 : el.matches('.space-dot,[data-dock]') ? 610 : 1600,
+      )
     }
     document.addEventListener('pointermove', move, true)
     document.addEventListener('pointerdown', hide, true)

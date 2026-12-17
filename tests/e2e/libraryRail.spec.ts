@@ -1,0 +1,82 @@
+import { test, expect } from './browser'
+
+test('Library tile background compresses independently, selections play once and short slots drop their labels', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  const rail = p.locator('.library-rail')
+  const buttons = p.locator('.library-button')
+  const tile = (label: string) => rail.getByRole('button', { name: label, exact: true })
+  const media = tile('Media')
+  const active = tile('Archived Tabs')
+  await expect(active).toHaveAttribute('aria-pressed', 'true')
+  await expect(buttons).toHaveCount(6)
+  await d.snap(info.outputPath('rail-normal.png'))
+  const box = (await media.boundingBox())!
+  expect(box).toMatchObject({ width: 97, height: 80, x: 8 })
+  expect(await rail.boundingBox()).toMatchObject({ width: 113 })
+  const icon = (await media.locator('svg').boundingBox())!
+  expect(icon).toMatchObject({ width: 28, height: 28 })
+  expect(icon.y + 14 - box.y).toBeCloseTo(31.5, 1)
+  await expect(media).toHaveCSS('font-size', '11px')
+  await expect(media).toHaveCSS('font-weight', '700')
+  expect(await p.locator('.library-tools label').boundingBox()).toMatchObject({
+    x: 120,
+    width: 212,
+    y: 10,
+    height: 36,
+  })
+  expect((await p.locator('.filter-button').boundingBox())!.x).toBe(336)
+  expect((await rail.getByLabel('Share Arc Rebuilt').boundingBox())!.x).toBe(73)
+  const animations = () =>
+    p.evaluate(() =>
+      [...document.querySelectorAll('.rail-icon')].flatMap((el) =>
+        el.getAnimations().map((a) => a.effect?.getTiming().duration),
+      ),
+    )
+  expect(await animations()).toEqual([])
+  await media.hover()
+  await p.mouse.down()
+  await expect.poll(() => media.evaluate((el) => getComputedStyle(el, '::before').left)).toBe('2px')
+  expect(await media.locator('svg').boundingBox()).toEqual(icon)
+  expect(await animations()).toEqual([])
+  await p.mouse.up()
+  await expect(media).toHaveAttribute('aria-pressed', 'true')
+  const anim = await animations()
+  expect(anim.length).toBe(1)
+  expect(anim[0]).toBeCloseTo((34 * 1000) / 60, 1)
+  await expect(media.locator('g[data-piece="landscape"]')).toHaveAttribute('transform', /rotate/)
+  await tile('Boosts').click()
+  await expect(media.locator('g[data-piece="landscape"]')).not.toHaveAttribute('transform', /rotate/)
+  const boost = await animations()
+  expect(boost).toHaveLength(1)
+  expect(boost[0]).toBeCloseTo((44 * 1000) / 60, 1)
+  await d.snap(info.outputPath('rail-boosts.png'))
+  expect(await animations()).toHaveLength(0)
+  await tile('Boosts').click()
+  expect(await animations()).toHaveLength(0)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await active.click()
+  expect(await animations()).toHaveLength(0)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) => w.setContentSize(1024, 480))
+  await expect(p.locator('.rail-compact')).toHaveCount(1)
+  await expect(media.locator('span')).toHaveCSS('height', '0px')
+  const short = (await media.boundingBox())!
+  expect(short).toMatchObject({ width: 97, height: 64 })
+  expect((await media.locator('svg').boundingBox())!.y - short.y).toBeCloseTo(18, 1)
+  await media.hover()
+  await expect(p.getByRole('tooltip')).toHaveText('Media')
+  await d.snap(info.outputPath('rail-short.png'))
+  await p.mouse.move(230, 220)
+  await win.evaluate((w) => w.setContentSize(1024, 740))
+  await win.dispose()
+  await expect(media.locator('span')).toHaveCSS('height', '17px')
+  const large = await buttons.evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().y))
+  expect(large[1] - large[0]).toBe(100)
+  await p.keyboard.press('Escape')
+  await expect(rail).toHaveCount(0)
+})
