@@ -48,7 +48,7 @@ app.setName('Arc Rebuilt')
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'arc-media',
-    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
   },
 ])
 

@@ -148,11 +148,12 @@ static napi_value copyCard(napi_env env, napi_callback_info info) {
 bool registerAppleEvents(napi_env env, napi_value exports);
 bool registerScrollPhases(napi_env env, napi_value exports);
 bool registerDesktopPicture(napi_env env, napi_value exports);
+bool registerMedia(napi_env env, napi_value exports);
 bool registerVideoPicture(napi_env env, napi_value exports);
 
 static napi_value init(napi_env env, napi_value exports) {
   if (!registerAppleEvents(env, exports) || !registerDesktopPicture(env, exports) ||
-      !registerVideoPicture(env, exports) || !registerScrollPhases(env, exports)) return NULL;
+      !registerMedia(env, exports) || !registerVideoPicture(env, exports) || !registerScrollPhases(env, exports)) return NULL;
   napi_value handler;
   if (napi_create_function(env, "hasSpaces", NAPI_AUTO_LENGTH, hasSpaces, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "hasSpaces", handler) != napi_ok) return NULL;

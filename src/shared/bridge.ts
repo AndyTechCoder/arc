@@ -305,6 +305,7 @@ export interface Requests {
   easelPicture: [{ doc: ID; ref: string }, Uint8Array | null]
   saveFile: [{ name: string; data: string | Uint8Array }, boolean]
   capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]
+  libraryMedia: [import('./libraryMedia').MediaRequest, import('./libraryMedia').LibraryMedia]
   media: [{ id: ID; op: 'copy' | 'open' | 'show' | 'save' | 'remove' | 'drag' }, void]
   extensions: [
     {
@@ -394,6 +395,7 @@ export interface Events {
   link: LinkMessage
   permission: PermissionRequest
   permissionClosed: ID
+  libraryMediaChanged: undefined
   download: Download
   downloadRenamed: { id: ID; profileId: ID; original: string; name: string }
   downloadComplete: { id: ID; profileId: ID; point: MenuPosition }

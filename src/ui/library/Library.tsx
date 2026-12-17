@@ -31,7 +31,9 @@ import { DownloadControls, sizeText } from '../sidebar/Shelf'
 import { execute } from '../browser/actions'
 import { focusContent, restoreEntry } from '../browser/navigation'
 import { LibrarySpaces } from './LibrarySpaces'
-import { BoostList, Documents, Media } from './Collections'
+import { BoostList, Documents } from './Collections'
+import { Media } from './Media'
+import { sourceMenu } from './mediaSources'
 
 const pages = [
   ['media', 'Media'],
@@ -413,7 +415,8 @@ export function Library({ section }: { section: LibrarySection }) {
     return () => media.removeEventListener('change', resize)
   }, [short])
   async function context(id: string) {
-    if (id === 'archive') {
+    if (id === 'media') await sourceMenu().catch(notifyError)
+    else if (id === 'archive') {
       const answer = await request('menu', {
         items: [
           { id: 'history', label: 'View History' },

@@ -1,153 +1,16 @@
 import { useEffect, useState } from 'react'
-import {
-  ArrowUpRight,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Ellipsis,
-  FileText,
-  Image,
-  PenLine,
-  Plus,
-  X,
-} from 'lucide-react'
-import type { Boost, Easel, MediaItem, Note } from '../../shared/types'
+import { Download, FileText, PenLine, Plus } from 'lucide-react'
+import type { Boost, Easel, Note } from '../../shared/types'
 import { tabsIn } from '../../shared/workspace'
 import { hostOf } from '../../shared/urls'
 import { confirm, editBoost, execute } from '../browser/actions'
 import { focusTab, openURL, peek } from '../browser/navigation'
-import { IconButton, LineEdit, Toggle } from '../common/Controls'
+import { LineEdit, Toggle } from '../common/Controls'
 import { BoostIcon, EaselIcon, Favicon } from '../common/Icons'
-import { current, get, notifyError, organize, patchWorkspace, request, useUI } from '../store'
+import { current, get, notifyError, patchWorkspace, request, useUI } from '../store'
 import { easelPNG, exportEasel } from '../tools/easelDocument'
 import { exportCollection } from '../tools/publish'
 import { Empty } from './Library'
-
-function mediaAction(item: MediaItem, op: 'copy' | 'show' | 'save' | 'drag' | 'open') {
-  return request('media', { id: item.id, op }).catch(notifyError)
-}
-async function mediaMenu(item: MediaItem) {
-  const result = await request('menu', {
-    items: [
-      { id: 'copy', label: 'Copy Image' },
-      { id: 'save', label: 'Save Image As…' },
-      { id: 'open', label: 'Open Image' },
-      {},
-      { id: 'show', label: get().platform === 'darwin' ? 'Show in Finder' : 'Show in Folder' },
-      {},
-      { id: 'remove', label: 'Hide from Library' },
-    ],
-  })
-  if (result === 'remove')
-    organize((s) => {
-      s.data.media = s.data.media.filter((i) => i.id !== item.id)
-    })
-  else if (result === 'copy' || result === 'save' || result === 'show' || result === 'open')
-    void mediaAction(item, result)
-}
-export function Media({ query }: { query: string }) {
-  const s = useUI()
-  const profile = current(s).profile.id
-  const items = s.data.media.filter(
-    (item) => item.profileId === profile && (item.name + ' ' + item.url).toLowerCase().includes(query),
-  )
-  const [selected, select] = useState<string>()
-  const index = items.findIndex((v) => v.id === selected)
-  const picked = items[index]
-  function move(delta: number) {
-    select(items[index + delta]?.id ?? selected)
-  }
-  useEffect(() => {
-    if (!picked) return
-    function key(e: KeyboardEvent) {
-      if (e.key === 'Escape' || e.key === ' ') select(undefined)
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') move(e.key === 'ArrowLeft' ? -1 : 1)
-      else return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-    }
-    window.addEventListener('keydown', key, true)
-    return () => window.removeEventListener('keydown', key, true)
-  })
-  if (!items.length)
-    return (
-      <Empty icon={<Image size={40} />} title={query ? 'No matching media' : 'Nothing here yet!'}>
-        Captures you take in Arc will appear here.
-      </Empty>
-    )
-  return (
-    <>
-      <div className="collection-grid">
-        {items.map((item) => (
-          <button
-            className="collection-tile capture-tile"
-            key={item.id}
-            title={item.name}
-            onClick={() => select(item.id)}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              void mediaMenu(item)
-            }}
-            draggable
-            onDragStart={(e) => {
-              e.preventDefault()
-              void mediaAction(item, 'drag')
-            }}
-          >
-            <img alt={item.name} src={'arc-media://' + item.id} loading="lazy" draggable={false} />
-          </button>
-        ))}
-      </div>
-      {picked && (
-        <div
-          className="media-layer"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) select(undefined)
-          }}
-        >
-          <article role="dialog" aria-label="Preview Image">
-            <header>
-              <IconButton label="Close Preview" onClick={() => select(undefined)}>
-                <X size={16} />
-              </IconButton>
-              <IconButton label="Previous Image" disabled={index <= 0} onClick={() => move(-1)}>
-                <ChevronLeft size={16} />
-              </IconButton>
-              <IconButton
-                label="Next Image"
-                disabled={index === items.length - 1}
-                onClick={() => move(1)}
-              >
-                <ChevronRight size={16} />
-              </IconButton>
-              <span className="truncate">{picked.name}</span>
-              <small>{new Date(picked.created).toLocaleDateString()}</small>
-              <i className="spacer" />
-              <IconButton label="More" onClick={() => void mediaMenu(picked)}>
-                <Ellipsis size={17} />
-              </IconButton>
-              <button className="secondary" onClick={() => void mediaAction(picked, 'open')}>
-                {s.platform === 'darwin' ? 'Open in Preview' : 'Open Image'}
-                <ArrowUpRight size={14} />
-              </button>
-            </header>
-            <div>
-              <img className="blurred" src={'arc-media://' + picked.id} alt="" />
-              <img
-                alt={picked.name}
-                src={'arc-media://' + picked.id}
-                onContextMenu={(e) => {
-                  e.preventDefault()
-                  void mediaMenu(picked)
-                }}
-              />
-            </div>
-          </article>
-        </div>
-      )}
-    </>
-  )
-}
 
 function Thumbnail({ doc }: { doc: Easel }) {
   const [image, show] = useState('')

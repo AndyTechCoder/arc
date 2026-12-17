@@ -9,6 +9,8 @@ import {
   trayPitch,
   trayMask,
 } from '../../shared/downloads'
+import { localMediaURL, recentScreenshots, type LocalMedia } from '../../shared/libraryMedia'
+import { useComputerMedia, libraryAction, localMenu, sourceMenu } from '../library/mediaSources'
 import type { Download, ID } from '../../shared/types'
 import { current, get, request, update, useUI, notifyError } from '../store'
 import { execute, library } from '../browser/actions'
@@ -171,15 +173,27 @@ function FilePreview({ file }: { file: Download }) {
   }, [id, profileId])
   return <FileImage image={image} />
 }
-function RecentFiles({ cards, closing }: { cards: Download[]; closing: boolean }) {
+type TrayFile = Download | LocalMedia
+const dateOf = (d: TrayFile) => ('created' in d ? d.created : d.started)
+function act(d: TrayFile, op: 'open' | 'drag' | 'show' | 'remove') {
+  if ('created' in d)
+    void libraryAction({ op: op === 'remove' ? 'hide' : op === 'show' ? 'showInFolder' : op, id: d.id })
+  else void request('download', { op, id: d.id }).catch(notifyError)
+}
+function RecentFiles({ cards, closing }: { cards: TrayFile[]; closing: boolean }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  function menu(event: MouseEvent, id: ID) {
+  function menu(event: MouseEvent, file: TrayFile) {
     event.preventDefault()
     event.stopPropagation()
+    if ('created' in file) {
+      void localMenu(file).catch(notifyError)
+      return
+    }
+    const id = file.id
     void request('menu', {
       items: [
         { label: 'Open', id: 'open' },
@@ -201,36 +215,36 @@ function RecentFiles({ cards, closing }: { cards: Download[]; closing: boolean }
           className="recent-download"
           key={d.id}
           style={{ '--order': cards.length - i - 1 } as CSSProperties}
-          onContextMenu={(e) => menu(e, d.id)}
+          onContextMenu={(e) => menu(e, d)}
         >
           <button
             className="file-label"
-            onClick={() => void request('download', { op: 'open', id: d.id }).catch(notifyError)}
-            title={d.path}
+            onClick={() => act(d, 'open')}
+            title={'path' in d ? d.path : d.name}
             draggable
             onDragStart={(e) => {
               e.preventDefault()
-              drag(d.id)
+              act(d, 'drag')
             }}
           >
             <div className="recent-thumbnail">
-              <FilePreview file={d} />
+              {'created' in d ? <FileImage image={localMediaURL(d, true)} /> : <FilePreview file={d} />}
             </div>
             <span>
               <strong className="truncate">{d.name}</strong>
-              <small>{trayClock(d.started, now)}</small>
+              <small>{trayClock(dateOf(d), now)}</small>
             </span>
           </button>
           <div className="recent-actions">
             <button
               aria-label={get().platform === 'darwin' ? 'Show in Finder' : 'Show in Folder'}
-              onClick={() => void request('download', { id: d.id, op: 'show' })}
+              onClick={() => act(d, 'show')}
             >
               <Search size={13} />
             </button>
             <button
-              aria-label="Remove from List"
-              onClick={() => void request('download', { id: d.id, op: 'remove' })}
+              aria-label={'created' in d ? 'Hide from Arc' : 'Remove from List'}
+              onClick={() => act(d, 'remove')}
             >
               <X size={14} />
             </button>
@@ -246,14 +260,28 @@ export function DownloadDock() {
   const profileId = current(s).profile.id
   const root = useRef<HTMLDivElement>(null)
   const [hovered, hover] = useState(false)
-  const [files, setFiles] = useState<Download[]>([])
+  const [files, setFiles] = useState<TrayFile[]>([])
+  const local = useComputerMedia()
+  const [now, time] = useState(Date.now)
+  useEffect(() => {
+    if (!hovered) return
+    time(Date.now())
+    const timer = setInterval(() => time(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [hovered])
+  const shots = recentScreenshots(local?.files ?? [], Math.max(now, Date.now())).slice(0, 6)
+  const shotIds = shots.map((d) => d.id).join(',')
   const [closing, close] = useState(false)
   const eligible = hovered && s.focused && !s.panel && !s.drag && !s.intro
   const downloads = s.downloads
   // While a tray is open its thumbnails stay in place across a rename.
   const recent = files
-    .map((file) => downloads.find((d) => d.id === file.id && d.profileId === profileId))
-    .filter((file): file is Download => !!file)
+    .map((file) =>
+      'created' in file
+        ? shots.find((d) => d.id === file.id)
+        : downloads.find((d) => d.id === file.id && d.profileId === profileId),
+    )
+    .filter((file): file is TrayFile => !!file)
   const ids = downloads
     .filter((d) => d.state === 'completed' && d.profileId === profileId)
     .slice(0, 32)
@@ -295,7 +323,7 @@ export function DownloadDock() {
     }
   }, [height, closing])
   useEffect(() => {
-    if (!eligible || !ids) {
+    if (!eligible || (!ids && !shotIds)) {
       if (!files.length) return
       let timer = window.setTimeout(
         () => {
@@ -311,19 +339,21 @@ export function DownloadDock() {
     const wait = new Promise<void>((resolve) => window.setTimeout(resolve, files.length ? 0 : trayWait))
     void Promise.all([
       wait,
-      request('downloadImages', { profileId, ids: ids.split(','), namesOnly: true }),
+      ids
+        ? request('downloadImages', { profileId, ids: ids.split(','), namesOnly: true })
+        : Promise.resolve([]),
     ])
       .then(([, images]) => {
         if (obsolete) return
         const available = new Set(images.map((file) => file.id))
         const rows = get().downloads.filter((d) => d.profileId === profileId && available.has(d.id))
-        setFiles(rows.sort((a, b) => a.started - b.started))
+        setFiles([...rows, ...shots].sort((a, b) => dateOf(a) - dateOf(b)))
       })
       .catch(notifyError)
     return () => {
       obsolete = true
     }
-  }, [eligible, ids, profileId])
+  }, [eligible, ids, profileId, shotIds])
   return (
     <div
       className="download-dock"
@@ -336,6 +366,11 @@ export function DownloadDock() {
         className="icon-btn library-trigger"
         data-dock="library"
         aria-label="Library"
+        onContextMenu={(e) => {
+          e.preventDefault()
+          hover(false)
+          void sourceMenu().catch(notifyError)
+        }}
         onTransitionRun={(e) => {
           if (!(e.target as Element).matches('.library-star') || e.propertyName !== 'transform') return
           if (!get().data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -365,9 +400,51 @@ export function DownloadDock() {
         }}
       >
         <LibraryIcon />
+        <ScreenshotBadge shots={shots} enabled={!!local?.enabled} />
         <DownloadBin />
       </button>
       {!!height && <RecentFiles cards={shown} closing={closing} />}
     </div>
+  )
+}
+
+// Only a newly arriving capture earns a badge. Opening Media, restoring a
+// window or enabling a source must not replay yesterday's screenshots.
+function ScreenshotBadge({ shots, enabled }: { shots: LocalMedia[]; enabled: boolean }) {
+  const [pending, set] = useState<LocalMedia>()
+  const previous = useRef<number | undefined>(undefined)
+  const busy = useUI((s) => !!s.downloadPopup)
+  const newest = shots[0]
+  useEffect(() => {
+    if (
+      enabled &&
+      newest &&
+      previous.current !== undefined &&
+      newest.created > previous.current &&
+      Date.now() - newest.created < binHold
+    )
+      set(newest)
+    previous.current = enabled
+      ? Math.max(newest?.created ?? 0, previous.current ?? Date.now())
+      : undefined
+  }, [newest?.id, enabled])
+  useEffect(() => {
+    if (!pending) return
+    const timer = setTimeout(() => set(undefined), Math.max(0, pending.created + binHold - Date.now()))
+    return () => clearTimeout(timer)
+  }, [pending])
+  if (!pending || busy || !shots.some((item) => item.id === pending.id)) return null
+  return (
+    <span
+      className="download-bin"
+      draggable
+      data-file={pending.name}
+      onDragStart={(event) => {
+        event.preventDefault()
+        act(pending, 'drag')
+      }}
+    >
+      <FileImage image={localMediaURL(pending, true)} />
+    </span>
   )
 }

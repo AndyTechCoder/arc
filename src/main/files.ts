@@ -3,6 +3,7 @@ import { readFile, stat, writeFile, unlink, mkdir } from 'node:fs/promises'
 import { unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Requests } from '../shared/bridge'
+import { localPreview } from './libraryMedia'
 import { appKit } from './appKit'
 import { uid } from '../shared/workspace'
 import type { WindowContext } from './windows'
@@ -15,7 +16,9 @@ function mediaPath(id: string) {
 export function startMediaProtocol() {
   protocol.handle('arc-media', async (req) => {
     try {
-      const { hostname } = new URL(req.url)
+      const url = new URL(req.url)
+      if (url.hostname === 'local') return await localPreview(req, url)
+      const { hostname } = url
       const data = await readFile(mediaPath(hostname))
       return new Response(new Uint8Array(data), {
         headers: {

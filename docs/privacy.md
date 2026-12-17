@@ -142,6 +142,17 @@ The indicator and **Stop casting** remain available after switching tabs. Closin
 
 A secure top-level page can open the chooser after an action such as a click. A website presentation loads a separate page from that site in a temporary session after you select a receiver. It has no Profile cookies or permissions. The site's original page and presentation can exchange text and binary messages. This connection never gives the site your desktop, receiver addresses or a list of device names. Selecting **Cast tab** or **Cast screen** in Sources instead starts browser mirroring and declines the site's request.
 
+## Media in the Library
+
+Local files start off. **Library → Media → Show Media** lets the app list images and videos in the selected folders on this computer and watch for changes. **Choose Folders…** lets you change the sources first. This setting applies to regular and Blank windows across Profiles. Incognito and Little Arc cannot request the list. Arc Captures saved within the browser remain specific to each Profile.
+
+- **Documents**, **Desktop** and **Downloads** refer to the system folders. The app skips subfolders, hidden names, symbolic links, hard links and executable files. macOS can ask for access. Supported previews depend on installed codecs.
+- **Screenshots** looks for the Mac screen-capture mark in those three folders and in the system screenshot location, independently of the switches for ordinary pictures. Hovering over Library includes marked files less than a day old. Turning off Screenshots removes them from Media and the hover list.
+- The interface gets filenames, dates and temporary references. The browser streams previews locally in the interface session. Dragging a file to a site or sharing it with another app can give that destination the file.
+- Right-click **Media → Hide Media** to turn off the folder watches and invalidate local previews. **Hide from Arc** on one file leaves it in place. **Show Hidden Media** clears the list of hidden items. **Move to Trash** asks for confirmation and moves the original.
+
+The app stores switches and hashes for hidden file identities in `Media.json`. It keeps file locations in memory. Sync excludes these preferences and local files.
+
 ## Easels
 
 Adding or pasting a web address on the canvas, including dropping a tab, asks the destination for its page title, description and preview artwork. The request uses the address without its fragment. The site can see the request, your IP address and any query parameters in that address. This lookup omits cookies and the referring page, follows no redirects and only fetches artwork on the same origin. A blocked or unavailable page still makes a usable card. Reopening a saved card does not repeat the lookup.

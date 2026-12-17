@@ -1,3 +1,4 @@
+import { libraryMedia } from './libraryMedia'
 import { syncRequest } from './sync/service'
 import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
 import { instantLinks, stopInstant } from './instantLinks'
@@ -509,6 +510,7 @@ export function serveIPC(
     capture,
     shareCapture,
     media: mediaAction,
+    libraryMedia,
     extensions,
     extensionSize,
     extensionMenu,

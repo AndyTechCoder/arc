@@ -62,6 +62,8 @@ In **New Boost**, choose **Zap** and click part of the page. Move across **Zap a
 
 Right-click a Space name, its bottom icon, or the empty sidebar for Space actions. **Export into Folder** moves pinned and Today tabs into another Space and removes the original Space. Favorites stay with the original Profile. **Live Folders → GitHub** can follow public pull requests from a specified account and show review requests. See [what it sends](docs/privacy.md#github-live-folders).
 
+Open **Library → Media** and choose **Show Media** to include local pictures and videos. Right-click Media to choose sources. Click a tile to preview it, use ← or → to move between items, and press Space or Escape to go back. Drag an item onto a webpage or into another app. With **Screenshots** selected on macOS, the Library button also lists screen captures from the last 24 hours alongside downloads. [How Media uses local files](docs/privacy.md#media-in-the-library)
+
 To keep part of a website, take a Capture with ⇧⌘2. Drag a rectangle or click an element. Choose **Edit** to add text, arrows, shapes or images. Click outside the editor to keep the changes. Press ⌘C to copy or ⌘S to save, or type in **Send To** to find an Easel.
 
 Select **New Easel** or an existing board to keep a Capture with its source. Right-click the saved picture and choose **Show Live Website** to [load its current contents](docs/privacy.md#live-captures). Choose **Show Screenshot** to return to the original.

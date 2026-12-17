@@ -429,3 +429,11 @@ The [four Retina crops in issue 246](https://github.com/VictorKildahl/cra/issues
 The window starts with the video element’s displayed width constrained to these limits. Screen placement and a corner throw use logical points. The exact initial width and spring tuning are estimates. The player keeps the host clear of the buttons when the reference would overlap them. Chromium can still draw its own origin indicator. Site-owned Document Picture in Picture and embedded players can have different controls. The overlay does not change Chromium’s media trust policy.
 
 `pictureControls.spec.ts` exercises all four sizes and the pointer and keyboard controls. `media.spec.ts` checks real video playback, the native widget relationship on macOS, returning to the source, and the player in the sidebar.
+
+## Library Media
+
+The first visit uses the heading and explanatory text from Arc 1.177.0’s HomeButton module. Its asset catalog gives the light and dark card colors (#ffffff and #131418), text (#704067 and #e1cede), Display P3 gradient endpoints (#0047ff and #ff9999), and the translucent Preview toolbar fill (#f8f8f8 or black at 66%). The illustration is original. The folder controls and privacy copy explain the local implementation.
+
+[Measured grid and preview](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#library-measured-arc-11721-victors-arc-8-nov-2026) place two square thumbnails 16 pt apart with 12 pt insets and an 8 pt row gap. An image expands from its tile over approximately 210 ms to a 77% × 75.5% panel with a 46 pt header, 15 pt picture inset and a blurred duplicate behind it. The easing and badge hold are estimates.
+
+[The December 10 side-by-side check](https://github.com/VictorKildahl/cra/issues/1468) puts the first-use gate before system screenshots join recent downloads. Mac tests set a binary property-list screen-capture attribute on a generated picture inside an isolated test folder. The remaining checks use temporary folders and a generated VP8 clip to cover file arrivals, folder switches, previews, video playback, access from an ordinary website and revocation. A physical Mac’s folder-consent flow and all third-party screenshot utilities have not been verified.
