@@ -218,6 +218,8 @@ export interface Requests {
   share: [{ url: string; point: MenuPosition }, void]
   shareCapture: [{ image: string; point: MenuPosition }, void]
   clipboard: [{ text?: string }, string]
+  captureViewport: [number, import('./capture').CapturedViewport | undefined]
+  liveCapture: [import('./capture').LiveRequest, string | undefined]
   easelLink: [{ doc: ID; id: ID }, import('./linkMetadata').CardPreview]
   copyEaselItem: [{ doc: ID; id: ID; image?: string }, void]
   pasteEaselItem: [ID, { item?: import('./types').EaselObject; text?: string; image?: Uint8Array }]
@@ -318,6 +320,7 @@ export interface Events {
   historyChanged: ID
   patch: { revision: number; patches: Patch[] }
   command: string
+  liveImage: import('./capture').LiveUpdate
   link: LinkMessage
   permission: PermissionRequest
   permissionClosed: ID

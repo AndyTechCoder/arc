@@ -83,3 +83,83 @@ export function centeredImage(box: Box, width: number, height: number): Box {
     h = box.height * scale
   return { x: (width - reserve - w) / 2, y: (height - h) / 2, width: w, height: h }
 }
+
+export interface CapturedViewport {
+  viewport: { width: number; height: number }
+  scroll: Point
+}
+export interface CaptureLayout extends CapturedViewport {
+  rect: Box
+}
+export function captureLayout(
+  original: CapturedViewport | undefined,
+  display: Pick<Box, 'width' | 'height'>,
+  target?: Box,
+): CaptureLayout | undefined {
+  if (!original || display.width <= 0 || display.height <= 0) return
+  const { viewport, scroll } = original
+  const { width, height } = viewport
+  const box = target ?? { x: 0, y: 0, width: display.width, height: display.height }
+  const sx = width / display.width,
+    sy = height / display.height
+  const rect = cropBox(
+    { x: box.x * sx, y: box.y * sy, width: box.width * sx, height: box.height * sy },
+    width,
+    height,
+  )
+  const layout = { rect, viewport, scroll }
+  return validLayout(layout) ? layout : undefined
+}
+export function validLayout(layout?: Partial<CaptureLayout>): layout is CaptureLayout {
+  const { viewport: v, scroll: s, rect: r } = layout ?? {}
+  if (
+    !v ||
+    !s ||
+    !r ||
+    ![v.width, v.height, s.x, s.y, r.x, r.y, r.width, r.height].every(Number.isFinite)
+  )
+    return false
+  return (
+    v.width >= 1 &&
+    v.height >= 1 &&
+    v.width <= 8192 &&
+    v.height <= 8192 &&
+    v.width * v.height <= 24_000_000 &&
+    r.x >= 0 &&
+    r.y >= 0 &&
+    r.width >= 1 &&
+    r.height >= 1 &&
+    r.x + r.width <= v.width + 0.01 &&
+    r.y + r.height <= v.height + 0.01 &&
+    Math.abs(s.x) < 1e8 &&
+    Math.abs(s.y) < 1e8
+  )
+}
+// Keep the same CSS viewport even on Retina monitors. Limit the bitmap
+// surface, rather than changing a responsive page's media queries.
+export function liveFrame(layout: CaptureLayout) {
+  const { viewport, rect } = layout
+  const ratio = Math.min(
+    1,
+    Math.sqrt(4_000_000 / (viewport.width * viewport.height)),
+    4096 / viewport.width,
+    4096 / viewport.height,
+  )
+  const width = Math.max(1, Math.round(viewport.width * ratio))
+  const height = Math.max(1, Math.round(viewport.height * ratio))
+  const x = Math.min(width - 1, Math.round(rect.x * ratio)),
+    y = Math.min(height - 1, Math.round(rect.y * ratio))
+  const w = Math.max(1, Math.min(width - x, Math.round(rect.width * ratio)))
+  const h = Math.max(1, Math.min(height - y, Math.round(rect.height * ratio)))
+  return { width, height, ratio, crop: { x, y, width: w, height: h } }
+}
+
+export type LiveRequest =
+  | { op: 'start'; doc: string; item: string }
+  | { op: 'press'; token: string; x: number; y: number }
+  | { op: 'stop' | 'reload'; token: string }
+export interface LiveUpdate {
+  token: string
+  image?: string
+  error?: boolean
+}

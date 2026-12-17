@@ -356,3 +356,22 @@ body.grabbing .easel-editor.easel-drop {
   background: #11171a;
   box-shadow: 0 0 0 2.25px var(--selection);
 }
+
+.easel-source .truncate {
+  flex: 1;
+}
+.easel-live {
+  font-size: 11px;
+  color: #91ffc4;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+}
+.easel-live::before {
+  content: '';
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+}

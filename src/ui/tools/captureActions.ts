@@ -1,3 +1,4 @@
+import type { CaptureLayout } from '../../shared/capture'
 import type { Easel, Page } from '../../shared/types'
 import { uid } from '../../shared/workspace'
 import { current, dismiss, get, patchWorkspace, request, toast } from '../store'
@@ -10,7 +11,7 @@ export function captureName(page: Page) {
 export async function saveCapture(
   image: string,
   page: Page,
-  flags: { copy?: boolean; store?: boolean },
+  flags: { copy?: boolean; store?: boolean; layout?: CaptureLayout },
 ) {
   const name = captureName(page)
   const profileId = current().profile.id
@@ -18,11 +19,11 @@ export async function saveCapture(
   const id = await request('capture', { name, image, copy: !!flags.copy, store })
   if (store)
     patchWorkspace((d) => {
-      d.media.unshift({ id, name, created: Date.now(), url: page.url, profileId })
+      d.media.unshift({ id, name, created: Date.now(), url: page.url, profileId, layout: flags.layout })
     })
   return id
 }
-export async function sendToEasel(image: string, page: Page, id?: string) {
+export async function sendToEasel(image: string, page: Page, id?: string, layout?: CaptureLayout) {
   if (get().options.mode === 'incognito') return
   const profileId = current().profile.id
   const result = await loadImage(image)
@@ -52,7 +53,7 @@ export async function sendToEasel(image: string, page: Page, id?: string) {
       height,
       color: '#fff',
       href: 'arc-media://' + media,
-      source: { url: page.url, title: page.title },
+      source: { url: page.url, title: page.title, ...layout },
     })
     target.updated = Date.now()
   })

@@ -36,6 +36,8 @@ import { current, notifyError, request, toast, useUI } from '../store'
 import { DialogSheet } from '../common/DialogSheet'
 import { openURL } from '../browser/navigation'
 import { useEaselCamera } from './easelCamera'
+import { validLayout } from '../../shared/capture'
+import { useLiveCards } from './liveCards'
 import { useStage } from './easelStage'
 import { draw, illustrations, reflow } from './easelDrawing'
 import { exportEasel, imageInfo, importImage, useEaselHistory } from './easelDocument'
@@ -52,6 +54,7 @@ interface Drag {
   next?: EaselObject
   points?: Point[]
   moved?: boolean
+  interactive?: boolean
 }
 const keepPositive = (n: number) => Math.max(0, n)
 function bounded(item: EaselObject) {
@@ -61,7 +64,7 @@ function duplicate(item: EaselObject) {
   return { ...item, id: uid(), x: item.x + 24, y: item.y + 24 }
 }
 
-function easelMenu(doc: Easel, item?: EaselObject): NativeMenuItem[] {
+function easelMenu(doc: Easel, item?: EaselObject, live = false, canLive = false): NativeMenuItem[] {
   if (!item)
     return [
       { id: 'paste', label: 'Paste', key: 'Mod+V' },
@@ -80,6 +83,9 @@ function easelMenu(doc: Easel, item?: EaselObject): NativeMenuItem[] {
   return [
     ...(item.source
       ? [
+          ...(canLive && validLayout(item.source)
+            ? [{ id: 'live', label: live ? 'Show Screenshot' : 'Show Live Website' }]
+            : []),
           { id: 'open', label: 'Open Website in New Tab' },
           { id: 'source', label: 'Copy Capture URL' },
           {},
@@ -161,7 +167,8 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   const { scale, width } = view
   const hovered = objects.find((o) => o.id === over)
   const hoverBox = hovered && screenFrame(hovered, view)
-  useStage(canvas, view, doc, dark, preview, editing, guides)
+  const live = useLiveCards(doc)
+  useStage(canvas, view, doc, dark, preview, editing, guides, live.images)
   useLayoutEffect(() => {
     if (
       !doc.titleFrame &&
@@ -313,7 +320,9 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   async function menu(p: Point) {
     const item = hit(p)
     select(item?.id)
-    const action = await request('menu', { items: easelMenu(doc, item) })
+    const action = await request('menu', {
+      items: easelMenu(doc, item, !!item && live.enabled.has(item.id), state.options.mode === 'browser'),
+    })
     const present = history.latest()
     if (!action || !present) return
     if (action === 'paste') return paste(p)
@@ -327,6 +336,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       })
     if (!item || !elements(present).some((o) => o.id === item.id)) return
     const url = item.source?.url ?? item.href
+    if (action === 'live') live.toggle(item)
     if (action === 'open' && url && webURL(url)) openURL(url)
     if (action === 'source' && url && webURL(url)) {
       await request('clipboard', { text: url })
@@ -421,6 +431,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       create: !item,
       handle,
       points: shapePoints,
+      interactive: !!item && active === item.id && !handle && live.images.has(item.id),
     }
     canvas.current!.setPointerCapture(e.pointerId)
     if (!pan) select(subject.id)
@@ -489,6 +500,10 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     const g = drag.current
     clear()
     if (!g || g.pan) return
+    if (g.interactive && !g.moved) {
+      live.click(g.item, g.origin.x, g.origin.y)
+      return
+    }
     let next = g.next
     if (!next && g.create) {
       const item = g.item
@@ -544,6 +559,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       if (id === 'resetZoom') zoom(0)
       if (id === 'undo' || id === 'redo') revert(id === 'redo')
       if (id === 'save') void exportEasel(doc).catch(notifyError)
+      if (id === 'reload') live.refresh()
       if (id === 'share') el.querySelector<HTMLButtonElement>('.easel-share')?.click()
     }
     const drop = (e: Event) => {
@@ -649,6 +665,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
             ref={canvas}
             tabIndex={0}
             aria-label="Easel canvas"
+            data-live={live.images.size || undefined}
             style={{ width, height: view.height }}
             onPointerDown={(e) =>
               start(e, tool === 'select' && picked ? cornerAt(picked, point(e), scale) : undefined)
@@ -724,6 +741,9 @@ export function EaselEditor({ doc }: { doc: Easel }) {
           className="easel-source"
           style={{ left: hoverBox.x, top: hoverBox.y, width: hoverBox.width }}
         >
+          {live.enabled.has(hovered.id) && (
+            <strong className="easel-live">{live.images.has(hovered.id) ? 'Live' : 'Loading…'}</strong>
+          )}
           <span className="truncate">{hovered.source.title || hovered.source.url}</span>
           <ArrowUpRight size={16} />
         </div>
@@ -737,10 +757,13 @@ export function EaselEditor({ doc }: { doc: Easel }) {
         revert={revert}
         scale={level}
         zoom={zoom}
-        insert={(href, title, url) =>
-          void picture(undefined, undefined, webURL(url) ? { url, title } : undefined, href).catch(
-            notifyError,
-          )
+        insert={(href, title, url, layout) =>
+          void picture(
+            undefined,
+            undefined,
+            webURL(url) ? { url, title, ...layout } : undefined,
+            href,
+          ).catch(notifyError)
         }
       />
       {tool === 'link' && (
@@ -770,6 +793,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
           </button>
         </form>
       )}
+      {live.prompt}
       {alt && (
         <DialogSheet
           variant="rename"

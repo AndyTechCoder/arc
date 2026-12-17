@@ -18,6 +18,7 @@ export function useStage(
   preview: EaselObject | undefined,
   editing: string | undefined,
   guides: Guide[],
+  live: ReadonlyMap<string, HTMLImageElement>,
 ) {
   const images = useRef(new Map<string, HTMLImageElement>())
   const pending = useRef(new Set<string>())
@@ -77,6 +78,7 @@ export function useStage(
         dark,
         palette: doc.palette,
         images: images.current,
+        live: live.get(item.id),
         editing: editing === item.id,
       })
     }
@@ -93,5 +95,19 @@ export function useStage(
       }
       ctx.stroke()
     }
-  }, [canvas, doc, preview, editing, dark, scale, width, height, offset.x, offset.y, version, guides])
+  }, [
+    canvas,
+    doc,
+    preview,
+    editing,
+    dark,
+    scale,
+    width,
+    height,
+    offset.x,
+    offset.y,
+    version,
+    guides,
+    live,
+  ])
 }

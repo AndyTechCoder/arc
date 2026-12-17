@@ -9,6 +9,7 @@ interface Options {
   palette?: EaselPalette
   images?: Images
   editing?: boolean
+  live?: HTMLImageElement
 }
 
 export function loadImage(href: string) {
@@ -216,7 +217,7 @@ export function draw(ctx: CanvasRenderingContext2D, item: EaselObject, options: 
     if (item.shade === 'white') ctx.strokeStyle = dark ? '#ffffff1a' : '#0000001a'
     ctx.stroke()
   } else if (kind === 'image') {
-    const img = item.href && images?.get(item.href)
+    const img = options.live ?? (item.href && images?.get(item.href))
     ctx.beginPath()
     ctx.roundRect(x, y, w, h, item.source ? 10 : 8)
     ctx.clip()

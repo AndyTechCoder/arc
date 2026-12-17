@@ -74,6 +74,12 @@ The ZIP of exported Easels includes each board’s text, artwork, link destinati
 
 Copying an object writes a picture, address or text to the system clipboard. An accompanying random marker allows pasting the editable object into another Easel in the same Profile while the app is running. Other apps can read the ordinary clipboard content. Image files saved in an Easel live under `Captures` in the application data directory.
 
+### Live captures
+
+A cropped, element or visible-page capture keeps the page address, viewport, scroll position and rectangle with its original image. **Show Live Website** asks for confirmation once per open editor. A live card opens the original web address in a sandboxed Chromium page with separate in-memory storage, muted sound, blocked downloads and device access denied. The site and its subresources can see your IP address and ordinary web requests. The card does not share your Profile’s cookies, saved sign-ins or extensions. Some sites may look different, require sign-in or refuse to load.
+
+Select a card and click it to interact. A link opens in a normal tab, which uses your Profile. The browser limits a window to four simultaneous live cards. Switching away from the Easel discards the live session. Returning to the still-open editor can load the site again. Choose **Show Screenshot** to stop. Restarting the app, opening an imported collection or viewing an export starts with the saved image. A full-page capture has no single viewport and stays a picture.
+
 ## Shared links
 
 **Share Quote** builds a text-fragment link, formatted quotation and PNG card on your device and writes them to the clipboard. The URL includes words from your selection, even in plain text. Anyone with the link can read those words. The recipient’s app decides which clipboard format to use. This build has no hosted preview service. Turn off the button under **Settings → Advanced → Enable Shared Quotes**.

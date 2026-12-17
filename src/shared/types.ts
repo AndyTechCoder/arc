@@ -287,6 +287,7 @@ export interface Boost {
 }
 
 export interface MediaItem {
+  layout?: import('./capture').CaptureLayout
   id: ID
   name: string
   url: string

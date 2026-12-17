@@ -236,7 +236,12 @@ interface ToolbarProps {
   revert: (redo: boolean) => void
   scale: number
   zoom: (amount: number) => void
-  insert: (image: string, title: string, url: string) => void
+  insert: (
+    image: string,
+    title: string,
+    url: string,
+    layout?: import('../../shared/capture').CaptureLayout,
+  ) => void
 }
 export function EaselTools({
   doc,
@@ -332,7 +337,7 @@ export function EaselTools({
                     data-tip={m.name}
                     onClick={() => {
                       setOpen(false)
-                      insert('arc-media://' + m.id, m.name, m.url)
+                      insert('arc-media://' + m.id, m.name, m.url, m.layout)
                     }}
                   >
                     <img draggable={false} alt="" src={'arc-media://' + m.id} />

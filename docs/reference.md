@@ -171,3 +171,7 @@ The [Easel measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc
 The type choices use system fonts, Inter, EB Garamond and Space Mono. Text wrapping and baseline placement can vary with font metrics. A sticky note and the Link and Pan controls remain available in the captures menu. Cloud collaboration and presence are unavailable. Share offers an image or a local web page.
 
 The importer follows the layout in `ARC_EaselUI.bundle`'s export README and viewer and [Arc's export instructions](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc). The tests use synthetic archives with the viewer's normalized frames, z-order and object fields. They verify edit, export, independent re-import and restart, and reject path traversal and linked files. Files created by every version of Arc have not been tested. Simplified rich text, browser embeds and missing files are counted at import.
+
+### Live Capture
+
+The offscreen browser uses the CSS viewport and crop from the original guest. Tests place a 300 × 230 rectangle 400 px down a scrolling local page, then change the source and sample the pixels at the same point before and after a click, a reload and **Show Screenshot**. The server also checks the absence of Profile cookies. The saved image remains the fallback. This is a periodically refreshed view for clicks and links. Text entry, media playback and persistent live sessions are outside the current implementation.

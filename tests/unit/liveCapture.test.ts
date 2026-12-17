@@ -1,0 +1,39 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { captureLayout, liveFrame, validLayout } from '../../src/shared/capture'
+
+test('capture requests preserve CSS coordinates across zoom, centered image lifts and window sizes', () => {
+  const viewport = { width: 800, height: 500 }
+  const scroll = { x: 0, y: 901 }
+  const view = { viewport, scroll }
+  const screen = { x: 350, y: 95, width: 1200, height: 750 }
+  const region = captureLayout(view, screen, { x: 90, y: 195, width: 210, height: 138 })!
+  assert.deepEqual(region, { viewport, scroll, rect: { x: 60, y: 130, width: 140, height: 92 } })
+  assert.deepEqual(liveFrame(region), { ...viewport, ratio: 1, crop: region.rect })
+  assert.deepEqual(captureLayout(view, screen)?.rect, { x: 0, y: 0, ...viewport })
+  assert.deepEqual(captureLayout(view, screen, { x: 900, y: 600, width: 450, height: 300 })?.rect, {
+    x: 600,
+    y: 400,
+    width: 200,
+    height: 100,
+  })
+})
+test('a large viewport has a bounded bitmap and malformed rectangles cannot start a live website', () => {
+  const layout = {
+    viewport: { width: 4000, height: 4000 },
+    scroll: { x: 0, y: 1200 },
+    rect: { x: 3500, y: 3470, width: 500, height: 530 },
+  }
+  assert.ok(validLayout(layout))
+  assert.deepEqual(liveFrame(layout), {
+    width: 2000,
+    height: 2000,
+    ratio: 0.5,
+    crop: { x: 1750, y: 1735, width: 250, height: 265 },
+  })
+  assert.equal(validLayout({}), false)
+  assert.equal(validLayout({ ...layout, scroll: { x: 0, y: NaN } }), false)
+  assert.equal(validLayout({ ...layout, viewport: { width: 25600, height: 720 } }), false)
+  assert.equal(validLayout({ ...layout, rect: { ...layout.rect, x: 3610 } }), false)
+  assert.equal(validLayout({ ...layout, rect: { ...layout.rect, width: -1 } }), false)
+})

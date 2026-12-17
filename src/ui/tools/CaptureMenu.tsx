@@ -11,7 +11,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import type { Page } from '../../shared/types'
-import type { Box } from '../../shared/capture'
+import type { Box, CaptureLayout } from '../../shared/capture'
 import { current, dismiss, isMac, notifyError, request, toast, useUI } from '../store'
 import { captureName, saveCapture, sendToEasel } from './captureActions'
 import { EaselIcon } from '../common/Icons'
@@ -21,6 +21,7 @@ export function CaptureMenu({
   frame,
   image,
   centered,
+  layout,
   edit,
   retake,
 }: {
@@ -28,6 +29,7 @@ export function CaptureMenu({
   frame: Box
   image: string
   centered?: boolean
+  layout?: CaptureLayout
   edit: () => void
   retake: () => void
 }) {
@@ -65,7 +67,7 @@ export function CaptureMenu({
       if (action === 'share')
         await request('shareCapture', { image, point: { x: left + 25, y: top + 195 } })
       if (action === 'library' && !saved) {
-        await saveCapture(image, page, { store: true })
+        await saveCapture(image, page, { store: true, layout })
         setSaved(true)
         toast('Saved to Library', 'View', 'media')
       }
@@ -74,7 +76,7 @@ export function CaptureMenu({
         dismiss()
         toast('Screenshot Copied to Clipboard')
       }
-      if (action === 'easel') await sendToEasel(image, page, id)
+      if (action === 'easel') await sendToEasel(image, page, id, layout)
     } catch (e) {
       notifyError(e)
     } finally {

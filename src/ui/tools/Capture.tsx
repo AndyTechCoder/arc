@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { boxFor, centeredImage, cropBox, scaleBox, type Box, type Point } from '../../shared/capture'
+import {
+  captureLayout,
+  type CapturedViewport,
+  boxFor,
+  centeredImage,
+  cropBox,
+  scaleBox,
+  type Box,
+  type Point,
+} from '../../shared/capture'
 import type { Page } from '../../shared/types'
 import {
   current,
@@ -9,6 +18,7 @@ import {
   liveViews,
   notifyError,
   patchWorkspace,
+  request,
   useUI,
   type Panel,
 } from '../store'
@@ -21,7 +31,7 @@ import { Portrait } from './Portrait'
 import { shutter } from '../common/sound'
 
 type CaptureMode = Extract<Panel, { kind: 'capture' }>
-type Source = { image: HTMLImageElement; frame: Box; page: Page }
+type Source = { image: HTMLImageElement; frame: Box; page: Page; metrics?: CapturedViewport }
 type Target = { box: Box; image: string; from?: Box }
 
 export function Capture({ panel }: { panel: CaptureMode }) {
@@ -43,14 +53,19 @@ export function Capture({ panel }: { panel: CaptureMode }) {
     const close = () => dismiss()
     window.addEventListener('resize', close)
     const capture = async () => {
-      const data = await guestAction(panel.mode === 'full' ? 'fullCapture' : 'captureVisible', page)
+      const [data, metrics] = await Promise.all([
+        guestAction(panel.mode === 'full' ? 'fullCapture' : 'captureVisible', page),
+        panel.mode === 'full' || panel.mode === 'portrait'
+          ? undefined
+          : request('captureViewport', view.getWebContentsId()).catch(() => undefined),
+      ])
       if (canceled) return
       if (!data || typeof data !== 'string') {
         dismiss()
         return
       }
       const image = await loadImage(data)
-      if (!canceled) setSource({ image, frame, page })
+      if (!canceled) setSource({ image, frame, page, metrics })
     }
     void capture().catch((e) => {
       if (!canceled) {
@@ -298,6 +313,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
           key={target.image.length}
           image={target.image}
           centered={!!target.from}
+          layout={captureLayout(source.metrics, frame, whole ? undefined : (target.from ?? target.box))}
           frame={{ ...target.box, x: target.box.x + frame.x, y: target.box.y + frame.y }}
           page={page}
           edit={() => edit(true)}

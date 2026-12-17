@@ -1,5 +1,6 @@
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
+import { liveCapture, captureViewport } from './liveCapture'
 import { easelLink } from './easelLink'
 import { copyEaselItem, pasteEaselItem } from './easelClipboard'
 import { answerSheet } from './sheets'
@@ -289,6 +290,8 @@ export function serveIPC(
       ])
       return url
     },
+    captureViewport: (ctx, id) => captureViewport(ownedGuest(ctx, id)),
+    liveCapture,
     easelLink,
     copyEaselItem,
     pasteEaselItem,
