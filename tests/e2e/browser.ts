@@ -1,5 +1,5 @@
 import { sound } from './sound'
-import { captureNative } from './windowCapture'
+import { captureNative, captureViews } from './windowCapture'
 import { test as base, expect } from '@playwright/test'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
 import { createServer } from 'node:http'
@@ -152,7 +152,7 @@ export class Desktop {
     try {
       await mkdir(dirname(file), { recursive: true })
       if (await captureNative(main, file)) return
-      const data = await main.evaluate(async (win) => (await win.capturePage()).toDataURL())
+      const data = await captureViews(this.page, main)
       await writeFile(file, Buffer.from(data.split(',')[1], 'base64'))
     } finally {
       await main.dispose()

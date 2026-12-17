@@ -179,3 +179,11 @@ test('a new Max feature opts in only if requested and leaves existing preference
     rmSync(dir, { recursive: true })
   }
 })
+
+test('a final guest title arriving after shutdown cannot write through a closed history connection', () => {
+  const db = new LibraryDB()
+  const item = { url: 'https://example.org/', title: 'Draft' }
+  db.visit('user', item)
+  db.close()
+  assert.doesNotThrow(() => db.visit('user', { ...item, title: 'Done' }, false))
+})

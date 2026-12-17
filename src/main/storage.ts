@@ -272,7 +272,8 @@ export class LibraryDB {
   }
 
   visit(profile: ID, page: Bookmark, count = true, now = Date.now()) {
-    this.visits.record(profile, page, count, now)
+    // A final title or location can arrive after will-quit closed SQLite.
+    if (this.db.isOpen) this.visits.record(profile, page, count, now)
   }
 
   // History buttons should never contact a site for an icon. Reuse only

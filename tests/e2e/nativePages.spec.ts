@@ -1,6 +1,6 @@
 import { test, expect, primary } from './browser'
 
-import { windowPixel, nativeCaptureAvailable } from './windowCapture'
+import { windowPixel } from './windowCapture'
 
 test.skip(process.env.ARC_NATIVE_PAGES !== '1', 'This group exercises native movable pages')
 
@@ -31,15 +31,13 @@ test('the Command Bar gets real keyboard focus above a live webpage and releases
   await expect.poll(inFront).toBe(true)
   await expect.poll(focused).toBe(shell)
   await expect(view.locator('video,iframe')).toHaveCount(0)
-  if (nativeCaptureAvailable) {
-    const contrast = async () => {
-      const [red, green] = await windowPixel(d, 760, 90)
-      return red - green
-    }
-    await expect.poll(contrast).toBeLessThan(-50)
-    await d.guest('document.body.style.backgroundColor="#e34a36"')
-    await expect.poll(contrast).toBeGreaterThan(110)
+  const contrast = async () => {
+    const [red, green] = await windowPixel(d, 760, 90)
+    return red - green
   }
+  await expect.poll(contrast).toBeLessThan(-50)
+  await d.guest('document.body.style.backgroundColor="#e34a36"')
+  await expect.poll(contrast).toBeGreaterThan(110)
   await d.snap(info.outputPath('moving-tab-command.png'))
   await win.evaluate((w) => w.webContents.sendInputEvent({ type: 'char', keyCode: 'Z' }))
   await expect(p.locator('.command input')).toHaveValue('Z')

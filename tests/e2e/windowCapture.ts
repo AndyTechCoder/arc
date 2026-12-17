@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { join } from 'node:path'
-import type { JSHandle } from 'playwright'
+import type { JSHandle, Page } from 'playwright'
 
 const run = promisify(execFile)
 export const virtualDisplay =
@@ -13,7 +13,7 @@ const hostedMac =
   process.env.GITHUB_ACTIONS === 'true' &&
   process.env.RUNNER_ENVIRONMENT === 'github-hosted'
 
-export const nativeCaptureAvailable = !!(virtualDisplay || hostedMac)
+let nativeCaptureAvailable = !!(virtualDisplay || hostedMac)
 
 // BrowserWindow.capturePage contains the webview embedder but skips
 // sibling WebContentsViews. On the disposable test desktop, ask the
@@ -29,7 +29,17 @@ export async function captureNative(main: JSHandle<Electron.BrowserWindow>, file
   })
   if (!id || !Number.isSafeInteger(id) || id < 1) return false
   if (hostedMac) await run('screencapture', ['-x', '-o', '-l', String(id), file])
-  else await run('import', ['-window', String(id), file])
+  else {
+    try {
+      await run('import', ['-window', String(id), file])
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      // Other Xvfb installations may have no ImageMagick. Run the same
+      // assertions against renderer layers in that case.
+      nativeCaptureAvailable = false
+      return false
+    }
+  }
   return true
 }
 
@@ -54,14 +64,94 @@ export async function windowPixel(d: import('./browser').Desktop, x: number, y: 
         { file, width, height, x, y },
       )
     }
-    return await win.evaluate(
-      async (w, { x, y }) => {
-        const image = await w.capturePage({ x, y, width: 3, height: 3 })
-        return Array.from<number>(image.toBitmap().subarray(0, 3)).reverse()
-      },
-      { x, y },
+    const frame = await captureViews(d.page, win, { x, y })
+    return await d.app.evaluate(
+      ({ nativeImage }, frame) =>
+        Array.from<number>(nativeImage.createFromDataURL(frame).toBitmap().subarray(0, 3)).reverse(),
+      frame,
     )
   } finally {
     await win.dispose()
   }
+}
+
+// For local runs without a disposable display, read only this test app's
+// renderers. Preserve the order and clip rectangles of the visible views.
+// The hosted tests above still check final composition in the window server.
+export async function captureViews(
+  page: Page,
+  main: JSHandle<Electron.BrowserWindow>,
+  point?: Electron.Point,
+) {
+  const result = await main.evaluate(async (win, point) => {
+    const [width, height] = win.getContentSize()
+    const active = win.contentView.children.filter((v) => v.getVisible())
+    if (active.length < 2) {
+      const frame = await win.capturePage(point ? { ...point, width: 3, height: 3 } : undefined)
+      return { image: frame.toDataURL() }
+    }
+    const layers = await Promise.all(
+      active.map(async (surface) => {
+        const clip = surface.getBounds()
+        if (clip.width <= 1 || clip.height <= 1) return
+        if (
+          point &&
+          (point.x < clip.x ||
+            point.y < clip.y ||
+            point.x >= clip.x + clip.width ||
+            point.y >= clip.y + clip.height)
+        )
+          return
+        const widget = 'webContents' in surface ? surface : surface.children[0]
+        if (!widget?.getVisible()) return
+        const wc = (widget as Electron.WebContentsView).webContents
+        if (!wc || wc.isDestroyed()) return
+        const box = widget.getBounds()
+        if (widget !== surface) {
+          box.x += clip.x
+          box.y += clip.y
+        }
+        const frame = await wc.capturePage()
+        if (frame.isEmpty()) return
+        return { box, clip, id: wc.id, src: frame.toDataURL() }
+      }),
+    )
+    return { width, height, layers }
+  }, point)
+  if (result.image !== undefined) return result.image
+  return page.evaluate(
+    async ({ result, point }) => {
+      const canvas = document.createElement('canvas')
+      const scale = point ? 1 : devicePixelRatio
+      canvas.width = point ? 3 : result.width! * scale
+      canvas.height = point ? 3 : result.height! * scale
+      const ctx = canvas.getContext('2d')!
+      ctx.scale(scale, scale)
+      if (point) ctx.translate(-point.x, -point.y)
+      for (const layer of result.layers!) {
+        if (!layer) continue
+        const { id, box, clip, src } = layer
+        const element = document.querySelector('webview[data-guest-id="' + id + '"]')
+        let radius = 0
+        if (element?.parentElement) {
+          const border = element.closest('.page-frame')?.matches('.split.active,[data-sharing]') ? 2 : 0
+          radius = Math.max(
+            1,
+            parseFloat(getComputedStyle(element.parentElement).borderBottomLeftRadius) - border,
+          )
+        }
+        const image = new Image()
+        image.src = src
+        await image.decode()
+        ctx.save()
+        ctx.beginPath()
+        ctx.roundRect(clip.x, clip.y, clip.width, clip.height, radius)
+        ctx.clip()
+        ctx.drawImage(image, box.x, box.y, box.width, box.height)
+        ctx.restore()
+      }
+      return canvas.toDataURL()
+    },
+    { result, point },
+  )
 }

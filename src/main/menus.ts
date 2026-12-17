@@ -83,7 +83,11 @@ export function syncViewMenu(ctx: WindowContext) {
     const item = menu.getMenuItemById(id)
     if (item && item.checked !== value) item.checked = value
   }
-  const fixedToolbar = browserFullScreen(ctx) && layout.sidebarHidden
+  // Native menu setters can re-enter AppKit or GTK during a focus event,
+  // including while the window is closing. Read the frame state up front.
+  const fullscreen = browserFullScreen(ctx)
+  const floating = ctx.window.isAlwaysOnTop()
+  const fixedToolbar = fullscreen && layout.sidebarHidden
   command(
     'toolbar',
     main && paneCount < 2 && !fixedToolbar,
@@ -150,13 +154,9 @@ export function syncViewMenu(ctx: WindowContext) {
   // Electron's native radio setter selects the receiver even for false.
   // Selecting just the desired row clears the others as a group.
   check(ctx.store.data.settings.appearance, true)
-  command(
-    'fullscreen',
-    mode !== 'settings',
-    browserFullScreen(ctx) ? 'Exit Full Screen' : 'Enter Full Screen',
-  )
+  command('fullscreen', mode !== 'settings', fullscreen ? 'Exit Full Screen' : 'Enter Full Screen')
   command('stayOnTop', mode !== 'settings')
-  check('stayOnTop', ctx.window.isAlwaysOnTop())
+  check('stayOnTop', floating)
 }
 export function windowAction(ctx: WindowContext, action: string) {
   const win = ctx.window
