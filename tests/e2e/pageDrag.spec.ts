@@ -37,11 +37,18 @@ test('the preference turns on a 20 pt grip below the developer bar without steal
     await p.mouse.down()
     await p.mouse.move(area.x + x + (distance > 0 ? 1 : -1), area.y + y)
     await p.mouse.move(area.x + x + distance, area.y + y)
+    // CDP moves the mouse in window coordinates. Let AppKit publish
+    // a changed window origin to the guest before the release arrives.
+    // A single run-loop turn can otherwise deliver the up to the old frame.
+    await d.guest(
+      'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))',
+    )
     await p.mouse.up()
   }
   const position = () => window.evaluate((w) => w.getPosition())
   const [origin, top] = await position()
   await drag(40, 20)
+  await expect.poll(() => d.guest('window.clicks')).toBe(1)
   await drag(172, 10)
   await drag(296, 10)
   await expect
