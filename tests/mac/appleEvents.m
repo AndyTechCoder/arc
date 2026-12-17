@@ -82,6 +82,29 @@ static napi_value readPage(napi_env env, napi_callback_info info) {
   napi_queue_async_work(env, sample->work);
   return value;
 }
+static napi_value editorClick(napi_env env, napi_callback_info info) {
+  napi_value args[2], result;
+  size_t argc = 2;
+  double x, y;
+  NSWindow *window = NSApp.keyWindow;
+  if (!window || !NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok || argc != 2 ||
+      napi_get_value_double(env, args[0], &x) != napi_ok ||
+      napi_get_value_double(env, args[1], &y) != napi_ok) {
+    napi_get_boolean(env, false, &result);
+    return result;
+  }
+  NSView *view = window.contentView;
+  NSPoint point = [view convertPoint:NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds)-y) toView:nil];
+  for (int i=0; i<2; i++) {
+    NSEvent *event = [NSEvent mouseEventWithType:i ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
+      location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+      windowNumber:window.windowNumber context:nil eventNumber:i+1 clickCount:1 pressure:i ? 0 : 1];
+    [NSApp sendEvent:event];
+  }
+  napi_get_boolean(env, true, &result);
+  return result;
+}
 // Electron's synthetic input route creates a WebKeyboardEvent without
 // Cocoa editing selectors. Send to this app's own first responder instead.
 static napi_value editorArrow(napi_env env, napi_callback_info info) {
@@ -114,6 +137,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);
   napi_set_named_property(env, exports, "readPage", fn);
+  napi_create_function(env, "editorClick", NAPI_AUTO_LENGTH, editorClick, NULL, &fn);
+  napi_set_named_property(env, exports, "editorClick", fn);
   napi_create_function(env, "editorArrow", NAPI_AUTO_LENGTH, editorArrow, NULL, &fn);
   napi_set_named_property(env, exports, "editorArrow", fn);
   return exports;

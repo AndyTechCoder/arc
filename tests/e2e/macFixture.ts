@@ -26,11 +26,26 @@ export function buildFixture(d: Desktop) {
   return fixture
 }
 
-export async function editorArrows(d: Desktop) {
-  if (process.platform !== 'darwin')
+export async function editorArrows(d: Desktop, position: { x: number; y: number }) {
+  const web = d.page.locator('.page-frame.active webview')
+  if (process.platform !== 'darwin') {
+    await web.click({ position })
     return (forward: boolean) =>
       forward ? d.guestKey('Right', ['control', 'shift']) : d.guestKey('Left', ['control'])
+  }
   const path = buildFixture(d)
+  const session = await d.page.context().newCDPSession(d.page)
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: false })
+  const rect = await web.boundingBox()
+  if (!rect) throw new Error('The page is hidden')
+  const sent = await d.app.evaluate(
+    (_electron, { path, x, y }) => {
+      const req = process.getBuiltinModule('node:module')!.createRequire(path)
+      return req(path).editorClick(x, y)
+    },
+    { path, x: rect.x + position.x, y: rect.y + position.y },
+  )
+  if (!sent) throw new Error('The fixture has no active native window')
   const id = await d.page
     .locator('.page-frame.active webview')
     .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
@@ -64,11 +79,16 @@ export async function editorArrows(d: Desktop) {
   })
   return async (forward: boolean) => {
     const sent = await d.app.evaluate(
-      (_electron, { path, forward }) => {
+      ({ webContents }, { path, forward, id }) => {
+        console.warn(
+          'ArcFixture: native focus is',
+          webContents.getFocusedWebContents()?.getType(),
+          webContents.fromId(id)?.isFocused(),
+        )
         const req = process.getBuiltinModule('node:module')!.createRequire(path)
         return req(path).editorArrow(forward)
       },
-      { path, forward },
+      { path, forward, id },
     )
     if (!sent) throw new Error('The fixture has no active native window')
   }
