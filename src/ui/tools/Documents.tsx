@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { Bold, Code, Download, Heading2, Italic, Link, List, Pencil, Text } from 'lucide-react'
+import { noteMarkdown, noteName } from '../../shared/notes'
 import type { Easel, Note, ID } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { patchWorkspace, request } from '../store'
@@ -150,8 +151,8 @@ function NoteEditor({ doc }: { doc: Note }) {
           label="Export Note"
           onClick={() =>
             void request('saveFile', {
-              name: (doc.title || 'Note') + '.md',
-              data: '# ' + doc.title + '\n\n' + doc.body,
+              name: noteName(doc.title) + '.md',
+              data: noteMarkdown(doc),
             })
           }
         >

@@ -306,7 +306,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
           'helpCenter',
           '-',
           'restoreData',
-          'export',
+          'exportNotes',
         ),
         { label: 'Troubleshooting', submenu: actions('taskManager', 'revealData', 'copyInfo') },
       ],

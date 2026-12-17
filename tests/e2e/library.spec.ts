@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { strFromU8, unzipSync } from 'fflate'
+import { applicationAction } from './nativeMenu'
 import { expect, test, primary } from './browser'
 
 test('downloads, Archive filters and restoring a tab', async ({ desktop: d }, info) => {
@@ -229,4 +230,32 @@ test('selected Arc Space imports shared Favorites, its saved colors and a focuse
   await p.locator('.pane-chip').last().click()
   await d.ready('Italian Gardens')
   await expect(p.locator('.page-frame.visible webview')).toHaveCount(2)
+})
+
+test('Export Arc Notes handles an empty Profile and writes every Markdown file, including duplicate titles', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await applicationAction(d, 'exportNotes')
+  await expect(p.getByRole('status')).toContainText('No Notes found to export.')
+  for (const body of ['**First**', 'Second\n\n- One']) {
+    await p.evaluate(() => window.arc.request('command', { id: 'newNote' }))
+    const frame = p.locator('.page-frame.active')
+    await expect(frame.getByLabel('Note title')).toHaveValue('Untitled Note')
+    await frame.getByLabel('Note title').fill('Itinerary')
+    await frame.getByLabel('Note', { exact: true }).fill(body)
+  }
+  const zip = join(d.profile, 'Notes.zip')
+  await d.app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+  }, zip)
+  await applicationAction(d, 'exportNotes')
+  await expect(p.getByRole('status')).toHaveText('Notes exported')
+  const notes = unzipSync(await readFile(zip))
+  expect(Object.keys(notes)).toEqual(['Itinerary.md', 'Itinerary (2).md'])
+  expect(Object.values(notes).map((b) => strFromU8(b))).toEqual([
+    '# Itinerary\n\nSecond\n\n- One',
+    '# Itinerary\n\n**First**',
+  ])
 })

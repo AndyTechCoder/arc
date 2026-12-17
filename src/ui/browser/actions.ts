@@ -1,3 +1,4 @@
+import { exportNotes } from '../tools/exportNotes'
 import { shareQuote } from './quote'
 import { openFind, findSelection, findInPage, stopFind } from './FindBar'
 import { openControl, toggleDeveloper, releaseControl } from './site'
@@ -840,6 +841,9 @@ export function execute(id: string) {
       break
     case 'import':
       present({ kind: 'import' })
+      break
+    case 'exportNotes':
+      void exportNotes()
       break
     case 'export':
       settings('Advanced')

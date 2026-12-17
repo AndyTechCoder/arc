@@ -64,7 +64,7 @@ Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.j
 
 **Help → Restore Data** previews the Spaces and counts in a saved sidebar. Choose **Save Backup** for a checkpoint you control. **Restore…** replaces tabs, Favorites and Spaces in every regular window. Save any page edits first. To undo the replacement, open Restore Data again and choose **Before Restore**. To add just one Space, choose **Import from File…** and select a dated JSON copy or `Sidebar.json` from another Arc Rebuilt workspace. Only web links and their arrangement import this way. [Backup contents and retention](docs/privacy.md#sidebar-backups)
 
-Keep a separate backup of your original profile. The import does not transfer cookies, passwords, sign-ins or browser sync. The browser can export links as Markdown or bookmark HTML and save documents for offline viewing.
+Keep a separate backup of your original profile. The import does not transfer cookies, passwords, sign-ins or browser sync. The browser can export links as Markdown or bookmark HTML and save documents for offline viewing. Choose **Help → Export Arc Notes** to save all Notes in the current Profile as a ZIP of Markdown files.
 
 Right-click a folder, split or selection to share it. **Copy Link** creates an `arc://share/` link for someone to paste into Arc Rebuilt. **Save HTML…** saves the list for any browser. Review the addresses before sharing. Anyone with the file or link can read the included titles and URLs. A shared snapshot stays the same when you edit the original.
 

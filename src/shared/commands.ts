@@ -117,6 +117,7 @@ export const COMMANDS = [
   action('shortcuts', 'Essential Keyboard Shortcuts'),
   action('import', 'Import from Another Browser…', '', 'bookmarks'),
   action('export', 'Export Data…', undefined, 'bookmarks'),
+  action('exportNotes', 'Export Arc Notes', undefined, 'save notes markdown zip'),
   action('restoreData', 'Restore Data', undefined, 'restore backup sidebar recover pinned tabs'),
   action('defaultBrowser', 'Set as Default Browser…'),
   action('routes', 'Air Traffic Control…', undefined, 'link routing'),
