@@ -328,6 +328,7 @@ export interface Requests {
   globalLittle: [boolean, boolean]
   defaultBrowser: [undefined, boolean]
   deleteProfile: [ID, boolean]
+  suggestPin: [ID, import('./tidy').PinNames | undefined]
   translationPack: [{ from: string; to: string }, import('./languages').TranslationPack]
   translationStorage: [{ clear?: boolean }, number]
   firstPaint: [undefined, void]

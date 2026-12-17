@@ -135,10 +135,15 @@ function Max() {
       </div>
       <h2>Arc Max</h2>
       <p>
-        The Browser Company retired Arc Max on December 3, 2026. Features that relied on that service are
-        unavailable here.
+        The original Max service closed on December 3, 2026. Tidy features run on this device with Apple
+        Intelligence when available and local rules otherwise.
       </p>
       <Card>
+        <Option
+          name="tidyTitles"
+          label="Tidy Tab Titles"
+          help="Automatically rename a tab when you pin it in the Sidebar. Double-click to change its name."
+        />
         <Option
           name="chatGPT"
           label="ChatGPT in the Command Bar"

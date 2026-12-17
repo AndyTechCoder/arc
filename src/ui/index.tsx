@@ -1,3 +1,4 @@
+import { watchPins } from './sidebar/renameOnPin'
 import { runExtension } from './browser/site'
 import { runScriptAction } from './browser/scripting'
 import { createRoot } from 'react-dom/client'
@@ -155,6 +156,7 @@ async function maintain() {
 async function start() {
   const boot = await request('bootstrap', undefined)
   init(boot)
+  if (boot.options.mode === 'browser') watchPins()
   if (boot.options.mode !== 'settings') trackWindow()
   const on = window.arc.on
   on('patch', acceptPatch)

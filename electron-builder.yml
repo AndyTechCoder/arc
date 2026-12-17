@@ -12,6 +12,7 @@ files:
 asar: true
 asarUnpack:
   - dist/window.node
+  - dist/local-model
 npmRebuild: false
 electronFuses:
   runAsNode: false

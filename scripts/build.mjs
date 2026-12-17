@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { buildFilters } from './filters.mjs'
+import { buildLocalModel } from './local-model.mjs'
 import { buildMacWindow } from './mac-window.mjs'
 import { buildIcons } from './icons.mjs'
 import { build } from 'esbuild'
@@ -37,7 +38,7 @@ const common = {
   bundle: true,
 }
 await mkdir('dist/translate', { recursive: true })
-await buildMacWindow()
+await Promise.all([buildMacWindow(), buildLocalModel()])
 // Keep the MPL-licensed Bergamot worker unchanged and isolated from both
 // the app's main process and the code of pages being translated.
 await Promise.all(

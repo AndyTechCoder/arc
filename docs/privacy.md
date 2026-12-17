@@ -14,6 +14,10 @@ In **Settings → Profiles**, choose the Profile and turn on **Include search en
 
 **ChatGPT in the Command Bar** is off by default. Enabling it adds a local suggestion and a dedicated composer. In that composer typing stays on the device. Choosing Ask ChatGPT or submitting a message opens `https://chatgpt.com/?q=…` with your text in the URL. The site receives the message and can associate it with your signed-in account. The URL can be saved in the sidebar, local history, exported tabs and backups. A regular search outside the composer still follows your search provider settings.
 
+## Tidy features
+
+**Tidy Tab Titles** starts off. Pinning a tab in a regular window gives the local naming helper its title and host name. It does not need the address path or page contents. On Apple Silicon with macOS 26 or later the helper checks for the on-device [Foundation Models](https://developer.apple.com/documentation/foundationmodels) service. It runs without tools or conversation history. If the model cannot answer, local rules supply the name. The new name is stored with the pin.
+
 ## On this computer
 
 **View → Appearance** applies to all windows, including Blank and Incognito. Changing the setting in any window also changes the saved preference. Websites can detect the current light or dark mode through the standard `prefers-color-scheme` media query. Sharing your Space palette is a separate setting.

@@ -107,6 +107,10 @@ jobs:
             xmllint --noout "$bundle/Contents/Resources/ArcRebuilt.sdef"
             lipo -archs "$bundle/Contents/MacOS/Arc Rebuilt"
             lipo "$bundle/Contents/Resources/app.asar.unpacked/dist/window.node" -verify_arch arm64 x86_64
+            model="$bundle/Contents/Resources/app.asar.unpacked/dist/local-model"
+            lipo "$model" -verify_arch arm64 x86_64
+            codesign --verify --strict "$model"
+            printf '{"task":"status"}' | "$model" | grep -q '"available":'
           done
           # electron-builder omits the architecture suffix for x64.
           case "$(uname -m)" in

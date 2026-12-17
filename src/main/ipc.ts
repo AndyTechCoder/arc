@@ -1,4 +1,5 @@
 import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
+import { suggestPin } from './localModel'
 import { extensionMenu } from './extensionMenu'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { packSource, savePackage } from './packDialog'
@@ -286,6 +287,7 @@ export function serveIPC(
           y: Math.round(point.y),
         })
     },
+    suggestPin,
     translationPack,
     translationStorage,
     copyQuote: async (_, { address, title, text, image }) => {

@@ -1,22 +1,11 @@
 import { test, expect, mod, type Desktop, primary } from './browser'
 import { applicationAction } from './nativeMenu'
 
+import { optInMax } from './max'
+
 async function optIn(d: Desktop, snap?: string) {
-  const next = d.app.waitForEvent('window')
-  await d.page.keyboard.press(mod + '+Comma')
-  const settings = await next
-  await settings.getByRole('tab', { name: 'Max' }).click()
-  const toggle = settings.getByRole('switch', { name: 'ChatGPT in the Command Bar' })
-  await expect(toggle).toHaveAttribute('aria-checked', 'false')
-  await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await optInMax(d, 'ChatGPT in the Command Bar', snap)
   await expect.poll(async () => (await d.snapshot()).settings.chatGPT).toBe(true)
-  if (snap) await settings.screenshot({ path: snap, animations: 'disabled' })
-  await settings.close()
-  const win = await d.app.browserWindow(d.page)
-  await win.evaluate((w) => w.focus())
-  await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(true)
-  await win.dispose()
 }
 
 test('Option-Command-G is opt-in and matches the 766 by 64 ChatGPT composer before sending an encoded message', async ({

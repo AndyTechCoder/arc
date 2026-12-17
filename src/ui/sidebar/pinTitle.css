@@ -1,0 +1,101 @@
+.rename-pinned {
+  position: relative;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 18px;
+  --wipe-time: 0.24s;
+}
+.rename-was,
+.rename-to {
+  display: block;
+  mask-size: calc(200% + 72px) 100%;
+  mask-repeat: no-repeat;
+  animation: name-wipe var(--wipe-time) linear both;
+}
+.rename-was {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(to right, transparent calc(50% - 36px), black calc(50% + 36px));
+}
+.rename-to {
+  mask-image: linear-gradient(to right, black calc(50% - 36px), transparent calc(50% + 36px));
+}
+.rename-to .truncate {
+  display: block;
+}
+.rename-to small {
+  display: block;
+  overflow: hidden;
+  line-height: 12px;
+  font-size: 10.5px;
+  letter-spacing: -0.1px;
+  font-weight: 480;
+  animation: name-hint 3.72s linear both;
+}
+.rename-sparks {
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  z-index: 3;
+  animation: name-sparks 0.55s linear both;
+}
+.rename-sparks i {
+  position: absolute;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 2px white;
+  animation: spark-rise 0.55s linear infinite;
+}
+@keyframes name-wipe {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+  }
+}
+@keyframes name-hint {
+  0%,
+  14.78% {
+    opacity: 0.96;
+    height: 12px;
+  }
+  15%,
+  98.12% {
+    opacity: 0.58;
+    height: 12px;
+  }
+  to {
+    opacity: 0;
+    height: 0;
+  }
+}
+@keyframes name-sparks {
+  from {
+    transform: translateX(-2%);
+    opacity: 1;
+  }
+  99% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(105%);
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes spark-rise {
+  0% {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  10%,
+  80% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-20px);
+    opacity: 0;
+  }
+}

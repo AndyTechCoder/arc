@@ -1,3 +1,4 @@
+import { PinTitle } from './PinTitle'
 import { pageLabel } from '../../shared/tabTitles'
 import { pulse } from '../common/haptics'
 import { NewSpaceEdge } from '../spaces/SpaceDisc'
@@ -505,6 +506,7 @@ function Row({
   const keep = !!(!today && (selected || away))
   const paneClose = split && selected && today && !item.name && !item.icon
   const editing = s.editing?.id === item.id
+  const renamePin = !folder && !today && !away && !split && !editing && s.pinRenames?.[item.id]
   const status = page ? s.awake[page.id] : undefined
   const untitled =
     page &&
@@ -660,6 +662,11 @@ function Row({
             )}
             {editing ? (
               <LineEdit label={folder ? 'Folder name' : 'Tab name'} value={title} save={rename} />
+            ) : renamePin &&
+              renamePin.name === title &&
+              s.data.settings.animations &&
+              !matchMedia('(prefers-reduced-motion: reduce)').matches ? (
+              <PinTitle key={renamePin.token} {...renamePin} />
             ) : (
               <span
                 data-tip={(folder || live) && s.data.settings.folderPreview ? undefined : title}

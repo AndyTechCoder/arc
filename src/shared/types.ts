@@ -201,6 +201,7 @@ export interface Preferences {
   animations: boolean
   sounds: boolean
   suggest: boolean
+  tidyTitles: boolean
   chatGPT: boolean
   suggestionsNoticeDismissed?: boolean
   includeFavorites: boolean

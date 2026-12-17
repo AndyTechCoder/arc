@@ -97,6 +97,7 @@ export function defaults(): Preferences {
     animations: true,
     sounds: true,
     suggest: false,
+    tidyTitles: false,
     chatGPT: false,
     includeFavorites: true,
     shortcuts: {},

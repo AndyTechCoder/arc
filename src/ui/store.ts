@@ -131,6 +131,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   awake: Record<ID, GuestState>
   webUIHistory: Record<ID, PageHistory & { reload?: number }>
   multi: ID[]
+  pinRenames?: Record<ID, { was: string; name: string; token: string }>
   sidebarReveal?: { spaceId: ID; id: ID }
   sidebarRing?: { spaceId: ID; id: ID | null }
   closedPins: { profileId: ID; spaceId: ID; id: ID; activePage: ID; pages: Page[]; when: number }[]
@@ -412,6 +413,8 @@ function commit(edit: Edit, record = false) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const [next, patches, inverse] = produceWithPatches(state, (draft) => {
       edit(draft)
+      if (draft.editing && draft.pinRenames?.[draft.editing.id])
+        delete draft.pinRenames[draft.editing.id]
       if (draft.edgeFromKey && (!draft.edge || !draft.layout.sidebarHidden || !draft.focused))
         draft.edgeFromKey = undefined
       if (
@@ -468,8 +471,16 @@ function commit(edit: Edit, record = false) {
 export function update(edit: Edit) {
   commit(edit)
 }
+// Observe local sidebar edits only, excluding replicated changes, restores and undo.
+const edits = new Set<(before: Workspace, after: Workspace) => void>()
+export function observeEdits(fn: (before: Workspace, after: Workspace) => void) {
+  edits.add(fn)
+  return () => edits.delete(fn)
+}
 export function organize(edit: Edit) {
+  const before = state.data
   commit(edit, true)
+  if (before !== state.data) for (const fn of edits) fn(before, state.data)
 }
 
 export function undo(redo = false) {
