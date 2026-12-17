@@ -15,6 +15,7 @@ import type {
   Theme,
   Workspace,
 } from './types'
+import { pageLabel } from './tabTitles'
 import { siteSearches } from './search'
 import { insertionWeights, normalise } from './splitLayout'
 import { THEMES, cloneTheme } from './themes'
@@ -195,7 +196,7 @@ export function titleOf(item: SidebarItem) {
     : item.name ||
         (item.icon && item.pages.length > 1
           ? item.pages.length + ' Tabs'
-          : item.pages.map((p) => p.title || displayURL(p.url)).join('  /  '))
+          : item.pages.map(pageLabel).join('  /  '))
 }
 
 export function bookmark(page: Page): Bookmark {

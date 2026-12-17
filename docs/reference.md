@@ -295,3 +295,7 @@ The [keyboard measurements](https://github.com/VictorKildahl/cra/issues/1387) an
 ## ChatGPT in the Command Bar
 
 The [2× shortcut and composer screenshots](https://github.com/VictorKildahl/cra/issues/828) show a 766 × 64 pt field. The 76 × 24 pt scope starts 54 pt from the left. Text starts at 140 pt. A dark composer uses #64AB9C, measured on the pill in the screenshot. The scope is opt-in. The shortcut falls back to an ordinary new tab when disabled. Return opens a web URL because the original service is no longer available. The tests intercept the entire HTTPS session and check the exact encoded query, both aliases and the independent Ask suggestion.
+
+## Page names in the sidebar
+
+Arc 1.177’s `web_content_behavior.json` contains title conventions for 52 sites. Some strip a suffix, some depend on the path, and others distinguish a folder from a conversation. The implementation derives the displayed name at render time. The underlying title remains available for History, saved pins and exports. The rules apply independently of Max. Tests include all 52 sites, similar-looking host names, changing page titles, renamed pins and splits.

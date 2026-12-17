@@ -1,3 +1,4 @@
+import { pageLabel } from '../../shared/tabTitles'
 import { pulse } from '../common/haptics'
 import { NewSpaceEdge } from '../spaces/SpaceDisc'
 import { openSpaceMenu } from '../spaces/menu'
@@ -237,8 +238,8 @@ function Favorite({ item }: { item: Tab }) {
               key={part.id}
               data-part={part.id}
               data-sharing={s.sharing.some((share) => share.sharedPage === part.id) || undefined}
-              aria-label={part.title}
-              data-tip={part.title}
+              aria-label={pageLabel(part)}
+              data-tip={pageLabel(part)}
               data-tip-cursor
               onClick={(event) => select(event, item.id, part.id)}
             >
@@ -590,18 +591,18 @@ function Row({
               className={'pane-chip' + (p.id === item.activePage ? ' active' : '')}
               data-sharing={s.sharing.some((share) => share.sharedPage === p.id) || undefined}
               onClick={(e) => select(e, item.id, p.id)}
-              data-tip={p.title}
+              data-tip={pageLabel(p)}
               data-tip-cursor
             >
               {recording(p) && <RecordingDot />}
               <Favicon {...p} />
-              <span className="truncate">{p.title}</span>
+              <span className="truncate">{pageLabel(p)}</span>
               {paneClose && (
                 <span
                   className="pane-archive row-close"
                   role="button"
                   tabIndex={-1}
-                  aria-label={'Archive ' + p.title}
+                  aria-label={'Archive ' + pageLabel(p)}
                   data-tip="Archive this item"
                   onClick={(e) => {
                     e.stopPropagation()
@@ -666,7 +667,7 @@ function Row({
                 dir="auto"
                 className="row-title truncate"
               >
-                {away && page ? page.title || displayURL(page.url) : title}
+                {away && page ? pageLabel(page) : title}
                 {live && !away && <small className="truncate">{live.author}</small>}
                 {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
               </span>
