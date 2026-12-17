@@ -86,6 +86,8 @@ Creating a Live Folder explicitly enables a public GitHub search. The browser se
 
 The folder keeps the search terms and the displayed entries in your local sidebar. An automatic entry does not open its website until you select the tab. Refreshing a Live Folder can remove an unmodified, sleeping entry that no longer matches. Manually pinned pages and open documents stay put. To stop these requests, right-click the folder, choose **Edit Live Folder…**, then **Stop updates and keep tabs**. Duplicating the folder makes a static copy. Workspace imports do not activate a remote feed.
 
+Deleting a GitHub Live Folder stops its requests and remembers the last folder name and search terms in that Space for the same Profile. To review them, right-click the sidebar and choose **Live Folders → GitHub**. **Restore Live Folder** starts a new search using the settings you approve. **Forget previous settings** clears the saved form. Tabs that were in a deleted folder are in the Archive until removed or expired.
+
 ## Page menu searches
 
 The selected-text search command uses your Profile’s search engine. **Search Google for Image** sends the image URL to Google Lens when selected. Images, video frames and image captures are copied or saved locally. For cross-origin images that can’t be decoded directly, a copy can include only the currently visible portion, including anything covering it.

@@ -98,6 +98,7 @@ export interface Space {
   today: ID[]
   collapsed: boolean
   activeId: ID | null
+  previousGitHub?: { profileId: ID; name: string; feed: GitHubFeed }
 }
 
 export type SearchEngine = 'Google' | 'DuckDuckGo' | 'Bing' | 'Ecosia' | 'Kagi' | 'Perplexity' | 'Brave'

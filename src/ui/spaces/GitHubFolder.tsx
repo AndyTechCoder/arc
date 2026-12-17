@@ -4,7 +4,18 @@ import type { GitHubFeed, ID } from '../../shared/types'
 import { makeFolder, locate } from '../../shared/workspace'
 import { githubFolder } from '../../shared/spaceMenu'
 import { feedKey, syncPulls, validFeed } from '../../shared/pulls'
-import { dismiss, get, hidePanel, notifyError, organize, request, toast, update, useUI } from '../store'
+import {
+  dismiss,
+  get,
+  hidePanel,
+  notifyError,
+  organize,
+  patchWorkspace,
+  request,
+  toast,
+  update,
+  useUI,
+} from '../store'
 import { revealItem } from '../browser/navigation'
 import { Modal } from '../common/Controls'
 
@@ -60,7 +71,11 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
   const space = s.data.spaces.find((v) => v.id === spaceId)
   const found = id ? s.data.items[id] : space && githubFolder(s.data, space)
   const folder = found?.kind === 'folder' ? found : undefined
-  const feed = folder?.github
+  const restoring =
+    !folder && !id && space && space.previousGitHub?.profileId === space.profileId
+      ? space.previousGitHub
+      : undefined
+  const feed = folder?.github ?? restoring?.feed
   const [login, setLogin] = useState(feed?.login ?? '')
   const [repo, setRepo] = useState(feed?.repo ?? '')
   const [team, setTeam] = useState(feed?.team ?? '')
@@ -85,10 +100,11 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
       target =
         id ??
         githubFolder(d.data, owner)?.id ??
-        makeFolder(d.data, { spaceId, zone: 'pinned' }, 'Pull Requests')
+        makeFolder(d.data, { spaceId, zone: 'pinned' }, restoring?.name ?? 'Pull Requests')
       const entry = target ? d.data.items[target] : undefined
       if (entry?.kind !== 'folder') return
       entry.github = config
+      delete owner.previousGitHub
       d.layout.folders[entry.id] = true
       revealItem(d, entry.id, spaceId)
     })
@@ -165,7 +181,22 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
             />
           </label>
         )}
-        {feed && (
+        {restoring && (
+          <button
+            type="button"
+            className="feed-stop"
+            onClick={() => {
+              patchWorkspace((data) => {
+                const owner = data.spaces.find((sp) => sp.id === spaceId)
+                if (owner) delete owner.previousGitHub
+              })
+              dismiss()
+            }}
+          >
+            Forget previous settings
+          </button>
+        )}
+        {feed && folder && (
           <button type="button" className="feed-stop" onClick={disconnect}>
             Stop updates and keep tabs
           </button>
@@ -188,7 +219,7 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
             Cancel
           </button>
           <button type="submit" className="primary" disabled={!ok}>
-            {feed ? 'Save' : 'Create Live Folder'}
+            {restoring ? 'Restore Live Folder' : feed ? 'Save' : 'Create Live Folder'}
           </button>
         </div>
       </form>

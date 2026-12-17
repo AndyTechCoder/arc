@@ -570,8 +570,19 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
           tabsIn(s.data, current(s).space).includes(id) &&
           !tabById(s.data, id)?.sleeping,
       )
-    for (const id of ids.slice().reverse())
+    for (const id of ids.slice().reverse()) {
+      const item = s.data.items[id]
+      if (remove && item?.kind === 'folder' && item.github) {
+        const owner = s.data.spaces.find((sp) => sp.id === locate(s.data, id, spaceId)?.spaceId)
+        if (owner)
+          owner.previousGitHub = {
+            profileId: owner.profileId,
+            name: item.name,
+            feed: { ...item.github },
+          }
+      }
       closeItem(s.data, id, spaceId, remove ? 'removed' : clearing ? 'cleared' : 'closed')
+    }
     s.multi = []
     s.editing = undefined
     hidePanel(s)

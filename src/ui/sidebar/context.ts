@@ -207,8 +207,10 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     case 'remove':
       if (folder && ids.length === 1)
         confirm(
-          'Delete “' + selected.name + '”?',
-          'Tabs inside this folder will be moved to the Archive.',
+          selected.github ? 'Delete your GitHub Live Folder?' : 'Delete “' + selected.name + '”?',
+          selected.github
+            ? 'You can restore this folder at any time by right-clicking the sidebar.'
+            : 'Tabs inside this folder will be moved to the Archive.',
           'Delete Folder',
           'folder',
           id,
