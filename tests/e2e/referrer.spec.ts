@@ -1,3 +1,4 @@
+import { editorArrows } from './macFixture'
 import { test, expect, primary, mod } from './browser'
 
 test('Back exhausts the page history, then closes only the child and returns to the live opener', async ({
@@ -216,9 +217,10 @@ test('Command-arrows use history and the opener while text fields, editors and s
       }
     },true)
     true`)
-  await d.guestKey('Left', [primary])
+  const editorKey = await editorArrows(d)
+  await editorKey(false)
   await expect.poll(() => d.guest('document.querySelector("input").selectionStart')).toBe(0)
-  await d.guestKey('Right', [primary, 'shift'])
+  await editorKey(true)
   await expect.poll(() => d.guest('document.querySelector("input").selectionEnd')).toBe(7)
   await d.guest(`
     const holder = document.createElement('div')

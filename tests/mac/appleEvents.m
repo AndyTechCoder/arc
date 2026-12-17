@@ -1,6 +1,6 @@
 // Compiled in the test profile only. Exercise the OS transport by sending
 // Apple Events from a worker to this fixture's own PID, never to other apps.
-#import <Foundation/Foundation.h>
+#import <AppKit/AppKit.h>
 #include <node_api.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -82,10 +82,40 @@ static napi_value readPage(napi_env env, napi_callback_info info) {
   napi_queue_async_work(env, sample->work);
   return value;
 }
+// Electron's synthetic input route creates a WebKeyboardEvent without
+// Cocoa editing selectors. Send to this app's own first responder instead.
+static napi_value editorArrow(napi_env env, napi_callback_info info) {
+  napi_value arg, result;
+  size_t argc = 1;
+  bool forward = false;
+  NSWindow *window = NSApp.keyWindow;
+  if (!window || !NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &argc, &arg, NULL, NULL) != napi_ok || argc != 1 ||
+      napi_get_value_bool(env, arg, &forward) != napi_ok) {
+    napi_get_boolean(env, false, &result);
+    return result;
+  }
+  unichar glyph = forward ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey;
+  NSString *key = [NSString stringWithCharacters:&glyph length:1];
+  NSEventModifierFlags flags = NSEventModifierFlagCommand | NSEventModifierFlagFunction |
+                               NSEventModifierFlagNumericPad | (forward ? NSEventModifierFlagShift : 0);
+  for (int i=0; i<2; i++) {
+    NSEvent *event = [NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown
+      location:NSZeroPoint modifierFlags:flags timestamp:NSProcessInfo.processInfo.systemUptime
+      windowNumber:window.windowNumber context:nil characters:key charactersIgnoringModifiers:key
+      isARepeat:NO keyCode:forward ? 124 : 123];
+    [NSApp sendEvent:event];
+  }
+  napi_get_boolean(env, true, &result);
+  return result;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);
   napi_set_named_property(env, exports, "readPage", fn);
+  napi_create_function(env, "editorArrow", NAPI_AUTO_LENGTH, editorArrow, NULL, &fn);
+  napi_set_named_property(env, exports, "editorArrow", fn);
   return exports;
 }
 NAPI_MODULE(event_fixture, init)

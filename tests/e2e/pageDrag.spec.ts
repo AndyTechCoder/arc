@@ -47,6 +47,16 @@ test('the preference turns on a 20 pt grip below the developer bar without steal
   }
   const position = () => window.evaluate((w) => w.getPosition())
   const [origin, top] = await position()
+  // Wait for the newly inserted control to participate in the native
+  // hit-test before pressing. DOM readiness precedes the compositor.
+  await expect
+    .poll(async () => {
+      const area = (await web.boundingBox())!
+      await p.mouse.move(area.x + 39, area.y + 20)
+      await p.mouse.move(area.x + 40, area.y + 20)
+      return d.guest('document.getElementById("arrow").matches(":hover")')
+    })
+    .toBe(true)
   await drag(40, 20)
   await expect.poll(() => d.guest('window.clicks')).toBe(1)
   await drag(172, 10)

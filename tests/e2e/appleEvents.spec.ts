@@ -1,6 +1,4 @@
-import { createRequire } from 'node:module'
-import { execFileSync } from 'node:child_process'
-import { join } from 'node:path'
+import { buildFixture } from './macFixture'
 import { applicationAction } from './nativeMenu'
 import { test, expect, type Desktop } from './browser'
 
@@ -143,23 +141,7 @@ if (process.platform === 'darwin') {
     await d.skip()
     await d.open()
     await d.ready('Hotel de Russie')
-    const headers = createRequire(import.meta.url)('node-api-headers').include_dir
-    const fixture = join(d.profile, 'event_fixture.node')
-    execFileSync('xcrun', [
-      'clang',
-      '-fobjc-arc',
-      '-DNAPI_VERSION=8',
-      '-I',
-      headers,
-      '-bundle',
-      '-undefined',
-      'dynamic_lookup',
-      '-framework',
-      'Foundation',
-      'tests/mac/appleEvents.m',
-      '-o',
-      fixture,
-    ])
+    const fixture = buildFixture(d)
     const result = await d.app.evaluate(async (_electron, path) => {
       const req = process.getBuiltinModule('node:module')!.createRequire(path)
       return req(path).readPage()

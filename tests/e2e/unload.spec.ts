@@ -163,8 +163,12 @@ test('a background document with an edited field stays protected from idle clean
   await d.open()
   await d.ready('Hotel de Russie')
   const tab = (await d.snapshot()).spaces[0].activeId!
-  await d.guestClick('input')
-  await d.guest("document.execCommand('insertText',false,' unsent')")
+  expect(
+    await d.guest(
+      "document.querySelector('input').focus();document.execCommand('insertText',false,' unsent')",
+    ),
+  ).toBe(true)
+  expect(await d.guest("document.querySelector('input').value")).toContain(' unsent')
   const kept = () => d.page.evaluate(() => window.arc.request('protectedTabs', undefined))
   await d.open(d.url + 'postcard')
   await d.ready('A postcard from Rome')
