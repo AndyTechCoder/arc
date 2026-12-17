@@ -36,6 +36,7 @@ export const COMMANDS = [
   action('joinMeeting', 'Join Meeting', 'Mod+Ctrl+J', 'join next meeting call live calendar'),
   action('favorite', 'Add to Favorites', undefined, 'star'),
   action('reset', 'Reset Tab to Original URL', undefined, 'go home'),
+  action('replacePin', 'Replace Pin with Current Page', undefined, 'replace pinned url with current'),
   action('resetSpace', 'Reset All Tabs in This Space'),
   action('duplicate', 'Duplicate Current Tab', undefined, 'duplicate tab'),
   action('rename', 'Rename Current Item'),

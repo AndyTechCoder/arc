@@ -60,6 +60,7 @@ import {
   pin,
   promote,
   resetTab,
+  replacePin,
   restoreEntry,
   separate,
 } from './navigation'
@@ -388,6 +389,9 @@ function runForTab(id: string, tab: Tab) {
       break
     case 'favorite':
       moveTo([tab.id], { spaceId, zone: 'favorites' })
+      break
+    case 'replacePin':
+      replacePin(tab.id)
       break
     case 'reset':
       resetTab(tab.id)

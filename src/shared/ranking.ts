@@ -3,7 +3,7 @@ import { COMMANDS, type Command } from './commands'
 import { calculate } from './calculator'
 import { popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
-import { asAddress, displayURL, isShareURL, navigateTo } from './urls'
+import { asAddress, displayURL, hostOf, isShareURL, navigateTo } from './urls'
 import { activePage, MAX_PANES, profileFor, tabById, tabsIn, titleOf } from './workspace'
 
 type Base = { title: string; subtitle?: string; trailing?: string }
@@ -18,6 +18,27 @@ export type Result = Base &
     | { kind: 'answer'; value: string }
   )
 
+// Show the address without its scheme or a trailing root slash. The
+// field gets the full value on a deliberate keystroke. A row shows both
+// ends of a long address, even when its title leaves plenty of room.
+export function suggestionAddress(url: string, short = false) {
+  if (isShareURL(url)) return 'Shared Links'
+  const site = URL.parse(url)
+  if (!site || !['http:', 'https:'].includes(site.protocol)) return url
+  const host = site.host.replace(/^www\./i, '')
+  const path = site.pathname === '/' && !site.search && !site.hash ? '' : site.pathname
+  const value = host + path + site.search + site.hash
+  if (!short || value.length <= 40) return value
+  const chars = Array.from(value)
+  return chars.length > 40 ? chars.slice(0, 18).join('') + '…' + chars.slice(-21).join('') : value
+}
+
+export function resultPreview(row: Result) {
+  if (row.kind === 'tab') return suggestionAddress(row.page.url)
+  if (row.kind === 'history' || row.kind === 'address') return suggestionAddress(row.url)
+  if (row.kind === 'move' && row.trailing && row.title.endsWith(' ')) return row.title + row.trailing
+  return row.title
+}
 export function matchScore(needle: string, haystack: string) {
   const hay = haystack.toLowerCase()
   const q = needle.toLowerCase()
@@ -38,6 +59,40 @@ export function matchScore(needle: string, haystack: string) {
     next = at + 1
   }
   return Math.max(0, 26 - (next - start - q.length) * 2)
+}
+
+// Arc 1.177 groups repeat visits to the same named item on these hosts
+// even when its path changes (e.g. a Figma document at different nodes).
+const groupByTitle = new Set([
+  'figma.com',
+  'maps.google.com',
+  'notion.so',
+  'app.notion.com',
+  'zoom.us',
+  'opentable.com',
+  'zillow.com',
+  'github.com',
+  'app.mode.com',
+  'console.cloud.google.com',
+])
+
+function distinctPages(rows: Result[], choice?: string) {
+  const keep = new Map<string, Result>()
+  const skipped = new Set<Result>()
+  for (const row of rows) {
+    if (row.kind !== 'history' && row.kind !== 'tab') continue
+    const host = hostOf(row.kind === 'tab' ? row.page.url : row.url)
+    if (!row.title || !groupByTitle.has(host)) continue
+    const key = host + '\n' + row.title.trim().toLowerCase()
+    const previous = keep.get(key)
+    // Prefer a live tab over another visit, except for an explicit pick.
+    if (!previous) keep.set(key, row)
+    else if (row.kind === 'tab' && previous.kind === 'history' && previous.url !== choice) {
+      skipped.add(previous)
+      keep.set(key, row)
+    } else skipped.add(row)
+  }
+  return skipped.size ? rows.filter((row) => !skipped.has(row)) : rows
 }
 
 export type ResultMode = 'new' | 'location' | 'actions' | 'move' | 'split' | 'vertical'
@@ -151,6 +206,11 @@ function actionTitle(args: Query, action: Command) {
   }
   if (id === 'moveHere' && args.windowMode !== 'little') return
   if (id === 'pin' && tab) return activePage(tab).home ? 'Unpin Tab' : 'Pin Tab'
+  if (id === 'replacePin') {
+    if (!tab || tab.pages.length !== 1 || (args.windowMode && args.windowMode !== 'browser')) return
+    const page = activePage(tab)
+    if (!page.home || page.home.url === page.url) return
+  }
   if (id === 'reset' && tab && !activePage(tab).home) return
   if (id === 'mute' && tab) return activePage(tab).muted ? 'Unmute Tab' : 'Mute Tab'
   return action.title
@@ -269,6 +329,8 @@ export function matches(args: Query): Result[] {
       const count = memory?.usage[action.id] ?? 0
       let score = q ? Math.max(matchScore(q, title), matchScore(q, action.aliases ?? '') * 0.9) : 1
       if (!score) continue
+      // Typing “history” offers View History above the literal search.
+      if (q && title.toLowerCase() === 'view ' + q.toLowerCase()) score = 112
       if (q && action.id === 'clearSiteCache') score += 1
       const priority = startingActions.indexOf(action.id)
       if (!q) score += count ? 10 + Math.log2(count) : priority < 0 ? 0 : 5 - priority
@@ -343,7 +405,7 @@ export function matches(args: Query): Result[] {
       add(score - 3 + Math.min(7, row.visits), {
         kind: 'history',
         title: row.title || displayURL(row.url),
-        subtitle: row.url.replace(/^https?:\/\//, ''),
+        subtitle: suggestionAddress(row.url, true),
         url: row.url,
         favicon: row.favicon,
       })
@@ -363,7 +425,7 @@ export function matches(args: Query): Result[] {
       if (url) add(64 - i, { kind: 'search', title: word, url })
     }
   }
-  const result = ranked()
+  const result = distinctPages(ranked(), memory?.choice)
   const whatYouTyped = result.findIndex((r) => r.kind === 'search' && r.title === q)
   if (whatYouTyped > 1) result.splice(1, 0, ...result.splice(whatYouTyped, 1))
   if (!q && !split) {
@@ -383,5 +445,5 @@ export function matches(args: Query): Result[] {
       if (title) result.push({ kind: 'command', title, action })
     }
   }
-  return result.slice(0, 5)
+  return result.slice(0, q ? 15 : 5)
 }

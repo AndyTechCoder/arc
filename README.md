@@ -31,6 +31,8 @@ npm start
 8. Start audio, switch tabs, and hover over the mini player above the Space icons. Click its speaker to change volume or its site icon to return to the tab. Calls can offer microphone and camera controls when the site supports them. Closing a call card hides it and leaves the call running.
 9. When a call asks to present, choose **Arc Tab**, **Window**, or **Entire Screen**. Pick a source and click **Share**. A shared tab has a yellow outline. Hover over a different loaded tab and choose **Share this tab instead** to switch during a call. [Screen sharing and privacy](docs/privacy.md#screen-sharing)
 
+In the Command Bar, use ↑ and ↓ to preview up to fifteen matches. To delete a visited page from History, hover over that suggestion and click ×, or select it and press ⌥⌘⌫. When a pinned tab has moved away from its home address, type **Replace Pin with Current Page** to keep the new address without reloading the page.
+
 Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and addresses, or choose **Actions → More from this site** on a row. Shift-click a second checkbox to select a range. Open the selected pages together or delete their visits for the dates shown. **By group** organizes visits by site. Archived tabs remain in Library.
 
 Open **Extensions → Manage Extensions…** to search, disable, pin or remove extensions for the current Profile. Right-click an icon in the toolbar or Site Control Center to see its own commands and requested site access. Hold ⌘ and tap E to cycle through extensions, then release ⌘ to open the selected one. You can also find extensions by name with ⌘T.

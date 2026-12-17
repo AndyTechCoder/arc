@@ -41,7 +41,9 @@ export function useResults(
     const profileId = profile.id
     Promise.all([
       request('commandMemory', { profileId, query }),
-      actions ? [] : request('history', { profileId, query, limit: 15, ranked: Boolean(query) }),
+      actions
+        ? []
+        : request('history', { profileId, query, limit: query ? 30 : 15, ranked: Boolean(query) }),
     ]).then(([memory, history]) => {
       if (!stale) cache({ profileId, query, history, ...memory })
     })

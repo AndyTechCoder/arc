@@ -9,7 +9,7 @@ import {
   siteColor,
   upgradeSearches,
 } from '../../src/shared/search'
-import { matches } from '../../src/shared/ranking'
+import { matches, suggestionAddress, resultPreview } from '../../src/shared/ranking'
 import { LibraryDB } from '../../src/main/storage'
 import { navigateTo } from '../../src/shared/urls'
 
@@ -168,4 +168,50 @@ test('extension choices follow the Profile, disappear on uninstall and never app
   db.removeHistory(profile)
   assert.deepEqual(db.commandMemory(profile, args.input).usage, {})
   db.close()
+})
+
+test('same document suggestions collapse on Arc’s configured hosts and keep distinct picks and unrelated sites', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const args = {
+    data,
+    space,
+    input: 'project',
+    mode: 'new' as const,
+    recent: [],
+    actionsOnly: false,
+    suggestions: [],
+  }
+  const title = 'Project Board'
+  const history = [
+    'https://www.figma.com/doc?node=1',
+    'https://www.figma.com/doc?node=2',
+    'https://shop.example/page/1',
+    'https://shop.example/page/2',
+    'https://figma.com.example/doc',
+    'https://figma.com.example/page',
+  ].map((url, i) => ({ url, title, visits: i + 1, lastVisit: i }))
+  const rows = matches({ ...args, history })
+  assert.equal(rows.filter((r) => r.kind === 'history').length, 5)
+  assert.equal(
+    rows.filter((r) => r.kind === 'history' && r.url.startsWith('https://www.figma.com')).length,
+    1,
+  )
+  const url = 'https://figma.com/doc?node=3'
+  openTab(data, url, { zone: 'today', spaceId: space.id }, title)
+  const withLive = matches({ ...args, history })
+  assert.ok(withLive.some((r) => r.kind === 'tab' && r.page.url === url))
+  assert.ok(!withLive.some((r) => r.kind === 'history' && r.url.startsWith('https://www.figma.com')))
+  const withPick = matches({ ...args, history, memory: { choice: history[0].url, usage: {} } })
+  assert.equal(withPick[0].kind, 'history')
+  assert.equal(resultPreview(withPick[0]), 'figma.com/doc?node=1')
+  assert.ok(!withPick.some((r) => r.kind === 'tab' && r.page.url === url))
+})
+
+test('suggestion subtitles keep the host and the end of a URL, with no credentials', () => {
+  assert.equal(suggestionAddress('https://someone:pass@www.example.com/'), 'example.com')
+  const full = 'example.com/this-is-a-very-long-url-that-needs-truncation/in-the-middle'
+  assert.equal(suggestionAddress('https://' + full, true), full.slice(0, 18) + '…' + full.slice(-21))
+  assert.equal(suggestionAddress('https://' + full), full)
+  assert.equal(suggestionAddress('arc://settings/privacy'), 'arc://settings/privacy')
 })

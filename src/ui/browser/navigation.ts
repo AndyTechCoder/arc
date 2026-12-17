@@ -9,6 +9,7 @@ import {
   addTab,
   archiveTab,
   backToReferrer,
+  bookmark,
   closeItem,
   combine,
   findPage,
@@ -315,6 +316,15 @@ export function separatePinned(tabId: ID, pageId?: ID) {
     selectInWindow(s, tabId)
   })
   focusContent()
+}
+
+export function replacePin(tabId: ID) {
+  organize((s) => {
+    const tab = tabById(s.data, tabId)
+    if (!tab || tab.pages.length !== 1) return
+    const page = activePage(tab)
+    if (page.home && page.home.url !== page.url) page.home = bookmark(page)
+  })
 }
 
 export function resetTab(tabId: ID, pageId?: ID) {

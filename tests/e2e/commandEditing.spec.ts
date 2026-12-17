@@ -1,0 +1,233 @@
+import { test, expect, mod, primary } from './browser'
+import { activePage, tabById } from '../../src/shared/workspace'
+
+test('Delete Suggestion uses the hovered visit, keeps keyboard focus and forgets only that address', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  const visited = 'https://history.com/this-day-in-history/1906/san-francisco-earthquake'
+  const other = 'https://travel.example/rome'
+  await p.evaluate(
+    async ({ profileId, visited, other }) => {
+      for (const [url, title] of [
+        [other, 'The history of Rome'],
+        [visited, 'The Great San Francisco Earthquake'],
+      ]) {
+        await window.arc.request('visit', { profileId, page: { url, title }, count: true })
+      }
+      await window.arc.request('recordPick', { profileId, query: 'quake', choice: visited })
+    },
+    { profileId, visited, other },
+  )
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('history')
+  const selected = p.locator('.result.selected')
+  const visit = p.getByRole('option').filter({ hasText: 'Francisco' })
+  await expect(visit).toBeVisible()
+  await expect(selected).toContainText('View History')
+  await expect(selected.locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌘Y' : 'Ctrl+Y')
+  await expect(selected.locator('kbd')).toHaveCSS('height', '23px')
+  await expect(selected.locator('.result-arrow')).toHaveCount(0)
+  const remove = visit.getByRole('button', { name: 'Delete Suggestion' })
+  await expect(remove).toBeHidden()
+  await visit.hover()
+  await expect(remove).toBeVisible()
+  await remove.hover()
+  await expect(selected).toContainText('View History')
+  const tip = p.getByRole('tooltip').filter({ hasText: 'Delete Suggestion' })
+  await expect(tip).toBeVisible()
+  await expect(tip.locator('kbd')).toHaveCount(3)
+  await d.snap(info.outputPath('command-history-hover.png'))
+  await remove.click()
+  await expect(visit).toHaveCount(0)
+  await expect(field).toBeFocused()
+  await expect(selected).toContainText('View History')
+  await expect
+    .poll(() =>
+      p.evaluate(
+        async (profileId) =>
+          (await window.arc.request('commandMemory', { profileId, query: 'quake' })).choice,
+        profileId,
+      ),
+    )
+    .toBeUndefined()
+  const keystroke = mod + '+Alt+Backspace'
+  await field.press(keystroke)
+  await expect(field).toHaveValue('history')
+  const rome = p.getByRole('option').filter({ hasText: 'history of Rome' })
+  await expect(rome).toBeVisible()
+  const index = await rome.evaluate((el) => Array.from(el.parentElement!.children).indexOf(el))
+  for (let i = 0; i < index; i++) await field.press('ArrowDown')
+  await expect(rome).toHaveAttribute('aria-selected', 'true')
+  await field.press(keystroke)
+  await expect(rome).toHaveCount(0)
+  await expect(field).toHaveValue('history')
+  await field.press('Escape')
+  await d.restart()
+  const found = await d.page.evaluate(
+    (profileId) => window.arc.request('history', { profileId, query: 'history' }),
+    profileId,
+  )
+  expect(found.filter((row) => row.url === visited || row.url === other)).toEqual([])
+})
+
+test('Replace Pin with Current Page keeps the live document and goes away at home', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('D', [primary])
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  const id = (await d.snapshot()).spaces[0].activeId!
+  const page = async () => activePage(tabById(await d.snapshot(), id)!)
+  expect((await page()).home?.url).toBe(d.url)
+  await d.guest("document.querySelector('input').value='Keep this draft'")
+  await d.guestKey('T', [primary])
+  const field = p.locator('.command input')
+  await field.fill('repla')
+  const selected = p.locator('.result.selected')
+  await expect(selected).toHaveText('Replace Pin with Current Page')
+  await expect(selected.locator('.result-arrow')).toHaveCount(0)
+  await d.snap(info.outputPath('command-replace.png'))
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await expect.poll(page).toMatchObject({ home: { url: d.url + 'next', title: 'Italian Gardens' } })
+  expect(await d.guest("document.querySelector('input').value")).toBe('Keep this draft')
+  await d.guestKey('T', [primary])
+  await field.fill('replace')
+  await expect(p.getByText('Replace Pin with Current Page')).toHaveCount(0)
+  await field.press('Escape')
+  await d.restart()
+  expect((await page()).home?.url).toBe(d.url + 'next')
+})
+
+test('IME marked text updates the preview without committing, completing or moving its composing range', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  const selected = p.locator('.result.selected')
+  const cdp = await p.context().newCDPSession(p)
+  try {
+    await cdp.send('Input.insertText', { text: '花束' })
+    await cdp.send('Input.imeSetComposition', { text: 'さわ', selectionStart: 2, selectionEnd: 2 })
+    await expect(field).toHaveValue('花束さわ')
+    await expect(selected).toHaveText('花束さわ')
+    await expect(selected.locator('.result-arrow')).toHaveCount(0)
+    await expect(selected.locator('.result-search')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await d.snap(info.outputPath('command-composition.png'))
+    await cdp.send('Input.imeSetComposition', { text: '渡され', selectionStart: 3, selectionEnd: 3 })
+    await expect(selected).toHaveText('花束渡され')
+    await cdp.send('Input.insertText', { text: '渡された' })
+    await expect(field).toHaveValue('花束渡された')
+    await expect(selected).toHaveText('花束渡された')
+    await field.press('Escape')
+    await expect(field).toHaveCount(0)
+  } finally {
+    await cdp.detach()
+  }
+})
+
+test('address completion preserves native editor undo and redo', async ({ desktop: d }) => {
+  await d.skip()
+  const p = d.page
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.pressSequentially('twit')
+  await expect(field).toHaveValue('twitch.tv')
+  await field.press(mod + '+z')
+  await expect(field).toHaveValue('')
+  await field.press(mod + '+Shift+z')
+  await expect(field).toHaveValue('twitch.tv')
+  await field.press('Backspace')
+  await expect(field).toHaveValue('twit')
+})
+
+test('fifteen matches cycle behind a five-row window and preview URLs without searching for the preview', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  await p.evaluate(async (profileId) => {
+    for (let i = 1; i <= 20; i++)
+      await window.arc.request('visit', {
+        profileId,
+        page: { title: 'Joo Gallery ' + i, url: 'https://joodaloop.example/art/' + i },
+        count: true,
+      })
+  }, profileId)
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  const list = p.getByRole('listbox')
+  const items = list.getByRole('option')
+  const selected = list.locator('.result.selected')
+  await field.pressSequentially('joo')
+  await expect(items).toHaveCount(15)
+  await expect(field).toHaveValue(/^joodaloop\.example\/art\/\d+$/)
+  const texts = await items.allTextContents()
+  const selection = () => field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])
+  expect(await selection()).toEqual([3, (await field.inputValue()).length])
+  await expect(list).toHaveCSS('height', '246px')
+  await expect(p.locator('.command')).toHaveCSS('height', '328px')
+  const scroll = () => list.evaluate((el) => el.scrollTop)
+  await d.snap(info.outputPath('command-prefix.png'))
+  await field.press('ArrowUp')
+  await expect(selected).toHaveAttribute('id', 'result-14')
+  await expect(field).toHaveValue(/^joodaloop\.example\/art\/\d+$/)
+  expect(await selection()).toEqual([3, (await field.inputValue()).length])
+  await expect.poll(scroll).toBe(500)
+  await expect(selected).toBeInViewport({ ratio: 1 })
+  await d.snap(info.outputPath('command-last.png'))
+  await field.press('ArrowDown')
+  await expect(selected).toHaveAttribute('id', 'result-0')
+  await expect.poll(scroll).toBe(0)
+  await field.press('ArrowDown')
+  await expect(selected).toHaveAttribute('id', 'result-1')
+  await expect(field).toHaveValue('joo')
+  for (let i = 0; i < 4; i++) await field.press('ArrowDown')
+  await expect.poll(scroll).toBe(50)
+  await expect(selected).toHaveAttribute('id', 'result-5')
+  await expect(items).toHaveText(texts)
+  await field.press('u')
+  await expect(field).toHaveValue('joou')
+  await expect.poll(scroll).toBe(0)
+  await expect(selected).toHaveText('joou')
+})
+
+test('a visited root completes from one letter, and an unrelated letter falls back to Search', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  await p.evaluate(
+    (profileId) =>
+      window.arc.request('visit', {
+        profileId,
+        page: { title: 'YouTube', url: 'https://www.youtube.com/' },
+        count: true,
+      }),
+    profileId,
+  )
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.press('y')
+  await expect(field).toHaveValue('youtube.com')
+  await expect(p.locator('.result.selected')).toHaveText('YouTube — youtube.com')
+  await expect(p.locator('.result').nth(1)).toHaveText('y')
+  await field.pressSequentially('zzq')
+  await expect(field).toHaveValue('yzzq')
+  await expect(p.locator('.result.selected')).toHaveText('yzzq')
+})

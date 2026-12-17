@@ -3,30 +3,40 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEve
 import {
   ArrowRight,
   Calculator,
-  Columns2,
-  Command,
+  Clock3,
   Globe,
   Info,
   LockKeyhole,
   LockKeyholeOpen,
   Puzzle,
   Search,
-  Trash2,
   X,
 } from 'lucide-react'
 import type { SiteSearch } from '../../shared/types'
-import { type Result } from '../../shared/ranking'
+import { resultKey, resultPreview, type Result } from '../../shared/ranking'
 import { completeAddress, matchSite, siteColor } from '../../shared/search'
-import { current, useUI } from '../store'
+import { current, isMac, useUI } from '../store'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { Keys } from '../common/Controls'
+import { CommandGlyph } from './CommandGlyph'
 import { SuggestionsNotice } from './SuggestionsNotice'
 import { runResult } from './run'
+import { useResultScroll } from './useResultScroll'
+import { useFieldHistory } from './useFieldHistory'
 import { usePlacement } from './placement'
 import { useResults, type Bar } from './useResults'
 
-function ResultIcon({ result: r, size = 15 }: { result?: Result; size?: number }) {
+function ResultIcon({
+  result: r,
+  size = 15,
+  field = false,
+}: {
+  result?: Result
+  size?: number
+  field?: boolean
+}) {
   if (!r) return <Search size={size} strokeWidth={2.35} />
+  if (r.kind === 'history' && !field && !r.favicon) return <Clock3 size={size} strokeWidth={2.2} />
   if (r.kind === 'history' || r.kind === 'address')
     return <Favicon url={r.url} favicon={r.favicon} size={size} />
   if (r.kind === 'tab') return <Favicon {...r.page} icon={r.icon} size={size} />
@@ -46,12 +56,16 @@ function ResultIcon({ result: r, size = 15 }: { result?: Result; size?: number }
     ) : (
       <Puzzle size={size} />
     )
-  if (r.kind === 'command') {
-    if (r.action.id.startsWith('clear')) return <Trash2 size={size} />
-    if (r.action.id.toLowerCase().includes('split')) return <Columns2 size={size} />
-    return <Command size={size} />
-  }
+  if (r.kind === 'command') return <CommandGlyph id={r.action.id} title={r.title} size={size} />
   return <Search size={size} strokeWidth={2.2} />
+}
+
+function identity(result: Result) {
+  return (
+    result.kind +
+    ':' +
+    (result.kind === 'search' ? result.url : result.kind === 'tab' ? result.id : resultKey(result))
+  )
 }
 
 export function CommandBar({ bar }: { bar: Bar }) {
@@ -67,24 +81,29 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const [actions, setActions] = useState(bar.mode === 'actions')
   const [site, setSite] = useState<SiteSearch>()
   const [index, setIndex] = useState(0)
+  const [picked, pick] = useState<string>()
   const [notice, showNotice] = useState(false)
   const [completion, allowCompletion] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const hover = useRef(false)
+  const [hovered, hover] = useState<number>()
   const before = useRef('')
   const previousScope = useRef('')
   const selectAll = useRef(location)
   const query = text.trim()
   const scope = site?.name ?? (actions ? 'Actions' : '')
   const { results, forget, remoteEnabled } = useResults(bar, text, actions, completion, site)
-  const selected = Math.min(index, Math.max(0, results.length - 1))
+  // A late history or network response may move an explicitly chosen
+  // result. Follow that result without running a new query for its preview.
+  const match = picked ? results.findIndex((row) => identity(row) === picked) : -1
+  const selected = match >= 0 ? match : Math.min(index, Math.max(0, results.length - 1))
   const top = results[selected]
-  const siteHint = !scope && !moving ? matchSite(profile.searches, text) : undefined
+  const preview = match >= 0 && top && !moving ? resultPreview(top) : undefined
+  const siteHint = !scope && !moving && !preview ? matchSite(profile.searches, text) : undefined
   const hint = moving ? 'Move to…' : scope ? 'Search…' : 'Search or Enter URL…'
   const placement = usePlacement(split ? 'split' : bar.placement, initial)
   const suffix =
-    completion && !scope && selected === 0
+    completion && preview === undefined && !scope && selected === 0
       ? completeAddress(
           text,
           top?.kind === 'tab'
@@ -94,6 +113,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
               : undefined,
         )
       : ''
+  const value = preview ?? text + suffix
+  const list = useResultScroll(selected, results.length, notice, text, state.data.settings.animations)
   const showInfo =
     !developer && !siteHint && !scope && !notice && !state.data.settings.suggestionsNoticeDismissed
   useLayoutEffect(() => {
@@ -102,11 +123,11 @@ export function CommandBar({ bar }: { bar: Bar }) {
     if (selectAll.current) {
       field.select()
       selectAll.current = false
+    } else if (preview !== undefined) {
+      const tail = text.length > 0 && preview.toLowerCase().startsWith(text.toLowerCase())
+      field.setSelectionRange(tail ? text.length : preview.length, preview.length)
     } else if (suffix) field.setSelectionRange(text.length, text.length + suffix.length)
-  }, [text, suffix, scope])
-  useLayoutEffect(() => {
-    panel.current?.querySelector('.result.selected')?.scrollIntoView({ block: 'nearest' })
-  }, [selected, notice])
+  }, [text, suffix, scope, preview])
   useLayoutEffect(() => {
     if (previousScope.current === scope) return
     previousScope.current = scope
@@ -119,10 +140,18 @@ export function CommandBar({ bar }: { bar: Bar }) {
   }, [scope, state.data.settings.animations])
   function change(next: string, complete = false) {
     setText(next)
+    pick(undefined)
     setIndex(0)
-    hover.current = false
+    hover(undefined)
     allowCompletion(complete)
   }
+  const undo = useFieldHistory(
+    input,
+    preview ?? text,
+    preview === undefined && completion,
+    scope,
+    change,
+  )
   function enterScope(search?: SiteSearch) {
     before.current = text
     setSite(search)
@@ -143,12 +172,23 @@ export function CommandBar({ bar }: { bar: Bar }) {
     }
   }
   function step(direction: number) {
-    if (results.length) setIndex((selected + direction + results.length) % results.length)
-    hover.current = false
+    if (results.length) {
+      const next = (selected + direction + results.length) % results.length
+      setIndex(next)
+      pick(identity(results[next]))
+    }
+    hover(undefined)
   }
   function key(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.nativeEvent.isComposing) return
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || (e.ctrlKey && ['n', 'p'].includes(e.key))) {
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
+    if ((isMac() ? e.metaKey : e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault()
+      undo(e.shiftKey)
+    } else if (
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowUp' ||
+      (e.ctrlKey && ['n', 'p'].includes(e.key))
+    ) {
       e.preventDefault()
       step(e.key === 'ArrowDown' || e.key === 'n' ? 1 : -1)
     } else if (e.key === 'Enter') {
@@ -168,6 +208,14 @@ export function CommandBar({ bar }: { bar: Bar }) {
     } else if (e.key === 'Escape' && notice) {
       e.preventDefault()
       showNotice(false)
+    } else if (
+      e.key === 'ArrowRight' &&
+      preview !== undefined &&
+      input.current?.selectionEnd === value.length
+    ) {
+      e.preventDefault()
+      change(value)
+      input.current.setSelectionRange(value.length, value.length)
     } else if (e.key === 'ArrowRight' && input.current?.selectionStart === text.length && top) {
       if (suffix) {
         e.preventDefault()
@@ -179,12 +227,30 @@ export function CommandBar({ bar }: { bar: Bar }) {
       }
     } else if ((e.key === 'ArrowLeft' || e.key === 'Home') && suffix) {
       allowCompletion(false)
-    } else if (e.key === 'Backspace' && e.shiftKey && top?.kind === 'history') {
+    } else if (e.key === 'Backspace' && (isMac() ? e.metaKey : e.ctrlKey) && e.altKey && !e.shiftKey) {
       e.preventDefault()
-      forget(top.url)
+      if (top?.kind === 'history' && !e.repeat) remove(top.url, selected)
     }
   }
-  const focus = space.theme.accent === '#6341cb' && state.dark ? '#464ddb' : undefined
+  function remove(url: string, i: number) {
+    pick(undefined)
+    hover(undefined)
+    setIndex(Math.max(0, Math.min(i < selected ? selected - 1 : selected, results.length - 2)))
+    allowCompletion(false)
+    forget(url)
+    input.current?.focus()
+  }
+  const { accent, colors } = space.theme
+  const focus =
+    !colors.length || accent === '#1f2aff'
+      ? state.dark
+        ? '#464ddb'
+        : '#8989fb'
+      : accent === '#6341cb'
+        ? state.dark
+          ? '#464ddb'
+          : '#b29de2'
+        : undefined
   const color = site && siteColor(site)
   return (
     <div
@@ -203,7 +269,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
           }}
         >
           <div className="command-input">
-            {!scope && (
+            {(!scope || (actions && value)) && (
               <div className="command-leading">
                 {developer ? (
                   page?.url.startsWith('https:') ? (
@@ -211,10 +277,10 @@ export function CommandBar({ bar }: { bar: Bar }) {
                   ) : (
                     <LockKeyholeOpen size={15} />
                   )
-                ) : location && (!text || text === initial) && page ? (
+                ) : location && (!value || value === initial) && page ? (
                   <Favicon {...page} size={16} />
                 ) : (
-                  <ResultIcon result={text ? top : undefined} size={16} />
+                  <ResultIcon result={value ? top : undefined} size={16} field />
                 )}
               </div>
             )}
@@ -236,7 +302,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
-              value={text + suffix}
+              value={value}
               onChange={(e) => {
                 const event = e.nativeEvent as InputEvent
                 const value = e.target.value
@@ -248,7 +314,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 )
               }}
               onMouseUp={(e) => {
-                if (
+                if (preview !== undefined) change(preview)
+                else if (
                   suffix &&
                   e.currentTarget.selectionStart === e.currentTarget.selectionEnd &&
                   e.currentTarget.selectionStart! > text.length
@@ -274,22 +341,23 @@ export function CommandBar({ bar }: { bar: Bar }) {
             )}
           </div>
           <div
+            ref={list}
             className="results"
             role="listbox"
             id="suggestions"
-            onMouseMove={() => {
-              hover.current = true
-            }}
+            onMouseLeave={() => hover(undefined)}
           >
             {results.map((result, i) => (
               <div
                 key={i}
-                className={'result' + (i === selected ? ' selected' : '')}
+                className={
+                  'result' + (i === selected ? ' selected' : '') + (i === hovered ? ' hovered' : '')
+                }
                 role="option"
                 id={'result-' + i}
                 aria-selected={i === selected}
-                onMouseMove={() => {
-                  if (hover.current && selected !== i) setIndex(i)
+                onMouseMove={(e) => {
+                  if ((e.movementX || e.movementY) && hovered !== i) hover(i)
                 }}
                 onClick={(e) => run(result, e.metaKey || e.ctrlKey)}
               >
@@ -311,6 +379,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                   <Keys keys={result.item.shortcut} />
                 ) : (
                   result.trailing &&
+                  result.kind !== 'search' &&
                   (result.kind !== 'move' || moving) && (
                     <span className="result-trailing">{result.trailing}</span>
                   )
@@ -318,16 +387,20 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 {result.kind === 'history' && (
                   <button
                     className="delete-suggestion"
-                    aria-label="Forget Suggestion"
+                    aria-label="Delete Suggestion"
+                    data-tip="Delete Suggestion"
+                    data-tip-cursor=""
+                    data-tip-keys="Mod+Alt+Backspace"
+                    tabIndex={-1}
                     onClick={(e) => {
                       e.stopPropagation()
-                      forget(result.url)
+                      remove(result.url, i)
                     }}
                   >
-                    <X size={13} />
+                    <X size={16} strokeWidth={1.9} />
                   </button>
                 )}
-                {(i === selected || result.kind === 'tab') && (
+                {result.kind === 'tab' && (
                   <div className="result-arrow">
                     <ArrowRight size={18} strokeWidth={2.5} />
                   </div>

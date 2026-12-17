@@ -2,8 +2,6 @@ import { chooseCalendar, liveMenu } from './liveCalendar'
 import { refreshPulls } from '../spaces/GitHubFolder'
 import { archiveRange, sidebarMenu } from '../../shared/sidebarMenu'
 import {
-  activePage,
-  bookmark,
   changeFavoriteProfile,
   combine,
   descendants,
@@ -22,6 +20,7 @@ import {
   joinTabs,
   moveTo,
   openBar,
+  replacePin,
   separate,
 } from '../browser/navigation'
 import { confirm, copyPages, createFolder, duplicateItems, editBoost, execute } from '../browser/actions'
@@ -140,12 +139,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
       present({ kind: 'editPin', id }, anchor)
       break
     case 'replace':
-      organize((d) => {
-        const t = tabById(d.data, id)
-        if (!t || t.pages.length !== 1) return
-        const p = activePage(t)
-        if (p.home) p.home = bookmark(p)
-      })
+      replacePin(id)
       break
     case 'mute':
       toggleMute(targets)
