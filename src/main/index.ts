@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
 import { startExtensionIcons } from './extensions'
+import { appKit } from './appKit'
 import { allowGuests } from './guests'
 import { askSheet } from './sheets'
 import { guardWindow, guardQuit } from './unload'
@@ -454,6 +455,12 @@ if (!testing && !app.requestSingleInstanceLock()) {
       guardQuit(confirmQuit, () => windowSession.finish())
       updateMenu()
       installAppleEvents(open, !!testing)
+      appKit?.scrollPhases((code) => {
+        const phase = (['begin', 'end', 'cancel', 'momentum', 'stop'] as const)[code - 1]
+        const active = BrowserWindow.getFocusedWindow()
+        const owner = active && windows.get(active.webContents.id)
+        if (phase && owner?.ready) send(owner, 'scrollPhase', phase)
+      })
       nativeTheme.on('updated', () => {
         for (const ctx of windows.values()) send(ctx, 'appearance', nativeTheme.shouldUseDarkColors)
       })

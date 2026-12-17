@@ -4,6 +4,9 @@ import { current, get, liveViews, pageById, showLibrary } from '../store'
 import { guestAction, moveSpace, focusContent } from './navigation'
 
 let lastGesture = -Infinity
+export function markSidebarSwipe() {
+  lastGesture = performance.now()
+}
 
 // macOS may also send a discrete swipe with three-finger navigation
 // enabled. A swipe above the page and one above the sidebar have distinct

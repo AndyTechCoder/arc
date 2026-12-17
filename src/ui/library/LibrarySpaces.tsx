@@ -1,6 +1,7 @@
 import { SymbolMark } from '../common/SymbolMark'
 import { useState, type CSSProperties, type DragEvent } from 'react'
-import { Ellipsis, GripHorizontal, Paintbrush, Plus } from 'lucide-react'
+import { SpaceDisc } from '../spaces/SpaceDisc'
+import { Ellipsis, GripHorizontal, Paintbrush } from 'lucide-react'
 import type { Position, Space } from '../../shared/types'
 import { activePage, moveItems, titleOf } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
@@ -199,7 +200,7 @@ export function LibrarySpaces() {
         <Card key={space.id} space={space} />
       ))}
       <button className="manager-add" aria-label="New Space" onClick={() => execute('newSpace')}>
-        <Plus size={18} strokeWidth={2.6} />
+        <SpaceDisc />
       </button>
     </div>
   )

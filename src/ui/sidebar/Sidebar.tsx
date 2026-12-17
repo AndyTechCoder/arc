@@ -1,4 +1,5 @@
 import { pulse } from '../common/haptics'
+import { NewSpaceEdge } from '../spaces/SpaceDisc'
 import { openSpaceMenu } from '../spaces/menu'
 import { textIcon } from '../../shared/symbols'
 import { SymbolMark } from '../common/SymbolMark'
@@ -995,6 +996,7 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
       <SpaceList journey={journey} extensions={pins.grid} />
       <Shelf />
       <Dock journey={journey} />
+      {journey?.kind === 'end' && s.options.mode === 'browser' && <NewSpaceEdge />}
       <div
         className="sidebar-resize"
         role="separator"

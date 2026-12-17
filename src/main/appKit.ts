@@ -6,6 +6,7 @@ import type { Requests } from '../shared/bridge'
 type WindowAddon = {
   begin: (view: Buffer) => boolean
   feedback: (pattern: number) => boolean
+  scrollPhases: (phase: (code: number) => void) => boolean
   desktopPicture: () => Promise<Buffer | undefined> | undefined
   composeImage: (image: Buffer) => boolean
   listen: (handler: (message: string) => void) => boolean

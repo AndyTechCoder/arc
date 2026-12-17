@@ -96,10 +96,9 @@ export function moveSpace(delta: number, wrap = true) {
     showLibrary(get().lastLibrary)
     return
   }
-  if (!wrap && next === spaces.length) {
-    if (get().options.mode === 'browser') present({ kind: 'newSpace' })
-    return
-  }
+  // A discrete system swipe has no overscroll or hold. Creation at this
+  // edge belongs to the continuous sidebar gesture.
+  if (!wrap && next === spaces.length) return
   const space = spaces[wrap ? (next + spaces.length) % spaces.length : next]
   if (space) focusSpace(space.id)
 }

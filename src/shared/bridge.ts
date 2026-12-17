@@ -331,6 +331,7 @@ export interface Events {
   fullscreen: boolean
   appearance: boolean
   toast: string
+  scrollPhase: 'begin' | 'end' | 'cancel' | 'momentum' | 'stop'
   swipe: { direction: 'left' | 'right'; x: number; y: number }
   focus: boolean
   pageKey: { guestId: number; cmd: string; stroke: string; handled: boolean }

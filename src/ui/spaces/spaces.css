@@ -1096,3 +1096,99 @@
 .github-folder .actions button[aria-label] {
   margin-right: auto;
 }
+
+.new-space-edge {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  overflow: clip;
+  border-radius: inherit;
+}
+.edge-glow {
+  position: absolute;
+  top: 0;
+  right: -82px;
+  height: 100%;
+  width: 164px;
+  background: radial-gradient(ellipse closest-side, rgb(var(--rgb) / 0.22), rgb(var(--rgb) / 0));
+  opacity: calc(var(--shown, 0) * 2);
+  transform: translateX(calc((var(--shown, 0) - 1) * 10px));
+}
+.edge-progress {
+  position: absolute;
+  left: 100%;
+  top: calc(50% - 15px);
+  opacity: calc(var(--shown, 0) * 5);
+  transform: translateX(calc(5px - 47px * var(--shown, 0)));
+  filter: drop-shadow(0 1.5px 3px #0003);
+}
+.space-disc {
+  display: block;
+  width: 30px;
+  height: 30px;
+  position: relative;
+  --progress: color(display-p3 0.153 0.008 0.761);
+  --plus: color(display-p3 0.153 0.008 0.761 / 0.85);
+  --center: #ffffff70;
+  --activated: white;
+  transform-style: preserve-3d;
+  transition: transform 0.2s ease-in-out;
+}
+.space-disc.night {
+  --progress: rgb(255 255 255 / 93%);
+  --plus: rgb(255 255 255 / 80%);
+  --center: rgb(0 0 0 / 22%);
+  --activated: rgb(0 0 0 / 68%);
+}
+.disc-face,
+.disc-back {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  backface-visibility: hidden;
+}
+.disc-face {
+  background: var(--center);
+  color: var(--plus);
+}
+.disc-back {
+  background: var(--progress);
+  color: var(--activated);
+}
+.disc-face::before,
+.disc-face::after,
+.disc-back::before,
+.disc-back::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.disc-face::after,
+.disc-back::after {
+  transform: rotate(90deg);
+}
+.disc-face path {
+  stroke: var(--progress);
+  stroke-width: 2.5;
+  stroke-dasharray: var(--ring, 0) 1;
+}
+.new-space-edge .disc-back {
+  transform: rotateY(180deg);
+}
+.new-space-edge.full .space-disc {
+  transform: rotateY(180deg);
+}
+.new-space-edge.full .edge-progress {
+  animation: edge-tick 0.2s ease-in-out;
+}
+@keyframes edge-tick {
+  50% {
+    scale: 1.14;
+  }
+}

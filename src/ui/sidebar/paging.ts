@@ -3,13 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
   libraryTravel,
+  NewSpacePull,
+  newSpaceTravel,
   pageProgress,
   recedingSidebar,
   settledProgress,
   settleTarget,
 } from '../../shared/paging'
-import { current, get, showLibrary, type LibrarySection } from '../store'
-import { focusContent, focusSpace, moveSpace } from '../browser/navigation'
+import { current, get, present, showLibrary, type LibrarySection } from '../store'
+import { markSidebarSwipe } from '../browser/historySwipe'
+import { focusContent, focusSpace } from '../browser/navigation'
 
 type Route =
   | { kind: 'space'; id: string; direction: number }
@@ -24,6 +27,7 @@ interface Tracking {
   travel: number
   width: number
   speed: number
+  pull?: NewSpacePull
 }
 
 function destination(dx: number): Route {
@@ -58,6 +62,32 @@ export function usePaging() {
     let detent = false
     let momentum = false
     let priorDelta = 0
+    let touching = false
+    let coasting = false
+    let feedbackFrame = 0
+    const noMotion = () =>
+      !get().data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches
+    function edge(track: Tracking, travel: number, now: number, haptic: boolean) {
+      const el = app!.querySelector<HTMLElement>('.new-space-edge')
+      if (!el) return
+      const pull = (track.pull ??= new NewSpacePull())
+      if (pull.update(travel, now, noMotion()) && haptic) pulse('reorder')
+      el.classList.toggle('full', pull.full)
+      el.style.setProperty('--ring', String(pull.ring))
+      el.style.setProperty('--shown', String(pull.shown))
+      if (feedbackFrame || noMotion()) return
+      function step(time: number) {
+        feedbackFrame = 0
+        const running = pull.advance(time)
+        el!.style.setProperty('--shown', String(pull.shown))
+        if (running) feedbackFrame = requestAnimationFrame(step)
+      }
+      feedbackFrame = requestAnimationFrame(step)
+    }
+    const progressFor = (t: Tracking) =>
+      t.route.kind === 'end'
+        ? newSpaceTravel(t.travel, t.width) / t.width
+        : pageProgress(t.travel, t.width)
     const style = app.style
     function paint(route: Route, progress: number) {
       if (route.kind === 'library') {
@@ -82,6 +112,8 @@ export function usePaging() {
         style.removeProperty(key)
       clearTimeout(idle)
       cancelAnimationFrame(animation)
+      cancelAnimationFrame(feedbackFrame)
+      feedbackFrame = 0
       animation = 0
       drag = undefined
     }
@@ -118,28 +150,36 @@ export function usePaging() {
         else if (route.kind === 'library') {
           showLibrary(route.opening ? route.section : undefined)
           if (!route.opening) focusContent()
-        } else moveSpace(1, false)
+        } else if (get().options.mode === 'browser') present({ kind: 'newSpace', swipe: true })
       })
       requestAnimationFrame(() => {
         delete app!.dataset.finishedSwipe
       })
     }
-    function settle() {
+    function settle(released?: number) {
       if (!drag || animation) return
       const track = drag
       if (!valid(track)) return cancel()
-      const from = pageProgress(track.travel, track.width)
-      const speed = track.speed
-      const to = settleTarget(from, speed)
+      const from = progressFor(track)
+      const end = track.route.kind === 'end'
+      const speed = end ? 0 : track.speed
+      const to = end ? 0 : settleTarget(from, speed)
       const start = performance.now()
       momentum = true
-      if (!get().data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches)
-        return finish(track, !!to)
+      markSidebarSwipe()
+      if (end) {
+        // A wheel without native phases has no lift event. Only count time
+        // between actual samples, never the idle timeout after a quick flick.
+        if (track.pull?.ready(released ?? track.last)) return finish(track, true)
+        edge(track, 0, start, false)
+      }
+      if (noMotion()) return finish(track, !!to)
       function draw(now: number) {
         if (!valid(track)) return cancel()
         const progress = settledProgress(from, to, speed, now - start)
         paint(track.route, progress)
-        if (Math.abs(to - progress) <= 0.0005 || now - start >= 290) finish(track, !!to)
+        if (end ? now - start >= 420 : Math.abs(to - progress) <= 0.0005 || now - start >= 290)
+          finish(track, !!to)
         else animation = requestAnimationFrame(draw)
       }
       animation = requestAnimationFrame(draw)
@@ -169,6 +209,10 @@ export function usePaging() {
         (shift ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 10 : e.deltaMode === 2 ? libraryTravel : 1)
       if (!dx || (!shift && Math.abs(e.deltaY) > Math.abs(dx))) return
       const now = performance.now()
+      if (coasting) {
+        e.preventDefault()
+        return
+      }
       // A reversal or a strong new impulse starts a fresh gesture even
       // before the previous momentum tail would have expired.
       const fresh =
@@ -195,6 +239,7 @@ export function usePaging() {
         }
       }
       e.preventDefault()
+      markSidebarSwipe()
       if (!drag) {
         detent = false
         const route = destination(dx)
@@ -213,6 +258,10 @@ export function usePaging() {
       }
       if (!s.library && drag.travel + dx * drag.route.direction < 0) {
         const route = destination(dx)
+        if (drag.pull?.full && e.isTrusted && touching) pulse('reorder')
+        drag.pull = undefined
+        cancelAnimationFrame(feedbackFrame)
+        feedbackFrame = 0
         drag.route = route
         drag.width =
           route.kind === 'library' ? libraryTravel : Math.min(innerWidth / 2, s.layout.sidebarWidth)
@@ -230,21 +279,50 @@ export function usePaging() {
       if (next !== detent && e.isTrusted && e.deltaMode === 0 && !shift && drag.route.kind !== 'end')
         pulse('page')
       detent = next
-      paint(drag.route, pageProgress(drag.travel, drag.width))
+      const progress = progressFor(drag)
+      paint(drag.route, progress)
+      if (drag.route.kind === 'end')
+        edge(drag, progress * drag.width, now, e.isTrusted && e.deltaMode === 0 && !shift && touching)
       clearTimeout(idle)
-      idle = window.setTimeout(settle, 82)
+      idle = window.setTimeout(() => settle(), touching ? 10000 : 82)
+    }
+    // The shell receives phase boundaries, without cursor coordinates or
+    // scroll deltas. DOM wheel events retain normal hit testing.
+    const stop = window.arc.on('scrollPhase', (phase) => {
+      if (phase === 'begin') {
+        touching = true
+        coasting = momentum = scrollingCards = false
+        if (!animation && drag) {
+          clearTimeout(idle)
+          idle = window.setTimeout(() => settle(), 10000)
+        }
+      } else if (phase === 'cancel') {
+        coasting = touching = false
+        cancel()
+      } else if (phase === 'stop') {
+        touching = coasting = false
+      } else {
+        touching = false
+        coasting = phase === 'momentum' && (!!drag || momentum)
+        if (drag) settle(performance.now())
+      }
+    })
+    function blur() {
+      coasting = touching = false
+      cancel()
     }
     app.addEventListener('wheel', wheel, { passive: false })
     window.addEventListener('pointerdown', cancel, true)
     window.addEventListener('keydown', cancel, true)
-    window.addEventListener('blur', cancel)
+    window.addEventListener('blur', blur)
     window.addEventListener('resize', cancel)
     return () => {
+      stop()
       clean()
       app.removeEventListener('wheel', wheel)
       window.removeEventListener('pointerdown', cancel, true)
       window.removeEventListener('keydown', cancel, true)
-      window.removeEventListener('blur', cancel)
+      window.removeEventListener('blur', blur)
       window.removeEventListener('resize', cancel)
     }
   }, [])

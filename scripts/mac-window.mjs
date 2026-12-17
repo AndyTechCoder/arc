@@ -33,6 +33,7 @@ export async function buildMacWindow() {
         '-framework',
         'CoreGraphics',
         'src/mac/wallpaper.m',
+        'src/mac/scroll.m',
         'src/mac/window.m',
         'src/mac/events.m',
         '-o',

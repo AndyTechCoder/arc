@@ -133,3 +133,67 @@ test('a change of Profile moves Favorites with the Space, and reduced motion ski
   expect(finish.to).toBeDefined()
   await expect(p.locator('.space-name')).toHaveText(['Personal'])
 })
+
+async function phase(
+  d: import('./browser').Desktop,
+  name: import('../../src/shared/bridge').Events['scrollPhase'],
+) {
+  const win = await d.app.browserWindow(d.page)
+  await win.evaluate((window, name) => window.webContents.send('arc:notice:scrollPhase', name), name)
+  await d.page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+}
+
+test('a quick pull past the last Space springs back, a held one shows the ring and opens an empty draft', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await p.getByLabel('Switch to Work').click()
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  await d.snap(info.outputPath('last-space.png'))
+  const edge = p.locator('.new-space-edge')
+  const draft = p.getByRole('complementary', { name: 'New Space' })
+  const left = (await p.locator('.space-name').boundingBox())!.x
+  const fast = await wheel(p, '.sidebar', 420)
+  expect(fast.taken).toBe(true)
+  expect(fast.from).toBeCloseTo(left - (228 * 31.5) / (228 + 31.5), 1)
+  await expect(edge).toHaveCount(0)
+  await expect(draft).toHaveCount(0)
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  await phase(d, 'begin')
+  await wheel(p, '.sidebar', 208)
+  const ring = () => edge.evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--ring')))
+  expect(await ring()).toBeCloseTo(0.649, 2)
+  await expect
+    .poll(() => edge.evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--shown'))))
+    .toBeGreaterThan(0.94)
+  await d.snap(info.outputPath('new-space-partial.png'))
+  await wheel(p, '.sidebar', 172)
+  await expect(edge).toHaveClass(/full/)
+  expect(await ring()).toBe(1)
+  await wheel(p, '.sidebar', -150)
+  await expect(edge).not.toHaveClass(/full/)
+  await phase(d, 'end')
+  await phase(d, 'momentum')
+  await wheel(p, '.sidebar', 850)
+  await phase(d, 'stop')
+  await expect(edge).toHaveCount(0)
+  await expect(draft).toHaveCount(0)
+  await phase(d, 'begin')
+  await wheel(p, '.sidebar', 365)
+  await expect(edge).toHaveClass(/full/)
+  await expect
+    .poll(() => edge.evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--shown'))))
+    .toBe(1)
+  await d.snap(info.outputPath('new-space-held.png'))
+  const disc = (await edge.locator('.space-disc').boundingBox())!
+  expect(disc.width).toBeCloseTo(30, 1)
+  expect(disc.x).toBeCloseTo(228 - 42, 0)
+  expect(disc.y).toBe(305)
+  await phase(d, 'end')
+  await expect(draft).toBeVisible()
+  await expect(draft.getByLabel('Space name', { exact: true })).toBeFocused()
+  expect((await d.snapshot()).spaces).toHaveLength(2)
+  await draft.getByRole('button', { name: 'Cancel' }).click()
+  await expect(p.locator('.space-name')).toHaveText('Work')
+})

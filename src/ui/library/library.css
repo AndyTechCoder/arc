@@ -643,8 +643,7 @@
   align-self: center;
   display: grid;
   place-items: center;
-  background: var(--accent);
-  color: var(--base);
+  filter: drop-shadow(0 1.5px 3px #0003);
   border-radius: 50%;
   flex: none;
   transition: transform 0.12s;

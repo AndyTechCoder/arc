@@ -38,3 +38,60 @@ export function recedingSidebar(fraction: number) {
   const p = Math.max(0, Math.min(1, fraction))
   return { opacity: Math.min(1, Math.max(0, 1 - 1.9 * (p - 0.05))), scale: 1 - 0.1 * p }
 }
+
+// Past the last Space the list follows the rubber band immediately, while
+// the edge and disc follow it on a separate spring. D is in logical points.
+export function newSpaceTravel(points: number, width: number) {
+  return width * (1 - 1 / (1 + (0.075 * Math.max(0, points)) / width))
+}
+
+export class NewSpacePull {
+  private crossed?: number
+  private last?: number
+  private speed = 0
+  private target = 0
+  shown = 0
+  ring = 0
+  get full() {
+    return this.crossed !== undefined
+  }
+  ready(now: number) {
+    return this.crossed !== undefined && now - this.crossed > 100
+  }
+  update(travel: number, now: number, instant = false) {
+    this.advance(now)
+    const before = this.full
+    this.ring = Math.max(0, Math.min(1, travel / 22.5))
+    this.target = Math.max(0, Math.min(1, travel / 15))
+    if (this.ring === 1) this.crossed ??= now
+    else this.crossed = undefined
+    if (instant) {
+      this.shown = this.target
+      this.speed = 0
+    }
+    return this.full !== before
+  }
+  // Solve the damped oscillator between samples. Carry speed through new
+  // input and reversals, independent of 60 vs 120 Hz displays.
+  advance(now: number) {
+    const t = Math.max(0, now - (this.last ?? now)) / 1000
+    this.last = Math.max(now, this.last ?? now)
+    const omega = (2 * Math.PI) / 0.4
+    const decay = omega * 0.8
+    const freq = omega * 0.6
+    const a = this.shown - this.target
+    const b = (this.speed + decay * a) / freq
+    const cosine = Math.cos(freq * t),
+      sine = Math.sin(freq * t)
+    const envelope = Math.exp(-decay * t)
+    const d = envelope * (a * cosine + b * sine)
+    this.shown = this.target + d
+    this.speed = envelope * freq * (b * cosine - a * sine) - decay * d
+    if (Math.abs(d) < 0.0005 && Math.abs(this.speed) < 0.01) {
+      this.shown = this.target
+      this.speed = 0
+      return false
+    }
+    return true
+  }
+}
