@@ -13,6 +13,7 @@ import {
   descendants,
   locate,
   MAX_PANES,
+  nextLinkIndex,
   pageFor,
   resetPage,
   restore,
@@ -339,14 +340,19 @@ export function openURL(
       s.peekOwner = undefined
       s.peekNew = undefined
     }
-    const added = addTab(s.data, created, dest, !options.background)
-    if (
+    const opener =
       options.referrerId &&
       !split &&
       dest.zone === 'today' &&
       tabsIn(s.data, target).includes(options.referrerId)
-    )
-      added.referrerId = options.referrerId
+        ? options.referrerId
+        : undefined
+    const position =
+      opener && dest.index === undefined
+        ? { ...dest, index: nextLinkIndex(s.data, target, opener) }
+        : dest
+    const added = addTab(s.data, created, position, !options.background)
+    if (opener) added.referrerId = opener
     if (dest.zone === 'pinned') revealItem(s, added.id, dest.spaceId)
     addedId = added.id
     if (options.background) {
@@ -468,14 +474,7 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
     : sourceId && state.peek?.id === sourceId
       ? state.peekOwner
       : undefined
-  if (original && !msg.spaceId) {
-    destination.spaceId = original.spaceId
-    if (original.zone === 'today') destination.index = (original.index ?? 0) + 1
-  } else if (source && state.peek?.id === source.id) {
-    const anchor = current(state).tab
-    const parent = anchor && locate(state.data, anchor.id, space.id)
-    if (parent?.zone === 'today') destination.index = (parent.index ?? 0) + 1
-  }
+  if (original && !msg.spaceId) destination.spaceId = original.spaceId
   const where =
     msg.where === 'check' && source
       ? webURL(source.url)?.hostname === webURL(msg.url)?.hostname

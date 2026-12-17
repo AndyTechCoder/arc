@@ -147,3 +147,48 @@ test('horizontal gestures follow page history and the opener, yielding to scroll
   await d.ready('Hotel de Russie')
   expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
 })
+
+test('new links stay in click order under a Today tab including background, nested and foreground links', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const snapshot = async () => {
+    const { items, spaces } = await d.snapshot()
+    return spaces[0].today.map((id) => {
+      const tab = items[id]
+      return tab.kind === 'tab' ? tab.pages[0].url.slice(d.url.length) : ''
+    })
+  }
+  await d.guestClick('#link', [primary])
+  await expect.poll(snapshot).toEqual(['', 'next', 'postcard'])
+  await d.guestClick('#new', [], undefined, 'middle')
+  await expect.poll(snapshot).toEqual(['', 'next', 'elsewhere', 'postcard'])
+  const row = (title: string) => d.page.locator('.side-row.tab').filter({ hasText: title }).first()
+  await row('Italian Gardens').click()
+  await d.ready('Italian Gardens')
+  await d.guest("document.querySelector('#link').href='/fr'")
+  await d.guestClick('#link', [primary])
+  await expect.poll(snapshot).toEqual(['', 'next', 'fr', 'elsewhere', 'postcard'])
+  await row('Hotel de Russie').click()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.querySelector('#new').href='/palette'")
+  await d.guestClick('#new')
+  await d.ready('Color sample')
+  await expect.poll(snapshot).toEqual(['', 'next', 'fr', 'elsewhere', 'palette', 'postcard'])
+  await d.guestKey('[', [primary])
+  await d.ready('Hotel de Russie')
+  await d.guestKey('D', [primary])
+  await d.guestClick('#new', [primary])
+  await expect.poll(snapshot).toEqual(['next', 'fr', 'elsewhere', 'palette', 'postcard'])
+  await d.open(d.url + 'filters')
+  await d.ready('Filter test')
+  await row('Hotel de Russie').click()
+  await d.guestClick('#link', [primary])
+  await expect
+    .poll(snapshot)
+    .toEqual(['next', 'filters', 'next', 'fr', 'elsewhere', 'palette', 'postcard'])
+})

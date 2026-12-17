@@ -16,6 +16,7 @@ import {
   makeFolder,
   moveItems,
   newProfile,
+  nextLinkIndex,
   openTab,
   restore,
   selectTab,
@@ -168,5 +169,44 @@ test('Back never closes a pin, a split, a duplicate, or a tab separated from its
   assert.equal(back(), parent.id)
   closeItem(data, parent.id, a.id, 'removed')
   assert.equal(back(), undefined)
+  validateWorkspace(data)
+})
+
+test('link placement keeps nested branches in order and starts over when the head of Today changes', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  function link(title: string, from?: string) {
+    const tab = openTab(
+      data,
+      'https://example.test/' + title,
+      { spaceId: space.id, zone: 'today', index: from ? nextLinkIndex(data, space, from) : 0 },
+      title,
+      false,
+    )
+    if (from) tab.referrerId = from
+    return tab.id
+  }
+  const order = () => space.today.map((id) => tabById(data, id)!.pages[0].title).join(' ')
+  link('B')
+  const root = link('A')
+  const a = link('1', root)
+  link('2', root)
+  link('1a', a)
+  link('1b', a)
+  link('3', root)
+  assert.equal(order(), 'A 1 1a 1b 2 3 B')
+  closeItem(data, a, space.id, 'closed')
+  link('4', root)
+  assert.equal(order(), 'A 4 1a 1b 2 3 B')
+  togglePin(data, root, space.id)
+  link('5', root)
+  assert.equal(order(), '4 5 1a 1b 2 3 B')
+  link('X')
+  link('Y')
+  link('Z')
+  moveItems(data, [root], { spaceId: space.id, zone: 'favorites' })
+  link('6', root)
+  link('7', root)
+  assert.equal(order(), '6 7 Z Y X 4 5 1a 1b 2 3 B')
   validateWorkspace(data)
 })

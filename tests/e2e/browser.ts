@@ -152,7 +152,7 @@ export class Desktop {
     selector: string,
     modifiers: Electron.MouseInputEvent['modifiers'] = [],
     locator = '.page-frame.active webview',
-    button: 'left' | 'right' = 'left',
+    button: 'left' | 'right' | 'middle' = 'left',
   ) {
     const { id, x, y } = await this.page
       .locator(locator)

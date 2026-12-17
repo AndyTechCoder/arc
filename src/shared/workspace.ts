@@ -277,6 +277,23 @@ export function findPage(data: Workspace, id: ID) {
   return undefined
 }
 
+// Successive links grow a contiguous run below their opener in click order.
+// A link can open links of its own. A pin starts its run at the head of
+// Today, and starts a new one when an unrelated tab takes that spot.
+export function nextLinkIndex(data: Workspace, space: Space, opener: ID) {
+  const family = new Set([opener])
+  const list = space.today
+  let index = list.indexOf(opener) + 1
+  while (index < list.length) {
+    const id = list[index]
+    const source = tabById(data, id)?.referrerId
+    if (!source || !family.has(source)) break
+    family.add(id)
+    index++
+  }
+  return index
+}
+
 // Only a single Today page can return across tabs. A pin keeps its
 // referrer in case it is unpinned, but only traverses its own history.
 export function backToReferrer(data: Workspace, pageId: ID, spaceId: ID) {
