@@ -81,6 +81,7 @@ import {
 import { installed } from './extensions'
 import { nativeMenu, syncViewMenu, windowAction } from './menus'
 import { promoteLittle, transferTabs } from './standalone'
+import { changeLittleProfile } from './littleProfile'
 import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
 import { nativePage, nativeFind } from './nativePage'
@@ -309,6 +310,7 @@ export function serveIPC(
       open(options)
     },
     promoteLittle: (ctx, options) => promoteLittle(ctx, options, main),
+    littleProfile: changeLittleProfile,
     command: (_ctx, { id }) => send(main(), 'command', id),
     menu: (ctx, { items, point }) => nativeMenu(ctx, items, point),
     pointer,

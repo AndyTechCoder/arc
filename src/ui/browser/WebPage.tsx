@@ -589,7 +589,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     if (!s.data.settings.shareTheme || s.options.mode === 'incognito' || !runtime) return
     const owner =
       s.peek?.id === id ? s.peekOwner : Object.keys(s.parked).find((key) => s.parked[key].id === id)
-    return pageTheme(s.data, id, runtime.profileId, s.spaceId, owner)
+    const spaceId = s.options.mode === 'little' ? (s.littleTarget ?? s.spaceId) : s.spaceId
+    return pageTheme(s.data, id, runtime.profileId, spaceId, owner)
   })
   const systemDark = useUI((s) => s.dark)
   const sheet = useMemo(

@@ -340,3 +340,42 @@
   display: grid;
   place-items: center;
 }
+
+.little-profile {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  gap: 4px;
+  padding: 0 6px 0 4px;
+  border-radius: 11px;
+  max-width: min(138px, 16vw);
+  flex: none;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--little-host);
+  background: rgb(24 27 31 / 7.06%);
+}
+.little-profile:hover {
+  background: rgb(24 27 31 / 11%);
+}
+.dark .little-profile {
+  background: rgb(255 255 255/12.16%);
+}
+.dark .little-profile:hover {
+  background: rgb(255 255 255/18%);
+}
+.little-profile svg {
+  flex: none;
+}
+@media (max-width: 650px) {
+  .little-profile {
+    border-radius: 50%;
+    padding: 0;
+    width: 22px;
+    justify-content: center;
+  }
+  .little-profile span,
+  .little-profile svg:last-child {
+    display: none;
+  }
+}

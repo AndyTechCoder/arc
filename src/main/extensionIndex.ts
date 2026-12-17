@@ -104,6 +104,6 @@ export function refreshExtensions(ses: Session, profileId: string, excluding?: s
 export function currentExtensions(ctx?: WindowContext) {
   if (!ctx || ctx.options.mode === 'incognito' || ctx.options.mode === 'settings') return empty
   const { data } = ctx.store
-  const profile = profileFor(data, spaceById(data, ctx.state.spaceId))
+  const profile = profileFor(data, spaceById(data, ctx.state.spaceId), ctx.options)
   return rows.get(profile.id) ?? empty
 }

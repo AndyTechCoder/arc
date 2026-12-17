@@ -112,6 +112,7 @@ interface Query {
   actionsOnly: boolean
   windowMode?: Mode
   littleTarget?: ID
+  littleProfile?: ID
   layout?: { sidebarHidden: boolean; toolbar: boolean }
   memory?: { choice?: string; usage: Record<string, number> }
   complete?: boolean
@@ -252,7 +253,11 @@ function folders(data: Workspace, space: Space) {
 }
 export function matches(args: Query): Result[] {
   const { data, space, currentId, input, mode, history, recent, suggestions, site, memory } = args
-  const profile = profileFor(data, space)
+  const profile = profileFor(
+    data,
+    space,
+    args.windowMode === 'little' ? { mode: 'little', profileId: args.littleProfile } : undefined,
+  )
   const actionsOnly = args.actionsOnly || /^\/\s/.test(input)
   const q = input.trim().replace(/^\/\s+/, '')
   if (fileHint(q) && !actionsOnly && mode !== 'move') {

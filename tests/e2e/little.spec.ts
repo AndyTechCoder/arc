@@ -1,5 +1,6 @@
 import { test, expect, primary, type Desktop } from './browser'
-import { applicationAction } from './nativeMenu'
+import { applicationAction, pick } from './nativeMenu'
+import { addStudioProfile } from './studio'
 
 async function launch(d: Desktop) {
   await d.skip()
@@ -132,4 +133,83 @@ test('a long Space list scrolls in place, one Space needs no picker, and hover s
   await d.guestKey('O', [primary, 'shift'])
   await expect(p.locator('.open-in-menu,.command')).toHaveCount(0)
   await expect(p.locator('.open-in')).toHaveText('Open in Personal')
+})
+
+type ProfileDialogs = typeof globalThis & { profileAnswers: Electron.MessageBoxOptions[] }
+const answers = (d: Desktop) => d.app.evaluate(() => (globalThis as ProfileDialogs).profileAnswers)
+async function external(d: Desktop, url: string) {
+  const next = d.app.waitForEvent('window')
+  await d.app.evaluate(({ app }, url) => app.emit('open-url', { preventDefault() {} }, url), url)
+  d.page = await next
+  await expect(d.page.locator('.little-toolbar')).toBeVisible()
+}
+async function closeLittle(d: Desktop) {
+  const c = d.page.waitForEvent('close')
+  const w = await d.app.browserWindow(d.page)
+  await w.evaluate((win) => win.close())
+  await c
+  await w.dispose()
+}
+
+test('a Profile pick in Little Arc remembers the incoming host across redirects and relaunch', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const main = d.page
+  await external(d, d.url + 'little-redirect')
+  await d.ready('Italian Gardens')
+  await expect(d.page.locator('.little-location')).toHaveText('localhost')
+  await d.guest('document.cookie="name=one"; document.querySelector("input").value="just here"')
+  const indicator = d.page.locator('.little-profile')
+  await expect(indicator).toHaveText('Default')
+  await d.app.evaluate(({ dialog }) => {
+    const log: Electron.MessageBoxOptions[] = []
+    ;(globalThis as ProfileDialogs).profileAnswers = log
+    dialog.showMessageBox = async (...args: unknown[]) => {
+      log.push(args.at(-1) as Electron.MessageBoxOptions)
+      return { response: log.length === 1 ? 1 : 0, checkboxChecked: true }
+    }
+  })
+  const change = () => pick(d, indicator, ['Studio'], false, 'left')
+  await change()
+  await expect.poll(() => answers(d)).toHaveLength(1)
+  expect((await answers(d))[0]).toMatchObject({
+    checkboxLabel: 'Don’t ask again',
+    detail: 'Each Profile has different browser data, so this webpage might look a little different.',
+  })
+  await expect(indicator).toHaveText('Default')
+  expect(await d.guest('document.cookie')).toBe('name=one')
+  await change()
+  await expect(indicator).toHaveText('Studio')
+  await d.ready('Italian Gardens')
+  await expect(d.page.locator('.open-in')).toHaveText('Open in Work')
+  expect(await d.guest('[document.cookie,document.querySelector("input").value]')).toEqual([
+    '',
+    'Testing',
+  ])
+  await d.guest('document.cookie="name=two; max-age=600"')
+  await d.snap(info.outputPath('little-studio.png'))
+  await closeLittle(d)
+  d.page = main
+  await d.restart()
+  const restarted = d.page
+  await external(d, d.url + 'little-redirect')
+  await d.ready('Italian Gardens')
+  await expect(d.page.locator('.little-profile')).toHaveText('Studio')
+  await expect(d.page.locator('.open-in')).toHaveText('Open in Work')
+  expect(await d.guest('document.cookie')).toBe('name=two')
+  await closeLittle(d)
+  d.page = restarted
+  await external(d, d.url.replace('127.0.0.1', 'localhost') + 'next')
+  await d.ready('Italian Gardens')
+  await expect(d.page.locator('.little-profile')).toHaveText('Default')
+  await expect(d.page.locator('.open-in')).toHaveText('Open in Personal')
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  })
+  await pick(d, d.page.locator('.little-profile'), ['Studio'], false, 'left')
+  await expect(d.page.locator('.little-profile')).toHaveText('Studio')
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.cookie')).toBe('name=two')
 })

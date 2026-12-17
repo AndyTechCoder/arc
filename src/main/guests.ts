@@ -186,6 +186,22 @@ type Launch = Requests['prepareGuest'][0]
 const pending = new WeakMap<WindowContext, Map<string, Launch>>()
 const launches = new WeakMap<WebContents, Launch>()
 
+// A short link may have redirected to a one-time sign-in challenge.
+// On a Profile change, go back to the address the user opened until
+// they leave the initial history entry.
+export function littleAddress(ctx: WindowContext, guest: WebContents, pageId: string) {
+  const launch = launches.get(guest)
+  if (
+    !launch ||
+    launch.pageId !== pageId ||
+    launch.profileId !== ctx.options.profileId ||
+    !webURL(launch.url) ||
+    ctx.options.mode !== 'little'
+  )
+    return
+  return guest.navigationHistory.getActiveIndex() <= 0 ? launch.url : guest.getURL()
+}
+
 // Limit scripting to guests that were admitted by this specific window.
 export function liveDocuments(ctx: WindowContext) {
   const mapped = new Map<
@@ -448,7 +464,9 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch) {
         ownsPage(ctx, launch)
       ) {
         const data = ctx.store.data
-        const theme = pageTheme(data, launch.pageId, launch.profileId, ctx.state.spaceId)
+        const spaceId =
+          ctx.options.mode === 'little' ? (ctx.littleTarget ?? ctx.state.spaceId) : ctx.state.spaceId
+        const theme = pageTheme(data, launch.pageId, launch.profileId, spaceId)
         if (theme) css = siteThemeCSS(theme, data.settings.appearance, nativeTheme.shouldUseDarkColors)
       }
     } finally {

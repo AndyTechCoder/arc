@@ -187,3 +187,21 @@ test('a final guest title arriving after shutdown cannot write through a closed 
   db.close()
   assert.doesNotThrow(() => db.visit('user', { ...item, title: 'Done' }, false))
 })
+
+test('Little Arc keeps a Profile choice per host without its address and clears deleted Profiles', () => {
+  const library = new LibraryDB()
+  try {
+    library.rememberProfile('https://www.example.org:8443/signup?secret=token', 'one')
+    assert.equal(library.profileForLink('https://example.org/other'), 'one')
+    assert.equal(library.profileForLink('http://work.example.org/'), undefined)
+    library.rememberProfile('http://work.example.org/', 'two')
+    library.rememberProfile('http://EXAMPLE.org:4000/path', 'three')
+    assert.equal(library.profileForLink('https://www.example.org/'), 'three')
+    library.clearProfile('three')
+    assert.equal(library.profileForLink('https://example.org/'), undefined)
+    assert.equal(library.profileForLink('https://work.example.org/'), 'two')
+    assert.equal(library.profileForLink('file:///etc/name'), undefined)
+  } finally {
+    library.close()
+  }
+})

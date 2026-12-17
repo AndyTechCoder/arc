@@ -252,7 +252,7 @@ export function promotionSpace(s = state) {
 
 export function current(s = state) {
   const space = spaceById(s.data, s.spaceId)
-  const profile = profileFor(s.data, space)
+  const profile = profileFor(s.data, space, s.options)
   const id = s.selected[space.id] === undefined ? space.activeId : s.selected[space.id]
   const tab = s.options.mode === 'little' ? undefined : tabById(s.data, id)
   const primary = s.little ?? (tab && activePage(tab))

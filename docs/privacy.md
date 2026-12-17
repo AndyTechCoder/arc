@@ -264,3 +264,9 @@ This action only supports a visible top-level field on a secure page. Usernames 
 Memory Saver in More Settings → Performance unloads inactive pages while leaving their tabs in the sidebar. It starts at 30 minutes. Active pages, playback, calls, shared screens, parked previews and edited forms are protected. Several frequently updated apps stay live, including Notion, Slack workspaces, Google documents, Gmail, Outlook, Linear and some messaging sites. A live page can still run scripts and use the network. Close it to stop that document.
 
 Auto-Archive follows the separate timer in Settings → Profiles. Pin a tab to keep it in the sidebar past that timer. Reloading a discarded page can reset in-page state.
+
+### Little Arc site preferences
+
+When you choose a different Profile in Little Arc's address field and confirm, future links from other apps for that host can use the new Profile. The choice stays in the local Library. The matching key uses SHA-256 of the host without the leading `www.` and does not include a path, port or query. This hash is not encryption and a guessed site can be checked against it. Opening a link alone does not record a preference. To replace it, choose another Profile for that site. Deleting a Profile clears its choices.
+
+The Profile change starts a new page with that Profile's own cookies, extensions, search engine and site settings. On the first history entry the app reopens the original address, which may redirect to sign-in again. On a later entry it opens the current address. The switch does not copy forms, site storage, cookies or session history across Profiles.

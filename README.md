@@ -54,7 +54,7 @@ Choose **Window → Stay On Top** to float just that window. **View → Appearan
 
 Use ⌘N for another window with its own selected tab, sidebar width, toolbar and open folders. Quit with both windows open to bring them back together next time. Change this under **Settings → Advanced → When opening Arc, restore windows from previous session**.
 
-Press ⌥⌘N for Little Arc. Its **Open in** button follows the last browser window you used. Press ⌘O to continue there or ⇧⌘O to search Spaces and pick one with Return. A move within the same Profile keeps the running page, including unsent forms. Another Profile opens the address in its own session.
+Press ⌥⌘N for Little Arc. Its **Open in** button follows the last browser window you used. Press ⌘O to continue there or ⇧⌘O to search Spaces and pick one with Return. A move within the same Profile keeps the running page, including unsent forms. Another Profile opens the address in its own session. With more than one Profile, click the name in Little Arc’s address field to switch. The app remembers this choice for future links to that site on this computer.
 
 Open **Settings → Account** to customize your local membership card, then save it as a PNG, copy it or share it on a Mac. The tab takes your first name after you edit it. **Gift Arc to a Friend** shares a link to this project.
 

@@ -7,6 +7,7 @@ import type { WindowContext } from './windows'
 
 function profile(ctx: WindowContext) {
   return (
+    (ctx.options.mode === 'little' ? ctx.options.profileId : undefined) ??
     ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId ??
     ctx.store.data.profiles[0]?.id
   )

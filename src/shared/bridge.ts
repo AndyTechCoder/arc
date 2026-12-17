@@ -237,6 +237,7 @@ export interface Requests {
   mainSpaces: [undefined, { id: ID; name: string; icon: string }[]]
   command: [{ id: string }, void]
   promoteLittle: [{ pageId: ID; spaceId: ID }, boolean]
+  littleProfile: [{ pageId: ID; guestId: number; profileId: ID }, { url: string; spaceId: ID } | null]
   menu: [{ items: NativeMenuItem[]; point?: MenuPosition }, string | null]
   pointer: [undefined, { x: number; y: number }]
   trackEdge: [boolean, { x: number; y: number } | undefined]

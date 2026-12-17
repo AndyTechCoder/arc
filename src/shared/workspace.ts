@@ -182,8 +182,16 @@ export function spaceById(data: Workspace, id: ID) {
   return data.spaces.find((s) => s.id === id) ?? data.spaces[0]
 }
 
-export function profileFor(data: Workspace, space: Space) {
-  return data.profiles.find((p) => p.id === space.profileId) ?? data.profiles[0]
+export function profileFor(data: Workspace, space: Space, options?: { mode: Mode; profileId?: ID }) {
+  // A Little Arc owns its Profile even if its original Space is reassigned.
+  const independent = options?.mode === 'little' && data.profiles.find((p) => p.id === options.profileId)
+  return independent || data.profiles.find((p) => p.id === space.profileId) || data.profiles[0]
+}
+
+export function littleSpace(data: Workspace, last: ID, profileId?: ID) {
+  const recent = spaceById(data, last)
+  if (!profileId || recent.profileId === profileId) return recent
+  return data.spaces.find((s) => s.profileId === profileId) ?? recent
 }
 
 export function tabById(data: Workspace, id?: ID | null) {

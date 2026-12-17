@@ -9,7 +9,18 @@ import { localFile } from '../../shared/localFile'
 import type { Space } from '../../shared/types'
 import { SymbolMark } from '../common/SymbolMark'
 import { Lights, IconButton } from '../common/Controls'
-import { current, isMac, present, promotionSpace, useUI } from '../store'
+import {
+  current,
+  isMac,
+  present,
+  promotionSpace,
+  useUI,
+  notifyError,
+  request,
+  update,
+  hidePanel,
+} from '../store'
+import { pageFor } from '../../shared/workspace'
 import { addressMenu, QuoteButton } from './Toolbar'
 import { openBar, promote } from './navigation'
 import { swipeHistory } from './historySwipe'
@@ -23,6 +34,53 @@ function spaceColors({ theme }: Space) {
     '--space-name-night': tone.tintedLight,
     '--space-fill': theme.colors[0] ?? '#6d71ff',
   } as CSSProperties
+}
+
+function ProfileIndicator() {
+  const state = useUI()
+  const { page, status, profile } = current(state)
+  if (!page || !status?.guestId || state.data.profiles.length < 2) return null
+  const pageId = page.id
+  const guestId = status.guestId
+  async function choose(x: number, y: number) {
+    const profileId = await request('menu', {
+      items: state.data.profiles.map((p) => ({ id: p.id, label: p.name, checked: p.id === profile.id })),
+      point: { x, y },
+    })
+    if (!profileId || profileId === profile.id) return
+    const result = await request('littleProfile', { pageId, guestId, profileId })
+    if (!result) return
+    update((s) => {
+      if (s.little?.id !== pageId) return
+      hidePanel(s)
+      s.find = undefined
+      s.options.profileId = profileId
+      s.spaceId = s.options.spaceId = s.littleTarget = result.spaceId
+      s.little = pageFor(result.url)
+    })
+  }
+  return (
+    <button
+      className="little-profile"
+      aria-label={'Change Profile, ' + profile.name}
+      data-tip={'Change Profile • ' + profile.name}
+      aria-haspopup="menu"
+      onClick={(e) => void choose(e.clientX, e.clientY).catch(notifyError)}
+    >
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden>
+        <circle cx="7" cy="7" r="7" fillOpacity=".13" />
+        <path
+          d="M4.9 4.45v1.65m4.2-1.65v1.65M4.1 8.3c.75 2.61 5.05 2.61 5.8 0"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          stroke="currentColor"
+          fill="none"
+        />
+      </svg>
+      <span className="truncate">{profile.name}</span>
+      <ChevronDown size={10} strokeWidth={2.5} />
+    </button>
+  )
 }
 
 function LittleAddress() {
@@ -72,6 +130,7 @@ function LittleAddress() {
         </span>
       </button>
       {quote && <QuoteButton page={page} />}
+      {url && <ProfileIndicator />}
       {url && (
         <IconButton
           label="Extensions"

@@ -109,6 +109,7 @@ export function useResults(
       layout: state.layout,
       windowMode: state.options.mode,
       littleTarget: state.littleTarget,
+      littleProfile: state.options.profileId,
       suggestions:
         remoteEnabled && remote?.profileId === profile.id && remote.query === query ? remote.items : [],
       site,

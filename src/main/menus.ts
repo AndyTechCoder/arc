@@ -222,7 +222,8 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     if (active) syncViewMenu(active)
   })
   const prefs =
-    browser && profileFor(browser.store.data, spaceById(browser.store.data, browser.state.spaceId))
+    browser &&
+    profileFor(browser.store.data, spaceById(browser.store.data, browser.state.spaceId), browser.options)
   const suggested = extensionKeys(bound, keys, mac, prefs?.extensionShortcuts)
   if (browser && prefs) bindCommands(browser, prefs.id, bound, suggested)
   extensionBindings.clear()
@@ -526,7 +527,11 @@ export function pageMenu(
   const operate = mediaAction(ctx, guest, p)
   const link = webURL(p.linkURL)
   const source = webURL(p.srcURL)
-  const engine = profileFor(ctx.store.data, spaceById(ctx.store.data, ctx.state.spaceId)).engine
+  const engine = profileFor(
+    ctx.store.data,
+    spaceById(ctx.store.data, ctx.state.spaceId),
+    ctx.options,
+  ).engine
   const selected = p.selectionText.trim()
   const short =
     selected.replace(/\s+/g, ' ').slice(0, 42).toWellFormed() + (selected.length > 42 ? '…' : '')

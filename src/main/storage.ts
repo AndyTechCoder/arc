@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
 import { localFile } from '../shared/localFile'
+import { hostOf } from '../shared/urls'
 import type { ChosenFile } from './fileReader'
 import { maxDefaults } from '../shared/max'
 import { localDay } from '../shared/membership'
@@ -199,6 +200,9 @@ export class LibraryDB {
       CREATE INDEX IF NOT EXISTS history_date ON history(profile,lastVisit DESC);
       CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY, profile TEXT, started INTEGER, payload TEXT);
       CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS littleProfiles(
+        siteHash TEXT PRIMARY KEY, profile TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS picks(
         profile TEXT NOT NULL, queryHash TEXT NOT NULL, choice TEXT NOT NULL, touched INTEGER NOT NULL,
         PRIMARY KEY(profile,queryHash)
@@ -378,7 +382,23 @@ export class LibraryDB {
     this.visits.clear(profile, url, since)
   }
 
+  // Keep an explicit Little Arc pick on this device. Match the host
+  // without www, ignoring the path, port and query string.
+  profileForLink(url: string): ID | undefined {
+    const host = hostOf(url)
+    if (!host) return
+    return this.db.prepare('SELECT profile FROM littleProfiles WHERE siteHash=?').get(queryHash(host))
+      ?.profile as ID | undefined
+  }
+
+  rememberProfile(url: string, profile: ID) {
+    const host = hostOf(url)
+    if (host)
+      this.db.prepare('INSERT OR REPLACE INTO littleProfiles VALUES(?,?)').run(queryHash(host), profile)
+  }
+
   clearProfile(id: ID) {
+    this.db.prepare('DELETE FROM littleProfiles WHERE profile=?').run(id)
     this.removeHistory(id)
     this.db.prepare('DELETE FROM documents WHERE profile=?').run(id)
     this.db.prepare('DELETE FROM downloads WHERE profile=?').run(id)

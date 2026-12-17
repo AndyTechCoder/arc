@@ -25,7 +25,7 @@ import { windows, send, broadcast, type WindowContext } from './windows'
 import { cancelPrivateDownloads, downloadsDirectory } from './downloads'
 import { installAppleEvents } from './scripting/service'
 import { separateWorkspace } from '../shared/standalone'
-import { archiveTab, pageFor, tabFor, uid } from '../shared/workspace'
+import { archiveTab, littleSpace, pageFor, profileFor, tabFor, uid } from '../shared/workspace'
 import { documentURL, routeFor, webURL } from '../shared/urls'
 import type { WindowOptions, WindowLayout } from '../shared/bridge'
 import type { Appearance } from '../shared/types'
@@ -151,14 +151,21 @@ function external(url: string) {
     routeFor(url, settings.routes) ??
     (settings.littleArc ? 'little' : (settings.defaultSpace ?? 'current'))
   if (route === 'little') {
+    const data = workspace.data
+    const recent = recentBrowser()?.state.spaceId ?? data.lastSpaceId
+    const saved = library.profileForLink(url)
+    const preferred = data.profiles.find((p) => p.id === saved)
+    const space = littleSpace(data, recent, preferred?.id)
+    const profileId = preferred?.id ?? space.profileId
     const existing = [...windows.values()].find(
-      (w) => w.options.mode === 'little' && w.state.little?.url === url,
+      (w) =>
+        w.options.mode === 'little' && w.options.profileId === profileId && w.state.little?.url === url,
     )
     if (existing) {
       existing.window.show()
       return
     }
-    open({ mode: 'little', url })
+    open({ mode: 'little', url, spaceId: space.id, profileId: preferred?.id })
   } else
     send(mainBrowser(route === 'current' ? undefined : route), 'link', {
       url,
@@ -247,6 +254,8 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     ? store.data.lastSpaceId
     : (options.spaceId ?? last?.spaceId ?? store.data.lastSpaceId)
   options.spaceId = spaceId
+  const littleAffinity = little && !!options.profileId
+  if (little) options.profileId = profileFor(store.data, littleSpace(store.data, spaceId), options).id
   if (separate) options.profileId = store.data.profiles[0].id
   const icon = join(
     __dirname,
@@ -300,6 +309,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     options,
     inactive: reopen?.inactive,
     sharedTab: reopen?.sharedTab,
+    littleAffinity,
     ready: false,
     queue: [],
     state: {
@@ -335,7 +345,12 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     if (little) {
       // "Open in" follows the last regular window, without switching the
       // site out of the Profile it was opened in.
-      ctx.littleTarget = recentBrowser()?.state.spaceId ?? ctx.state.spaceId
+      const recent = recentBrowser()?.state.spaceId ?? ctx.state.spaceId
+      ctx.littleTarget = littleSpace(
+        store.data,
+        recent,
+        ctx.littleAffinity ? options.profileId : undefined,
+      ).id
       send(ctx, 'littleTarget', ctx.littleTarget)
     }
     syncViewMenu(ctx)
@@ -391,7 +406,9 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     if (little && ctx.state.little && !ctx.promoted && documentURL(ctx.state.little.url)) {
       const page = ctx.state.little
       const [, patches] = produceWithPatches(store.data, (data) => {
-        archiveTab(data, tabFor(page), { spaceId: ctx.state.spaceId, zone: 'today' }, 'little')
+        const space = littleSpace(data, ctx.state.spaceId, options.profileId)
+        archiveTab(data, tabFor(page), { spaceId: space.id, zone: 'today' }, 'little')
+        data.archive[0].profileId = profileFor(data, space, options).id
       })
       if (!store.commit(store.revision, patches)) {
         broadcast(store, 'patch', { revision: store.revision, patches })

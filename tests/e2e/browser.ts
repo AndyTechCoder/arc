@@ -315,6 +315,10 @@ export const test = base.extend<Fixtures>({
             }
           })
         </script>`)
+      } else if (uri === '/little-redirect') {
+        const port = (server.address() as AddressInfo).port
+        res.writeHead(302, { Location: 'http://localhost:' + port + '/next' })
+        res.end()
       } else if (uri === '/redirect') {
         res.writeHead(302, { Location: '/next' })
         res.end()

@@ -31,8 +31,7 @@ export async function promoteLittle(
   )
     return false
   const profileId = space.profileId
-  const sameProfile =
-    store.data.spaces.find((s) => s.id === source.state.spaceId)?.profileId === profileId
+  const sameProfile = source.options.profileId === profileId
   if (!sameProfile && localFile(page.url)) {
     send(source, 'toast', 'Open this file again in the destination Profile.')
     return false
