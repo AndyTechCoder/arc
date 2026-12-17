@@ -1,0 +1,91 @@
+import { DatabaseSync } from 'node:sqlite'
+import { join } from 'node:path'
+import { test, expect, mod } from './browser'
+
+test('the large-history worker keeps the latest request for each window and drops deleted pages from open bars', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'))
+  const url = 'https://gallery.example/fresco'
+  try {
+    db.prepare(
+      `WITH RECURSIVE series(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM series WHERE i<12000)
+      INSERT INTO history(profile,url,title,lastVisit,visits)
+      SELECT ?, 'https://archive.example/site/'||i, 'Architecture '||i, i, 1 FROM series`,
+    ).run(profileId)
+    db.prepare('INSERT INTO history(profile,url,title,lastVisit,visits) VALUES(?,?,?,?,?)').run(
+      'other',
+      'https://private.example/',
+      'Fresco in private gallery',
+      Date.now(),
+      100,
+    )
+  } finally {
+    db.close()
+  }
+  await p.evaluate(
+    ({ profileId, url }) =>
+      window.arc.request('visit', { profileId, page: { url, title: 'Fresco in Rome' }, count: true }),
+    { profileId, url },
+  )
+
+  // Watch actual worker submissions, leaving the read-only connection,
+  // query plan and IPC replies untouched.
+  await d.app.evaluate(() => {
+    const { Worker } = process.getBuiltinModule('node:worker_threads')!
+    const post = Worker.prototype.postMessage
+    const messages: Array<{ thread: number; query: string }> = []
+    Object.assign(globalThis, { searches: messages })
+    Worker.prototype.postMessage = function (payload: { args?: { query: string } }, ...rest) {
+      if (payload?.args?.query) messages.push({ thread: this.threadId, query: payload.args.query })
+      return post.call(this, payload, ...rest)
+    }
+  })
+  const next = d.app.waitForEvent('window')
+  await p.keyboard.press(mod + '+n')
+  const b = await next
+  const field = b.getByRole('combobox').first()
+  await expect(field).toBeFocused()
+  const [one, two] = await Promise.all(
+    [p, b].map((page, i) =>
+      page.evaluate(
+        async ({ profileId, needle }) => {
+          const results = await Promise.all(
+            ['unrelated-0', 'unrelated-1', 'unrelated-2', needle].map((query) =>
+              window.arc.request('history', { profileId, query, ranked: true, limit: 12 }),
+            ),
+          )
+          return results.pop()!.map((x) => x.title)
+        },
+        { profileId, needle: i ? 'Architecture 42' : 'Fresco' },
+      ),
+    ),
+  )
+  expect(one).toEqual(['Fresco in Rome'])
+  expect(two).toHaveLength(12)
+  expect(two.every((x) => x.startsWith('Architecture ') && x.includes('42'))).toBeTruthy()
+  await field.fill('fresco')
+  const visit = b.getByRole('option').filter({ hasText: 'Fresco in Rome' })
+  await expect(visit).toBeVisible()
+  const messages = await d.app.evaluate(
+    () => (globalThis as unknown as { searches: { query: string; thread: number }[] }).searches,
+  )
+  expect(messages.map((m) => m.query)).toEqual(
+    expect.arrayContaining(['Fresco', 'fresco', 'Architecture 42']),
+  )
+  expect(new Set(messages.map((m) => m.thread)).size).toBe(1)
+  await p.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+    profileId,
+    url,
+  })
+  await expect(visit).toHaveCount(0)
+  await expect(field).toHaveValue('fresco')
+  await expect(b.locator('.result.selected')).toHaveText('fresco')
+  await field.fill('architecture 29')
+  await expect(b.locator('.result-history').first()).toBeVisible()
+  await field.fill('fresco')
+  await expect(visit).toHaveCount(0)
+})

@@ -6,6 +6,10 @@ This project runs locally without an Arc account. It does not upload your worksp
 
 **Online search suggestions start off.** The Command Bar checks open tabs, local history, a list of common addresses, folders, commands and shortcuts. Arithmetic is evaluated locally. Picking a result can change the order of later results in that Profile. A local database keeps up to 2,048 associations between a hash of a query and the chosen result, which can include a URL. Short queries can be guessed from their hashes. The database also keeps action counts.
 
+For large libraries, a separate thread reads the regular local database to find suggestions. The index contains titles and addresses. Deleting the corresponding page removes its index entry and learned selections. Private windows keep their own in-memory database.
+
+On macOS, spell checking uses the system service. On Linux, Chromium can download dictionaries from Google's servers when spell checking is enabled. The download request names a dictionary and language. Spell checking then runs locally.
+
 In **Settings → Profiles**, choose the Profile and turn on **Include search engine suggestions** to send eligible text to the selected provider after a short pause. Google, DuckDuckGo and Bing have suggestion integrations. Queries that already look like addresses, scoped Site Search terms and Incognito suggestions stay local while you type. Submitting a web search sends the terms to its provider, including in Incognito. Opening a site contacts that site and may load resources from others.
 
 ## On this computer

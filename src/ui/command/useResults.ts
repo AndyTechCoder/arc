@@ -37,18 +37,27 @@ export function useResults(
     ['Google', 'Bing', 'DuckDuckGo'].includes(profile.engine)
   useEffect(() => {
     if (site || moving) return
-    let stale = false
     const profileId = profile.id
-    Promise.all([
-      request('commandMemory', { profileId, query }),
-      actions
-        ? []
-        : request('history', { profileId, query, limit: query ? 30 : 15, ranked: Boolean(query) }),
-    ]).then(([memory, history]) => {
-      if (!stale) cache({ profileId, query, history, ...memory })
+    let generation = 0
+    async function read() {
+      const current = ++generation
+      const [memory, history] = await Promise.all([
+        request('commandMemory', { profileId, query }),
+        actions
+          ? []
+          : request('history', { profileId, query, limit: query ? 30 : 15, ranked: Boolean(query) }),
+      ])
+      if (generation === current) cache({ profileId, query, history, ...memory })
+    }
+    void read()
+    const stop = window.arc.on('historyChanged', (changed) => {
+      if (changed !== profileId) return
+      cache(undefined)
+      void read()
     })
     return () => {
-      stale = true
+      generation++
+      stop()
     }
   }, [query, profile.id, site, actions, moving])
   useEffect(() => {

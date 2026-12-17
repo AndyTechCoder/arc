@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
 import { localDay } from '../shared/membership'
 import { VisitLog } from './visits'
+import { historySearch, prepareSearch, type SearchQuery } from './historySearch'
+import { HistoryReader } from './historyReader'
 import { atomicWrite } from './atomic'
 import { SidebarBackups } from './backups'
 import { join } from 'node:path'
@@ -168,10 +170,13 @@ function queryHash(query: string) {
 
 export class LibraryDB {
   private db: DatabaseSync
+  private reader?: HistoryReader
+  private file?: string
   readonly firstDay?: string
   readonly visits: VisitLog
   constructor(directory?: string) {
-    this.db = new DatabaseSync(directory ? join(directory, 'Library.sqlite') : ':memory:')
+    this.file = directory ? join(directory, 'Library.sqlite') : undefined
+    this.db = new DatabaseSync(this.file ?? ':memory:')
     this.db.exec(`
       PRAGMA journal_mode=WAL;
       PRAGMA synchronous=NORMAL;
@@ -197,7 +202,12 @@ export class LibraryDB {
         PRIMARY KEY(profile,page)
       );
     `)
+    prepareSearch(this.db)
     this.visits = new VisitLog(this.db)
+    if (this.file && this.db.prepare('SELECT 1 FROM history LIMIT 1 OFFSET 4096').get()) {
+      this.reader = new HistoryReader(this.file, (q) => historySearch(this.db, q))
+      this.reader.start()
+    }
     if (directory) {
       // Older installations already have a library file. Keep the first-use
       // date separate from the sidebar so restoring a backup won't change it.
@@ -270,16 +280,20 @@ export class LibraryDB {
   }
 
   history(profile: ID, query = '', limit = 100, offset = 0, ranked = false): HistoryEntry[] {
-    const words = query.trim().split(/\s+/).slice(0, 8)
-    const where = words.map(() => "instr(lower(title || ' ' || url), lower(?)) > 0").join(' AND ')
-    const order = ranked ? 'visits * 0.2 + lastVisit / 86400000.0' : 'lastVisit'
-    const rows = this.db
-      .prepare(
-        `SELECT url, title, favicon, lastVisit, visits FROM history
-      WHERE profile=? AND ${where} ORDER BY ${order} DESC LIMIT ? OFFSET ?`,
-      )
-      .all(profile, ...words, Math.min(500, limit), offset)
-    return rows as unknown as HistoryEntry[]
+    return historySearch(this.db, { profileId: profile, query, limit, offset, ranked })
+  }
+
+  search(windowId: number, args: SearchQuery) {
+    if (!this.file || !args.ranked || !args.query?.trim()) return historySearch(this.db, args)
+    // Small profiles can return in less time than a thread round trip.
+    if (!this.reader) {
+      const large = this.db
+        .prepare('SELECT 1 FROM history WHERE profile=? LIMIT 1 OFFSET 4096')
+        .get(args.profileId)
+      if (!large) return historySearch(this.db, args)
+      this.reader = new HistoryReader(this.file, (q) => historySearch(this.db, q))
+    }
+    return this.reader.query(windowId, args)
   }
 
   saveNavigation(profile: ID, page: ID, url: string, stack: SavedNavigation, now = Date.now()) {
@@ -364,6 +378,7 @@ export class LibraryDB {
   }
 
   close() {
+    this.reader?.close()
     this.db.close()
   }
 }

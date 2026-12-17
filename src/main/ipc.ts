@@ -334,8 +334,7 @@ export function serveIPC(
       clearNavigation(ctx, profileId, urls)
       broadcast(ctx.store, 'historyChanged', profileId)
     },
-    history: (ctx, arg) =>
-      ctx.library.history(arg.profileId, arg.query, arg.limit, arg.offset, arg.ranked),
+    history: (ctx, arg) => ctx.library.search(ctx.window.id, arg),
     visit: (ctx, arg) => {
       ctx.library.visit(arg.profileId, arg.page, arg.count)
       broadcast(ctx.store, 'visitRecorded', arg.profileId)

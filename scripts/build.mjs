@@ -59,6 +59,7 @@ const [, , main, ui] = await Promise.all([
     entryPoints: {
       updates: 'src/preload/updates.ts',
       main: 'src/main/index.ts',
+      'history-worker': 'src/main/historyWorker.ts',
       shell: 'src/preload/shell.ts',
       guest: 'src/preload/guest.ts',
       'extension-popup': 'src/preload/extensionPopup.ts',
