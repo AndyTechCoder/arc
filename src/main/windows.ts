@@ -54,9 +54,11 @@ export function fromGuest(guest: WebContents | null) {
   return host && !host.isDestroyed() ? windows.get(host.id) : undefined
 }
 export function send<K extends keyof Events>(ctx: WindowContext, name: K, payload: Events[K]) {
+  // Native windows and their control views can finish closing in either order.
+  if (ctx.window.isDestroyed() || ctx.window.webContents.isDestroyed()) return
   if (!ctx.ready) {
     ctx.queue.push(() => send(ctx, name, payload))
-  } else if (!ctx.window.isDestroyed()) {
+  } else {
     ctx.window.webContents.send('arc:notice:' + name, payload)
   }
 }

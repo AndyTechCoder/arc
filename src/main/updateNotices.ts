@@ -21,7 +21,11 @@ let retry = 0
 
 function regular(ctx: WindowContext) {
   return (
-    ctx.options.mode === 'browser' && ctx.store === ctx.shared && ctx.ready && !ctx.window.isDestroyed()
+    ctx.options.mode === 'browser' &&
+    ctx.store === ctx.shared &&
+    ctx.ready &&
+    !ctx.window.isDestroyed() &&
+    !ctx.window.webContents.isDestroyed()
   )
 }
 

@@ -35,8 +35,10 @@ export function desktopFrame(options: BrowserWindowConstructorOptions, move: boo
   base.on('resize', layout)
   base.contentView.on('bounds-changed', layout)
   base.on('focus', () => {
-    if (!wc.isDestroyed() && !base.contentView.children.some((v) => v !== controls && v.getVisible()))
-      wc.focus()
+    // AppKit can deliver one last focus notification while the native
+    // window is gone and its independently owned renderer is still live.
+    if (base.isDestroyed() || wc.isDestroyed()) return
+    if (!base.contentView.children.some((v) => v !== controls && v.getVisible())) wc.focus()
   })
   base.once('closed', () => {
     foregrounds.delete(base)

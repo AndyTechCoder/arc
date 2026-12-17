@@ -50,7 +50,8 @@ export class Desktop {
     })
     this.app.process().stderr?.on('data', (data) => {
       const message = String(data)
-      if (message.includes('Failed to save the sidebar')) this.errors.push(message.slice(0, 512))
+      if (/Failed to save the sidebar|Uncaught exception/.test(message))
+        this.errors.push(message.slice(0, 800))
       if (/Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
         console.log(message.slice(0, 1200))
     })
@@ -417,7 +418,6 @@ export const test = base.extend<Fixtures>({
     try {
       await desktop.launch()
       await use(desktop)
-      expect(desktop.errors).toEqual([])
     } finally {
       if (desktop.app?.process().exitCode === null) {
         if (testInfo.status !== testInfo.expectedStatus && desktop.page && !desktop.page.isClosed()) {
@@ -431,6 +431,7 @@ export const test = base.extend<Fixtures>({
       server.closeAllConnections()
       await rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
     }
+    expect(desktop.errors).toEqual([])
   },
 })
 export { expect }
