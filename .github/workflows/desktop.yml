@@ -198,14 +198,26 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --ignore-scripts --no-audit
       - name: Measure continuous and circular corner masks at three sizes
         run: |
           mkdir -p test-results
           swift scripts/corner-samples.swift test-results/reference-corners.png
+      - name: Install only the image checker from the project lockfile
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const lock = JSON.parse(readFileSync('package-lock.json'))
+          const png = lock.packages['node_modules/pngjs']
+          const pkg = { private: true, type: 'module', devDependencies: { pngjs: png.version } }
+          const packages = { '': pkg, 'node_modules/pngjs': png }
+          writeFileSync('scripts/package.json', JSON.stringify(pkg))
+          writeFileSync('scripts/package-lock.json', JSON.stringify({ lockfileVersion: lock.lockfileVersion, packages }))
+          JS
+          npm ci --prefix scripts --ignore-scripts --no-audit --no-fund --fetch-retries=2 --fetch-timeout=30000
       - name: Inspect the signed reference application's initial window
         run: bash scripts/mac-smoke.sh reference
       - uses: actions/upload-artifact@v6
+        if: always()
         with:
           name: Reference-window
           path: |
