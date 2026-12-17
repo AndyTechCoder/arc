@@ -74,6 +74,8 @@ jobs:
         run: |
           npm run build
           node -e "const binding = require('./dist/window.node'); if (binding.begin(Buffer.alloc(0)) || binding.feedback(3)) process.exit(1)"
+      - name: Check macOS video presentation before packaging
+        run: node_modules/.bin/playwright test windows.spec.ts --grep 'element full screen' --reporter=list --output=test-player
       - name: Measure window materials on the hosted desktop
         continue-on-error: true
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[sample-material]')

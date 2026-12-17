@@ -1,27 +1,50 @@
-import type { WebContents } from 'electron'
+import type { Rectangle, WebContents } from 'electron'
 import type { WindowContext } from './windows'
 
-type Player = { guest: WebContents; priorFullscreen: boolean; closing: boolean }
+type Player = {
+  guest: WebContents
+  priorFullscreen: boolean
+  prior?: { frame: Rectangle; maximized: boolean }
+}
 const current = new WeakMap<WindowContext, Player>()
+const mac = process.platform === 'darwin'
 
 // A browser window can already occupy a macOS Space before a page asks for
-// full screen. Keep that choice separate from a video's temporary request.
-export function browserFullscreen(ctx: WindowContext) {
-  return current.get(ctx)?.priorFullscreen ?? ctx.window.isFullScreen()
+// full screen. Save the browser's geometry, never the temporary player.
+export function browserGeometry(ctx: WindowContext) {
+  const player = current.get(ctx)
+  const win = ctx.window
+  return {
+    frame: player?.prior?.frame ?? win.getNormalBounds(),
+    maximized: player?.prior?.maximized ?? win.isMaximized(),
+    fullscreen: player?.priorFullscreen ?? win.isFullScreen(),
+  }
 }
 
 export function watchPlayer(ctx: WindowContext, guest: WebContents) {
+  const win = ctx.window
   guest.on('enter-html-full-screen', () => {
-    const priorFullscreen = current.get(ctx)?.priorFullscreen ?? !!ctx.nativeFullscreen
-    current.set(ctx, { guest, priorFullscreen, closing: false })
+    if (win.isDestroyed()) return
+    const previous = current.get(ctx)
+    const priorFullscreen = previous?.priorFullscreen ?? !!ctx.nativeFullscreen
+    const player: Player = { guest, priorFullscreen, prior: previous?.prior }
+    current.set(ctx, player)
+    // Electron mirrors guest full screen into the host webContents.
+    // When both request a Cocoa transition, Chromium can still report
+    // "fullscreen pending" after the element exits. Keep the browser in
+    // its own Space and use the synchronous video presentation on macOS.
+    if (mac && !priorFullscreen && !win.isFullScreen() && !win.isSimpleFullScreen()) {
+      player.prior = { frame: win.getNormalBounds(), maximized: win.isMaximized() }
+      win.setSimpleFullScreen(true)
+    }
   })
   const clear = () => {
-    if (current.get(ctx)?.guest === guest) current.delete(ctx)
+    const player = current.get(ctx)
+    if (player?.guest !== guest) return
+    current.delete(ctx)
+    if (player.prior && !win.isDestroyed() && win.isSimpleFullScreen()) win.setSimpleFullScreen(false)
   }
-  guest.on('leave-html-full-screen', () => {
-    // Electron's event may arrive before Blink has actually exited.
-    if (!current.get(ctx)?.closing) clear()
-  })
+  guest.on('leave-html-full-screen', clear)
   guest.ipc.on('arc:player-left', (event) => {
     if (!guest.isDestroyed() && event.senderFrame === guest.mainFrame) clear()
   })
@@ -30,36 +53,6 @@ export function watchPlayer(ctx: WindowContext, guest: WebContents) {
 }
 
 export function exitPlayer(ctx: WindowContext, guest: WebContents) {
-  const player = current.get(ctx)
-  if (!player || player.guest !== guest || player.closing) return
-  player.closing = true
-  const win = ctx.window
-  const request = () => {
-    if (guest.isDestroyed() || win.isDestroyed() || current.get(ctx) !== player) return
-    guest.send('leave-player')
-  }
-  request()
-  if (process.platform !== 'darwin') {
-    setTimeout(() => {
-      player.closing = false
-    }, 750).unref()
-    return
-  }
-  // AppKit enters asynchronously. A DOM exit sent during its transition
-  // can leave Chromium waiting for a native resize that never arrives.
-  // Finish the pending transition, then release the original page again.
-  const release = () => {
-    if (guest.isDestroyed() || win.isDestroyed() || current.get(ctx) !== player) return
-    if (!player.priorFullscreen && win.isFullScreen()) win.setFullScreen(false)
-    request()
-  }
-  win.once('enter-full-screen', release)
-  win.once('leave-full-screen', request)
-  setTimeout(release, 180).unref()
-  setTimeout(() => {
-    win.off('enter-full-screen', release)
-    win.off('leave-full-screen', request)
-    release()
-    player.closing = false
-  }, 1200).unref()
+  if (guest.isDestroyed() || ctx.window.isDestroyed()) return
+  guest.send('leave-player')
 }

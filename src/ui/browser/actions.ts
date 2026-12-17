@@ -581,6 +581,9 @@ export function execute(id: string) {
       void request('window', 'close')
       break
     case 'fullscreen':
+      if (state.mediaFullscreen) leavePlayer(state.mediaFullscreen)
+      else void request('window', 'fullscreen')
+      break
     case 'defaultBrowser':
       void request('window', id)
       break

@@ -338,7 +338,30 @@ test('element full screen also reveals the sidebar and returns to the original l
   // Page script must not be able to trap the user by shadowing this method.
   await d.guest("document.exitFullscreen=()=>Promise.reject(new Error('site override'));true")
   await p.getByRole('button', { name: 'Show Sidebar', exact: true }).click()
-  await expect.poll(() => d.guest('!!document.fullscreenElement')).toBe(false)
+  await expect
+    .poll(async () => {
+      const fullscreen = await d.guest('!!document.fullscreenElement')
+      if (!fullscreen) return 'windowed'
+      const win = await d.app.browserWindow(p)
+      try {
+        return {
+          native: await win.evaluate((w) => [
+            w.isFullScreen(),
+            process.platform === 'darwin' && w.isSimpleFullScreen(),
+          ]),
+          shell: await p.evaluate(() => [
+            document.fullscreenElement?.tagName,
+            document.querySelector('.app')?.className,
+            innerWidth,
+            innerHeight,
+          ]),
+          guest: await d.guest('[document.fullscreenElement?.tagName,innerWidth,innerHeight]'),
+        }
+      } finally {
+        await win.dispose()
+      }
+    })
+    .toBe('windowed')
   await expect(host).not.toHaveClass(/fullscreen/)
   await expect(p.locator('.panes.media-fullscreen')).toHaveCount(0)
   await expect(host).not.toHaveClass(/sidebar-hidden/)

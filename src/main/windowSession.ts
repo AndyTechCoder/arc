@@ -1,5 +1,5 @@
 import type { Rectangle } from 'electron'
-import { browserFullscreen } from './player'
+import { browserGeometry } from './player'
 import { MIN_WIDTH, MAX_WIDTH } from '../shared/sidebar'
 import { tabById, tabsIn, DEFAULT_WIDTH } from '../shared/workspace'
 import type { ID, Workspace } from '../shared/types'
@@ -162,10 +162,8 @@ export class WindowSession {
         if (ctx.options.mode !== 'browser' || win.isDestroyed()) continue
         const { spaceId, layout, selected } = ctx.state
         const entry: SavedWindow = {
-          frame: win.getNormalBounds(),
-          maximized: win.isMaximized(),
+          ...browserGeometry(ctx),
           minimized: win.isMinimized(),
-          fullscreen: browserFullscreen(ctx),
           spaceId,
           layout,
           selected: selected ?? {},

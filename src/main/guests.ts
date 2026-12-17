@@ -181,6 +181,9 @@ export function allowGuests(ctx: WindowContext) {
       contextIsolation: true,
       allowRunningInsecureContent: false,
       plugins: true,
+      // Keep the guest and its embedder out of a second, asynchronous
+      // AppKit transition. player.ts owns the temporary window change.
+      disableHtmlFullscreenWindowResize: mac,
       safeDialogs: true,
       spellcheck: ctx.store.data.settings.spellcheck,
       preload: join(__dirname, 'guest.cjs'),

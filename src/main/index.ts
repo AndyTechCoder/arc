@@ -221,6 +221,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
       sandbox: true,
       contextIsolation: true,
       webviewTag: !settings,
+      disableHtmlFullscreenWindowResize: mac,
       nodeIntegration: false,
       preload: join(__dirname, 'shell.cjs'),
       webSecurity: true,
