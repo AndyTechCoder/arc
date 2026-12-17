@@ -1,69 +1,90 @@
-import { useLayoutEffect, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Expand, ChevronDown, ChevronUp, Columns2, X } from 'lucide-react'
 import type { Page, Tab } from '../../shared/types'
 import { webURL } from '../../shared/urls'
-import { previewWeights } from '../../shared/splitDrop'
-import { resizeSplit, tabById } from '../../shared/workspace'
-import { current, pageById, present, update, useUI } from '../store'
+import { paneGap, paneLengths, slideDivider } from '../../shared/splitLayout'
+import { pulse } from '../common/haptics'
+import { previewWeights, type SplitDrop } from '../../shared/splitDrop'
+import { MAX_PANES, tabById } from '../../shared/workspace'
+import { current, dismiss, pageById, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
 import { closePeek, promote, changeActivePage, openBar, leavePlayer } from './navigation'
 import { findInPage, stopFind } from './actions'
 import { LoadingBar } from './LoadingBar'
 import { WebPage } from './WebPage'
 import { animatePeek } from './peekMotion'
-import { PageToolbar, PeekToolbar } from './Toolbar'
+import { NavControls, PageToolbar, PeekToolbar } from './Toolbar'
 import { InternalPage } from './InternalPage'
 
-function geometry(tab: Pick<Tab, 'weights' | 'axis'>, index: number): CSSProperties {
-  const vertical = tab.axis === 'vertical'
-  const offset = tab.weights.slice(0, index).reduce((a, b) => a + b, 0)
-  const fraction = tab.weights[index]
-  const n = tab.weights.length - 1
-  const start = 'calc(' + offset * 100 + '% + ' + (index - offset * n) * 10 + 'px)'
-  const span = 'calc(' + fraction * 100 + '% - ' + fraction * n * 10 + 'px)'
-  return vertical ? { top: start, height: span } : { left: start, width: span }
+interface Layout {
+  axis: Tab['axis']
+  lengths: number[]
 }
-function Divider({ tab, index }: { tab: Tab; index: number }) {
+function origin({ lengths }: Layout, index: number) {
+  return lengths.slice(0, index).reduce((sum, width) => sum + width + paneGap, 0)
+}
+function geometry(target: Layout, index: number): CSSProperties {
+  const start = origin(target, index)
+  const span = target.lengths[index]
+  return target.axis === 'vertical' ? { top: start, height: span } : { left: start, width: span }
+}
+function seam(target: Layout, index: number) {
+  const start = origin(target, index) - paneGap
+  return target.axis === 'vertical' ? { top: start } : { left: start }
+}
+function Divider({ tab, index, layout }: { tab: Tab; index: number; layout: Layout }) {
   const vertical = tab.axis === 'vertical'
-  const dims = geometry(tab, index)
-  const edge = vertical
-    ? { top: 'calc(' + dims.top + ' - 10px)' }
-    : { left: 'calc(' + dims.left + ' - 10px)' }
+  const edge = seam(layout, index)
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return
     e.preventDefault()
     const parent = e.currentTarget.parentElement!
     const bounds = parent.getBoundingClientRect()
     const start = vertical ? e.clientY : e.clientX
-    const length = (vertical ? bounds.height : bounds.width) - (tab.weights.length - 1) * 10
-    const initial = tab.weights[index - 1]
+    const length = vertical ? bounds.height : bounds.width
+    let snapped = false
+    let displaced = false
+    e.currentTarget.setPointerCapture(e.pointerId)
     parent.classList.add('resizing')
     function move(e: globalThis.PointerEvent) {
       const next = vertical ? e.clientY : e.clientX
+      const delta = next - start
+      if (Math.abs(delta) >= 6) displaced = true
+      const result = slideDivider(
+        tab.weights,
+        tab.axis,
+        length,
+        index,
+        delta,
+        displaced,
+        devicePixelRatio,
+      )
+      if (result.snapped && !snapped) pulse('snap')
+      snapped = result.snapped
       update((s) => {
         const item = tabById(s.data, tab.id)
-        if (item)
-          resizeSplit(
-            item,
-            index - 1,
-            initial + (next - start) / length,
-            (vertical ? 100 : 150) / length,
-          )
+        if (item && item.pages.length === tab.pages.length && item.axis === tab.axis)
+          item.weights = result.weights
       })
     }
     function end() {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      window.removeEventListener('blur', end)
       parent.classList.remove('resizing')
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    window.addEventListener('blur', end)
   }
   return (
     <div
       className={'split-divider ' + (vertical ? 'vertical' : 'horizontal')}
       role="separator"
       aria-label="Resize Split View"
+      aria-orientation={vertical ? 'horizontal' : 'vertical'}
       style={edge}
       onPointerDown={begin}
       onDoubleClick={() =>
@@ -129,7 +150,7 @@ function Frame({
   const little = useUI((s) => s.options.mode === 'little')
   const dev = useUI((s) => !peek && developer(page, s))
   const showToolbar = useUI((s) => s.layout.toolbar)
-  const toolbar = !little && (showToolbar || dev || peek) && !fullscreen
+  const toolbar = !little && (showToolbar || dev || peek || split) && !fullscreen
   const showing = visible && (!fullscreen || fullscreen === page.id)
   const className = [
     'page-frame',
@@ -155,24 +176,8 @@ function Frame({
       onPointerDownCapture={activate}
     >
       {toolbar &&
-        (peek ? (
-          <PeekToolbar page={page} />
-        ) : (
-          <PageToolbar page={page} dev={dev} split={split} active={active} />
-        ))}
+        (peek ? <PeekToolbar page={page} /> : <PageToolbar page={page} dev={dev} split={split} />)}
       {webURL(page.url) ? <WebPage id={page.id} visible={showing} /> : <InternalPage page={page} />}
-      {split && !toolbar && !fullscreen && (
-        <button
-          className="split-controls"
-          aria-label="Split Controls"
-          onClick={(e) => {
-            activate()
-            present({ kind: 'developer' }, e.currentTarget)
-          }}
-        >
-          <i />
-        </button>
-      )}
     </section>
   )
 }
@@ -181,13 +186,52 @@ export function Panes() {
   const s = useUI()
   const { tab: selected, page, status } = current(s)
   const drop = s.drag?.split
-  const preview = drop?.surface === 'pane' ? drop : undefined
+  const bar = s.panel?.kind === 'bar' ? s.panel : undefined
+  const offer: SplitDrop | undefined =
+    (bar?.mode === 'split' || bar?.mode === 'vertical') &&
+    selected &&
+    selected.pages.length < MAX_PANES &&
+    !s.mediaFullscreen &&
+    !s.peek
+      ? {
+          surface: 'pane',
+          kind: 'insert',
+          axis: bar.mode === 'split' ? 'horizontal' : 'vertical',
+          count: 1,
+          index: bar.before ? 0 : selected.pages.length,
+          tabId: selected.id,
+        }
+      : undefined
+  const preview = drop?.surface === 'pane' ? drop : offer
   const tab = preview ? tabById(s.data, preview.tabId) : selected
   const inserting = preview?.kind === 'insert'
-  const target =
-    preview && tab ? { weights: previewWeights(preview, tab), axis: preview.axis } : undefined
   const [avoid, setAvoid] = useState(false)
-  const split = !!(tab && tab.pages.length > 1 && !s.expanded && !s.mediaFullscreen)
+  const split = !!(tab && (tab.pages.length > 1 || offer) && !s.mediaFullscreen)
+  const surface = useRef<HTMLElement>(null)
+  const axis = preview?.axis ?? tab?.axis ?? 'horizontal'
+  const [extent, resize] = useState(0)
+  const measuring = split || !!preview
+  useLayoutEffect(() => {
+    if (!measuring) return
+    const area = surface.current!
+    const measure = () => resize(axis === 'vertical' ? area.clientHeight : area.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [axis, measuring])
+  const target =
+    tab && measuring
+      ? {
+          axis,
+          lengths: paneLengths(
+            preview ? previewWeights(preview, tab) : tab.weights,
+            axis,
+            extent,
+            devicePixelRatio,
+          ),
+        }
+      : undefined
   const pages = s.little ? [s.little] : (tab?.pages ?? [])
   const ids = new Set([
     ...Object.keys(s.awake),
@@ -213,6 +257,7 @@ export function Panes() {
         (s.drag ? ' dragging' : '') +
         (s.mediaFullscreen ? ' media-fullscreen' : '')
       }
+      ref={surface}
       aria-label="Browser content"
       onPointerDownCapture={() => {
         if (s.library)
@@ -249,16 +294,15 @@ export function Panes() {
         if (!item) return null
         const index = pages.findIndex((p) => p.id === id)
         const peek = s.peek?.id === id
-        const visible = peek || (index !== -1 && (!s.expanded || id === s.expanded))
+        const visible = peek || index !== -1
         const shifted = inserting && index >= preview.index ? index + preview.count : index
-        const style =
-          index === -1 ? {} : target ? geometry(target, shifted) : split ? geometry(tab!, index) : {}
+        const style = index !== -1 && target ? geometry(target, shifted) : {}
         return (
           <Frame
             key={id}
             page={item}
             visible={visible}
-            active={id === page?.id}
+            active={!offer && id === page?.id}
             peek={peek || Object.values(s.parked).some((p) => p.id === id)}
             split={split && index !== -1}
             style={style}
@@ -267,7 +311,9 @@ export function Panes() {
       })}
       {split &&
         !inserting &&
-        tab!.pages.slice(1).map((p, i) => <Divider key={'handle' + p.id} tab={tab!} index={i + 1} />)}
+        tab!.pages
+          .slice(1)
+          .map((p, i) => <Divider key={'handle' + p.id} tab={tab!} layout={target!} index={i + 1} />)}
       {s.peek && !s.mediaFullscreen && (
         <div className="peek-tools">
           <IconButton label="Close Peek" action="close" onClick={() => void closePeek()}>
@@ -281,7 +327,26 @@ export function Panes() {
           </IconButton>
         </div>
       )}
+      {offer && target && (
+        <section
+          className="page-frame split active pending"
+          aria-label="New Split View Pane"
+          style={geometry(target, offer.index)}
+        >
+          <div className="page-toolbar normal-toolbar">
+            <div className="toolbar-left">
+              <NavControls />
+            </div>
+            <div className="toolbar-right">
+              <IconButton label="Cancel Split View" onClick={dismiss}>
+                <X size={16} />
+              </IconButton>
+            </div>
+          </div>
+        </section>
+      )}
       {preview &&
+        !offer &&
         target &&
         Array.from({ length: inserting ? preview.count : 1 }, (_, i) => (
           <div
@@ -292,18 +357,14 @@ export function Panes() {
           />
         ))}
       {inserting &&
+        !offer &&
         target &&
-        target.weights.slice(1).map((_, i) => {
-          const pos = geometry(target, i + 1)
+        target.lengths.slice(1).map((_, i) => {
           return (
             <div
               key={'gap-' + i}
               className={'split-divider offered ' + target.axis}
-              style={
-                target.axis === 'vertical'
-                  ? { top: 'calc(' + pos.top + ' - 10px)' }
-                  : { left: 'calc(' + pos.left + ' - 10px)' }
-              }
+              style={seam(target, i + 1)}
             >
               <i />
             </div>

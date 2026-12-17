@@ -39,6 +39,7 @@ function protectedHere(state = get()) {
 function trackWindow() {
   let last: ReturnType<typeof get> | undefined
   let ids: string[] = []
+  let previousCount = 0
   function report() {
     const s = get()
     const previous = last
@@ -46,6 +47,7 @@ function trackWindow() {
     if (
       previous &&
       s.awake === previous.awake &&
+      s.data.items === previous.data.items &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.selected === previous.selected &&
       s.parked === previous.parked &&
@@ -54,9 +56,11 @@ function trackWindow() {
       s.little === previous.little
     )
       return
+    const paneCount = current(s).tab?.pages.length ?? 0
     const active = [...protectedHere(s)]
     if (
       previous &&
+      paneCount === previousCount &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.selected === previous.selected &&
       s.spaceId === previous.spaceId &&
@@ -67,7 +71,9 @@ function trackWindow() {
     )
       return
     ids = active
+    previousCount = paneCount
     void request('windowState', {
+      paneCount,
       selected: s.options.mode === 'browser' ? s.selected : undefined,
       layout: s.layout,
       spaceId: s.spaceId,

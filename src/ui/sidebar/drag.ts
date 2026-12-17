@@ -88,15 +88,7 @@ function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
       target: { spaceId, zone: 'today', index: el?.closest('.new-tab') ? 0 : space.today.length },
     }
   const panes = el?.closest('.panes')
-  if (
-    panes &&
-    tab &&
-    origin &&
-    drag.ids.length === 1 &&
-    !state.peek &&
-    !state.expanded &&
-    !state.mediaFullscreen
-  ) {
+  if (panes && tab && origin && drag.ids.length === 1 && !state.peek && !state.mediaFullscreen) {
     if (locate(state.data, source, spaceId)?.spaceId !== spaceId) return {}
     let target = tab
     if (source === tab.id) {

@@ -12,7 +12,7 @@ import { extensionMenu } from './extensions'
 import { accelerator, commandsById, keyFor } from '../shared/commands'
 import { languageName, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
-import { profileFor, spaceById } from '../shared/workspace'
+import { MAX_PANES, profileFor, spaceById } from '../shared/workspace'
 import { downloadAs } from './downloads'
 import { mediaAction } from './pageMedia'
 import { ENGINES, webURL } from '../shared/urls'
@@ -21,6 +21,22 @@ import { send, windows, type WindowContext } from './windows'
 
 const mac = process.platform === 'darwin'
 const divider: MenuEntry = { type: 'separator' }
+export function syncViewMenu(ctx: WindowContext) {
+  const menu = Menu.getApplicationMenu()
+  if (!menu || ctx.window.isDestroyed() || !ctx.window.isFocused()) return
+  const { layout, paneCount = 0 } = ctx.state
+  const main = ctx.options.mode !== 'little' && ctx.options.mode !== 'settings'
+  const command = (id: string, enabled: boolean, label?: string) => {
+    const item = menu.getMenuItemById(id)
+    if (!item) return
+    if (item.enabled !== enabled) item.enabled = enabled
+    if (label && item.label !== label) item.label = label
+  }
+  command('toolbar', main && paneCount < 2, layout.toolbar ? 'Hide Toolbar' : 'Show Toolbar')
+  command('sidebar', main, layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar')
+  for (const id of ['split', 'vertical']) command(id, main && paneCount > 0 && paneCount < MAX_PANES)
+  for (const id of ['removePane', 'separate', 'expandPane']) command(id, main && paneCount > 1)
+}
 export function installMenu(show: () => WindowContext, keys: Record<string, string>) {
   const invoke = (id: string) => {
     const win = BrowserWindow.getFocusedWindow()
@@ -29,6 +45,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     send(ctx ?? show(), 'command', id)
   }
   const cmd = (id: string, title?: string): MenuEntry => ({
+    id,
     label: title ?? commandsById.get(id)?.title ?? id,
     accelerator: accelerator(keyFor(id, keys), mac),
     click: () => invoke(id),
@@ -200,6 +217,9 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     { label: 'Help', role: 'help', submenu: actions('help', 'shortcuts', 'taskManager', 'export') },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  const win = BrowserWindow.getFocusedWindow()
+  const focused = win && windows.get(win.webContents.id)
+  if (focused) syncViewMenu(focused)
 }
 
 export function nativeMenu(ctx: WindowContext, items: NativeMenuItem[], point?: MenuPosition) {

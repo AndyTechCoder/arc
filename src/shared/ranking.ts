@@ -140,7 +140,10 @@ function actionTitle(args: Query, action: Command) {
   if (splitRequired.has(id) && (!tab || tab.pages.length < 2)) return
   if (tab && tab.pages.length >= MAX_PANES && (splitActions.includes(id) || id === 'vertical')) return
   if (id === 'sidebar') return args.layout?.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'
-  if (id === 'toolbar') return args.layout?.toolbar ? 'Hide Toolbar' : 'Show Toolbar'
+  if (id === 'toolbar') {
+    if (tab && tab.pages.length > 1) return
+    return args.layout?.toolbar ? 'Hide Toolbar' : 'Show Toolbar'
+  }
   if (id === 'moveHere' && args.windowMode !== 'little') return
   if (id === 'pin' && tab) return activePage(tab).home ? 'Unpin Tab' : 'Pin Tab'
   if (id === 'reset' && tab && !activePage(tab).home) return

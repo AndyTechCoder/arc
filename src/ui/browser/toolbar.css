@@ -568,3 +568,49 @@
   grid-area: 1 / 1;
   transform-origin: center;
 }
+
+/* Hover reveals commands without taking focus from another pane. */
+.split:not(.active)
+  .normal-toolbar:not(:hover)
+  :is(.refresh-button, .toolbar-right > :not(.close-split), .confirm-url, .share-quote) {
+  display: none;
+}
+.split .toolbar-address {
+  max-width: calc(100% - 201px);
+}
+.split .toolbar-url {
+  min-width: 0;
+}
+@container page (max-width:369px) {
+  .split .normal-toolbar .refresh-button {
+    display: none;
+  }
+  .split .normal-toolbar .toolbar-left {
+    display: flex;
+  }
+}
+@container page (max-width:310px) {
+  .split .normal-toolbar :is(.site-trigger, .confirm-url, .share-quote, .translation-trigger) {
+    display: none;
+  }
+  .split .normal-toolbar .toolbar-right .icon-btn {
+    width: 24px;
+  }
+  .split .toolbar-address {
+    max-width: calc(100% - 110px);
+  }
+  .split .toolbar-url {
+    margin-left: 0;
+  }
+  .split .dev-toolbar :is(.dev-field + .icon-btn, .translation-trigger) {
+    display: none;
+  }
+}
+@container page (max-width:180px) {
+  .split .normal-toolbar .toolbar-left {
+    display: none;
+  }
+  .split .toolbar-address {
+    max-width: calc(100% - 55px);
+  }
+}

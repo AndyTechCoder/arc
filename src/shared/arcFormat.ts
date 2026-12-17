@@ -1,4 +1,5 @@
 import type { Theme, ThemeFill } from './types'
+import { normalise } from './splitLayout'
 import { clamp, paletteAccent } from './colors'
 
 // The macOS Codable representation alternates dictionary keys and values
@@ -105,17 +106,20 @@ export function splitLayout(source: Dict, children: string[]) {
   const factors = new Map(pairs(source.itemWidthFactors))
   const values = children.map((id) => {
     const value = factors.get(id)
-    return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1 ? value : 0
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
+      ? value
+      : undefined
   })
-  const explicit = values.reduce((sum, x) => sum + x, 0)
-  const omitted = values.filter((v) => v === 0).length
-  const remainder = omitted && explicit < 1 ? (1 - explicit) / omitted : 1 / children.length
-  const filled = values.map((w) => w || remainder)
-  const total = filled.reduce((sum, w) => sum + w, 0)
+  const explicit = values.reduce<number>((sum, x) => sum + (x ?? 0), 0)
+  const omitted = values.filter((v) => v === undefined).length
+  const remainder = omitted && explicit < 1 ? (1 - explicit) / omitted : 0
+  // A saved zero is the minimum of an expanded split. Only absent
+  // and malformed values should receive a share of the remainder.
+  const filled = values.map((w) => w ?? remainder)
   const axis = source.layoutOrientation ?? source.axis
   return {
     vertical: axis === 'vertical' || Object.hasOwn(dict(axis), 'vertical'),
-    weights: filled.map((w) => w / total),
+    weights: normalise(filled),
     focused: Math.max(0, children.indexOf(string(source.focusItemID))),
   }
 }

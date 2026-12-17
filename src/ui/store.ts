@@ -132,7 +132,6 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   focused: boolean
   fullscreen: boolean
   mediaFullscreen?: ID
-  expanded?: ID
   find?: { query: string; matches: number; current: number }
   permissions: PermissionRequest[]
   toast?: {
@@ -233,7 +232,6 @@ export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.space
   s.library = undefined
   s.spaceId = spaceId
   s.selected[spaceId] = id
-  s.expanded = undefined
   syncPeeks(s, id)
   s.find = undefined
   s.multi = []
@@ -333,7 +331,6 @@ function reconcile(s: BrowserState) {
   for (const page of [...(tab?.pages ?? []), s.little, s.peek]) {
     if (page) wake(s, page, profile.id)
   }
-  if (s.expanded && !tab?.pages.some((p) => p.id === s.expanded)) s.expanded = undefined
 }
 
 function dataOnly(patches: Patch[]) {

@@ -16,6 +16,7 @@ import type {
   Workspace,
 } from './types'
 import { siteSearches } from './search'
+import { insertionWeights, normalise } from './splitLayout'
 import { THEMES, cloneTheme } from './themes'
 import { displayURL, internalURL, webURL } from './urls'
 
@@ -562,10 +563,6 @@ export function changeProfile(data: Workspace, spaceId: ID, profileId: ID) {
   repairSelections(data)
 }
 
-function equalize(tab: Tab) {
-  tab.weights = tab.pages.map(() => 1 / tab.pages.length)
-}
-
 export function combine(
   data: Workspace,
   targetId: ID,
@@ -600,10 +597,10 @@ export function combine(
   }
   if (target.pages.length + source.pages.length > MAX_PANES) return false
   listAt(data, src)!.splice(src.index!, 1)
+  target.weights = insertionWeights(target.weights, index, source.pages.length)
   target.pages.splice(index, 0, ...source.pages)
   target.axis = axis
   setZone(target, dest.zone !== 'today')
-  equalize(target)
   delete data.items[source.id]
   repairSelections(data)
   selectTab(data, targetId, dest.spaceId, source.activePage)
@@ -615,7 +612,8 @@ export function extractPage(tab: Tab, pageId: ID) {
   if (index === -1 || tab.pages.length <= 1) return
   const [page] = tab.pages.splice(index, 1)
   if (page.id === tab.activePage) tab.activePage = tab.pages[Math.min(index, tab.pages.length - 1)].id
-  equalize(tab)
+  tab.weights.splice(index, 1)
+  tab.weights = normalise(tab.weights)
   return page
 }
 
@@ -643,14 +641,6 @@ export function splitApart(data: Workspace, tabId: ID, spaceId: ID) {
     if (page.id === active && newId) id = newId
   }
   selectTab(data, id, spaceId)
-}
-
-export function resizeSplit(tab: Tab, index: number, amount: number, min: number) {
-  if (index < 0 || index >= tab.weights.length - 1 || !Number.isFinite(amount)) return
-  const total = tab.weights[index] + tab.weights[index + 1]
-  const bound = Math.min(min, total / 2)
-  tab.weights[index] = Math.min(total - bound, Math.max(bound, amount))
-  tab.weights[index + 1] = total - tab.weights[index]
 }
 
 // Validate on disk reads and imports. Workspaces form a forest. Shared favorites
@@ -689,7 +679,7 @@ export function validateWorkspace(data: Workspace) {
         item.pages.length > MAX_PANES ||
         item.pages.length !== item.weights.length ||
         !['horizontal', 'vertical'].includes(item.axis) ||
-        item.weights.some((w) => !Number.isFinite(w) || !(w > 0)) ||
+        item.weights.some((w) => !Number.isFinite(w) || w < 0) ||
         Math.abs(item.weights.reduce((a, b) => a + b, 0) - 1) > 0.00001 ||
         !item.pages.some((p) => p.id === item.activePage)
       )

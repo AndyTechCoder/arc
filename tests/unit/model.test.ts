@@ -1,3 +1,4 @@
+import { slideDivider } from '../../src/shared/splitLayout'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { produce } from 'immer'
@@ -16,7 +17,6 @@ import {
   moveItems,
   newProfile,
   openTab,
-  resizeSplit,
   restore,
   selectTab,
   splitApart,
@@ -100,7 +100,7 @@ test('a split stays a single sidebar item and separates without losing page iden
   for (let i = 1; i < 5; i++)
     assert.equal(combine(data, items[0].id, items[i].id, 'horizontal', false, spaceId), i < 4)
   const tab = items[0]
-  resizeSplit(tab, 0, -1, 0.1)
+  tab.weights = slideDivider(tab.weights, 'horizontal', 2230, 1, -5000, false).weights
   assert.deepEqual(tab.weights, [0.1, 0.4, 0.25, 0.25])
   validateWorkspace(data)
   splitApart(data, tab.id, spaceId)

@@ -26,7 +26,7 @@ import { capture, importFile, mediaAction, saveFile, shareCapture, clearProfileM
 import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
 import { chooseDirectory, controlDownload, downloadImages, downloadsDirectory } from './downloads'
 import { installed } from './extensions'
-import { nativeMenu } from './menus'
+import { nativeMenu, syncViewMenu } from './menus'
 import { transferTabs } from './standalone'
 import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
@@ -103,6 +103,7 @@ export function serveIPC(
     windowState: (ctx, state) => {
       if (ctx.options.mode === 'settings') return
       ctx.state = state
+      syncViewMenu(ctx)
       ctx.windowChanged?.()
     },
     shieldPages: (ctx, active) => {

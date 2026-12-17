@@ -16,7 +16,7 @@ import { WindowSession, type Reopening } from './windowSession'
 import { welcomeBounds } from './welcome'
 import { startMediaProtocol } from './files'
 import { applyIcon, serveIPC } from './ipc'
-import { installMenu } from './menus'
+import { installMenu, syncViewMenu } from './menus'
 import { LibraryDB, WorkspaceStore } from './storage'
 import { windows, send, broadcast, type WindowContext } from './windows'
 import { cancelPrivateDownloads, downloadsDirectory } from './downloads'
@@ -274,6 +274,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     send(ctx, 'swipe', { direction, x: cursor.x - bounds.x, y: cursor.y - bounds.y })
   })
   window.on('focus', () => {
+    syncViewMenu(ctx)
     if (mode === 'browser') {
       lastBrowserId = id
       ctx.inactive = false

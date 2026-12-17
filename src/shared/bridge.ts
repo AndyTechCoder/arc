@@ -26,6 +26,7 @@ export interface WindowState {
   layout: WindowLayout
   spaceId: ID
   protectedIds: ID[]
+  paneCount?: number
   little?: Page
 }
 

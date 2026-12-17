@@ -316,7 +316,15 @@ async function addressMenu(page?: Page, toolbar = false, compact = false) {
       { label: 'Capture…', id: 'capture', disabled: !ready },
       { label: 'Capture Full Page', id: 'captureFull', disabled: !ready },
       {},
-      ...(!compact ? [{ label: toolbar ? 'Show in Sidebar' : 'Show as Toolbar', id: 'toolbar' }] : []),
+      ...(!compact
+        ? [
+            {
+              label: toolbar ? 'Show in Sidebar' : 'Show as Toolbar',
+              id: 'toolbar',
+              disabled: (current(s).tab?.pages.length ?? 0) > 1,
+            },
+          ]
+        : []),
       ...(toolbar || compact
         ? [{ label: 'Show Full URL', checked: s.data.settings.fullURL, id: 'fullURL' }]
         : []),
@@ -612,12 +620,10 @@ export function PageToolbar({
   page,
   dev = false,
   split,
-  active,
 }: {
   page: Page
   dev?: boolean
   split: boolean
-  active: boolean
 }) {
   const s = useUI()
   const runtime = s.awake[page.id]
@@ -627,11 +633,21 @@ export function PageToolbar({
   const site = (e: MouseEvent) => present({ kind: 'site' }, e.currentTarget)
   const options = (
     <IconButton
-      label={split ? 'Split View Options' : 'Split View Menu'}
+      label="Split View Menu"
       className="bar-split"
       onClick={(e) => present({ kind: 'developer' }, e.currentTarget)}
     >
       <Columns2 size={16} />
+    </IconButton>
+  )
+  const close = split && (
+    <IconButton
+      label="Close Split View Pane"
+      action="removePane"
+      className="close-split"
+      onClick={() => execute('removePane')}
+    >
+      <X size={16} />
     </IconButton>
   )
   const secure = page.url.startsWith('https:') && !runtime?.error
@@ -698,6 +714,7 @@ export function PageToolbar({
         </IconButton>
         {pins}
         {options}
+        {close}
       </div>
     )
   return (
@@ -711,7 +728,7 @@ export function PageToolbar({
       }}
     >
       <div className="toolbar-left">
-        {s.layout.sidebarHidden && (
+        {s.layout.sidebarHidden && !split && (
           <IconButton label="Show Sidebar" onClick={() => execute('sidebar')}>
             <PanelLeftOpen size={17} />
           </IconButton>
@@ -720,28 +737,15 @@ export function PageToolbar({
       </div>
       <BarAddress page={page} />
       <div className="toolbar-right">
-        {(!split || active) && (
-          <>
-            {pins}
-            <TranslationButton page={page} activate={() => activate(page)} />
-            {webURL(page.url) && (
-              <IconButton label="Site Control Center" className="site-trigger" onClick={site}>
-                <SiteIcon size={18} />
-              </IconButton>
-            )}
-            {options}
-          </>
-        )}
-        {split && (
-          <IconButton
-            label="Close Split View Pane"
-            action="removePane"
-            className="close-split"
-            onClick={() => execute('removePane')}
-          >
-            <X size={16} />
+        {pins}
+        <TranslationButton page={page} activate={() => activate(page)} />
+        {webURL(page.url) && (
+          <IconButton label="Site Control Center" className="site-trigger" onClick={site}>
+            <SiteIcon size={18} />
           </IconButton>
         )}
+        {options}
+        {close}
       </div>
     </div>
   )

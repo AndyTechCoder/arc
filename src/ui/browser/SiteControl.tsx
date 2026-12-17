@@ -11,7 +11,9 @@ import {
   Ellipsis,
   LockKeyhole,
   LockKeyholeOpen,
-  Maximize2,
+  ArrowDown,
+  ArrowUp,
+  ArrowRight,
   Minus,
   PanelTop,
   PictureInPicture2,
@@ -22,8 +24,7 @@ import {
   Scan,
   ShieldCheck,
   Split,
-  SquareSplitHorizontal,
-  X,
+  Share,
 } from 'lucide-react'
 import {
   patchWorkspace,
@@ -368,6 +369,8 @@ export function SplitMenu() {
   const s = useUI()
   const { tab } = current(s)
   const split = tab && tab.pages.length > 1
+  const vertical = tab?.axis === 'vertical'
+  const position = tab?.pages.findIndex((p) => p.id === tab.activePage) ?? 0
   const full = tab && tab.pages.length >= MAX_PANES
   const a = s.anchor
   const row = (id: string, label: string, glyph: ReactNode, disabled = false) => (
@@ -380,24 +383,48 @@ export function SplitMenu() {
   return (
     <Popover
       className="split-menu"
-      width={264}
-      point={a ? { x: a.x + a.width - 264, y: a.y + a.height + 2 } : undefined}
+      width={split ? 284 : 236}
+      point={a ? { x: a.x + a.width - (split ? 284 : 236), y: a.y + a.height + 2 } : undefined}
     >
-      {row('split', 'Add Horizontal Split', <Columns2 />, full)}
-      {row('vertical', 'Add Vertical Split', <Rows2 />, full)}
-      {split && (
+      {!split ? (
         <>
+          {row('split', 'Add Horizontal Split', <Columns2 />, full)}
+          {row('vertical', 'Add Vertical Split', <Rows2 />, full)}
+        </>
+      ) : (
+        <>
+          {row(
+            'priorPane',
+            vertical ? 'Move Up' : 'Move Left',
+            vertical ? <ArrowUp /> : <ArrowLeft />,
+            position === 0,
+          )}
+          {row(
+            'nextPane',
+            vertical ? 'Move Down' : 'Move Right',
+            vertical ? <ArrowDown /> : <ArrowRight />,
+            position === tab.pages.length - 1,
+          )}
           <hr />
+          {vertical ? (
+            <>
+              {row('splitBottom', 'Add Bottom Split', <Rows2 />, full)}
+              {row('splitTop', 'Add Top Split', <Rows2 />, full)}
+            </>
+          ) : (
+            <>
+              {row('splitRight', 'Add Right Split', <Columns2 />, full)}
+              {row('splitLeft', 'Add Left Split', <Columns2 />, full)}
+            </>
+          )}
+          {row('separate', 'Separate Tab from Split', <ArrowUpRight />)}
           {row(
             'flip',
-            tab.axis === 'horizontal' ? 'Switch to Vertical Split' : 'Switch to Horizontal Split',
+            vertical ? 'Convert to Horizontal Split View' : 'Convert to Vertical Split View',
             <Split />,
           )}
-          {row('expandPane', s.expanded ? 'Show All Panes' : 'Expand This Pane', <Maximize2 />)}
-          {row('separate', 'Separate This Pane', <ArrowUpRight />)}
-          {row('unsplit', 'Separate All Tabs', <SquareSplitHorizontal />)}
           <hr />
-          {row('removePane', 'Close This Pane', <X />)}
+          {row('shareSplit', 'Share Split View…', <Share />)}
         </>
       )}
     </Popover>

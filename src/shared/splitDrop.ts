@@ -1,8 +1,8 @@
 import type { Axis, ID, Tab } from './types'
+import { insertionWeights, layoutWeights, paneGap } from './splitLayout'
 import { MAX_PANES } from './workspace'
 
 export const rowSplitDelay = (1000 * 13) / 60
-export const paneGap = 10
 export type Placement = { kind: 'insert' | 'replace'; index: number }
 export type SplitDrop = Placement & {
   axis: Axis
@@ -23,7 +23,8 @@ export function rowDrop(tab: Tab, count: number, left: boolean): SplitDrop | und
   }
 }
 
-function range(weights: number[], length: number, i: number, count = 1) {
+function range(factors: number[], axis: Axis, length: number, i: number, count = 1) {
+  const weights = layoutWeights(factors, axis, length)
   const usable = length - paneGap * (weights.length - 1)
   const sum = (a: number, b: number) => weights.slice(a, b).reduce((acc, x) => acc + x, 0)
   const start = sum(0, i) * usable + paneGap * i
@@ -33,8 +34,7 @@ function range(weights: number[], length: number, i: number, count = 1) {
 
 export function previewWeights(drop: SplitDrop, tab: Tab) {
   if (drop.kind === 'replace') return tab.weights
-  const total = tab.pages.length + drop.count
-  return new Array<number>(total).fill(1 / total)
+  return insertionWeights(tab.weights, drop.index, drop.count)
 }
 
 // Coordinates relative to the page card. Once a pane opens under the
@@ -59,7 +59,13 @@ export function paneDrop(
     prior.count === count
   ) {
     const vertical = prior.axis === 'vertical'
-    const open = range(previewWeights(prior, tab), vertical ? height : width, prior.index, count)
+    const open = range(
+      previewWeights(prior, tab),
+      prior.axis,
+      vertical ? height : width,
+      prior.index,
+      count,
+    )
     const position = vertical ? y : x
     if (position >= open.start && position <= open.end) return prior
   }
@@ -74,7 +80,7 @@ export function paneDrop(
   const position = axis === 'vertical' ? y : x
   const extent = axis === 'vertical' ? height : width
   for (let index = 0; index < tab.pages.length; index++) {
-    const { start, end } = range(tab.weights, extent, index)
+    const { start, end } = range(tab.weights, axis, extent, index)
     const edge = Math.min(28, (end - start) * 0.22)
     if (position < start + edge) {
       if (canInsert) return { ...base, axis, kind: 'insert', index }

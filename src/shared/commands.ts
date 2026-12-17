@@ -62,7 +62,7 @@ export const COMMANDS = [
   action('separate', 'Separate Page from Split View'),
   action('unsplit', 'Separate All Split Tabs'),
   action('flip', 'Flip Split View'),
-  action('expandPane', 'Expand Current Split'),
+  action('expandPane', 'Expand Current Split', undefined, 'Expand Split View Maximize'),
   action('back', 'Go Back', 'Mod+['),
   action('forward', 'Go Forward', 'Mod+]'),
   action('reload', 'Refresh the Page', 'Mod+R', 'reload'),
@@ -205,6 +205,7 @@ export function actionFor(stroke: string, custom: Record<string, string>, mac: b
   if (/^Mod\+[1-9]$/.test(stroke)) return 'index:' + stroke.slice(-1)
   if (/^(?:Ctrl|Alt)\+[1-9]$/.test(stroke)) return 'space:' + stroke.slice(-1)
   const normalized = mac ? stroke : stroke.replace('Mod+', 'Ctrl+')
+  if (/^Ctrl\+Shift\+[1-4]$/.test(normalized)) return 'pane:' + stroke.slice(-1)
   const canonical =
     COMMANDS.find((c) => c.key === stroke && !(c.id in custom)) ??
     COMMANDS.find((c) => c.key === normalized && !(c.id in custom))

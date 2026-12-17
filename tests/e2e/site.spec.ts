@@ -60,8 +60,8 @@ test('Developer bar, site preferences, split controls and zoom follow the active
   await p.getByRole('button', { name: /Add Horizontal Split/ }).click()
   await d.enter(d.url)
   await d.ready('Hotel de Russie')
-  await p.getByLabel('Split View Options').click()
-  await p.getByText('Switch to Vertical Split').click()
+  await p.locator('.page-frame.active').getByLabel('Split View Menu').click()
+  await p.getByText('Convert to Vertical Split View').click()
   const boxes = await p
     .locator('.page-frame.visible')
     .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))

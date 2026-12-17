@@ -14,6 +14,9 @@ test('Mac shortcuts resolve layout-sensitive keys and custom overrides', () => {
   assert.equal(actionFor('Mod+S', { sidebar: 'Mod+B' }, true), undefined)
   assert.equal(actionFor('Mod+B', { sidebar: 'Mod+B' }, true), 'sidebar')
   assert.equal(actionFor('Ctrl+Tab', {}, true), 'switcher')
+  assert.equal(actionFor('Ctrl+Shift+1', {}, true), 'pane:1')
+  assert.equal(actionFor('Mod+Shift+4', {}, false), 'pane:4')
+  assert.equal(actionFor('Ctrl+Shift+5', {}, true), undefined)
   assert.equal(actionFor('Mod+Tab', {}, false), 'switcher')
 })
 test('recorded shortcuts disallow unmodified text and identify collisions even across layouts', () => {

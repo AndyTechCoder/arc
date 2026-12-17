@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ID, Page, Tab } from '../../shared/types'
 import { tabById, titleOf } from '../../shared/workspace'
+import { layoutWeights } from '../../shared/splitLayout'
 import { switcherSize } from '../../shared/switcher'
 import { current, request, update, useUI, type Panel } from '../store'
 import { Favicon } from '../common/Icons'
@@ -17,8 +18,14 @@ function PreviewIcon({ page, icon }: { page: Page; icon?: string }) {
 function Contents({ tab, images }: { tab: Tab; images: Record<ID, string> }) {
   const split = tab.pages.length > 1
   const first = tab.pages[0]
-  const shares = tab.weights.map((w) => w + 'fr').join(' ')
+  const layout = useUI((s) => s.layout)
   const vertical = tab.axis === 'vertical'
+  const span = vertical
+    ? innerHeight - 20
+    : innerWidth - 10 - (layout.sidebarHidden ? 10 : layout.sidebarWidth)
+  const shares = layoutWeights(tab.weights, tab.axis, span, devicePixelRatio)
+    .map((w) => w + 'fr')
+    .join(' ')
   return (
     <>
       <div

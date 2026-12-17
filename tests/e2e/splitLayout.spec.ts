@@ -1,0 +1,154 @@
+import { test, expect, primary, type Desktop } from './browser'
+
+const command = (d: Desktop, id: string) =>
+  d.page.evaluate((id) => window.arc.request('command', { id }), id)
+const cards = (d: Desktop) =>
+  d.page.locator('.page-frame.visible').evaluateAll((els) =>
+    els
+      .map((el) => el.getBoundingClientRect())
+      .sort((a, b) => a.x - b.x || a.y - b.y)
+      .map((r) => r.width),
+  )
+const menu = (d: Desktop) =>
+  d.app.evaluate(({ Menu }) => {
+    const app = Menu.getApplicationMenu()!
+    const toolbar = app.getMenuItemById('toolbar')!
+    return [toolbar.label, toolbar.enabled, app.getMenuItemById('expandPane')!.enabled]
+  })
+async function normal(d: Desktop) {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await command(d, 'devMode')
+  await expect(d.page.locator('.page-frame.visible .page-toolbar')).toHaveCount(0)
+}
+async function resize(d: Desktop, width: number) {
+  const win = await d.app.browserWindow(d.page)
+  await win.evaluate((w, width) => w.setContentSize(width, 640), width)
+  await win.dispose()
+  await expect.poll(() => d.page.evaluate(() => innerWidth)).toBe(width)
+}
+
+test('an empty pane anchors the ordinary command bar and cancels without navigating', async ({
+  desktop: d,
+}, info) => {
+  await normal(d)
+  const p = d.page
+  await d.guest('document.querySelector("input").value="keep this draft"')
+  const pending = p.locator('.page-frame.pending')
+  await d.guestKey('=', ['control', 'shift'])
+  await expect(pending).toBeVisible()
+  await expect(p.getByRole('combobox', { name: 'Search or Enter URL…', exact: true })).toBeFocused()
+  await expect(p.locator('.page-frame.split .page-toolbar')).toHaveCount(2)
+  expect(await pending.boundingBox()).toMatchObject({ x: 626, y: 10, width: 388, height: 620 })
+  await expect.poll(async () => (await p.locator('.command-position').boundingBox())?.x).toBe(178)
+  await d.snap(info.outputPath('split-pending.png'))
+  await p.keyboard.press('Escape')
+  await expect(pending).toHaveCount(0)
+  await expect.poll(() => cards(d)).toEqual([786])
+  await expect(p.locator('.page-frame.visible .page-toolbar')).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('keep this draft')
+  await command(d, 'splitLeft')
+  await expect(pending).toBeVisible()
+  expect(await pending.boundingBox()).toMatchObject({ x: 228, y: 10, width: 388, height: 620 })
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  expect((await p.locator('.page-frame.active').boundingBox())?.x).toBe(228)
+  await expect.poll(() => menu(d)).toEqual(['Show Toolbar', false, true])
+  await d.guestKey('D', [primary, 'shift'])
+  await d.guestKey('-', ['control', 'shift'])
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => menu(d)).toEqual(['Show Toolbar', true, false])
+  await expect(p.locator('.page-frame.visible .page-toolbar')).toHaveCount(0)
+})
+
+test('split bars reveal by hover, activate by click, and retain Back and Forward as room shrinks', async ({
+  desktop: d,
+}, info) => {
+  await normal(d)
+  const p = d.page
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await p.mouse.move(34, 401)
+  const a = p.locator('.page-frame.split').first()
+  const b = p.locator('.page-frame.split').last()
+  const focused = p.locator('.page-frame.split.active')
+  await expect.poll(() => cards(d)).toEqual([388, 388])
+  await expect(a.locator('.normal-toolbar')).toBeVisible()
+  expect((await a.locator('.normal-toolbar').boundingBox())?.height).toBe(32)
+  const extras = ['.refresh-button', '.site-trigger', '.bar-split', '.confirm-url']
+  for (const sel of extras) {
+    await expect(a.locator(sel)).toBeHidden()
+    await expect(b.locator(sel)).toBeVisible()
+  }
+  await expect(a.getByLabel('Close Split View Pane')).toBeVisible()
+  await a.locator('.normal-toolbar').hover()
+  for (const sel of extras) await expect(a.locator(sel)).toBeVisible()
+  await expect(b).toHaveClass(/active/)
+  await d.snap(info.outputPath('split-hover.png'))
+  await a.locator('.refresh-button').click()
+  await expect(a).toHaveClass(/active/)
+  await d.ready('Hotel de Russie')
+  expect(await focused.evaluate((el) => getComputedStyle(el, '::after').boxShadow)).toContain('2px')
+  await resize(d, 948)
+  await expect.poll(() => cards(d)).toEqual([350, 350])
+  await expect(focused.locator('.refresh-button')).toBeHidden()
+  await expect(focused.locator('.site-trigger')).toBeVisible()
+  await resize(d, 832)
+  await expect.poll(() => cards(d)).toEqual([292, 292])
+  await expect(focused.locator('.site-trigger')).toBeHidden()
+  await expect(focused.locator('.confirm-url')).toBeHidden()
+  await expect(focused.getByLabel('Split View Menu')).toBeVisible()
+  for (const frame of [a, b]) {
+    for (const name of ['Back', 'Forward', 'Edit URL', 'Close Split View Pane'])
+      await expect(frame.getByRole('button', { name, exact: true })).toBeVisible()
+    expect(
+      await frame.locator('.normal-toolbar').evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBe(0)
+  }
+  await d.snap(info.outputPath('split-narrow.png'))
+})
+
+test('expanding, focusing, moving and resizing a split preserves the page and follows the window', async ({
+  desktop: d,
+}, info) => {
+  await normal(d)
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await command(d, 'expandPane')
+  await expect.poll(() => cards(d)).toEqual([220, 556])
+  await command(d, 'expandPane')
+  await resize(d, 1200)
+  await expect.poll(() => cards(d)).toEqual([220, 732])
+  await d.snap(info.outputPath('split-expanded.png'))
+  await d.guestKey('1', ['control', 'shift'])
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => cards(d)).toEqual([220, 732])
+  await command(d, 'expandPane')
+  await expect.poll(() => cards(d)).toEqual([732, 220])
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => cards(d)).toEqual([556, 220])
+  const p = d.page
+  await p.locator('.page-frame.active .bar-split').click()
+  await expect(p.getByRole('button', { name: 'Move Left' })).toBeDisabled()
+  await p.getByRole('button', { name: 'Move Right' }).click()
+  await expect.poll(() => cards(d)).toEqual([220, 556])
+  await d.ready('Hotel de Russie')
+  const divider = p.getByRole('separator', { name: 'Resize Split View' })
+  const box = (await divider.boundingBox())!
+  const x = box.x + 5,
+    y = box.y + 160
+  await p.mouse.move(x, y)
+  await p.mouse.down()
+  await p.mouse.move(x + 40, y, { steps: 5 })
+  await p.mouse.up()
+  await expect.poll(() => cards(d)).toEqual([260, 516])
+  await divider.dblclick()
+  await expect.poll(() => cards(d)).toEqual([388, 388])
+  await d.guestKey('1', ['control', 'shift'])
+  await d.ready('Italian Gardens')
+})

@@ -1,6 +1,7 @@
 import { shareQuote } from './quote'
 import { openControl, toggleDeveloper, releaseControl } from './site'
 import { actionFor, keyStroke, keyFor } from '../../shared/commands'
+import { expandedWeights } from '../../shared/splitLayout'
 import { recentTabs, switcherIndex } from '../../shared/switcher'
 import type { ID, Page, Position, Tab } from '../../shared/types'
 import {
@@ -35,6 +36,7 @@ import {
 } from '../store'
 import {
   closeCurrent,
+  changeActivePage,
   editItem,
   revealItem,
   copyNavigation,
@@ -305,12 +307,11 @@ export function escape() {
     closePeek()
     return
   }
-  if (s.multi.length || s.drag || s.editing || s.expanded || s.edge || s.downloadPopup) {
+  if (s.multi.length || s.drag || s.editing || s.edge || s.downloadPopup) {
     update((d) => {
       d.multi = []
       d.drag = undefined
       d.editing = undefined
-      d.expanded = undefined
       d.edge = false
       d.downloadPopup = undefined
     })
@@ -411,6 +412,21 @@ function runForTab(id: string, tab: Tab) {
     case 'unsplit':
       separate(tab.id)
       break
+    case 'shareSplit':
+      if (tab.pages.length > 1) present({ kind: 'shareGroup', ids: [tab.id] })
+      break
+    case 'priorPane':
+    case 'nextPane':
+      update((d) => {
+        const selected = tabById(d.data, tab.id)!
+        const from = selected.pages.findIndex((p) => p.id === page.id)
+        const to = from + (id === 'priorPane' ? -1 : 1)
+        if (from < 0 || to < 0 || to >= selected.pages.length) return
+        selected.pages.splice(to, 0, selected.pages.splice(from, 1)[0])
+        selected.weights.splice(to, 0, selected.weights.splice(from, 1)[0])
+      })
+      focusContent()
+      break
     case 'flip':
       update((d) => {
         tabById(d.data, tab.id)!.axis = tab.axis === 'horizontal' ? 'vertical' : 'horizontal'
@@ -419,7 +435,9 @@ function runForTab(id: string, tab: Tab) {
     case 'expandPane':
       if (tab.pages.length > 1)
         update((d) => {
-          d.expanded = d.expanded ? undefined : page.id
+          const current = tabById(d.data, tab.id)!
+          const selected = current.pages.findIndex((p) => p.id === page.id)
+          if (selected !== -1) current.weights = expandedWeights(current.pages.length, selected)
         })
       break
   }
@@ -525,6 +543,14 @@ export function execute(id: string) {
     if (target) focusSpace(target.id)
     return
   }
+  if (id.startsWith('pane:')) {
+    const target = tab?.pages[Number(id.slice(5)) - 1]
+    if (tab && tab.pages.length > 1 && target && !state.peek) {
+      update((s) => changeActivePage(s, tabById(s.data, tab.id)!, target.id))
+      focusContent()
+    }
+    return
+  }
   if (id.startsWith('index:')) {
     const ids = tabsIn(state.data, space, true, settingsData.includeFavorites, state.layout)
     const index = Number(id.slice(6)) - 1
@@ -626,6 +652,7 @@ export function execute(id: string) {
       })
       break
     case 'toolbar':
+      if (tab && tab.pages.length > 1) return
       update((s) => {
         s.layout.toolbar = !s.layout.toolbar
       })

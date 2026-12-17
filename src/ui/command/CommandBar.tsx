@@ -74,14 +74,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const selected = Math.min(index, Math.max(0, results.length - 1))
   const top = results[selected]
   const siteHint = !scope && !moving ? matchSite(profile.searches, text) : undefined
-  const hint = moving
-    ? 'Move to…'
-    : scope
-      ? 'Search…'
-      : split
-        ? 'Search or Enter URL to Split…'
-        : 'Search or Enter URL…'
-  const placement = usePlacement(bar.placement, initial)
+  const hint = moving ? 'Move to…' : scope ? 'Search…' : 'Search or Enter URL…'
+  const placement = usePlacement(split ? 'split' : bar.placement, initial)
   const suffix =
     completion && !scope && selected === 0
       ? completeAddress(
@@ -210,8 +204,6 @@ export function CommandBar({ bar }: { bar: Bar }) {
                   ) : (
                     <LockKeyholeOpen size={15} />
                   )
-                ) : split ? (
-                  <Columns2 size={17} />
                 ) : location && (!text || text === initial) && page ? (
                   <Favicon {...page} size={16} />
                 ) : (
