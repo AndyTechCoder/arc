@@ -675,7 +675,7 @@ export function execute(id: string) {
       })
       break
     case 'toolbar':
-      if (tab && tab.pages.length > 1) return
+      if ((tab && tab.pages.length > 1) || (state.fullscreen && state.layout.sidebarHidden)) return
       update((s) => {
         s.layout.toolbar = !s.layout.toolbar
       })

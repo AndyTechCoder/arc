@@ -241,3 +241,7 @@ Arc’s [Advanced pane](https://github.com/VictorKildahl/cra/blob/main/docs/arc-
 The settings tab is implemented in the trusted window. The reference Chromium 156 Linux settings page in an empty profile measured 56 px for the header, 266 px for navigation and 680 px for full-width sections. The drawer takes over at 980 px. This build bases the breakpoint on the pane width so it works inside Split View. It includes the preferences backed by the local browser, with a smaller list of sections than Chrome. Google services, password sync and enterprise policy controls are absent. Back and Forward between sections stay in this window. Reopening the browser restores the section address.
 
 The tests use a local server, temporary Profiles and fake media devices. They exercise the automatic and disabled DNS modes and record the secure provider API arguments without routing test activity through a third-party resolver.
+
+## Loading in full screen
+
+The [full-screen measurements](https://github.com/VictorKildahl/cra/issues/548) place the indicator in a band 3 to 7 pt below the top edge in every window layout. In full screen with the Sidebar hidden, the toolbar stays visible and supplies the contrast color. Returning to a window restores View → Show Toolbar. Putting a video into element full screen still hides browser controls. The loading test holds an HTTP response open, verifies the bar's position over the dark toolbar, then checks the return to a window.

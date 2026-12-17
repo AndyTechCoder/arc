@@ -28,7 +28,18 @@ import { shareQuote } from './quote'
 import { permitsQuote } from '../../shared/quotes'
 import { cleanURL, displayURL, isLocal, navigateTo, webURL } from '../../shared/urls'
 import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
-import { current, get, pageById, dismiss, present, request, toast, update, useUI } from '../store'
+import {
+  current,
+  get,
+  pageById,
+  dismiss,
+  present,
+  request,
+  toast,
+  update,
+  useUI,
+  usesToolbar,
+} from '../store'
 import { NARROW_WIDTH } from '../../shared/sidebar'
 import { chooseReload, developer, ignoresCache, openControl } from './site'
 import { keyFor } from '../../shared/commands'
@@ -276,8 +287,7 @@ export function WindowHeader() {
   return (
     <div className={'window-header' + (s.layout.sidebarWidth < NARROW_WIDTH ? ' narrow' : '')}>
       {!s.fullscreen && !s.mediaFullscreen && <Lights custom={s.edge} />}
-      {(s.layout.sidebarWidth >= NARROW_WIDTH ||
-        (s.layout.toolbar && !(page && developer(page, s)))) && (
+      {(s.layout.sidebarWidth >= NARROW_WIDTH || (usesToolbar(s) && !(page && developer(page, s)))) && (
         <IconButton
           action="sidebar"
           label={s.layout.sidebarHidden || s.mediaFullscreen ? 'Show Sidebar' : 'Hide Sidebar'}
@@ -287,7 +297,7 @@ export function WindowHeader() {
           <SidebarIcon size={19} />
         </IconButton>
       )}
-      {(!s.layout.toolbar || (page && developer(page, s))) && (
+      {(!usesToolbar(s) || (page && developer(page, s))) && (
         <NavControls page={page} narrow={s.layout.sidebarWidth < NARROW_WIDTH} />
       )}
     </div>

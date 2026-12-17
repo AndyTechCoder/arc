@@ -42,17 +42,22 @@ test('More Settings opens an addressable browser tab with compact navigation, se
   await web.getByRole('button', { name: 'Performance' }).click()
   await expect(web).toHaveAttribute('data-route', 'performance')
   await expect(p.getByRole('button', { name: 'Forward', exact: true }).first()).toBeDisabled()
+  // The hosted Mac displays 1024 points including the Sidebar. Exercise
+  // the wide and compact breakpoints in the real card on that screen too.
+  await p.keyboard.press(mod + '+s')
+  await expect.poll(() => web.evaluate((el) => el.clientWidth)).toBe(1004)
   await resize(d, 980)
   await expect(web.getByRole('button', { name: 'Main menu' })).toBeVisible()
   await resize(d, 981)
   await expect(web.getByRole('navigation')).toBeVisible()
-  await resize(d, 1060)
+  await resize(d, 1004)
   await web.getByRole('navigation').getByRole('button', { name: 'Privacy and security' }).click()
   expect(await web.locator('.ws-header').boundingBox()).toMatchObject({ height: 56 })
   expect(await web.locator('.ws-nav').boundingBox()).toMatchObject({ width: 266 })
   expect(await web.locator('.ws-card').first().boundingBox()).toMatchObject({ width: 680 })
   await d.snap(info.outputPath('settings-privacy.png'))
-  await d.open('chrome://settings/security')
+  await p.keyboard.press(mod + '+t')
+  await d.enter('chrome://settings/security')
   await expect(web).toHaveAttribute('data-route', 'security')
   expect(
     Object.values((await d.snapshot()).items).filter(

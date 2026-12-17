@@ -1,10 +1,18 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { loadFrame, finishFrame, finishTime, type LoadingFrame } from '../../shared/loading'
 import type { GuestState } from '../store'
 
 // Render directly into the two tiny layers. Animating this through the
 // workspace store would make the sidebar and every guest rerender each frame.
-export function LoadingBar({ status, animations }: { status: GuestState; animations: boolean }) {
+export function LoadingBar({
+  status,
+  animations,
+  lightInk,
+}: {
+  status: GuestState
+  animations: boolean
+  lightInk?: boolean
+}) {
   const root = useRef<HTMLDivElement>(null)
   const last = useRef<LoadingFrame | undefined>(undefined)
   const started = status.loadStart
@@ -44,7 +52,18 @@ export function LoadingBar({ status, animations }: { status: GuestState; animati
     return () => cancelAnimationFrame(raf)
   }, [loading, started, animations])
   return (
-    <div ref={root} className="load-track" role="progressbar" aria-label="Loading page" hidden>
+    <div
+      ref={root}
+      style={
+        lightInk === undefined
+          ? undefined
+          : ({ '--rgb': lightInk ? '255 255 255' : '0 0 0' } as CSSProperties)
+      }
+      className="load-track"
+      role="progressbar"
+      aria-label="Loading page"
+      hidden
+    >
       <i />
     </div>
   )

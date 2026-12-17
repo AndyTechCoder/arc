@@ -54,7 +54,12 @@ export function syncViewMenu(ctx: WindowContext) {
     const item = menu.getMenuItemById(id)
     if (item && item.checked !== value) item.checked = value
   }
-  command('toolbar', main && paneCount < 2, layout.toolbar ? 'Hide Toolbar' : 'Show Toolbar')
+  const fixedToolbar = ctx.window.isFullScreen() && layout.sidebarHidden
+  command(
+    'toolbar',
+    main && paneCount < 2 && !fixedToolbar,
+    layout.toolbar || fixedToolbar ? 'Hide Toolbar' : 'Show Toolbar',
+  )
   command('sidebar', main, layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar')
   command('expandPins', browser && !!layout.collapsed[space.id])
   command('collapsePins', browser && !layout.collapsed[space.id])

@@ -1060,6 +1060,11 @@ webview {
 .little .load-track {
   top: -5px;
 }
+/* With no inset the indicator overlays the upper edge of the toolbar.
+   Keep the same 3–7 point band measured from the top of the window. */
+.fullscreen.sidebar-hidden .load-track {
+  top: 3px;
+}
 
 .history-swipe {
   position: absolute;

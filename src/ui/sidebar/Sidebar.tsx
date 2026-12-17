@@ -39,6 +39,7 @@ import {
   useUI,
   request,
   notifyError,
+  usesToolbar,
 } from '../store'
 import { LineEdit, IconButton, Keys } from '../common/Controls'
 import { FolderContents } from './FolderContents'
@@ -1017,7 +1018,7 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
       style={origin ? (origin.style as CSSProperties) : undefined}
     >
       {drafting ? <div className="window-header" /> : <WindowHeader />}
-      {!s.layout.toolbar && (
+      {!usesToolbar(s) && (
         <div className="url-wrap">
           <Address page={page} pins={pins.inline} count={pins.count} />
         </div>

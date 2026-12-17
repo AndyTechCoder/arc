@@ -4,7 +4,7 @@ import type { ExtensionInfo } from '../../shared/bridge'
 import type { Profile } from '../../shared/types'
 import { extensionGrid, toolbarPinLimit } from '../../shared/sidebar'
 import { IconButton } from '../common/Controls'
-import { current, request, useUI } from '../store'
+import { current, request, useUI, usesToolbar } from '../store'
 import { useExtensions } from './Utility'
 import { orderedExtensions, pinExtension, runExtension } from './site'
 
@@ -56,7 +56,7 @@ function usePins(profile: Profile, enabled = true) {
 export function useSidebarPins(profile: Profile) {
   const s = useUI()
   const [width, measure] = useState(innerWidth)
-  const enabled = !!profile.pinnedExtensions?.length && !s.layout.toolbar && s.options.mode === 'browser'
+  const enabled = !!profile.pinnedExtensions?.length && !usesToolbar(s) && s.options.mode === 'browser'
   const items = usePins(profile, enabled)
   useLayoutEffect(() => {
     if (!enabled) return

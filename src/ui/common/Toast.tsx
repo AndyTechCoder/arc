@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from 're
 import { Share } from 'lucide-react'
 import { toastColors } from '../../shared/colors'
 import { webURL } from '../../shared/urls'
-import { current, update, useUI, type BrowserState } from '../store'
+import { current, update, useUI, type BrowserState, usesToolbar } from '../store'
 import { execute, shareLink } from '../browser/actions'
 import { developer } from '../browser/site'
 
@@ -14,8 +14,7 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
   const first = useRef(true)
   const shareURL = note.shareURL && webURL(note.shareURL)?.href
   const { dark, rgb } = toastColors(space.theme.colors)
-  const bar =
-    !little && page && !state.peek && developer(page, state) ? 40 : state.layout.toolbar ? 32 : 0
+  const bar = !little && page && !state.peek && developer(page, state) ? 40 : usesToolbar(state) ? 32 : 0
   const top = little ? 8 : 18 + bar
   useLayoutEffect(() => {
     if (

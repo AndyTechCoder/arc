@@ -1,13 +1,14 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Expand, Columns2, PhoneOff, X } from 'lucide-react'
 import type { ID, Page, Tab } from '../../shared/types'
+import { toolbarPalette } from '../../shared/toolbar'
 import { webURL } from '../../shared/urls'
 import { previewText } from '../../shared/linkPreview'
 import { paneGap, paneLengths, slideDivider } from '../../shared/splitLayout'
 import { pulse } from '../common/haptics'
 import { previewWeights, type SplitDrop } from '../../shared/splitDrop'
 import { MAX_PANES, tabById } from '../../shared/workspace'
-import { current, dismiss, pageById, pendingSplit, update, useUI } from '../store'
+import { current, dismiss, pageById, pendingSplit, update, useUI, usesToolbar } from '../store'
 import { IconButton } from '../common/Controls'
 import { closePeek, promote, changeActivePage, openBar, leavePlayer } from './navigation'
 import { LoadingBar } from './LoadingBar'
@@ -146,7 +147,7 @@ function Frame({
   const fullscreen = useUI((s) => s.mediaFullscreen)
   const little = useUI((s) => s.options.mode === 'little')
   const dev = useUI((s) => !peek && developer(page, s))
-  const showToolbar = useUI((s) => s.layout.toolbar)
+  const showToolbar = useUI(usesToolbar)
   const easelPeek = peek && page.url.startsWith('arc://easel/')
   // With View → Show Toolbar off, the sidebar already follows the Peek.
   // Even above a split or a developer page, avoid a second URL field.
@@ -187,6 +188,13 @@ function Frame({
 export function Panes() {
   const s = useUI()
   const { tab: selected, page, status } = current(s)
+  // The strip lies over the underlying card's toolbar in borderless
+  // fullscreen. A Peek can be loading but does not reach the top edge.
+  const base = current(s).primary
+  const lightInk =
+    s.fullscreen && s.layout.sidebarHidden && base
+      ? developer(base, s) || toolbarPalette(base.toolbarColor).dark
+      : undefined
   const drop = s.drag?.split
   const bar = pendingSplit(s)
   const offer: SplitDrop | undefined =
@@ -280,6 +288,7 @@ export function Panes() {
       {page && status && !s.mediaFullscreen && (
         <LoadingBar
           key={'progress-' + page.id}
+          lightInk={lightInk}
           status={status}
           animations={s.data.settings.animations}
         />

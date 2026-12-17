@@ -227,6 +227,12 @@ export function current(s = state) {
   return { space, profile, tab, primary, page, status }
 }
 
+// Window fullscreen with the Sidebar hidden keeps navigation on the
+// page. This temporary toolbar must not change the window's preference.
+export function usesToolbar(s: BrowserState) {
+  return s.layout.toolbar || (s.fullscreen && s.layout.sidebarHidden && !s.mediaFullscreen)
+}
+
 export function pendingSplit(s: BrowserState) {
   const bar = s.panel
   if (
