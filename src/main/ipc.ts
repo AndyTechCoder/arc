@@ -151,7 +151,7 @@ export function serveIPC(
     pulls,
     pullDetails,
     scriptReply,
-    openManager,
+    openManager: (ctx, input) => openManager(ctx, input),
     buildAction: actOnBuild,
     bootstrap: (ctx) => {
       ctx.ready = true

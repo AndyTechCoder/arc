@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
+import { pick } from './nativeMenu'
 import { test, expect, type Desktop } from './browser'
 
 const phrase = 'A throwaway passphrase just for this test'
@@ -135,4 +136,127 @@ test('card summary shows only the last four digits, disappears on lock and is is
   const peer = await open(d, settings, 'Credit Cards')
   await expect(peer.getByRole('button', { name: 'Add payment method' })).toBeVisible()
   await expect(peer.locator('body')).not.toContainText('4242')
+})
+
+async function mockForms(d: Desktop) {
+  const id = (await d.snapshot()).profiles[0].id
+  await d.app.evaluate(({ session }, id) => {
+    const isolated = session.fromPartition('persist:arc-' + id)
+    isolated.protocol.handle(
+      'https',
+      () =>
+        new Response(
+          `<!doctype html><meta charset="utf-8"><title>Test form</title>
+    <style>input{display:block;width:300px;height:42px;margin:18px;}</style>
+    <form onsubmit="event.preventDefault();document.body.dataset.submitted='yes'">
+      <input id="user" autocomplete="username">
+      <input id="secret" type="password" autocomplete="current-password">
+      <input id="payment" type="text" autocomplete="cc-number">
+      <button>Submit test</button>
+    </form>`,
+          { headers: { 'content-type': 'text/html' } },
+        ),
+    )
+  }, id)
+}
+async function chooseField(d: Desktop, id = 'secret', label = 'Fill Password…') {
+  const wait = d.app.waitForEvent('window', { timeout: 6500 })
+  void wait.catch(() => {})
+  await pick(d, () => d.guestClick('#' + id, [], undefined, 'right'), [label])
+  const page = await wait
+  page.setDefaultTimeout(6500)
+  await expect(page.getByRole('heading')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true)
+  await page.getByLabel('Passphrase for this Profile').fill(phrase)
+  await page.getByRole('button', { name: 'Unlock', exact: true }).click()
+  return page
+}
+async function fillSelection(page: Page, label = 'Fill Password') {
+  const closed = page.waitForEvent('close')
+  await page
+    .getByRole('button', { name: label, exact: true })
+    .click()
+    .catch((e) => {
+      if (!String(e).includes('Target page, context or browser has been closed')) throw e
+    })
+  await closed
+}
+
+test('trusted field selection requires explicit confirmation and binds the login to one HTTPS origin, port and input', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await mockForms(d)
+  await d.open('https://login.example.test:8443/path')
+  await d.ready('Test form')
+  const settings = await preferences(d)
+  const manager = await open(d, settings)
+  await create(manager)
+  await manager.getByLabel('Site', { exact: true }).fill('https://login.example.test:8443/start')
+  await manager.getByLabel('Username').fill(username)
+  await manager.getByLabel('Password', { exact: true }).fill(sample)
+  await manager.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(manager.locator('.entry')).toBeVisible()
+  await manager.close()
+  await settings.close()
+  await d.page.bringToFront()
+  const first = await chooseField(d)
+  await expect(first.getByText('https://login.example.test:8443', { exact: true })).toBeVisible()
+  await expect(first.getByRole('button', { name: 'Fill Password', exact: true })).toBeEnabled()
+  await first.screenshot({ path: info.outputPath('confirm-fill.png') })
+  expect(await d.guest("document.querySelector('#secret').value")).toBe('')
+  await d.guest(
+    "document.querySelector('#secret').replaceWith(document.querySelector('#secret').cloneNode())",
+  )
+  await first.getByRole('button', { name: 'Fill Password', exact: true }).click()
+  await expect(first.getByRole('alert')).toContainText('no longer available')
+  expect(await d.guest("document.querySelector('#secret').value")).toBe('')
+  await first.close()
+  await d.page.bringToFront()
+  const fresh = await chooseField(d)
+  await fillSelection(fresh)
+  expect(await d.guest("document.querySelector('#secret').value")).toBe(sample)
+  expect(await d.guest("document.querySelector('#user').value")).toBe('')
+  expect(await d.guest('document.body.dataset.submitted')).toBe(undefined)
+  await d.open('https://login.example.test/path')
+  await d.ready('Test form')
+  const wrongPort = await chooseField(d)
+  await expect(wrongPort.getByText('No saved login matches this exact website and port.')).toBeVisible()
+  await expect(wrongPort.locator('.matches button')).toHaveCount(0)
+  expect(await d.guest("document.querySelector('#secret').value")).toBe('')
+  await wrongPort.close()
+  await checkFiles(d)
+})
+
+test('the payment picker sends only the field selected by the user, without clipboard or submission', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await mockForms(d)
+  await d.open('https://shop.example.test/pay')
+  await d.ready('Test form')
+  const settings = await preferences(d)
+  const manager = await open(d, settings, 'Credit Cards')
+  await create(manager)
+  await manager.getByLabel('Card number', { exact: true }).fill(card)
+  await manager.getByLabel('Expiration year').selectOption(String(new Date().getFullYear() + 2))
+  await manager.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(manager.locator('.entry')).toBeVisible()
+  await manager.close()
+  await settings.close()
+  await d.page.bringToFront()
+  await d.app.evaluate(({ clipboard }) => {
+    clipboard.writeText('unchanged sample')
+  })
+  const fill = await chooseField(d, 'payment', 'Fill Card Number…')
+  await expect(fill.getByText('https://shop.example.test', { exact: true })).toBeVisible()
+  await expect(fill.locator('.matches')).toContainText('•••• 4242')
+  await expect(fill.locator('body')).not.toContainText(card.replaceAll(' ', ''))
+  await fillSelection(fill, 'Fill Card Number')
+  expect(await d.guest("document.querySelector('#payment').value")).toBe(card.replaceAll(' ', ''))
+  expect(await d.guest("document.querySelector('#secret').value")).toBe('')
+  expect(await d.guest("document.querySelector('#user').value")).toBe('')
+  expect(await d.guest('document.body.dataset.submitted')).toBe(undefined)
+  expect(await d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('unchanged sample')
+  await checkFiles(d)
 })

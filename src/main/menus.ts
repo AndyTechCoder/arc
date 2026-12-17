@@ -459,6 +459,7 @@ export function pageMenu(
   guest: WebContents,
   p: ContextMenuParams,
   referrer = false,
+  fill?: MenuEntry,
 ) {
   const items: MenuEntry[] = []
   const action = (id: string) => () => send(ctx, 'command', id)
@@ -600,6 +601,7 @@ export function pageMenu(
       },
       { label: 'Select All', enabled: p.editFlags.canSelectAll, click: () => guest.selectAll() },
       divider,
+      ...(fill ? [fill, divider] : []),
       command('Language Settings', 'settings:Advanced/Languages'),
       {
         label: 'Writing direction',

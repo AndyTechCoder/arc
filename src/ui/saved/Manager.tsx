@@ -22,6 +22,7 @@ import {
   type SavedEntry,
 } from '../../shared/savedData'
 import { Authentication, DeleteEntry, Dialog, Editor } from './Forms'
+import { Fill } from './Fill'
 import './manager.css'
 
 declare global {
@@ -346,6 +347,12 @@ async function boot() {
   const start = await manager.start()
   document.documentElement.classList.toggle('dark', start.dark)
   const initial = await manager.request({ op: 'state' })
-  createRoot(document.getElementById('manager')!).render(<Manager start={start} initial={initial} />)
+  createRoot(document.getElementById('manager')!).render(
+    start.destination ? (
+      <Fill start={start} initial={initial} />
+    ) : (
+      <Manager start={start} initial={initial} />
+    ),
+  )
 }
 void boot().catch(() => manager.close())

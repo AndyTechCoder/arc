@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from 'react'
+import { CreditCard, KeyRound } from 'lucide-react'
+import { fieldNames, isCard } from '../../shared/formFields'
+import type { ManagerInfo, ManagerRequest, ManagerView } from '../../shared/savedData'
+
+export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerView }) {
+  const { origin, field } = start.destination!
+  const [busy, wait] = useState(false)
+  const [view, update] = useState(initial)
+  const [id, choose] = useState('')
+  const turn = useRef(0)
+  const api = window.savedData
+  const open = view.status === 'unlocked'
+  const empty = view.status === 'empty'
+  const selection = view.items.find((item) => item.id === id)
+  const stopped = view.error?.includes('Close this window')
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') api.close()
+    }
+    window.addEventListener('keydown', close)
+    const off = api.onLock(() => {
+      turn.current++
+      update(empty ? initial : { items: [], status: 'locked' })
+      wait(false)
+      choose('')
+    })
+    return () => {
+      off()
+      window.removeEventListener('keydown', close)
+    }
+  }, [api, empty, initial])
+  async function run(op: ManagerRequest) {
+    wait(true)
+    const gen = turn.current
+    try {
+      const data = await api.request(op)
+      if (gen === turn.current) {
+        update(data)
+        // Selecting or unlocking a single match never sends it. The second
+        // action names both the field being filled and the receiving origin.
+        choose(data.items.length === 1 ? data.items[0].id : '')
+        wait(false)
+      }
+    } catch {
+      api.close()
+    }
+  }
+  const label = 'Fill ' + fieldNames[field]
+  return (
+    <div className="picker">
+      <h1>
+        {isCard(field) ? <CreditCard size={21} /> : <KeyRound size={21} />}
+        {label}
+      </h1>
+      <strong className="destination" dir="ltr">
+        {origin}
+      </strong>
+      <p className="sub">{start.profile} · This site can read the value after you fill it.</p>
+      {view.error && <p role="alert">{view.error}</p>}
+      {empty ? (
+        <p>
+          In Settings, choose Profiles, then {isCard(field) ? 'Credit Cards' : 'Passwords'} to add an
+          entry first.
+        </p>
+      ) : stopped ? null : open ? (
+        view.items.length > 0 ? (
+          <div className="matches" role="group" aria-label="Matching entries">
+            {view.items.map((item) => (
+              <button
+                key={item.id}
+                disabled={busy}
+                aria-pressed={id === item.id}
+                onClick={() => choose(item.id)}
+              >
+                <strong>{item.title}</strong>
+                <span>{item.subtitle}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p>
+            {isCard(field)
+              ? 'No saved cards match this field.'
+              : 'No saved login matches this exact website and port.'}
+          </p>
+        )
+      ) : (
+        <form
+          id="unlock"
+          autoComplete="off"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (busy) return
+            const input = e.currentTarget.elements.namedItem('phrase') as HTMLInputElement
+            void run({ op: 'unlock', phrase: input.value })
+            input.value = ''
+          }}
+        >
+          <label>
+            Passphrase for this Profile
+            <input
+              autoFocus
+              name="phrase"
+              type="password"
+              autoComplete="new-password"
+              required
+              maxLength={1024}
+            />
+          </label>
+        </form>
+      )}
+      <footer>
+        <button type="button" className="outline" onClick={() => api.close()}>
+          Cancel
+        </button>
+        {!empty &&
+          !stopped &&
+          (!open ? (
+            <button form="unlock" className="positive" type="submit" disabled={busy}>
+              {busy ? 'Unlocking…' : 'Unlock'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="positive"
+              disabled={!selection || busy}
+              onClick={() => void run({ op: 'fill', id })}
+            >
+              {label}
+            </button>
+          ))}
+      </footer>
+    </div>
+  )
+}

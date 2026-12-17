@@ -7,6 +7,11 @@ import type { ManagerRequest, ManagerView, ManagerInfo } from '../shared/savedDa
 import type { WindowContext } from './windows'
 import { Vault } from './vault'
 
+export interface FillTarget {
+  destination: import('../shared/formFields').FillDestination
+  live: () => boolean
+  send: (value: string) => Promise<boolean>
+}
 const open = new Map<string, BrowserWindow>()
 export function closeManager(profileId: string) {
   const win = open.get(profileId)
@@ -15,10 +20,14 @@ export function closeManager(profileId: string) {
 
 // No site code, sidebar preload, browser history, disk cache or extensions
 // share this window. Its IPC handlers are attached to its own main frame.
-export function openManager(ctx: WindowContext, { profileId, section }: Requests['openManager'][0]) {
+export function openManager(
+  ctx: WindowContext,
+  { profileId, section }: Requests['openManager'][0],
+  fill?: FillTarget,
+) {
   const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
   if (
-    ctx.options.mode !== 'settings' ||
+    ctx.options.mode !== (fill ? 'browser' : 'settings') ||
     ctx.store !== ctx.shared ||
     !ctx.window.isFocused() ||
     !profile ||
@@ -34,12 +43,16 @@ export function openManager(ctx: WindowContext, { profileId, section }: Requests
   }
 
   const key = 'protected-data-' + profileId
-  const vault = new Vault(profileId, {
-    read: () => ctx.library.get<unknown>(key, undefined),
-    save: (value) => ctx.library.put(key, value),
-  })
+  const vault = new Vault(
+    profileId,
+    {
+      read: () => ctx.library.get<unknown>(key, undefined),
+      save: (value) => ctx.library.put(key, value),
+    },
+    fill?.destination,
+  )
   const dark = nativeTheme.shouldUseDarkColors
-  const info: ManagerInfo = { section, profile: profile.name, dark }
+  const info: ManagerInfo = { section, profile: profile.name, dark, destination: fill?.destination }
   const partition = 'local-data-' + randomUUID()
   const isolated = session.fromPartition(partition, { cache: false })
   const location = join(__dirname, 'manager.html')
@@ -51,11 +64,13 @@ export function openManager(ctx: WindowContext, { profileId, section }: Requests
   )
 
   const win = new BrowserWindow({
-    title: (section === 'cards' ? 'Payment methods' : 'Password Manager') + ' — ' + profile.name,
-    width: 980,
-    height: 656,
-    minWidth: 490,
-    minHeight: 460,
+    title: fill
+      ? 'Fill from ' + profile.name
+      : (section === 'cards' ? 'Payment methods' : 'Password Manager') + ' — ' + profile.name,
+    width: fill ? 448 : 980,
+    height: fill ? 392 : 656,
+    minWidth: fill ? 390 : 490,
+    minHeight: fill ? 305 : 460,
     useContentSize: true,
     parent: ctx.window,
     modal: true,
@@ -128,6 +143,23 @@ export function openManager(ctx: WindowContext, { profileId, section }: Requests
     if (!win.isFocused() && command?.op !== 'state' && command?.op !== 'lock') return locked
     if (!win.isFocused()) vault.lock()
     reset()
+    if (command?.op === 'fill') {
+      if (!fill || !fill.live())
+        return { ...locked, error: 'The field changed. Close this window and try again.' }
+      let success = false
+      try {
+        const value = vault.selectedValue(command.id)
+        if (value) success = await fill.send(value)
+      } catch {}
+      vault.lock()
+      if (success) {
+        setImmediate(() => {
+          if (!win.isDestroyed()) win.close()
+        })
+        return locked
+      }
+      return { ...locked, error: 'The field is no longer available. Close this window and try again.' }
+    }
     const result = await vault.request(command)
     if (!valid(event) || (!win.isFocused() && result.status === 'unlocked')) {
       vault.lock()

@@ -18,6 +18,7 @@ import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
 import { backToReferrer } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
 import { installed, selectGuest, trackGuest, tabReady } from './extensions'
+import { trackField } from './formFields'
 import { handleExtensionKey, pageMenu } from './menus'
 import { watchMenuTarget, picture } from './pageMedia'
 import { watchPlayer, exitPlayer } from './player'
@@ -338,11 +339,6 @@ export function allowGuests(ctx: WindowContext) {
     handleNewWindow(ctx, guest)
     watchMenuTarget(guest)
     watchPlayer(ctx, guest)
-    guest.on('context-menu', (_, params) => {
-      const pageId = launches.get(guest)?.pageId
-      const parent = pageId && backToReferrer(ctx.store.data, pageId, ctx.state.spaceId)
-      pageMenu(ctx, guest, params, !!parent || ctx.options.mode === 'little')
-    })
     guest.on('will-navigate', (event, url) => {
       if (webURL(url)) return
       event.preventDefault()
@@ -358,6 +354,17 @@ export function allowGuests(ctx: WindowContext) {
       return
     }
     if (!ownsPage(ctx, launch)) return
+    const fill =
+      ctx.options.mode === 'browser'
+        ? trackField(ctx, guest, launch.profileId, () => {
+            const info = guestPreferences.get(id)
+            return !!info?.visible && ownsPage(ctx, launch)
+          })
+        : undefined
+    guest.on('context-menu', (_, params) => {
+      const parent = backToReferrer(ctx.store.data, launch.pageId, ctx.state.spaceId)
+      pageMenu(ctx, guest, params, !!parent || ctx.options.mode === 'little', fill?.(params))
+    })
     watchDocument(ctx, guest, launch.pageId)
     watchDisplay(ctx, guest, launch.pageId)
     applyPageFilters(guest, ctx.shared, launch.profileId)

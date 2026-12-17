@@ -2,6 +2,7 @@
 // filesystem paths, or application callbacks in the page's main world.
 import { watchHoverLinks } from './linkHover'
 import './siteTheme'
+import './formFields'
 import './pageFilters'
 import './shortcutChoice'
 import './tint'

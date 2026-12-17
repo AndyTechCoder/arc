@@ -10,6 +10,8 @@ import {
   type SavedEntry,
 } from '../shared/savedData'
 
+import { fieldContent, type FillDestination } from '../shared/formFields'
+
 type Access = {
   read(): unknown
   save(sealed: string): void
@@ -103,6 +105,7 @@ export class Vault {
   constructor(
     profileId: string,
     private disk: Access,
+    private destination?: FillDestination,
   ) {
     this.context = Buffer.from('Arc Rebuilt / local data / v1 / ' + profileId)
   }
@@ -159,7 +162,9 @@ export class Vault {
     try {
       const encoded = this.disk.read()
       if (encoded !== undefined && encoded === this.current && this.key) {
-        const items = this.read(this.key, encoded).map(summary)
+        const items = this.read(this.key, encoded)
+          .filter((item) => !this.destination || !!fieldContent(this.destination, item))
+          .map(summary)
         return { status: 'unlocked', items, error }
       }
       if (this.key) this.lock()
@@ -207,9 +212,16 @@ export class Vault {
     }
   }
 
+  selectedValue(id: string) {
+    if (!this.destination || !this.current || !this.key || this.disk.read() !== this.current) return
+    const match = this.read(this.key, this.current).find((e) => e.id === id)
+    return match && fieldContent(this.destination, match)
+  }
+
   async request(command: ManagerRequest): Promise<ManagerView> {
     if (command?.op === 'lock') this.lock()
     if (command?.op === 'state' || command?.op === 'lock') return this.status()
+    if (this.destination && command?.op !== 'unlock') return this.status('Choose a matching entry.')
     if (this.busy) return this.status('Please wait for the previous request.')
     this.busy = true
     try {

@@ -31,6 +31,7 @@ export type ManagerRequest =
   | { op: 'change'; phrase: string; current: string }
   | { op: 'save'; entry: SavedEntry }
   | { op: 'edit' | 'remove'; id: string }
+  | { op: 'fill'; id: string }
 
 export type ManagerView = {
   status: 'empty' | 'locked' | 'unlocked'
@@ -39,7 +40,12 @@ export type ManagerView = {
   entry?: SavedEntry
 }
 
-export type ManagerInfo = { profile: string; section: ManagerSection; dark: boolean }
+export type ManagerInfo = {
+  profile: string
+  section: ManagerSection
+  dark: boolean
+  destination?: import('./formFields').FillDestination
+}
 export type ManagerAPI = {
   start: () => Promise<ManagerInfo>
   request: (input: ManagerRequest) => Promise<ManagerView>
