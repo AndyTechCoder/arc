@@ -3,6 +3,7 @@ import type { Easel } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { request, toast } from '../store'
 import { elements } from '../../shared/easel'
+import { portableBoard, references } from '../../shared/easelExport'
 import { easelPNG } from './easelDocument'
 
 function text(value: string) {
@@ -27,8 +28,9 @@ export function webpage(doc: Easel, image: string) {
   const name = text(doc.title || 'Untitled Easel')
   const links = doc.objects
     .map((o) => {
-      if (o.kind !== 'link' || !o.href || !webURL(o.href)) return ''
-      const label = text(o.text || o.href)
+      const href = o.kind === 'link' ? o.href : o.source?.url
+      if (!href || !webURL(href)) return ''
+      const label = text(o.text || o.source?.title || href)
       const x = (100 * (o.x - left)) / width,
         y = (100 * (o.y - top)) / height
       return (
@@ -37,7 +39,7 @@ export function webpage(doc: Easel, image: string) {
         '" aria-label="' +
         label +
         '" target="_blank" rel="noopener noreferrer" href="' +
-        text(o.href) +
+        text(href) +
         '" style="left:' +
         x +
         '%;top:' +
@@ -79,23 +81,23 @@ export async function exportCollection(items: Easel[]) {
   if (!items.length) return
   const data: Zippable = {}
   const entries: string[] = []
+  let missing = 0
   for (const [index, doc] of items.entries()) {
     const image = await easelPNG(doc)
     const key = 'Easel-' + (index + 1) + '/'
     data[key + 'index.html'] = strToU8(webpage(doc, image))
-    data[key + 'easel.json'] = strToU8(
-      JSON.stringify(
-        {
-          title: doc.title,
-          titleFrame: doc.titleFrame,
-          palette: doc.palette,
-          objects: doc.objects,
-          updated: doc.updated,
-        },
-        null,
-        2,
-      ),
-    )
+    const refs = new Map<string, string>()
+    for (const ref of references(doc)) {
+      const bytes = await request('easelPicture', { doc: doc.id, ref })
+      if (!bytes) {
+        missing++
+        continue
+      }
+      const file = 'images/' + (refs.size + 1) + '.png'
+      data[key + file] = [bytes, { level: 0 }]
+      refs.set(ref, file)
+    }
+    data[key + 'easel.json'] = strToU8(JSON.stringify(portableBoard(doc, refs), null, 2))
     const picture = await easelPNG(doc, 408)
     entries.push(
       '<a href="' +
@@ -113,5 +115,10 @@ export async function exportCollection(items: Easel[]) {
       '</main></html>',
   )
   const saved = await request('saveFile', { name: 'Easels.zip', data: zipSync(data, { level: 4 }) })
-  if (saved) toast('Easels exported')
+  if (saved)
+    toast(
+      missing
+        ? 'Easels exported · ' + missing + ' missing ' + (missing === 1 ? 'picture' : 'pictures')
+        : 'Easels exported',
+    )
 }

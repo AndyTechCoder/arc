@@ -28,7 +28,16 @@ import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL } from '../shared/urls'
 import { answerPermission, extensions, profileSession, refreshPermissions } from './sessions'
-import { capture, importFile, mediaAction, saveFile, shareCapture, clearProfileMedia } from './files'
+import { openEasels } from './easelFiles'
+import {
+  easelPicture,
+  capture,
+  importFile,
+  mediaAction,
+  saveFile,
+  shareCapture,
+  clearProfileMedia,
+} from './files'
 import { allowDisplayRequests, chooseDisplay, shareSources, stopDisplay, switchDisplay } from './display'
 import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
 import { chooseDirectory, controlDownload, downloadImages, downloadsDirectory } from './downloads'
@@ -399,6 +408,8 @@ export function serveIPC(
     downloadImages: (ctx, { profileId, ids }) => downloadImages(ctx, profileId, ids),
     permission: answerPermission,
     import: importFile,
+    openEasels,
+    easelPicture,
     saveFile,
     capture,
     shareCapture,

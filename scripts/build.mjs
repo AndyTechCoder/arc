@@ -71,7 +71,7 @@ const [, , main, ui] = await Promise.all([
   }),
   build({
     ...common,
-    entryPoints: { app: 'src/ui/index.tsx' },
+    entryPoints: { app: 'src/ui/index.tsx', 'easel-worker': 'src/ui/tools/easelWorker.ts' },
     platform: 'browser',
     // Only bundle searchable labels and emoji. Tone and variation tables can
     // otherwise double the size of the renderer process's startup script.

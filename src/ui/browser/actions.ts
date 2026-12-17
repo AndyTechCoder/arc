@@ -1,3 +1,4 @@
+import { importEasels } from '../tools/importEasels'
 import { exportNotes } from '../tools/exportNotes'
 import { shareQuote } from './quote'
 import { openFind, findSelection, findInPage, stopFind } from './FindBar'
@@ -855,6 +856,9 @@ export function execute(id: string) {
     case 'import':
       present({ kind: 'import' })
       break
+    case 'importEasels':
+      void importEasels()
+      return
     case 'exportNotes':
       void exportNotes()
       break

@@ -1,0 +1,333 @@
+import { unzipSync, strFromU8 } from 'fflate'
+import { dict, list, string, type Dict } from './arcFormat'
+import { easelWidth, defaultShade, shades, shadeColor, textFaces, textStyles, type Frame } from './easel'
+import type { Easel, EaselObject, ID } from './types'
+import { webURL } from './urls'
+
+// Archives are untrusted. Import data only. No scripts, pages, local IDs,
+// selectors, absolute file names, or previously authorized live sessions.
+export const MAX_ARCHIVE = 128_000_000
+export const MAX_JSON = 8_000_000
+export const MAX_IMAGE = 20_000_000
+export const MAX_FILES = 2048
+export interface EaselInput {
+  name: string
+  zip: boolean
+  data: Uint8Array
+  images?: [string, Uint8Array][]
+}
+export interface ImportedEasels {
+  documents: Easel[]
+  images: Uint8Array[]
+  skipped: number
+  missing: number
+  flattened: number
+}
+type ImportItem = EaselObject['kind']
+type Asset = (value: unknown) => string | undefined
+const nameFor = (v: unknown) =>
+  string(v)
+    .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, ' ')
+    .trim()
+    .slice(0, 200)
+const choice = <T extends string>(values: T[], v: unknown, fallback: T) =>
+  values.find((x) => x === v) ?? fallback
+const bounded = (v: unknown, min: number, max: number, fallback = 0) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
+const site = (v: unknown) => (typeof v === 'string' && v.length <= 8192 ? webURL(v)?.href : undefined)
+const id = () => crypto.randomUUID()
+
+export function imagePath(path: unknown) {
+  const value = string(path).replace(/^\.\//, '')
+  if (!/^images\/[^\\/:\u0000-\u001f\u007f]{1,255}$/u.test(value)) return
+  if (value.slice(7).startsWith('.') || value.includes('%')) return
+  return value
+}
+// A separately selected easel.json can only refer to regular files inside
+// its sibling images subdirectory. Never interpret markup as a file request.
+export function namedPictures(data: unknown) {
+  const files = new Set<string>()
+  for (const item of list(dict(data).objects)) {
+    const o = dict(item),
+      c = dict(o.content)
+    for (const key of [o.href, o.image, o.favicon, c.src, dict(c.image).src, dict(c.favicon).src]) {
+      const path = imagePath(key)
+      if (path) files.add(path)
+    }
+    if (files.size > MAX_FILES) throw Error('Too many pictures in this Easel.')
+  }
+  return files
+}
+
+function frame(value: unknown, scale = 1): Frame | undefined {
+  const { x, y, width, height } = dict(value)
+  if (!finite(x) || !finite(y) || !finite(width) || !finite(height) || width < 0 || height < 0) return
+  return {
+    x: bounded(x * scale, 0, 100000),
+    y: bounded(y * scale, 0, 100000),
+    width: bounded(width * scale, 1, 24000, 1),
+    height: bounded(height * scale, 1, 50000, 1),
+  }
+}
+function textOptions(value: Dict) {
+  return {
+    style: choice(textStyles, value.paragraphStyle ?? value.style, 'body'),
+    face: choice(textFaces, value.fontFamily ?? value.face, 'clean'),
+  }
+}
+
+function points(value: Dict, kind: ImportItem, box: Frame, normalized: boolean) {
+  const arrow = dict(value.arrow)
+  const input = normalized && kind === 'arrow' ? [arrow.start, arrow.end] : list(value.points)
+  const result: number[][] = []
+  if (input.length > 80_000) throw Error('This Easel drawing contains too many points.')
+  for (const point of input) {
+    const [x, y] = normalized ? [dict(point).x, dict(point).y] : list(point)
+    if (!finite(x) || !finite(y)) continue
+    result.push([
+      bounded(normalized ? x * box.width : x, 0, box.width),
+      bounded(normalized ? y * box.height : y, 0, box.height),
+    ])
+    if (kind === 'arrow' && result.length === 2) break
+  }
+  if (!result.length || (kind === 'arrow' && result.length !== 2)) return
+  return result
+}
+
+function itemFrom(o: Dict, asset: Asset, stats: ImportedEasels): EaselObject | undefined {
+  const normalized = !!o.content && !!o.frame
+  const c = normalized ? dict(o.content) : o
+  const b = normalized ? frame(o.frame, easelWidth) : frame(o)
+  if (!b) return
+  const tag = normalized ? c.type : o.kind
+  const kind = tag === 'shape' ? c.kind : tag
+  const base = { ...b, id: id() }
+  const color = typeof c.color === 'string' && /^#[a-f0-9]{6}$/i.test(c.color) ? c.color : undefined
+  if (kind === 'text' || kind === 'sticky' || kind === 'richText') {
+    const text = string(kind === 'text' && normalized ? c.string : c.text).slice(0, 100_000)
+    if (kind === 'richText') stats.flattened++
+    const obj: EaselObject = {
+      ...base,
+      ...textOptions(c),
+      kind: kind === 'sticky' || c.sticky === true ? 'sticky' : 'text',
+      text,
+      color: color ?? (kind === 'sticky' ? '#ffe580' : '#000000'),
+    }
+    if (kind !== 'sticky' && !color) obj.shade = 'black'
+    if (shades.some((key) => key === c.shade)) obj.shade = choice(shades, c.shade, 'black')
+    if (finite(c.fontSize)) obj.fontSize = bounded(c.fontSize, 5, 160, 15)
+    return obj
+  }
+  if (
+    kind === 'rectangle' ||
+    kind === 'circle' ||
+    kind === 'ellipse' ||
+    kind === 'freehand' ||
+    kind === 'pen' ||
+    kind === 'arrow'
+  ) {
+    const shape = kind === 'circle' ? 'ellipse' : kind === 'freehand' ? 'pen' : kind
+    const shade = choice(shades, c.shade ?? c.color, defaultShade(shape))
+    const obj: EaselObject = {
+      ...base,
+      kind: shape,
+      shade: color && c.shade === undefined ? undefined : shade,
+      color: color ?? shadeColor(shade),
+    }
+    if (shape === 'pen' || shape === 'arrow') {
+      obj.points = points(c, shape, b, normalized)
+      if (!obj.points) return
+    }
+    return obj
+  }
+  if (kind === 'image' || kind === 'webCard') {
+    const image = kind === 'webCard' ? dict(c.image) : c
+    const href = asset(normalized ? image.src : c.href)
+    const url = site(normalized ? c.url : dict(c.source).url)
+    const title = nameFor(normalized ? c.title : dict(c.source).title)
+    const favicon = asset(normalized ? dict(c.favicon).src : c.favicon)
+    const alt = string(image.altText ?? c.alt).slice(0, 1000) || undefined
+    if (!href && url && kind === 'webCard')
+      return { ...base, kind: 'link', href: url, text: title || url, favicon, color: '#3139fb' }
+    return {
+      ...base,
+      kind: 'image',
+      href,
+      alt,
+      color: '#ffffff',
+      favicon,
+      source: url ? { url, title } : undefined,
+    }
+  }
+  if (kind === 'link' || kind === 'browser') {
+    const href = site(
+      normalized ? (kind === 'browser' ? c.url : (c.source ?? c.url ?? dict(c.video).url)) : c.href,
+    )
+    if (!href) return
+    const text = string(normalized ? c.title : c.text).slice(0, 512) || href
+    const image = asset(normalized ? dict(c.image).src : c.image)
+    const favicon = asset(normalized ? dict(c.favicon).src : c.favicon)
+    const description = string(c.description).slice(0, 1024) || undefined
+    if (kind === 'browser' || c.video) stats.flattened++
+    return { ...base, kind: 'link', text, href, image, favicon, description, color: '#3139fb' }
+  }
+  return
+}
+
+function parseDocument(
+  data: unknown,
+  fallback: string,
+  profileId: ID,
+  asset: Asset,
+  stats: ImportedEasels,
+) {
+  const d = dict(data)
+  if (!Array.isArray(d.objects)) return
+  if (d.objects.length > 5000) throw Error('This Easel contains more than 5,000 objects.')
+  const title = nameFor(d.title) || nameFor(d.name) || nameFor(fallback) || 'Untitled Easel'
+  const original = d.objects.some((o) => dict(o).content !== undefined)
+  const doc: Easel = {
+    type: 'easel',
+    id: id(),
+    title,
+    profileId,
+    updated: bounded(d.updated, 0, Date.now(), Date.now()),
+    palette: d.palette === 'chill' || (original && d.palette !== 'vibrant') ? 'chill' : 'vibrant',
+    objects: [],
+  }
+  if (d.guides === false) doc.guides = false
+  const heading = frame(d.titleFrame)
+  if (d.titleFrame === null || original) doc.titleFrame = null
+  if (heading) doc.titleFrame = { ...heading, ...textOptions(dict(d.titleFrame)) }
+  const ordered = d.objects
+    .map((item, index) => ({
+      value: dict(item),
+      index,
+      z: bounded(dict(item).zIndex, -1e8, 1e8, index),
+    }))
+    .sort((a, b) => a.z - b.z)
+  for (const { value, index } of ordered) {
+    const item = itemFrom(value, asset, stats)
+    if (!item) {
+      stats.skipped++
+      continue
+    }
+    if (
+      original &&
+      !doc.titleFrame &&
+      item.kind === 'text' &&
+      item.text === title &&
+      (value.role === 'title' || (item.style !== 'body' && d.titleFrame !== null))
+    ) {
+      const { x, y, width, height, face, style } = item
+      doc.titleFrame = { x, y, width, height, style, face }
+      continue
+    }
+    if (
+      item.kind === 'image' &&
+      (d.thumbnail === index || (typeof d.thumbnail === 'string' && d.thumbnail === value.id))
+    )
+      doc.thumbnail = item.id
+    doc.objects.push(item)
+  }
+  if (ordered.length && !doc.objects.length && !doc.titleFrame) return
+  return doc
+}
+
+function files(input: EaselInput) {
+  if (!input.zip) {
+    if (input.data.byteLength > MAX_JSON) throw Error('Easel JSON is larger than 8 MB.')
+    const entries = new Map(input.images ?? [])
+    entries.set('easel.json', input.data)
+    return entries
+  }
+  let decoded = 0,
+    count = 0
+  const members = new Set<string>()
+  const data = unzipSync(input.data, {
+    filter({ name, originalSize, size, compression }) {
+      if (
+        name.startsWith('/') ||
+        name.includes('\\') ||
+        name.includes('\0') ||
+        name.length > 1024 ||
+        name
+          .split('/')
+          .some(
+            (part) =>
+              !part ||
+              part === '.' ||
+              part === '..' ||
+              part === '__MACOSX' ||
+              part === '__proto__' ||
+              part === 'constructor' ||
+              part === 'prototype',
+          )
+      )
+        return false
+      const json = /(?:^|\/)easel\.json$/i.test(name)
+      if (!json && !/(?:^|\/)images\/[^/]+$/.test(name)) return false
+      if (members.has(name)) throw Error('Duplicate entries in this Easel archive.')
+      members.add(name)
+      if (compression !== 0 && compression !== 8) throw Error('Unsupported ZIP compression.')
+      const bytes = Math.max(originalSize, size)
+      decoded += bytes
+      if (++count > MAX_FILES || decoded > MAX_ARCHIVE || bytes > (json ? MAX_JSON : MAX_IMAGE))
+        throw Error('Easel archive is too large. Choose a smaller collection or a single Easel.')
+      return true
+    },
+  })
+  return new Map(Object.entries(data))
+}
+export function readCollection(input: EaselInput, profileId: ID): ImportedEasels {
+  if (input.data.byteLength > MAX_ARCHIVE) throw Error('Choose an Easel archive smaller than 128 MB.')
+  const entries = files(input)
+  const stats: ImportedEasels = { documents: [], images: [], missing: 0, skipped: 0, flattened: 0 }
+  const seen = new Map<string, string>()
+  let total = 0,
+    jsonBytes = 0
+  for (const [name, bytes] of entries) {
+    if (!/(?:^|\/)easel\.json$/i.test(name)) continue
+    jsonBytes += bytes.byteLength
+    if (jsonBytes > 24_000_000 || stats.documents.length >= 250)
+      throw Error('Choose a smaller collection of Easels.')
+    const dir = name.slice(0, name.lastIndexOf('/') + 1)
+    const asset = (value: unknown) => {
+      if (!value) return
+      const relative = imagePath(value)
+      const path = dir + relative
+      const data = relative ? entries.get(path) : undefined
+      if (!data || !data.byteLength || data.byteLength > MAX_IMAGE) {
+        stats.missing++
+        return
+      }
+      let key = seen.get(path)
+      if (!key) {
+        key = 'picture:' + stats.images.length
+        seen.set(path, key)
+        stats.images.push(data)
+      }
+      return key
+    }
+    let raw: unknown
+    try {
+      raw = JSON.parse(strFromU8(bytes).replace(/^\uFEFF/, ''))
+    } catch {
+      stats.skipped++
+      continue
+    }
+    const fallback = dir.split('/').at(-2) ?? input.name.replace(/\.(?:zip|json)$/i, '')
+    const doc = parseDocument(raw, fallback, profileId, asset, stats)
+    if (!doc) {
+      stats.skipped++
+      continue
+    }
+    total += doc.objects.length
+    if (total > 20_000) throw Error('Choose a smaller collection of Easels.')
+    stats.documents.push(doc)
+  }
+  if (!stats.documents.length)
+    throw Error('No readable Easels were found. Choose an Arc Easels ZIP or easel.json.')
+  return stats
+}

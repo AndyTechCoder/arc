@@ -117,6 +117,7 @@ export const COMMANDS = [
   action('shortcuts', 'Essential Keyboard Shortcuts'),
   action('import', 'Import from Another Browser…', '', 'bookmarks'),
   action('export', 'Export Data…', undefined, 'bookmarks'),
+  action('importEasels', 'Import Easels…', undefined, 'restore Arc archive zip boards json'),
   action('exportNotes', 'Export Arc Notes', undefined, 'save notes markdown zip'),
   action('restoreData', 'Restore Data', undefined, 'restore backup sidebar recover pinned tabs'),
   action('checkUpdates', 'Check for Updates…', undefined, 'version download'),

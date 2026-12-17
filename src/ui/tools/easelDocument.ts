@@ -168,7 +168,7 @@ export async function exportEasel(doc: Easel, html = false) {
 export async function importImage(file: File) {
   return imageInfo(await storePicture(file, 3200))
 }
-async function storePicture(file: File, max: number) {
+export async function storePicture(file: File, max: number) {
   if (file.size > 20_000_000) throw Error('Choose an image under 20 MB.')
   const image = await createImageBitmap(file)
   const canvas = document.createElement('canvas')

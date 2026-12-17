@@ -1,6 +1,7 @@
 import { arrowHead, elements, ink, pointsOf, textMetrics, type Point } from '../../shared/easel'
 import type { EaselObject, EaselPalette, Easel } from '../../shared/types'
 import { webURL } from '../../shared/urls'
+import { references } from '../../shared/easelExport'
 
 export type Images = ReadonlyMap<string, HTMLImageElement>
 interface Options {
@@ -19,14 +20,7 @@ export function loadImage(href: string) {
     image.src = href
   })
 }
-export function sources(doc: Easel) {
-  const urls = new Set<string>()
-  for (const item of doc.objects) {
-    for (const ref of [item.kind === 'image' ? item.href : undefined, item.image, item.favicon])
-      if (ref?.startsWith('arc-media://')) urls.add(ref)
-  }
-  return [...urls]
-}
+export const sources = references
 export async function illustrations(doc: Easel) {
   const result = new Map<string, HTMLImageElement>()
   await Promise.all(

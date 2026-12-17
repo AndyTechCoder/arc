@@ -265,6 +265,8 @@ export interface Requests {
   downloadImages: [{ profileId: ID; ids: ID[] }, { id: ID; image?: string }[]]
   permission: [{ id: ID; allow: boolean; save: boolean }, void]
   import: [undefined, ImportFile | null]
+  openEasels: [undefined, import('./easelArchive').EaselInput | null]
+  easelPicture: [{ doc: ID; ref: string }, Uint8Array | null]
   saveFile: [{ name: string; data: string | Uint8Array }, boolean]
   capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]
   media: [{ id: ID; op: 'copy' | 'open' | 'show' | 'save' | 'remove' | 'drag' }, void]

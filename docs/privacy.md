@@ -68,6 +68,10 @@ When you press **Share**, the browser starts capture. The selected site's top do
 
 Adding or pasting a web address on the canvas, including dropping a tab, asks the destination for its page title, description and preview artwork. The request uses the address without its fragment. The site can see the request, your IP address and any query parameters in that address. This lookup omits cookies and the referring page, follows no redirects and only fetches artwork on the same origin. A blocked or unavailable page still makes a usable card. Reopening a saved card does not repeat the lookup.
 
+Importing an Easel reads object data and local pictures. It does not run the archive’s JavaScript, load websites, open embedded browsers or use links to existing media in your Profile. A loose `easel.json` can reference ordinary files inside its adjacent `images` directory. The importer checks paths and excludes symbolic links. New documents and pictures get fresh identifiers. The import limits are 128 MB per archive (also applied to the selected decompressed entries), 250 Easels, 2,048 selected files, 8 MB per JSON file and 20 MB per image. Large pictures are resampled to at most 3,200 pixels per side. A missing picture can leave a placeholder.
+
+The ZIP of exported Easels includes each board’s text, artwork, link destinations and capture source URLs. The offline web view is a rendered image with clickable links. Anyone with the archive can read the data. Review the contents before sharing.
+
 Copying an object writes a picture, address or text to the system clipboard. An accompanying random marker allows pasting the editable object into another Easel in the same Profile while the app is running. Other apps can read the ordinary clipboard content. Image files saved in an Easel live under `Captures` in the application data directory.
 
 ## Shared links

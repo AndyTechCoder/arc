@@ -153,3 +153,16 @@ export async function clearProfileMedia(ctx: WindowContext, profileId: string) {
     }
   }
 }
+
+export async function easelPicture(ctx: WindowContext, { doc, ref }: Requests['easelPicture'][0]) {
+  const board = ctx.store.data.docs[doc]
+  if (board?.type !== 'easel' || ctx.options.mode !== 'browser') return null
+  const id = /^arc-media:\/\/([a-f0-9-]{36})\/?$/i.exec(ref)?.[1]
+  if (!id || !board.objects.some((o) => o.href === ref || o.image === ref || o.favicon === ref))
+    return null
+  try {
+    return new Uint8Array(await readFile(mediaPath(id)))
+  } catch {
+    return null
+  }
+}

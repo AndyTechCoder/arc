@@ -59,6 +59,7 @@ export function syncViewMenu(ctx: WindowContext) {
   command('expandPins', browser && !!layout.collapsed[space.id])
   command('collapsePins', browser && !layout.collapsed[space.id])
   command('newProfile', browser)
+  command('importEasels', browser)
   command('close', page || mode === 'settings', 'Close Tab', page || mode === 'settings')
   command('pin', browser && page && !peek, active?.pinned ? 'Unpin Tab' : 'Pin Tab')
   command('moveHere', !!(little || peek), 'Open in ' + space.name, !!(little || peek))
@@ -344,6 +345,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
           'helpCenter',
           '-',
           'restoreData',
+          'importEasels',
           'exportNotes',
         ),
         { label: 'Troubleshooting', submenu: actions('taskManager', 'revealData', 'copyInfo') },

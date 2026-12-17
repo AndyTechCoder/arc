@@ -1,0 +1,225 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { strToU8, zipSync } from 'fflate'
+import { imagePath, namedPictures, readCollection } from '../../src/shared/easelArchive'
+import { references, portableBoard } from '../../src/shared/easelExport'
+import type { Easel } from '../../src/shared/types'
+
+const frame = { x: 0.1, y: 0.2, width: 0.35, height: 0.3 }
+const encoded = (data: unknown) => strToU8(JSON.stringify(data))
+const json = (data: unknown) =>
+  readCollection({ zip: false, name: 'Board.json', data: encoded(data) }, 'profile')
+const zip = (files: Record<string, Uint8Array>) =>
+  readCollection({ zip: true, name: 'Easels.zip', data: zipSync(files) }, 'default')
+test('Arc viewer geometry, layer order, title and attached pictures import as editable local objects', () => {
+  const objects = [
+    {
+      frame,
+      zIndex: 4,
+      content: { type: 'text', string: 'Venice', paragraphStyle: 'h2', fontFamily: 'hip' },
+    },
+    {
+      frame,
+      zIndex: 9,
+      content: {
+        type: 'shape',
+        kind: 'arrow',
+        arrow: { start: { x: 0, y: 1 }, end: { x: 1, y: 0.25 } },
+        color: 'yellow',
+      },
+    },
+    {
+      frame,
+      zIndex: 8,
+      content: {
+        type: 'webCard',
+        url: 'https://example.org/map',
+        title: 'Venice map',
+        image: { src: 'images/boat.png', altText: 'A boat' },
+      },
+    },
+    { frame, zIndex: 6, content: { type: 'shape', kind: 'circle' } },
+    {
+      frame,
+      zIndex: 11,
+      content: {
+        type: 'link',
+        source: 'https://example.com',
+        image: { src: 'images/boat.png' },
+        title: 'Schedule',
+      },
+    },
+    {
+      frame,
+      zIndex: 13,
+      content: { type: 'richText', text: 'Walk to the train station', formats: [{ type: 'bold' }] },
+    },
+    { frame, zIndex: 14, content: { type: 'browser', url: 'https://example.com/station' } },
+  ]
+  const data = zip({
+    'Favorites/Venice/easel.json': encoded({ objects, palette: 'vibrant' }),
+    'Favorites/Venice/images/boat.png': new Uint8Array([1, 2, 3]),
+    'Favorites/Venice/index.html': strToU8('<script>bad()<\/script>'),
+  })
+  assert.equal(data.documents.length, 1)
+  const doc = data.documents[0]
+  assert.equal(doc.title, 'Venice')
+  assert.equal(doc.titleFrame?.face, 'hip')
+  assert.equal(doc.titleFrame?.width, 350)
+  assert.equal(doc.palette, 'vibrant')
+  assert.equal(doc.profileId, 'default')
+  assert.equal(data.images.length, 1)
+  assert.equal(data.flattened, 2)
+  assert.deepEqual(
+    doc.objects.map((o) => o.kind),
+    ['ellipse', 'image', 'arrow', 'link', 'text', 'link'],
+  )
+  assert.equal(doc.objects[1].source?.url, 'https://example.org/map')
+  assert.equal(doc.objects[1].alt, 'A boat')
+  assert.equal(doc.objects[1].href, 'picture:0')
+  assert.equal(doc.objects[3].image, doc.objects[1].href)
+  assert.deepEqual(doc.objects[2].points, [
+    [0, 300],
+    [350, 75],
+  ])
+  assert.equal(doc.objects[2].shade, 'yellow')
+  assert.equal(doc.objects[4].text, 'Walk to the train station')
+})
+
+test('exported boards retain edits, styles, arrows and thumbnail and contain no private media or Profile IDs', () => {
+  const address = 'arc-media://f4ad8571-39b3-4df7-ad5c-634bd14f1512'
+  const base = { x: 20, y: 40, width: 250, height: 140, color: '#00c7f3' }
+  const board: Easel = {
+    type: 'easel',
+    id: 'private-board',
+    profileId: 'private-profile',
+    title: 'Market',
+    updated: 2,
+    guides: false,
+    palette: 'chill',
+    thumbnail: 'private-image',
+    titleFrame: { ...base, style: 'body', face: 'fancy' },
+    objects: [
+      { ...base, id: 'private-image', kind: 'image', href: address, alt: 'Lemons' },
+      {
+        ...base,
+        id: 'a',
+        kind: 'arrow',
+        shade: 'pink',
+        points: [
+          [0, 0],
+          [250, 140],
+        ],
+      },
+      {
+        ...base,
+        id: 'b',
+        kind: 'pen',
+        shade: 'black',
+        points: [
+          [0, 0],
+          [125, 35],
+          [250, 140],
+        ],
+      },
+      { ...base, id: 'c', kind: 'sticky', text: 'Saturday', color: '#ffe580' },
+      { ...base, id: 'd', kind: 'text', text: 'List', style: 'ultra', face: 'mono' },
+      {
+        ...base,
+        id: 'e',
+        kind: 'link',
+        href: 'https://example.org/market',
+        text: 'Shop',
+        favicon: address,
+        description: 'Italian fruit',
+      },
+    ],
+  }
+  assert.deepEqual(references(board), [address])
+  const data = portableBoard(board, new Map([[address, 'images/1.png']]))
+  assert.doesNotMatch(JSON.stringify(data), /private-|arc-media:/)
+  const restored = zip({
+    'Folder/easel.json': encoded(data),
+    'Folder/images/1.png': new Uint8Array([1, 2, 3]),
+  }).documents[0]
+  assert.equal(restored.titleFrame?.face, 'fancy')
+  assert.equal(restored.titleFrame?.style, 'body')
+  assert.equal(restored.guides, false)
+  assert.equal(restored.palette, 'chill')
+  assert.equal(restored.objects[0].alt, 'Lemons')
+  assert.equal(restored.thumbnail, restored.objects[0].id)
+  assert.equal(restored.objects[0].href, restored.objects.at(-1)?.favicon)
+  assert.deepEqual(
+    restored.objects.map((o) => o.kind),
+    board.objects.map((o) => o.kind),
+  )
+  assert.deepEqual(restored.objects[1].points, board.objects[1].points)
+  assert.deepEqual(restored.objects[2].points, board.objects[2].points)
+  assert.equal(restored.objects[3].text, 'Saturday')
+  assert.equal(restored.objects[4].style, 'ultra')
+  assert.equal(restored.objects[4].face, 'mono')
+  assert.equal(restored.objects[5].description, 'Italian fruit')
+})
+
+test('only relative pictures in the selected Easel folder qualify, independent of crafted archive names', () => {
+  for (const path of [
+    'images/..',
+    'images/.hidden',
+    'images/../a.png',
+    '../images/photo.png',
+    '/images/a.png',
+    'images/one\\two.png',
+    'https://example.org/a.png',
+    'arc-media://anything',
+    'images/%2e%2e%2Fsomefile',
+    'images/C:test',
+  ]) {
+    assert.equal(imagePath(path), undefined, path)
+  }
+  const data = {
+    objects: [
+      { frame, content: { type: 'image', src: 'images/photo.png', altText: 'Photo' } },
+      { frame, content: { type: 'image', src: '../images/photo.png', altText: 'Bad' } },
+      { frame, content: { type: 'link', source: 'file:///etc/passwd' } },
+      { frame, content: { type: 'link', source: 'https://user:password@example.org/' } },
+      { frame, content: { type: 'image', src: 'arc-media://123', altText: 'Not a local file' } },
+      {
+        frame,
+        content: { type: 'image', src: 'https://example.com/third-party.png', altText: 'Remote' },
+      },
+    ],
+  }
+  assert.deepEqual([...namedPictures(data)], ['images/photo.png'])
+  const imported = zip({
+    'A/easel.json': encoded(data),
+    '../images/photo.png': new Uint8Array([1]),
+    'B/images/photo.png': new Uint8Array([2]),
+  })
+  assert.equal(imported.images.length, 0)
+  assert.equal(imported.skipped, 2)
+  assert.equal(imported.missing, 4)
+  for (const o of imported.documents[0].objects) assert.equal(o.href, undefined)
+  assert.throws(() => zip({ '../easel.json': encoded(data) }), /No readable/)
+  assert.throws(() => zip({ 'a/easel.json': new Uint8Array(8_000_001) }), /too large/)
+})
+
+test('older Arc Rebuilt object arrays remain editable, and embedded HTML is never imported', () => {
+  const data = json({
+    title: 'Legacy',
+    objects: [
+      {
+        x: 10,
+        y: 8,
+        width: 125,
+        height: 32,
+        kind: 'text',
+        text: 'Look',
+        color: '#272733',
+        fontSize: 12,
+      },
+    ],
+  })
+  assert.equal(data.documents[0].objects[0].fontSize, 12)
+  assert.throws(() => json({ objects: [{ frame, content: { type: 'unknown' } }] }), /No readable/)
+  assert.throws(() => zip({ 'index.html': strToU8('<div>Test</div>') }), /No readable/)
+})
