@@ -32,7 +32,12 @@ test('Settings uses a fixed frame, precise cards, independent Profiles and immed
   const card = page.locator('.pref-card').first()
   await expect(card).toBeVisible()
   expect(await card.boundingBox()).toMatchObject({ x: 64, y: 108, width: 556 })
-  expect(await card.getByRole('switch').boundingBox()).toMatchObject({ width: 36, height: 16 })
+  for (const name of ['Warn before quitting', 'Block Cookie Banners']) {
+    expect(await card.getByRole('switch', { name }).boundingBox()).toMatchObject({
+      width: 36,
+      height: 16,
+    })
+  }
   await page.getByRole('button', { name: 'Previews Settings…' }).click()
   await page.getByRole('checkbox', { name: 'Arc Folders' }).click()
   await page.keyboard.press('Escape')
