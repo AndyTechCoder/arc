@@ -62,7 +62,7 @@ Right-click a folder, split or selection to share it. **Copy Link** creates an `
 
 This is an independent reconstruction in development. The Browser Company has no involvement in the project. There is no connection to Arc's account, Sync, Max or cloud sharing services. Site compatibility, extension APIs, platform gestures, accessibility and rendering can differ from Arc. Chromium builds used by Electron do not include all proprietary media and identity services. This project has no automatic security update channel. Use an isolated test profile while evaluating it.
 
-- A shared tab can be active in one normal window at a time. Refocusing it in another window restores Chromium history and scroll position. Scripts and media reload, and unsaved changes may be lost. See [how previews and handoff work](docs/privacy.md).
+- A shared tab can be active in one normal window at a time. Refocusing it in another window restores Chromium history and scroll position. The browser also tries to resume ordinary audio and video. Scripts reload, and unsaved changes may be lost. See [how previews and handoff work](docs/privacy.md).
 - Sidebar state, documents and preferences live in `Sidebar.json`. History and downloads use SQLite. These files are readable by the local account. Private windows use in-memory browser state. Files explicitly downloaded remain on disk.
 - Page contents are sandboxed with context isolation. Only the trusted interface gets the browser's IPC bridge. Optional extensions and custom Boost JavaScript can change sites and read page data. Only use code you trust.
 - [Online search suggestions](docs/privacy.md) are off by default. Turning them on sends search text to the configured provider. Browsing and extensions can contact external services.

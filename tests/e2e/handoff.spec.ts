@@ -179,3 +179,92 @@ test('both split panes follow rapid focus changes and a history clear discards t
   await expect(a.locator('.elsewhere')).toHaveCount(2)
   await expect.poll(() => title(b)).toBe('Italian Gardens')
 })
+
+test('regular windows pass the current recording, volume and speed while a relaunch starts clean', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'music')
+  await d.ready('Night Train')
+  const a = d.page
+  await d.guest(`(async()=>{
+    const track=document.querySelector('audio')
+    await track.play()
+    track.volume=.37
+    track.playbackRate=1.25
+    track.currentTime=17
+    track.pause()
+    return true
+  })()`)
+  await expect.poll(() => d.guest('track.currentTime')).toBeCloseTo(17, 1)
+  const next = d.app.waitForEvent('window')
+  await d.guestKey('N', [primary])
+  const b = await next
+  await expect(b.locator('.command')).toBeVisible()
+  await focus(d, b)
+  await b.keyboard.press('Escape')
+  await b.locator('.side-row.tab').filter({ hasText: 'Night Train' }).click()
+  await expect.poll(() => title(b)).toBe('Night Train')
+  const read = (p: Page, js: string) =>
+    p
+      .locator('.page-frame.active.visible webview')
+      .evaluate((el: Electron.WebviewTag, code) => el.executeJavaScript(code, false), js)
+  await expect
+    .poll(() => read(b, '[track.currentTime,track.volume,track.playbackRate,track.paused]'))
+    .toEqual([17, 0.37, 1.25, true])
+  await expect(a.locator('webview')).toHaveCount(0)
+  await read(b, 'track.play().then(()=>true)')
+  await expect.poll(() => read(b, 'track.currentTime')).toBeGreaterThan(17.1)
+  await focus(d, a)
+  await d.ready('Night Train')
+  await expect.poll(() => read(a, 'track.paused')).toBe(false)
+  expect(await read(a, 'track.currentTime')).toBeGreaterThan(17)
+  expect(await read(a, '[track.playbackRate,track.volume]')).toEqual([1.25, 0.37])
+  await read(a, 'track.pause()')
+  await expect(b.locator('webview')).toHaveCount(0)
+  expect(JSON.stringify(await d.snapshot())).not.toContain('long.wav')
+  await d.restart()
+  await d.ready('Night Train')
+  expect(await d.guest('[track.currentTime,track.volume,track.playbackRate,track.paused]')).toEqual([
+    0,
+    1,
+    1,
+    true,
+  ])
+})
+
+test('a different recording on the same URL never inherits a prior tab position', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'music')
+  await d.ready('Night Train')
+  await d.guest(`(async()=>{
+    const track=document.querySelector('audio')
+    track.src='/long.wav?different'
+    await track.play()
+    track.volume=.4;track.playbackRate=1.5;track.currentTime=24
+    return true
+  })()`)
+  await expect.poll(() => d.guest('track.currentTime')).toBeGreaterThan(24)
+  const next = d.app.waitForEvent('window')
+  await d.guestKey('N', [primary])
+  const b = await next
+  await focus(d, b)
+  await expect(b.locator('.command')).toBeVisible()
+  await b.keyboard.press('Escape')
+  await b.locator('.side-row.tab').filter({ hasText: 'Night Train' }).click()
+  await expect.poll(() => title(b)).toBe('Night Train')
+  const status = () =>
+    b
+      .locator('.page-frame.active.visible webview')
+      .evaluate((el: Electron.WebviewTag) =>
+        el.executeJavaScript(
+          '[track.readyState,track.currentSrc,track.paused,track.currentTime,track.volume,track.playbackRate]',
+          false,
+        ),
+      )
+  await expect.poll(status).toEqual([4, d.url + 'long.wav?music', true, 0, 1, 1])
+  await expect(d.page.locator('webview')).toHaveCount(0)
+  expect(await status()).toEqual([4, d.url + 'long.wav?music', true, 0, 1, 1])
+})

@@ -1,5 +1,6 @@
 import type { NavigationEntry, WebContents } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
+import { readPlayback, resumePlayback, type PlaybackPoint } from './playbackHandoff'
 import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { findPage, locate, spaceById } from '../shared/workspace'
@@ -10,6 +11,7 @@ type Source = Requests['prepareGuest'][0]
 export interface Handoff {
   index: number
   entries: NavigationEntry[]
+  playback?: PlaybackPoint[]
 }
 interface Seat {
   context: WindowContext
@@ -17,6 +19,8 @@ interface Seat {
   guest?: WebContents
   handoff?: Handoff
   edited?: number
+  played?: boolean
+  pendingPlayback?: PlaybackPoint[]
 }
 
 // A tab can be selected in two regular windows. Never let two guests
@@ -84,17 +88,18 @@ export async function reservePage(context: WindowContext, source: Source) {
   const seat: Seat = { context, source }
   if (prior && prior.context !== context && !prior.context.window.isDestroyed()) {
     if (!window.isFocused() || !sameDocument(context, source)) return null
-    if (prior.edited) {
-      await settleEdit(prior, source, context)
-      if (
-        window.isDestroyed() ||
-        !window.isFocused() ||
-        !sameDocument(context, source) ||
-        group.get(source.pageId) !== prior
-      )
-        return null
-    }
+    if (prior.edited) await settleEdit(prior, source, context)
+    const positions =
+      prior.played && prior.guest ? await readPlayback(prior.guest, source.url) : undefined
+    if (
+      window.isDestroyed() ||
+      !window.isFocused() ||
+      !sameDocument(context, source) ||
+      group.get(source.pageId) !== prior
+    )
+      return null
     seat.handoff = transfer(source, prior)
+    if (positions && seat.handoff) seat.handoff.playback = positions
     prior.handoff = undefined
     send(prior.context, 'yieldPage', { id: source.pageId, profileId: prior.source.profileId })
     if (prior.guest && !prior.guest.isDestroyed()) prior.guest.setAudioMuted(true)
@@ -104,6 +109,7 @@ export async function reservePage(context: WindowContext, source: Source) {
   setTimeout(() => {
     if (group.get(source.pageId) === seat && !seat.guest) group.delete(source.pageId)
     seat.handoff = undefined
+    seat.pendingPlayback = undefined
   }, 5000).unref()
   return { resumed: !!seat.handoff }
 }
@@ -121,7 +127,21 @@ export function attachPage(context: WindowContext, source: Source, guest: WebCon
   guest.ipc.on('arc:edited', (event) => {
     if (!guest.isDestroyed() && event.senderFrame === guest.mainFrame) seat.edited = Date.now()
   })
+  guest.on('media-started-playing', () => {
+    seat.played = true
+  })
+  seat.pendingPlayback = seat.handoff?.playback
+  if (seat.pendingPlayback)
+    guest.once('dom-ready', () => {
+      const playback = seat.pendingPlayback
+      seat.pendingPlayback = undefined
+      if (playback && group.get(source.pageId) === seat && sameDocument(context, source)) {
+        seat.played = true
+        resumePlayback(guest, source.url, playback)
+      }
+    })
   guest.on('did-navigate', () => {
+    seat.played = undefined
     seat.edited = undefined
     seat.handoff = undefined
   })
@@ -134,6 +154,9 @@ export function attachPage(context: WindowContext, source: Source, guest: WebCon
 }
 export function forgetTransfers(context: WindowContext, profileId: string) {
   for (const seat of owners.get(context.store)?.values() ?? []) {
-    if (seat.source.profileId === profileId) seat.handoff = undefined
+    if (seat.source.profileId === profileId) {
+      seat.handoff = undefined
+      seat.pendingPlayback = undefined
+    }
   }
 }
