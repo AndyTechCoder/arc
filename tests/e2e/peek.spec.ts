@@ -7,6 +7,8 @@ test('Peek returns to its owner without reloading and expands into the same live
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
+  await d.guestKey('D', [primary, 'shift'])
+  await expect(p.locator('.sidebar .address')).toHaveCount(0)
   await d.guestClick('#link', ['shift'])
   const peek = p.locator('.page-frame.visible.peek')
   await expect(peek).toBeVisible()
@@ -32,8 +34,32 @@ test('Peek returns to its owner without reloading and expands into the same live
   await p.locator('.side-row').filter({ hasText: 'Hotel de Russie' }).click()
   await expect(peek).toBeVisible()
   expect(await d.guest("document.querySelector('input').value")).toBe('writing')
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.evaluate(() => {
+    const original = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const motion = original.apply(this, args)
+      if (motion.id === 'peek-expand') {
+        Element.prototype.animate = original
+        motion.pause()
+        motion.currentTime = 113
+      }
+      return motion
+    }
+  })
   await d.guestKey('O', [primary])
   await expect(peek).toHaveCount(0)
+  const full = p.locator('.page-frame.visible.active')
+  await expect.poll(async () => Math.round((await full.boundingBox())!.width)).toBe(805)
+  await expect.poll(() => d.guest('innerWidth')).toBe(786)
+  await d.snap(info.outputPath('peek-bounce.png'))
+  await full.evaluate((el) =>
+    el
+      .getAnimations()
+      .find((a) => a.id === 'peek-expand')!
+      .finish(),
+  )
+  await expect.poll(async () => (await full.boundingBox())!.width).toBe(786)
   await d.ready('Italian Gardens')
   expect(await d.guest('window.scrollPageId')).toBe('kept')
   await expect(p.locator('.peek-badge')).toHaveCount(0)
@@ -135,4 +161,118 @@ test('a Peek with a microphone ignores repeated backdrop clicks until close is c
   await confirm.click()
   await expect(card).toHaveCount(0)
   await d.ready('Hotel de Russie')
+})
+
+test('a Peek uses the sidebar address, navigates independently, and returns control without reloading its owner', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  // Use the ordinary layout for this local page.
+  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await p.getByRole('switch', { name: 'Developer Mode' }).click()
+  await p.keyboard.press('Escape')
+  await d.guest('window.ownerState="kept";true')
+  const host = p.locator('.page-frame.visible:not(.peek)')
+  const parent = await host.boundingBox()
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const peek = p.locator('.page-frame.visible.peek')
+  const side = p.locator('.sidebar')
+  const field = side.getByLabel('Edit URL')
+  await expect(field).toHaveAttribute('data-tip', 'Italian Gardens')
+  await expect(peek.locator('.page-toolbar')).toHaveCount(0)
+  await expect(side.locator('.side-row.current .peek-outline')).toBeVisible()
+  await p.mouse.move(610, 380)
+  await d.snap(info.outputPath('peek-sidebar.png'))
+  const owner = await host.boundingBox()
+  expect(owner!.x).toBeCloseTo(parent!.x + 9, 1)
+  expect(owner!.y).toBeCloseTo(parent!.y + 9, 1)
+  expect(owner!.width).toBeCloseTo(parent!.width - 18, 1)
+  expect(await d.guest('innerWidth', '.page-frame.visible:not(.peek) webview')).toBe(parent!.width)
+  const badge = await side.locator('.side-row.current .peek-badge').boundingBox()
+  expect(badge!.x + badge!.width / 2).toBe(202)
+  await field.hover()
+  await side.getByRole('button', { name: 'Copy URL', exact: true }).click()
+  await expect.poll(() => p.evaluate(() => window.arc.request('clipboard', {}))).toBe(d.url + 'next')
+  await field.click()
+  const bar = p.getByRole('combobox')
+  await expect(bar).toHaveValue(d.url + 'next')
+  await bar.fill(d.url + 'elsewhere')
+  await bar.press('Enter')
+  await d.ready('Around Rome')
+  await expect(peek).toBeVisible()
+  await side.getByLabel('Back', { exact: true }).click()
+  await d.ready('Italian Gardens')
+  await side.getByLabel('Forward', { exact: true }).click()
+  await d.ready('Around Rome')
+  await d.guest('window.state="test";true')
+  await side.getByLabel('Reload', { exact: true }).click()
+  await expect.poll(() => d.guest('window.state')).toBeUndefined()
+  await d.ready('Around Rome')
+  await p.getByLabel('Close Peek', { exact: true }).click()
+  await expect(peek).toHaveCount(0)
+  await expect(side.locator('.peek-badge,.peek-outline')).toHaveCount(0)
+  await expect(field).toHaveAttribute('data-tip', 'Hotel de Russie')
+  expect(await d.guest('window.ownerState')).toBe('kept')
+  await expect.poll(() => host.boundingBox()).toEqual(parent)
+  expect((await d.snapshot()).spaces[0].today.length).toBe(1)
+})
+
+test('a swipe on the area beside Peek can reverse, settle, or commit without changing the viewport', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const card = p.locator('.page-frame.visible.peek')
+  const tools = p.locator('.peek-tools')
+  await p.mouse.move(250, 315)
+  await d.snap(info.outputPath('peek-at-rest.png'))
+  const box = (await card.boundingBox())!
+  const column = (await tools.boundingBox())!
+  const viewport = await d.guest('[innerWidth,innerHeight]')
+  await d.scrollPhase('begin')
+  await p.mouse.wheel(80, 0)
+  await p.mouse.wheel(-245, 0)
+  await d.scrollPhase('end')
+  await expect(card).toBeVisible()
+  expect(await card.boundingBox()).toEqual(box)
+  await d.scrollPhase('begin')
+  await p.mouse.wheel(-90, 0)
+  await expect.poll(async () => (await card.boundingBox())!.x).toBeGreaterThan(box.x + 12)
+  expect((await tools.boundingBox())!.x).toBeLessThan(column.x - 8)
+  expect((await card.boundingBox())!.width).toBeLessThan(box.width * 0.98)
+  expect(await d.guest('[innerWidth,innerHeight]')).toEqual(viewport)
+  await d.snap(info.outputPath('peek-grab.png'))
+  expect(
+    await tools.evaluate((el) => {
+      const b = el.getBoundingClientRect()
+      return !!document.elementFromPoint(b.x + 2, b.y + 16)?.closest('.page-frame.peek')
+    }),
+  ).toBe(true)
+  await p.mouse.wheel(175, 0)
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeGreaterThan(box.width * 1.02)
+  expect((await tools.boundingBox())!.x).toBeGreaterThan(column.x + 8)
+  await d.snap(info.outputPath('peek-reverse.png'))
+  await d.scrollPhase('end')
+  await expect.poll(() => card.boundingBox()).toEqual(box)
+  await d.scrollPhase('begin')
+  await p.mouse.wheel(-120, 0)
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeLessThan(box.width * 0.97)
+  await d.scrollPhase('cancel')
+  await expect.poll(() => card.boundingBox()).toEqual(box)
+  await d.scrollPhase('begin')
+  await p.mouse.wheel(-90, 0)
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeLessThan(box.width * 0.98)
+  await d.scrollPhase('end')
+  await expect(card).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).archive[0].reason).toBe('peek')
 })

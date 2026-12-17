@@ -134,15 +134,6 @@ test('a change of Profile moves Favorites with the Space, and reduced motion ski
   await expect(p.locator('.space-name')).toHaveText(['Personal'])
 })
 
-async function phase(
-  d: import('./browser').Desktop,
-  name: import('../../src/shared/bridge').Events['scrollPhase'],
-) {
-  const win = await d.app.browserWindow(d.page)
-  await win.evaluate((window, name) => window.webContents.send('arc:notice:scrollPhase', name), name)
-  await d.page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
-}
-
 test('a quick pull past the last Space springs back, a held one shows the ring and opens an empty draft', async ({
   desktop: d,
 }, info) => {
@@ -160,7 +151,7 @@ test('a quick pull past the last Space springs back, a held one shows the ring a
   await expect(edge).toHaveCount(0)
   await expect(draft).toHaveCount(0)
   await expect(p.locator('.space-name')).toHaveText('Work')
-  await phase(d, 'begin')
+  await d.scrollPhase('begin')
   await wheel(p, '.sidebar', 208)
   const ring = () => edge.evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--ring')))
   expect(await ring()).toBeCloseTo(0.649, 2)
@@ -173,13 +164,13 @@ test('a quick pull past the last Space springs back, a held one shows the ring a
   expect(await ring()).toBe(1)
   await wheel(p, '.sidebar', -150)
   await expect(edge).not.toHaveClass(/full/)
-  await phase(d, 'end')
-  await phase(d, 'momentum')
+  await d.scrollPhase('end')
+  await d.scrollPhase('momentum')
   await wheel(p, '.sidebar', 850)
-  await phase(d, 'stop')
+  await d.scrollPhase('stop')
   await expect(edge).toHaveCount(0)
   await expect(draft).toHaveCount(0)
-  await phase(d, 'begin')
+  await d.scrollPhase('begin')
   await wheel(p, '.sidebar', 365)
   await expect(edge).toHaveClass(/full/)
   await expect
@@ -190,7 +181,7 @@ test('a quick pull past the last Space springs back, a held one shows the ring a
   expect(disc.width).toBeCloseTo(30, 1)
   expect(disc.x).toBeCloseTo(228 - 42, 0)
   expect(disc.y).toBe(305)
-  await phase(d, 'end')
+  await d.scrollPhase('end')
   await expect(draft).toBeVisible()
   await expect(draft.getByLabel('Space name', { exact: true })).toBeFocused()
   expect((await d.snapshot()).spaces).toHaveLength(2)
@@ -214,19 +205,19 @@ test('Create a Space can be pulled back, reversed or flicked away, without losin
   await d.snap(info.outputPath('new-space-draft.png'))
   await expect(active).not.toBeVisible()
   const origin = (await name.boundingBox())!.x
-  await phase(d, 'begin')
+  await d.scrollPhase('begin')
   await wheel(p, '.draft-sidebar', -83)
   await expect(active).toBeVisible()
   expect((await name.boundingBox())!.x).toBeCloseTo(origin + 83, 0)
   expect((await active.boundingBox())!.x).toBeCloseTo(8 + 83 - 228, 0)
   await d.snap(info.outputPath('new-space-swipe.png'))
   await wheel(p, '.draft-sidebar', 58)
-  await phase(d, 'end')
+  await d.scrollPhase('end')
   await expect(active).not.toBeVisible()
   await expect(name).toHaveValue('Sketch')
-  await phase(d, 'begin')
+  await d.scrollPhase('begin')
   await wheel(p, '.draft-sidebar', -143)
-  await phase(d, 'end')
+  await d.scrollPhase('end')
   await expect(name).toHaveCount(0)
   await expect(active).toBeVisible()
   expect(await d.guest('document.querySelector("input").value')).toBe('A draft')
@@ -312,7 +303,7 @@ test('a draft reached from a floating Sidebar leaves the hidden tab at its full 
   await p.mouse.move(2, 199)
   await expect(p.locator('.app')).toHaveClass(/\bedge\b/)
   await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5.5, width: 228 })
-  await phase(d, 'begin')
+  await d.scrollPhase('begin')
   await wheel(p, '.sidebar', 360)
   await expect
     .poll(() =>
@@ -321,7 +312,7 @@ test('a draft reached from a floating Sidebar leaves the hidden tab at its full 
         .evaluate((el) => (el as HTMLElement).style.getPropertyValue('--shown')),
     )
     .toBe('1')
-  await phase(d, 'end')
+  await d.scrollPhase('end')
   await expect(p.getByLabel('Space name', { exact: true })).toBeFocused()
   await d.snap(info.outputPath('draft-from-hidden.png'))
   expect(await frame.boundingBox()).toMatchObject({ x: 10, width: 1004 })

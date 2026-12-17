@@ -644,7 +644,7 @@ export function closeCurrent() {
   else void request('window', 'close')
 }
 
-export function restoreEntry(entryId?: ID) {
+export async function restoreEntry(entryId?: ID) {
   const state = get()
   const profile = current().profile.id
   const entry = entryId
@@ -669,14 +669,30 @@ export function restoreEntry(entryId?: ID) {
     toast('No recently archived tabs.')
     return
   }
+  const restorePeek = entry.reason === 'peek' && !entryId
+  const pointer = restorePeek ? await request('pointer', undefined).catch(() => undefined) : undefined
+  if (
+    restorePeek &&
+    (current().profile.id !== profile || !get().data.archive.some((a) => a.id === entry.id))
+  )
+    return
   const route = routeFor(activePage(entry.tab).url, state.data.settings.routes)
   organize((s) => {
     hidePanel(s)
-    if (entry.reason === 'peek' && !entryId) {
+    if (restorePeek) {
       s.data.archive = s.data.archive.filter((a) => a.id !== entry.id)
       s.peek = activePage(entry.tab)
       s.peekOwner = current(s).tab?.id
       s.peekNew = s.peek.id
+      if (pointer)
+        s.peekOrigins[s.peek.id] = {
+          rect: {
+            x: Math.min(innerWidth, Math.max(0, pointer.x)),
+            y: Math.min(innerHeight, Math.max(0, pointer.y)),
+            width: 1,
+            height: 1,
+          },
+        }
     } else {
       const id = restore(
         s.data,

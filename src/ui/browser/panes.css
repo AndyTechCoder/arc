@@ -298,7 +298,11 @@ webview {
 .panes.has-peek:not(.media-fullscreen) > .page-frame.visible:not(.peek) {
   opacity: 0.28;
   pointer-events: none;
-  transition: opacity 180ms cubic-bezier(0.33, 1, 0.67, 1);
+  transform: scale(var(--peek-back-scale, 1));
+  transform-origin: var(--peek-back-origin, center);
+  transition:
+    opacity 180ms cubic-bezier(0.33, 1, 0.67, 1),
+    transform 180ms cubic-bezier(0.33, 1, 0.67, 1);
 }
 .page-frame.peek {
   z-index: 13;
@@ -335,6 +339,10 @@ webview {
   align-items: flex-start;
   transform-origin: top left;
   gap: 10.5px;
+}
+.panes[data-peek-swipe] .peek-tools {
+  /* The sheet slides in front of the shrinking column. */
+  z-index: 12;
 }
 .peek-tools .icon-btn {
   pointer-events: auto;

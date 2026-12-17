@@ -144,6 +144,15 @@ export class Desktop {
     await bar.press('Enter')
     await expect(bar).toHaveCount(0)
   }
+  async scrollPhase(name: import('../../src/shared/bridge').Events['scrollPhase']) {
+    const win = await this.app.browserWindow(this.page)
+    try {
+      await win.evaluate((window, name) => window.webContents.send('arc:notice:scrollPhase', name), name)
+      await this.page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+    } finally {
+      await win.dispose()
+    }
+  }
   // CDP's page.keyboard skips Electron's before-input-event when a guest
   // owns focus. Send native key events to the actual guest in these tests.
   async guestKey(

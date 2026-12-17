@@ -142,13 +142,21 @@ function itemEvents(id: ID) {
   }
 }
 
-function PeekBadge({ id, favorite = false }: { id: ID; favorite?: boolean }) {
+function PeekBadge({ id }: { id: ID }) {
   const peek = useUI((s) => peekOn(s, id))
+  const open = useUI((s) => s.peekOwner === id)
   if (!peek) return null
   return (
-    <span className="peek-badge" title={'Peek: ' + peek.title}>
-      <Favicon {...peek} size={favorite ? 16 : 12} />
-    </span>
+    <>
+      {open && (
+        <svg aria-hidden className="peek-outline">
+          <rect x={1} y={1} rx={11} />
+        </svg>
+      )}
+      <span className="peek-badge" title={'Peek: ' + peek.title}>
+        <Favicon {...peek} size={16} />
+      </span>
+    </>
   )
 }
 
@@ -239,7 +247,7 @@ function Favorite({ item }: { item: Tab }) {
         </span>
       )}
       {(!split || item.icon) && item.pages.some(recording) && <RecordingDot />}
-      <PeekBadge id={item.id} favorite />
+      <PeekBadge id={item.id} />
       {status?.loading && <span className="mini-progress" />}
       {status?.audible && !music && <Volume2 className="fav-sound" size={11} />}
     </div>
@@ -424,7 +432,6 @@ function PinIcon({ id, page, icon }: { id: ID; page: Page; icon?: string }) {
       onClick={reset}
     >
       {hover === 'reset' ? <Favicon {...(page.home ?? page)} icon={icon} /> : <Favicon {...page} />}
-      <PeekBadge id={id} />
       <span className="pin-slash" aria-hidden>
         /
       </span>
@@ -612,7 +619,6 @@ function Row({
                   <Favicon {...((page && (page.home ?? page)) || activePage(item))} icon={icon} />
                 )}
                 {status?.loading && <span className="loader" />}
-                {!folder && <PeekBadge id={item.id} />}
               </span>
             )}
             {!editing && page && (isPlaying || page.muted) && (
@@ -661,6 +667,7 @@ function Row({
               </button>
             ) : (
               <>
+                <PeekBadge id={item.id} />
                 {offer && page && status?.guestId && (
                   <button
                     className="row-action present-tab"

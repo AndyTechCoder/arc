@@ -1057,33 +1057,49 @@
   box-shadow: inset 0 0 0 2px #0000002b;
 }
 
-.peek-badge {
+.peek-outline {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  fill: none;
+  stroke: #f9d64c;
+  stroke-width: 2;
+  stroke-dasharray: 6 7.5;
+}
+.peek-outline rect {
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+}
+.peek-badge {
   display: grid;
   place-items: center;
-  pointer-events: none;
-  width: 15px;
-  height: 15px;
-  bottom: -3px;
-  right: -4px;
-  border-radius: 5px;
-  background: white;
-  box-shadow: 0 1.5px 4px #0004;
-  z-index: 2;
-  animation: badge-spring 410ms both;
-}
-.dark .peek-badge {
-  background: black;
-}
-.favorite .peek-badge {
   width: 20px;
   height: 20px;
+  flex: none;
+  z-index: 3;
+  pointer-events: none;
+  animation: badge-spring 410ms both;
+}
+.favorite .peek-badge {
+  position: absolute;
   top: -4px;
   right: -4px;
-  border-radius: 6px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1.5px 4px #0004;
 }
+.dark .favorite .peek-badge {
+  background: #050505;
+}
+.favorite .peek-outline {
+  stroke-dasharray: 6 6;
+}
+.side-row:hover:has(.row-close) .peek-badge,
 .favorite:hover .peek-badge {
-  visibility: hidden;
+  display: none;
 }
 @keyframes badge-spring {
   0% {

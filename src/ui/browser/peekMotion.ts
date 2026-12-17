@@ -8,7 +8,8 @@ type Source = { rect: Anchor; image?: Promise<string | null> }
 function origin(id: ID, area: DOMRect): Source {
   const state = get()
   const target = state.peekOrigins[id]
-  const source = target && liveViews.get(target.sourceId)
+  if (target && !target.sourceId) return { rect: target.rect }
+  const source = target?.sourceId ? liveViews.get(target.sourceId) : undefined
   if (source?.isConnected && target) {
     const box = source.getBoundingClientRect()
     const zoom = source.getZoomFactor()
@@ -30,16 +31,70 @@ function origin(id: ID, area: DOMRect): Source {
   return { rect: area }
 }
 
+// In the reference recording a 1400 × 1078 page behind Peek becomes
+// 1382 × 1060, including the shadow. Scale the panes about a shared
+// center to keep the split gaps and the live document viewports intact.
+export function measureBackdrop(area: HTMLElement) {
+  function measure() {
+    const w = area.clientWidth,
+      h = area.clientHeight
+    if (!w || !h) return
+    area.style.setProperty(
+      '--peek-back-scale',
+      Math.max(0.85, 1 - 18 / w) + ', ' + Math.max(0.85, 1 - 18 / h),
+    )
+    for (const el of area.querySelectorAll<HTMLElement>('.page-frame.visible:not(.peek)')) {
+      el.style.setProperty(
+        '--peek-back-origin',
+        w / 2 - el.offsetLeft + 'px ' + (h / 2 - el.offsetTop) + 'px',
+      )
+    }
+  }
+  measure()
+  const observer = new ResizeObserver(measure)
+  observer.observe(area)
+  return () => observer.disconnect()
+}
+
+function motionEnabled() {
+  return get().data.settings.animations && !matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+// Arc changes the website's viewport once, then moves each edge past its
+// final position and back. Samples in points from the 44 Hz recording.
+export function expandPeek(area: HTMLElement, id: ID) {
+  if (!motionEnabled()) return
+  const card = area.querySelector<HTMLElement>('.page-frame.visible.active')
+  if (!card || card.dataset.page !== id) return
+  for (const effect of card.getAnimations()) if (effect.id === 'peek-open') effect.cancel()
+  const w = card.offsetWidth,
+    h = card.offsetHeight
+  if (!w || !h) return
+  card.animate(
+    [0, 3, 5, 7, 8, 9.5, 8, 6.5, 4.5, 2.5, 1, 0].map((v) => ({
+      transform: 'scale(' + (1 + (v * 2) / w) + ', ' + (1 + (v * 2) / h) + ')',
+    })),
+    { id: 'peek-expand', duration: 249 },
+  )
+}
+
 const easeOut = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(t, 0)), 3)
 const lerp = (a: number, b: number, value: number) => a + (b - a) * value
 
 export async function animatePeek(id: ID, closing = false) {
-  if (!get().data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!motionEnabled()) return
   const card = document.querySelector<HTMLElement>('.page-frame.visible.peek')
   const buttons = document.querySelector<HTMLElement>('.peek-tools')
   if (!card || !buttons || card.dataset.page !== id || !card.parentElement) return
   const area = card.parentElement
-  for (const el of [card, buttons]) for (const run of el.getAnimations()) run.cancel()
+  // If a swipe commits, take the visible frame as the start of the close.
+  const from = closing ? card.getBoundingClientRect() : undefined
+  const columnFrom = closing ? buttons.getBoundingClientRect() : undefined
+  for (const el of [card, buttons]) {
+    for (const run of el.getAnimations()) run.cancel()
+    el.style.removeProperty('transform')
+  }
+  const columnRest = buttons.getBoundingClientRect()
   const box = card.getBoundingClientRect()
   if (!box.width || !box.height) return
   const { rect: link, image } = origin(id, area.getBoundingClientRect())
@@ -52,10 +107,11 @@ export async function animatePeek(id: ID, closing = false) {
     const ms = t * time
     const u = closing ? (1 - t) ** 1.45 : easeOut(ms / 205)
     const v = closing ? u : easeOut((ms - 12) / 210)
-    const w = lerp(link.width, box.width, u)
-    const h = lerp(link.height, box.height, v)
-    const dx = lerp(link.x + link.width / 2, box.x + box.width / 2, u) - w / 2 - box.x
-    const dy = lerp(link.y + link.height / 2, box.y + box.height / 2, u) - h / 2 - box.y
+    const cardStart = from ?? box
+    const w = lerp(link.width, cardStart.width, u)
+    const h = lerp(link.height, cardStart.height, v)
+    const dx = lerp(link.x + link.width / 2, cardStart.x + cardStart.width / 2, u) - w / 2 - box.x
+    const dy = lerp(link.y + link.height / 2, cardStart.y + cardStart.height / 2, u) - h / 2 - box.y
     const scale = Math.max(w / box.width, h / box.height, 0.001)
     const translate = 'translate3d(' + dx + 'px,' + dy + 'px,0)'
     const picture = closing ? Math.max(0, 1 - (time - ms) / 90) ** 1.5 : 1 - easeOut(ms / 75)
@@ -74,11 +130,11 @@ export async function animatePeek(id: ID, closing = false) {
     controls.push({
       transform:
         'translate3d(' +
-        (dx + w - box.width + 13 * (scale - 1)) +
+        (columnFrom ? columnFrom.x - columnRest.x : dx + w - box.width + 13 * (scale - 1)) +
         'px,' +
-        (dy + 7 * (scale - 1)) +
+        (columnFrom ? columnFrom.y - columnRest.y : dy + 7 * (scale - 1)) +
         'px,0) scale(' +
-        scale +
+        (columnFrom ? columnFrom.height / columnRest.height : scale) +
         ')',
       opacity: closing ? Math.max(0, 1 - ms / 50) : Math.min(1, Math.max(0, (ms - 60) / 70)),
     })
@@ -87,15 +143,26 @@ export async function animatePeek(id: ID, closing = false) {
       opacity: picture,
     })
   }
-  const options: KeyframeAnimationOptions = { duration: time, fill: closing ? 'forwards' : 'none' }
+  const options: KeyframeAnimationOptions = {
+    id: closing ? 'peek-close' : 'peek-open',
+    duration: time,
+    fill: closing ? 'forwards' : 'none',
+  }
   const motion = card.animate(frames, options)
   const column = buttons.animate(controls, options)
   const fade = closing
     ? [...area.querySelectorAll('.page-frame.visible:not(.peek)')].map((el) =>
-        el.animate([{ opacity: 0.28 }, { opacity: 1 }], {
-          duration: 190,
-          easing: 'cubic-bezier(.33,1,.67,1)',
-        }),
+        el.animate(
+          [
+            { opacity: 0.28, transform: getComputedStyle(el).transform },
+            { opacity: 1, transform: 'none' },
+          ],
+          {
+            duration: 160,
+            fill: 'forwards',
+            easing: 'cubic-bezier(.33,1,.67,1)',
+          },
+        ),
       )
     : []
   let overlay: HTMLImageElement | undefined

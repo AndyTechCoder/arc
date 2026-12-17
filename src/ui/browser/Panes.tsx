@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Expand, Columns2, PhoneOff, X } from 'lucide-react'
-import type { Page, Tab } from '../../shared/types'
+import type { ID, Page, Tab } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { previewText } from '../../shared/linkPreview'
 import { paneGap, paneLengths, slideDivider } from '../../shared/splitLayout'
@@ -11,8 +11,9 @@ import { current, dismiss, pageById, pendingSplit, update, useUI } from '../stor
 import { IconButton } from '../common/Controls'
 import { closePeek, promote, changeActivePage, openBar, leavePlayer } from './navigation'
 import { LoadingBar } from './LoadingBar'
+import { watchPeekSwipe } from './peekSwipe'
 import { WebPage } from './WebPage'
-import { animatePeek } from './peekMotion'
+import { animatePeek, expandPeek, measureBackdrop } from './peekMotion'
 import { NavControls, PageToolbar, PeekToolbar } from './Toolbar'
 import { InternalPage } from './InternalPage'
 
@@ -147,7 +148,9 @@ function Frame({
   const dev = useUI((s) => !peek && developer(page, s))
   const showToolbar = useUI((s) => s.layout.toolbar)
   const easelPeek = peek && page.url.startsWith('arc://easel/')
-  const toolbar = !little && !easelPeek && (showToolbar || dev || peek || split) && !fullscreen
+  // With View → Show Toolbar off, the sidebar already follows the Peek.
+  // Even above a split or a developer page, avoid a second URL field.
+  const toolbar = !little && !easelPeek && (showToolbar || (!peek && (dev || split))) && !fullscreen
   const showing = visible && (!fullscreen || fullscreen === page.id)
   const className = [
     'page-frame',
@@ -240,6 +243,20 @@ export function Panes() {
     leavePlayer(id)
   }, [s.mediaFullscreen, page?.id, s.library])
   const peekId = s.peek?.id
+  useLayoutEffect(() => {
+    if (!peekId || s.mediaFullscreen || !surface.current) return
+    return watchPeekSwipe(surface.current, peekId, () => closePeek('backdrop'))
+  }, [peekId, s.mediaFullscreen])
+  const priorPeek = useRef<ID | undefined>(undefined)
+  useLayoutEffect(() => {
+    const old = priorPeek.current
+    priorPeek.current = peekId
+    const area = surface.current
+    if (!area || s.mediaFullscreen) return
+    if (peekId) return measureBackdrop(area)
+    if (old && old === page?.id && !split) expandPeek(area, old)
+    return
+  }, [peekId, page?.id, split, s.mediaFullscreen])
   useLayoutEffect(() => {
     if (peekId && s.peekNew === peekId) void animatePeek(peekId)
   }, [peekId, s.peekNew])

@@ -126,7 +126,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   peekNew?: ID
   peekClose?: { id: ID; reason: 'call' | 'escape'; expires: number }
   parked: Record<ID, Page>
-  peekOrigins: Record<ID, { sourceId: ID; rect: Anchor }>
+  peekOrigins: Record<ID, { sourceId?: ID; rect: Anchor }>
   little?: Page
   intro: boolean
   sheet?: Events['sheet']
