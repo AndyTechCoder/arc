@@ -537,7 +537,7 @@ export function execute(binding: string) {
     return
   }
   if (id === 'newTab' || id === 'location' || id === 'gptMessage') {
-    openBar(id === 'gptMessage' ? 'chat' : id === 'newTab' ? 'new' : 'location')
+    openBar(id === 'gptMessage' ? 'chat' : id === 'newTab' && !state.little ? 'new' : 'location')
     return
   }
   if (
@@ -590,8 +590,12 @@ export function execute(binding: string) {
     settings(id.slice(9))
     return
   }
+  if (
+    state.options.mode === 'little' &&
+    (id.startsWith('space:') || id.startsWith('index:') || id === 'nextSpace' || id === 'previousSpace')
+  )
+    return
   if (id.startsWith('space:')) {
-    if (state.options.mode === 'little') return
     const target = state.data.spaces[Number(id.slice(6)) - 1]
     if (target) focusSpace(target.id)
     return
@@ -661,7 +665,9 @@ export function execute(binding: string) {
       else openBar('move')
       break
     case 'moveTo':
-      openBar('move')
+      if (state.little) {
+        if (state.data.spaces.length > 1 && panel?.kind !== 'openIn') present({ kind: 'openIn' })
+      } else openBar('move')
       break
     case 'clearToday':
       closeTabs(space.today, false, true)

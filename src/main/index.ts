@@ -290,7 +290,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     },
     nativeMode(mode),
   )
-  if (welcome) window.setWindowButtonVisibility(false)
+  if (welcome || (mac && little)) window.setWindowButtonVisibility(false)
   const id = window.webContents.id
   const ctx: WindowContext = {
     window,

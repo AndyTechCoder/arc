@@ -368,9 +368,8 @@ test('Little Arc refreshes Open in only on focus and promotes the live document 
   await d.guestKey('1', ['control'])
   await expect(button).toHaveText('Open in Work')
   await little.getByLabel('Choose Space').click()
-  await expect(
-    little.locator('.open-in-menu button').filter({ hasText: 'Work' }).locator('svg').last(),
-  ).toBeVisible()
+  await expect(little.locator('.space-matches button').first()).toHaveAttribute('aria-current', 'true')
+  await expect(little.locator('.space-matches button').first()).toHaveText(/Work/)
   await little.keyboard.press('Escape')
   await expect
     .poll(() =>

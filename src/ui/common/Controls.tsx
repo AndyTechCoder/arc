@@ -40,6 +40,7 @@ export function IconButton({
 export function Lights({ custom = false }: { custom?: boolean } = {}) {
   const full = useUI((s) => s.fullscreen)
   const mac = isMac() && !custom
+  const little = useUI((s) => s.options.mode === 'little')
   return (
     <div className={'lights' + (mac || full ? ' native' : '')} aria-hidden={mac || full}>
       {!mac && !full && (
@@ -65,7 +66,13 @@ export function Lights({ custom = false }: { custom?: boolean } = {}) {
             aria-label="Zoom Window"
             onClick={(e) => void request('window', e.altKey !== isMac() ? 'fullscreen' : 'maximize')}
           >
-            <Plus />
+            {little ? (
+              <svg viewBox="0 0 12 12" fill="currentColor" aria-hidden>
+                <path d="M1 9V2Q1 1 2 1H9ZM11 3V10Q11 11 10 11H3Z" />
+              </svg>
+            ) : (
+              <Plus />
+            )}
           </button>
         </>
       )}

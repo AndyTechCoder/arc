@@ -1,11 +1,9 @@
 import { localFile } from '../../shared/localFile'
-import { SymbolMark } from '../common/SymbolMark'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowUpFromLine,
   ArrowUpRight,
-  Check,
   ChevronRight,
   CodeXml,
   Columns2,
@@ -29,7 +27,6 @@ import {
 import {
   patchWorkspace,
   current,
-  promotionSpace,
   dismiss,
   isMac,
   notifyError,
@@ -44,7 +41,7 @@ import { SitePermissions, siteEdit } from '../settings/Permissions'
 import { hostOf, webURL } from '../../shared/urls'
 import { MAX_PANES } from '../../shared/workspace'
 import { editBoost, execute, zoom } from './actions'
-import { guestAction, promote } from './navigation'
+import { guestAction } from './navigation'
 import { useActionIcons } from './ExtensionIcon'
 import { developer, orderedExtensions, pinExtension, runExtension, toggleDeveloper } from './site'
 import { extensionMenu } from './extensionMenu'
@@ -382,23 +379,6 @@ function WebControls({ panel }: SiteProps) {
           </>
         )}
       </div>
-    </Popover>
-  )
-}
-
-export function OpenIn() {
-  const s = useUI()
-  const space = promotionSpace(s)
-  return (
-    <Popover width={218} className="open-in-menu">
-      <h3>Open in Space</h3>
-      {s.data.spaces.map((sp) => (
-        <button className="menu-line" key={sp.id} onClick={() => promote(sp.id)}>
-          <span className="space-small">{sp.icon ? <SymbolMark icon={sp.icon} /> : '•'}</span>
-          <span className="truncate">{sp.name}</span>
-          {sp.id === space.id && <Check size={14} />}
-        </button>
-      ))}
     </Popover>
   )
 }

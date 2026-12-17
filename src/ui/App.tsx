@@ -7,7 +7,7 @@ import { usePaging } from './sidebar/paging'
 import { emptyTheme, themeValues } from '../shared/themes'
 import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
-import { LittleToolbar } from './browser/Toolbar'
+import { LittleToolbar } from './browser/LittleArc'
 import { Panes } from './browser/Panes'
 import { DownloadFlights } from './sidebar/Downloads'
 import { Tooltips } from './common/Tooltips'
@@ -93,7 +93,7 @@ export function App() {
     librarySlide ? 'library-sliding' : '',
     stage?.kind === 'space' || stage?.kind === 'end' ? 'space-sliding' : '',
     mac ? 'mac' : '',
-    (settings ? state.dark : colors.dark) ? 'dark' : '',
+    (settings ? state.dark : little ? appearanceDark : colors.dark) ? 'dark' : '',
     colors.lightInk ? 'light-ink' : '',
     !state.data.settings.animations ? 'reduce-motion' : '',
     hidden ? 'sidebar-hidden' : '',
@@ -112,11 +112,11 @@ export function App() {
   useEffect(() => {
     if (mac)
       void request('trafficLights', {
-        visible: !full && (!hidden || state.intro),
+        visible: !little && !full && (!hidden || state.intro),
         floating: edge,
         intro: state.intro,
       })
-  }, [hidden, edge, mac, full, state.intro])
+  }, [hidden, edge, mac, full, little, state.intro])
   const previousSpace = useRef(space.id)
   const gradient = colors.style['--gradient']
   useLayoutEffect(() => {

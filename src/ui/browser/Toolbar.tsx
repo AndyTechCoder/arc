@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
-  ArrowUpRight,
   Camera,
   Quote,
   ChevronDown,
@@ -14,25 +13,21 @@ import {
   LockKeyholeOpen,
   Puzzle,
   Scan,
-  Search,
   SquareTerminal,
   X,
 } from 'lucide-react'
 import { webUIEntry } from '../../shared/webUI'
 import { holdHistory, historyRows } from '../../shared/backForward'
-import { watchHistorySwipe } from '../../shared/historySwipe'
-import { swipeHistory } from './historySwipe'
 import { toolbarStyle } from './toolbarColor'
 import type { HistoryEntry, Page, Profile } from '../../shared/types'
 import { TranslationButton } from './Translation'
 import { translationAvailable } from './translate'
 import { shareQuote } from './quote'
 import { permitsQuote } from '../../shared/quotes'
-import { cleanURL, displayURL, isLocal, navigateTo, webURL, documentURL } from '../../shared/urls'
+import { cleanURL, displayURL, navigateTo, webURL, documentURL } from '../../shared/urls'
 import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
 import {
   current,
-  promotionSpace,
   isMac,
   get,
   pageById,
@@ -58,15 +53,7 @@ import {
   SiteIcon,
 } from '../common/Icons'
 import { IconButton, Lights, Keys, Popover } from '../common/Controls'
-import {
-  changeActivePage,
-  guestAction,
-  openBar,
-  openURL,
-  promote,
-  replacePage,
-  focusContent,
-} from './navigation'
+import { changeActivePage, guestAction, openBar, openURL, replacePage, focusContent } from './navigation'
 import { copyPages, execute } from './actions'
 import { CopyButton } from './CopyButton'
 
@@ -329,7 +316,7 @@ export function WindowHeader() {
   )
 }
 
-async function addressMenu(page?: Page, toolbar = false, compact = false) {
+export async function addressMenu(page?: Page, toolbar = false, compact = false) {
   activate(page)
   const s = get()
   const web = page && webURL(page.url)
@@ -377,7 +364,7 @@ async function addressMenu(page?: Page, toolbar = false, compact = false) {
   else execute(action)
 }
 
-function QuoteButton({ page }: { page: Page }) {
+export function QuoteButton({ page }: { page: Page }) {
   return (
     <button
       aria-label="Share Quote"
@@ -391,34 +378,20 @@ function QuoteButton({ page }: { page: Page }) {
   )
 }
 
-export function Address({
-  page,
-  wide = false,
-  pins,
-  count = 0,
-}: {
-  page?: Page
-  wide?: boolean
-  pins?: ReactNode
-  count?: number
-}) {
+export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNode; count?: number }) {
   const s = useUI()
   const status = page && s.awake[page.id]
   const internal = page?.url.startsWith('arc://')
   const label = !page
-    ? wide
-      ? 'Search or Enter URL…'
-      : 'Search...'
+    ? 'Search...'
     : status?.loading && !status.hasDocument && page.title === displayURL(page.url)
       ? 'about:blank'
       : internal
         ? page.title
-        : wide && (s.data.settings.fullURL || page.developer || isLocal(page.url))
-          ? (status?.fileURL ?? page.url)
-          : displayURL(page.url)
+        : displayURL(page.url)
   function edit() {
     activate(page)
-    openBar(page ? 'location' : 'new', undefined, undefined, undefined, !wide)
+    openBar(page ? 'location' : 'new', undefined, undefined, undefined, true)
   }
   const quoting = !!(page && status?.highlight && s.data.settings.sharedQuotes && permitsQuote(page.url))
   return (
@@ -426,15 +399,14 @@ export function Address({
       className={
         'address' +
         (quoting ? ' quoting' : '') +
-        (!wide && !quoting && translationAvailable(s, page) ? ' translatable' : '') +
-        (wide ? ' wide' : '') +
+        (!quoting && translationAvailable(s, page) ? ' translatable' : '') +
         (status?.loading ? ' loading' : '') +
         (!page ? ' empty' : '')
       }
       style={count ? ({ '--extension-space': count * 28 + 'px' } as React.CSSProperties) : undefined}
       onContextMenu={(e) => {
         e.preventDefault()
-        void addressMenu(page, false, wide)
+        void addressMenu(page)
       }}
     >
       <button
@@ -444,23 +416,15 @@ export function Address({
         data-tip-cursor
         onClick={edit}
       >
-        {!page && (wide ? <Search size={14} strokeWidth={2.1} /> : <SearchMark />)}
+        {!page && <SearchMark />}
         <span dir="ltr">{label}</span>
       </button>
-      {page && !wide && !quoting && (
-        <TranslationButton sidebar activate={() => activate(page)} page={page} />
-      )}
+      {page && !quoting && <TranslationButton sidebar activate={() => activate(page)} page={page} />}
       {page && quoting && <QuoteButton page={page} />}
       {page && !internal && (
         <div className="url-actions">
           {pins}
-          {wide ? (
-            <IconButton label="Copy URL" action="copy" onClick={() => void copyPages([page])}>
-              <Link size={15} strokeWidth={2.1} />
-            </IconButton>
-          ) : (
-            <CopyButton page={page} sidebar />
-          )}
+          <CopyButton page={page} sidebar />
           <IconButton
             label="Site Control Center"
             className={'site-trigger ' + (s.panel?.kind === 'site' ? 'active' : '')}
@@ -742,39 +706,6 @@ export function PageToolbar({
         )}
         {options}
         {close}
-      </div>
-    </div>
-  )
-}
-
-export function LittleToolbar() {
-  const state = useUI()
-  const { page } = current(state)
-  const space = promotionSpace(state)
-  const bar = useRef<HTMLDivElement>(null)
-  const id = page?.id
-  useEffect(() => {
-    if (!bar.current || !id) return
-    return watchHistorySwipe(
-      bar.current,
-      () => true,
-      (distance, released) => swipeHistory(id, distance, released),
-      (notify) => window.arc.on('scrollPhase', notify),
-    )
-  }, [id])
-  return (
-    <div className="little-toolbar" ref={bar}>
-      <Lights />
-      <NavControls page={page} />
-      <Address page={page} wide />
-      <div className="open-in">
-        <button onClick={() => promote()} disabled={!page}>
-          Open in {space.name}
-          <ArrowUpRight size={14} />
-        </button>
-        <button aria-label="Choose Space" onClick={(e) => present({ kind: 'openIn' }, e.currentTarget)}>
-          <ChevronDown size={13} />
-        </button>
       </div>
     </div>
   )

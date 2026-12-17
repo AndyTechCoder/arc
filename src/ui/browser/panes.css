@@ -263,8 +263,7 @@ webview {
   margin: 15px 0 30px;
   font-size: 11px;
 }
-.page-toolbar,
-.little-toolbar {
+.page-toolbar {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -280,8 +279,7 @@ webview {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
-.page-toolbar .nav-controls,
-.little-toolbar .nav-controls {
+.page-toolbar .nav-controls {
   gap: 0;
 }
 .page-toolbar .icon-btn {
@@ -290,30 +288,6 @@ webview {
 }
 .page-toolbar .nav-controls .icon-btn svg {
   width: 16px;
-}
-.page-toolbar .address.wide,
-.little-toolbar .address.wide {
-  height: 29px;
-  flex: 1;
-  background: transparent;
-  width: auto;
-  font-size: 12.5px;
-  border-radius: 7px;
-}
-.address.wide .address-body {
-  justify-content: center;
-  padding: 0 5px;
-}
-.address.wide:has(.url-actions:hover),
-.address.wide:hover {
-  background: rgb(var(--rgb) / 0.05);
-}
-.page-toolbar .url-actions,
-.little-toolbar .url-actions {
-  display: flex;
-}
-.address.wide .url-actions .icon-btn {
-  width: 22px;
 }
 .peek-backdrop {
   position: absolute;
@@ -579,51 +553,6 @@ webview {
     display: none;
   }
 }
-.app.little .panes {
-  inset: 44px 7px 7px;
-  --frame-radius: 7px;
-}
-.little-toolbar {
-  height: 44px;
-  flex: 1;
-  border-bottom: 0;
-  color: var(--ink);
-}
-.little-toolbar .lights {
-  padding-left: 7px;
-  width: 66px;
-}
-.open-in {
-  display: flex;
-  gap: 1px;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.open-in button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 8px;
-  background: var(--tile-fill);
-  font-size: 12px;
-  font-weight: 590;
-  max-width: 145px;
-  overflow: hidden;
-}
-.open-in button:hover {
-  background: var(--pressed-fill);
-}
-@media (max-width: 710px) {
-  .little-toolbar .nav-controls {
-    display: none;
-  }
-  .open-in button:first-child {
-    max-width: 98px;
-  }
-  .page-toolbar .url-actions {
-    display: none;
-  }
-}
 .internal {
   flex: 1;
   min-height: 0;
@@ -845,9 +774,6 @@ webview {
 .app.little .panes {
   inset: 46px 0 0;
   --frame-radius: 0;
-}
-.little-toolbar {
-  height: 46px;
 }
 .internal.utility {
   display: block;
