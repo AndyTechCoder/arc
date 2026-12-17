@@ -3,7 +3,13 @@ import { pulse } from '../common/haptics'
 import type { PointerEvent as ReactPointer } from 'react'
 import type { ID } from '../../shared/types'
 import { webURL } from '../../shared/urls'
-import { favoriteGrid, favoriteDrop, offeredSlot } from '../../shared/sidebar'
+import {
+  favoriteGrid,
+  favoriteDrop,
+  offeredSlot,
+  dragSpaceDirection,
+  edgeHoldTime,
+} from '../../shared/sidebar'
 import { rowDrop, rowSplitDelay, paneDrop } from '../../shared/splitDrop'
 import {
   descendants,
@@ -24,7 +30,7 @@ import {
   notifyError,
   type BrowserState,
 } from '../store'
-import { joinTabs, moveTo, copyNavigation, revealItem } from '../browser/navigation'
+import { joinTabs, moveTo, copyNavigation, revealItem, focusSpace } from '../browser/navigation'
 
 type Drag = NonNullable<BrowserState['drag']>
 function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
@@ -165,7 +171,8 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     rowWidth: rect.width,
   }
   let started = false
-  const pointer = e.currentTarget
+  let pointer = e.currentTarget
+  const side = pointer.closest<HTMLElement>('.sidebar')
   const pointerId = e.pointerId
   let holding: ID | undefined
   let ready: ID | undefined
@@ -173,6 +180,61 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   let offered: string | undefined
   let scrollFrame = 0
   let previousTime = 0
+  let edgeTimer = 0
+  let edgeDirection = 0
+  let traveled = false
+  function edge(drag: Drag, scroll: boolean) {
+    if (
+      !side ||
+      state.options.mode !== 'browser' ||
+      ids.some((id) => state.data.items[id]?.kind !== 'tab')
+    )
+      return
+    const box = side.getBoundingClientRect()
+    const live = get()
+    const index = live.data.spaces.findIndex((s) => s.id === live.spaceId)
+    const step =
+      scroll ||
+      drag.easel ||
+      drag.split ||
+      drag.slot !== undefined ||
+      drag.y < box.top + 42 ||
+      drag.y > box.bottom - 50
+        ? 0
+        : dragSpaceDirection(drag.x, box.left, box.right, index, live.data.spaces.length)
+    if (step === edgeDirection) return
+    clearTimeout(edgeTimer)
+    edgeDirection = step
+    if (!step) return
+    edgeTimer = window.setTimeout(() => {
+      const now = get()
+      const active = now.drag
+      const destination = now.data.spaces[index + step]
+      if (!destination || !active || now.spaceId !== live.spaceId || !side.isConnected) return
+      // The row will unmount when the next Space slides in. Keep the
+      // stable sidebar as the pointer owner until drop or cancellation.
+      if (pointer.hasPointerCapture(pointerId)) {
+        side.setPointerCapture(pointerId)
+        pointer = side
+      }
+      traveled = true
+      clearTimeout(holdTimer)
+      ready = holding = undefined
+      update((s) => {
+        if (!s.drag) return
+        s.drag = {
+          ...base,
+          x: active.x,
+          y: active.y,
+          target: { zone: 'today', spaceId: destination.id },
+        }
+      })
+      focusSpace(destination.id, false)
+      pulse('reorder')
+      // Do not run through several Spaces while the pointer is still.
+      // Leaving this band arms the next change of Space.
+    }, edgeHoldTime)
+  }
   // Keep the target under a stationary pointer. Stop at the list
   // boundary so a drop onto Favorites or the dock does not scroll it.
   function speed(box: Element, x: number, y: number) {
@@ -210,6 +272,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     }
     const drag: Drag = { ...base, x, y }
     Object.assign(drag, targetAt(drag, x, y, scrolling ? undefined : ready))
+    edge(drag, scrolling)
     const next = offeredSlot(drag)
     if (next && next !== offered) pulse('reorder')
     offered = next
@@ -261,6 +324,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   function done(ev?: PointerEvent) {
     if (ev && ev.pointerId !== pointerId) return
     cancelAnimationFrame(scrollFrame)
+    clearTimeout(edgeTimer)
     clearTimeout(holdTimer)
     window.removeEventListener('keydown', escape, true)
     window.removeEventListener('blur', cancel)
@@ -281,6 +345,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     })
     if (pointer.hasPointerCapture(pointerId)) pointer.releasePointerCapture(pointerId)
     if (!drag || !ev || ev.type === 'pointercancel') {
+      if (traveled && get().spaceId !== state.spaceId) focusSpace(state.spaceId, false)
       if (pickUp && current().tab?.id === id)
         update((s) => {
           if (original) selectTab(s.data, original, state.spaceId)
@@ -334,7 +399,11 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
           }
         })
         for (const [item, copy] of copies) copyNavigation(item, copy)
-      } else moveTo(ids, drag.target, false, !drag.target.folderId)
+      } else {
+        const follow =
+          traveled && drag.target.spaceId === get().spaceId && state.spaceId !== get().spaceId
+        void moveTo(ids, drag.target, follow, !drag.target.folderId)
+      }
     }
   }
   window.addEventListener('keydown', escape, true)

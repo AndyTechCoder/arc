@@ -575,7 +575,7 @@ kbd {
 }
 body.grabbing,
 body.grabbing * {
-  cursor: grabbing !important;
+  cursor: default !important;
 }
 .grabbing webview,
 .grabbing .web-container,

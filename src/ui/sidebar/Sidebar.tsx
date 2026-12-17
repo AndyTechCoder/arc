@@ -1126,6 +1126,11 @@ export function DragPreview() {
         {titleOf(item)}
         {dev && page && <small>{displayURL(page.url)}</small>}
       </span>
+      {!pane && ids.length === 1 && page && (
+        <span className="drag-close" aria-hidden>
+          {page.home ? <Minus size={18} strokeWidth={8 / 3} /> : <ArchiveIcon />}
+        </span>
+      )}
       {ids.length > 1 && <b>{ids.length}</b>}
     </div>
   )

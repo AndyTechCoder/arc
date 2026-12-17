@@ -102,3 +102,19 @@ export function extensionGrid(width: number, count: number) {
 export function toolbarPinLimit(width: number, address: number, buttons: number) {
   return Math.max(0, Math.floor(((width - 10 - Math.max(196, address)) / 2 - buttons) / 36))
 }
+
+// Holding a lifted row in the narrow band immediately outside the
+// tab list pages the sidebar. Leave the active split target to the page.
+export const edgeHoldTime = 500
+export function dragSpaceDirection(
+  x: number,
+  left: number,
+  right: number,
+  index: number,
+  total: number,
+) {
+  if (index < 0) return 0
+  if (index > 0 && x >= left - 24 && x <= left + 6) return -1
+  if (index + 1 < total && x >= right - 6 && x <= right + 24) return 1
+  return 0
+}

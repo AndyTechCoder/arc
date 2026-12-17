@@ -74,7 +74,7 @@ export function focusTab(id: ID, pageId?: ID, spaceId?: ID) {
   focusContent()
 }
 
-export function focusSpace(id: ID) {
+export function focusSpace(id: ID, focus = true) {
   const state = get()
   if (!state.data.spaces.some((space) => space.id === id)) return
   update((s) => {
@@ -86,7 +86,7 @@ export function focusSpace(id: ID) {
     s.editing = undefined
     hidePanel(s)
   })
-  focusContent()
+  if (focus) focusContent()
 }
 
 export function moveSpace(delta: number, wrap = true) {
@@ -858,7 +858,7 @@ export async function moveTo(ids: ID[], dest: Position, follow = false, reveal =
     return from && spaceById(data, from.spaceId).profileId !== target.profileId
   })
   if (changesProfile && !(await canCloseTabs(ids))) return
-  const active = current().tab?.id
+  const active = follow && ids.length === 1 && tabById(data, ids[0]) ? ids[0] : current().tab?.id
   let moved = false
   organize((s) => {
     moved = moveItems(s.data, ids, dest, reveal)

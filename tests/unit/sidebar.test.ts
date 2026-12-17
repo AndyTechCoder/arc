@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sidebarDrag, musicSite, offeredSlot } from '../../src/shared/sidebar'
+import { sidebarDrag, musicSite, offeredSlot, dragSpaceDirection } from '../../src/shared/sidebar'
 
 test('sidebar movement respects speed, the default notch and the hide threshold', () => {
   const drag = (width: number, velocity = 22) => sidebarDrag(260, width - 260, velocity, 1600)
@@ -121,4 +121,17 @@ test('a narrow toolbar keeps its domain centred by dropping the first pins', () 
   assert.equal(fit(800, 250), 2)
   assert.equal(fit(800, 310), 1)
   assert.equal(fit(500), 0)
+})
+
+test('cross-Space drag uses the visible edges, stops at either end and yields to the split zone', () => {
+  const direction = (x: number, i = 1) => dragSpaceDirection(x, 10, 238, i, 3)
+  assert.equal(direction(16), -1)
+  assert.equal(direction(-14), -1)
+  assert.equal(direction(11, 0), 0)
+  assert.equal(direction(17), 0)
+  assert.equal(direction(231), 0)
+  assert.equal(direction(232), 1)
+  assert.equal(direction(262), 1)
+  assert.equal(direction(263), 0)
+  assert.equal(direction(238, 2), 0)
 })

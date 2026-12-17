@@ -983,8 +983,20 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
-.side-row.drag-source {
+.side-row.drag-source:not(.current) {
   background: var(--hover-fill);
+}
+.drag-preview .drag-close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0 -2px 0 5px;
+  display: grid;
+  place-items: center;
+  opacity: 0.6;
+}
+.side-row.drag-source.current .row-close {
+  display: grid;
 }
 .drop-before::before,
 .drop-after::after {
