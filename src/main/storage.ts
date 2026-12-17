@@ -178,6 +178,7 @@ export class LibraryDB {
     this.file = directory ? join(directory, 'Library.sqlite') : undefined
     this.db = new DatabaseSync(this.file ?? ':memory:')
     this.db.exec(`
+      PRAGMA busy_timeout=60;
       PRAGMA journal_mode=WAL;
       PRAGMA synchronous=NORMAL;
       PRAGMA secure_delete=ON;

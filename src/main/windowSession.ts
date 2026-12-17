@@ -174,14 +174,23 @@ export class WindowSession {
     }
     const firstOpen = list.findIndex((item) => !item.minimized)
     if (firstOpen > 0) list.unshift(list.splice(firstOpen, 1)[0])
-    this.db.put(key, list)
+    try {
+      this.db.put(key, list)
+    } catch (error) {
+      // Never turn an overlapping writer into an uncaught timer exception.
+      // Snapshot the latest windows on retry, not the stale list above.
+      const code = (error as { errcode?: number })?.errcode
+      const primary = typeof code === 'number' ? code & 0xff : 0
+      if (!this.finishing && (primary === 5 || primary === 6)) this.changed()
+      else console.warn('Unable to save the window layout', error)
+    }
   }
 
   // before-quit runs before any individual 'close' handlers. Don't let
   // those events overwrite the session with a sequence of shorter lists.
   finish() {
     clearTimeout(this.timer)
-    this.save()
     this.finishing = true
+    this.save()
   }
 }

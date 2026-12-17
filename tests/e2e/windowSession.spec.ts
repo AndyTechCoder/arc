@@ -1,5 +1,7 @@
 import { test, expect, primary, type Desktop } from './browser'
 import type { Page } from 'playwright'
+import { DatabaseSync } from 'node:sqlite'
+import { join } from 'node:path'
 
 function shells(d: Desktop) {
   return d.app.windows().filter((page) => page.url().startsWith('file:'))
@@ -113,4 +115,28 @@ test('private and temporary windows never reappear, and disabling restore leaves
   expect((await d.snapshot()).spaces[0].today).toContain(tab)
   await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
   await d.ready('Hotel de Russie')
+})
+
+test('a locked library defers a window snapshot until the other writer finishes', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'))
+  const saved = () => {
+    const data = db.prepare("SELECT value FROM prefs WHERE key='browser-windows-v1'").get()
+    return data ? JSON.parse(String(data.value))[0]?.frame : undefined
+  }
+  try {
+    await expect.poll(saved).toMatchObject({ width: 1024, height: 640 })
+    db.exec('PRAGMA busy_timeout=1000; BEGIN IMMEDIATE')
+    const changed = await setFrame(d, d.page, 82, 79)
+    // Hold past the normal coalescing interval and SQLite's busy timeout.
+    await d.page.waitForTimeout(435)
+    expect(saved()).toMatchObject({ width: 1024, height: 640 })
+    db.exec('COMMIT')
+    await expect.poll(saved).toEqual(changed)
+  } finally {
+    if (db.isTransaction) db.exec('ROLLBACK')
+    db.close()
+  }
 })
