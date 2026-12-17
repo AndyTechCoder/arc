@@ -154,8 +154,6 @@ export class Desktop {
       await win.dispose()
     }
   }
-  // CDP's page.keyboard skips Electron's before-input-event when a guest
-  // owns focus. Send native key events to the actual guest in these tests.
   async setWindowFullScreen(on: boolean) {
     const handle = await this.app.browserWindow(this.page)
     try {
@@ -168,10 +166,14 @@ export class Desktop {
       if ((await full()) !== on)
         await this.page.evaluate(() => window.arc.request('window', 'fullscreen'))
       await expect.poll(full).toBe(on)
+      if (process.platform === 'darwin' && process.env.ARC_IN_PLACE_FULLSCREEN === '1')
+        expect(await handle.evaluate((win) => win.isSimpleFullScreen())).toBe(on)
     } finally {
       await handle.dispose()
     }
   }
+  // CDP's page.keyboard skips Electron's before-input-event when a guest
+  // owns focus. Send native key events to the actual guest in these tests.
   async guestKey(
     keyCode: string,
     modifiers: Electron.KeyboardInputEvent['modifiers'] = [],

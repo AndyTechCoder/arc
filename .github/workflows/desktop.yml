@@ -61,6 +61,11 @@ jobs:
     # runner, including the mounted x64 image. Both builds are still verified.
     runs-on: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[intel-mac]') && 'macos-26-intel' || 'macos-latest' }}
     timeout-minutes: 75
+    # Hosted Intel sessions can acknowledge a resize but never finish
+    # switching desktop Spaces. Test full-screen entry and exit in place
+    # there. Apple Silicon continues to use the normal system transition.
+    env:
+      ARC_IN_PLACE_FULLSCREEN: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[intel-mac]') && '1' || '0' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -79,7 +84,7 @@ jobs:
           pgrep -x Dock >/dev/null && echo "Dock available for desktop Spaces" || echo "No Dock process"
           node -e "const binding = require('./dist/window.node'); if (binding.begin(Buffer.alloc(0)) || binding.feedback(3)) process.exit(1)"
       - name: Check native Apple Events and macOS video presentation before packaging
-        run: node_modules/.bin/playwright test appleEvents.spec.ts windows.spec.ts referrer.spec.ts --grep 'a native Apple Event|Command-arrows|element full screen' --reporter=list --output=test-player
+        run: node_modules/.bin/playwright test appleEvents.spec.ts windows.spec.ts referrer.spec.ts --grep 'a native Apple Event|Command-arrows|element full screen|window full screen' --reporter=list --output=test-player
       - name: Measure window materials on the hosted desktop
         continue-on-error: true
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[sample-material]')

@@ -3,6 +3,9 @@ import { appKit } from './appKit'
 import { send, type WindowContext } from './windows'
 
 const mac = process.platform === 'darwin'
+// Remote desktops can have a Dock yet never complete the asynchronous
+// transition. Support the same synchronous presentation there on request.
+const inPlace = mac && process.env.ARC_IN_PLACE_FULLSCREEN === '1'
 const presentations = new WeakMap<WindowContext, { frame: Rectangle; maximized: boolean }>()
 const update = new WeakMap<WindowContext, (on: boolean) => void>()
 
@@ -46,7 +49,7 @@ export function setBrowserFullScreen(ctx: WindowContext, on: boolean) {
   if (win.isDestroyed() || browserFullScreen(ctx) === on) return
   // With no Dock to create a Space the OS can strand toggleFullScreen
   // mid-transition, preventing both exit and Quit. Stay on this desktop.
-  if (mac && (presentations.has(ctx) || (on && appKit?.hasSpaces() === false))) {
+  if (mac && (presentations.has(ctx) || (on && (inPlace || appKit?.hasSpaces() === false)))) {
     if (on) {
       presentations.set(ctx, { frame: win.getNormalBounds(), maximized: win.isMaximized() })
       win.setSimpleFullScreen(true)

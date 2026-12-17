@@ -246,7 +246,7 @@ The tests use a local server, temporary Profiles and fake media devices. They ex
 
 The [full-screen measurements](https://github.com/VictorKildahl/cra/issues/548) place the indicator in a band 3 to 7 pt below the top edge in every window layout. In full screen with the Sidebar hidden, the toolbar stays visible and supplies the contrast color. Returning to a window restores View → Show Toolbar. Putting a video into element full screen still hides browser controls. The loading test holds an HTTP response open, verifies the bar's position over the dark toolbar, then checks the return to a window.
 
-The normal Mac command uses a native Space. A macOS login session without a running Dock uses an in-place presentation and saves the ordinary frame separately. The full-screen tests issue the browser command and check the OS and page dimensions independently. The isolated test browser runs with an sRGB output profile for reproducible pixel samples. A packaged build uses the display's profile.
+The normal Mac command uses a native Space. A macOS login session without a running Dock uses an in-place presentation and saves the ordinary frame separately. Set `ARC_IN_PLACE_FULLSCREEN=1` before starting the app to request that presentation in a remote session where Spaces hangs. GitHub’s hosted Intel Macs use this option after failing to finish the native transition. The standard Apple Silicon runner uses system Spaces. The full-screen tests issue the browser command and check the OS and page dimensions independently. The isolated test browser runs with an sRGB output profile for reproducible pixel samples. A packaged build uses the display's profile.
 
 ## Back and Forward menus
 
