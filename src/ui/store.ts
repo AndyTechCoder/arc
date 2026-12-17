@@ -180,6 +180,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   permissions: PermissionRequest[]
   toast?: {
     message: string
+    click?: 'dismiss' | 'keep'
     action?: string | (() => void)
     label?: string
     shareURL?: string
@@ -694,10 +695,13 @@ export function toast(
   shareURL?: string,
   retry?: { pageId: ID; stroke: string },
 ) {
+  showToast({ message, action, label, shareURL, retry })
+}
+export function showToast(content: Omit<NonNullable<BrowserState['toast']>, 'sequence' | 'leaving'>) {
   clearTimeout(timer)
   const next = ++sequence
   update((s) => {
-    s.toast = { message, action, label, shareURL, retry, sequence: next }
+    s.toast = { ...content, sequence: next }
   })
   timer = setTimeout(
     () => {
@@ -712,7 +716,9 @@ export function toast(
         82,
       )
     },
-    action || shareURL || message.startsWith('You can use') ? 4850 : 2600,
+    content.action || content.click || content.shareURL || content.message.startsWith('You can use')
+      ? 4850
+      : 2600,
   )
 }
 

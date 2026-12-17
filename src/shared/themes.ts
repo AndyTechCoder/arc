@@ -113,11 +113,15 @@ function gradient(colors: string[], angle: number, overlay: boolean) {
     )
   return 'linear-gradient(' + axis + colors.join(',') + ' 76%)'
 }
-export function themeValues(source: Theme, isDark: boolean, env: Environment = {}) {
+export function themeStops(source: Theme, isDark: boolean) {
   const dark = source.appearance === 'auto' ? isDark : source.appearance === 'dark'
   const theme = dark && source.darkFill ? { ...source, ...source.darkFill } : source
   const empty = !theme.colors.length
   const raw = empty ? (dark ? ['#01021f', '#1a001f'] : ['#c8caff', '#ffe5e5']) : theme.colors
+  return { dark, theme, empty, raw }
+}
+export function themeValues(source: Theme, isDark: boolean, env: Environment = {}) {
+  const { dark, theme, empty, raw } = themeStops(source, isDark)
   const mode = theme.material ?? inferred(raw)
   const preset = !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
   const glass = themeGround(mode, raw.length === 1, dark, env)

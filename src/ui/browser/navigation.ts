@@ -48,6 +48,7 @@ import {
   selectInWindow,
   subscribe,
   toast,
+  showToast,
   update,
   wake,
   type BarMode,
@@ -510,13 +511,14 @@ export function openURL(
     s.editing = undefined
   })
   if (options.background && state.layout.sidebarHidden)
-    toast(
-      dest.spaceId === space.id
-        ? 'New Tab Created'
-        : 'New Tab Created in ' + spaceById(state.data, dest.spaceId).name,
-      undefined,
-      'focus:' + addedId,
-    )
+    showToast({
+      message:
+        dest.spaceId === space.id
+          ? 'New Tab Created'
+          : 'New Tab Created in ' + spaceById(state.data, dest.spaceId).name,
+      action: 'focus:' + addedId,
+      click: 'keep',
+    })
   if (!options.background) focusContent()
 }
 

@@ -748,11 +748,13 @@ body.grabbing * {
   z-index: 120;
   right: 19px;
   --sheen: linear-gradient(#fff6, #fff3);
-  background: var(--sheen), linear-gradient(rgb(var(--toast) / 0.8), rgb(var(--toast) / 0.8)), #fff5;
-  color: #0d0c12;
+  background:
+    var(--sheen), linear-gradient(rgb(var(--toast) / 0.8), rgb(var(--toast) / 0.8)),
+    rgb(255 255 255 / 30%);
+  color: #000;
   align-items: center;
   gap: 14px;
-  padding: 10px 13px;
+  padding: 10px 12px;
   box-shadow:
     0 1px 4px #0000001a,
     0 6px 22px #00000014,
@@ -762,7 +764,7 @@ body.grabbing * {
   transform-origin: center top;
   font-size: 14px;
   letter-spacing: -0.02em;
-  font-weight: 570;
+  font-weight: 600;
   min-height: 42px;
   animation: toast-in 400ms both;
   max-width: min(85%, 460px);
@@ -780,6 +782,9 @@ body.grabbing * {
 }
 .little .toast {
   right: 8px;
+}
+.little .toast .toast-share {
+  height: 22px;
 }
 .toast button {
   background: #fff9;
@@ -811,6 +816,15 @@ body.grabbing * {
   height: auto;
   background: none;
   box-shadow: none;
+}
+.toast .toast-link:hover {
+  filter: none;
+}
+.toast .toast-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
 }
 .toast.leaving {
   animation: toast-out 82ms ease-in forwards;

@@ -160,6 +160,7 @@ test('copied links and background tabs use interactive notifications in the cont
   await expect(note).toHaveText('New Tab Created')
   expect(await d.guest('document.title')).toBe('Hotel de Russie')
   await note.getByRole('button', { name: 'New Tab Created' }).click()
-  await expect(note).toHaveCount(0)
   await d.ready('Italian Gardens')
+  await expect(note).toHaveText('New Tab Created')
+  await expect(note).toHaveCount(0)
 })

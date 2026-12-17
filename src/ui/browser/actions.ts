@@ -1,3 +1,4 @@
+import { pageZoom, zoomLabel } from '../../shared/pageZoom'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
 import { importEasels } from '../tools/importEasels'
 import { exportNotes } from '../tools/exportNotes'
@@ -37,6 +38,7 @@ import {
   request,
   showLibrary,
   toast,
+  showToast,
   undo,
   update,
   type LibrarySection,
@@ -247,15 +249,9 @@ export function editBoost(id?: ID) {
 export function zoom(delta: number) {
   const { page } = current()
   if (!page || !webURL(page.url)) return
-  const steps = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5]
   const view = liveViews.get(page.id)
   const now = view?.getZoomFactor() ?? page.zoom ?? 1
-  const level =
-    delta === 0
-      ? 1
-      : delta > 0
-        ? (steps.find((n) => n > now + 0.001) ?? 5)
-        : (steps.findLast((n) => n < now - 0.001) ?? 0.25)
+  const level = pageZoom(now, delta)
   update((s) => {
     const p = pageById(s, page.id)
     if (!p) return
@@ -266,11 +262,7 @@ export function zoom(delta: number) {
     profile.sites[origin].zoom = level
   })
   view?.setZoomFactor(level)
-  toast(
-    'Zoom  ' + Math.round(level * 100) + '%',
-    level !== 1 ? 'Reset' : undefined,
-    level !== 1 ? 'resetZoom' : undefined,
-  )
+  showToast({ message: zoomLabel(level), click: 'dismiss' })
 }
 
 export function closePanel() {

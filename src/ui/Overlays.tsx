@@ -155,7 +155,7 @@ export function Overlays({ navigating }: { navigating: boolean }) {
     <>
       <SharingStatus />
       {s.panel && <PanelContent panel={s.panel} navigating={navigating} />}
-      {note && <Toast note={note} key={note.message} />}
+      {note && <Toast note={note} key={note.click ?? note.message} />}
     </>
   )
 }

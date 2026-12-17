@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from 'react'
 import { Share } from 'lucide-react'
+import { themeStops } from '../../shared/themes'
 import { toastColors } from '../../shared/colors'
 import { webURL } from '../../shared/urls'
 import { current, update, useUI, type BrowserState, usesToolbar } from '../store'
@@ -13,16 +14,21 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
   const ref = useRef<HTMLDivElement>(null)
   const first = useRef(true)
   const shareURL = note.shareURL && webURL(note.shareURL)?.href
-  const { dark, rgb } = toastColors(space.theme.colors)
+  const appearance = state.data.settings.appearance
+  const systemDark = appearance === 'auto' ? state.dark : appearance === 'dark'
+  const { raw } = themeStops(state.themePreview ?? space.theme, systemDark)
+  const { dark, rgb } = toastColors(raw)
   const bar = !little && page && !state.peek && developer(page, state) ? 40 : usesToolbar(state) ? 32 : 0
   const top = little ? 8 : 18 + bar
   useLayoutEffect(() => {
+    const el = ref.current
+    let bump: Animation | undefined
     if (
       !first.current &&
       state.data.settings.animations &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     )
-      ref.current?.animate(
+      bump = el?.animate(
         [
           { transform: 'scale(1)' },
           { transform: 'scale(1.044)', offset: 0.2 },
@@ -31,6 +37,7 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
         { duration: 200 },
       )
     first.current = false
+    return () => bump?.cancel()
   }, [note.sequence])
   async function share(event: MouseEvent) {
     if (!shareURL) return
@@ -38,14 +45,15 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
     await shareLink(shareURL, { x, y })
   }
   function activate() {
+    if (note.click !== 'keep')
+      update((s) => {
+        if (s.toast?.sequence === note.sequence) s.toast = undefined
+      })
     if (!note.action) return
-    update((s) => {
-      s.toast = undefined
-    })
     if (typeof note.action === 'function') note.action()
     else execute(note.action)
   }
-  const standalone = !!note.action && !note.label
+  const standalone = (!!note.action || note.click === 'dismiss') && !note.label
   return (
     <div
       ref={ref}

@@ -1,7 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arrange, paints, displayP3 } from '../../src/shared/colors'
-import { themeGround, materialColor, solidAlpha, themeValues, emptyTheme } from '../../src/shared/themes'
+import { arrange, paints, displayP3, toastColors } from '../../src/shared/colors'
+import {
+  themeGround,
+  materialColor,
+  solidAlpha,
+  themeValues,
+  emptyTheme,
+  themeStops,
+} from '../../src/shared/themes'
 
 test('the empty pad resolves both Arc defaults and a fixed four-tone primary palette', () => {
   const light = themeValues(emptyTheme, false)
@@ -57,4 +64,18 @@ test('page two brand pairs retain their extended RGB rounding and overlay', () =
   assert.match(picked.style['--gradient'], /45deg.*transparent.*135deg.*76%/)
   assert.ok(picked.style['--window-opacity'] < 1)
   assert.equal(themeValues(theme, true, { focused: false }).style['--window-opacity'], 1)
+})
+
+test('notifications use unblended colors from the active half including the two default color pairs', () => {
+  const fill = (theme: typeof emptyTheme, dark: boolean) => toastColors(themeStops(theme, dark).raw)
+  assert.deepEqual(fill(emptyTheme, false), { dark: false, rgb: '157 105 181' })
+  assert.deepEqual(fill(emptyTheme, true), { dark: true, rgb: '42 5 103' })
+  const halves = {
+    ...emptyTheme,
+    colors: ['#1a1a1a'],
+    darkFill: { ...emptyTheme, colors: ['#1e3a8a', '#3b2a7a'] },
+  }
+  assert.deepEqual(fill(halves, false), { dark: true, rgb: '13 13 13' })
+  assert.deepEqual(fill(halves, true), { dark: true, rgb: '28 31 120' })
+  assert.deepEqual(fill({ ...halves, appearance: 'light' }, true), fill(halves, false))
 })
