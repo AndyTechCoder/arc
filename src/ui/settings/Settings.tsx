@@ -6,37 +6,50 @@ import { ToolbarGlyph } from './ToolbarGlyph'
 import { request, useUI } from '../store'
 import { Lights } from '../common/Controls'
 import { settings } from '../browser/actions'
-import { Card, preference } from './Fields'
+import { preference } from './Fields'
 import { Account } from './Account'
 import { Profiles } from './Profiles'
 import { Shortcuts } from './Shortcuts'
 import { Links } from './Links'
 
+const choices = [
+  'The Original Arc',
+  'Candy Arc',
+  'Hologram',
+  'Neon',
+  'Fluted Glass',
+  'Schoolbook',
+  'Colorful',
+]
+
 function Icon() {
   const selected = useUI((s) => s.data.settings.icon)
   return (
     <>
-      <p>Choose an icon for Arc in your Dock.</p>
-      <Card className="icons-list">
-        {['The Original Arc', 'Candy', 'Hologram', 'Neon', 'Fluted Glass', 'Schoolbook', 'Colorful'].map(
-          (title, i) => (
-            <button
-              role="radio"
-              aria-checked={selected === i}
-              className="app-icon-choice"
-              key={title}
-              onClick={() => preference('icon', i)}
-            >
-              <i />
-              <img width={64} height={64} alt="" src={i ? './icon-' + i + '.png' : './icon.png'} />
-              <span>
-                {title}
-                {selected === i && <small>CURRENT ICON</small>}
-              </span>
-            </button>
-          ),
-        )}
-      </Card>
+      <div className="icons-list" role="radiogroup" aria-label="App icon">
+        {choices.map((title, i) => (
+          <label className="app-icon-choice" key={title}>
+            <input
+              type="radio"
+              name="app-icon"
+              aria-label={title}
+              checked={selected === i}
+              onChange={() => preference('icon', i)}
+              onFocus={(e) => {
+                if (e.currentTarget.matches(':focus-visible'))
+                  e.currentTarget.parentElement?.scrollIntoView({ block: 'nearest' })
+              }}
+            />
+            <img width={64} height={64} draggable={false} alt="" src={'./choice-' + i + '.png'} />
+            <span>
+              {title}
+              {i === 1 && <em> by Dmitry Novikov</em>}
+              {selected === i && <small>CURRENT ICON</small>}
+            </span>
+          </label>
+        ))}
+      </div>
+      <p>All seven icons are available on this device.</p>
     </>
   )
 }

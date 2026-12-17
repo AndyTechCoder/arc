@@ -633,37 +633,79 @@
   padding: 10px;
 }
 .icons-list {
-  max-height: 468px;
+  position: relative;
+  height: 515px;
+  padding: 9.5px 0;
   overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: 8px;
+  outline: 1px solid var(--pref-line);
+  outline-offset: -0.5px;
+  scroll-padding-block: 9px;
+  overscroll-behavior-y: contain;
+}
+.dark .icons-list {
+  outline-color: #3e3e3e;
 }
 .app-icon-choice {
+  position: relative;
   height: 81px;
-  width: 100%;
-  padding: 8px 15px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
-  gap: 14px;
   text-align: left;
-  font-weight: 590;
+  color: #222;
+  font-weight: 691;
   font-size: 14px;
+  line-height: 17px;
+  letter-spacing: -0.007em;
 }
-.app-icon-choice:hover {
-  background: rgb(var(--panel-rgb) / 0.03);
+.dark .app-icon-choice,
+.dark .settings-body.icon-settings > p {
+  color: #dddde0;
 }
-.app-icon-choice i {
-  height: 16px;
-  width: 16px;
+.app-icon-choice + .app-icon-choice::before {
+  content: '';
+  position: absolute;
+  inset: -0.5px 40px auto;
+  height: 1px;
+  background: rgb(var(--panel-rgb) / 0.1);
+}
+.app-icon-choice:active {
+  background: rgb(var(--panel-rgb) / 0.04);
+}
+.app-icon-choice input {
+  appearance: none;
+  border: none;
+  padding: 0;
+  height: 22px;
+  width: 22px;
   border-radius: 50%;
-  background: var(--pref-popup);
-  box-shadow: inset 0 0 0 1px #0002;
-}
-.app-icon-choice[aria-checked='true'] i {
   background: white;
-  box-shadow: inset 0 0 0 4.5px var(--pref-blue);
+  margin: 0 20px 0 0;
+  box-shadow: inset 0 0 0 1.5px #bdbdbd;
 }
-.app-icon-choice small {
+.app-icon-choice input:checked {
+  box-shadow: inset 0 0 0 1.5px #3c42ff;
+  background: radial-gradient(circle closest-side, #3539ff 6.5px, white 7.3px);
+}
+.app-icon-choice img {
+  margin-right: 8px;
+}
+.app-icon-choice em {
+  font-weight: 495;
+  margin-left: -1px;
+  letter-spacing: -0.014em;
+}
+.settings-body .app-icon-choice small {
   margin-top: 4px;
-  font-weight: 600;
+  line-height: 13px;
+  font-weight: 630;
+  color: #007aff;
+  letter-spacing: 0.011em;
+}
+.settings-body.icon-settings > p {
+  margin-top: 16px;
 }
 
 .pref-hero {

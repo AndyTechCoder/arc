@@ -1,77 +1,176 @@
 import { Resvg } from '@resvg/resvg-js'
+import { PNG } from 'pngjs'
 import { writeFile } from 'node:fs/promises'
 
-// Original vector construction in a 256-point coordinate space. Rendering all
-// resolutions from paths keeps the outer keyline crisp at small Dock sizes.
-const palettes = [
-  ['#fff', '#fdfdfd', '#ff6576', '#ff9294', '#193fcd', '#180882', '#e7485a'],
-  ['#ffddf5', '#ff9ec9', '#ff4184', '#ff69b3', '#4be3e1', '#6c44cd', '#ff3879'],
-  ['#bdfeff', '#c09ef4', '#9c6bff', '#e582d9', '#49ccfe', '#5762bb', '#b37be6'],
-  ['#251f49', '#090826', '#fc398d', '#ffac6f', '#15d6f2', '#0272ff', '#b955ec'],
-  ['#e7fcff', '#90afcf', '#fff', '#dbe9fe', '#bfd7f9', '#566e9c', '#cfdeee'],
-  ['#faf3d7', '#efd19c', '#ee3b31', '#ee6542', '#2660a5', '#0b315a', '#d62d30'],
-  ['#fff2b9', '#ffb653', '#e45389', '#ff9163', '#0c97ed', '#533cce', '#bf50b4'],
-]
-function svg(i, surface = 'tile') {
-  const [top, bottom, leg, end, curve, foot, cross] = palettes[i]
-  const blur = i === 3 ? '#59e8ff' : '#0c0c10'
-  const trim = i === 3 ? '#1a1557' : i === 5 ? '#fffbec' : 'white'
-  const arch = 'M81.5 173.5 L124.6 82.3 L167.8 173.5'
-  const smile = 'M70.5 120.2 C83.6 149.3 113.7 161.5 143.9 149.3 C164.5 141 181.3 125.6 185.6 102.1'
-  const garnish =
-    i === 5
-      ? Array.from(
-          { length: 12 },
-          (_, k) =>
-            '<path d="M22 ' +
-            (36 + k * 17) +
-            'h208" stroke="#5276a7" stroke-width=".65" opacity=".36"/>',
-        ).join('') + '<path d="M62 22v208" stroke="#e55e59"/>'
-      : i === 4
-        ? Array.from(
-            { length: 26 },
-            (_, k) =>
-              '<path d="M' + (25 + k * 8) + ' 24v208" stroke="white" stroke-width="2.5" opacity=".25"/>',
-          ).join('')
-        : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2=".46" y2="1">
-      <stop stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/>
-    </linearGradient>
-    <clipPath id="foot"><path d="M40 115L116 145L116 200L40 200Z"/></clipPath>
-    <clipPath id="shade"><path d="M99 97L128.1 111L90 191L61 178Z"/></clipPath>
-    <clipPath id="coral"><path d="M90 80L143 80L198 197L145 197Z"/></clipPath>
-    <clipPath id="right"><path d="M142 80L215 80L215 197L197 197Z"/></clipPath>
-    <filter id="shadow" x="-40%" y="-40%" width="180%" height="190%">
-      <feGaussianBlur stdDeviation="4.8"/><feOffset dy="4.5"/>
-    </filter>
-    <path id="tilePath" d="M79 25H177C211 25 231 43 231 78V177Q231 230 178 230H78Q25 230 25 177V78Q25 25 79 25Z"/>
-    <clipPath id="cutout"><use href="#tilePath"/></clipPath>
-    <g id="mount"><path d="${arch}"/><path d="${smile}"/></g>
-  </defs>
-  ${
-    surface === 'mark'
-      ? ''
-      : `<use href="#tilePath" fill="#000" opacity=".17" filter="url(#shadow)"/>
-  <use href="#tilePath" fill="${surface === 'dim' ? '#a3a5af' : 'url(#tile)'}" stroke="#ffffff" stroke-opacity=".5" stroke-width=".6"/>`
-  }
-  <g clip-path="url(#cutout)">${garnish}</g>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <use href="#mount" stroke-width="47" stroke="${blur}" opacity=".31" filter="url(#shadow)"/>
-    <use href="#mount" stroke-width="46.6" stroke="${trim}"/>
-    <path d="${arch}" stroke="${leg}" stroke-width="31.8"/>
-    <path d="${arch}" stroke="${foot}" stroke-width="31.8" clip-path="url(#foot)"/>
-    <path d="${smile}" stroke="${curve}" stroke-width="31.8"/>
-    <path d="${smile}" stroke="${foot}" stroke-opacity=".32" stroke-width="31.8" clip-path="url(#shade)"/>
-    <path d="${smile}" stroke="${cross}" stroke-width="31.8" clip-path="url(#coral)"/>
-    <path d="${smile}" stroke="${end}" stroke-width="31.8" clip-path="url(#right)"/>
-  </g>
- </svg>`
+// Draw the Dock and Settings pictures from the same paths in 128 units.
+// The previews sit flush. Only the Dock versions cast a shadow on the desktop.
+const tile =
+  'M41 12H87C107.5 12 116 20.5 116 41V87C116 107.5 107.5 116 87 116H41C20.5 116 12 107.5 12 87V41C12 20.5 20.5 12 41 12Z'
+const arch = 'M40.5 87L62.2 40.9L84.1 87'
+const bowl = 'M35 60.2C39.7 70.5 50.5 77 62.1 77C77.2 77 89.9 66.4 93.1 50.8'
+const outline = arch + bowl
+const line = (path, color, width = 15.8, attrs = '') =>
+  `<path d="${path}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${attrs}/>`
+const mark = (color, width, attrs) => line(outline, color, width, attrs)
+const paint = (color, attrs = '') => `<path d="${tile}" fill="${color}" ${attrs}/>`
+const gradient = (id, from, to, attrs = '') =>
+  `<linearGradient id="${id}" ${attrs}><stop stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`
+function pool(x, y, r, color, opacity = 1) {
+  const id = 'g' + x + '-' + y
+  return (
+    `<defs><radialGradient id="${id}" cx="${x}" cy="${y}" r="${r}" gradientUnits="userSpaceOnUse"><stop stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient></defs>` +
+    paint('url(#' + id + ')', 'opacity="' + opacity + '"')
+  )
 }
 
-function image(i, size, surface) {
-  return new Resvg(svg(i, surface), { fitTo: { mode: 'width', value: size } }).render().asPng()
+function ribbon([leg, foot, middle, left, right, tail]) {
+  // Darken the two intersections separately. Cut along the sides of the legs,
+  // not at a fixed x, so the colour boundaries stay aligned at high scales.
+  return (
+    line(arch, leg) +
+    line(arch, foot, 15.8, 'clip-path="url(#base)"') +
+    line(bowl, middle) +
+    line(bowl, left, 15.8, 'clip-path="url(#left)"') +
+    line(bowl, right, 15.8, 'clip-path="url(#right)"') +
+    line(bowl, tail, 15.8, 'clip-path="url(#tip)"')
+  )
+}
+
+function hollow(outer, inner, color, attrs = '') {
+  // The legs weave under the left end and over the right. A single mask
+  // over the whole silhouette would fill both crossings.
+  const id = 'h' + Math.round(inner * 100)
+  const cut = (suffix, path, overpass) => {
+    const name = id + suffix
+    const mask =
+      '<rect width="128" height="128" fill="white"/>' +
+      line(path, 'black', inner) +
+      line(overpass, 'black', outer - 0.8)
+    return (
+      `<defs><mask id="${name}" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">${mask}</mask></defs>` +
+      line(path, color, outer, 'mask="url(#' + name + ')"')
+    )
+  }
+  return (
+    '<g ' +
+    attrs +
+    '>' +
+    cut('a', arch, 'M35 60.2Q41.4 73.8 55 76') +
+    cut('b', bowl, 'M62.2 40.9L84.1 87') +
+    '</g>'
+  )
+}
+const vertical = 'x2="0" y2="1"'
+const original =
+  mark('#e8e8e8', 25.2) +
+  mark('white', 23.6) +
+  ribbon(['#ff6479', '#1a007e', '#1943cd', '#0329bf', '#ee4b60', '#ff9397'])
+const designs = [
+  () => paint('white') + original,
+  () =>
+    paint('url(#pink)') +
+    pool(34, 84, 36, '#b08dfa', 0.56) +
+    pool(72, 43, 46, '#ffc5cd', 0.5) +
+    mark('#cf4379', 22, 'filter="url(#shadow)" opacity=".43"') +
+    mark('#fff1f4', 24.8) +
+    '<g transform="translate(0 -2)" filter="url(#soft)">' +
+    ribbon(['url(#candy)', '#5941d1', 'url(#violet)', '#4f32fd', '#ff736e', '#ff5893']) +
+    '</g>' +
+    pool(71, 40, 28, '#ffebce', 0.34) +
+    pool(81, 82, 19, '#ffa587', 0.4),
+  () =>
+    paint('url(#foil)') +
+    pool(98, 36, 70, '#ffd1cf') +
+    pool(97, 68, 41, '#99fecf') +
+    pool(66, 20, 50, '#e5ebff') +
+    pool(26, 65, 60, '#ebfbeb') +
+    pool(39, 101, 43, '#82b4ff') +
+    pool(69, 103, 46, '#54ddcb') +
+    `<path d="${tile}" transform="translate(5.1 5.1) scale(.921)" fill="none" stroke="url(#ink)" stroke-width="3.1"/>` +
+    hollow(18.5, 11.5, 'url(#ink)', 'transform="translate(1.2 1.1) scale(.98)"'),
+  () =>
+    paint('url(#night)') +
+    pool(39, 122, 82, '#9106a5', 0.83) +
+    pool(99, 112, 55, '#4f024a', 0.92) +
+    hollow(20.2, 11, '#ff0082') +
+    hollow(17.9, 13.1, 'white') +
+    pool(94, 48, 11, '#ffbcf5', 0.5) +
+    pool(38, 94, 10, '#ffc6f7', 0.64),
+  () =>
+    paint('#f8f7f2') +
+    pool(52, 55, 39, '#9271fd') +
+    pool(38, 57, 46, '#fe7ce1', 0.42) +
+    pool(90, 79, 50, '#ff984a') +
+    hollow(19, 11, '#29121c', 'filter="url(#soft)" transform="translate(-4.5 -4.5) scale(1.07)"'),
+  () =>
+    paint('#fae5ac') +
+    mark('#eed399', 25.6) +
+    mark('white', 23.8) +
+    ribbon(['url(#blue)', 'url(#berry)', '#ffb201', '#ff7a01', '#4188ef', 'url(#mint)']),
+  () =>
+    paint('#12004a') +
+    mark('#250883', 23) +
+    line(arch, 'url(#sunset)') +
+    line(bowl, 'url(#rose)') +
+    line('M62.2 40.9L84.1 87', 'url(#magenta)'),
+]
+
+function svg(i, surface) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <defs>
+      <filter id="shadow" x="-40%" y="-40%" width="180%" height="190%">
+        <feGaussianBlur stdDeviation="2.4"/><feOffset dy="2.3"/>
+      </filter>
+      <filter id="soft" filterUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><feGaussianBlur stdDeviation=".63"/></filter>
+      <clipPath id="base"><path d="M25 59L61 77L52 101H25Z"/></clipPath>
+      <clipPath id="left"><path d="M54.99 37.5L69.4 44.3L44 98.2L29.6 91.4Z"/></clipPath>
+      <clipPath id="right"><path d="M55 44.3L69.4 37.5L97.9 97.5L83.5 104.3Z"/></clipPath>
+      <clipPath id="tip"><path d="M69.4 37.5H110V98H98Z"/></clipPath>
+      ${gradient('pink', '#f1d2da', '#e9c5d2', vertical)}
+      ${gradient('candy', '#ff7ca3', '#ff917e', 'x2=".85" y2=".2"')}
+      ${gradient('violet', '#4d54ff', '#fe59d9', 'x2=".75" y2=".12"')}
+      ${gradient('foil', '#95d4be', '#da9fc7', 'x2=".8" y2=".93"')}
+      ${gradient('ink', '#616161', '#020202', 'x2=".83" y2=".56"')}
+      ${gradient('night', '#070347', '#341256', vertical)}
+      ${gradient('blue', '#526ef2', '#263de7', vertical)}
+      ${gradient('berry', '#9e2487', '#ff4181')}
+      ${gradient('mint', '#00cf76', '#06e9bf', 'x1=".92" x2="1" y2=".25"')}
+      ${gradient('rose', '#f01756', '#8915e5')}
+      ${gradient('sunset', '#ac179b', '#ffbb7e', vertical)}
+      ${gradient('magenta', '#ab179b', '#d215ac', vertical)}
+    </defs>
+    ${surface === 'mark' ? '' : surface === 'dock' ? paint('#000', 'opacity=".18" filter="url(#shadow)"') : ''}
+    ${surface === 'dim' ? paint('#a3a5af') : ''}
+    ${surface === 'mark' || surface === 'dim' ? mark('#000', 24, 'opacity=".3" filter="url(#shadow)"') + original : designs[i]()}
+  </svg>`
+}
+
+// Refract the light across the ridges in the glass. Leave alpha (and
+// therefore the silhouette and shadow of the Dock icon) untouched.
+function fluted(bytes) {
+  const picture = PNG.sync.read(bytes)
+  const { width, data } = picture
+  const original = Buffer.from(data)
+  const scale = width / 128
+  for (let x = 0; x < width; x++) {
+    const phase = ((x + 0.5) / scale / 3.48) % 1
+    const offset = Math.round(scale * (5 * phase - 2.5))
+    const amount = phase < 0.33 ? 0.35 : -0.13 * Math.sin((Math.PI * (phase - 0.23)) / 0.77)
+    for (let y = 0; y < width; y++) {
+      const p = (width * y + x) * 4
+      const q = p + offset * 4
+      if (data[p + 3] < 240) continue
+      for (let c = 0; c < 3; c++) {
+        const value = original[(original[q + 3] > 240 ? q : p) + c]
+        data[p + c] = Math.round(value + (amount > 0 ? 255 - value : value) * amount)
+      }
+    }
+  }
+  return PNG.sync.write(picture)
+}
+function image(i, size, surface = 'dock') {
+  const bytes = new Resvg(svg(i, surface), { fitTo: { mode: 'width', value: size } }).render().asPng()
+  return i === 4 ? fluted(bytes) : bytes
 }
 function record(code, bytes) {
   const buffer = Buffer.alloc(8)
@@ -88,6 +187,7 @@ export async function buildIcons() {
     writeFile('dist/icon.png', cache.get(512)),
     writeFile('dist/icon-sheet.png', image(0, 256, 'dim')),
     writeFile('dist/icon-mark.png', image(0, 256, 'mark')),
-    ...palettes.slice(1).map((_, i) => writeFile('dist/icon-' + (i + 1) + '.png', image(i + 1, 256))),
+    ...designs.map((_, i) => writeFile('dist/choice-' + i + '.png', image(i, 256, 'preview'))),
+    ...designs.slice(1).map((_, i) => writeFile('dist/icon-' + (i + 1) + '.png', image(i + 1, 512))),
   ])
 }

@@ -340,3 +340,49 @@ test('Export Data saves each Space as Markdown and More Settings can save bookma
   await expect.poll(() => saved(files[1])).toContain('<!DOCTYPE NETSCAPE-Bookmark-file-1>')
   for (const space of spaces) expect(await saved(files[1])).toContain('<H3>' + space.name + '</H3>')
 })
+
+test('Icon uses one keyboard group, reveals the last full row and retains the Dock choice', async ({
+  desktop: d,
+}, info) => {
+  const page = await open(d)
+  await page.getByRole('tab', { name: 'Icon' }).click()
+  const group = page.getByRole('radiogroup', { name: 'App icon' })
+  const icons = group.getByRole('radio')
+  await expect(icons).toHaveCount(7)
+  await expect(icons.first()).toBeChecked()
+  await expect
+    .poll(() =>
+      group
+        .locator('img')
+        .evaluateAll((nodes) => nodes.every((node) => (node as HTMLImageElement).naturalWidth === 256)),
+    )
+    .toBe(true)
+  expect(await group.boundingBox()).toEqual({ x: 64, y: 108, width: 556, height: 515 })
+  expect(await icons.first().boundingBox()).toEqual({ x: 80, y: 147, width: 22, height: 22 })
+  expect(await group.locator('img').nth(1).boundingBox()).toEqual({
+    x: 122,
+    y: 207,
+    width: 64,
+    height: 64,
+  })
+  await page.screenshot({ path: info.outputPath('icon.png') })
+  await group.getByText('by Dmitry Novikov', { exact: false }).click()
+  await expect(icons.nth(1)).toBeChecked()
+  await icons.nth(1).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(icons.nth(2)).toBeChecked()
+  await expect(icons.nth(2)).toBeFocused()
+  await expect(group.getByText('CURRENT ICON')).toHaveCount(1)
+  for (let i = 3; i <= 6; i++) await page.keyboard.press('ArrowDown')
+  await expect(icons.last()).toBeChecked()
+  await expect(group.locator('label').last()).toBeInViewport({ ratio: 0.99 })
+  await page.screenshot({ path: info.outputPath('icon-last.png') })
+  await page.keyboard.press('ArrowRight')
+  await expect(icons.first()).toBeChecked()
+  await expect(group.locator('label').first()).toBeInViewport({ ratio: 0.99 })
+  await icons.nth(3).click()
+  await expect.poll(async () => (await d.snapshot()).settings.icon).toBe(3)
+  await closeWith(page, mod + '+w')
+  await d.restart()
+  expect((await d.snapshot()).settings.icon).toBe(3)
+})
