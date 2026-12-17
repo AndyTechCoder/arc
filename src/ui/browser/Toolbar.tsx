@@ -83,7 +83,7 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
     page && !forward ? backToReferrer(s.data, page.id, s.spaceId) : undefined,
   )
   const little = useUI((s) => !!page && s.little?.id === page.id)
-  const stack = useUI((s) => page && s.settingsHistory[page.id])
+  const stack = useUI((s) => page && s.webUIHistory[page.id])
   const enabled = forward
     ? status?.forward || (stack && stack.index < stack.entries.length - 1)
     : status?.back || !!stack?.index || !!parent || little

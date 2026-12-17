@@ -8,7 +8,6 @@ import {
   Gauge,
   Globe2,
   Languages,
-  Menu,
   Palette,
   PanelsTopLeft,
   Power,
@@ -17,17 +16,14 @@ import {
   ShieldHalf,
   UserRound,
   Wrench,
-  X,
   type LucideIcon,
 } from 'lucide-react'
-import { watchHistorySwipe } from '../../shared/historySwipe'
-import { swipeHistory } from '../browser/historySwipe'
 import { settingsPages, settingsURL, type SettingsRoute } from '../../shared/browserSettings'
 import type { Page } from '../../shared/types'
 import { current, get, useUI } from '../store'
 import { execute } from '../browser/actions'
 import { guestAction, openSettingsRoute } from '../browser/navigation'
-import { AppMark } from '../common/Icons'
+import { useWebUI, WebDrawer, WebHeader } from './WebUI'
 import { Group, Jump, type SectionProps } from './Rows'
 import { Other } from './Other'
 import { SearchEngineSection } from './Search'
@@ -109,55 +105,22 @@ function Results({ query, go }: { query: string; go: SectionProps['go'] }) {
 export function BrowserSettings({ page, route }: { page: Page; route: SettingsRoute }) {
   const mode = useUI((s) => s.options.mode)
   const profile = useUI((s) => current(s).profile)
-  const dark = useUI((s) =>
-    s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
-  )
-  const reload = useUI((s) => s.settingsHistory[page.id]?.reload)
-  const root = useRef<HTMLDivElement>(null)
-  const input = useRef<HTMLInputElement>(null)
+  const frame = useWebUI(page, 981)
+  const { dark, root, input, reload, narrow, search, reset, query, drawer, expanded } = frame
   const content = useRef<HTMLElement>(null)
   const [scrolled, scroll] = useState(false)
-  const [query, setQuery] = useState('')
-  const [expanded, expand] = useState(false)
-  const [drawer, show] = useState(false)
-  const [narrow, collapse] = useState(false)
-  const search = !!query.trim()
   const up = parent(route)
   const active = up ? (parent(up) ?? up) : route
-  function reset() {
-    setQuery('')
-    expand(false)
-    show(false)
-  }
   function go(next: SettingsRoute) {
     reset()
     openSettingsRoute(page, next)
   }
   function back() {
     if (!up) return
-    const stack = get().settingsHistory[page.id]
+    const stack = get().webUIHistory[page.id]
     if (stack?.entries[stack.index - 1]?.url === settingsURL(up)) void guestAction('back', page)
     else go(up)
   }
-  useLayoutEffect(() => {
-    const surface = root.current
-    if (!surface || drawer) return
-    return watchHistorySwipe(
-      surface,
-      () => !!surface.closest('.page-frame.visible') && !get().panel,
-      (distance, released) => swipeHistory(page.id, distance, released, surface),
-      (notify) => window.arc.on('scrollPhase', notify),
-    )
-  }, [page.id, route, drawer, reload])
-  useLayoutEffect(() => {
-    if (!root.current) return
-    const observer = new ResizeObserver(([entry]) => {
-      collapse(entry.contentRect.width <= 980)
-      if (entry.contentRect.width > 980) show(false)
-    })
-    observer.observe(root.current)
-    return () => observer.disconnect()
-  }, [])
   useLayoutEffect(() => {
     reset()
     content.current?.scrollTo(0, 0)
@@ -168,13 +131,6 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
   useLayoutEffect(() => {
     content.current?.scrollTo(0, 0)
   }, [query])
-  function focusSearch() {
-    expand(true)
-    requestAnimationFrame(() => {
-      input.current?.focus()
-      input.current?.select()
-    })
-  }
   const menu = (
     <nav aria-label="Settings sections" className="ws-nav">
       {sections.map(([key, Icon]) => (
@@ -233,66 +189,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
       <div className="history-swipe" aria-hidden="true">
         <ArrowLeft size={22} strokeWidth={2.25} />
       </div>
-      <header className="ws-header" data-raised={scrolled || (!search && !!up)}>
-        {(!narrow || !expanded) && (
-          <div className="ws-brand">
-            {narrow ? (
-              <button
-                aria-label="Main menu"
-                aria-expanded={drawer}
-                className="ws-round"
-                onClick={() => show(!drawer)}
-              >
-                <Menu size={21} />
-              </button>
-            ) : (
-              <AppMark size={25} />
-            )}
-            <h1>Settings</h1>
-          </div>
-        )}
-        <div className="ws-search-area">
-          <div className="ws-search" data-open={!narrow || expanded || search}>
-            <button
-              aria-label={narrow && expanded ? 'Exit search' : 'Search settings'}
-              className="ws-round"
-              data-settings-search
-              onClick={() => (narrow && expanded ? reset() : focusSearch())}
-            >
-              {narrow && expanded ? <ArrowLeft size={20} /> : <Search size={17} strokeWidth={2.4} />}
-            </button>
-            <input
-              type="text"
-              aria-label="Search settings"
-              placeholder="Search settings"
-              ref={input}
-              spellCheck={false}
-              autoComplete="off"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  reset()
-                }
-              }}
-            />
-            {query && (
-              <button
-                className="ws-round"
-                aria-label="Clear search"
-                onClick={() => {
-                  setQuery('')
-                  input.current?.focus()
-                }}
-              >
-                <X size={18} />
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
+      <WebHeader title="Settings" frame={frame} raised={scrolled || (!search && !!up)} />
       <div className="ws-body">
         {!narrow && menu}
         <main ref={content} onScroll={(e) => scroll(e.currentTarget.scrollTop > 0)}>
@@ -322,18 +219,9 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
           </div>
         </main>
       </div>
-      {narrow && drawer && (
-        <>
-          <button className="ws-backdrop" aria-label="Dismiss menu" onClick={() => show(false)} />
-          <div className="ws-drawer">
-            <div className="ws-brand">
-              <AppMark size={24} />
-              <h1>Settings</h1>
-            </div>
-            {menu}
-          </div>
-        </>
-      )}
+      <WebDrawer title="Settings" frame={frame}>
+        {menu}
+      </WebDrawer>
     </div>
   )
 }

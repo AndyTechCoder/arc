@@ -9,6 +9,8 @@ import { Utility } from './Utility'
 import { SharedPage } from '../sidebar/Share'
 import { isShareURL } from '../../shared/urls'
 import { settingsRoute } from '../../shared/browserSettings'
+import { historyView } from '../../shared/webUI'
+import { HistoryPage } from '../webui/History'
 import { BrowserSettings } from '../webui/BrowserSettings'
 import { DocumentPage } from '../tools/Documents'
 
@@ -74,8 +76,9 @@ export function InternalPage({ page }: { page: Page }) {
   const route = settingsRoute(page.url)
   if (route !== undefined) return <BrowserSettings page={page} route={route} />
   if (isShareURL(page.url)) return <SharedPage url={page.url} key={page.url} />
-  if (['arc://history', 'arc://extensions', 'arc://tasks'].includes(page.url))
-    return <Utility url={page.url} />
+  const view = historyView(page.url)
+  if (view) return <HistoryPage page={page} view={view} />
+  if (['arc://extensions', 'arc://tasks'].includes(page.url)) return <Utility url={page.url} />
   if (doc) return <DocumentPage doc={doc} />
   if (page.url === 'arc://shortcuts')
     return (

@@ -8,15 +8,15 @@ import type { SavedNavigation } from './navigation'
 type Launch = Requests['prepareGuest'][0]
 const live = new WeakMap<WebContents, Launch>()
 
-export function clearNavigation(ctx: WindowContext, profileId: string, url?: string) {
+export function clearNavigation(ctx: WindowContext, profileId: string, urls?: Set<string>) {
   forgetTransfers(ctx, profileId)
   for (const guest of webContents.getAllWebContents()) {
     if (live.get(guest)?.profileId !== profileId || fromGuest(guest)?.library !== ctx.library) continue
     const history = guest.navigationHistory
-    if (!url) history.clear()
+    if (!urls) history.clear()
     else
       for (let i = history.length() - 1; i >= 0; i--) {
-        if (i !== history.getActiveIndex() && history.getEntryAtIndex(i)?.url === url)
+        if (i !== history.getActiveIndex() && urls.has(history.getEntryAtIndex(i)?.url ?? ''))
           history.removeEntryAtIndex(i)
       }
   }

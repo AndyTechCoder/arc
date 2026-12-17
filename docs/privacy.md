@@ -18,6 +18,10 @@ The membership card uses a name, nickname and color you choose in Settings. The 
 
 On macOS the application directory is `~/Library/Application Support/Arc Rebuilt/`. `Sidebar.json` and a backup contain the workspace, including tab addresses, pinned destinations, archived tabs, documents, Boosts and preferences. `Library.sqlite` contains visit records, navigation history, Command Bar preferences and download records. Saved navigation contains page addresses, titles and scroll offsets. The browser excludes Chromium’s serialized page state, which can contain form values. Treat these files as private. Anyone who can read them can recover information about your activity.
 
+History records the time, address and title of each visit in the current Profile. An index groups visits by address and local calendar day. The library stores the time zone used for that index and rebuilds it if you change zones. A previous version only stored a count and the last visit for each address. Those counts stay with the last known date. Searching on the History page runs locally and keeps the search out of the tab address.
+
+Deleting a History row removes the visits it covers, clears the learned Command Bar choice for that address and drops navigation stacks that contain it in this Profile. A visit made after you opened a confirmation stays in History. Other days, other Profiles, open tabs and archived tabs are separate.
+
 With **When opening Arc, restore windows from previous session** enabled, the library also saves each regular window’s bounds, chosen Space, selected tab IDs, sidebar width, toolbar visibility and folder state. Closing a window removes it from the session. Quitting with windows open keeps them for relaunch. The session does not reopen Blank, Incognito, Little Arc or Settings windows. Turning the preference off leaves your tabs in the sidebar.
 
 Under **Settings → General → Previews Settings** you can turn off folder search and recent pages on hover. Recent pages for Linear, Notion, Figma and Confluence come from the current Profile’s local history. Hovering does not load those websites. Choosing a recent page opens its address.

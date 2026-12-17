@@ -747,10 +747,10 @@ export function execute(id: string) {
       for (const item of tabsIn(state.data, space)) resetTab(item)
       break
     case 'find':
-      if (page?.url.startsWith('arc://settings'))
+      if (page?.url.startsWith('arc://settings') || page?.url.startsWith('arc://history'))
         document
-          .querySelector<HTMLElement>('[data-page="' + CSS.escape(page.id) + '"] [data-settings-search]')
-          ?.click()
+          .querySelector<HTMLElement>('[data-page="' + CSS.escape(page.id) + '"] .web-settings')
+          ?.dispatchEvent(new Event('webui-find'))
       else openFind()
       break
     case 'findSelection':

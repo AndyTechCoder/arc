@@ -150,7 +150,7 @@ export function setPreviewVisible(id: number, visible: boolean) {
   entry.visible = visible
   schedule(entry, 320)
 }
-export function clearPreviews(ctx: WindowContext, profileId: string, url?: string) {
+export function clearPreviews(ctx: WindowContext, profileId: string, urls?: Set<string>) {
   for (const entry of guests.values()) {
     if (entry.context.library !== ctx.library || entry.source.profileId !== profileId) continue
     entry.epoch++
@@ -162,7 +162,7 @@ export function clearPreviews(ctx: WindowContext, profileId: string, url?: strin
     const store = cache.get(workspace)
     if (store)
       for (const [key, saved] of store)
-        if (saved.profileId === profileId && (!url || url === saved.url)) store.delete(key)
+        if (saved.profileId === profileId && (!urls || urls.has(saved.url))) store.delete(key)
   }
 }
 export async function previews(ctx: WindowContext, { ids, refreshVisible }: Requests['previews'][0]) {

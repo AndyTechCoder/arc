@@ -261,3 +261,9 @@ The drawing, stamps, color choices and nickname are original, and the printed da
 The same local AppKit phase monitor used for moving between Spaces also reports to the isolated preload in each visible pane of the key window. Chromium supplies the trusted wheel events, including the target and distance. A pause while fingers are down keeps the current progress. Releasing settles it once. Cancelling, switching pages or moving vertically cannot commit a later horizontal delta. Momentum never starts another trip. The fallback for hardware without phases still waits for 86 ms of inactivity.
 
 Tests simulate gesture boundaries around real Chromium wheel events inside a tab, over the browser settings scroll area and on the bar in Little Arc. They cover a hold, reversal, cancellation, inertia, page-owned scrolling and a change of address during a gesture. Physical trackpad response still needs checking on macOS.
+
+## History
+
+[View History](https://github.com/VictorKildahl/cra/issues/590) opens with ⌘Y in the current Space’s Profile. Archive is separate. For the Chromium content inside the Arc frame, I measured a local Chromium 156 session at pane widths on either side of 1024 px. The compact menu opens a 256 px drawer. On wider panes the same navigation stays on screen. The tabs sit directly under a 56 px header. The first row starts at y = 197 px, with a 36 px pitch and a 32 px checkbox target.
+
+The local page implements search, filtering by site, date ranges, clearing history, multi-selection and opening visits. By group uses hostnames. It has no remote topic service or synced devices. Tests use generated visits to check these layouts, keyboard focus, the drawer, navigation, menu actions and selection after a concurrent visit. Database tests also cover migration and the repeated hour at the end of daylight saving time.

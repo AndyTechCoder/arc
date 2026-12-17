@@ -1,23 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Activity,
-  ArrowUpRight,
-  FolderPlus,
-  History,
-  Plus,
-  Puzzle,
-  Search,
-  Settings,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { Activity, ArrowUpRight, FolderPlus, Plus, Puzzle, Settings, Trash2 } from 'lucide-react'
 import type { ClearKind, ExtensionInfo, Requests } from '../../shared/bridge'
-import type { HistoryEntry, ID } from '../../shared/types'
-import { displayURL } from '../../shared/urls'
+import type { ID } from '../../shared/types'
 import { HOUR } from '../../shared/workspace'
 import { CheckBox, IconButton, Modal, Popover, Toggle } from '../common/Controls'
-import { Favicon } from '../common/Icons'
-import { current, dismiss, notifyError, present, request, toast, useUI } from '../store'
+import { current, dismiss, notifyError, request, toast, useUI } from '../store'
 import { execute } from './actions'
 import { runExtension } from './site'
 import { openURL } from './navigation'
@@ -100,121 +87,6 @@ export function ClearData({ id }: { id?: string }) {
         </button>
       </div>
     </Modal>
-  )
-}
-
-const chunk = 100
-function HistoryList({ profileId }: { profileId: string }) {
-  const [text, query] = useState('')
-  const [history, setHistory] = useState<HistoryEntry[]>([])
-  const [more, setMore] = useState(false)
-  const [offset, setOffset] = useState(0)
-  const [loaded, ready] = useState(false)
-  const [version, refresh] = useState(0)
-  useEffect(
-    () =>
-      window.arc.on('historyChanged', (id) => {
-        if (id === profileId) {
-          setOffset(0)
-          refresh((v) => v + 1)
-        }
-      }),
-    [profileId],
-  )
-  useEffect(() => {
-    let live = true
-    void request('history', { profileId, query: text, limit: chunk + 1, offset })
-      .then((entries) => {
-        if (!live) return
-        setHistory((previous) => [
-          ...(offset ? previous.slice(0, offset) : []),
-          ...entries.slice(0, chunk),
-        ])
-        setMore(entries.length > chunk)
-        ready(true)
-      })
-      .catch(notifyError)
-    return () => {
-      live = false
-    }
-  }, [text, offset, profileId, version])
-  return (
-    <div className="utility-inner">
-      <header>
-        <History />
-        <h1>History</h1>
-        <i className="spacer" />
-        <button className="secondary" onClick={() => present({ kind: 'clearData', profileId })}>
-          Clear Browsing Data…
-        </button>
-      </header>
-      <div className="search-box">
-        <Search size={17} />
-        <input
-          autoFocus
-          value={text}
-          placeholder="Search history"
-          aria-label="Search history"
-          onChange={(e) => {
-            setOffset(0)
-            query(e.target.value)
-          }}
-        />
-        {text && (
-          <button
-            aria-label="Clear search"
-            onClick={() => {
-              query('')
-              setOffset(0)
-            }}
-          >
-            <X size={15} />
-          </button>
-        )}
-      </div>
-      {!history.length && loaded && (
-        <p className="utility-empty">
-          {text ? 'No matching visits' : 'Your browsing history will appear here.'}
-        </p>
-      )}
-      <div className="visit-list">
-        {history.map((item, i) => {
-          const date = new Date(item.lastVisit)
-          return (
-            <div key={item.url}>
-              {(!i || date.toDateString() !== new Date(history[i - 1].lastVisit).toDateString()) && (
-                <h3>{date.toLocaleDateString(undefined, { dateStyle: 'full' })}</h3>
-              )}
-              <div className="visit">
-                <time>{date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>
-                <button
-                  className="visit-link"
-                  title={item.url}
-                  onClick={(e) =>
-                    openURL(item.url, { title: item.title, background: e.ctrlKey || e.metaKey })
-                  }
-                >
-                  <Favicon {...item} />
-                  <span className="truncate">{item.title || item.url}</span>
-                  <small className="truncate">{displayURL(item.url)}</small>
-                </button>
-                <IconButton
-                  label="Remove from History"
-                  onClick={() => void request('forget', { profileId, url: item.url })}
-                >
-                  <Trash2 size={15} />
-                </IconButton>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      {more && (
-        <button className="secondary" onClick={() => setOffset(history.length)}>
-          Show More
-        </button>
-      )}
-    </div>
   )
 }
 
@@ -451,13 +323,7 @@ export function Utility({ url }: { url: string }) {
   const profileId = current(s).profile.id
   return (
     <div className="utility internal">
-      {url === 'arc://history' ? (
-        <HistoryList profileId={profileId} />
-      ) : url === 'arc://extensions' ? (
-        <ExtensionList profileId={profileId} />
-      ) : (
-        <Tasks />
-      )}
+      {url === 'arc://extensions' ? <ExtensionList profileId={profileId} /> : <Tasks />}
     </div>
   )
 }

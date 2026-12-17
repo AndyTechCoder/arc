@@ -1,4 +1,4 @@
-import { settingsRoute, settingsURL } from './browserSettings'
+import { webUIEntry } from './webUI'
 import { getDomain } from 'tldts'
 import type { Bookmark, Profile, Route, SearchEngine, SiteSearch } from './types'
 
@@ -28,8 +28,8 @@ export function isShareURL(url: string) {
 }
 
 export function internalURL(url: string) {
-  if (isShareURL(url) || settingsRoute(url) !== undefined) return true
-  return /^arc:\/\/(?:welcome|basics|newtab|tasks|history|extensions|downloads|archive|boosts|shortcuts|(?:note|easel)\/[\da-f-]+)\/?$/i.test(
+  if (isShareURL(url) || webUIEntry(url) !== undefined) return true
+  return /^arc:\/\/(?:welcome|basics|newtab|tasks|extensions|downloads|archive|boosts|shortcuts|(?:note|easel)\/[\da-f-]+)\/?$/i.test(
     url,
   )
 }
@@ -65,8 +65,8 @@ export function asAddress(input: string): string | null {
   const value = input.trim()
   if (!value || /[\u0000-\u001f\u007f]/.test(value)) return null
   if (isShareURL(value)) return value
-  const page = settingsRoute(value.replace(/^chrome:\/\/settings/i, 'arc://settings'))
-  if (page !== undefined) return settingsURL(page)
+  const page = webUIEntry(value.replace(/^chrome:\/\//i, 'arc://'))
+  if (page) return page.url
   if (internalURL(value)) return value.toLowerCase().replace(/\/$/, '')
   const absolute = webURL(value)
   if (absolute) return absolute.href

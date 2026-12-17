@@ -72,6 +72,7 @@ export function broadcast<K extends keyof Events>(
     name === 'download' ||
     name === 'removeDownload' ||
     name === 'historyChanged' ||
+    name === 'visitRecorded' ||
     name === 'extensionsChanged'
   ) {
     for (const c of windows.values()) if (peers.has(c.store)) send(c, name, payload)

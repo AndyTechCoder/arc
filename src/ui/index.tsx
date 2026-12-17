@@ -1,7 +1,7 @@
 import { runExtension } from './browser/site'
 import { runScriptAction } from './browser/scripting'
 import { createRoot } from 'react-dom/client'
-import { settingsRoute } from '../shared/browserSettings'
+import { webUIEntry } from '../shared/webUI'
 import { webURL } from '../shared/urls'
 import { commandsById, shortcutText } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
@@ -42,6 +42,7 @@ import './tools/capture.css'
 import './tools/boost.css'
 import './tools/zap.css'
 import './webui/settings.css'
+import './webui/history.css'
 
 function protectedHere(state = get()) {
   const protectedIds = new Set<string>()
@@ -76,7 +77,7 @@ function trackWindow() {
     if (
       previous &&
       s.awake === previous.awake &&
-      s.settingsHistory === previous.settingsHistory &&
+      s.webUIHistory === previous.webUIHistory &&
       s.data.items === previous.data.items &&
       s.peek === previous.peek &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
@@ -90,9 +91,9 @@ function trackWindow() {
       return
     const { tab, page, status } = current(s)
     const paneCount = tab?.pages.length ?? 0
-    const stack = page && s.settingsHistory[page.id]
+    const stack = page && s.webUIHistory[page.id]
     const menu = {
-      browserSettings: !!page && settingsRoute(page.url) !== undefined,
+      webUI: !!page && !!webUIEntry(page.url),
       web: !!page && !!webURL(page.url),
       easel: !!page?.url.startsWith('arc://easel/'),
       pinned: !!page?.home,

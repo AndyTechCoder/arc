@@ -31,7 +31,7 @@ export interface WindowState {
   menu?: {
     web: boolean
     easel?: boolean
-    browserSettings?: boolean
+    webUI?: boolean
     pinned: boolean
     peek: boolean
     loading: boolean
@@ -232,6 +232,8 @@ export interface Requests {
   pasteEaselItem: [ID, { item?: import('./types').EaselObject; text?: string; image?: Uint8Array }]
   copyQuote: [{ address: string; title: string; text: string; image: string }, string]
   openExternal: [string, void]
+  visits: [import('./visits').HistoryPageQuery, import('./visits').HistoryPageResults]
+  forgetVisits: [{ profileId: ID; rows: import('./visits').VisitRange[] }, void]
   history: [
     { profileId: ID; query?: string; limit?: number; offset?: number; ranked?: boolean },
     HistoryEntry[],
@@ -327,6 +329,7 @@ export interface Events {
   selectGuest: number
   closeGuest: number
   historyChanged: ID
+  visitRecorded: ID
   patch: { revision: number; patches: Patch[] }
   command: string
   liveImage: import('./capture').LiveUpdate

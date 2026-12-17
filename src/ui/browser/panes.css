@@ -887,53 +887,6 @@ webview {
   text-align: center;
   font-size: 14px;
 }
-.visit-list {
-  margin-bottom: 14px;
-}
-.visit-list h3 {
-  font-size: 14px;
-  font-weight: 650;
-  padding-block: 28px 9px;
-  border-bottom: 1px solid var(--line);
-}
-.visit {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
-}
-.visit small,
-.visit time {
-  color: var(--muted);
-  font-size: 12px;
-  flex: none;
-}
-.visit time {
-  width: 79px;
-}
-.visit-link {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex: 1;
-  min-height: 38px;
-  text-align: left;
-}
-.visit-link small {
-  max-width: 30%;
-  flex: 0 2 auto;
-}
-.visit-link:hover span {
-  text-decoration: underline;
-}
-.visit .icon-btn {
-  opacity: 0.54;
-}
-.visit:hover .icon-btn {
-  opacity: 1;
-}
 .extension-row {
   display: flex;
   align-items: center;
@@ -995,7 +948,6 @@ webview {
   line-height: 1.35;
 }
 @container (max-width:460px) {
-  .visit time,
   .utility-inner > header > svg {
     display: none;
   }
@@ -1005,9 +957,6 @@ webview {
   .utility-inner > header .secondary {
     font-size: 11px;
     padding: 0 7px;
-  }
-  .visit-link small {
-    display: none;
   }
 }
 .elsewhere {

@@ -49,7 +49,7 @@ export function swipeHistory(id: string, distance: number, released: boolean, in
   if (!indicator) return
   const page = pageById(s, id)
   const status = s.awake[id]
-  const stack = s.settingsHistory[id]
+  const stack = s.webUIHistory[id]
   const back = distance < 0
   const enabled = back
     ? status?.back || !!stack?.index || s.little?.id === id || backToReferrer(s.data, id, s.spaceId)

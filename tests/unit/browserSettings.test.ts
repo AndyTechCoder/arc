@@ -5,9 +5,10 @@ import {
   settingsPages,
   settingsRoute,
   settingsURL,
-  visitSettings,
+  settingsEntry,
   type SettingsRoute,
 } from '../../src/shared/browserSettings'
+import { visitWebUI } from '../../src/shared/webUI'
 import { dnsEndpoint, dnsProviders, resolverChoice, resolverOptions } from '../../src/shared/dns'
 
 test('Settings only accepts named routes and preserves the canonical subpage spelling', () => {
@@ -37,6 +38,11 @@ test('Settings only accepts named routes and preserves the canonical subpage spe
 })
 
 test('Settings history branches after going back and forgets entries on external replacement', () => {
+  const visitSettings = (
+    stack: Parameters<typeof visitWebUI>[0],
+    from: SettingsRoute,
+    to: SettingsRoute,
+  ) => visitWebUI(stack, settingsEntry(from), settingsEntry(to))
   const s = visitSettings(undefined, '', 'privacy')
   const next = visitSettings(s, 'privacy', 'security')
   const branch = visitSettings({ ...next, index: 1 }, 'privacy', 'content')

@@ -1,9 +1,10 @@
 import {
   settingsEntry,
   settingsRoute,
-  visitSettings,
+  settingsURL,
   type SettingsRoute,
 } from '../../shared/browserSettings'
+import { webUIEntry, visitWebUI, historyView } from '../../shared/webUI'
 import { ignoresCache } from './site'
 import { animatePeek } from './peekMotion'
 import type { GuestOp, LinkMessage } from '../../shared/bridge'
@@ -167,26 +168,31 @@ export function leavePlayer(pageId: ID) {
 }
 
 export function openSettingsRoute(page: Page, route: SettingsRoute) {
-  const entry = settingsEntry(route)
-  if (page.url === entry.url) return
+  openWebUI(page, settingsURL(route))
+}
+
+export function openWebUI(page: Page, url: string) {
+  const entry = webUIEntry(url)
+  if (!entry || page.url === entry.url) return
   update((s) => {
     const p = pageById(s, page.id)
     if (!p || p.url !== page.url) return
-    const from = settingsRoute(p.url)
-    if (from === undefined) return
-    s.settingsHistory[p.id] = visitSettings(s.settingsHistory[p.id], from, route)
+    const from = webUIEntry(p.url)
+    if (!from) return
+    s.webUIHistory[p.id] = visitWebUI(s.webUIHistory[p.id], from, entry)
     Object.assign(p, entry)
     hidePanel(s)
   })
 }
 
-function moveInSettings(op: GuestOp, page: Page, route: SettingsRoute, index?: number) {
+function moveInWebUI(op: GuestOp, page: Page, index?: number) {
   const s = get()
-  const stack = s.settingsHistory[page.id] ?? visitSettings(undefined, route, route)
+  const currentEntry = webUIEntry(page.url)!
+  const stack = s.webUIHistory[page.id] ?? visitWebUI(undefined, currentEntry, currentEntry)
   if (op === 'history') return stack
   if (op === 'reload' || op === 'hardReload') {
     update((draft) => {
-      draft.settingsHistory[page.id] = { ...stack, reload: performance.now() }
+      draft.webUIHistory[page.id] = { ...stack, reload: performance.now() }
     })
     return
   }
@@ -208,7 +214,7 @@ function moveInSettings(op: GuestOp, page: Page, route: SettingsRoute, index?: n
   update((draft) => {
     const p = pageById(draft, page.id)
     if (!p || p.url !== page.url) return
-    draft.settingsHistory[page.id] = { ...stack, index: next }
+    draft.webUIHistory[page.id] = { ...stack, index: next }
     Object.assign(p, entry)
     hidePanel(draft)
   })
@@ -222,16 +228,15 @@ export async function guestAction(
   expectedURL?: string,
 ) {
   if (!page) return
-  const route = settingsRoute(page.url)
-  if (route !== undefined) {
+  if (webUIEntry(page.url)) {
     if (
       op === 'restore' &&
       expectedURL &&
       index !== undefined &&
-      get().settingsHistory[page.id]?.entries[index]?.url !== expectedURL
+      get().webUIHistory[page.id]?.entries[index]?.url !== expectedURL
     )
       return
-    return moveInSettings(op, page, route, index)
+    return moveInWebUI(op, page, index)
   }
   const id = get().awake[page.id]?.guestId
   if (!id) return
@@ -265,10 +270,10 @@ export async function replacePage(id: ID, url: string, title = '') {
   if (!webURL(url) && !internalURL(url)) return
   const previous = pageById(get(), id)
   if (!previous) return
-  const route = settingsRoute(url)
-  if (route !== undefined && settingsRoute(previous.url) !== undefined && previous.url !== url)
-    return openSettingsRoute(previous, route)
-  if (route !== undefined) title = settingsEntry(route).title
+  const entry = webUIEntry(url)
+  if (entry && webUIEntry(previous.url) && previous.url !== entry.url)
+    return openWebUI(previous, entry.url)
+  if (entry) title = entry.title
   const reload = previous.url === url
   const live = !reload && !!get().awake[id]?.hasDocument && liveViews.has(id)
   if (live && internalURL(url)) {
@@ -380,7 +385,26 @@ export function openURL(
     showLibrary(virtual[url] as 'archive' | 'downloads' | 'boosts')
     return
   }
-  if (['arc://history', 'arc://extensions', 'arc://tasks'].includes(url)) {
+  const view = historyView(url)
+  if (view) {
+    options.title = 'History'
+    if (
+      !options.replace &&
+      !options.axis &&
+      !options.background &&
+      !options.destination &&
+      !state.little
+    ) {
+      for (const id of tabsIn(state.data, space)) {
+        const existing = tabById(state.data, id)?.pages.find((p) => historyView(p.url))
+        if (!existing) continue
+        focusTab(id, existing.id)
+        openWebUI(existing, url)
+        return
+      }
+    }
+  }
+  if (['arc://extensions', 'arc://tasks'].includes(url)) {
     const existing = Object.values(state.data.items).find(
       (item) =>
         item.kind === 'tab' &&
@@ -393,7 +417,6 @@ export function openURL(
     }
     options.title = (
       {
-        'arc://history': 'History',
         'arc://extensions': 'Extensions',
         'arc://tasks': 'Task Manager',
       } as Record<string, string>

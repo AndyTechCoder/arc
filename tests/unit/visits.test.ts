@@ -1,0 +1,190 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { LibraryDB } from '../../src/main/storage'
+import { toggleVisits, visitGroups, visitKey } from '../../src/shared/visits'
+import { asAddress, internalURL } from '../../src/shared/urls'
+import { historyView } from '../../src/shared/webUI'
+
+const url = 'https://www.raven.example/browse'
+const then = new Date(2026, 10, 1, 23, 57).getTime()
+const now = new Date(2026, 10, 2, 0, 3).getTime()
+const old = { url, title: 'Yesterday' }
+const page = { url, title: 'Today' }
+const profileId = 'main'
+const query = { profileId }
+
+test('one local-day row per URL, search by its final title, stable order and one aggregate per address', () => {
+  const db = new LibraryDB()
+  try {
+    db.visit(profileId, old, true, then)
+    db.visit(profileId, page, true, now)
+    db.visit(profileId, page, true, now)
+    db.visit(profileId, page, true, now + 1)
+    db.visit(profileId, { ...page, title: 'CAFÉ %_ Noon' }, false, now + 12)
+    db.visit(profileId, { url: 'https://abc.example/', title: 'raven.example' }, true, now + 1)
+    db.visit('other', old, true, then)
+    db.visit(profileId, { url: 'arc://history', title: 'Ignore' }, true, now)
+    const result = db.visits.list(query)
+    assert.equal(result.total, 3)
+    assert.equal(result.entries[0].url, 'https://abc.example/')
+    const [, second, third] = result.entries
+    assert.notEqual(visitKey(second), visitKey(third))
+    assert.equal(second.firstVisit, now)
+    assert.equal(second.lastVisit, now + 1)
+    assert.equal(second.visits, 3)
+    assert.equal(second.title, 'CAFÉ %_ Noon')
+    assert.equal(third.title, 'Yesterday')
+    assert.equal(db.history(profileId, 'raven.example').find((r) => r.url === url)?.visits, 4)
+    assert.equal(db.visits.list({ ...query, site: 'raven.example' }).total, 2)
+    assert.deepEqual(db.visits.list({ ...query, query: 'café noon %_' }).entries, [second])
+    assert.equal(db.visits.list({ ...query, query: 'Today' }).total, 0)
+    assert.equal(db.visits.list({ ...query, query: "' OR 1=1 --" }).total, 0)
+    assert.deepEqual(db.visits.list({ ...query, offset: 1, limit: 1 }), { total: 3, entries: [second] })
+    assert.deepEqual(db.visits.list({ ...query, query: 'yesterday' }).entries, [third])
+    assert.deepEqual(db.visits.list({ ...query, offset: 20 }), { total: 3, entries: [] })
+  } finally {
+    db.close()
+  }
+})
+
+test('bulk removal is atomic, Profile scoped, and spares new visits after the confirmation opened', () => {
+  const db = new LibraryDB()
+  try {
+    db.visit(profileId, old, true, then)
+    db.visit(profileId, page, true, now)
+    db.visit('other', page, true, now)
+    const selected = db.visits.list(query).entries[0]
+    db.visit(profileId, { ...page, title: 'Next' }, true, now + 1)
+    assert.throws(() => db.visits.forget(profileId, [selected, { ...selected, lastVisit: NaN }]))
+    assert.equal(db.history(profileId)[0].visits, 3)
+    assert.deepEqual([...db.visits.forget(profileId, [selected])], [url])
+    assert.equal(db.history(profileId)[0].visits, 2)
+    assert.equal(db.visits.list(query).entries[0].title, 'Next')
+    assert.equal(db.visits.list({ profileId: 'other' }).total, 1)
+    db.removeHistory(profileId, undefined, now)
+    assert.deepEqual(
+      db.history(profileId).map((v) => [v.title, v.visits, v.lastVisit]),
+      [['Yesterday', 1, then]],
+    )
+    db.removeHistory(profileId, url)
+    assert.equal(db.visits.list(query).total, 0)
+    db.visit(profileId, page, true, now)
+    assert.equal(db.visits.list(query).entries[0].visits, 1)
+    db.clearProfile(profileId)
+    assert.equal(db.history(profileId).length, 0)
+    assert.equal(db.visits.list(query).total, 0)
+    assert.equal(db.visits.list({ profileId: 'other' }).total, 1)
+  } finally {
+    db.close()
+  }
+})
+
+test('old libraries retain the known time and weight without inventing earlier dates or resurrecting deleted items', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'visits-'))
+  try {
+    const legacy = new DatabaseSync(join(dir, 'Library.sqlite'))
+    legacy.exec(
+      'CREATE TABLE history(profile TEXT, url TEXT, title TEXT, favicon TEXT, lastVisit INTEGER, visits INTEGER, PRIMARY KEY(profile,url))',
+    )
+    legacy
+      .prepare('INSERT INTO history VALUES (?,?,?,?,?,?)')
+      .run(profileId, url, 'Old entry', null, then, 8)
+    legacy.close()
+    const first = new LibraryDB(dir)
+    const { entries, total } = first.visits.list(query)
+    assert.equal(total, 1)
+    assert.equal(entries[0].firstVisit, then)
+    assert.equal(entries[0].visits, 8)
+    first.visit(profileId, page, true, now)
+    first.close()
+    const next = new LibraryDB(dir)
+    assert.equal(next.history(profileId)[0].visits, 9)
+    assert.equal(next.visits.list(query).total, 2)
+    next.visits.forget(profileId, entries)
+    next.close()
+    const reopened = new LibraryDB(dir)
+    assert.equal(reopened.visits.list(query).total, 1)
+    assert.equal(reopened.history(profileId)[0].visits, 1)
+    reopened.close()
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+})
+
+test('canonical History routes accept only the three local views and never store search terms', () => {
+  assert.equal(historyView('ARC://HISTORY/'), 'date')
+  assert.equal(historyView('arc://history/grouped/'), 'grouped')
+  assert.equal(asAddress('chrome://history/'), 'arc://history')
+  assert.equal(asAddress('chrome://history/Grouped'), 'arc://history/grouped')
+  assert.equal(asAddress('arc://HISTORY/syncedtabs'), 'arc://history/syncedTabs')
+  for (const path of ['/?q=hello', '#hidden', '/remote', '/grouped/page', 'evil', '/%2e%2e']) {
+    assert.equal(historyView('arc://history' + path), undefined)
+    assert.equal(internalURL('arc://history' + path), false)
+    assert.equal(asAddress('chrome://history' + path), null)
+  }
+})
+
+test('shifting a selection follows the displayed order and day rows retain distinct keys', () => {
+  const rows = [now, then, then - 5].map((time, i) => ({
+    ...page,
+    url: i === 1 ? 'https://beach.example/' : url,
+    visits: 1,
+    lastVisit: time,
+    firstVisit: time,
+  }))
+  const byDate = visitGroups(rows, false, '', rows.length, new Date(now))
+  assert.match(byDate[0].label, /^Today - /)
+  assert.match(byDate[1].label, /^Yesterday - /)
+  const bySite = visitGroups(rows, true, '', rows.length)
+  assert.deepEqual(
+    bySite.map((group) => group.label),
+    ['raven.example', 'beach.example'],
+  )
+  const displayed = bySite.flatMap((group) => group.rows)
+  const [a, b, c] = rows.map(visitKey)
+  const selected = toggleVisits(new Set([a]), displayed, c, a)
+  assert.deepEqual(selected, new Set([a, c]))
+  assert.deepEqual(toggleVisits(selected, displayed, a, c), new Set())
+  assert.deepEqual(toggleVisits(selected, displayed, b, 'gone'), new Set([a, b, c]))
+})
+
+test('moving across time zones regroups the timestamps, including the repeated hour at the end of DST', () => {
+  const initial = process.env.TZ
+  const db = new LibraryDB()
+  try {
+    process.env.TZ = 'America/Los_Angeles'
+    const times = ['2026-11-01T06:30Z', '2026-11-01T08:30Z', '2026-11-01T09:30Z'].map(Date.parse)
+    // The two 1:30 am visits have different offsets. An older visit can
+    // also arrive after the latest one, for example after a clock correction.
+    db.visit(profileId, page, true, times[2])
+    db.visit(profileId, old, true, times[0])
+    db.visit(profileId, old, true, times[1])
+    assert.deepEqual(
+      db.visits.list(query).entries.map((x) => [x.title, x.visits]),
+      [
+        ['Today', 2],
+        ['Yesterday', 1],
+      ],
+    )
+    assert.equal(db.history(profileId)[0].title, 'Today')
+    process.env.TZ = 'UTC'
+    const { total, entries } = db.visits.list(query)
+    assert.equal(total, 1)
+    assert.equal(entries[0].firstVisit, times[0])
+    assert.equal(entries[0].visits, 3)
+    db.removeHistory(profileId, undefined, times[2])
+    process.env.TZ = 'America/Los_Angeles'
+    assert.deepEqual(
+      db.visits.list(query).entries.map((x) => x.lastVisit),
+      [times[1], times[0]],
+    )
+  } finally {
+    db.close()
+    if (initial === undefined) delete process.env.TZ
+    else process.env.TZ = initial
+  }
+})

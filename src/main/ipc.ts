@@ -318,14 +318,24 @@ export function serveIPC(
     secureDNS,
     commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
+    visits: (ctx, query) => ctx.library.visits.list(query),
+    forgetVisits: (ctx, { profileId, rows }) => {
+      const urls = ctx.library.visits.forget(profileId, rows)
+      if (!urls.size) return
+      clearPreviews(ctx, profileId, urls)
+      clearNavigation(ctx, profileId, urls)
+      broadcast(ctx.store, 'historyChanged', profileId)
+    },
     history: (ctx, arg) =>
       ctx.library.history(arg.profileId, arg.query, arg.limit, arg.offset, arg.ranked),
     visit: (ctx, arg) => {
       ctx.library.visit(arg.profileId, arg.page, arg.count)
+      broadcast(ctx.store, 'visitRecorded', arg.profileId)
     },
     forget: (ctx, arg) => {
-      clearPreviews(ctx, arg.profileId, arg.url)
-      clearNavigation(ctx, arg.profileId, arg.url)
+      const urls = new Set([arg.url])
+      clearPreviews(ctx, arg.profileId, urls)
+      clearNavigation(ctx, arg.profileId, urls)
       ctx.library.removeHistory(arg.profileId, arg.url)
       broadcast(ctx.store, 'historyChanged', arg.profileId)
     },

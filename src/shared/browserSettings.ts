@@ -1,5 +1,3 @@
-import type { PageHistory } from './bridge'
-
 // These pages are drawn by the trusted shell. Resolve each path explicitly.
 // Neither a user-supplied host nor a guest's navigation is a WebUI entry point.
 export const settingsPages = {
@@ -45,20 +43,4 @@ export function settingsURL(route: SettingsRoute) {
 }
 export function settingsEntry(route: SettingsRoute) {
   return { url: settingsURL(route), title: route ? 'Settings – ' + settingsPages[route] : 'Settings' }
-}
-
-// Keep subpage history per window like Chromium's NavigationController.
-// Discard the forward branch when another section is opened after Back.
-export function visitSettings(
-  history: PageHistory | undefined,
-  current: SettingsRoute,
-  destination: SettingsRoute,
-): PageHistory {
-  const entries =
-    history?.entries[history.index]?.url === settingsURL(current)
-      ? history.entries.slice(0, history.index + 1)
-      : [settingsEntry(current)]
-  if (current !== destination) entries.push(settingsEntry(destination))
-  if (entries.length > 100) entries.shift()
-  return { entries, index: entries.length - 1 }
 }

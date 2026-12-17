@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
 import { localDay } from '../shared/membership'
+import { VisitLog } from './visits'
 import { atomicWrite } from './atomic'
 import { SidebarBackups } from './backups'
 import { join } from 'node:path'
@@ -9,7 +10,6 @@ import { DatabaseSync } from 'node:sqlite'
 import { applyPatches, enablePatches, type Patch } from 'immer'
 import { createWorkspace, defaults, validateWorkspace } from '../shared/workspace'
 import type { Bookmark, Download, HistoryEntry, ID, Workspace } from '../shared/types'
-import { webURL } from '../shared/urls'
 import { upgradeSearches } from '../shared/search'
 import { navigationSnapshot, type SavedNavigation } from './navigation'
 
@@ -169,6 +169,7 @@ function queryHash(query: string) {
 export class LibraryDB {
   private db: DatabaseSync
   readonly firstDay?: string
+  readonly visits: VisitLog
   constructor(directory?: string) {
     this.db = new DatabaseSync(directory ? join(directory, 'Library.sqlite') : ':memory:')
     this.db.exec(`
@@ -196,6 +197,7 @@ export class LibraryDB {
         PRIMARY KEY(profile,page)
       );
     `)
+    this.visits = new VisitLog(this.db)
     if (directory) {
       // Older installations already have a library file. Keep the first-use
       // date separate from the sidebar so restoring a backup won't change it.
@@ -251,20 +253,7 @@ export class LibraryDB {
   }
 
   visit(profile: ID, page: Bookmark, count = true, now = Date.now()) {
-    if (!webURL(page.url)) return
-    if (count) {
-      this.db
-        .prepare(
-          `INSERT INTO history VALUES(?,?,?,?,?,1)
-      ON CONFLICT(profile,url) DO UPDATE SET title=excluded.title, favicon=coalesce(excluded.favicon, favicon),
-      visits=visits+1, lastVisit=excluded.lastVisit`,
-        )
-        .run(profile, page.url, page.title, page.favicon ?? null, now)
-    } else {
-      this.db
-        .prepare('UPDATE history SET title=?, favicon=coalesce(?,favicon) WHERE profile=? AND url=?')
-        .run(page.title, page.favicon ?? null, profile, page.url)
-    }
+    this.visits.record(profile, page, count, now)
   }
 
   // History buttons should never contact a site for an icon. Reuse only
@@ -336,20 +325,7 @@ export class LibraryDB {
   }
 
   removeHistory(profile: ID, url?: string, since = 0) {
-    if (url) {
-      this.db.prepare('DELETE FROM history WHERE profile=? AND url=?').run(profile, url)
-      this.db.prepare('DELETE FROM picks WHERE profile=? AND choice=?').run(profile, url)
-      this.db
-        .prepare(
-          "DELETE FROM navigation WHERE profile=? AND EXISTS (SELECT 1 FROM json_each(payload,'$.entries') WHERE value->>'url'=?)",
-        )
-        .run(profile, url)
-    } else {
-      this.db.prepare('DELETE FROM history WHERE profile=? AND lastVisit>=?').run(profile, since)
-      this.db.prepare('DELETE FROM picks WHERE profile=? AND touched>=?').run(profile, since)
-      this.db.prepare('DELETE FROM actionUsage WHERE profile=? AND touched>=?').run(profile, since)
-      this.db.prepare('DELETE FROM navigation WHERE profile=? AND touched>=?').run(profile, since)
-    }
+    this.visits.clear(profile, url, since)
   }
 
   clearProfile(id: ID) {

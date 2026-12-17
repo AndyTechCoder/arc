@@ -31,6 +31,8 @@ npm start
 8. Start audio, switch tabs, and hover over the mini player above the Space icons. Click its speaker to change volume or its site icon to return to the tab. Calls can offer microphone and camera controls when the site supports them. Closing a call card hides it and leaves the call running.
 9. When a call asks to present, choose **Arc Tab**, **Window**, or **Entire Screen**. Pick a source and click **Share**. A shared tab has a yellow outline. Hover over a different loaded tab and choose **Share this tab instead** to switch during a call. [Screen sharing and privacy](docs/privacy.md#screen-sharing)
 
+Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and addresses, or choose **Actions → More from this site** on a row. Shift-click a second checkbox to select a range. Open the selected pages together or delete their visits for the dates shown. **By group** organizes visits by site. Archived tabs remain in Library.
+
 Open **Extensions → Manage Extensions…** to add, disable or remove an extension for the current Profile. Use the pins in Site Control Center to keep its buttons in view. On a website, hold ⌘ and tap E to cycle through extensions, then release ⌘ to open the selected one. You can also find extensions by name with ⌘T. [Extension access and compatibility](docs/privacy.md#extensions)
 
 Hover over a link and hold a modifier to see where it will open. ⌘-click opens it in the background, ⇧⌘-click switches to it, and ⌥-click adds a split. ⌘F searches the current pane, ⌘G repeats the search and ⇧⌘G goes back. On macOS, ⌘J scrolls to the current text selection.
