@@ -56,6 +56,15 @@ if [[ "$window" =~ ^[1-9][0-9]*$ ]]; then
   if screencapture -x -o -l "$window" "$capture"; then
     if [[ "$kind" = packaged ]]; then
       node scripts/verify-welcome.mjs "$capture" "" "$width" "$height"
+    elif [[ "$kind" = reference ]] && node scripts/verify-welcome.mjs "$capture" "" "$width" "$height"; then
+      swiftc scripts/welcome-continue.swift -o "$stage/continue"
+      "$stage/continue" "$pid" "$window" "$width" "$height" "$bundle/Contents/MacOS/$app"
+      sleep 3
+      "$stage/window-check" "$pid" >"$stage/after"
+      read -r after _ _ <"$stage/after"
+      if [[ "$after" =~ ^[1-9][0-9]*$ ]]; then
+        screencapture -x -o -l "$after" test-results/reference-continue.png
+      fi
     fi
   elif [[ "$kind" = packaged ]]; then
     echo "Failed to capture the packaged app's window."
