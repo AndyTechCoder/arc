@@ -72,8 +72,17 @@ function useListSelection() {
 function select(event: MouseEvent, id: ID, pageId?: ID) {
   event.stopPropagation()
   const { data, multi } = get()
-  const { tab, space } = current()
+  const { tab, space, profile } = current()
   const target = data.items[id]
+  if (
+    (event.metaKey || event.ctrlKey) &&
+    !event.shiftKey &&
+    !event.altKey &&
+    profile.favorites.includes(id)
+  ) {
+    separatePinned(id, pageId)
+    return
+  }
   if (event.shiftKey || event.metaKey || event.ctrlKey) {
     const origin = multi[0] ?? tab?.id
     const order = [...tabsIn(data, space, true, true, get().layout)]

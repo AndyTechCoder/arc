@@ -47,7 +47,17 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
   const playing = new Set(
     Object.keys(s.awake).filter((k) => s.awake[k]?.audible || s.awake[k]?.media?.playing),
   )
-  const entries = sidebarMenu(data, { id, ids, spaceId, current: tab?.id, option, playing, mainSpaces })
+  const loaded = selected.kind === 'tab' && selected.pages.some((p) => s.awake[p.id]?.guestId)
+  const entries = sidebarMenu(data, {
+    id,
+    ids,
+    spaceId,
+    current: tab?.id,
+    option,
+    playing,
+    mainSpaces,
+    loaded,
+  })
   if (!entries.length) return
   // Opening a native menu suspends focus. A different window can edit
   // this Space while it is open, so re-check the selection on return.

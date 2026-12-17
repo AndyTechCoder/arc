@@ -1,4 +1,5 @@
-import { test, expect, type Desktop } from './browser'
+import { pick } from './nativeMenu'
+import { test, expect, mod, primary, type Desktop } from './browser'
 import type { Locator } from 'playwright'
 
 async function drag(d: Desktop, from: Locator, x: number, y: number) {
@@ -99,4 +100,91 @@ test('dragging a Favorite opens its intended slot and a fifth tile wraps to thre
   expect(last.width).toBeCloseTo(first.width, 1)
   expect(last.x).toBe(81.5)
   expect(last.y).toBe(145)
+})
+
+async function favorite(d: Desktop, url = d.url, title = 'Hotel de Russie') {
+  await d.skip()
+  await d.open(url)
+  await d.ready(title)
+  await command(d, 'favorite')
+  const tile = d.page.locator('.favorite')
+  await expect(tile).toHaveClass(/current/)
+  return tile
+}
+const hidden = '.page-frame.sleep webview'
+
+test('closing a quiet Favorite keeps it live, while Close Tab in its own menu unloads it even in the background', async ({
+  desktop: d,
+}) => {
+  const tile = await favorite(d)
+  await d.guest("document.querySelector('input').value='Unfinished'; window.held=true")
+  await d.guestKey('W', [primary])
+  await expect(d.page.locator('.side-row.current')).toContainText('Getting Started')
+  expect(await d.guest('window.held', hidden)).toBe(true)
+  await tile.click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Unfinished')
+  await d.guestKey('W', [primary])
+  await expect(tile).not.toHaveClass(/current/)
+  await pick(d, tile, ['Close Tab'])
+  await expect(d.page.locator('webview')).toHaveCount(0)
+  await tile.click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('!!window.held')).toBe(false)
+  expect((await d.snapshot()).archive).toHaveLength(0)
+})
+
+test('closing a Favorite that has navigated away reloads its home page while it is hidden', async ({
+  desktop: d,
+}) => {
+  const tile = await favorite(d)
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  await d.guestKey('W', [primary])
+  await expect(tile).not.toHaveClass(/current/)
+  await expect.poll(() => d.guest('document.title', hidden)).toBe('Hotel de Russie')
+  await d.guest('window.returned=true', hidden)
+  await tile.click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('window.returned')).toBe(true)
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(0)
+})
+
+test('closing an audible Favorite releases its page, then reopening starts from the saved address', async ({
+  desktop: d,
+}) => {
+  const tile = await favorite(d, d.url + 'music', 'Night Train')
+  await d.guest("window.held=true;document.querySelector('audio').play().then(()=>true)")
+  await expect(tile.locator('.fav-sound')).toHaveCount(1)
+  await d.guestKey('W', [primary])
+  await expect(d.page.locator('webview')).toHaveCount(0)
+  await expect(d.page.locator('.mini-player')).toHaveCount(0)
+  await tile.click()
+  await d.ready('Night Train')
+  expect(await d.guest("document.querySelector('audio').paused && !window.held")).toBe(true)
+})
+
+test('Command-click on a Favorite separates the running page into Today, both away and at home', async ({
+  desktop: d,
+}) => {
+  const tile = await favorite(d)
+  const rows = d.page.locator('.today .side-row.tab')
+  const before = (await d.snapshot()).profiles[0].favorites[0]
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  for (let i = 1; i <= 2; i++) {
+    await d.guest('window.held=' + i)
+    await tile.click({ modifiers: [mod] })
+    await expect(rows).toHaveCount(i)
+    await expect(tile).toHaveClass(/current/)
+    await d.ready('Hotel de Russie')
+    expect(await d.guest('!!window.held')).toBe(false)
+    await rows.first().click()
+    await d.ready(i === 1 ? 'Italian Gardens' : 'Hotel de Russie')
+    expect(await d.guest('window.held')).toBe(i)
+    await tile.click()
+    await d.ready('Hotel de Russie')
+  }
+  expect((await d.snapshot()).profiles[0].favorites).toEqual([before])
+  await expect(rows.nth(1)).toContainText('Italian Gardens')
 })

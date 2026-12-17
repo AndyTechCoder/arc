@@ -26,6 +26,7 @@ import {
   togglePin,
   moveItems,
   separatePage,
+  separateSavedTab,
 } from '../../shared/workspace'
 import { displayURL, internalURL, routeFor, webURL } from '../../shared/urls'
 import {
@@ -228,20 +229,15 @@ export async function replacePage(id: ID, url: string, title = '') {
 
 // Move the live page itself into Today. Keeping its ID preserves the
 // Chromium history, scroll position, unsent forms and media playback.
-export function separatePinned(tabId: ID) {
+export function separatePinned(tabId: ID, pageId?: ID) {
   organize((s) => {
-    const tab = tabById(s.data, tabId)
-    if (!tab || tab.pages.length !== 1) return
-    const source = activePage(tab)
-    if (!source.home || source.home.url === source.url) return
-    const old = { ...source }
-    delete old.home
-    const fresh = pageFor(source.home.url, source.home.title, source.home.favicon)
-    fresh.home = { ...source.home }
-    tab.pages = [fresh]
-    tab.activePage = fresh.id
-    addTab(s.data, old, { spaceId: s.spaceId, zone: 'today' }, false)
-    selectTab(s.data, tabId, s.spaceId)
+    const background = separateSavedTab(s.data, tabId, s.spaceId, pageId)
+    if (!background) return
+    if (s.parked[tabId]) {
+      s.parked[background] = s.parked[tabId]
+      delete s.parked[tabId]
+    }
+    if (s.peekOwner === tabId) s.peekOwner = background
     selectInWindow(s, tabId)
   })
   focusContent()
@@ -609,10 +605,30 @@ export function closeCurrent() {
     closePeek()
     return
   }
-  const { tab } = current()
+  const { tab, profile } = current()
   if (state.multi.length) {
     const includesToday = state.multi.some((id) => current().space.today.includes(id))
     closeTabs(state.multi, includesToday)
+  } else if (
+    tab &&
+    profile.favorites.includes(tab.id) &&
+    !tab.pages.some((p) => state.awake[p.id]?.audible)
+  ) {
+    // A silent Favorite stays loaded, including its form fields, timers
+    // and scroll position. An away page goes home behind its successor.
+    update((s) => {
+      const { space } = current(s)
+      const candidates = new Set(tabsIn(s.data, space))
+      const next = s.mru.find(
+        (id) => id !== tab.id && candidates.has(id) && !tabById(s.data, id)?.sleeping,
+      )
+      s.mru = s.mru.filter((id) => id !== tab.id)
+      selectInWindow(s, next ?? null)
+      if (next) selectTab(s.data, next, space.id)
+      else space.activeId = null
+    })
+    if (tab.pages.some((p) => p.home && p.url !== p.home.url)) resetTab(tab.id)
+    focusContent()
   } else if (tab && tab.pages.length > 1 && !activePage(tab).home) separate(tab.id, tab.activePage, true)
   else if (tab) closeTabs([tab.id])
   else void request('window', 'close')

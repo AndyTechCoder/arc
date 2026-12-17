@@ -584,7 +584,7 @@ export function changeProfile(data: Workspace, spaceId: ID, profileId: ID) {
 // Split View in Today borrows a saved tab's live pages. The original
 // row keeps its name, home URL, profile and position. Give its sleeping
 // pages fresh IDs so reopening it cannot steal the split's webviews.
-function borrowPin(data: Workspace, pin: Tab, spaceId: ID): Tab {
+function detachPinnedPages(pin: Tab): Tab {
   const live: Tab = {
     kind: 'tab',
     id: uid(),
@@ -597,8 +597,33 @@ function borrowPin(data: Workspace, pin: Tab, spaceId: ID): Tab {
   const active = pin.pages.findIndex((p) => p.id === pin.activePage)
   pin.pages = pin.pages.map((p) => ({ ...p, id: uid() }))
   pin.activePage = pin.pages[active].id
+  return live
+}
+
+function borrowPin(data: Workspace, pin: Tab, spaceId: ID): Tab {
+  const live = detachPinnedPages(pin)
   closeItem(data, pin.id, spaceId)
   return live
+}
+
+// Command-clicking a Favorite keeps the running page alive at the top
+// of Today, even when its current address is already its home address.
+export function separateSavedTab(data: Workspace, id: ID, spaceId: ID, pageId?: ID) {
+  const tab = tabById(data, id)
+  const pos = locate(data, id, spaceId)
+  if (!tab || !pos || pos.spaceId !== spaceId || pos.zone === 'today' || tab.pages.some((p) => !p.home))
+    return
+  if (
+    pos.zone !== 'favorites' &&
+    (tab.pages.length !== 1 || tab.pages[0].url === tab.pages[0].home?.url)
+  )
+    return
+  if (pageId && tab.pages.some((p) => p.id === pageId)) tab.activePage = pageId
+  const live = detachPinnedPages(tab)
+  tab.pages.forEach(resetPage)
+  insert(data, live, { spaceId, zone: 'today', index: 0 })
+  selectTab(data, id, spaceId)
+  return live.id
 }
 
 export function combine(

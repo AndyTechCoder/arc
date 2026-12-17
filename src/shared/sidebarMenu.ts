@@ -26,6 +26,7 @@ export interface SidebarMenuOptions {
   ids: ID[]
   current?: ID
   playing: Set<ID>
+  loaded?: boolean
   option?: boolean
   mainSpaces?: Pick<Space, 'id' | 'name' | 'icon'>[]
 }
@@ -195,7 +196,9 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
       move,
       divider,
       ...archive(favorite ? 'Remove Favorite' : 'Archive Item'),
-      ...(!today && selected ? [action('close', 'Close')] : []),
+      ...(!today && (selected || (favorite && options.loaded))
+        ? [action('close', favorite ? 'Close Tab' : 'Close')]
+        : []),
     ]
   }
   const page = activePage(item)
@@ -229,7 +232,7 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
     duplicate,
     move,
     divider,
-    ...(favorite && selected ? [action('close', 'Close Tab')] : []),
+    ...(favorite && (selected || options.loaded) ? [action('close', 'Close Tab')] : []),
     ...archive(today ? 'Archive Tab' : favorite ? 'Remove Favorite' : 'Remove Pin'),
   ]
 }
