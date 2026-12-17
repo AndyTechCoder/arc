@@ -84,6 +84,8 @@ function trackWindow() {
     const s = get()
     const previous = last
     last = s
+    // Finishing setup makes this window restorable even when its visible
+    // page, frame and sidebar selection have not changed.
     if (
       previous &&
       s.awake === previous.awake &&
@@ -91,6 +93,7 @@ function trackWindow() {
       s.data.items === previous.data.items &&
       s.peek === previous.peek &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
+      s.data.onboarded === previous.data.onboarded &&
       s.selected === previous.selected &&
       s.sharing === previous.sharing &&
       s.parked === previous.parked &&
@@ -119,6 +122,7 @@ function trackWindow() {
       paneCount === previousCount &&
       menuSignature === signature &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
+      s.data.onboarded === previous.data.onboarded &&
       s.selected === previous.selected &&
       s.spaceId === previous.spaceId &&
       s.layout === previous.layout &&

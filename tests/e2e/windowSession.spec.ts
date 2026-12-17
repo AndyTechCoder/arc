@@ -120,13 +120,19 @@ test('private and temporary windows never reappear, and disabling restore leaves
 test('a locked library defers a window snapshot until the other writer finishes', async ({
   desktop: d,
 }) => {
-  await d.skip()
   const db = new DatabaseSync(join(d.profile, 'Library.sqlite'))
   const saved = () => {
     const data = db.prepare("SELECT value FROM prefs WHERE key='browser-windows-v1'").get()
     return data ? JSON.parse(String(data.value))[0]?.frame : undefined
   }
   try {
+    // Let the welcome window finish its first quiet save. A person can
+    // spend minutes here before setup completes without resizing at all.
+    await expect
+      .poll(() => db.prepare("SELECT value FROM prefs WHERE key='browser-windows-v1'").get()?.value)
+      .toBe('[]')
+    await d.page.waitForTimeout(520)
+    await d.skip()
     await expect.poll(saved).toMatchObject({ width: 1024, height: 640 })
     db.exec('PRAGMA busy_timeout=1000; BEGIN IMMEDIATE')
     const changed = await setFrame(d, d.page, 82, 79)
@@ -134,6 +140,17 @@ test('a locked library defers a window snapshot until the other writer finishes'
     await d.page.waitForTimeout(435)
     expect(saved()).toMatchObject({ width: 1024, height: 640 })
     db.exec('COMMIT')
+    await expect.poll(saved).toEqual(changed)
+    const prefs = await create(d, 'settings')
+    await prefs.getByRole('tab', { name: 'Advanced' }).click()
+    const restore = prefs.getByRole('switch', {
+      name: 'When opening Arc, restore windows from previous session',
+    })
+    // Settings belongs to a different BrowserWindow. Changing this option
+    // must clear and re-snapshot the idle browser without another resize.
+    await restore.click()
+    await expect.poll(saved).toBeUndefined()
+    await restore.click()
     await expect.poll(saved).toEqual(changed)
   } finally {
     if (db.isTransaction) db.exec('ROLLBACK')
