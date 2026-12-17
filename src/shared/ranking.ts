@@ -1,7 +1,7 @@
 import type { ExtensionInfo } from './bridge'
 import { COMMANDS, type Command } from './commands'
 import { calculate } from './calculator'
-import { popularAddress } from './search'
+import { chatSite, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import { asAddress, displayURL, hostOf, isShareURL, navigateTo } from './urls'
 import { activePage, MAX_PANES, profileFor, tabById, tabsIn, titleOf } from './workspace'
@@ -13,7 +13,7 @@ export type Result = Base &
     | { kind: 'command'; action: Command }
     | { kind: 'space' | 'move'; id: ID; icon: string }
     | { kind: 'tab'; id: ID; page: Page; icon?: string; spaceId: ID }
-    | { kind: 'history' | 'address' | 'search'; url: string; favicon?: string }
+    | { kind: 'history' | 'address' | 'search'; url: string; favicon?: string; chat?: boolean }
     | { kind: 'folder'; id: ID; spaceId: ID; pin: boolean }
     | { kind: 'answer'; value: string }
   )
@@ -131,7 +131,7 @@ export function resultKey(result: Result) {
     case 'address':
       return result.url
     case 'search':
-      return 'search'
+      return result.chat ? '' : 'search'
     default:
       return ''
   }
@@ -189,7 +189,8 @@ const splitActions = ['split', 'splitTop', 'splitLeft', 'splitRight', 'splitBott
 function actionTitle(args: Query, action: Command) {
   const { id } = action
   const tab = tabById(args.data, args.currentId)
-  if (id === 'newTab' || id === 'location') return
+  if (id === 'newTab' || id === 'location' || (id === 'gptMessage' && !args.data.settings.chatGPT))
+    return
   if (
     (id === 'clearSiteCache' || id === 'clearSiteCookies') &&
     (!tab || !/^https?:/.test(activePage(tab).url))
@@ -428,6 +429,19 @@ export function matches(args: Query): Result[] {
   const result = distinctPages(ranked(), memory?.choice)
   const whatYouTyped = result.findIndex((r) => r.kind === 'search' && r.title === q)
   if (whatYouTyped > 1) result.splice(1, 0, ...result.splice(whatYouTyped, 1))
+  // Include a local Ask row after the query and first suggestion. Never
+  // select it by default, promote it via history, or treat URLs as prompts.
+  if (
+    data.settings.chatGPT &&
+    whatYouTyped !== -1 &&
+    !answer &&
+    !address &&
+    !/^(?:\w+:|\/)|[@\\]/.test(q) &&
+    (q.includes(' ') || /[?？]$/.test(q))
+  ) {
+    const url = navigateTo(q, profile, chatSite)
+    if (url) result.splice(2, 0, { kind: 'search', chat: true, title: q, url, trailing: 'Ask ChatGPT' })
+  }
   if (!q && !split) {
     for (const id of [
       'newSpace',

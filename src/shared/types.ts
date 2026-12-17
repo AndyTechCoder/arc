@@ -201,6 +201,7 @@ export interface Preferences {
   animations: boolean
   sounds: boolean
   suggest: boolean
+  chatGPT: boolean
   suggestionsNoticeDismissed?: boolean
   includeFavorites: boolean
   shortcuts: Record<string, string>

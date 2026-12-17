@@ -14,10 +14,11 @@ import {
 } from 'lucide-react'
 import type { SiteSearch } from '../../shared/types'
 import { resultKey, resultPreview, type Result } from '../../shared/ranking'
-import { completeAddress, matchSite, siteColor } from '../../shared/search'
+import { chatSite, completeAddress, matchSite, siteColor } from '../../shared/search'
 import { current, isMac, useUI } from '../store'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { Keys } from '../common/Controls'
+import { ChatGlyph } from './ChatGlyph'
 import { CommandGlyph } from './CommandGlyph'
 import { SuggestionsNotice } from './SuggestionsNotice'
 import { runResult } from './run'
@@ -36,6 +37,7 @@ function ResultIcon({
   field?: boolean
 }) {
   if (!r) return <Search size={size} strokeWidth={2.35} />
+  if (r.kind === 'search' && r.chat) return <ChatGlyph size={size} />
   if (r.kind === 'history' && !field && !r.favicon) return <Clock3 size={size} strokeWidth={2.2} />
   if (r.kind === 'history' || r.kind === 'address')
     return <Favicon url={r.url} favicon={r.favicon} size={size} />
@@ -79,7 +81,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const [initial] = useState(() => bar.text ?? (location ? (page?.url ?? '') : ''))
   const [text, setText] = useState(initial)
   const [actions, setActions] = useState(bar.mode === 'actions')
-  const [site, setSite] = useState<SiteSearch>()
+  const [site, setSite] = useState<SiteSearch | undefined>(bar.compose ? chatSite : undefined)
+  const chat = site === chatSite
   const [index, setIndex] = useState(0)
   const [picked, pick] = useState<string>()
   const [notice, showNotice] = useState(false)
@@ -99,8 +102,17 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const selected = match >= 0 ? match : Math.min(index, Math.max(0, results.length - 1))
   const top = results[selected]
   const preview = match >= 0 && top && !moving ? resultPreview(top) : undefined
-  const siteHint = !scope && !moving && !preview ? matchSite(profile.searches, text) : undefined
-  const hint = moving ? 'Move to…' : scope ? 'Search…' : 'Search or Enter URL…'
+  const siteHint =
+    !scope && !moving && !preview
+      ? matchSite(profile.searches, text, state.data.settings.chatGPT)
+      : undefined
+  const hint = moving
+    ? 'Move to…'
+    : chat
+      ? 'Send a Message…'
+      : scope
+        ? 'Search…'
+        : 'Search or Enter URL…'
   const placement = usePlacement(split ? 'split' : bar.placement, initial)
   const suffix =
     completion && preview === undefined && !scope && selected === 0
@@ -251,7 +263,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
           ? '#464ddb'
           : '#b29de2'
         : undefined
-  const color = site && siteColor(site)
+  const color = chat && state.dark ? '#64ab9c' : site && siteColor(site)
   return (
     <div
       className={'command-layer ' + (bar.placement ?? 'centered')}
@@ -261,7 +273,12 @@ export function CommandBar({ bar }: { bar: Bar }) {
         {site && <div className="site-haze" />}
         <div
           ref={panel}
-          className={'command' + (site ? ' scoped-site' : '') + (notice ? ' show-notice' : '')}
+          className={
+            'command' +
+            (site ? ' scoped-site' : '') +
+            (chat ? ' compose-message' : '') +
+            (notice ? ' show-notice' : '')
+          }
           role="dialog"
           aria-label="Command Bar"
           onMouseDown={(e) => {
@@ -269,9 +286,11 @@ export function CommandBar({ bar }: { bar: Bar }) {
           }}
         >
           <div className="command-input">
-            {(!scope || (actions && value)) && (
+            {(!scope || chat || (actions && value)) && (
               <div className="command-leading">
-                {developer ? (
+                {chat ? (
+                  <Search size={14} strokeWidth={2.4} />
+                ) : developer ? (
                   page?.url.startsWith('https:') ? (
                     <LockKeyhole size={15} />
                   ) : (
@@ -326,7 +345,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
             />
             {siteHint && (
               <button className="site-hint" onClick={() => enterScope(siteHint)}>
-                Search {siteHint.name}
+                {siteHint === chatSite ? 'Ask' : 'Search'} {siteHint.name}
                 <kbd>Tab</kbd>
               </button>
             )}
@@ -379,7 +398,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                   <Keys keys={result.item.shortcut} />
                 ) : (
                   result.trailing &&
-                  result.kind !== 'search' &&
+                  (result.kind !== 'search' || result.chat) &&
                   (result.kind !== 'move' || moving) && (
                     <span className="result-trailing">{result.trailing}</span>
                   )
@@ -400,7 +419,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                     <X size={16} strokeWidth={1.9} />
                   </button>
                 )}
-                {result.kind === 'tab' && (
+                {(result.kind === 'tab' || (result.kind === 'search' && result.chat)) && (
                   <div className="result-arrow">
                     <ArrowRight size={18} strokeWidth={2.5} />
                   </div>

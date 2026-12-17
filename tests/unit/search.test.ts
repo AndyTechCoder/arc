@@ -215,3 +215,42 @@ test('suggestion subtitles keep the host and the end of a URL, with no credentia
   assert.equal(suggestionAddress('https://' + full), full)
   assert.equal(suggestionAddress('arc://settings/privacy'), 'arc://settings/privacy')
 })
+
+test('ChatGPT is a separate opt-in destination and never replaces the primary search', () => {
+  const data = createWorkspace()
+  const args = {
+    data,
+    space: data.spaces[0],
+    history: [],
+    recent: [],
+    mode: 'new' as const,
+    input: 'what is two plus two',
+    suggestions: ['what is two plus two at school', 'what is two plus two in binary'],
+    actionsOnly: false,
+  }
+  const profile = data.profiles[0]
+  assert.equal(matchSite(profile.searches, 'gpt'), undefined)
+  assert.equal(
+    matches(args).some((r) => r.kind === 'search' && r.chat),
+    false,
+  )
+  data.settings.chatGPT = true
+  const chat = matchSite(profile.searches, 'ChatG', true)
+  assert.equal(chat?.name, 'ChatGPT')
+  assert.equal(chat, matchSite(profile.searches, 'gpt', true))
+  assert.equal(navigateTo('one & two', profile, chat), 'https://chatgpt.com/?q=one%20%26%20two')
+  const rows = matches(args)
+  assert.equal(rows[0].title, args.input)
+  assert.equal(rows[1].title, args.suggestions[0])
+  assert.equal(rows[2].trailing, 'Ask ChatGPT')
+  assert.deepEqual(
+    matches({ ...args, site: chat }).map((r) => r.title),
+    [args.input],
+  )
+  assert.equal(
+    matches({ ...args, input: 'arc://settings' }).some((r) => r.trailing === 'Ask ChatGPT'),
+    false,
+  )
+  const custom = { id: 'own', name: 'Custom', keyword: 'gpt', template: 'https://search.example/?q=%s' }
+  assert.equal(matchSite([custom], 'gpt', true), custom)
+})

@@ -39,12 +39,24 @@ export function siteSearches(): SiteSearch[] {
   }))
 }
 
-export function matchSite(list: SiteSearch[], query: string) {
+// An opt-in scope, separate from the user's editable Site Searches. No
+// remote completions or requests are made while a message is being typed.
+export const chatSite: SiteSearch = {
+  id: 'builtin-chatgpt',
+  name: 'ChatGPT',
+  keyword: 'chatgpt',
+  template: 'https://chatgpt.com/?q=%s',
+}
+
+export function matchSite(list: SiteSearch[], query: string, chat = false) {
   if (!query || /\s/.test(query)) return
   const value = query.toLowerCase().replace(/^www\./, '')
   if (!value) return
   return (
     list.find((site) => site.keyword.toLowerCase() === value) ??
+    (chat && (value === 'gpt' || (value.length >= 3 && 'chatgpt'.startsWith(value)))
+      ? chatSite
+      : undefined) ??
     list.find((site) =>
       site.keyword
         .toLowerCase()
@@ -55,6 +67,7 @@ export function matchSite(list: SiteSearch[], query: string) {
 }
 
 export function siteColor(site: SiteSearch) {
+  if (site === chatSite) return '#75a99c'
   const host = hostOf(site.template)
   return engines.find(([, , template]) => host === hostOf(template))?.[3]
 }

@@ -20,6 +20,7 @@ import {
   UserRound,
   Zap,
 } from 'lucide-react'
+import { keyFor, shortcutText } from '../../shared/commands'
 import { languageName, languages, targetLanguage } from '../../shared/languages'
 import { current, isMac, present, request, useUI } from '../store'
 import { CheckBox, Lights } from '../common/Controls'
@@ -121,6 +122,8 @@ function General() {
 }
 
 function Max() {
+  const keys = useUI((s) => s.data.settings.shortcuts)
+  const shortcut = shortcutText(keyFor('gptMessage', keys, isMac()), isMac())
   return (
     <>
       <div className="pref-hero max-hero">
@@ -136,14 +139,17 @@ function Max() {
         unavailable here.
       </p>
       <Card>
-        <Row
+        <Option
+          name="chatGPT"
           label="ChatGPT in the Command Bar"
-          help="Use Site Search to send a query directly to ChatGPT. You can edit the shortcut under Search Settings."
-        >
-          <button className="pref-button" onClick={() => settings('Profiles')}>
-            Profile Settings…
-          </button>
-        </Row>
+          help={
+            shortcut
+              ? 'Add ChatGPT to your Search suggestions, or press ' +
+                shortcut +
+                ' to ask any question instantly.'
+              : 'Add ChatGPT to your Search suggestions, or type ChatGPT and press Tab.'
+          }
+        />
       </Card>
     </>
   )

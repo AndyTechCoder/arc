@@ -13,6 +13,7 @@ const action = (id: string, title: string, key?: string, aliases?: string): Comm
 })
 export const COMMANDS = [
   action('newTab', 'New Tab', 'Mod+T'),
+  action('gptMessage', 'New ChatGPT Message…', 'Mod+Alt+G', 'ask gpt'),
   action('location', 'Open Command Bar', 'Mod+L', 'address url location'),
   action('settings', 'Settings…', 'Mod+,', 'preferences'),
   action(

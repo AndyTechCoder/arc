@@ -43,6 +43,7 @@ export type Panel =
   | {
       kind: 'bar'
       mode: BarMode
+      compose?: boolean
       text?: string
       destination?: Position
       before?: boolean

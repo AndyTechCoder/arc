@@ -47,8 +47,11 @@ export async function writeNotices(results) {
     'Third-party software in Arc Rebuilt\n\nSource packages for these dependencies are available at the respective links below. See also the Electron and Chromium notices distributed with the desktop application.'
   await writeFile(
     'dist/THIRD-PARTY-NOTICES.txt',
-    [heading, await readFile('assets/filters/NOTICE.txt', 'utf8'), ...entries].join(
-      '\n\n' + '-'.repeat(72) + '\n\n',
-    ) + '\n',
+    [
+      heading,
+      'OpenAI glyph from Simple Icons 13.21.0 (CC0)\nhttps://github.com/simple-icons/simple-icons/blob/13.21.0/icons/openai.svg\nBrand names and trademarks belong to their respective owners.',
+      await readFile('assets/filters/NOTICE.txt', 'utf8'),
+      ...entries,
+    ].join('\n\n' + '-'.repeat(72) + '\n\n') + '\n',
   )
 }

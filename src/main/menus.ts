@@ -366,6 +366,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
       label: 'Tabs',
       submenu: [
         { ...cmd('newTab', 'New Tab…'), id: 'tabsNewTab' },
+        { ...cmd('gptMessage'), visible: false, acceleratorWorksWhenHidden: true },
         cmd('pin', 'Pin Tab'),
         { ...cmd('moveHere'), visible: false },
         cmd('newFolder'),

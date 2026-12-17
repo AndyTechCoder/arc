@@ -115,12 +115,14 @@ export function cycleTab(delta: number) {
 }
 
 export function openBar(
-  mode: BarMode = 'new',
+  mode: BarMode | 'chat' = 'new',
   text?: string,
   destination?: Position,
   before?: boolean,
   compact = false,
 ) {
+  const compose = mode === 'chat' && get().data.settings.chatGPT
+  if (mode === 'chat') mode = 'new'
   const panel = get().panel
   const placement = compact
     ? 'compact'
@@ -131,7 +133,7 @@ export function openBar(
         document.querySelector('.page-frame.active.visible .dev-toolbar')
       ? 'developer'
       : undefined
-  if (panel?.kind === 'bar' && panel.mode === mode && !text) {
+  if (panel?.kind === 'bar' && panel.mode === mode && !!panel.compose === compose && !text) {
     present()
     focusContent()
   } else {
@@ -141,7 +143,7 @@ export function openBar(
       s.find = undefined
       s.multi = []
       hidePanel(s)
-      s.panel = { kind: 'bar', mode, text, destination, before, placement }
+      s.panel = { kind: 'bar', mode, text, destination, before, placement, compose }
     })
   }
 }

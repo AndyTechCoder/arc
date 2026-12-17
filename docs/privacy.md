@@ -12,6 +12,8 @@ On macOS, spell checking uses the system service. On Linux, Chromium can downloa
 
 In **Settings → Profiles**, choose the Profile and turn on **Include search engine suggestions** to send eligible text to the selected provider after a short pause. Google, DuckDuckGo and Bing have suggestion integrations. Queries that already look like addresses, scoped Site Search terms and Incognito suggestions stay local while you type. Submitting a web search sends the terms to its provider, including in Incognito. Opening a site contacts that site and may load resources from others.
 
+**ChatGPT in the Command Bar** is off by default. Enabling it adds a local suggestion and a dedicated composer. In that composer typing stays on the device. Choosing Ask ChatGPT or submitting a message opens `https://chatgpt.com/?q=…` with your text in the URL. The site receives the message and can associate it with your signed-in account. The URL can be saved in the sidebar, local history, exported tabs and backups. A regular search outside the composer still follows your search provider settings.
+
 ## On this computer
 
 **View → Appearance** applies to all windows, including Blank and Incognito. Changing the setting in any window also changes the saved preference. Websites can detect the current light or dark mode through the standard `prefers-color-scheme` media query. Sharing your Space palette is a separate setting.

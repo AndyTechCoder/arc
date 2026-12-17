@@ -513,8 +513,8 @@ export function execute(id: string) {
     switcher(id === 'switcher' ? 1 : -1)
     return
   }
-  if (id === 'newTab' || id === 'location') {
-    openBar(id === 'newTab' ? 'new' : 'location')
+  if (id === 'newTab' || id === 'location' || id === 'gptMessage') {
+    openBar(id === 'gptMessage' ? 'chat' : id === 'newTab' ? 'new' : 'location')
     return
   }
   if (
