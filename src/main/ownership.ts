@@ -118,6 +118,14 @@ export async function reservePage(context: WindowContext, source: Source) {
   }, 5000).unref()
   return { resumed: !!seat.handoff }
 }
+// Read-only access to one saved page. Use the browser's ownership table
+// so a Preview cannot pick another tab merely because its host matches.
+export function previewGuest(context: WindowContext, pageId: string, profileId: string) {
+  const seat = owners.get(context.store)?.get(pageId)
+  if (!seat || seat.source.profileId !== profileId || seat.guest?.isDestroyed()) return
+  return seat.guest
+}
+
 export function ownsPage(context: WindowContext, source: Source) {
   return (
     context.options.mode !== 'browser' ||

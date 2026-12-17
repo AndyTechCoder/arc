@@ -13,6 +13,7 @@ import { SpaceDialog, ChooseIcon, ProfilePicker } from './spaces/Spaces'
 import { ShareDialog } from './sidebar/Share'
 import { PinnedEditor, RenameFavorite } from './sidebar/PinnedEditor'
 import { PullPreview } from './sidebar/PullPreview'
+import { AppPreview } from './sidebar/AppPreview'
 import { TabPreview } from './sidebar/TabPreview'
 import { ThemePicker } from './spaces/ThemePicker'
 import { Switcher } from './browser/Switcher'
@@ -81,6 +82,8 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
       return <ProfilePicker id={p.spaceId} create={p.create} initial={p.profileId} />
     case 'pull':
       return <PullPreview key={p.id} id={p.id} />
+    case 'appPreview':
+      return <AppPreview key={p.id} panel={p} />
     case 'folder':
     case 'recentPages':
       return <TabPreview key={p.id} panel={p} />

@@ -219,6 +219,8 @@ export interface Requests {
   shareCapture: [{ image: string; point: MenuPosition; message?: boolean }, void]
   clipboard: [{ text?: string }, string]
   desktopPicture: [undefined, Uint8Array | undefined]
+  calendarPreview: [import('./appPreview').PreviewQuery, import('./calendar').CalendarResult]
+  mailPreview: [import('./appPreview').PreviewQuery, import('./appPreview').MailResult]
   toolbarColor: [{ id: number; dark: boolean }, string | undefined]
   captureViewport: [number, import('./capture').CapturedViewport | undefined]
   liveCapture: [import('./capture').LiveRequest, string | undefined]

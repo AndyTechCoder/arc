@@ -378,7 +378,11 @@ async function start() {
     update((s) => {
       s.focused = value
       if (!value && s.toast?.retry) s.toast = undefined
-      if (!value && s.panel && ['switcher', 'pull', 'recentPages', 'folder'].includes(s.panel.kind)) {
+      if (
+        !value &&
+        s.panel &&
+        ['switcher', 'pull', 'appPreview', 'recentPages', 'folder'].includes(s.panel.kind)
+      ) {
         s.panel = undefined
         s.anchor = undefined
       }

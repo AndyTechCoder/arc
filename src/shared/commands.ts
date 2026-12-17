@@ -27,6 +27,7 @@ export const COMMANDS = [
   action('close', 'Archive Tab', 'Mod+W', 'close tab'),
   action('clearToday', 'Clear Unpinned Tabs', 'Mod+Shift+K', 'clear today close tabs'),
   action('pin', 'Pin/Unpin Tab', 'Mod+D', 'bookmark'),
+  action('joinMeeting', 'Join Meeting', 'Mod+Ctrl+J', 'join next meeting call live calendar'),
   action('favorite', 'Add to Favorites', undefined, 'star'),
   action('reset', 'Reset Tab to Original URL', undefined, 'go home'),
   action('resetSpace', 'Reset All Tabs in This Space'),
@@ -138,7 +139,8 @@ export const COMMANDS = [
 
 export const commandsById = new Map(COMMANDS.map((c) => [c.id, c]))
 export const keyFor = (id: string, custom: Record<string, string> = {}, mac = true) =>
-  custom[id] ?? (!mac && id === 'jumpSelection' ? '' : (commandsById.get(id)?.key ?? ''))
+  custom[id] ??
+  (!mac && (id === 'jumpSelection' || id === 'joinMeeting') ? '' : (commandsById.get(id)?.key ?? ''))
 
 const symbols: Record<string, string> = {
   Mod: '⌘',

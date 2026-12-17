@@ -1,0 +1,398 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type CSSProperties,
+} from 'react'
+import { Plus, Settings, Video } from 'lucide-react'
+import {
+  eventLanes,
+  hourLabel,
+  meetingTime,
+  nextMeeting,
+  type CalendarEvent,
+} from '../../shared/calendar'
+import { chooseCalendar, liveMenu, useCalendar, useJoinMeeting } from './liveCalendar'
+import type { Tab } from '../../shared/types'
+import {
+  appCardFrame,
+  letterAge,
+  previewApps,
+  previewTarget,
+  type PreviewSource,
+  type PreviewQuery,
+  type MailResult,
+} from '../../shared/appPreview'
+import { current, dismiss, get, request, useUI, type Panel } from '../store'
+import { focusTab, openURL } from '../browser/navigation'
+
+type AppPanel = Extract<Panel, { kind: 'appPreview' }>
+export type CardTarget = PreviewQuery & { source: PreviewSource }
+
+export function AppPreview({ panel }: { panel: AppPanel }) {
+  const { id } = panel
+  const s = useUI()
+  const { profile, tab } = current(s)
+  const profileId = profile.id
+  const pinned =
+    s.focused &&
+    s.options.mode === 'browser' &&
+    tab?.id !== id &&
+    previewTarget(s.data, s.spaceId, { id, profileId })
+  const item = s.data.items[id]
+  const canHover =
+    item?.kind === 'tab' && item.calendar?.enabled !== false && item.calendar?.hover !== false
+  const source = pinned && (pinned.source.kind === 'mail' || canHover) ? pinned.source : undefined
+  useEffect(() => {
+    if (!source && get().panel === panel) dismiss()
+  }, [source?.base, panel])
+  useEffect(
+    () =>
+      window.arc.on('historyChanged', (id) => {
+        if (id === profileId && get().panel === panel) dismiss()
+      }),
+    [profileId, panel],
+  )
+  if (!source) return null
+  if (source.kind === 'calendar')
+    return (
+      <CalendarPreview key={profileId + source.base} source={source} id={id} profileId={profileId} />
+    )
+  return <MailPreview key={profileId + source.base} source={source} id={id} profileId={profileId} />
+}
+
+export function AppCard({
+  height,
+  label,
+  className,
+  children,
+}: {
+  height: number
+  label: string
+  className: string
+  children: ReactNode
+}) {
+  const s = useUI()
+  const root = document.querySelector<HTMLElement>('.sidebar')
+  const right = root?.getBoundingClientRect().right ?? s.layout.sidebarWidth
+  const center = s.anchor ? s.anchor.y + s.anchor.height / 2 : innerHeight / 2
+  return (
+    <div
+      className={'tab-preview app-preview ' + className}
+      style={appCardFrame(right, center, height, innerWidth, innerHeight)}
+      role="dialog"
+      aria-label={label}
+    >
+      {children}
+    </div>
+  )
+}
+
+export function openFromPreview(url: string, e: MouseEvent) {
+  dismiss()
+  const background = e.metaKey || e.ctrlKey || e.button === 1
+  openURL(url, { background, axis: e.altKey && !background ? 'horizontal' : undefined })
+}
+
+export function PreviewAction({
+  label,
+  url,
+  children,
+}: {
+  label: string
+  url: string
+  children?: ReactNode
+}) {
+  return (
+    <button
+      className="preview-action"
+      aria-label={label}
+      title={label}
+      onClick={(e) => openFromPreview(url, e)}
+      onAuxClick={(e) => {
+        if (e.button === 1) openFromPreview(url, e)
+      }}
+    >
+      {children ?? <Plus size={19} strokeWidth={2.1} />}
+    </button>
+  )
+}
+
+function MailPreview({ id, profileId, source }: CardTarget) {
+  const [data, setData] = useState<MailResult>()
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    let closed = false
+    let next: number | undefined
+    async function refresh() {
+      const value = await request('mailPreview', { id, profileId }).catch(() => ({
+        error: 'open' as const,
+      }))
+      if (closed) return
+      setNow(Date.now())
+      setData(value)
+      next = window.setTimeout(refresh, 30000)
+    }
+    void refresh()
+    const clock = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => {
+      closed = true
+      clearInterval(clock)
+      clearTimeout(next)
+    }
+  }, [id, profileId])
+  if (!data || data.error === 'unavailable') return null
+  const letters = data.letters
+  const name = previewApps[source.app]
+  const height = letters?.length ? Math.min(270, letters.length * 85 - 1) : 62
+  return (
+    <AppCard className="mail-preview" label={name + ' Preview'} height={height}>
+      {!letters?.length ? (
+        <button
+          className="mail-empty"
+          onClick={() => {
+            dismiss()
+            focusTab(id)
+          }}
+        >
+          {data.error ? (
+            'Open ' + name
+          ) : (
+            <span>
+              No unread emails, you can exhale!
+              <br />
+              🍃
+            </span>
+          )}
+        </button>
+      ) : (
+        <>
+          <div className="mail-rows">
+            {letters.map((letter, index) => (
+              <button
+                className="mail-letter"
+                key={letter.href + ':' + index}
+                onClick={(e) => openFromPreview(letter.href, e)}
+                onAuxClick={(e) => {
+                  if (e.button === 1) openFromPreview(letter.href, e)
+                }}
+              >
+                <span>
+                  <strong className="truncate" dir="auto">
+                    {letter.sender}
+                  </strong>
+                  {letter.date > 0 && (
+                    <time title={new Date(letter.date).toLocaleString()}>
+                      {letterAge(letter.date, now)}
+                    </time>
+                  )}
+                </span>
+                <span className="truncate" dir="auto">
+                  {letter.subject}
+                </span>
+                <small dir="auto">{letter.summary}</small>
+              </button>
+            ))}
+          </div>
+          <PreviewAction url={source.compose} label="Compose Email" />
+        </>
+      )}
+    </AppCard>
+  )
+}
+function timeText(at: number) {
+  return new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+}
+
+async function openGear(e: MouseEvent, id: string) {
+  const card = e.currentTarget.closest<HTMLElement>('.tab-preview')
+  if (!card) return
+  const panel = get().panel
+  const entries = liveMenu(id, true)
+  if (!entries.length) return
+  card.dataset.menu = '1'
+  try {
+    const action = await request('menu', { items: entries })
+    if (action && get().panel === panel) chooseCalendar(id, action)
+  } finally {
+    delete card.dataset.menu
+    if (
+      get().panel === panel &&
+      !card.matches(':hover') &&
+      !document.querySelector('.sidebar [data-item]:hover')
+    )
+      dismiss()
+  }
+}
+
+function CalendarPreview({ id, source }: CardTarget) {
+  const { card, now } = useCalendar(id)
+  const name = previewApps[source.app]
+  if (!card) return null
+  return (
+    <AppCard className="calendar-preview" label={name + ' Preview'} height={255}>
+      {card.events ? (
+        <Timeline id={id} now={now} events={card.events} root={source.root} />
+      ) : (
+        <button
+          className="calendar-unavailable"
+          onClick={() => {
+            dismiss()
+            focusTab(id)
+          }}
+        >
+          <strong>Failed to update</strong>
+          <span>Open {name}</span>
+        </button>
+      )}
+      <button
+        className="preview-action calendar-gear"
+        aria-label="Calendar Settings"
+        onClick={(e) => void openGear(e, id)}
+      >
+        <Settings size={16} fill="currentColor" strokeWidth={2.6} />
+      </button>
+      <PreviewAction url={source.compose} label="New Event" />
+    </AppCard>
+  )
+}
+
+const hour = 3600000
+function Timeline({
+  id,
+  now,
+  events,
+  root,
+}: {
+  id: string
+  now: number
+  events: CalendarEvent[]
+  root: string
+}) {
+  const scroll = useRef<HTMLDivElement>(null)
+  const first = new Date(now).setHours(0, 0, 0, 0)
+  const last = new Date(now).setHours(24, 0, 0, 0)
+  const range = (last - first) / hour + 6
+  useLayoutEffect(() => {
+    const el = scroll.current
+    if (el) el.scrollTop = Math.floor((Date.now() - first) / hour) * 42
+  }, [first])
+  const offset = (stamp: number) => 13 + (42 * (stamp - first)) / hour
+  return (
+    <div className="calendar-scroll" ref={scroll}>
+      <div className="calendar-timeline" style={{ height: range * 42 + 13 }}>
+        {Array.from({ length: range }, (_, i) => {
+          const time = new Date(first + i * hour)
+          return (
+            <div className="calendar-hour" key={i} style={{ top: 13 + 42 * i }}>
+              <time dateTime={time.toISOString()}>{hourLabel(time)}</time>
+            </div>
+          )
+        })}
+        {eventLanes(events).map(({ event, lane, columns, height }, i) => {
+          const label = event.title + ', ' + timeText(event.start) + ' – ' + timeText(event.end)
+          const join = event.meeting
+          const top = offset(Math.max(first, event.start))
+          const visibleHeight = event.start < first ? Math.max(17, offset(event.end) - top - 1) : height
+          return (
+            <div
+              className={'calendar-block ' + event.status}
+              key={event.start + ':' + i}
+              style={
+                {
+                  top,
+                  height: visibleHeight,
+                  '--event-color': event.color,
+                  '--lane': lane,
+                  '--columns': columns,
+                } as CSSProperties
+              }
+            >
+              <button
+                className="calendar-details"
+                aria-label={label}
+                title={label}
+                onClick={(e) => {
+                  if (event.href === root) {
+                    dismiss()
+                    focusTab(id)
+                  } else openFromPreview(event.href, e)
+                }}
+              >
+                <span className="truncate" dir="auto">
+                  {event.title}
+                </span>
+                {visibleHeight >= 33 && (
+                  <small className="truncate">
+                    {event.status === 'tentative'
+                      ? 'Maybe · '
+                      : event.status === 'invited'
+                        ? 'Invited · '
+                        : ''}
+                    {timeText(event.start)}
+                  </small>
+                )}
+              </button>
+              {join && (
+                <button
+                  aria-label={'Join ' + event.title}
+                  title={new URL(join).hostname}
+                  className="calendar-call"
+                  onClick={(e) => openFromPreview(join, e)}
+                >
+                  <Video size={12} fill="currentColor" strokeWidth={1.7} />
+                </button>
+              )}
+            </div>
+          )
+        })}
+        <div
+          className="calendar-now"
+          aria-label={'Now, ' + timeText(now)}
+          style={{ top: offset(now) }}
+        />
+      </div>
+    </div>
+  )
+}
+
+export function CalendarTime({ item }: { item: Tab }) {
+  const { now, card } = useCalendar(item.id)
+  if (!card?.events || item.calendar?.countdown === false) return null
+  const event = nextMeeting(card.events, now)
+  if (!event) return null
+  return (
+    <span className="calendar-countdown" aria-label={'Next meeting at ' + timeText(event.start)}>
+      {meetingTime(event, now)}
+    </span>
+  )
+}
+
+export function JoinCard() {
+  const { now, event } = useJoinMeeting()
+  if (!event?.meeting) return null
+  const meeting = event.meeting
+  return (
+    <div className="meeting-card">
+      <div className="meeting-description">
+        <strong className="truncate" dir="auto">
+          {event.title}
+        </strong>
+        <small className="truncate">
+          {event.start <= now ? 'Now' : 'In ' + meetingTime(event, now)} · {timeText(event.start)}
+        </small>
+      </div>
+      <button
+        onClick={(e) => openFromPreview(meeting, e)}
+        data-tip="Join Meeting"
+        data-tip-action="joinMeeting"
+        aria-label="Join Meeting"
+      >
+        Join
+      </button>
+    </div>
+  )
+}

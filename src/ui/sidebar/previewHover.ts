@@ -1,11 +1,15 @@
 import { useEffect } from 'react'
+import { previewTarget } from '../../shared/appPreview'
 import { recentService } from '../../shared/preview'
 import { activePage } from '../../shared/workspace'
 import { current, dismiss, get, present, update, type Panel } from '../store'
 import { focusContent } from '../browser/navigation'
 
 function preview(panel = get().panel) {
-  return panel?.kind === 'folder' || panel?.kind === 'recentPages' || panel?.kind === 'pull'
+  return panel?.kind === 'folder' ||
+    panel?.kind === 'appPreview' ||
+    panel?.kind === 'recentPages' ||
+    panel?.kind === 'pull'
     ? panel
     : undefined
 }
@@ -23,7 +27,16 @@ function candidate(row: HTMLElement): Panel | undefined {
     const owner = s.data.items[item.pull.managedBy]
     if (owner?.kind === 'folder' && owner.github && owner.children.includes(id))
       return { kind: 'pull', id }
-  } else if (item?.kind === 'tab' && s.data.settings.recentPreview && current(s).tab?.id !== id) {
+  } else if (item?.kind === 'tab' && current(s).tab?.id !== id) {
+    if (s.options.mode === 'browser') {
+      const source = previewTarget(s.data, s.spaceId, { id, profileId: current(s).profile.id })?.source
+      if (
+        source &&
+        (source.kind === 'mail' || (item.calendar?.enabled !== false && item.calendar?.hover !== false))
+      )
+        return { kind: 'appPreview', id }
+    }
+    if (!s.data.settings.recentPreview) return
     const page = activePage(item)
     const service = page.home && recentService(page.home.url)
     if (service) return { kind: 'recentPages', id, service }

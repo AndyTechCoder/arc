@@ -179,11 +179,27 @@ function General() {
             checked={s.data.settings.folderPreview}
             onChange={(v) => preference('folderPreview', v)}
           />
-          <CheckBox
-            label="Recent pages on Linear, Notion, Figma, and Confluence"
-            checked={s.data.settings.recentPreview}
-            onChange={(v) => preference('recentPreview', v)}
-          />
+          {(
+            [
+              ['googleCalendarPreview', 'Google Calendar'],
+              ['gmailPreview', 'Google Mail'],
+              ['outlookCalendarPreview', 'Outlook Calendar'],
+              ['outlookMailPreview', 'Outlook Mail'],
+              ['recentPreview', 'Recent pages on Linear, Notion, and Figma'],
+              ['notionCalendarPreview', 'Notion Calendar'],
+            ] as const
+          ).map(([key, label]) => (
+            <CheckBox
+              key={key}
+              label={label}
+              checked={s.data.settings[key]}
+              onChange={(v) => preference(key, v)}
+            />
+          ))}
+          <p className="preview-disclosure">
+            Mail and calendar previews read your open tabs in this Profile. Google Mail also checks
+            Gmail’s unread feed on hover.
+          </p>
           <div className="actions">
             <button className="primary" onClick={() => show(false)}>
               Done

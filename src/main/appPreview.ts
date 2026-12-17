@@ -1,0 +1,227 @@
+import type { WindowContext } from './windows'
+import { previewGuest } from './ownership'
+import { profileSession } from './sessions'
+import { previewSource, previewTarget, type PreviewQuery, type MailResult } from '../shared/appPreview'
+import { atomMail, mailbox, type MailSummary } from '../shared/mailPreview'
+import { calendarEvents, type CalendarRow, type CalendarResult } from '../shared/calendar'
+import { tabById } from '../shared/workspace'
+import { limitedBody } from '../shared/linkMetadata'
+
+// Accept a tab ID, never an endpoint, from the shell. Recheck consent,
+// Profile and home address after any asynchronous work.
+export function previewContext(ctx: WindowContext, query: PreviewQuery) {
+  function current() {
+    if (ctx.options.mode !== 'browser' || ctx.window.isDestroyed()) return
+    const data = ctx.store.data
+    const pinned = previewTarget(data, ctx.state.spaceId, query)
+    if (pinned?.source.kind === 'calendar' && tabById(data, query.id)?.calendar?.enabled === false)
+      return
+    return pinned
+  }
+  const item = current()
+  if (!item) return
+  const { source, page } = item
+  const valid = () => {
+    const target = current()
+    return (
+      target?.page.id === page.id &&
+      target.source.app === source.app &&
+      target.source.base === source.base
+    )
+  }
+  const session = profileSession(ctx, query.profileId)
+  function surface() {
+    const guest = previewGuest(ctx, page.id, query.profileId)
+    if (!guest || guest.session !== session || !valid()) return
+    const loaded = previewSource(guest.getURL())
+    if (loaded?.app !== source.app || loaded.base !== source.base) return
+    return guest
+  }
+  async function read<T>(inspect: () => T): Promise<T | undefined> {
+    const guest = surface()
+    if (!guest || guest.isLoadingMainFrame()) return
+    const frame = guest.mainFrame
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const result = await Promise.race([
+        guest.executeJavaScriptInIsolatedWorld(410, [{ code: '(' + inspect.toString() + ')()' }]),
+        new Promise<undefined>((resolve) => {
+          timer = setTimeout(() => resolve(undefined), 1800)
+        }),
+      ])
+      if (surface() === guest && frame === guest.mainFrame) return result
+    } catch {
+      // An unloaded or navigating Favorite will be retried on next hover.
+    } finally {
+      clearTimeout(timer)
+    }
+    return undefined
+  }
+  return { source, session, valid, read }
+}
+
+// Runs only in a verified mail document, in its own isolated world.
+// Read the rows the service has rendered. Do not inspect its account
+// storage, read the message body or open messages to mark them as read.
+function readInbox(): MailSummary[] | undefined {
+  const gmail = location.hostname === 'mail.google.com'
+  const list = gmail
+    ? document.querySelector('[role=main]')
+    : document.querySelector(
+        '[role=listbox], [data-app-section=MailList], [aria-label="Message list" i]',
+      )
+  if (!list) return
+  if (gmail && location.hash && !/^#(?:inbox|category\/primary)(?:$|\/p\d+$)/.test(location.hash)) return
+  const letters: MailSummary[] = []
+  const rows = list.querySelectorAll<HTMLElement>(
+    gmail ? 'tr.zA, tr[role=row]' : '[role=option],[data-convid],[data-itemid]',
+  )
+  if (!rows.length && !list.querySelector('[data-empty-state],.TC')) return
+  for (const row of Array.from(rows).slice(0, 250)) {
+    if (row.closest('[hidden],[aria-hidden=true]') || row.getClientRects().length === 0) continue
+    const label = row.getAttribute('aria-label') || ''
+    const unread = gmail
+      ? row.matches('.zE,[data-is-unread=true]')
+      : row.matches('[data-is-unread=true],[data-unread=true]') ||
+        !!row.querySelector(
+          '[aria-label="Mark as read" i],[title="Mark as read" i],[data-icon-name="MailUnread"]',
+        ) ||
+        /\bunread\b/i.test(label)
+    if (!unread) continue
+    const text = (selector: string) =>
+      row.querySelector<HTMLElement>(selector)?.innerText?.trim().slice(0, 512)
+    const time = row.querySelector('time,[data-received],td.xW span[title],[data-testid="ReceivedTime"]')
+    const thread = row.querySelector('[data-legacy-thread-id],[data-thread-id]')
+    const id =
+      thread?.getAttribute('data-legacy-thread-id') ||
+      thread?.getAttribute('data-thread-id') ||
+      row.getAttribute('data-convid') ||
+      row.getAttribute('data-itemid')
+    const href = row.querySelector<HTMLAnchorElement>('a[href]')?.href
+    const date =
+      time?.getAttribute('datetime') ||
+      time?.getAttribute('data-received') ||
+      time?.getAttribute('title') ||
+      time?.textContent
+    const sender = text(
+      '.yW [email],[email],[data-testid="Sender"],[data-automationid="sender"],[data-sender],[title*="@"]',
+    )
+    const subject =
+      text('.bog,[data-testid="Subject"],[data-automationid="subject"],[data-subject]') ||
+      label.replace(/^unread[:,]?\s*/i, '').slice(0, 256)
+    const summary = text(
+      '.y2,[data-testid="Preview"],[data-automationid="preview"],[data-preview]',
+    )?.replace(/^[-–]\s*/, '')
+    letters.push({
+      sender,
+      subject,
+      summary,
+      date: date?.slice(0, 64),
+      id: id?.slice(0, 768),
+      href: href?.slice(0, 2048),
+    })
+    if (letters.length === 25) break
+  }
+  return letters
+}
+
+export async function mailPreview(ctx: WindowContext, query: PreviewQuery): Promise<MailResult> {
+  const target = previewContext(ctx, query)
+  if (target?.source.kind !== 'mail') return { error: 'unavailable' }
+  const { session, source, valid, read } = target
+  if (source.app === 'gmailPreview') {
+    try {
+      const response = await session.fetch(source.base + 'feed/atom', {
+        credentials: 'include',
+        cache: 'no-store',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        signal: AbortSignal.timeout(4500),
+        headers: { Accept: 'application/atom+xml, application/xml, text/xml' },
+      })
+      const body = await limitedBody(response, 1024 * 1024)
+      if (!valid()) return { error: 'unavailable' }
+      const letters = body && atomMail(source, new TextDecoder().decode(body))
+      if (letters) return { letters }
+    } catch {
+      // Some Google accounts have no Atom feed. Try the live inbox.
+    }
+  }
+  const rows = await read(readInbox)
+  if (!rows || !valid()) return { error: 'open' }
+  return { letters: mailbox(source, rows) }
+}
+
+// Rendered event blocks only. This code runs in the tab's isolated world,
+// without the site's JS globals, tokens, local storage or sign-in headers.
+function readCalendar(): CalendarRow[] | undefined {
+  const selectors =
+    '[data-eventid],[data-event-id],[data-calendar-event],[data-itemid],[data-start][data-end],[data-start-time][data-end-time],[data-automationid="calendarEvent"],[role=button][aria-label]'
+  const blocks = document.querySelectorAll<HTMLElement>(selectors)
+  const calendar = document.querySelector(
+    '[role=main] [role=grid],[role=grid][aria-label*="calendar" i],[data-calendar-view],[data-app-section="CalendarView"]',
+  )
+  const events: CalendarRow[] = []
+  for (const el of Array.from(blocks).slice(0, 1500)) {
+    if (el.closest('[hidden],[aria-hidden=true]') || !el.getClientRects().length) continue
+    const aria =
+      el.getAttribute('aria-label') ||
+      el.querySelector('[aria-label]')?.getAttribute('aria-label') ||
+      el.getAttribute('title')
+    const label = aria?.slice(0, 1200) || el.innerText?.trim().slice(0, 1200)
+    const ds = el.dataset
+    const date = el.closest<HTMLElement>('[data-datekey],[data-date],[data-day]')?.dataset
+    const clock = el.querySelectorAll('time[datetime]')
+    const start = ds.start || ds.startTime || ds.eventStart || clock[0]?.getAttribute('datetime')
+    const end = ds.end || ds.endTime || ds.eventEnd || clock[1]?.getAttribute('datetime')
+    if (
+      !(start && end) &&
+      (!label || !/\d\s*(?::\d\d)?\s*(?:[ap]m)?\s*(?:to|until|[-–—])\s*\d/i.test(label))
+    )
+      continue
+    const title =
+      ds.title ||
+      ds.subject ||
+      el.querySelector<HTMLElement>(
+        '[data-event-title],.event-title,[data-testid="Subject"],.Jcb6qd,.ynRLnc',
+      )?.innerText
+    const links = [
+      ds.meetingUrl,
+      ds.joinUrl,
+      ds.hangoutLink,
+      ...Array.from(el.querySelectorAll<HTMLAnchorElement>('a[href]'))
+        .slice(0, 8)
+        .map((a) => a.href),
+    ]
+    if (el instanceof HTMLAnchorElement) links.unshift(el.href)
+    const text = (label || '') + ' ' + (el.innerText || '').slice(0, 1200)
+    links.push(
+      ...(text.match(/https:\/\/[^\s<>"'()]+/gi) || []).map((url) => url.replace(/[.,;]+$/, '')),
+    )
+    const bg =
+      el.style.backgroundColor || el.style.borderLeftColor || getComputedStyle(el).backgroundColor
+    events.push({
+      start: start?.slice(0, 50),
+      end: end?.slice(0, 50),
+      day: (date?.date || date?.datekey || date?.day)?.slice(0, 50),
+      id: (ds.eventid || ds.eventId || ds.itemid)?.slice(0, 768),
+      status: (ds.responseStatus || ds.status)?.slice(0, 64),
+      title: title?.slice(0, 200),
+      label,
+      color: (ds.color || bg)?.slice(0, 40),
+      links: links.filter((v): v is string => !!v && v.length <= 4096).slice(0, 12),
+    })
+    if (events.length === 600) break
+  }
+  if (!events.length && !calendar) return
+  return events
+}
+
+export async function calendarPreview(ctx: WindowContext, query: PreviewQuery): Promise<CalendarResult> {
+  const target = previewContext(ctx, query)
+  if (target?.source.kind !== 'calendar') return { error: 'unavailable' }
+  const rows = await target.read(readCalendar)
+  if (!target.valid()) return { error: 'unavailable' }
+  if (!rows) return { error: 'open' }
+  return { events: calendarEvents(target.source, rows) }
+}

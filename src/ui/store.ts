@@ -63,6 +63,7 @@ export type Panel =
   | { kind: 'icon'; id: ID; space?: boolean }
   | { kind: 'folder'; id: ID; hover?: boolean }
   | { kind: 'pull'; id: ID }
+  | { kind: 'appPreview'; id: ID }
   | { kind: 'recentPages'; id: ID; service: RecentService }
   | {
       kind: 'confirm'

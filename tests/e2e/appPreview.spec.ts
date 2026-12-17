@@ -1,0 +1,287 @@
+import { test, expect, mod, type Desktop } from './browser'
+import { pick, applicationAction } from './nativeMenu'
+
+const mailBase = 'https://mail.google.com/mail/u/2/'
+
+async function enable(d: Desktop, label: string, capture?: string) {
+  const wait = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await wait
+  await settings.getByRole('tab', { name: 'General' }).click()
+  await settings.getByRole('button', { name: 'Previews Settings…' }).click()
+  const sheet = settings.getByRole('dialog', { name: 'Show Arc Previews' })
+  await expect(sheet.getByRole('checkbox')).toHaveCount(7)
+  const option = sheet.getByRole('checkbox', { name: label, exact: true })
+  await expect(option).not.toBeChecked()
+  await option.click()
+  await expect(option).toBeChecked()
+  if (capture) await settings.screenshot({ path: capture, animations: 'disabled' })
+  await sheet.getByRole('button', { name: 'Done' }).click()
+  await settings.close()
+  await d.page.bringToFront()
+  const win = await d.app.browserWindow(d.page)
+  await win.evaluate((w) => w.focus())
+  await win.dispose()
+}
+
+async function pin(d: Desktop, url: string) {
+  await d.open(url)
+  await d.ready('Inbox')
+  await d.page.evaluate(() => window.arc.request('command', { id: 'favorite' }))
+  const tile = d.page.locator('.favorite')
+  await expect(tile).toHaveClass(/current/)
+  await d.page.locator('.side-row.tab').filter({ hasText: 'Getting Started' }).click()
+  return tile
+}
+
+async function fixture(d: Desktop, body = '') {
+  await d.skip()
+  const id = (await d.snapshot()).profiles[0].id
+  await d.app.evaluate(
+    ({ session }, { id, body }) => {
+      const ses = session.fromPartition('persist:arc-' + id)
+      const preview = { urls: [] as string[], count: 5 }
+      Object.assign(ses, { preview })
+      ses.protocol.handle('https', (req) => {
+        const url = new URL(req.url)
+        if (url.pathname.endsWith('feed/atom')) {
+          preview.urls.push(req.url)
+          const entries = Array.from(
+            { length: preview.count },
+            (_, i) =>
+              '<entry><author><name>Renée Barbier</name></author><title>Working together in Rome ' +
+              i +
+              '</title><summary>The details for our meeting on Saturday are now available in the agenda.</summary><modified>' +
+              new Date(Date.now() - 60_000 * (1 + i)).toISOString() +
+              '</modified><link href="https://mail.google.com/?message_id=f69acb' +
+              i +
+              '"/></entry>',
+          ).join('')
+          return new Response(
+            '<feed xmlns="http://purl.org/atom/ns#"><fullcount>' +
+              preview.count +
+              '</fullcount>' +
+              entries +
+              '</feed>',
+            { headers: { 'Content-Type': 'application/atom+xml; charset=utf-8' } },
+          )
+        }
+        return new Response('<!doctype html><meta charset="utf-8"><title>Inbox</title>' + body, {
+          headers: { 'Content-Type': 'text/html' },
+        })
+      })
+    },
+    { id, body },
+  )
+  return (count?: number) =>
+    d.app.evaluate(
+      ({ session }, { id, count }) => {
+        const preview = Reflect.get(session.fromPartition('persist:arc-' + id), 'preview')
+        if (count !== undefined) preview.count = count
+        return preview.urls as string[]
+      },
+      { id, count },
+    )
+}
+
+test('mail requires consent and an inactive pin, anchors to the tile and keeps the right Gmail account', async ({
+  desktop: d,
+}, info) => {
+  const feeds = await fixture(d)
+  const p = d.page
+  const tile = await pin(d, mailBase + '#inbox')
+  const card = p.getByRole('dialog', { name: 'Gmail Preview' })
+  await tile.hover()
+  await p.waitForTimeout(360)
+  await expect(card).toHaveCount(0)
+  expect(await feeds()).toEqual([])
+  await p.mouse.move(40, 550)
+  await enable(d, 'Google Mail', info.outputPath('preview-settings.png'))
+  await tile.click()
+  await d.ready('Inbox')
+  await p.mouse.move(45, 530)
+  await tile.hover()
+  await p.waitForTimeout(360)
+  expect(await feeds()).toEqual([])
+  await p.locator('.side-row.tab').filter({ hasText: 'Getting Started' }).click()
+  await tile.hover()
+  const letters = card.locator('.mail-letter')
+  await expect(letters).toHaveCount(5)
+  expect(await feeds()).toEqual([mailBase + 'feed/atom'])
+  await expect(letters.first()).toContainText('Renée Barbier')
+  await expect(letters.first().locator('time')).toHaveText('1m')
+  await letters.nth(1).hover()
+  await d.snap(info.outputPath('mail.png'))
+  expect(await card.boundingBox()).toMatchObject({ width: 238, height: 270, y: 18 })
+  expect(await letters.first().boundingBox()).toMatchObject({ height: 84 })
+  expect(await letters.first().locator('small').boundingBox()).toMatchObject({ height: 30 })
+  expect(await letters.nth(3).boundingBox()).toMatchObject({ y: 273 })
+  await letters.nth(1).click()
+  await d.ready('Inbox')
+  await expect.poll(() => d.guest('location.href')).toBe(mailBase + '#inbox/f69acb1')
+  await expect(card).toHaveCount(0)
+  await feeds(0)
+  await tile.hover()
+  await expect(card).toContainText('No unread emails, you can exhale!')
+  await d.snap(info.outputPath('mail-empty.png'))
+  expect(await card.boundingBox()).toMatchObject({ width: 238, height: 62 })
+  await p.mouse.move(30, 520)
+  await expect(card).toHaveCount(0)
+  await feeds(1)
+  await tile.hover()
+  await card.getByRole('button', { name: 'Compose Email' }).click()
+  await expect.poll(() => d.guest('location.href')).toBe(mailBase + '?view=cm&fs=1')
+  expect(JSON.stringify(await d.snapshot())).not.toContain('Renée Barbier')
+})
+
+test('Outlook shows only unread rendered rows and never follows a link outside the account', async ({
+  desktop: d,
+}) => {
+  const feeds = await fixture(
+    d,
+    `<div role="listbox">
+    <div role="option" data-is-unread="true" data-convid="AAMk=/A"><span data-testid="Sender">Nadia</span><span data-testid="Subject">Itinerary</span><a href="https://invalid.test/message">Another link</a></div>
+    <div role="option" data-convid="other" data-is-unread="false"><span data-testid="Sender">Not unread</span></div></div>`,
+  )
+  await enable(d, 'Outlook Mail')
+  const tile = await pin(d, 'https://outlook.office.com/mail/1/inbox')
+  await tile.hover()
+  const card = d.page.getByRole('dialog', { name: 'Outlook Mail Preview' })
+  await expect(card.locator('.mail-letter')).toHaveCount(1)
+  await expect(card).toContainText('Nadia')
+  await card.locator('.mail-letter').click()
+  await expect
+    .poll(() => d.guest('location.href'))
+    .toBe('https://outlook.office.com/mail/1/inbox/id/AAMk%3D%2FA')
+  expect(await feeds()).toEqual([])
+})
+const calendarHome = 'https://calendar.google.com/calendar/u/2/r'
+const meetingLink = 'https://meet.google.com/abc-defg-hij'
+function calendar() {
+  const now = Date.now()
+  return (
+    '<div role="main"><div data-calendar-view>' +
+    '<div data-title="Meet in Rome" data-eventid="example123" data-start="' +
+    (now - 60_000) +
+    '" data-end="' +
+    (now + 30 * 60_000) +
+    '" data-color="#528cff"><a href="' +
+    meetingLink +
+    '">Join</a></div>' +
+    '<div data-title="Invitation declined" data-status="declined" data-start="' +
+    (now - 60_000) +
+    '" data-end="' +
+    (now + 15 * 60_000) +
+    '"></div>' +
+    '<div data-title="Train to Milan" data-eventid="example000" data-start="' +
+    (now + 45 * 60_000) +
+    '" data-end="' +
+    (now + 105 * 60_000) +
+    '" data-color="#e03c50"></div>' +
+    '<div data-title="Check-in" data-status="tentative" data-start="' +
+    (now + 115 * 60_000) +
+    '" data-end="' +
+    (now + 150 * 60_000) +
+    '" data-color="#74b152"></div>' +
+    '</div></div>'
+  )
+}
+
+test('Live Calendar anchors to the hour, refreshes on request and respects per-Favorite settings', async ({
+  desktop: d,
+}, info) => {
+  const feeds = await fixture(d, calendar())
+  await enable(d, 'Google Calendar')
+  const tile = await pin(d, calendarHome)
+  const p = d.page
+  const time = tile.locator('.calendar-countdown')
+  await expect(time).toHaveText('Now')
+  const join = p.getByRole('button', { name: 'Join Meeting', exact: true })
+  await expect(join).toBeVisible()
+  await tile.hover()
+  const card = p.getByRole('dialog', { name: 'Google Calendar Preview' })
+  const event = card.getByRole('button', { name: /^Meet in Rome/ })
+  await expect(event).toBeVisible()
+  await expect(card).not.toContainText('Invitation declined')
+  await d.snap(info.outputPath('calendar.png'))
+  const bounds = (await card.boundingBox())!
+  expect(bounds).toMatchObject({ height: 255, width: 238 })
+  const hour = card.locator('.calendar-hour')
+  const lines = await hour.evaluateAll((nodes) => nodes.map((e) => e.getBoundingClientRect().top))
+  expect(lines).toContain(bounds.y + 13)
+  expect(lines[1] - lines[0]).toBe(42)
+  expect((await card.locator('.calendar-now').boundingBox())!.x).toBe(bounds.x + 42)
+  expect(JSON.stringify(await d.snapshot())).not.toContain('Meet in Rome')
+  await d.guest(
+    "document.querySelector('[data-eventid]').dataset.title='New meeting title'",
+    '.page-frame.sleep webview',
+  )
+  const gear = card.getByRole('button', { name: 'Calendar Settings' })
+  await pick(d, gear, ['Refresh'], false, 'left')
+  await expect(card).toContainText('New meeting title')
+  await p.mouse.move(30, 555)
+  await expect(card).toHaveCount(0)
+  await pick(d, tile, ['Live Calendar', 'Show Time to Next Meeting'])
+  await expect(time).toHaveCount(0)
+  await pick(d, tile, ['Live Calendar', 'Show Next Meeting Link', 'Never'])
+  await expect(join).toHaveCount(0)
+  await pick(d, tile, ['Live Calendar', 'Show Next Meeting Link', 'On Start'])
+  await expect(join).toBeVisible()
+  await pick(d, tile, ['Live Calendar', 'Show Hover Preview'])
+  await p.mouse.move(50, 540)
+  await tile.hover()
+  await p.waitForTimeout(330)
+  await expect(card).toHaveCount(0)
+  await pick(d, tile, ['Live Calendar', 'Show Hover Preview'])
+  await p.mouse.move(50, 540)
+  await tile.hover()
+  await pick(d, gear, ['Disable Live Calendar'], false, 'left')
+  await expect(join).toHaveCount(0)
+  await expect(card).toHaveCount(0)
+  await pick(d, tile, ['Enable Live Calendar'])
+  await expect(join).toBeVisible()
+  await join.click()
+  await expect.poll(() => d.guest('location.href')).toBe(meetingLink)
+  expect(await feeds()).toEqual([])
+})
+
+test('Join Meeting opens the active call and clicking New Event uses the account of this pin', async ({
+  desktop: d,
+}) => {
+  await fixture(d, calendar())
+  await enable(d, 'Google Calendar')
+  const tile = await pin(d, calendarHome)
+  await expect(tile.locator('.calendar-countdown')).toBeVisible()
+  if (process.platform === 'darwin') await d.page.keyboard.press('Control+Meta+j')
+  else await applicationAction(d, 'joinMeeting')
+  await expect.poll(() => d.guest('location.href')).toBe(meetingLink)
+  await tile.hover()
+  const card = d.page.getByRole('dialog', { name: 'Google Calendar Preview' })
+  await card.getByRole('button', { name: 'New Event' }).click()
+  await expect.poll(() => d.guest('location.href')).toBe(calendarHome + '/eventedit')
+})
+
+for (const [name, url] of [
+  ['Notion Calendar', 'https://calendar.notion.so/'],
+  ['Outlook Calendar', 'https://outlook.office.com/calendar/0/view/day'],
+]) {
+  test(
+    name +
+      ' uses an existing calendar document, clears on navigation and never presents an empty login as a new day',
+    async ({ desktop: d }) => {
+      await fixture(d, calendar())
+      await enable(d, name)
+      const tile = await pin(d, url)
+      await expect(tile.locator('.calendar-countdown')).toBeVisible()
+      await tile.click()
+      await d.guest('location.href="https://example.org/";true').catch(() => {})
+      await expect.poll(() => d.guest('location.href')).toBe('https://example.org/')
+      await expect(tile.locator('.calendar-countdown')).toHaveCount(0)
+      await d.page.locator('.side-row.tab').filter({ hasText: 'Getting Started' }).click()
+      await tile.hover()
+      const card = d.page.getByRole('dialog', { name: name + ' Preview' })
+      await expect(card).toContainText('Failed to update')
+      await expect(card).not.toContainText('Meet in Rome')
+    },
+  )
+}

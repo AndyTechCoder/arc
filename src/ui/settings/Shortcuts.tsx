@@ -24,6 +24,7 @@ const descriptions: Record<string, string> = {
   clearToday: 'Move unpinned tabs in this Space to the Archive.',
   capture: 'Select a region of the current page to copy or save.',
   pin: 'Move the selected tab between Pinned and Today.',
+  joinMeeting: 'Open the current or next video call from a Calendar Favorite.',
   favorite: 'Make a tab available across all Spaces in this Profile.',
   copy: 'Copy the current page’s address to the clipboard.',
   little: 'Look something up in a small separate window.',

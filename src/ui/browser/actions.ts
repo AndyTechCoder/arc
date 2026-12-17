@@ -1,5 +1,6 @@
 import { importEasels } from '../tools/importEasels'
 import { exportNotes } from '../tools/exportNotes'
+import { joinMeeting } from '../sidebar/liveCalendar'
 import { shareQuote } from './quote'
 import { openFind, findSelection, findInPage, stopFind } from './FindBar'
 import { openControl, toggleDeveloper, releaseControl } from './site'
@@ -796,6 +797,9 @@ export function execute(id: string) {
       patchWorkspace((d) => {
         d.settings.appearance = id
       })
+      break
+    case 'joinMeeting':
+      void joinMeeting()
       break
     case 'newNote':
     case 'newEasel':

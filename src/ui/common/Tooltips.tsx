@@ -85,6 +85,7 @@ export function Tooltips() {
       const s = get()
       if (
         !el ||
+        (s.panel?.kind === 'appPreview' && !!el.closest('.sidebar')) ||
         event.buttons ||
         s.drag ||
         s.editing ||

@@ -39,6 +39,8 @@ Choose **Window → Stay On Top** to float just that window. **View → Appearan
 
 Use ⌘N for another window with its own selected tab, sidebar width, toolbar and open folders. Quit with both windows open to bring them back together next time. Change this under **Settings → Advanced → When opening Arc, restore windows from previous session**.
 
+Under **Settings → General → Previews Settings**, choose which mail and calendar sites can show details in your sidebar. Pin a signed-in inbox or calendar, switch tabs and hover the pin. Right-click a Calendar Favorite to adjust the countdown and Join button. ⌃⌘J opens an active video call or the next one today. [Previews](docs/privacy.md) depend on the service's current page layout and show only events and meeting links the open page exposes. Gmail can also use its unread feed.
+
 In **New Boost**, choose **Zap** and click part of the page. Move across **Zap all related elements** to preview larger groups, or use the arrow keys. Click to hide the highlighted items. Restore them with the buttons on the shelf, then choose **Done**.
 
 Right-click a Space name, its bottom icon, or the empty sidebar for Space actions. **Export into Folder** moves pinned and Today tabs into another Space and removes the original Space. Favorites stay with the original Profile. **Live Folders → GitHub** can follow public pull requests from a specified account and show review requests. See [what it sends](docs/privacy.md#github-live-folders).

@@ -76,7 +76,9 @@ export function App() {
   const shield =
     !!state.sheet ||
     (!!state.panel &&
-      !['folder', 'pull', 'recentPages', 'boost', 'bar', 'switcher'].includes(state.panel.kind))
+      !['folder', 'pull', 'appPreview', 'recentPages', 'boost', 'bar', 'switcher'].includes(
+        state.panel.kind,
+      ))
   useLayoutEffect(() => {
     void request('shieldPages', shield)
   }, [shield])

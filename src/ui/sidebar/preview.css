@@ -218,3 +218,291 @@
   font-size: 12px;
   color: #ffb0ac;
 }
+.tab-preview.app-preview {
+  border-radius: 11px;
+  animation-duration: 72ms;
+  background: rgb(23 23 23 / 95%);
+}
+.app-preview .preview-action {
+  position: absolute;
+  bottom: 9.5px;
+  right: 9.5px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  background: #454545ed;
+  backdrop-filter: blur(15px);
+  box-shadow:
+    inset 0 0 0 0.5px #fff2,
+    0 2px 6px #0003;
+  color: #fffe;
+  z-index: 2;
+}
+.app-preview .preview-action:hover {
+  background: #636363f5;
+}
+.app-preview .preview-action:active {
+  transform: scale(0.94);
+}
+.mail-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  text-align: center;
+  padding: 0 6px;
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 16px;
+  letter-spacing: -0.15px;
+  color: rgb(255 255 255 / 70%);
+}
+.mail-rows {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: inherit;
+}
+.mail-letter {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px 11px;
+  height: 84px;
+  font: inherit;
+  line-height: 16px;
+  isolation: isolate;
+  width: 100%;
+  position: relative;
+  text-align: start;
+  letter-spacing: inherit;
+}
+.mail-letter + .mail-letter {
+  margin-top: 1px;
+}
+.mail-letter + .mail-letter::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  inset-inline: 11px;
+  height: 1px;
+  background: #ffffff17;
+}
+.mail-letter:is(:hover, :focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 7px;
+  background: #ffffff16;
+  z-index: -1;
+}
+.mail-letter > span:first-child {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+}
+.mail-letter strong {
+  font-weight: 600;
+  color: #fff;
+}
+.mail-letter time,
+.mail-letter small {
+  font-size: 12px;
+  color: rgb(255 255 255 / 55%);
+}
+.mail-letter small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 15px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.mail-letter:last-child small {
+  padding-inline-end: 38px;
+}
+.calendar-scroll {
+  width: 100%;
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+  scrollbar-width: none;
+}
+.calendar-timeline {
+  width: 100%;
+  position: relative;
+}
+.calendar-hour,
+.calendar-now {
+  position: absolute;
+  left: 42px;
+  right: 0;
+  height: 0.5px;
+  background: #ffffff30;
+}
+.calendar-hour time {
+  position: absolute;
+  color: #ffffffb5;
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  top: -6px;
+  line-height: 12px;
+  right: calc(100% + 6px);
+  white-space: nowrap;
+}
+.calendar-now {
+  background: #fff6d4;
+  height: 1px;
+  pointer-events: none;
+  box-shadow: 0 0 2px #0002;
+}
+.calendar-now::before {
+  content: '';
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  top: -2px;
+  left: -2.5px;
+  border-radius: 50%;
+  background: inherit;
+}
+.calendar-block {
+  position: absolute;
+  width: calc((100% - 50px) / var(--columns) - 2px);
+  left: calc(45px + (100% - 50px) * var(--lane) / var(--columns));
+  border-radius: 4px;
+  display: flex;
+  color: color-mix(in srgb, var(--event-color), #fff 67%);
+  background: color-mix(in srgb, var(--event-color) 45%, #15151a);
+  border-left: 2px solid color-mix(in srgb, var(--event-color), white 32%);
+  overflow: hidden;
+}
+.calendar-block.invited,
+.calendar-block.tentative {
+  background: color-mix(in srgb, var(--event-color) 24%, #15151a);
+  outline: 1px dashed var(--event-color);
+  outline-offset: -1px;
+}
+.calendar-block:hover {
+  filter: brightness(1.2);
+}
+.calendar-details {
+  min-width: 0;
+  padding: 1px 5px;
+  font-size: 11px;
+  font-weight: 570;
+  text-align: start;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-direction: column;
+  flex: 1;
+  line-height: 15px;
+}
+.calendar-details small {
+  font-size: 10px;
+  font-weight: 450;
+  opacity: 0.86;
+}
+.calendar-call {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  align-self: center;
+  max-height: 100%;
+  border-radius: 4px;
+  margin-right: 2px;
+}
+.calendar-call:hover {
+  background: #fff3;
+}
+.app-preview .calendar-gear {
+  right: 47px;
+}
+.calendar-gear svg {
+  stroke: currentColor;
+}
+.calendar-gear circle {
+  stroke: #454545;
+  fill: #454545;
+}
+.calendar-unavailable {
+  height: 100%;
+  display: grid;
+  gap: 5px;
+  place-content: center;
+  text-align: center;
+}
+.calendar-unavailable strong {
+  font-weight: 500;
+  color: #ffffff99;
+}
+.calendar-unavailable:hover span {
+  text-decoration: underline;
+}
+.favorite:has(.calendar-countdown) {
+  flex-direction: column;
+  gap: 1.5px;
+}
+.calendar-countdown {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 12px;
+  color: inherit;
+  opacity: 0.8;
+  letter-spacing: -0.18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.meeting-card {
+  margin: 3px 9px 5px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--tile-fill);
+  border-radius: 11px;
+  padding: 8px 9px 8px 11px;
+  animation: preview-reveal 170ms var(--spring);
+  -webkit-app-region: no-drag;
+}
+.meeting-description {
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  line-height: 16px;
+}
+.meeting-card strong {
+  font-weight: 570;
+  font-size: 12px;
+}
+.meeting-card small {
+  font-size: 11px;
+  opacity: 0.66;
+}
+.meeting-card button {
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  border-radius: 6px;
+  color: white;
+  background: #2474ef;
+  height: 25px;
+  min-width: 42px;
+  padding: 0 9px;
+  font-weight: 550;
+}
+.meeting-card button:hover {
+  filter: brightness(1.13);
+}
+.meeting-card button:active {
+  filter: brightness(0.9);
+}

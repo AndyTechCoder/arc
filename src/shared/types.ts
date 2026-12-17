@@ -61,6 +61,7 @@ export interface GitHubFeed {
 }
 export interface Tab extends Item {
   pull?: PullRequest & { managedBy: ID }
+  calendar?: import('./calendar').CalendarOptions
   kind: 'tab'
   name?: string
   pages: Page[]
@@ -172,6 +173,11 @@ export interface Preferences {
   warnBeforeQuit: boolean
   folderPreview: boolean
   recentPreview: boolean
+  gmailPreview: boolean
+  googleCalendarPreview: boolean
+  notionCalendarPreview: boolean
+  outlookCalendarPreview: boolean
+  outlookMailPreview: boolean
   haptics: boolean
   dragFromTop: boolean
   accountName: string

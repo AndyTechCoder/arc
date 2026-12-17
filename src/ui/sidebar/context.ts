@@ -1,3 +1,4 @@
+import { chooseCalendar, liveMenu } from './liveCalendar'
 import { refreshPulls } from '../spaces/GitHubFolder'
 import { archiveRange, sidebarMenu } from '../../shared/sidebarMenu'
 import {
@@ -59,6 +60,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     loaded,
   })
   if (!entries.length) return
+  if (ids.length === 1) entries.unshift(...liveMenu(id))
   // Opening a native menu suspends focus. A different window can edit
   // this Space while it is open, so re-check the selection on return.
   const result = await request('menu', { items: entries })
@@ -71,6 +73,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     return
   const targets = descendants(state.data, ids).flatMap((key) => tabById(state.data, key)?.pages ?? [])
   const folder = selected.kind === 'folder'
+  if (result.startsWith('calendar:')) return chooseCalendar(id, result)
   if (result.startsWith('main:')) {
     await request('transferTabs', { ids, active: id, spaceId: result.slice(5) })
     return

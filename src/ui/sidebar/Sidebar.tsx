@@ -61,6 +61,8 @@ import { itemMenu } from './context'
 import { beginDrag, indicator } from './drag'
 import { Speaker } from './NowPlaying'
 import { Shelf } from './Shelf'
+import { useLiveCalendars } from './liveCalendar'
+import { CalendarTime, JoinCard } from './AppPreview'
 import { usePreviewHover } from './previewHover'
 import type { PageJourney } from './paging'
 import { themeValues } from '../../shared/themes'
@@ -237,6 +239,7 @@ function Favorite({ item }: { item: Tab }) {
           size={host === 'youtube.com' ? 21 : host === 'calendar.google.com' ? 20 : 16}
         />
       )}
+      {!split && <CalendarTime item={item} />}
       {music && (
         <span className="music-particles" aria-hidden>
           <i>♪</i>
@@ -982,6 +985,7 @@ function resize(e: PointerEvent) {
 
 export function Sidebar({ journey }: { journey?: PageJourney }) {
   usePreviewHover()
+  useLiveCalendars()
   const s = useUI()
   const { page, profile } = current(s)
   const pins = useSidebarPins(profile)
@@ -1019,6 +1023,7 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
         </div>
       )}
       <SpaceList journey={journey} extensions={pins.grid} />
+      {!drafting && <JoinCard />}
       <Shelf />
       {drafting ? <div className="sidebar-footer" /> : <Dock journey={journey} />}
       {journey?.kind === 'end' && s.options.mode === 'browser' && <NewSpaceEdge />}

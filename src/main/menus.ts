@@ -310,6 +310,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
         ...actions('-', 'nextTab', 'previousTab'),
         { ...cmd('reveal'), accelerator: keys.reveal ? accelerator(keys.reveal, mac) : undefined },
         divider,
+        cmd('joinMeeting'),
         cmd('clearToday', 'Clear Today'),
         cmd('resetSpace', 'Reset all tabs in this Space'),
       ],

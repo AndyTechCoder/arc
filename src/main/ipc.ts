@@ -1,6 +1,7 @@
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
 import { sampleToolbar } from './toolbarSample'
+import { calendarPreview, mailPreview } from './appPreview'
 import { liveCapture, captureViewport } from './liveCapture'
 import { easelLink } from './easelLink'
 import { copyEaselItem, pasteEaselItem } from './easelClipboard'
@@ -296,6 +297,8 @@ export function serveIPC(
         return
       return appKit.desktopPicture()
     },
+    calendarPreview,
+    mailPreview,
     toolbarColor: (ctx, { id, dark }) => sampleToolbar(ownedGuest(ctx, id), dark),
     captureViewport: (ctx, id) => captureViewport(ownedGuest(ctx, id)),
     liveCapture,
