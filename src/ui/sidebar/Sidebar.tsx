@@ -139,6 +139,25 @@ function PeekBadge({ id, favorite = false }: { id: ID; favorite?: boolean }) {
   )
 }
 
+function recordingIn(s: ReturnType<typeof get>, item: SidebarItem) {
+  const peek = peekOn(s, item.id)
+  const recordingPeek = !!(peek && s.awake[peek.id]?.media?.call)
+  return (part: Page) =>
+    !!s.awake[part.id]?.media?.call ||
+    (recordingPeek && item.kind === 'tab' && part.id === item.activePage)
+}
+
+function RecordingDot() {
+  return (
+    <span
+      className="recording-dot"
+      role="img"
+      aria-label="Using camera or microphone"
+      data-tip="Using camera or microphone"
+    />
+  )
+}
+
 function Favorite({ item }: { item: Tab }) {
   const s = useUI()
   const page = activePage(item)
@@ -149,6 +168,7 @@ function Favorite({ item }: { item: Tab }) {
   const host = hostOf(home.url)
   const special = ['youtube.com', 'calendar.google.com', 'mail.google.com'].includes(host)
   const music = status?.audible && musicSite(host)
+  const recording = recordingIn(s, item)
   const split = item.pages.length > 1
   return (
     <div
@@ -179,6 +199,7 @@ function Favorite({ item }: { item: Tab }) {
               data-tip-cursor
               onClick={(event) => select(event, item.id, part.id)}
             >
+              {recording(part) && <RecordingDot />}
               <Favicon {...(part.home ?? part)} size={item.pages.length > 2 ? 12 : 16} />
             </button>
           ))}
@@ -200,6 +221,7 @@ function Favorite({ item }: { item: Tab }) {
           <i>♪</i>
         </span>
       )}
+      {(!split || item.icon) && item.pages.some(recording) && <RecordingDot />}
       <PeekBadge id={item.id} favorite />
       {status?.loading && <span className="mini-progress" />}
       {status?.audible && !music && <Volume2 className="fav-sound" size={11} />}
@@ -454,6 +476,7 @@ function Row({
       : untitled
         ? 'Untitled'
         : titleOf(item)
+  const recording = recordingIn(s, item)
   const isPlaying = status?.audible
   const icon = item.icon
   const dev = today && page && developer(page, s)
@@ -508,6 +531,7 @@ function Row({
               data-tip={p.title}
               data-tip-cursor
             >
+              {recording(p) && <RecordingDot />}
               <Favicon {...p} />
               <span className="truncate">{p.title}</span>
               {paneClose && (
@@ -529,6 +553,7 @@ function Row({
           ))
         ) : (
           <>
+            {!folder && item.pages.some(recording) && <RecordingDot />}
             {away && page && !editing ? (
               <PinIcon id={item.id} page={page} icon={icon} />
             ) : (

@@ -126,6 +126,12 @@ The public class, property and command identifiers come from the reference bundl
 
 The URL comes from Chromium. When an embedded frame disappears without clearing it, the browser discards the preview. Chromium does not always identify which frame the pointer is over. In that case an unrelated frame unloading can also clear the preview.
 
+## Recording indicators
+
+The [Arc call observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md) place a 7 pt red dot at the usual favicon position and move the favicon 14 pt. Each half of the pulse lasts 750 ms. A split shows it on the individual pane. A Favorite uses the tile corner and a Peek uses its owner. The amount of white in the pulse and those two placements are estimates.
+
+The indicator follows successful main-frame camera and microphone requests and live clones of their tracks, including muted tracks. A stopped track or a committed navigation clears it. The page bridge cannot see all embedded frames, extensions or captures by the OS. Check the system privacy indicators as well.
+
 ## Unsaved changes
 
 A web navigation can deliver Electron's [will-prevent-unload](https://www.electronjs.org/docs/latest/api/web-contents#event-will-prevent-unload). Chromium makes the check and the browser asks whether to override a veto. Deleting a webview from an Electron window can destroy its contents without that event. The app asks affected interactive top-level documents about a cancelable `beforeunload` event before committing a close, Archive, Profile change, tab transfer or quit. Cancel preserves the whole selection. After 1.6 seconds of silence, the prompt identifies an unresponsive page.

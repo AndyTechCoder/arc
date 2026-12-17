@@ -131,14 +131,29 @@ test('a simulated call shows capture controls only while its tracks are live', a
   const p = d.page
   const card = p.locator('.mini-player')
   const prompt = p.locator('.permission')
+  const tab = (await d.snapshot()).spaces[0].activeId!
+  const protectedIds = () => p.evaluate(() => window.arc.request('protectedTabs', undefined))
+  const row = p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
+  const dot = row.locator('.recording-dot')
+  const icon = row.locator('.row-icon')
+  const before = (await icon.boundingBox())!
   await d.guest(`
     window.callResult='waiting'
     navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(stream=>{
       window.call=stream;window.callResult='ok'
     },e=>window.callResult=e.name);true`)
   await expect(prompt).toBeVisible()
+  await expect(dot).toHaveCount(0)
   await prompt.getByText('Allow Once', { exact: true }).click()
   await expect.poll(() => d.guest('window.callResult')).toBe('ok')
+  await expect(dot).toBeVisible()
+  expect(await dot.boundingBox()).toMatchObject({ width: 7, height: 7, x: before.x + 2 })
+  expect((await icon.boundingBox())!.x - before.x).toBe(14)
+  await expect(dot).toHaveCSS('animation-duration', '0.75s')
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(dot).toHaveCSS('animation-iteration-count', '1')
+  await expect(dot).toBeVisible()
+  await p.emulateMedia({ reducedMotion: null })
   await start(d)
   await expect(card).toBeVisible()
   await expect(card.locator('.playback-buttons button')).toHaveCount(3)
@@ -168,8 +183,18 @@ test('a simulated call shows capture controls only while its tracks are live', a
   await cam.click()
   await expect(cam).toHaveAttribute('aria-pressed', 'false')
   expect(await read('call.getVideoTracks()[0].enabled')).toBe(false)
-  await read('call.getTracks().forEach(t=>t.stop())')
+  await expect(dot).toBeVisible()
+  await expect.poll(protectedIds).toContain(tab)
+  await read(
+    'window.more=call.clone();window.mic=more.getAudioTracks()[0].clone();call.getTracks().forEach(t=>t.stop());more.getTracks().forEach(t=>t.stop());true',
+  )
+  await expect(dot).toBeVisible()
+  await expect(card).toBeVisible()
+  await read('mic.stop()')
   await expect(card).toHaveCount(0)
+  await expect(dot).toHaveCount(0)
+  await expect.poll(protectedIds).not.toContain(tab)
+  expect((await icon.boundingBox())!.x).toBe(before.x)
 })
 
 async function inPicture(d: Desktop) {
@@ -241,4 +266,30 @@ test('automatic picture in picture follows the visible video tab and comes back 
   await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
   await d.ready('Hotel de Russie')
   await expect.poll(() => d.guest('!!document.pictureInPictureElement')).toBe(false)
+})
+
+test('the recording marker follows the capturing pane and clears on navigation', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  expect(
+    await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('use-fake-device-for-media-stream')),
+  ).toBe(true)
+  await d.guest('navigator.mediaDevices.getUserMedia({audio:true}).then(s=>window.activeStream=s);true')
+  await d.page.locator('.permission').getByText('Allow Once', { exact: true }).click()
+  const dot = d.page.locator('.side-row .recording-dot')
+  await expect(dot).toBeVisible()
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  const chip = d.page.locator('.pane-chip').filter({ hasText: 'Hotel de Russie' })
+  await expect(chip.locator('.recording-dot')).toBeVisible()
+  await expect(dot).toHaveCount(1)
+  await d.snap(info.outputPath('recording-split.png'))
+  await chip.click()
+  await d.ready('Hotel de Russie')
+  await d.guest("location.assign('/elsewhere')")
+  await d.ready('Around Rome')
+  await expect(dot).toHaveCount(0)
 })

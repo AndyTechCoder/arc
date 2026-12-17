@@ -49,16 +49,47 @@ function sessionControls() {
   // Only track a capture the page started successfully. Do not enumerate
   // devices, open streams, or move media data between worlds.
   if (devices?.getUserMedia) {
+    const known = new WeakSet<MediaStreamTrack>()
+    function follow(track: MediaStreamTrack) {
+      if (known.has(track) || track.readyState === 'ended') return
+      known.add(track)
+      capture.add(new WeakRef(track))
+      track.addEventListener('ended', signal, { once: true })
+    }
+    // Some call clients keep a clone alive after stopping the original.
+    // Stopping a track directly does not fire its 'ended' event.
+    const tracks = MediaStreamTrack.prototype
+    tracks.stop = new Proxy(tracks.stop, {
+      apply(target, self, args) {
+        const result = Reflect.apply(target, self, args)
+        if (known.has(self)) signal()
+        return result
+      },
+    })
+    tracks.clone = new Proxy(tracks.clone, {
+      apply(target, self, args) {
+        const copy = Reflect.apply(target, self, args)
+        if (known.has(self)) follow(copy)
+        return copy
+      },
+    })
+    MediaStream.prototype.clone = new Proxy(MediaStream.prototype.clone, {
+      apply(target, self, args) {
+        const copy = Reflect.apply(target, self, args)
+        const originals = self.getTracks() as MediaStreamTrack[]
+        for (const [i, track] of copy.getTracks().entries()) {
+          if (known.has(originals[i]) && originals[i].kind === track.kind) follow(track)
+        }
+        return copy
+      },
+    })
     devices.getUserMedia = new Proxy(devices.getUserMedia, {
       apply(target, self, args: [MediaStreamConstraints]) {
         const result = Reflect.apply(target, self, args)
         if (self === devices)
           void result.then(
             (stream: MediaStream) => {
-              for (const track of stream.getTracks()) {
-                capture.add(new WeakRef(track))
-                track.addEventListener('ended', signal, { once: true })
-              }
+              for (const track of stream.getTracks()) follow(track)
               signal()
             },
             () => {},

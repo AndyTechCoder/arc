@@ -288,6 +288,40 @@
 .favorite:active {
   transform: scale(0.99);
 }
+.recording-dot {
+  --recording-red: #ff3b30;
+  display: block;
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--recording-red);
+  animation: recording-pulse 0.75s ease-in-out infinite alternate;
+}
+.dark .recording-dot {
+  --recording-red: #ff453a;
+}
+.side-row .recording-dot {
+  margin-right: -1px;
+}
+.side-row > .recording-dot {
+  translate: 2px 0;
+}
+.favorite .recording-dot {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  z-index: 1;
+}
+.favorite-panes button:has(.recording-dot) {
+  position: relative;
+}
+@keyframes recording-pulse {
+  to {
+    background-color: color-mix(in srgb, var(--recording-red) 40%, white);
+  }
+}
+
 .fav-sound {
   position: absolute;
   right: 4px;
@@ -754,7 +788,7 @@
   margin: 0;
 }
 
-.pane-chip span:empty {
+.pane-chip .truncate:empty {
   display: none;
 }
 .split-tab .row-close:not(.pane-archive) {
