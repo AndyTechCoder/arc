@@ -1,5 +1,5 @@
 import { test, expect, mod, type Desktop } from './browser'
-import { pick, applicationAction } from './nativeMenu'
+import { pick } from './nativeMenu'
 
 const mailBase = 'https://mail.google.com/mail/u/2/'
 
@@ -253,7 +253,14 @@ test('Join Meeting opens the active call and clicking New Event uses the account
   const tile = await pin(d, calendarHome)
   await expect(tile.locator('.calendar-countdown')).toBeVisible()
   if (process.platform === 'darwin') await d.page.keyboard.press('Control+Meta+j')
-  else await applicationAction(d, 'joinMeeting')
+  else {
+    await d.page.keyboard.press(mod + '+t')
+    await d.page.getByRole('combobox', { name: /Search or Enter URL/ }).fill('Join Meeting')
+    await d.page
+      .getByRole('option', { name: /Join Meeting/ })
+      .first()
+      .click()
+  }
   await expect.poll(() => d.guest('location.href')).toBe(meetingLink)
   await tile.hover()
   const card = d.page.getByRole('dialog', { name: 'Google Calendar Preview' })
