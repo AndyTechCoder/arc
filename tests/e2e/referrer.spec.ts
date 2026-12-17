@@ -218,10 +218,30 @@ test('Command-arrows use history and the opener while text fields, editors and s
     },true)
     true`)
   const editorKey = await editorArrows(d)
+  const selection = () =>
+    d.page.evaluate(async () => {
+      const fields = await Promise.all(
+        [...document.querySelectorAll('webview')].map(async (view) => {
+          const el = view as Electron.WebviewTag
+          return el.executeJavaScript(`(()=>{
+        const input=document.querySelector('input')
+        return {title:document.title,received:window.receivedArrows,element:document.activeElement.tagName,start:input?.selectionStart,end:input?.selectionEnd}
+      })()`)
+        }),
+      )
+      return { current: document.querySelector('.side-row.current')?.getAttribute('aria-label'), fields }
+    })
+  const range = (received: number, end: number) =>
+    expect.poll(selection).toMatchObject({
+      current: 'Italian Gardens',
+      fields: expect.arrayContaining([
+        expect.objectContaining({ title: 'Italian Gardens', element: 'INPUT', received, start: 0, end }),
+      ]),
+    })
   await editorKey(false)
-  await expect.poll(() => d.guest('document.querySelector("input").selectionStart')).toBe(0)
+  await range(1, 0)
   await editorKey(true)
-  await expect.poll(() => d.guest('document.querySelector("input").selectionEnd')).toBe(7)
+  await range(2, 7)
   await d.guest(`
     const holder = document.createElement('div')
     document.body.appendChild(holder)

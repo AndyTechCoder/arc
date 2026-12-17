@@ -134,13 +134,17 @@ static const size_t commandCount = sizeof(commands)/sizeof(commands[0]);
 
 - (void)accept:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
   @autoreleasepool {
-    if (!NSThread.isMainThread || !self.delivery || self.waiting.count >= 32 ||
-        event.data.length > 512 * 1024) {
-      sendError(reply, -1708, @"Cannot handle this Apple Event.");
+    // An in-process sender can invoke the handler on its own worker.
+    // NSAppleEventManager must suspend the event on the incoming thread.
+    if (event.data.length > 512 * 1024) {
+      sendError(reply, -1700, @"This Apple Event is too large.");
       return;
     }
-    NSNumber *token = @(self.serial + 1);
-    self.serial = token.unsignedIntValue;
+    NSNumber *token;
+    @synchronized (self) {
+      token = @(self.serial + 1);
+      self.serial = token.unsignedIntValue;
+    }
     NSData *json = nil;
     @try {
       NSMutableDictionary *body = [@{@"token":token, @"command":[tag(event.eventClass)
@@ -169,18 +173,26 @@ static const size_t commandCount = sizeof(commands)/sizeof(commands[0]);
     }
     NSAppleEventManagerSuspensionID sid = [NSAppleEventManager.sharedAppleEventManager suspendCurrentAppleEvent];
     if (!sid) {
-      sendError(reply, -1708, @"Could not defer this Apple Event.");
+      sendError(reply, -1712, @"Could not defer this Apple Event.");
       return;
     }
-    self.waiting[token] = [NSValue valueWithPointer:sid];
-    void *payload = (__bridge_retained void *)json;
-    if (napi_call_threadsafe_function(self.delivery, payload, napi_tsfn_nonblocking) != napi_ok) {
-      (void)CFBridgingRelease(payload);
-      [self finish:token result:nil];
-      return;
-    }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-      [self finish:token result:nil];
+    // The manager supports resuming a suspension on another thread.
+    // Keep all access to the pending replies and Node handle on main.
+    dispatch_async(dispatch_get_main_queue(), ^{
+      self.waiting[token] = [NSValue valueWithPointer:sid];
+      if (!self.delivery || self.waiting.count > 32) {
+        [self finish:token result:nil];
+        return;
+      }
+      void *payload = (__bridge_retained void *)json;
+      if (napi_call_threadsafe_function(self.delivery, payload, napi_tsfn_nonblocking) != napi_ok) {
+        (void)CFBridgingRelease(payload);
+        [self finish:token result:nil];
+        return;
+      }
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        [self finish:token result:nil];
+      });
     });
   }
 }

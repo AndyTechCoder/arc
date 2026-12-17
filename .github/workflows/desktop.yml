@@ -141,6 +141,7 @@ jobs:
         with:
           name: macOS-browser-tests
           path: |
+            test-player/**/error-context.md
             test-results/**/*.png
             test-results/packaged-timing/*.jpg
             playwright-report/

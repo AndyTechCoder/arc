@@ -212,8 +212,9 @@ export function installAppleEvents(open: Open, testing: boolean) {
     )
   const binding = appKit
   if (!binding) return
-  binding.listen((message) => {
+  const installed = binding.listen((message) => {
     const event = JSON.parse(message) as EventBody
     void receive(event).then((result) => binding.reply(event.token, JSON.stringify(result)))
   })
+  if (!installed) console.warn('Could not register browser Apple Events')
 }
