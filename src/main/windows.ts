@@ -15,6 +15,7 @@ export interface WindowContext {
   inactive?: boolean
   sharedTab?: boolean
   promoted?: boolean
+  lastFocus?: number
   ready: boolean
   firstPaint?: () => void
   queue: (() => void)[]

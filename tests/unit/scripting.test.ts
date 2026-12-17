@@ -1,0 +1,148 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { catalog } from '../../src/main/scripting/catalog'
+import { EventError, handleEvent, type Item } from '../../src/main/scripting/terms'
+import { createWorkspace, makeFolder, openTab } from '../../src/shared/workspace'
+import type { WindowState } from '../../src/shared/bridge'
+
+const spec = (want: string, form: string, seld: unknown, from?: unknown) => ({
+  $: 'obj ',
+  want,
+  form,
+  seld,
+  from,
+})
+const attribute = (code: string, owner: unknown) => spec('prop', 'prop', code, owner)
+const first = spec('WiND', 'indx', 'firs')
+const all = spec('tAbB', 'indx', 'all ', first)
+const read = (root: Item, query: unknown) =>
+  handleEvent(root, { token: 1, command: 'coregetd', '----': query }, async () =>
+    assert.fail('A query tried to change state'),
+  )
+
+function sample() {
+  const data = createWorkspace()
+  const [personal, work] = data.spaces
+  const fave = openTab(
+    data,
+    'https://shared.example/',
+    { zone: 'favorites', spaceId: personal.id },
+    'Shared',
+  )
+  const folderId = makeFolder(data, { zone: 'pinned', spaceId: work.id }, 'Folder')
+  openTab(data, 'https://work.example/pin', { zone: 'pinned', spaceId: work.id, folderId }, 'Saved')
+  const selected = openTab(
+    data,
+    'https://work.example/one',
+    { zone: 'today', spaceId: work.id },
+    'Working',
+  )
+  const other = openTab(
+    data,
+    'https://home.example/one',
+    { zone: 'today', spaceId: personal.id },
+    'Home',
+  )
+  const state: WindowState = {
+    spaceId: work.id,
+    selected: { [work.id]: selected.id },
+    protectedIds: [],
+    layout: { sidebarWidth: 228, sidebarHidden: false, toolbar: false, folders: {}, collapsed: {} },
+  }
+  const root = catalog('Arc Rebuilt', '0.1.0', true, [
+    {
+      id: '3',
+      data,
+      state,
+      mode: 'browser',
+      fields: {},
+      pages: new Map([[selected.activePage, { loading: true, title: 'Workspace title' }]]),
+    },
+  ])
+  return { root, personal, work, fave, selected, other }
+}
+
+test('the scripting dictionary stays synchronized with the supported public commands', () => {
+  const text = readFileSync('src/mac/ArcRebuilt.sdef', 'utf8')
+  const codes = Array.from(text.matchAll(/<command name="[^"]+" code="([^"]+)"/g), (m) => m[1])
+  assert.deepEqual(codes, [
+    'corecrel',
+    'corecnte',
+    'coreclos',
+    'CrSelect',
+    'CrSuBack',
+    'CrSuFwd ',
+    'CrSuRlod',
+    'CrSustop',
+    'CrSuExJa',
+    'SpaFocus',
+  ])
+  for (const match of text.matchAll(/<(?:class|property|parameter) name="[^"]+" code="([^"]+)"/g))
+    assert.equal(match[1].length, 4)
+})
+
+test('numbered tabs start in the active Space and include shared Favorites once and closed folders', async () => {
+  const { root, personal, work, fave, selected, other } = sample()
+  assert.deepEqual(await read(root, attribute('pnam', spec('sPaC', 'indx', 'all ', first))), [
+    'Personal',
+    'Work',
+  ])
+  assert.deepEqual(await read(root, attribute('pnam', attribute('acSp', first))), 'Work')
+  assert.deepEqual(await read(root, attribute('ldng', attribute('acTa', first))), true)
+  assert.deepEqual(await read(root, attribute('pnam', attribute('acTa', first))), 'Workspace title')
+  assert.deepEqual(
+    await read(
+      root,
+      attribute('loca', spec('tAbB', 'indx', 'all ', spec('sPaC', 'name', 'Work', first))),
+    ),
+    ['topApp', 'pinned', 'unpinned'],
+  )
+  const ids = (await read(root, attribute('ID  ', all))) as string[]
+  assert.equal(ids.filter((id) => id === fave.id).length, 1)
+  assert.equal(ids[0], fave.id)
+  assert.equal(ids[2], selected.id)
+  assert.equal(ids.at(-1), other.id)
+  assert.equal(await read(root, attribute('pnam', spec('tAbB', 'indx', -1, first))), 'Home')
+  assert.equal(await read(root, attribute('ID  ', spec('sPaC', 'name', 'personal', first))), personal.id)
+  assert.deepEqual(await read(root, attribute('acTa', first)), {
+    ref: 'tAbB',
+    id: selected.id,
+    parent: { ref: 'sPaC', id: work.id, parent: { ref: 'WiND', id: '3' } },
+  })
+  assert.equal(
+    await handleEvent(
+      root,
+      { command: 'corecnte', token: 1, kocl: 'tAbB', '----': first },
+      async () => {},
+    ),
+    ids.length,
+  )
+})
+
+test('whose filters apply only to scriptable properties and reject arbitrary object traversal', async () => {
+  const { root } = sample()
+  const exam = { $: 'exmn' }
+  const query = spec(
+    'tAbB',
+    'test',
+    { $: 'cmpd', obj1: attribute('URL ', exam), obj2: 'WORK.EXAMPLE', relo: 'cont' },
+    first,
+  )
+  assert.deepEqual(await read(root, attribute('pnam', query)), ['Saved', 'Workspace title'])
+  for (const target of [
+    attribute('__proto__', first),
+    attribute('cookies', first),
+    spec('tAbB', 'indx', 0, first),
+    spec('tAbB', 'ID  ', 'unknown', first),
+    spec(
+      'tAbB',
+      'test',
+      { $: 'cmpd', obj1: attribute('body', exam), obj2: 'test', relo: '=   ' },
+      first,
+    ),
+  ]) {
+    await assert.rejects(read(root, target), (e) => e instanceof EventError && e.code === -1728)
+  }
+  await assert.rejects(read(root, { $: 'file', name: 'unknown' }), EventError)
+})

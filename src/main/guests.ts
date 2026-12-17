@@ -127,6 +127,27 @@ type Launch = Requests['prepareGuest'][0]
 const pending = new WeakMap<WindowContext, Map<string, Launch>>()
 const launches = new WeakMap<WebContents, Launch>()
 
+// Limit scripting to guests that were admitted by this specific window.
+export function liveDocuments(ctx: WindowContext) {
+  const mapped = new Map<
+    string,
+    { guest: WebContents; active: boolean; loading: boolean; title: string }
+  >()
+  for (const entry of guestPreferences.values()) {
+    const guest = webContents.fromId(entry.id)
+    if (guest?.hostWebContents !== ctx.window.webContents) continue
+    const page = launches.get(guest)
+    if (page)
+      mapped.set(page.pageId, {
+        guest,
+        active: entry.active && entry.visible,
+        loading: guest.isLoadingMainFrame(),
+        title: guest.getTitle(),
+      })
+  }
+  return mapped
+}
+
 export async function prepareGuest(ctx: WindowContext, launch: Launch) {
   if (!webURL(launch.url)) throw Error('Unsupported URL')
   await installed(profileSession(ctx, launch.profileId))

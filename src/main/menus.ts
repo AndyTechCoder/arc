@@ -8,6 +8,7 @@ import {
   type WebContents,
   type ContextMenuParams,
 } from 'electron'
+import { javascriptMenuItem } from './scripting/consent'
 import { extensionMenu } from './extensions'
 import { accelerator, commandsById, keyFor } from '../shared/commands'
 import { languageName, targetLanguage } from '../shared/languages'
@@ -243,6 +244,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
             ...actions('source', 'devtools', 'inspect'),
             cmd('console', 'JavaScript Console'),
             ...actions('network', 'devMode'),
+            ...(mac ? [divider, javascriptMenuItem()] : []),
           ],
         },
         divider,

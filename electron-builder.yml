@@ -33,7 +33,11 @@ mac:
   target:
     - dmg
     - zip
+  extraResources:
+    - from: src/mac/ArcRebuilt.sdef
+      to: ArcRebuilt.sdef
   extendInfo:
+    OSAScriptingDefinition: ArcRebuilt.sdef
     NSCameraUsageDescription: Allow access when a site you approve uses your camera.
     NSMicrophoneUsageDescription: Allow access when a site you approve uses your microphone.
     NSLocationUsageDescription: Share your location with sites you approve.

@@ -3,7 +3,12 @@ import { existsSync } from 'node:fs'
 import type { WindowContext } from './windows'
 import type { Requests } from '../shared/bridge'
 
-type WindowAddon = { begin: (view: Buffer) => boolean; feedback: (pattern: number) => boolean }
+type WindowAddon = {
+  begin: (view: Buffer) => boolean
+  feedback: (pattern: number) => boolean
+  listen: (handler: (message: string) => void) => boolean
+  reply: (token: number, result: string) => void
+}
 
 function openAddon(): WindowAddon | undefined {
   if (process.platform !== 'darwin') return

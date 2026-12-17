@@ -1,0 +1,91 @@
+// Compiled in the test profile only. Exercise the OS transport by sending
+// Apple Events from a worker to this fixture's own PID, never to other apps.
+#import <Foundation/Foundation.h>
+#include <node_api.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct {
+  napi_async_work work;
+  napi_deferred promise;
+  char result[1024];
+} Sample;
+
+static NSAppleEventDescriptor *object(uint32_t type, uint32_t form, NSAppleEventDescriptor *key, NSAppleEventDescriptor *owner) {
+  NSAppleEventDescriptor *record = [NSAppleEventDescriptor recordDescriptor];
+  [record setDescriptor:[NSAppleEventDescriptor descriptorWithTypeCode:type] forKeyword:'want'];
+  [record setDescriptor:[NSAppleEventDescriptor descriptorWithEnumCode:form] forKeyword:'form'];
+  [record setDescriptor:key forKeyword:'seld'];
+  [record setDescriptor:owner ?: NSAppleEventDescriptor.nullDescriptor forKeyword:'from'];
+  return [record coerceToDescriptorType:'obj '];
+}
+
+static NSAppleEventDescriptor *property(NSAppleEventDescriptor *container, uint32_t key) {
+  return object('prop', 'prop', [NSAppleEventDescriptor descriptorWithTypeCode:key], container);
+}
+
+static NSAppleEventDescriptor *query(NSAppleEventDescriptor *target, Sample *sample) {
+  NSAppleEventDescriptor *event = [NSAppleEventDescriptor appleEventWithEventClass:'core' eventID:'getd'
+    targetDescriptor:[NSAppleEventDescriptor descriptorWithProcessIdentifier:getpid()] returnID:-1 transactionID:0];
+  [event setParamDescriptor:target forKeyword:'----'];
+  NSError *error = nil;
+  NSAppleEventDescriptor *reply = [event sendEventWithOptions:NSAppleEventSendWaitForReply|NSAppleEventSendNeverInteract
+                                    timeout:6 error:&error];
+  NSAppleEventDescriptor *result = [reply paramDescriptorForKeyword:'----'];
+  if (!result) {
+    NSString *summary = [NSString stringWithFormat:@"No result: %@ / %@",error,reply];
+    snprintf(sample->result, sizeof sample->result, "%s", summary.UTF8String);
+  }
+  return result;
+}
+
+static void execute(napi_env env, void *data) {
+  Sample *sample = data;
+  @autoreleasepool {
+    @try {
+      uint32_t first = 'firs';
+      NSAppleEventDescriptor *ordinal = [NSAppleEventDescriptor descriptorWithDescriptorType:'abso' bytes:&first length:4];
+      NSAppleEventDescriptor *window = object('WiND','indx',ordinal,nil);
+      NSAppleEventDescriptor *space = query(property(property(window,'acSp'),'pnam'),sample);
+      if (!space) return;
+      NSAppleEventDescriptor *tab = query(property(window,'acTa'),sample);
+      if (!tab) return;
+      if (tab.descriptorType != 'obj ') {
+        snprintf(sample->result, sizeof sample->result, "Expected tab reference: %s", tab.description.UTF8String);
+        return;
+      }
+      NSAppleEventDescriptor *title = query(property(tab,'pnam'),sample);
+      if (!title) return;
+      NSString *text = [NSString stringWithFormat:@"%@ / %@",space.stringValue,title.stringValue];
+      snprintf(sample->result, sizeof sample->result, "%s", text.UTF8String);
+    } @catch (NSException *exception) {
+      snprintf(sample->result, sizeof sample->result, "Exception: %s", exception.description.UTF8String);
+    }
+  }
+}
+
+static void complete(napi_env env, napi_status status, void *data) {
+  Sample *sample = data;
+  napi_value value;
+  napi_create_string_utf8(env, sample->result, NAPI_AUTO_LENGTH, &value);
+  napi_resolve_deferred(env, sample->promise, value);
+  napi_delete_async_work(env, sample->work);
+  free(sample);
+}
+static napi_value readPage(napi_env env, napi_callback_info info) {
+  Sample *sample = calloc(1, sizeof(Sample));
+  napi_value value, label;
+  napi_create_promise(env, &sample->promise, &value);
+  napi_create_string_utf8(env, "Browser test", NAPI_AUTO_LENGTH, &label);
+  napi_create_async_work(env, NULL, label, execute, complete, sample, &sample->work);
+  napi_queue_async_work(env, sample->work);
+  return value;
+}
+static napi_value init(napi_env env, napi_value exports) {
+  napi_value fn;
+  napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);
+  napi_set_named_property(env, exports, "readPage", fn);
+  return exports;
+}
+NAPI_MODULE(event_fixture, init)

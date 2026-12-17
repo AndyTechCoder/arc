@@ -29,6 +29,7 @@ export async function buildMacWindow() {
         '-framework',
         'AppKit',
         'src/mac/window.m',
+        'src/mac/events.m',
         '-o',
         output,
       ],

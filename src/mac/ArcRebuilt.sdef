@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="Arc Rebuilt">
+  <suite name="Browser" code="core" description="Work with windows, Spaces and tabs.">
+    <command name="make" code="corecrel" description="Open a window or a tab. Making a tab directly in the application opens Little Arc.">
+      <parameter name="new" code="kocl" type="type"/>
+      <parameter name="at" code="insh" type="location specifier" optional="yes"/>
+      <parameter name="with properties" code="prdt" type="record" optional="yes"/>
+      <result type="specifier"/>
+    </command>
+    <command name="count" code="corecnte">
+      <direct-parameter type="specifier"/>
+      <parameter name="each" code="kocl" type="type" optional="yes"/>
+      <result type="integer"/>
+    </command>
+    <command name="close" code="coreclos" description="Close a tab or window using the usual unsaved-changes checks.">
+      <direct-parameter type="specifier"/>
+    </command>
+    <command name="select" code="CrSelect" description="Switch to a tab in its Space.">
+      <direct-parameter type="specifier"/>
+    </command>
+    <command name="go back" code="CrSuBack">
+      <direct-parameter type="specifier"/>
+    </command>
+    <command name="go forward" code="CrSuFwd ">
+      <direct-parameter type="specifier"/>
+    </command>
+    <command name="reload" code="CrSuRlod">
+      <direct-parameter type="specifier"/>
+    </command>
+    <command name="stop" code="CrSustop">
+      <direct-parameter type="specifier"/>
+    </command>
+    <command name="execute" code="CrSuExJa" description="Run JavaScript in the selected website. Requires explicit permission in View → Developer.">
+      <direct-parameter type="specifier"/>
+      <parameter name="javascript" code="JvSc" type="text"/>
+      <result type="text"/>
+    </command>
+    <command name="focus" code="SpaFocus" description="Switch to a Space.">
+      <direct-parameter type="specifier"/>
+    </command>
+    <class name="application" code="capp" description="The running browser.">
+      <property name="name" code="pnam" type="text" access="r"/>
+      <property name="frontmost" code="pisf" type="boolean" access="r"/>
+      <property name="version" code="vers" type="text" access="r"/>
+      <element type="window"/>
+      <element type="tab" access="w" description="Create a Little Arc tab."/>
+    </class>
+    <class name="window" code="WiND" plural="windows">
+      <property name="id" code="ID  " type="text" access="r"/>
+      <property name="name" code="pnam" type="text" access="r"/>
+      <property name="index" code="pidx" type="integer" description="Set to 1 to bring this window to the front."/>
+      <property name="closeable" code="hclb" type="boolean" access="r"/>
+      <property name="minimizable" code="ismn" type="boolean" access="r"/>
+      <property name="minimized" code="pmnd" type="boolean"/>
+      <property name="resizable" code="prsz" type="boolean" access="r"/>
+      <property name="visible" code="pvis" type="boolean"/>
+      <property name="zoomable" code="iszm" type="boolean" access="r"/>
+      <property name="zoomed" code="pzum" type="boolean"/>
+      <property name="active tab" code="acTa" type="tab" access="r"/>
+      <property name="active space" code="acSp" type="space" access="r"/>
+      <property name="incognito" code="inco" type="boolean" description="Set at creation only."/>
+      <property name="mode" code="mode" type="text" description="Choose normal or incognito when creating a window."/>
+      <element type="tab" description="First the current Space, then the other Spaces."/>
+      <element type="space"/>
+    </class>
+    <class name="tab" code="tAbB" plural="tabs">
+      <property name="id" code="ID  " type="text" access="r"/>
+      <property name="title" code="pnam" type="text" access="r"/>
+      <property name="URL" code="URL " type="text"/>
+      <property name="loading" code="ldng" type="boolean" access="r"/>
+      <property name="location" code="loca" type="text" access="r" description="topApp, pinned or unpinned"/>
+    </class>
+    <class name="space" code="sPaC" plural="spaces">
+      <property name="id" code="ID  " type="text" access="r"/>
+      <property name="title" code="pnam" type="text" access="r"/>
+      <element type="tab"/>
+    </class>
+  </suite>
+</dictionary>

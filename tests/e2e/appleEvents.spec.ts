@@ -1,0 +1,199 @@
+import { createRequire } from 'node:module'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+import { applicationAction } from './nativeMenu'
+import { test, expect, type Desktop } from './browser'
+
+// This is the decoded public event format, passed entirely inside the
+// isolated app. Native descriptor tests also run on the Mac job.
+type Spec = Record<string, unknown>
+const spec = (want: string, seld: unknown, from: Spec | null = null, form = 'indx') => ({
+  $: 'obj ',
+  want,
+  seld,
+  from,
+  form,
+})
+const front = spec('WiND', 'firs')
+const space = (name: string) => spec('sPaC', name, front, 'name')
+const prop = (seld: string, from: Spec = front) => spec('prop', seld, from, 'prop')
+const tab = prop('acTa')
+const all = spec('tAbB', 'all ', front)
+function send(d: Desktop, command: string, target: Spec | null = null, extra: Spec = {}) {
+  return d.app.evaluate(
+    ({ app }, body) =>
+      new Promise<{ value?: unknown; error?: string; code?: number }>((resolve, reject) => {
+        if (!(app as NodeJS.EventEmitter).emit('test-apple-event', body, resolve))
+          reject(Error('No listener'))
+      }),
+    { token: 1, command, '----': target, ...extra },
+  )
+}
+async function get(d: Desktop, target: Spec) {
+  const response = await send(d, 'coregetd', target)
+  if (response.error) throw new Error(response.error)
+  return response.value
+}
+function asSpec(result: unknown): Spec {
+  const entry = result as { ref: string; id: string; parent?: unknown }
+  return spec(entry.ref, entry.id, entry.parent ? asSpec(entry.parent) : null, 'ID  ')
+}
+
+test('scripts read the selected Space first, create, change, select and close using stable tab identities', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  expect(await get(d, prop('pnam', tab))).toBe('Hotel de Russie')
+  expect(await get(d, prop('URL ', tab))).toBe(d.url)
+  expect(await get(d, prop('loca', tab))).toBe('unpinned')
+  const original = asSpec(await get(d, tab))
+  const result = await send(d, 'corecrel', null, {
+    subj: space('Work'),
+    kocl: 'tAbB',
+    prdt: { $: 'reco', 'URL ': d.url + 'next' },
+  })
+  expect(result.value).toMatchObject({ ref: 'tAbB', parent: { ref: 'sPaC' } })
+  const created = asSpec(result.value)
+  await d.ready('Italian Gardens')
+  expect(await get(d, prop('pnam', prop('acSp')))).toBe('Work')
+  expect(await get(d, prop('URL ', spec('tAbB', 1, front)))).toBe(d.url + 'next')
+  expect(await get(d, prop('URL ', all))).toContain(d.url)
+  expect(await get(d, prop('pnam', original))).toBe('Hotel de Russie')
+  expect(
+    await send(d, 'coresetd', prop('URL ', created), { data: d.url + 'elsewhere' }),
+  ).not.toHaveProperty('error')
+  await d.ready('Around Rome')
+  await send(d, 'CrSuBack', created)
+  await d.ready('Italian Gardens')
+  await send(d, 'CrSuFwd ', created)
+  await d.ready('Around Rome')
+  await send(d, 'SpaFocus', space('Personal'))
+  await d.ready('Hotel de Russie')
+  await send(d, 'CrSelect', created)
+  await d.ready('Around Rome')
+  await send(d, 'coreclos', created)
+  expect(await send(d, 'coredoex', created)).toEqual({ value: false })
+  expect(await send(d, 'coregetd', created)).toMatchObject({ code: -1728 })
+  await send(d, 'CrSelect', original)
+  await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).archive[0].tab.pages[0].url).toBe(d.url + 'elsewhere')
+})
+
+test('scripts reject unsafe destinations and unapproved page code, hide Incognito contents and distinguish Little Arc', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const home = asSpec(await get(d, front))
+  for (const url of [
+    'file:///etc/example',
+    'javascript:void(0)',
+    'https://user:pass@example.com/',
+    'arc://history',
+  ]) {
+    expect(await send(d, 'coresetd', prop('URL ', tab), { data: url })).toMatchObject({ code: -1700 })
+    expect(await send(d, 'corecrel', front, { kocl: 'tAbB', prdt: { 'URL ': url } })).toMatchObject({
+      code: -1700,
+    })
+  }
+  expect(await send(d, 'CrSuExJa', tab, { JvSc: 'document.title="changed"' })).toMatchObject({
+    code: -1743,
+  })
+  expect(await d.guest('document.title')).toBe('Hotel de Russie')
+  const next = d.app.waitForEvent('window')
+  const made = await send(d, 'corecrel', null, { kocl: 'WiND', prdt: { inco: true } })
+  const incognito = await next
+  const privateWindow = asSpec(made.value)
+  const field = incognito.getByRole('combobox', { name: /Search or Enter URL/ })
+  await field.fill(d.url + 'next')
+  await field.press('Enter')
+  await expect(incognito.locator('.side-row.current')).toContainText('Italian Gardens')
+  await expect.poll(() => get(d, prop('mode'))).toBe('incognito')
+  expect(await get(d, prop('inco', privateWindow))).toBe(true)
+  expect(await get(d, prop('pnam', privateWindow))).toBe('Incognito')
+  expect(await get(d, prop('acTa', privateWindow))).toBeNull()
+  expect(await get(d, all)).toEqual([])
+  expect(await send(d, 'corecnte', null, { kocl: 'WiND' })).toEqual({ value: 2 })
+  expect(await send(d, 'coresetd', prop('mode', privateWindow), { data: 'normal' })).toMatchObject({
+    code: -1708,
+  })
+  await send(d, 'coreclos', privateWindow)
+  await expect.poll(() => incognito.isClosed()).toBe(true)
+  const newLittle = d.app.waitForEvent('window')
+  const created = await send(d, 'corecrel', null, {
+    kocl: 'tAbB',
+    prdt: { 'URL ': d.url + 'elsewhere' },
+  })
+  const little = await newLittle
+  const littleTab = asSpec(created.value)
+  await expect.poll(() => get(d, prop('pnam', littleTab))).toBe('Around Rome')
+  expect(await get(d, prop('URL ', littleTab))).toBe(d.url + 'elsewhere')
+  await send(d, 'coreclos', littleTab)
+  await expect.poll(() => little.isClosed()).toBe(true)
+  expect(await get(d, prop('URL ', prop('acTa', home)))).toBe(d.url)
+})
+
+if (process.platform === 'darwin') {
+  test('a native Apple Event reads this Mac window and round-trips a tab reference', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const headers = createRequire(import.meta.url)('node-api-headers').include_dir
+    const fixture = join(d.profile, 'event_fixture.node')
+    execFileSync('xcrun', [
+      'clang',
+      '-fobjc-arc',
+      '-DNAPI_VERSION=8',
+      '-I',
+      headers,
+      '-bundle',
+      '-undefined',
+      'dynamic_lookup',
+      '-framework',
+      'Foundation',
+      'tests/mac/appleEvents.m',
+      '-o',
+      fixture,
+    ])
+    const result = await d.app.evaluate(async (_electron, path) => {
+      const req = process.getBuiltinModule('node:module')!.createRequire(path)
+      return req(path).readPage()
+    }, fixture)
+    expect(result).toBe('Personal / Hotel de Russie')
+  })
+
+  test('JavaScript permission requires an affirmative menu choice and ends at quit', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const javascript = () => send(d, 'CrSuExJa', tab, { JvSc: 'document.title' })
+    const switchPermission = async (response: number) => {
+      await d.app.evaluate(({ dialog }, answer) => {
+        const old = dialog.showMessageBoxSync
+        dialog.showMessageBoxSync = () => {
+          dialog.showMessageBoxSync = old
+          return answer
+        }
+      }, response)
+      await applicationAction(d, 'allowAppleEvents')
+    }
+    await switchPermission(0)
+    expect(await javascript()).toMatchObject({ code: -1743 })
+    await switchPermission(1)
+    expect(await javascript()).toEqual({ value: 'Hotel de Russie' })
+    await applicationAction(d, 'allowAppleEvents')
+    expect(await javascript()).toMatchObject({ code: -1743 })
+    await switchPermission(1)
+    expect(await javascript()).toEqual({ value: 'Hotel de Russie' })
+    await d.restart()
+    await d.ready('Hotel de Russie')
+    expect(await javascript()).toMatchObject({ code: -1743 })
+  })
+}

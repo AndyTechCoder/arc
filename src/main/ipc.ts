@@ -1,3 +1,4 @@
+import { scriptReply } from './scripting/requests'
 import { activeEdits, confirmPages } from './unload'
 import { feedback } from './appKit'
 import { setGrip } from './windowDrag'
@@ -80,6 +81,7 @@ export function serveIPC(
   const handlers: Handlers = {
     pulls,
     pullDetails,
+    scriptReply,
     bootstrap: (ctx) => {
       ctx.ready = true
       setImmediate(() => ctx.queue.splice(0).forEach((deliver) => deliver()))

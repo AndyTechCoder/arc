@@ -21,6 +21,7 @@ import { installMenu, syncViewMenu } from './menus'
 import { LibraryDB, WorkspaceStore } from './storage'
 import { windows, send, broadcast, type WindowContext } from './windows'
 import { cancelPrivateDownloads, downloadsDirectory } from './downloads'
+import { installAppleEvents } from './scripting/service'
 import { separateWorkspace } from '../shared/standalone'
 import { archiveTab, pageFor, tabFor } from '../shared/workspace'
 import { routeFor, webURL } from '../shared/urls'
@@ -280,6 +281,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   })
   window.on('always-on-top-changed', () => syncViewMenu(ctx))
   window.on('focus', () => {
+    ctx.lastFocus = performance.now()
     syncViewMenu(ctx)
     if (mode === 'browser') {
       lastBrowserId = id
@@ -422,6 +424,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
         () => windowSession.finish(),
       )
       updateMenu()
+      installAppleEvents(open, !!testing)
       nativeTheme.on('updated', () => {
         for (const ctx of windows.values()) send(ctx, 'appearance', nativeTheme.shouldUseDarkColors)
       })

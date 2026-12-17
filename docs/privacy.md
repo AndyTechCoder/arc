@@ -28,6 +28,10 @@ When a top-level page reports an input edit, Arc Rebuilt keeps a flag in memory 
 - **View Archive** lets you remove archived tabs. **View Downloads** manages download records and files. Exports, copies and backups you keep are separate.
 - Incognito uses a separate in-memory session and disables extensions and online suggestions. Downloaded files, anything you copy or share, and records held by sites, networks and your operating system may remain after the window closes.
 
+## Mac automation
+
+Apps that macOS allows to send Apple Events to Arc Rebuilt can inspect regular windows, titles and URLs and control tabs. The browser withholds Incognito tab and Space details. The optional **Allow JavaScript from Apple Events** switch applies only to this launch and requires a separate confirmation. It lets authorized apps read and change the selected website using JavaScript. A website may be signed in. Review [script permissions](applescript.md#permissions-and-limits) before enabling it.
+
 ## Site access
 
 Choose **Site Control Center** to change a site's permissions. Extensions and custom Boost scripts you enable may see and change page contents. Install only extensions you trust. A page capture may include names, account details or other private information. Review the image or document before sharing it.

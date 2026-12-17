@@ -1,3 +1,4 @@
+import { runScriptAction } from './browser/scripting'
 import { createRoot } from 'react-dom/client'
 import { webURL } from '../shared/urls'
 import { commandsById, shortcutText } from '../shared/commands'
@@ -128,6 +129,7 @@ async function start() {
   if (boot.options.mode !== 'settings') trackWindow()
   const on = window.arc.on
   on('patch', acceptPatch)
+  on('script', runScriptAction)
   on('historyChanged', (profileId) => {
     forgetSearch(profileId)
     if (get().closedPins.some((pin) => pin.profileId === profileId))

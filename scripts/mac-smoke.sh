@@ -48,6 +48,17 @@ else
   sleep 9
 fi
 kill -0 "$pid"
+if [[ "$kind" = packaged ]]; then
+  # Compile against the actual mounted bundle. This sample is never run.
+  osacompile -o "$stage/browser.scpt" \
+    -e "tell application \"$bundle\"" \
+    -e 'set labels to title of every space of front window' \
+    -e 'set currentURL to URL of active tab of front window' \
+    -e 'tell front window to make new tab with properties {URL:"https://example.com/"}' \
+    -e 'tell active tab of front window to go back' \
+    -e 'focus space 1 of front window' \
+    -e 'end tell'
+fi
 if [[ "$window" =~ ^[1-9][0-9]*$ ]]; then
   capture="test-results/$kind-native.png"
   if screencapture -x -o -l "$window" "$capture"; then

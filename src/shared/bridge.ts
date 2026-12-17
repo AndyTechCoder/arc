@@ -171,7 +171,14 @@ export interface MenuPosition {
   y: number
 }
 
+export type ScriptAction =
+  | { type: 'create'; spaceId: string; url: string }
+  | { type: 'focus'; spaceId: string }
+  | { type: 'set'; spaceId: string; tabId: string; url: string }
+  | { type: 'close' | 'select' | 'back' | 'forward' | 'reload' | 'stop'; spaceId: string; tabId: string }
+
 export interface Requests {
+  scriptReply: [{ ticket: string; ok: boolean; id?: string }, void]
   bootstrap: [undefined, Bootstrap]
   window: [WindowOp, void]
   windowState: [WindowState, void]
@@ -258,6 +265,7 @@ export interface Requests {
 }
 
 export interface Events {
+  script: { ticket: string; action: ScriptAction }
   edgePoint: { x: number; y: number }
   extensionsChanged: ID
   extensionTab: { key: string; profileId: ID; url: string; active: boolean }

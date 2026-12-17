@@ -112,6 +112,10 @@ The [File](https://github.com/VictorKildahl/cra/issues/279) and [Tabs](https://g
 
 Release Notes opens this project's commit history. Contact the Team opens the project's issues page. No report is filed automatically. The Help Center links to The Browser Company’s documentation for the original browser. Reveal Arc Data opens this app's data folder and Copy Arc Info copies only version and platform details.
 
+## Mac scripting
+
+The public class, property and command identifiers come from the reference bundle's `Arc.sdef`. The [AppleScript observations](https://github.com/VictorKildahl/cra/issues/428) describe how the open Space affects a window's tab list. `src/mac/ArcRebuilt.sdef` declares the supported subset for this app. Native handlers parse allowlisted Apple Events into a browser object model and defer the reply while the browser acts. The sender cannot request an arbitrary Cocoa property. Scripts may navigate to web URLs only. The privacy restrictions on Incognito, active-page JavaScript and consent duration are project choices.
+
 ## Find
 
 [The November 22 screenshot](https://github.com/VictorKildahl/cra/issues/689) shows a 300 × 32 pt bar inset 10 pt from the top right, a 5 pt radius, and an empty field with a search symbol and close control. The shape and layout were checked against that capture. The result count layout is an estimate. In Electron's [Find API](https://www.electronjs.org/docs/latest/api/web-contents#contentsfindinpagetext-options), `findNext` is true for a new search. Enter, ⇧Enter and ⌘G continue the same search. The last term stays in the window, separated by Profile. Closing the window or clearing the Profile's history forgets it. The Find and Replace item in Arc’s menu is disabled on normal web pages.
