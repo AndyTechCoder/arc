@@ -207,7 +207,7 @@ static void cleanup(void *unused) {
   receiver = nil;
 }
 
-static napi_value listen(napi_env env, napi_callback_info info) {
+static napi_value beginReceivingEvents(napi_env env, napi_callback_info info) {
   size_t argc = 1;
   napi_value callback, name, result;
   napi_threadsafe_function delivery;
@@ -256,7 +256,7 @@ static napi_value reply(napi_env env, napi_callback_info info) {
 
 bool registerAppleEvents(napi_env env, napi_value exports) {
   napi_value fn;
-  return napi_create_function(env, "listen", NAPI_AUTO_LENGTH, listen, NULL, &fn) == napi_ok &&
+  return napi_create_function(env, "listen", NAPI_AUTO_LENGTH, beginReceivingEvents, NULL, &fn) == napi_ok &&
          napi_set_named_property(env, exports, "listen", fn) == napi_ok &&
          napi_create_function(env, "reply", NAPI_AUTO_LENGTH, reply, NULL, &fn) == napi_ok &&
          napi_set_named_property(env, exports, "reply", fn) == napi_ok;
