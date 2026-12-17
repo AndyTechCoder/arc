@@ -1,3 +1,4 @@
+import { ScreenPicker, SharingStatus } from './browser/ScreenPicker'
 import { GitHubFolder } from './spaces/GitHubFolder'
 import { SidebarMenu } from './browser/Toolbar'
 import { BoostEditor } from './tools/BoostEditor'
@@ -59,6 +60,8 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
 function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: boolean }) {
   const s = useUI()
   switch (p.kind) {
+    case 'presentScreen':
+      return <ScreenPicker key={p.question.id} question={p.question} />
     case 'import':
       return <ImportStart setup={p.setup} />
     case 'importPreview':
@@ -144,6 +147,7 @@ export function Overlays({ navigating }: { navigating: boolean }) {
   const note = s.toast
   return (
     <>
+      <SharingStatus />
       {s.panel && <PanelContent panel={s.panel} navigating={navigating} />}
       {note && <Toast note={note} key={note.message} />}
     </>

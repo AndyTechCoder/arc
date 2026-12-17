@@ -141,6 +141,7 @@ function Frame({
   style: CSSProperties
   active: boolean
 }) {
+  const sharing = useUI((s) => s.sharing.some((share) => share.sharedPage === page.id))
   const fullscreen = useUI((s) => s.mediaFullscreen)
   const little = useUI((s) => s.options.mode === 'little')
   const dev = useUI((s) => !peek && developer(page, s))
@@ -166,6 +167,7 @@ function Frame({
     <section
       aria-hidden={!showing}
       data-page={page.id}
+      data-sharing={sharing || undefined}
       className={className}
       style={style}
       onPointerDownCapture={activate}

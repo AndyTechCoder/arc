@@ -1,3 +1,4 @@
+import './shareHost'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ArcBridge } from '../shared/bridge'
 

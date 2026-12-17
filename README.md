@@ -28,6 +28,7 @@ npm start
 6. Hide the sidebar with ⌘S, then move to the left edge to reveal it. ⇧⌘D toggles the toolbar. Open Site Control Center to change site preferences, create a Boost or capture the page.
 7. Open Library with ⇧⌘L to find downloads, screenshots, Easels, Notes, Spaces, Boosts and archived tabs. Hover over Library to see recent downloads. Drag a file from there to another application, or right-click for file actions. ⌘, opens Settings.
 8. Start audio, switch tabs, and hover over the mini player above the Space icons. Click its speaker to change volume or its site icon to return to the tab. Calls can offer microphone and camera controls when the site supports them. Closing a call card hides it and leaves the call running.
+9. When a call asks to present, choose **Arc Tab**, **Window**, or **Entire Screen**. Pick a source and click **Share**. A shared tab has a yellow outline. Hover over a different loaded tab and choose **Share this tab instead** to switch during a call. [Screen sharing and privacy](docs/privacy.md#screen-sharing)
 
 Hover over a link and hold a modifier to see where it will open. ⌘-click opens it in the background, ⇧⌘-click switches to it, and ⌥-click adds a split. ⌘F searches the current pane, ⌘G repeats the search and ⇧⌘G goes back. On macOS, ⌘J scrolls to the current text selection.
 

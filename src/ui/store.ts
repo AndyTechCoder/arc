@@ -38,6 +38,7 @@ export interface Anchor {
 }
 
 export type Panel =
+  | { kind: 'presentScreen'; question: import('../shared/display').ScreenQuestion }
   | {
       kind: 'bar'
       mode: BarMode
@@ -144,6 +145,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     pending: boolean
     left?: boolean
   }
+  sharing: import('../shared/display').Presentation[]
   permissions: PermissionRequest[]
   toast?: {
     message: string
@@ -486,6 +488,7 @@ export function init(boot: Bootstrap) {
     ].slice(0, 80),
     awake: {},
     parked: {},
+    sharing: [],
     permissions: [],
     peekOrigins: {},
     multi: [],

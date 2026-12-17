@@ -1,0 +1,189 @@
+.dialog.screen-picker h2 {
+  font-size: 17px;
+  letter-spacing: -0.026em;
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+}
+.source-kinds {
+  display: flex;
+  padding: 2px;
+  background: rgb(var(--rgb) / 0.075);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.source-kinds button {
+  flex: 1;
+  height: 28px;
+  border-radius: 6px;
+}
+.source-kinds button:hover {
+  background: rgb(var(--rgb) / 0.04);
+}
+.source-kinds button[aria-pressed='true'] {
+  background: var(--paper);
+  box-shadow:
+    0 0.5px 1px #0003,
+    0 1px 4px #0001;
+  font-weight: 600;
+}
+.source-list {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  height: clamp(112px, calc(100vh - 225px), 276px);
+  overflow: auto;
+  padding: 5px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 3px;
+}
+.source-list.tab {
+  grid-template-columns: 1fr;
+  gap: 1px;
+}
+.source-list [role='status'] {
+  grid-column: 1/-1;
+  padding: 30px 8%;
+  color: var(--muted);
+  text-align: center;
+}
+.source-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px;
+  height: 156px;
+  border-radius: 7px;
+}
+.source-list img {
+  height: 109px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.source-list bdi {
+  max-width: 100%;
+}
+.source-list.tab button {
+  flex-direction: row;
+  justify-content: start;
+  height: 34px;
+}
+.source-list button:hover {
+  background: rgb(var(--rgb) / 0.06);
+}
+.source-list button[aria-pressed='true'] {
+  background: var(--blue);
+  color: white;
+}
+.source-list button:focus-visible {
+  outline-color: color-mix(in srgb, currentColor 70%, transparent);
+}
+.source-list small {
+  max-width: 42%;
+  flex-shrink: 0;
+  font-size: 12px;
+  margin-left: auto;
+  opacity: 0.65;
+}
+.source-list em {
+  font-style: normal;
+  opacity: 0.65;
+  font-size: 11px;
+}
+.screen-picker .actions {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.screen-picker label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+}
+.screen-picker input {
+  accent-color: var(--blue);
+}
+.screen-picker .actions button {
+  min-width: 81px;
+}
+.sharing-status {
+  position: fixed;
+  z-index: 44;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+.live-share {
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ui);
+  box-shadow: var(--panel-shadow);
+  padding: 6px 6px 6px 14px;
+  white-space: nowrap;
+  pointer-events: auto;
+  animation: zoom-in 0.18s var(--spring);
+  app-region: no-drag;
+}
+.live-share button {
+  color: white;
+  padding: 6px 12px;
+  border-radius: 7px;
+  background: var(--blue);
+  flex-shrink: 0;
+}
+.live-share button:hover {
+  filter: brightness(0.93);
+}
+[data-sharing] {
+  --presenting: #ffcc00;
+}
+.dark [data-sharing] {
+  --presenting: #ffd60a;
+}
+.page-frame[data-sharing]::after,
+.page-frame.split.active[data-sharing]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 9;
+  box-shadow: inset 0 0 0 2px var(--presenting);
+}
+.favorite[data-sharing],
+.side-row[data-sharing],
+.pane-chip[data-sharing],
+.favorite-panes [data-sharing] {
+  outline: 2px solid var(--presenting);
+  outline-offset: -2px;
+}
+.side-row:has(.pane-chip[data-sharing]),
+.favorite:has(.favorite-panes [data-sharing]) {
+  outline: none;
+}
+.row-action.present-tab + .row-close {
+  margin-left: 2px;
+}
+/* Chromium stops feeding the video source when a webview inherits
+   visibility:hidden. Keep it composited behind all visible surfaces. */
+.page-frame.sleep[data-sharing] {
+  visibility: visible;
+  opacity: 0.0001;
+}
+.dialog.screen-picker {
+  width: min(540px, 96vw);
+  padding: 22px 24px;
+  border-radius: 17px;
+}

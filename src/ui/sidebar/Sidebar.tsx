@@ -173,6 +173,9 @@ function Favorite({ item }: { item: Tab }) {
   return (
     <div
       data-item={item.id}
+      data-sharing={
+        item.pages.some((p) => s.sharing.some((share) => share.sharedPage === p.id)) || undefined
+      }
       className={
         'favorite ' +
         (selected ? 'current ' : '') +
@@ -194,6 +197,7 @@ function Favorite({ item }: { item: Tab }) {
             <button
               key={part.id}
               data-part={part.id}
+              data-sharing={s.sharing.some((share) => share.sharedPage === part.id) || undefined}
               aria-label={part.title}
               data-tip={part.title}
               data-tip-cursor
@@ -477,6 +481,18 @@ function Row({
         ? 'Untitled'
         : titleOf(item)
   const recording = recordingIn(s, item)
+  const activeShare = s.sharing.length === 1 ? s.sharing[0] : undefined
+  const offer =
+    page &&
+    status?.guestId &&
+    !status.elsewhere &&
+    activeShare?.canSwitch &&
+    activeShare.requestingPage &&
+    s.awake[activeShare.requestingPage]?.profileId === status.profileId &&
+    (!activeShare.excludeSelf || activeShare.requestingPage !== page.id) &&
+    activeShare.sharedPage !== page.id
+      ? activeShare
+      : undefined
   const isPlaying = status?.audible
   const icon = item.icon
   const dev = today && page && developer(page, s)
@@ -505,6 +521,10 @@ function Row({
     <>
       <div
         className={classes}
+        data-sharing={
+          (!folder && item.pages.some((p) => s.sharing.some((share) => share.sharedPage === p.id))) ||
+          undefined
+        }
         data-item={item.id}
         data-testid={folder ? 'folder' : 'tab'}
         style={{ marginLeft: offset }}
@@ -527,6 +547,7 @@ function Row({
             <button
               key={p.id}
               className={'pane-chip' + (p.id === item.activePage ? ' active' : '')}
+              data-sharing={s.sharing.some((share) => share.sharedPage === p.id) || undefined}
               onClick={(e) => select(e, item.id, p.id)}
               data-tip={p.title}
               data-tip-cursor
@@ -627,6 +648,40 @@ function Row({
               </button>
             ) : (
               <>
+                {offer && page && status?.guestId && (
+                  <button
+                    className="row-action present-tab"
+                    aria-label="Share this tab instead"
+                    data-tip="Share this tab instead"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      const guestId = status.guestId!
+                      focusTab(item.id, page.id)
+                      void request('switchDisplay', {
+                        id: offer.id,
+                        guestId,
+                        pageId: page.id,
+                        url: page.url,
+                      })
+                        .then((ok) => {
+                          if (!ok) toast('The tab changed. Choose a tab to share again.')
+                        })
+                        .catch(notifyError)
+                    }}
+                  >
+                    <svg width="18" height="16" viewBox="0 0 18 16" fill="currentColor" aria-hidden>
+                      <path
+                        d="M4.7 8V3.6a2 2 0 0 1 2-2h8.2a2 2 0 0 1 2 2v7.3a2 2 0 0 1-2 2H10"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.35"
+                      />
+                      <rect x="7" y="3.9" width="7.6" height="6.7" rx=".8" />
+                      <circle cx="4.1" cy="8.5" r="2.2" stroke="none" />
+                      <path d="M.2 14.2c0-1.7 1.7-2.8 3.9-2.8s3.9 1 3.9 2.8c0 .6-.5.9-1.2.9H1.4c-.7 0-1.2-.3-1.2-.9Z" />
+                    </svg>
+                  </button>
+                )}
                 {!paneClose && (
                   <button
                     className="row-close"

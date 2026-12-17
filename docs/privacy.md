@@ -54,6 +54,14 @@ The mini player uses audio and video elements and the website’s Media Session 
 
 The controls use the main frame. A site with a custom player, a player inside another frame, or its own media API overrides may offer fewer controls. To turn off automatic Picture in Picture, open **Settings → Advanced** or use the per-site switch.
 
+## Screen sharing
+
+A secure, top-level site can request a presentation after a user action. The picker starts with no source selected. **Arc Tab** lists loaded tabs in the same Profile and session, including other browser windows. **Window** and **Entire Screen** ask the operating system for previews only when you choose that category. A window or screen can include private information from other Profiles or applications. Check the whole preview before you share. You may need to allow screen recording in your operating system.
+
+When you press **Share**, the browser starts capture. The selected site's top document receives the video from the chosen surface. Audio is off by default and is available only when a site requests audio and you select **Also share tab audio**. The website can transmit or record what you share. You can keep browsing while you present. A shared tab continues to share when you navigate within it.
+
+**Stop Sharing** releases the source separately from your camera and microphone. Closing or navigating the requesting page also ends the presentation. Arc Rebuilt uses Chromium's local media pipeline and does not save these streams. It denies the older direct desktop capture API to websites. Custom capture clients, embedded frames and services that require native Chrome capture handles may be incompatible.
+
 ## Shared links
 
 **Share Quote** builds a text-fragment link, formatted quotation and PNG card on your device and writes them to the clipboard. The URL includes words from your selection, even in plain text. Anyone with the link can read those words. The recipient’s app decides which clipboard format to use. This build has no hosted preview service. Turn off the button under **Settings → Advanced → Enable Shared Quotes**.

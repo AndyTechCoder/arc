@@ -23,6 +23,7 @@ import { watchPlayer, exitPlayer } from './player'
 import { profileSession } from './sessions'
 import { applyPageFilters } from './filters'
 import { pageShortcuts } from './shortcutChoice'
+import { watchDisplay, displayFocus } from './display'
 import { watchDocument } from './unload'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
@@ -49,6 +50,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
     if (settings.visible) void picture(guest, 'return')
     else if (settings.autoPip && ctx.store.data.settings.pictureInPicture) void picture(guest, 'leave')
   }
+  displayFocus(guest, settings.active && settings.visible)
   setPreviewVisible(settings.id, settings.visible)
   guestPreferences.set(settings.id, settings)
 }
@@ -290,6 +292,7 @@ export function allowGuests(ctx: WindowContext) {
     }
     if (!ownsPage(ctx, launch)) return
     watchDocument(ctx, guest, launch.pageId)
+    watchDisplay(ctx, guest, launch.pageId)
     applyPageFilters(guest, ctx.shared, launch.profileId)
     guest.ipc.on('arc:site-palette', (event) => {
       // A page can read its palette from its very first inline script.

@@ -7,7 +7,7 @@ import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
 import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
 import { forgetSearch } from './browser/FindBar'
-import { pageById } from './store'
+import { pageById, present, dismiss } from './store'
 import { App } from './App'
 import { acceptPatch, current, get, init, request, subscribe, toast, update } from './store'
 import { execute, finishSwitcher, handleKey } from './browser/actions'
@@ -33,6 +33,14 @@ function protectedHere(state = get()) {
   const protectedIds = new Set<string>()
   const { tab } = current(state)
   if (tab) protectedIds.add(tab.id)
+  for (const share of state.sharing) {
+    for (const id of [share.requestingPage, share.sharedPage]) {
+      if (!id) continue
+      const target =
+        findPage(state.data, id)?.tab.id ?? (state.peek?.id === id ? state.peekOwner : undefined)
+      if (target) protectedIds.add(target)
+    }
+  }
   for (const owner of Object.keys(state.parked)) protectedIds.add(owner)
   for (const [id, runtime] of Object.entries(state.awake)) {
     const entry = findPage(state.data, id)
@@ -58,6 +66,7 @@ function trackWindow() {
       s.peek === previous.peek &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.selected === previous.selected &&
+      s.sharing === previous.sharing &&
       s.parked === previous.parked &&
       s.spaceId === previous.spaceId &&
       s.layout === previous.layout &&
@@ -129,6 +138,28 @@ async function start() {
   if (boot.options.mode !== 'settings') trackWindow()
   const on = window.arc.on
   on('patch', acceptPatch)
+  on('displayRequest', (question) => {
+    const s = get()
+    if (
+      current(s).status?.guestId !== question.guestId ||
+      s.panel ||
+      !s.focused ||
+      s.intro ||
+      s.drag ||
+      s.library
+    )
+      return void request('chooseDisplay', { id: question.id })
+    present({ kind: 'presentScreen', question })
+  })
+  on('displayDismiss', (id) => {
+    const panel = get().panel
+    if (panel?.kind === 'presentScreen' && panel.question.id === id) dismiss()
+  })
+  on('sharing', (sharing) =>
+    update((s) => {
+      s.sharing = sharing
+    }),
+  )
   on('script', runScriptAction)
   on('historyChanged', (profileId) => {
     forgetSearch(profileId)

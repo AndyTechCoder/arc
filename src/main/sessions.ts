@@ -1,12 +1,4 @@
-import {
-  BrowserWindow,
-  desktopCapturer,
-  dialog,
-  session,
-  type Extension,
-  type Session,
-  type WebContents,
-} from 'electron'
+import { BrowserWindow, dialog, session, type Extension, type Session, type WebContents } from 'electron'
 import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { checkGrants, permissionKeys, setGrant } from '../shared/permissions'
@@ -77,6 +69,7 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
   ses.setPermissionCheckHandler((guest, permission, requestingOrigin, details) => {
     const origin = webURL(requestingOrigin)?.origin
     if (!origin || (guest && origin !== webURL(guest.getURL())?.origin)) return false
+    if (permission === 'display-capture') return false
     if (implicit.has(permission)) return true
     return policy(
       origin,
@@ -87,6 +80,7 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
     const owner = fromGuest(guest)
     const origin = webURL(details.requestingUrl)?.origin
     if (!owner || !origin || origin !== webURL(guest.getURL())?.origin) return callback(false)
+    if (permission === 'display-capture') return callback(false)
     if (implicit.has(permission)) return callback(true)
     const keys = permissionKeys(permission, 'mediaTypes' in details ? details.mediaTypes : undefined)
     if (keys.some((k) => !Object.hasOwn(permissionNames, k))) return callback(false)
@@ -142,29 +136,9 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
       origin,
     })
   })
-  ses.setDisplayMediaRequestHandler(
-    async (request, callback) => {
-      try {
-        if (!request.userGesture || !webURL(request.securityOrigin)) return callback({})
-        const sources = await desktopCapturer.getSources({
-          types: ['screen', 'window'],
-          thumbnailSize: { width: 0, height: 0 },
-        })
-        const { response } = await dialog.showMessageBox({
-          message: 'Share your screen with ' + request.securityOrigin + '?',
-          detail: 'Choose a screen or window to share.',
-          buttons: ['Cancel', ...sources.slice(0, 12).map((s) => s.name)],
-          defaultId: 0,
-          cancelId: 0,
-        })
-        if (!response) return callback({})
-        callback({ video: sources[response - 1] })
-      } catch {
-        callback({})
-      }
-    },
-    { useSystemPicker: true },
-  )
+  // This must stay denied in the website session. The same permission
+  // would also allow legacy desktop constraints to skip the system chooser.
+  ses.setDisplayMediaRequestHandler((_request, callback) => callback({}))
 }
 
 export function profileSession(ctx: WindowContext, profileId: ID): Session {

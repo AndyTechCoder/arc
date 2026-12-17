@@ -19,6 +19,7 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | Loading | A 48 × 4 pulse above the page, then a 130 × 4 sweep at 3 seconds. Stop belongs to the main frame | `src/shared/loading.ts`, `tests/e2e/loading.spec.ts` |
 | Developer Mode | Separate Reload and chevron hover targets, persistent cache preference per hostname, a one-time shortcut, and the site popover anchored to the sidebar | `src/ui/browser/Toolbar.tsx`, `tests/e2e/refresh.spec.ts` |
 | Main page | x 228, y 10, right and bottom margins 10 | `src/ui/browser/Panes.tsx` |
+| Present a tab | 2 pt system yellow inset on the sidebar row and page, 24 pt source switch action beside the archive button. The picker and stop control are independent designs | `src/main/display.ts`, `src/preload/shareHost.ts`, `tests/e2e/presentation.spec.ts` |
 | Link preview | 24 pt capsule 8 pt from the bottom left of the hovered pane, 12 pt medium text, 10 pt horizontal padding and 20% white rim | `src/shared/linkPreview.ts`, `src/ui/browser/panes.css` |
 | Favorites | 47 high, 8 gap, four tiles in one row down to 228, then two rows at 227 | `src/shared/sidebar.ts` |
 | Copy URL | The sidebar’s 30 pt and toolbar’s 24 pt buttons draw a check between 170 and 310 ms and restore their links after 1.26 s. Keyboard and Developer Mode copies show only the toast | `src/ui/browser/CopyButton.tsx`, `tests/e2e/copy.spec.ts` |

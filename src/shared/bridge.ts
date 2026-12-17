@@ -1,3 +1,4 @@
+import type { ScreenQuestion, Presentation, ShareSource, SurfaceKind } from './display'
 import type { Patch } from 'immer'
 import type { PullRequest, Bookmark, Download, HistoryEntry, ID, Mode, Page, Workspace } from './types'
 
@@ -178,6 +179,10 @@ export type ScriptAction =
   | { type: 'close' | 'select' | 'back' | 'forward' | 'reload' | 'stop'; spaceId: string; tabId: string }
 
 export interface Requests {
+  shareSources: [{ id: string; type: Exclude<SurfaceKind, 'tab'> }, ShareSource[]]
+  chooseDisplay: [{ id: string; source?: string; audio?: boolean }, void]
+  stopDisplay: [string, void]
+  switchDisplay: [{ id: string; guestId: number; pageId: string; url: string }, boolean]
   scriptReply: [{ ticket: string; ok: boolean; id?: string }, void]
   bootstrap: [undefined, Bootstrap]
   window: [WindowOp, void]
@@ -265,6 +270,9 @@ export interface Requests {
 }
 
 export interface Events {
+  displayRequest: ScreenQuestion
+  displayDismiss: string
+  sharing: Presentation[]
   script: { ticket: string; action: ScriptAction }
   edgePoint: { x: number; y: number }
   extensionsChanged: ID

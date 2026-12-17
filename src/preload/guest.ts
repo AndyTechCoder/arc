@@ -9,7 +9,7 @@ import './translation'
 import { permitsQuote, quoteSelection } from '../shared/quotes'
 import { watchHistorySwipe } from '../shared/historySwipe'
 import { ipcRenderer } from 'electron'
-import { invokeSession, readSession } from './mediaSession'
+import { invokeSession, readSession, stopPresentation } from './mediaSession'
 import { hasTransport, type PlaybackAction } from '../shared/nowPlaying'
 import type { MediaStatus } from '../shared/bridge'
 
@@ -171,11 +171,16 @@ function currentMedia() {
 let timer: ReturnType<typeof setTimeout> | undefined
 let scheduled = false
 let prior = ''
+let sharing = false
 function mediaStatus() {
   scheduled = false
   clearTimeout(timer)
   const el = currentMedia()
-  const { next, previous, play, pause, call } = readSession()
+  const { next, previous, play, pause, call, display } = readSession()
+  if (display !== undefined && display !== sharing) {
+    sharing = display
+    ipcRenderer.send('arc:display', display)
+  }
   const session = navigator.mediaSession
   const meta = session?.metadata
   const explicit =
@@ -208,7 +213,7 @@ function mediaStatus() {
     prior = signature
     post('media', state)
   }
-  if (state || el || explicit) timer = setTimeout(mediaStatus, call ? 450 : 1000)
+  if (state || el || explicit || sharing) timer = setTimeout(mediaStatus, call || sharing ? 450 : 1000)
 }
 function scheduleMedia() {
   if (scheduled) return
@@ -236,6 +241,38 @@ ipcRenderer.on('configure', (_, next: typeof config) => {
   config = next
 })
 
+// Only the focused, top-level document can ask for a chooser. The
+// activation check runs in this isolated world, outside the page's code.
+document.addEventListener('arc-choose-display', (event) => {
+  const policy = Reflect.get(document, 'featurePolicy') as
+    { allowsFeature: (name: string) => boolean } | undefined
+  const flags = event instanceof CustomEvent ? event.detail : undefined
+  if (
+    !navigator.userActivation.isActive ||
+    !window.isSecureContext ||
+    window !== window.top ||
+    policy?.allowsFeature('display-capture') === false ||
+    typeof flags !== 'string' ||
+    !/^[01]{5}$/.test(flags)
+  ) {
+    document.dispatchEvent(new Event('arc-display-denied'))
+    return
+  }
+  ipcRenderer.send('arc:request-display', flags)
+})
+ipcRenderer.on('arc:display-denied', () => document.dispatchEvent(new Event('arc-display-denied')))
+ipcRenderer.on('arc:receive-display', ({ ports }, origin: string) => {
+  if (origin !== location.origin || !ports.length) {
+    for (const port of ports) port.close()
+    ipcRenderer.send('arc:display', false)
+    return
+  }
+  window.postMessage('arc:display-source', origin, ports)
+})
+ipcRenderer.on('arc:stop-display', () => {
+  stopPresentation()
+  scheduleMedia()
+})
 ipcRenderer.on('playback', (_, action: PlaybackAction, value?: number) => {
   const item = currentMedia()
   if (action === 'volume') {

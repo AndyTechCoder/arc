@@ -1,6 +1,17 @@
 import { contextBridge } from 'electron'
 import type { MediaStatus } from '../shared/bridge'
 
+type DisplayTrack = {
+  kind: 'audio' | 'video'
+  settings: MediaTrackSettings
+  readable: ReadableStream<import('../shared/display').DisplaySample>
+}
+declare const MediaStreamTrackGenerator: {
+  new (options: {
+    kind: 'audio' | 'video'
+  }): MediaStreamTrack & { writable: WritableStream<AudioData | VideoFrame> }
+}
+
 // The page owns its Media Session callbacks. Electron doesn't expose them
 // on WebContents. Observe registration in the page's world while leaving
 // the original browser API, return values and permission flow in place.
@@ -10,6 +21,8 @@ function sessionControls() {
   const session = navigator.mediaSession
   const callbacks = new Map<string, MediaSessionActionHandler>()
   const capture = new Set<WeakRef<MediaStreamTrack>>()
+  const display = new Set<WeakRef<MediaStreamTrack>>()
+  let stopSharing = () => {}
   let microphone: boolean | undefined
   let camera: boolean | undefined
   const signal = () => document.dispatchEvent(new Event('arc-session-change'))
@@ -48,18 +61,29 @@ function sessionControls() {
   const devices = navigator.mediaDevices
   // Only track a capture the page started successfully. Do not enumerate
   // devices, open streams, or move media data between worlds.
-  if (devices?.getUserMedia) {
-    const known = new WeakSet<MediaStreamTrack>()
-    function follow(track: MediaStreamTrack) {
+  if (typeof devices?.getUserMedia === 'function') {
+    const known = new WeakMap<MediaStreamTrack, typeof capture>()
+    function follow(track: MediaStreamTrack, group: typeof capture) {
       if (known.has(track) || track.readyState === 'ended') return
-      known.add(track)
-      capture.add(new WeakRef(track))
+      known.set(track, group)
+      group.add(new WeakRef(track))
       track.addEventListener('ended', signal, { once: true })
     }
     // Some call clients keep a clone alive after stopping the original.
     // Stopping a track directly does not fire its 'ended' event.
     const tracks = MediaStreamTrack.prototype
-    tracks.stop = new Proxy(tracks.stop, {
+    const stop = tracks.stop
+    stopSharing = () => {
+      for (const ref of display) {
+        const track = ref.deref()
+        if (!track || track.readyState === 'ended') continue
+        Reflect.apply(stop, track, [])
+        // Sites listen for the user ending a presentation in the browser.
+        track.dispatchEvent(new Event('ended'))
+      }
+      signal()
+    }
+    tracks.stop = new Proxy(stop, {
       apply(target, self, args) {
         const result = Reflect.apply(target, self, args)
         if (known.has(self)) signal()
@@ -69,7 +93,8 @@ function sessionControls() {
     tracks.clone = new Proxy(tracks.clone, {
       apply(target, self, args) {
         const copy = Reflect.apply(target, self, args)
-        if (known.has(self)) follow(copy)
+        const group = known.get(self)
+        if (group) follow(copy, group)
         return copy
       },
     })
@@ -78,7 +103,8 @@ function sessionControls() {
         const copy = Reflect.apply(target, self, args)
         const originals = self.getTracks() as MediaStreamTrack[]
         for (const [i, track] of copy.getTracks().entries()) {
-          if (known.has(originals[i]) && originals[i].kind === track.kind) follow(track)
+          const group = known.get(originals[i])
+          if (group && originals[i].kind === track.kind) follow(track, group)
         }
         return copy
       },
@@ -89,7 +115,7 @@ function sessionControls() {
         if (self === devices)
           void result.then(
             (stream: MediaStream) => {
-              for (const track of stream.getTracks()) follow(track)
+              for (const track of stream.getTracks()) follow(track, capture)
               signal()
             },
             () => {},
@@ -97,9 +123,129 @@ function sessionControls() {
         return result
       },
     })
+    // Only the data flows into this document. The browser owns the
+    // capture, its source selection and its stop control.
+    if (typeof devices.getDisplayMedia === 'function') {
+      let pending = false
+      let connection: MessagePort | undefined
+      const disconnected = () => {
+        connection?.close()
+        connection = undefined
+        stopSharing()
+      }
+      const denied = () => new DOMException('Permission denied', 'NotAllowedError')
+      type Hints = DisplayMediaStreamOptions & {
+        selfBrowserSurface?: 'include' | 'exclude'
+        monitorTypeSurfaces?: 'include' | 'exclude'
+        surfaceSwitching?: 'include' | 'exclude'
+        preferCurrentTab?: boolean
+      }
+      devices.getDisplayMedia = async (options: Hints = {}) => {
+        if (options.selfBrowserSurface === 'exclude' && options.preferCurrentTab)
+          throw new TypeError('Conflicting browser surface constraints')
+        if (
+          options.monitorTypeSurfaces === 'exclude' &&
+          typeof options.video === 'object' &&
+          options.video?.displaySurface === 'monitor'
+        )
+          throw new TypeError('Conflicting monitor constraints')
+        if (options.video === false) throw new TypeError('Display capture needs video')
+        if (pending || !navigator.userActivation.isActive)
+          throw new DOMException('A user gesture is required', 'InvalidStateError')
+        if (typeof MediaStreamTrackGenerator === 'undefined')
+          throw new DOMException('Display capture is unavailable', 'NotSupportedError')
+        pending = true
+        return new Promise<MediaStream>((resolve, reject) => {
+          const reset = () => {
+            pending = false
+            window.removeEventListener('message', receive, true)
+            document.removeEventListener('arc-display-denied', cancel)
+            clearTimeout(timer)
+          }
+          const cancel = () => {
+            reset()
+            reject(denied())
+          }
+          const receive = (event: MessageEvent) => {
+            if (
+              event.source !== window ||
+              event.origin !== location.origin ||
+              event.data !== 'arc:display-source' ||
+              !event.ports[0]
+            )
+              return
+            event.stopImmediatePropagation()
+            reset()
+            const port = event.ports[0]
+            connection = port
+            port.onmessage = ({ data }: { data: DisplayTrack[] }) => {
+              if (port !== connection) return
+              try {
+                const output = new MediaStream()
+                for (const { kind, settings, readable } of data) {
+                  const track = new MediaStreamTrackGenerator({ kind })
+                  const get = track.getSettings.bind(track)
+                  if (kind === 'video')
+                    track.getSettings = () => ({
+                      ...settings,
+                      ...get(),
+                      displaySurface: settings.displaySurface,
+                    })
+                  follow(track, display)
+                  output.addTrack(track)
+                  void readable
+                    .pipeThrough(
+                      new TransformStream<
+                        import('../shared/display').DisplaySample,
+                        AudioData | VideoFrame
+                      >({
+                        transform(sample, controller) {
+                          controller.enqueue(
+                            sample.kind === 'video'
+                              ? new VideoFrame(sample.data, sample.init)
+                              : new AudioData(sample.init),
+                          )
+                        },
+                      }),
+                    )
+                    .pipeTo(track.writable)
+                    .catch(() => {
+                      if (port === connection && kind === 'video' && track.readyState === 'live')
+                        disconnected()
+                    })
+                }
+                resolve(output)
+                signal()
+              } catch {
+                disconnected()
+                reject(denied())
+              }
+            }
+          }
+          const timer = setTimeout(cancel, 110000)
+          document.addEventListener('arc-display-denied', cancel, { once: true })
+          window.addEventListener('message', receive, true)
+          const flags = [
+            !!options.audio,
+            options.selfBrowserSurface === 'exclude',
+            options.monitorTypeSurfaces === 'exclude',
+            options.surfaceSwitching === 'exclude',
+            !!options.preferCurrentTab,
+          ]
+          document.dispatchEvent(
+            new CustomEvent('arc-choose-display', { detail: flags.map(Number).join('') }),
+          )
+        })
+      }
+    }
   }
   return {
+    stopSharing,
     status() {
+      for (const ref of display) {
+        const track = ref.deref()
+        if (!track || track.readyState === 'ended') display.delete(ref)
+      }
       let recording = false,
         audio = false,
         video = false
@@ -115,6 +261,7 @@ function sessionControls() {
       }
       if (!recording) microphone = camera = undefined
       return {
+        display: display.size > 0,
         previous: callbacks.has('previoustrack'),
         next: callbacks.has('nexttrack'),
         play: callbacks.has('play'),
@@ -147,6 +294,7 @@ try {
   // Embedded documents and some browser-owned pages have no Media Session.
 }
 export function readSession(): Pick<MediaStatus, 'next' | 'previous' | 'call'> & {
+  display?: boolean
   play: boolean
   pause: boolean
 } {
@@ -156,6 +304,13 @@ export function readSession(): Pick<MediaStatus, 'next' | 'previous' | 'call'> &
     /* the frame has navigated */
   }
   return { previous: false, next: false, play: false, pause: false }
+}
+export function stopPresentation() {
+  try {
+    controls?.stopSharing()
+  } catch {
+    /* the requester has navigated */
+  }
 }
 export function invokeSession(action: string): boolean {
   try {

@@ -25,6 +25,7 @@ import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL } from '../shared/urls'
 import { answerPermission, extensions, profileSession, refreshPermissions } from './sessions'
 import { capture, importFile, mediaAction, saveFile, shareCapture, clearProfileMedia } from './files'
+import { allowDisplayRequests, chooseDisplay, shareSources, stopDisplay, switchDisplay } from './display'
 import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
 import { chooseDirectory, controlDownload, downloadImages, downloadsDirectory } from './downloads'
 import { installed } from './extensions'
@@ -78,6 +79,7 @@ export function serveIPC(
   registerLittle: (value: boolean) => boolean,
   applyAppearance: (value: import('../shared/types').Appearance) => void,
 ) {
+  allowDisplayRequests()
   const handlers: Handlers = {
     pulls,
     pullDetails,
@@ -298,6 +300,10 @@ export function serveIPC(
       for (const { from, to } of pages) ctx.library.copyNavigation(profileId, from, to)
     },
     guest: operateGuest,
+    chooseDisplay,
+    shareSources,
+    stopDisplay,
+    switchDisplay,
     guestInfo: configureGuest,
     linkImage: async (ctx, { id, rect }) => {
       const guest = ownedGuest(ctx, id)
