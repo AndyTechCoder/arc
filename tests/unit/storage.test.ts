@@ -1,9 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+  rmSync,
+  renameSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { LibraryDB, WorkspaceStore } from '../../src/main/storage'
+import { LibraryDB, WorkspaceStore, atomicWrite } from '../../src/main/storage'
 
 test('serializes revisions and recovers the last good sidebar on corruption', () => {
   const dir = mkdtempSync(join(tmpdir(), 'sidebar-'))
@@ -62,8 +71,11 @@ test('a failed atomic save preserves the previous file and retries the dirty wor
     assert.equal(store.flush(), true)
     const original = store.data.spaces[0].name
     store.commit(0, [{ op: 'replace', path: ['spaces', 0, 'name'], value: 'Updates' }])
-    const blocker = join(dir, 'Sidebar.json.writing')
-    mkdirSync(blocker)
+    // Simulate a disconnected profile volume without relying on a fixed
+    // staging filename or on the process respecting read-only permissions.
+    const parked = dir + '-unavailable'
+    renameSync(dir, parked)
+    writeFileSync(dir, 'unavailable')
     let warnings = 0
     store.onWriteError = () => {
       warnings++
@@ -71,10 +83,32 @@ test('a failed atomic save preserves the previous file and retries the dirty wor
     assert.equal(store.flush(), false)
     assert.equal(store.flush(), false)
     assert.equal(warnings, 1)
+    rmSync(dir)
+    renameSync(parked, dir)
     assert.equal(new WorkspaceStore(dir).data.spaces[0].name, original)
-    rmSync(blocker, { recursive: true })
     assert.equal(store.flush(), true)
     assert.equal(new WorkspaceStore(dir).data.spaces[0].name, 'Updates')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('an atomic write ignores earlier staging files and cleans up a failed rename', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sidebar-'))
+  try {
+    const file = join(dir, 'Sidebar.json')
+    const earlier = file + '.writing'
+    writeFileSync(earlier, 'preserve me')
+    const workspace = new WorkspaceStore(dir)
+    assert.equal(workspace.flush(), true)
+    assert.equal(readFileSync(earlier, 'utf8'), 'preserve me')
+    if (process.platform !== 'win32')
+      for (const name of [file, file + '.bak']) assert.equal(statSync(name).mode & 0o777, 0o600)
+    const folder = join(dir, 'not-a-file')
+    mkdirSync(folder)
+    const prior = readdirSync(dir).sort()
+    assert.throws(() => atomicWrite(folder, 'bad target'))
+    assert.deepEqual(readdirSync(dir).sort(), prior)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

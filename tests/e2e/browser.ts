@@ -44,6 +44,7 @@ export class Desktop {
     })
     this.app.process().stderr?.on('data', (data) => {
       const message = String(data)
+      if (message.includes('Failed to save the sidebar')) this.errors.push(message.slice(0, 512))
       if (/Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
         console.log(message.slice(0, 1200))
     })
@@ -78,7 +79,13 @@ export class Desktop {
     }
   }
   async shutdown() {
+    const process = this.app.process()
+    const exited =
+      process.exitCode === null && process.signalCode === null
+        ? new Promise<void>((resolve) => process.once('exit', () => resolve()))
+        : undefined
     await this.app.close()
+    await exited
   }
   async restart() {
     await this.shutdown()

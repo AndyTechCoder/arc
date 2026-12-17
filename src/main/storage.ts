@@ -1,6 +1,17 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, copyFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+  copyFileSync,
+  openSync,
+  closeSync,
+  fsyncSync,
+  unlinkSync,
+} from 'node:fs'
 import { join } from 'node:path'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { commandsById } from '../shared/commands'
 import { DatabaseSync } from 'node:sqlite'
 import { applyPatches, enablePatches, type Patch } from 'immer'
@@ -12,10 +23,27 @@ import { navigationSnapshot, type SavedNavigation } from './navigation'
 
 enablePatches()
 
-export function atomicWrite(filename: string, content: string) {
-  const temporary = filename + '.writing'
-  writeFileSync(temporary, content, { mode: 0o600, flush: true })
-  renameSync(temporary, filename)
+export function atomicWrite(filename: string, content: string | Buffer) {
+  // Each writer owns a private sibling. A flush during teardown must never
+  // rename or truncate a different save's intermediate file.
+  const temporary = filename + '.' + randomUUID() + '.writing'
+  const fd = openSync(temporary, 'wx', 0o600)
+  try {
+    try {
+      writeFileSync(fd, content)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(temporary, filename)
+  } catch (error) {
+    try {
+      unlinkSync(temporary)
+    } catch {
+      /* Keep the original write error. */
+    }
+    throw error
+  }
 }
 
 export class WorkspaceStore {
@@ -62,9 +90,7 @@ export class WorkspaceStore {
 
   private backup() {
     if (!this.file) return
-    const temporary = this.file + '.bak.writing'
-    copyFileSync(this.file, temporary)
-    renameSync(temporary, this.file + '.bak')
+    atomicWrite(this.file + '.bak', readFileSync(this.file))
     this.backedUp = true
   }
 
