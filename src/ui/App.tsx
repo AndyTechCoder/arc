@@ -4,7 +4,7 @@ import { edgeSpring } from '../shared/edge'
 import { PlayerControls } from './sidebar/PlayerControls'
 import { useEdge } from './sidebar/useEdge'
 import { usePaging } from './sidebar/paging'
-import { themeValues } from '../shared/themes'
+import { emptyTheme, themeValues } from '../shared/themes'
 import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
 import { LittleToolbar } from './browser/Toolbar'
@@ -34,7 +34,7 @@ export function App() {
   }, [])
   const { space, page } = current(state)
   const natural = state.data.settings.appearance
-  const theme = state.themePreview ?? space.theme
+  const theme = state.themePreview ?? (state.panel?.kind === 'newSpace' ? emptyTheme : space.theme)
   const appearanceDark = natural === 'auto' ? state.dark : natural === 'dark'
   const environment = { systemDark: state.dark, focused: state.focused }
   const colors = themeValues(theme, appearanceDark, environment)
@@ -85,6 +85,7 @@ export function App() {
     'app',
     full ? 'fullscreen' : '',
     drafting ? 'drafting' : '',
+    drafting && state.layout.sidebarHidden ? 'draft-from-hidden' : '',
     showingLibrary ? 'with-library' : '',
     state.layout.sidebarHidden && (libraryPage || showingLibrary) ? 'library-from-hidden' : '',
     librarySlide ? 'library-sliding' : '',
@@ -177,9 +178,18 @@ export function App() {
               {overlays}
             </PlayerControls>
           ) : (
-            !drafting && (!showingLibrary || !!librarySlide) && sidebar
+            (!showingLibrary || !!librarySlide) && sidebar
           )}
           {libraryPage && <Library section={libraryPage} />}
+          {drafting && (
+            <div
+              aria-hidden
+              className="swipe-color draft-shade"
+              style={{
+                background: themeValues(space.theme, appearanceDark, environment).style['--gradient'],
+              }}
+            />
+          )}
           {destination && (
             <div
               aria-hidden

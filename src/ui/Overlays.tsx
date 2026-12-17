@@ -72,7 +72,7 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
     case 'editPin':
       return <PinnedEditor id={p.id} />
     case 'newSpace':
-      return <NewSpace move={p.move} convert={p.convert} />
+      return <NewSpace move={p.move} convert={p.convert} swipe={p.swipe} />
     case 'theme':
       return <ThemePicker id={p.spaceId} navigating={navigating} />
     case 'icon':

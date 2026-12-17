@@ -833,6 +833,8 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
   const blank = s.options.mode === 'blank'
   const index = s.data.spaces.findIndex((sp) => sp.id === s.spaceId)
   const prevIndex = useRef(index)
+  const drafting = s.panel?.kind === 'newSpace'
+  const fromDraft = useRef(false)
   const scroll = useRef<HTMLDivElement>(null)
   const next = journey?.kind === 'space' ? s.data.spaces.find((sp) => sp.id === journey.id) : undefined
   const changeProfile = next && next.profileId !== space.profileId
@@ -843,8 +845,9 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
       s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
     )
   useLayoutEffect(() => {
-    const delta = index - prevIndex.current
+    const delta = fromDraft.current ? 0 : index - prevIndex.current
     prevIndex.current = index
+    fromDraft.current = drafting
     if (
       !delta ||
       !s.data.settings.animations ||
@@ -863,7 +866,7 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
       ],
       { duration: 285, easing: 'cubic-bezier(.15,.78,.29,1)' },
     )
-  }, [space.id])
+  }, [space.id, drafting])
   useEffect(() => {
     if (!tab) return
     const row = scroll.current?.querySelector('.space-page:not(.incoming) .side-row.current')
@@ -975,6 +978,13 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
   const s = useUI()
   const { page, profile } = current(s)
   const pins = useSidebarPins(profile)
+  const drafting = s.panel?.kind === 'newSpace'
+  const origin =
+    drafting &&
+    themeValues(
+      current(s).space.theme,
+      s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
+    )
   const sidebar = useRef<HTMLElement>(null)
   function key(e: KeyboardEvent) {
     if ((e.target as HTMLElement).tagName === 'INPUT' || e.altKey || e.metaKey || e.ctrlKey) return
@@ -986,8 +996,16 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
     all[(idx + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus()
   }
   return (
-    <aside ref={sidebar} className="sidebar" aria-label="Sidebar" onKeyDown={key}>
-      <WindowHeader />
+    <aside
+      ref={sidebar}
+      className={'sidebar' + (drafting ? ' draft-origin' : '')}
+      inert={drafting}
+      aria-label="Sidebar"
+      aria-hidden={drafting || undefined}
+      onKeyDown={key}
+      style={origin ? (origin.style as CSSProperties) : undefined}
+    >
+      {drafting ? <div className="window-header" /> : <WindowHeader />}
       {!s.layout.toolbar && (
         <div className="url-wrap">
           <Address page={page} pins={pins.inline} count={pins.count} />
@@ -995,7 +1013,7 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
       )}
       <SpaceList journey={journey} extensions={pins.grid} />
       <Shelf />
-      <Dock journey={journey} />
+      {drafting ? <div className="sidebar-footer" /> : <Dock journey={journey} />}
       {journey?.kind === 'end' && s.options.mode === 'browser' && <NewSpaceEdge />}
       <div
         className="sidebar-resize"

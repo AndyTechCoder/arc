@@ -8,6 +8,8 @@ import {
   pageProgress,
   recedingSidebar,
   settledProgress,
+  releaseSpeed,
+  swipeSpeed,
   settleTarget,
 } from '../../shared/paging'
 import { current, get, present, showLibrary, type LibrarySection } from '../store'
@@ -162,7 +164,7 @@ export function usePaging() {
       if (!valid(track)) return cancel()
       const from = progressFor(track)
       const end = track.route.kind === 'end'
-      const speed = end ? 0 : track.speed
+      const speed = end ? 0 : releaseSpeed(track.speed, (released ?? track.last) - track.last)
       const to = end ? 0 : settleTarget(from, speed)
       const start = performance.now()
       momentum = true
@@ -270,9 +272,7 @@ export function usePaging() {
         flushSync(() => setStage(route))
       }
       const distance = dx * drag.route.direction
-      const dt = Math.max(8, now - drag.last)
-      const velocity = (distance * 1000) / (dt * drag.width)
-      drag.speed = drag.travel === 0 ? velocity : 0.36 * drag.speed + 0.64 * velocity
+      drag.speed = swipeSpeed(drag.speed, distance, now - drag.last, drag.width)
       drag.travel += distance
       drag.last = now
       const next = drag.travel >= drag.width / 2

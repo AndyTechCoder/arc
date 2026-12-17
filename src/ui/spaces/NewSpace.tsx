@@ -3,24 +3,25 @@ import { ChevronDown, CircleUserRound, Info, Palette, Plus } from 'lucide-react'
 import { closeItem, moveItems, newProfile, newSpace, selectTab, tabsIn } from '../../shared/workspace'
 import { emptyTheme as startTheme } from '../../shared/themes'
 import type { ID, Theme } from '../../shared/types'
-import { current, dismiss, hidePanel, organize, selectInWindow, update, useUI } from '../store'
+import { current, hidePanel, organize, selectInWindow, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
 import { WindowHeader } from '../browser/Toolbar'
 import { canCloseTabs, focusSpace } from '../browser/navigation'
 import { IconPicker } from './IconPicker'
 import { SymbolMark } from '../common/SymbolMark'
 import { ThemeCard } from './ThemePicker'
+import { useDraftMotion } from './draftMotion'
 
 function CreationArt({ icon, name, creating }: { icon: string; name: string; creating: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || !creating) return
-    const top = el.getBoundingClientRect().top
-    const dy = innerHeight * 0.515 - top - el.offsetHeight / 2
+    const frame = el.parentElement!.getBoundingClientRect()
+    const dy = innerHeight / 2 + 8.5 - frame.top - frame.height / 2
     const frames = Array.from({ length: 169 }, (_, i) => {
       const t = i / 120
-      const a = 7.85 * t
+      const a = (2 * Math.PI * t) / 0.8
       const progress = 1 - (1 + a) * Math.exp(-a)
       const height = progress < 0.5 ? 41 + 2 * progress * 68 : 79 + (1 - progress) * 60
       return {
@@ -34,7 +35,8 @@ function CreationArt({ icon, name, creating }: { icon: string; name: string; cre
           ')',
       }
     })
-    const turn = el.animate(frames, { duration: 1400, delay: 300, fill: 'forwards', easing: 'linear' })
+    const turn = el.animate(frames, { duration: 1400, delay: 300, fill: 'both', easing: 'linear' })
+    turn.id = 'turn-space-card'
     return () => turn.cancel()
   }, [creating])
   return (
@@ -45,25 +47,30 @@ function CreationArt({ icon, name, creating }: { icon: string; name: string; cre
           <div />
           <div />
         </div>
+        <div className="art-sheet" />
         <div className="art-back">
-          <b>{icon ? <SymbolMark icon={icon} size={36} /> : name.charAt(0).toUpperCase()}</b>
+          <b>
+            {icon ? <SymbolMark icon={icon} size={36} /> : Array.from(name.trim())[0]?.toUpperCase()}
+          </b>
         </div>
       </div>
     </div>
   )
 }
 
-export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
+export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; swipe?: boolean }) {
   const s = useUI()
   const source = convert ? s.data.items[convert] : undefined
   const folder = source?.kind === 'folder' ? source : undefined
   const [name, setName] = useState(folder?.name ?? '')
   const [icon, setIcon] = useState(folder?.icon ?? '')
   const [drawer, setDrawer] = useState<'emoji' | 'theme'>()
+  const [customized, setCustomized] = useState(!!folder?.icon)
   const theme = s.themePreview ?? startTheme
   const [profileId, select] = useState(current(s).profile.id)
   const [profileName, rename] = useState('')
   const [creating, setCreating] = useState(false)
+  const motion = useDraftMotion(!!swipe, creating || !!drawer)
   const field = useRef<HTMLInputElement>(null)
   const iconButton = useRef<HTMLButtonElement>(null)
   const themeButton = useRef<HTMLButtonElement>(null)
@@ -82,11 +89,10 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
   }, [])
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || drawer === 'theme' || drawer === 'emoji' || (!creating && !drawer))
-        return
+      if (e.key !== 'Escape' || drawer || e.isComposing) return
       e.preventDefault()
-      if (drawer) setDrawer(undefined)
-      field.current?.focus()
+      e.stopImmediatePropagation()
+      if (!creating) motion.close()
     }
     window.addEventListener('keydown', escape, true)
     return () => window.removeEventListener('keydown', escape, true)
@@ -139,9 +145,7 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
       <aside
         className={'sidebar draft-sidebar' + (creating ? ' creating' : '')}
         aria-label="New Space"
-        onWheel={(e) => {
-          if (!creating && !drawer && e.deltaX < -40) dismiss()
-        }}
+        ref={motion.sidebar}
       >
         <WindowHeader />
         <form className="draft-form" onSubmit={create}>
@@ -175,7 +179,10 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
             <div className="draft-profile">
               <CircleUserRound size={16} className="draft-label-icon" />
               <label htmlFor="new-space-profile">Profile</label>
-              <IconButton label="You can use a Profile to give this Space its own logins, history, and browsing data.">
+              <IconButton
+                data-tip-profile=""
+                label="You can use a Profile to give this Space its own logins, history, and browsing data."
+              >
                 <Info size={13} />
               </IconButton>
               <div className="draft-select">
@@ -221,7 +228,7 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
             <button disabled={!valid || creating} type="submit" className="create-space">
               Create Space
             </button>
-            <button type="button" onClick={dismiss}>
+            <button type="button" onClick={motion.close}>
               Cancel
             </button>
           </div>
@@ -238,7 +245,9 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
                 {sp.icon ? <SymbolMark icon={sp.icon} /> : <i />}
               </button>
             ))}
-            <span className="space-dot current">{icon ? <SymbolMark icon={icon} /> : <i />}</span>
+            <span className="space-dot current">
+              {icon && (customized || creating) ? <SymbolMark icon={icon} /> : <i />}
+            </span>
           </div>
         </div>
       </aside>
@@ -260,7 +269,10 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
       {drawer === 'theme' && (
         <ThemeCard
           value={theme}
-          change={change}
+          change={(value) => {
+            setCustomized(true)
+            change(value)
+          }}
           onClose={() => {
             setDrawer(undefined)
             field.current?.focus()

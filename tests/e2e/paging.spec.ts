@@ -197,3 +197,182 @@ test('a quick pull past the last Space springs back, a held one shows the ring a
   await draft.getByRole('button', { name: 'Cancel' }).click()
   await expect(p.locator('.space-name')).toHaveText('Work')
 })
+
+test('Create a Space can be pulled back, reversed or flicked away, without losing the current tab', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("input").value="A draft"')
+  const active = p.locator('.side-row.current')
+  const name = p.getByLabel('Space name', { exact: true })
+  await p.getByRole('button', { name: 'Create', exact: true }).click()
+  await p.getByRole('menuitem', { name: 'New Space' }).click()
+  await name.fill('Sketch')
+  await d.snap(info.outputPath('new-space-draft.png'))
+  await expect(active).not.toBeVisible()
+  const origin = (await name.boundingBox())!.x
+  await phase(d, 'begin')
+  await wheel(p, '.draft-sidebar', -83)
+  await expect(active).toBeVisible()
+  expect((await name.boundingBox())!.x).toBeCloseTo(origin + 83, 0)
+  expect((await active.boundingBox())!.x).toBeCloseTo(8 + 83 - 228, 0)
+  await d.snap(info.outputPath('new-space-swipe.png'))
+  await wheel(p, '.draft-sidebar', 58)
+  await phase(d, 'end')
+  await expect(active).not.toBeVisible()
+  await expect(name).toHaveValue('Sketch')
+  await phase(d, 'begin')
+  await wheel(p, '.draft-sidebar', -143)
+  await phase(d, 'end')
+  await expect(name).toHaveCount(0)
+  await expect(active).toBeVisible()
+  expect(await d.guest('document.querySelector("input").value')).toBe('A draft')
+  expect((await d.snapshot()).spaces).toHaveLength(2)
+  await p.getByRole('button', { name: 'Create', exact: true }).click()
+  await p.getByRole('menuitem', { name: 'New Space' }).click()
+  await expect(name).toHaveValue('')
+  await name.press('Escape')
+  await expect(name).toHaveCount(0)
+})
+
+test('Space creation keeps its artwork still at the press, turns edge-on and lands at the center', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.getByRole('button', { name: 'Create', exact: true }).click()
+  await p.getByRole('menuitem', { name: 'New Space' }).click()
+  const form = p.locator('.draft-form')
+  await expect(form.locator('button[type=submit]')).toBeDisabled()
+  await form.getByLabel('Space name', { exact: true }).fill('Postcards')
+  await form.locator('[data-tip-profile]').hover()
+  const tip = p.getByRole('tooltip')
+  await expect(tip).toHaveText(/own logins/)
+  expect(
+    await tip.evaluate((el) => el.firstElementChild!.scrollWidth <= el.firstElementChild!.clientWidth),
+  ).toBe(true)
+  await d.snap(info.outputPath('draft-profile-tip.png'))
+  await p.mouse.move(125, 392)
+  const art = p.locator('.turning-card')
+  const initial = (await art.boundingBox())!
+  expect(initial.y).toBeCloseTo(79, 1)
+  expect(initial.height).toBeCloseTo(41, 1)
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(start + 1000)
+  await form.evaluate((el: HTMLFormElement) => el.requestSubmit())
+  await expect(p.locator('.draft-sidebar.creating')).toHaveCount(1)
+  const sample = async (time: number) => {
+    await p.evaluate((time) => {
+      for (const anim of document.querySelector('.draft-form')!.getAnimations({ subtree: true })) {
+        anim.pause()
+        anim.currentTime = time
+      }
+    }, time)
+    // capturePage reads the last *painted* frame. The JS clock is paused,
+    // so follow the compositor timeline instead of requestAnimationFrame.
+    const painted = () => p.evaluate(() => Number(document.timeline.currentTime))
+    const mark = await painted()
+    await expect.poll(painted, { intervals: [16] }).toBeGreaterThan(mark + 33)
+    return (await art.boundingBox())!
+  }
+  const press = await sample(150)
+  expect(press.height).toBeCloseTo(initial.height, 2)
+  expect(press.y).toBeCloseTo(initial.y, 2)
+  const front = await sample(400)
+  expect(front.y).toBeGreaterThan(initial.y)
+  await d.snap(info.outputPath('draft-front.png'))
+  const middle = await sample(514)
+  expect(middle.height).toBeLessThan(4)
+  expect(middle.y).toBeCloseTo(214, -1)
+  const back = await sample(1400)
+  expect(back.y + back.height / 2).toBeCloseTo(328, -1)
+  expect(back.height).toBeCloseTo(79, 0)
+  await d.snap(info.outputPath('draft-glow.png'))
+  await sample(2100)
+  await expect(p.locator('.draft-art')).toHaveCSS('opacity', '0')
+  await p.clock.fastForward(2510)
+  await p.clock.resume()
+  await expect(p.locator('.space-name')).toHaveText('Postcards')
+})
+
+test('a draft reached from a floating Sidebar leaves the hidden tab at its full width', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await p.getByLabel('Switch to Work').click()
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('S', [primary])
+  const frame = p.locator('.page-frame.active.visible')
+  await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 10, width: 1004 })
+  await expect.poll(() => d.guest('innerWidth')).toBe(1004)
+  await d.guest('window.sizes=[];addEventListener("resize",()=>sizes.push(innerWidth));true')
+  await p.mouse.move(2, 199)
+  await expect(p.locator('.app')).toHaveClass(/\bedge\b/)
+  await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5.5, width: 228 })
+  await phase(d, 'begin')
+  await wheel(p, '.sidebar', 360)
+  await expect
+    .poll(() =>
+      p
+        .locator('.new-space-edge')
+        .evaluate((el) => (el as HTMLElement).style.getPropertyValue('--shown')),
+    )
+    .toBe('1')
+  await phase(d, 'end')
+  await expect(p.getByLabel('Space name', { exact: true })).toBeFocused()
+  await d.snap(info.outputPath('draft-from-hidden.png'))
+  expect(await frame.boundingBox()).toMatchObject({ x: 10, width: 1004 })
+  expect(await p.locator('.draft-blank').boundingBox()).toMatchObject({ x: 228, width: 786 })
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.draft-sidebar')).toHaveCount(0)
+  await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
+  await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 10, width: 1004 })
+  expect(await d.guest('sizes')).toEqual([])
+})
+
+test('the 165 point dark draft stacks Profile, wraps its subtitle and keeps every action reachable', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  const grip = p.getByLabel('Resize Sidebar')
+  for (let i = 0; i < 6; i++) await grip.press('Shift+ArrowLeft')
+  for (let i = 0; i < 3; i++) await grip.press('ArrowLeft')
+  await expect(grip).toHaveAttribute('aria-valuenow', '165')
+  await p.getByRole('button', { name: 'Create', exact: true }).click()
+  await p.getByRole('menuitem', { name: 'New Space' }).click()
+  const draft = p.locator('.draft-sidebar')
+  await expect(p.locator('.app')).toHaveClass(/light-ink/)
+  await expect(draft.getByLabel('Space name', { exact: true })).toBeFocused()
+  await d.snap(info.outputPath('draft-narrow.png'))
+  await expect(draft.locator('.draft-label-icon').first()).toBeHidden()
+  expect(await draft.locator('.draft-profile').boundingBox()).toMatchObject({ height: 60 })
+  expect((await draft.locator('p').boundingBox())!.height).toBeCloseTo(49.5, 1)
+  expect(await draft.locator('.draft-form').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  const theme = draft.locator('.draft-theme')
+  expect(
+    await theme.evaluate(
+      (el) => el.getBoundingClientRect().right - el.querySelector('span')!.getBoundingClientRect().right,
+    ),
+  ).toBeCloseTo(8, 1)
+  const submit = (await draft.locator('.create-space').boundingBox())!
+  expect(submit.height).toBe(35.5)
+  expect(640 - submit.y - submit.height).toBe(94)
+  await draft.locator('#new-space-profile').selectOption('new')
+  await draft.getByLabel('New profile name').fill('Design')
+  await d.snap(info.outputPath('draft-narrow-profile.png'))
+  await draft.getByRole('button', { name: 'Cancel' }).click()
+  await expect(draft).toHaveCount(0)
+  expect((await d.snapshot()).profiles).toHaveLength(1)
+})

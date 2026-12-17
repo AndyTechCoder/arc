@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {
   pageProgress,
   settleTarget,
+  swipeSpeed,
+  releaseSpeed,
   settledProgress,
   recedingSidebar,
   libraryWidth,
@@ -84,4 +86,15 @@ test('the feedback disc overshoots, follows a reversal and settles identically a
   assert.ok(Math.abs(a[19] - 1.015) < 0.001)
   assert.ok(a[31] < a[30] && a[31] > 0.8)
   assert.ok(a.every((n, i) => Math.abs(n - b[i]) < 0.00001))
+})
+
+test('flick velocity expires during a hold and never outweighs a reversal', () => {
+  const start = swipeSpeed(0, 83, 42, 228)
+  assert.ok(start > 8)
+  assert.equal(settleTarget(83 / 228, releaseSpeed(start, 10)), 1)
+  assert.equal(settleTarget(83 / 228, releaseSpeed(start, 120)), 0)
+  const reverse = swipeSpeed(start, -58, 110, 228)
+  assert.ok(reverse < 0)
+  assert.equal(settleTarget(25 / 228, reverse), 0)
+  assert.equal(swipeSpeed(start, -1, 8, 228), swipeSpeed(0, -1, 8, 228))
 })

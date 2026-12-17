@@ -8,7 +8,7 @@ type Tip = {
   text: string
   shortcut?: string
   profile?: string
-  anchor: 'space' | 'library' | 'cursor' | 'control'
+  anchor: 'space' | 'library' | 'cursor' | 'control' | 'profile-help'
   x: number
   y: number
   fading?: boolean
@@ -45,6 +45,8 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
       y: centerY - 14,
     }
   if (!tip) return
+  if (element.hasAttribute('data-tip-profile'))
+    return { element, text: tip, anchor: 'profile-help', x: centerX + 12, y: centerY + 11 }
   const shortcut = tipAction
     ? keyFor(tipAction, s.data.settings.shortcuts, s.platform === 'darwin')
     : undefined
@@ -70,10 +72,11 @@ export function Tooltips() {
     function hide() {
       clearTimeout(showing)
       if (!displayed) return
+      const fade = displayed.hasAttribute('data-tip-profile') ? 250 : 50
       displayed = undefined
       clearTimeout(hiding)
       setTip((prev) => prev && { ...prev, fading: true })
-      hiding = window.setTimeout(() => setTip(undefined), 50)
+      hiding = window.setTimeout(() => setTip(undefined), fade)
     }
     function move(event: PointerEvent) {
       const el = (event.target as Element)?.closest?.<HTMLElement>(
@@ -100,7 +103,7 @@ export function Tooltips() {
         displayed = el
         setTip(next)
       }
-      if (displayed) return show()
+      if (displayed || el.hasAttribute('data-tip-profile')) return show()
       showing = window.setTimeout(show, el.matches('.space-dot,[data-dock]') ? 610 : 1600)
     }
     document.addEventListener('pointermove', move, true)
@@ -125,7 +128,10 @@ export function Tooltips() {
     if (!tip || !box) return
     const x = tip.anchor === 'space' ? tip.x - box.offsetWidth / 2 : tip.x
     box.style.left = Math.max(3, Math.min(x, innerWidth - box.offsetWidth - 3)) + 'px'
-    box.style.top = (tip.y + 30 > innerHeight ? Math.max(3, tip.y - 49) : Math.max(3, tip.y)) + 'px'
+    box.style.top =
+      (tip.y + box.offsetHeight + 2 > innerHeight
+        ? Math.max(3, tip.y - box.offsetHeight - 21)
+        : Math.max(3, tip.y)) + 'px'
     if (!tip.element.isConnected) setTip(undefined)
   }, [tip])
   if (!tip) return null

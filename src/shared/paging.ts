@@ -15,6 +15,17 @@ export function pageProgress(points: number, width: number) {
   return points / width
 }
 
+// Do not carry a flick across a pause or a change in direction. A user
+// who pulls a page back under the fingers can change their mind.
+export function swipeSpeed(previous: number, delta: number, elapsed: number, width: number) {
+  const instant = (delta * 1000) / (Math.max(8, elapsed) * width)
+  return previous * instant <= 0 || elapsed >= 82 ? instant : previous * 0.36 + instant * 0.64
+}
+
+export function releaseSpeed(speed: number, sinceMotion: number) {
+  return speed * Math.min(1, Math.max(0, (90 - sinceMotion) / 70))
+}
+
 // A deliberate flick can finish a partial swipe. A few points of noisy
 // diagonal travel should settle at the original page.
 export function settleTarget(progress: number, velocity: number) {

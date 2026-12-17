@@ -142,6 +142,30 @@
     0 0 0 0.5px #0002,
     0 2px 3px #0002;
 }
+@property --draft-progress {
+  syntax: '<number>';
+  initial-value: 1;
+  inherits: true;
+}
+.app.draft-from-hidden .panes:not(.draft-blank) {
+  left: 10px;
+}
+.draft-origin {
+  visibility: hidden;
+  pointer-events: none;
+  transition: none;
+  color: var(--ink);
+}
+[data-draft-motion] .draft-origin {
+  visibility: visible;
+  transform: translateX(calc(-1 * var(--width) * var(--draft-progress)));
+}
+.draft-origin .sidebar-resize {
+  display: none;
+}
+.app .draft-shade {
+  opacity: calc(1 - var(--draft-progress));
+}
 .app.drafting .panes:not(.draft-blank) {
   visibility: hidden;
   pointer-events: none;
@@ -150,7 +174,7 @@
 .app.drafting .panes.draft-blank {
   z-index: 6;
   pointer-events: none;
-  animation: appear 0.25s ease;
+  opacity: var(--draft-progress);
 }
 .draft-sidebar {
   container-type: inline-size;
@@ -166,13 +190,7 @@
   padding: 0 5.5px 0;
   overflow: auto;
   scrollbar-width: none;
-  animation: draft-slide 0.25s var(--out);
-}
-@keyframes draft-slide {
-  from {
-    transform: translateX(100%);
-    opacity: 0.24;
-  }
+  transform: translateX(calc((1 - var(--draft-progress)) * var(--width)));
 }
 .draft-art {
   height: 79px;
@@ -182,7 +200,9 @@
   flex: none;
 }
 .turning-card {
-  width: 64px;
+  width: 62.5px;
+  left: 0.75px;
+  transform: perspective(150px) rotateX(0deg) scaleY(calc(41 / 79));
   height: 79px;
   position: absolute;
   transform-style: preserve-3d;
@@ -190,13 +210,21 @@
   place-items: center;
 }
 .art-front,
+.art-sheet,
 .art-back {
   position: absolute;
   backface-visibility: hidden;
   width: 100%;
   height: 100%;
 }
+.art-sheet {
+  background: linear-gradient(#ffffffdf, #ffffff76);
+  border-radius: 5px;
+  opacity: 0;
+}
 .art-front {
+  transform: scaleY(calc(79 / 41));
+  backface-visibility: visible;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -244,7 +272,7 @@
 }
 .art-back b {
   font-weight: 670;
-  color: white;
+  color: var(--ink);
 }
 .draft-form h2 {
   font-size: 16px;
@@ -278,7 +306,7 @@
   padding: 0 8px;
   height: 36px;
   border-radius: 6px;
-  background: rgb(var(--rgb) / 0.073);
+  background: rgb(var(--rgb) / 0.08);
   font-size: 13px;
   border: 0;
   font-weight: 570;
@@ -288,8 +316,8 @@
   height: 35px;
   background: #fff9;
 }
-.draft-profile:hover,
-.draft-theme:hover {
+.draft-fields .draft-profile:hover,
+.draft-fields .draft-theme:hover {
   background: rgb(var(--rgb) / 0.12);
 }
 .light-ink .draft-fields > .draft-name,
@@ -332,7 +360,8 @@
 }
 .draft-select {
   position: relative;
-  max-width: 47%;
+  min-width: 0;
+  max-width: 53%;
   margin-left: auto;
 }
 .draft-select > svg {
@@ -376,7 +405,7 @@
 .draft-submit {
   display: flex;
   width: 100%;
-  margin: auto 0 6px;
+  margin: auto 0 5px;
   flex-direction: column;
   flex: none;
   align-items: center;
@@ -400,6 +429,7 @@
 }
 .draft-submit button + button {
   height: 39px;
+  padding-top: 3px;
   opacity: 0.63;
   font-size: 13px;
 }
@@ -420,7 +450,7 @@
   pointer-events: none;
 }
 .creating .draft-form {
-  overflow: clip;
+  overflow: visible;
 }
 .creating .draft-form h2,
 .creating .draft-form p,
@@ -448,11 +478,12 @@
 .creating .draft-art {
   animation: draft-fade 0.2s 1.8s ease-in-out forwards;
 }
-.creating .art-front {
-  height: 100%;
+.creating .art-sheet {
+  opacity: 1;
+  animation: appear 0.2s 0.3s ease-in-out both;
 }
-.creating .art-front > div {
-  height: 85%;
+.creating .art-front {
+  animation: draft-fade 0.22s 0.63s ease-in-out forwards;
 }
 .creating .art-back {
   animation: draft-glow 0.45s 1.2s ease-in-out;
@@ -488,10 +519,15 @@
   }
   .draft-fields > .draft-theme,
   .draft-fields > .draft-profile {
-    padding-left: 12px;
+    padding-left: 16px;
   }
 }
 @container (max-width:174px) {
+  .draft-fields > .draft-theme {
+    font-size: 11.5px;
+    letter-spacing: -0.025em;
+    gap: 0;
+  }
   .draft-form p br {
     display: none;
   }
@@ -509,6 +545,7 @@
   }
   .draft-profile select {
     width: 100%;
+    height: 23px;
   }
 }
 @media (max-height: 520px) {
@@ -1191,4 +1228,17 @@
   50% {
     scale: 1.14;
   }
+}
+
+.tip.tip-profile-help {
+  width: min(246px, calc(100vw - 16px));
+  height: auto;
+  padding: 9px 12px;
+  border-radius: 10px;
+  transition: opacity 0.25s;
+  background: color-mix(in srgb, var(--tone-deep) 27%, #070923);
+  color: color-mix(in srgb, var(--tone-deep) 30%, white);
+}
+.tip.tip-profile-help > span {
+  white-space: normal;
 }

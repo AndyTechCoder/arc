@@ -189,3 +189,9 @@ The [Portrait measurements](https://github.com/VictorKildahl/cra/issues/1295) de
 [Measurements of the edge gesture](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#new-space-past-the-last-space-arc-11731-18-nov-2026) give 15 points of travel for the disc to appear and 22.5 for the ring to fill. It has to stay full over 100 ms before release. The 82 pt wide gradient is estimated. Unit tests compare the 0.4 s, damping 0.8 spring at 60 and 120 Hz. A browser test injects gesture boundaries and checks that a quick flick, reversal or momentum never opens a draft.
 
 On macOS a local AppKit scroll monitor reports gesture boundaries for the active app window. The DOM supplies the distances. With a mouse or on systems without phase information the browser estimates release after 82 ms of inactivity and counts only the interval between actual samples for a hold. Physical trackpad tuning and haptics still need comparison on hardware.
+
+### Creating a Space
+
+[Frame measurements from Arc 1.173.1](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#create-a-space-measured-arc-11731-18-nov-2026) place the name field 231 pt from the top and the bottom of **Create Space** 94 pt from the bottom. The rows lose their glyphs at 227 pt. The Profile control stacks at 190 pt. The outgoing list and incoming form share one animated offset. The old web page stays mounted at its original width, including with a floating sidebar.
+
+The card turns around its horizontal axis with a 150 pt perspective. A critically damped 0.8 s spring controls the travel and angle from 0.3 s on. The browser tests stop the animations at 150, 400, 514, 1400 and 2100 ms, sample the painted frames, and verify the new Space opens. The line art, glow, transform between the two faces and swipe easing are approximations. Escape and Return cancel and submit. Both the timing of those keys and the blank draft on reopening are implementation choices.
