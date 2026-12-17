@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, FileText, FolderInput, FolderOpen } from 'lucide-react'
+import { ArrowRight, FileText, FolderInput, FolderOpen, History, ChevronRight } from 'lucide-react'
 import {
   counts,
   exportBookmarks,
@@ -26,6 +26,7 @@ import { CheckBox, Modal } from '../common/Controls'
 import { SymbolMark } from '../common/SymbolMark'
 import { themeValues, themeList } from '../../shared/themes'
 import type { ImportSpace } from '../../shared/transfer'
+import { HistoryImport } from './HistoryImport'
 
 export async function exportFile(kind: 'markdown' | 'html') {
   const markdown = kind === 'markdown'
@@ -50,6 +51,9 @@ export async function chooseImport(setup?: boolean) {
 }
 
 export function ImportStart({ setup }: { setup?: boolean }) {
+  const [history, showHistory] = useState(false)
+  const regular = useUI((s) => s.options.mode === 'browser')
+  if (regular && history) return <HistoryImport back={() => showHistory(false)} />
   return (
     <Modal label="Import" className="import">
       <FolderInput size={34} />
@@ -66,6 +70,14 @@ export function ImportStart({ setup }: { setup?: boolean }) {
         </p>
         <code>~/Library/Application Support/Arc/</code>
       </div>
+      {regular && (
+        <button className="history-choice" onClick={() => showHistory(true)}>
+          <History size={16} />
+          Import Browsing History…
+          <i className="spacer" />
+          <ChevronRight size={14} />
+        </button>
+      )}
       <div className="actions">
         <button className="secondary" onClick={dismiss}>
           Cancel <kbd>ESC</kbd>

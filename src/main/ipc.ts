@@ -1,5 +1,6 @@
 import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
 import { extensionMenu } from './extensionMenu'
+import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
 import { checkForUpdates, buildVersion } from './updates'
@@ -329,6 +330,7 @@ export function serveIPC(
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
     visits: (ctx, query) => ctx.library.visits.list(query),
     forgetVisits: (ctx, { profileId, rows }) => {
+      stopHistoryWrites(ctx, profileId)
       const urls = ctx.library.visits.forget(profileId, rows)
       if (!urls.size) return
       clearPreviews(ctx, profileId, urls)
@@ -341,6 +343,7 @@ export function serveIPC(
       broadcast(ctx.store, 'visitRecorded', arg.profileId)
     },
     forget: (ctx, arg) => {
+      stopHistoryWrites(ctx, arg.profileId)
       const urls = new Set([arg.url])
       clearPreviews(ctx, arg.profileId, urls)
       clearNavigation(ctx, arg.profileId, urls)
@@ -364,6 +367,7 @@ export function serveIPC(
         throw Error('Invalid site origin')
       const ses = profileSession(ctx, profileId)
       if (kinds.includes('history')) {
+        stopHistoryWrites(ctx, profileId)
         clearPreviews(ctx, profileId)
         clearNavigation(ctx, profileId)
         ctx.library.removeHistory(profileId, undefined, since)
@@ -455,6 +459,9 @@ export function serveIPC(
       downloadImages(ctx, profileId, ids, namesOnly),
     permission: answerPermission,
     import: importFile,
+    chooseHistory,
+    importHistory,
+    cancelHistoryImport,
     openEasels,
     easelPicture,
     saveFile,
@@ -496,7 +503,7 @@ export function serveIPC(
       for (const ext of all) await extensions(ctx, { profileId: id, op: 'remove', id: ext.id })
       await ses.clearData()
       await ses.clearCache()
-      ctx.library.removeHistory(id)
+      stopHistoryWrites(ctx, id)
       ctx.library.clearProfile(id)
       if (!available()) return false
       await clearProfileMedia(ctx, id)

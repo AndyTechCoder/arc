@@ -283,6 +283,9 @@ export interface Requests {
   downloadImages: [{ profileId: ID; ids: ID[]; namesOnly?: boolean }, { id: ID; image?: string }[]]
   permission: [{ id: ID; allow: boolean; save: boolean }, void]
   import: [undefined, ImportFile | null]
+  chooseHistory: [ID, import('./historyImport').HistorySelection]
+  importHistory: [{ ticket: ID; profileId: ID }, import('./historyImport').HistoryImported]
+  cancelHistoryImport: [ID, void]
   openEasels: [undefined, import('./easelArchive').EaselInput | null]
   easelPicture: [{ doc: ID; ref: string }, Uint8Array | null]
   saveFile: [{ name: string; data: string | Uint8Array }, boolean]
@@ -351,6 +354,7 @@ export interface Events {
   guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number
   closeGuest: number
+  historyImportProgress: import('./historyImport').HistoryProgress
   historyChanged: ID
   visitRecorded: ID
   patch: { revision: number; patches: Patch[] }

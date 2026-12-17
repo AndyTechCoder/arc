@@ -1,0 +1,150 @@
+import { constants, DatabaseSync } from 'node:sqlite'
+import { lstatSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { webURL } from '../shared/urls'
+import type { HistoryPreview, ImportedVisit } from '../shared/historyImport'
+
+const maxFile = 1024 ** 3
+const maxVisits = 1_000_000
+const maxText = 64 * 1024 ** 2
+const maxScanned = 2_000_000
+
+// Never return a SQL message or an absolute path through the bridge.
+export class HistoryFileError extends Error {}
+const wrongFile = 'Choose the History database inside an Arc or Chromium Profile.'
+
+function permits(
+  action: number,
+  table: string | null,
+  column: string | null,
+  db: string | null,
+  source: string | null,
+) {
+  const { SQLITE_SELECT, SQLITE_READ, SQLITE_FUNCTION, SQLITE_OK, SQLITE_DENY } = constants
+  if (source) return SQLITE_DENY
+  if (action === SQLITE_SELECT) return SQLITE_OK
+  if (action === SQLITE_FUNCTION && (column === 'substr' || column === 'typeof')) return SQLITE_OK
+  if (
+    action === SQLITE_READ &&
+    db === 'main' &&
+    column &&
+    ((table === 'urls' && ['id', 'url', 'title', 'hidden'].includes(column)) ||
+      (table === 'visits' && ['url', 'visit_time', 'transition'].includes(column)))
+  )
+    return SQLITE_OK
+  return SQLITE_DENY
+}
+
+// Chromium writes visit_time as microseconds from 1601. Convert to
+// milliseconds *in SQLite*, before the value reaches a JS number.
+// Skip subframes and intermediate redirects, retaining CHAIN_END, Back,
+// Forward, reloads and legacy rows without any redirect-chain qualifiers.
+const query = `
+  SELECT substr(u.url,1,16385) AS address, substr(u.title,1,1024) AS title,
+         v.visit_time/1000 - 11644473600000 AS stamp
+  FROM main.visits AS v NOT INDEXED CROSS JOIN main.urls AS u NOT INDEXED
+  WHERE u.id=v.url AND u.hidden=0 AND typeof(u.url)='text' AND typeof(v.visit_time)='integer'
+    AND (v.transition & 255) NOT IN (3,4)
+    AND ((v.transition & 536870912)!=0 OR (v.transition & 4026531840)=0)
+  LIMIT ${maxScanned + 1}
+`
+
+type Page = { title: string; times: number | Set<number> }
+
+// The picker and the confirmation can be minutes apart. Retain only web
+// visits in memory. Close the source before sending the preview, so later
+// writes to the original cannot silently change what the user accepts.
+export function readHistorySource(path: string, now = Date.now()) {
+  const info = lstatSync(path)
+  if (!info.isFile()) throw new HistoryFileError(wrongFile)
+  if (info.size > maxFile) throw new HistoryFileError('Choose a History file smaller than 1 GB.')
+  if (lstatSync(path + '-wal', { throwIfNoEntry: false })?.size)
+    throw new HistoryFileError('Quit the source browser before choosing its History file.')
+  const db = new DatabaseSync(pathToFileURL(path).href + '?mode=ro&immutable=1', {
+    readOnly: true,
+    allowExtension: false,
+    enableDoubleQuotedStringLiterals: false,
+  })
+  const pages = new Map<string, Page>()
+  let bytes = 0,
+    visits = 0,
+    scanned = 0,
+    first = Infinity,
+    last = 0
+  try {
+    db.enableDefensive(true)
+    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY')
+    const tables = db
+      .prepare(
+        "SELECT name,sql FROM main.sqlite_schema WHERE type='table' AND name IN ('urls','visits')",
+      )
+      .all()
+    if (
+      tables.length !== 2 ||
+      tables.some((t) => typeof t.sql !== 'string' || !/^CREATE TABLE\s/i.test(t.sql))
+    )
+      throw new HistoryFileError(wrongFile)
+    // Chromium's INTEGER PRIMARY KEY makes this a single lookup per
+    // visit. Do not allow a fabricated table to turn it into a cartesian scan.
+    for (const table of ['urls', 'visits']) {
+      const columns = db.prepare('PRAGMA main.table_xinfo(' + table + ')').all()
+      if (
+        columns.some((c) => c.hidden !== 0) ||
+        (table === 'urls' && !columns.some((c) => c.name === 'id' && c.type === 'INTEGER' && c.pk === 1))
+      )
+        throw new HistoryFileError(wrongFile)
+    }
+    db.setAuthorizer(permits)
+    for (const { address, title, stamp } of db.prepare(query).iterate()) {
+      if (++scanned > maxScanned)
+        throw new HistoryFileError('This file has more than two million entries.')
+      if (
+        typeof address !== 'string' ||
+        !address ||
+        address.length > 16384 ||
+        /[\x00-\x1f\x7f]/.test(address) ||
+        typeof stamp !== 'number' ||
+        !Number.isSafeInteger(stamp) ||
+        stamp <= 0 ||
+        stamp > now
+      )
+        continue
+      const site = webURL(address)
+      if (!site || site.href.length > 16384) continue
+      const url = site.href
+      const existing = pages.get(url)
+      if (!existing) {
+        const clean = typeof title === 'string' ? title.replace(/[\x00-\x1f\x7f]/g, ' ').trim() : ''
+        bytes += (url.length + clean.length) * 2
+        pages.set(url, { title: clean || site.hostname, times: stamp })
+      } else if (typeof existing.times === 'number') {
+        if (existing.times === stamp) continue
+        existing.times = new Set([existing.times, stamp])
+      } else {
+        if (existing.times.has(stamp)) continue
+        existing.times.add(stamp)
+      }
+      visits++
+      if (visits > maxVisits || bytes > maxText)
+        throw new HistoryFileError(
+          'This Profile exceeds the limit of one million visits or 64 MB of titles and addresses.',
+        )
+      first = Math.min(first, stamp)
+      last = Math.max(last, stamp)
+    }
+  } finally {
+    db.close()
+  }
+  const preview: HistoryPreview = { visits, pages: pages.size, first: visits ? first : 0, last }
+  function* rows(): Generator<ImportedVisit> {
+    for (const [url, { title, times }] of pages) {
+      if (typeof times === 'number') yield { url, title, time: times }
+      else for (const time of times) yield { url, title, time }
+    }
+  }
+  return { preview, rows }
+}
+
+export function historyFailure(error: unknown) {
+  return error instanceof HistoryFileError ? error.message : wrongFile
+}

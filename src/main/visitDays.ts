@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import { hostOf } from '../shared/urls'
 import { localDay } from '../shared/membership'
 import type { HistoryPageQuery, HistoryPageResults, Visit } from '../shared/visits'
@@ -8,6 +8,7 @@ import type { HistoryPageQuery, HistoryPageResults, Visit } from '../shared/visi
 // Rebuilding groups on every page of History stalls the browser on large
 // profiles. The date and hostname indexes serve each page in display order.
 export class VisitDays {
+  private add?: StatementSync
   constructor(private db: DatabaseSync) {
     db.function('history_day', (time) => localDay(new Date(Number(time))))
     db.function('history_host', { deterministic: true }, (url) => hostOf(String(url)))
@@ -39,16 +40,15 @@ export class VisitDays {
         .run(terms, profile, url, profile, url)
       return
     }
-    this.db
-      .prepare(
-        `
+    this.add ??= this.db.prepare(
+      `
       INSERT INTO visitDays VALUES(?,?,?,?,?,1,?,?)
       ON CONFLICT(profile,url,day) DO UPDATE SET
         firstVisit=min(firstVisit,excluded.firstVisit), lastVisit=max(lastVisit,excluded.lastVisit),
         visits=visits+1, terms=iif(lastVisit<=excluded.lastVisit,excluded.terms,terms)
     `,
-      )
-      .run(profile, url, localDay(new Date(time)), time, time, hostOf(url), terms)
+    )
+    this.add.run(profile, url, localDay(new Date(time)), time, time, hostOf(url), terms)
   }
 
   rebuild(profile?: string, urls?: Set<string>) {

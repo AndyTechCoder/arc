@@ -60,6 +60,7 @@ const [, , main, ui] = await Promise.all([
       updates: 'src/preload/updates.ts',
       main: 'src/main/index.ts',
       'history-worker': 'src/main/historyWorker.ts',
+      'history-import': 'src/main/historyImportWorker.ts',
       shell: 'src/preload/shell.ts',
       guest: 'src/preload/guest.ts',
       'extension-popup': 'src/preload/extensionPopup.ts',

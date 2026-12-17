@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { ImportedVisit } from '../shared/historyImport'
 import type { Bookmark, ID } from '../shared/types'
 import type { HistoryPageQuery, HistoryPageResults, VisitRange } from '../shared/visits'
 import { webURL } from '../shared/urls'
@@ -76,6 +77,32 @@ export class VisitLog {
       }
       this.days.update(profile, page.url, page.title, count, now)
     })
+  }
+
+  // Insert each batch together with its daily and completion records.
+  // A repeated import must not inflate command ranking, rename a page
+  // visited more recently or clear its locally cached favicon.
+  merge(profile: ID, rows: ImportedVisit[]) {
+    const page = this.db.prepare(`
+      INSERT INTO history(profile,url,title,lastVisit,visits)
+      SELECT ?,?,?,?,1 WHERE NOT EXISTS (
+        SELECT 1 FROM visitLog WHERE profile=? AND url=? AND visited=?
+      )
+      ON CONFLICT(profile,url) DO UPDATE SET
+        title=iif(lastVisit<excluded.lastVisit,excluded.title,title),
+        visits=visits+1, lastVisit=max(lastVisit,excluded.lastVisit)
+    `)
+    const log = this.db.prepare('INSERT INTO visitLog VALUES(?,?,?,1,?)')
+    let added = 0
+    this.transaction(() => {
+      for (const { url, title, time } of rows) {
+        if (!page.run(profile, url, title, time, profile, url, time).changes) continue
+        log.run(profile, url, time, title)
+        this.days.update(profile, url, title, true, time)
+        added++
+      }
+    })
+    return added
   }
 
   private checkCalendar() {

@@ -44,6 +44,14 @@ When a top-level page reports an input edit, Arc Rebuilt keeps a flag in memory 
 - **View Archive** lets you remove archived tabs. **View Downloads** manages download records and files. Exports, copies and backups you keep are separate.
 - Incognito uses a separate in-memory session and disables extensions and online suggestions. Downloaded files, anything you copy or share, and records held by sites, networks and your operating system may remain after the window closes.
 
+### History import
+
+Only a regular browser window can import a History file. Quit the source browser first so its recent visits have been written to disk. A background worker opens the selected SQLite file read-only and closes it before confirmation. It keeps a temporary in-memory copy of eligible HTTP and HTTPS addresses, page titles and visit times. It does not open the pages, fetch icons or read stored cookies and passwords. Addresses may contain sensitive query strings and titles may contain personal information. These will be visible in the destination Profile’s History and Command Bar.
+
+A visit already present at the same address and millisecond is skipped. The importer leaves out hidden entries, subframes, intermediate redirects, credentials in URLs and invalid times. Chromium stores one title per URL. Older visits can therefore show the page’s latest title. Importing does not change the title of a newer local visit.
+
+The preview expires after ten minutes. The source is limited to a 1 GB regular file, two million matching records, one million distinct visits and 64 MB of title and address text. Stop or dismiss the import to cancel subsequent batches. Visits already added remain available until you delete them or clear History.
+
 ## Mac automation
 
 Apps that macOS allows to send Apple Events to Arc Rebuilt can inspect regular windows, titles and URLs and control tabs. The browser withholds Incognito tab and Space details. The optional **Allow JavaScript from Apple Events** switch applies only to this launch and requires a separate confirmation. It lets authorized apps read and change the selected website using JavaScript. A website may be signed in. Review [script permissions](applescript.md#permissions-and-limits) before enabling it.
