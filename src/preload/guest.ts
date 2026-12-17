@@ -2,6 +2,7 @@
 // filesystem paths, or application callbacks in the page's main world.
 import './siteTheme'
 import './pageFilters'
+import './shortcutChoice'
 import './tint'
 import './translation'
 import { permitsQuote, quoteSelection } from '../shared/quotes'

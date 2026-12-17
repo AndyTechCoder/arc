@@ -58,8 +58,16 @@ function matches(c: Command, shortcut: string, query: string) {
 }
 
 export function Shortcuts() {
-  const [selected, select] = useState<Command>()
+  const target = useUI((s) => s.settingsSection.split('/')[1])
+  const [selected, select] = useState<Command | undefined>(() => sorted.find((c) => c.id === target))
   const [filter, search] = useState('')
+  useEffect(() => {
+    const action = target && sorted.find((c) => c.id === target)
+    if (action) {
+      select(action)
+      search(action.title)
+    }
+  }, [target])
   const [warning, warn] = useState('')
   const [replace, ask] = useState<{ conflict: Command; key: string }>()
   const [reset, confirm] = useState(false)
@@ -68,7 +76,9 @@ export function Shortcuts() {
   const recording = useUI((s) => s.shortcutRecording)
   const key = selected ? keyFor(selected.id, prefs.shortcuts) : ''
   const actions = sorted.filter((c) => matches(c, keyFor(c.id, prefs.shortcuts), filter))
-  const priority = selected ? (prefs.priorities[selected.id] ?? 'browser') : 'browser'
+  const priority = selected
+    ? (prefs.priorities[selected.id] ?? (isMac() && selected.id === 'fullscreen' ? 'web' : 'browser'))
+    : 'browser'
   function stop() {
     update((s) => {
       s.shortcutRecording = undefined
@@ -263,7 +273,7 @@ export function Shortcuts() {
                   {priority === 'web'
                     ? 'Websites receive this shortcut first.'
                     : priority === 'both'
-                      ? 'Use this shortcut in Arc and the website.'
+                      ? 'If a website uses the shortcut, press it again to use it in Arc.'
                       : 'When shortcuts conflict, Arc wins.'}
                 </small>
               </>

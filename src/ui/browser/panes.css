@@ -313,6 +313,8 @@ webview {
   z-index: 14;
   top: 9px;
   left: min(calc(100% - 30px), calc(var(--peek-left) + var(--peek-width) + 13px));
+  right: 0;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -320,6 +322,7 @@ webview {
   gap: 10.5px;
 }
 .peek-tools .icon-btn {
+  pointer-events: auto;
   width: 34px;
   height: 33px;
   background: color-mix(in srgb, var(--tint) 12%, #060509);
@@ -329,6 +332,66 @@ webview {
   transition:
     transform 180ms var(--spring),
     filter 100ms linear;
+}
+.peek-tools .peek-close {
+  /* Arc's 0.25 s response, 0.8 damping ratio sampled every 20 ms. */
+  --expand: 320ms
+    linear(
+      0,
+      0.0964,
+      0.2931,
+      0.5013,
+      0.6793,
+      0.8134,
+      0.9051,
+      0.9623,
+      0.9943,
+      1.0096,
+      1.0148,
+      1.0146,
+      1.012,
+      1.0088,
+      1.0059,
+      1.0036,
+      1
+    );
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 8.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  left: 0;
+  transition:
+    width var(--expand),
+    left var(--expand),
+    background-color 150ms,
+    color 150ms,
+    transform 180ms var(--spring),
+    filter 100ms linear;
+}
+.peek-close svg {
+  width: 17px;
+  flex: none;
+}
+.peek-close span {
+  opacity: 0;
+  font-size: 13px;
+  font-weight: 500;
+  transform: translateX(-12px);
+  transition:
+    transform var(--expand),
+    opacity 150ms;
+}
+.peek-tools .peek-close.confirm {
+  width: 86px;
+  left: min(0px, 100% - 86px);
+  color: white;
+  background: #f53714;
+}
+.peek-close.confirm span {
+  opacity: 1;
+  transform: none;
 }
 .peek-tools .icon-btn:hover {
   transform: scale(1.07);
@@ -444,9 +507,6 @@ webview {
   }
   .page-toolbar .url-actions {
     display: none;
-  }
-  .peek-tools {
-    right: calc(92% - 4px);
   }
 }
 .internal {

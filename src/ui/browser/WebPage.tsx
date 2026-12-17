@@ -127,6 +127,11 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     faviconURL = ''
     if (connected()) {
       disposeTranslation(id)
+      if (get().peekClose?.id === id || get().toast?.retry?.pageId === id)
+        update((s) => {
+          if (s.peekClose?.id === id) s.peekClose = undefined
+          if (s.toast?.retry?.pageId === id) s.toast = undefined
+        })
       change(id, (r) => {
         delete r.language
         delete r.media
@@ -268,6 +273,10 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
           }
           r.media = value ?? undefined
         })
+        if (!value?.call && get().peekClose?.id === id && get().peekClose?.reason === 'call')
+          update((s) => {
+            s.peekClose = undefined
+          })
         break
       case 'zap':
         update((s) => {
@@ -314,6 +323,11 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       void doc.view.send('refresh-filters').catch(() => {})
     lastFilters.current = { view: doc.view, revision }
   }, [doc, id, revision])
+  const peekPage = useUI((s) => s.peek?.id === id)
+  const confirmingPeek = useUI((s) => s.peekClose?.id === id)
+  const retry = useUI((s) =>
+    s.toast?.retry?.pageId === id && !s.toast.leaving ? s.toast.retry.stroke : undefined,
+  )
   const pinned = !!page?.home
   const active = useUI((s) => current(s).page?.id === id)
   const focused = useUI((s) => s.focused)
@@ -432,6 +446,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     void request('guestInfo', {
       id: runtime.guestId,
       pinned,
+      peekPage,
+      confirmingPeek,
+      retry,
       peek: settings.peek,
       shiftPeek: settings.shiftPeek,
       autoPip,
@@ -452,6 +469,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     settings.shiftPeek,
     autoPip,
     pinned,
+    peekPage,
+    confirmingPeek,
+    retry,
     id,
     muted,
     zoom,

@@ -388,16 +388,38 @@ export function peek(url: string, title?: string, sourceId?: ID, rect?: LinkMess
 }
 
 let closing: ID | undefined
-export async function closePeek(archive = true) {
-  const id = get().peek?.id
+
+export function askClosePeek(reason: 'escape' | 'call') {
+  const s = get()
+  const id = s.peek?.id
   if (!id || closing === id) return
+  if (s.awake[id]?.media?.call) reason = 'call'
+  const wait = reason === 'call' ? 10_000 : 1_000
+  const expires = performance.now() + wait
+  update((s) => {
+    s.peekClose = { id, reason, expires }
+  })
+  setTimeout(() => {
+    if (get().peekClose?.expires === expires)
+      update((s) => {
+        s.peekClose = undefined
+      })
+  }, wait)
+}
+
+export async function closePeek(source: 'control' | 'backdrop' = 'control') {
+  const s = get()
+  const id = s.peek?.id
+  if (!id || closing === id) return
+  const waiting = s.peekClose?.id === id && s.peekClose.expires > performance.now()
+  if (!waiting && s.awake[id]?.media?.call) return askClosePeek('call')
+  if (waiting && source === 'backdrop' && s.peekClose?.reason === 'call') return
   closing = id
   await animatePeek(id, true)
   if (closing === id) closing = undefined
   if (get().peek?.id !== id) return
   organize((s) => {
-    if (archive && s.peek)
-      archiveTab(s.data, tabFor(s.peek), { spaceId: s.spaceId, zone: 'today' }, 'peek')
+    if (s.peek) archiveTab(s.data, tabFor(s.peek), { spaceId: s.spaceId, zone: 'today' }, 'peek')
     s.peek = undefined
     s.peekOwner = undefined
     s.peekNew = undefined

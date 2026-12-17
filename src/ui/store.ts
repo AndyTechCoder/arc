@@ -120,6 +120,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   peek?: Page
   peekOwner?: ID
   peekNew?: ID
+  peekClose?: { id: ID; reason: 'call' | 'escape'; expires: number }
   parked: Record<ID, Page>
   peekOrigins: Record<ID, { sourceId: ID; rect: Anchor }>
   little?: Page
@@ -141,6 +142,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     action?: string
     label?: string
     shareURL?: string
+    retry?: { pageId: ID; stroke: string }
     sequence: number
     leaving?: boolean
   }
@@ -285,6 +287,8 @@ function reconcile(s: BrowserState) {
     s.selected[space.id] = space.activeId
   const { tab } = current(s)
   if (s.peekOwner && s.peekOwner !== tab?.id) syncPeeks(s, tab?.id)
+  if (s.peekClose && s.peekClose.id !== s.peek?.id) s.peekClose = undefined
+  if (s.toast?.retry && current(s).page?.id !== s.toast.retry.pageId) s.toast = undefined
   const panel = s.panel
   if (panel?.kind === 'switcher') {
     const remaining = panel.ids.filter(
@@ -536,11 +540,17 @@ export function showLibrary(section?: LibrarySection) {
 
 let timer: ReturnType<typeof setTimeout>
 let sequence = 0
-export function toast(message: string, label?: string, action?: string, shareURL?: string) {
+export function toast(
+  message: string,
+  label?: string,
+  action?: string,
+  shareURL?: string,
+  retry?: { pageId: ID; stroke: string },
+) {
   clearTimeout(timer)
   const next = ++sequence
   update((s) => {
-    s.toast = { message, action, label, shareURL, sequence: next }
+    s.toast = { message, action, label, shareURL, retry, sequence: next }
   })
   timer = setTimeout(
     () => {

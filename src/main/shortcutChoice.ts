@@ -1,0 +1,72 @@
+import type { WebContents } from 'electron'
+import { send, type WindowContext } from './windows'
+import type { Requests } from '../shared/bridge'
+
+type GuestInfo = Requests['guestInfo'][0]
+const repeatable = new Set([
+  'switcher',
+  'reverseSwitcher',
+  'nextTab',
+  'previousTab',
+  'zoomIn',
+  'zoomOut',
+])
+
+export function pageShortcuts(
+  ctx: WindowContext,
+  guest: WebContents,
+  info: () => GuestInfo | undefined,
+) {
+  let token = 0
+  const pending = new Map<number, { timer: NodeJS.Timeout; finish: (handled: boolean) => void }>()
+  guest.ipc.on('arc:page-key-result', (event, id: number, handled: boolean) => {
+    if (event.senderFrame === guest.mainFrame && typeof handled === 'boolean')
+      pending.get(id)?.finish(handled)
+  })
+  const reset = () => {
+    for (const { timer } of pending.values()) clearTimeout(timer)
+    pending.clear()
+  }
+  guest.on('did-start-navigation', (event) => {
+    if (event.isMainFrame && !event.isSameDocument) reset()
+  })
+  guest.once('destroyed', reset)
+
+  // Interrupting the web event here would prevent the website from ever
+  // claiming its shortcut. Ignore the menu accelerator until we know.
+  return (event: Electron.Event, input: Electron.Input, stroke: string, cmd: string) => {
+    const options = info()
+    const escape = cmd === 'escape'
+    const force = escape ? options?.confirmingPeek : options?.retry === stroke
+    const priority =
+      escape && options?.peekPage
+        ? 'both'
+        : cmd === 'fullscreen' && process.platform === 'darwin' && ctx.window.isFullScreen()
+          ? 'browser'
+          : (ctx.store.data.settings.priorities[cmd] ??
+            (cmd === 'fullscreen' && process.platform === 'darwin' ? 'web' : 'browser'))
+    const held = input.isAutoRepeat && !repeatable.has(cmd)
+    if (!force && (priority === 'web' || priority === 'both')) {
+      guest.setIgnoreMenuShortcuts(true)
+      if (held) return
+      const id = ++token
+      const finish = (handled: boolean) => {
+        const test = pending.get(id)
+        if (!test) return
+        clearTimeout(test.timer)
+        pending.delete(id)
+        if (guest.isDestroyed() || !ctx.window.isFocused() || !info()?.active) return
+        if (handled && priority === 'web') return
+        send(ctx, 'pageKey', { guestId: guest.id, cmd, stroke, handled })
+      }
+      pending.set(id, { timer: setTimeout(() => finish(true), 500), finish })
+      guest.send('arc:page-key', { token: id, code: input.code })
+      return
+    }
+    if (!escape || force) event.preventDefault()
+    if (!held) {
+      if (force) send(ctx, 'pageKey', { guestId: guest.id, cmd, stroke, handled: false })
+      else send(ctx, 'command', cmd)
+    }
+  }
+}

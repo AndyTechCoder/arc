@@ -98,3 +98,9 @@ Arc 1.177.0 ships EasyList and EasyPrivacy from 2026-12-03, revision [89b06ed](h
 [Measurements on Arc 1.177](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#what-little-arcs-page-gets-boosts-blocking-theme-data-arc-11770-15-dec-2026-pauls-arc) used a named host, an IP address, an EasyList ad slot and a OneTrust notice. The same checks run on loopback in `tests/e2e/filters.spec.ts`. They also cover dynamic content, independent per-site exceptions, script requests and a second notice unique to the AdGuard list.
 
 The bundled lists are fixed snapshots. The current implementation matches subresource requests and injects ordinary CSS into top-level web pages. It omits scriptlets, extended selectors, automatic updates, regional subscriptions, and proprietary lists. Results differ on some sites.
+
+## Site shortcuts and Peek
+
+Arc's shortcut priority values and the two Peek confirmation states are described in [the independent macOS measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md). The isolated preload checks whether a trusted keydown was canceled after the page's handlers have run. A matched command is scoped to the focused page. The browser allows 500 ms for a response. With **Use Both**, an unanswered shortcut counts as used by the site. **Edit the Shortcut** opens the same action in Settings. Cross-origin subframes and native browser shortcuts can handle keys differently.
+
+The close control changes to a red confirmation when a Peek has a live microphone or camera. The reference gives a 10 second reset for a call and 1 second for Escape, with a 0.25 second spring response and 0.8 damping. Asking for confirmation when a site keeps Escape is an inference from those states. The original caller was unverified. At narrow widths the pill shifts left just enough to keep its label visible.

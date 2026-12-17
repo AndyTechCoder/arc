@@ -1,4 +1,6 @@
 import { createRoot } from 'react-dom/client'
+import { commandsById, shortcutText } from '../shared/commands'
+import { askClosePeek } from './browser/navigation'
 import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
 import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
@@ -121,6 +123,33 @@ async function start() {
       return
     execute(id)
   })
+  on('pageKey', ({ guestId, cmd, stroke, handled }) => {
+    const s = get()
+    const { page } = current(s)
+    if (!page || s.awake[page.id]?.guestId !== guestId || s.intro || s.shortcutRecording) return
+    if (!handled) {
+      if (s.toast?.retry)
+        update((d) => {
+          d.toast = undefined
+        })
+      execute(cmd)
+      return
+    }
+    if (cmd === 'escape') {
+      if (s.peek && !s.mediaFullscreen && !s.panel && !s.find) askClosePeek('escape')
+      else if (s.mediaFullscreen || s.find || s.panel) execute('escape')
+      return
+    }
+    const title = commandsById.get(cmd)?.title
+    if (!title) return
+    toast(
+      'Press ' + shortcutText(stroke, s.platform === 'darwin') + ' again to ' + title.replace(/…$/, ''),
+      'Edit the Shortcut',
+      'settings:Shortcuts/' + cmd,
+      undefined,
+      { pageId: page.id, stroke },
+    )
+  })
   on('link', handleLink)
   on('extensionTab', ({ url, profileId, active, key }) => {
     const s = get()
@@ -228,6 +257,7 @@ async function start() {
   on('focus', (value) =>
     update((s) => {
       s.focused = value
+      if (!value && s.toast?.retry) s.toast = undefined
       if (!value && s.panel && ['switcher', 'pull', 'recentPages', 'folder'].includes(s.panel.kind)) {
         s.panel = undefined
         s.anchor = undefined

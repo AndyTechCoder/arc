@@ -27,14 +27,13 @@ npm start
 5. Tap ⌃Tab to return to the previous tab. Hold Control to browse the five most recent tabs. Swipe horizontally over the sidebar to switch Spaces, or use ⌥⌘← and ⌥⌘→. Swipe right in the first Space to open Library without resizing the page. Drag a Space icon in the bottom row to reorder it. Spaces with the same Profile share Favorites and sign-ins. Use a separate Profile for an independent cookie jar, history, extensions and site preferences.
 6. Hide the sidebar with ⌘S, then move to the left edge to reveal it. ⇧⌘D toggles the toolbar. Open Site Control Center to change site preferences, create a Boost or capture the page.
 7. Open Library with ⇧⌘L to find downloads, screenshots, Easels, Notes, Spaces, Boosts and archived tabs. Hover over Library to see recent downloads. Drag a file from there to another application, or right-click for file actions. ⌘, opens Settings.
-
 8. Start audio, switch tabs, and hover over the mini player above the Space icons. Click its speaker to change volume or its site icon to return to the tab. Calls can offer microphone and camera controls when the site supports them. Closing a call card hides it and leaves the call running.
 
 Use ⌘N for another window with its own selected tab, sidebar width, toolbar and open folders. Quit with both windows open to bring them back together next time. Change this under **Settings → Advanced → When opening Arc, restore windows from previous session**.
 
 Right-click a Space name, its bottom icon, or the empty sidebar for Space actions. **Export into Folder** moves pinned and Today tabs into another Space and removes the original Space. Favorites stay with the original Profile. **Live Folders → GitHub** can follow public pull requests from a specified account and show review requests. See [what it sends](docs/privacy.md#github-live-folders).
 
-On Linux most Command shortcuts use Control. Keyboard shortcuts and their precedence over page shortcuts can be edited in Settings. Under **Advanced**, turn on **Allow window dragging from the top of webpages** to move the browser from the page itself. Text fields, links with hand cursors and the scrollbar remain available. On a Mac with a supported trackpad, the **Haptic feedback when reordering tabs** switch controls the ticks at drop positions and sidebar snap points.
+On Linux most Command shortcuts use Control. In **Settings → Shortcuts**, select **Use Both** to give the site first use of a shortcut. If it handles the shortcut, press it again while the prompt is visible to use the browser action. **Prefer Websites** skips that prompt. **Prefer Arc** runs the browser action first. Under **Advanced**, turn on **Allow window dragging from the top of webpages** to move the browser from the page itself. Text fields, links with hand cursors and the scrollbar remain available. On a Mac with a supported trackpad, the **Haptic feedback when reordering tabs** switch controls the ticks at drop positions and sidebar snap points.
 
 | Edit a Space | Change a website with a Boost |
 | --- | --- |

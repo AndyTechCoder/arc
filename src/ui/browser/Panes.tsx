@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { Expand, ChevronDown, ChevronUp, Columns2, X } from 'lucide-react'
+import { Expand, ChevronDown, ChevronUp, Columns2, PhoneOff, X } from 'lucide-react'
 import type { Page, Tab } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { paneGap, paneLengths, slideDivider } from '../../shared/splitLayout'
@@ -283,7 +283,7 @@ export function Panes() {
         </div>
       )}
       {s.peek && !s.mediaFullscreen && (
-        <div className="peek-backdrop" onClick={() => void closePeek()} />
+        <div className="peek-backdrop" onClick={() => void closePeek('backdrop')} />
       )}
       {[...ids].map((id) => {
         const item = pageById(s, id)
@@ -312,8 +312,20 @@ export function Panes() {
           .map((p, i) => <Divider key={'handle' + p.id} tab={tab!} layout={target!} index={i + 1} />)}
       {s.peek && !s.mediaFullscreen && (
         <div className="peek-tools">
-          <IconButton label="Close Peek" action="close" onClick={() => void closePeek()}>
-            <X size={17} />
+          <IconButton
+            label={
+              s.peekClose?.reason === 'call'
+                ? 'Hang up'
+                : s.peekClose
+                  ? 'Confirm Close Peek'
+                  : 'Close Peek'
+            }
+            action="close"
+            className={'peek-close' + (s.peekClose ? ' confirm' : '')}
+            onClick={() => void closePeek()}
+          >
+            {s.peekClose?.reason === 'call' ? <PhoneOff size={15} /> : <X size={17} />}
+            <span aria-hidden={!s.peekClose}>Confirm</span>
           </IconButton>
           <IconButton label="Expand Peek" action="moveHere" onClick={() => promote()}>
             <Expand size={16} />

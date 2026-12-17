@@ -65,3 +65,61 @@ test('a pinned target blank link peeks, dismisses to the archive, and restores',
   await expect(d.page.locator('.page-frame.visible.split')).toHaveCount(2)
   expect((await d.snapshot()).archive).toHaveLength(0)
 })
+
+test('a Peek that uses Escape gets one key, then the user can confirm or let the pill return to its circle', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const p = d.page
+  const card = p.locator('.page-frame.visible.peek')
+  await d.guest(`window.kept=0;window.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();window.kept++}
+  },true);true`)
+  await d.guestKey('Escape')
+  const pill = p.getByRole('button', { name: 'Confirm Close Peek' })
+  await expect(pill).toBeVisible()
+  await expect(pill).toHaveCSS('background-color', 'rgb(245, 55, 20)')
+  expect(await d.guest('window.kept')).toBe(1)
+  await d.snap(info.outputPath('peek-confirm.png'))
+  expect((await pill.boundingBox())!.x + (await pill.boundingBox())!.width).toBeLessThanOrEqual(1024)
+  await expect(p.getByLabel('Close Peek', { exact: true })).toBeVisible()
+  await d.guestKey('Escape')
+  await expect(pill).toBeVisible()
+  expect(await d.guest('window.kept')).toBe(2)
+  await d.guestKey('Escape')
+  await expect(card).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+})
+
+test('a Peek with a microphone ignores repeated backdrop clicks until close is confirmed', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const p = d.page
+  const card = p.locator('.page-frame.visible.peek')
+  expect(
+    await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('use-fake-device-for-media-stream')),
+  ).toBe(true)
+  await d.guest('navigator.mediaDevices.getUserMedia({audio:true}).then(s=>window.live=s);true')
+  await p.locator('.permission').getByText('Allow Once', { exact: true }).click()
+  await expect.poll(() => d.guest('!!window.live?.active')).toBe(true)
+  const shade = p.locator('.peek-backdrop')
+  const outside = () => shade.click({ position: { x: 30, y: 200 } })
+  await outside()
+  const confirm = p.getByRole('button', { name: 'Hang up', exact: true })
+  await expect(confirm).toBeVisible()
+  await outside()
+  await expect(card).toBeVisible()
+  await d.snap(info.outputPath('peek-call.png'))
+  await confirm.click()
+  await expect(card).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+})

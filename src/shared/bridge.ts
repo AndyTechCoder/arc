@@ -206,6 +206,9 @@ export interface Requests {
       pinned: boolean
       peek: boolean
       shiftPeek: boolean
+      peekPage: boolean
+      confirmingPeek: boolean
+      retry?: string
       autoPip: boolean
       visible: boolean
       active: boolean
@@ -264,6 +267,7 @@ export interface Events {
   toast: string
   swipe: { direction: 'left' | 'right'; x: number; y: number }
   focus: boolean
+  pageKey: { guestId: number; cmd: string; stroke: string; handled: boolean }
   shortcutPress: string
   shortcutRelease: string
   context:

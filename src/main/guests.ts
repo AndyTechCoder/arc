@@ -22,6 +22,7 @@ import { watchMenuTarget, picture } from './pageMedia'
 import { watchPlayer, exitPlayer } from './player'
 import { profileSession } from './sessions'
 import { applyPageFilters } from './filters'
+import { pageShortcuts } from './shortcutChoice'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
 import { startNavigation } from './navigationGuest'
@@ -53,6 +54,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
 
 function bindInput(ctx: WindowContext, guest: WebContents) {
   handleWindowDrag(ctx, guest)
+  const dispatch = pageShortcuts(ctx, guest, () => guestPreferences.get(guest.id))
   // An embedded Chromium surface can still receive an event for the last
   // compositor frame just as a popover opens. Never send that click through.
   guest.on('before-mouse-event', (event, input) => {
@@ -77,22 +79,13 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       key === 'Mod+Shift+Right'
     )
       return
-    if (key === 'Escape') {
-      send(ctx, 'command', 'escape')
-      return
-    }
-    const cmd = actionFor(key, ctx.store.data.settings.shortcuts, mac)
-    if (cmd) {
-      const priority = ctx.store.data.settings.priorities[cmd]
-      if (priority === 'web' || priority === 'both') guest.setIgnoreMenuShortcuts(true)
-      if (priority === 'web') return
-      if (priority !== 'both') event.preventDefault()
-      if (
-        !input.isAutoRepeat ||
-        ['switcher', 'reverseSwitcher', 'nextTab', 'previousTab', 'zoomIn', 'zoomOut'].includes(cmd)
-      ) {
-        send(ctx, 'command', cmd)
-      }
+    const cmd = key === 'Escape' ? 'escape' : actionFor(key, ctx.store.data.settings.shortcuts, mac)
+    if (cmd) return dispatch(event, input, key, cmd)
+    if (mac && !input.isAutoRepeat && ['Mod+M', 'Mod+Q', 'Mod+H'].includes(key)) {
+      event.preventDefault()
+      if (key === 'Mod+M') ctx.window.minimize()
+      else if (key === 'Mod+Q') app.quit()
+      else app.hide()
     }
   })
 }
