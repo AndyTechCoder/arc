@@ -867,6 +867,13 @@ export function execute(id: string) {
         })
       else toast('Open a web page to take a Capture.')
       break
+    case 'cast': {
+      const guestId = current().status?.guestId
+      if (page && guestId && webURL(page.url))
+        present({ kind: 'cast', guestId, pageId: page.id, id: uid() })
+      else toast('Open a web page to cast.')
+      break
+    }
     case 'shortcuts':
       present({ kind: 'shortcuts' })
       break

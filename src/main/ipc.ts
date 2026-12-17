@@ -57,7 +57,14 @@ import {
   shareCapture,
   clearProfileMedia,
 } from './files'
-import { allowDisplayRequests, chooseDisplay, shareSources, stopDisplay, switchDisplay } from './display'
+import {
+  allowDisplayRequests,
+  cast,
+  chooseDisplay,
+  shareSources,
+  stopDisplay,
+  switchDisplay,
+} from './display'
 import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
 import {
   chooseDirectory,
@@ -422,6 +429,7 @@ export function serveIPC(
       for (const { from, to } of pages) ctx.library.copyNavigation(profileId, from, to)
     },
     guest: operateGuest,
+    cast,
     chooseDisplay,
     shareSources,
     stopDisplay,

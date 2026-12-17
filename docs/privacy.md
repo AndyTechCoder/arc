@@ -120,6 +120,14 @@ When you press **Share**, the browser starts capture. The selected site's top do
 
 **Stop Sharing** releases the source separately from your camera and microphone. Closing or navigating the requesting page also ends the presentation. Arc Rebuilt uses Chromium's local media pipeline and does not save these streams. It denies the older direct desktop capture API to websites. Custom capture clients, embedded frames and services that require native Chrome capture handles may be incompatible.
 
+## Cast
+
+Opening Cast starts local network discovery for video receivers. The chooser uses multicast DNS and shows the names advertised on your network. It stops discovery on dismissal or selection. A name alone does not prove which screen you’re about to use. Confirm the receiver and check what’s visible before you select it.
+
+The receiver must answer a signed challenge over its TLS connection before the browser releases a capture source. Each media track uses a new key. Tab mirroring sends pictures and tab audio. Screen mirroring sends the entire selected display, including notifications, private windows and other applications, without system audio. The receiver and anyone who can see or record it can access the material you cast. No browser feature can take those copies back.
+
+The indicator and **Stop casting** remain available after switching tabs. Closing or navigating the originating page, closing the window or losing the receiver ends the stream. The browser keeps a short, in-memory buffer of encrypted packets for retransmission. It does not save recordings or send media through an external relay.
+
 ## Easels
 
 Adding or pasting a web address on the canvas, including dropping a tab, asks the destination for its page title, description and preview artwork. The request uses the address without its fragment. The site can see the request, your IP address and any query parameters in that address. This lookup omits cookies and the referring page, follows no redirects and only fetches artwork on the same origin. A blocked or unavailable page still makes a usable card. Reopening a saved card does not repeat the lookup.

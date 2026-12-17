@@ -206,6 +206,7 @@ export interface Requests {
   previewSidebar: [string, import('./recovery').BackupPreview]
   removeBackup: [string, void]
   restoreSidebar: [string, boolean]
+  cast: [import('./cast').CastAction, ShareSource[] | boolean]
   shareSources: [{ id: string; type: Exclude<SurfaceKind, 'tab'> }, ShareSource[]]
   chooseDisplay: [{ id: string; source?: string; audio?: boolean }, void]
   stopDisplay: [string, void]
@@ -357,6 +358,8 @@ export interface Events {
   sheet: SheetRequest
   sheetClosed: string
   sidebarRestored: Snapshot & { owner: boolean }
+  castDevices: import('./cast').CastDevices
+  castDismiss: string
   displayRequest: ScreenQuestion
   displayDismiss: string
   sharing: Presentation[]

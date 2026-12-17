@@ -44,7 +44,9 @@ mac:
     NSMicrophoneUsageDescription: Allow access when a site you approve uses your microphone.
     NSLocationUsageDescription: Share your location with sites you approve.
     NSLocationWhenInUseUsageDescription: Share your location with sites you approve.
-    NSLocalNetworkUsageDescription: Connect to nearby devices when you grant a site permission.
+    NSLocalNetworkUsageDescription: Find Cast receivers when you open Cast and connect to devices you approve.
+    NSBonjourServices:
+      - _googlecast._tcp
     NSHighResolutionCapable: true
     NSUserActivityTypes:
       - NSUserActivityTypeBrowsingWeb

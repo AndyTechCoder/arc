@@ -51,6 +51,8 @@ export async function writeNotices(results) {
       heading,
       'OpenAI glyph from Simple Icons 13.21.0 (CC0)\nhttps://github.com/simple-icons/simple-icons/blob/13.21.0/icons/openai.svg\nBrand names and trademarks belong to their respective owners.',
       await readFile('assets/filters/NOTICE.txt', 'utf8'),
+      'Open Screen Cast, Eureka and Cast CRL public root certificates\nhttps://chromium.googlesource.com/openscreen/+/refs/heads/main/cast/common/certificate/\n' +
+        (await readFile('assets/cast/LICENSE', 'utf8')),
       ...entries,
     ].join('\n\n' + '-'.repeat(72) + '\n\n') + '\n',
   )

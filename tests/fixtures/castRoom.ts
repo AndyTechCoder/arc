@@ -1,0 +1,97 @@
+// Compile a disposable main process with loopback discovery and a single
+// disposable test authority. There are no test credentials, trusted hosts,
+// IPC overrides or flags for this path in the actual browser.
+import { build } from 'esbuild'
+import { cp, mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { createDecipheriv } from 'node:crypto'
+import { castReceiver } from './castReceiver'
+
+export async function room() {
+  const folder = await mkdtemp(join(process.cwd(), 'node_modules', '.cast-room-'))
+  const tv = await castReceiver()
+  const root = tv.roots.revocation.raw.toString('base64')
+  const entry = join(folder, 'main.cjs')
+  const dispose = async () => {
+    tv.close()
+    await rm(folder, { force: true, recursive: true, maxRetries: 3 })
+  }
+  try {
+    await cp('dist', folder, { recursive: true })
+    // Observe the actual isolated-world tracks. Chromium can keep a
+    // capturer on both the shell and the guest for automated screenshots.
+    const preload = join(folder, 'shell.cjs')
+    const observe = `
+    const stopTrack = MediaStreamTrack.prototype.stop
+    MediaStreamTrack.prototype.stop = function(){
+      Reflect.apply(stopTrack,this,[])
+      console.log('Receiver test track '+this.kind+' '+this.readyState)
+    }
+    `
+    await writeFile(preload, observe + (await readFile(preload, 'utf8')))
+    await build({
+      entryPoints: ['src/main/index.ts'],
+      platform: 'node',
+      target: 'node22',
+      format: 'cjs',
+      bundle: true,
+      outfile: entry,
+      logLevel: 'error',
+      define: { ARC_BUILD: JSON.stringify({ commit: '', number: 0 }) },
+      external: ['electron', 'electron-chrome-extensions', 'electron-chrome-web-store'],
+      plugins: [
+        {
+          name: 'local-cast',
+          setup(builder) {
+            builder.onLoad({ filter: /[/\\]cast[/\\]provider\.ts$/ }, () => ({
+              loader: 'ts',
+              resolveDir: resolve('src/main/cast'),
+              contents: `
+              import {X509Certificate} from 'node:crypto'
+              import {connect} from 'node:tls'
+              import {negotiate} from './connection'
+              import {verifyDevice} from './identity'
+              const host='127.0.0.1'
+              const authority=new X509Certificate(Buffer.from('${root}','base64'))
+              export function discover(change){
+                change({address:host,name:'Living room TV',ttl:55})
+                return ()=>{}
+              }
+              export function connectDevice(address,audio,events){
+                if(address!==host)throw Error('Unexpected receiver')
+                const socket=connect({host,port:${tv.port},rejectUnauthorized:false})
+                return negotiate(socket,audio,events,(data,nonce,peer)=>verifyDevice(data,nonce,peer,{devices:[authority],revocation:authority}))
+              }
+            `,
+            }))
+          },
+        },
+      ],
+    })
+  } catch (error) {
+    await dispose()
+    throw error
+  }
+  const frames: { video: Buffer[]; audio: Buffer[] } = { video: [], audio: [] }
+  const parts = new Map<string, Map<number, Buffer>>()
+  tv.udp.on('message', (data) => {
+    if (data[1] === 200 || data.length < 20) return
+    const track = tv.tracks.find((t) => t.ssrc === data.readUInt32BE(8))
+    if (!track) return
+    const kind = track.type === 'video_source' ? 'video' : 'audio'
+    const id = data[13]
+    if (id >= 120 || frames[kind].length >= 90) return
+    const name = kind + id
+    const sent = parts.get(name) ?? new Map<number, Buffer>()
+    parts.set(name, sent)
+    sent.set(data.readUInt16BE(14), data.subarray(data[12] & 1 ? 23 : 19))
+    if (sent.size !== data.readUInt16BE(16) + 1) return
+    parts.delete(name)
+    const iv = Buffer.from(track.aesIvMask, 'hex')
+    iv[11] ^= id
+    const decrypt = createDecipheriv('aes-128-ctr', Buffer.from(track.aesKey, 'hex'), iv)
+    const body = Buffer.concat(Array.from({ length: sent.size }, (_, i) => sent.get(i)!))
+    frames[kind].push(Buffer.concat([decrypt.update(body), decrypt.final()]))
+  })
+  return { entry, dispose, frames, traces: tv.traces }
+}

@@ -26,6 +26,7 @@ export interface Presentation {
   origin: string
   kind: SurfaceKind
   name: string
+  casting?: { device: string; connecting: boolean }
   requestingPage?: string
   sharedPage?: string
   canSwitch?: boolean

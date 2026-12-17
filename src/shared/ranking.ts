@@ -180,6 +180,7 @@ const pageRequired = new Set([
   'vertical',
   'capture',
   'portrait',
+  'cast',
   'save',
   'moveTo',
 ])
@@ -192,7 +193,9 @@ function actionTitle(args: Query, action: Command) {
   if (id === 'newTab' || id === 'location' || (id === 'gptMessage' && !args.data.settings.chatGPT))
     return
   if (
-    (id === 'clearSiteCache' || id === 'clearSiteCookies') &&
+    (id === 'clearSiteCache' ||
+      id === 'clearSiteCookies' ||
+      (id === 'cast' && args.windowMode !== 'little')) &&
     (!tab || !/^https?:/.test(activePage(tab).url))
   )
     return

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { AppWindow, Monitor, PanelTop, ScreenShare } from 'lucide-react'
+import { AppWindow, Cast, Monitor, PanelTop, ScreenShare } from 'lucide-react'
 import type { ScreenQuestion, ShareSource, SurfaceKind } from '../../shared/display'
 import { webURL } from '../../shared/urls'
 import { Modal } from '../common/Controls'
@@ -142,16 +142,33 @@ export function SharingStatus() {
   if (!list.length) return null
   return (
     <aside className="sharing-status" aria-label="Screen sharing">
-      {list.map((s) => (
-        <div key={s.id} className="live-share">
-          <ScreenShare size={16} aria-hidden />
-          <span className="truncate" title={s.name}>
-            <bdi dir="ltr">{webURL(s.origin)?.host}</bdi> is sharing{' '}
-            {s.kind === 'tab' ? 'a tab' : s.kind === 'window' ? 'a window' : 'your screen'}
-          </span>
-          <button onClick={() => void request('stopDisplay', s.id)}>Stop Sharing</button>
-        </div>
-      ))}
+      {list.map((s) =>
+        s.casting ? (
+          <div key={s.id} className="live-share">
+            <Cast size={16} aria-hidden />
+            <span className="truncate" title={s.name}>
+              {s.casting.connecting
+                ? 'Connecting to '
+                : s.kind === 'tab'
+                  ? 'Casting tab to '
+                  : 'Casting screen to '}
+              <bdi>{s.casting.device}</bdi>
+            </span>
+            <button onClick={() => void request('stopDisplay', s.id)}>
+              {s.casting.connecting ? 'Cancel' : 'Stop casting'}
+            </button>
+          </div>
+        ) : (
+          <div key={s.id} className="live-share">
+            <ScreenShare size={16} aria-hidden />
+            <span className="truncate" title={s.name}>
+              <bdi dir="ltr">{webURL(s.origin)?.host}</bdi> is sharing{' '}
+              {s.kind === 'tab' ? 'a tab' : s.kind === 'window' ? 'a window' : 'your screen'}
+            </span>
+            <button onClick={() => void request('stopDisplay', s.id)}>Stop Sharing</button>
+          </div>
+        ),
+      )}
     </aside>
   )
 }

@@ -113,6 +113,7 @@ export function syncViewMenu(ctx: WindowContext) {
     'capture',
     'captureFull',
     'portrait',
+    'cast',
     'save',
     'print',
     'find',
@@ -333,6 +334,8 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
           'resetZoom',
           'zoomIn',
           'zoomOut',
+          '-',
+          'cast',
           '-',
         ),
         {
@@ -562,13 +565,16 @@ export function pageMenu(
       click: () => clipboard.writeText(p.srcURL),
     })
     if (video)
-      items.push({
-        label: 'Picture-in-Picture',
-        type: 'checkbox',
-        enabled: f.canShowPictureInPicture,
-        checked: f.isShowingPictureInPicture,
-        click: operate('pip'),
-      })
+      items.push(
+        {
+          label: 'Picture-in-Picture',
+          type: 'checkbox',
+          enabled: f.canShowPictureInPicture,
+          checked: f.isShowingPictureInPicture,
+          click: operate('pip'),
+        },
+        command('Cast…', 'cast'),
+      )
     items.push(divider)
   }
   if (p.isEditable) {
@@ -645,6 +651,7 @@ export function pageMenu(
       divider,
       command('Save As…', 'save'),
       print,
+      command('Cast…', 'cast'),
       {
         label: 'Translate to ' + languageName(targetLanguage(ctx.store.data.settings, app.getLocale())),
         enabled: !!webURL(url),

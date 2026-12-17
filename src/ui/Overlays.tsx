@@ -1,4 +1,5 @@
 import { DialogSheet } from './common/DialogSheet'
+import { CastDialog } from './browser/CastDialog'
 import { ScreenPicker, SharingStatus } from './browser/ScreenPicker'
 import { GitHubFolder } from './spaces/GitHubFolder'
 import { NavigationMenu } from './browser/NavigationMenu'
@@ -55,6 +56,8 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
 function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: boolean }) {
   const s = useUI()
   switch (p.kind) {
+    case 'cast':
+      return <CastDialog key={p.id} panel={p} />
     case 'presentScreen':
       return <ScreenPicker key={p.question.id} question={p.question} />
     case 'restoreData':

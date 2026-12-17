@@ -1,4 +1,5 @@
 import './shareHost'
+import './castHost'
 import { watchExtensionActions, runExtension } from './extensionActions'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ArcBridge } from '../shared/bridge'

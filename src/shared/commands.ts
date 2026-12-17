@@ -88,6 +88,7 @@ export const COMMANDS = [
   action('zoomIn', 'Zoom In', 'Mod+='),
   action('zoomOut', 'Zoom Out', 'Mod+-'),
   action('resetZoom', 'Zoom to Actual Size', 'Mod+0', 'reset zoom'),
+  action('cast', 'Cast', undefined, 'mirror chromecast screen device tv'),
   action('copy', 'Copy URL', 'Mod+Shift+C', 'share clean link'),
   action('markdown', 'Copy URL as Markdown', 'Mod+Alt+Shift+C'),
   action('quote', 'Copy URL as Quote', 'Mod+Ctrl+Shift+C'),

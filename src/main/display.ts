@@ -13,7 +13,16 @@ import { safeLabel, type ShareSource, type Presentation } from '../shared/displa
 import { webURL } from '../shared/urls'
 import { send, type WindowContext } from './windows'
 
-type Surface = { ctx: WindowContext; guest: WebContents; pageId: string; selected: boolean }
+import {
+  castStatus,
+  stopCast,
+  castGrant,
+  castAction,
+  waitingForCast,
+  lostSelection,
+} from './cast/sessions'
+
+export type Surface = { ctx: WindowContext; guest: WebContents; pageId: string; selected: boolean }
 type Target =
   | { kind: 'tab'; tab: Surface; frame: WebFrameMain; url: string; name: string }
   | { kind: 'window' | 'screen'; source: DesktopCapturerSource; name: string }
@@ -68,6 +77,8 @@ function redraw(ctx: WindowContext) {
       sharedPage: showing ? target.tab.pageId : undefined,
     })
   }
+  const route = castStatus(ctx)
+  if (route) list.push(route)
   send(ctx, 'sharing', list)
 }
 
@@ -176,6 +187,7 @@ export function displayFocus(guest: WebContents, selected: boolean) {
   const surface = surfaces.get(guest)
   if (!surface) return
   surface.selected = selected
+  if (!selected) lostSelection(surface)
   if (!selected) for (const q of prompts.values()) if (q.requester === surface) q.done()
 }
 
@@ -191,7 +203,8 @@ export function allowDisplayRequests() {
     const frame = request.frame
     const shell = frame && !frame.isDestroyed() && webContents.fromFrame(frame)
     const active = shell && pending.get(shell)
-    if (!shell || frame !== shell.mainFrame || !active) return callback({})
+    if (!shell || frame !== shell.mainFrame) return callback(null)
+    if (!active) return castGrant(shell, request, callback)
     pending.delete(shell)
     const { requester, audio } = active
     const target = active.next ?? active.target
@@ -203,7 +216,7 @@ export function allowDisplayRequests() {
       request.audioRequested !== audio
     ) {
       active.close()
-      return callback({})
+      return callback(null)
     }
     if (target.kind === 'tab') {
       // An occluded webview may only have presented a single frame between
@@ -391,7 +404,13 @@ export function chooseDisplay(ctx: WindowContext, { id, source, audio }: Request
   const q = prompts.get(id)
   if (!q || q.requester.ctx !== ctx) return
   const target = source && q.options.get(source)
-  if (!target || !current(q) || !valid(target, q.requester) || pending.has(ctx.window.webContents))
+  if (
+    !target ||
+    !current(q) ||
+    !valid(target, q.requester) ||
+    pending.has(ctx.window.webContents) ||
+    waitingForCast(ctx.window.webContents)
+  )
     return q.done()
   q.done(true)
   capture(q, target, target.kind === 'tab' && audio === true && q.audio)
@@ -412,7 +431,8 @@ export function switchDisplay(
     active.target.kind !== 'tab' ||
     !ctx.window.isFocused() ||
     !deliverable(active) ||
-    pending.has(ctx.window.webContents)
+    pending.has(ctx.window.webContents) ||
+    waitingForCast(ctx.window.webContents)
   )
     return false
   const guest = webContents.fromId(guestId)
@@ -447,7 +467,22 @@ export function switchDisplay(
   return true
 }
 
+export function cast(ctx: WindowContext, action: Requests['cast'][0]) {
+  const guest =
+    action?.op === 'open' && Number.isSafeInteger(action.guestId)
+      ? webContents.fromId(action.guestId)
+      : undefined
+  return castAction(
+    ctx,
+    action,
+    guest ? surfaces.get(guest) : undefined,
+    pending.has(ctx.window.webContents),
+    () => redraw(ctx),
+  )
+}
+
 export function stopDisplay(ctx: WindowContext, id: string) {
+  stopCast(ctx, id)
   const active = streams.get(id)
   if (
     !active ||

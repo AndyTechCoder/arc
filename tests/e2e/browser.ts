@@ -30,7 +30,7 @@ export class Desktop {
     readonly profile: string,
     readonly url: string,
   ) {}
-  async launch() {
+  async launch(entry = '.') {
     // Narrow fallback for isolated Linux test containers with no user namespaces.
     const flags =
       process.platform === 'linux' && process.env.ARC_E2E_NO_SANDBOX === '1'
@@ -41,7 +41,7 @@ export class Desktop {
       chromiumSandbox: flags.length === 0,
       // The fixture suite must never open a physical camera or microphone.
       // Keep CSS-to-canvas samples independent of the test host's display profile.
-      args: ['.', ...flags, '--force-color-profile=srgb', '--use-fake-device-for-media-stream'],
+      args: [entry, ...flags, '--force-color-profile=srgb', '--use-fake-device-for-media-stream'],
       // Let Electron change live sites’ color scheme with the Appearance menu.
       colorScheme: null,
       env: { ...process.env, ARC_TEST_PROFILE: this.profile },

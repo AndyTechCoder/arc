@@ -48,6 +48,7 @@ export interface Anchor {
 
 export type Panel =
   | { kind: 'restoreData' }
+  | { kind: 'cast'; id: string; guestId: number; pageId: string; site?: string }
   | { kind: 'presentScreen'; question: import('../shared/display').ScreenQuestion }
   | {
       kind: 'bar'
