@@ -35,7 +35,7 @@
 .opening-glow {
   pointer-events: none;
   position: absolute;
-  width: min(40vw, 380px);
+  width: min(45vw, 432px);
   aspect-ratio: 1;
   z-index: -2;
   filter: blur(32px);
@@ -61,10 +61,10 @@
   );
 }
 .intro.starting .opening-glow {
-  animation: ignite 2900ms linear both;
+  animation: ignite 3810ms linear both;
 }
 .intro.starting .opening-glow div {
-  animation: turn-light 2720ms linear both;
+  animation: turn-light 3610ms linear both;
 }
 @keyframes turn-light {
   0% {
@@ -106,7 +106,7 @@
   }
 }
 .intro.starting .intro-mesh {
-  animation: flood 0.63s 2.36s cubic-bezier(0.3, 0.05, 0.33, 0.92) both;
+  animation: flood 0.63s 3.24s cubic-bezier(0.3, 0.05, 0.33, 0.92) both;
 }
 @keyframes flood {
   from {
@@ -131,7 +131,7 @@
   opacity: 0;
 }
 .intro.starting .welcome-mark {
-  animation: mark-rise 2.34s 3.05s linear both;
+  animation: mark-rise 2.34s 3.93s linear both;
 }
 @keyframes mark-rise {
   0% {
@@ -178,7 +178,7 @@
   }
 }
 .intro.starting .intro-controls .lights {
-  animation: lights-visible 0.55s 2.85s ease-in-out backwards;
+  animation: lights-visible 0.55s 3.73s ease-in-out backwards;
 }
 @keyframes lights-visible {
   from {
@@ -247,7 +247,7 @@
   height: auto;
 }
 .intro.starting .meet-title h1 path {
-  animation: letter-in 720ms calc(5.21s + var(--letter) * 25ms) cubic-bezier(0.22, 0.79, 0.35, 1) both;
+  animation: letter-in 720ms calc(6.39s + var(--letter) * 25ms) cubic-bezier(0.22, 0.79, 0.35, 1) both;
 }
 @keyframes letter-in {
   0% {
@@ -280,7 +280,7 @@
     background 0.16s;
 }
 .intro.starting .welcome-next {
-  animation: arrow-in 0.78s 6.03s cubic-bezier(0.17, 0.77, 0.35, 1) backwards;
+  animation: arrow-in 0.78s 7.21s cubic-bezier(0.17, 0.77, 0.35, 1) backwards;
 }
 @keyframes arrow-in {
   from {

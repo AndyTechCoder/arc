@@ -277,7 +277,7 @@ export function serveIPC(
         const { window: win, options } = ctx
         if (options.mode === 'browser' || options.mode === 'incognito')
           win.setWindowButtonPosition(floating ? { x: 20, y: 24 } : { x: 14, y: 18 })
-        if (options.mode === 'browser' && intro) showWelcome(win)
+        if (options.mode === 'browser' && intro && ctx.store.data.settings.animations) showWelcome(win)
         else hideWelcome(win)
         win.setWindowButtonVisibility(visible && !intro)
       }

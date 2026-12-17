@@ -38,8 +38,8 @@ test('launch motion has separate glow, mark, title and reduced-motion states', a
   // Capture paused states directly through the composed Electron window.
   for (const [time, key, values] of [
     [1200, 'glow', [1, 0, 0, 0, 0]],
-    [4150, 'mark', [0, 1, 1, 0, 0]],
-    [6850, 'title', [0, 1, 0, 1, 1]],
+    [4920, 'mark', [0, 1, 1, 0, 0]],
+    [8010, 'title', [0, 1, 0, 1, 1]],
   ] as const) {
     const states = await freeze(time)
     expect(states).toEqual(values)

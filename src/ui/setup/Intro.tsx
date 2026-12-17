@@ -28,7 +28,7 @@ export function Intro() {
       done()
       return
     }
-    const timer = setTimeout(done, 4450)
+    const timer = setTimeout(done, 6800)
     return () => clearTimeout(timer)
   }, [skipMotion, step])
   const [color, setColor] = useState(0)

@@ -22,6 +22,9 @@ repeat {
               let height=box["Height"] as? NSNumber,
               width.intValue>=390 && height.intValue>=260
         else {continue}
+        if let x=box["X"] as? NSNumber, let y=box["Y"] as? NSNumber {
+            fputs("Window top left is (\(x), \(y)).\n", stderr)
+        }
         print(number, width.intValue, height.intValue)
         exit(0)
     }

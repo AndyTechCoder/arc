@@ -1,5 +1,5 @@
-import { BaseWindow, screen, type BrowserWindow } from 'electron'
-import { welcomeFrame } from '../shared/welcomeFrame'
+import { BaseWindow, screen, systemPreferences, type BrowserWindow } from 'electron'
+import { welcomeFrame, shadeAlpha, shadeDuration } from '../shared/welcomeFrame'
 
 export function welcomeBounds() {
   const { bounds, workArea } = screen.getPrimaryDisplay()
@@ -10,7 +10,12 @@ export function welcomeBounds() {
 // focused app, take keyboard focus, or intercept a click on the desktop.
 const dimmers = new WeakMap<BrowserWindow, () => void>()
 export function showWelcome(window: BrowserWindow) {
-  if (dimmers.has(window) || process.platform !== 'darwin') return
+  if (
+    dimmers.has(window) ||
+    process.platform !== 'darwin' ||
+    systemPreferences.getAnimationSettings().prefersReducedMotion
+  )
+    return
   const display = () => screen.getDisplayMatching(window.getBounds())
   const shade = new BaseWindow({
     ...display().bounds,
@@ -18,7 +23,7 @@ export function showWelcome(window: BrowserWindow) {
     frame: false,
     roundedCorners: false,
     backgroundColor: '#000000',
-    opacity: 0.85,
+    opacity: 0,
     focusable: false,
     fullscreenable: false,
     hasShadow: false,
@@ -29,6 +34,22 @@ export function showWelcome(window: BrowserWindow) {
     enableLargerThanScreen: true,
   })
   shade.setIgnoreMouseEvents(true)
+  const start = performance.now()
+  let alpha = 0
+  let timer: NodeJS.Timeout | undefined
+  function tick() {
+    if (window.isDestroyed() || shade.isDestroyed()) return hideWelcome(window)
+    const time = performance.now() - start
+    if (time >= shadeDuration) return hideWelcome(window)
+    const next = Math.round(255 * shadeAlpha(time))
+    if (next !== alpha) {
+      shade.setOpacity(next / 255)
+      alpha = next
+    }
+    // No timer during the steady part of the animation.
+    timer = setTimeout(tick, time >= 1480 && time < 4260 ? 4260 - time : 16)
+    timer.unref()
+  }
   const show = () => {
     if (shade.isDestroyed() || window.isDestroyed() || window.isFullScreen() || !window.isFocused())
       return
@@ -51,6 +72,7 @@ export function showWelcome(window: BrowserWindow) {
   window.on('minimize', hide)
   window.once('closed', onClose)
   dimmers.set(window, () => {
+    clearTimeout(timer)
     window.off('focus', show)
     window.off('moved', show)
     window.off('leave-full-screen', show)
@@ -61,6 +83,7 @@ export function showWelcome(window: BrowserWindow) {
     window.off('closed', onClose)
     if (!shade.isDestroyed()) shade.destroy()
   })
+  tick()
   show()
 }
 export function hideWelcome(window: BrowserWindow) {
