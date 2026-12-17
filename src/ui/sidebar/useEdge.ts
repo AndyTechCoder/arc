@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { EdgeDwell, type EdgePoint } from '../../shared/edge'
 import { get, request, update } from '../store'
 
@@ -11,7 +11,9 @@ export function sampleGuest(view: Electron.WebviewTag, position: EdgePoint) {
   observe({ x: bounds.left + position.x * bounds.width, y: bounds.top + position.y * bounds.height })
 }
 export function useEdge(enabled: boolean) {
-  useEffect(() => {
+  // The first move can land as soon as a player covers the window.
+  // Observe the strip in the same commit that puts it on screen.
+  useLayoutEffect(() => {
     if (!enabled) return
     const intent = new EdgeDwell()
     let timer: number | undefined
@@ -55,6 +57,7 @@ export function useEdge(enabled: boolean) {
       if (e.relatedTarget instanceof Element && e.relatedTarget.closest('webview')) move(e)
     }
     window.addEventListener('pointerout', leave, true)
+    window.addEventListener('pointerover', move, true)
     window.addEventListener('pointermove', move, true)
     window.addEventListener('pointerdown', clear, true)
     window.addEventListener('blur', clear)
@@ -83,6 +86,7 @@ export function useEdge(enabled: boolean) {
       stopped = true
       clear()
       window.removeEventListener('pointerout', leave, true)
+      window.removeEventListener('pointerover', move, true)
       window.removeEventListener('pointermove', move, true)
       window.removeEventListener('pointerdown', clear, true)
       window.removeEventListener('blur', clear)
