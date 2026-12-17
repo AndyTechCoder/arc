@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
-import { pick } from './nativeMenu'
+import { applicationAction, pick } from './nativeMenu'
 
 async function loadFixtures(d: Desktop, count: number) {
   const paths: string[] = []
@@ -14,6 +14,14 @@ async function loadFixtures(d: Desktop, count: number) {
       JSON.stringify({
         manifest_version: 3,
         name: 'Atlas ' + n,
+        commands:
+          n === 1
+            ? {
+                _execute_action: {
+                  suggested_key: { default: 'Ctrl+Shift+8', mac: 'MacCtrl+Command+S' },
+                },
+              }
+            : undefined,
         version: '1.0.0',
         action: { default_popup: 'open.html' },
       }),
@@ -260,4 +268,60 @@ test('the extension picker tracks dynamic popup size, badges, icons and click ev
   await expect(pin.locator('img')).toHaveAttribute('src', 'data:image/png;base64,' + images[1])
   await p.locator('.today .side-row').filter({ hasText: 'Hotel de Russie' }).click()
   await expect(badge).toHaveText('1234')
+})
+
+test('an extension launches by name or native menu in the right Profile and disappears when removed', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await loadFixtures(d, 1)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const profile = (await d.snapshot()).profiles[0]
+  const list = await p.evaluate(
+    (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+    profile.id,
+  )
+  const atlas = list.find((e) => e.name === 'Atlas 1')!
+  const action = 'extension:' + atlas.id
+  const native = () =>
+    d.app.evaluate(({ Menu }, id) => {
+      const item = Menu.getApplicationMenu()?.getMenuItemById(id)
+      return item && { name: item.label, key: item.accelerator }
+    }, action)
+  await expect
+    .poll(native)
+    .toEqual({
+      name: 'Atlas 1',
+      key: process.platform === 'darwin' ? 'CommandOrControl+Ctrl+S' : 'CommandOrControl+Shift+8',
+    })
+  const openBar = async () => {
+    await p.locator('.new-tab').first().click()
+    const field = p.locator('.command input')
+    await field.fill('Atlas 1')
+    return field
+  }
+  const field = await openBar()
+  await expect(p.locator('.result.selected')).toContainText('Extension: Atlas 1')
+  await d.snap(info.outputPath('extension-command.png'))
+  const pending = d.app.waitForEvent('window', { timeout: 7000 })
+  await field.press('Enter')
+  const popup = await pending
+  await expect(popup.locator('h1')).toHaveText('Map 1')
+  await popup.close()
+  await expect(field).toHaveCount(0)
+  const other = d.app.waitForEvent('window', { timeout: 7000 })
+  await applicationAction(d, action)
+  const next = await other
+  await expect(next.locator('h1')).toHaveText('Map 1')
+  await next.close()
+  await p.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'remove', profileId, id }),
+    { profileId: profile.id, id: atlas.id },
+  )
+  await expect.poll(native).toBeFalsy()
+  await openBar()
+  await expect(p.locator('.result.selected')).toContainText('Atlas 1')
+  await expect(p.locator('.result-extension')).toHaveCount(0)
 })

@@ -1,0 +1,76 @@
+import type { Extension, Session } from 'electron'
+import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import type { ExtensionInfo } from '../shared/bridge'
+import { extensionStroke } from '../shared/extensionActions'
+import type { WindowContext } from './windows'
+import { profileFor, spaceById } from '../shared/workspace'
+
+async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
+  const { manifest, id, name, version, path } = ext
+  const action = manifest.action ?? manifest.browser_action
+  const popup = action?.default_popup
+  const options = manifest.options_page ?? manifest.options_ui?.page
+  const result: ExtensionInfo = { id, name, version, path, action: !!action, popup, options }
+  const suggested = (manifest.commands?._execute_action ?? manifest.commands?._execute_browser_action)
+    ?.suggested_key
+  const mac = process.platform === 'darwin'
+  result.shortcut = extensionStroke(
+    suggested?.[mac ? 'mac' : process.platform === 'win32' ? 'windows' : 'linux'] ?? suggested?.default,
+    mac,
+  )
+  const icons = action?.default_icon ?? manifest.icons
+  const icon =
+    typeof icons === 'string'
+      ? icons
+      : (icons?.[32] ?? icons?.[48] ?? icons?.[128] ?? icons?.[16] ?? Object.values(icons ?? {})[0])
+  if (typeof icon === 'string' && !icon.includes('..') && icon.endsWith('.png')) {
+    try {
+      result.icon = 'data:image/png;base64,' + (await readFile(join(path, icon))).toString('base64')
+    } catch {
+      /* An extension is usable without an icon. */
+    }
+  }
+  return result
+}
+
+const lists = new WeakMap<Session, Promise<ExtensionInfo[]>>()
+const rows = new Map<string, ExtensionInfo[]>()
+const empty: ExtensionInfo[] = []
+let updated: (() => void) | undefined
+export function refreshWhenChanged(refresh: () => void) {
+  updated = refresh
+}
+
+// Electron fires extension-unloaded while the departing extension can
+// still be returned by getAllExtensions. Never cache that final snapshot.
+export function enabledExtensions(ses: Session, excluding?: string) {
+  const cached = lists.get(ses)
+  if (cached) return cached
+  const current = Promise.all(
+    ses.extensions
+      .getAllExtensions()
+      .filter((e) => !!e.path && e.id !== excluding)
+      .map(extensionInfo),
+  ).then((items) => items.sort((a, b) => a.name.localeCompare(b.name)))
+  lists.set(ses, current)
+  return current
+}
+
+export function refreshExtensions(ses: Session, profileId: string, excluding?: string) {
+  lists.delete(ses)
+  const fresh = enabledExtensions(ses, excluding)
+  void fresh.then((items) => {
+    if (lists.get(ses) !== fresh) return
+    if (items.length) rows.set(profileId, items)
+    else rows.delete(profileId)
+    updated?.()
+  })
+}
+
+export function currentExtensions(ctx?: WindowContext) {
+  if (!ctx || ctx.options.mode === 'incognito' || ctx.options.mode === 'settings') return empty
+  const { data } = ctx.store
+  const profile = profileFor(data, spaceById(data, ctx.state.spaceId))
+  return rows.get(profile.id) ?? empty
+}

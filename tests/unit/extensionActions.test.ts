@@ -39,3 +39,22 @@ test('the extension window follows the reference corner and stays visible on neg
     { x: -720, y: 540 },
   )
 })
+
+import { extensionKeys, extensionStroke } from '../../src/shared/extensionActions'
+
+test('suggested extension accelerators respect browser, custom and previously bound shortcuts', () => {
+  assert.equal(extensionStroke('MacCtrl+Command+S', true), 'Mod+Ctrl+S')
+  assert.equal(extensionStroke('Command+Option+K', true), 'Mod+Alt+K')
+  assert.equal(extensionStroke('Ctrl+Shift+8', false), 'Mod+Shift+8')
+  assert.equal(extensionStroke('Ctrl+Q', true), undefined)
+  assert.equal(extensionStroke('F1', true), undefined)
+  assert.equal(extensionStroke('Alt+Shift+Fake', true), undefined)
+  const rows = ['Mod+L', 'Mod+Shift+8', 'Mod+Shift+8', 'Mod+8', 'Mod+Shift+9'].map((shortcut, i) => ({
+    name: 'Example',
+    path: '',
+    version: '1',
+    id: String(i),
+    shortcut,
+  }))
+  assert.deepEqual([...extensionKeys(rows, { settings: 'Mod+Shift+9' }, true)], [['1', 'Mod+Shift+8']])
+})

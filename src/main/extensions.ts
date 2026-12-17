@@ -1,4 +1,5 @@
 import { BrowserWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
+import { refreshExtensions } from './extensionIndex'
 import { join, sep } from 'node:path'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { installChromeWebStore, uninstallExtension } from 'electron-chrome-web-store'
@@ -108,9 +109,12 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
         : false
     },
   })
-  const changed = () => broadcast(ctx.store, 'extensionsChanged', profileId)
-  ses.extensions.on('extension-loaded', changed)
-  ses.extensions.on('extension-unloaded', changed)
+  const changed = (removed?: string) => {
+    refreshExtensions(ses, profileId, removed)
+    broadcast(ctx.shared, 'extensionsChanged', profileId)
+  }
+  ses.extensions.on('extension-loaded', () => changed())
+  ses.extensions.on('extension-unloaded', (_event, ext) => changed(ext.id))
   const extensionsPath = extensionPath(ses)
   const task = installChromeWebStore({
     session: ses,

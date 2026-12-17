@@ -199,13 +199,19 @@ export class LibraryDB {
   // Learn from a selection, never from a keystroke alone. An exact query
   // lookup only influences a row that independently matches this search.
   recordPick(profile: ID, query: string, choice: string, now = Date.now()) {
-    if (choice.startsWith('action:') && commandsById.has(choice.slice(7))) {
+    const action =
+      choice.startsWith('action:') && commandsById.has(choice.slice(7))
+        ? choice.slice(7)
+        : /^extension:[a-p]{32}$/.test(choice)
+          ? choice
+          : undefined
+    if (action) {
       this.db
         .prepare(
           `INSERT INTO actionUsage VALUES(?,?,1,?)
         ON CONFLICT(profile,id) DO UPDATE SET uses=uses+1,touched=excluded.touched`,
         )
-        .run(profile, choice.slice(7), now)
+        .run(profile, action, now)
     }
     if (!query.trim() || query.length > 128 || !choice || choice.length > 2048) return
     this.db

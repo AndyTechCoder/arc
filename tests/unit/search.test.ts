@@ -133,3 +133,39 @@ test('folder suggestions match a single path component and can follow tabs acros
   assert.equal(run('Example')[0].kind, 'tab')
   assert.equal(run('Example')[1].kind, 'search')
 })
+
+test('extension choices follow the Profile, disappear on uninstall and never appear in private results', () => {
+  const db = new LibraryDB()
+  const data = createWorkspace(),
+    space = data.spaces[0]
+  const profile = space.profileId
+  const id = 'a'.repeat(32)
+  const item = { id, name: 'City Maps', version: '1', action: true, path: '/local' }
+  const args = {
+    space,
+    data,
+    mode: 'new' as const,
+    input: 'city maps',
+    history: [],
+    recent: [],
+    actionsOnly: false,
+    suggestions: [],
+    extensions: [item],
+  }
+  assert.equal(matches(args)[0].kind, 'extension')
+  assert.equal(
+    matches({ ...args, windowMode: 'incognito' }).some((r) => r.kind === 'extension'),
+    false,
+  )
+  db.recordPick(profile, args.input, 'extension:' + id)
+  assert.equal(
+    matches({ ...args, input: '', actionsOnly: true, memory: db.commandMemory(profile, '') })[0].kind,
+    'extension',
+  )
+  const memory = db.commandMemory(profile, args.input)
+  assert.equal(matches({ ...args, memory, extensions: [] })[0].kind, 'search')
+  assert.equal(db.commandMemory('profile-2', args.input).choice, undefined)
+  db.removeHistory(profile)
+  assert.deepEqual(db.commandMemory(profile, args.input).usage, {})
+  db.close()
+})

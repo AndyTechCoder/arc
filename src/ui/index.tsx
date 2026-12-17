@@ -1,3 +1,4 @@
+import { runExtension } from './browser/site'
 import { runScriptAction } from './browser/scripting'
 import { createRoot } from 'react-dom/client'
 import { webURL } from '../shared/urls'
@@ -178,6 +179,14 @@ async function start() {
       update((s) => {
         s.closedPins = s.closedPins.filter((pin) => pin.profileId !== profileId)
       })
+  })
+  on('extensionAction', (id) => {
+    const { profile } = current()
+    if (get().options.mode === 'incognito') return
+    void request('extensions', { profileId: profile.id, op: 'list' }).then((items) => {
+      const found = items.find((item) => item.id === id)
+      if (found && profile.id === current().profile.id) runExtension(profile.id, found)
+    })
   })
   on('command', (id) => {
     if (get().shortcutRecording) return

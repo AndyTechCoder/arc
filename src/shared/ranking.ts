@@ -1,3 +1,4 @@
+import type { ExtensionInfo } from './bridge'
 import { COMMANDS, type Command } from './commands'
 import { calculate } from './calculator'
 import { popularAddress } from './search'
@@ -8,6 +9,7 @@ import { activePage, MAX_PANES, profileFor, tabById, tabsIn, titleOf } from './w
 type Base = { title: string; subtitle?: string; trailing?: string }
 export type Result = Base &
   (
+    | { kind: 'extension'; item: ExtensionInfo }
     | { kind: 'command'; action: Command }
     | { kind: 'space' | 'move'; id: ID; icon: string }
     | { kind: 'tab'; id: ID; page: Page; icon?: string; spaceId: ID }
@@ -48,6 +50,7 @@ interface Query {
   history: HistoryEntry[]
   recent: ID[]
   suggestions: string[]
+  extensions?: ExtensionInfo[]
   site?: SiteSearch
   actionsOnly: boolean
   windowMode?: Mode
@@ -58,6 +61,8 @@ interface Query {
 
 export function resultKey(result: Result) {
   switch (result.kind) {
+    case 'extension':
+      return 'extension:' + result.item.id
     case 'command':
       return 'action:' + result.action.id
     case 'space':
@@ -237,6 +242,21 @@ export function matches(args: Query): Result[] {
   }
   if (moving) return ranked()
   if (!site && !split && (actionsOnly || q)) {
+    if (args.windowMode !== 'incognito') {
+      for (const item of args.extensions ?? []) {
+        if (!item.action && !item.options) continue
+        const title = 'Extension: ' + item.name
+        const count = memory?.usage['extension:' + item.id] ?? 0
+        const match = Math.max(matchScore(q, item.name), matchScore(q, title) * 0.95)
+        if (!match) continue
+        const score = q ? match + Math.min(6, Math.log2(1 + count)) : count ? 11 + Math.log2(count) : 1
+        add(!actionsOnly && q.length < 3 ? Math.min(score, 58) : score, {
+          kind: 'extension',
+          item,
+          title,
+        })
+      }
+    }
     for (const action of COMMANDS) {
       const title = actionTitle(args, action)
       if (!title) continue

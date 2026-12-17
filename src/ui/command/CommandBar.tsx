@@ -9,6 +9,7 @@ import {
   Info,
   LockKeyhole,
   LockKeyholeOpen,
+  Puzzle,
   Search,
   Trash2,
   X,
@@ -39,6 +40,12 @@ function ResultIcon({ result: r, size = 15 }: { result?: Result; size?: number }
     )
   if (r.kind === 'folder') return <FolderIcon size={size + 2} />
   if (r.kind === 'answer') return <Calculator size={size} />
+  if (r.kind === 'extension')
+    return r.item.icon ? (
+      <img src={r.item.icon} width={size} height={size} alt="" />
+    ) : (
+      <Puzzle size={size} />
+    )
   if (r.kind === 'command') {
     if (r.action.id.startsWith('clear')) return <Trash2 size={size} />
     if (r.action.id.toLowerCase().includes('split')) return <Columns2 size={size} />
@@ -300,6 +307,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 </div>
                 {result.kind === 'command' ? (
                   <Keys action={result.action.id} />
+                ) : result.kind === 'extension' && result.item.shortcut ? (
+                  <Keys keys={result.item.shortcut} />
                 ) : (
                   result.trailing &&
                   (result.kind !== 'move' || moving) && (

@@ -1,3 +1,4 @@
+import { runExtension } from '../browser/site'
 import { resultKey, type Result } from '../../shared/ranking'
 import { isShareURL, navigateTo } from '../../shared/urls'
 import type { SiteSearch } from '../../shared/types'
@@ -50,6 +51,9 @@ export function runResult(
     case 'answer':
       present()
       copyText(result.value, 'Copied Answer')
+      break
+    case 'extension':
+      runExtension(profile.id, result.item)
       break
     case 'command':
       present()

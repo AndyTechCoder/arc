@@ -109,6 +109,7 @@ export interface ExtensionInfo {
   path: string
   icon?: string
   action?: boolean
+  shortcut?: string
   popup?: string
   options?: string
 }
@@ -290,6 +291,7 @@ export interface Events {
   sharing: Presentation[]
   script: { ticket: string; action: ScriptAction }
   edgePoint: { x: number; y: number }
+  extensionAction: ID
   extensionsChanged: ID
   extensionTab: { key: string; profileId: ID; url: string; active: boolean }
   yieldPage: { id: ID; profileId: ID }

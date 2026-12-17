@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useExtensions } from '../browser/Utility'
+import { extensionKeys } from '../../shared/extensionActions'
 import { matches } from '../../shared/ranking'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
 import { asAddress } from '../../shared/urls'
@@ -25,6 +27,10 @@ export function useResults(
   const [remote, suggest] = useState<{ profileId: string; query: string; items: string[] }>()
   const query = text.trim()
   const moving = bar.mode === 'move'
+  const { items: extensions } = useExtensions(
+    profile.id,
+    !moving && !site && !['split', 'vertical'].includes(bar.mode) && state.options.mode !== 'incognito',
+  )
   const remoteEnabled =
     state.options.mode !== 'incognito' &&
     (profile.suggest ?? state.data.settings.suggest) &&
@@ -69,11 +75,13 @@ export function useResults(
   }, [query, profile.id, profile.engine, site, actions, moving, remoteEnabled])
   const results = useMemo(() => {
     const currentProfile = local?.profileId === profile.id ? local : undefined
+    const keys = extensionKeys(extensions, state.data.settings.shortcuts, state.platform === 'darwin')
     return matches({
       data: state.data,
       space,
       input: text,
       mode: bar.mode,
+      extensions: extensions.map((item) => ({ ...item, shortcut: keys.get(item.id) })),
       history: currentProfile?.query === query ? currentProfile.history : [],
       memory: currentProfile && {
         choice: currentProfile.query === query ? currentProfile.choice : undefined,
@@ -92,6 +100,7 @@ export function useResults(
   }, [
     local,
     remote,
+    extensions,
     profile.id,
     state.data,
     space,

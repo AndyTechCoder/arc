@@ -1,9 +1,8 @@
 import { extensionWindow } from './extensionWindow'
-import { dialog, session, type Extension, type Session, type WebContents } from 'electron'
-import { join } from 'node:path'
+import { dialog, session, type Session, type WebContents } from 'electron'
+import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
 import { checkGrants, permissionKeys, setGrant } from '../shared/permissions'
-import { readFile } from 'node:fs/promises'
 import { listenForDownloads } from './downloads'
 import { installed, startExtensions, storeExtension, removeExtension } from './extensions'
 import { installBlocker } from './filters'
@@ -11,7 +10,7 @@ import { fromGuest, partition, send, broadcast, type WindowContext } from './win
 import { uid } from '../shared/workspace'
 import { webURL } from '../shared/urls'
 import type { ID } from '../shared/types'
-import type { ExtensionInfo, Requests } from '../shared/bridge'
+import type { Requests } from '../shared/bridge'
 
 const initialized = new WeakSet<Session>()
 const pending = new Map<
@@ -165,27 +164,6 @@ export function profileForSession(ctx: WindowContext, ses: Session) {
   )
 }
 
-async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
-  const { manifest, id, name, version, path } = ext
-  const action = manifest.action ?? manifest.browser_action
-  const popup = action?.default_popup
-  const options = manifest.options_page ?? manifest.options_ui?.page
-  const result: ExtensionInfo = { id, name, version, path, action: !!action, popup, options }
-  const icons = action?.default_icon ?? manifest.icons
-  const icon =
-    typeof icons === 'string'
-      ? icons
-      : (icons?.[32] ?? icons?.[48] ?? icons?.[128] ?? icons?.[16] ?? Object.values(icons ?? {})[0])
-  if (typeof icon === 'string' && !icon.includes('..') && icon.endsWith('.png')) {
-    try {
-      result.icon = 'data:image/png;base64,' + (await readFile(join(path, icon))).toString('base64')
-    } catch {
-      /* An extension is usable without an icon. */
-    }
-  }
-  return result
-}
-
 export async function extensions(ctx: WindowContext, args: Requests['extensions'][0]) {
   const { profileId, op, id } = args
   if (ctx.options.mode === 'incognito') return []
@@ -220,12 +198,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
         broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches })
     }
   }
-  const all = await Promise.all(
-    api
-      .getAllExtensions()
-      .filter((ext) => !!ext.path)
-      .map(extensionInfo),
-  )
+  const all = await enabledExtensions(ses)
   if (op === 'add' || op === 'remove')
     ctx.library.put(
       'extensions-' + profileId,

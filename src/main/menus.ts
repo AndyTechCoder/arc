@@ -3,11 +3,14 @@ import {
   BrowserWindow,
   Menu,
   MenuItem,
+  nativeImage,
   clipboard,
   type MenuItemConstructorOptions as MenuEntry,
   type WebContents,
   type ContextMenuParams,
 } from 'electron'
+import { extensionKeys } from '../shared/extensionActions'
+import { currentExtensions, refreshWhenChanged } from './extensionIndex'
 import { javascriptMenuItem } from './scripting/consent'
 import { extensionMenu } from './extensions'
 import { accelerator, commandsById, keyFor } from '../shared/commands'
@@ -22,9 +25,16 @@ import { send, windows, type WindowContext } from './windows'
 
 const mac = process.platform === 'darwin'
 const divider: MenuEntry = { type: 'separator' }
+let bound = currentExtensions()
+let rebind: (() => void) | undefined
+function focusedBrowser() {
+  const win = BrowserWindow.getFocusedWindow()
+  return win ? windows.get(win.webContents.id) : undefined
+}
 export function syncViewMenu(ctx: WindowContext) {
   const menu = Menu.getApplicationMenu()
   if (!menu || ctx.window.isDestroyed() || !ctx.window.isFocused()) return
+  if (rebind && currentExtensions(ctx) !== bound && focusedBrowser() === ctx) return rebind()
   const { layout, paneCount = 0, menu: active, little } = ctx.state
   const { mode } = ctx.options
   const main = mode !== 'little' && mode !== 'settings'
@@ -121,6 +131,27 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     click: () => invoke(id),
   })
   const actions = (...ids: string[]) => ids.map((id) => (id === '-' ? divider : cmd(id)))
+  bound = currentExtensions(focusedBrowser())
+  rebind = () => installMenu(show, keys)
+  refreshWhenChanged(() => {
+    const active = focusedBrowser()
+    if (active) syncViewMenu(active)
+  })
+  const suggested = extensionKeys(bound, keys, mac)
+  const nativeExtensions = bound.map((ext): MenuEntry => {
+    const key = suggested.get(ext.id)
+    const icon = ext.icon && nativeImage.createFromDataURL(ext.icon)
+    return {
+      id: 'extension:' + ext.id,
+      label: ext.name.replaceAll('&', '&&'),
+      icon: icon && !icon.isEmpty() ? icon.resize({ width: 16, height: 16 }) : undefined,
+      accelerator: key ? accelerator(key, mac) : undefined,
+      click: () => {
+        const ctx = focusedBrowser()
+        if (ctx && currentExtensions(ctx).includes(ext)) send(ctx, 'extensionAction', ext.id)
+      },
+    }
+  })
   const template: MenuEntry[] = [
     {
       label: 'Arc',
@@ -280,7 +311,14 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
       ],
     },
     { label: 'Archive', submenu: actions('back', 'forward', '-', 'history', 'archive', 'clearArchive') },
-    { label: 'Extensions', submenu: actions('openExtensions', 'addExtension', 'extensions') },
+    {
+      label: 'Extensions',
+      submenu: [
+        ...nativeExtensions,
+        ...(nativeExtensions.length ? [divider] : []),
+        ...actions('openExtensions', 'addExtension', 'extensions'),
+      ],
+    },
     {
       label: 'Window',
       role: 'window',
