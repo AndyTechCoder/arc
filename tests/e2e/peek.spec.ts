@@ -79,18 +79,28 @@ test('a Peek that uses Escape gets one key, then the user can confirm or let the
   await d.guest(`window.kept=0;window.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();window.kept++}
   },true);true`)
+  // Keep the one-second confirmation visible while the native window
+  // image is read back. The Mac compositor can take longer than the pill.
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(start + 10000)
   await d.guestKey('Escape')
   const pill = p.getByRole('button', { name: 'Confirm Close Peek' })
   await expect(pill).toBeVisible()
   await expect(pill).toHaveCSS('background-color', 'rgb(245, 55, 20)')
   expect(await d.guest('window.kept')).toBe(1)
   await d.snap(info.outputPath('peek-confirm.png'))
-  expect((await pill.boundingBox())!.x + (await pill.boundingBox())!.width).toBeLessThanOrEqual(1024)
+  const box = (await pill.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(1024)
+  await p.clock.runFor(999)
+  await expect(pill).toBeVisible()
+  await p.clock.runFor(1)
   await expect(p.getByLabel('Close Peek', { exact: true })).toBeVisible()
   await d.guestKey('Escape')
   await expect(pill).toBeVisible()
   expect(await d.guest('window.kept')).toBe(2)
   await d.guestKey('Escape')
+  await p.clock.resume()
   await expect(card).toHaveCount(0)
   await d.ready('Hotel de Russie')
 })

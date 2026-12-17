@@ -38,8 +38,12 @@ export function pageShortcuts(
     const options = info()
     const escape = cmd === 'escape'
     const force = escape ? options?.confirmingPeek : options?.retry === stroke
-    const priority =
-      escape && options?.peekPage
+    // Command-arrows double as Cocoa cursor and selection movement.
+    // Give the focused field or page a chance to consume them first.
+    const arrows = /^Mod\+(?:Shift\+)?(?:Left|Right)$/.test(stroke)
+    const priority = arrows
+      ? 'web'
+      : escape && options?.peekPage
         ? 'both'
         : cmd === 'fullscreen' && process.platform === 'darwin' && ctx.window.isFullScreen()
           ? 'browser'

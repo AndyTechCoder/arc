@@ -192,3 +192,91 @@ test('new links stay in click order under a Today tab including background, nest
     .poll(snapshot)
     .toEqual(['next', 'filters', 'next', 'fr', 'elsewhere', 'palette', 'postcard'])
 })
+
+test('Command-arrows use history and the opener while text fields, editors and sites keep their arrows', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#new')
+  await d.ready('Around Rome')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  await d.guest(`
+    const field=document.querySelector('input')
+    field.focus()
+    field.setSelectionRange(7,7)
+    window.receivedArrows=0
+    window.takeArrow=false
+    window.addEventListener('keydown', e=>{
+      if(e.code.startsWith('Arrow')){
+        window.receivedArrows++
+        if(window.takeArrow)e.preventDefault()
+      }
+    },true)
+    true`)
+  await d.guestKey('Left', [primary])
+  await expect.poll(() => d.guest('document.querySelector("input").selectionStart')).toBe(0)
+  await d.guestKey('Right', [primary, 'shift'])
+  await expect.poll(() => d.guest('document.querySelector("input").selectionEnd')).toBe(7)
+  await d.guest(`
+    const holder = document.createElement('div')
+    document.body.appendChild(holder)
+    const edit=document.createElement('div')
+    edit.contentEditable='true'
+    edit.textContent='Test'
+    holder.attachShadow({mode:'open'}).appendChild(edit)
+    edit.focus()
+    true`)
+  await d.guestKey('Left', [primary])
+  await expect.poll(() => d.guest('window.receivedArrows')).toBe(3)
+  await d.guest('document.activeElement.shadowRoot.activeElement.blur();window.takeArrow=true')
+  await d.guestKey('Left', [primary])
+  await expect.poll(() => d.guest('window.receivedArrows')).toBe(4)
+  await d.guest('window.takeArrow=false')
+  await d.guestKey('Left', [primary])
+  await d.ready('Around Rome')
+  await d.guestKey('Right', [primary])
+  await d.ready('Italian Gardens')
+  await d.guestKey('Left', [primary])
+  await d.ready('Around Rome')
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
+  await d.guestKey('Left', [primary])
+  await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
+})
+
+test('native mouse history commands stay within the current page, even at the opener boundary', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#new')
+  await d.ready('Around Rome')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  const mouse = (dir: 'forward' | 'backward') =>
+    d.app.evaluate(({ BrowserWindow }, dir) => {
+      const win = BrowserWindow.getFocusedWindow()!
+      let handled = false
+      Reflect.apply(win.emit, win, [
+        'app-command',
+        {
+          preventDefault() {
+            handled = true
+          },
+        },
+        'browser-' + dir,
+      ])
+      return handled
+    }, dir)
+  expect(await mouse('backward')).toBe(true)
+  await d.ready('Around Rome')
+  expect(await mouse('backward')).toBe(true)
+  expect(await mouse('forward')).toBe(true)
+  await d.ready('Italian Gardens')
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
+  expect((await d.snapshot()).archive).toHaveLength(0)
+})

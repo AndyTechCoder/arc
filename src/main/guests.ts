@@ -72,14 +72,6 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       send(ctx, 'shortcutPress', input.key)
     const key = keyStroke(input, mac)
     guest.setIgnoreMenuShortcuts(false)
-    // Let focused page editors handle cursor movement and normal editing.
-    if (
-      key === 'Mod+Left' ||
-      key === 'Mod+Right' ||
-      key === 'Mod+Shift+Left' ||
-      key === 'Mod+Shift+Right'
-    )
-      return
     const cmd = key === 'Escape' ? 'escape' : actionFor(key, ctx.store.data.settings.shortcuts, mac)
     if (cmd) return dispatch(event, input, key, cmd)
     if (mac && !input.isAutoRepeat && ['Mod+M', 'Mod+Q', 'Mod+H'].includes(key)) {
@@ -188,6 +180,22 @@ export function allowGuests(ctx: WindowContext) {
   const shell = ctx.window.webContents
   const observe = previewKeys(ctx)
   observe(shell)
+  // A mouse's history buttons belong to the active document. At the
+  // first entry, leave the tab open even if it has a live opener.
+  ctx.window.on('app-command', (event, command) => {
+    if (command !== 'browser-backward' && command !== 'browser-forward') return
+    event.preventDefault()
+    if (ctx.shieldPages) return
+    for (const entry of guestPreferences.values()) {
+      if (!entry.active || !entry.visible) continue
+      const guest = webContents.fromId(entry.id)
+      if (guest?.hostWebContents !== shell) continue
+      const history = guest.navigationHistory
+      if (command === 'browser-backward' && history.canGoBack()) history.goBack()
+      else if (command === 'browser-forward' && history.canGoForward()) history.goForward()
+      return
+    }
+  })
   shell.on('will-attach-webview', (event, prefs, params) => {
     const profile = ctx.store.data.profiles.find(
       (p) => partition(p.id, ctx.options.mode === 'incognito') === params.partition,

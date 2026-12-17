@@ -7,11 +7,35 @@ import { ipcRenderer } from 'electron'
 type Probe = { token: number; code: string }
 const probes = new Set<Probe>()
 const strokes = new Set<KeyboardEvent>()
+const cursorKeys = new WeakSet<KeyboardEvent>()
+function editorHasArrows(event: KeyboardEvent) {
+  if (event.code !== 'ArrowLeft' && event.code !== 'ArrowRight') return false
+  // Capture the target before a listener can blur or remove the control.
+  // Native cursor movement does not set KeyboardEvent.defaultPrevented.
+  return (
+    document.designMode === 'on' ||
+    event
+      .composedPath()
+      .some(
+        (node) =>
+          node instanceof HTMLElement &&
+          (node.isContentEditable ||
+            node.matches(
+              'input,textarea,select,[role="textbox"],[role="combobox"],[role="slider"],[role="spinbutton"]',
+            )),
+      )
+  )
+}
 function answer(probe: Probe, event: KeyboardEvent) {
   probes.delete(probe)
   strokes.delete(event)
   window.setTimeout(
-    () => ipcRenderer.send('arc:page-key-result', probe.token, event.defaultPrevented),
+    () =>
+      ipcRenderer.send(
+        'arc:page-key-result',
+        probe.token,
+        event.defaultPrevented || cursorKeys.has(event),
+      ),
     0,
   )
 }
@@ -32,6 +56,7 @@ window.addEventListener(
       !/^F\d+$/.test(event.code)
     )
       return
+    if (editorHasArrows(event)) cursorKeys.add(event)
     for (const probe of probes) if (event.code === probe.code) return answer(probe, event)
     // Never observe ordinary typing. Only keep a shortcut until the queued
     // request has had a turn to reach this frame.
