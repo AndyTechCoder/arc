@@ -409,7 +409,10 @@ test('Capture tracks page elements, the edited bitmap survives copying and Save 
   const file = join(d.profile, 'saved-copy.png')
   const matches = await d.app.evaluate(
     async ({ clipboard, nativeImage, dialog }, { out, url }) => {
-      dialog.showSaveDialog = async () => ({ canceled: false, filePath: out })
+      dialog.showSaveDialog = async () => {
+        Object.assign(globalThis, { captureSaveRequested: true })
+        return { canceled: false, filePath: out }
+      }
       const [item] = await clipboard.read()
       const blob = await item.getType('image/png')
       const result = nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer()))
@@ -418,9 +421,32 @@ test('Capture tracks page elements, the edited bitmap survives copying and Save 
     },
     { out: file, url: edited },
   )
+  // The button moves as its parent springs from 41% to full scale.
+  // Wait for that motion and distinguish a missed click from a bad file.
+  await save.evaluate(async (button) => {
+    await Promise.allSettled(
+      button
+        .closest('.toast')!
+        .getAnimations()
+        .map((a) => a.finished),
+    )
+    button.addEventListener('click', () => (document.body.dataset.captureSave = 'clicked'), {
+      once: true,
+    })
+  })
   await save.click()
+  await expect(p.locator('body')).toHaveAttribute('data-capture-save', 'clicked')
   await expect
-    .poll(async () => (await readFile(file).catch(() => undefined))?.toString('base64'))
-    .toEqual(edited.split(',')[1])
+    .poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'captureSaveRequested')), {
+      message: 'The copied Capture opened its Save dialog',
+    })
+    .toBe(true)
+  const bytes = Buffer.from(edited.split(',')[1], 'base64')
+  await expect
+    .poll(async () => (await readFile(file).catch(() => undefined))?.length, {
+      message: 'Save wrote the complete PNG',
+    })
+    .toEqual(bytes.length)
+  expect((await readFile(file)).equals(bytes)).toBe(true)
   expect(matches).toBe(true)
 })
