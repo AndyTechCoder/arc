@@ -48,7 +48,12 @@ test('View History opens the Profile history with 36px rows, a compact drawer an
   await d.snap(info.outputPath('history-compact.png'))
   await web.getByRole('button', { name: 'Main menu' }).click()
   await expect(web.locator('.ws-drawer')).toBeVisible()
-  expect(await web.locator('.ws-drawer').boundingBox()).toMatchObject({ width: 256 })
+  // A compositor transform can give a subpixel width during the slide.
+  // Check the card's exact width and final resting edge after it settles.
+  await expect(web.locator('.ws-drawer')).toHaveCSS('width', '256px')
+  await expect
+    .poll(() => web.locator('.ws-drawer').boundingBox())
+    .toMatchObject({ x: rect.x, width: 256 })
   await web.getByRole('button', { name: 'Tabs from other devices' }).click()
   await expect(web).toHaveAttribute('data-view', 'syncedTabs')
   await p.getByRole('button', { name: 'Back', exact: true }).first().click()
