@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   dialog,
   nativeImage,
+  nativeTheme,
   webContents,
   type WebContents,
   type Input,
@@ -12,6 +13,7 @@ import { actionFor, keyStroke } from '../shared/commands'
 import type { Requests } from '../shared/bridge'
 import { quoteSelection } from '../shared/quotes'
 import { webURL } from '../shared/urls'
+import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
 import { backToReferrer } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
 import { installed, selectGuest, trackGuest, tabReady } from './extensions'
@@ -181,6 +183,12 @@ export function allowGuests(ctx: WindowContext) {
       safeDialogs: true,
       spellcheck: ctx.store.data.settings.spellcheck,
       preload: join(__dirname, 'guest.cjs'),
+      // No blocking request at page start for visitors who have left
+      // theme sharing off. Never put an actual color in process arguments.
+      additionalArguments:
+        ctx.options.mode !== 'incognito' && ctx.store.data.settings.shareTheme === true
+          ? ['--arc-site-palette']
+          : [],
     })
   })
   shell.on('did-attach-webview', (_, guest) => {
@@ -209,6 +217,24 @@ export function allowGuests(ctx: WindowContext) {
       return
     }
     if (!ownsPage(ctx, launch)) return
+    guest.ipc.on('arc:site-palette', (event) => {
+      // A page can read its palette from its very first inline script.
+      // Limit the synchronous reply to these CSS properties and this guest.
+      let css = ''
+      try {
+        if (
+          ctx.options.mode !== 'incognito' &&
+          event.senderFrame === guest.mainFrame &&
+          ownsPage(ctx, launch)
+        ) {
+          const data = ctx.store.data
+          const theme = pageTheme(data, launch.pageId, launch.profileId, ctx.state.spaceId)
+          if (theme) css = siteThemeCSS(theme, data.settings.appearance, nativeTheme.shouldUseDarkColors)
+        }
+      } finally {
+        event.returnValue = css
+      }
+    })
     const handoff = attachPage(ctx, launch, guest)
     // Stop must be able to target this guest even if a server hasn't sent
     // its HTTP headers. The embedder's dom-ready notification is too late.

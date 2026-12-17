@@ -42,6 +42,8 @@ On Linux most Command shortcuts use Control. Keyboard shortcuts and their preced
 
 The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/screenshots/folder-preview.png) show two more states. Screenshots are from [the macOS test run](https://github.com/AndyTechCoder/arc/actions/runs/49909874512). The first is a native window capture. The in-app snapshots omit macOS window buttons.
 
+To let sites adapt to your Space, enable **Settings → Advanced → Allow websites to get your theme data**. Sites can use properties such as `var(--arc-palette-background)` and `var(--arc-palette-title)`. See [site access](docs/privacy.md#site-access) for the privacy implications.
+
 On a foreign-language page, choose **Translation Available** under the URL, then **Translate**. Use **Options** to change languages or stop seeing prompts for the site. **Use Original** restores the page. The browser downloads language packs from Mozilla on demand and translates locally. [How translation handles your data](docs/privacy.md#page-translation).
 
 ## Move a workspace

@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   SwatchBook,
+  Palette,
   UserRound,
   Zap,
 } from 'lucide-react'
@@ -352,6 +353,12 @@ function Advanced() {
           icon={PictureInPicture2}
           color="#207ce9"
           name="pictureInPicture"
+        />
+        <Option
+          label="Allow websites to get your theme data"
+          icon={Palette}
+          color="#d44b92"
+          name="shareTheme"
         />
         <Option
           label="Block common ads and trackers"

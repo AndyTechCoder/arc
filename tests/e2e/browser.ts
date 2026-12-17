@@ -194,6 +194,14 @@ export const test = base.extend<Fixtures>({
       if (uri === '/redirect') {
         res.writeHead(302, { Location: '/next' })
         res.end()
+      } else if (uri === '/palette') {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "style-src 'none'",
+        })
+        res.end(`<!doctype html><script>
+          window.initial = getComputedStyle(document.documentElement).getPropertyValue('--arc-palette-background').trim()
+        </script><title>Color sample</title><input value="draft"><a id="link" href="/next">Explore</a>`)
       } else if (uri === '/fr') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
         res.end(`<!doctype html><html lang="fr-FR"><title>Jardin de Paris</title>

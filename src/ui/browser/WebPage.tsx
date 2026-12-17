@@ -1,10 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { disposeTranslation, translateBatch } from './translate'
 import { swipeHistory } from './historySwipe'
 import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
 import { bookmark, findPage } from '../../shared/workspace'
 import { displayURL, hostOf, webURL } from '../../shared/urls'
 import { tintFor } from '../../shared/boost'
+import { pageTheme, siteThemeCSS } from '../../shared/siteTheme'
 import type { Boost, ID } from '../../shared/types'
 import {
   current,
@@ -473,6 +474,21 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       if (view.isConnected) void request('grip', { id: guest }).catch(() => {})
     }
   }, [grip, doc, runtime?.guestId])
+
+  const palette = useUI((s) => {
+    if (!s.data.settings.shareTheme || s.options.mode === 'incognito' || !runtime) return
+    const owner =
+      s.peek?.id === id ? s.peekOwner : Object.keys(s.parked).find((key) => s.parked[key].id === id)
+    return pageTheme(s.data, id, runtime.profileId, s.spaceId, owner)
+  })
+  const systemDark = useUI((s) => s.dark)
+  const sheet = useMemo(
+    () => (palette ? siteThemeCSS(palette, settings.appearance, systemDark) : ''),
+    [palette, settings.appearance, systemDark],
+  )
+  useEffect(() => {
+    if (doc && doc.view === liveViews.get(id)) void doc.view.send('site-palette', sheet).catch(() => {})
+  }, [doc, id, sheet])
 
   const tint = tintFor(boost)
   useEffect(() => {

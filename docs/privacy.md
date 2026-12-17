@@ -26,6 +26,8 @@ Tab previews are small images of the web page, including anything visible in it.
 
 Choose **Site Control Center** to change a site's permissions. Extensions and custom Boost scripts you enable may see and change page contents. Install only extensions you trust. A page capture may include names, account details or other private information. Review the image or document before sharing it.
 
+**Allow websites to get your theme data** in Settings → Advanced starts off. When enabled, top-level HTTP and HTTPS pages can read the colors of their Space as CSS properties. This includes Peek and Little Arc. Incognito receives no colors. The properties contain no Profile or Space names, but a distinctive palette can help websites recognize your browser. Turning sharing off removes the properties from loaded pages. It cannot erase colors a site has already recorded.
+
 Arc Rebuilt is a development build. It has no automatic security update channel. Keep an independent backup and use a separate test profile when evaluating it.
 
 Closing an active pin stores its last page in a window-local list of up to 50 recently closed pins. ⇧⌘T restores it in sequence with closed Today tabs and Peeks. The list is discarded on window close or when that Profile’s history is cleared. Normal navigation history uses the same on-disk policy as other tabs.

@@ -67,6 +67,10 @@ The toolbar, keyboard and trackpad use the [link opener](https://github.com/Vict
 
 A pane drop on an existing split's edge inserts a pane. The reference shows a ring when the pointer is over the center of a pane, but does not show the result of releasing there. This implementation exchanges the pane with the dragged row, preserving both live documents and making no new archive entry. The seam and edge hit regions are estimates.
 
+## Space colors in websites
+
+The [published page measurements](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Tests/CraCoreTests/ArcThemeDataTests.swift) give the twelve `--arc-palette-*` names, the numbered `--arc-background-gradient-color0` stops and eight-digit values for the default dark colors. The default values match those readings. Other palettes approximate the semantic colors from the four primary tones. The application leaves page markup intact. An enabled new tab requests its palette during preload. Tabs already open when sharing is enabled receive changes through the live page, so their scripts may have run before colors were available.
+
 ## Local translation
 
 The [reported translation states and screenshots](https://github.com/VictorKildahl/cra/issues/942) informed the popover and options. The language engine is [Bergamot](https://github.com/browsermt/bergamot-translator) with [Mozilla’s public model registry](https://github.com/mozilla/translations). Each compressed file is checked after decompression against the pinned byte count and SHA-256 digest from [Remote Settings](https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records). Azerbaijani to English uses 2.0a1 because the newer 2.1 weights had no matching public registry entry on December 16, 2026. The catalog lists 57 pairs with English in both directions. Other pairs use English as an intermediate language. The browser fetches only the required files on demand. `scripts/pin-models.mjs` refreshes the checked-in manifest for review by maintainers. The model binaries are not distributed with the app.

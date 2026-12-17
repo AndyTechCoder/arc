@@ -106,6 +106,7 @@ export function defaults(): Preferences {
     folderPreview: true,
     recentPreview: true,
     haptics: true,
+    shareTheme: false,
     dragFromTop: false,
     accountName: 'Account',
     icon: 0,
