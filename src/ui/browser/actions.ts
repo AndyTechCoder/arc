@@ -940,6 +940,13 @@ export function execute(binding: string) {
 export function handleKey(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || get().shortcutRecording) return
   const { panel, intro, editing } = get()
+  // Escape cancels while the switcher's modifier is still down, even
+  // when that key is Control on a Mac or the shortcut was reassigned.
+  if (panel?.kind === 'switcher' && event.key === 'Escape') {
+    event.preventDefault()
+    closePanel()
+    return
+  }
   const editor =
     event.target instanceof HTMLElement &&
     (event.target.matches('input,textarea,select') || event.target.isContentEditable)

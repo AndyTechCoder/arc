@@ -68,8 +68,15 @@ test('recent tab previews match the live page, arrows wrap, Escape cancels and r
   await cards.nth(2).hover()
   await expect(selected).toHaveAccessibleName('Italian Gardens')
   await p.keyboard.press('Escape')
-  await p.keyboard.up('Control')
+  // The panel must disappear on Escape. Waiting for Control-up would
+  // commit whichever preview happened to be under the pointer.
   await expect(panel).toHaveCount(0)
+  await p.keyboard.up('Control')
+  await d.ready('A postcard from Rome')
+  await pressControlTab(d)
+  await d.guestKey('Escape', ['control', 'shift'])
+  await expect(panel).toHaveCount(0)
+  await p.keyboard.up('Control')
   await d.ready('A postcard from Rome')
   await pressControlTab(d)
   await p.keyboard.up('Control')

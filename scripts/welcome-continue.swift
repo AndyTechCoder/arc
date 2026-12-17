@@ -3,6 +3,7 @@
 // Touch only the initial arrow. Never interact with the following screen.
 import AppKit
 import CoreGraphics
+import ApplicationServices
 import Foundation
 
 let args = CommandLine.arguments
@@ -42,7 +43,7 @@ if AXIsProcessTrusted() {
        let button = hit {
         var role: CFTypeRef?
         if AXUIElementCopyAttributeValue(button, kAXRoleAttribute as CFString, &role) == .success,
-           role as? String == kAXButtonRole,
+           role as? String == (kAXButtonRole as String),
            AXUIElementPerformAction(button, kAXPressAction as CFString) == .success {
             print("Pressed the initial arrow with Accessibility.")
             exit(0)

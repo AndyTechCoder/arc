@@ -13,7 +13,9 @@ async function start(d: Desktop, priority: 'both' | 'web' | 'browser') {
   if (priority !== 'browser')
     await expect.poll(async () => (await d.snapshot()).settings.priorities.sidebar).toBe(priority)
   const handle = await d.app.browserWindow(prefs)
+  const closed = prefs.waitForEvent('close')
   await handle.evaluate((w) => w.close())
+  await closed
   await handle.dispose()
   await d.open()
   await d.ready('Hotel de Russie')
@@ -53,6 +55,8 @@ test('Use Both waits for a page and offers a second press, intercepted before th
   expect(await d.guest('window.presses')).toBe(2)
   await d.guest('window.canceled=true')
   await d.guestKey('S', [primary])
+  await expect(prompt).toBeVisible()
+  await expect.poll(() => p.locator('.page-frame.active').boundingBox()).toMatchObject({ x: 228 })
   const ready = d.app.waitForEvent('window')
   await prompt.getByRole('button', { name: 'Edit the Shortcut' }).click()
   const settings = await ready

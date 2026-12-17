@@ -99,6 +99,11 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       return
     }
     if (input.type !== 'keyDown' || input.isComposing) return
+    if (input.key === 'Escape' && ctx.state.menu?.switching) {
+      event.preventDefault()
+      send(ctx, 'cancelSwitcher', undefined)
+      return
+    }
     if (['Meta', 'Control', 'Alt', 'Shift'].includes(input.key) && !input.isAutoRepeat)
       send(ctx, 'shortcutPress', input.key)
     const key = keyStroke(input, mac)

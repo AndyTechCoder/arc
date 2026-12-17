@@ -24,7 +24,7 @@ import {
   toast,
   update,
 } from './store'
-import { execute, finishSwitcher, handleKey } from './browser/actions'
+import { closePanel, execute, finishSwitcher, handleKey } from './browser/actions'
 import { nativeSwipe } from './browser/historySwipe'
 import { closeTabs, focusTab, openURL, handleLink, watchTabVisits } from './browser/navigation'
 import './base.css'
@@ -89,6 +89,7 @@ function trackWindow() {
     // page, frame and sidebar selection have not changed.
     if (
       previous &&
+      (s.panel?.kind === 'switcher') === (previous.panel?.kind === 'switcher') &&
       s.awake === previous.awake &&
       s.webUIHistory === previous.webUIHistory &&
       s.data.items === previous.data.items &&
@@ -108,6 +109,7 @@ function trackWindow() {
     const stack = page && s.webUIHistory[page.id]
     const menu = {
       webUI: !!page && !!webUIEntry(page.url),
+      switching: s.panel?.kind === 'switcher',
       web: !!page && !!webURL(page.url),
       easel: !!page?.url.startsWith('arc://easel/'),
       pinned: !!page?.home,
@@ -389,6 +391,9 @@ async function start() {
     }),
   )
   on('shortcutRelease', finishSwitcher)
+  on('cancelSwitcher', () => {
+    if (get().panel?.kind === 'switcher') closePanel()
+  })
   on('context', (e) => {
     const state = get()
     const id = Object.keys(state.awake).find((k) => state.awake[k].guestId === e.id)

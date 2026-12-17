@@ -33,6 +33,7 @@ export interface WindowState {
     web: boolean
     easel?: boolean
     webUI?: boolean
+    switching?: boolean
     pinned: boolean
     peek: boolean
     loading: boolean
@@ -401,6 +402,7 @@ export interface Events {
   linkKeys: import('./linkPreview').LinkKeys
   shortcutPress: string
   shortcutRelease: string
+  cancelSwitcher: undefined
   context:
     | { id: number; link: string; action: 'quote' | 'translate' }
     | {
