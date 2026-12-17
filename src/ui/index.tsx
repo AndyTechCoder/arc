@@ -25,6 +25,7 @@ import {
   subscribe,
   toast,
   update,
+  wake,
 } from './store'
 import { closePanel, execute, finishSwitcher, handleKey } from './browser/actions'
 import { nativeSwipe } from './browser/historySwipe'
@@ -258,6 +259,11 @@ async function start() {
       if (found && profile.id === current().profile.id) runExtension(profile.id, found)
     })
   })
+  on('littleTarget', (spaceId) =>
+    update((s) => {
+      s.littleTarget = spaceId
+    }),
+  )
   on('command', (id) => {
     if (modal()) {
       if (id === 'escape' || id === 'closeWindow')
@@ -296,6 +302,16 @@ async function start() {
       undefined,
       { pageId: page.id, stroke },
     )
+  })
+  on('arrivedTabs', ({ focus, live, profileId }) => {
+    focusTab(focus)
+    if (live.length)
+      update((s) => {
+        for (const id of live) {
+          const page = findPage(s.data, id)?.page
+          if (page) wake(s, page, profileId)
+        }
+      })
   })
   on('link', handleLink)
   on('extensionTab', ({ url, profileId, active, key }) => {

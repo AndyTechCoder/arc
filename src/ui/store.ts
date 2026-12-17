@@ -156,6 +156,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   parked: Record<ID, Page>
   peekOrigins: Record<ID, { sourceId?: ID; rect: Anchor }>
   little?: Page
+  littleTarget?: ID
   intro: boolean
   sheet?: Events['sheet']
   panel?: Panel
@@ -244,6 +245,11 @@ export function useUI<T>(select: (data: BrowserState) => T): T
 export function useUI<T>(select?: (data: BrowserState) => T) {
   return useSyncExternalStore(subscribe, () => (select ? select(state) : state))
 }
+export function promotionSpace(s = state) {
+  const target = s.options.mode === 'little' && s.data.spaces.find((v) => v.id === s.littleTarget)
+  return target || spaceById(s.data, s.spaceId)
+}
+
 export function current(s = state) {
   const space = spaceById(s.data, s.spaceId)
   const profile = profileFor(s.data, space)

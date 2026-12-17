@@ -385,3 +385,50 @@ test('cancelling a swipe dismissal of Peek preserves the unsent draft', async ({
   expect(await questions(d)).toHaveLength(2)
   await d.ready('Hotel de Russie')
 })
+
+test('a Little Arc move to another Profile can be cancelled and never takes cookies or forms across', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  // Set up a separate Work partition through the sidebar transaction.
+  // Relaunch so this shell reads the committed snapshot as well.
+  await main.evaluate(async () => {
+    const { revision, data } = await window.arc.request('bootstrap', undefined)
+    const profile = { ...data.profiles[0], id: crypto.randomUUID(), name: 'Studio', favorites: [] }
+    window.arc.commit(revision, [
+      { op: 'add', path: ['profiles', 1], value: profile },
+      { op: 'replace', path: ['spaces', 1, 'profileId'], value: profile.id },
+    ])
+  })
+  await d.restart()
+  const browser = d.page
+  const next = d.app.waitForEvent('window')
+  await browser.evaluate((url) => window.arc.request('openWindow', { mode: 'little', url }), d.url)
+  const little = await next
+  d.page = little
+  await d.ready('Hotel de Russie')
+  await d.guest('document.cookie="signed=yes"')
+  await answer(d, [0, 1])
+  await draft(d, true)
+  async function work() {
+    await little.getByLabel('Choose Space').click()
+    await little.locator('.open-in-menu button').filter({ hasText: 'Work' }).click()
+  }
+  await work()
+  await verify(d, 1)
+  expect(await d.guest('document.cookie')).toBe('signed=yes')
+  expect((await d.snapshot()).spaces[1].today).toHaveLength(0)
+  const closed = little.waitForEvent('close')
+  await work()
+  await closed
+  d.page = browser
+  await d.ready('Hotel de Russie')
+  await expect(browser.locator('.space-name')).toHaveText('Work')
+  expect(await questions(d)).toHaveLength(2)
+  expect(await d.guest('[document.cookie,document.querySelector("input").value]')).toEqual([
+    '',
+    'Testing',
+  ])
+  expect((await d.snapshot()).archive).toHaveLength(0)
+})

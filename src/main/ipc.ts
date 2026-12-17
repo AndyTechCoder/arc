@@ -44,7 +44,6 @@ import type { Patch } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL } from '../shared/urls'
-import { localFile } from '../shared/localFile'
 import { grantFile, chooseDocument, documentLocation, revealDocument } from './localDocuments'
 import {
   answerPermission,
@@ -81,7 +80,7 @@ import {
 } from './downloads'
 import { installed } from './extensions'
 import { nativeMenu, syncViewMenu, windowAction } from './menus'
-import { transferTabs } from './standalone'
+import { promoteLittle, transferTabs } from './standalone'
 import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
 import { nativePage, nativeFind } from './nativePage'
@@ -104,10 +103,11 @@ function backups(ctx: WindowContext) {
 }
 
 function trustedContext(event: IpcMainEvent | IpcMainInvokeEvent) {
+  if (closingControls(event.sender) || event.sender.isDestroyed()) return
   const ctx = windows.get(event.sender.id)
-  if (!ctx || event.senderFrame !== ctx.window.webContents.mainFrame)
-    throw Error('Untrusted browser request')
-  return ctx
+  if (!ctx || ctx.window.isDestroyed() || ctx.window.webContents !== event.sender) return
+  const frame = event.senderFrame
+  return frame && !frame.detached && frame === event.sender.mainFrame ? ctx : undefined
 }
 
 async function openProtocol(ctx: WindowContext, text: string) {
@@ -308,13 +308,8 @@ export function serveIPC(
         options.profileId = ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId
       open(options)
     },
-    command: (ctx, { id, url, spaceId }) => {
-      const target = main(spaceId)
-      if (url && (webURL(url) || (ctx.options.mode === 'little' && localFile(url)))) {
-        if (ctx.options.mode === 'little') ctx.promoted = true
-        send(target, 'link', { where: 'foreground', url, spaceId })
-      } else send(target, 'command', id)
-    },
+    promoteLittle: (ctx, options) => promoteLittle(ctx, options, main),
+    command: (_ctx, { id }) => send(main(), 'command', id),
     menu: (ctx, { items, point }) => nativeMenu(ctx, items, point),
     pointer,
     trackEdge,
@@ -572,31 +567,33 @@ export function serveIPC(
   }
   ipcMain.handle('arc:dropped-files', async (event, paths: string[]) => {
     const ctx = trustedContext(event)
-    if (!Array.isArray(paths) || ctx.options.mode === 'settings') return []
+    if (!ctx || !Array.isArray(paths) || ctx.options.mode === 'settings') return []
     const files = await Promise.all(paths.slice(0, 32).map((path) => grantFile(ctx, path)))
     return files.filter(Boolean)
   })
   ipcMain.handle('arc:request', (event, name: keyof Requests, arg: unknown) => {
-    if (
-      closingControls(event.sender) ||
-      event.sender.isDestroyed() ||
-      !event.senderFrame ||
-      event.senderFrame.detached
-    )
-      return
     const ctx = trustedContext(event)
+    if (!ctx) return
     if (!Object.hasOwn(handlers, name)) throw Error('Unknown request')
     return handlers[name](ctx, arg as never)
   })
   ipcMain.on('arc:findInPage', (event, req) => {
     try {
-      event.returnValue = nativeFind(trustedContext(event), req)
+      const ctx = trustedContext(event)
+      event.returnValue = ctx ? nativeFind(ctx, req) : -1
     } catch {
       event.returnValue = -1
     }
   })
   ipcMain.on('arc:commit', (event, revision: number, patches: Patch[]) => {
+    // A title, colour or visit update can be queued before the close
+    // event and reach us after it. Always complete synchronous IPC, even
+    // when there is no longer an authorized sender. Return no state.
     const ctx = trustedContext(event)
+    if (!ctx) {
+      event.returnValue = null
+      return
+    }
     const response = ctx.store.commit(revision, patches)
     event.returnValue = response
     if (!response) {

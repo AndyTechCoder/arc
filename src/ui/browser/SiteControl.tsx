@@ -29,6 +29,7 @@ import {
 import {
   patchWorkspace,
   current,
+  promotionSpace,
   dismiss,
   isMac,
   notifyError,
@@ -387,7 +388,7 @@ function WebControls({ panel }: SiteProps) {
 
 export function OpenIn() {
   const s = useUI()
-  const { space } = current(s)
+  const space = promotionSpace(s)
   return (
     <Popover width={218} className="open-in-menu">
       <h3>Open in Space</h3>

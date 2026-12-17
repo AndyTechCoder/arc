@@ -235,7 +235,8 @@ export interface Requests {
   openWindow: [WindowOptions, void]
   transferTabs: [{ ids?: ID[]; spaceId?: ID; point?: { x: number; y: number }; active?: ID }, boolean]
   mainSpaces: [undefined, { id: ID; name: string; icon: string }[]]
-  command: [{ id: string; url?: string; spaceId?: string }, void]
+  command: [{ id: string }, void]
+  promoteLittle: [{ pageId: ID; spaceId: ID }, boolean]
   menu: [{ items: NativeMenuItem[]; point?: MenuPosition }, string | null]
   pointer: [undefined, { x: number; y: number }]
   trackEdge: [boolean, { x: number; y: number } | undefined]
@@ -395,6 +396,8 @@ export interface Events {
   historyChanged: ID
   visitRecorded: ID
   patch: { revision: number; patches: Patch[] }
+  littleTarget: ID
+  arrivedTabs: { focus: ID; live: ID[]; profileId: ID }
   command: string
   liveImage: import('./capture').LiveUpdate
   link: LinkMessage

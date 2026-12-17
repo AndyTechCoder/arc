@@ -54,6 +54,8 @@ Choose **Window → Stay On Top** to float just that window. **View → Appearan
 
 Use ⌘N for another window with its own selected tab, sidebar width, toolbar and open folders. Quit with both windows open to bring them back together next time. Change this under **Settings → Advanced → When opening Arc, restore windows from previous session**.
 
+Press ⌥⌘N for Little Arc. Its **Open in** button follows the last browser window you used. Press ⌘O to continue there or use the chevron to pick a Space. A move within the same Profile keeps the running page, including unsent forms. Another Profile opens the address in its own session.
+
 Open **Settings → Account** to customize your local membership card, then save it as a PNG, copy it or share it on a Mac. The tab takes your first name after you edit it. **Gift Arc to a Friend** shares a link to this project.
 
 Under **Settings → General → Previews Settings**, choose which mail and calendar sites can show details in your sidebar. Pin a signed-in inbox or calendar, switch tabs and hover the pin. Right-click a Calendar Favorite to adjust the countdown and Join button. ⌃⌘J opens an active video call or the next one today. [Previews](docs/privacy.md) depend on the service's current page layout and show only events and meeting links the open page exposes. Gmail can also use its unread feed.

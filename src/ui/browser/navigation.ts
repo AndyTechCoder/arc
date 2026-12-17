@@ -37,6 +37,7 @@ import { displayURL, documentURL, internalURL, routeFor, webURL } from '../../sh
 import {
   cancelInstant,
   current,
+  promotionSpace,
   get,
   hidePanel,
   liveViews,
@@ -599,16 +600,13 @@ export async function closePeek(source: 'control' | 'backdrop' = 'control') {
   focusContent()
 }
 
-export function promote(spaceId = get().spaceId, axis?: Axis) {
+export function promote(spaceId = promotionSpace().id, axis?: Axis) {
   const state = get()
   const page = state.peek ?? state.little
   if (!page) return
   if (state.options.mode === 'little') {
-    void canLeave([page.id]).then(async (allowed) => {
-      if (!allowed || get().little?.id !== page.id) return
-      await request('command', { id: 'open', url: page.url, spaceId })
-      await request('window', 'close')
-    })
+    present()
+    void request('promoteLittle', { pageId: page.id, spaceId })
   } else {
     openURL(page.url, {
       page,

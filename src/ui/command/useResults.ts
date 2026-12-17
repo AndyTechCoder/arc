@@ -108,6 +108,7 @@ export function useResults(
       recent: state.mru,
       layout: state.layout,
       windowMode: state.options.mode,
+      littleTarget: state.littleTarget,
       suggestions:
         remoteEnabled && remote?.profileId === profile.id && remote.query === query ? remote.items : [],
       site,
@@ -128,6 +129,7 @@ export function useResults(
     state.mru,
     state.layout,
     state.options.mode,
+    state.littleTarget,
     site,
     actions,
     tab?.id,

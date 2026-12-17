@@ -1,5 +1,6 @@
 import { test, expect, primary, type Desktop } from './browser'
 import type { Page } from 'playwright'
+import { applicationAction } from './nativeMenu'
 
 async function focus(d: Desktop, page: Page) {
   const win = await d.app.browserWindow(page)
@@ -324,4 +325,100 @@ test('a different recording on the same URL never inherits a prior tab position'
   await expect.poll(status).toEqual([4, d.url + 'long.wav?music', true, 0, 1, 1])
   await expect(d.page.locator('webview')).toHaveCount(0)
   expect(await status()).toEqual([4, d.url + 'long.wav?music', true, 0, 1, 1])
+})
+
+async function openWindow(d: Desktop, mode: 'browser' | 'little', spaceId: string) {
+  const waiting = d.app.waitForEvent('window')
+  await d.page.evaluate(
+    ({ mode, spaceId, url }) => window.arc.request('openWindow', { mode, spaceId, url }),
+    { mode, spaceId, url: mode === 'little' ? d.url : undefined },
+  )
+  const page = await waiting
+  await expect(page.locator('.app')).toBeVisible()
+  await focus(d, page)
+  return page
+}
+const guestId = (page: Page) =>
+  page.locator('.page-frame.active webview').evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+
+test('Little Arc refreshes Open in only on focus and promotes the live document with its history', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  const [personal] = (await d.snapshot()).spaces
+  const little = await openWindow(d, 'little', personal.id)
+  d.page = little
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  const original = await guestId(little)
+  await d.guestClick('input')
+  await d.guest(`document.querySelector('input').value='Unsent note'
+    window.littleArcMarker='live'
+    true`)
+  const button = little.locator('.open-in button').first()
+  await expect(button).toHaveText('Open in Personal')
+  await focus(d, main)
+  await main.evaluate(() => window.arc.request('command', { id: 'nextSpace' }))
+  await expect(main.locator('.space-name')).toHaveText('Work')
+  await expect(button).toHaveText('Open in Personal')
+  await focus(d, little)
+  await expect(button).toHaveText('Open in Work')
+  await d.guestKey('1', ['control'])
+  await expect(button).toHaveText('Open in Work')
+  await little.getByLabel('Choose Space').click()
+  await expect(
+    little.locator('.open-in-menu button').filter({ hasText: 'Work' }).locator('svg').last(),
+  ).toBeVisible()
+  await little.keyboard.press('Escape')
+  await expect
+    .poll(() =>
+      d.app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('moveHere')?.label),
+    )
+    .toBe('Open in Work')
+  const closed = little.waitForEvent('close')
+  await applicationAction(d, 'moveHere')
+  await closed
+  d.page = main
+  await d.ready('Italian Gardens')
+  await expect(main.locator('.space-name')).toHaveText('Work')
+  expect((await d.snapshot()).archive).toHaveLength(0)
+  if (process.env.ARC_NATIVE_PAGES !== '0') {
+    expect(await guestId(main)).toBe(original)
+    expect(await d.guest('[window.littleArcMarker,document.querySelector("input").value]')).toEqual([
+      'live',
+      'Unsent note',
+    ])
+    await d.guest('history.back()')
+    await d.ready('Hotel de Russie')
+  }
+})
+
+test('an explicit Little Arc destination raises the last of two matching windows', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  const [personal, work] = (await d.snapshot()).spaces
+  const older = await openWindow(d, 'browser', work.id)
+  const newer = await openWindow(d, 'browser', work.id)
+  await expect(older.locator('.space-name')).toHaveText('Work')
+  await expect(newer.locator('.space-name')).toHaveText('Work')
+  await focus(d, main)
+  const little = await openWindow(d, 'little', personal.id)
+  d.page = little
+  await d.ready('Hotel de Russie')
+  await expect(little.locator('.open-in button').first()).toHaveText('Open in Personal')
+  await little.getByLabel('Choose Space').click()
+  const closed = little.waitForEvent('close')
+  await little.locator('.open-in-menu button').filter({ hasText: 'Work' }).click()
+  await closed
+  d.page = newer
+  await d.ready('Hotel de Russie')
+  await expect(main.locator('.space-name')).toHaveText('Personal')
+  await expect(older.locator('.side-row.current')).toHaveCount(0)
+  const win = await d.app.browserWindow(newer)
+  await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(true)
+  await win.dispose()
 })

@@ -3,10 +3,74 @@ import { confirmPages } from './unload'
 import { produceWithPatches } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { transferPlan, receiveTabs, finishTransfer, tearOffBounds } from '../shared/standalone'
-import { moveItems, selectTab, validateWorkspace } from '../shared/workspace'
+import { addTab, findPage, moveItems, pageFor, selectTab, validateWorkspace } from '../shared/workspace'
+import { localFile } from '../shared/localFile'
+import { documentURL, internalURL } from '../shared/urls'
+import { canMovePage, stagePage } from './ownership'
 import { broadcast, send, windows, type WindowContext } from './windows'
 
 type Open = (options: WindowOptions) => WindowContext
+
+export async function promoteLittle(
+  source: WindowContext,
+  { pageId, spaceId }: Requests['promoteLittle'][0],
+  main: (spaceId?: string) => WindowContext,
+) {
+  const { store } = source
+  const page = source.state.little
+  const targetSpace = () => store.data.spaces.find((s) => s.id === spaceId)
+  const space = targetSpace()
+  if (
+    source.options.mode !== 'little' ||
+    source.promoted ||
+    !space ||
+    !page ||
+    page.id !== pageId ||
+    (!documentURL(page.url) && !internalURL(page.url)) ||
+    findPage(store.data, pageId)
+  )
+    return false
+  const profileId = space.profileId
+  const sameProfile =
+    store.data.spaces.find((s) => s.id === source.state.spaceId)?.profileId === profileId
+  if (!sameProfile && localFile(page.url)) {
+    send(source, 'toast', 'Open this file again in the destination Profile.')
+    return false
+  }
+  const request = { pageId, url: page.url, profileId }
+  const live = sameProfile && store.data.onboarded && canMovePage(source, request)
+  if (!live) {
+    if (
+      !(await confirmPages(source, [pageId])) ||
+      source.window.isDestroyed() ||
+      source.promoted ||
+      source.state.little?.id !== pageId ||
+      source.state.little.url !== page.url ||
+      targetSpace()?.profileId !== profileId ||
+      findPage(store.data, pageId)
+    )
+      return false
+  }
+  const target = main(spaceId)
+  if (target.store !== store || target.window.isDestroyed()) return false
+  const entry = live ? { ...page } : pageFor(page.url)
+  let focus = ''
+  const [, patches, undo] = produceWithPatches(store.data, (d) => {
+    focus = addTab(d, entry, { spaceId, zone: 'today' }).id
+  })
+  if (store.commit(store.revision, patches)) return false
+  if (live && !stagePage(source, target, request)) {
+    // A closing window cannot take a running document. Leave the original intact.
+    store.commit(store.revision, undo)
+    send(source, 'toast', 'Couldn’t move this page. Try again.')
+    return false
+  }
+  source.promoted = true
+  broadcast(store, 'patch', { revision: store.revision, patches }, source)
+  send(target, 'arrivedTabs', { focus, live: live ? [pageId] : [], profileId })
+  source.window.close()
+  return true
+}
 
 export async function transferTabs(
   source: WindowContext,

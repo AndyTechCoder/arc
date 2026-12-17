@@ -422,10 +422,10 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch) {
   })
   guest.once('destroyed', () => guestPreferences.delete(id))
   const fill =
-    !file && ctx.options.mode === 'browser'
+    !file && ctx.options.mode !== 'incognito'
       ? trackField(ctx, guest, launch.profileId, () => {
           const info = guestPreferences.get(id)
-          return !!info?.visible && ownsPage(ctx, launch)
+          return ctx.options.mode === 'browser' && !!info?.visible && ownsPage(ctx, launch)
         })
       : undefined
   guest.on('context-menu', (_, params) => {

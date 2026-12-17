@@ -2,10 +2,11 @@ import type { NavigationEntry, WebContents } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readPlayback, resumePlayback, type PlaybackPoint } from './playbackHandoff'
 import type { Requests } from '../shared/bridge'
+import type { PageKey } from '../shared/nativePage'
 import { webURL } from '../shared/urls'
 import { findPage, locate, spaceById } from '../shared/workspace'
 import { send, type WindowContext } from './windows'
-import { moveNativePage } from './nativePage'
+import { moveNativePage, nativeEnabled } from './nativePage'
 import { confirmHandoff, resumeEdit } from './unload'
 import { documentLocation } from './localDocuments'
 import type { WorkspaceStore } from './storage'
@@ -22,6 +23,7 @@ interface Seat {
   source: Source
   guest?: WebContents
   handoff?: Handoff
+  arriving?: { native: PageKey; url: string }
   edited?: number | 'restored'
   played?: boolean
   pendingPlayback?: PlaybackPoint[]
@@ -82,13 +84,88 @@ async function settleEdit(seat: Seat, source: Source, context: WindowContext) {
   )
     await delay(42)
 }
-export async function reservePage(context: WindowContext, source: Source) {
-  if (context.options.mode !== 'browser') return { resumed: false }
-  const { store, window } = context
-  if (window.isDestroyed()) return null
+function tracked(ctx: WindowContext) {
+  return (
+    ctx.options.mode === 'browser' ||
+    (nativeEnabled(ctx) && (ctx.options.mode === 'little' || ctx.options.mode === 'blank'))
+  )
+}
+function seats(store: WorkspaceStore) {
   const group = owners.get(store) ?? new Map<string, Seat>()
   owners.set(store, group)
+  return group
+}
+
+// A move into a different sidebar must reparent each live widget before
+// either the outgoing tab or its entire window can be destroyed. Rotate
+// the control token now and give it to the receiving shell only after that
+// shell asks to mount the same page in the same Profile.
+export function canMovePage(ctx: WindowContext, page: Source) {
+  const seat = owners.get(ctx.store)?.get(page.pageId)
+  if (
+    !seat ||
+    seat.context !== ctx ||
+    seat.source.profileId !== page.profileId ||
+    !nativeEnabled(ctx) ||
+    ctx.window.isDestroyed()
+  )
+    return false
+  const guest = seat.guest
+  return (
+    !!guest &&
+    !guest.isDestroyed() &&
+    !guest.isCrashed() &&
+    (guest.getURL() === page.url || (!guest.getURL() && seat.source.url === page.url))
+  )
+}
+export function stagePage(ctx: WindowContext, target: WindowContext, page: Source) {
+  const group = owners.get(ctx.store)
+  const seat = group?.get(page.pageId)
+  if (!group || !seat?.guest || !canMovePage(ctx, page) || !sameDocument(target, page)) return false
+  const incoming = seats(target.store)
+  if (incoming !== group && incoming.has(page.pageId)) return false
+  const native = moveNativePage(seat.guest, target)
+  if (!native) return false
+  group.delete(page.pageId)
+  seat.context = target
+  seat.arriving = { native, url: page.url }
+  incoming.set(page.pageId, seat)
+  return true
+}
+function resumeNative(context: WindowContext, source: Source, guest: WebContents, native: PageKey) {
+  send(context, 'guestReady', {
+    pageId: source.pageId,
+    profileId: source.profileId,
+    id: guest.id,
+    fileURL: documentLocation(context, source.url, source.profileId),
+  })
+  send(context, 'guestAudio', {
+    pageId: source.pageId,
+    id: guest.id,
+    audible: guest.isCurrentlyAudible(),
+  })
+  return { resumed: true, native }
+}
+
+export async function reservePage(context: WindowContext, source: Source) {
+  if (!tracked(context)) return { resumed: false }
+  const { store, window } = context
+  if (window.isDestroyed()) return null
+  const group = seats(store)
   const prior = group.get(source.pageId)
+  if (
+    prior?.arriving &&
+    prior.context === context &&
+    prior.guest &&
+    !prior.guest.isDestroyed() &&
+    prior.source.profileId === source.profileId &&
+    prior.arriving.url === source.url &&
+    sameDocument(context, source)
+  ) {
+    const { native } = prior.arriving
+    prior.arriving = undefined
+    return resumeNative(context, source, prior.guest, native)
+  }
   const seat: Seat = { context, source }
   if (prior && prior.context !== context && !prior.context.window.isDestroyed()) {
     if (!window.isFocused() || !sameDocument(context, source)) return null
@@ -102,18 +179,8 @@ export async function reservePage(context: WindowContext, source: Source) {
       if (native) {
         send(prior.context, 'yieldPage', { id: source.pageId, profileId: source.profileId })
         prior.context = context
-        send(context, 'guestReady', {
-          pageId: source.pageId,
-          profileId: source.profileId,
-          id: prior.guest.id,
-          fileURL: documentLocation(context, source.url, source.profileId),
-        })
-        send(context, 'guestAudio', {
-          pageId: source.pageId,
-          id: prior.guest.id,
-          audible: prior.guest.isCurrentlyAudible(),
-        })
-        return { resumed: true, native }
+        prior.arriving = undefined
+        return resumeNative(context, source, prior.guest, native)
       }
     }
     if (prior.edited && prior.guest) {
@@ -148,12 +215,18 @@ export async function reservePage(context: WindowContext, source: Source) {
 // so a Preview cannot pick another tab merely because its host matches.
 export function previewGuest(context: WindowContext, pageId: string, profileId: string) {
   const seat = owners.get(context.store)?.get(pageId)
-  if (!seat || seat.source.profileId !== profileId || seat.guest?.isDestroyed()) return
+  if (
+    !seat ||
+    seat.context.options.mode !== 'browser' ||
+    seat.source.profileId !== profileId ||
+    seat.guest?.isDestroyed()
+  )
+    return
   return seat.guest
 }
 
 export function ownsPage(context: WindowContext, source: Source) {
-  if (context.options.mode !== 'browser') return true
+  if (!tracked(context)) return true
   const seat = owners.get(context.store)?.get(source.pageId)
   return seat?.source === source && seat.context === context
 }
@@ -186,7 +259,8 @@ export function attachPage(context: WindowContext, source: Source, guest: WebCon
     seat.handoff = undefined
   })
   guest.once('destroyed', () => {
-    if (group.get(source.pageId) === seat) group.delete(source.pageId)
+    const current = owners.get(seat.context.store)
+    if (current?.get(source.pageId) === seat) current.delete(source.pageId)
   })
   // A second switch can race the first navigation. Hold the in-flight
   // entry until commit so it can travel to the final foreground window.

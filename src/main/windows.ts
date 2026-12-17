@@ -17,6 +17,7 @@ export interface WindowContext {
   inactive?: boolean
   sharedTab?: boolean
   promoted?: boolean
+  littleTarget?: string
   lastFocus?: number
   ready: boolean
   firstPaint?: () => void

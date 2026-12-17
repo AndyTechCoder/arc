@@ -591,6 +591,7 @@ export function execute(binding: string) {
     return
   }
   if (id.startsWith('space:')) {
+    if (state.options.mode === 'little') return
     const target = state.data.spaces[Number(id.slice(6)) - 1]
     if (target) focusSpace(target.id)
     return

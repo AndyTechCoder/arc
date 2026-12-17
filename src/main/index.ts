@@ -63,10 +63,10 @@ const pendingFiles: string[] = []
 
 function recentBrowser(spaceId?: string) {
   const recent = lastBrowserId !== undefined ? windows.get(lastBrowserId) : undefined
-  if (recent && (!spaceId || recent.state.spaceId === spaceId)) return recent
-  return [...windows.values()].find(
-    (w) => w.options.mode === 'browser' && (!spaceId || w.state.spaceId === spaceId),
-  )
+  const matches = (w: WindowContext) =>
+    w.options.mode === 'browser' && !w.window.isDestroyed() && (!spaceId || w.state.spaceId === spaceId)
+  if (recent && matches(recent)) return recent
+  return [...windows.values()].filter(matches).sort((a, b) => (b.lastFocus ?? 0) - (a.lastFocus ?? 0))[0]
 }
 
 function mainBrowser(spaceId?: string): WindowContext {
@@ -332,6 +332,12 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   window.on('always-on-top-changed', () => syncViewMenu(ctx))
   window.on('focus', () => {
     ctx.lastFocus = performance.now()
+    if (little) {
+      // "Open in" follows the last regular window, without switching the
+      // site out of the Profile it was opened in.
+      ctx.littleTarget = recentBrowser()?.state.spaceId ?? ctx.state.spaceId
+      send(ctx, 'littleTarget', ctx.littleTarget)
+    }
     syncViewMenu(ctx)
     if (mode === 'browser') {
       lastBrowserId = id

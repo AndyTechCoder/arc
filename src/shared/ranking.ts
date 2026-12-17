@@ -111,6 +111,7 @@ interface Query {
   site?: SiteSearch
   actionsOnly: boolean
   windowMode?: Mode
+  littleTarget?: ID
   layout?: { sidebarHidden: boolean; toolbar: boolean }
   memory?: { choice?: string; usage: Record<string, number> }
   complete?: boolean
@@ -219,7 +220,11 @@ function actionTitle(args: Query, action: Command) {
     if (tab && tab.pages.length > 1) return
     return args.layout?.toolbar ? 'Hide Toolbar' : 'Show Toolbar'
   }
-  if (id === 'moveHere' && args.windowMode !== 'little') return
+  if (id === 'moveHere') {
+    if (args.windowMode !== 'little') return
+    const target = args.data.spaces.find((v) => v.id === args.littleTarget) ?? args.space
+    return 'Open in ' + target.name
+  }
   if (id === 'pin' && tab) return activePage(tab).home ? 'Unpin Tab' : 'Pin Tab'
   if (id === 'replacePin') {
     if (!tab || tab.pages.length !== 1 || (args.windowMode && args.windowMode !== 'browser')) return

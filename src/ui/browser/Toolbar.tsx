@@ -32,6 +32,7 @@ import { cleanURL, displayURL, isLocal, navigateTo, webURL, documentURL } from '
 import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
 import {
   current,
+  promotionSpace,
   isMac,
   get,
   pageById,
@@ -747,7 +748,9 @@ export function PageToolbar({
 }
 
 export function LittleToolbar() {
-  const { space, page } = current(useUI())
+  const state = useUI()
+  const { page } = current(state)
+  const space = promotionSpace(state)
   const bar = useRef<HTMLDivElement>(null)
   const id = page?.id
   useEffect(() => {
