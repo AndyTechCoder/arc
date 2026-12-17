@@ -74,7 +74,7 @@ import {
   revertDownloadName,
 } from './downloads'
 import { installed } from './extensions'
-import { nativeMenu, syncViewMenu } from './menus'
+import { nativeMenu, syncViewMenu, windowAction } from './menus'
 import { transferTabs } from './standalone'
 import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
@@ -229,6 +229,11 @@ export function serveIPC(
           break
         case 'quit':
           app.quit()
+          break
+        case 'hideArc':
+        case 'hideOthers':
+        case 'pasteMatch':
+          windowAction(ctx, op)
           break
         case 'minimize':
           win.minimize()

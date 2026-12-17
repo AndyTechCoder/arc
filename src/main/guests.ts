@@ -10,7 +10,7 @@ import {
 } from 'electron'
 import { join } from 'node:path'
 import { menuHistoryLimit } from '../shared/backForward'
-import { actionFor, keyStroke } from '../shared/commands'
+import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
 import { quoteSelection } from '../shared/quotes'
 import { webURL } from '../shared/urls'
@@ -19,7 +19,7 @@ import { backToReferrer } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
 import { installed, selectGuest, trackGuest, tabReady } from './extensions'
 import { trackField } from './formFields'
-import { handleExtensionKey, pageMenu } from './menus'
+import { handleExtensionKey, pageMenu, windowAction } from './menus'
 import { watchMenuTarget, picture } from './pageMedia'
 import { watchPlayer, exitPlayer } from './player'
 import { profileSession } from './sessions'
@@ -103,7 +103,13 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       send(ctx, 'shortcutPress', input.key)
     const key = keyStroke(input, mac)
     guest.setIgnoreMenuShortcuts(false)
-    const cmd = key === 'Escape' ? 'escape' : actionFor(key, ctx.store.data.settings.shortcuts, mac)
+    const cmd = key === 'Escape' ? 'escape' : bindingFor(key, ctx.store.data.settings.shortcuts, mac)
+    if (cmd === 'findReplace') return
+    if (cmd === 'hideArc' || cmd === 'hideOthers' || cmd === 'minimize') {
+      event.preventDefault()
+      if (!input.isAutoRepeat) windowAction(ctx, cmd)
+      return
+    }
     if (cmd) return dispatch(event, input, key, cmd)
     if (
       !ctx.shieldPages &&
@@ -111,11 +117,9 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       handleExtensionKey(ctx, event, input, key)
     )
       return
-    if (mac && !input.isAutoRepeat && ['Mod+M', 'Mod+Q', 'Mod+H'].includes(key)) {
+    if (mac && !input.isAutoRepeat && key === 'Mod+Q') {
       event.preventDefault()
-      if (key === 'Mod+M') ctx.window.minimize()
-      else if (key === 'Mod+Q') app.quit()
-      else app.hide()
+      app.quit()
     }
   })
 }

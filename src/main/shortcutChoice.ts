@@ -1,3 +1,4 @@
+import { defaultPriorityFor } from '../shared/commands'
 import { browserFullScreen } from './fullscreen'
 import type { WebContents } from 'electron'
 import { send, type WindowContext } from './windows'
@@ -9,6 +10,10 @@ const repeatable = new Set([
   'reverseSwitcher',
   'nextTab',
   'previousTab',
+  'cycleBackward',
+  'cycleForward',
+  'focusNextPane',
+  'focusPreviousPane',
   'zoomIn',
   'zoomOut',
 ])
@@ -41,7 +46,7 @@ export function pageShortcuts(
     const force = escape ? options?.confirmingPeek : options?.retry === stroke
     // Command-arrows double as Cocoa cursor and selection movement.
     // Give the focused field or page a chance to consume them first.
-    const arrows = /^Mod\+(?:Shift\+)?(?:Left|Right)$/.test(stroke)
+    const arrows = /^Mod\+Shift\+(?:Left|Right)$/.test(stroke)
     const priority = arrows
       ? 'web'
       : escape && options?.peekPage
@@ -49,7 +54,7 @@ export function pageShortcuts(
         : cmd === 'fullscreen' && process.platform === 'darwin' && browserFullScreen(ctx)
           ? 'browser'
           : (ctx.store.data.settings.priorities[cmd] ??
-            (cmd === 'fullscreen' && process.platform === 'darwin' ? 'web' : 'browser'))
+            defaultPriorityFor(cmd, process.platform === 'darwin'))
     const held = input.isAutoRepeat && !repeatable.has(cmd)
     if (!force && (priority === 'web' || priority === 'both')) {
       guest.setIgnoreMenuShortcuts(true)

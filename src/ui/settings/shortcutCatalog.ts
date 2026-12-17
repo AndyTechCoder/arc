@@ -1,4 +1,4 @@
-import { shortcutActions, shortcutText, type Command } from '../../shared/commands'
+import { commandForBinding, shortcutActions, shortcutText, type Command } from '../../shared/commands'
 import type { Preferences } from '../../shared/types'
 
 // Keep the actions from the shortcut editor together. Commands added by
@@ -19,6 +19,10 @@ const descriptions: Record<string, string> = {
   quote: 'Copies a link to the text you’ve selected on the page.',
   switcher: 'Opens the tab switcher, where you can cycle through recent tabs.',
   reverseSwitcher: 'Cycles backwards through your most recent tabs.',
+  cycleForward: 'Cycle forwards through tabs you’ve previously visited.',
+  cycleBackward: 'Cycle backwards through tabs you’ve previously visited.',
+  focusNextPane: 'Jumps to the next Split View page in your current window.',
+  focusPreviousPane: 'Jumps to the previous Split View page in your current window.',
   devMode: 'Toggles developer mode on or off for the current site.',
   devtools: 'Opens the developer tools window.',
   source: 'Opens the page’s source in a new tab.',
@@ -28,6 +32,12 @@ const descriptions: Record<string, string> = {
   fullscreen: 'Makes your current Arc window fill the entire screen.',
   findNext: 'Jumps to the next time your search query appears on the page.',
   findPrev: 'Jumps to the previous time your search query appears on the page.',
+  hideArc: 'Hide all Arc windows.',
+  hideOthers: 'Hide windows from other apps.',
+  minimize: 'Minimizes the current window.',
+  pasteMatch: 'Pastes the selected text and matches the current text styling.',
+  findReplace: 'Finds text on a page with the option to replace it.',
+  escape: 'Exit the current context, such as a Peek window or full screen.',
   find: 'Opens a search box to find words on the current page.',
   reveal: 'Reveals the current tab in your Sidebar.',
   forceReload: 'Refreshes the page and clears any local caching.',
@@ -110,7 +120,11 @@ export function description(id: string, prefs: Preferences) {
     return 'Jumps over to your ' + ordinal + ' Space without needing to swipe.'
   if (id.startsWith('pane:'))
     return 'Jumps to the ' + ordinal + ' Split View page in your current window.'
-  return descriptions[id] ?? extraDescriptions[id] ?? 'Click the key above to change this shortcut.'
+  return (
+    descriptions[commandForBinding(id)] ??
+    extraDescriptions[id] ??
+    'Click the key above to change this shortcut.'
+  )
 }
 const order = (c: Command) => c.title.replace(/…$/, 'zz')
 const sorted = shortcutActions.slice().sort((a, b) => order(a).localeCompare(order(b), 'en'))

@@ -61,6 +61,9 @@ test('two windows keep independent selected pages, folders, frames and sidebars 
   await d.restart()
   await expect.poll(() => shells(d).length).toBe(2)
   await d.ready('Italian Gardens')
+  const activeWindow = await d.app.browserWindow(d.page)
+  await expect.poll(() => activeWindow.evaluate((w) => w.isFocused())).toBe(true)
+  await activeWindow.dispose()
   await expect(d.page.locator('.app')).toHaveClass(/sidebar-hidden/)
   await d.guestKey('S', [primary])
   await expect(d.page.getByRole('button', { name: 'Arc Basics' })).toHaveAttribute(

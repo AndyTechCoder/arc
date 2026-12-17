@@ -3,6 +3,7 @@ import { Command as CommandIcon, Ellipsis, Search, X } from 'lucide-react'
 import {
   shortcutActions,
   keyFor,
+  defaultPriorityFor,
   keyStroke,
   matchingShortcut,
   shortcutText,
@@ -78,7 +79,9 @@ export function Shortcuts() {
   const hasOverride =
     !!selected &&
     (Object.hasOwn(prefs.shortcuts, selected.id) || Object.hasOwn(prefs.priorities, selected.id))
-  const keep = (c: Command) => matches(c, keyFor(c.id, prefs.shortcuts, isMac()), filter, isMac())
+  const keep = (c: Command) =>
+    (isMac() || (c.id !== 'hideArc' && c.id !== 'hideOthers')) &&
+    matches(c, keyFor(c.id, prefs.shortcuts, isMac()), filter, isMac())
   const actions = primaryActions.filter(keep)
   const others = extraActions.filter(keep)
   const scroller = useRef<HTMLDivElement>(null)
@@ -86,7 +89,7 @@ export function Shortcuts() {
     scroller.current?.scrollTo(0, 0)
   }, [filter])
   const priority = selected
-    ? (prefs.priorities[selected.id] ?? (isMac() && selected.id === 'fullscreen' ? 'web' : 'browser'))
+    ? (prefs.priorities[selected.id] ?? defaultPriorityFor(selected.id, isMac()))
     : 'browser'
   function stop() {
     update((s) => {
@@ -150,7 +153,7 @@ export function Shortcuts() {
         warn('Use a modifier key with a letter or number, or a function key.')
         return
       }
-      if (['Mod+Q', 'Mod+H', 'Mod+M'].includes(stroke) && isMac()) {
+      if (stroke === 'Mod+Q' && isMac()) {
         warn('macOS reserves this shortcut.')
         return
       }
@@ -216,7 +219,7 @@ export function Shortcuts() {
   }
   const pictures = keyPictures(key, !!recording, !selected)
   const isNumbered = selected?.id.startsWith('index:')
-  const defaultPriority = isMac() && selected?.id === 'fullscreen' ? 'web' : 'browser'
+  const defaultPriority = defaultPriorityFor(selected?.id ?? '', isMac())
   const controls = (
     <div className="shortcut-pictures" data-count={pictures.length} aria-hidden="true">
       {pictures.map((symbol, i) => (
@@ -350,31 +353,33 @@ export function Shortcuts() {
                   : 'Change shortcuts for your favorite actions, and even choose whether Arc or a website takes priority.'}
             </p>
             {warning && <small role="alert">{warning}</small>}
-            {selected && !!key && (
-              <div className="shortcut-priority">
-                <Choice
-                  label="Shortcut priority"
-                  value={priority}
-                  onChange={(v) =>
-                    patchWorkspace((d) => {
-                      if (v === defaultPriority) delete d.settings.priorities[selected.id]
-                      else d.settings.priorities[selected.id] = v as typeof priority
-                    })
-                  }
-                >
-                  <option value="web">Prefer Websites</option>
-                  <option value="both">Use Both</option>
-                  <option value="browser">Prefer Arc</option>
-                </Choice>
-                <p>
-                  {priority === 'web'
-                    ? 'When shortcuts conflict, the website wins.'
-                    : priority === 'both'
-                      ? 'Press this shortcut once to use the website’s shortcut. Press it twice to use Arc’s shortcut.'
-                      : 'When shortcuts conflict, Arc wins.'}
-                </p>
-              </div>
-            )}
+            {selected &&
+              !!key &&
+              !['hideArc', 'hideOthers', 'minimize', 'findReplace'].includes(selected.id) && (
+                <div className="shortcut-priority">
+                  <Choice
+                    label="Shortcut priority"
+                    value={priority}
+                    onChange={(v) =>
+                      patchWorkspace((d) => {
+                        if (v === defaultPriority) delete d.settings.priorities[selected.id]
+                        else d.settings.priorities[selected.id] = v as typeof priority
+                      })
+                    }
+                  >
+                    <option value="web">Prefer Websites</option>
+                    <option value="both">Use Both</option>
+                    <option value="browser">Prefer Arc</option>
+                  </Choice>
+                  <p>
+                    {priority === 'web'
+                      ? 'When shortcuts conflict, the website wins.'
+                      : priority === 'both'
+                        ? 'Press this shortcut once to use the website’s shortcut. Press it twice to use Arc’s shortcut.'
+                        : 'When shortcuts conflict, Arc wins.'}
+                  </p>
+                </div>
+              )}
             {isNumbered && (
               <div className="shortcut-options">
                 {selected?.id === 'index:9' && (

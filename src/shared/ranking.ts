@@ -184,7 +184,15 @@ const pageRequired = new Set([
   'save',
   'moveTo',
 ])
-const splitRequired = new Set(['removePane', 'separate', 'unsplit', 'flip', 'expandPane'])
+const splitRequired = new Set([
+  'focusNextPane',
+  'focusPreviousPane',
+  'removePane',
+  'separate',
+  'unsplit',
+  'flip',
+  'expandPane',
+])
 const startingActions = ['close', 'closeWindow', 'sidebar', 'nextTab', 'reopen']
 const splitActions = ['split', 'splitTop', 'splitLeft', 'splitRight', 'splitBottom']
 function actionTitle(args: Query, action: Command) {

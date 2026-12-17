@@ -5,7 +5,7 @@ import { joinMeeting } from '../sidebar/liveCalendar'
 import { shareQuote } from './quote'
 import { openFind, findSelection, findInPage, stopFind } from './FindBar'
 import { openControl, toggleDeveloper, releaseControl } from './site'
-import { actionFor, keyStroke, keyFor } from '../../shared/commands'
+import { actionFor, keyStroke, keyFor, commandForBinding } from '../../shared/commands'
 import { expandedWeights } from '../../shared/splitLayout'
 import { recentTabs, switcherIndex } from '../../shared/switcher'
 import type { ID, Page, Position, Tab } from '../../shared/types'
@@ -50,6 +50,7 @@ import {
   closePeek,
   closeTabs,
   cycleTab,
+  visitTab,
   focusContent,
   focusSpace,
   focusTab,
@@ -461,11 +462,17 @@ function runForTab(id: string, tab: Tab) {
   }
 }
 
-export function execute(id: string) {
+export function execute(binding: string) {
+  const id = commandForBinding(binding)
   const state = get()
   const { tab, space, page } = current()
   const settingsData = state.data.settings
   const panel = state.panel
+  if (id === 'pasteMatch' || id === 'hideArc' || id === 'hideOthers' || id === 'minimize') {
+    void request('window', id)
+    return
+  }
+  if (id === 'findReplace') return
   if (state.options.mode === 'blank') {
     if (
       [
@@ -577,8 +584,13 @@ export function execute(id: string) {
     if (target) focusSpace(target.id)
     return
   }
-  if (id.startsWith('pane:')) {
-    const target = tab?.pages[Number(id.slice(5)) - 1]
+  if (id.startsWith('pane:') || id === 'focusNextPane' || id === 'focusPreviousPane') {
+    const count = tab?.pages.length ?? 0
+    const index = tab?.pages.findIndex((p) => p.id === tab.activePage) ?? -1
+    const next = id.startsWith('pane:')
+      ? Number(id.slice(5)) - 1
+      : (index + count + (id === 'focusNextPane' ? 1 : -1)) % count
+    const target = tab?.pages[next]
     if (tab && tab.pages.length > 1 && target && !state.peek) {
       update((s) => changeActivePage(s, tabById(s.data, tab.id)!, target.id))
       focusContent()
@@ -675,6 +687,10 @@ export function execute(id: string) {
       break
     case 'nextSpace':
       moveSpace(1)
+      break
+    case 'cycleBackward':
+    case 'cycleForward':
+      visitTab(id === 'cycleForward' ? 1 : -1)
       break
     case 'nextTab':
       cycleTab(1)
@@ -927,7 +943,14 @@ export function handleKey(event: KeyboardEvent) {
   const editor =
     event.target instanceof HTMLElement &&
     (event.target.matches('input,textarea,select') || event.target.isContentEditable)
-  if (event.key === 'Escape' && !editing) {
+  if (
+    event.key === 'Escape' &&
+    !event.shiftKey &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !editing
+  ) {
     event.preventDefault()
     if (intro && !panel)
       update((s) => {
@@ -966,11 +989,22 @@ export function handleKey(event: KeyboardEvent) {
     else switcher(event.key === 'ArrowRight' || (event.key === 'Tab' && !event.shiftKey) ? 1 : -1)
     return
   }
-  if (!cmd) return
+  if (!cmd || cmd === 'findReplace') return
   event.preventDefault()
   if (
     !event.repeat ||
-    ['switcher', 'reverseSwitcher', 'nextTab', 'previousTab', 'zoomIn', 'zoomOut'].includes(cmd)
+    [
+      'switcher',
+      'reverseSwitcher',
+      'nextTab',
+      'previousTab',
+      'cycleBackward',
+      'cycleForward',
+      'focusNextPane',
+      'focusPreviousPane',
+      'zoomIn',
+      'zoomOut',
+    ].includes(cmd)
   )
     execute(cmd)
 }

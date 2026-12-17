@@ -4,6 +4,7 @@ import {
   BrowserWindow,
   Menu,
   MenuItem,
+  webContents,
   nativeImage,
   clipboard,
   type MenuItemConstructorOptions as MenuEntry,
@@ -156,6 +157,19 @@ export function syncViewMenu(ctx: WindowContext) {
   command('stayOnTop', mode !== 'settings')
   check('stayOnTop', ctx.window.isAlwaysOnTop())
 }
+export function windowAction(ctx: WindowContext, action: string) {
+  const win = ctx.window
+  if (win.isDestroyed() || !win.isFocused()) return
+  if (action === 'minimize') win.minimize()
+  else if (action === 'hideArc' && mac) app.hide()
+  else if (action === 'hideOthers' && mac) Menu.sendActionToFirstResponder('hideOtherApplications:')
+  else if (action === 'pasteMatch') {
+    const target = webContents.getFocusedWebContents()
+    if (target && (target === win.webContents || target.hostWebContents === win.webContents))
+      target.pasteAndMatchStyle()
+  }
+}
+
 export function installMenu(show: () => WindowContext, keys: Record<string, string>) {
   const invoke = (id: string) => {
     const win = BrowserWindow.getFocusedWindow()
@@ -168,6 +182,13 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     label: title ?? commandsById.get(id)?.title ?? id,
     accelerator: accelerator(keyFor(id, keys, mac), mac),
     click: () => invoke(id),
+  })
+  const windowItem = (id: string, title: string): MenuEntry => ({
+    ...cmd(id, title),
+    click: () => {
+      const ctx = focusedBrowser()
+      if (ctx) windowAction(ctx, id)
+    },
   })
   const actions = (...ids: string[]) => ids.map((id) => (id === '-' ? divider : cmd(id)))
   const browser = focusedBrowser()
@@ -232,8 +253,8 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
           ? [
               { role: 'services' as const },
               divider,
-              { role: 'hide' as const },
-              { role: 'hideOthers' as const },
+              windowItem('hideArc', 'Hide Arc'),
+              windowItem('hideOthers', 'Hide Other Windows'),
               { role: 'unhide' as const },
               divider,
             ]
@@ -276,7 +297,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
         { role: 'copy' },
         ...actions('copy', 'markdown', 'quote'),
         { role: 'paste' },
-        { role: 'pasteAndMatchStyle' },
+        windowItem('pasteMatch', 'Paste and Match Style'),
         { role: 'delete' },
         { role: 'selectAll' },
         divider,
@@ -284,7 +305,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
           label: 'Find',
           submenu: [
             cmd('find', 'Find…'),
-            { label: 'Find and Replace', enabled: false, accelerator: 'Alt+CommandOrControl+F' },
+            { ...cmd('findReplace', 'Find and Replace'), enabled: false },
             ...actions('findNext', 'findPrev', 'findSelection', 'jumpSelection'),
           ],
         },
@@ -394,7 +415,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
       label: 'Window',
       role: 'window',
       submenu: [
-        { role: 'minimize' },
+        windowItem('minimize', 'Minimize Window'),
         { role: 'zoom' },
         { ...cmd('stayOnTop'), type: 'checkbox' },
         divider,

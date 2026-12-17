@@ -1,3 +1,4 @@
+import { TabHistory } from '../../shared/tabHistory'
 import { settingsURL, type SettingsRoute } from '../../shared/browserSettings'
 import { webUIEntry, visitWebUI } from '../../shared/webUI'
 import { ignoresCache } from './site'
@@ -45,6 +46,7 @@ import {
   showLibrary,
   request,
   selectInWindow,
+  subscribe,
   toast,
   update,
   wake,
@@ -107,12 +109,38 @@ export function moveSpace(delta: number, wrap = true) {
   if (space) focusSpace(space.id)
 }
 
+const visits = new TabHistory()
+export function watchTabVisits() {
+  let previous: BrowserState | undefined
+  function observe() {
+    const s = get()
+    if (
+      previous &&
+      previous.spaceId === s.spaceId &&
+      previous.selected === s.selected &&
+      previous.data.items === s.data.items &&
+      previous.data.spaces === s.data.spaces &&
+      previous.intro === s.intro
+    )
+      return
+    previous = s
+    if (!s.intro) visits.record(current(s).tab?.id, s.spaceId)
+  }
+  observe()
+  return subscribe(observe)
+}
+export function visitTab(direction: -1 | 1) {
+  const next = visits.step(get().data, direction)
+  if (next) focusTab(next.id, undefined, next.spaceId)
+}
+
 export function cycleTab(delta: number) {
   const { tab, space } = current()
   const ids = tabsIn(get().data, space, true, true, get().layout)
   if (!ids.length) return
   const index = tab ? ids.indexOf(tab.id) : -1
-  focusTab(ids[(index + delta + ids.length) % ids.length])
+  const from = index < 0 && delta < 0 ? 0 : index
+  focusTab(ids[(from + delta + ids.length) % ids.length])
 }
 
 export function openBar(

@@ -57,6 +57,26 @@ export class Desktop {
       page.on('pageerror', (error) => this.errors.push(error.stack ?? error.message)),
     )
     this.page = await this.app.firstWindow()
+    // Chromium announces restored renderers as they attach. The first one
+    // Playwright sees can be a background window. WindowSession creates the
+    // foreground browser first, so select by native ID before changing its frame.
+    const nativeIds = await this.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .map((win) => win.id)
+        .sort((a, b) => a - b),
+    )
+    if (nativeIds.length > 1) {
+      await expect.poll(() => this.app.windows().length).toBeGreaterThanOrEqual(nativeIds.length)
+      for (const page of this.app.windows()) {
+        const handle = await this.app.browserWindow(page)
+        const id = await handle.evaluate((win) => win.id)
+        await handle.dispose()
+        if (id === nativeIds[0]) {
+          this.page = page
+          break
+        }
+      }
+    }
     this.page.setDefaultTimeout(7000)
     await this.page.locator('.app').waitFor()
     const browser = await this.app.browserWindow(this.page)

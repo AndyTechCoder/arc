@@ -57,6 +57,8 @@ export const COMMANDS = [
   action('nextSpace', 'Next Space', 'Mod+Alt+Right'),
   action('previousTab', 'Previous Tab', 'Mod+Alt+Up'),
   action('nextTab', 'Next Tab', 'Mod+Alt+Down'),
+  action('cycleForward', 'Cycle Tab Forward', 'Mod+Ctrl+Right', 'previously visited tabs'),
+  action('cycleBackward', 'Cycle Tab Backward', 'Mod+Ctrl+Left', 'previously visited tabs'),
   action('switcher', 'Tab Switcher', 'Ctrl+Tab', 'recent tabs'),
   action('reverseSwitcher', 'Tab Switcher (Backward)', 'Ctrl+Shift+Tab'),
   action('sidebar', 'Show/Hide Sidebar', 'Mod+S'),
@@ -69,6 +71,8 @@ export const COMMANDS = [
   action('splitRight', 'Add Right Split'),
   action('splitBottom', 'Add Bottom Split'),
   action('removePane', 'Close This Split Pane', 'Ctrl+Shift+-', 'remove split'),
+  action('focusNextPane', 'Switch to Next Split View', undefined, 'go to next pane'),
+  action('focusPreviousPane', 'Switch to Previous Split View', undefined, 'go to previous pane'),
   action('separate', 'Separate Page from Split View'),
   action('unsplit', 'Separate All Split Tabs'),
   action('flip', 'Flip Split View'),
@@ -156,16 +160,44 @@ function numbered(prefix: string, title: string, modifier: string, count = 9) {
     action(prefix + ':' + (i + 1), title + ' ' + (i + 1), modifier + '+' + (i + 1)),
   )
 }
+function alternate(command: string, key?: string) {
+  const title = commandsById.get(command)!.title
+  return action('alternate:' + command, title + ' (Alternate)', key)
+}
+export function commandForBinding(id: string) {
+  return id.startsWith('alternate:') ? id.slice('alternate:'.length) : id
+}
+export function defaultPriorityFor(id: string, mac: boolean) {
+  return (mac && id === 'fullscreen') || id === 'alternate:back' || id === 'alternate:forward'
+    ? 'web'
+    : 'browser'
+}
+
 export const shortcutActions = [
   ...COMMANDS,
+  alternate('back', 'Mod+Left'),
+  alternate('forward', 'Mod+Right'),
+  alternate('devtools', 'Mod+F12'),
+  alternate('location'),
+  action('escape', 'Exit', 'Mod+Escape'),
+  action('minimize', 'Minimize Window', 'Mod+M'),
+  action('hideArc', 'Hide Arc', 'Mod+H'),
+  action('hideOthers', 'Hide Other Windows', 'Mod+Alt+H'),
+  action('pasteMatch', 'Paste and Match Style', 'Mod+Shift+V'),
+  action('findReplace', 'Find and Replace', 'Mod+Alt+F'),
   ...numbered('index', 'Go to Sidebar Item', 'Mod'),
   ...numbered('space', 'Go to Space', 'Ctrl'),
   ...numbered('pane', 'Go to Split View Page', 'Ctrl+Shift', 4),
 ]
-const shortcutIndex = new Map(shortcutActions.map((c) => [c.id, c]))
+export const shortcutIndex = new Map(shortcutActions.map((c) => [c.id, c]))
 // A Mac can distinguish the Command and Control keys. On Linux both
 // map to Control. Leave an unavailable combination open for assignment.
 const otherDefaults = new Map([
+  ['alternate:devtools', 'F12'],
+  ['cycleBackward', 'Mod+Alt+Shift+Left'],
+  ['cycleForward', 'Mod+Alt+Shift+Right'],
+  ['hideArc', ''],
+  ['hideOthers', ''],
   ['jumpSelection', ''],
   ['joinMeeting', ''],
   ['blank', ''],
@@ -263,6 +295,10 @@ export function keyStroke(input: Stroke, mac: boolean) {
 }
 
 export function actionFor(stroke: string, custom: Record<string, string>, mac: boolean) {
+  const id = bindingFor(stroke, custom, mac)
+  return id ? commandForBinding(id) : undefined
+}
+export function bindingFor(stroke: string, custom: Record<string, string>, mac: boolean) {
   if (!stroke) return
   const customId = Object.keys(custom).find((id) => custom[id] === stroke)
   if (customId) return customId
@@ -271,19 +307,16 @@ export function actionFor(stroke: string, custom: Record<string, string>, mac: b
   if (defaultId && !Object.hasOwn(custom, defaultId)) return defaultId
   const fallback = (
     {
-      F12: 'devtools',
+      ...(mac ? { F12: 'devtools' } : {}),
       F11: 'fullscreen',
       F5: 'reload',
       ...(!mac ? { 'Alt+Left': 'back', 'Alt+Right': 'forward' } : {}),
-      'Mod+Left': 'back',
-      'Mod+Right': 'forward',
       'Mod+Shift+=': 'zoomIn',
       'Mod+Shift+-': 'zoomOut',
       'Mod+Shift+Left': 'previousTab',
       'Mod+Shift+Right': 'nextTab',
       'Mod+Shift+[': 'previousTab',
       'Mod+Shift+]': 'nextTab',
-      'Mod+Escape': 'escape',
       ...(!mac
         ? {
             'Mod+H': 'history',

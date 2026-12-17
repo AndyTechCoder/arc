@@ -4,7 +4,7 @@ import { runScriptAction } from './browser/scripting'
 import { createRoot } from 'react-dom/client'
 import { webUIEntry } from '../shared/webUI'
 import { webURL } from '../shared/urls'
-import { commandsById, shortcutText } from '../shared/commands'
+import { shortcutIndex, shortcutText } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
 import { pagesToSleep, tabsForPages } from '../shared/pageRetention'
 import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
@@ -26,7 +26,7 @@ import {
 } from './store'
 import { execute, finishSwitcher, handleKey } from './browser/actions'
 import { nativeSwipe } from './browser/historySwipe'
-import { closeTabs, focusTab, openURL, handleLink } from './browser/navigation'
+import { closeTabs, focusTab, openURL, handleLink, watchTabVisits } from './browser/navigation'
 import './base.css'
 import './sidebar/sidebar.css'
 import './sidebar/dock.css'
@@ -165,7 +165,10 @@ async function start() {
   const boot = await request('bootstrap', undefined)
   init(boot)
   if (boot.options.mode === 'browser') watchPins()
-  if (boot.options.mode !== 'settings') trackWindow()
+  if (boot.options.mode !== 'settings') {
+    if (boot.options.mode !== 'little') watchTabVisits()
+    trackWindow()
+  }
   const on = window.arc.on
   on('patch', acceptPatch)
   on('sidebarRestored', acceptRestore)
@@ -279,7 +282,7 @@ async function start() {
       else if (s.mediaFullscreen || s.find || s.panel || s.edge) execute('escape')
       return
     }
-    const title = commandsById.get(cmd)?.title
+    const title = shortcutIndex.get(cmd)?.title
     if (!title) return
     toast(
       'Press ' + shortcutText(stroke, s.platform === 'darwin') + ' again to ' + title.replace(/…$/, ''),

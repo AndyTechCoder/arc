@@ -95,6 +95,9 @@ export type DownloadOp = 'open' | 'show' | 'cancel' | 'pause' | 'resume' | 'remo
 export type WindowOp =
   | 'close'
   | 'minimize'
+  | 'hideArc'
+  | 'hideOthers'
+  | 'pasteMatch'
   | 'maximize'
   | 'fullscreen'
   | 'hide'

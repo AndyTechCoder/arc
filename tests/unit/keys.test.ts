@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { actionFor, keyFor, keyStroke, shortcutText, shortcutActions } from '../../src/shared/commands'
+import {
+  bindingFor,
+  commandForBinding,
+  actionFor,
+  keyFor,
+  keyStroke,
+  shortcutText,
+  shortcutActions,
+} from '../../src/shared/commands'
 import { matchingShortcut, normalizeStroke, validShortcut } from '../../src/shared/commands'
 
 test('Mac shortcuts resolve layout-sensitive keys and custom overrides', () => {
@@ -54,8 +62,9 @@ test('every displayed binding dispatches the same action without duplicate Contr
       assert.equal(occupied.has(normalized), false, command.title + ' duplicates ' + normalized)
       occupied.add(normalized)
       assert.ok(!shortcutText(key, mac).includes('Ctrl+Ctrl'))
-      assert.equal(actionFor(normalized, {}, mac), command.id)
-      assert.notEqual(actionFor(normalized, { [command.id]: '' }, mac), command.id)
+      assert.equal(bindingFor(normalized, {}, mac), command.id)
+      assert.equal(actionFor(normalized, {}, mac), commandForBinding(command.id))
+      assert.notEqual(bindingFor(normalized, { [command.id]: '' }, mac), command.id)
     }
   }
 })
@@ -81,4 +90,17 @@ test('search finds one matching chord with symbols, names, and either order of m
   assert.deepEqual(find('⌃⇧2'), ['pane:2'])
   assert.deepEqual(find('Control E', false), ['openExtensions'])
   assert.deepEqual(find('control shift 2', false), ['pane:2'])
+})
+
+test('alternate bindings have their own defaults and independent conflicts', () => {
+  assert.equal(bindingFor('Mod+Left', {}, true), 'alternate:back')
+  assert.equal(actionFor('Mod+Left', { back: '' }, true), 'back')
+  assert.equal(actionFor('Mod+Left', { 'alternate:back': '' }, true), undefined)
+  assert.equal(actionFor('Mod+[', { 'alternate:back': '' }, true), 'back')
+  assert.equal(matchingShortcut('location', 'Mod+Right', {}, true)?.id, 'alternate:forward')
+  assert.equal(actionFor('Mod+Alt+L', { 'alternate:location': 'Mod+Alt+L' }, true), 'location')
+  assert.equal(actionFor('Mod+Ctrl+Left', {}, true), 'cycleBackward')
+  assert.equal(actionFor('Mod+Ctrl+Right', {}, true), 'cycleForward')
+  assert.equal(actionFor('Mod+H', {}, true), 'hideArc')
+  assert.equal(actionFor('Mod+H', {}, false), 'history')
 })
