@@ -28,4 +28,12 @@ export interface CastDevices {
 export type CastAction =
   | { op: 'open'; id: string; guestId: number }
   | { op: 'close' | 'screens'; id: string }
-  | { op: 'start'; id: string; device: string; screen?: string }
+  | { op: 'start'; id: string; device: string; screen?: string; site?: boolean }
+
+export type CastQuestion = { id: string; guestId: number; site: string; supported: boolean }
+export type PresentationData = { text: string } | { bytes: string }
+export type PresentationEvent =
+  | { op: 'denied'; name: 'NotFoundError' | 'NotAllowedError' | 'OperationError' }
+  | { op: 'connected'; id: string; url: string }
+  | { op: 'data'; value: PresentationData }
+  | { op: 'close' | 'terminate' }

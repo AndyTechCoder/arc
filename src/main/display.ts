@@ -14,6 +14,7 @@ import { webURL } from '../shared/urls'
 import { send, type WindowContext } from './windows'
 
 import {
+  watchCasting,
   castStatus,
   stopCast,
   castGrant,
@@ -163,6 +164,7 @@ function capture(prompt: Prompt, target: Target, audio: boolean) {
 export function watchDisplay(ctx: WindowContext, guest: WebContents, pageId: string) {
   const source: Surface = { guest, ctx, pageId, selected: false }
   surfaces.set(guest, source)
+  watchCasting(source)
   guest.once('destroyed', () => surfaces.delete(guest))
   guest.ipc.on('arc:request-display', (event, flags: unknown) => {
     if (event.senderFrame !== guest.mainFrame || typeof flags !== 'string' || !/^[01]{5}$/.test(flags))

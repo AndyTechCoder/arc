@@ -245,7 +245,27 @@ export const test = base.extend<Fixtures>({
     let hits = 0
     const server = createServer((req, res) => {
       const uri = req.url ?? '/'
-      if (uri === '/redirect') {
+      if (uri === '/passive-cast') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(`<!doctype html><title>Passive sender</title><script>
+          new PresentationRequest("/cast-receiver").start().catch(e=>window.refusal=e.name)
+        </script>`)
+      } else if (uri === '/cast-receiver') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(`<!doctype html><title>Independent presentation</title>
+        <style>body{background:#ce0319}</style>
+        <script>
+          navigator.presentation.receiver.connectionList.then(list=>{
+            const link=list.connections[0]
+            link.onmessage=e=>{
+              if(typeof e.data==='string'){
+                link.send(e.data+'|'+document.cookie+'|'+link.state)
+                document.body.style.background='#121cc9'
+              }else link.send(e.data)
+            }
+          })
+        </script>`)
+      } else if (uri === '/redirect') {
         res.writeHead(302, { Location: '/next' })
         res.end()
       } else if (uri === '/filters' || uri === '/filters-peek') {

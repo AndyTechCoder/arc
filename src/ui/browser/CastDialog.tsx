@@ -9,7 +9,8 @@ import './cast.css'
 export function CastDialog({ panel }: { panel: Extract<Panel, { kind: 'cast' }> }) {
   const { id, guestId, pageId, site } = panel
   const [reply, set] = useState<CastDevices>({ id, devices: [] })
-  const [source, select] = useState<CastSource>('tab')
+  const [source, select] = useState<CastSource | 'site'>(site ? 'site' : 'tab')
+  const unsupported = source === 'site' && !panel.supported
   const [waiting, wait] = useState(true)
   const [screens, choose] = useState<ShareSource[]>()
   const [device, pick] = useState<string>()
@@ -70,14 +71,15 @@ export function CastDialog({ panel }: { panel: Extract<Panel, { kind: 'cast' }> 
     const kind = await request('menu', {
       point: { x: r.left, y: r.bottom + 2 },
       items: [
+        ...(site ? [{ id: 'site', label: 'Cast ' + site, checked: source === 'site' }] : []),
         { id: 'tab', label: 'Cast tab', checked: source === 'tab' },
         { id: 'screen', label: 'Cast screen', checked: source === 'screen' },
       ],
     })
-    if (same() && (kind === 'tab' || kind === 'screen')) select(kind)
+    if (same() && (kind === 'tab' || kind === 'screen' || kind === 'site')) select(kind)
   }
   async function start(device: string, screen?: string) {
-    const ok = await request('cast', { op: 'start', id, device, screen })
+    const ok = await request('cast', { op: 'start', id, device, screen, site: source === 'site' })
     if (!ok && same()) {
       pick(undefined)
       choose(undefined)
@@ -85,7 +87,7 @@ export function CastDialog({ panel }: { panel: Extract<Panel, { kind: 'cast' }> 
     }
   }
   async function connect(target: string) {
-    if (source === 'tab') return start(target)
+    if (source !== 'screen') return start(target)
     pick(target)
     const found = await request('cast', { op: 'screens', id })
     if (!same()) return
@@ -94,7 +96,7 @@ export function CastDialog({ panel }: { panel: Extract<Panel, { kind: 'cast' }> 
       toast('Allow screen recording to cast your screen.')
     } else choose(found)
   }
-  const title = screens ? 'Choose a screen' : site ? 'Cast ' + site : 'Cast ' + source
+  const title = screens ? 'Choose a screen' : source === 'site' ? 'Cast ' + site : 'Cast ' + source
   return (
     <div
       className="dismiss-layer"
@@ -137,7 +139,9 @@ export function CastDialog({ panel }: { panel: Extract<Panel, { kind: 'cast' }> 
             <X size={18} />
           </button>
         </header>
-        {site && !screens && <div className="cast-site truncate">{site} wants to cast content</div>}
+        {source === 'site' && !screens && (
+          <div className="cast-site truncate">{site} wants to cast content</div>
+        )}
         <div className="cast-list">
           {screens ? (
             <div className="cast-screens">
@@ -167,13 +171,13 @@ export function CastDialog({ panel }: { panel: Extract<Panel, { kind: 'cast' }> 
               <button
                 className="cast-device"
                 key={d.id}
-                disabled={!!device}
+                disabled={!!device || unsupported}
                 onClick={() => void connect(d.id)}
               >
                 <Monitor size={20} />
                 <span>
                   <bdi className="truncate">{d.name}</bdi>
-                  <small>Available</small>
+                  <small>{unsupported ? 'Source not supported' : 'Available'}</small>
                 </span>
               </button>
             ))

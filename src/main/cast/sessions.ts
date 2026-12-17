@@ -11,11 +11,13 @@ import { safeLabel, type Presentation, type ShareSource } from '../../shared/dis
 import { send, type WindowContext } from '../windows'
 import type { Surface } from '../display'
 import { connectDevice, discover } from './provider'
+import { takeRequest, receiverPage, watchPresentation, type SiteRequest } from './presentation'
 
 type Choice = { id: string; name: string; address: string; expires: number }
 type Picker = {
   id: string
   source: Surface
+  site?: SiteRequest
   valid: () => boolean
   close: () => void
   devices: Map<string, Choice>
@@ -30,7 +32,11 @@ type Route = {
 const pickers = new Map<WindowContext, Picker>()
 const routes = new Map<WebContents, Route>()
 
-function browse(id: string, source: Surface) {
+export function watchCasting(source: Surface) {
+  watchPresentation(source, () => !pickers.has(source.ctx) && !routes.has(source.ctx.window.webContents))
+}
+
+function browse(id: string, source: Surface, site?: SiteRequest) {
   const { guest, ctx } = source
   if (!source.selected || !ctx.window.isFocused() || guest.isDestroyed() || !webURL(guest.getURL()))
     return false
@@ -39,7 +45,7 @@ function browse(id: string, source: Surface) {
   const frame = guest.mainFrame
   const devices = new Map<string, Choice>()
   const screens = new Map<string, DesktopCapturerSource>()
-  const picker: Picker = { id, source, devices, screens, close, valid }
+  const picker: Picker = { id, source, devices, screens, close, valid, site }
   let discovery: (() => void) | undefined
   let unavailable = false
   function valid() {
@@ -63,6 +69,7 @@ function browse(id: string, source: Surface) {
   function close() {
     if (pickers.get(ctx) !== picker) return
     pickers.delete(ctx)
+    picker.site?.deny(devices.size && picker.site.url ? 'NotAllowedError' : 'NotFoundError')
     clearTimeout(lifetime)
     clearInterval(expire)
     discovery?.()
@@ -151,7 +158,19 @@ export async function castAction(
   redraw: () => void,
 ): Promise<boolean | ShareSource[]> {
   if (!action || typeof action.id !== 'string' || !action.id || action.id.length > 64) return false
-  if (action.op === 'open') return !!selected && selected.ctx === ctx && browse(action.id, selected)
+  if (action.op === 'open') {
+    const site = takeRequest(ctx, action.id)
+    if (
+      selected &&
+      selected.ctx === ctx &&
+      (!site || (site.source === selected && site.frame === selected.guest.mainFrame)) &&
+      browse(action.id, selected, site)
+    )
+      return true
+    site?.deny('NotAllowedError')
+    return false
+  }
+  if (action.op === 'close') takeRequest(ctx, action.id)?.deny('NotAllowedError')
   const picker = pickers.get(ctx)
   if (!picker || action.id !== picker.id) return false
   if (action.op === 'close') {
@@ -166,8 +185,11 @@ export async function castAction(
   )
   const screen = action.screen === undefined ? undefined : picker.screens.get(action.screen)
   if (!device || (action.screen !== undefined && !screen)) return false
+  const site = action.site ? picker.site : undefined
+  if (action.site && (!site?.url || screen)) return false
+  if (site) picker.site = undefined
   picker.close()
-  start(picker.source, device, screen, redraw)
+  start(picker.source, device, screen, redraw, site)
   return true
 }
 
@@ -179,6 +201,7 @@ function start(
   device: Choice,
   screen: DesktopCapturerSource | undefined,
   redraw: () => void,
+  site?: SiteRequest,
 ) {
   const { guest, ctx } = source
   const shell = ctx.window.webContents
@@ -188,13 +211,16 @@ function start(
     id,
     kind: screen ? 'screen' : 'tab',
     name: screen ? safeLabel(screen.name) : safeLabel(guest.getTitle()),
-    origin: '',
-    sharedPage: screen ? undefined : source.pageId,
-    casting: { device: device.name, connecting: true },
+    origin: site ? new URL(frame.url).origin : '',
+    requestingPage: site ? source.pageId : undefined,
+    sharedPage: screen || site ? undefined : source.pageId,
+    casting: { device: device.name, connecting: true, site: site ? new URL(frame.url).host : undefined },
   }
   let connection: ReturnType<typeof connectDevice> | undefined
   let complete: ((streams: Electron.Streams | null) => void) | undefined
   let encoding: CastEncoding | undefined
+  let receiver: ReturnType<typeof receiverPage> | undefined
+  let preparing = false
   let capturing = false
   let sent = false
   const grant = (callback: (s: Electron.Streams | null) => void) => {
@@ -216,6 +242,22 @@ function start(
       !ctx.window.isFocused()
     )
       return stop()
+    if (site && !receiver) {
+      try {
+        receiver = receiverPage(site, stop)
+        preparing = true
+        void receiver.loaded.then((ok) => {
+          preparing = false
+          if (!ok) end('Couldn’t load the presentation.')
+          else begin()
+        })
+      } catch {
+        end('Couldn’t start the presentation.')
+      }
+      return
+    }
+    if (preparing) return
+    if (receiver?.contents.isDestroyed()) return stop()
     const done = complete
     complete = undefined
     route.pending = false
@@ -223,14 +265,16 @@ function start(
     shell.send('arc:cast-encode', id, encoding)
     if (screen) done({ video: screen })
     else {
-      done(encoding.audioBitrate ? { video: frame, audio: frame } : { video: frame })
+      const view = receiver?.contents.mainFrame ?? frame
+      done(encoding.audioBitrate ? { video: view, audio: view } : { video: view })
       for (const wait of [80, 360, 1300]) setTimeout(refresh, wait).unref()
     }
   }
   function refresh() {
     if (routes.get(shell) !== route || shell.isDestroyed() || !capturing) return
     shell.send('arc:cast-refresh', id)
-    if (!screen && !guest.isDestroyed() && guest.isBeingCaptured()) guest.invalidate()
+    const view = receiver?.contents ?? guest
+    if (!screen && !view.isDestroyed() && view.isBeingCaptured()) view.invalidate()
   }
   function sample(event: IpcMainEvent, ticket: string, value: CastFrame | undefined) {
     if (event.senderFrame !== shell.mainFrame || ticket !== id) return
@@ -252,6 +296,7 @@ function start(
       sent = true
       clearTimeout(timeout)
       info.casting!.connecting = false
+      receiver?.connect()
       redraw()
     }
   }
@@ -263,6 +308,8 @@ function start(
     routes.delete(shell)
     clearTimeout(timeout)
     connection?.stop()
+    if (receiver) receiver.close()
+    else site?.deny('OperationError')
     guest.off('destroyed', stop)
     guest.off('did-navigate', stop)
     guest.off('render-process-gone', stop)

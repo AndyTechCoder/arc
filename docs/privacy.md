@@ -128,6 +128,10 @@ The receiver must answer a signed challenge over its TLS connection before the b
 
 The indicator and **Stop casting** remain available after switching tabs. Closing or navigating the originating page, closing the window or losing the receiver ends the stream. The browser keeps a short, in-memory buffer of encrypted packets for retransmission. It does not save recordings or send media through an external relay.
 
+### When a site asks to cast
+
+A secure top-level page can open the chooser after an action such as a click. A website presentation loads a separate page from that site in a temporary session after you select a receiver. It has no Profile cookies or permissions. The site's original page and presentation can exchange text and binary messages. This connection never gives the site your desktop, receiver addresses or a list of device names. Selecting **Cast tab** or **Cast screen** in Sources instead starts browser mirroring and declines the site's request.
+
 ## Easels
 
 Adding or pasting a web address on the canvas, including dropping a tab, asks the destination for its page title, description and preview artwork. The request uses the address without its fragment. The site can see the request, your IP address and any query parameters in that address. This lookup omits cookies and the referring page, follows no redirects and only fetches artwork on the same origin. A blocked or unavailable page still makes a usable card. Reopening a saved card does not repeat the lookup.

@@ -192,6 +192,24 @@ async function start() {
     }),
   )
   const modal = () => !!get().sheet || !!document.querySelector('dialog.dialog-sheet[open]')
+  on('castRequest', (question) => {
+    const s = get()
+    const { page, status } = current(s)
+    if (
+      !page ||
+      status?.guestId !== question.guestId ||
+      s.panel ||
+      s.sheet ||
+      !s.focused ||
+      s.intro ||
+      s.drag ||
+      s.library
+    ) {
+      void request('cast', { op: 'close', id: question.id })
+      return
+    }
+    present({ kind: 'cast', pageId: page.id, ...question })
+  })
   on('displayRequest', (question) => {
     const s = get()
     if (

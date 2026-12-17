@@ -81,6 +81,24 @@ test('a real tab casts pictures and sound to a local test receiver and releases 
     const sources = dialog.getByRole('button', { name: 'Sources' })
     await pick(d, sources, ['Cast screen'], false, 'left')
     await expect(d.page.getByRole('dialog', { name: 'Cast screen' })).toBeVisible()
+    await d.app.evaluate(({ desktopCapturer, nativeImage }) => {
+      desktopCapturer.getSources = async () => [
+        {
+          name: 'Studio display',
+          id: 'screen:2:0',
+          display_id: '2',
+          appIcon: nativeImage.createEmpty(),
+          thumbnail: nativeImage.createEmpty(),
+        },
+      ]
+    })
+    await d.page.getByRole('button', { name: /Living room TV/ }).click()
+    await expect(d.page.getByRole('button', { name: 'Studio display' })).toBeVisible()
+    expect(tv.traces).toEqual([])
+    await d.page
+      .getByRole('dialog', { name: 'Choose a screen' })
+      .getByRole('button', { name: 'Back' })
+      .click()
     await pick(d, d.page.getByRole('button', { name: 'Sources' }), ['Cast tab'], false, 'left')
     await d.snap(info.outputPath('cast-device.png'))
     await target.click()
@@ -88,7 +106,12 @@ test('a real tab casts pictures and sound to a local test receiver and releases 
     await expect(stop).toBeVisible()
     await expect.poll(() => tv.frames.video.length).toBeGreaterThan(2)
     await expect.poll(() => tv.frames.audio.length).toBeGreaterThan(15)
+    await d.open(d.url + 'next')
+    await d.ready('Italian Gardens')
+    await expect(stop).toBeVisible()
+    await expect(d.page.locator('.side-row[data-sharing]')).toHaveCount(1)
     await stop.click()
+    await expect(d.page.locator('.side-row[data-sharing]')).toHaveCount(0)
     await expect(d.page.locator('.live-share')).toHaveCount(0)
     await expect.poll(() => tv.traces).toContain('stopped')
     await expect.poll(() => Array.from(ended).sort()).toEqual(['audio', 'video'])

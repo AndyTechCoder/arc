@@ -2,6 +2,7 @@
 // filesystem paths, or application callbacks in the page's main world.
 import { watchHoverLinks } from './linkHover'
 import './siteTheme'
+import { installPresentation } from './presentation'
 import './formFields'
 import './pageFilters'
 import './shortcutChoice'
@@ -15,6 +16,8 @@ import { ipcRenderer } from 'electron'
 import { invokeSession, readSession, stopPresentation } from './mediaSession'
 import { hasTransport, type PlaybackAction } from '../shared/nowPlaying'
 import type { Events, MediaStatus } from '../shared/bridge'
+
+installPresentation()
 
 let config = {
   optionLittle: true,

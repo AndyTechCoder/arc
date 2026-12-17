@@ -65,6 +65,7 @@ const [, , main, ui] = await Promise.all([
       'history-import': 'src/main/historyImportWorker.ts',
       shell: 'src/preload/shell.ts',
       guest: 'src/preload/guest.ts',
+      receiver: 'src/preload/receiver.ts',
       'extension-popup': 'src/preload/extensionPopup.ts',
     },
     platform: 'node',

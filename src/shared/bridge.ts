@@ -358,6 +358,7 @@ export interface Events {
   sheet: SheetRequest
   sheetClosed: string
   sidebarRestored: Snapshot & { owner: boolean }
+  castRequest: import('./cast').CastQuestion
   castDevices: import('./cast').CastDevices
   castDismiss: string
   displayRequest: ScreenQuestion

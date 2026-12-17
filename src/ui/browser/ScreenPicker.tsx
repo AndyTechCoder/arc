@@ -149,9 +149,11 @@ export function SharingStatus() {
             <span className="truncate" title={s.name}>
               {s.casting.connecting
                 ? 'Connecting to '
-                : s.kind === 'tab'
-                  ? 'Casting tab to '
-                  : 'Casting screen to '}
+                : s.casting.site
+                  ? 'Casting ' + s.casting.site + ' to '
+                  : s.kind === 'tab'
+                    ? 'Casting tab to '
+                    : 'Casting screen to '}
               <bdi>{s.casting.device}</bdi>
             </span>
             <button onClick={() => void request('stopDisplay', s.id)}>
