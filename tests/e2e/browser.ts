@@ -101,7 +101,7 @@ export class Desktop {
   }
   async snap(file: string) {
     // Capture the settled state. Keep production motion on for these runs.
-    await this.page.evaluate(async () => {
+    const mark = await this.page.evaluate(async () => {
       await document.fonts.ready
       const finite = document
         .getAnimations()
@@ -109,7 +109,20 @@ export class Desktop {
           (a) => a.playState !== 'paused' && Number.isFinite(a.effect?.getComputedTiming().endTime),
         )
       await Promise.allSettled(finite.map((a) => a.finished))
+      return document.hidden ? null : Number(document.timeline.currentTime)
     })
+    // A changed DOM can precede the compositor by a frame. Follow its timeline
+    // even for animations sampled while the page's JS clock is paused.
+    if (mark !== null)
+      await expect
+        .poll(
+          () =>
+            this.page.evaluate(() =>
+              document.hidden ? Infinity : Number(document.timeline.currentTime),
+            ),
+          { intervals: [16] },
+        )
+        .toBeGreaterThan(mark + 33)
     // CDP Page.captureScreenshot transiently stretches every webview to the
     // outer window size. Capture the composed window without changing layout.
     const main = await this.app.browserWindow(this.page)

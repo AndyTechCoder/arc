@@ -273,11 +273,6 @@ test('Space creation keeps its artwork still at the press, turns edge-on and lan
         anim.currentTime = time
       }
     }, time)
-    // capturePage reads the last *painted* frame. The JS clock is paused,
-    // so follow the compositor timeline instead of requestAnimationFrame.
-    const painted = () => p.evaluate(() => Number(document.timeline.currentTime))
-    const mark = await painted()
-    await expect.poll(painted, { intervals: [16] }).toBeGreaterThan(mark + 33)
     return (await art.boundingBox())!
   }
   const press = await sample(150)
