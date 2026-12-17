@@ -1,4 +1,4 @@
-import { test, expect } from './browser'
+import { test, expect, mod } from './browser'
 
 test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', async ({
   desktop: d,
@@ -238,4 +238,187 @@ test('a zoomed Zap survives reload and Code copies a selector without opening it
   await expect.poll(() => p.evaluate(() => window.arc.request('clipboard', {}))).toBe('a')
   await d.ready('Hotel de Russie')
   expect((await d.snapshot()).boosts[0].hidden).toEqual([])
+})
+
+test('Boost grows from the middle right, Code widens left and Back takes the shorter route', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const main = await d.app.browserWindow(p)
+  const height = await d.app.evaluate(({ screen }) =>
+    Math.max(640, Math.min(860, screen.getPrimaryDisplay().workArea.height - 16)),
+  )
+  const top = Math.min(215, height - 598)
+  await main.evaluate((win, h) => win.setContentSize(1024, h), height)
+  await main.dispose()
+  await expect.poll(() => p.evaluate(() => innerHeight)).toBe(height)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await p.evaluate(() => {
+    function freeze(e: Event) {
+      const el = e.target as HTMLElement
+      if (!el.matches('.boost-editor')) return
+      for (const anim of el.getAnimations()) {
+        if (
+          (anim instanceof CSSAnimation && anim.animationName === 'boost-show') ||
+          (anim instanceof CSSTransition && anim.transitionProperty === 'width')
+        ) {
+          anim.pause()
+          anim.currentTime = 0
+          anim.id = 'measure-boost'
+        }
+      }
+    }
+    document.addEventListener('animationstart', freeze, true)
+    document.addEventListener('transitionrun', freeze, true)
+  })
+  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await p.getByRole('button', { name: 'New Boost' }).click()
+  const panel = p.locator('.boost-editor')
+  async function sample(duration: number, time: number) {
+    const durationNow = () =>
+      panel.evaluate((el) =>
+        Number(
+          el
+            .getAnimations()
+            .find((a) => a.id === 'measure-boost')
+            ?.effect?.getTiming().duration,
+        ),
+      )
+    await expect.poll(durationNow).toBe(duration)
+    return panel.evaluate((el, time) => {
+      const anim = el.getAnimations().find((a) => a.id === 'measure-boost')!
+      anim.currentTime = time
+      const rect = el.getBoundingClientRect()
+      return {
+        right: rect.right,
+        width: rect.width,
+        mid: rect.top + rect.height / 2,
+        height: rect.height,
+        alpha: Number(getComputedStyle(el).opacity),
+      }
+    }, time)
+  }
+  async function finish() {
+    await panel.evaluate((el) => {
+      const anim = el.getAnimations().find((a) => a.id === 'measure-boost')!
+      anim.finish()
+      anim.id = ''
+    })
+  }
+  const start = await sample(280, 0)
+  expect(start.alpha).toBe(1)
+  expect(start.right).toBeCloseTo(1014, 1)
+  expect(start.mid).toBeCloseTo(top + 294, 1)
+  expect(start.width).toBeCloseTo(183 * 0.85, 1)
+  const open = await sample(280, 140)
+  expect(open.mid).toBeCloseTo(top + 294, 1)
+  expect(open.height).toBeCloseTo(588 * 0.9625, 1)
+  await d.snap(info.outputPath('boost-opening.png'))
+  await finish()
+  await expect.poll(() => panel.boundingBox()).toMatchObject({ x: 831, y: top, width: 183, height: 588 })
+  await panel.getByLabel('Advanced color controls').click()
+  await d.snap(info.outputPath('boost-popover-arrow.png'))
+  const pop = panel.locator('.advanced-colors')
+  const offset = await pop.evaluate((el) => parseFloat(getComputedStyle(el, '::before').left))
+  const fly = (await pop.boundingBox())!
+  expect(fly.x + offset).toBeCloseTo(831 + 91.5, 1)
+  expect(fly.width).toBe(224)
+  await p.keyboard.press('Escape')
+  await expect(pop).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Code', exact: true }).click()
+  const code = await sample(350, 175)
+  expect(code.right).toBeCloseTo(1014, 1)
+  expect(code.width).toBeCloseTo(183 + 297 * 0.75, 1)
+  await finish()
+  await expect(panel.getByLabel('Boost CSS')).toBeFocused()
+  expect(await panel.boundingBox()).toMatchObject({ x: 534, width: 480 })
+  await panel.getByRole('button', { name: 'Back' }).click()
+  const back = await sample(130, 65)
+  expect(back.width).toBeCloseTo(480 - 297 * 0.75, 1)
+  expect(back.right).toBeCloseTo(1014, 1)
+  await finish()
+  await panel.getByLabel('Done').click()
+  await expect(panel).toHaveCount(0)
+})
+
+test('Boost wheel orbits, gesture-level undo, redo and panel dragging stay local to the editor', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const site = p.locator('.dev-toolbar').getByLabel('Site Settings')
+  const open = async () => {
+    await site.click()
+    await p.getByRole('button', { name: 'New Boost' }).click()
+    await expect
+      .poll(() => panel.boundingBox())
+      .toMatchObject({ x: 831, y: 42, width: 183, height: 588 })
+  }
+  const panel = p.locator('.boost-editor')
+  await open()
+  const undo = panel.getByLabel('Undo')
+  await expect(undo).toBeDisabled()
+  const wheel = panel.locator('.boost-wheel')
+  const light = wheel.getByLabel('Highlight color'),
+    dark = wheel.getByLabel('Shadow color')
+  const view = (await wheel.boundingBox())!
+  const cx = view.x + view.width / 2,
+    cy = view.y + view.height / 2
+  const model = async () => (await d.snapshot()).boosts[0]
+  const handle = async (node: typeof light) => {
+    const box = (await node.boundingBox())!
+    const x = box.x + box.width / 2 - cx,
+      y = box.y + box.height / 2 - cy
+    return { x, y, r: Math.hypot(x, y) }
+  }
+  const drag = async (node: typeof light, x: number, y: number) => {
+    const from = await handle(node)
+    await p.mouse.move(cx + from.x, cy + from.y)
+    await p.mouse.down()
+    await p.mouse.move(cx + x, cy + y, { steps: 10 })
+    await p.mouse.up()
+  }
+  expect((await handle(light)).r).toBeCloseTo(40, 1)
+  expect((await handle(dark)).r).toBeCloseTo(40, 1)
+  await drag(light, 46, 45)
+  await expect(wheel).toHaveClass(/tinted/)
+  await expect(undo).toBeEnabled()
+  const main = await handle(light)
+  expect(main.r).toBeCloseTo(56, 1)
+  expect((await handle(dark)).r).toBeCloseTo(56, 1)
+  expect((await handle(dark)).x).toBeLessThan(2)
+  const first = await model()
+  expect(first.strength).toBe(1)
+  await d.snap(info.outputPath('boost-handles.png'))
+  await drag(dark, -62, 0)
+  expect(await handle(light)).toEqual(main)
+  expect((await handle(dark)).x).toBeCloseTo(-56, 1)
+  await d.snap(info.outputPath('boost-shadows.png'))
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(model).toEqual(first)
+  await expect(undo).toBeEnabled()
+  await p.keyboard.press(mod + '+z')
+  await expect(wheel).not.toHaveClass(/tinted/)
+  await expect(undo).toBeDisabled()
+  await p.keyboard.press(mod + '+z')
+  await expect(panel).toBeVisible()
+  expect(await d.guest('document.title')).toBe('Hotel de Russie')
+  await p.keyboard.press(mod + '+Shift+z')
+  await expect.poll(model).toEqual(first)
+  await panel.getByLabel('Reset to original colors').click()
+  await expect(wheel).not.toHaveClass(/tinted/)
+  await p.mouse.move(912, 614)
+  await p.mouse.down()
+  await p.mouse.move(480, 600, { steps: 6 })
+  await p.mouse.up()
+  expect(await panel.boundingBox()).toMatchObject({ x: 399, y: 28 })
+  await panel.getByLabel('Done').click()
+  await open()
+  await expect(undo).toBeDisabled()
+  expect((await d.snapshot()).boosts).toHaveLength(1)
 })

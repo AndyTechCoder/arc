@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type CSSProperties } from 'react'
 import {
   Ban,
   Braces,
@@ -11,10 +11,10 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import type { Boost } from '../../shared/types'
+import { useBoostHistory } from './boostHistory'
 import { hostOf } from '../../shared/urls'
 import { clamp } from '../../shared/colors'
-import { current, dismiss, patchWorkspace, request, update, useUI } from '../store'
+import { current, dismiss, request, update, useUI } from '../store'
 import { IconButton, LineEdit } from '../common/Controls'
 import { confirm, execute } from '../browser/actions'
 import { BoostWheel } from './BoostWheel'
@@ -63,9 +63,7 @@ export function BoostEditor({ id }: { id: string }) {
   const [code, widen] = useState(false)
   const [rename, renaming] = useState(false)
   const [control, open] = useState<Control>()
-  const previous = useRef<Boost[]>([])
-  const changed = useRef(b)
-  const ignore = useRef(false)
+  const { edit, canUndo, undo, startGesture } = useBoostHistory(b)
   const panel = useRef<HTMLDivElement>(null)
   const width = code ? 480 : 183
   const zapping = !!s.editingZap && !s.picker && !code
@@ -83,13 +81,6 @@ export function BoostEditor({ id }: { id: string }) {
     window.addEventListener('resize', constrain)
     return () => window.removeEventListener('resize', constrain)
   }, [width])
-  useEffect(() => {
-    const last = changed.current
-    if (!ignore.current && last && b && last.hidden.length !== b.hidden.length)
-      previous.current.push(last)
-    ignore.current = false
-    changed.current = b
-  }, [b])
   useEffect(() => {
     const close = (event: Event) => {
       if (!(event.target as Element)?.closest?.('.boost-flyout,.popup-action')) open(undefined)
@@ -114,22 +105,6 @@ export function BoostEditor({ id }: { id: string }) {
     b.brightness === 100 &&
     b.contrast === 100 &&
     b.saturation === 100
-  function remember() {
-    if (previous.current.at(-1) !== boost) previous.current.push(boost)
-    if (previous.current.length > 125) previous.current.shift()
-  }
-  function edit(part: Partial<Boost>, record = true) {
-    if (record) remember()
-    ignore.current = true
-    patchWorkspace((d) => {
-      const found = d.boosts.find((v) => v.id === id)
-      if (found) Object.assign(found, { enabled: true }, part)
-    })
-  }
-  function undo() {
-    const last = previous.current.pop()
-    if (last) edit({ ...neutral, ...last }, false)
-  }
   function popup(key: Control) {
     open(control === key ? undefined : key)
   }
@@ -209,7 +184,7 @@ export function BoostEditor({ id }: { id: string }) {
     const next = step > 0 ? sizes.find((n) => n > boost.size) : sizes.findLast((n) => n < boost.size)
     if (next) edit({ size: next })
   }
-  const leftOffset = Math.min(0, right - 27)
+  const leftOffset = Math.min(0, right - 33.5) + Math.max(0, 33.5 - (innerWidth - right - width))
   const sliders = [
     ['contrast', 'Contrast'],
     ['brightness', 'Brightness'],
@@ -261,16 +236,12 @@ export function BoostEditor({ id }: { id: string }) {
                 <ChevronDown size={16} />
               </button>
             )}
-            <IconButton
-              label="Undo"
-              disabled={!previous.current.length && !b.hidden.length}
-              onClick={undo}
-            >
+            <IconButton label="Undo" disabled={!canUndo} onClick={undo}>
               <RotateCcw size={16} />
             </IconButton>
           </header>
           <div className="boost-body">
-            <BoostWheel boost={b} edit={edit} record={remember} />
+            <BoostWheel boost={b} edit={edit} record={startGesture} />
             <div className="boost-color-actions">
               <IconButton
                 label="Invert lightness"
@@ -294,7 +265,10 @@ export function BoostEditor({ id }: { id: string }) {
                 <Ban size={16} />
               </IconButton>
               {control === 'advanced' && (
-                <div className="boost-flyout advanced-colors" style={{ marginLeft: leftOffset }}>
+                <div
+                  className="boost-flyout advanced-colors"
+                  style={{ '--tip-offset': leftOffset + 'px' } as CSSProperties}
+                >
                   {sliders.map(([key, title]) => (
                     <label key={key}>
                       {title}
@@ -305,7 +279,8 @@ export function BoostEditor({ id }: { id: string }) {
                         max={200}
                         value={b[key]}
                         onDoubleClick={() => edit({ [key]: 100 })}
-                        onPointerDown={remember}
+                        onPointerDown={startGesture}
+                        onKeyDown={startGesture}
                         onChange={(e) => edit({ [key]: Number(e.target.value) }, false)}
                         style={{
                           background:
@@ -335,7 +310,24 @@ export function BoostEditor({ id }: { id: string }) {
                   }}
                   onClick={() => edit({ font: b.font === font ? '' : font })}
                 >
-                  {i === 19 ? '♈︎♋︎' : 'Aa'}
+                  {i === 19 ? (
+                    <svg
+                      aria-hidden
+                      width="20"
+                      height="12"
+                      viewBox="0 0 20 12"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1"
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    >
+                      <path d="M3 6 1.3 2.4C1 1.7 2 1.2 2.4 1.9L4.1 5 5.2 1.2C5.6.4 6.5.8 6.3 1.6L5.6 5 7 5.6C7.9 6 7.9 6.7 7.5 7.7L6.6 9.7C5 12.3 1.1 10.5 1 8L1.2 6C1.2 5.3 2.6 5.6 3 6ZM3 6 4.4 7 3.4 8.2" />
+                      <path d="M18.5 3.6C16 1.3 10.2 1.9 10.2 5a1.85 1.85 0 1 0 1.8-1.9M10.3 8.4c2.5 2.3 8.3 1.7 8.3-1.4a1.85 1.85 0 1 0-1.8 1.9" />
+                    </svg>
+                  ) : (
+                    'Aa'
+                  )}
                 </button>
               ))}
             </div>

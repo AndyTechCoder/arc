@@ -45,8 +45,8 @@ export function BoostWheel({
     if (!(e.target as HTMLElement).closest('button')) change(e)
   }
   const tint = (h: number, s: number, l: number) => 'hsl(' + h + ' ' + s + '% ' + l + '%)'
-  const color = has ? tint(hue, 41 * strength, 95 - 41 * strength) : '#767676'
-  const shadow = has ? tint(hue + offset, 32 * strength, 21 + 7 * strength) : '#373737'
+  const color = has ? tint(hue, 47.4, 96.7 - 43 * Math.pow(strength, 1.3)) : '#828282'
+  const shadow = has ? tint(hue + offset, 31.4, 26.3) : '#444'
   return (
     <div
       className={'boost-wheel' + (has ? ' tinted' : '')}
@@ -78,7 +78,8 @@ export function BoostWheel({
         style={{
           left: a.x,
           top: a.y,
-          background: 'linear-gradient(195deg,color-mix(in srgb,' + color + ' 86%,black),' + color + ')',
+          color,
+          background: has ? color : 'linear-gradient(#616161,#7c7c7c)',
         }}
         onKeyDown={(e) => {
           const n = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
@@ -93,12 +94,8 @@ export function BoostWheel({
         style={{
           left: c.x,
           top: c.y,
-          background:
-            'linear-gradient(195deg,color-mix(in srgb,' +
-            shadow +
-            ' 70%,black),color-mix(in srgb,' +
-            shadow +
-            ' 88%,white))',
+          color: shadow,
+          background: has ? shadow : 'linear-gradient(#232323,#464646)',
         }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
