@@ -56,7 +56,14 @@ export async function editorArrows(d: Desktop, position: { x: number; y: number 
         if (key.type === 'keyDown' && key.code.startsWith('Arrow'))
           console.warn(
             'ArcFixture: ' +
-              [target.getType(), key.code, key.meta, key.shift, target.isFocused()].join(' '),
+              [
+                target.getType(),
+                key.code,
+                key.meta,
+                key.shift,
+                target.isFocused(),
+                webContents.getFocusedWebContents()?.getType(),
+              ].join(' '),
           )
       })
     }

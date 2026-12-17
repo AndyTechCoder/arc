@@ -203,6 +203,35 @@ export function allowGuests(ctx: WindowContext) {
   const shell = ctx.window.webContents
   const observe = previewKeys(ctx)
   observe(shell)
+  // Cocoa sends some key equivalents to the outer RenderWidget even
+  // while a guest owns the first responder. Keep them on the same
+  // page-key path as events delivered directly to that guest.
+  if (mac)
+    shell.on('before-input-event', (event, input) => {
+      if (
+        ctx.shieldPages ||
+        input.isComposing ||
+        input.control ||
+        input.alt ||
+        !input.meta ||
+        (input.code !== 'ArrowLeft' && input.code !== 'ArrowRight') ||
+        (input.type !== 'keyDown' && input.type !== 'keyUp')
+      )
+        return
+      const target = webContents.getFocusedWebContents()
+      if (!target || target.hostWebContents !== shell) return
+      const info = guestPreferences.get(target.id)
+      if (!info?.active || !info.visible) return
+      event.preventDefault()
+      const modifiers: NonNullable<Electron.KeyboardInputEvent['modifiers']> = ['meta']
+      if (input.shift) modifiers.push('shift')
+      if (input.isAutoRepeat) modifiers.push('isautorepeat')
+      target.sendInputEvent({
+        type: input.type,
+        keyCode: input.code === 'ArrowLeft' ? 'Left' : 'Right',
+        modifiers,
+      })
+    })
   // A mouse's history buttons belong to the active document. At the
   // first entry, leave the tab open even if it has a live opener.
   ctx.window.on('app-command', (event, command) => {

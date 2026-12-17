@@ -26,6 +26,49 @@ function editorHasArrows(event: KeyboardEvent) {
       )
   )
 }
+// A key equivalent forwarded from the embedding Mac window arrives
+// without Cocoa's moveToLeftEndOfLine: selector. Let sites consume it
+// first, then ask Blink to move along the line it actually rendered.
+// Selection.modify also understands wrapping, RTL and shadow editors.
+function preserveLineMovement(event: KeyboardEvent) {
+  if (!event.metaKey || event.ctrlKey || event.altKey || process.platform !== 'darwin') return
+  const editor = event
+    .composedPath()
+    .find(
+      (node): node is HTMLElement =>
+        node instanceof HTMLElement &&
+        (node.isContentEditable ||
+          node instanceof HTMLInputElement ||
+          node instanceof HTMLTextAreaElement),
+    )
+  if (!editor || (!editor.isContentEditable && (editor as HTMLInputElement).selectionStart == null))
+    return
+  const position = () => {
+    if (editor instanceof HTMLInputElement || editor instanceof HTMLTextAreaElement)
+      return [editor.selectionStart, editor.selectionEnd, editor.selectionDirection]
+    const sel = window.getSelection()
+    return [sel?.anchorNode, sel?.anchorOffset, sel?.focusNode, sel?.focusOffset]
+  }
+  const before = position()
+  window.setTimeout(() => {
+    if (
+      event.defaultPrevented ||
+      !document.hasFocus() ||
+      !editor.isConnected ||
+      !editor.matches(':focus-within')
+    )
+      return
+    if (position().some((v, i) => v !== before[i])) return
+    window
+      .getSelection()
+      ?.modify(
+        event.shiftKey ? 'extend' : 'move',
+        event.code === 'ArrowLeft' ? 'left' : 'right',
+        'lineboundary',
+      )
+  }, 0)
+}
+
 function answer(probe: Probe, event: KeyboardEvent) {
   probes.delete(probe)
   strokes.delete(event)
@@ -56,7 +99,10 @@ window.addEventListener(
       !/^F\d+$/.test(event.code)
     )
       return
-    if (editorHasArrows(event)) cursorKeys.add(event)
+    if (editorHasArrows(event)) {
+      cursorKeys.add(event)
+      preserveLineMovement(event)
+    }
     for (const probe of probes) if (event.code === probe.code) return answer(probe, event)
     // Never observe ordinary typing. Only keep a shortcut until the queued
     // request has had a turn to reach this frame.
