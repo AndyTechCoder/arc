@@ -94,6 +94,7 @@ export type WindowOp =
   | 'fullscreen'
   | 'hide'
   | 'quit'
+  | 'checkUpdates'
   | 'defaultBrowser'
   | 'stayOnTop'
   | 'revealData'

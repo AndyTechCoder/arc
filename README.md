@@ -16,7 +16,7 @@ npm start
 
 `npm run dev` restarts the app when files in `src/` change. The browser uses its own **Arc Rebuilt** application data directory. On a Mac that's `~/Library/Application Support/Arc Rebuilt/`. Development and packaged builds share this directory.
 
-[Desktop builds](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml) are attached to workflow runs on `main`. Choose Apple Silicon or Intel for your Mac. These are development builds with an ad hoc signature. They have no Apple Developer ID or notarization, so macOS may block downloaded copies. Building from source is an alternative.
+[Desktop builds](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml) are attached to workflow runs on `main`. Choose Apple Silicon or Intel for your Mac. **Arc → Check for Updates…** looks up the latest successful build on request. Artifacts are kept for 14 days and may require a GitHub sign-in to download. These are development builds with an ad hoc signature. They have no Apple Developer ID or notarization, so macOS may block downloaded copies. Building from source is an alternative.
 
 ## Try a browsing session
 

@@ -1,3 +1,4 @@
+import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback } from './appKit'
@@ -158,7 +159,7 @@ export function serveIPC(
         case 'copyInfo':
           await clipboard.writeText(
             [
-              app.getName() + ' ' + app.getVersion() + ' (' + process.arch + ')',
+              app.getName() + ' ' + buildVersion() + ' (' + process.arch + ')',
               'Chromium ' + process.versions.chrome,
               'Electron ' + process.versions.electron,
               (process.platform === 'darwin' ? 'macOS' : process.platform) +
@@ -194,6 +195,11 @@ export function serveIPC(
           break
         case 'about':
           app.showAboutPanel()
+          break
+        case 'checkUpdates':
+          checkForUpdates(ctx.store.data.settings.icon, (url) =>
+            send(main(), 'link', { where: 'foreground', url }),
+          )
           break
         case 'defaultBrowser':
           if (app.isPackaged) {

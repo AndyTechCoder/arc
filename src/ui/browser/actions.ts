@@ -585,6 +585,7 @@ export function execute(id: string) {
     case 'stayOnTop':
     case 'copyInfo':
     case 'revealData':
+    case 'checkUpdates':
     case 'defaultBrowser':
       void request('window', id)
       break

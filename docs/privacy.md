@@ -44,6 +44,8 @@ Filtering uses local [subscription snapshots](../assets/filters/NOTICE.txt). The
 
 **Allow websites to get your theme data** in Settings → Advanced starts off. When enabled, top-level HTTP and HTTPS pages can read the colors of their Space as CSS properties. This includes Peek and Little Arc. Incognito receives no colors. The properties contain no Profile or Space names, but a distinctive palette can help websites recognize your browser. Turning sharing off removes the properties from loaded pages. It cannot erase colors a site has already recorded.
 
+**Arc → Check for Updates…** contacts GitHub’s public API for successful `main` builds of this project. It sends no Profile cookies, account token, browsing data or local commit ID. As with any network request, GitHub sees your IP address. Opening the download page loads GitHub in a regular tab. The browser never runs a downloaded update on its own.
+
 Arc Rebuilt is a development build. It has no automatic security update channel. Keep an independent backup and use a separate test profile when evaluating it.
 
 Closing an active pin stores its last page in a window-local list of up to 50 recently closed pins. ⇧⌘T restores it in sequence with closed Today tabs and Peeks. The list is discarded on window close or when that Profile’s history is cleared. Normal navigation history uses the same on-disk policy as other tabs.

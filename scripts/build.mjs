@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { buildFilters } from './filters.mjs'
 import { buildMacWindow } from './mac-window.mjs'
 import { buildIcons } from './icons.mjs'
@@ -6,6 +7,25 @@ import { writeNotices } from './notices.mjs'
 import { mkdir, copyFile, readFile } from 'node:fs/promises'
 
 const dev = process.env.ARC_DEVELOPMENT === '1'
+let commit = ''
+try {
+  commit = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  }).trim()
+} catch {
+  // Archives of the source can be built without a Git checkout.
+}
+const stamp = {
+  commit: /^[a-f0-9]{40}$/.test(commit) ? commit : '',
+  number:
+    process.env.GITHUB_ACTIONS === 'true' &&
+    process.env.GITHUB_REPOSITORY?.toLowerCase() === 'andytechcoder/arc' &&
+    process.env.GITHUB_EVENT_NAME === 'push' &&
+    process.env.GITHUB_REF === 'refs/heads/main'
+      ? Number(process.env.GITHUB_RUN_NUMBER) || 0
+      : 0,
+}
 const common = {
   minify: !dev,
   sourcemap: dev ? 'inline' : false,
@@ -28,10 +48,16 @@ await Promise.all(
 )
 const [, , main, ui] = await Promise.all([
   buildIcons(),
-  copyFile('src/ui/index.html', 'dist/index.html'),
+  Promise.all(
+    ['index.html', 'updates.html', 'updates.css'].map((file) =>
+      copyFile('src/ui/' + file, 'dist/' + file),
+    ),
+  ),
   build({
     ...common,
+    define: { ...common.define, ARC_BUILD: JSON.stringify(stamp) },
     entryPoints: {
+      updates: 'src/preload/updates.ts',
       main: 'src/main/index.ts',
       shell: 'src/preload/shell.ts',
       guest: 'src/preload/guest.ts',

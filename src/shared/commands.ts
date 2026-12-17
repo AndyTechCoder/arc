@@ -119,6 +119,7 @@ export const COMMANDS = [
   action('export', 'Export Data…', undefined, 'bookmarks'),
   action('exportNotes', 'Export Arc Notes', undefined, 'save notes markdown zip'),
   action('restoreData', 'Restore Data', undefined, 'restore backup sidebar recover pinned tabs'),
+  action('checkUpdates', 'Check for Updates…', undefined, 'version download'),
   action('defaultBrowser', 'Set as Default Browser…'),
   action('routes', 'Air Traffic Control…', undefined, 'link routing'),
   action('light', 'Switch to Light Mode'),

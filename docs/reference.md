@@ -12,6 +12,7 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 
 | Area | Reference measurement | Where to inspect |
 | --- | --- | --- |
+| Check for Updates… | 270 × 342 window, 64 pt app icon, version at y 175, 170 × 48 button at x 50, y 256. Builds come from this project’s Actions workflow | `src/ui/updates.css`, `tests/e2e/updates.spec.ts` |
 | First launch | 952 × 696 on a 1,024 × 768 display, title 545 × 60, Continue 68 × 40 | `src/ui/setup/`, `scripts/verify-welcome.mjs` |
 | Sidebar | 228 wide, 8 inset for the address field at y 46, field height 36 | `src/ui/sidebar/` |
 | Translate | 36 pt URL field with a 17 pt prompt, 32 × 24 toolbar button, 236 × 102 pt popover body, 104 × 32 buttons | `src/ui/browser/Translation.tsx`, `tests/e2e/translation.spec.ts` |

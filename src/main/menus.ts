@@ -127,7 +127,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
       submenu: [
         ...actions('about', '-', 'settings'),
         cmd('shareArc', 'Share Arc Rebuilt'),
-        ...actions('defaultBrowser', 'import', '-'),
+        ...actions('defaultBrowser', 'import', 'checkUpdates', '-'),
         cmd('privacy', 'Privacy Policy'),
         divider,
         ...(mac
