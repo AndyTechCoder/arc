@@ -28,7 +28,7 @@ import { TranslationButton } from './Translation'
 import { translationAvailable } from './translate'
 import { shareQuote } from './quote'
 import { permitsQuote } from '../../shared/quotes'
-import { cleanURL, displayURL, isLocal, navigateTo, webURL } from '../../shared/urls'
+import { cleanURL, displayURL, isLocal, navigateTo, webURL, documentURL } from '../../shared/urls'
 import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
 import {
   current,
@@ -335,7 +335,7 @@ async function addressMenu(page?: Page, toolbar = false, compact = false) {
   const ready = !!web && !!s.awake[page!.id]?.hasDocument
   const action = await request('menu', {
     items: [
-      { label: 'Copy URL', id: 'copy', disabled: !web },
+      { label: 'Copy URL', id: 'copy', disabled: !page || !documentURL(page.url) },
       {
         label: 'Share',
         shareURL: web ? cleanURL(web.href) : undefined,
@@ -413,7 +413,7 @@ export function Address({
       : internal
         ? page.title
         : wide && (s.data.settings.fullURL || page.developer || isLocal(page.url))
-          ? page.url
+          ? (status?.fileURL ?? page.url)
           : displayURL(page.url)
   function edit() {
     activate(page)
@@ -734,7 +734,7 @@ export function PageToolbar({
       <div className="toolbar-right">
         {pins}
         <TranslationButton page={page} activate={() => activate(page)} />
-        {webURL(page.url) && (
+        {documentURL(page.url) && (
           <IconButton label="Site Control Center" className="site-trigger" onClick={site}>
             <SiteIcon size={18} />
           </IconButton>

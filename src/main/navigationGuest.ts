@@ -35,7 +35,7 @@ export function startNavigation(
   live.set(guest, launch)
   const { library } = ctx
   const { pageId, profileId, url } = launch
-  const saved = library.navigation(profileId, pageId, url)
+  const saved = webURL(url) ? library.navigation(profileId, pageId, url) : undefined
   const history = guest.navigationHistory
   let scroll = saved?.scroll
   let restoring = true

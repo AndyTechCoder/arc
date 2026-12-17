@@ -100,6 +100,7 @@ export const COMMANDS = [
   action('paste', 'Paste URL as New Tab', 'Mod+Alt+V'),
   action('shareArc', 'Gift Arc to a Friend', undefined, 'share arc rebuilt invite'),
   action('share', 'Share…', undefined, 'current url page link'),
+  action('openFile', 'Open File…', undefined, 'local file document pdf'),
   action('print', 'Print…', 'Mod+P'),
   action('save', 'Save Page As…', 'Mod+Shift+S'),
   action('capture', 'Capture…', 'Mod+Shift+2', 'screenshot'),

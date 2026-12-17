@@ -1,0 +1,224 @@
+import { movieFixture } from './movieFixture'
+import { test, expect, type Desktop } from './browser'
+import { applicationAction } from './nativeMenu'
+import { writeFile, rename } from 'node:fs/promises'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+async function choose(d: Desktop, path: string) {
+  await d.app.evaluate(({ dialog }, path) => {
+    const original = dialog.showOpenDialog
+    dialog.showOpenDialog = async (...args: unknown[]) => {
+      dialog.showOpenDialog = original
+      Reflect.set(globalThis, 'pickedLocal', args.at(-1))
+      return { canceled: false, filePaths: [path] }
+    }
+  }, path)
+}
+async function content(d: Desktop, text: string) {
+  await expect
+    .poll(() => d.guest('document.body.innerText').catch(() => ''), { timeout: 6500 })
+    .toContain(text)
+}
+
+test('Command Bar file choice stays local, remembers the document and asks again if it changes identity', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const path = join(d.profile, 'Downloads', 'Notes #1 café.txt')
+  const url = pathToFileURL(path).href
+  await writeFile(path, 'Meeting notes\n4 pm today')
+  await choose(d, path)
+  await d.open(url)
+  await content(d, 'Meeting notes')
+  expect(await d.app.evaluate(() => Reflect.get(globalThis, 'pickedLocal')?.defaultPath)).toBe(path)
+  await expect(d.page.locator('.side-row.current')).toContainText('Notes #1 café.txt')
+  expect(JSON.stringify(await d.snapshot())).not.toContain(d.profile)
+  const documentURL = await d.guest('location.href')
+  expect(documentURL).toMatch(/^arc-file:\/\/[a-f0-9-]{36}\/Notes%20%231%20caf%C3%A9\.txt$/)
+  await d.page.getByRole('button', { name: 'Edit URL' }).click()
+  const field = d.page.getByRole('combobox', { name: /Search or Enter URL/ })
+  await expect(field).toHaveValue(url)
+  await field.press('Escape')
+  await d.page.locator('.address').hover()
+  await d.page.getByRole('button', { name: 'Site Control Center' }).click()
+  const card = d.page.locator('.site-card')
+  await expect(card).toContainText('Local file')
+  await card.getByRole('button', { name: 'Zoom In' }).click()
+  await expect(card).toContainText('110%')
+  await card.getByTitle('Reset Zoom').click()
+  await expect(card).toContainText('100%')
+  await d.snap(info.outputPath('local-notes.png'))
+  await d.page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await applicationAction(d, 'copy')
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe(url)
+  await applicationAction(d, 'markdown')
+  await expect
+    .poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText()))
+    .toBe('[Notes #1 café.txt](' + url + ')')
+  await writeFile(path, 'New words')
+  await applicationAction(d, 'reload')
+  await content(d, 'New words')
+  await d.restart()
+  await content(d, 'New words')
+  expect(await d.guest('location.href')).toEqual(documentURL)
+  await rename(path, path + '.old')
+  await writeFile(path, 'Replacement')
+  await applicationAction(d, 'reload')
+  const failed = d.page.locator('.load-failed')
+  await expect(failed).toContainText('This file can’t be opened')
+  await choose(d, path)
+  await failed.getByRole('button', { name: 'Choose File…' }).click()
+  await content(d, 'Replacement')
+  expect(await d.guest('location.href')).not.toEqual(documentURL)
+})
+
+test('self-contained HTML runs in an isolated tab and only a real click opens a web link in the Profile', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const path = join(d.profile, 'Downloads', 'Hello.html')
+  await writeFile(
+    path,
+    '<!doctype html><title>Local</title><p>Loading</p><a id="go" href="' +
+      d.url +
+      '">Read journal</a><script>document.querySelector("p").textContent = "Inline"; window.open("' +
+      d.url +
+      '")</script>',
+  )
+  await choose(d, path)
+  await d.open('Open File')
+  await content(d, 'Inline')
+  expect(await d.guest('[typeof window.arc,typeof require,typeof process]')).toEqual([
+    'undefined',
+    'undefined',
+    'undefined',
+  ])
+  expect(
+    await d.guest(
+      'Promise.all(["other.txt","file:///unselected.txt",' +
+        JSON.stringify(d.url) +
+        '].map(url=>fetch(url).then(()=>true,()=>false)))',
+    ),
+  ).toEqual([false, false, false])
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
+  await d.guestClick('#go')
+  await content(d, 'Hotel de Russie')
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
+  const row = d.page.locator('.side-row').filter({ hasText: 'Hello.html' })
+  await row.click({ modifiers: ['Shift'] })
+  await applicationAction(d, 'copy')
+  await expect
+    .poll(() => d.app.evaluate(async ({ clipboard }) => (await clipboard.readText()).split('\n').sort()))
+    .toEqual([d.url, pathToFileURL(path).href].sort())
+  await row.click()
+  await content(d, 'Inline')
+  await d.guestKey('L', [process.platform === 'darwin' ? 'meta' : 'control'])
+  await d.enter(new URL('/next', d.url).href)
+  await content(d, 'Italian Gardens')
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
+})
+test('Finder opens a video in Little Arc which can be promoted into the sidebar', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const path = join(d.profile, 'Downloads', 'Trail.webm')
+  await writeFile(path, Buffer.from(await movieFixture(d.page)))
+  const main = d.page
+  const wait = d.app.waitForEvent('window')
+  await d.app.evaluate(({ app }, path) => app.emit('open-file', { preventDefault() {} }, path), path)
+  const popup = (d.page = await wait)
+  await expect(popup.locator('.little-toolbar')).toBeVisible()
+  await expect
+    .poll(() => d.guest('document.querySelector("video")?.videoWidth').catch(() => 0))
+    .toBe(160)
+  await d.guest('document.querySelector("video").play()')
+  await expect.poll(() => d.guest('document.querySelector("video")?.currentTime')).toBeGreaterThan(0)
+  await d.snap(info.outputPath('little-file.png'))
+  const closed = popup.waitForEvent('close')
+  await applicationAction(d, 'moveHere')
+  await closed
+  d.page = main
+  await expect(main.locator('.side-row.current')).toContainText('Trail.webm')
+  await expect
+    .poll(() => d.guest('document.querySelector("video")?.videoWidth').catch(() => 0))
+    .toBe(160)
+  expect((await d.snapshot()).archive).toHaveLength(0)
+})
+test('a chosen PDF opens in Chromium’s inline document viewer', async ({ desktop: d }, info) => {
+  await d.skip()
+  const path = join(d.profile, 'Downloads', 'Postcard.pdf')
+  const style = await d.page.addStyleTag({
+    content:
+      '@media print { #root{display:none !important} body::after{content:"";position:fixed;inset:0;background:rgb(11 143 115);print-color-adjust:exact}}',
+  })
+  const main = await d.app.browserWindow(d.page)
+  const pdf = await main.evaluate(async (win) =>
+    (await win.webContents.printToPDF({ printBackground: true })).toString('base64'),
+  )
+  await main.dispose()
+  await style.evaluate((node) => node.parentNode?.removeChild(node))
+  await writeFile(path, Buffer.from(pdf, 'base64'))
+  await choose(d, path)
+  await d.open('Open File')
+  await expect(d.page.locator('.side-row.current')).toContainText('Postcard.pdf')
+  await expect.poll(() => d.guest('document.contentType').catch(() => '')).toBe('application/pdf')
+  // Chromium embeds its PDF viewer in a closed shadow tree. An outer
+  // document or a toolbar alone can still leave a blank page.
+  await expect
+    .poll(() =>
+      d.app.evaluate(async ({ webContents }) => {
+        const frames = webContents.getAllWebContents().flatMap((w) => w.mainFrame.framesInSubtree)
+        const viewer = frames.find((f) =>
+          f.url.startsWith('chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/'),
+        )
+        if (!viewer?.frames.some((frame) => frame.url.startsWith('arc-file:'))) return false
+        return viewer
+          .executeJavaScript(
+            '!!document.querySelector("pdf-viewer")?.shadowRoot?.querySelector("#toolbar")',
+          )
+          .catch(() => false)
+      }),
+    )
+    .toBe(true)
+  await expect
+    .poll(() =>
+      d.app.evaluate(async ({ webContents }) => {
+        const page = webContents.getAllWebContents().find((w) => w.getURL().startsWith('arc-file:'))
+        if (!page) return false
+        const bmp = (await page.capturePage()).resize({ width: 50, height: 40 }).toBitmap()
+        let green = 0
+        for (let i = 0; i < bmp.length; i += 4)
+          if (bmp[i] >= 80 && bmp[i] < 145 && bmp[i + 1] > 115 && bmp[i + 1] < 173 && bmp[i + 2] < 35)
+            green++
+        return green > 150
+      }),
+    )
+    .toBe(true)
+  await d.snap(info.outputPath('local-pdf.png'))
+})
+test('Incognito never saves a file tab and synthetic drag data cannot open a path', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  const fake = await main.evaluate(() => window.arc.openDroppedFiles([new File(['hello'], 'fake.txt')]))
+  expect(fake).toEqual([])
+  const path = join(d.profile, 'Downloads', 'Private words.txt')
+  await writeFile(path, 'No private tab restoration')
+  const wait = d.app.waitForEvent('window')
+  await d.page.evaluate(() => window.arc.request('openWindow', { mode: 'incognito' }))
+  const privateTab = (d.page = await wait)
+  await choose(d, path)
+  await d.enter(path)
+  await content(d, 'No private tab restoration')
+  const url = await d.guest<string>('location.href')
+  expect(await main.evaluate((url) => window.arc.request('documentLocation', url), url)).toBeNull()
+  await privateTab.close()
+  d.page = main
+  expect(JSON.stringify(await d.snapshot())).not.toContain('arc-file:')
+  await d.restart()
+  expect(await d.page.evaluate((url) => window.arc.request('documentLocation', url), url)).toBeNull()
+  expect(JSON.stringify(await d.snapshot())).not.toContain('arc-file:')
+})

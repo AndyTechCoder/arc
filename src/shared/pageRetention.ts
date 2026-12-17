@@ -1,4 +1,4 @@
-import { webURL } from './urls'
+import { documentURL, webURL } from './urls'
 import type { ID, Tab, Workspace } from './types'
 
 interface Runtime {
@@ -76,7 +76,7 @@ export function livePages(data: Workspace, awake: Awake) {
   walk(data, (tab, owner) => {
     if (tab.sleeping) return
     for (const page of tab.pages) {
-      if (awake[page.id]?.profileId === owner && webURL(page.url)) live.add(page.id)
+      if (awake[page.id]?.profileId === owner && documentURL(page.url)) live.add(page.id)
     }
   })
   return live

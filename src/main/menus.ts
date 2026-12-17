@@ -71,6 +71,7 @@ export function syncViewMenu(ctx: WindowContext) {
   const space = spaceById(ctx.store.data, ctx.state.spaceId)
   const page = !!(paneCount || little)
   const web = !!active?.web
+  const file = !!active?.file
   const peek = !!active?.peek
   const command = (id: string, enabled: boolean, label?: string, visible?: boolean) => {
     const item = menu.getMenuItemById(id)
@@ -108,9 +109,9 @@ export function syncViewMenu(ctx: WindowContext) {
     'resetSpace',
     browser && (space.pinned.length > 0 || !!profileFor(ctx.store.data, space).favorites.length),
   )
-  command('back', (web || !!active?.webUI) && (!!active?.back || !!little))
-  command('forward', (web || !!active?.webUI) && !!active?.forward)
-  command('stop', web && !!active?.loading)
+  command('back', (web || file || !!active?.webUI) && (!!active?.back || !!little))
+  command('forward', (web || file || !!active?.webUI) && !!active?.forward)
+  command('stop', (web || file) && !!active?.loading)
   command('clearArchive', ctx.store.data.archive.length > 0)
   // Share remains available in an empty Space. With no address to share
   // the Mac command quietly returns.
@@ -145,6 +146,25 @@ export function syncViewMenu(ctx: WindowContext) {
     command(
       id,
       web ||
+        (file &&
+          [
+            'pictureInPicture',
+            'print',
+            'find',
+            'findSelection',
+            'findNext',
+            'findPrev',
+            'jumpSelection',
+            'zoomIn',
+            'zoomOut',
+            'resetZoom',
+            'devtools',
+            'inspect',
+            'console',
+            'network',
+            'reload',
+            'forceReload',
+          ].includes(id)) ||
         (!!active?.webUI && ['reload', 'forceReload', 'find'].includes(id)) ||
         (!!active?.easel && ['zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload'].includes(id)),
     )

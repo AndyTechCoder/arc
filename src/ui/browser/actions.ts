@@ -20,7 +20,8 @@ import {
   tabsIn,
   uid,
 } from '../../shared/workspace'
-import { asAddress, cleanURL, hostOf, markdownLink, webURL } from '../../shared/urls'
+import { localFile } from '../../shared/localFile'
+import { asAddress, cleanURL, hostOf, markdownLink, webURL, documentURL } from '../../shared/urls'
 import {
   cancelInstant,
   current,
@@ -62,6 +63,7 @@ import {
   moveTo,
   openBar,
   openURL,
+  openDocument,
   pin,
   promote,
   resetTab,
@@ -126,6 +128,22 @@ export async function shareLink(address: string, anchor?: { x: number; y: number
 
 export async function copyPages(pages: Page[], mode = 'copy') {
   if (!pages.length) return
+  const local = pages.some((p) => localFile(p.url))
+  if (local) {
+    const selected = await Promise.all(
+      pages.map(async (p) => {
+        if (!localFile(p.url)) return p
+        const url = await request('documentLocation', p.url).catch(() => null)
+        return url ? { ...p, url } : null
+      }),
+    )
+    if (selected.some((p) => !p)) {
+      toast('This file is no longer available.')
+      return false
+    }
+    pages = selected.filter((p): p is Page => !!p)
+    if (mode === 'quote') mode = 'copy'
+  }
   if (mode === 'quote' && pages.length === 1) return shareQuote(pages[0])
   const links = pages.map((p) => (mode === 'copy' ? cleanURL(p.url) : markdownLink(p)))
   const single = pages.length === 1
@@ -135,7 +153,7 @@ export async function copyPages(pages: Page[], mode = 'copy') {
       ? 'Copied URL' + type
       : 'Copied Current URL'
     : 'Copied ' + pages.length + ' URLs' + type
-  return copyText(links.join('\n'), label, single && mode === 'copy' ? links[0] : undefined)
+  return copyText(links.join('\n'), label, !local && single && mode === 'copy' ? links[0] : undefined)
 }
 
 export function createFolder(position?: Position, ids = get().multi) {
@@ -248,7 +266,7 @@ export function editBoost(id?: ID) {
 
 export function zoom(delta: number) {
   const { page } = current()
-  if (!page || !webURL(page.url)) return
+  if (!page || !documentURL(page.url)) return
   const view = liveViews.get(page.id)
   const now = view?.getZoomFactor() ?? page.zoom ?? 1
   const level = pageZoom(now, delta)
@@ -257,7 +275,8 @@ export function zoom(delta: number) {
     if (!p) return
     p.zoom = level
     const { profile } = current(s)
-    const origin = webURL(page.url)!.origin
+    const origin = webURL(page.url)?.origin
+    if (!origin) return
     profile.sites[origin] ??= {}
     profile.sites[origin].zoom = level
   })
@@ -818,6 +837,9 @@ export function execute(binding: string) {
         .catch(notifyError)
       break
     }
+    case 'openFile':
+      void openDocument()
+      break
     case 'forceReload':
       void guestAction('hardReload')
       break
@@ -876,7 +898,7 @@ export function execute(binding: string) {
       else toast('Open a web page to take a Capture.')
       break
     case 'pictureInPicture':
-      if (page && webURL(page.url)) void guestAction('pictureInPicture', page)
+      if (page && documentURL(page.url)) void guestAction('pictureInPicture', page)
       else toast('Play a video to open Picture in Picture.')
       break
     case 'cast': {

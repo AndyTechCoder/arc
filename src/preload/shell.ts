@@ -1,10 +1,17 @@
 import './shareHost'
 import './castHost'
 import { watchExtensionActions, runExtension } from './extensionActions'
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { ArcBridge } from '../shared/bridge'
 
 const api: ArcBridge = {
+  openDroppedFiles(files) {
+    const paths = files
+      .slice(0, 32)
+      .map((file) => webUtils.getPathForFile(file))
+      .filter(Boolean)
+    return ipcRenderer.invoke('arc:dropped-files', paths)
+  },
   findInPage: (request) => ipcRenderer.sendSync('arc:findInPage', request),
   watchExtensionActions,
   runExtension,

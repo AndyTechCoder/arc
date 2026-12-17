@@ -142,6 +142,14 @@ The indicator and **Stop casting** remain available after switching tabs. Closin
 
 A secure top-level page can open the chooser after an action such as a click. A website presentation loads a separate page from that site in a temporary session after you select a receiver. It has no Profile cookies or permissions. The site's original page and presentation can exchange text and binary messages. This connection never gives the site your desktop, receiver addresses or a list of device names. Selecting **Cast tab** or **Cast screen** in Sources instead starts browser mirroring and declines the site's request.
 
+## Local documents
+
+Opening a document through Finder, a drop on the browser interface or the native file picker gives the browser access to that file. A path typed or pasted in the Command Bar is a starting location for the picker. You still choose the file. The browser skips hidden filenames, links, directories and unknown file extensions. A file replaced by another one needs a new selection. This also applies to editors that replace the file on every save.
+
+Each document opens in a sandboxed, in-memory Chromium session. Its address inside the page includes a random identifier and its filename. Self-contained HTML can run inline scripts. The session blocks requests for other files and network resources, denies device and screen permissions, and has no Profile cookies or extensions. Clicking an HTTP or HTTPS link opens it separately in the current Profile. Use a local web server to preview a site that needs separate scripts, images or styles. Verify the source before opening an unfamiliar document.
+
+Regular tabs and their archives retain filenames and identifiers. To reopen a document, the browser keeps the path and file identity in the local Profile’s Library database. It removes unused entries on a clean startup when neither a tab nor an archived item needs them. Deleting the Profile clears its entries. Incognito keeps its records in memory. A file tab does not enter browsing history, exported bookmarks or Sidebar Sync. The address field can display the actual path. **Copy URL** and **Copy URL as Markdown** put the file address on your clipboard, where it can include your local account name.
+
 ## Media in the Library
 
 Local files start off. **Library → Media → Show Media** lets the app list images and videos in the selected folders on this computer and watch for changes. **Choose Folders…** lets you change the sources first. This setting applies to regular and Blank windows across Profiles. Incognito and Little Arc cannot request the list. Arc Captures saved within the browser remain specific to each Profile.

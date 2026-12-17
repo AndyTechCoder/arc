@@ -3,6 +3,7 @@ import { useExtensions } from '../browser/Utility'
 import { extensionKeys } from '../../shared/extensionActions'
 import { matches } from '../../shared/ranking'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
+import { fileHint } from '../../shared/localFile'
 import { asAddress } from '../../shared/urls'
 import { current, request, useUI, type Panel } from '../store'
 
@@ -69,6 +70,7 @@ export function useResults(
       query.length < 2 ||
       query.length > 140 ||
       asAddress(query) ||
+      fileHint(query) ||
       /^(?:\w+:|\/)|[@\\]/.test(query)
     )
       return

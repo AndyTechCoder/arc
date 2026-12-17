@@ -20,7 +20,7 @@ import { pageLabel } from './tabTitles'
 import { siteSearches } from './search'
 import { insertionWeights, normalise } from './splitLayout'
 import { THEMES, cloneTheme } from './themes'
-import { displayURL, internalURL, webURL } from './urls'
+import { displayURL, internalURL, documentURL } from './urls'
 
 export const uid = () => crypto.randomUUID() as ID
 export const MAX_FAVORITES = 12
@@ -810,8 +810,8 @@ export function validateWorkspace(data: Workspace) {
         if (
           !page.id ||
           pages.has(page.id) ||
-          !(webURL(page.url) || internalURL(page.url)) ||
-          (page.home && !webURL(page.home.url) && !internalURL(page.home.url))
+          !(documentURL(page.url) || internalURL(page.url)) ||
+          (page.home && !documentURL(page.home.url) && !internalURL(page.home.url))
         )
           throw Error('Invalid page')
         pages.add(page.id)

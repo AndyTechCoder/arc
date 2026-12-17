@@ -11,6 +11,8 @@ export type DesktopFrame = BaseWindow & Pick<BrowserWindow, 'webContents' | 'cap
 // views. This lets a window place a translucent command palette in front
 // of a running website without starting another renderer or recording it.
 const foregrounds = new WeakMap<BaseWindow, WebContentsView>()
+const closed = new WeakSet<Electron.WebContents>()
+export const closingControls = (sender: Electron.WebContents) => closed.has(sender)
 export const foreground = (win: BaseWindow) => foregrounds.get(win)
 export function desktopFrame(options: BrowserWindowConstructorOptions, move: boolean): DesktopFrame {
   if (!move) return new BrowserWindow(options)
@@ -42,6 +44,9 @@ export function desktopFrame(options: BrowserWindowConstructorOptions, move: boo
   })
   base.once('closed', () => {
     foregrounds.delete(base)
+    // Unloading the controls and detaching WebContentsViews can enqueue
+    // final layout IPC after the native window has already gone away.
+    closed.add(wc)
     if (!wc.isDestroyed()) wc.close()
   })
   return host

@@ -1,4 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
+import { localFile } from '../shared/localFile'
+import type { ChosenFile } from './fileReader'
 import { maxDefaults } from '../shared/max'
 import { localDay } from '../shared/membership'
 import { VisitLog } from './visits'
@@ -206,6 +208,9 @@ export class LibraryDB {
         profile TEXT NOT NULL, id TEXT NOT NULL, uses INTEGER NOT NULL, touched INTEGER NOT NULL,
         PRIMARY KEY(profile,id)
       );
+      CREATE TABLE IF NOT EXISTS documents(
+        id TEXT NOT NULL PRIMARY KEY, profile TEXT NOT NULL, payload TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS navigation(
         profile TEXT NOT NULL, page TEXT NOT NULL, touched INTEGER NOT NULL, payload TEXT NOT NULL,
         PRIMARY KEY(profile,page)
@@ -336,13 +341,34 @@ export class LibraryDB {
       .run(to, profile, from)
   }
 
+  rememberDocument(profile: ID, file: ChosenFile) {
+    this.db.prepare('INSERT INTO documents VALUES(?,?,?)').run(file.id, profile, JSON.stringify(file))
+  }
+
+  document(profile: ID, id: ID): ChosenFile | undefined {
+    const row = this.db
+      .prepare('SELECT payload FROM documents WHERE id=? AND profile=?')
+      .get(id, profile)
+    return row ? JSON.parse(row.payload as string) : undefined
+  }
+
   // Removed items are undoable for this session. Trim their records when
   // the browser next starts and only durable tabs and archives can return.
   pruneNavigation(workspace: Workspace) {
     const live = new Set<string>()
-    for (const item of Object.values(workspace.items))
-      if (item.kind === 'tab') for (const page of item.pages) live.add(page.id)
-    for (const entry of workspace.archive) for (const page of entry.tab.pages) live.add(page.id)
+    const files = new Set<string>()
+    const add = (page: import('../shared/types').Page) => {
+      live.add(page.id)
+      for (const address of [page.url, page.home?.url]) {
+        const file = address && localFile(address)
+        if (file) files.add(file.id)
+      }
+    }
+    for (const item of Object.values(workspace.items)) if (item.kind === 'tab') item.pages.forEach(add)
+    for (const entry of workspace.archive) entry.tab.pages.forEach(add)
+    this.db
+      .prepare('DELETE FROM documents WHERE id NOT IN (SELECT value FROM json_each(?))')
+      .run(JSON.stringify([...files]))
     this.db
       .prepare('DELETE FROM navigation WHERE page NOT IN (SELECT value FROM json_each(?))')
       .run(JSON.stringify([...live]))
@@ -354,6 +380,7 @@ export class LibraryDB {
 
   clearProfile(id: ID) {
     this.removeHistory(id)
+    this.db.prepare('DELETE FROM documents WHERE profile=?').run(id)
     this.db.prepare('DELETE FROM downloads WHERE profile=?').run(id)
     this.put('extensions-' + id, [])
     this.put('disabled-extensions-' + id, [])

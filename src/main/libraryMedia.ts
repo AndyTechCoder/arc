@@ -1,9 +1,9 @@
 import { app, clipboard, dialog, nativeImage, shell } from 'electron'
 import { basename, join } from 'node:path'
-import { Readable } from 'node:stream'
+import { byteStream } from './byteStream'
 import type { MediaRequest, LibraryMedia } from '../shared/libraryMedia'
 import { appKit } from './appKit'
-import { MediaIndex, mediaRange } from './mediaIndex'
+import { MediaIndex } from './mediaIndex'
 import { send, windows, type WindowContext } from './windows'
 
 let index: MediaIndex | undefined
@@ -134,21 +134,8 @@ export async function localPreview(req: Request, url: URL) {
           headers: { ...mediaHeaders, 'Content-Type': 'image/png' },
         })
     }
-    const part = mediaRange(req.headers.get('range'), size)
-    if (!part)
-      return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } })
-    const { start, end, status } = part
-    const headers = new Headers({
-      ...mediaHeaders,
-      'Content-Type': mime,
-      'Accept-Ranges': 'bytes',
-      'Content-Length': String(end - start + 1),
-    })
-    if (status === 206) headers.set('Content-Range', 'bytes ' + start + '-' + end + '/' + size)
-    if (req.method === 'HEAD') return new Response(null, { status, headers })
-    const reader = handle.createReadStream({ start, end, signal: AbortSignal.any([req.signal, signal]) })
     streaming = true
-    return new Response(Readable.toWeb(reader) as ReadableStream<Uint8Array>, { headers, status })
+    return byteStream(req, handle, size, mime, mediaHeaders, signal)
   } finally {
     if (!streaming) await handle.close()
   }

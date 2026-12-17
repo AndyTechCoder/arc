@@ -1,3 +1,4 @@
+import { grantFile } from './localDocuments'
 import { videoScroll } from './videoPicture'
 import { startSidebarSync } from './sync/service'
 import { nativeMode } from './nativePage'
@@ -25,7 +26,7 @@ import { cancelPrivateDownloads, downloadsDirectory } from './downloads'
 import { installAppleEvents } from './scripting/service'
 import { separateWorkspace } from '../shared/standalone'
 import { archiveTab, pageFor, tabFor, uid } from '../shared/workspace'
-import { routeFor, webURL } from '../shared/urls'
+import { documentURL, routeFor, webURL } from '../shared/urls'
 import type { WindowOptions, WindowLayout } from '../shared/bridge'
 import type { Appearance } from '../shared/types'
 
@@ -46,6 +47,7 @@ if (testing) {
 }
 app.setName('Arc Rebuilt')
 protocol.registerSchemesAsPrivileged([
+  { scheme: 'arc-file', privileges: { standard: true, secure: true, stream: true } },
   {
     scheme: 'arc-media',
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
@@ -57,6 +59,7 @@ let library: LibraryDB
 let windowSession: WindowSession
 let lastBrowserId: number | undefined
 const pending: string[] = []
+const pendingFiles: string[] = []
 
 function recentBrowser(spaceId?: string) {
   const recent = lastBrowserId !== undefined ? windows.get(lastBrowserId) : undefined
@@ -124,6 +127,17 @@ function registerLittle(value: boolean) {
     globalShortcut.isRegistered(accelerator) ||
     globalShortcut.register(accelerator, () => open({ mode: 'little' }))
   )
+}
+
+async function externalFile(path: string) {
+  if (!workspace) {
+    pendingFiles.push(path)
+    return
+  }
+  const target = workspace.data.settings.littleArc ? open({ mode: 'little' }) : mainBrowser()
+  const file = await grantFile(target, path).catch(() => undefined)
+  if (file) send(target, 'link', { url: file.url, where: 'foreground' })
+  else send(target, 'toast', 'This file could not be opened.')
 }
 
 function external(url: string) {
@@ -368,7 +382,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     if (mode === 'browser') syncUpdateChecks()
     // This fires for the native traffic light, menu command, app quit and
     // timeouts alike. A page promoted to a regular window is still open.
-    if (little && ctx.state.little && !ctx.promoted && webURL(ctx.state.little.url)) {
+    if (little && ctx.state.little && !ctx.promoted && documentURL(ctx.state.little.url)) {
       const page = ctx.state.little
       const [, patches] = produceWithPatches(store.data, (data) => {
         archiveTab(data, tabFor(page), { spaceId: ctx.state.spaceId, zone: 'today' }, 'little')
@@ -404,6 +418,10 @@ function applyAppearance(choice: Appearance) {
 if (!testing && !app.requestSingleInstanceLock()) {
   app.quit()
 } else {
+  app.on('open-file', (event, path) => {
+    event.preventDefault()
+    void externalFile(path)
+  })
   app.on('open-url', (event, url) => {
     event.preventDefault()
     external(url)
@@ -478,8 +496,9 @@ if (!testing && !app.requestSingleInstanceLock()) {
       const previous = windowSession.previous(displays.map((d) => d.workArea))
       if (previous.length) {
         for (const frame of previous) open({ mode: 'browser', spaceId: frame.spaceId }, frame)
-      } else if (!pending.length) open({ mode: 'browser' })
+      } else if (!pending.length && !pendingFiles.length) open({ mode: 'browser' })
       pending.splice(0).forEach(external)
+      pendingFiles.splice(0).forEach((path) => void externalFile(path))
       app.on('will-quit', () => {
         globalShortcut.unregisterAll()
         workspace.flush()

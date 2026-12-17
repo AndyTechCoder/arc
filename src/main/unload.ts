@@ -1,7 +1,8 @@
 import { whenMoved } from './windows'
 import { app, dialog, type WebContents } from 'electron'
 import { cancelSheet, sheetActive } from './sheets'
-import { webURL } from '../shared/urls'
+import { localFile } from '../shared/localFile'
+import { documentURL, webURL } from '../shared/urls'
 import { send, type WindowContext } from './windows'
 import { tabsForPages } from '../shared/pageRetention'
 
@@ -20,7 +21,7 @@ let quitting = false
 function decide(entry: Document, timeout = false, context = entry.context) {
   const { guest } = entry
   if (guest.isDestroyed() || context.window.isDestroyed()) return true
-  const origin = webURL(guest.getURL())?.origin
+  const origin = webURL(guest.getURL())?.origin ?? localFile(guest.getURL())?.title
   if (!origin) return true
   return (
     dialog.showMessageBoxSync(context.window, {
@@ -103,7 +104,7 @@ function wantsToStay() {
 
 async function inspect(entry: Document) {
   const { guest } = entry
-  if (guest.isDestroyed() || !webURL(guest.getURL()) || guest.isCrashed()) return false
+  if (guest.isDestroyed() || !documentURL(guest.getURL()) || guest.isCrashed()) return false
   let timer: NodeJS.Timeout | undefined
   try {
     return await Promise.race([

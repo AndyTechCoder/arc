@@ -26,6 +26,7 @@ import { runResult } from './run'
 import { useResultScroll } from './useResultScroll'
 import { useFieldHistory } from './useFieldHistory'
 import { usePlacement } from './placement'
+import { localFile } from '../../shared/localFile'
 import { useResults, type Bar } from './useResults'
 
 function ResultIcon({
@@ -79,7 +80,12 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const compact = bar.placement === 'compact'
   const moving = bar.mode === 'move'
   const split = bar.mode === 'split' || bar.mode === 'vertical'
-  const [initial] = useState(() => bar.text ?? (location ? (page?.url ?? '') : ''))
+  const [initial] = useState(() => {
+    if (bar.text !== undefined) return bar.text
+    if (!location || !page) return ''
+    const file = localFile(page.url)
+    return file ? (state.awake[page.id]?.fileURL ?? 'file:' + file.title) : page.url
+  })
   const [text, setText] = useState(initial)
   const [actions, setActions] = useState(bar.mode === 'actions')
   const [site, setSite] = useState<SiteSearch | undefined>(bar.compose ? chatSite : undefined)

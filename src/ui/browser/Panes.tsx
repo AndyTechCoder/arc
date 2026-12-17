@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEven
 import { Expand, Columns2, PhoneOff, X } from 'lucide-react'
 import type { ID, Page, Tab } from '../../shared/types'
 import { toolbarPalette } from '../../shared/toolbar'
-import { webURL } from '../../shared/urls'
+import { documentURL, webURL } from '../../shared/urls'
 import { previewText } from '../../shared/linkPreview'
 import { paneGap, paneLengths, slideDivider } from '../../shared/splitLayout'
 import { pulse } from '../common/haptics'
@@ -179,7 +179,7 @@ function Frame({
     >
       {toolbar &&
         (peek ? <PeekToolbar page={page} /> : <PageToolbar page={page} dev={dev} split={split} />)}
-      {webURL(page.url) ? (
+      {documentURL(page.url) ? (
         <WebPage id={page.id} visible={showing} />
       ) : (
         <InternalPage page={page} visible={showing} />

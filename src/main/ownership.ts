@@ -7,6 +7,7 @@ import { findPage, locate, spaceById } from '../shared/workspace'
 import { send, type WindowContext } from './windows'
 import { moveNativePage } from './nativePage'
 import { confirmHandoff, resumeEdit } from './unload'
+import { documentLocation } from './localDocuments'
 import type { WorkspaceStore } from './storage'
 
 type Source = Requests['prepareGuest'][0]
@@ -105,6 +106,7 @@ export async function reservePage(context: WindowContext, source: Source) {
           pageId: source.pageId,
           profileId: source.profileId,
           id: prior.guest.id,
+          fileURL: documentLocation(context, source.url, source.profileId),
         })
         send(context, 'guestAudio', {
           pageId: source.pageId,

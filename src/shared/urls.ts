@@ -1,3 +1,4 @@
+import { fileHint, localFile } from './localFile'
 import { webUIEntry } from './webUI'
 import { getDomain } from 'tldts'
 import type { Bookmark, Profile, Route, SearchEngine, SiteSearch } from './types'
@@ -10,6 +11,10 @@ export const ENGINES: Record<SearchEngine, string> = {
   Kagi: 'https://kagi.com/search?q=%s',
   Perplexity: 'https://www.perplexity.ai/search?q=%s',
   Brave: 'https://search.brave.com/search?q=%s',
+}
+
+export function documentURL(input: string) {
+  return webURL(input) ?? (localFile(input) ? URL.parse(input) : null)
 }
 
 export function webURL(text: string): URL | null {
@@ -44,6 +49,8 @@ export function isLocal(url: string) {
 }
 
 export function displayURL(url: string) {
+  const file = localFile(url)
+  if (file) return file.title
   if (isShareURL(url)) return 'Shared Links'
   if (url.startsWith('arc://')) return url.replace(/\/$/, '')
   const parsed = webURL(url)
@@ -84,7 +91,7 @@ export function asAddress(input: string): string | null {
 
 export function navigateTo(text: string, profile: Profile, site?: SiteSearch) {
   const query = text.trim()
-  if (!query) return null
+  if (!query || fileHint(query)) return null
   if (!site) {
     const address = asAddress(query)
     if (address) return address

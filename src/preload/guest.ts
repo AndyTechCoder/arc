@@ -36,7 +36,7 @@ const post = (type: string, value?: unknown) => sendGuestMessage(type, value)
 
 // A first paint can precede DOMContentLoaded by several seconds. Let the
 // first frame through even while images, scripts or slow subframes load.
-if (/^https?:$/.test(location.protocol)) {
+if (/^(?:https?|arc-file):$/.test(location.protocol)) {
   // When Chromium embeds a transparent surface, its own black or white
   // default text must have the corresponding canvas behind it. A document
   // must opt into dark text controls using CSS or a color-scheme meta tag.
@@ -189,7 +189,9 @@ function handleLink(event: MouseEvent) {
       ? 'peek'
       : config.pinned && link.hostname !== location.hostname
         ? 'check'
-        : null)
+        : location.protocol === 'arc-file:'
+          ? 'foreground'
+          : null)
   if (!where) return
   event.preventDefault()
   event.stopImmediatePropagation()

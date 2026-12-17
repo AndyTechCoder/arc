@@ -1,3 +1,4 @@
+import { localFile } from '../../shared/localFile'
 import { SymbolMark } from '../common/SymbolMark'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -37,7 +38,7 @@ import {
   type Panel,
 } from '../store'
 import { IconButton, Keys, Popover } from '../common/Controls'
-import { BoostIcon } from '../common/Icons'
+import { BoostIcon, Favicon } from '../common/Icons'
 import { SitePermissions, siteEdit } from '../settings/Permissions'
 import { hostOf, webURL } from '../../shared/urls'
 import { MAX_PANES } from '../../shared/workspace'
@@ -81,7 +82,56 @@ function Setting({
   )
 }
 
-export function SiteControl({ panel }: { panel: Extract<Panel, { kind: 'site' }> }) {
+function SiteZoom({ percent }: { percent: number }) {
+  return (
+    <div className="site-zoom">
+      Zoom
+      <i className="spacer" />
+      <IconButton label="Zoom Out" onClick={() => zoom(-1)}>
+        <Minus size={15} />
+      </IconButton>
+      <button onClick={() => zoom(0)} title="Reset Zoom">
+        {percent}%
+      </button>
+      <IconButton label="Zoom In" onClick={() => zoom(1)}>
+        <Plus size={15} />
+      </IconButton>
+    </div>
+  )
+}
+
+type SiteProps = { panel: Extract<Panel, { kind: 'site' }> }
+export function SiteControl({ panel }: SiteProps) {
+  const s = useUI()
+  const { page, status } = current(s)
+  const file = page && localFile(page.url)
+  if (!page || !file) return <WebControls panel={panel} />
+  const a = s.anchor
+  const point = a ? { x: a.x + a.width / 2 - 131, y: a.y + a.height + 10 } : undefined
+  return (
+    <Popover className="site-card" width={262} height={182} point={point} arrow>
+      <div className="site-card-content site-detail">
+        <header title={file.title}>
+          <Favicon url={page.url} size={17} />
+          <span className="truncate">{file.title}</span>
+        </header>
+        <div className="site-security">Local file</div>
+        <SiteZoom percent={Math.round((page.zoom ?? 1) * 100)} />
+        <button
+          className="menu-line"
+          disabled={!status?.fileURL}
+          onClick={() => {
+            dismiss()
+            void request('revealDocument', page.url).catch(notifyError)
+          }}
+        >
+          {isMac() ? 'Show in Finder' : 'Show in Folder'}
+        </button>
+      </div>
+    </Popover>
+  )
+}
+function WebControls({ panel }: SiteProps) {
   const s = useUI()
   const [details, show] = useState(!!panel.details)
   const { page, status, profile } = current(s)
@@ -171,19 +221,7 @@ export function SiteControl({ panel }: { panel: Extract<Panel, { kind: 'site' }>
               </span>
             </div>
             <SitePermissions profile={profile} origin={origin} />
-            <div className="site-zoom">
-              Zoom
-              <i className="spacer" />
-              <IconButton label="Zoom Out" onClick={() => zoom(-1)}>
-                <Minus size={15} />
-              </IconButton>
-              <button onClick={() => zoom(0)} title="Reset Zoom">
-                {percent}%
-              </button>
-              <IconButton label="Zoom In" onClick={() => zoom(1)}>
-                <Plus size={15} />
-              </IconButton>
-            </div>
+            <SiteZoom percent={percent} />
             <button
               className="menu-line"
               onClick={() => {

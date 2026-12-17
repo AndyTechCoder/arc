@@ -443,3 +443,9 @@ The first visit uses the heading and explanatory text from Arc 1.177.0’s HomeB
 [Mac observations on Arc 1.174.3](https://github.com/VictorKildahl/cra/issues/856) show a percentage in the upper right. The [Blink presets](https://github.com/chromium/chromium/blob/156.0.8078.129/third_party/blink/common/page/page_zoom.cc) use the full 1/3 and 2/3 factors with 33% and 67% labels. The notification responds to a click by disappearing while leaving the new magnification in place. Subsequent changes bump the existing notification for 200 ms and restart the 4.85 second hold. The full-size browser and Little Arc have different insets.
 
 The same notification surface uses the current Space’s raw light or dark color stops. [December 14 measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) support the HSL adjustments in Display P3 and the white 30% backing under the 80% fill. The background tab action focuses its page and leaves the notification up until the normal timeout.
+
+## Local documents
+
+The [Arc field notes](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) describe local HTML in the Command Bar, a file-based movie in Little Arc, and Picture in Picture over a local video. Arc Rebuilt keeps ⌘O for promoting a page into a Space. It adds an Open File action to the Command Bar and asks for confirmation in a file picker when the input is a path. This is a deliberate difference from automatic navigation to typed file URLs.
+
+The desktop tests exercise both page hosts. They use a generated video through the Finder event handler and a locally printed PDF through the Chromium viewer. A check on the captured pixels checks that the viewer painted the printed page. Finder registration and physical drags need testing on a Mac with the app installed.

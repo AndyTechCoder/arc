@@ -31,6 +31,7 @@ export interface WindowState {
   paneCount?: number
   menu?: {
     web: boolean
+    file?: boolean
     easel?: boolean
     webUI?: boolean
     switching?: boolean
@@ -203,6 +204,9 @@ export type SheetRequest =
 export type SheetChoice = 'cancel' | 'accept' | 'suppress'
 export const installDelay = 500
 export interface Requests {
+  chooseDocument: [string, { url: string; title: string } | null]
+  documentLocation: [string, string | null]
+  revealDocument: [string, void]
   sidebarSync: [import('./sidebarSync').SyncRequest, import('./sidebarSync').SyncReply]
   secureDNS: [import('./dns').ResolverChoice | undefined, import('./dns').ResolverChoice]
   sheetAnswer: [{ id: string; choice: SheetChoice | 'shown' }, boolean]
@@ -218,6 +222,7 @@ export interface Requests {
   switchDisplay: [{ id: string; guestId: number; pageId: string; url: string }, boolean]
   scriptReply: [{ ticket: string; ok: boolean; id?: string }, void]
   bootstrap: [undefined, Bootstrap]
+  listening: [undefined, void]
   openManager: [{ profileId: ID; section: import('./savedData').ManagerSection }, void]
   buildAction: [BuildNotice & { action: 'dismiss' | 'open' }, void]
   window: [WindowOp, void]
@@ -382,7 +387,7 @@ export interface Events {
   extensionTab: { key: string; profileId: ID; url: string; active: boolean }
   yieldPage: { id: ID; profileId: ID }
   nativePage: import('./nativePage').PageUpdate
-  guestReady: { pageId: ID; profileId: ID; id: number }
+  guestReady: { pageId: ID; profileId: ID; id: number; fileURL?: string | null }
   guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number
   closeGuest: number
@@ -423,6 +428,7 @@ export interface Events {
 }
 
 export interface ArcBridge {
+  openDroppedFiles(files: File[]): Promise<{ url: string; title: string }[]>
   findInPage(request: import('./nativePage').PageFind): number
   watchExtensionActions(
     profileId: ID,

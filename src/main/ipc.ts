@@ -1,3 +1,4 @@
+import { closingControls } from './desktopFrame'
 import { libraryMedia } from './libraryMedia'
 import { syncRequest } from './sync/service'
 import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
@@ -43,6 +44,8 @@ import type { Patch } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL } from '../shared/urls'
+import { localFile } from '../shared/localFile'
+import { grantFile, chooseDocument, documentLocation, revealDocument } from './localDocuments'
 import {
   answerPermission,
   extensionSize,
@@ -165,10 +168,15 @@ export function serveIPC(
     scriptReply,
     openManager: (ctx, input) => openManager(ctx, input),
     buildAction: actOnBuild,
-    bootstrap: (ctx) => {
+    // Wait for the renderer to install its listeners. A setImmediate
+    // after bootstrap can beat delivery of the bootstrap reply over IPC.
+    listening: (ctx) => {
+      if (ctx.ready) return
       ctx.ready = true
+      for (const deliver of ctx.queue.splice(0)) deliver()
       if (ctx.options.mode === 'browser') setImmediate(syncUpdateChecks)
-      setImmediate(() => ctx.queue.splice(0).forEach((deliver) => deliver()))
+    },
+    bootstrap: (ctx) => {
       return {
         ...ctx.store.snapshot(),
         options: ctx.options,
@@ -302,7 +310,7 @@ export function serveIPC(
     },
     command: (ctx, { id, url, spaceId }) => {
       const target = main(spaceId)
-      if (url && webURL(url)) {
+      if (url && (webURL(url) || (ctx.options.mode === 'little' && localFile(url)))) {
         if (ctx.options.mode === 'little') ctx.promoted = true
         send(target, 'link', { where: 'foreground', url, spaceId })
       } else send(target, 'command', id)
@@ -434,6 +442,9 @@ export function serveIPC(
     previews,
     nativePage,
     canReclaim,
+    chooseDocument,
+    revealDocument,
+    documentLocation,
     prepareGuest,
     cloneHistory: (ctx, { profileId, pages }) => {
       if (!ctx.store.data.profiles.some((p) => p.id === profileId)) return
@@ -559,7 +570,20 @@ export function serveIPC(
     chooseDownloadPath: chooseDirectory,
     downloadPath: downloadsDirectory,
   }
+  ipcMain.handle('arc:dropped-files', async (event, paths: string[]) => {
+    const ctx = trustedContext(event)
+    if (!Array.isArray(paths) || ctx.options.mode === 'settings') return []
+    const files = await Promise.all(paths.slice(0, 32).map((path) => grantFile(ctx, path)))
+    return files.filter(Boolean)
+  })
   ipcMain.handle('arc:request', (event, name: keyof Requests, arg: unknown) => {
+    if (
+      closingControls(event.sender) ||
+      event.sender.isDestroyed() ||
+      !event.senderFrame ||
+      event.senderFrame.detached
+    )
+      return
     const ctx = trustedContext(event)
     if (!Object.hasOwn(handlers, name)) throw Error('Unknown request')
     return handlers[name](ctx, arg as never)

@@ -32,7 +32,8 @@ import {
   separatePage,
   separateSavedTab,
 } from '../../shared/workspace'
-import { displayURL, internalURL, routeFor, webURL } from '../../shared/urls'
+import { localFile } from '../../shared/localFile'
+import { displayURL, documentURL, internalURL, routeFor, webURL } from '../../shared/urls'
 import {
   cancelInstant,
   current,
@@ -295,7 +296,7 @@ function loadInGuest(id: ID, url: string) {
 }
 
 export async function replacePage(id: ID, url: string, title = '') {
-  if (!webURL(url) && !internalURL(url)) return
+  if (!documentURL(url) && !internalURL(url)) return
   const previous = pageById(get(), id)
   if (!previous) return
   const entry = webUIEntry(url)
@@ -304,7 +305,8 @@ export async function replacePage(id: ID, url: string, title = '') {
   if (entry) title = entry.title
   const reload = previous.url === url
   const live = !reload && !!get().awake[id]?.hasDocument && liveViews.has(id)
-  if (live && internalURL(url)) {
+  const changeSession = localFile(previous.url)?.id !== localFile(url)?.id
+  if (live && (internalURL(url) || changeSession)) {
     if (!(await canLeave([id])) || pageById(get(), id)?.url !== previous.url) return
   }
   update((s) => {
@@ -314,7 +316,8 @@ export async function replacePage(id: ID, url: string, title = '') {
     s.find = undefined
     // The current document can veto the new location. Let did-navigate
     // commit a live web destination and its per-host preferences together.
-    if (!reload && (!live || !webURL(url))) {
+    if (!reload && (!live || !webURL(url) || changeSession)) {
+      if (changeSession) delete s.awake[id]
       page.url = url
       page.title = title || displayURL(url)
       page.favicon = undefined
@@ -330,7 +333,7 @@ export async function replacePage(id: ID, url: string, title = '') {
     }
   })
   if (reload) void guestAction('reload', previous)
-  else loadInGuest(id, url)
+  else if (!changeSession) loadInGuest(id, url)
   focusContent()
 }
 
@@ -373,6 +376,18 @@ export function resetTab(tabId: ID, pageId?: ID) {
   for (const change of changes) loadInGuest(change.id, change.url)
 }
 
+export async function openDocument(hint = '', options: Parameters<typeof openURL>[1] = {}) {
+  const before = current()
+  try {
+    const file = await request('chooseDocument', hint)
+    if (!file || current().profile.id !== before.profile.id) return
+    if (options.replace && current().page?.id !== before.page?.id) return
+    openURL(file.url, { ...options, title: file.title })
+  } catch (error) {
+    notifyError(error)
+  }
+}
+
 export function openURL(
   url: string,
   options: {
@@ -388,7 +403,7 @@ export function openURL(
 ) {
   const state = get()
   const { tab, space, page } = current(state)
-  if (!webURL(url) && !internalURL(url)) {
+  if (!documentURL(url) && !internalURL(url)) {
     toast('This address can’t be opened.')
     return
   }
@@ -441,7 +456,9 @@ export function openURL(
     options.title = 'Task Manager'
   }
   const nextHost = webURL(url)?.hostname
-  const replacePinned = page?.home && nextHost && nextHost !== webURL(page.url)?.hostname
+  const replacePinned =
+    page?.home &&
+    ((nextHost && nextHost !== webURL(page.url)?.hostname) || (localFile(url) && url !== page.url))
   if (options.replace && !options.background && page && !replacePinned) {
     replacePage(page.id, url, options.title)
     return
@@ -523,7 +540,7 @@ export function openURL(
 }
 
 export function peek(url: string, title?: string, sourceId?: ID, rect?: LinkMessage['rect']) {
-  if (!webURL(url) && !internalURL(url)) return
+  if (!documentURL(url) && !internalURL(url)) return
   update((s) => {
     hidePanel(s)
     s.library = undefined
@@ -607,7 +624,8 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
     void request('openExternal', msg.url)
     return
   }
-  if (!webURL(msg.url)) return
+  if (!webURL(msg.url) && !(msg.id === undefined && msg.where === 'foreground' && localFile(msg.url)))
+    return
   const state = get()
   const { space, profile, page } = current(state)
   const destination: Position = { spaceId: msg.spaceId ?? space.id, zone: 'today' }

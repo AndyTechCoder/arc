@@ -39,6 +39,20 @@ mac:
       to: ArcRebuilt.sdef
   extendInfo:
     NSAppleScriptEnabled: true
+    CFBundleDocumentTypes:
+      - CFBundleTypeName: Browser Document
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes:
+          - public.html
+          - public.plain-text
+          - com.adobe.pdf
+          - public.png
+          - public.jpeg
+          - com.compuserve.gif
+          - public.svg-image
+          - public.mpeg-4
+          - public.mp3
     OSAScriptingDefinition: ArcRebuilt.sdef
     NSCameraUsageDescription: Allow access when a site you approve uses your camera.
     NSMicrophoneUsageDescription: Allow access when a site you approve uses your microphone.

@@ -25,7 +25,8 @@ import {
   uid,
 } from '../shared/workspace'
 import { cloneTheme } from '../shared/themes'
-import { webURL } from '../shared/urls'
+import { documentURL } from '../shared/urls'
+import { localFile } from '../shared/localFile'
 
 enablePatches()
 export type LibrarySection =
@@ -111,6 +112,7 @@ export type Panel =
 export interface GuestState {
   profileId: ID
   initialURL: string
+  fileURL?: string
   guestId?: number
   elsewhere?: boolean
   waitingForFrame?: boolean
@@ -319,7 +321,11 @@ export function guestState(page: Page, profileId: ID): GuestState {
   }
 }
 export function wake(s: BrowserState, page: Page, profileId: ID) {
-  if (webURL(page.url) && s.awake[page.id]?.profileId !== profileId)
+  const runtime = s.awake[page.id]
+  if (
+    documentURL(page.url) &&
+    (runtime?.profileId !== profileId || localFile(runtime.initialURL)?.id !== localFile(page.url)?.id)
+  )
     s.awake[page.id] = guestState(page, profileId)
 }
 

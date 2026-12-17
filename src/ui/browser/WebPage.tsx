@@ -9,7 +9,8 @@ import { useToolbarSample } from './toolbarColor'
 import { swipeHistory } from './historySwipe'
 import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
 import { bookmark, findPage } from '../../shared/workspace'
-import { displayURL, hostOf, webURL } from '../../shared/urls'
+import { filePartition, localFile } from '../../shared/localFile'
+import { displayURL, documentURL, hostOf, webURL } from '../../shared/urls'
 import { tintFor } from '../../shared/boost'
 import { pageTheme, siteThemeCSS } from '../../shared/siteTheme'
 import type { Boost, ID } from '../../shared/types'
@@ -29,7 +30,7 @@ import {
 import { gripArea } from '../../shared/windowDrag'
 import { sampleGuest } from '../sidebar/useEdge'
 import { pressingRow } from '../sidebar/press'
-import { changeActivePage, guestAction, handleLink, openBar } from './navigation'
+import { changeActivePage, guestAction, handleLink, openBar, openDocument } from './navigation'
 
 function boostStyle(boost?: Boost) {
   if (!boost?.enabled) return ''
@@ -73,7 +74,7 @@ function engage(id: ID) {
 }
 
 function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
-  if (!webURL(url) || get().awake[id]?.elsewhere) return
+  if (!documentURL(url) || get().awake[id]?.elsewhere) return
   const resuming = get().awake[id]?.resuming
   update((s) => {
     const p = pageById(s, id)
@@ -88,7 +89,7 @@ function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
     runtime.hasDocument = true
     delete runtime.resuming
     p.url = url
-    p.title = view.getTitle() || displayURL(url)
+    p.title = localFile(url)?.title ?? (view.getTitle() || displayURL(url))
     runtime.back = view.canGoBack()
     runtime.forward = view.canGoForward()
     s.status = undefined
@@ -102,7 +103,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   // did-start-loading also fires when a subframe starts long after the
   // document is usable. Only full main-frame navigations own the Stop button.
   view.addEventListener('did-start-navigation', (e) => {
-    if (!connected() || !e.isMainFrame || e.isInPlace || !webURL(e.url)) return
+    if (!connected() || !e.isMainFrame || e.isInPlace || !documentURL(e.url)) return
     change(id, (runtime) => {
       if (!runtime.loading || runtime.hasDocument) runtime.loadStart = performance.now()
       runtime.loading = true
@@ -166,17 +167,17 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     if (e.isMainFrame && connected()) updateLocation(view, id, e.url)
   })
   view.addEventListener('page-title-updated', (event) => {
-    if (!event.title || !connected() || get().awake[id]?.error || !webURL(view.getURL())) return
+    if (!event.title || !connected() || get().awake[id]?.error || !documentURL(view.getURL())) return
     update((s) => {
       const page = pageById(s, id)
       if (!page) return
-      page.title = event.title.slice(0, 800)
+      page.title = localFile(page.url)?.title ?? event.title.slice(0, 800)
       if (page.home && page.home.url === page.url) page.home.title = page.title
     })
     logVisit(id, false)
   })
   view.addEventListener('page-favicon-updated', async (event) => {
-    if (!connected()) return
+    if (!connected() || localFile(view.getURL())) return
     const url = event.favicons.find((f) => !f.endsWith('.svg')) || event.favicons[0]
     if (!url || faviconURL === url) return
     faviconURL = url
@@ -435,7 +436,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     const view = document.createElement('webview') as Electron.WebviewTag
     view.setAttribute(
       'partition',
-      (get().options.mode === 'incognito' ? 'private-' : 'persist:arc-') + info.profileId,
+      filePartition(info.initialURL, info.profileId, get().options.mode === 'incognito') ??
+        (get().options.mode === 'incognito' ? 'private-' : 'persist:arc-') + info.profileId,
     )
     // Route target=_blank and window.open to the main process's explicit
     // setWindowOpenHandler. Electron otherwise drops them before dispatch.
@@ -495,7 +497,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       unmount?.()
       view.remove()
     }
-  }, [id, runtime?.profileId, elsewhere])
+  }, [id, runtime?.profileId, elsewhere, localFile(runtime?.initialURL ?? '')?.id])
 
   useEffect(() => {
     const view = liveViews.get(id)
@@ -734,6 +736,28 @@ function Elsewhere({
 }
 
 function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']> }) {
+  const file = localFile(error.url) ?? localFile(get().awake[id]?.initialURL ?? '')
+  if (file && error.code !== 0)
+    return (
+      <div className="load-failed">
+        <div>
+          <TriangleAlert size={40} strokeWidth={1.5} />
+          <h1>This file can’t be opened</h1>
+          <p>“{file.title}” may have moved or changed. Choose the file again to open it here.</p>
+          <div className="row">
+            <button className="primary" onClick={() => void openDocument('', { replace: true })}>
+              Choose File…
+            </button>
+            <button
+              className="secondary"
+              onClick={() => void guestAction('reload', pageById(get(), id))}
+            >
+              Reload
+            </button>
+          </div>
+        </div>
+      </div>
+    )
   const certificate = error.code <= -200 && error.code >= -299
   const offline = error.code === -106
   const Icon = certificate ? LockKeyhole : offline ? CloudOff : TriangleAlert

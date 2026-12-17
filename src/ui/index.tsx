@@ -3,6 +3,7 @@ import { runExtension } from './browser/site'
 import { runScriptAction } from './browser/scripting'
 import { createRoot } from 'react-dom/client'
 import { webUIEntry } from '../shared/webUI'
+import { localFile } from '../shared/localFile'
 import { webURL } from '../shared/urls'
 import { shortcutIndex, shortcutText } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
@@ -15,6 +16,7 @@ import { pageById, present, dismiss } from './store'
 import { App } from './App'
 import {
   acceptRestore,
+  notifyError,
   acceptPatch,
   current,
   get,
@@ -111,6 +113,7 @@ function trackWindow() {
       webUI: !!page && !!webUIEntry(page.url),
       switching: s.panel?.kind === 'switcher',
       web: !!page && !!webURL(page.url),
+      file: !!page && !!localFile(page.url),
       easel: !!page?.url.startsWith('arc://easel/'),
       pinned: !!page?.home,
       peek: !!s.peek,
@@ -313,10 +316,13 @@ async function start() {
     const pageId = Object.keys(state.awake).find((p) => state.awake[p].guestId === id)
     return pageId ? findPage(state.data, pageId) : undefined
   }
-  on('guestReady', ({ pageId, profileId, id }) => {
+  on('guestReady', ({ pageId, profileId, id, fileURL }) => {
     update((s) => {
       const runtime = s.awake[pageId]
-      if (runtime && !runtime.elsewhere && runtime.profileId === profileId) runtime.guestId = id
+      if (runtime && !runtime.elsewhere && runtime.profileId === profileId) {
+        runtime.guestId = id
+        if (fileURL && localFile(runtime.initialURL)) runtime.fileURL = fileURL
+      }
     })
   })
   on('stayedOnPage', ({ id, pageId, url, title }) => {
@@ -458,8 +464,28 @@ async function start() {
     e.preventDefault()
   })
   window.addEventListener('drop', (e) => {
+    const handled = e.defaultPrevented
     e.preventDefault()
+    if (
+      handled ||
+      !e.isTrusted ||
+      !e.dataTransfer?.files.length ||
+      modal() ||
+      (e.target instanceof Element &&
+        e.target.closest('input,textarea,[contenteditable=true],.easel-editor'))
+    )
+      return
+    const files = Array.from(e.dataTransfer.files)
+    void window.arc
+      .openDroppedFiles(files)
+      .then((opened) => {
+        opened.forEach(({ url, title }, i) => openURL(url, { title, background: i > 0 }))
+        if (opened.length !== files.length)
+          toast(opened.length ? 'Some files could not be opened.' : 'This file could not be opened.')
+      })
+      .catch(notifyError)
   })
+  void request('listening', undefined)
   createRoot(document.getElementById('root')!).render(<App />)
   if (boot.options.url && boot.options.mode !== 'little')
     openURL(boot.options.url, {

@@ -1,3 +1,4 @@
+import { fileHint, localFile } from '../../shared/localFile'
 import { runExtension } from '../browser/site'
 import { resultKey, type Result } from '../../shared/ranking'
 import { isShareURL, navigateTo } from '../../shared/urls'
@@ -10,6 +11,7 @@ import {
   joinTabs,
   moveTo,
   openURL,
+  openDocument,
   promote,
   revealItem,
 } from '../browser/navigation'
@@ -37,6 +39,14 @@ export function runResult(
     axis: split ? (axis as 'horizontal' | 'vertical') : undefined,
     before: bar.before,
   }
+  if (
+    bar.mode !== 'move' &&
+    ((!actions && fileHint(text)) ||
+      (!force && result?.kind === 'command' && result.action.id === 'openFile'))
+  ) {
+    void openDocument(fileHint(text) ? text : '', options)
+    return
+  }
   if (force || !result) {
     if (!actions && bar.mode !== 'move') {
       const url = navigateTo(text, profile, site)
@@ -45,7 +55,7 @@ export function runResult(
     return
   }
   const choice = resultKey(result)
-  if (choice && !site && state.options.mode !== 'incognito' && !isShareURL(choice))
+  if (choice && !site && state.options.mode !== 'incognito' && !isShareURL(choice) && !localFile(choice))
     void request('recordPick', { profileId: profile.id, query: text.trim(), choice })
   switch (result.kind) {
     case 'answer':

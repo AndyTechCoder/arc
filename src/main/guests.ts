@@ -17,7 +17,9 @@ import { menuHistoryLimit } from '../shared/backForward'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
 import { quoteSelection } from '../shared/quotes'
-import { webURL } from '../shared/urls'
+import { documentURL, webURL } from '../shared/urls'
+import { filePartition, localFile } from '../shared/localFile'
+import { documentSession, documentLocation } from './localDocuments'
 import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
 import { backToReferrer } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
@@ -193,7 +195,7 @@ export function liveDocuments(ctx: WindowContext) {
     const guest = webContents.fromId(entry.id)
     if (!guest || hostOfGuest(guest) !== ctx.window.webContents) continue
     const page = launches.get(guest)
-    if (page)
+    if (page && !localFile(page.url))
       mapped.set(page.pageId, {
         guest,
         active: entry.active && entry.visible,
@@ -205,15 +207,19 @@ export function liveDocuments(ctx: WindowContext) {
 }
 
 export async function prepareGuest(ctx: WindowContext, launch: Launch) {
-  if (!webURL(launch.url)) throw Error('Unsupported URL')
-  await installed(profileSession(ctx, launch.profileId))
+  if (!documentURL(launch.url)) throw Error('Unsupported URL')
+  const file = localFile(launch.url)
+  const session = file
+    ? documentSession(ctx, launch.profileId, launch.url)
+    : profileSession(ctx, launch.profileId)
+  if (!file) await installed(session)
   const slot = await reservePage(ctx, launch)
   if (!slot) return null
   if ('native' in slot && slot.native) return { source: '', ...slot }
   if (nativeEnabled(ctx)) {
     if (!ownsPage(ctx, launch) || ctx.window.isDestroyed()) return null
-    const prefs = pagePreferences(ctx)
-    prefs.session = profileSession(ctx, launch.profileId)
+    const prefs = pagePreferences(ctx, !!file)
+    prefs.session = session
     prefs.additionalArguments = [...(prefs.additionalArguments ?? []), '--arc-native-page']
     const native = nativeView(ctx, prefs, (guest) => {
       launches.set(guest, launch)
@@ -327,14 +333,21 @@ export function allowGuests(ctx: WindowContext) {
     }
   })
   shell.on('will-attach-webview', (event, prefs, params) => {
-    const profile = ctx.store.data.profiles.find(
-      (p) => partition(p.id, ctx.options.mode === 'incognito') === params.partition,
-    )
     const launch = pending.get(ctx)?.get(params.src)
-    if (!profile || !launch || profile.id !== launch.profileId || !ownsPage(ctx, launch))
+    if (
+      !launch ||
+      !ownsPage(ctx, launch) ||
+      !ctx.store.data.profiles.some((p) => p.id === launch.profileId)
+    )
+      return event.preventDefault()
+    const privateWindow = ctx.options.mode === 'incognito'
+    const file = filePartition(launch.url, launch.profileId, privateWindow)
+    if ((file ?? partition(launch.profileId, privateWindow)) !== params.partition)
       return event.preventDefault()
     pending.get(ctx)?.delete(params.src)
-    const session = profileSession(ctx, profile.id)
+    const session = file
+      ? documentSession(ctx, launch.profileId, launch.url)
+      : profileSession(ctx, launch.profileId)
     // Creation happens synchronously, attachment can finish out of order
     // when loading several panes. Pair by WebContents, never by URL/order.
     const pair = (_: Electron.Event, guest: WebContents) => {
@@ -346,7 +359,7 @@ export function allowGuests(ctx: WindowContext) {
     // exact guest with its page ID. Even loading about:blank consumes the
     // one opportunity to call Chromium's navigationHistory.restore().
     params.src = ''
-    Object.assign(prefs, pagePreferences(ctx))
+    Object.assign(prefs, pagePreferences(ctx, !!file))
   })
   shell.on('did-attach-webview', (_, guest) => {
     const launch = launches.get(guest)
@@ -354,7 +367,7 @@ export function allowGuests(ctx: WindowContext) {
     bindPage(ctx, guest, launch)()
   })
 }
-function pagePreferences(ctx: WindowContext): Electron.WebPreferences {
+function pagePreferences(ctx: WindowContext, file: boolean): Electron.WebPreferences {
   return {
     nodeIntegration: false,
     nodeIntegrationInSubFrames: false,
@@ -369,12 +382,12 @@ function pagePreferences(ctx: WindowContext): Electron.WebPreferences {
     // AppKit transition. player.ts owns the temporary window change.
     disableHtmlFullscreenWindowResize: mac,
     safeDialogs: true,
-    spellcheck: ctx.store.data.settings.spellcheck,
+    spellcheck: !file && ctx.store.data.settings.spellcheck,
     preload: join(__dirname, 'guest.cjs'),
     // No blocking request at page start for visitors who have left
     // theme sharing off. Never put an actual color in process arguments.
     additionalArguments:
-      ctx.options.mode !== 'incognito' && ctx.store.data.settings.shareTheme === true
+      !file && ctx.options.mode !== 'incognito' && ctx.store.data.settings.shareTheme === true
         ? ['--arc-site-palette']
         : [],
   }
@@ -385,24 +398,30 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch) {
     ctx = next
     guestPreferences.delete(id)
   })
-  trackGuest(ctx, guest)
+  const file = localFile(launch.url)
+  if (!file) trackGuest(ctx, guest)
   observeKeys(ctx, guest)
   bindInput(ctx, guest)
-  handleNewWindow(ctx, guest)
+  if (file) guest.setWindowOpenHandler(() => ({ action: 'deny' }))
+  else handleNewWindow(ctx, guest)
   watchMenuTarget(guest)
   watchPlayer(ctx, guest)
   watchVideoPicture(guest)
   guest.on('will-navigate', (event, url) => {
+    if (file) {
+      if (localFile(url)?.url !== file.url) event.preventDefault()
+      return
+    }
     if (webURL(url)) return
     event.preventDefault()
     if (/^(?:mailto|tel|sms):/i.test(url)) send(ctx, 'link', { url, where: 'external', id })
   })
   guest.on('will-redirect', (event, url, _inPlace, main) => {
-    if (main && !webURL(url)) event.preventDefault()
+    if (main && (file || !webURL(url))) event.preventDefault()
   })
   guest.once('destroyed', () => guestPreferences.delete(id))
   const fill =
-    ctx.options.mode === 'browser'
+    !file && ctx.options.mode === 'browser'
       ? trackField(ctx, guest, launch.profileId, () => {
           const info = guestPreferences.get(id)
           return !!info?.visible && ownsPage(ctx, launch)
@@ -413,8 +432,10 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch) {
     pageMenu(ctx, guest, params, !!parent || ctx.options.mode === 'little', fill?.(params))
   })
   watchDocument(ctx, guest, launch.pageId)
-  watchDisplay(ctx, guest, launch.pageId)
-  applyPageFilters(guest, ctx.shared, launch.profileId)
+  if (!file) {
+    watchDisplay(ctx, guest, launch.pageId)
+    applyPageFilters(guest, ctx.shared, launch.profileId)
+  }
   guest.ipc.on('arc:site-palette', (event) => {
     // A page can read its palette from its very first inline script.
     // Limit the synchronous reply to these CSS properties and this guest.
@@ -439,8 +460,13 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch) {
   const handoff = attachPage(ctx, launch, guest)
   // Stop must be able to target this guest even if a server hasn't sent
   // its HTTP headers. The embedder's dom-ready notification is too late.
-  send(ctx, 'guestReady', { pageId: launch.pageId, profileId: launch.profileId, id })
-  watchPreview(ctx, guest, launch, !!handoff)
+  send(ctx, 'guestReady', {
+    pageId: launch.pageId,
+    profileId: launch.profileId,
+    id,
+    fileURL: documentLocation(ctx, launch.url, launch.profileId),
+  })
+  if (!file) watchPreview(ctx, guest, launch, !!handoff)
   return () => startNavigation(ctx, guest, launch, handoff)
 }
 
@@ -521,7 +547,7 @@ export async function operateGuest(
       // Chromium has nothing to reload after cancelling its first request
       // before headers. Retry that launch in the same Profile and guest.
       const launch = launches.get(guest)
-      if (launch && !webURL(guest.getURL())) {
+      if (launch && !documentURL(guest.getURL())) {
         void guest
           .loadURL(launch.url, op === 'hardReload' ? { extraHeaders: 'Cache-Control: no-cache\n' } : {})
           .catch(() => {})

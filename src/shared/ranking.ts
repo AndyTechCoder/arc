@@ -1,5 +1,6 @@
 import type { ExtensionInfo } from './bridge'
-import { COMMANDS, type Command } from './commands'
+import { fileHint, localFile } from './localFile'
+import { commandsById, COMMANDS, type Command } from './commands'
 import { calculate } from './calculator'
 import { chatSite, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
@@ -22,6 +23,7 @@ export type Result = Base &
 // field gets the full value on a deliberate keystroke. A row shows both
 // ends of a long address, even when its title leaves plenty of room.
 export function suggestionAddress(url: string, short = false) {
+  if (localFile(url)) return displayURL(url)
   if (isShareURL(url)) return 'Shared Links'
   const site = URL.parse(url)
   if (!site || !['http:', 'https:'].includes(site.protocol)) return url
@@ -248,6 +250,10 @@ export function matches(args: Query): Result[] {
   const profile = profileFor(data, space)
   const actionsOnly = args.actionsOnly || /^\/\s/.test(input)
   const q = input.trim().replace(/^\/\s+/, '')
+  if (fileHint(q) && !actionsOnly && mode !== 'move') {
+    const action = commandsById.get('openFile')!
+    return [{ kind: 'command', action, title: action.title, trailing: 'Choose File' }]
+  }
   if (isShareURL(q) && !site && !actionsOnly && mode !== 'move')
     return [{ kind: 'address', url: q, title: 'Shared Links', trailing: 'Open in Arc Rebuilt' }]
   const options: Array<{ score: number; item: Result }> = []
