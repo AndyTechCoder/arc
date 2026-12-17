@@ -20,11 +20,19 @@ interface PublicRun {
   event?: unknown
   created_at?: unknown
 }
-export function latestBuild(feed: unknown, local: Stamp, now = Date.now()) {
+export interface PublicBuild extends Stamp {
+  id: number
+  created: number
+}
+
+export const day = 86400_000
+export const retention = 14 * day
+
+export function selectBuild(feed: unknown, now = Date.now()): PublicBuild {
   const runs = (feed as { workflow_runs?: unknown })?.workflow_runs
   if (!Array.isArray(runs)) throw Error('No builds')
   const natural = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) > 0
-  let latest: { id: number; number: number; commit: string; created: number } | undefined
+  let latest: PublicBuild | undefined
   for (const run of runs as PublicRun[]) {
     if (
       !run ||
@@ -45,10 +53,14 @@ export function latestBuild(feed: unknown, local: Stamp, now = Date.now()) {
       latest = { id: run.id, number: run.run_number, commit: run.head_sha, created }
   }
   if (!latest) throw Error('No successful desktop builds')
+  return latest
+}
+export function latestBuild(feed: unknown, local: Stamp, now = Date.now()) {
+  const latest = selectBuild(feed, now)
   // Actions retains our development artifacts for 14 days. Do not
   // advertise an old run as an installable download after it expires.
-  const available = now - latest.created < 14 * 24 * 3600_000
-  const current = local.commit === latest.commit || (local.number > 0 && local.number >= latest.number)
+  const available = now - latest.created < retention
+  const current = isCurrent(latest, local)
   const state: UpdateState = current
     ? 'current'
     : !available
@@ -61,4 +73,61 @@ export function latestBuild(feed: unknown, local: Stamp, now = Date.now()) {
     number: latest.number,
     url: available ? 'https://github.com/AndyTechCoder/arc/actions/runs/' + latest.id : desktopWorkflow,
   }
+}
+
+function isCurrent(latest: Stamp, local: Stamp) {
+  return local.commit === latest.commit || (local.number > 0 && local.number >= latest.number)
+}
+
+export type BuildNotice = { number: number; kind: 'updated' | 'available' | 'source' }
+export type BuildLog = {
+  lastCheck?: number
+  dismissed?: number
+  latest?: PublicBuild
+  installed?: Stamp
+  previous?: string
+}
+const gitHash = (sha: unknown): sha is string => typeof sha === 'string' && /^[\da-f]{40}$/.test(sha)
+function numbered(value?: Stamp): value is Stamp {
+  return !!value && Number.isSafeInteger(value.number) && value.number > 0 && gitHash(value.commit)
+}
+
+// Record an actual version change once. Opening a second window, rebuilding
+// from source or downgrading should never trigger a new release summary.
+export function recordLaunch(log: BuildLog, local: Stamp) {
+  if (!numbered(local)) return
+  const old = log.installed
+  if (numbered(old) && old.number >= local.number) return
+  log.previous = numbered(old) && old.commit !== local.commit ? old.commit : undefined
+  log.installed = local
+}
+
+export function buildNotice(log: BuildLog, local: Stamp, now = Date.now()): BuildNotice | undefined {
+  const run = log.latest
+  if (
+    numbered(run) &&
+    !isCurrent(run, local) &&
+    run.number !== log.dismissed &&
+    Number.isSafeInteger(run.id) &&
+    run.id > 0 &&
+    Number.isSafeInteger(run.created) &&
+    run.created <= now + day &&
+    now < run.created + retention
+  ) {
+    return { number: run.number, kind: local.number > 0 ? 'available' : 'source' }
+  }
+  if (
+    numbered(local) &&
+    log.installed?.number === local.number &&
+    log.installed.commit === local.commit &&
+    gitHash(log.previous)
+  )
+    return { number: local.number, kind: 'updated' }
+  return undefined
+}
+
+export function summaryURL(log: BuildLog, local: Stamp) {
+  if (buildNotice(log, local)?.kind === 'updated')
+    return 'https://github.com/AndyTechCoder/arc/compare/' + log.previous + '...' + local.commit
+  return undefined
 }

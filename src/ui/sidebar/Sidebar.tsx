@@ -1,3 +1,4 @@
+import { BuildBanner } from './BuildBanner'
 import { InstantRow } from './InstantRow'
 import { GroupHeading, TodayDivider } from './Today'
 import { PinTitle } from './PinTitle'
@@ -1057,6 +1058,7 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
         </div>
       )}
       <SpaceList journey={journey} extensions={pins.grid} />
+      {!drafting && <BuildBanner />}
       {!drafting && <JoinCard />}
       <Shelf />
       {drafting ? <div className="sidebar-footer" /> : <Dock journey={journey} />}

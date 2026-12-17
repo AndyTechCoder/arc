@@ -20,6 +20,7 @@ import { guardWindow, guardQuit } from './unload'
 import { WindowSession, type Reopening } from './windowSession'
 import { welcomeBounds } from './welcome'
 import { startMediaProtocol } from './files'
+import { syncUpdateChecks } from './updateNotices'
 import { applyIcon, serveIPC } from './ipc'
 import { installMenu, syncViewMenu } from './menus'
 import { LibraryDB, WorkspaceStore } from './storage'
@@ -364,6 +365,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   })
   window.on('closed', () => {
     windows.delete(id)
+    if (mode === 'browser') syncUpdateChecks()
     // This fires for the native traffic light, menu command, app quit and
     // timeouts alike. A page promoted to a regular window is still open.
     if (little && ctx.state.little && !ctx.promoted && webURL(ctx.state.little.url)) {

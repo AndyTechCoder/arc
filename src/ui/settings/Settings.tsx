@@ -1,104 +1,16 @@
-import { useEffect, useState } from 'react'
+import { General } from './General'
+import { useEffect } from 'react'
 import { Advanced } from './Advanced'
 import { Max } from './Max'
 import { ToolbarGlyph } from './ToolbarGlyph'
 import { request, useUI } from '../store'
-import { CheckBox, Lights } from '../common/Controls'
+import { Lights } from '../common/Controls'
 import { settings } from '../browser/actions'
-import { Card, Choice, Option, preference, Row, Sheet } from './Fields'
+import { Card, preference } from './Fields'
 import { Account } from './Account'
 import { Profiles } from './Profiles'
 import { Shortcuts } from './Shortcuts'
 import { Links } from './Links'
-
-function General() {
-  const s = useUI()
-  const [previews, show] = useState(false)
-  return (
-    <>
-      <Card>
-        <Option label="Warn before quitting" name="warnBeforeQuit" />
-        <Option label="Block Cookie Banners" name="blockCookieBanners" />
-        <Row label="Appearance">
-          <Choice
-            label="Appearance"
-            value={s.data.settings.appearance}
-            onChange={(v) => preference('appearance', v as 'auto' | 'dark' | 'light')}
-          >
-            <option value="auto">Automatic</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </Choice>
-        </Row>
-      </Card>
-      <Card>
-        <Row label="Previews">
-          <button className="pref-button" onClick={() => show(true)}>
-            Previews Settings…
-          </button>
-        </Row>
-        <Row label="Manage your default search engine, Auto-Archive, and downloads in Profile Settings.">
-          <button className="pref-button" onClick={() => settings('Profiles')}>
-            Profile Settings…
-          </button>
-        </Row>
-      </Card>
-      <Card>
-        <Option label="Include Favorites in numbered tab shortcuts" name="includeFavorites" />
-        <Option label="Animate transitions" name="animations" />
-        <Row label="Put inactive tabs to sleep after" help="Playing tabs stay awake.">
-          <Choice
-            label="Put inactive tabs to sleep after"
-            value={s.data.settings.sleepMinutes}
-            onChange={(v) => preference('sleepMinutes', Number(v))}
-          >
-            <option value="0">Never</option>
-            {[5, 15, 30, 60, 120, 240].map((n) => (
-              <option key={n} value={n}>
-                {n < 60 ? n + ' minutes' : n === 60 ? '1 hour' : n / 60 + ' hours'}
-              </option>
-            ))}
-          </Choice>
-        </Row>
-      </Card>
-      {previews && (
-        <Sheet title="Show Arc Previews" close={() => show(false)}>
-          <CheckBox
-            label="Arc Folders"
-            checked={s.data.settings.folderPreview}
-            onChange={(v) => preference('folderPreview', v)}
-          />
-          {(
-            [
-              ['googleCalendarPreview', 'Google Calendar'],
-              ['gmailPreview', 'Google Mail'],
-              ['outlookCalendarPreview', 'Outlook Calendar'],
-              ['outlookMailPreview', 'Outlook Mail'],
-              ['recentPreview', 'Recent pages on Linear, Notion, and Figma'],
-              ['notionCalendarPreview', 'Notion Calendar'],
-            ] as const
-          ).map(([key, label]) => (
-            <CheckBox
-              key={key}
-              label={label}
-              checked={s.data.settings[key]}
-              onChange={(v) => preference(key, v)}
-            />
-          ))}
-          <p className="preview-disclosure">
-            Mail and calendar previews read your open tabs in this Profile. Google Mail also checks
-            Gmail’s unread feed on hover.
-          </p>
-          <div className="actions">
-            <button className="primary" onClick={() => show(false)}>
-              Done
-            </button>
-          </div>
-        </Sheet>
-      )}
-    </>
-  )
-}
 
 function Icon() {
   const selected = useUI((s) => s.data.settings.icon)

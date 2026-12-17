@@ -1,4 +1,5 @@
 import type { ScreenQuestion, Presentation, ShareSource, SurfaceKind } from './display'
+import type { BuildNotice } from './updates'
 import type { Patch } from 'immer'
 import type { PullRequest, Bookmark, Download, HistoryEntry, ID, Mode, Page, Workspace } from './types'
 
@@ -55,6 +56,7 @@ export interface Bootstrap extends Snapshot {
   selected?: WindowSelections
   inactive?: boolean
   sharedTab?: boolean
+  buildNotice?: BuildNotice
   layout: WindowLayout
   windowId: number
   platform: NodeJS.Platform
@@ -210,6 +212,7 @@ export interface Requests {
   switchDisplay: [{ id: string; guestId: number; pageId: string; url: string }, boolean]
   scriptReply: [{ ticket: string; ok: boolean; id?: string }, void]
   bootstrap: [undefined, Bootstrap]
+  buildAction: [BuildNotice & { action: 'dismiss' | 'open' }, void]
   window: [WindowOp, void]
   windowState: [WindowState, void]
   shieldPages: [boolean, void]
@@ -348,6 +351,7 @@ export interface Requests {
 }
 
 export interface Events {
+  buildNotice: BuildNotice | undefined
   resolverChanged: import('./dns').ResolverChoice
   sheet: SheetRequest
   sheetClosed: string

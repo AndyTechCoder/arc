@@ -42,6 +42,7 @@ import './settings/settings.css'
 import './settings/max.css'
 import './settings/links.css'
 import './settings/advanced.css'
+import './settings/general.css'
 import './browser/toolbar.css'
 import './tools/capture.css'
 import './tools/boost.css'
@@ -380,6 +381,11 @@ async function start() {
   on('fullscreen', (value) =>
     update((s) => {
       s.fullscreen = value
+    }),
+  )
+  on('buildNotice', (notice) =>
+    update((s) => {
+      s.buildNotice = notice
     }),
   )
   on('appearance', (value) =>

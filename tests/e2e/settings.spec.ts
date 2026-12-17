@@ -33,19 +33,48 @@ test('Settings uses a fixed frame, precise cards, independent Profiles and immed
   await page.getByRole('tab', { name: 'General' }).click()
   const card = page.locator('.pref-card').first()
   await expect(card).toBeVisible()
-  expect(await card.boundingBox()).toMatchObject({ x: 64, y: 108, width: 556 })
-  for (const name of ['Warn before quitting', 'Block Cookie Banners']) {
+  await page.screenshot({ path: info.outputPath('general.png') })
+  await expect(page.locator('.general-settings > .pref-card')).toHaveCount(2)
+  expect(await card.boundingBox()).toEqual({ x: 64, y: 108, width: 556, height: 73 })
+  expect(await page.locator('.general-settings > .pref-card').last().boundingBox()).toEqual({
+    x: 64,
+    y: 189,
+    width: 556,
+    height: 90,
+  })
+  for (const name of ['Automatically check for updates', 'Warn before quitting']) {
     expect(await card.getByRole('switch', { name }).boundingBox()).toMatchObject({
       width: 36,
       height: 16,
     })
   }
-  await page.getByRole('button', { name: 'Previews Settings…' }).click()
-  await page.getByRole('checkbox', { name: 'Arc Folders' }).click()
+  const previews = page.getByRole('button', { name: 'Previews Settings…' })
+  expect(await previews.boundingBox()).toEqual({ x: 467.5, y: 199, width: 142.5, height: 24 })
+  await previews.click()
+  const sheet = page.getByRole('dialog', { name: 'Show Arc Previews' })
+  await expect(sheet).toBeVisible()
+  await page.screenshot({ path: info.outputPath('preview-sheet.png'), animations: 'disabled' })
+  const box = await sheet.boundingBox()
+  expect(box).toMatchObject({ x: 131, width: 422 })
+  expect(box?.height).toBeCloseTo(371.5, 0)
+  const folder = sheet.getByRole('checkbox', { name: 'Arc Folders' })
+  expect(await folder.locator('i').boundingBox()).toMatchObject({ x: 154.5, width: 16, height: 16 })
+  expect(
+    (await sheet.getByRole('checkbox').last().boundingBox())!.y - (await folder.boundingBox())!.y,
+  ).toBe(171)
+  await sheet.getByRole('button', { name: 'Learn more' }).click()
+  await expect(sheet).toContainText('unread feed')
+  await folder.click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(previews).toBeFocused()
+  await previews.click()
+  await expect(sheet.getByRole('heading')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(previews).toBeFocused()
   await expect(page.locator('.settings-window')).toBeVisible()
-  await page.getByRole('tab', { name: 'Profiles' }).click()
+  await page.getByRole('button', { name: 'Profile Settings…' }).click()
+  await expect(page.getByRole('tab', { name: 'Profiles' })).toHaveAttribute('aria-selected', 'true')
   await page.screenshot({ path: info.outputPath('profiles.png') })
   await page.getByRole('button', { name: 'Add Profile' }).click()
   await page.getByRole('textbox', { name: 'Profile name' }).fill('Travel')

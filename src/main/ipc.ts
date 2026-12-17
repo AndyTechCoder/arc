@@ -6,6 +6,7 @@ import { extensionMenu } from './extensionMenu'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
+import { actOnBuild, noticeFor, syncUpdateChecks } from './updateNotices'
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
 import { sampleToolbar } from './toolbarSample'
@@ -149,8 +150,10 @@ export function serveIPC(
     pulls,
     pullDetails,
     scriptReply,
+    buildAction: actOnBuild,
     bootstrap: (ctx) => {
       ctx.ready = true
+      if (ctx.options.mode === 'browser') setImmediate(syncUpdateChecks)
       setImmediate(() => ctx.queue.splice(0).forEach((deliver) => deliver()))
       return {
         ...ctx.store.snapshot(),
@@ -158,6 +161,7 @@ export function serveIPC(
         layout: ctx.state.layout,
         selected: ctx.state.selected,
         inactive: ctx.inactive,
+        buildNotice: noticeFor(ctx),
         sharedTab: ctx.sharedTab,
         windowId: ctx.window.id,
         platform: process.platform,
@@ -549,6 +553,10 @@ export function serveIPC(
         )
       )
         refreshPermissions(ctx)
+      if (
+        patches.some((p) => p.path[0] === 'settings' && (!p.path[1] || p.path[1] === 'autoCheckUpdates'))
+      )
+        syncUpdateChecks()
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'appearance'))
         applyAppearance(ctx.store.data.settings.appearance)
       if (

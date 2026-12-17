@@ -108,6 +108,7 @@ export function defaults(): Preferences {
     portrait: { mode: 'site', value: 0.1, watermark: true },
     globalLittle: false,
     optionLittle: true,
+    autoCheckUpdates: false,
     warnBeforeQuit: false,
     folderPreview: true,
     recentPreview: true,

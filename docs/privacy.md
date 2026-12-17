@@ -100,6 +100,8 @@ Filtering uses local [subscription snapshots](../assets/filters/NOTICE.txt). The
 
 **Arc → Check for Updates…** contacts GitHub’s public API for successful `main` builds of this project. It sends no Profile cookies, account token, browsing data or local commit ID. As with any network request, GitHub sees your IP address. Opening the download page loads GitHub in a regular tab. The browser never runs a downloaded update on its own.
 
+**Settings → General → Automatically check for updates** starts off. When enabled, a regular window checks the same GitHub feed once a day and retries after an hour if the check fails. Closing the last regular window or switching this off cancels the background request. Private windows don’t make scheduled checks or show build notices. The app stores the last check, the latest build number, timestamp, run ID and Git commit, a dismissed build number and the installed build information in the local Library. **See What’s New** opens a GitHub comparison of the previous and current build commits in a regular tab.
+
 Arc Rebuilt is a development build. It has no automatic security update channel. Keep an independent backup and use a separate test profile when evaluating it.
 
 Closing an active pin stores its last page in a window-local list of up to 50 recently closed pins. ⇧⌘T restores it in sequence with closed Today tabs and Peeks. The list is discarded on window close or when that Profile’s history is cleared. Normal navigation history uses the same on-disk policy as other tabs.

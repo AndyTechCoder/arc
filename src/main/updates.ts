@@ -1,5 +1,6 @@
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { join } from 'node:path'
+import { limitedBody } from '../shared/linkMetadata'
 import {
   desktopFeed,
   desktopWorkflow,
@@ -9,7 +10,20 @@ import {
 } from '../shared/updates'
 
 declare const ARC_BUILD: Stamp
+export const installedBuild = ARC_BUILD
 let active: BrowserWindow | undefined
+
+export async function desktopRuns(signal: AbortSignal): Promise<unknown> {
+  const response = await fetch(desktopFeed, {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Arc-Rebuilt-Update-Check' },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+    credentials: 'omit',
+    redirect: 'error',
+  })
+  const body = await limitedBody(response, 1024 * 1024)
+  if (!body) throw Error('The update service is unavailable.')
+  return JSON.parse(new TextDecoder().decode(body))
+}
 export function buildVersion() {
   const tag = ARC_BUILD.number || ARC_BUILD.commit.slice(0, 7) || 'Source'
   return app.getVersion() + ' (' + tag + ')'
@@ -80,14 +94,7 @@ export function checkForUpdates(icon: number, open: (url: string) => void) {
   web.once('did-finish-load', async () => {
     web.send('arc:update', view)
     try {
-      const res = await fetch(desktopFeed, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Arc-Rebuilt-Update-Check' },
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
-        credentials: 'omit',
-        redirect: 'error',
-      })
-      if (!res.ok) throw Error('The update service is unavailable.')
-      const result = latestBuild(await res.json(), ARC_BUILD)
+      const result = latestBuild(await desktopRuns(controller.signal), ARC_BUILD)
       view.state = result.state
       view.number = result.number
       url = result.url

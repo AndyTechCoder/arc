@@ -119,3 +119,115 @@ test('Cancel closes an in-flight check and aborts its request', async ({ desktop
   await dismissPanel(d, win, win.getByText('Cancel'))
   await expect.poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'aborted'))).toBe(true)
 })
+
+async function anotherWindow(d: Desktop, mode: 'settings' | 'browser' | 'incognito') {
+  const wait = d.app.waitForEvent('window')
+  await d.page.evaluate((mode) => window.arc.request('openWindow', { mode, section: 'General' }), mode)
+  const page = await wait
+  await expect(page.locator('.app')).toBeVisible()
+  return page
+}
+const auto = (page: Page) => page.getByRole('switch', { name: 'Automatically check for updates' })
+
+test('daily checks are opt-in and share one dismissible notice across regular windows only', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.app.evaluate((_electron, url) => {
+    const real = globalThis.fetch
+    let count = 0
+    Object.assign(globalThis, { updateChecks: count })
+    globalThis.fetch = async (input, init) => {
+      if (input !== url) return real(input, init)
+      Object.assign(globalThis, { updateChecks: ++count })
+      if (init?.credentials !== 'omit' || init.redirect !== 'error') throw Error('Unexpected request')
+      return Response.json({
+        workflow_runs: [
+          {
+            id: 88888888,
+            run_number: 888888,
+            head_sha: 'f'.repeat(40),
+            head_branch: 'main',
+            event: 'push',
+            status: 'completed',
+            conclusion: 'success',
+            created_at: new Date().toISOString(),
+          },
+        ],
+      })
+    }
+  }, desktopFeed)
+  const requests = () => d.app.evaluate(() => Reflect.get(globalThis, 'updateChecks'))
+  const settings = await anotherWindow(d, 'settings')
+  await expect(auto(settings)).not.toBeChecked()
+  await settings.getByRole('button', { name: 'Learn more about automatic update checks' }).click()
+  const help = settings.getByRole('dialog')
+  await expect(help).toContainText('once a day')
+  await help.getByRole('button', { name: 'Done' }).click()
+  await expect(help).toHaveCount(0)
+  expect(await requests()).toBe(0)
+  const banner = d.page.locator('.build-banner')
+  await auto(settings).click()
+  await expect(banner).toContainText('View Build 888888')
+  await auto(settings).click()
+  await expect(banner).toHaveCount(0)
+  await auto(settings).click()
+  await expect(banner).toBeVisible()
+  await settings.close()
+  await d.page.bringToFront()
+  await d.snap(info.outputPath('sidebar-update.png'))
+  const peer = await anotherWindow(d, 'browser')
+  await expect(peer.locator('.build-banner')).toContainText('View Build 888888')
+  const privateWin = await anotherWindow(d, 'incognito')
+  await expect(privateWin.locator('.sidebar')).toBeVisible()
+  await expect(privateWin.locator('.build-banner')).toHaveCount(0)
+  expect(await requests()).toBe(1)
+  await privateWin.close()
+  await peer.bringToFront()
+  const wait = d.app.waitForEvent('window')
+  await peer.locator('.build-message').click()
+  const win = await wait
+  await expect(win.getByRole('status')).toHaveText(
+    /Latest build on GitHub · 888888|A new version is available/,
+  )
+  await dismissPanel(d, win, win.getByText('Later'))
+  expect(await requests()).toBe(2)
+  await peer.bringToFront()
+  await peer.getByRole('button', { name: 'Dismiss update' }).click()
+  await expect(banner).toHaveCount(0)
+  await expect(peer.locator('.build-banner')).toHaveCount(0)
+  await peer.close()
+  await d.restart()
+  await expect(d.page.locator('.side-row.current')).toBeVisible()
+  await expect(d.page.locator('.build-banner')).toHaveCount(0)
+  expect((await d.snapshot()).settings.autoCheckUpdates).toBe(true)
+})
+
+test('turning off daily checks aborts a pending lookup and leaves manual checks available', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.app.evaluate((_electron, url) => {
+    const real = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      if (input !== url) return real(input, init)
+      Object.assign(globalThis, { requested: true })
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          Object.assign(globalThis, { canceled: true })
+          reject(Error('Canceled'))
+        })
+      })
+    }
+  }, desktopFeed)
+  const settings = await anotherWindow(d, 'settings')
+  await auto(settings).click()
+  await expect.poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'requested'))).toBe(true)
+  await auto(settings).click()
+  await expect.poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'canceled'))).toBe(true)
+  await expect(d.page.locator('.build-banner')).toHaveCount(0)
+  await settings.close()
+  const win = await panel(d)
+  await expect(win.getByRole('status')).toHaveText('Checking for updates...')
+  await dismissPanel(d, win, win.getByText('Cancel'))
+})

@@ -1,0 +1,156 @@
+.general-settings > .pref-card + .pref-card {
+  margin-top: 8px;
+}
+.general-settings .pref-card .pref-field {
+  line-height: 16px;
+  min-height: 41px;
+  padding: 9px 9px 8px;
+}
+.general-settings .pref-card .pref-field:not(:first-child) {
+  min-height: 47px;
+  padding-block: 5px 9px;
+}
+.general-settings .pref-card .pref-field.short {
+  min-height: 35px;
+  padding-block: 9px 10px;
+}
+.general-settings .pref-card .short:not(:first-child) {
+  min-height: 36px;
+  padding-block: 10px 9px;
+}
+.general-settings .pref-card .pref-field.short .toggle {
+  top: 0;
+}
+.general-settings .pref-card .short .pref-name {
+  display: flex;
+  align-items: center;
+}
+.general-settings .pref-card .pref-button {
+  font-size: 13px;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  width: 142.5px;
+  padding-inline: 5px;
+}
+.general-settings .pref-card .pref-field:last-child .pref-button {
+  width: 127px;
+}
+.general-settings .pref-card .pref-field:last-child .pref-name {
+  max-width: 346px;
+  margin-right: auto;
+}
+.general-settings .update-info {
+  width: 22px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+}
+.general-settings .update-info:hover {
+  color: var(--pref-blue);
+}
+.settings .dialog-sheet:is(.previews, .info) {
+  border-radius: 26px;
+  corner-shape: round;
+  box-shadow: none;
+  width: 422px;
+  max-width: calc(100vw - 30px);
+  padding: 23.5px;
+  background: #fafbff;
+  animation-duration: 240ms;
+}
+.settings .dialog-sheet:is(.previews, .info).night {
+  background: #161d30;
+}
+.settings .dialog-sheet:is(.previews, .info).night::backdrop {
+  background: rgb(24 23 34 / 71%);
+}
+.settings .dialog-sheet:is(.previews, .info)::backdrop {
+  animation-duration: 240ms;
+}
+.settings .dialog-sheet:is(.previews, .info).exiting {
+  animation: pref-close 210ms ease-in both;
+  pointer-events: none;
+}
+.settings .dialog-sheet:is(.previews, .info).exiting::backdrop {
+  animation: pref-dim-out 210ms ease-in both;
+}
+@keyframes pref-close {
+  to {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+@keyframes pref-dim-out {
+  to {
+    opacity: 0;
+  }
+}
+.settings .dialog-sheet:is(.previews, .info) h2 {
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 630;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+.general-settings .previews h2::after {
+  content: ':';
+}
+.settings .dialog-sheet:is(.previews, .info) p {
+  margin: 7px 0 0;
+  font-size: 12px;
+  letter-spacing: 0;
+  line-height: 16px;
+}
+.settings .dialog-sheet:is(.previews, .info) .sheet-actions {
+  margin-top: 16.5px;
+}
+.settings .dialog-sheet:is(.previews, .info) .sheet-submit {
+  width: 91.5px;
+  height: 36px;
+}
+.preview-more {
+  color: #0076f5;
+  display: block;
+  line-height: inherit;
+}
+.night .preview-more {
+  color: #3199ff;
+}
+.preview-more:hover {
+  text-decoration: underline;
+}
+.preview-options {
+  display: grid;
+  gap: 12.5px;
+  margin-top: 11px;
+  color: var(--sheet-ink);
+}
+.preview-options .checkbox {
+  gap: 11px;
+  font-size: 13px;
+  font-weight: 475;
+  line-height: 16px;
+  letter-spacing: inherit;
+}
+.preview-options .checkbox i {
+  background: #00000009;
+  height: 16px;
+  width: 16px;
+  border-radius: 5px;
+}
+.preview-options .checkbox svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3.8;
+  transform: skewY(-6deg) scaleX(0.87);
+}
+.preview-options .checkbox[aria-checked='true'] i {
+  background: #087efe;
+}
+.night .preview-options {
+  color: #dadbe0;
+}
+.night .preview-options .checkbox[aria-checked='false'] i {
+  background: #ffffff13;
+  box-shadow: inset 0 0 0 0.75px #ffffff39;
+}

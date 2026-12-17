@@ -1029,9 +1029,3 @@ button.keycap.recording {
   border-radius: 5.75px;
   background: var(--pref-button);
 }
-.pref-sheet .preview-disclosure {
-  color: inherit;
-  opacity: 0.65;
-  font-size: 12px;
-  margin: 14px 0 0;
-}

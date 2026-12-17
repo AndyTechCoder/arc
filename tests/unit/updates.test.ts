@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { desktopWorkflow, latestBuild } from '../../src/shared/updates'
+import {
+  desktopWorkflow,
+  latestBuild,
+  selectBuild,
+  buildNotice,
+  recordLaunch,
+  summaryURL,
+  type BuildLog,
+} from '../../src/shared/updates'
 
 const now = Date.UTC(2026, 10, 4)
 const published = {
@@ -46,4 +54,41 @@ test('newer app builds and matching checkouts stay current while source checkout
   const expired = latestBuild(feed, local, now + 14 * 86400_000)
   assert.equal(expired.state, 'failed')
   assert.equal(expired.url, desktopWorkflow)
+})
+
+test('sidebar announcements expire, ignore malformed cache records and dismiss a single build', () => {
+  const latest = selectBuild({ workflow_runs: [published] }, now)
+  const log: BuildLog = { latest }
+  assert.deepEqual(buildNotice(log, local, now), { number: 12, kind: 'available' })
+  assert.deepEqual(buildNotice(log, { ...local, number: 0 }, now), { number: 12, kind: 'source' })
+  assert.equal(buildNotice(log, latest, now), undefined)
+  assert.equal(buildNotice(log, local, now + 14 * 86400_000), undefined)
+  assert.equal(buildNotice({ ...log, latest: { ...latest, id: -1 } }, local, now), undefined)
+  assert.equal(
+    buildNotice({ ...log, latest: { ...latest, commit: 'https://example.org/' } }, local, now),
+    undefined,
+  )
+  log.dismissed = latest.number
+  assert.equal(buildNotice(log, local, now), undefined)
+  log.latest = { ...latest, number: 13 }
+  assert.deepEqual(buildNotice(log, local, now), { number: 13, kind: 'available' })
+})
+test('only a real upgrade has a summary and the comparison stays inside the project', () => {
+  const log: BuildLog = {}
+  recordLaunch(log, local)
+  assert.equal(buildNotice(log, local), undefined)
+  const newer = { number: 20, commit: 'a'.repeat(40) }
+  recordLaunch(log, newer)
+  recordLaunch(log, newer)
+  assert.deepEqual(buildNotice(log, newer), { kind: 'updated', number: 20 })
+  assert.equal(
+    summaryURL(log, newer),
+    'https://github.com/AndyTechCoder/arc/compare/' + local.commit + '...' + newer.commit,
+  )
+  recordLaunch(log, local)
+  assert.equal(summaryURL(log, local), undefined)
+  recordLaunch(log, { number: 0, commit: 'b'.repeat(40) })
+  assert.equal(log.installed?.number, 20)
+  log.previous = '../invalid'
+  assert.equal(summaryURL(log, newer), undefined)
 })

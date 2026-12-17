@@ -6,7 +6,7 @@ import './dialogSheet.css'
 
 type Install = Extract<SheetRequest, { kind: 'install' }>
 interface Props {
-  variant: 'quit' | 'install' | 'delete' | 'rename' | 'export'
+  variant: 'quit' | 'install' | 'delete' | 'rename' | 'export' | 'previews' | 'info'
   title: string
   children?: ReactNode
   disabled?: boolean
@@ -38,7 +38,7 @@ function Illustration({
   extension,
 }: Pick<Props, 'variant' | 'extension'> & { dark: boolean }) {
   const icon = useUI((s) => s.data.settings.icon)
-  if (variant === 'rename') return null
+  if (variant === 'rename' || variant === 'previews' || variant === 'info') return null
   const app = variant === 'quit' || variant === 'install'
   return (
     <div className="sheet-art" aria-hidden="true">
@@ -90,6 +90,7 @@ export function DialogSheet({
   onCancel = dismiss,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const single = variant === 'previews' || variant === 'info'
   const dark = useUI((s) =>
     s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
   )
@@ -136,9 +137,11 @@ export function DialogSheet({
             Quit, and don’t ask again
           </button>
         )}
-        <button type="button" className="sheet-cancel" onClick={onCancel} aria-keyshortcuts="Escape">
-          Cancel<kbd aria-hidden="true">ESC</kbd>
-        </button>
+        {!single && (
+          <button type="button" className="sheet-cancel" onClick={onCancel} aria-keyshortcuts="Escape">
+            Cancel<kbd aria-hidden="true">ESC</kbd>
+          </button>
+        )}
         <button
           type="button"
           className="sheet-submit"

@@ -180,6 +180,7 @@ export interface Preferences {
   littleArc: boolean
   globalLittle: boolean
   optionLittle: boolean
+  autoCheckUpdates: boolean
   warnBeforeQuit: boolean
   folderPreview: boolean
   recentPreview: boolean
