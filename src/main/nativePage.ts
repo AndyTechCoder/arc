@@ -248,8 +248,17 @@ class NativePage {
     const mask = { x: x + left, y: y + top, width: width - side - left, height: height - top - bottom }
     // Native clipping, unlike resizing the web view, never reflows the
     // document. Leave a nonempty widget in place for keyboard focus.
-    const under = bounds.blank || (this.underlay && !remaining) || mask.width < 32 || mask.height < 32
-    if (!under) this.clip.setBounds(mask)
+    // A CSS transform moves the card's origin while the native widget
+    // still has its unscaled size. Hold the last mask until the scaled
+    // frame is ready so it cannot protrude beyond the page's edges.
+    const entering = bounds.covered && !bounds.remaining && !this.underlay
+    const under =
+      bounds.blank ||
+      (this.underlay && !remaining) ||
+      mask.width < 32 ||
+      mask.height < 32 ||
+      (entering && (!this.clip.getVisible() || this.clip.getBounds().width <= 1))
+    if (!under && !entering) this.clip.setBounds(mask)
     if (!this.clip.getVisible()) this.clip.setVisible(true)
     // Keep the child intersecting the clip. A toolbar normally offsets
     // the widget by its upper radius. Carrying that offset into a 1pt
@@ -326,10 +335,18 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
     case 'underlay':
       return await pageUnderlay(ctx, action)
     case 'still': {
-      if (!page.last?.covered || !page.last.visible) return
+      if (!page.last?.visible) return
+      const frame = g.mainFrame,
+        url = g.getURL()
       const image = await g.capturePage(undefined, { stayHidden: true, stayAwake: true })
-      if (target(ctx, action) && page.last?.covered && page.last.visible && !image.isEmpty())
-        return image.toDataURL()
+      if (
+        target(ctx, action) &&
+        page.last?.visible &&
+        g.mainFrame === frame &&
+        g.getURL() === url &&
+        !image.isEmpty()
+      )
+        return 'data:image/jpeg;base64,' + image.toJPEG(94).toString('base64')
       break
     }
     case 'present':

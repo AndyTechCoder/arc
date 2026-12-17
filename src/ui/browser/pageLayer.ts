@@ -17,20 +17,44 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     painted = true
     void send({ op: 'present' })
   }
-  async function fallback(signal: AbortSignal) {
-    if (signal.aborted || painted) return
-    const frame = await send({ op: 'still' }).catch(() => undefined)
-    if (signal.aborted || painted) return
-    if (typeof frame === 'string') {
-      const image = new Image()
-      image.src = frame
-      await image.decode().catch(() => {})
-      if (signal.aborted || painted) return
-      view.style.backgroundImage = 'url(' + image.src + ')'
-      signal.addEventListener('abort', () => {
-        view.style.backgroundImage = ''
-      })
+  // One decoded frame lets a Peek start scaling the source before its
+  // live surface delivers video. Discard unused frames after a quick
+  // cancellation and release the image as soon as video paints.
+  let primed: Promise<HTMLImageElement | undefined> | undefined
+  let requested = false
+  async function frame() {
+    const data = await send({ op: 'still' }).catch(() => undefined)
+    if (typeof data !== 'string') return
+    const image = new Image()
+    image.src = data
+    image.draggable = false
+    image.className = 'page-layer painted still'
+    image.setAttribute('aria-hidden', 'true')
+    try {
+      await image.decode()
+      return image
+    } catch {
+      return
     }
+  }
+  function prepare() {
+    if (stopped || painted || primed) return
+    const started = frame()
+    primed = started
+    setTimeout(() => {
+      if (primed === started) primed = undefined
+    }, 400)
+  }
+  async function fallback(signal: AbortSignal, optional = false) {
+    if (signal.aborted || painted || (optional && requested)) return
+    requested = true
+    const task = primed ?? frame()
+    primed = undefined
+    const image = await task
+    if (signal.aborted || painted) return
+    if (image) {
+      view.prepend(image)
+    } else if (optional) return
     present(signal)
   }
   async function stream(signal: AbortSignal) {
@@ -81,13 +105,20 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     video.requestVideoFrameCallback(() => {
       if (signal.aborted) return
       video.classList.add('painted')
+      view.querySelector('.page-layer.still')?.remove()
       present(signal)
     })
     await video.play()
   }
-  function cover(value: boolean) {
-    if (stopped || value === !!current) return
+  function cover(value: boolean, motion = false) {
+    if (stopped) return
+    if (value === !!current) {
+      if (motion && current) void fallback(current.signal, true)
+      return
+    }
+    requested = false
     current?.abort()
+    view.querySelector('.page-layer.still')?.remove()
     painted = false
     current = undefined
     if (!value) return
@@ -99,9 +130,11 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       if (!signal.aborted) console.warn('Page layer unavailable', e.name, e.message)
       void fallback(signal)
     })
+    if (motion) void fallback(signal, true)
   }
   function release() {
     cover(false)
+    primed = undefined
     stopped = true
     listeners.abort()
   }
@@ -183,5 +216,5 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     'contextmenu',
   ] as const)
     target.addEventListener(type, relay, { signal: listeners.signal, passive: false })
-  return { cover, release }
+  return { cover, release, prepare }
 }

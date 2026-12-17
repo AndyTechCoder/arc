@@ -204,7 +204,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     last = next
     backdrop(view, value)
     void send({ op: 'move', value })
-    layer.cover(value.covered)
+    layer.cover(value.covered, moving || scaled || !!state.peek)
   }
   let pending = 0
   const queue = () => {
@@ -234,7 +234,13 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     childList: true,
     attributeFilter: ['class', 'style', 'data-finished-swipe'],
   })
-  const unwatch = subscribe(queue)
+  let preview = get().peek?.id
+  const unwatch = subscribe(() => {
+    const next = get().peek?.id
+    if (next && next !== preview && !suspended && frame.classList.contains('visible')) layer.prepare()
+    preview = next
+    queue()
+  })
   place()
   void send({ op: 'mount' })
   return () => {

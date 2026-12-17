@@ -227,3 +227,37 @@ test('canceling an address then moving the tab keeps the same ready document and
     'Left unsent',
   ])
 })
+
+test('the scaled page behind Peek stays live, then drops its temporary frames', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const owner = p.locator('.page-frame.visible:not(.peek) webview')
+  await d.guest('document.body.style.background="#19b74a"')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const video = owner.locator('video.page-layer.painted')
+  await expect(video).toBeVisible()
+  const channels = () =>
+    video.evaluate((v: HTMLVideoElement) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 2
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(v, 0, 0)
+      const [, green, blue] = ctx.getImageData(0, 0, 1, 1).data
+      return green - blue
+    })
+  await expect.poll(channels).toBeGreaterThan(70)
+  await owner.evaluate((v: Electron.WebviewTag) =>
+    v.executeJavaScript('document.body.style.background="#3155ff"'),
+  )
+  await expect.poll(channels).toBeLessThan(-110)
+  await expect(owner.locator('img.still')).toHaveCount(0)
+  await p.getByLabel('Close Peek').click()
+  await expect(p.locator('.page-frame.peek')).toHaveCount(0)
+  await expect(owner.locator('video,iframe,img.still')).toHaveCount(0)
+  expect(await d.guest('document.body.style.backgroundColor')).toBe('rgb(49, 85, 255)')
+})
