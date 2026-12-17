@@ -11,6 +11,7 @@ export interface WindowContext {
   state: WindowState
   shieldPages?: boolean
   windowChanged?: () => void
+  nativeFullscreen?: boolean
   inactive?: boolean
   sharedTab?: boolean
   promoted?: boolean

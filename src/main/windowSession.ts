@@ -1,4 +1,5 @@
 import type { Rectangle } from 'electron'
+import { browserFullscreen } from './player'
 import { MIN_WIDTH, MAX_WIDTH } from '../shared/sidebar'
 import { tabById, tabsIn, DEFAULT_WIDTH } from '../shared/workspace'
 import type { ID, Workspace } from '../shared/types'
@@ -164,7 +165,7 @@ export class WindowSession {
           frame: win.getNormalBounds(),
           maximized: win.isMaximized(),
           minimized: win.isMinimized(),
-          fullscreen: win.isFullScreen(),
+          fullscreen: browserFullscreen(ctx),
           spaceId,
           layout,
           selected: selected ?? {},

@@ -19,6 +19,7 @@ import { partition, send, type WindowContext } from './windows'
 import { installed, selectGuest, trackGuest, tabReady } from './extensions'
 import { pageMenu } from './menus'
 import { watchMenuTarget } from './pageMedia'
+import { watchPlayer, exitPlayer } from './player'
 import { profileSession } from './sessions'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
@@ -197,6 +198,7 @@ export function allowGuests(ctx: WindowContext) {
     bindInput(ctx, guest)
     handleNewWindow(ctx, guest)
     watchMenuTarget(guest)
+    watchPlayer(ctx, guest)
     guest.on('context-menu', (_, params) => {
       const pageId = launches.get(guest)?.pageId
       const parent = pageId && backToReferrer(ctx.store.data, pageId, ctx.state.spaceId)
@@ -279,6 +281,9 @@ export async function operateGuest(ctx: WindowContext, { id, op, index }: Reques
   const guest = ownedGuest(ctx, id)
   const history = guest.navigationHistory
   switch (op) {
+    case 'exitPlayer':
+      exitPlayer(ctx, guest)
+      break
     case 'back':
       if (history.canGoBack()) history.goBack()
       else return 'noBackEntry'

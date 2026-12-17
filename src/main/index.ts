@@ -259,8 +259,14 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.on('will-redirect', (event) => event.preventDefault())
   if (!settings) allowGuests(ctx)
-  window.on('enter-full-screen', () => send(ctx, 'fullscreen', true))
-  window.on('leave-full-screen', () => send(ctx, 'fullscreen', false))
+  window.on('enter-full-screen', () => {
+    ctx.nativeFullscreen = true
+    send(ctx, 'fullscreen', true)
+  })
+  window.on('leave-full-screen', () => {
+    ctx.nativeFullscreen = false
+    send(ctx, 'fullscreen', false)
+  })
   window.on('swipe', (_, direction) => {
     if (direction !== 'left' && direction !== 'right') return
     const cursor = screen.getCursorScreenPoint()

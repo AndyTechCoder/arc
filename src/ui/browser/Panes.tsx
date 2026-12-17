@@ -4,9 +4,9 @@ import type { Page, Tab } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { previewWeights } from '../../shared/splitDrop'
 import { resizeSplit, tabById } from '../../shared/workspace'
-import { current, liveViews, pageById, present, update, useUI } from '../store'
+import { current, pageById, present, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
-import { closePeek, promote, changeActivePage, openBar } from './navigation'
+import { closePeek, promote, changeActivePage, openBar, leavePlayer } from './navigation'
 import { findInPage, stopFind } from './actions'
 import { LoadingBar } from './LoadingBar'
 import { WebPage } from './WebPage'
@@ -199,13 +199,7 @@ export function Panes() {
   useLayoutEffect(() => {
     const id = s.mediaFullscreen
     if (!id || (id === page?.id && !s.library)) return
-    void liveViews
-      .get(id)
-      ?.executeJavaScript('document.fullscreenElement && document.exitFullscreen()')
-      .catch(() => {})
-    update((d) => {
-      if (d.mediaFullscreen === id) d.mediaFullscreen = undefined
-    })
+    leavePlayer(id)
   }, [s.mediaFullscreen, page?.id, s.library])
   const peekId = s.peek?.id
   useLayoutEffect(() => {

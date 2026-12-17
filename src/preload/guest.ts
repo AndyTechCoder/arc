@@ -15,6 +15,17 @@ let autoEntered = false
 
 const post = (type: string, value?: unknown) => ipcRenderer.sendToHost(type, value)
 
+// Use the isolated world's Document implementation. A site's own
+// exitFullscreen override cannot intercept browser controls.
+const confirmExit = () => {
+  if (!document.fullscreenElement) ipcRenderer.send('arc:player-left')
+}
+document.addEventListener('fullscreenchange', confirmExit, true)
+ipcRenderer.on('leave-player', () => {
+  if (document.fullscreenElement) void document.exitFullscreen().then(confirmExit, () => {})
+  else confirmExit()
+})
+
 watchHistorySwipe(
   window,
   () => config.visible && !zapMode && !document.fullscreenElement,

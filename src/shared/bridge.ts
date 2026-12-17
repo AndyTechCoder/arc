@@ -55,6 +55,7 @@ export interface Bootstrap extends Snapshot {
 }
 
 export type GuestOp =
+  | 'exitPlayer'
   | 'back'
   | 'forward'
   | 'reload'

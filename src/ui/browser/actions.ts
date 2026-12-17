@@ -45,6 +45,7 @@ import {
   focusSpace,
   focusTab,
   guestAction,
+  leavePlayer,
   moveSpace,
   moveTo,
   openBar,
@@ -289,6 +290,10 @@ export function escape() {
   }
   if (s.find) {
     stopFind()
+    return
+  }
+  if (s.mediaFullscreen && !s.edge) {
+    leavePlayer(s.mediaFullscreen)
     return
   }
   if (s.peek) {
@@ -603,12 +608,8 @@ export function execute(id: string) {
       break
     case 'sidebar':
       if (state.mediaFullscreen) {
-        void liveViews
-          .get(state.mediaFullscreen)
-          ?.executeJavaScript('document.fullscreenElement && document.exitFullscreen()')
-          .catch(() => {})
+        leavePlayer(state.mediaFullscreen)
         update((s) => {
-          s.mediaFullscreen = undefined
           s.layout.sidebarHidden = false
           s.edge = false
         })

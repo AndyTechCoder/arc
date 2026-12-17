@@ -142,6 +142,23 @@ export function openBar(
   }
 }
 
+export function leavePlayer(pageId: ID) {
+  const state = get()
+  const id = state.awake[pageId]?.guestId
+  const detached = () =>
+    update((s) => {
+      if (s.mediaFullscreen === pageId) {
+        s.mediaFullscreen = undefined
+        s.edge = false
+      }
+    })
+  if (id && liveViews.has(pageId)) {
+    // Keep the full-bleed surface until Chromium confirms the transition
+    // via leave-html-full-screen. A destroyed guest cannot confirm it.
+    void request('guest', { id, op: 'exitPlayer' }).catch(detached)
+  } else detached()
+}
+
 export async function guestAction(op: GuestOp, page = current().page, index?: number) {
   if (!page) return
   const id = get().awake[page.id]?.guestId
