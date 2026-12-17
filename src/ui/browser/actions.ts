@@ -360,10 +360,10 @@ export function finishSwitcher(key?: string) {
   const p = get().panel
   if (p?.kind === 'switcher' && (!key || key === p.modifier)) focusTab(p.ids[p.index])
 }
-export function closeSwitcherCard() {
+export async function closeSwitcherCard() {
   const p = get().panel
   if (p?.kind !== 'switcher') return
-  closeTabs([p.ids[p.index]])
+  if (!(await closeTabs([p.ids[p.index]]))) return
   const ids = p.ids.filter((id) => id !== p.ids[p.index] && !!tabById(get().data, id))
   if (ids.length) present({ ...p, ids, index: Math.min(p.index, ids.length - 1) })
 }

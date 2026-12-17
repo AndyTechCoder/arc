@@ -1,3 +1,4 @@
+import { activeEdits, confirmPages } from './unload'
 import { feedback } from './appKit'
 import { setGrip } from './windowDrag'
 import { pointer, trackEdge } from './edge'
@@ -109,8 +110,11 @@ export function serveIPC(
     shieldPages: (ctx, active) => {
       ctx.shieldPages = active === true
     },
+    confirmPages,
     protectedTabs: (ctx) =>
-      [...windows.values()].flatMap((win) => (win.store === ctx.store ? win.state.protectedIds : [])),
+      [...windows.values()]
+        .flatMap((win) => (win.store === ctx.store ? win.state.protectedIds : []))
+        .concat(activeEdits(ctx)),
     window: ({ window: win }, op) => {
       switch (op) {
         case 'close':

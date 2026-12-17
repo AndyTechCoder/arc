@@ -172,9 +172,17 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   })
   view.addEventListener('did-fail-load', (e) => {
     if (!e.isMainFrame || e.errorCode === -3 || !connected()) return
-    change(id, (runtime) => {
+    update((s) => {
+      const runtime = s.awake[id]
+      const page = pageById(s, id)
+      if (!runtime || !page) return
       runtime.loading = false
       runtime.error = { code: e.errorCode, reason: e.errorDescription, url: e.validatedURL }
+      if (webURL(e.validatedURL) && page.url !== e.validatedURL) {
+        page.url = e.validatedURL
+        page.title = displayURL(e.validatedURL)
+        page.favicon = undefined
+      }
     })
   })
   view.addEventListener('render-process-gone', () => {

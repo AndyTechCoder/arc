@@ -5,6 +5,7 @@ import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { findPage, locate, spaceById } from '../shared/workspace'
 import { send, type WindowContext } from './windows'
+import { confirmHandoff, resumeEdit } from './unload'
 import type { WorkspaceStore } from './storage'
 
 type Source = Requests['prepareGuest'][0]
@@ -12,13 +13,14 @@ export interface Handoff {
   index: number
   entries: NavigationEntry[]
   playback?: PlaybackPoint[]
+  edited?: boolean
 }
 interface Seat {
   context: WindowContext
   source: Source
   guest?: WebContents
   handoff?: Handoff
-  edited?: number
+  edited?: number | 'restored'
   played?: boolean
   pendingPlayback?: PlaybackPoint[]
 }
@@ -54,7 +56,7 @@ function transfer(source: Source, prior: Seat): Handoff | undefined {
   // Pass the same tab's opaque Chromium session entries directly between
   // WebContents in the main process. Do not decode them or put them in
   // IPC, a durable snapshot, a duplicate tab, or a different partition.
-  return { index, entries }
+  return { index, entries, edited: !!prior.edited }
 }
 
 // Chromium batches the active entry's form and scroll updates. During a
@@ -62,7 +64,7 @@ function transfer(source: Source, prior: Seat): Handoff | undefined {
 // entry advances, or until the ordinary commit interval has passed.
 async function settleEdit(seat: Seat, source: Source, context: WindowContext) {
   const { guest, edited } = seat
-  if (!edited || !guest || guest.isDestroyed() || Date.now() - edited >= 1500) return
+  if (typeof edited !== 'number' || !guest || guest.isDestroyed() || Date.now() - edited >= 1500) return
   const history = guest.navigationHistory
   const index = history.getActiveIndex()
   if (index < 0 || !history.length()) return
@@ -88,7 +90,10 @@ export async function reservePage(context: WindowContext, source: Source) {
   const seat: Seat = { context, source }
   if (prior && prior.context !== context && !prior.context.window.isDestroyed()) {
     if (!window.isFocused() || !sameDocument(context, source)) return null
-    if (prior.edited) await settleEdit(prior, source, context)
+    if (prior.edited && prior.guest) {
+      if (!(await confirmHandoff(prior.guest, context))) return null
+      await settleEdit(prior, source, context)
+    }
     const positions =
       prior.played && prior.guest ? await readPlayback(prior.guest, source.url) : undefined
     if (
@@ -140,9 +145,11 @@ export function attachPage(context: WindowContext, source: Source, guest: WebCon
         resumePlayback(guest, source.url, playback)
       }
     })
-  guest.on('did-navigate', () => {
+  guest.on('did-navigate', (_, url) => {
     seat.played = undefined
-    seat.edited = undefined
+    const edited = seat.handoff?.edited && url === source.url
+    if (edited) resumeEdit(guest)
+    seat.edited = edited ? 'restored' : undefined
     seat.handoff = undefined
   })
   guest.once('destroyed', () => {

@@ -200,6 +200,7 @@ export interface Requests {
   cloneHistory: [{ profileId: ID; pages: { from: ID; to: ID }[] }, void]
   feedback: ['snap' | 'reorder' | 'page', void]
   grip: [{ id: number; area?: import('./windowDrag').Grip }, void]
+  confirmPages: [ID[], boolean]
   guestInfo: [
     {
       id: number
@@ -268,6 +269,7 @@ export interface Events {
   swipe: { direction: 'left' | 'right'; x: number; y: number }
   focus: boolean
   pageKey: { guestId: number; cmd: string; stroke: string; handled: boolean }
+  stayedOnPage: { id: number; pageId: ID; url: string; title: string }
   shortcutPress: string
   shortcutRelease: string
   context:

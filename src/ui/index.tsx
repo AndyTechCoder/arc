@@ -175,6 +175,17 @@ async function start() {
       if (runtime && !runtime.elsewhere && runtime.profileId === profileId) runtime.guestId = id
     })
   })
+  on('stayedOnPage', ({ id, pageId, url, title }) => {
+    update((s) => {
+      const page = pageById(s, pageId)
+      const r = s.awake[pageId]
+      if (!page || r?.guestId !== id) return
+      r.loading = false
+      r.error = undefined
+      page.url = url
+      if (title) page.title = title
+    })
+  })
   on('guestAudio', ({ pageId, id, audible }) => {
     update((s) => {
       const runtime = s.awake[pageId]

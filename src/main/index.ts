@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
 import { allowGuests } from './guests'
+import { guardWindow, guardQuit } from './unload'
 import { WindowSession, type Reopening } from './windowSession'
 import { welcomeBounds } from './welcome'
 import { startMediaProtocol } from './files'
@@ -311,7 +312,9 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     present()
   })
   window.once('closed', () => clearTimeout(fallback))
-  window.on('close', () => {
+  guardWindow(ctx)
+  window.on('close', (event) => {
+    if (event.defaultPrevented) return
     if (mode === 'browser' && !window.isFullScreen() && !window.isMinimized())
       library.put('bounds', window.getNormalBounds())
     if (mode === 'browser') library.put('window-layout', ctx.state.layout)
@@ -382,24 +385,20 @@ if (!testing && !app.requestSingleInstanceLock()) {
       serveIPC(open, mainBrowser, updateMenu, registerLittle)
       if (workspace.data.settings.globalLittle && !registerLittle(true))
         workspace.data.settings.globalLittle = false
-      if (!testing)
-        app.on('before-quit', (event) => {
-          if (!workspace.data.settings.warnBeforeQuit) return
-          if (
-            dialog.showMessageBoxSync({
-              type: 'question',
-              buttons: ['Cancel', 'Quit'],
-              defaultId: 1,
-              cancelId: 0,
-              message: 'Quit Arc?',
-              detail: 'All open windows will close.',
-            }) !== 1
-          )
-            event.preventDefault()
-        })
-      app.on('before-quit', (event) => {
-        if (!event.defaultPrevented) windowSession.finish()
-      })
+      guardQuit(
+        () =>
+          Boolean(testing) ||
+          !workspace.data.settings.warnBeforeQuit ||
+          dialog.showMessageBoxSync({
+            type: 'question',
+            buttons: ['Cancel', 'Quit'],
+            defaultId: 1,
+            cancelId: 0,
+            message: 'Quit Arc?',
+            detail: 'All open windows will close.',
+          }) === 1,
+        () => windowSession.finish(),
+      )
       updateMenu()
       nativeTheme.on('updated', () => {
         for (const ctx of windows.values()) send(ctx, 'appearance', nativeTheme.shouldUseDarkColors)

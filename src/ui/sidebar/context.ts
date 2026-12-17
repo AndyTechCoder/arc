@@ -13,6 +13,7 @@ import {
 import type { ID, Page } from '../../shared/types'
 import { current, get, organize, present, request, selectInWindow, update } from '../store'
 import {
+  canCloseTabs,
   closeTabs,
   editItem,
   focusContent,
@@ -74,6 +75,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     return
   }
   if (result.startsWith('profile:')) {
+    if (!(await canCloseTabs([id]))) return
     organize((d) => {
       changeFavoriteProfile(d.data, id, result.slice(8))
     })

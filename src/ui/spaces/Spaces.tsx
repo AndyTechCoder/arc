@@ -9,6 +9,7 @@ import {
 import { themeValues } from '../../shared/themes'
 import type { ID, Space } from '../../shared/types'
 import { dismiss, hidePanel, organize, selectInWindow, toast, useUI, type Panel } from '../store'
+import { canCloseTabs } from '../browser/navigation'
 import { Keys, Modal } from '../common/Controls'
 import { AppMark } from '../common/Icons'
 import { SymbolMark } from '../common/SymbolMark'
@@ -69,9 +70,15 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
         ? ' Tabs will reload in the new Profile. Save open drafts first.'
         : '')
   const primary = editing ? 'Rename' : removing ? 'Delete' : 'Export'
-  function finish(e: FormEvent) {
+  async function finish(e: FormEvent) {
     e.preventDefault()
-    if (editing && !name.trim()) return
+    if (!space || (editing && !name.trim())) return
+    if (
+      !editing &&
+      (removing || space.profileId !== destination?.profileId) &&
+      !(await canCloseTabs([...space.pinned, ...space.today]))
+    )
+      return
     let exported = false
     organize((s) => {
       hidePanel(s)
@@ -147,9 +154,15 @@ export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolea
   const creating = profileId === 'new'
   const settingsMode = s.options.mode === 'settings'
   const profile = s.data.profiles.find((p) => p.id === profileId)
-  function finish(e: FormEvent) {
+  async function finish(e: FormEvent) {
     e.preventDefault()
     if (creating && !name.trim()) return
+    if (
+      !settingsMode &&
+      profileId !== space.profileId &&
+      !(await canCloseTabs([...space.pinned, ...space.today]))
+    )
+      return
     organize((d) => {
       const chosen = creating ? newProfile(name.trim()) : d.data.profiles.find((p) => p.id === profileId)
       if (!chosen) return

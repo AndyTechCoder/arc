@@ -1,0 +1,215 @@
+import { app, dialog, type WebContents } from 'electron'
+import { webURL } from '../shared/urls'
+import { send, type WindowContext } from './windows'
+import { findPage } from '../shared/workspace'
+
+type Document = {
+  guest: WebContents
+  context: WindowContext
+  pageId: string
+  interactive: boolean
+  edited: boolean
+  generation: number
+}
+const documents = new Map<WebContents, Document>()
+let checking = false
+let quitting = false
+
+function decide(entry: Document, timeout = false, context = entry.context) {
+  const { guest } = entry
+  if (guest.isDestroyed() || context.window.isDestroyed()) return true
+  const origin = webURL(guest.getURL())?.origin
+  if (!origin) return true
+  return (
+    dialog.showMessageBoxSync(context.window, {
+      type: 'warning',
+      title: origin,
+      message: timeout ? 'Page is not responding. Leave site?' : 'Leave site?',
+      detail: 'Changes that you made may not be saved.\n\n' + origin,
+      buttons: ['Cancel', 'OK'],
+      defaultId: 1,
+      cancelId: 0,
+      noLink: true,
+    }) === 1
+  )
+}
+
+export function watchDocument(context: WindowContext, guest: WebContents, pageId: string) {
+  const entry: Document = { context, guest, pageId, interactive: false, edited: false, generation: 0 }
+  documents.set(guest, entry)
+  guest.once('destroyed', () => documents.delete(guest))
+  guest.on('did-navigate', () => {
+    entry.interactive = false
+    entry.edited = false
+    entry.generation++
+  })
+  guest.on('before-mouse-event', (_, input) => {
+    if (input.type === 'mouseDown') entry.interactive = true
+  })
+  guest.on('before-input-event', (_, input) => {
+    if (input.type === 'keyDown') entry.interactive = true
+  })
+  guest.ipc.on('arc:edited', (event) => {
+    if (event.senderFrame === guest.mainFrame) {
+      entry.interactive = true
+      entry.edited = true
+    }
+  })
+  // For real navigations Chromium runs the site's own handlers. Electron's
+  // preventDefault means "override the veto", so only call it after OK.
+  guest.on('will-prevent-unload', (event) => {
+    if (decide(entry)) event.preventDefault()
+    else if (!guest.isDestroyed())
+      send(context, 'stayedOnPage', {
+        pageId,
+        id: guest.id,
+        url: guest.getURL(),
+        title: guest.getTitle(),
+      })
+  })
+}
+
+// A same-Profile history transfer may restore edited controls without
+// another user input event. Preserve the idle-cleanup protection.
+export function resumeEdit(guest: WebContents) {
+  const entry = documents.get(guest)
+  if (entry) entry.edited = true
+}
+
+export function activeEdits(context: WindowContext) {
+  const tabs: string[] = []
+  for (const entry of documents.values()) {
+    if (!entry.edited || entry.context.store !== context.store) continue
+    const page = findPage(context.store.data, entry.pageId)
+    if (page) tabs.push(page.tab.id)
+  }
+  return tabs
+}
+
+// Removing an Electron webview destroys it without consulting the page.
+// Ask the top document in an isolated world before mutating the workspace.
+// No return text, page content, or form value crosses this boundary.
+function wantsToStay() {
+  if (!navigator.userActivation.hasBeenActive) return false
+  const event = document.createEvent('BeforeUnloadEvent')
+  event.initEvent('beforeunload', false, true)
+  window.dispatchEvent(event)
+  return event.defaultPrevented || Boolean(event.returnValue)
+}
+
+async function inspect(entry: Document) {
+  const { guest } = entry
+  if (guest.isDestroyed() || !webURL(guest.getURL()) || guest.isCrashed()) return false
+  let timer: NodeJS.Timeout | undefined
+  try {
+    return await Promise.race([
+      guest
+        .executeJavaScriptInIsolatedWorld(218, [{ code: '(' + wantsToStay.toString() + ')()' }])
+        .then((value) => value === true),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 1600)
+      }),
+    ])
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function candidates(match: (e: Document) => boolean) {
+  return [...documents.values()].filter(
+    (entry) => entry.interactive && match(entry) && !entry.guest.isDestroyed(),
+  )
+}
+
+async function confirm(entries: Document[], parent?: WindowContext) {
+  if (checking) return false
+  if (!entries.length) return true
+  checking = true
+  try {
+    const generations = entries.map((e) => e.generation)
+    const answers = await Promise.all(entries.map(inspect))
+    for (const [i, entry] of entries.entries()) {
+      if (entry.guest.isDestroyed()) continue
+      if (entry.generation !== generations[i]) return false
+      if (answers[i] !== false && !decide(entry, answers[i] === null, parent)) return false
+    }
+    return true
+  } finally {
+    checking = false
+  }
+}
+
+export async function confirmHandoff(guest: WebContents, target: WindowContext) {
+  const entry = documents.get(guest)
+  if (!entry?.interactive || !entry.edited) return true
+  const allowed = await confirm([entry], target)
+  if (
+    !allowed &&
+    !entry.context.window.isDestroyed() &&
+    !target.window.isDestroyed() &&
+    target.window.isFocused()
+  ) {
+    entry.context.window.show()
+    entry.context.window.focus()
+  }
+  return allowed
+}
+
+export function confirmPages(context: WindowContext, ids: string[]) {
+  const pages = new Set(ids)
+  return confirm(candidates((entry) => entry.context.store === context.store && pages.has(entry.pageId)))
+}
+
+// Quit and window close wait for a single decision across all affected
+// documents. A cancellation must not remove one tab, snapshot a shorter
+// session, or leave the next attempt armed to bypass the page.
+export function guardWindow(context: WindowContext) {
+  const win = context.window
+  let confirmed = false
+  win.on('close', (event) => {
+    if (confirmed || quitting || context.promoted || event.defaultPrevented) return
+    // A completed move emptied this temporary window. Its documents
+    // already consented, but their webviews may be one frame behind.
+    if (context.options.mode === 'blank' && !context.store.data.spaces[0].today.length) return
+    const targets = candidates((e) => e.context === context)
+    if (!targets.length) return
+    event.preventDefault()
+    void confirm(targets).then((allow) => {
+      if (!allow || win.isDestroyed()) return
+      confirmed = true
+      try {
+        win.close()
+      } finally {
+        confirmed = false
+      }
+    })
+  })
+}
+
+export function guardQuit(warn: () => boolean, save: () => void) {
+  app.on('before-quit', (event) => {
+    if (event.defaultPrevented) return
+    if (quitting) {
+      save()
+      return
+    }
+    if (checking || !warn()) {
+      event.preventDefault()
+      return
+    }
+    const targets = candidates(() => true)
+    if (!targets.length) {
+      quitting = true
+      save()
+      return
+    }
+    event.preventDefault()
+    void confirm(targets).then((allow) => {
+      if (!allow) return
+      quitting = true
+      app.quit()
+    })
+  })
+}

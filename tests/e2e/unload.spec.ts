@@ -1,0 +1,252 @@
+import { pick } from './nativeMenu'
+import { test, expect, primary, type Desktop } from './browser'
+
+type Dialogs = typeof globalThis & { asked: Electron.MessageBoxSyncOptions[] }
+async function answer(d: Desktop, choices: number[]) {
+  await d.app.evaluate(({ dialog }, choices) => {
+    const records = ((globalThis as Dialogs).asked = [] as Electron.MessageBoxSyncOptions[])
+    dialog.showMessageBoxSync = (...args: unknown[]) => {
+      records.push(args.at(-1) as Electron.MessageBoxSyncOptions)
+      return choices.shift() ?? 1
+    }
+  }, choices)
+}
+const questions = (d: Desktop) => d.app.evaluate(() => (globalThis as Dialogs).asked)
+async function draft(d: Desktop, property = false) {
+  await d.guestClick('input')
+  await d.guest(`
+    document.querySelector('input').value='Unsent note'
+    window.askCount=0
+    if(${property}) window.onbeforeunload=()=>{window.askCount++;return "Do not display site text"}
+    else window.addEventListener('beforeunload',e=>{window.askCount++;e.preventDefault();e.returnValue=true})
+    true`)
+}
+const command = (d: Desktop, id: string) =>
+  d.page.evaluate((id) => window.arc.request('command', { id }), id)
+const verify = async (d: Desktop, count: number) => {
+  await expect.poll(async () => (await questions(d)).length).toBe(count)
+  expect((await questions(d))[count - 1]).toMatchObject({
+    type: 'warning',
+    message: 'Leave site?',
+    buttons: ['Cancel', 'OK'],
+    cancelId: 0,
+  })
+  expect((await questions(d))[count - 1].detail).toBe(
+    'Changes that you made may not be saved.\n\n' + new URL(d.url).origin,
+  )
+  expect(await d.guest('window.askCount')).toBe(count)
+  expect(await d.guest("document.querySelector('input').value")).toBe('Unsent note')
+}
+
+test('a site vetoes navigation, then an accepted retry reaches the next page', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await answer(d, [0, 1])
+  await draft(d)
+  await d.guestClick('#link')
+  await verify(d, 1)
+  expect(await d.guest('location.href')).toBe(d.url)
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  expect(await questions(d)).toHaveLength(2)
+})
+
+test('declining Archive or Clear keeps every tab and the live draft, and the next attempt asks again', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await answer(d, [0, 0, 1])
+  await draft(d, true)
+  const ids = (await d.snapshot()).spaces[0].today
+  await d.guestKey('W', [primary])
+  await verify(d, 1)
+  await command(d, 'clearToday')
+  await verify(d, 2)
+  expect((await d.snapshot()).spaces[0].today).toEqual(ids)
+  expect((await d.snapshot()).archive).toHaveLength(0)
+  await command(d, 'clearToday')
+  await expect.poll(async () => (await d.snapshot()).archive.length).toBe(2)
+  expect(await questions(d)).toHaveLength(3)
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(0)
+})
+
+test('Cancel preserves the split and its current document, then OK closes only that pane', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  await answer(d, [0, 1])
+  await draft(d)
+  await command(d, 'removePane')
+  await verify(d, 1)
+  await expect(d.page.locator('.page-frame.visible.split')).toHaveCount(2)
+  await d.guestKey('W', [primary])
+  await d.ready('Hotel de Russie')
+  await expect(d.page.locator('.page-frame.visible.split')).toHaveCount(0)
+  expect(await questions(d)).toHaveLength(2)
+})
+
+test('Cancel on a window close and repeated Quit neither loses the page nor skips a later prompt', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await answer(d, [0, 0, 0, 1])
+  await draft(d)
+  await d.page.evaluate(() => window.arc.request('window', 'close'))
+  await verify(d, 1)
+  for (const count of [2, 3]) {
+    await d.app.evaluate(({ app }) => app.quit())
+    await verify(d, count)
+  }
+  const closed = d.app.waitForEvent('close')
+  await d.app.evaluate(({ app }) => app.quit()).catch(() => {})
+  await closed
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Testing')
+})
+
+test('changing Profile or deleting a Space cannot discard a canceled draft', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await answer(d, [0, 0, 1])
+  await draft(d)
+  const source = (await d.snapshot()).spaces[0]
+  await command(d, 'newProfile')
+  const profile = p.getByRole('dialog', { name: 'New Profile' })
+  await profile.getByLabel('Profile name').fill('Travel')
+  await profile.getByRole('button', { name: /Create Profile/ }).click()
+  await verify(d, 1)
+  expect((await d.snapshot()).profiles).toHaveLength(1)
+  await profile.getByRole('button', { name: /Cancel/ }).click()
+  await pick(d, p.getByLabel('Switch to Personal', { exact: true }), ['Delete Space'])
+  const remove = p
+    .getByRole('dialog', { name: /Delete your .*Personal/ })
+    .getByRole('button', { name: /Delete/ })
+  await remove.click()
+  await verify(d, 2)
+  expect((await d.snapshot()).spaces[0].id).toBe(source.id)
+  await remove.click()
+  await expect.poll(async () => (await d.snapshot()).spaces.length).toBe(1)
+  expect(await questions(d)).toHaveLength(3)
+})
+
+test('a background document with an edited field stays protected from idle cleanup until the next navigation', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const tab = (await d.snapshot()).spaces[0].activeId!
+  await d.guestClick('input')
+  await d.guest("document.execCommand('insertText',false,' unsent')")
+  const kept = () => d.page.evaluate(() => window.arc.request('protectedTabs', undefined))
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await expect.poll(kept).toContain(tab)
+  await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  await d.page.locator('.side-row.tab').filter({ hasText: 'A postcard from Rome' }).click()
+  await expect.poll(kept).not.toContain(tab)
+})
+
+test('a declined Command Bar address keeps the original tab, its title, and its per-page settings', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await answer(d, [0, 1])
+  await draft(d)
+  await command(d, 'devMode')
+  await expect(d.page.locator('.dev-toolbar')).toHaveCount(0)
+  await command(d, 'zoomIn')
+  const currentPage = async () => {
+    const data = await d.snapshot()
+    const tab = data.items[data.spaces[0].activeId!]
+    return tab.kind === 'tab' ? tab.pages[0] : undefined
+  }
+  await expect.poll(async () => (await currentPage())?.zoom).toBeDefined()
+  const original = await currentPage()
+  const go = async () => {
+    await d.guestKey('L', [primary])
+    await d.enter(d.url + 'next')
+  }
+  await go()
+  await verify(d, 1)
+  expect(await currentPage()).toEqual(original)
+  expect(await d.guest('location.href')).toBe(d.url)
+  await go()
+  await d.ready('Italian Gardens')
+  await expect.poll(async () => (await currentPage())?.url).toBe(d.url + 'next')
+  expect(await questions(d)).toHaveLength(2)
+})
+
+test('a declined move into a blank window creates no additional window', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await answer(d, [0, 1])
+  await draft(d)
+  const original = (await d.snapshot()).spaces[0].today[0]
+  const transfer = () =>
+    d.page.evaluate(
+      (id) => window.arc.request('transferTabs', { ids: [id], point: { x: 400, y: 300 } }),
+      original,
+    )
+  expect(await transfer()).toBe(false)
+  await verify(d, 1)
+  expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(1)
+  const next = d.app.waitForEvent('window')
+  expect(await transfer()).toBe(true)
+  const b = await next
+  await expect(b.locator('.blank-header')).toContainText('This Window')
+  expect((await d.snapshot()).items[original]).toBeUndefined()
+  expect(await questions(d)).toHaveLength(2)
+})
+
+test('declining to move a draft between regular windows refocuses the live document', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const first = await d.app.browserWindow(d.page)
+  await answer(d, [0, 1])
+  await draft(d)
+  await d.guest(
+    'document.querySelector("input").select();document.execCommand("insertText",false,"Unsent note")',
+  )
+  const second = d.app.waitForEvent('window')
+  await d.guestKey('N', [primary])
+  const b = await second
+  await expect(b.locator('.command')).toBeVisible()
+  await b.keyboard.press('Escape')
+  await b.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await verify(d, 1)
+  await expect.poll(() => first.evaluate((w) => w.isFocused())).toBe(true)
+  await expect(b.locator('.elsewhere')).toBeVisible()
+  const handle = await d.app.browserWindow(b)
+  await handle.evaluate((w) => w.focus())
+  await expect(b.locator('webview')).toHaveCount(1)
+  await expect(d.page.locator('webview')).toHaveCount(0)
+  expect(await questions(d)).toHaveLength(2)
+  await handle.dispose()
+  await first.dispose()
+})

@@ -6,7 +6,7 @@ import type { ID, Theme } from '../../shared/types'
 import { current, dismiss, hidePanel, organize, selectInWindow, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
 import { WindowHeader } from '../browser/Toolbar'
-import { focusSpace } from '../browser/navigation'
+import { canCloseTabs, focusSpace } from '../browser/navigation'
 import { IconPicker } from './IconPicker'
 import { SymbolMark } from '../common/SymbolMark'
 import { ThemeCard } from './ThemePicker'
@@ -118,9 +118,11 @@ export function NewSpace({ move, convert }: { move?: ID[]; convert?: ID }) {
       hidePanel(d)
     })
   }
-  function create(e: FormEvent) {
+  async function create(e: FormEvent) {
     e.preventDefault()
     if (!valid || drawer || creating) return
+    const ids = folder?.children ?? move
+    if (ids?.length && profileId !== current(s).profile.id && !(await canCloseTabs(ids))) return
     if (!s.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       finish()
       return

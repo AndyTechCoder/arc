@@ -1,4 +1,5 @@
 import { screen } from 'electron'
+import { confirmPages } from './unload'
 import { produceWithPatches } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { transferPlan, receiveTabs, finishTransfer, tearOffBounds } from '../shared/standalone'
@@ -7,7 +8,7 @@ import { broadcast, send, windows, type WindowContext } from './windows'
 
 type Open = (options: WindowOptions) => WindowContext
 
-export function transferTabs(
+export async function transferTabs(
   source: WindowContext,
   options: Requests['transferTabs'][0],
   open: Open,
@@ -19,8 +20,23 @@ export function transferTabs(
   const space = from.data.spaces.find((s) => s.id === source.state.spaceId)
   if (!space) return false
   const ids = options.ids ?? (mode === 'blank' ? space.today : [])
-  const plan = transferPlan(from.data, space.id, ids)
+  let plan = transferPlan(from.data, space.id, ids)
   if (!plan.tabs.length) return false
+  if (plan.remove.length) {
+    const moved = (p: typeof plan) =>
+      p.tabs.filter((t) => p.remove.includes(t.id)).flatMap((t) => t.pages.map((page) => page.id))
+    const leaving = moved(plan)
+    if (
+      !(await confirmPages(source, leaving)) ||
+      source.window.isDestroyed() ||
+      source.state.spaceId !== space.id
+    )
+      return false
+    // Keep metadata that arrived while waiting for the site, but never
+    // discard an additional pane that didn't take part in the decision.
+    plan = transferPlan(from.data, space.id, ids)
+    if (!plan.tabs.length || moved(plan).some((id) => !leaving.includes(id))) return false
+  }
   let target: WindowContext | undefined
   let targetSpace = options.spaceId
   if (targetSpace) {

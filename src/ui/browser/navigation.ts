@@ -190,18 +190,24 @@ function loadInGuest(id: ID, url: string) {
   })
 }
 
-export function replacePage(id: ID, url: string, title = '') {
+export async function replacePage(id: ID, url: string, title = '') {
   if (!webURL(url) && !internalURL(url)) return
   const previous = pageById(get(), id)
   if (!previous) return
   const reload = previous.url === url
+  const live = !reload && !!get().awake[id]?.hasDocument && liveViews.has(id)
+  if (live && internalURL(url)) {
+    if (!(await canLeave([id])) || pageById(get(), id)?.url !== previous.url) return
+  }
   update((s) => {
     const page = pageById(s, id)
     if (!page) return
     hidePanel(s)
     s.find = undefined
-    page.url = url
-    if (!reload) {
+    // The current document can veto the new location. Let did-navigate
+    // commit a live web destination and its per-host preferences together.
+    if (!reload && (!live || !webURL(url))) {
+      page.url = url
       page.title = title || displayURL(url)
       page.favicon = undefined
       delete page.developer
@@ -248,8 +254,8 @@ export function resetTab(tabId: ID, pageId?: ID) {
     if (!tab) return
     for (const page of tab.pages) {
       if ((pageId && pageId !== page.id) || !page.home || page.url === page.home.url) continue
-      resetPage(page)
-      changes.push({ id: page.id, url: page.url })
+      changes.push({ id: page.id, url: page.home.url })
+      if (!s.awake[page.id]?.hasDocument || !liveViews.has(page.id)) resetPage(page)
     }
   })
   for (const change of changes) loadInGuest(change.id, change.url)
@@ -421,6 +427,10 @@ export async function closePeek(source: 'control' | 'backdrop' = 'control') {
   if (!waiting && s.awake[id]?.media?.call) return askClosePeek('call')
   if (waiting && source === 'backdrop' && s.peekClose?.reason === 'call') return
   closing = id
+  if (!(await canLeave([id])) || get().peek?.id !== id) {
+    if (closing === id) closing = undefined
+    return
+  }
   await animatePeek(id, true)
   if (closing === id) closing = undefined
   if (get().peek?.id !== id) return
@@ -440,9 +450,11 @@ export function promote(spaceId = get().spaceId, axis?: Axis) {
   const page = state.peek ?? state.little
   if (!page) return
   if (state.options.mode === 'little') {
-    void request('command', { id: 'open', url: page.url, spaceId }).then(() =>
-      request('window', 'close'),
-    )
+    void canLeave([page.id]).then(async (allowed) => {
+      if (!allowed || get().little?.id !== page.id) return
+      await request('command', { id: 'open', url: page.url, spaceId })
+      await request('window', 'close')
+    })
   } else {
     openURL(page.url, {
       page,
@@ -511,9 +523,30 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
   }
 }
 
-export function closeTabs(ids: ID[], remove = false, clearing = false, returnTo?: ID) {
-  if (!ids.length) return
+async function canLeave(ids: ID[]) {
+  try {
+    return await request('confirmPages', ids)
+  } catch (error) {
+    notifyError(error)
+    return false
+  }
+}
+
+export function canCloseTabs(ids: ID[]) {
+  const s = get()
+  const pages = descendants(s.data, ids).flatMap((id) => {
+    const tab = tabById(s.data, id)
+    if (!tab) return []
+    const peek = s.peekOwner === id ? s.peek : s.parked[id]
+    return [...tab.pages.map((p) => p.id), ...(peek ? [peek.id] : [])]
+  })
+  return canLeave(pages)
+}
+
+export async function closeTabs(ids: ID[], remove = false, clearing = false, returnTo?: ID) {
+  if (!ids.length) return false
   const { spaceId } = get()
+  if (!(await canCloseTabs(ids)) || get().spaceId !== spaceId) return false
   const active = current().tab?.id
   organize((s) => {
     const { tab, space, profile } = current(s)
@@ -555,6 +588,7 @@ export function closeTabs(ids: ID[], remove = false, clearing = false, returnTo?
   })
   if (clearing) toast(ids.length + ' tab' + (ids.length === 1 ? '' : 's') + ' archived', 'Undo', 'undo')
   focusContent()
+  return true
 }
 
 export function closeCurrent() {
@@ -663,7 +697,14 @@ export function pin(tab: Tab, spaceId = get().spaceId) {
   })
 }
 
-export function moveTo(ids: ID[], dest: Position, follow = false, reveal = true) {
+export async function moveTo(ids: ID[], dest: Position, follow = false, reveal = true) {
+  const { data, spaceId } = get()
+  const target = spaceById(data, dest.spaceId)
+  const changesProfile = ids.some((id) => {
+    const from = locate(data, id, spaceId)
+    return from && spaceById(data, from.spaceId).profileId !== target.profileId
+  })
+  if (changesProfile && !(await canCloseTabs(ids))) return
   const active = current().tab?.id
   let moved = false
   organize((s) => {
@@ -702,7 +743,9 @@ export function joinTabs(
   else focusContent()
 }
 
-export function separate(tabId: ID, pageId?: ID, close = false) {
+export async function separate(tabId: ID, pageId?: ID, close = false) {
+  if (close && pageId && !(await canLeave([pageId]))) return
+  if (!tabById(get().data, tabId)?.pages.some((page) => !pageId || page.id === pageId)) return
   organize((s) => {
     if (pageId) separatePage(s.data, tabId, pageId, s.spaceId, close)
     else splitApart(s.data, tabId, s.spaceId)

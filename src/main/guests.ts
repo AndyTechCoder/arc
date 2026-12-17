@@ -23,6 +23,7 @@ import { watchPlayer, exitPlayer } from './player'
 import { profileSession } from './sessions'
 import { applyPageFilters } from './filters'
 import { pageShortcuts } from './shortcutChoice'
+import { watchDocument } from './unload'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
 import { startNavigation } from './navigationGuest'
@@ -221,6 +222,7 @@ export function allowGuests(ctx: WindowContext) {
       return
     }
     if (!ownsPage(ctx, launch)) return
+    watchDocument(ctx, guest, launch.pageId)
     applyPageFilters(guest, ctx.shared, launch.profileId)
     guest.ipc.on('arc:site-palette', (event) => {
       // A page can read its palette from its very first inline script.
