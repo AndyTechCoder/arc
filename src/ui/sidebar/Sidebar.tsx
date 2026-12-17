@@ -52,6 +52,7 @@ import { Address, WindowHeader } from '../browser/Toolbar'
 import {
   closeTabs,
   editItem,
+  focusContent,
   focusTab,
   joinTabs,
   openBar,
@@ -61,6 +62,7 @@ import {
 } from '../browser/navigation'
 import { duplicateTab, execute } from '../browser/actions'
 import { itemMenu } from './context'
+import { openedOnPress, press, stopSprings } from './press'
 import { beginDrag, indicator } from './drag'
 import { Speaker } from './NowPlaying'
 import { Shelf } from './Shelf'
@@ -125,6 +127,10 @@ function select(event: MouseEvent, id: ID, pageId?: ID) {
     }
     return
   }
+  if (openedOnPress(event) && tab?.id === id && (!pageId || tab.activePage === pageId) && !get().panel) {
+    focusContent()
+    return
+  }
   focusTab(id, pageId)
 }
 
@@ -136,6 +142,7 @@ function itemEvents(id: ID) {
       void itemMenu(id, e.currentTarget, e.altKey).catch(notifyError)
     },
     onPointerDown: (e: PointerEvent<HTMLElement>) => beginDrag(e, id),
+    onMouseDown: (e: MouseEvent<HTMLElement>) => press(e, id),
     onAuxClick: (e: MouseEvent) => {
       if (e.button === 1 && get().data.items[id]?.kind === 'tab') closeTabs([id])
     },
@@ -579,6 +586,7 @@ function Row({
           item.pages.map((p) => (
             <button
               key={p.id}
+              data-page={p.id}
               className={'pane-chip' + (p.id === item.activePage ? ' active' : '')}
               data-sharing={s.sharing.some((share) => share.sharedPage === p.id) || undefined}
               onClick={(e) => select(e, item.id, p.id)}
@@ -834,6 +842,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
             className={'side-row new-tab' + (adding ? ' current' : '')}
             id={ringId(space.id, null)}
             aria-pressed={adding}
+            onMouseDown={(e) => press(e)}
             onDoubleClick={(e) => e.stopPropagation()}
             onClick={() => openBar()}
             aria-label="New Tab"
@@ -1006,6 +1015,10 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
       s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
     )
   const sidebar = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (!s.data.settings.animations) stopSprings()
+    return stopSprings
+  }, [s.data.settings.animations])
   function key(e: KeyboardEvent) {
     if ((e.target as HTMLElement).tagName === 'INPUT' || e.altKey || e.metaKey || e.ctrlKey) return
     if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return

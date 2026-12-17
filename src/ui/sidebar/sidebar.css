@@ -417,9 +417,6 @@
 .favorite:hover {
   background: var(--tile-hover);
 }
-.favorite:active {
-  transform: scale(0.99);
-}
 .recording-dot {
   --recording-red: #ff3b30;
   display: block;

@@ -1,3 +1,4 @@
+import { releasePress } from './press'
 import { pulse } from '../common/haptics'
 import type { PointerEvent as ReactPointer } from 'react'
 import type { ID } from '../../shared/types'
@@ -128,7 +129,11 @@ function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
 }
 
 export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
-  if (e.button !== 0 || get().editing || (e.target as Element).closest('input,.row-action,.row-close'))
+  if (
+    e.button !== 0 ||
+    get().editing ||
+    (e.target as Element).closest('input,.row-action,.row-close,.tab-speaker,.return-pin')
+  )
     return
   const rect = e.currentTarget.getBoundingClientRect()
   const startX = e.clientX,
@@ -141,7 +146,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     state.data.items[id]?.kind === 'tab' &&
     original !== id &&
     !current(state).tab?.pages.some((p) => p.url.startsWith('arc://easel/')) &&
-    locate(state.data, id, state.spaceId)?.zone === 'today' &&
+    locate(state.data, id, state.spaceId)?.zone !== 'favorites' &&
     !e.altKey &&
     !e.metaKey &&
     !e.ctrlKey &&
@@ -160,13 +165,51 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   let ready: ID | undefined
   let holdTimer = 0
   let offered: string | undefined
+  let scrollFrame = 0
+  let previousTime = 0
+  // Keep the target under a stationary pointer. Stop at the list
+  // boundary so a drop onto Favorites or the dock does not scroll it.
+  function speed(box: Element, x: number, y: number) {
+    const rect = box.getBoundingClientRect()
+    if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) return 0
+    const band = 24
+    const top = y - rect.top
+    const bottom = rect.bottom - y
+    if (top < band && box.scrollTop > 0) return -((band - top) / band)
+    if (bottom < band && box.scrollTop + box.clientHeight < box.scrollHeight)
+      return (band - bottom) / band
+    return 0
+  }
+  function advance(time: number) {
+    const drag = get().drag
+    const box = document.querySelector('.space-page.outgoing .space-scroll')
+    scrollFrame = 0
+    if (!drag || !box) return
+    const rate = speed(box, drag.x, drag.y)
+    if (!rate) return
+    const distance = Math.max(1, Math.min(32, Math.max(0, time - previousTime)) * 0.7 * Math.abs(rate))
+    box.scrollBy(0, Math.sign(rate) * distance)
+    position(drag.x, drag.y)
+    previousTime = time
+  }
   function position(x: number, y: number) {
+    const box = document.querySelector('.space-page.outgoing .space-scroll')
+    const scrolling = !!(box && speed(box, x, y))
+    if (scrolling && !scrollFrame) {
+      previousTime = performance.now()
+      scrollFrame = requestAnimationFrame(advance)
+    } else if (!scrolling && scrollFrame) {
+      cancelAnimationFrame(scrollFrame)
+      scrollFrame = 0
+    }
     const drag: Drag = { ...base, x, y }
-    Object.assign(drag, targetAt(drag, x, y, ready))
+    Object.assign(drag, targetAt(drag, x, y, scrolling ? undefined : ready))
     const next = offeredSlot(drag)
     if (next && next !== offered) pulse('reorder')
     offered = next
-    const center = drag.holding ?? (drag.split?.surface === 'row' ? drag.over : undefined)
+    const center = scrolling
+      ? undefined
+      : (drag.holding ?? (drag.split?.surface === 'row' ? drag.over : undefined))
     if (holding !== center) {
       clearTimeout(holdTimer)
       holding = center
@@ -188,21 +231,14 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     if (!started) {
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return
       started = true
+      releasePress()
       pointer.setPointerCapture?.(pointerId)
       document.body.classList.add('grabbing')
-      if (pickUp)
+      if (pickUp && current().tab?.id !== id)
         update((s) => {
           selectTab(s.data, id, s.spaceId)
           selectInWindow(s, id)
         })
-    }
-    const box = document.querySelector('.space-scroll')
-    if (box) {
-      const r = box.getBoundingClientRect()
-      if (ev.clientX < r.right) {
-        if (ev.clientY < r.top + 22) box.scrollBy(0, -10)
-        if (ev.clientY > r.bottom - 22) box.scrollBy(0, 10)
-      }
     }
     position(ev.clientX, ev.clientY)
   }
@@ -218,6 +254,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   }
   function done(ev?: PointerEvent) {
     if (ev && ev.pointerId !== pointerId) return
+    cancelAnimationFrame(scrollFrame)
     clearTimeout(holdTimer)
     window.removeEventListener('keydown', escape, true)
     window.removeEventListener('blur', cancel)

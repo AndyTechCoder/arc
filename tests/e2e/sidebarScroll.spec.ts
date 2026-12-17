@@ -320,3 +320,107 @@ test('with the sidebar hidden, Control-Space toggles a temporary overlay and kee
   expect(performance.now() - stamp).toBeGreaterThan(2350)
   await expect(root).toHaveClass(/sidebar-hidden/)
 })
+
+test('a held tab opens on the plain press and bounces to 99.2 percent while modifiers preserve the selection', async ({
+  desktop: d,
+}) => {
+  const p = await journal(d)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const first = p.locator('.side-row.tab').first()
+  const last = p.locator('.side-row.tab').last()
+  const animation = (row: typeof first) =>
+    row.evaluate((el) => {
+      const press = el.getAnimations().find((a) => a.id === 'sidebar-press')!
+      press.pause()
+      press.currentTime = 116
+      const peak = Number(getComputedStyle(el).scale)
+      press.finish()
+      return { peak, end: Number(getComputedStyle(el).scale) }
+    })
+  await p.mouse.move(94, 381)
+  await p.mouse.down()
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  const sample = await animation(first)
+  expect(sample.peak).toBeCloseTo(0.9907, 4)
+  expect(sample.end).toBeCloseTo(0.992, 4)
+  await d.ready('Hotel de Russie')
+  await p.mouse.up()
+  await expect(first).toHaveCSS('scale', 'none')
+  const mod = primary === 'meta' ? 'Meta' : 'Control'
+  await p.keyboard.down(mod)
+  await p.mouse.move(98, 422)
+  await p.mouse.down()
+  await expect(last).toHaveAttribute('aria-pressed', 'false')
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await p.mouse.up()
+  await p.keyboard.up(mod)
+  await expect(p.locator('.side-row.multi')).toHaveCount(2)
+  await p.mouse.move(94, 422)
+  await p.mouse.down()
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await p.mouse.move(97, 409)
+  await expect(p.locator('.drag-preview')).toBeVisible()
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await p.mouse.move(61, 114)
+  await p.mouse.down()
+  const favorite = await animation(p.locator('.favorite').first())
+  expect(favorite.peak).toBeCloseTo(0.9884, 4)
+  expect(favorite.end).toBeCloseTo(0.99, 4)
+  // Cancel the lift without navigating to an external site.
+  await p.mouse.move(50, 130)
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await p.mouse.move(111, 200)
+  await p.mouse.down()
+  expect(
+    await p
+      .locator('.side-row.folder')
+      .first()
+      .evaluate((el) => el.getAnimations().some((a) => a.id === 'sidebar-press')),
+  ).toBeFalsy()
+  await p.mouse.up()
+  await p.mouse.click(120, 500)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await p.mouse.move(93, 422)
+  await p.mouse.down()
+  await expect(last).toHaveAttribute('aria-pressed', 'true')
+  expect(
+    await last.evaluate((el) => el.getAnimations().some((a) => a.id === 'sidebar-press')),
+  ).toBeFalsy()
+  await p.mouse.up()
+})
+
+test('a held drag scrolls the rows in either direction, stops by Favorites and cancels without dropping', async ({
+  desktop: d,
+}) => {
+  const p = await journal(d, 28)
+  const view = p.locator('.space-scroll')
+  const last = p.locator('.side-row.tab').last()
+  const offset = () => view.evaluate((node) => node.scrollTop)
+  const start = await offset()
+  expect(start).toBeGreaterThan(500)
+  const { x, y } = (await last.boundingBox())!
+  await p.mouse.move(x + 65, y + 18)
+  await p.mouse.down()
+  await p.mouse.move(x + 70, y + 12)
+  await p.mouse.move(80, 184)
+  await expect.poll(offset).toBeLessThan(start - 160)
+  const top = await offset()
+  await p.mouse.move(72, 588)
+  await expect.poll(offset).toBeGreaterThan(top + 95)
+  await p.mouse.move(60, 112)
+  await expect(p.locator('.drag-preview.favorite-drag')).toHaveCount(1)
+  const still = await offset()
+  await view.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  )
+  expect(await offset()).toBe(still)
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await expect(p.locator('.drag-preview')).toHaveCount(0)
+  await expect(last).toHaveAttribute('aria-pressed', 'true')
+  expect((await d.snapshot()).profiles[0].favorites).toHaveLength(2)
+})

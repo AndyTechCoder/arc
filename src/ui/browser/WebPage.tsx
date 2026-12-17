@@ -26,6 +26,7 @@ import {
 } from '../store'
 import { gripArea } from '../../shared/windowDrag'
 import { sampleGuest } from '../sidebar/useEdge'
+import { pressingRow } from '../sidebar/press'
 import { changeActivePage, guestAction, handleLink, openBar } from './navigation'
 
 function boostStyle(boost?: Boost) {
@@ -454,6 +455,10 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
           !state.panel &&
           !state.editing &&
           !state.sidebarRing &&
+          // A press can wake a sleeping tab before the button comes
+          // up. Giving the guest focus now would cancel the host drag.
+          !pressingRow() &&
+          !state.drag &&
           !state.find &&
           state.focused &&
           (!info.waitingForFrame || document.hasFocus())
