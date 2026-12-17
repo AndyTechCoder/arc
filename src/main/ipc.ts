@@ -5,7 +5,7 @@ import { easelLink } from './easelLink'
 import { copyEaselItem, pasteEaselItem } from './easelClipboard'
 import { answerSheet } from './sheets'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
-import { feedback } from './appKit'
+import { feedback, appKit } from './appKit'
 import { setGrip } from './windowDrag'
 import { pointer, trackEdge } from './edge'
 import { translationPack, translationStorage } from './translation'
@@ -289,6 +289,11 @@ export function serveIPC(
         }),
       ])
       return url
+    },
+    desktopPicture: async (ctx) => {
+      if (!appKit || !ctx.shieldPages || !ctx.window.isFocused() || ctx.options.mode === 'settings')
+        return
+      return appKit.desktopPicture()
     },
     captureViewport: (ctx, id) => captureViewport(ownedGuest(ctx, id)),
     liveCapture,

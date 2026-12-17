@@ -193,9 +193,30 @@ test('full-page and portrait captures use real Chromium pixels', async ({ deskto
   await expect(p.getByText('Screenshot Copied to Clipboard')).toBeVisible()
   await p.getByLabel('Capture Window').click()
   await expect(p.locator('.portrait-sample')).toBeVisible()
+  await expect(p.locator('.toast')).toHaveCount(0)
+  const portrait = p.locator('.portrait')
+  await expect(portrait.locator('.popover-tip')).toBeVisible()
+  await expect(portrait).toHaveCSS('width', '260px')
+  await expect(portrait).toHaveCSS('height', '220px')
   await p.getByLabel('Watermark').click()
-  await p.getByLabel('Use Space Theme').click()
+  if (process.platform === 'darwin') {
+    await expect(p.getByLabel('Use Desktop Wallpaper')).toBeVisible()
+    await p.getByLabel('Portrait Color').press('ArrowRight')
+  } else await p.getByLabel('Use Space Theme').click()
   await d.snap(info.outputPath('portrait.png'))
+  const content = (await portrait.boundingBox())!
+  expect(await portrait.locator('.portrait-copy').boundingBox()).toMatchObject({
+    x: content.x + 10,
+    y: content.y + 10,
+    width: 240,
+    height: 32,
+  })
+  expect(await portrait.locator('.portrait-sample').boundingBox()).toMatchObject({
+    x: content.x + 10,
+    y: content.y + 50,
+    width: 240,
+    height: 128,
+  })
   expect(
     await p
       .locator('.portrait')
@@ -209,7 +230,10 @@ test('full-page and portrait captures use real Chromium pixels', async ({ deskto
     return nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer())).getSize().width
   })
   expect(width).toBe(5088)
-  expect((await d.snapshot()).settings.portrait).toMatchObject({ watermark: false, mode: 'theme' })
+  expect((await d.snapshot()).settings.portrait).toMatchObject({
+    watermark: false,
+    mode: process.platform === 'darwin' ? 'color' : 'theme',
+  })
 })
 test('Incognito captures cannot be saved into the normal Library', async ({ desktop: d }) => {
   await d.skip()

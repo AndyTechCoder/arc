@@ -1,13 +1,42 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Box } from '../../shared/capture'
 import type { Page, Preferences } from '../../shared/types'
-import { current, dismiss, notifyError, useUI } from '../store'
+import { current, dismiss, isMac, notifyError, request, useUI } from '../store'
 import { preference } from '../settings/Fields'
 import { AppMark } from '../common/Icons'
 import { IconButton, Popover } from '../common/Controls'
-import { portraitColors, portraitImage, stops } from './captureImage'
+import { portraitColors, portraitImage, renderColor, stops } from './captureImage'
 import { copiedScreenshot, saveCapture } from './captureActions'
 import { shutter } from '../common/sound'
+import { loadImage } from './easelDrawing'
+
+function useDesktopPicture(enabled: boolean) {
+  const [picture, show] = useState<HTMLImageElement | null>()
+  useEffect(() => {
+    if (!enabled) {
+      show(undefined)
+      return
+    }
+    let url: string | undefined
+    let canceled = false
+    void request('desktopPicture', undefined)
+      .then(async (bytes) => {
+        if (canceled) return
+        if (!bytes) return show(null)
+        url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }))
+        const image = await loadImage(url)
+        if (!canceled) show(image)
+      })
+      .catch(() => {
+        if (!canceled) show(null)
+      })
+    return () => {
+      canceled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [enabled])
+  return enabled ? picture : undefined
+}
 
 export function Portrait({ source, frame, page }: { source: string; frame: Box; page: Page }) {
   const s = useUI()
@@ -18,18 +47,24 @@ export function Portrait({ source, frame, page }: { source: string; frame: Box; 
     preference('portrait', { ...settings, ...val })
   const site = status?.color ?? space.theme.accent
   const colors = portraitColors(site, space.theme.colors, settings)
-  const siteColors = portraitColors(site, space.theme.colors, { ...settings, mode: 'site' })
+  const desktop = isMac() && settings.mode === 'wallpaper'
+  const picture = useDesktopPicture(desktop)
+  const loading = desktop && picture === undefined
+  const label = isMac() ? 'Use Desktop Wallpaper' : 'Use Space Theme'
+  const paper = picture ? 'center/cover url("' + picture.src + '")' : undefined
+  const gradient = colors.length === 1 ? colors[0] : 'linear-gradient(95deg,' + colors.join(',') + ')'
   const a = s.anchor
+  const beside = !a && frame.x >= 278
   const point = a
-    ? { x: a.x + a.width / 2 - 143, y: a.y + a.height + 4 }
+    ? { x: a.x + a.width / 2 - 130, y: a.y + a.height + 10 }
     : {
-        x: frame.x > 300 ? frame.x - 290 : frame.x + (frame.width - 286) / 2,
-        y: frame.y + (frame.height - 246) / 2,
+        x: beside ? frame.x - 270 : frame.x + (frame.width - 260) / 2,
+        y: frame.y + (frame.height - 220) / 2,
       }
   async function capture() {
     wait(true)
     try {
-      const result = await portraitImage(source, colors, settings.watermark)
+      const result = await portraitImage(source, colors, settings.watermark, picture || undefined)
       await saveCapture(result, page, { copy: true })
       shutter()
       dismiss()
@@ -41,17 +76,12 @@ export function Portrait({ source, frame, page }: { source: string; frame: Box; 
     }
   }
   return (
-    <Popover className="portrait" width={286} height={246} point={point}>
-      <button className="portrait-copy" onClick={() => void capture()} disabled={busy}>
+    <Popover className="portrait" width={260} height={220} point={point} arrow={!!a}>
+      {beside && <i className="popover-tip side" aria-hidden />}
+      <button className="portrait-copy" onClick={() => void capture()} disabled={busy || loading}>
         {busy ? 'Copying…' : 'Capture in Portrait Mode'}
       </button>
-      <div
-        className="portrait-sample"
-        style={{
-          background:
-            colors.length === 1 ? colors[0] : 'linear-gradient(95deg,' + colors.join(',') + ')',
-        }}
-      >
+      <div className="portrait-sample" style={{ background: paper || gradient }}>
         <img alt="Preview" width={140} src={source} />
         <IconButton
           label="Watermark"
@@ -66,7 +96,7 @@ export function Portrait({ source, frame, page }: { source: string; frame: Box; 
           aria-label="Use Website Color"
           title="Use Website Color"
           aria-pressed={settings.mode === 'site'}
-          style={{ background: siteColors[1] }}
+          style={{ background: renderColor(site) }}
           onClick={() => change({ mode: 'site' })}
         />
         <input
@@ -81,11 +111,11 @@ export function Portrait({ source, frame, page }: { source: string; frame: Box; 
           style={{ background: 'linear-gradient(to right,' + stops.join(',') + ')' }}
         />
         <button
-          aria-label="Use Space Theme"
-          title="Use Space Theme"
-          aria-pressed={settings.mode === 'theme'}
-          style={{ background: 'var(--gradient)' }}
-          onClick={() => change({ mode: 'theme' })}
+          aria-label={label}
+          title={picture === null ? 'Desktop image unavailable. Using the Space theme.' : label}
+          aria-pressed={settings.mode === 'theme' || settings.mode === 'wallpaper'}
+          style={{ background: paper || 'var(--gradient)' }}
+          onClick={() => change({ mode: isMac() ? 'wallpaper' : 'theme' })}
         />
       </div>
     </Popover>

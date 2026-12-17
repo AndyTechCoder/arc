@@ -1,6 +1,12 @@
-import { portraitGeometry, scaleBox, type Box } from '../../shared/capture'
+import {
+  portraitGeometry,
+  portraitTint,
+  sliderTint,
+  coverCrop,
+  scaleBox,
+  type Box,
+} from '../../shared/capture'
 import type { Preferences } from '../../shared/types'
-import { fromHex, toHex } from '../../shared/colors'
 import { loadImage } from './easelDrawing'
 
 export function canvas(size: { width: number; height: number }) {
@@ -53,7 +59,7 @@ export const stops = [
   '#6274b5',
 ]
 
-function renderColor(input: string) {
+export function renderColor(input: string) {
   const pen = canvas({ width: 1, height: 1 }).getContext('2d')!
   pen.fillStyle = '#5070eb'
   if (CSS.supports('color', input)) pen.fillStyle = input
@@ -67,17 +73,18 @@ function renderColor(input: string) {
   )
 }
 export function portraitColors(background: string, colors: string[], settings: Preferences['portrait']) {
-  if (settings.mode === 'theme') return colors.length ? colors : ['#e3c5fb', '#909bea']
-  const color =
-    settings.mode === 'site'
-      ? renderColor(background)
-      : stops[Math.round(settings.value * (stops.length - 1))]
-  const { h, s } = fromHex(color)
-  const saturation = Math.max(0.18, s)
-  return [toHex({ s: saturation, h: h - 30, b: 1 }), toHex({ s: saturation, h, b: 1 })]
+  if (settings.mode === 'theme' || settings.mode === 'wallpaper')
+    return colors.length ? colors : ['#e3c5fb', '#909bea']
+  const color = settings.mode === 'site' ? renderColor(background) : sliderTint(stops, settings.value)
+  return portraitTint(color)
 }
 
-export async function portraitImage(image: string, colors: string[], mark: boolean) {
+export async function portraitImage(
+  image: string,
+  colors: string[],
+  mark: boolean,
+  wallpaper?: HTMLImageElement,
+) {
   const source = await loadImage(image)
   const { w, h, ratio, margin, totalWidth, totalHeight } = portraitGeometry(
     source.naturalWidth,
@@ -86,10 +93,18 @@ export async function portraitImage(image: string, colors: string[], mark: boole
   const output = canvas({ width: totalWidth, height: totalHeight })
   const ctx = output.getContext('2d')!
   ctx.scale(ratio, ratio)
-  const background = ctx.createLinearGradient(0, 0, totalWidth / ratio, (totalHeight * 0.095) / ratio)
-  colors.forEach((color, i) => background.addColorStop(i / Math.max(1, colors.length - 1), color))
-  ctx.fillStyle = background
-  ctx.fillRect(0, 0, totalWidth / ratio, totalHeight / ratio)
+  const width = totalWidth / ratio,
+    height = totalHeight / ratio
+  if (wallpaper) {
+    const crop = coverCrop(wallpaper.naturalWidth, wallpaper.naturalHeight, width, height)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(wallpaper, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height)
+  } else {
+    const background = ctx.createLinearGradient(0, 0, width, width * 0.08749)
+    colors.forEach((color, i) => background.addColorStop(i / Math.max(1, colors.length - 1), color))
+    ctx.fillStyle = background
+    ctx.fillRect(0, 0, width, height)
+  }
   ctx.save()
   ctx.beginPath()
   ctx.roundRect(margin - 17, margin - 17, w + 34, h + 34, 18)
@@ -108,7 +123,7 @@ export async function portraitImage(image: string, colors: string[], mark: boole
     ctx.textAlign = 'center'
     ctx.fillStyle = '#ffffffcf'
     ctx.textBaseline = 'middle'
-    ctx.font = '600 72px Inter, sans-serif'
+    ctx.font = '600 80px -apple-system, Inter, sans-serif'
     ctx.fillText('Captured with Arc Rebuilt', margin + w / 2, h + 1.5 * margin)
   }
   return output.toDataURL('image/png')

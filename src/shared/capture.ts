@@ -52,6 +52,62 @@ export function scoreBox(
   return score
 }
 
+export function sliderTint(stops: string[], amount: number) {
+  const index = Math.min(1, Math.max(0, amount)) * (stops.length - 1)
+  const i = Math.floor(index)
+  const a = stops[i],
+    b = stops[i + 1] ?? a
+  return (
+    '#' +
+    [1, 3, 5]
+      .map((offset) => {
+        const left = parseInt(a.slice(offset, offset + 2), 16)
+        const right = parseInt(b.slice(offset, offset + 2), 16)
+        return Math.round(left + (right - left) * (index - i))
+          .toString(16)
+          .padStart(2, '0')
+      })
+      .join('')
+  )
+}
+
+// Portrait Mode's measured gradient uses the site's sRGB hue. The Space
+// picker turns its wheel in Display P3, which clips the cyan end here.
+export function portraitTint(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16))
+  const max = Math.max(r, g, b)
+  const range = max - Math.min(r, g, b)
+  const hue = !range
+    ? 0
+    : max === r
+      ? (g - b) / range
+      : max === g
+        ? 2 + (b - r) / range
+        : 4 + (r - g) / range
+  const saturation = max ? range / max : 0
+  // Approximate the boost in saturation in the reference's blue-site sample.
+  const strength = saturation + (1 - saturation) * 0.22
+  const color = (h: number) =>
+    '#' +
+    [5, 3, 1]
+      .map((i) => {
+        const k = (i + h + 6) % 6
+        const value = 1 - strength * Math.max(0, Math.min(k, 4 - k, 1))
+        return Math.round(value * 255)
+          .toString(16)
+          .padStart(2, '0')
+      })
+      .join('')
+  return [color(hue - 0.5), color(hue)]
+}
+
+export function coverCrop(width: number, height: number, destWidth: number, destHeight: number) {
+  const factor = Math.max(destWidth / width, destHeight / height)
+  const w = destWidth / factor,
+    h = destHeight / factor
+  return { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h }
+}
+
 export function portraitGeometry(width: number, height: number) {
   const margin = 384
   const w = 4320

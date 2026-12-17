@@ -87,9 +87,10 @@ static napi_value composeImage(napi_env env, napi_callback_info info) {
 }
 
 bool registerAppleEvents(napi_env env, napi_value exports);
+bool registerDesktopPicture(napi_env env, napi_value exports);
 
 static napi_value init(napi_env env, napi_value exports) {
-  if (!registerAppleEvents(env, exports)) return NULL;
+  if (!registerAppleEvents(env, exports) || !registerDesktopPicture(env, exports)) return NULL;
   napi_value handler;
   if (napi_create_function(env, "begin", NAPI_AUTO_LENGTH, begin, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "begin", handler) != napi_ok) return NULL;

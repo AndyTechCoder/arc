@@ -179,7 +179,7 @@ export interface Preferences {
   defaultSpace?: ID
   littleArchiveHours: number
   captureHintSeen: boolean
-  portrait: { mode: 'site' | 'color' | 'theme'; value: number; watermark: boolean }
+  portrait: { mode: 'site' | 'color' | 'theme' | 'wallpaper'; value: number; watermark: boolean }
   routes: Route[]
   pictureInPicture: boolean
   blockAds: boolean

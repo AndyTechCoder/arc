@@ -74,6 +74,10 @@ The ZIP of exported Easels includes each board’s text, artwork, link destinati
 
 Copying an object writes a picture, address or text to the system clipboard. An accompanying random marker allows pasting the editable object into another Easel in the same Profile while the app is running. Other apps can read the ordinary clipboard content. Image files saved in an Easel live under `Captures` in the application data directory.
 
+### Portrait Mode
+
+**Use Desktop Wallpaper** asks macOS for the desktop picture on the focused window's display. The app checks for a regular local image and reads a still frame for the preview and capture. It does not take a screenshot of your desktop. It strips file metadata, keeps the image in memory and remembers the background preference. Future Portrait previews use the current picture until you change that preference. The picture becomes visible around the page when you copy or save the result. The Space theme fills the background on Linux or if a still image is unavailable.
+
 ### Live captures
 
 A cropped, element or visible-page capture keeps the page address, viewport, scroll position and rectangle with its original image. **Show Live Website** asks for confirmation once per open editor. A live card opens the original web address in a sandboxed Chromium page with separate in-memory storage, muted sound, blocked downloads and device access denied. The site and its subresources can see your IP address and ordinary web requests. The card does not share your Profile’s cookies, saved sign-ins or extensions. Some sites may look different, require sign-in or refuse to load.

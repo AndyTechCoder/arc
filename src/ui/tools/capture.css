@@ -277,9 +277,15 @@
   touch-action: none;
 }
 .popover.portrait {
-  height: 246px;
-  padding: 23px 23px 15px;
-  overflow: clip;
+  /* 260 × 220 of content, plus the surrounding native shadow. */
+  height: 220px;
+  padding: 10px;
+  overflow: visible;
+}
+.portrait .popover-tip.side {
+  right: -20px;
+  top: calc(50% - 5px);
+  transform: rotate(90deg);
 }
 .portrait-copy {
   width: 240px;

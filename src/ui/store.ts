@@ -579,6 +579,7 @@ export function present(panel?: Panel, anchor?: Element | Anchor | null) {
   update((s) => {
     hidePanel(s)
     if (panel?.kind === 'newSpace' || panel?.kind === 'bar') s.library = undefined
+    if (panel?.kind === 'capture') s.toast = undefined
     s.panel = panel
     if (rect) s.anchor = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
   })
