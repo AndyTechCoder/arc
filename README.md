@@ -39,6 +39,8 @@ Choose **Window → Stay On Top** to float just that window. **View → Appearan
 
 Use ⌘N for another window with its own selected tab, sidebar width, toolbar and open folders. Quit with both windows open to bring them back together next time. Change this under **Settings → Advanced → When opening Arc, restore windows from previous session**.
 
+In **New Boost**, choose **Zap** and click part of the page. Move across **Zap all related elements** to preview larger groups, or use the arrow keys. Click to hide the highlighted items. Restore them with the buttons on the shelf, then choose **Done**.
+
 Right-click a Space name, its bottom icon, or the empty sidebar for Space actions. **Export into Folder** moves pinned and Today tabs into another Space and removes the original Space. Favorites stay with the original Profile. **Live Folders → GitHub** can follow public pull requests from a specified account and show review requests. See [what it sends](docs/privacy.md#github-live-folders).
 
 To keep part of a website, take a Capture with ⇧⌘2. Drag a rectangle or click an element. Choose **Edit** to add text, arrows, shapes or images. Click outside the editor to keep the changes. Press ⌘C to copy or ⌘S to save, or type in **Send To** to find an Easel.

@@ -1,6 +1,7 @@
 .boost-editor {
   position: fixed;
   z-index: 48;
+  max-height: calc(100vh - 12px);
   overflow: visible;
   background: #fdfdff;
   --boost-head: #f5f5f7;
@@ -285,16 +286,19 @@
   color: rgb(var(--rgb) / 0.64);
 }
 .boost-hidden-count {
-  position: absolute;
   background: var(--boost-ink);
   color: var(--boost-card);
-  right: 36px;
-  top: 10px;
   border-radius: 18px;
   height: 18px;
   min-width: 18px;
   font-size: 11px;
+  line-height: 18px;
   padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.boost-zap.is-on .boost-hidden-count {
+  background: var(--boost-head);
+  color: var(--boost-chosen);
 }
 .boost-flyout {
   position: absolute;
@@ -373,32 +377,6 @@
 }
 .boost-case [aria-pressed='true'] {
   font-weight: 700;
-}
-.boost-hidden {
-  translate: 0;
-  left: auto;
-  right: -10px;
-  bottom: calc(100% + 7px);
-  top: auto;
-  max-height: 250px;
-  overflow: auto;
-  width: 220px;
-}
-.boost-hidden::before {
-  display: none;
-}
-.boost-hidden > button {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 7px;
-  border-radius: 6px;
-  font-size: 12px;
-}
-.boost-hidden > button:hover {
-  background: var(--boost-button);
 }
 .zap-help {
   position: fixed;

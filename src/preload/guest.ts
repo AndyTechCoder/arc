@@ -4,6 +4,7 @@ import './siteTheme'
 import './pageFilters'
 import './shortcutChoice'
 import './tint'
+import './zap'
 import { modifiedClick } from '../shared/linkPreview'
 import './translation'
 import { permitsQuote, quoteSelection } from '../shared/quotes'
@@ -21,7 +22,6 @@ let config = {
   little: false,
   peekPage: false,
 }
-let zapMode = false
 
 const post = (type: string, value?: unknown) => ipcRenderer.sendToHost(type, value)
 
@@ -38,7 +38,7 @@ ipcRenderer.on('leave-player', () => {
 
 watchHistorySwipe(
   window,
-  () => config.visible && !zapMode && !document.fullscreenElement,
+  () => config.visible && !document.fullscreenElement,
   (distance, released) => post('history-swipe', { distance, released }),
 )
 
@@ -122,7 +122,7 @@ function linkIn(event: MouseEvent) {
 }
 
 function handleLink(event: MouseEvent) {
-  if (!event.isTrusted || event.defaultPrevented || event.button > 1 || zapMode) return
+  if (!event.isTrusted || event.defaultPrevented || event.button > 1) return
   const link = linkIn(event)
   if (!link || !['https:', 'http:'].includes(link.protocol)) return
   const where =
@@ -287,79 +287,6 @@ ipcRenderer.on('playback', (_, action: PlaybackAction, value?: number) => {
   }
   scheduleMedia()
 })
-
-function cssPath(element: Element) {
-  const selectors: string[] = []
-  for (
-    let current: Element | null = element;
-    current && current !== document.documentElement;
-    current = current.parentElement
-  ) {
-    if (current.id) {
-      selectors.unshift('#' + CSS.escape(current.id))
-      break
-    }
-    const tag = CSS.escape(current.localName)
-    const siblings = current.parentElement
-      ? [...current.parentElement.children].filter((s) => s.localName === current!.localName)
-      : []
-    const index = siblings.length > 1 ? ':nth-of-type(' + (siblings.indexOf(current) + 1) + ')' : ''
-    selectors.unshift(tag + index)
-  }
-  return selectors.join(' > ')
-}
-
-let highlight: HTMLDivElement | null = null
-function selectTarget(e: MouseEvent) {
-  if (!zapMode || !(e.target instanceof Element) || !e.isTrusted) return
-  e.preventDefault()
-  e.stopImmediatePropagation()
-  if (e.type === 'click') {
-    const path = cssPath(e.target)
-    if (path)
-      post('zap', {
-        path,
-        related: e.target.classList.length
-          ? e.target.localName + '.' + CSS.escape(e.target.classList[0])
-          : undefined,
-      })
-    setZap(false)
-    return
-  }
-  if (highlight) {
-    const { x, y, width, height } = e.target.getBoundingClientRect()
-    Object.assign(highlight.style, {
-      left: x + 'px',
-      top: y + 'px',
-      width: width + 'px',
-      height: height + 'px',
-    })
-  }
-}
-function setZap(active: boolean) {
-  zapMode = active
-  highlight?.remove()
-  highlight = null
-  if (active) {
-    highlight = document.createElement('div')
-    highlight.style.cssText =
-      'position:fixed;pointer-events:none;background:#ff6b3540;border:2px solid #ff521d;border-radius:5px;z-index:2147483647;box-sizing:border-box;'
-    document.documentElement.append(highlight)
-  }
-}
-ipcRenderer.on('zap', (_, active: boolean) => setZap(active))
-window.addEventListener('mousemove', selectTarget, true)
-window.addEventListener('click', selectTarget, true)
-window.addEventListener(
-  'keydown',
-  (event) => {
-    if (event.key === 'Escape' && zapMode) {
-      setZap(false)
-      post('zap', '')
-    }
-  },
-  true,
-)
 
 window.addEventListener('DOMContentLoaded', () => {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content

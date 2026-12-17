@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { disposeTranslation, translateBatch } from './translate'
 import { PermissionCard } from './PermissionCard'
+import { BoostZap } from '../tools/BoostZap'
 import { FindBar, foundInPage } from './FindBar'
 import { swipeHistory } from './historySwipe'
 import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
@@ -304,20 +305,6 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
             s.peekClose = undefined
           })
         break
-      case 'zap':
-        update((s) => {
-          s.editingZap = false
-          if (s.panel?.kind !== 'boost' || !value?.path) return
-          if (s.picker) {
-            s.picker = false
-            s.pickedSelector = value
-            return
-          }
-          const boostId = s.panel.id
-          const boost = s.data.boosts.find((b) => b.id === boostId)
-          if (boost && !boost.hidden.includes(value.path)) boost.hidden.push(value.path)
-        })
-        break
     }
   })
 }
@@ -614,6 +601,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       <div className="history-swipe" aria-hidden="true">
         <ArrowLeft size={22} strokeWidth={2.25} />
       </div>
+      {visible && !elsewhere && doc && !runtime?.error && <BoostZap id={id} doc={doc} />}
       {visible && !elsewhere && <FindBar id={id} />}
       {visible && !elsewhere && <PermissionCard pageId={id} />}
       {runtime?.error && <Failed id={id} error={runtime.error} />}

@@ -38,7 +38,13 @@ export function BoostCode({
   return (
     <>
       <header className="boost-head code-title">
-        <button className="code-back" onClick={back}>
+        <button
+          className="code-back"
+          onClick={() => {
+            hide()
+            back()
+          }}
+        >
           <ArrowLeft size={14} /> Back
         </button>
         <div role="tablist">
@@ -106,7 +112,8 @@ export function BoostCode({
                 </button>
                 <button
                   onClick={() => {
-                    if (selector.related) edit({ hidden: [...b.hidden, selector.related] })
+                    if (selector.related && !b.hidden.includes(selector.related))
+                      edit({ hidden: [...b.hidden, selector.related] })
                     hide()
                   }}
                 >

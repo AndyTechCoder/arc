@@ -8,23 +8,13 @@ import {
   Plus,
   RotateCcw,
   SlidersHorizontal,
-  Undo2,
   X,
   Zap,
 } from 'lucide-react'
 import type { Boost } from '../../shared/types'
 import { hostOf } from '../../shared/urls'
 import { clamp } from '../../shared/colors'
-import {
-  current,
-  dismiss,
-  liveViews,
-  notifyError,
-  patchWorkspace,
-  request,
-  update,
-  useUI,
-} from '../store'
+import { current, dismiss, patchWorkspace, request, update, useUI } from '../store'
 import { IconButton, LineEdit } from '../common/Controls'
 import { confirm, execute } from '../browser/actions'
 import { BoostWheel } from './BoostWheel'
@@ -61,7 +51,7 @@ const neutral = {
   contrast: 100,
   invert: false,
 }
-type Control = 'advanced' | 'size' | 'case' | 'hidden'
+type Control = 'advanced' | 'size' | 'case'
 const sizes = [60, 70, 80, 90, 100, 110, 120, 130, 150, 175, 200]
 
 export function BoostEditor({ id }: { id: string }) {
@@ -78,6 +68,7 @@ export function BoostEditor({ id }: { id: string }) {
   const ignore = useRef(false)
   const panel = useRef<HTMLDivElement>(null)
   const width = code ? 480 : 183
+  const zapping = !!s.editingZap && !s.picker && !code
   const height = 588
   const valid = !!b && !!page && b.host === hostOf(page.url) && profile.id === b.profileId
   useEffect(() => {
@@ -92,14 +83,6 @@ export function BoostEditor({ id }: { id: string }) {
     window.addEventListener('resize', constrain)
     return () => window.removeEventListener('resize', constrain)
   }, [width])
-  useEffect(() => {
-    const view = page ? liveViews.get(page.id) : undefined
-    if (!view || !s.editingZap) return
-    void view.send('zap', true).catch(notifyError)
-    return () => {
-      if (view.isConnected) void view.send('zap', false).catch(() => {})
-    }
-  }, [s.editingZap, page?.id])
   useEffect(() => {
     const last = changed.current
     if (!ignore.current && last && b && last.hidden.length !== b.hidden.length)
@@ -245,8 +228,8 @@ export function BoostEditor({ id }: { id: string }) {
   ) : null
   return (
     <div
-      className={'boost-editor' + (code ? ' code' : '')}
-      style={{ top, right, width, height: Math.min(height, innerHeight - 12) }}
+      className={'boost-editor' + (code ? ' code' : '') + (zapping ? ' zapping' : '')}
+      style={{ top: zapping ? 'min(' + top + 'px,max(6px,100vh - 662px))' : top, right, width, height }}
       role="dialog"
       aria-label="Boost Editor"
       ref={panel}
@@ -342,7 +325,7 @@ export function BoostEditor({ id }: { id: string }) {
               {fonts.map(([title, font], i) => (
                 <button
                   aria-label={title}
-                  title={title}
+                  data-tip={title}
                   key={font}
                   aria-pressed={b.font === font}
                   style={{
@@ -358,12 +341,14 @@ export function BoostEditor({ id }: { id: string }) {
             </div>
             <div className="boost-text-controls">
               <button
+                data-tip="Size"
                 className={'popup-action ' + (control === 'size' ? 'is-on' : '')}
                 onClick={() => popup('size')}
               >
                 {b.size === 100 ? 'Size' : b.size + '%'}
               </button>
               <button
+                data-tip="Case"
                 className={'popup-action ' + (control === 'case' ? 'is-on' : '')}
                 onClick={() => popup('case')}
                 style={{ textTransform: b.case }}
@@ -413,49 +398,37 @@ export function BoostEditor({ id }: { id: string }) {
                 </div>
               )}
             </div>
-            <div className="boost-zap">
-              <button className={'boost-wide ' + (s.editingZap ? 'is-on' : '')} onClick={() => zap()}>
-                {s.editingZap ? 'Zapping…' : 'Zap'}
+            <button
+              className={'boost-wide boost-zap' + (zapping ? ' is-on' : '')}
+              data-tip="Zap"
+              aria-label="Zap"
+              aria-pressed={zapping}
+              onClick={() => zap()}
+            >
+              Zap
+              {b.hidden.length ? (
+                <span className="boost-hidden-count">{b.hidden.length}</span>
+              ) : (
                 <Zap size={16} fill="currentColor" strokeWidth={1.5} />
-              </button>
-              {!!b.hidden.length && (
-                <button
-                  className="boost-hidden-count popup-action"
-                  aria-label="Zapped elements"
-                  onClick={() => popup('hidden')}
-                >
-                  {b.hidden.length}
-                </button>
               )}
-              {control === 'hidden' && (
-                <div className="boost-flyout boost-hidden">
-                  {b.hidden.map((path, i) => (
-                    <button
-                      key={path + i}
-                      title={path}
-                      aria-label={'Restore ' + path}
-                      onClick={() => {
-                        edit({ hidden: b.hidden.filter((_, j) => j !== i) })
-                        if (b.hidden.length === 1) open(undefined)
-                      }}
-                    >
-                      <span className="truncate">{path}</span>
-                      <Undo2 size={13} />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <button className="boost-wide" onClick={() => widen(true)}>
+            </button>
+            <button
+              className="boost-wide"
+              data-tip="Code"
+              onClick={() => {
+                if (s.editingZap) zap()
+                widen(true)
+              }}
+            >
               Code
               <Braces size={17} />
             </button>
           </div>
         </>
       )}
-      {s.editingZap && (
+      {s.picker && (
         <div className="zap-help">
-          {s.picker ? 'Click an element to copy its selector' : 'Click an element to zap it'}
+          Click an element to copy its selector
           <kbd>Esc</kbd>
         </div>
       )}

@@ -134,17 +134,14 @@ export function SiteControl({ panel }: { panel: Extract<Panel, { kind: 'site' }>
         { id: 'cache', label: 'Clear Cache' },
         { id: 'cookies', label: 'Clear Cookies' },
         {},
-        { id: 'boost', label: 'Edit Boost' },
-        { id: 'boosts', label: 'Manage Boosts' },
+        { id: 'boosts', label: 'Manage Boosts…' },
+        { id: 'boost', label: 'New Boost…', disabled: !prefs.boosts },
         {},
-        { id: 'extensions', label: 'Manage Extensions', disabled: incognito },
-        { id: 'addExtension', label: 'Add Extension', disabled: incognito },
-        {},
-        { id: 'site', label: 'All Site Settings' },
+        { id: 'extensions', label: 'Manage Extensions…', disabled: incognito },
+        { id: 'addExtension', label: 'Add Extension…', disabled: incognito },
       ],
     })
-    if (result === 'site') show(true)
-    else if (result === 'cookies' || result === 'cache') {
+    if (result === 'cookies' || result === 'cache') {
       await request('clear', {
         profileId: profile.id,
         origin,

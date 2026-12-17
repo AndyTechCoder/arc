@@ -39,6 +39,7 @@ import './settings/settings.css'
 import './browser/toolbar.css'
 import './tools/capture.css'
 import './tools/boost.css'
+import './tools/zap.css'
 
 function protectedHere(state = get()) {
   const protectedIds = new Set<string>()
