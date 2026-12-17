@@ -1888,3 +1888,30 @@
 .sidebar:has(.site-trigger.active) .url-actions {
   opacity: 1;
 }
+
+.leaving-labels {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.leaving-labels span {
+  position: absolute;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.leaving-labels span::after {
+  content: attr(data-label);
+}
+
+/* A row can slide under a stationary pointer. Chromium may not update
+   :hover until the next press. Keep the × hit target at the same position
+   without reserving any title space while the button is hidden. */
+.today .side-row.tab:not(:hover, :focus-within, .drag-source) > button.row-close {
+  display: grid;
+  position: absolute;
+  right: 6px;
+  margin: 0;
+  opacity: 0;
+}

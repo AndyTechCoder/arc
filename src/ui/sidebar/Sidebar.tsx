@@ -580,6 +580,8 @@ function Row({
         {...itemEvents(item.id)}
         onDoubleClick={(e) => {
           e.stopPropagation()
+          if ((e.target as Element).closest('.row-close,.row-action,.tab-speaker,.return-pin,input'))
+            return
           editItem(item.id)
         }}
         onClick={(e) => {
@@ -807,7 +809,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
   return (
     <div className="space-list">
       {blank ? <BlankHeader /> : <SpaceHeader space={space} />}
-      <TabViewport spaceId={space.id} active={tab?.id} adding={adding} positions={positions}>
+      <TabViewport space={space} active={tab?.id} adding={adding} positions={positions}>
         <div
           className={'pinned' + (s.drag?.target?.zone === 'pinned' && !s.drag.over ? ' drop-zone' : '')}
         >

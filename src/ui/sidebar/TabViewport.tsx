@@ -1,6 +1,7 @@
+import { RowMotion } from './RowMotion'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import type { ID } from '../../shared/types'
+import type { ID, Space } from '../../shared/types'
 import { get, useUI } from '../store'
 
 const animations = new WeakMap<HTMLElement, number>()
@@ -51,7 +52,7 @@ export function showSidebarRow(row: HTMLElement, instant = false) {
 }
 
 type Props = {
-  spaceId: ID
+  space: Space
   active?: ID
   adding: boolean
   positions: Map<ID, number>
@@ -62,7 +63,9 @@ function byId(view: HTMLElement, id: ID) {
   return view.querySelector<HTMLElement>('[data-item="' + CSS.escape(id) + '"]')
 }
 
-export function TabViewport({ spaceId, active, adding, positions, children }: Props) {
+export function TabViewport({ space, active, adding, positions, children }: Props) {
+  const spaceId = space.id
+  const motion = useUI((s) => s.data.settings.animations)
   const view = useRef<HTMLDivElement>(null)
   const stack = useRef<HTMLDivElement>(null)
   const [jump, setJump] = useState<'up' | 'down'>()
@@ -154,6 +157,7 @@ export function TabViewport({ spaceId, active, adding, positions, children }: Pr
           {children}
         </div>
       </div>
+      <RowMotion space={space} stack={stack} motion={motion} />
       {jump && (
         <button
           type="button"

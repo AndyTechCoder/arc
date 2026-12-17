@@ -313,3 +313,7 @@ The original categorization service is no longer available. The replacement keep
 In the [December drag recording](https://github.com/VictorKildahl/cra/issues/1125) a copy of the entire row follows an arrow cursor, with the close control in the copy and the original still selected. Holding in the central half changes an insertion line into a split proposal. This takes priority over the older movement in the disk image's pinning film, which shifts neighboring rows during the drag.
 
 [The edge gesture](https://github.com/VictorKildahl/cra/issues/499) pages the sidebar while holding a row. The timing and distances are estimates. Hold for half a second from 6 pt inside to 24 pt outside either edge. Re-enter the list before paging again. A pane proposal, a Favorite placement or vertical scrolling takes priority. Escape cancels and returns to the starting Space. A test keeps a draft in the live page across a successful move and a canceled one.
+
+## Sidebar row motion
+
+[Arc 1.175’s rapid archive recording](https://github.com/VictorKildahl/cra/issues/1347) left one page after eight presses on the first of nine rows, with 166–185 ms between clicks. A Playwright test holds the pointer still and repeats those eight clicks through the web contents lifecycle. Outgoing titles fade in a layer that ignores pointer input and accessibility. Pins move from the last displayed position in 120 ms, matching the pinning footage. The easing, 220 ms exit fade and 225 ms regrouping interval are estimates. Reduced motion skips these effects.
