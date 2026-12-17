@@ -47,7 +47,7 @@ export class Desktop {
     this.app.process().stderr?.on('data', (data) => {
       const message = String(data)
       if (message.includes('Failed to save the sidebar')) this.errors.push(message.slice(0, 512))
-      if (/ArcFixture:|Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
+      if (/Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
         console.log(message.slice(0, 1200))
     })
     this.app.on('window', (page) =>
