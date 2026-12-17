@@ -36,6 +36,14 @@ import { setPreviewVisible, watchPreview } from './previews'
 const mac = process.platform === 'darwin'
 const guestPreferences = new Map<number, Requests['guestInfo'][0]>()
 
+export function visibleGuest(ctx: WindowContext, id: number) {
+  if (!guestPreferences.get(id)?.visible) return
+  const guest = webContents.fromId(id)
+  return guest && !guest.isDestroyed() && guest.hostWebContents === ctx.window.webContents
+    ? guest
+    : undefined
+}
+
 export function ownedGuest(ctx: WindowContext, id: number) {
   const guest = webContents.fromId(id)
   if (!guest || guest.isDestroyed() || guest.hostWebContents !== ctx.window.webContents)

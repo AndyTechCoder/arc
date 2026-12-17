@@ -14,6 +14,12 @@ In **Settings → Profiles**, choose the Profile and turn on **Include search en
 
 **ChatGPT in the Command Bar** is off by default. Enabling it adds a local suggestion and a dedicated composer. In that composer typing stays on the device. Choosing Ask ChatGPT or submitting a message opens `https://chatgpt.com/?q=…` with your text in the URL. The site receives the message and can associate it with your signed-in account. The URL can be saved in the sidebar, local history, exported tabs and backups. A regular search outside the composer still follows your search provider settings.
 
+## Link previews
+
+5-Second Previews starts off. When enabled in a regular browser window, resting the pointer on an eligible link contacts the destination even if you never click. The site can see your IP address and the requested path, including query parameters. No Profile cookies, referrer or form contents are included. The request follows up to three HTTPS redirects and may also retrieve a same-origin page image and icon. It skips local, private, nonstandard-port and proxy-only destinations. Incognito, Little Arc and Blank Window omit the feature.
+
+The browser extracts a limited amount of text without executing scripts. The on-device model, when available, can also use the terms from a Google results page to select relevant facts. Otherwise local rules choose sentences from the article. This operation does not use a cloud summarizer or add a visit to History. Login walls, JavaScript-only pages, site restrictions and network failures may leave only a title or no preview. Check the original before relying on a summary.
+
 ## Tidy features
 
 **Tidy Tabs** starts off. Clicking Tidy in a regular window uses the titles and host names of loose Today tabs in that Space. The browser asks the on-device model for one short topic per tab. When that service is unavailable, the list has more than 40 loose tabs, or the answer is incomplete, local rules look for shared phrases and common topics. Group membership is stored with your tabs.

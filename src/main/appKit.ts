@@ -9,6 +9,7 @@ type WindowAddon = {
   feedback: (pattern: number) => boolean
   scrollPhases: (phase: (code: number) => void) => boolean
   desktopPicture: () => Promise<Buffer | undefined> | undefined
+  copyCard: (bytes: Buffer, picture: boolean) => boolean
   composeImage: (image: Buffer) => boolean
   listen: (handler: (message: string) => void) => boolean
   reply: (token: number, result: string) => void

@@ -7,7 +7,7 @@ import { pinInput, pinNames } from '../shared/tidy'
 
 import { assignments, looseToday, tidyMinimum } from '../shared/todayGroups'
 
-type Task = 'pin' | 'topics' | 'filename'
+type Task = 'pin' | 'topics' | 'filename' | 'preview'
 type Output = Record<string, unknown>
 let queue = Promise.resolve()
 let pending = 0

@@ -140,6 +140,11 @@ function Max() {
       </p>
       <Card>
         <Option
+          name="hoverCards"
+          label="5-Second Previews"
+          help="Hover over results on Google, X and Hacker News, or hold Shift as you hover over a link. Arc contacts the destination without cookies and summarizes public pages on this device."
+        />
+        <Option
           name="tidyTabs"
           label="Tidy Tabs"
           help="When you have six or more Today tabs, click Tidy to group them by topic."

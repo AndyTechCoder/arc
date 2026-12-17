@@ -97,6 +97,54 @@ static napi_value composeImage(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Preserve the three-pixels-per-point size in native paste destinations.
+// Plain UTF-8 and PNG are also offered for editors without rich paste.
+static napi_value copyCard(napi_env env, napi_callback_info info) {
+  size_t argc = 2, length = 0;
+  napi_value args[2], result;
+  bool picture = false;
+  void *bytes = NULL;
+  BOOL copied = NO;
+  if (napi_get_cb_info(env, info, &argc, args, NULL, NULL) == napi_ok && argc == 2 &&
+      NSThread.isMainThread && napi_get_value_bool(env, args[1], &picture) == napi_ok &&
+      napi_get_buffer_info(env, args[0], &bytes, &length) == napi_ok &&
+      bytes && length > 0 && length <= (picture ? 12000000 : 65536)) {
+    @autoreleasepool {
+      NSData *data = [NSData dataWithBytes:bytes length:length];
+      NSPasteboardItem *item = [NSPasteboardItem new];
+      if (picture) {
+        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithData:data];
+        if (rep && rep.pixelsWide == 912 && rep.pixelsHigh <= 10000) {
+          rep.size = NSMakeSize(rep.pixelsWide / 3.0, rep.pixelsHigh / 3.0);
+          NSData *tiff = rep.TIFFRepresentation;
+          if (tiff) [item setData:tiff forType:NSPasteboardTypeTIFF];
+          [item setData:data forType:NSPasteboardTypePNG];
+        }
+      } else {
+        NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        if (text.length) {
+          NSMutableAttributedString *rich = [[NSMutableAttributedString alloc]
+            initWithString:text attributes:@{ NSFontAttributeName:[NSFont systemFontOfSize:13] }];
+          NSRange first = [text lineRangeForRange:NSMakeRange(0, 0)];
+          [rich addAttribute:NSFontAttributeName value:[NSFont boldSystemFontOfSize:13] range:first];
+          NSData *rtfd = [rich dataFromRange:NSMakeRange(0, rich.length)
+                          documentAttributes:@{ NSDocumentTypeDocumentAttribute:NSRTFDTextDocumentType }
+                                       error:NULL];
+          if (rtfd) [item setData:rtfd forType:NSPasteboardTypeRTFD];
+          [item setString:text forType:NSPasteboardTypeString];
+        }
+      }
+      if (item.types.count) {
+        NSPasteboard *board = NSPasteboard.generalPasteboard;
+        [board clearContents];
+        copied = [board writeObjects:@[item]];
+      }
+    }
+  }
+  if (napi_get_boolean(env, copied, &result) != napi_ok) return NULL;
+  return result;
+}
+
 bool registerAppleEvents(napi_env env, napi_value exports);
 bool registerScrollPhases(napi_env env, napi_value exports);
 bool registerDesktopPicture(napi_env env, napi_value exports);
@@ -113,6 +161,8 @@ static napi_value init(napi_env env, napi_value exports) {
       napi_set_named_property(env, exports, "feedback", handler) != napi_ok) return NULL;
   if (napi_create_function(env, "composeImage", NAPI_AUTO_LENGTH, composeImage, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "composeImage", handler) != napi_ok) return NULL;
+  if (napi_create_function(env, "copyCard", NAPI_AUTO_LENGTH, copyCard, NULL, &handler) != napi_ok ||
+      napi_set_named_property(env, exports, "copyCard", handler) != napi_ok) return NULL;
   return exports;
 }
 NAPI_MODULE(arc_window, init)

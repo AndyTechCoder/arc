@@ -1,4 +1,5 @@
 import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
+import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
 import { extensionMenu } from './extensionMenu'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
@@ -293,6 +294,9 @@ export function serveIPC(
           y: Math.round(point.y),
         })
     },
+    hoverSummary,
+    stopPreview,
+    copyPreview,
     suggestTopics,
     suggestPin,
     translationPack,

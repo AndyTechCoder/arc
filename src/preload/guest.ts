@@ -1,5 +1,6 @@
 // Runs in the guest's isolated world. Do not expose Electron, runtime state,
 // filesystem paths, or application callbacks in the page's main world.
+import { watchHoverLinks } from './linkHover'
 import './siteTheme'
 import './pageFilters'
 import './shortcutChoice'
@@ -21,6 +22,7 @@ let config = {
   visible: true,
   little: false,
   peekPage: false,
+  hoverCards: false,
 }
 
 const post = (type: string, value?: unknown) => ipcRenderer.sendToHost(type, value)
@@ -274,6 +276,7 @@ for (const event of [
 
 ipcRenderer.on('configure', (_, next: typeof config) => {
   if (!next.visible) releaseFrame?.()
+  watchHoverLinks(next.hoverCards && next.visible)
   config = next
 })
 

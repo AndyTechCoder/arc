@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { disposeTranslation, translateBatch } from './translate'
+import { HoverCard } from './HoverCard'
 import { PermissionCard } from './PermissionCard'
 import { BoostZap } from '../tools/BoostZap'
 import { FindBar, foundInPage } from './FindBar'
@@ -356,6 +357,19 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   }, [doc, id, revision])
   const peekPage = useUI((s) => s.peek?.id === id)
   const little = useUI((s) => s.options.mode === 'little')
+  const hoverCards = useUI(
+    (s) =>
+      s.options.mode === 'browser' &&
+      s.data.settings.hoverCards &&
+      !s.mediaFullscreen &&
+      !s.panel &&
+      !s.library &&
+      !s.drag &&
+      !s.sheet &&
+      s.focused &&
+      !s.editing &&
+      !s.intro,
+  )
   const confirmingPeek = useUI((s) => s.peekClose?.id === id)
   const retry = useUI((s) =>
     s.toast?.retry?.pageId === id && !s.toast.leaving ? s.toast.retry.stroke : undefined,
@@ -479,6 +493,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     if (!view || !runtime?.guestId || doc?.view !== view) return
     void view
       .send('configure', {
+        hoverCards,
         optionLittle: settings.optionLittle,
         little,
         peekPage,
@@ -510,6 +525,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     runtime?.ticket,
     settings.peek,
     settings.optionLittle,
+    hoverCards,
     little,
     settings.shiftPeek,
     autoPip,
@@ -638,6 +654,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
         <ArrowLeft size={22} strokeWidth={2.25} />
       </div>
       {visible && !elsewhere && doc && !runtime?.error && <BoostZap id={id} doc={doc} />}
+      {visible && !elsewhere && doc && !runtime?.error && hoverCards && (
+        <HoverCard key={page?.url} view={doc.view} />
+      )}
       {visible && !elsewhere && <FindBar id={id} />}
       {visible && !elsewhere && <PermissionCard pageId={id} />}
       {runtime?.error && <Failed id={id} error={runtime.error} />}
