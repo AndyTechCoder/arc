@@ -1,6 +1,6 @@
 import { logoGithub } from 'ionicons/icons'
 import { useId, type SVGProps } from 'react'
-import { FileText, Globe, NotebookPen, PenTool, SquarePlay } from 'lucide-react'
+import { FileText, Globe, NotebookPen, SquarePlay } from 'lucide-react'
 import { SymbolMark, glyphImage } from './SymbolMark'
 import { symbolName } from '../../shared/symbols'
 import { hostOf } from '../../shared/urls'
@@ -246,7 +246,7 @@ export function Favicon({
     )
   if (favicon?.startsWith('data:image/'))
     return <img alt="" className="favicon" src={favicon} width={size} height={size} draggable={false} />
-  if (url.startsWith('arc://easel/')) return <PenTool size={size} />
+  if (url.startsWith('arc://easel/')) return <EaselIcon size={size} />
   if (url.startsWith('arc://note/')) return <NotebookPen size={size} />
   if (url === 'arc://welcome')
     return <span className="welcome-icon" style={{ width: size, height: size }} />

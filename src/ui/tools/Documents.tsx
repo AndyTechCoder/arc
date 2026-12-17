@@ -7,23 +7,10 @@ import { patchWorkspace, request } from '../store'
 import { IconButton } from '../common/Controls'
 import { openURL } from '../browser/navigation'
 import { EaselEditor } from './Easel'
+import { rename } from './easelDocument'
 
 export function renameDocument(id: ID, name: string) {
-  patchWorkspace((data) => {
-    const doc = data.docs[id]
-    if (!doc) return
-    doc.title = name.slice(0, 200)
-    doc.updated = Date.now()
-    const url = 'arc://' + doc.type + '/' + id
-    for (const item of Object.values(data.items)) {
-      if (item.kind !== 'tab') continue
-      for (const page of item.pages)
-        if (page.url === url) {
-          page.title = doc.title
-          if (page.home) page.home.title = doc.title
-        }
-    }
-  })
+  patchWorkspace((data) => rename(data, id, name))
 }
 
 function Preview({ body }: { body: string }) {
@@ -164,5 +151,5 @@ function NoteEditor({ doc }: { doc: Note }) {
 }
 
 export function DocumentPage({ doc }: { doc: Easel | Note }) {
-  return doc.type === 'easel' ? <EaselEditor doc={doc} /> : <NoteEditor doc={doc} />
+  return doc.type === 'easel' ? <EaselEditor key={doc.id} doc={doc} /> : <NoteEditor doc={doc} />
 }

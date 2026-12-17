@@ -4,7 +4,7 @@ import type { EaselObject } from '../../shared/types'
 import { uid } from '../../shared/workspace'
 import { boxFor, type Point } from '../../shared/capture'
 import { IconButton } from '../common/Controls'
-import { draw, loadImage } from './Easel'
+import { draw, loadImage } from './easelDrawing'
 import { canvas } from './captureImage'
 import { notifyError } from '../store'
 

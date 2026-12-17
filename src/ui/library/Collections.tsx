@@ -19,7 +19,7 @@ import { focusTab, openURL, peek } from '../browser/navigation'
 import { IconButton, LineEdit, Toggle } from '../common/Controls'
 import { BoostIcon, EaselIcon, Favicon } from '../common/Icons'
 import { current, get, notifyError, organize, patchWorkspace, request, useUI } from '../store'
-import { easelPNG, exportEasel } from '../tools/Easel'
+import { easelPNG, exportEasel } from '../tools/easelDocument'
 import { exportCollection } from '../tools/publish'
 import { Empty } from './Library'
 
@@ -153,6 +153,12 @@ function Thumbnail({ doc }: { doc: Easel }) {
   const [image, show] = useState('')
   useEffect(() => {
     let live = true
+    const selected =
+      doc.thumbnail && doc.objects.find((o) => o.id === doc.thumbnail && o.kind === 'image')
+    if (selected && selected.href?.startsWith('arc-media://')) {
+      show(selected.href)
+      return
+    }
     void easelPNG(doc, 380)
       .then((src) => {
         if (live) show(src)

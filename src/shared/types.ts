@@ -207,6 +207,21 @@ export type Note = {
   profileId: ID
 }
 
+export type EaselPalette = 'vibrant' | 'chill'
+export type Shade =
+  | 'black'
+  | 'white'
+  | 'gray'
+  | 'lightGreen'
+  | 'darkGreen'
+  | 'yellow'
+  | 'pink'
+  | 'red'
+  | 'lightBlue'
+  | 'darkBlue'
+  | 'purple'
+export type EaselFace = 'clean' | 'hip' | 'fancy' | 'mono'
+export type EaselStyle = 'body' | 'h2' | 'h1' | 'h0' | 'ultra'
 export type EaselObject = {
   id: ID
   kind: 'text' | 'sticky' | 'rectangle' | 'ellipse' | 'pen' | 'image' | 'link' | 'arrow'
@@ -219,6 +234,19 @@ export type EaselObject = {
   href?: string
   points?: number[][]
   fontSize?: number
+  shade?: Shade
+  face?: EaselFace
+  style?: EaselStyle
+  alt?: string
+  image?: string
+  favicon?: string
+  source?: {
+    url: string
+    title: string
+    rect?: { x: number; y: number; width: number; height: number }
+    viewport?: { width: number; height: number }
+    scroll?: { x: number; y: number }
+  }
 }
 
 export type Easel = {
@@ -226,6 +254,10 @@ export type Easel = {
   type: 'easel'
   title: string
   objects: EaselObject[]
+  palette?: EaselPalette
+  guides?: boolean
+  thumbnail?: ID
+  titleFrame?: Pick<EaselObject, 'x' | 'y' | 'width' | 'height' | 'style' | 'face'> | null
   updated: number
   profileId: ID
 }

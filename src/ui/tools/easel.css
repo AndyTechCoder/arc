@@ -1,0 +1,327 @@
+@font-face {
+  font-family: 'Space Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/space-mono/files/space-mono-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Space Mono';
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/space-mono/files/space-mono-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'EB Garamond';
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2') format('woff2');
+}
+.easel-editor {
+  --selection: #247cf5;
+  --bar-shadow: 0 1px 2px #0c111522, 0 4px 14px #17112918;
+  background: var(--page-color);
+  isolation: isolate;
+}
+.easel-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.easel-paper {
+  position: relative;
+}
+.easel-editor canvas {
+  position: sticky;
+  left: 0;
+  top: 0;
+  outline: 0;
+  display: block;
+  touch-action: none;
+}
+.easel-editor :is(.canvas-text, .easel-title) {
+  position: absolute;
+  margin: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  transform-origin: 0 0;
+  letter-spacing: normal;
+  scrollbar-width: none;
+  overflow: hidden;
+  caret-color: var(--selection);
+}
+.easel-title::selection,
+.canvas-text::selection {
+  background: #488afe52;
+}
+.easel-bar,
+.icon-btn.easel-share,
+.easel-attachments,
+.easel-link {
+  display: flex;
+  position: absolute;
+  z-index: 5;
+  background: var(--tools-color);
+  color: var(--tools-ink);
+  border-radius: 12px;
+  box-shadow: var(--bar-shadow);
+  bottom: 16px;
+}
+.easel-bar {
+  left: 16px;
+  gap: 2px;
+  padding: 4px;
+  max-width: calc(100% - 90px);
+  overflow: auto;
+  scrollbar-width: none;
+}
+.easel-bar .icon-btn,
+.icon-btn.easel-share {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  display: grid;
+  place-items: center;
+}
+.easel-bar .icon-btn {
+  color: inherit;
+  border-radius: 8px;
+  padding: 0;
+}
+.easel-bar .icon-btn img {
+  border-radius: 5px;
+  object-fit: cover;
+}
+.easel-bar .icon-btn:hover,
+.easel-extras button:hover,
+.easel-zoom button:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.easel-bar .icon-btn.chosen {
+  background: var(--tools-active);
+}
+.easel-share.icon-btn {
+  right: 16px;
+  bottom: 20px;
+  border-radius: 10px;
+}
+.easel-share.icon-btn:hover {
+  background: color-mix(in srgb, var(--tools-color) 89%, var(--tools-ink));
+}
+.easel-frame {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px var(--selection);
+}
+.easel-frame.text {
+  border-radius: 5px;
+}
+.easel-frame.link {
+  border-radius: 10px;
+}
+.easel-frame.arrow {
+  box-shadow: none;
+}
+.easel-frame.dragging {
+  opacity: 0.7;
+}
+.easel-frame i {
+  position: absolute;
+  display: block;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+}
+.easel-frame.dragging i {
+  pointer-events: none;
+}
+.easel-frame .corner {
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+}
+.easel-frame .corner::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: var(--selection);
+  box-shadow:
+    0 0 0 1px #fff,
+    0 1px 4px #0003;
+}
+.easel-frame.text .corner::before,
+.easel-frame.arrow .corner::before {
+  background: white;
+  box-shadow: 0 0 0 2px var(--selection);
+}
+.easel-frame .h-edge {
+  height: 11px;
+  width: 100%;
+}
+.easel-frame .v-edge {
+  width: 11px;
+  height: 100%;
+}
+.easel-colors,
+.easel-font {
+  position: absolute;
+  display: flex;
+  z-index: 3;
+  color: white;
+  background: black;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px #0002;
+  animation: easel-pop 0.14s var(--spring);
+}
+.easel-colors {
+  display: grid;
+  grid-template-columns: repeat(6, 20px);
+  grid-template-rows: repeat(2, 20px);
+  gap: 6px;
+  align-content: center;
+  justify-content: center;
+  width: 180px;
+  height: 69px;
+}
+.easel-colors button {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #ffffff50;
+  display: grid;
+  place-items: center;
+  transition: transform 0.14s var(--spring);
+}
+.easel-colors button:hover {
+  transform: scale(1.14);
+}
+.easel-font {
+  width: 32px;
+  padding: 3px 0;
+  align-items: center;
+  flex-direction: column;
+  border-radius: 17px;
+  background: black;
+}
+.easel-font .icon-btn {
+  color: white;
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  font-weight: 660;
+  border-radius: 13px;
+}
+.easel-font .icon-btn:hover {
+  background: #ffffff27;
+}
+.easel-tool-catcher {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+}
+.easel-attachments,
+.easel-link {
+  bottom: 68px;
+  left: 16px;
+  z-index: 7;
+  padding: 7px;
+  gap: 6px;
+  max-width: calc(100% - 32px);
+}
+.easel-attachments {
+  width: 208px;
+  max-height: calc(100% - 82px);
+  overflow-y: auto;
+  flex-direction: column;
+  animation: easel-pop 0.18s var(--spring);
+  transform-origin: 50% 100%;
+}
+.easel-photos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 44px;
+  gap: 4px;
+  flex: none;
+  max-height: 188px;
+  overflow: auto;
+}
+.easel-photos img {
+  width: 100%;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.easel-photos button:hover {
+  opacity: 0.8;
+}
+.easel-zoom,
+.easel-extras {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: space-around;
+}
+.easel-extras .icon-btn,
+.easel-zoom .icon-btn {
+  color: inherit;
+}
+.easel-extras span {
+  height: 20px;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.22;
+  margin-inline: 4px;
+}
+.easel-zoom {
+  font-weight: 580;
+}
+.easel-zoom button:nth-child(2) {
+  height: 28px;
+  width: 54px;
+  border-radius: 7px;
+}
+.easel-link .field {
+  font-size: 13px;
+  height: 32px;
+  width: 220px;
+}
+.easel-source {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  gap: 12px;
+  padding: 4px 12px;
+  z-index: 2;
+  border-radius: 10px 10px 0 0;
+  background: #101016db;
+  backdrop-filter: blur(12px);
+  color: white;
+  pointer-events: none;
+}
+@keyframes easel-pop {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.96);
+  }
+}
+@container (max-width:390px) {
+  .easel-bar {
+    left: 6px;
+    bottom: 8px;
+    max-width: calc(100% - 58px);
+  }
+  .icon-btn.easel-share {
+    right: 6px;
+    bottom: 12px;
+  }
+}

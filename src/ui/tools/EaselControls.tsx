@@ -1,0 +1,384 @@
+import { type PointerEvent, useEffect, useRef, useState } from 'react'
+import {
+  ArrowUpRight,
+  Check,
+  Circle,
+  Image,
+  Minus,
+  MousePointer2,
+  Pencil,
+  Plus,
+  Square,
+  Type,
+  UserRoundPlus,
+  Images,
+  Undo2,
+  Redo2,
+  Hand,
+  Link,
+  StickyNote,
+} from 'lucide-react'
+import type { Easel, EaselObject, Shade, EaselFace } from '../../shared/types'
+import {
+  cursor,
+  shadeColor,
+  shades,
+  textFaces,
+  headingId,
+  pointsOf,
+  shape,
+  textStyles,
+  type Frame,
+  type Point,
+  type Handle,
+} from '../../shared/easel'
+import { IconButton } from '../common/Controls'
+import { request, isMac, notifyError, useUI } from '../store'
+import { shareEasel } from './easelDocument'
+import { reflow } from './easelDrawing'
+
+export type Tool = EaselObject['kind'] | 'select' | 'hand'
+const tools = [
+  ['select', MousePointer2, 'Pointer'],
+  ['image', Image, 'Image'],
+  ['text', Type, 'Text'],
+  ['ellipse', Circle, 'Ellipse'],
+  ['rectangle', Square, 'Rectangle'],
+  ['arrow', ArrowUpRight, 'Arrow'],
+  ['pen', Pencil, 'Freehand'],
+] as const
+const labels: Record<Shade, string> = {
+  black: 'Black',
+  white: 'White',
+  gray: 'Gray',
+  lightGreen: 'Light Green',
+  darkGreen: 'Dark Green',
+  yellow: 'Yellow',
+  pink: 'Pink',
+  red: 'Red',
+  lightBlue: 'Light Blue',
+  darkBlue: 'Dark Blue',
+  purple: 'Purple',
+}
+const faces: Record<EaselFace, string> = { clean: 'Clean', hip: 'Hip', fancy: 'Fancy', mono: 'Mono' }
+const handles: Handle[] = ['nw', 'ne', 'sw', 'se']
+const positions: Record<Exclude<Handle, 'start' | 'end'>, [number, number]> = {
+  nw: [0, 0],
+  ne: [1, 0],
+  sw: [0, 1],
+  se: [1, 1],
+  n: [0.5, 0],
+  e: [1, 0.5],
+  s: [0.5, 1],
+  w: [0, 0.5],
+}
+
+interface View {
+  width: number
+  height: number
+  scale: number
+  offset: Point
+}
+export function screenFrame(item: Frame, view: View) {
+  const { offset, scale } = view
+  return {
+    x: offset.x + scale * item.x,
+    y: offset.y + scale * item.y,
+    width: item.width * scale,
+    height: item.height * scale,
+  }
+}
+interface Controls {
+  view: View
+  doc: Easel
+  item: EaselObject
+  dark: boolean
+  moving: boolean
+  change: (item: EaselObject) => void
+  start: (e: PointerEvent, handle: Handle) => void
+}
+export function SelectionFrame({ view, doc, item, dark, moving, change, start }: Controls) {
+  const { x, y, width: w, height: h } = screenFrame(item, view)
+  if (x + w < 0 || y + h < 0 || x > view.width || y > view.height) return null
+  const arrow = item.kind === 'arrow',
+    link = item.kind === 'link',
+    text = item.kind === 'text'
+  const corners = arrow ? (['start', 'end'] as Handle[]) : link ? [] : handles
+  const edges: Handle[] =
+    text || item.kind === 'rectangle' || item.kind === 'ellipse' || item.kind === 'sticky'
+      ? ['n', 'e', 's', 'w']
+      : []
+  const colorPicker = shape(item.kind) && !moving
+  const selected = item.shade ?? shades.find((key) => shadeColor(key, doc.palette, dark) === item.color)
+  const colorsLeft = Math.min(view.width - 188, Math.max(8, x + w / 2 - 90))
+  const colorsTop = y < 83 ? Math.min(view.height - 130, y + h + 13) : Math.min(view.height - 84, y - 82)
+  const chosen = item.style ?? 'body'
+  const step = textStyles.indexOf(chosen)
+  const next = (dir: 1 | -1) =>
+    change(reflow({ ...item, style: textStyles[step + dir], fontSize: undefined }))
+  async function chooseFace() {
+    const value = await request('menu', {
+      items: textFaces.map((face) => ({
+        id: face,
+        label: faces[face],
+        checked: (item.face ?? 'clean') === face,
+      })),
+    })
+    if (value && textFaces.includes(value as EaselFace))
+      change(reflow({ ...item, face: value as EaselFace, fontSize: undefined }))
+  }
+  const controls = pointsOf(item)
+  return (
+    <>
+      <div
+        className={'easel-frame ' + item.kind + (moving ? ' dragging' : '')}
+        data-object={item.id}
+        style={{ left: x, top: y, width: w, height: h }}
+      >
+        {!moving &&
+          [...edges, ...corners].map((key) => {
+            const pt = key === 'start' || key === 'end' ? controls[key === 'start' ? 0 : 1] : undefined
+            if (!pt && (key === 'start' || key === 'end')) return null
+            const [fx, fy] = key === 'start' || key === 'end' ? [0, 0] : positions[key]
+            const edge = edges.includes(key)
+            return (
+              <i
+                key={key}
+                data-handle={key}
+                className={edge ? (fx === 0.5 ? 'h-edge' : 'v-edge') : 'corner'}
+                style={{
+                  left: pt ? (pt.x - item.x) * view.scale : fx * w,
+                  top: pt ? (pt.y - item.y) * view.scale : fy * h,
+                  cursor: cursor(key),
+                }}
+                onPointerDown={(e) => start(e, key)}
+              />
+            )
+          })}
+      </div>
+      {colorPicker && (
+        <div
+          role="group"
+          className="easel-colors"
+          aria-label="Drawing Color"
+          style={{ left: colorsLeft, top: Math.max(6, colorsTop) }}
+          onPointerDown={(e) => e.preventDefault()}
+        >
+          {shades.map((name) => {
+            const label =
+              labels[dark && name === 'black' ? 'white' : dark && name === 'white' ? 'black' : name]
+            const color = shadeColor(name, doc.palette, dark)
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-label={label}
+                data-tip={label}
+                style={{
+                  background: color,
+                  color: [
+                    '#ffffff',
+                    '#bbbbbb',
+                    '#ffd335',
+                    '#d0d87f',
+                    '#f2c2ac',
+                    '#34e895',
+                    '#00c7f3',
+                    '#ff994e',
+                  ].includes(color)
+                    ? '#101017'
+                    : 'white',
+                }}
+                aria-pressed={name === selected}
+                onClick={() => change({ ...item, shade: name, color: shadeColor(name, doc.palette) })}
+              >
+                {name === selected && <Check size={13} strokeWidth={3.3} />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {text && !moving && (
+        <div
+          className="easel-font"
+          role="group"
+          aria-label={item.id === headingId ? 'Title style' : 'Text style'}
+          style={{
+            left: Math.max(4, x - 41),
+            top: Math.max(7, Math.min(view.height - 98, y + h / 2 - 43)),
+          }}
+          onPointerDown={(e) => e.preventDefault()}
+        >
+          <IconButton
+            label="Increase text size"
+            disabled={step >= textStyles.length - 1}
+            onClick={() => next(1)}
+          >
+            <Plus size={14} strokeWidth={2.5} />
+          </IconButton>
+          <IconButton label="Typeface" onClick={() => void chooseFace()}>
+            Aa
+          </IconButton>
+          <IconButton label="Decrease text size" disabled={!step} onClick={() => next(-1)}>
+            <Minus size={14} strokeWidth={2.5} />
+          </IconButton>
+        </div>
+      )}
+    </>
+  )
+}
+interface ToolbarProps {
+  doc: Easel
+  tool: Tool
+  choose: (t: Tool) => void
+  canUndo: boolean
+  canRedo: boolean
+  revert: (redo: boolean) => void
+  scale: number
+  zoom: (amount: number) => void
+  insert: (image: string, title: string, url: string) => void
+}
+export function EaselTools({
+  doc,
+  tool,
+  choose,
+  canUndo,
+  canRedo,
+  revert,
+  scale,
+  zoom,
+  insert,
+}: ToolbarProps) {
+  const [open, setOpen] = useState(false)
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    function dismiss(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.isComposing) return
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+      bar.current?.querySelector<HTMLButtonElement>('[aria-expanded]')?.focus()
+    }
+    window.addEventListener('keydown', dismiss, true)
+    return () => window.removeEventListener('keydown', dismiss, true)
+  }, [open])
+  const captures = useUI((s) => s.data.media)
+  const usable = useUI((s) => s.options.mode !== 'incognito')
+  const available = captures.filter((m) => m.profileId === doc.profileId).slice(0, 15)
+  async function share(button: HTMLButtonElement) {
+    const rect = button.getBoundingClientRect()
+    const point = { x: Math.round(rect.x), y: Math.round(rect.bottom) }
+    const choice = await request('menu', {
+      items: [
+        ...(isMac() ? [{ id: 'share', label: 'Share Image…' }] : []),
+        { id: 'copy', label: 'Copy as Image' },
+        {},
+        { id: 'png', label: 'Export as Image…' },
+        { id: 'html', label: 'Export as Web Page…' },
+      ],
+      point,
+    })
+    if (choice) await shareEasel(doc, choice, point)
+  }
+  function useTool(next: Tool) {
+    setOpen(false)
+    choose(next)
+  }
+  return (
+    <>
+      <div ref={bar} className="easel-bar" role="toolbar" aria-label="Easel tools">
+        {tools.map(([key, Icon, label]) => (
+          <IconButton
+            key={key}
+            label={label}
+            className={tool === key ? 'chosen' : ''}
+            aria-pressed={tool === key}
+            disabled={!usable && key === 'image'}
+            onClick={() => useTool(key)}
+          >
+            <Icon size={19} strokeWidth={1.9} fill={key === 'select' ? 'currentColor' : 'none'} />
+          </IconButton>
+        ))}
+        <IconButton
+          label="Captures and more tools"
+          className={open ? 'chosen' : ''}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {available.length ? (
+            <img
+              src={'arc-media://' + available[0].id}
+              width={26}
+              height={26}
+              draggable={false}
+              alt=""
+            />
+          ) : (
+            <Images size={18} />
+          )}
+        </IconButton>
+      </div>
+      {open && (
+        <>
+          <div className="easel-tool-catcher" onPointerDown={() => setOpen(false)} />
+          <div className="easel-attachments" role="group" aria-label="More Easel tools">
+            {available.length > 0 && (
+              <div className="easel-photos">
+                {available.map((m) => (
+                  <button
+                    key={m.id}
+                    aria-label={'Insert ' + m.name}
+                    data-tip={m.name}
+                    onClick={() => {
+                      setOpen(false)
+                      insert('arc-media://' + m.id, m.name, m.url)
+                    }}
+                  >
+                    <img draggable={false} alt="" src={'arc-media://' + m.id} />
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="easel-extras">
+              <IconButton label="Sticky Note" onClick={() => useTool('sticky')}>
+                <StickyNote size={17} />
+              </IconButton>
+              <IconButton label="Link" onClick={() => useTool('link')}>
+                <Link size={17} />
+              </IconButton>
+              <IconButton label="Pan" onClick={() => useTool('hand')}>
+                <Hand size={17} />
+              </IconButton>
+              <span />
+              <IconButton label="Undo" disabled={!canUndo} onClick={() => revert(false)}>
+                <Undo2 size={17} />
+              </IconButton>
+              <IconButton label="Redo" disabled={!canRedo} onClick={() => revert(true)}>
+                <Redo2 size={17} />
+              </IconButton>
+            </div>
+            <div className="easel-zoom">
+              <IconButton label="Zoom Out" onClick={() => zoom(0.8)}>
+                <Minus size={15} />
+              </IconButton>
+              <button aria-label="Reset Easel Zoom" onClick={() => zoom(0)}>
+                {Math.round(scale * 100)}%
+              </button>
+              <IconButton label="Zoom In" onClick={() => zoom(1.25)}>
+                <Plus size={15} />
+              </IconButton>
+            </div>
+          </div>
+        </>
+      )}
+      <IconButton
+        label="Share Easel"
+        className="easel-share"
+        onClick={(e) => void share(e.currentTarget).catch(notifyError)}
+      >
+        <UserRoundPlus size={18} />
+      </IconButton>
+    </>
+  )
+}

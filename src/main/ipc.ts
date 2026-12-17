@@ -1,5 +1,6 @@
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
+import { copyEaselItem, pasteEaselItem } from './easelClipboard'
 import { answerSheet } from './sheets'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback } from './appKit'
@@ -278,6 +279,8 @@ export function serveIPC(
       ])
       return url
     },
+    copyEaselItem,
+    pasteEaselItem,
     clipboard: async (_, { text }) => {
       if (text !== undefined) {
         await clipboard.writeText(text)

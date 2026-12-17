@@ -30,6 +30,7 @@ export interface WindowState {
   paneCount?: number
   menu?: {
     web: boolean
+    easel?: boolean
     pinned: boolean
     peek: boolean
     loading: boolean
@@ -217,6 +218,8 @@ export interface Requests {
   share: [{ url: string; point: MenuPosition }, void]
   shareCapture: [{ image: string; point: MenuPosition }, void]
   clipboard: [{ text?: string }, string]
+  copyEaselItem: [{ doc: ID; id: ID; image?: string }, void]
+  pasteEaselItem: [ID, { item?: import('./types').EaselObject; text?: string; image?: Uint8Array }]
   copyQuote: [{ address: string; title: string; text: string; image: string }, string]
   openExternal: [string, void]
   history: [

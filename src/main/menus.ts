@@ -101,7 +101,7 @@ export function syncViewMenu(ctx: WindowContext) {
     'clearSiteCookies',
     'clearSiteCache',
   ])
-    command(id, web)
+    command(id, web || (!!active?.easel && ['zoomIn', 'zoomOut', 'resetZoom', 'save'].includes(id)))
   for (const id of ['split', 'vertical']) command(id, main && paneCount > 0 && paneCount < MAX_PANES)
   for (const id of ['removePane', 'separate', 'expandPane']) command(id, main && paneCount > 1)
   for (const id of ['theme', 'editSpace', 'profile', 'newSpace', 'previousSpace', 'nextSpace'])

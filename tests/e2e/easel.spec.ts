@@ -1,0 +1,252 @@
+import type { Locator, Page } from 'playwright'
+import { expect, test, mod, type Desktop } from './browser'
+import { applicationAction, pick } from './nativeMenu'
+
+async function easel(d: Desktop) {
+  await d.skip()
+  await d.page.evaluate(() => window.arc.request('command', { id: 'newEasel' }))
+  const p = d.page
+  const canvas = p.getByLabel('Easel canvas')
+  const title = p.getByLabel('Easel title')
+  await expect(canvas).toBeVisible()
+  const toolbar = p.getByRole('toolbar', { name: 'Easel tools' })
+  const tool = (name: string) => toolbar.getByRole('button', { name, exact: true })
+  const frame = p.locator('.easel-frame')
+  const handle = (key: string) => frame.locator('[data-handle="' + key + '"]')
+  return { p, canvas, title, toolbar, tool, frame, handle }
+}
+
+async function current(d: Desktop) {
+  const doc = Object.values((await d.snapshot()).docs).find((doc) => doc.type === 'easel')
+  if (!doc || doc.type !== 'easel') throw new Error('No open Easel')
+  return doc
+}
+
+async function rect(el: Locator) {
+  const r = await el.boundingBox()
+  if (!r) throw new Error('No frame for ' + el.toString())
+  return r
+}
+async function drag(p: Page, el: Locator, dx: number, dy: number) {
+  const r = await rect(el)
+  const x = r.x + r.width / 2,
+    y = r.y + r.height / 2
+  await p.mouse.move(x, y)
+  await p.mouse.down()
+  await p.mouse.move(x + dx, y + dy, { steps: 9 })
+  await p.mouse.up()
+}
+
+test('New Easel starts in Today, selects its centered title and fixes the toolbar while zooming or scrolling', async ({
+  desktop: d,
+}, info) => {
+  const { p, canvas, title, toolbar, tool, frame, handle } = await easel(d)
+  await expect(title).toBeFocused()
+  expect(
+    await title.evaluate((el: HTMLTextAreaElement) =>
+      el.value.substring(el.selectionStart, el.selectionEnd),
+    ),
+  ).toBe('Untitled Easel')
+  const paper = await rect(canvas)
+  const scale = paper.width / 1000
+  const titleFrame = await rect(frame)
+  expect(titleFrame.x + titleFrame.width / 2).toBeCloseTo(paper.x + paper.width / 2, 0)
+  expect(titleFrame.y - paper.y).toBeCloseTo(52 * scale, 0)
+  expect(titleFrame.width).toBeCloseTo(894 * scale, 0)
+  await expect(p.getByRole('group', { name: 'Title style' })).toBeVisible()
+  await d.snap(info.outputPath('easel-new.png'))
+  const bar = await rect(toolbar)
+  expect(bar.x - paper.x).toBe(16)
+  expect(paper.y + paper.height - bar.height - bar.y).toBe(16)
+  const first = await rect(tool('Pointer'))
+  expect(first).toMatchObject({ width: 36, height: 36 })
+  expect((await rect(tool('Freehand'))).x - first.x).toBe(6 * 38)
+  await title.fill('Our favorite restaurants')
+  await title.press(mod + '+f')
+  await expect(title).toBeFocused()
+  await expect(p.locator('.find-bar')).toHaveCount(0)
+  await title.press('Enter')
+  await expect(p.locator('.side-row.current')).toContainText('Our favorite restaurants')
+  const data = await d.snapshot()
+  const doc = await current(d)
+  const tab = Object.values(data.items).find(
+    (i) => i.kind === 'tab' && i.pages.some((page) => page.url === 'arc://easel/' + doc.id),
+  )
+  expect(data.spaces[0].today).toContain(tab?.id)
+  await tool('Rectangle').click()
+  await canvas.click({ position: { x: 284, y: 250 } })
+  await expect(frame).toHaveClass(/rectangle/)
+  const initial = await rect(frame)
+  expect(initial.width).toBeCloseTo(200 * scale, 0)
+  expect(initial.height).toBeCloseTo(200 * scale, 0)
+  const palette = p.getByRole('group', { name: 'Drawing Color' })
+  await expect(palette).toHaveCSS('width', '180px')
+  await expect(palette).toHaveCSS('height', '69px')
+  await expect(palette.getByRole('button')).toHaveCount(11)
+  await expect(palette.getByLabel('Light Green')).toHaveAttribute('aria-pressed', 'true')
+  await palette.getByLabel('Pink').click()
+  await d.snap(info.outputPath('easel-rectangle.png'))
+  await drag(p, handle('e'), 100, 48)
+  const wider = await rect(frame)
+  expect(wider.width - initial.width).toBeCloseTo(100, 0)
+  expect(wider.height).toBe(initial.height)
+  await applicationAction(d, 'zoomIn')
+  await expect.poll(async () => (await rect(frame)).width).toBeCloseTo(wider.width * 1.25, 0)
+  await applicationAction(d, 'resetZoom')
+  await expect.poll(async () => (await rect(frame)).width).toBeCloseTo(wider.width, 0)
+  const menu = () => canvas.click({ button: 'right', position: { x: 70, y: 475 } })
+  await pick(d, menu, ['Color Palette', 'Chill'])
+  await expect.poll(async () => (await current(d)).palette).toBe('chill')
+  await pick(d, menu, ['Use Alignment Guides'])
+  await expect.poll(async () => (await current(d)).guides).toBe(false)
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(async () => (await current(d)).guides).not.toBe(false)
+  await p.keyboard.press(mod + '+Shift+z')
+  await expect.poll(async () => (await current(d)).guides).toBe(false)
+  await p.mouse.wheel(0, 550)
+  await expect.poll(() => p.locator('.easel-scroll').evaluate((el) => el.scrollTop)).toBeGreaterThan(400)
+  expect(await rect(toolbar)).toEqual(bar)
+  await d.restart()
+  expect((await current(d)).objects[0]).toMatchObject({ shade: 'pink', kind: 'rectangle' })
+  expect((await current(d)).palette).toBe('chill')
+})
+
+test('Easel text reflows horizontally, changes typeface and undoes typing in one step', async ({
+  desktop: d,
+}, info) => {
+  const { p, canvas, title, tool, frame, handle } = await easel(d)
+  await title.fill('A book of recipes')
+  await tool('Text').click()
+  await canvas.click({ position: { x: 120, y: 218 } })
+  const text = p.getByLabel('Easel text')
+  await text.pressSequentially(
+    'Mix the flour with lukewarm water and then let the dough rest for at least an hour.',
+  )
+  await text.press('Tab')
+  const before = await rect(frame)
+  await drag(p, handle('e'), 200, 15)
+  const after = await rect(frame)
+  expect(after.width - before.width).toBeCloseTo(200, 0)
+  expect(after.height).toBeLessThan(before.height)
+  expect(after.y).toBe(before.y)
+  await drag(p, handle('s'), 0, 60)
+  expect(await rect(frame)).toEqual(after)
+  await p.getByLabel('Increase text size').click()
+  expect((await rect(frame)).height).toBeGreaterThan(after.height)
+  await pick(d, p.getByLabel('Typeface'), ['Mono'], false, 'left')
+  await expect.poll(async () => (await current(d)).objects[0].face).toBe('mono')
+  await p.keyboard.press('Enter')
+  await expect(text).toHaveCSS('font-family', /Space Mono/)
+  await d.snap(info.outputPath('easel-text.png'))
+  await text.fill('Bake until golden.')
+  await text.press('Tab')
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(async () => (await current(d)).objects[0]?.text).toMatch(/^Mix the flour/)
+  await p.keyboard.press(mod + '+Shift+z')
+  await expect.poll(async () => (await current(d)).objects[0]?.text).toBe('Bake until golden.')
+})
+
+test('Easel pointer, native context menus, Cut and Paste preserve editable arrow endpoints and layer order', async ({
+  desktop: d,
+}, info) => {
+  const { p, canvas, title, tool, frame, handle } = await easel(d)
+  await title.fill('A route')
+  await tool('Arrow').click()
+  await canvas.click({ position: { x: 240, y: 340 } })
+  await expect(frame).toHaveClass(/arrow/)
+  const initial = await rect(frame)
+  await drag(p, handle('end'), 90, -60)
+  expect((await rect(frame)).width - initial.width).toBeCloseTo(90, 0)
+  await d.snap(info.outputPath('easel-arrow.png'))
+  await p.evaluate(() => window.arc.request('clipboard', { text: 'Empty clipboard marker' }))
+  await p.keyboard.press(mod + '+c')
+  await expect
+    .poll(() =>
+      d.app.evaluate(async ({ clipboard }) =>
+        (await clipboard.read()).some((item) => item.types.includes('image/png')),
+      ),
+    )
+    .toBe(true)
+  await p.keyboard.press(mod + '+v')
+  await expect.poll(async () => (await current(d)).objects.length).toBe(2)
+  const [a, b] = (await current(d)).objects
+  expect(b.kind).toBe('arrow')
+  expect(b.points).toEqual(a.points)
+  expect(b.id).not.toEqual(a.id)
+  expect(b.y - a.y).toBeCloseTo(24)
+  const r = await rect(frame),
+    area = await rect(canvas)
+  const menu = () =>
+    canvas.click({
+      button: 'right',
+      position: { x: r.x + r.width / 2 - area.x, y: r.y + r.height / 2 - area.y },
+    })
+  await pick(d, menu, ['Send to Back'])
+  await expect.poll(async () => (await current(d)).objects[0].id).toBe(b.id)
+  await pick(d, menu, ['Duplicate'])
+  await expect.poll(async () => (await current(d)).objects.length).toBe(3)
+  await p.keyboard.press(mod + '+x')
+  await expect.poll(async () => (await current(d)).objects.length).toBe(2)
+  await pick(d, () => canvas.click({ position: { x: 460, y: 355 }, button: 'right' }), ['Paste'])
+  await expect.poll(async () => (await current(d)).objects.length).toBe(3)
+  await p.keyboard.press('Backspace')
+  await expect.poll(async () => (await current(d)).objects.length).toBe(2)
+})
+
+test('Easel headings share the canvas with objects, and image descriptions and thumbnails follow edits', async ({
+  desktop: d,
+}, info) => {
+  const { p, title, canvas, tool, handle, frame } = await easel(d)
+  await title.fill('Paint swatches')
+  await title.press('Enter')
+  const box = await rect(title)
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await p.mouse.down()
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 116, { steps: 6 })
+  await p.mouse.up()
+  expect((await rect(title)).y - box.y).toBeCloseTo(116, 0)
+  const t = await rect(title)
+  await p.mouse.dblclick(t.x + t.width / 2, t.y + t.height / 2)
+  await expect(title).toBeFocused()
+  await title.fill('Paint samples')
+  await tool('Captures and more tools').click()
+  await expect(p.getByLabel('More Easel tools')).toBeVisible()
+  await p.keyboard.press('Escape')
+  await expect(p.getByLabel('More Easel tools')).toHaveCount(0)
+  const png = await p.evaluate(() => {
+    const item = document.createElement('canvas')
+    item.width = 280
+    item.height = 150
+    const ctx = item.getContext('2d')!
+    ctx.fillStyle = '#A32256'
+    ctx.fillRect(0, 0, 140, 150)
+    ctx.fillStyle = '#731744'
+    ctx.fillRect(140, 0, 140, 150)
+    return item.toDataURL().split(',')[1]
+  })
+  await p
+    .locator('.easel-editor input[type="file"]')
+    .setInputFiles({ name: 'Samples.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  await expect(frame).toHaveClass(/image/)
+  await drag(p, handle('se'), 56, 24)
+  const image = await rect(frame)
+  expect(image.width / image.height).toBeCloseTo(280 / 150, 2)
+  const area = await rect(canvas)
+  const menu = () =>
+    canvas.click({ button: 'right', position: { x: area.width / 2, y: area.height / 2 } })
+  await pick(d, menu, ['Add Alt Text…'])
+  const alt = p.getByLabel('Alt text', { exact: true })
+  await alt.fill('A pair of magenta swatches')
+  await alt.press('Enter')
+  await expect.poll(async () => (await current(d)).objects[0].alt).toBe('A pair of magenta swatches')
+  await pick(d, menu, ['Set as Easel Thumbnail'])
+  const id = (await current(d)).objects[0].id
+  await expect.poll(async () => (await current(d)).thumbnail).toBe(id)
+  await d.snap(info.outputPath('easel-image.png'))
+  await pick(d, menu, ['Delete'])
+  await expect.poll(async () => (await current(d)).thumbnail).toBeUndefined()
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(async () => (await current(d)).thumbnail).toBe(id)
+  await pick(d, menu, ['Reset to Default Thumbnail'])
+  await expect.poll(async () => (await current(d)).thumbnail).toBeUndefined()
+})

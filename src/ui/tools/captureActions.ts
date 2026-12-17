@@ -2,7 +2,7 @@ import type { Easel, Page } from '../../shared/types'
 import { uid } from '../../shared/workspace'
 import { current, dismiss, get, patchWorkspace, request, toast } from '../store'
 import { openURL } from '../browser/navigation'
-import { loadImage } from './Easel'
+import { loadImage } from './easelDrawing'
 
 export function captureName(page: Page) {
   return (page.title || 'Capture').replace(/[\\/:*?"<>|]/g, '-').slice(0, 115)
@@ -42,22 +42,23 @@ export async function sendToEasel(image: string, page: Page, id?: string) {
     if (!id) data.docs[docId] = doc
     const target = data.docs[docId]
     if (!target || target.type !== 'easel') return
-    const top = target.objects.reduce((top, obj) => Math.max(top, obj.y + obj.height + 30), 50)
+    const top = target.objects.reduce((top, obj) => Math.max(top, obj.y + obj.height + 30), 116)
     target.objects.push({
       kind: 'image',
       id: uid(),
-      x: 50,
+      x: (1000 - width) / 2,
       y: top,
       width,
       height,
       color: '#fff',
       href: 'arc-media://' + media,
+      source: { url: page.url, title: page.title },
     })
     target.updated = Date.now()
   })
   dismiss()
   const title = get().data.docs[docId]?.title
   if (!id && get().options.mode === 'browser')
-    openURL('arc://easel/' + docId, { title, destination: { zone: 'pinned', spaceId: get().spaceId } })
+    openURL('arc://easel/' + docId, { title, destination: { zone: 'today', spaceId: get().spaceId } })
   else toast('Added to ' + title)
 }

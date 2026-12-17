@@ -193,7 +193,7 @@ export function makeDocument(type: 'note' | 'easel', split = false) {
   openURL('arc://' + type + '/' + id, {
     title,
     axis: split ? 'horizontal' : undefined,
-    destination: { spaceId: get().spaceId, zone: 'pinned' },
+    destination: { spaceId: get().spaceId, zone: type === 'easel' ? 'today' : 'pinned' },
   })
 }
 
@@ -528,6 +528,18 @@ export function execute(id: string) {
     return
   }
   if (panel) dismiss()
+  if (
+    page?.url.startsWith('arc://easel/') &&
+    ['undo', 'redo', 'zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload', 'share'].includes(id)
+  ) {
+    const canvas = document.querySelector(
+      '.page-frame.active .easel-editor, .page-frame.peek .easel-editor',
+    )
+    if (canvas) {
+      canvas.dispatchEvent(new CustomEvent('arc:easel', { detail: id }))
+      return
+    }
+  }
   if (id.startsWith('focus:')) {
     focusTab(id.slice(6))
     return
@@ -885,6 +897,11 @@ export function handleKey(event: KeyboardEvent) {
   const cmd = actionFor(stroke, get().data.settings.shortcuts, isMac())
   if (editor && (/^(Mod\+(?:Shift\+)?(Z|Left|Right|Up|Down|Backspace))$/.test(stroke) || !cmd)) return
   if (!editor && ['Mod+Z', 'Mod+Shift+Z'].includes(stroke)) {
+    if (!panel && current().page?.url.startsWith('arc://easel/')) {
+      event.preventDefault()
+      execute(event.shiftKey ? 'redo' : 'undo')
+      return
+    }
     if (undo(event.shiftKey)) event.preventDefault()
     return
   }

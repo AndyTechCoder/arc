@@ -2,7 +2,8 @@ import { strToU8, zipSync, type Zippable } from 'fflate'
 import type { Easel } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { request, toast } from '../store'
-import { easelPNG } from './Easel'
+import { elements } from '../../shared/easel'
+import { easelPNG } from './easelDocument'
 
 function text(value: string) {
   return value
@@ -13,7 +14,7 @@ function text(value: string) {
 }
 
 export function bounds(doc: Easel) {
-  const list = doc.objects
+  const list = elements(doc)
   const left = list.length ? Math.min(...list.map((o) => o.x)) - 48 : 0
   const top = list.length ? Math.min(...list.map((o) => o.y)) - 48 : 0
   const width = Math.max(720, ...list.map((o) => o.x + o.width - left + 48))
@@ -83,7 +84,17 @@ export async function exportCollection(items: Easel[]) {
     const key = 'Easel-' + (index + 1) + '/'
     data[key + 'index.html'] = strToU8(webpage(doc, image))
     data[key + 'easel.json'] = strToU8(
-      JSON.stringify({ title: doc.title, objects: doc.objects, updated: doc.updated }, null, 2),
+      JSON.stringify(
+        {
+          title: doc.title,
+          titleFrame: doc.titleFrame,
+          palette: doc.palette,
+          objects: doc.objects,
+          updated: doc.updated,
+        },
+        null,
+        2,
+      ),
     )
     const picture = await easelPNG(doc, 408)
     entries.push(

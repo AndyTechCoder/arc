@@ -13,7 +13,7 @@ import {
   type Panel,
 } from '../store'
 import { guestAction } from '../browser/navigation'
-import { loadImage } from './Easel'
+import { loadImage } from './easelDrawing'
 import { cropImage } from './captureImage'
 import { CaptureMenu } from './CaptureMenu'
 import { CaptureEdit } from './CaptureEdit'

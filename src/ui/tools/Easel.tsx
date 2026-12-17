@@ -1,627 +1,786 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import {
-  ArrowUpRight,
-  Circle,
-  Download,
-  Hand,
-  ImagePlus,
-  Link,
-  Minus,
-  MousePointer2,
-  Pencil,
-  Plus,
-  Redo2,
-  Square,
-  StickyNote,
-  Trash2,
-  Type,
-  Undo2,
-} from 'lucide-react'
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react'
+import { ArrowUpRight } from 'lucide-react'
 import type { Easel, EaselObject, ID } from '../../shared/types'
+import type { NativeMenuItem } from '../../shared/bridge'
 import { uid } from '../../shared/workspace'
-import { asAddress } from '../../shared/urls'
-import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
-import { IconButton } from '../common/Controls'
+import { asAddress, webURL } from '../../shared/urls'
+import { siteColors } from '../../shared/siteTheme'
+import { primaryPalette } from '../../shared/colors'
+import {
+  contains,
+  cornerAt,
+  cursor,
+  defaultShade,
+  elements,
+  fitPoints,
+  heading,
+  headingId,
+  ink,
+  placedShape,
+  resize,
+  shadeColor,
+  snapped,
+  textMetrics,
+  type Point,
+  type Handle,
+  type Guide,
+} from '../../shared/easel'
+import { current, notifyError, request, toast, useUI } from '../store'
+import { DialogSheet } from '../common/DialogSheet'
 import { openURL } from '../browser/navigation'
-import { bounds, webpage } from './publish'
-import { renameDocument } from './Documents'
+import { useEaselCamera } from './easelCamera'
+import { useStage } from './easelStage'
+import { draw, illustrations, reflow } from './easelDrawing'
+import { exportEasel, imageInfo, importImage, useEaselHistory } from './easelDocument'
+import { EaselTools, screenFrame, SelectionFrame, type Tool } from './EaselControls'
+import './easel.css'
 
-type Tool = EaselObject['kind'] | 'select' | 'hand'
-const tools = [
-  ['select', MousePointer2, 'Select'],
-  ['hand', Hand, 'Pan'],
-  ['text', Type, 'Text'],
-  ['sticky', StickyNote, 'Sticky Note'],
-  ['rectangle', Square, 'Rectangle'],
-  ['ellipse', Circle, 'Ellipse'],
-  ['arrow', ArrowUpRight, 'Arrow'],
-  ['pen', Pencil, 'Draw'],
-  ['link', Link, 'Link'],
-  ['image', ImagePlus, 'Image'],
-] as const
-const colors = ['#27252c', '#e7425b', '#f17a38', '#fac537', '#27aa71', '#3976f1', '#ab56d9', '#ffffff']
-
-export function changeEasel(id: ID, objects: EaselObject[]) {
-  patchWorkspace((data) => {
-    const item = data.docs[id]
-    if (item?.type === 'easel') {
-      item.objects = objects
-      item.updated = Date.now()
-    }
-  })
+interface Drag {
+  item: EaselObject
+  origin: Point
+  pointer: Point
+  pan?: boolean
+  handle?: Handle
+  create: boolean
+  next?: EaselObject
+  points?: Point[]
+  moved?: boolean
+}
+const keepPositive = (n: number) => Math.max(0, n)
+function bounded(item: EaselObject) {
+  return { ...item, x: keepPositive(item.x), y: keepPositive(item.y) }
+}
+function duplicate(item: EaselObject) {
+  return { ...item, id: uid(), x: item.x + 24, y: item.y + 24 }
 }
 
-export function draw(ctx: CanvasRenderingContext2D, object: EaselObject, img?: HTMLImageElement) {
-  const { x, y, width: w, height: h, kind, color, points, text = '' } = object
-  ctx.save()
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  ctx.strokeStyle = ctx.fillStyle = color
-  ctx.lineWidth = 3
-  if (kind === 'pen' || kind === 'arrow') {
-    ctx.beginPath()
-    for (const [dx, dy] of points ?? []) ctx.lineTo(x + dx, y + dy)
-    ctx.stroke()
-    if (kind === 'arrow' && points?.length === 2) {
-      const [[ax, ay], [bx, by]] = points
-      const theta = Math.atan2(by - ay, bx - ax)
-      ctx.beginPath()
-      ctx.moveTo(x + bx - 15 * Math.cos(theta - 0.5), y + by - 15 * Math.sin(theta - 0.5))
-      ctx.lineTo(x + bx, y + by)
-      ctx.lineTo(x + bx - 15 * Math.cos(theta + 0.5), y + by - 15 * Math.sin(theta + 0.5))
-      ctx.stroke()
-    }
-  } else if (kind === 'ellipse') {
-    ctx.beginPath()
-    ctx.ellipse(x + w / 2, y + h / 2, Math.max(w / 2, 1), Math.max(h / 2, 1), 0, 0, Math.PI * 2)
-    ctx.stroke()
-  } else if (kind === 'rectangle') {
-    ctx.beginPath()
-    ctx.roundRect(x, y, w, h, 6)
-    ctx.stroke()
-  } else if (kind === 'image') {
-    if (img?.complete && img.naturalWidth) {
-      ctx.save()
-      ctx.beginPath()
-      ctx.roundRect(x, y, w, h, 9)
-      ctx.clip()
-      ctx.drawImage(img, x, y, w, h)
-      ctx.restore()
-    }
-  } else {
-    if (kind !== 'text') {
-      ctx.shadowColor = '#00000022'
-      ctx.shadowBlur = 12
-      ctx.shadowOffsetY = 3
-      ctx.fillStyle = kind === 'sticky' ? color : '#fff'
-      ctx.beginPath()
-      ctx.roundRect(x, y, w, h, kind === 'link' ? 12 : 4)
-      ctx.fill()
-      ctx.shadowColor = 'transparent'
-      ctx.fillStyle = kind === 'sticky' ? '#23212b' : '#3449cc'
-    }
-    ctx.beginPath()
-    ctx.rect(x, y, w, h)
-    ctx.clip()
-    const size = object.fontSize ?? 18
-    ctx.font = '500 ' + size + 'px Inter, sans-serif'
-    ctx.textBaseline = 'top'
-    let top = y + 10
-    for (const line of text.split('\n')) {
-      let row = ''
-      for (const word of line.split(' ')) {
-        if (row && ctx.measureText(row + word).width > w - 20) {
-          ctx.fillText(row, x + 10, top)
-          top += size * 1.32
-          row = ''
-        }
-        row += word + ' '
-      }
-      ctx.fillText(row, x + 10, top)
-      top += size * 1.32
-    }
-  }
-  ctx.restore()
+function easelMenu(doc: Easel, item?: EaselObject): NativeMenuItem[] {
+  if (!item)
+    return [
+      { id: 'paste', label: 'Paste', key: 'Mod+V' },
+      {},
+      {
+        label: 'Color Palette',
+        submenu: [
+          { id: 'vibrant', label: 'Vibrant', checked: doc.palette !== 'chill' },
+          { id: 'chill', label: 'Chill', checked: doc.palette === 'chill' },
+        ],
+      },
+      {},
+      { id: 'guides', label: 'Use Alignment Guides', checked: doc.guides !== false },
+    ]
+  const thumbnail = doc.thumbnail === item.id
+  return [
+    ...(item.source
+      ? [
+          { id: 'open', label: 'Open Website in New Tab' },
+          { id: 'source', label: 'Copy Capture URL' },
+          {},
+        ]
+      : []),
+    ...(item.kind === 'link'
+      ? [{ id: 'open', label: 'Open Link in New Tab' }, { id: 'source', label: 'Copy Link' }, {}]
+      : []),
+    ...(item.kind === 'image'
+      ? [
+          { id: 'alt', label: item.alt ? 'Edit Alt Text…' : 'Add Alt Text…' },
+          {
+            id: 'thumbnail',
+            label: thumbnail ? 'Reset to Default Thumbnail' : 'Set as Easel Thumbnail',
+          },
+          {},
+        ]
+      : []),
+    ...(item.id === headingId
+      ? []
+      : [
+          { id: 'front', label: 'Bring to Front' },
+          { id: 'back', label: 'Send to Back' },
+        ]),
+    { id: 'delete', label: 'Delete' },
+    {},
+    { id: 'cut', label: 'Cut', key: 'Mod+X' },
+    { id: 'copy', label: 'Copy', key: 'Mod+C' },
+    { id: 'paste', label: 'Paste', key: 'Mod+V' },
+    {},
+    { id: 'duplicate', label: 'Duplicate', key: 'Mod+D' },
+  ]
 }
-
-export function loadImage(href: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error('Image could not be loaded.'))
-    img.src = href
-  })
-}
-export async function easelPNG(doc: Easel, max = 8192) {
-  const items = doc.objects
-  const { left, top, width, height } = bounds(doc)
-  const ratio = Math.min(2, max / width, max / height, Math.sqrt(25000000 / (width * height)))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.ceil(width * ratio)
-  canvas.height = Math.ceil(height * ratio)
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#f8f8f8'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.scale(ratio, ratio)
-  ctx.translate(-left, -top)
-  for (const obj of items)
-    draw(
-      ctx,
-      obj,
-      obj.kind === 'image' && obj.href ? await loadImage(obj.href).catch(() => undefined) : undefined,
-    )
-  return canvas.toDataURL('image/png')
-}
-
-export async function exportEasel(doc: Easel, html = false) {
-  const url = await easelPNG(doc)
-  const name = doc.title || 'Untitled Easel'
-  if (html) {
-    const data = webpage(doc, url)
-    await request('saveFile', { name: name + '.html', data })
-  } else {
-    await request('saveFile', {
-      name: name + '.png',
-      data: Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0)),
-    })
+function textStyle(item: EaselObject, scale: number, dark: boolean): CSSProperties {
+  const font = textMetrics(item)
+  return {
+    width: item.width,
+    height: item.height,
+    left: item.x * scale,
+    top: item.y * scale,
+    transform: 'scale(' + scale + ')',
+    fontFamily: font.name,
+    fontWeight: font.weight,
+    fontSize: font.size,
+    lineHeight: font.line + 'px',
+    padding: item.kind === 'sticky' || item.fontSize ? '10px' : '0 5px',
+    textAlign: font.center ? 'center' : 'left',
+    color: item.kind === 'sticky' ? '#23212b' : ink(item, undefined, dark),
   }
 }
 
 export function EaselEditor({ doc }: { doc: Easel }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const input = useRef<HTMLInputElement>(null)
-  const [size, setSize] = useState({ w: 500, h: 400 })
-  const [camera, setCamera] = useState({ x: 0, y: 0, z: 1 })
+  const root = useRef<HTMLDivElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const titleInput = useRef<HTMLTextAreaElement>(null)
   const [tool, setTool] = useState<Tool>('select')
-  const [color, setColor] = useState(colors[5])
-  const [palette, setPalette] = useState(false)
-  const [active, setActive] = useState<ID>()
-  const [editing, setEditing] = useState<ID>()
-  const [preview, setPreview] = useState<EaselObject>()
-  const undo = useRef<EaselObject[][]>([])
-  const redo = useRef<EaselObject[][]>([])
-  const cache = useRef(new Map<string, HTMLImageElement>())
-  const [loaded, setLoaded] = useState(0)
-  const [link, setLink] = useState('')
-  const selection = preview ?? doc.objects.find((o) => o.id === active)
-  const usable = useUI((s) => s.options.mode !== 'incognito')
-  const drag = useRef<{
-    x: number
-    y: number
-    start: EaselObject
-    resize: boolean
-    pan?: boolean
-    cx: number
-    cy: number
-  } | null>(null)
+  const [active, select] = useState<ID>()
+  const [editing, edit] = useState<ID>()
+  const [preview, show] = useState<EaselObject>()
+  const [guides, align] = useState<Guide[]>([])
+  const [link, writeLink] = useState('')
+  const [alt, describe] = useState<{ item: EaselObject; text: string }>()
+  const [over, hover] = useState<ID>()
+  const drag = useRef<Drag | null>(null)
+  const state = useUI()
+  const { space } = current(state)
+  const dark =
+    state.data.settings.appearance === 'auto' ? state.dark : state.data.settings.appearance === 'dark'
+  const palette = space.theme.palette ?? primaryPalette(space.theme.colors[0])
+  const tones = siteColors(palette, dark)
+  const usable = state.options.mode !== 'incognito'
+  const history = useEaselHistory(doc.id)
+  const objects = elements(doc)
+  const title = preview?.id === headingId ? preview : heading(doc)
+  const picked = preview ?? objects.find((o) => o.id === active)
+  const writing = editing && editing !== headingId ? objects.find((o) => o.id === editing) : undefined
+  const camera = useEaselCamera(preview ? [...objects, preview] : objects)
+  const { canvas, surface, view, level, point, center, reveal, zoom } = camera
+  const { scale, width } = view
+  const hovered = objects.find((o) => o.id === over)
+  const hoverBox = hovered && screenFrame(hovered, view)
+  useStage(canvas, view, doc, dark, preview, editing, guides)
   useLayoutEffect(() => {
-    const parent = canvas.current!.parentElement!
-    const observer = new ResizeObserver(() => setSize({ w: parent.clientWidth, h: parent.clientHeight }))
-    observer.observe(parent)
-    return () => observer.disconnect()
+    if (
+      !doc.titleFrame &&
+      doc.title === 'Untitled Easel' &&
+      !doc.objects.length &&
+      root.current?.closest('.page-frame.active')
+    ) {
+      titleInput.current?.focus({ preventScroll: true })
+      titleInput.current?.select()
+    }
   }, [])
-  useEffect(() => {
-    const el = canvas.current!
-    const ctx = el.getContext('2d')!
-    const dpr = window.devicePixelRatio
-    el.width = size.w * dpr
-    el.height = size.h * dpr
-    ctx.scale(dpr, dpr)
-    ctx.translate(camera.x, camera.y)
-    ctx.scale(camera.z, camera.z)
-    const objects = preview ? [...doc.objects.filter((o) => o.id !== preview.id), preview] : doc.objects
-    for (const obj of objects) {
-      if (obj.kind === 'image' && obj.href && !cache.current.has(obj.href)) {
-        const href = obj.href
-        void loadImage(href)
-          .then((img) => {
-            cache.current.set(href, img)
-            setLoaded((n) => n + 1)
-          })
-          .catch(() => {})
-      }
-      draw(ctx, editing === obj.id ? { ...obj, text: '' } : obj, cache.current.get(obj.href ?? ''))
-    }
-    if (selection && !editing) {
-      const { x, y, width: w, height: h } = selection
-      ctx.strokeStyle = ctx.fillStyle = '#3f63ff'
-      ctx.lineWidth = 1.5 / camera.z
-      ctx.strokeRect(x - 3, y - 3, w + 6, h + 6)
-      ctx.fillRect(x + w - 2, y + h - 2, 9, 9)
-    }
-  }, [doc, preview, editing, selection, camera, size, loaded])
+  const focus = () => canvas.current?.focus({ preventScroll: true })
+  function clear() {
+    drag.current = null
+    show(undefined)
+    align([])
+  }
+  function choose(key: Tool) {
+    focus()
+    select(undefined)
+    edit(undefined)
+    clear()
+    if (key === 'image') {
+      setTool('select')
+      picker.current?.click()
+    } else setTool(key)
+  }
+  function revert(redo: boolean) {
+    clear()
+    focus()
+    edit(undefined)
+    select(undefined)
+    setTool('select')
+    history.revert(redo)
+  }
+  function insert(item: EaselObject, editing = false) {
+    if (!history.latest()) return
+    const next = bounded(item)
+    history.put(next, editing)
+    select(next.id)
+    setTool('select')
+    if (editing) edit(next.id)
+    else focus()
+    reveal(next)
+  }
+  function remove(item: EaselObject) {
+    history.remove(item.id)
+    select(undefined)
+    edit(undefined)
+    focus()
+  }
+  async function picture(
+    file: File | undefined,
+    p?: Point,
+    source?: EaselObject['source'],
+    href?: string,
+  ) {
+    if (!usable || (!file && !href)) return
+    const data = file ? await importImage(file) : await imageInfo(href!)
+    const target = p ?? center()
+    insert({
+      id: uid(),
+      kind: 'image',
+      color: '#fff',
+      ...data,
+      source,
+      x: target.x - data.width / 2,
+      y: target.y - data.height / 2,
+    })
+  }
 
-  function commit(items: EaselObject[]) {
-    undo.current.push(doc.objects)
-    if (undo.current.length > 50) undo.current.shift()
-    redo.current = []
-    changeEasel(doc.id, items)
+  function addLink(url: string, p = center()) {
+    const href = webURL(url)?.href
+    if (!href) return
+    const width = 459,
+      height = 324
+    insert({
+      id: uid(),
+      kind: 'link',
+      href,
+      text: href,
+      color: '#3139fb',
+      width,
+      height,
+      x: p.x - width / 2,
+      y: p.y - height / 2,
+    })
+    writeLink('')
   }
-  function put(item: EaselObject) {
-    commit([...doc.objects.filter((o) => o.id !== item.id), item])
-    setActive(item.id)
-  }
-  function revert(forward = false) {
-    const queue = forward ? redo : undo
-    const previous = queue.current.pop()
-    if (previous) {
-      ;(forward ? undo : redo).current.push(doc.objects)
-      changeEasel(doc.id, previous)
-      setActive(undefined)
+  function addText(text: string, p = center()) {
+    const href = webURL(text.trim())
+    if (href && !/[\r\n]/.test(text.trim())) {
+      addLink(href.href, p)
+      return
     }
-  }
-  function remove() {
-    commit(doc.objects.filter((o) => o.id !== active))
-    setActive(undefined)
-  }
-  function point(e: React.MouseEvent<HTMLCanvasElement>) {
-    const r = e.currentTarget.getBoundingClientRect()
-    return [(e.clientX - r.left - camera.x) / camera.z, (e.clientY - r.top - camera.y) / camera.z]
-  }
-  function hit(x: number, y: number) {
-    return doc.objects.findLast(
-      (o) => x >= o.x - 6 && y >= o.y - 6 && x <= o.x + o.width + 8 && y <= o.y + o.height + 8,
+    if (!text) return
+    insert(
+      reflow({
+        id: uid(),
+        kind: 'text',
+        shade: 'black',
+        color: '#000000',
+        width: 283,
+        height: 22,
+        text,
+        style: 'body',
+        x: p.x - 141.5,
+        y: p.y - 12,
+      }),
     )
   }
-  function down(e: PointerEvent<HTMLCanvasElement>) {
+  async function copy(item: EaselObject, cut = false) {
+    const drawing = item.kind !== 'text' && item.kind !== 'link'
+    let image
+    if (drawing) {
+      const data = document.createElement('canvas')
+      const ratio = Math.min(2, 2800 / Math.max(item.width + 8, item.height + 8))
+      data.width = Math.ceil((item.width + 8) * ratio)
+      data.height = Math.ceil((item.height + 8) * ratio)
+      const ctx = data.getContext('2d')!
+      ctx.scale(ratio, ratio)
+      const images = await illustrations({ ...doc, objects: [item] })
+      draw(ctx, { ...item, x: 4, y: 4 }, { palette: doc.palette, images, dark })
+      image = data.toDataURL()
+    }
+    await request('copyEaselItem', { doc: doc.id, id: item.id, image })
+    if (cut && history.latest()?.updated === doc.updated) remove(item)
+  }
+  async function paste(point?: Point) {
+    const clip = await request('pasteEaselItem', doc.id)
+    if (clip.item) {
+      const item = duplicate(clip.item)
+      if (point) {
+        item.x = point.x - item.width / 2
+        item.y = point.y - item.height / 2
+      }
+      insert(item)
+    } else if (clip.image && usable) {
+      const data = new Uint8Array(clip.image)
+      await picture(new File([data], 'Pasted image.png', { type: 'image/png' }), point)
+    } else if (clip.text) addText(clip.text, point)
+  }
+
+  function hit(p: Point) {
+    return objects.findLast((item) => contains(item, p, scale))
+  }
+  async function menu(p: Point) {
+    const item = hit(p)
+    select(item?.id)
+    const action = await request('menu', { items: easelMenu(doc, item) })
+    const present = history.latest()
+    if (!action || !present) return
+    if (action === 'paste') return paste(p)
+    if (action === 'vibrant' || action === 'chill')
+      return history.save((d) => {
+        d.palette = action
+      })
+    if (action === 'guides')
+      return history.save((d) => {
+        d.guides = d.guides === false
+      })
+    if (!item || !elements(present).some((o) => o.id === item.id)) return
+    const url = item.source?.url ?? item.href
+    if (action === 'open' && url && webURL(url)) openURL(url)
+    if (action === 'source' && url && webURL(url)) {
+      await request('clipboard', { text: url })
+      toast('URL copied')
+    }
+    if (action === 'front' || action === 'back')
+      history.save((d) => {
+        const index = d.objects.findIndex((o) => o.id === item.id)
+        if (index === -1) return
+        const [o] = d.objects.splice(index, 1)
+        if (action === 'front') d.objects.push(o)
+        else d.objects.unshift(o)
+      })
+    if (action === 'alt') describe({ item, text: item.alt ?? '' })
+    if (action === 'thumbnail')
+      history.save((d) => {
+        d.thumbnail = d.thumbnail === item.id ? undefined : item.id
+      })
+    if (action === 'duplicate') insert(duplicate(item))
+    if (action === 'cut' || action === 'copy') return copy(item, action === 'cut')
+    if (action === 'delete') remove(item)
+  }
+
+  function start(e: PointerEvent, handle?: Handle) {
+    if (e.button !== 0 && e.button !== 1) return
     e.preventDefault()
-    e.currentTarget.focus()
-    setPalette(false)
-    if (editing) return
-    const [x, y] = point(e)
-    const item = hit(x, y)
-    const pan = tool === 'hand' || e.button === 1
-    if (tool === 'select' && !item && !pan) {
-      setActive(undefined)
+    e.stopPropagation()
+    const p = point(e)
+    const pan = tool === 'hand' || e.button === 1 || spaceKey.current
+    const item = !pan && tool === 'select' ? (handle ? picked : hit(p)) : undefined
+    focus()
+    if (!item && !pan && tool === 'select') {
+      select(undefined)
+      edit(undefined)
       return
     }
-    const selected = tool === 'select' ? item : undefined
-    const start: EaselObject = selected ?? {
-      id: uid(),
-      kind: tool === 'select' || tool === 'hand' ? 'pen' : tool,
-      x,
-      y,
-      width: 1,
-      height: 1,
-      color: tool === 'sticky' ? '#ffe580' : tool === 'text' ? '#24242a' : color,
-      points: tool === 'pen' || tool === 'arrow' ? [[0, 0]] : undefined,
+    if (
+      !pan &&
+      item?.kind === 'link' &&
+      item.href &&
+      p.x > item.x + item.width - 52 &&
+      p.y > item.y + item.height - 54
+    ) {
+      if (webURL(item.href)) openURL(item.href)
+      return
+    }
+    if (
+      !pan &&
+      item?.source &&
+      !handle &&
+      item.id === over &&
+      p.y <= item.y + 36 / scale &&
+      p.x > item.x + item.width - 40 / scale
+    ) {
+      if (webURL(item.source.url)) openURL(item.source.url)
+      return
     }
     if (!pan && (tool === 'text' || tool === 'sticky')) {
-      put({ ...start, width: tool === 'text' ? 250 : 180, height: tool === 'text' ? 68 : 180, text: '' })
-      setEditing(start.id)
-      setTool('select')
+      const sticky = tool === 'sticky'
+      const block: EaselObject = {
+        id: uid(),
+        kind: tool,
+        x: p.x,
+        y: p.y,
+        width: sticky ? 180 : 283,
+        height: sticky ? 180 : 18,
+        color: sticky ? '#ffe580' : '#000000',
+        shade: sticky ? undefined : 'black',
+        text: '',
+        style: 'body',
+      }
+      insert(block, true)
       return
     }
-    e.currentTarget.setPointerCapture(e.pointerId)
-    setActive(pan ? undefined : start.id)
-    drag.current = {
-      x,
-      y,
-      start,
-      pan,
-      resize:
-        !!selected &&
-        active === start.id &&
-        Math.abs(x - start.x - start.width) < 10 &&
-        Math.abs(y - start.y - start.height) < 10,
-      cx: e.clientX,
-      cy: e.clientY,
+    const kind = tool === 'select' || tool === 'hand' ? 'pen' : tool
+    const shade = defaultShade(kind)
+    const subject: EaselObject = item ?? {
+      ...p,
+      id: uid(),
+      kind,
+      width: 1,
+      height: 1,
+      color: shadeColor(shade),
+      shade,
     }
-    if (!pan) setPreview(start)
+    const shapePoints = (subject.kind === 'pen' || subject.kind === 'arrow') && !item ? [p] : undefined
+    drag.current = {
+      item: subject,
+      origin: p,
+      pointer: camera.screenPoint(e),
+      pan,
+      create: !item,
+      handle,
+      points: shapePoints,
+    }
+    canvas.current!.setPointerCapture(e.pointerId)
+    if (!pan) select(subject.id)
   }
+
   function move(e: PointerEvent<HTMLCanvasElement>) {
-    const draft = drag.current
-    if (!draft) return
-    const [x, y] = point(e)
-    const { start, cx, cy } = draft
-    const dx = x - draft.x,
-      dy = y - draft.y
-    if (draft.pan) {
-      setCamera((c) => ({ ...c, x: c.x + e.clientX - cx, y: c.y + e.clientY - cy }))
-      draft.cx = e.clientX
-      draft.cy = e.clientY
-    } else if (draft.resize) {
-      const w = Math.max(15, start.width + dx)
-      const h =
-        start.kind === 'image' ? (w * start.height) / start.width : Math.max(15, start.height + dy)
-      setPreview({
-        ...start,
-        width: w,
-        height: h,
-        points: start.points?.map(([u, v]) => [(u * w) / start.width, (v * h) / start.height]),
-      })
-    } else if (tool === 'select') setPreview({ ...start, x: start.x + dx, y: start.y + dy })
-    else if (start.kind === 'pen' || start.kind === 'arrow') {
-      const points =
-        start.kind === 'arrow'
-          ? [
-              [0, 0],
-              [dx, dy],
-            ]
-          : [...start.points!, [dx, dy]]
-      draft.start = { ...start, points }
-      setPreview(draft.start)
-    } else
-      setPreview({
-        ...start,
-        x: Math.min(start.x, x),
-        y: Math.min(start.y, y),
-        width: Math.abs(dx),
-        height: Math.abs(dy),
-      })
+    const g = drag.current,
+      p = point(e)
+    if (!g) {
+      const hitItem = tool === 'select' ? hit(p) : undefined
+      const key = picked && cornerAt(picked, p, scale)
+      hover(hitItem?.id)
+      e.currentTarget.style.cursor =
+        tool === 'hand' || spaceKey.current
+          ? 'grab'
+          : tool === 'text'
+            ? 'text'
+            : tool !== 'select'
+              ? 'crosshair'
+              : key
+                ? cursor(key)
+                : hitItem?.kind === 'link' ||
+                    (hitItem?.source &&
+                      p.x > hitItem.x + hitItem.width - 40 / scale &&
+                      p.y < hitItem.y + 36 / scale)
+                  ? 'pointer'
+                  : hitItem
+                    ? 'move'
+                    : 'default'
+      return
+    }
+    if (g.pan) {
+      const next = camera.screenPoint(e)
+      surface.current?.scrollBy(g.pointer.x - next.x, g.pointer.y - next.y)
+      g.pointer = next
+      return
+    }
+    const dx = p.x - g.origin.x,
+      dy = p.y - g.origin.y
+    if (!g.moved && Math.hypot(dx, dy) * scale < 2) return
+    g.moved = true
+    let result: EaselObject
+    let lines: Guide[] = []
+    if (g.handle) {
+      result = resize(g.item, g.handle, dx, dy, e.shiftKey)
+      if (result.kind === 'text') result = reflow(result)
+    } else if (g.create) {
+      if (g.points) {
+        if (g.item.kind === 'pen') g.points.push(p)
+        else g.points[1] = p
+        result = fitPoints(g.item, g.points)
+      } else result = placedShape(g.item, p, e.shiftKey)
+    } else {
+      result = { ...g.item, x: g.item.x + dx, y: g.item.y + dy }
+      if (doc.guides !== false && !e.metaKey && !e.ctrlKey) {
+        const snap = snapped(result, objects, scale)
+        result = snap.item
+        lines = snap.guides
+      }
+    }
+    g.next = bounded(result)
+    show(g.next)
+    align(lines)
   }
   function finish() {
-    const item = preview
-    const draft = drag.current
-    drag.current = null
-    setPreview(undefined)
-    if (!item || !draft || (item === draft.start && tool === 'select')) return
-    if (item.points?.length) {
-      const minX = Math.min(...item.points.map((p) => p[0])),
-        minY = Math.min(...item.points.map((p) => p[1]))
-      const points = item.points.map(([x, y]) => [x - minX, y - minY])
-      put({
-        ...item,
-        x: item.x + minX,
-        y: item.y + minY,
-        points,
-        width: Math.max(1, ...points.map((p) => p[0])),
-        height: Math.max(1, ...points.map((p) => p[1])),
-      })
-    } else
-      put({
-        ...item,
-        width: item.width < 3 ? 140 : item.width,
-        height: item.height < 3 ? 100 : item.height,
-      })
-    if (tool !== 'pen') setTool('select')
-  }
-  function zoom(factor: number) {
-    const z = Math.max(0.2, Math.min(4, camera.z * factor))
-    setCamera({
-      x: size.w / 2 - ((size.w / 2 - camera.x) * z) / camera.z,
-      y: size.h / 2 - ((size.h / 2 - camera.y) * z) / camera.z,
-      z,
-    })
-  }
-  async function addImage(file?: File) {
-    if (!file) return
-    if (file.size > 20_000_000) {
-      toast('Choose an image under 20 MB.')
-      return
+    const g = drag.current
+    clear()
+    if (!g || g.pan) return
+    let next = g.next
+    if (!next && g.create) {
+      const item = g.item
+      if (item.kind === 'pen' || item.kind === 'arrow') {
+        const end = { x: g.origin.x + 140, y: g.origin.y - 70 }
+        next = fitPoints(item, item.kind === 'arrow' ? [g.origin, end] : [g.origin])
+      } else next = placedShape(item, g.origin)
     }
-    const buffer = await file.arrayBuffer()
-    const data = await createImageBitmap(new Blob([buffer]))
-    const c = document.createElement('canvas')
-    const ratio = Math.min(1, 2800 / data.width, 2800 / data.height)
-    c.width = data.width * ratio
-    c.height = data.height * ratio
-    c.getContext('2d')!.drawImage(data, 0, 0, c.width, c.height)
-    data.close()
-    const id = await request('capture', {
-      image: c.toDataURL(),
-      copy: false,
-      store: true,
-      name: file.name,
-    })
-    const w = Math.min(400, c.width)
-    put({
-      id: uid(),
-      x: (size.w / 2 - camera.x) / camera.z - w / 2,
-      y: (size.h / 2 - camera.y) / camera.z - 120,
-      width: w,
-      height: (w * c.height) / c.width,
-      kind: 'image',
-      color,
-      href: 'arc-media://' + id,
-    })
-    setTool('select')
+    if (next) history.put(bounded(next))
+    if (g.create && g.item.kind !== 'pen') setTool('select')
+  }
+
+  const spaceKey = useRef(false)
+  function key(e: KeyboardEvent) {
+    if (e.nativeEvent.isComposing) return
+    const primary = e.ctrlKey || e.metaKey
+    const k = e.key.toLowerCase()
+    if (k === 'escape') {
+      if (drag.current) clear()
+      else choose('select')
+    } else if (primary && !e.altKey && k === 'z') revert(e.shiftKey)
+    else if (primary && !e.altKey && k === 'v') void paste().catch(notifyError)
+    else if (primary && !e.altKey && (k === 'x' || k === 'c') && picked)
+      void copy(picked, k === 'x').catch(notifyError)
+    else if (primary && !e.altKey && k === 'd' && picked) insert(duplicate(picked))
+    else if (!primary && k === ' ') spaceKey.current = true
+    else if ((k === 'backspace' || k === 'delete') && picked) remove(picked)
+    else if (k === 'enter' && picked && (picked.kind === 'text' || picked.kind === 'sticky')) {
+      if (picked.id === headingId) titleInput.current?.focus()
+      else edit(picked.id)
+    } else if (k === 'enter' && picked?.kind === 'link' && picked.href && webURL(picked.href))
+      openURL(picked.href)
+    else if (k.startsWith('arrow') && picked) {
+      const amount = e.shiftKey ? 10 : 1
+      const moved = bounded({
+        ...picked,
+        x: picked.x + (k === 'arrowleft' ? -amount : k === 'arrowright' ? amount : 0),
+        y: picked.y + (k === 'arrowup' ? -amount : k === 'arrowdown' ? amount : 0),
+      })
+      history.put(moved)
+      reveal(moved)
+    } else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  useLayoutEffect(() => {
+    const el = root.current!
+    const command = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail
+      if (id === 'zoomIn') zoom(1.25)
+      if (id === 'zoomOut') zoom(0.8)
+      if (id === 'resetZoom') zoom(0)
+      if (id === 'undo' || id === 'redo') revert(id === 'redo')
+      if (id === 'save') void exportEasel(doc).catch(notifyError)
+      if (id === 'share') el.querySelector<HTMLButtonElement>('.easel-share')?.click()
+    }
+    el.addEventListener('arc:easel', command)
+    return () => el.removeEventListener('arc:easel', command)
+  })
+
+  function editor(item: EaselObject, title: boolean) {
+    return (
+      <textarea
+        key={item.id}
+        ref={title ? titleInput : undefined}
+        wrap="soft"
+        aria-label={title ? 'Easel title' : item.kind === 'sticky' ? 'Sticky note text' : 'Easel text'}
+        className={title ? 'easel-title' : 'canvas-text'}
+        autoFocus={!title}
+        value={item.text ?? ''}
+        maxLength={title ? 200 : 100000}
+        style={{
+          ...textStyle(item, scale, dark),
+          left: item.x * scale + Math.max(0, (width - scale * 1000) / 2),
+          // Only the active editor floats above the canvas. At rest the
+          // title participates in drawing, hit testing and dragging.
+          opacity: editing === item.id ? 1 : 0,
+          pointerEvents: editing === item.id && tool === 'select' ? 'auto' : 'none',
+        }}
+        onFocus={() => {
+          edit(item.id)
+          select(item.id)
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (
+            e.key === 'Escape' ||
+            (e.key === 'Enter' && (title || e.ctrlKey || e.metaKey)) ||
+            e.key === 'Tab'
+          ) {
+            e.preventDefault()
+            e.stopPropagation()
+            focus()
+          }
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+            e.preventDefault()
+            e.stopPropagation()
+          }
+        }}
+        onChange={(e) => history.put(reflow({ ...item, text: e.target.value }), true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.value.trim()) {
+            if (title) history.put(reflow({ ...item, text: 'Untitled Easel' }), true)
+            else if (item.kind === 'text') history.remove(item.id, true)
+          }
+          edit(undefined)
+          history.endTyping()
+        }}
+      />
+    )
   }
   return (
     <div
-      className="easel-editor"
+      ref={root}
+      className={'easel-editor' + (dark ? ' easel-night' : '')}
+      style={
+        {
+          '--page-color': tones.background,
+          '--tools-color': tones.backgroundExtra,
+          '--tools-ink': tones.foregroundPrimary,
+          '--tools-active': dark
+            ? 'color-mix(in srgb, ' + tones.focus.slice(0, 7) + ' 81%, ' + tones.backgroundExtra + ')'
+            : tones.foregroundTertiary,
+        } as CSSProperties
+      }
       onDrop={(e) => {
         e.preventDefault()
-        if (usable) void addImage(e.dataTransfer.files[0]).catch(notifyError)
+        if (e.dataTransfer.files.length) {
+          void picture(e.dataTransfer.files[0], point(e)).catch(notifyError)
+          return
+        }
+        const text =
+          e.dataTransfer
+            .getData('text/uri-list')
+            .split('\n')
+            .find((line) => line.trim() && !line.startsWith('#')) ?? e.dataTransfer.getData('text/plain')
+        if (text) addText(text.slice(0, 100000), point(e))
       }}
       onDragOver={(e) => e.preventDefault()}
     >
-      <canvas
-        ref={canvas}
-        tabIndex={0}
-        aria-label="Easel canvas"
-        style={{
-          backgroundPosition: camera.x + 'px ' + camera.y + 'px',
-          backgroundSize: 20 * camera.z + 'px ' + 20 * camera.z + 'px',
-          cursor: tool === 'hand' ? 'grab' : tool === 'select' ? 'default' : 'crosshair',
-        }}
-        onWheel={(e) => {
-          if (e.ctrlKey || e.metaKey) zoom(e.deltaY < 0 ? 1.08 : 0.93)
-          else setCamera((c) => ({ ...c, x: c.x - e.deltaX, y: c.y - e.deltaY }))
-        }}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={finish}
-        onPointerCancel={() => {
-          drag.current = null
-          setPreview(undefined)
-        }}
-        onDoubleClick={(e) => {
-          const o = hit(...(point(e) as [number, number]))
-          if (o?.kind === 'link' && o.href) openURL(o.href)
-          if (o?.kind === 'sticky' || o?.kind === 'text') setEditing(o.id)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Backspace' || e.key === 'Delete') {
-            e.preventDefault()
-            if (active) remove()
-          }
-          if (e.key === 'Escape') {
-            setActive(undefined)
-            setTool('select')
-          }
-          if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
-            e.preventDefault()
-            revert(e.shiftKey)
-          }
-        }}
-      />
-      {selection && editing === selection.id && (
-        <textarea
-          key={selection.id}
-          autoFocus
-          className="canvas-text"
-          style={{
-            left: camera.x + selection.x * camera.z,
-            top: camera.y + selection.y * camera.z,
-            width: selection.width * camera.z,
-            height: selection.height * camera.z,
-            padding: 10 * camera.z,
-            fontSize: (selection.fontSize ?? 18) * camera.z,
-            color: selection.kind === 'sticky' ? '#222' : selection.color,
-          }}
-          defaultValue={selection.text}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey)))
-              e.currentTarget.blur()
-          }}
-          onBlur={(e) => {
-            put({
-              ...selection,
-              text: e.target.value,
-              height: Math.max(selection.height, e.target.scrollHeight / camera.z),
-            })
-            setEditing(undefined)
+      <div ref={surface} className="easel-scroll" onScroll={camera.updateScroll}>
+        <div className="easel-paper" style={camera.paper}>
+          <canvas
+            ref={canvas}
+            tabIndex={0}
+            aria-label="Easel canvas"
+            style={{ width, height: view.height }}
+            onPointerDown={(e) =>
+              start(e, tool === 'select' && picked ? cornerAt(picked, point(e), scale) : undefined)
+            }
+            onPointerMove={move}
+            onPointerUp={finish}
+            onPointerCancel={clear}
+            onLostPointerCapture={clear}
+            onPointerLeave={() => hover(undefined)}
+            onKeyDown={key}
+            onKeyUp={(e) => {
+              if (e.key === ' ') spaceKey.current = false
+            }}
+            onBlur={() => {
+              spaceKey.current = false
+            }}
+            onDoubleClick={(e) => {
+              const item = hit(point(e))
+              if (item?.kind === 'link' && item.href && webURL(item.href)) openURL(item.href)
+              if (item?.kind === 'text' || item?.kind === 'sticky') {
+                select(item.id)
+                if (item.id === headingId) titleInput.current?.focus({ preventScroll: true })
+                else edit(item.id)
+              }
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              focus()
+              void menu(point(e)).catch(notifyError)
+            }}
+            onPaste={(e) => {
+              e.preventDefault()
+              void paste().catch(notifyError)
+            }}
+            onCut={(e) => {
+              if (picked) {
+                e.preventDefault()
+                void copy(picked, true).catch(notifyError)
+              }
+            }}
+            onCopy={(e) => {
+              if (picked) {
+                e.preventDefault()
+                void copy(picked).catch(notifyError)
+              }
+            }}
+            title={
+              hovered?.kind === 'link'
+                ? [hovered.text, hovered.href].filter(Boolean).join('\n')
+                : undefined
+            }
+          />
+          {title && editor(title, true)}
+          {writing && editor(writing, false)}
+        </div>
+      </div>
+      {picked && tool === 'select' && (
+        <SelectionFrame
+          item={picked}
+          doc={doc}
+          view={view}
+          dark={dark}
+          moving={!!preview}
+          start={start}
+          change={(item) => {
+            history.put(item)
+            if (!editing) focus()
           }}
         />
       )}
-      <input
-        className="easel-title"
-        aria-label="Easel title"
-        value={doc.title}
-        onChange={(e) => renameDocument(doc.id, e.target.value)}
-        onFocus={(e) => e.target.select()}
-      />
-      <div className="canvas-tools top-right">
-        <IconButton label="Undo" onClick={() => revert()} disabled={!undo.current.length}>
-          <Undo2 size={15} />
-        </IconButton>
-        <IconButton label="Redo" onClick={() => revert(true)} disabled={!redo.current.length}>
-          <Redo2 size={15} />
-        </IconButton>
-        <IconButton
-          label="Export Easel"
-          onClick={async () => {
-            const choice = await request('menu', {
-              items: [
-                { label: 'Export as Image…', id: 'png' },
-                { label: 'Export as Web Page…', id: 'html' },
-              ],
-            })
-            if (choice) void exportEasel(doc, choice === 'html').catch(notifyError)
-          }}
+      {hovered?.source && hoverBox && !preview && (
+        <div
+          className="easel-source"
+          style={{ left: hoverBox.x, top: hoverBox.y, width: hoverBox.width }}
         >
-          <Download size={15} />
-        </IconButton>
-      </div>
-      <div className="canvas-tools bottom-left">
-        {tools.map(([key, Icon, label]) => (
-          <IconButton
-            key={key}
-            label={label}
-            disabled={key === 'image' && !usable}
-            className={tool === key ? 'chosen' : ''}
-            onClick={() => {
-              setActive(undefined)
-              if (key === 'image') {
-                input.current?.click()
-                return
-              }
-              setTool(key)
-            }}
-          >
-            <Icon size={17} />
-          </IconButton>
-        ))}
-        <button
-          aria-label="Drawing Color"
-          className="brush-color"
-          style={{ background: color }}
-          onClick={() => setPalette(!palette)}
-        />
-        {active && (
-          <IconButton label="Delete Selection" onClick={remove}>
-            <Trash2 size={15} />
-          </IconButton>
-        )}
-      </div>
-      {palette && (
-        <div className="canvas-tools color-palette">
-          {colors.map((c) => (
-            <button
-              aria-label={c}
-              key={c}
-              className="brush-color"
-              style={{ background: c }}
-              onClick={() => {
-                setColor(c)
-                if (selection) put({ ...selection, color: c })
-                setPalette(false)
-              }}
-            />
-          ))}
+          <span className="truncate">{hovered.source.title || hovered.source.url}</span>
+          <ArrowUpRight size={16} />
         </div>
       )}
+      <EaselTools
+        doc={doc}
+        tool={tool}
+        choose={choose}
+        canUndo={history.canUndo}
+        canRedo={history.canRedo}
+        revert={revert}
+        scale={level}
+        zoom={zoom}
+        insert={(href, title, url) =>
+          void picture(undefined, undefined, webURL(url) ? { url, title } : undefined, href).catch(
+            notifyError,
+          )
+        }
+      />
       {tool === 'link' && (
         <form
-          className="canvas-tools canvas-link"
+          className="easel-link"
           onSubmit={(e) => {
             e.preventDefault()
-            const href = asAddress(link)
-            if (!href) return
-            put({
-              id: uid(),
-              kind: 'link',
-              href,
-              text: href,
-              x: (size.w / 2 - camera.x) / camera.z - 135,
-              y: (size.h / 2 - camera.y) / camera.z - 40,
-              width: 270,
-              height: 80,
-              fontSize: 14,
-              color,
-            })
-            setTool('select')
-            setLink('')
+            const url = asAddress(link)
+            if (url && webURL(url)) addLink(url)
           }}
         >
           <input
-            autoFocus
-            placeholder="Paste a URL"
             className="field"
+            placeholder="Paste a URL"
+            autoFocus
             value={link}
-            onChange={(e) => setLink(e.target.value)}
+            onChange={(e) => writeLink(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                choose('select')
+              }
+            }}
           />
-          <button className="primary">Add</button>
+          <button className="primary" disabled={!asAddress(link)}>
+            Add
+          </button>
         </form>
       )}
-      <div className="canvas-tools bottom-right">
-        <IconButton label="Zoom Out" onClick={() => zoom(0.8)}>
-          <Minus size={14} />
-        </IconButton>
-        <button onClick={() => setCamera({ x: 0, y: 0, z: 1 })}>{Math.round(camera.z * 100)}%</button>
-        <IconButton label="Zoom In" onClick={() => zoom(1.25)}>
-          <Plus size={14} />
-        </IconButton>
-      </div>
+      {alt && (
+        <DialogSheet
+          variant="rename"
+          title={alt.item.alt ? 'Edit Alt Text' : 'Add Alt Text'}
+          action="Save"
+          onCancel={() => describe(undefined)}
+          onConfirm={() => {
+            history.put({ ...alt.item, alt: alt.text.trim() || undefined })
+            describe(undefined)
+          }}
+        >
+          <input
+            className="field"
+            aria-label="Alt text"
+            maxLength={1000}
+            value={alt.text}
+            onChange={(e) => describe({ ...alt, text: e.target.value })}
+          />
+        </DialogSheet>
+      )}
       <input
+        ref={picker}
         hidden
-        ref={input}
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept="image/png,image/jpeg,image/webp,image/gif"
         onChange={(e) => {
-          void addImage(e.target.files?.[0]).catch(notifyError)
+          void picture(e.target.files?.[0]).catch(notifyError)
           e.target.value = ''
         }}
       />

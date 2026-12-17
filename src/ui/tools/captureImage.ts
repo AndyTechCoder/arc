@@ -1,7 +1,7 @@
 import { portraitGeometry, scaleBox, type Box } from '../../shared/capture'
 import type { Preferences } from '../../shared/types'
 import { fromHex, toHex } from '../../shared/colors'
-import { loadImage } from './Easel'
+import { loadImage } from './easelDrawing'
 
 export function canvas(size: { width: number; height: number }) {
   const canvas = document.createElement('canvas')

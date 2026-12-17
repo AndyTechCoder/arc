@@ -88,6 +88,7 @@ function trackWindow() {
     const paneCount = tab?.pages.length ?? 0
     const menu = {
       web: !!page && !!webURL(page.url),
+      easel: !!page?.url.startsWith('arc://easel/'),
       pinned: !!page?.home,
       peek: !!s.peek,
       loading: !!status?.loading,

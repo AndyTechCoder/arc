@@ -44,6 +44,7 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | Site controls | 262 wide and a 48 × 32 opening tool cell | `src/ui/browser/SiteControl.tsx` |
 | Icon picker | 272 wide and 272 high, 254 × 27 search, 8 columns on a 31 point pitch. Folder picker 144 high | `src/ui/spaces/IconPicker.tsx` |
 | Theme picker | 355 × 508 in the #942 recording, 340 square pad, five pages of nine swatches, Display P3 color wheels | `src/ui/spaces/ThemePicker.tsx` |
+| Easel | 1000-unit design width, height starts at 2436, centered 894-wide title at y 52. Fixed toolbar 16 from the edge with 36 pt buttons at 38 pt intervals. Two rows of eleven 20 pt colors in a 180 × 69 panel | `src/shared/easel.ts`, `tests/e2e/easel.spec.ts` |
 | Boost | 183 wide and 588 high before viewport clamping | `src/ui/tools/BoostEditor.tsx` |
 
 Use `npm run test:e2e` to generate views. The harness uses Electron's composed-window capture after fonts and finite animations finish, because resizing a guest during capture can change the page's media queries. Tests also check the viewport reported by the actual guest.
@@ -162,3 +163,9 @@ The Mac [Quit capture in Light mode](https://github.com/VictorKildahl/cra/issues
 These are modal dialogs in the browser's top layer. The title bar and system animation can differ from a native AppKit sheet. The light secondary colors for text and destructive actions, the drop timing and the long permission list are estimates. The list uses the requested API names and site patterns so it can cover a manifest without silently dropping entries. Adding is gated for half a second after the UI acknowledges the request.
 
 The tests use an isolated Profile, a local document at the store URL and the store library's own preload. They check the disabled interval, the Escape response, 50 distinct entries including a site declared only in a content script, and cancellation on navigation. A separate set of fixtures runs local extension code, including a sandboxed Manifest V3 worker. These tests do not download third-party code from the live store.
+
+### Easel editor
+
+The [Easel measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#easels-measured-arc-11721-offline-copy-7-nov-2026) describe the order and placement of the drawing tools, the title selection, the shape menu and the size of the link card. The [resize observations](https://github.com/VictorKildahl/cra/issues/680) cover text wrapping and edge hit areas. The export viewer in the reference DMG also documents normalized geometry, named palettes, arrow proportions and text sizes. The editor uses a 1000-unit board scaled to the pane. Its toolbar and control sizes stay in screen points as the board zooms. Tests check the title, resize, palette, layering, arrows and the system clipboard in the running app.
+
+The type choices use system fonts, Inter, EB Garamond and Space Mono. Text wrapping and baseline placement can vary with font metrics. A sticky note and the Link and Pan controls remain available in the captures menu. Cloud collaboration and presence are unavailable. Share offers an image or a local web page.
