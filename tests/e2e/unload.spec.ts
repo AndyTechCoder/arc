@@ -11,6 +11,17 @@ async function answer(d: Desktop, choices: number[]) {
     }
   }, choices)
 }
+// A failed assertion may leave the next mocked response on Cancel,
+// preventing Playwright from closing its isolated browser during teardown.
+test.afterEach(async ({ desktop: d }, info) => {
+  if (info.status !== info.expectedStatus && d.app.process().exitCode === null)
+    await d.app
+      .evaluate(({ dialog }) => {
+        dialog.showMessageBoxSync = () => 1
+      })
+      .catch(() => {})
+})
+
 const questions = (d: Desktop) => d.app.evaluate(() => (globalThis as Dialogs).asked)
 async function draft(d: Desktop, property = false) {
   await d.guestClick('input')

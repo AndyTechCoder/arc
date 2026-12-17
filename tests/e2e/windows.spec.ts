@@ -256,10 +256,17 @@ test('the floating rail respects a short brush, the title bar and the full leave
   await p.mouse.move(2, 28)
   await p.waitForTimeout(235)
   await expect(host).not.toHaveClass(/edge/)
+  // The Mac runner can spend >500 ms acknowledging one move. Drive the
+  // renderer clock for this specific gesture so it really is a short brush.
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(start + 10000)
   await p.mouse.move(2, 190)
+  await p.clock.runFor(85)
   await p.mouse.move(24, 190)
-  await p.waitForTimeout(230)
+  await p.clock.runFor(230)
   await expect(host).not.toHaveClass(/edge/)
+  await p.clock.resume()
   await p.mouse.move(3, 190)
   await expect(host).toHaveClass(/edge/)
   await p.mouse.move(78, 190)
