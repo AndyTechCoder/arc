@@ -11,13 +11,16 @@ export function nativeBoost(
 ) {
   return commands.get(view)?.({ op, value, origin })
 }
+// Keep the material cut out even while the website is in front. Moving
+// the controls above it then needs no intervening opaque compositor frame.
 const holes = new Map<HTMLElement, string>()
 function backdrop(view: HTMLElement, bounds?: PageLocation) {
   const app = document.querySelector<HTMLElement>('.app')
   if (!app) return
-  if (!bounds?.underneath) {
+  view.toggleAttribute('data-under', !!bounds?.underneath)
+  if (!bounds?.visible || bounds.blank || bounds.covered) {
     if (!holes.delete(view)) return
-    delete view.dataset.under
+    delete view.dataset.surface
   } else {
     const { x, y, width, height, radius: r, flatTop } = bounds
     const a = flatTop ? 0 : r
@@ -27,7 +30,7 @@ function backdrop(view: HTMLElement, bounds?: PageLocation) {
       view,
       `M${x + a} ${y} H${right - a} Q${right} ${y} ${right} ${y + a} V${bottom - r} Q${right} ${bottom} ${right - r} ${bottom} H${x + r} Q${x} ${bottom} ${x} ${bottom - r} V${y + a} Q${x} ${y} ${x + a} ${y} Z`,
     )
-    view.dataset.under = ''
+    view.dataset.surface = ''
   }
   if (!holes.size) {
     app.style.removeProperty('--window-cutouts')
@@ -55,6 +58,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
   }
   let disposed = false
   let last = ''
+  let suspended = false
   const stop = window.arc.on('nativePage', (event) => {
     if (event.id !== key.id || event.token !== key.token || disposed) return
     if (event.state) state = event.state
@@ -103,6 +107,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
   }
   document.addEventListener('focusin', focusField)
   const place = () => {
+    if (disposed || (suspended && !frame.classList.contains('visible'))) return
     const state = get()
     const rect = view.getBoundingClientRect()
     const container = getComputedStyle(view.parentElement!)
@@ -115,11 +120,16 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       getComputedStyle(view).visibility === 'visible' &&
       rect.width > 1 &&
       rect.height > 1
+    suspended = !visible
     const moving =
       visible &&
       (frame.getAnimations().some((a) => a.playState === 'running') ||
         !!frame.parentElement?.hasAttribute('data-peek-swipe'))
-    if (moving) queue()
+    // A Library swipe translates the ancestor without resizing the page.
+    // Follow the animation through its last frame and the final CSS snap.
+    const sliding =
+      visible && frame.parentElement?.getAnimations().some((a) => a.playState === 'running')
+    if (moving || sliding) queue()
     const scaled =
       Math.abs(rect.width - view.clientWidth) > 1 || Math.abs(rect.height - view.clientHeight) > 1
     const chrome =
@@ -169,7 +179,6 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       !moving &&
       !scaled &&
       !state.peek &&
-      !state.library &&
       !state.drag &&
       !frame.classList.contains('peek') &&
       view.clientWidth >= 36 &&
@@ -199,12 +208,18 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
   }
   let pending = 0
   const queue = () => {
-    if (!pending)
+    if (!pending && !disposed && (!suspended || frame.classList.contains('visible')))
       pending = requestAnimationFrame(() => {
         pending = 0
         place()
       })
   }
+  const area = frame.parentElement!
+  const transitions = ['transitionrun', 'transitionend', 'transitioncancel']
+  const slide = (event: Event) => {
+    if (event.target === area) queue()
+  }
+  for (const event of transitions) area.addEventListener(event, slide)
   const resize = new ResizeObserver(queue)
   resize.observe(view)
   const watcher = new MutationObserver(queue)
@@ -217,7 +232,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
   watcher.observe(document.querySelector('.app')!, {
     attributes: true,
     childList: true,
-    attributeFilter: ['class'],
+    attributeFilter: ['class', 'style', 'data-finished-swipe'],
   })
   const unwatch = subscribe(queue)
   place()
@@ -231,6 +246,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     if (pending) cancelAnimationFrame(pending)
     watcher.disconnect()
     unwatch()
+    for (const event of transitions) area.removeEventListener(event, slide)
     resize.disconnect()
     stop()
     void send({ op: 'dispose' })

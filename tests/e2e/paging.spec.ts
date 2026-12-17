@@ -1,5 +1,34 @@
 import { test, expect, primary } from './browser'
 import type { Page } from 'playwright'
+import type { Desktop } from './browser'
+
+// CSS geometry alone can pass while a sibling Chromium view stays at
+// the previous Library offset until the next input event.
+async function expectPageOrigin(d: Desktop, left: number) {
+  const page = d.page.locator('.page-frame.active.visible webview')
+  if (!(await page.evaluate((el) => el.hasAttribute('data-native-page')))) return
+  const id = await page.evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+  const win = await d.app.browserWindow(d.page)
+  try {
+    await expect
+      .poll(() =>
+        win.evaluate((w: Electron.BaseWindow, id: number) => {
+          for (const clip of w.contentView.children) {
+            if (!clip.getVisible()) continue
+            for (const child of clip.children) {
+              if ((child as Electron.WebContentsView).webContents?.id === id)
+                return clip.getBounds().x + child.getBounds().x
+            }
+          }
+          return null
+        }, id),
+      )
+      .toBe(left)
+    await expect(page.locator('video.page-layer')).toHaveCount(0)
+  } finally {
+    await win.dispose()
+  }
+}
 
 async function wheel(p: Page, selector: string, dx: number) {
   return p.evaluate(
@@ -57,6 +86,7 @@ test('the Library translates the page during a swipe and keeps its layout when s
   await expect(p.getByLabel('Search Archive')).toBeFocused()
   await p.locator('.library-button').filter({ hasText: 'Spaces' }).click()
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 736, width: 786 })
+  await expectPageOrigin(d, 736)
   await d.snap(info.outputPath('library-paged.png'))
   expect(await d.guest('[innerWidth,innerHeight]')).toEqual(original)
   expect(
@@ -70,6 +100,7 @@ test('the Library translates the page during a swipe and keeps its layout when s
   await p.mouse.wheel(235, 0)
   await expect(p.locator('.library')).toHaveCount(0)
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 228, width: 786 })
+  await expectPageOrigin(d, 228)
   expect(
     await d.guest(
       'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(sizes))))',
@@ -81,6 +112,7 @@ test('the Library translates the page during a swipe and keeps its layout when s
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 417, width: 1004 })
   await p.keyboard.press('Escape')
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 10, width: 1004 })
+  await expectPageOrigin(d, 10)
 })
 test('a Space swipe moves both lists with one row of Favorites, can cancel and commits only once', async ({
   desktop: d,

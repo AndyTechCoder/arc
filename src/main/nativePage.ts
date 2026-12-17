@@ -218,8 +218,10 @@ class NativePage {
     const root = win.contentView
     const elements = root.children
     const index = elements.indexOf(this.clip)
-    const shell = elements.indexOf(foreground(win)!)
-    if (visible && index !== -1 && shell !== -1 && bounds.underneath !== index < shell) {
+    const controls = foreground(win)
+    const shell = controls ? elements.indexOf(controls) : -1
+    const behindControls = index < shell
+    if (visible && index !== -1 && shell !== -1 && bounds.underneath !== behindControls) {
       if (bounds.underneath) root.addChildView(this.clip, 0)
       else root.addChildView(this.clip)
     }

@@ -1103,8 +1103,8 @@ webview[data-native-page] {
     opacity: 0;
   }
 }
-.page-frame:has(webview[data-under]),
-.web-container:has(webview[data-under]),
-.page-frame .web-container webview[data-under] {
+.page-frame:has(webview[data-surface]),
+.web-container:has(webview[data-surface]),
+.page-frame .web-container webview[data-surface] {
   background: transparent;
 }
