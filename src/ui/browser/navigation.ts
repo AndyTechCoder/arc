@@ -215,14 +215,28 @@ function moveInSettings(op: GuestOp, page: Page, route: SettingsRoute, index?: n
   return undefined
 }
 
-export async function guestAction(op: GuestOp, page = current().page, index?: number) {
+export async function guestAction(
+  op: GuestOp,
+  page = current().page,
+  index?: number,
+  expectedURL?: string,
+) {
   if (!page) return
   const route = settingsRoute(page.url)
-  if (route !== undefined) return moveInSettings(op, page, route, index)
+  if (route !== undefined) {
+    if (
+      op === 'restore' &&
+      expectedURL &&
+      index !== undefined &&
+      get().settingsHistory[page.id]?.entries[index]?.url !== expectedURL
+    )
+      return
+    return moveInSettings(op, page, route, index)
+  }
   const id = get().awake[page.id]?.guestId
   if (!id) return
   if (op === 'reload' && ignoresCache(page)) op = 'hardReload'
-  const result = await request('guest', { id, op, index }).catch(notifyError)
+  const result = await request('guest', { id, op, index, expectedURL }).catch(notifyError)
   if (op === 'back' && result === 'noBackEntry') {
     const s = get()
     const { page: active, tab } = current(s)

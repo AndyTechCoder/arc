@@ -1150,16 +1150,9 @@
   height: 17px;
 }
 .popover.sidebar-options {
-  --deep: color-mix(in srgb, var(--tint) 15%, black);
-  --deep-hover: color-mix(in srgb, color-mix(in srgb, var(--tint) 41%, var(--deep)) 87%, white);
-  padding: 8px;
-  background: var(--deep);
-  color: #fff;
-  border-radius: 12px;
   overflow: visible;
-  box-shadow:
-    0 4px 18px #0002,
-    0 1px 6px #0002;
+  border: 0;
+  box-shadow: none;
 }
 .sidebar-options::before {
   content: '';
@@ -1167,7 +1160,7 @@
   top: -6px;
   left: calc(50% - 6px);
   border-inline: 6px solid transparent;
-  border-bottom: 6px solid var(--deep);
+  border-bottom: 6px solid var(--fill);
 }
 .sidebar-options button {
   display: grid;
@@ -1182,7 +1175,7 @@
   border-radius: 7px;
 }
 .sidebar-options button:hover {
-  background: var(--deep-hover);
+  background: var(--menu-hover);
 }
 .sidebar-options button svg {
   justify-self: center;
@@ -1190,11 +1183,12 @@
 .sidebar-options kbd {
   justify-self: end;
   padding-right: 9px;
-  color: #fff6;
+  color: var(--shortcuts);
   font-size: 12px;
 }
 .sidebar-options button:disabled {
-  opacity: 0.46;
+  color: var(--disabled);
+  opacity: 1;
 }
 .app.light-ink .space-heading {
   color: #ffffff73;

@@ -17,7 +17,7 @@ export interface WindowLayout {
 }
 
 export interface PageHistory {
-  entries: { url: string; title: string }[]
+  entries: { url: string; title: string; favicon?: string }[]
   index: number
 }
 
@@ -242,7 +242,7 @@ export interface Requests {
   siteCounts: [ID, { domain: string; count: number }[]]
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
   favicon: [{ id: number; url: string }, string | null]
-  guest: [{ id: number; op: GuestOp; index?: number }, PageHistory | string | void]
+  guest: [{ id: number; op: GuestOp; index?: number; expectedURL?: string }, PageHistory | string | void]
   linkImage: [
     { id: number; rect: { x: number; y: number; width: number; height: number } },
     string | null,

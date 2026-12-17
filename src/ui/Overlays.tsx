@@ -1,6 +1,7 @@
 import { DialogSheet } from './common/DialogSheet'
 import { ScreenPicker, SharingStatus } from './browser/ScreenPicker'
 import { GitHubFolder } from './spaces/GitHubFolder'
+import { NavigationMenu } from './browser/NavigationMenu'
 import { SidebarMenu } from './browser/Toolbar'
 import { BoostEditor } from './tools/BoostEditor'
 import { Capture } from './tools/Capture'
@@ -109,6 +110,8 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
       return <CommandBar key={p.mode} bar={p} />
     case 'plus':
       return <CreationMenu />
+    case 'navigationMenu':
+      return <NavigationMenu panel={p} />
     case 'sidebarMenu':
       return <SidebarMenu />
     case 'switcher':

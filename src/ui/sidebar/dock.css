@@ -364,7 +364,7 @@
   transform: rotate(45deg);
 }
 
-.plus-menu {
+:is(.plus-menu, .navigation-menu, .sidebar-options) {
   --fill: color-mix(in srgb, var(--tone-deep) 1%, white);
   --menu-hover: color-mix(in srgb, var(--tone-deep) 20%, white);
   --shortcuts: color-mix(in srgb, var(--tone-deep) 50%, white);
@@ -373,25 +373,28 @@
   position: absolute;
   flex: none;
   outline: none;
-  width: 210px;
-  height: 290px;
   padding: 8px;
   border-radius: 12px;
-  transform-origin: var(--tip-x) calc(100% + 12px);
+  transform-origin: var(--tip-x, 50%) -6px;
   color: #000;
   background: var(--fill);
   filter: drop-shadow(0 0.5px 1px #0003) drop-shadow(0 6px 10px #0002);
   animation: creation-in 0.1s var(--menu-curve) both;
   app-region: no-drag;
 }
-.plus-menu.menu-dark {
+.plus-menu {
+  width: 210px;
+  height: 290px;
+  transform-origin: var(--tip-x) calc(100% + 12px);
+}
+:is(.plus-menu, .navigation-menu, .sidebar-options).menu-dark {
   --fill: color-mix(in srgb, var(--tone-deep) 20%, black);
   --menu-hover: color-mix(in srgb, color-mix(in srgb, var(--tone-light) 27%, black) 48%, var(--fill));
   --shortcuts: color-mix(in srgb, var(--tone-light) 61%, black);
   --disabled: #797881;
   color: white;
 }
-.plus-menu.closing {
+:is(.plus-menu, .navigation-menu).closing {
   animation: creation-out 70ms var(--menu-curve) both;
   pointer-events: none;
 }

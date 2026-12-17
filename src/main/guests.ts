@@ -9,6 +9,7 @@ import {
   type Input,
 } from 'electron'
 import { join } from 'node:path'
+import { menuHistoryLimit } from '../shared/backForward'
 import { actionFor, keyStroke } from '../shared/commands'
 import type { Requests } from '../shared/bridge'
 import { quoteSelection } from '../shared/quotes'
@@ -411,7 +412,10 @@ function jumpToSelection() {
     window.scrollBy({ top: rect.y - innerHeight / 2, behavior: 'instant' })
 }
 
-export async function operateGuest(ctx: WindowContext, { id, op, index }: Requests['guest'][0]) {
+export async function operateGuest(
+  ctx: WindowContext,
+  { id, op, index, expectedURL }: Requests['guest'][0],
+) {
   const guest = ownedGuest(ctx, id)
   const history = guest.navigationHistory
   switch (op) {
@@ -445,13 +449,38 @@ export async function operateGuest(ctx: WindowContext, { id, op, index }: Reques
     case 'stop':
       guest.stop()
       break
-    case 'history':
+    case 'history': {
+      const entries = history.getAllEntries()
+      const active = history.getActiveIndex()
+      const profile = launches.get(guest)?.profileId
+      const visible = entries.slice(
+        Math.max(0, active - menuHistoryLimit),
+        active + menuHistoryLimit + 1,
+      )
+      const icons =
+        profile && ctx.options.mode !== 'incognito'
+          ? ctx.library.historyIcons(
+              profile,
+              visible.map((e) => e.url),
+            )
+          : undefined
       return {
-        entries: history.getAllEntries().map(({ title, url }) => ({ title, url })),
-        index: history.getActiveIndex(),
+        entries: entries.map(({ title, url }, i) => {
+          const icon = Math.abs(i - active) <= menuHistoryLimit ? icons?.get(url) : undefined
+          return icon ? { title, url, favicon: icon } : { title, url }
+        }),
+        index: active,
       }
+    }
     case 'restore':
-      if (index !== undefined && index >= 0 && index < history.length()) history.goToIndex(index)
+      if (
+        index !== undefined &&
+        Number.isInteger(index) &&
+        index >= 0 &&
+        index < history.length() &&
+        (expectedURL === undefined || history.getEntryAtIndex(index)?.url === expectedURL)
+      )
+        history.goToIndex(index)
       break
     case 'print':
       guest.print()

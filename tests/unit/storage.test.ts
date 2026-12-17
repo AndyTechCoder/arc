@@ -140,3 +140,19 @@ test('session history is profile scoped, bounded and never writes encoded form s
   assert.equal(db.navigation('personal', 'page', url), undefined)
   db.close()
 })
+
+test('Back and Forward icons are cached by exact address and Profile', () => {
+  const db = new LibraryDB()
+  try {
+    const url = 'https://example.test/one'
+    const favicon = 'data:image/png;base64,AA=='
+    db.visit('p', { url, title: 'First', favicon })
+    db.visit('q', { url, title: 'Second', favicon: 'https://example.test/image.png' })
+    assert.deepEqual([...db.historyIcons('p', [url, url, url + '-more'])], [[url, favicon]])
+    assert.equal(db.historyIcons('q', [url]).size, 0)
+    db.removeHistory('p')
+    assert.equal(db.historyIcons('p', [url]).size, 0)
+  } finally {
+    db.close()
+  }
+})

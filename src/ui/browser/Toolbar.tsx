@@ -18,6 +18,7 @@ import {
   SquareTerminal,
   X,
 } from 'lucide-react'
+import { holdHistory, historyRows } from '../../shared/backForward'
 import { watchHistorySwipe } from '../../shared/historySwipe'
 import { swipeHistory } from './historySwipe'
 import { toolbarStyle } from './toolbarColor'
@@ -30,6 +31,7 @@ import { cleanURL, displayURL, isLocal, navigateTo, webURL } from '../../shared/
 import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
 import {
   current,
+  isMac,
   get,
   pageById,
   dismiss,
@@ -87,59 +89,76 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
     : status?.back || !!stack?.index || !!parent || little
   const op = forward ? 'forward' : 'back'
   const Icon = forward ? ForwardIcon : BackIcon
-  async function history(point: { x: number; y: number }, tab = false) {
-    const stack = await guestAction('history', page)
-    if (!stack || typeof stack !== 'object') return
-    const { entries: list, index } = stack
+  const expanded = useUI(
+    (s) => s.panel?.kind === 'navigationMenu' && s.panel.id === page?.id && s.panel.forward === forward,
+  )
+  const cancel = () => clearTimeout(timer.current)
+  useEffect(() => cancel, [page?.id, page?.url])
+  async function history(target: HTMLElement, tab = false) {
+    if (!page) return
+    activate(page)
+    const snapshot = await guestAction('history', page)
+    if (
+      !snapshot ||
+      typeof snapshot !== 'object' ||
+      !target.isConnected ||
+      current().page?.id !== page.id ||
+      current().page?.url !== page.url
+    )
+      return
+    const opener = parent
+      ? { url: activePage(parent).url, favicon: activePage(parent).favicon, title: titleOf(parent) }
+      : undefined
+    const rows = historyRows(snapshot, forward, opener)
+    if (!rows.length) return
     if (tab) {
-      const item = list[index + (forward ? 1 : -1)]
-      if (item) openURL(item.url, { title: item.title })
-      else if (parent) openURL(activePage(parent).url, { title: titleOf(parent) })
+      openURL(rows[0].url, {
+        title: rows[0].title,
+        destination: { zone: 'today', spaceId: get().spaceId },
+      })
       return
     }
-    const id = await request('menu', {
-      point,
-      items: [
-        ...list
-          .map(({ title, url }, i) => ({ id: String(i), label: title || url, checked: i === index }))
-          .reverse(),
-        ...(parent && !index ? [{}, { id: 'referrer', label: titleOf(parent) }] : []),
-      ],
-    })
-    if (id === 'referrer') void guestAction('back', page)
-    else if (id) void guestAction('restore', page, Number(id))
-  }
-  function point(e: MouseEvent) {
-    const rect = e.currentTarget.getBoundingClientRect()
-    return { x: rect.left, y: rect.bottom }
+    if (!get().focused || get().panel) return
+    present({ kind: 'navigationMenu', id: page.id, url: page.url, forward, rows }, target)
   }
   return (
     <IconButton
       label={forward ? 'Forward' : 'Back'}
       action={op}
+      aria-haspopup="menu"
+      aria-expanded={expanded}
       disabled={!enabled}
       onContextMenu={(e) => {
         e.preventDefault()
-        void history(point(e))
+        cancel()
+        if (isMac() && e.ctrlKey) {
+          activate(page)
+          if (!pressed.current) void guestAction(op, page)
+          pressed.current = true
+          return
+        }
+        void history(e.currentTarget)
       }}
       onPointerDown={(e) => {
+        cancel()
         pressed.current = false
-        const p = point(e)
-        if (e.button === 0)
-          timer.current = window.setTimeout(() => {
-            pressed.current = true
-            void history(p)
-          }, 480)
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return
+        const target = e.currentTarget
+        timer.current = window.setTimeout(() => {
+          pressed.current = true
+          void history(target)
+        }, holdHistory)
       }}
-      onPointerUp={() => clearTimeout(timer.current)}
-      onPointerLeave={() => clearTimeout(timer.current)}
+      onPointerUp={cancel}
+      onPointerCancel={cancel}
+      onPointerLeave={cancel}
       onAuxClick={(e) => {
-        if (e.button === 1) void history(point(e), true)
+        if (e.button === 1) void history(e.currentTarget, true)
       }}
       onClick={(e) => {
         activate(page)
-        if (pressed.current) return
-        if (e.metaKey || e.ctrlKey) void history(point(e), true)
+        if (pressed.current && e.detail) return
+        if (e.metaKey || (!isMac() && e.ctrlKey)) void history(e.currentTarget, true)
         else void guestAction(op, page)
       }}
     >
@@ -241,6 +260,7 @@ export function SidebarMenu() {
   const a = s.anchor
   const dev = page && developer(page, s)
   const point = a && { x: a.x + a.width / 2 - 100, y: a.y + a.height + 16 }
+  const dark = s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark'
   async function clear() {
     dismiss()
     const origin = page && webURL(page.url)?.origin
@@ -250,7 +270,12 @@ export function SidebarMenu() {
     void guestAction('reload', page)
   }
   return (
-    <Popover className="sidebar-options" width={200} height={dev ? 176 : 96} point={point}>
+    <Popover
+      className={'sidebar-options' + (dark ? ' menu-dark' : '')}
+      width={200}
+      height={dev ? 176 : 96}
+      point={point}
+    >
       <button
         disabled={!status && !page?.url.startsWith('arc://settings')}
         onClick={() => execute('reload')}

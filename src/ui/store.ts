@@ -49,6 +49,13 @@ export type Panel =
       placement?: 'compact' | 'developer'
     }
   | { kind: 'plus' }
+  | {
+      kind: 'navigationMenu'
+      id: ID
+      url: string
+      forward: boolean
+      rows: import('../shared/backForward').NavigationRow[]
+    }
   | { kind: 'sidebarMenu' }
   | { kind: 'spaceDialog'; id: ID; action: 'rename' | 'delete' | 'export'; to?: ID }
   | { kind: 'github'; spaceId: ID; id?: ID }
@@ -324,6 +331,10 @@ function reconcile(s: BrowserState) {
   if (s.peekClose && s.peekClose.id !== s.peek?.id) s.peekClose = undefined
   if (s.toast?.retry && current(s).page?.id !== s.toast.retry.pageId) s.toast = undefined
   const panel = s.panel
+  if (panel?.kind === 'navigationMenu') {
+    const active = current(s).page
+    if (active?.id !== panel.id || active.url !== panel.url) hidePanel(s)
+  }
   if (panel?.kind === 'switcher') {
     const remaining = panel.ids.filter(
       (id) => s.data.items[id]?.kind === 'tab' && !tabById(s.data, id)?.sleeping,

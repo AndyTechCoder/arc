@@ -255,6 +255,19 @@ export class LibraryDB {
     }
   }
 
+  // History buttons should never contact a site for an icon. Reuse only
+  // the cached icon for the exact URL in the guest's own Profile.
+  historyIcons(profile: ID, urls: string[]) {
+    const result = new Map<string, string>()
+    const lookup = this.db.prepare('SELECT favicon FROM history WHERE profile=? AND url=?')
+    for (const url of new Set(urls)) {
+      const value = lookup.get(profile, url)?.favicon
+      if (typeof value === 'string' && value.startsWith('data:image/') && value.length <= 131072)
+        result.set(url, value)
+    }
+    return result
+  }
+
   history(profile: ID, query = '', limit = 100, offset = 0, ranked = false): HistoryEntry[] {
     const words = query.trim().split(/\s+/).slice(0, 8)
     const where = words.map(() => "instr(lower(title || ' ' || url), lower(?)) > 0").join(' AND ')
