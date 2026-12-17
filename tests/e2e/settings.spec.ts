@@ -76,6 +76,31 @@ test('Link destinations, custom shortcuts, command dispatch and dark mode', asyn
   const page = await open(d)
   await page.getByRole('tab', { name: 'Links' }).click()
   await page.screenshot({ path: info.outputPath('links.png') })
+  const cardsInLinks = page.locator('.links-settings > .pref-card')
+  expect(await page.locator('.little-illustration').boundingBox()).toMatchObject({
+    x: 60,
+    y: 135,
+    width: 563,
+  })
+  expect(await cardsInLinks.first().boundingBox()).toMatchObject({
+    x: 64,
+    y: 303,
+    width: 556,
+    height: 155,
+  })
+  expect(await cardsInLinks.nth(1).boundingBox()).toMatchObject({
+    x: 64,
+    y: 563,
+    width: 556,
+    height: 93,
+  })
+  await page.getByRole('tab', { name: 'Links' }).press('ArrowLeft')
+  await expect(page.getByRole('tab', { name: 'Max' })).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Links' })).toBeFocused()
+  await page.locator('.links-settings').evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  expect(await cardsInLinks.first().boundingBox()).toMatchObject({ y: 160 })
+  await page.screenshot({ path: info.outputPath('links-bottom.png') })
   await page.getByRole('button', { name: 'Air Traffic Control…' }).click()
   await page.getByRole('button', { name: 'New Route' }).click()
   await page.getByLabel('Route pattern').last().fill('travel.test')

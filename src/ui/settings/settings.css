@@ -16,9 +16,9 @@
   --rgb: var(--panel-rgb);
   color: var(--ui);
   background: var(--pref-bg);
-  font-weight: 400;
+  font-weight: 425;
   line-height: 1.22;
-  letter-spacing: -0.014em;
+  letter-spacing: -0.011em;
 }
 .app.settings.dark {
   --pref-bg: #1f1e35;
@@ -32,12 +32,25 @@
   --ui: #c1c1c8;
   --muted: #807f8c;
   --panel-rgb: 255 255 255;
+  font-weight: 520;
+  letter-spacing: -0.013em;
+}
+.app.settings.mac {
+  font-weight: 400;
+  letter-spacing: normal;
+}
+.app.settings.mac.dark {
+  font-weight: 475;
 }
 .app.settings::before,
 .app.settings::after {
   display: none;
 }
 .settings-window {
+  position: relative;
+  --pref-title: #585858;
+  --pref-tab: #747474;
+  --pref-symbol: #808080;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -49,13 +62,29 @@
     transform: scale(0.988);
   }
 }
+.dark .settings-window {
+  --pref-title: #9e9db3;
+  --pref-tab: #8e8f9a;
+  --pref-symbol: #9b9bb2;
+}
+.settings-window:has(> .settings-body[data-scrolled]:is(.links-settings, .max-settings))::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 88px;
+  pointer-events: none;
+  z-index: 2;
+  backdrop-filter: blur(11px);
+  background: color-mix(in srgb, var(--pref-bg) 91%, transparent);
+}
 .settings-window > header {
   height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted);
-  font-weight: 570;
+  color: var(--pref-title);
+  font-weight: 650;
+  z-index: 3;
   font-size: 13px;
   position: relative;
   app-region: drag;
@@ -89,7 +118,8 @@
   flex: none;
   box-shadow: inset 0 -1px #e6e6e6;
   app-region: drag;
-  padding-top: 2px;
+  position: relative;
+  z-index: 3;
 }
 .dark .settings-window > [role='tablist'] {
   box-shadow: inset 0 -1px #232323;
@@ -101,12 +131,13 @@
   align-items: center;
   justify-content: center;
   width: 55px;
-  height: 47px;
+  height: 48px;
   border-radius: 7px;
-  color: var(--muted);
+  color: var(--pref-tab);
   font-weight: 475;
-  font-size: 12px;
-  letter-spacing: -0.02em;
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: -0.008em;
 }
 .settings-window > [role='tablist'] button:nth-child(6) {
   width: 63px;
@@ -120,6 +151,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.settings-window > [role='tablist'] button[aria-selected='false']:not(:hover) svg {
+  color: var(--pref-symbol);
+}
 .settings-window > [role='tablist'] button:hover {
   color: var(--ui);
   background: rgb(var(--panel-rgb) / 0.04);
@@ -127,15 +161,11 @@
 .settings-window > [role='tablist'] button[aria-selected='true'] {
   color: var(--pref-blue);
   background: var(--pref-selected);
-  box-shadow:
-    0 1px 5px #0002,
-    0 0 0 0.5px #0000000e;
+  box-shadow: 0 9px 30px #0000000f;
 }
 .dark .settings-window > [role='tablist'] button[aria-selected='true'] {
-  color: #459afc;
-  box-shadow:
-    0 0 0 1px #41405488,
-    0 1px 4px #0002;
+  color: #0e87ff;
+  box-shadow: inset 0 0 0 0.7px #474783;
 }
 .settings-body {
   flex: 1;
@@ -143,6 +173,11 @@
   overflow-x: hidden;
   min-height: 0;
   padding: 20px max(16px, calc((100% - 556px) / 2)) 26px;
+}
+.settings-body:is(.links-settings, .max-settings) {
+  margin-top: -88px;
+  padding-top: 108px;
+  scroll-padding-top: 88px;
 }
 .settings-body::-webkit-scrollbar {
   width: 0;
@@ -325,6 +360,7 @@
   background: #fefefe;
   height: 13px;
   width: 21px;
+  border-radius: 7px;
   left: 1.5px;
   top: 1.5px;
   box-shadow: 0 0.4px 1.3px #0001;
@@ -333,11 +369,14 @@
   background: #e2e2e5;
 }
 .settings .toggle[aria-checked='true'] {
-  background: linear-gradient(90deg, #1681ff, #127dff);
+  background: linear-gradient(90deg, #127dff, #0a78fc);
 }
 .settings .toggle[aria-checked='true'] i {
   transform: translateX(12px);
   background: #dfebff;
+}
+.pref-field.short:not(:has(small)) .toggle {
+  top: -1px;
 }
 .settings .toggle:active i {
   scale: 1.05 1.03;
@@ -716,147 +755,6 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 97%,
-    97% 95%,
-    95% 95%,
-    92% 97%,
-    89% 99%,
-    87% 99%,
-    84% 97%,
-    81% 96%,
-    79% 96%,
-    76% 97%,
-    73% 99%,
-    71% 99%,
-    68% 97%,
-    65% 95%,
-    63% 95%,
-    60% 97%,
-    57% 99%,
-    55% 99%,
-    52% 97%,
-    49% 95%,
-    47% 95%,
-    44% 97%,
-    41% 99%,
-    39% 99%,
-    36% 97%,
-    33% 95%,
-    31% 95%,
-    28% 97%,
-    25% 99%,
-    23% 99%,
-    20% 97%,
-    17% 95%,
-    15% 95%,
-    12% 97%,
-    9% 99%,
-    7% 99%,
-    4% 97%,
-    1% 95%,
-    0 95%
-  );
-}
-.links-hero {
-  background: #ffa1a4;
-}
-.dark .links-hero {
-  background: #de7e85;
-}
-.links-hero > div {
-  position: relative;
-  width: 234px;
-  height: 146px;
-  padding: 5px;
-  border-radius: 11px;
-  background: linear-gradient(115deg, #ffd3ce, #e9d6ff, #c7e1ff);
-  margin-top: 38px;
-  box-shadow:
-    0 9px 25px #69082b38,
-    0 0 0 0.5px #fff9,
-    inset 0 0 0 1px #fff4;
-  transform: rotate(-5deg);
-  color: #37304a;
-}
-.hero-lights {
-  position: absolute;
-  display: flex;
-  gap: 3px;
-  top: 9px;
-  left: 8px;
-}
-.hero-lights i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #ff5f57;
-}
-.hero-lights i:nth-child(2) {
-  background: #fcb829;
-}
-.hero-lights i:nth-child(3) {
-  background: #28c640;
-}
-.hero-address {
-  height: 12px;
-  width: 93px;
-  border-radius: 3px;
-  background: #ffffff80;
-  margin-left: 49px;
-  text-align: center;
-  font-size: 6px;
-  line-height: 12px;
-}
-.links-hero span {
-  font-size: 6px;
-  font-weight: 650;
-  position: absolute;
-  right: 10px;
-  top: 8px;
-}
-.mini-scene {
-  height: 120px;
-  overflow: hidden;
-  margin-top: 5px;
-  background: linear-gradient(#816eef, #d8f1ff 80%);
-  border-radius: 6px;
-  position: relative;
-}
-.mini-scene::before {
-  position: absolute;
-  left: 75px;
-  top: 24px;
-  border-radius: 50%;
-  width: 37px;
-  height: 37px;
-  content: '';
-  background: #ffdda3;
-  box-shadow: 0 0 20px #ffe6b0c2;
-}
-.mini-scene i {
-  position: absolute;
-  top: 54%;
-  left: -20%;
-  width: 106%;
-  height: 120%;
-  border-radius: 50%;
-  background: linear-gradient(125deg, #fecabd, #ffa3ab 65%);
-  transform: rotate(12deg);
-}
-.mini-scene i:nth-child(2) {
-  top: 40%;
-  left: 26%;
-  transform: rotate(-17deg);
-  background: linear-gradient(135deg, #cbbfff, #6954bc);
-}
-.mini-scene i:nth-child(3) {
-  top: 63%;
-  left: -2%;
-  transform: rotate(-8deg);
-  background: linear-gradient(105deg, #615bde, #5946a1);
 }
 .dialog.traffic-sheet {
   height: 500px;

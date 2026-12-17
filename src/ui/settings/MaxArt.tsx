@@ -3,9 +3,9 @@ import type { MaxFeature } from '../../shared/max'
 // Draw the illustrations in points so the Settings pane keeps sharp edges
 // on both 1x and Retina screens. Nothing is fetched when this tab opens.
 const rotations = [0, 90, 180, 270]
-export function MaxGlyph({ size }: { size: number; strokeWidth: number }) {
+export function MaxGlyph() {
   return (
-    <svg width={size} height={size} viewBox="-12 -12 24 24" aria-hidden>
+    <svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden>
       <g stroke="currentColor" fill="none" strokeWidth="1.55" strokeLinecap="round">
         {rotations.map((a) => (
           <path
@@ -23,24 +23,16 @@ function Blossom({ x, y, scale, angle }: { x: number; y: number; scale: number; 
   return (
     <g transform={'translate(' + x + ' ' + y + ') rotate(' + angle + ') scale(' + scale + ')'}>
       {rotations.map((a) => (
-        <g key={a} transform={'rotate(' + a + ')'}>
-          <circle r="8.35" cy="-13.5" fill="#ff999a" />
-          <path d="M0-7 6.65 0 0 7-6.65 0Z" fill="#ff999a" />
-        </g>
+        <path
+          key={a}
+          transform={'rotate(' + a + ')'}
+          fill="#ff999a"
+          d="M-4.05-6.1a8 8 0 1 1 8.1 0Q1.5-7 1.5-9v-4.6a1.5 1.5 0 0 0-3 0V-9q0 2-2.55 2.9Z"
+        />
       ))}
       <path
-        d="M0-13.5V-5.7M13.5 0H5.7M0 13.5V5.7M-13.5 0H-5.7"
-        stroke="#333cff"
-        strokeWidth="2.9"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <path
-        d="M0-6 Q2-2 6 0 Q2 2 0 6 Q-2 2-6 0 Q-2-2 0-6Z"
+        d="M0-5.45 Q1.95-2.25 5.45 0 Q2.25 1.95 0 5.45 Q-1.95 2.25-5.45 0 Q-2.25-1.95 0-5.45Z"
         fill="#ff999a"
-        stroke="#333cff"
-        strokeWidth="2.8"
-        strokeLinejoin="round"
       />
     </g>
   )
@@ -56,16 +48,16 @@ export function Banner() {
   return (
     <div className="pref-hero max-hero" aria-label="Arc Max" role="img">
       <svg height="128" width="684" viewBox="0 0 684 128" aria-hidden>
-        <Blossom x={4} y={8} scale={0.82} angle={-32} />
-        <Blossom x={102.5} y={76.7} scale={1} angle={32.6} />
-        <Blossom x={205} y={19} scale={0.4} angle={20} />
-        <Blossom x={444.5} y={12.8} scale={0.59} angle={-24} />
-        <Blossom x={479} y={57.5} scale={0.59} angle={21} />
-        <Blossom x={681.5} y={88} scale={0.82} angle={-31} />
-        <svg x="288" y="40" width="108" height="48" viewBox="0 0 108 48">
+        <Blossom x={2.8} y={8.1} scale={0.82} angle={-22} />
+        <Blossom x={102.1} y={76.8} scale={1} angle={29.1} />
+        <Blossom x={205} y={18.84} scale={0.4} angle={19.2} />
+        <Blossom x={444.38} y={12.77} scale={0.6} angle={-20.9} />
+        <Blossom x={479.04} y={57.25} scale={0.6} angle={19.3} />
+        <Blossom x={683.3} y={89.2} scale={0.87} angle={-30.5} />
+        <svg x="288.3" y="40" width="108" height="48" viewBox="0 0 108 48">
           <g
             stroke="#fffbed"
-            strokeWidth="3.72"
+            strokeWidth="3.55"
             strokeLinecap="round"
             strokeLinejoin="round"
             fill="none"
@@ -78,7 +70,8 @@ export function Banner() {
             />
           </g>
         </svg>
-        <Blossom x={287.8} y={64} scale={0.48} angle={-25} />
+        <circle cx={287.9} cy={63.9} r={7} fill="#333cff" />
+        <Blossom x={287.9} y={63.88} scale={0.5} angle={-27} />
       </svg>
     </div>
   )

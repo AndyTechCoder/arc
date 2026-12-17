@@ -1,6 +1,17 @@
 import { textIcon } from '../../shared/symbols'
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, CircleMinus, CornerDownRight, Info, Link, Plus, X } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  CircleMinus,
+  CornerDownRight,
+  Info,
+  Link,
+  Lock,
+  Plus,
+  X,
+} from 'lucide-react'
 import type { Route } from '../../shared/types'
 import { uid } from '../../shared/workspace'
 import { isMac, notifyError, patchWorkspace, request, toast, useUI } from '../store'
@@ -151,6 +162,11 @@ function AirTrafficControl() {
   )
 }
 
+// Keep the period fractional through the last crest. Repeating a raster mask
+// rounded to 17 pt shifts the last trough by almost four points.
+const edge =
+  'path("M0 0 V131 H1.7 ' + 'c4.228 0 4.228 4 8.456 4 s4.228 -4 8.456 -4 '.repeat(41) + 'V0Z")'
+
 export function Links() {
   const prefs = useUI((s) => s.data.settings)
   const section = useUI((s) => s.settingsSection)
@@ -169,25 +185,30 @@ export function Links() {
   }
   return (
     <>
-      <div className="pref-hero links-hero">
-        <div>
+      <div className="pref-hero links-hero" style={{ clipPath: edge }} aria-hidden>
+        <div className="little-illustration">
           <div className="hero-lights">
             <i />
             <i />
             <i />
           </div>
-          <div className="hero-address">arc.net</div>
-          <span>Open in Arc ↗</span>
-          <div className="mini-scene">
-            <i />
-            <i />
-            <i />
+          <div className="hero-address">
+            <span>
+              <b>☻</b> Work
+            </span>
+            <Lock size={6} fill="currentColor" /> arc.net
           </div>
+          <div className="hero-open">
+            Open in <strong>Work</strong>
+            <span>⌘O</span>
+            <ChevronDown size={9} />
+          </div>
+          <div className="hero-page" />
         </div>
       </div>
       <p>
-        <b>Little Arc</b> is a smaller, simpler Arc window for quick searches and opening links from
-        other apps.
+        Little Arc is a smaller, simpler Arc window. It’s perfect for quick lookups and reading funny
+        tweets your friends send you.
       </p>
       <Card>
         <Row short label={'Open Little Arc when I press ' + shortcut + ' in any app'}>
@@ -211,7 +232,7 @@ export function Links() {
             onChange={(v) => destination(v ? 'little' : 'current')}
           />
         </Row>
-        <Row label="Archive Little Arcs after">
+        <Row label="Archive Little Arcs after:">
           <Choice
             label="Archive Little Arcs after"
             value={prefs.littleArchiveHours}
@@ -219,7 +240,7 @@ export function Links() {
           >
             <option value="0.5">30 minutes</option>
             <option value="1">1 hour</option>
-            <option value="6">6 hours</option>
+            <option value="6">6 hours (default)</option>
             <option value="12">12 hours</option>
             <option value="24">24 hours</option>
             <option value="0">Never</option>
@@ -228,24 +249,32 @@ export function Links() {
       </Card>
       <hr />
       <p>
-        <b>Peek</b> is a way to preview a link without opening a new tab.
+        Peek is a way to preview a link without opening a new tab. It’s perfect for quickly looking at a
+        link from an email, news article, or tweet.
       </p>
       <Card>
-        <Option name="shiftPeek" label="Open a Peek when I Shift-click a link" />
+        <Option name="shiftPeek" label="Open a Peek window when clicking on links with Shift held" />
         <Option
           name="peek"
-          label="Open a Peek when I click a link to a different domain"
-          help="This only affects Favorites and Pinned tabs"
+          label="Open a Peek window when clicking on links to other sites"
+          help="Note: This only affects Favorites and Pinned tabs"
         />
       </Card>
       <hr />
       <Card>
-        <Row label="Choose where links open inside Arc.">
-          <Info size={14} aria-label="The first matching route determines where a link opens." />
+        <div className="pref-field traffic-intro">
+          <span className="pref-name">
+            Choose where links open inside Arc.{' '}
+            <Info
+              size={14}
+              aria-label="The first matching route determines where a link opens."
+              data-tip="The first matching route determines where a link opens."
+            />
+          </span>
           <button className="pref-button" onClick={() => settings('Links/Routes')}>
             Air Traffic Control…
           </button>
-        </Row>
+        </div>
       </Card>
       {section === 'Links/Routes' && <AirTrafficControl />}
     </>

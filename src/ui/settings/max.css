@@ -4,7 +4,7 @@
 .max-settings .max-hero {
   height: 128px;
   margin-bottom: 24px;
-  background: #333cff;
+  background: #2d36ff;
   clip-path: none;
   mask:
     linear-gradient(black 0 0) top left / 100% calc(100% - 9px) no-repeat,
@@ -16,8 +16,9 @@
   position: absolute;
   inset: 0;
   background: var(--grain-image);
-  opacity: 0.1;
+  opacity: 0.265;
   mix-blend-mode: soft-light;
+  filter: contrast(2.2) grayscale(1);
 }
 .max-settings .max-hero svg {
   flex: none;
@@ -28,12 +29,12 @@
   line-height: 16px;
 }
 .max-master .pref-field {
-  padding: 8px 9px;
+  padding: 8.5px 9px 7.5px;
   gap: 8px;
 }
 .max-master .pref-field.short {
   min-height: 38px;
-  padding: 6px 9px 10px 12px;
+  padding: 6.5px 9px 9.5px 12px;
 }
 .max-master .max-tile {
   background: #484fff;
@@ -44,10 +45,11 @@
   width: 116.5px;
   border-radius: 6px;
   padding: 0 10px;
-  background: #333bf9;
+  background: #3238fa;
   color: #fff;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 660;
+  letter-spacing: 0;
   box-shadow:
     inset 0 0.6px 0.5px #fff5,
     0 0 0 0.5px #0004,
@@ -89,8 +91,9 @@
   line-height: 16px;
 }
 .max-features .pref-name small {
-  margin-top: 4px;
+  margin-top: 3px;
   line-height: 14px;
+  letter-spacing: -0.002em;
 }
 .max-features .max-broom {
   display: inline;
@@ -101,6 +104,9 @@
   display: inline;
   white-space: normal;
   text-align: left;
+}
+.max-features .max-more {
+  color: color-mix(in srgb, #389cff 52%, var(--pref-card));
 }
 .max-settings .max-more:hover {
   text-decoration: underline;

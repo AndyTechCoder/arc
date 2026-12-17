@@ -5,22 +5,16 @@ import {
   AudioLines,
   Vibrate,
   Check,
-  ContactRound,
-  Keyboard,
-  Link2,
   MousePointer2,
   PanelTop,
   PictureInPicture2,
   Settings2,
   ShieldCheck,
-  SlidersHorizontal,
-  SwatchBook,
   Palette,
-  UserRound,
   Zap,
 } from 'lucide-react'
 import { Max } from './Max'
-import { MaxGlyph } from './MaxArt'
+import { ToolbarGlyph } from './ToolbarGlyph'
 import { languageName, languages, targetLanguage } from '../../shared/languages'
 import { current, isMac, present, request, useUI } from '../store'
 import { CheckBox, Lights } from '../common/Controls'
@@ -306,21 +300,21 @@ function Advanced() {
 }
 
 const sections = [
-  ['Account', ContactRound, Account],
-  ['General', Settings2, General],
-  ['Profiles', UserRound, Profiles],
-  ['Max', MaxGlyph, Max],
-  ['Links', Link2, Links],
-  ['Shortcuts', Keyboard, Shortcuts],
-  ['Icon', SwatchBook, Icon],
-  ['Advanced', SlidersHorizontal, Advanced],
+  ['Account', Account],
+  ['General', General],
+  ['Profiles', Profiles],
+  ['Max', Max],
+  ['Links', Links],
+  ['Shortcuts', Shortcuts],
+  ['Icon', Icon],
+  ['Advanced', Advanced],
 ] as const
 
 export function Settings() {
   const section = useUI((s) => s.settingsSection)
   const name = useUI((s) => s.data.settings.accountName)
   const display = name.split(' ')[0] || 'Account'
-  const [selected, , Pane] = sections.find(([id]) => id === section.split('/')[0]) ?? sections[0]
+  const [selected, Pane] = sections.find(([id]) => id === section.split('/')[0]) ?? sections[0]
   useEffect(() => {
     void request('setTitle', selected === 'Account' ? display : selected)
   }, [selected, display])
@@ -331,9 +325,32 @@ export function Settings() {
         {selected === 'Account' ? display : selected}
       </header>
       <div role="tablist" aria-label="Settings">
-        {sections.map(([id, Glyph]) => (
-          <button role="tab" aria-selected={selected === id} key={id} onClick={() => settings(id)}>
-            <Glyph size={22} strokeWidth={id === 'Account' ? 2.25 : 1.95} />
+        {sections.map(([id], i) => (
+          <button
+            role="tab"
+            aria-selected={selected === id}
+            key={id}
+            id={'pref-' + id}
+            tabIndex={selected === id ? 0 : -1}
+            aria-controls="pref-pane"
+            onKeyDown={(e) => {
+              if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+              const n = sections.length
+              const next = (
+                { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 } as Record<
+                  string,
+                  number
+                >
+              )[e.key]
+              if (!Number.isInteger(next)) return
+              e.preventDefault()
+              const to = sections[next][0]
+              settings(to)
+              document.getElementById('pref-' + to)?.focus()
+            }}
+            onClick={() => settings(id)}
+          >
+            <ToolbarGlyph name={id} />
             <span>{id === 'Account' ? display : id}</span>
           </button>
         ))}
@@ -342,6 +359,9 @@ export function Settings() {
         className={'settings-body ' + selected.toLowerCase() + '-settings'}
         key={selected}
         role="tabpanel"
+        id="pref-pane"
+        aria-labelledby={'pref-' + selected}
+        onScroll={(e) => e.currentTarget.toggleAttribute('data-scrolled', e.currentTarget.scrollTop > 0)}
       >
         <Pane />
       </section>
