@@ -32,7 +32,7 @@ import { shutter } from '../common/sound'
 
 type CaptureMode = Extract<Panel, { kind: 'capture' }>
 type Source = { image: HTMLImageElement; frame: Box; page: Page; metrics?: CapturedViewport }
-type Target = { box: Box; image: string; from?: Box }
+type Target = { box: Box; image: string; from?: Box; revision?: number }
 
 export function Capture({ panel }: { panel: CaptureMode }) {
   const page = useUI((s) => current(s).page)
@@ -316,9 +316,10 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
       </div>
       {target && (
         <CaptureMenu
-          key={target.image.length}
+          key={target.revision}
           image={target.image}
           centered={!!target.from}
+          editing={editing}
           layout={captureLayout(source.metrics, frame, whole ? undefined : (target.from ?? target.box))}
           frame={{ ...target.box, x: target.box.x + frame.x, y: target.box.y + frame.y }}
           page={page}
@@ -337,7 +338,8 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
           src={target.image}
           done={(value) => {
             edit(false)
-            setTarget({ ...target, image: value })
+            if (value !== target.image)
+              setTarget({ ...target, image: value, revision: (target.revision ?? 0) + 1 })
           }}
         />
       )}

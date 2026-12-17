@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { arrowHead, elements, ink, pointsOf, textMetrics, type Point } from '../../shared/easel'
 import type { EaselObject, EaselPalette, Easel } from '../../shared/types'
 import { webURL } from '../../shared/urls'
@@ -264,4 +265,22 @@ export function draw(ctx: CanvasRenderingContext2D, item: EaselObject, options: 
 
 export function drawEasel(ctx: CanvasRenderingContext2D, doc: Easel, images: Images, dark = false) {
   for (const item of elements(doc)) draw(ctx, item, { dark, palette: doc.palette, images })
+}
+
+export function textStyle(item: EaselObject, scale: number, dark: boolean): CSSProperties {
+  const font = textMetrics(item)
+  return {
+    width: item.width,
+    height: item.height,
+    left: item.x * scale,
+    top: item.y * scale,
+    transform: 'scale(' + scale + ')',
+    fontFamily: font.name,
+    fontWeight: font.weight,
+    fontSize: font.size,
+    lineHeight: font.line + 'px',
+    padding: item.kind === 'sticky' || item.fontSize ? '10px' : '0 5px',
+    textAlign: font.center ? 'center' : 'left',
+    color: item.kind === 'sticky' ? '#23212b' : ink(item, undefined, dark),
+  }
 }

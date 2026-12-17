@@ -41,7 +41,9 @@ Use ⌘N for another window with its own selected tab, sidebar width, toolbar an
 
 Right-click a Space name, its bottom icon, or the empty sidebar for Space actions. **Export into Folder** moves pinned and Today tabs into another Space and removes the original Space. Favorites stay with the original Profile. **Live Folders → GitHub** can follow public pull requests from a specified account and show review requests. See [what it sends](docs/privacy.md#github-live-folders).
 
-To keep part of a website, take a Capture with ⇧⌘2. Drag a rectangle or click an element, then select **New Easel** or an existing board. Right-click the saved picture and choose **Show Live Website** to [load its current contents](docs/privacy.md#live-captures). Choose **Show Screenshot** to return to the original.
+To keep part of a website, take a Capture with ⇧⌘2. Drag a rectangle or click an element. Choose **Edit** to add text, arrows, shapes or images. Click outside the editor to keep the changes. Press ⌘C to copy or ⌘S to save, or type in **Send To** to find an Easel.
+
+Select **New Easel** or an existing board to keep a Capture with its source. Right-click the saved picture and choose **Show Live Website** to [load its current contents](docs/privacy.md#live-captures). Choose **Show Screenshot** to return to the original.
 
 Open a new **Easel** with ⌃⇧E. Name it, pick a drawing tool or paste an image or web address. With the canvas focused, V selects the pointer, I inserts an image, T adds text, O draws an ellipse, R draws a rectangle, A draws an arrow and P draws freehand. Right-click **Image** to see recent captures and more tools. Drag a tab into the middle of the canvas to add a [link preview](docs/privacy.md#easels). Drag a handle to resize, hold ⌘ while moving to skip alignment guides or hold Space to pan. Right-click the canvas to switch between Vibrant and Chill. Choose **Share Easel** for an image or a web page.
 

@@ -43,7 +43,8 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
     update((s) => {
       s.toast = undefined
     })
-    execute(note.action)
+    if (typeof note.action === 'function') note.action()
+    else execute(note.action)
   }
   const standalone = !!note.action && !note.label
   return (

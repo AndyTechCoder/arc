@@ -19,15 +19,13 @@ import {
   cursor,
   defaultShade,
   elements,
-  fitPoints,
+  dragObject,
+  finishObject,
+  type DrawingGesture,
   heading,
   headingId,
-  ink,
-  placedShape,
-  resize,
   shadeColor,
   snapped,
-  textMetrics,
   type Point,
   type Handle,
   type Guide,
@@ -39,21 +37,14 @@ import { useEaselCamera } from './easelCamera'
 import { validLayout } from '../../shared/capture'
 import { useLiveCards } from './liveCards'
 import { useStage } from './easelStage'
-import { draw, illustrations, reflow } from './easelDrawing'
+import { draw, illustrations, reflow, textStyle } from './easelDrawing'
 import { exportEasel, imageInfo, importImage, useEaselHistory } from './easelDocument'
 import { drawingKey, EaselTools, screenFrame, SelectionFrame, type Tool } from './EaselControls'
 import './easel.css'
 
-interface Drag {
-  item: EaselObject
-  origin: Point
+interface Drag extends DrawingGesture {
   pointer: Point
   pan?: boolean
-  handle?: Handle
-  create: boolean
-  next?: EaselObject
-  points?: Point[]
-  moved?: boolean
   interactive?: boolean
 }
 const keepPositive = (n: number) => Math.max(0, n)
@@ -119,24 +110,6 @@ function easelMenu(doc: Easel, item?: EaselObject, live = false, canLive = false
     { id: 'duplicate', label: 'Duplicate', key: 'Mod+D' },
   ]
 }
-function textStyle(item: EaselObject, scale: number, dark: boolean): CSSProperties {
-  const font = textMetrics(item)
-  return {
-    width: item.width,
-    height: item.height,
-    left: item.x * scale,
-    top: item.y * scale,
-    transform: 'scale(' + scale + ')',
-    fontFamily: font.name,
-    fontWeight: font.weight,
-    fontSize: font.size,
-    lineHeight: font.line + 'px',
-    padding: item.kind === 'sticky' || item.fontSize ? '10px' : '0 5px',
-    textAlign: font.center ? 'center' : 'left',
-    color: item.kind === 'sticky' ? '#23212b' : ink(item, undefined, dark),
-  }
-}
-
 export function EaselEditor({ doc }: { doc: Easel }) {
   const root = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -469,28 +442,14 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       g.pointer = next
       return
     }
-    const dx = p.x - g.origin.x,
-      dy = p.y - g.origin.y
-    if (!g.moved && Math.hypot(dx, dy) * scale < 2) return
-    g.moved = true
-    let result: EaselObject
+    let result = dragObject(g, p, scale, e.shiftKey)
+    if (!result) return
     let lines: Guide[] = []
-    if (g.handle) {
-      result = resize(g.item, g.handle, dx, dy, e.shiftKey)
-      if (result.kind === 'text') result = reflow(result)
-    } else if (g.create) {
-      if (g.points) {
-        if (g.item.kind === 'pen') g.points.push(p)
-        else g.points[1] = p
-        result = fitPoints(g.item, g.points)
-      } else result = placedShape(g.item, p, e.shiftKey)
-    } else {
-      result = { ...g.item, x: g.item.x + dx, y: g.item.y + dy }
-      if (doc.guides !== false && !e.metaKey && !e.ctrlKey) {
-        const snap = snapped(result, objects, scale)
-        result = snap.item
-        lines = snap.guides
-      }
+    if (g.handle) result = reflow(result)
+    else if (!g.create && doc.guides !== false && !e.metaKey && !e.ctrlKey) {
+      const snap = snapped(result, objects, scale)
+      result = snap.item
+      lines = snap.guides
     }
     g.next = bounded(result)
     show(g.next)
@@ -504,14 +463,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       live.click(g.item, g.origin.x, g.origin.y)
       return
     }
-    let next = g.next
-    if (!next && g.create) {
-      const item = g.item
-      if (item.kind === 'pen' || item.kind === 'arrow') {
-        const end = { x: g.origin.x + 140, y: g.origin.y - 70 }
-        next = fitPoints(item, item.kind === 'arrow' ? [g.origin, end] : [g.origin])
-      } else next = placedShape(item, g.origin)
-    }
+    const next = finishObject(g)
     if (next) history.put(bounded(next))
     if (g.create && g.item.kind !== 'pen') setTool('select')
   }

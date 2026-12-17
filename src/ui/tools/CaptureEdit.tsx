@@ -1,251 +1,364 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { ArrowUpRight, Check, Circle, MousePointer2, Pencil, Square, Type, Undo2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import type { EaselObject } from '../../shared/types'
 import { uid } from '../../shared/workspace'
-import { boxFor, type Point } from '../../shared/capture'
-import { IconButton } from '../common/Controls'
-import { draw, loadImage } from './easelDrawing'
+import {
+  contains,
+  cornerAt,
+  cursor,
+  defaultShade,
+  dragObject,
+  finishObject,
+  shadeColor,
+  type DrawingGesture,
+  type Handle,
+  type Point,
+} from '../../shared/easel'
+import { drawingKey, DrawingButtons, SelectionFrame, type DrawingTool } from './EaselControls'
+import { draw, loadImage, reflow, textStyle } from './easelDrawing'
 import { canvas } from './captureImage'
 import { notifyError } from '../store'
 
-const tools = [
-  ['select', MousePointer2, 'Select'],
-  ['text', Type, 'Text'],
-  ['rectangle', Square, 'Rectangle'],
-  ['ellipse', Circle, 'Ellipse'],
-  ['arrow', ArrowUpRight, 'Arrow'],
-  ['pen', Pencil, 'Draw'],
-] as const
-type Tool = (typeof tools)[number][0]
+function put(items: EaselObject[], item: EaselObject) {
+  const index = items.findIndex((o) => o.id === item.id)
+  return index === -1 ? [...items, item] : items.with(index, item)
+}
 
+// Annotation objects and imported pictures are transient even in a regular
+// window. Only the flattened result of an explicit save leaves this editor.
 export function CaptureEdit({ src, done }: { src: string; done: (result: string) => void }) {
   const [base, setBase] = useState<HTMLImageElement>()
   const [items, apply] = useState<EaselObject[]>([])
-  const [draft, setDraft] = useState<EaselObject>()
-  const [text, write] = useState<{ x: number; y: number; value: string }>()
-  const [mode, tool] = useState<Tool>('text')
-  const [color, choose] = useState('#27b372')
+  const [draft, preview] = useState<EaselObject>()
+  const [writing, write] = useState<EaselObject>()
+  const [selected, select] = useState<string>()
+  const [tool, setTool] = useState<DrawingTool>('text')
   const ref = useRef<HTMLCanvasElement>(null)
-  const moving = useRef<{ start: Point; item: EaselObject } | undefined>(undefined)
+  const picker = useRef<HTMLInputElement>(null)
+  const images = useRef(new Map<string, HTMLImageElement>())
+  const moving = useRef<DrawingGesture | undefined>(undefined)
+  const latest = useRef(items)
   const undo = useRef<EaselObject[][]>([])
+  const redo = useRef<EaselObject[][]>([])
   const scale = base
-    ? Math.min(1, (innerWidth - 75) / base.naturalWidth, (innerHeight - 100) / base.naturalHeight)
+    ? Math.min(1, (innerWidth - 84) / base.naturalWidth, (innerHeight - 100) / base.naturalHeight)
     : 1
   const size = { width: (base?.naturalWidth ?? 1) * scale, height: (base?.naturalHeight ?? 1) * scale }
-  const fontSize = Math.max(18, Math.round(Math.min(size.width, size.height) / 14))
-  const render = (ctx: CanvasRenderingContext2D, objects: EaselObject[]) => {
+  const density = Math.min(devicePixelRatio, 1 / scale)
+  const picked = draft ?? writing ?? items.find((item) => item.id === selected)
+  const focus = () => ref.current?.focus({ preventScroll: true })
+  const hit = (p: Point) => latest.current.findLast((o) => contains(o, p, 1))
+  const point = (e: { clientX: number; clientY: number }) => {
+    const rect = ref.current!.getBoundingClientRect()
+    return { x: e.clientX - rect.x, y: e.clientY - rect.y }
+  }
+  function render(ctx: CanvasRenderingContext2D, objects: EaselObject[], editing?: string) {
     if (!base) return
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-    ctx.drawImage(base, 0, 0)
+    ctx.drawImage(base, 0, 0, ctx.canvas.width, ctx.canvas.height)
     ctx.save()
-    ctx.scale(1 / scale, 1 / scale)
-    for (const item of objects) draw(ctx, item)
+    ctx.scale(ctx.canvas.width / size.width, ctx.canvas.height / size.height)
+    for (const item of objects) draw(ctx, item, { images: images.current, editing: item.id === editing })
     ctx.restore()
   }
   useEffect(() => {
     void loadImage(src).then(setBase, notifyError)
   }, [src])
-  useEffect(() => {
-    const stop = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        if (text) write(undefined)
-      }
-    }
-    window.addEventListener('keydown', stop, true)
-    return () => window.removeEventListener('keydown', stop, true)
-  }, [text])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const ctx = ref.current?.getContext('2d')
     if (!ctx || !base) return
-    render(ctx, draft ? [...items.filter((i) => i.id !== draft.id), draft] : items)
-  }, [items, draft, base])
+    render(ctx, draft ? put(items, draft) : items, writing?.id)
+  }, [items, draft, base, writing])
+  useLayoutEffect(() => {
+    if (base) focus()
+  }, [base])
+  function commit(next: EaselObject[]) {
+    undo.current.push(latest.current)
+    if (undo.current.length > 120) undo.current.shift()
+    redo.current = []
+    latest.current = next
+    apply(next)
+  }
   function save(item: EaselObject) {
-    undo.current.push(items)
-    apply([...items.filter((e) => e.id !== item.id), item])
-    tool('select')
+    commit(put(latest.current, item))
+    setTool('select')
+    select(item.id)
   }
-  function point(e: PointerEvent) {
-    const rect = e.currentTarget.getBoundingClientRect()
-    return { x: e.clientX - rect.x, y: e.clientY - rect.y }
-  }
-  function start(e: PointerEvent<HTMLCanvasElement>) {
-    if (!base || e.button !== 0) return
-    const p = point(e)
-    if (mode === 'text') {
-      write({ ...p, value: '' })
-      return
-    }
-    e.currentTarget.setPointerCapture(e.pointerId)
-    if (mode === 'select') {
-      const item = items.findLast(
-        (obj) => obj.x <= p.x && p.x <= obj.x + obj.width && obj.y <= p.y && p.y <= obj.y + obj.height,
-      )
-      if (item) moving.current = { start: p, item }
-      return
-    }
-    const item: EaselObject = {
-      ...p,
-      width: 1,
-      height: 1,
-      id: uid(),
-      kind: mode,
-      color,
-      points: mode === 'pen' || mode === 'arrow' ? [[0, 0]] : undefined,
-    }
-    moving.current = { start: p, item }
-    setDraft(item)
-  }
-  function move(e: PointerEvent<HTMLCanvasElement>) {
-    if (!moving.current) return
-    const p = point(e)
-    const { start, item } = moving.current
-    const a = p.x - start.x,
-      b = p.y - start.y
-    if (mode === 'select') setDraft({ ...item, x: item.x + a, y: item.y + b })
-    else if (mode === 'arrow' || mode === 'pen') {
-      if (mode === 'pen') item.points!.push([a, b])
-      else
-        item.points = [
-          [0, 0],
-          [a, b],
-        ]
-      const xs = item.points!.map(([x]) => x),
-        ys = item.points!.map(([, y]) => y)
-      const dx = Math.min(...xs),
-        dy = Math.min(...ys)
-      setDraft({
-        ...item,
-        x: start.x + dx,
-        y: start.y + dy,
-        width: Math.max(...xs) - dx,
-        height: Math.max(...ys) - dy,
-        points: item.points!.map(([x, y]) => [x - dx, y - dy]),
-      })
-    } else setDraft({ ...item, ...boxFor(p, start) })
-  }
-  function end() {
+  function clear() {
     moving.current = undefined
-    if (draft && (draft.height > 3 || draft.width > 3)) save(draft)
-    setDraft(undefined)
+    preview(undefined)
   }
-  function textItem() {
-    if (!text?.value.trim()) return
-    return {
-      kind: 'text',
-      id: uid(),
-      x: text.x - 10,
-      y: text.y - 10,
-      width: Math.max(50, size.width - text.x + 10),
-      height: Math.max(55, size.height - text.y + 10),
-      color,
-      fontSize,
-      text: text.value,
-    } as EaselObject
+  function choose(mode: DrawingTool) {
+    focus()
+    clear()
+    select(undefined)
+    if (mode === 'image') {
+      setTool('select')
+      picker.current?.click()
+    } else setTool(mode)
+  }
+  function revert(forward: boolean) {
+    const previous = (forward ? redo : undo).current.pop()
+    if (!previous) return
+    choose('select')
+    ;(forward ? undo : redo).current.push(latest.current)
+    latest.current = previous
+    apply(previous)
   }
   function confirmText() {
-    const item = textItem()
-    if (item) save(item)
+    if (!writing) return
+    const existing = latest.current.find((o) => o.id === writing.id)
+    if (writing.text?.trim()) {
+      if (existing !== writing) save(writing)
+    } else if (existing) commit(latest.current.filter((o) => o !== existing))
     write(undefined)
   }
   function finish() {
     if (!base) return
+    confirmText()
+    if (!latest.current.length) return done(src)
     const target = canvas({ width: base.naturalWidth, height: base.naturalHeight })
-    const item = textItem()
-    render(target.getContext('2d')!, item ? [...items, item] : items)
-    done(target.toDataURL())
+    render(target.getContext('2d')!, latest.current)
+    done(target.toDataURL('image/png'))
+  }
+  async function insert(file?: File) {
+    if (!file || !file.type.startsWith('image/')) return
+    if (file.size > 32_000_000) throw new Error('Choose an image smaller than 32 MB.')
+    const url = URL.createObjectURL(file)
+    try {
+      const img = await loadImage(url)
+      if (!ref.current) return
+      if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > 40_000_000)
+        throw new Error('Choose a smaller image.')
+      const ratio = Math.min(
+        1,
+        (0.6 * size.width) / img.naturalWidth,
+        (0.6 * size.height) / img.naturalHeight,
+      )
+      const width = img.naturalWidth * ratio,
+        height = img.naturalHeight * ratio
+      const id = uid()
+      images.current.set(id, img)
+      save({
+        id,
+        href: id,
+        kind: 'image',
+        color: '#fff',
+        width,
+        height,
+        x: (size.width - width) / 2,
+        y: (size.height - height) / 2,
+      })
+      focus()
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.isComposing || e.altKey) return
+      const primary = e.metaKey || e.ctrlKey
+      const k = e.key.toLowerCase()
+      const mode = !primary && drawingKey(k)
+      if (k === 'escape') {
+        // Arc ignores Escape here. The surrounding Capture menu has its own
+        // two-stage Escape handling which must stay untouched.
+      } else if (primary && k === 'enter') finish()
+      else if (writing || moving.current) return
+      else if (primary && k === 'z') revert(e.shiftKey)
+      else if (mode) choose(mode)
+      else if (picked && (k === 'delete' || k === 'backspace')) {
+        commit(latest.current.filter((o) => o.id !== picked.id))
+        choose('select')
+      } else if (picked?.kind === 'text' && k === 'enter') write(picked)
+      else if (picked && k.startsWith('arrow')) {
+        const step = e.shiftKey ? 10 : 1
+        save({
+          ...picked,
+          x: picked.x + (k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0),
+          y: picked.y + (k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0),
+        })
+      } else return
+      e.stopImmediatePropagation()
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  })
+  function start(e: PointerEvent, handle?: Handle) {
+    if (e.button !== 0 || !base) return
+    e.preventDefault()
+    e.stopPropagation()
+    focus()
+    const p = point(e)
+    if (tool === 'text') {
+      setTool('select')
+      const width = Math.max(42, Math.min(283, size.width - p.x + 5))
+      const item = reflow({
+        id: uid(),
+        kind: 'text',
+        text: '',
+        style: 'body',
+        shade: 'black',
+        color: '#000000',
+        x: Math.max(0, Math.min(size.width - width, p.x - 5)),
+        y: Math.max(0, p.y - 9),
+        width,
+        height: 18,
+      })
+      select(item.id)
+      write(item)
+      return
+    }
+    const item = tool === 'select' ? (handle ? picked : hit(p)) : undefined
+    if (!item && tool === 'select') return select(undefined)
+    const kind = tool === 'select' ? 'pen' : tool
+    const shade = defaultShade(kind)
+    const subject = item ?? {
+      ...p,
+      id: uid(),
+      kind,
+      width: 1,
+      height: 1,
+      shade,
+      color: shadeColor(shade),
+    }
+    moving.current = {
+      item: subject,
+      origin: p,
+      create: !item,
+      handle,
+      points: !item && (kind === 'pen' || kind === 'arrow') ? [p] : undefined,
+    }
+    select(subject.id)
+    ref.current!.setPointerCapture(e.pointerId)
+  }
+  function move(e: PointerEvent<HTMLCanvasElement>) {
+    const g = moving.current,
+      p = point(e)
+    if (!g) {
+      if (tool === 'select') {
+        const handle = picked && cornerAt(picked, p, 1)
+        e.currentTarget.style.cursor = handle ? cursor(handle) : hit(p) ? 'move' : 'default'
+      }
+      return
+    }
+    const item = dragObject(g, p, 1, e.shiftKey)
+    if (item) {
+      g.next = reflow(item)
+      preview(g.next)
+    }
+  }
+  function end() {
+    const g = moving.current
+    clear()
+    if (!g) return
+    const item = finishObject(g)
+    if (!item) return
+    save(item)
+    if (g.create && item.kind === 'pen') setTool('pen')
   }
   return (
     <div
       className="capture-edit"
       role="dialog"
       aria-label="Edit Capture"
+      aria-modal="true"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) finish()
+        if (e.target === e.currentTarget) {
+          e.preventDefault()
+          finish()
+        }
       }}
     >
       {base && (
         <div style={size} className="capture-edit-card">
           <canvas
-            width={base.naturalWidth}
-            height={base.naturalHeight}
+            width={Math.max(1, Math.round(size.width * density))}
+            height={Math.max(1, Math.round(size.height * density))}
             ref={ref}
+            tabIndex={0}
+            aria-label="Capture canvas"
             style={{
               ...size,
-              cursor: mode === 'text' ? 'text' : mode === 'select' ? 'default' : 'crosshair',
+              cursor: tool === 'text' ? 'text' : tool === 'select' ? 'default' : 'crosshair',
             }}
-            onPointerDown={start}
+            onPointerDown={(e) =>
+              start(e, tool === 'select' && picked ? cornerAt(picked, point(e), 1) : undefined)
+            }
             onPointerMove={move}
             onPointerUp={end}
-            onPointerCancel={() => {
-              setDraft(undefined)
-              moving.current = undefined
+            onPointerCancel={clear}
+            onLostPointerCapture={clear}
+            onDoubleClick={(e) => {
+              const item = hit(point(e))
+              if (item?.kind === 'text') write(item)
+            }}
+            onPaste={(e) => {
+              const file = e.clipboardData.files[0]
+              if (file) {
+                e.preventDefault()
+                void insert(file).catch(notifyError)
+              }
             }}
           />
-          {text && (
+          {writing && (
             <textarea
               autoFocus
-              value={text.value}
+              className="canvas-text"
+              value={writing.text}
               aria-label="Annotation"
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                left: text.x,
-                top: text.y,
-                width: Math.max(70, size.width - text.x),
-                fontSize,
-                color,
-              }}
+              maxLength={10000}
+              style={textStyle(writing, 1, false)}
               onBlur={confirmText}
-              onChange={(e) => write({ ...text, value: e.target.value })}
+              onChange={(e) => write(reflow({ ...writing, text: e.target.value }))}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
-                  confirmText()
+                  focus()
+                }
+              }}
+            />
+          )}
+          {picked && tool === 'select' && (
+            <SelectionFrame
+              item={picked}
+              view={{ ...size, scale: 1, offset: { x: 0, y: 0 } }}
+              floating
+              doc={{ palette: 'vibrant' }}
+              dark={false}
+              moving={!!draft}
+              start={start}
+              change={(item) => {
+                if (writing) write(item)
+                else {
+                  save(item)
+                  focus()
                 }
               }}
             />
           )}
           <div
-            className="capture-editor-tools"
+            className="easel-bar"
+            role="toolbar"
+            aria-label="Capture tools"
             style={{
-              left: size.width < 300 ? '50%' : 12,
-              translate: size.width < 300 ? '-50% 0' : 'none',
+              left: size.width < 296 ? '50%' : 12,
+              translate: size.width < 296 ? '-50% 0' : 'none',
               bottom: size.height < 130 ? -52 : 12,
             }}
           >
-            {tools.map(([key, Icon, label]) => (
-              <IconButton
-                key={key}
-                label={label}
-                className={mode === key ? 'active' : ''}
-                onClick={() => tool(key)}
-              >
-                <Icon size={16} />
-              </IconButton>
-            ))}
-            <label title="Color" style={{ background: color }}>
-              <input
-                type="color"
-                aria-label="Annotation color"
-                value={color}
-                onChange={(e) => choose(e.target.value)}
-              />
-            </label>
-            <IconButton
-              label="Undo Annotation"
-              disabled={!undo.current.length}
-              onClick={() => {
-                const last = undo.current.pop()
-                if (last) apply(last)
-              }}
-            >
-              <Undo2 size={15} />
-            </IconButton>
-            <IconButton label="Done" onClick={finish}>
-              <Check size={17} />
-            </IconButton>
+            <DrawingButtons tool={tool} choose={choose} />
           </div>
+          <input
+            ref={picker}
+            hidden
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            onChange={(e) => {
+              void insert(e.target.files?.[0]).catch(notifyError)
+              e.target.value = ''
+            }}
+          />
         </div>
       )}
     </div>

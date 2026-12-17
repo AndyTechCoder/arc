@@ -90,7 +90,7 @@ test('a rectangular capture can be edited and saved at the native dimensions', a
   await p.mouse.move(box.x + 35, box.y + 100)
   await d.snap(info.outputPath('capture-lens.png'))
   await p.mouse.down()
-  await p.mouse.move(box.x + 315, box.y + 266, { steps: 12 })
+  await p.mouse.move(box.x + 375, box.y + 266, { steps: 12 })
   await p.mouse.up()
   await expect(p.getByRole('menu', { name: 'Capture actions' })).toBeVisible()
   await d.snap(info.outputPath('capture-menu.png'))
@@ -98,14 +98,54 @@ test('a rectangular capture can be edited and saved at the native dimensions', a
   const original = await p.getByAltText('Selected area').getAttribute('src')
   await menu.getByText('Edit').click()
   const editor = p.getByRole('dialog', { name: 'Edit Capture' })
-  await editor.getByLabel('Rectangle').click()
+  const toolbar = editor.getByRole('toolbar', { name: 'Capture tools' })
+  await expect(toolbar.getByRole('button')).toHaveCount(7)
+  await expect(toolbar.getByLabel('Text')).toHaveAttribute('aria-pressed', 'true')
   const art = (await editor.locator('canvas').boundingBox())!
+  expect(art.width).toBeCloseTo(340 * scale, 0)
+  expect(art.height).toBeCloseTo(166 * scale, 0)
+  expect(await toolbar.boundingBox()).toMatchObject({
+    width: 272,
+    height: 44,
+    x: art.x + 12,
+    y: art.y + art.height - 56,
+  })
+  await toolbar.getByLabel('Rectangle').click()
   await p.mouse.move(art.x + 18, art.y + 18)
   await p.mouse.down()
   await p.mouse.move(art.x + 124, art.y + 70, { steps: 6 })
   await p.mouse.up()
+  await expect(toolbar.getByLabel('Pointer')).toHaveAttribute('aria-pressed', 'true')
+  const colors = editor.getByRole('group', { name: 'Drawing Color' })
+  await expect(colors.getByLabel('Light Green')).toHaveAttribute('aria-pressed', 'true')
   await d.snap(info.outputPath('capture-edit.png'))
-  await editor.getByLabel('Done').click()
+  await colors.getByLabel('Purple').click()
+  await expect(colors.getByLabel('Purple')).toHaveAttribute('aria-pressed', 'true')
+  await p.keyboard.press(mod + '+z')
+  await p.mouse.click(art.x + 36, art.y + 44)
+  await expect(colors.getByLabel('Light Green')).toHaveAttribute('aria-pressed', 'true')
+  await p.keyboard.press(mod + '+Shift+z')
+  await p.mouse.click(art.x + 36, art.y + 44)
+  await expect(colors.getByLabel('Purple')).toHaveAttribute('aria-pressed', 'true')
+  await colors.getByLabel('Light Green').click()
+  await p.keyboard.press('t')
+  await p.mouse.click(art.x + 165, art.y + 41)
+  const note = editor.getByLabel('Annotation')
+  await note.fill('Rome')
+  await note.press('Enter')
+  await p.mouse.dblclick(art.x + 181, art.y + 41)
+  await expect(note).toHaveValue('Rome')
+  await note.fill('Roma')
+  await note.press('Enter')
+  await p.keyboard.press('a')
+  await p.mouse.move(art.x + 248, art.y + 92)
+  await p.mouse.down()
+  await p.mouse.move(art.x + 141, art.y + 47, { steps: 4 })
+  await p.mouse.up()
+  await expect(editor.locator('.easel-frame.arrow [data-handle]')).toHaveCount(2)
+  await p.keyboard.press('Escape')
+  await expect(editor).toBeVisible()
+  await editor.click({ position: { x: 24, y: 24 } })
   await expect(editor).toHaveCount(0)
   expect(await p.getByAltText('Selected area').getAttribute('src')).not.toBe(original)
   await menu.getByText('Save to Library').click()
@@ -113,8 +153,23 @@ test('a rectangular capture can be edited and saved at the native dimensions', a
   const media = (await d.snapshot()).media[0]
   const file = join(d.profile, 'Captures', media.id + '.png')
   const bytes = await readFile(file)
-  expect(bytes.readUInt32BE(16)).toBe(Math.round(280 * scale))
+  expect(bytes.readUInt32BE(16)).toBe(Math.round(340 * scale))
   expect(bytes.readUInt32BE(20)).toBe(Math.round(166 * scale))
+  const stroke = await p.evaluate(
+    async (url) => {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(img, 0, 0)
+      return [...ctx.getImageData(18, 44, 1, 1).data]
+    },
+    'data:image/png;base64,' + bytes.toString('base64'),
+  )
+  expect(stroke).toEqual([52, 232, 149, 255])
   await menu.getByText('New Easel').click()
   await expect(p.locator('.easel-editor canvas')).toHaveCount(1)
   const doc = Object.values((await d.snapshot()).docs).find((d) => d.type === 'easel')
@@ -178,6 +233,29 @@ test('Incognito captures cannot be saved into the normal Library', async ({ desk
   await expect(menu).toBeVisible()
   await expect(menu.getByText('Save to Library')).toHaveCount(0)
   await expect(menu.getByText('New Easel')).toHaveCount(0)
+  const source = (await page.getByAltText('Selected area').getAttribute('src'))!
+  await menu.getByText('Edit').click()
+  const editor = page.getByRole('dialog', { name: 'Edit Capture' })
+  const pick = page.waitForEvent('filechooser')
+  await editor.getByLabel('Image', { exact: true }).click()
+  await (
+    await pick
+  ).setFiles({
+    name: 'local.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(source.split(',')[1], 'base64'),
+  })
+  await expect(editor.locator('.easel-frame.image .corner')).toHaveCount(4)
+  await page.keyboard.press('Backspace')
+  await expect(editor.locator('.easel-frame.image')).toHaveCount(0)
+  await page.keyboard.press(mod + '+Enter')
+  await expect(editor).toHaveCount(0)
+  await expect(page.getByAltText('Selected area')).toHaveAttribute('src', source)
+  await expect(menu.getByLabel('Send To')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
   await page.evaluate(() => window.arc.request('window', 'close')).catch(() => {})
   await expect.poll(() => page.isClosed()).toBe(true)
   expect((await d.snapshot()).media).toEqual([])
@@ -251,4 +329,64 @@ test('Capture focuses Send To, fits its current destinations and keyboard-select
       }),
     )
     .toBe(255)
+})
+
+test('Capture tracks page elements, the edited bitmap survives copying and Save uses that exact picture', async ({
+  desktop: d,
+}, info) => {
+  await start(d)
+  const p = d.page
+  await d.guest(`
+    document.body.innerHTML = '<section style="position:absolute;top:100px;left:35px;width:242px;height:141px;background:#4f9b8f"></section>' +
+    '<section style="position:absolute;top:50px;left:320px;width:301px;height:200px;background:#d4494c"></section>'
+  `)
+  await p.locator('.dev-toolbar').getByLabel('Capture', { exact: true }).click()
+  const area = p.locator('.capture-field')
+  const frame = (await area.boundingBox())!
+  const lens = area.locator('.cap-lens')
+  await p.mouse.move(frame.x + 97, frame.y + 173)
+  await expect(lens).toHaveCSS('width', '246px')
+  await p.mouse.move(frame.x + 480, frame.y + 160)
+  await expect(lens).toHaveCSS('width', '305px')
+  await expect(lens).toHaveCSS('height', '204px')
+  expect(await lens.boundingBox()).toMatchObject({ x: frame.x + 318, y: frame.y + 48 })
+  await d.snap(info.outputPath('capture-element.png'))
+  await p.mouse.click(frame.x + 480, frame.y + 160)
+  const menu = p.getByRole('menu', { name: 'Capture actions' })
+  await menu.getByText('Edit').click()
+  const editor = p.getByRole('dialog', { name: 'Edit Capture' })
+  const canvas = editor.locator('canvas')
+  await expect(canvas).toBeFocused()
+  await p.keyboard.press(mod + '+s')
+  await expect(editor).toBeVisible()
+  await p.keyboard.press('r')
+  const art = (await canvas.boundingBox())!
+  await p.mouse.move(art.x + 32, art.y + 19)
+  await p.mouse.down()
+  await p.mouse.move(art.x + 103, art.y + 67, { steps: 6 })
+  await p.mouse.up()
+  await editor.click({ position: { x: 14, y: 16 } })
+  const edited = (await p.getByAltText('Selected area').getAttribute('src'))!
+  await expect(menu.getByLabel('Send To')).toBeFocused()
+  await p.keyboard.press(mod + '+c')
+  await expect(menu).toHaveCount(0)
+  const save = p.locator('.toast').getByRole('button', { name: 'Save' })
+  await expect(save).toBeVisible()
+  const file = join(d.profile, 'saved-copy.png')
+  const matches = await d.app.evaluate(
+    async ({ clipboard, nativeImage, dialog }, { out, url }) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: out })
+      const [item] = await clipboard.read()
+      const blob = await item.getType('image/png')
+      const result = nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer()))
+      await clipboard.writeText('New clipboard contents')
+      return nativeImage.createFromDataURL(url).toBitmap().equals(result.toBitmap())
+    },
+    { out: file, url: edited },
+  )
+  await save.click()
+  await expect
+    .poll(async () => (await readFile(file).catch(() => undefined))?.toString('base64'))
+    .toEqual(edited.split(',')[1])
+  expect(matches).toBe(true)
 })

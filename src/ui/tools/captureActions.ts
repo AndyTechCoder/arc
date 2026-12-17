@@ -1,12 +1,24 @@
 import type { CaptureLayout } from '../../shared/capture'
 import type { Easel, Page } from '../../shared/types'
 import { uid } from '../../shared/workspace'
-import { current, dismiss, get, patchWorkspace, request, toast } from '../store'
+import { current, dismiss, get, notifyError, patchWorkspace, request, toast } from '../store'
 import { openURL } from '../browser/navigation'
 import { loadImage } from './easelDrawing'
 
 export function captureName(page: Page) {
   return (page.title || 'Capture').replace(/[\\/:*?"<>|]/g, '-').slice(0, 115)
+}
+export function exportScreenshot(image: string, page: Page) {
+  const data = Uint8Array.from(atob(image.slice(image.indexOf(',') + 1)), (c) => c.charCodeAt(0))
+  return request('saveFile', { name: captureName(page) + '.png', data })
+}
+
+export function copiedScreenshot(image: string, page: Page) {
+  // Hold this specific screenshot for the lifetime of the toast. The clipboard
+  // may have changed by the time Save is pressed.
+  toast('Screenshot Copied to Clipboard', 'Save', () => {
+    void exportScreenshot(image, page).catch(notifyError)
+  })
 }
 export async function saveCapture(
   image: string,

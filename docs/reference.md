@@ -175,3 +175,9 @@ The importer follows the layout in `ARC_EaselUI.bundle`'s export README and view
 ### Live Capture
 
 The offscreen browser uses the CSS viewport and crop from the original guest. Tests place a 300 × 230 rectangle 400 px down a scrolling local page, then change the source and sample the pixels at the same point before and after a click, a reload and **Show Screenshot**. The server also checks the absence of Profile cookies. The saved image remains the fallback. This is a periodically refreshed view for clicks and links. Text entry, media playback and persistent live sessions are outside the current implementation.
+
+### Capture
+
+The [Capture observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#capture-arc-1171-4-nov-2026-x-request-swift-metadata--strings--offline-arc-at-2x-120-fps-recordings) describe a 75% Rec. 601 background, a 4 pt ring and 2 pt of clearance for an element. The transition samples a damped spring at 8 ms intervals. The [menu measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#capture-menu-measured-arc-11731-17-nov-2026) give the 273 pt width, 30 pt search field and 40 pt row pitch. Search filtering and the up/down selection model are inferred. The Mac Messages row opens a system composer or the available Share services. Other platforms omit that row.
+
+The [Edit behavior](https://github.com/VictorKildahl/cra/issues/851) uses a 272 × 44 pt version of the Easel toolbar. The editor centers the original bitmap at one point per pixel and scales down large captures to fit. The tools move outside very small images. Dismissal flattens annotations at the original pixel dimensions. The test suite samples a saved stroke and compares a copied image to the edited capture. The cursor art, typography and exact toolbar tint remain approximations.

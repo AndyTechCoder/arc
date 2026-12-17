@@ -154,10 +154,11 @@ interface Controls {
   item: EaselObject
   dark: boolean
   moving: boolean
+  floating?: boolean
   change: (item: EaselObject) => void
   start: (e: PointerEvent, handle: Handle) => void
 }
-export function SelectionFrame({ view, doc, item, dark, moving, change, start }: Controls) {
+export function SelectionFrame({ view, doc, item, dark, moving, floating, change, start }: Controls) {
   const { x, y, width: w, height: h } = screenFrame(item, view)
   if (x + w < 0 || y + h < 0 || x > view.width || y > view.height) return null
   const arrow = item.kind === 'arrow',
@@ -170,8 +171,12 @@ export function SelectionFrame({ view, doc, item, dark, moving, change, start }:
       : []
   const colorPicker = shape(item.kind) && !moving
   const selected = item.shade ?? shades.find((key) => shadeColor(key, doc.palette, dark) === item.color)
-  const colorsLeft = Math.min(view.width - 188, Math.max(8, x + w / 2 - 90))
-  const colorsTop = y < 83 ? Math.min(view.height - 130, y + h + 13) : Math.min(view.height - 84, y - 82)
+  // In the image editor controls can float over the surrounding scrim.
+  const dx = floating ? (innerWidth - view.width) / 2 : 0
+  const dy = floating ? (innerHeight - view.height) / 2 : 0
+  const colorsLeft = Math.min(view.width + dx - 188, Math.max(8 - dx, x + w / 2 - 90))
+  const colorsTop =
+    y + dy < 88 ? Math.min(view.height + dy - 130, y + h + 13) : Math.min(view.height + dy - 84, y - 82)
   const chosen = item.style ?? 'body'
   const step = textStyles.indexOf(chosen)
   const next = (dir: 1 | -1) =>
@@ -221,7 +226,7 @@ export function SelectionFrame({ view, doc, item, dark, moving, change, start }:
           role="group"
           className="easel-colors"
           aria-label="Drawing Color"
-          style={{ left: colorsLeft, top: Math.max(6, colorsTop) }}
+          style={{ left: colorsLeft, top: Math.max(6 - dy, colorsTop) }}
           onPointerDown={(e) => e.preventDefault()}
         >
           {shades.map((name) => {
@@ -264,8 +269,8 @@ export function SelectionFrame({ view, doc, item, dark, moving, change, start }:
           role="group"
           aria-label={item.id === headingId ? 'Title style' : 'Text style'}
           style={{
-            left: Math.max(4, x - 41),
-            top: Math.max(7, Math.min(view.height - 98, y + h / 2 - 43)),
+            left: Math.max(4 - dx, x - 41),
+            top: Math.max(7 - dy, Math.min(view.height + dy - 98, y + h / 2 - 43)),
           }}
           onPointerDown={(e) => e.preventDefault()}
         >

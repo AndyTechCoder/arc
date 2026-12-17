@@ -23,7 +23,7 @@ import {
   toast,
   useUI,
 } from '../store'
-import { captureName, saveCapture, sendToEasel } from './captureActions'
+import { copiedScreenshot, exportScreenshot, saveCapture, sendToEasel } from './captureActions'
 import { EaselIcon } from '../common/Icons'
 
 export function CaptureMenu({
@@ -32,6 +32,7 @@ export function CaptureMenu({
   image,
   centered,
   layout,
+  editing,
   edit,
   retake,
 }: {
@@ -40,6 +41,7 @@ export function CaptureMenu({
   image: string
   centered?: boolean
   layout?: CaptureLayout
+  editing: boolean
   edit: () => void
   retake: () => void
 }) {
@@ -73,8 +75,7 @@ export function CaptureMenu({
     wait(true)
     try {
       if (action === 'save') {
-        const data = Uint8Array.from(atob(image.split(',')[1]), (c) => c.charCodeAt(0))
-        if (await request('saveFile', { name: captureName(page) + '.png', data })) {
+        if (await exportScreenshot(image, page)) {
           dismiss()
           toast('Capture saved')
         }
@@ -97,7 +98,7 @@ export function CaptureMenu({
       if (action === 'copy') {
         await saveCapture(image, page, { copy: true })
         dismiss()
-        toast('Screenshot Copied to Clipboard')
+        copiedScreenshot(image, page)
       }
       if (action === 'easel') await sendToEasel(image, page, id, layout)
     } catch (e) {
@@ -106,6 +107,26 @@ export function CaptureMenu({
       wait(false)
     }
   }
+  useLayoutEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.shiftKey || event.isComposing)
+        return
+      const key = event.key.toLowerCase()
+      if (key !== 's' && key !== 'c') return
+      if (
+        key === 'c' &&
+        (editing ||
+          (event.target instanceof HTMLInputElement &&
+            event.target.selectionStart !== event.target.selectionEnd))
+      )
+        return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (!editing && !event.repeat) void perform(key === 'c' ? 'copy' : 'save')
+    }
+    window.addEventListener('keydown', shortcut, true)
+    return () => window.removeEventListener('keydown', shortcut, true)
+  })
   const actions = [
     ...(!incognito ? [['library', 'Save to Library', Library] as const] : []),
     ['copy', 'Copy', Copy],
@@ -147,6 +168,7 @@ export function CaptureMenu({
     <aside
       ref={list}
       role="menu"
+      inert={editing}
       aria-label="Capture actions"
       className="capture-menu"
       style={{ left, top, height }}

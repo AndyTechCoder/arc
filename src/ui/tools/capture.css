@@ -22,7 +22,10 @@
   position: absolute;
   overflow: hidden;
   border-radius: 0 0 6px 6px;
-  cursor: crosshair;
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' width='32' height='32'%3E%3Cpath id='hair' d='M11 11v20M1 21h20' fill='none' stroke='white' stroke-width='3'/%3E%3Cpath d='M11 11v20M1 21h20' fill='none' stroke='%23161c2f' stroke-width='1.5'/%3E%3Cg transform='translate(14 -1) scale(.75)' stroke='white' stroke-width='1.7'%3E%3Cpath d='M3 6h4l2-3h6l2 3h4q2 0 2 2v10q0 2-2 2H3q-2 0-2-2V8q0-2 2-2Z' fill='%23161c2f'/%3E%3Ccircle cx='12' cy='12.3' r='4.3' fill='none'/%3E%3C/g%3E%3C/svg%3E")
+      11 21,
+    crosshair;
   touch-action: none;
   color: #292538;
 }
@@ -66,11 +69,38 @@
 }
 .cap-lens.moving,
 .cap-lens.moving img {
-  transition:
-    left 0.18s cubic-bezier(0.2, 0.84, 0.27, 1.02),
-    top 0.18s cubic-bezier(0.2, 0.84, 0.27, 1.02),
-    width 0.18s var(--out),
-    height 0.18s var(--out);
+  /* Unit mass, stiffness 2000, damping 78, sampled every 8 ms. Keep the
+     source pixels stationary as the clip changes position and size. */
+  transition-property: left, top, width, height;
+  transition-duration: 0.2s;
+  transition-timing-function: linear(
+    0,
+    0.052,
+    0.16917,
+    0.31023,
+    0.4508,
+    0.57786,
+    0.68571,
+    0.77311,
+    0.84131,
+    0.89281,
+    0.9305,
+    0.95724,
+    0.9756,
+    0.98773,
+    0.99539,
+    0.99993,
+    1.00236,
+    1.00345,
+    1.0037,
+    1.00349,
+    1.00305,
+    1.00252,
+    1.00201,
+    1.00154,
+    1.00114,
+    1
+  );
 }
 .cap-lens img {
   width: 100%;
@@ -221,70 +251,30 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: #000c;
+  background: rgb(0 0 0 / 78%);
   z-index: 3;
   animation: appear 0.15s;
 }
 .capture-edit-card {
   position: relative;
+  --bar-shadow: 0 1px 2px #0c111522, 0 4px 14px #17112930;
+  --tools-color: #080913;
+  --tools-ink: #f9f9ff;
+  --tools-active: #4e4f7f;
+  --selection: #247cf5;
+}
+.capture-edit-card .easel-bar {
+  max-width: none;
+}
+.capture-edit-card .easel-bar .icon-btn:hover:not(.chosen) {
+  background: #393a58;
 }
 .capture-edit canvas {
   border-radius: 10.5px;
   display: block;
+  outline: none;
   box-shadow: 0 8px 23px #0004;
   touch-action: none;
-}
-.capture-edit textarea {
-  position: absolute;
-  display: block;
-  border: none;
-  outline: none;
-  padding: 0;
-  height: 65px;
-  line-height: 1.32;
-  color: currentColor;
-  background: transparent;
-  resize: none;
-  overflow: visible;
-}
-.capture-editor-tools {
-  position: absolute;
-  height: 44px;
-  min-width: 272px;
-  padding: 6px;
-  gap: 1px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: var(--panel);
-  color: var(--ui);
-  --rgb: var(--panel-rgb);
-  border-radius: 11px;
-  box-shadow: var(--panel-shadow);
-}
-.capture-editor-tools .icon-btn {
-  width: 27px;
-  height: 30px;
-}
-.capture-editor-tools .icon-btn.active {
-  color: var(--blue);
-  background: color-mix(in srgb, var(--blue) 10%, transparent);
-}
-.capture-editor-tools label {
-  position: relative;
-  display: block;
-  height: 18px;
-  width: 18px;
-  margin: 0 4px;
-  border-radius: 50%;
-}
-.capture-editor-tools label input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  width: 100%;
-  height: 100%;
-  cursor: default;
 }
 .popover.portrait {
   height: 246px;

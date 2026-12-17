@@ -151,7 +151,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   permissions: PermissionRequest[]
   toast?: {
     message: string
-    action?: string
+    action?: string | (() => void)
     label?: string
     shareURL?: string
     retry?: { pageId: ID; stroke: string }
@@ -609,7 +609,7 @@ let sequence = 0
 export function toast(
   message: string,
   label?: string,
-  action?: string,
+  action?: string | (() => void),
   shareURL?: string,
   retry?: { pageId: ID; stroke: string },
 ) {

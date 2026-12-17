@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import type { Box } from '../../shared/capture'
 import type { Page, Preferences } from '../../shared/types'
-import { current, dismiss, notifyError, toast, useUI } from '../store'
+import { current, dismiss, notifyError, useUI } from '../store'
 import { preference } from '../settings/Fields'
 import { AppMark } from '../common/Icons'
 import { IconButton, Popover } from '../common/Controls'
 import { portraitColors, portraitImage, stops } from './captureImage'
-import { saveCapture } from './captureActions'
+import { copiedScreenshot, saveCapture } from './captureActions'
 import { shutter } from '../common/sound'
 
 export function Portrait({ source, frame, page }: { source: string; frame: Box; page: Page }) {
@@ -33,7 +33,7 @@ export function Portrait({ source, frame, page }: { source: string; frame: Box; 
       await saveCapture(result, page, { copy: true })
       shutter()
       dismiss()
-      toast('Screenshot Copied to Clipboard')
+      copiedScreenshot(result, page)
     } catch (e) {
       notifyError(e)
     } finally {

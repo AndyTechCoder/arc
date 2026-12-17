@@ -307,3 +307,38 @@ export function snapped(item: EaselObject, others: EaselObject[], scale: number)
     guides: [h.guide, v.guide].filter((g) => !!g),
   }
 }
+
+export interface DrawingGesture {
+  item: EaselObject
+  origin: Point
+  handle?: Handle
+  create: boolean
+  points?: Point[]
+  moved?: boolean
+  next?: EaselObject
+}
+
+// A Capture and an Easel use the same drawing gestures. Keep points in canvas
+// coordinates until the last sample so a backwards arrow retains its direction.
+export function dragObject(g: DrawingGesture, p: Point, scale: number, constrain: boolean) {
+  const dx = p.x - g.origin.x,
+    dy = p.y - g.origin.y
+  if (!g.moved && Math.hypot(dx, dy) * scale < 2) return
+  g.moved = true
+  if (g.handle) return resize(g.item, g.handle, dx, dy, constrain)
+  if (!g.create) return { ...g.item, x: g.item.x + dx, y: g.item.y + dy }
+  if (!g.points) return placedShape(g.item, p, constrain)
+  if (g.item.kind === 'pen') g.points.push(p)
+  else g.points[1] = p
+  return fitPoints(g.item, g.points)
+}
+
+export function finishObject(g: DrawingGesture) {
+  if (g.next || !g.create) return g.next
+  const { item, origin } = g
+  if (item.kind === 'pen' || item.kind === 'arrow') {
+    const end = { x: origin.x + 140, y: origin.y - 70 }
+    return fitPoints(item, item.kind === 'arrow' ? [origin, end] : [origin])
+  }
+  return placedShape(item, origin)
+}
