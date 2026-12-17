@@ -20,6 +20,8 @@ npm start
 
 ## Try a browsing session
 
+On the first launch, click the arrow and choose **Start Browsing**. Use **Pick a theme and Favorites** to customize the first Space or **Import Spaces or bookmarks…** to bring over an export. Arc Rebuilt keeps your setup on this device and never asks for an Arc password.
+
 **Getting Started** plays four short demonstrations of pinning, switching Spaces, splitting a tab and opening the Command Bar. Click a lesson to jump to it. The demonstrations work offline. Open **Arc Basics → Learn Arc in Minutes** for a guide you can follow at your own pace.
 
 1. Open **New Tab** with ⌘T. Type an address or a search, or press Tab with an empty field to see commands. ⌘L edits the current address. With a site shortcut such as `git` in the field, press Tab to search GitHub. ⌘Return opens a result in the background and keeps the bar open.

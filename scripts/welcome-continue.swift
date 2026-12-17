@@ -1,5 +1,5 @@
-// Optional signed reference check for a fresh macOS CI login. The caller
-// verifies the image checksum, code signature, exact title and button first.
+// Optional check for a fresh macOS CI login. The caller verifies both
+// signatures and initial frames, and also checksums the reference image.
 // Touch only the initial arrow. Never interact with the following screen.
 import AppKit
 import CoreGraphics

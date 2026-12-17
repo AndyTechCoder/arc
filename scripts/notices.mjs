@@ -50,7 +50,17 @@ export async function writeNotices(results) {
     [
       heading,
       'OpenAI glyph from Simple Icons 13.21.0 (CC0)\nhttps://github.com/simple-icons/simple-icons/blob/13.21.0/icons/openai.svg\nBrand names and trademarks belong to their respective owners.',
-      'Getting Started photographs, used under the Pexels License (https://www.pexels.com/license/)\n' +
+      'Setup and Getting Started photographs, used under the Pexels License (https://www.pexels.com/license/)\n' +
+        'Josh Sorenson, High-angle View of Beach and Houses, https://www.pexels.com/photo/1034804/\n' +
+        'K, Modern Interior with Lamps and Glass Walls, https://www.pexels.com/photo/19085076/\n' +
+        'Abenezer Muluken, Modern Architectural Pathway with Trimmed Hedges, https://www.pexels.com/photo/36713682/\n' +
+        'Vincent Rivaud, A Swimming Pool at the Bab Al Nojoum Bateen Liwa Resort in Adu Dhabi, https://www.pexels.com/photo/21856166/\n' +
+        'JIMENA C.C, Beautiful Blue Sky with Fluffy Clouds, https://www.pexels.com/photo/36700745/\n' +
+        'Bilal Mansuri, Photo of a Kitchen, https://www.pexels.com/photo/13722878/\n' +
+        'Chris Flaten, A Stack of Bowls, https://www.pexels.com/photo/5514833/\n' +
+        'Cem Nisan, Minimalist Handmade Ceramic Bowls on Wooden Surface, https://www.pexels.com/photo/29312155/\n' +
+        'Sami Aksu, Glass Window on Concrete Wall, https://www.pexels.com/photo/11109953/\n' +
+        'Steve Pancrate, A Concrete Building Under the Blue Sky, https://www.pexels.com/photo/4328661/\n' +
         'Pixabay, Upholstered Bed Near Cabinet, https://www.pexels.com/photo/262048/\n' +
         'Tobias Bjørkli, Brown Wooden House Near Trees, https://www.pexels.com/photo/2360673/\n' +
         'Ella Olsson, Close-Up Photo Of Stacked Brownies, https://www.pexels.com/photo/3026804/',

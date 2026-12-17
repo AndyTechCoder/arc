@@ -7,10 +7,10 @@ export type Photos = Record<keyof typeof pictures, HTMLImageElement>
 type Point = { x: number; y: number }
 const ink = '#171327'
 
-export class Stage {
+export class Stage<P extends Record<string, HTMLImageElement> = Photos> {
   constructor(
     readonly ctx: CanvasRenderingContext2D,
-    readonly photos: Photos,
+    readonly photos: P,
   ) {}
   box(x: number, y: number, w: number, h: number, r: number, color: string, stroke?: string) {
     const c = this.ctx
@@ -76,7 +76,7 @@ export class Stage {
     if (width) c.fillText(value, x, y, width)
     else c.fillText(value, x, y)
   }
-  image(key: keyof Photos, x: number, y: number, w: number, h: number) {
+  image(key: keyof P, x: number, y: number, w: number, h: number) {
     const image = this.photos[key]
     if (!image.naturalWidth) return
     const s = Math.max(w / image.naturalWidth, h / image.naturalHeight)

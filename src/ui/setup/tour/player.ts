@@ -7,7 +7,7 @@ import { lessons, duration, frameCount, pictureFrame } from './timeline'
 function motionAllowed() {
   return !matchMedia('(prefers-reduced-motion: reduce)').matches
 }
-function useSystemMotion() {
+export function useSystemMotion() {
   const [allowed, set] = useState(motionAllowed)
   useEffect(() => {
     const query = matchMedia('(prefers-reduced-motion: reduce)')

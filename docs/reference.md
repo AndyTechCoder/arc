@@ -59,7 +59,15 @@ For commit [004547c](https://github.com/AndyTechCoder/arc/commit/004547cb9007cef
 
 Run `node scripts/verify-welcome.mjs actual.png reference.png` with two matching, settled 1× window captures for a fresh comparison. Without a reference image it checks expected bounds, visible area and four background samples. Pass the logical width and height after the two filenames for Retina captures. CI uses the PID of the launched app and a window ID to avoid capturing unrelated windows. macOS runners can have Reduce Motion enabled, so the test suite also pauses the animation at three known times in a separate window.
 
-The December 17 Intel reference window measured 1280 × 800. Its title covered x 369–912, y 340–400. The white Continue button occupied x 606–674, y 425–465, using exclusive upper bounds. This sets the cap for the initial frame on large displays. The first attempt to press Continue had no visible effect. The optional CI check limits itself to the initial arrow and does not interact with any sign-in or terms screen.
+The December 17 Intel reference window measured 1280 × 800. Its title covered x 369–912, y 340–400. The white Continue button occupied x 606–674, y 425–465, using exclusive upper bounds. This sets the cap for the initial frame on large displays. On a fresh login the Accessibility action on the initial arrow opened Arc’s signup closure notice. The optional CI check verifies the initial image and presses only that arrow. It never enters credentials, accepts terms or interacts with the following screen.
+
+### Setup after Continue
+
+The [Intel reference run](https://github.com/AndyTechCoder/arc/actions/runs/50071789537) shows a white sheet with 47 scallops over the blue background. The 36 × 30 line mark is centered at (319, 125), followed by a two-line headline at y 166 and 198. Its 151 × 40 primary button starts at (244, 339). The heading and mark use original paths here. A local setup replaces the Dia download and sign-in actions. You can customize the first Space, start with two sleeping Favorites or import data without creating an account.
+
+The right-hand demonstration uses a 774 × 464 drawing space scaled to 79.4% of window height. The 548-frame loop follows the 30 fps sequence in Arc’s AuthFeature resources. The sidebar moves over frames 46–57 and 85–98. The two Space swipes start around 229 and 269, followed by a split Easel with a fast and slow color cycle. The moving controls and page layouts are approximations. The photographs are replacements under the [Pexels License](https://www.pexels.com/license/). The credits and individual source URLs are in [the notice generator](../scripts/notices.mjs). The demo uses no remote pages. Reduce Motion leaves the unobstructed gallery visible.
+
+Run `npm run test:e2e -- intro.spec.ts` to capture the launch states, gallery, customization controls and example pages. The loop test advances a browser clock through the holds and back to the first scene. It checks the theme changes and fails on HTTP or HTTPS requests from the setup page.
 
 ## Getting Started
 
@@ -104,7 +112,7 @@ Tests check the manifest for every source and destination, reject a damaged pack
 
 Electron owns the native windows, macOS menus, web sessions, browser permissions, disk writes and download jobs. Each web page uses its Profile's partition. The renderer owns the browser interface and ephemeral window state. Main-process IPC accepts requests from registered interface frames and checks guest ownership. Shared types, commands, transformations and import parsers are in `src/shared/`.
 
-The original app and its hosted services are outside this project. Onboarding is local, so the original account screens do not appear. Boost styling, Notes and Easels operate on the device. Proprietary services, live third-party integrations, DRM support, and a complete Chrome extension API are outside the verified behavior. The app icon, graphics and motion are independently drawn or implemented.
+The original app and its hosted services are outside this project. Setup keeps the signup closure notice and uses local actions in place of account access. Boost styling, Notes and Easels operate on the device. Proprietary services, live third-party integrations, DRM support, and a complete Chrome extension API are outside the verified behavior. The app icon, graphics and motion are independently drawn or implemented.
 
 ## Content filtering
 

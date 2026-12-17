@@ -54,16 +54,20 @@ fi
 if [[ "$window" =~ ^[1-9][0-9]*$ ]]; then
   capture="test-results/$kind-native.png"
   if screencapture -x -o -l "$window" "$capture"; then
-    if [[ "$kind" = packaged ]]; then
-      node scripts/verify-welcome.mjs "$capture" "" "$width" "$height"
-    elif [[ "$kind" = reference ]] && node scripts/verify-welcome.mjs "$capture" "" "$width" "$height"; then
+    valid=false
+    if node scripts/verify-welcome.mjs "$capture" "" "$width" "$height"; then
+      valid=true
+    elif [[ "$kind" = packaged ]]; then
+      exit 1
+    fi
+    if [[ "$valid" = true && ( "$kind" = reference || "${COMPARE_LAUNCH:-}" = true ) ]]; then
       swiftc scripts/welcome-continue.swift -o "$stage/continue"
       "$stage/continue" "$pid" "$window" "$width" "$height" "$bundle/Contents/MacOS/$app"
-      sleep 3
+      node scripts/window-frames.mjs "$window" "$kind" continue
       "$stage/window-check" "$pid" >"$stage/after"
       read -r after _ _ <"$stage/after"
       if [[ "$after" =~ ^[1-9][0-9]*$ ]]; then
-        screencapture -x -o -l "$after" test-results/reference-continue.png
+        screencapture -x -o -l "$after" "test-results/$kind-continue.png"
       fi
     fi
   elif [[ "$kind" = packaged ]]; then
