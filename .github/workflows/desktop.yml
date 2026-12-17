@@ -52,7 +52,6 @@ jobs:
           ARC_E2E_NO_SANDBOX: '1'
           ARC_TEST_VIRTUAL_SCREEN: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
-          ARC_NATIVE_PAGES: '1'
       - name: Package Linux
         run: npm run package -- --linux tar.gz --x64 --config.electronDist=node_modules/electron/dist
       - uses: actions/upload-artifact@v6
@@ -168,7 +167,6 @@ jobs:
         run: npm run test:e2e
         env:
           ARC_TEST_DOWNLOAD_MODEL: '1'
-          ARC_NATIVE_PAGES: '1'
       - name: Start the native app from the read-only disk image
         if: ${{ !cancelled() && steps.verify-mac.outcome == 'success' }}
         run: bash scripts/mac-smoke.sh

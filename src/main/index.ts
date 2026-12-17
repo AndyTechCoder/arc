@@ -1,5 +1,6 @@
 import { videoScroll } from './videoPicture'
 import { startSidebarSync } from './sync/service'
+import { nativeMode } from './nativePage'
 import { focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
 import { app, dialog, globalShortcut, nativeTheme, protocol, screen, type Rectangle } from 'electron'
 import { join } from 'node:path'
@@ -265,7 +266,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
       webPreferences: {
         sandbox: true,
         contextIsolation: true,
-        webviewTag: !settings && !(mode === 'browser' && process.env.ARC_NATIVE_PAGES === '1'),
+        webviewTag: !settings && !nativeMode(mode),
         disableHtmlFullscreenWindowResize: mac,
         nodeIntegration: false,
         preload: join(__dirname, 'shell.cjs'),
@@ -273,7 +274,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
         spellcheck: false,
       },
     },
-    process.env.ARC_NATIVE_PAGES === '1' && mode === 'browser',
+    nativeMode(mode),
   )
   if (welcome) window.setWindowButtonVisibility(false)
   const id = window.webContents.id

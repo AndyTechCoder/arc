@@ -14,14 +14,16 @@ import type {
   PageFind,
   PageLocation,
 } from '../shared/nativePage'
+import type { WindowOptions } from '../shared/bridge'
 import { foreground } from './desktopFrame'
 import { webURL } from '../shared/urls'
 import { moveGuest, send, type WindowContext } from './windows'
 
 const pages = new Map<number, NativePage>()
 const observed = new WeakSet<BaseWindow>()
-export const nativeEnabled = (ctx: WindowContext) =>
-  process.env.ARC_NATIVE_PAGES === '1' && ctx.options.mode === 'browser'
+export const nativeMode = (mode: WindowOptions['mode']) =>
+  mode === 'browser' && process.env.ARC_NATIVE_PAGES !== '0'
+export const nativeEnabled = (ctx: WindowContext) => nativeMode(ctx.options.mode)
 
 function track(win: BaseWindow) {
   if (observed.has(win)) return

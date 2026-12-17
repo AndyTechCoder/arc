@@ -257,7 +257,7 @@ test('declining to move a draft between regular windows refocuses the live docum
   await expect(b.locator('.command')).toBeVisible()
   await b.keyboard.press('Escape')
   await b.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
-  if (process.env.ARC_NATIVE_PAGES === '1') {
+  if (process.env.ARC_NATIVE_PAGES !== '0') {
     await expect(d.page.locator('.elsewhere')).toBeVisible()
     await expect
       .poll(() =>

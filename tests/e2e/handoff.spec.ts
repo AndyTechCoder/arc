@@ -66,13 +66,13 @@ test('two regular windows follow one tab through navigation, back and foreground
   await expect
     .poll(() => active.evaluate((el: Electron.WebviewTag) => el.executeJavaScript('scrollY')))
     .toBe(701)
-  if (process.env.ARC_NATIVE_PAGES === '1') {
+  if (process.env.ARC_NATIVE_PAGES !== '0') {
     expect(await active.evaluate((el: Electron.WebviewTag) => el.getWebContentsId())).toBe(firstID)
     expect(
       await active.evaluate((el: Electron.WebviewTag) => el.executeJavaScript('globalThis.liveTab?.id')),
     ).toBe('stays live')
   }
-  if (process.env.ARC_NATIVE_PAGES === '1') {
+  if (process.env.ARC_NATIVE_PAGES !== '0') {
     // The old element retains its identifier and command token. Neither
     // that handle nor the old window's general tab API may follow the move.
     expect(
@@ -306,7 +306,7 @@ test('a different recording on the same URL never inherits a prior tab position'
           false,
         ),
       )
-  if (process.env.ARC_NATIVE_PAGES === '1') {
+  if (process.env.ARC_NATIVE_PAGES !== '0') {
     // A live move never reloads the initial track. The changed source and
     // existing playback element must travel together.
     await expect(d.page.locator('webview')).toHaveCount(0)

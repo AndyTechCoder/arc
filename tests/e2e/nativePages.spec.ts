@@ -2,7 +2,7 @@ import { test, expect, primary } from './browser'
 
 import { windowPixel } from './windowCapture'
 
-test.skip(process.env.ARC_NATIVE_PAGES !== '1', 'This group exercises native movable pages')
+test.skip(process.env.ARC_NATIVE_PAGES === '0', 'This group exercises native movable pages')
 
 test('the Command Bar gets real keyboard focus above a live webpage and releases the surface on Escape', async ({
   desktop: d,
