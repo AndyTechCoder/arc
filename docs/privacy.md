@@ -199,3 +199,9 @@ The manager uses a separate, sandboxed window without network traffic or extensi
 In a regular tab, right-click a supported field and choose **Fill Password…**, **Fill Username…** or the matching payment field. Unlock and choose an entry. Check the displayed origin and confirm the field to fill. Logins must match the exact HTTPS origin, including the port. For cards, you decide which site should receive the selected value. A site and its scripts can read a value once filled. Never confirm on an unfamiliar site.
 
 This action only supports a visible top-level field on a secure page. Usernames and card fields must have the corresponding HTML autocomplete attribute. Third-party payment frames and many custom widgets won’t offer it. The picker checks the target again, fills one field and leaves submission to you. It doesn’t put the value on your clipboard. The page can still react to input, submit a form or change fields on its own.
+
+## Inactive tabs
+
+Memory Saver in More Settings → Performance unloads inactive pages while leaving their tabs in the sidebar. It starts at 30 minutes. Active pages, playback, calls, shared screens, parked previews and edited forms are protected. Several frequently updated apps stay live, including Notion, Slack workspaces, Google documents, Gmail, Outlook, Linear and some messaging sites. A live page can still run scripts and use the network. Close it to stop that document.
+
+Auto-Archive follows the separate timer in Settings → Profiles. Pin a tab to keep it in the sidebar past that timer. Reloading a discarded page can reset in-page state.

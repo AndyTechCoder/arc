@@ -2,7 +2,7 @@ import { app, dialog, type WebContents } from 'electron'
 import { cancelSheet, sheetActive } from './sheets'
 import { webURL } from '../shared/urls'
 import { send, type WindowContext } from './windows'
-import { findPage } from '../shared/workspace'
+import { tabsForPages } from '../shared/pageRetention'
 
 type Document = {
   guest: WebContents
@@ -78,13 +78,11 @@ export function resumeEdit(guest: WebContents) {
 }
 
 export function activeEdits(context: WindowContext) {
-  const tabs: string[] = []
+  const ids = new Set<string>()
   for (const entry of documents.values()) {
-    if (!entry.edited || entry.context.store !== context.store) continue
-    const page = findPage(context.store.data, entry.pageId)
-    if (page) tabs.push(page.tab.id)
+    if (entry.edited && entry.context.store === context.store) ids.add(entry.pageId)
   }
-  return tabs
+  return tabsForPages(context.store.data, ids)
 }
 
 // Removing an Electron webview destroys it without consulting the page.

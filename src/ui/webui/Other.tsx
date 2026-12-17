@@ -208,7 +208,7 @@ export function Other(props: SectionProps) {
           <Group title="Memory">
             <Switch
               label="Memory Saver"
-              detail="Put inactive tabs to sleep to free up memory. Playing tabs stay awake."
+              detail="Put inactive tabs to sleep to free up memory. Calls, playback, edited forms and some work and messaging apps stay active."
               value={!!prefs.sleepMinutes}
               change={(v) => preference('sleepMinutes', v ? 30 : 0)}
             />

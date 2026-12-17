@@ -1,5 +1,14 @@
 import { useSyncExternalStore } from 'react'
-import { applyPatches, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
+import { livePages } from '../shared/pageRetention'
+import {
+  isDraft,
+  original,
+  applyPatches,
+  enablePatches,
+  produce,
+  produceWithPatches,
+  type Patch,
+} from 'immer'
 import type { Bootstrap, Events, MediaStatus, PermissionRequest, PageHistory } from '../shared/bridge'
 import type { RecentService } from '../shared/preview'
 import type { SplitDrop } from '../shared/splitDrop'
@@ -381,7 +390,12 @@ function reconcile(s: BrowserState) {
   for (const [id, history] of Object.entries(s.webUIHistory)) {
     if (pageById(s, id)?.url !== history.entries[history.index]?.url) delete s.webUIHistory[id]
   }
-  const live = new Set<ID>()
+  // Reconciliation only changes transient UI. Read the post-commit
+  // workspace without asking Immer for a proxy for every tab and page.
+  const live = livePages(
+    isDraft(s.data) ? original(s.data)! : s.data,
+    isDraft(s.awake) ? original(s.awake)! : s.awake,
+  )
   for (const [owner, preview] of Object.entries(s.parked)) {
     const parent = tabById(s.data, owner)
     const pos = parent && locate(s.data, owner, s.spaceId)
@@ -396,15 +410,6 @@ function reconcile(s: BrowserState) {
   }
   for (const id of Object.keys(s.peekOrigins))
     if (id !== s.peek?.id && !live.has(id)) delete s.peekOrigins[id]
-  for (const item of Object.values(s.data.items)) {
-    if (item.kind !== 'tab' || item.sleeping) continue
-    for (const page of item.pages) {
-      const runtime = s.awake[page.id]
-      if (!runtime || !webURL(page.url)) continue
-      const pos = locate(s.data, item.id, s.spaceId)
-      if (pos && spaceById(s.data, pos.spaceId).profileId === runtime.profileId) live.add(page.id)
-    }
-  }
   for (const id of Object.keys(s.awake)) {
     if (!live.has(id) && s.little?.id !== id && s.peek?.id !== id) delete s.awake[id]
   }

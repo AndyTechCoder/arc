@@ -6,6 +6,7 @@ import { webUIEntry } from '../shared/webUI'
 import { webURL } from '../shared/urls'
 import { commandsById, shortcutText } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
+import { pagesToSleep, tabsForPages } from '../shared/pageRetention'
 import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
 import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
@@ -65,11 +66,12 @@ function protectedHere(state = get()) {
     }
   }
   for (const owner of Object.keys(state.parked)) protectedIds.add(owner)
+  const playing = new Set<string>()
   for (const [id, runtime] of Object.entries(state.awake)) {
-    const entry = findPage(state.data, id)
-    if (entry && (runtime.audible || runtime.media?.playing || runtime.media?.pip))
-      protectedIds.add(entry.tab.id)
+    if (runtime.audible || runtime.media?.playing || runtime.media?.pip || runtime.media?.call)
+      playing.add(id)
   }
+  for (const id of tabsForPages(state.data, playing)) protectedIds.add(id)
   return protectedIds
 }
 
@@ -147,15 +149,10 @@ async function maintain() {
   const protectedIds = new Set(await request('protectedTabs', undefined))
   for (const id of protectedHere()) protectedIds.add(id)
   const now = Date.now()
-  const limit = get().data.settings.sleepMinutes * 60_000
+  const idle = pagesToSleep(get().data, get().awake, protectedIds, now)
   update((s) => {
     autoArchive(s.data, now, protectedIds)
-    if (!limit) return
-    for (const id of Object.keys(s.awake)) {
-      const item = findPage(s.data, id)
-      if (!item || protectedIds.has(item.tab.id) || item.tab.lastActive > now - limit) continue
-      delete s.awake[id]
-    }
+    for (const id of idle) delete s.awake[id]
   })
 }
 
