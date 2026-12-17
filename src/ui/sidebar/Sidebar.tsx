@@ -14,7 +14,7 @@ import {
   createContext,
   useContext,
 } from 'react'
-import { ChevronDown, Ellipsis, Minus, Search, Volume2, VolumeX, Star, X } from 'lucide-react'
+import { ChevronDown, Ellipsis, Minus, Search, Volume2, Star, X } from 'lucide-react'
 import type { ID, Page, SidebarItem, Space, Tab } from '../../shared/types'
 import {
   activePage,
@@ -55,6 +55,7 @@ import {
 import { duplicateTab, execute } from '../browser/actions'
 import { itemMenu } from './context'
 import { beginDrag, indicator } from './drag'
+import { Speaker } from './NowPlaying'
 import { Shelf } from './Shelf'
 import { usePreviewHover } from './previewHover'
 import type { PageJourney } from './paging'
@@ -555,6 +556,21 @@ function Row({
                 {!folder && <PeekBadge id={item.id} />}
               </span>
             )}
+            {!editing && page && (isPlaying || page.muted) && (
+              <button
+                className="tab-speaker"
+                aria-label={page.muted ? 'Unmute Tab' : 'Mute Tab'}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  update((s) => {
+                    const t = tabById(s.data, item.id)!
+                    activePage(t).muted = !page.muted
+                  })
+                }}
+              >
+                <Speaker muted={page.muted} width={17.5} />
+              </button>
+            )}
             {editing ? (
               <LineEdit label={folder ? 'Folder name' : 'Tab name'} value={title} save={rename} />
             ) : (
@@ -586,21 +602,6 @@ function Row({
               </button>
             ) : (
               <>
-                {page && (isPlaying || page.muted) && (
-                  <button
-                    className="row-action visible"
-                    aria-label={page.muted ? 'Unmute Tab' : 'Mute Tab'}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      update((s) => {
-                        const t = tabById(s.data, item.id)!
-                        activePage(t).muted = !page.muted
-                      })
-                    }}
-                  >
-                    {page.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-                  </button>
-                )}
                 {!paneClose && (
                   <button
                     className="row-close"

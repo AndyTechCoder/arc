@@ -907,13 +907,13 @@
   }
 }
 .shelf {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding-top: 6px;
 }
-.shelf-download,
-.mini-player {
+.shelf-download {
   position: relative;
   overflow: hidden;
   border-radius: 12px;
@@ -934,8 +934,7 @@
   background: var(--accent);
   transition: width 0.17s;
 }
-.download-open,
-.player-label {
+.download-open {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -958,20 +957,6 @@
 .download-controls .icon-btn {
   width: 21px;
   height: 21px;
-}
-.player-label {
-  width: 100%;
-  padding: 3px 4px 5px;
-}
-.mini-player .row {
-  gap: 3px;
-  justify-content: center;
-}
-.mini-player input {
-  width: calc(100% - 8px);
-  margin: 5px 4px;
-  accent-color: var(--accent);
-  height: 3px;
 }
 .sidebar {
   transition-duration: 85ms;

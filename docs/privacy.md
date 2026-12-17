@@ -34,6 +34,12 @@ Arc Rebuilt is a development build. It has no automatic security update channel.
 
 Closing an active pin stores its last page in a window-local list of up to 50 recently closed pins. ⇧⌘T restores it in sequence with closed Today tabs and Peeks. The list is discarded on window close or when that Profile’s history is cleared. Normal navigation history uses the same on-disk policy as other tabs.
 
+## Playback and calls
+
+The mini player uses audio and video elements and the website’s Media Session handlers. On web pages, the app observes handler registration and whether a site’s successful camera or microphone request still has live tracks. The app does not initiate those requests. No stream, recording or device identifier goes to the sidebar. It receives player text, playback status and which controls the page supports. Click the site icon to go back to the tab. Closing the player for a call hides the controls without hanging up or turning off the camera or microphone. Manage access in Site Control Center.
+
+The controls use the main frame. A site with a custom player, a player inside another frame, or its own media API overrides may offer fewer controls. To turn off automatic Picture in Picture, open **Settings → Advanced** or use the per-site switch.
+
 ## Shared links
 
 **Share Quote** builds a text-fragment link, formatted quotation and PNG card on your device and writes them to the clipboard. The URL includes words from your selection, even in plain text. Anyone with the link can read those words. The recipient’s app decides which clipboard format to use. This build has no hosted preview service. Turn off the button under **Settings → Advanced → Enable Shared Quotes**.

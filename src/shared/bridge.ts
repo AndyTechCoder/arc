@@ -57,6 +57,7 @@ export interface Bootstrap extends Snapshot {
 
 export type GuestOp =
   | 'exitPlayer'
+  | 'pictureInPicture'
   | 'back'
   | 'forward'
   | 'reload'
@@ -138,6 +139,16 @@ export interface MediaStatus {
   artist: string
   artwork?: string
   pip: boolean
+  volume: number
+  muted: boolean
+  next: boolean
+  previous: boolean
+  call?: {
+    microphone: boolean
+    camera: boolean
+    canMicrophone: boolean
+    canCamera: boolean
+  }
 }
 export interface ImportFile {
   text: string
@@ -195,6 +206,7 @@ export interface Requests {
       pinned: boolean
       peek: boolean
       shiftPeek: boolean
+      autoPip: boolean
       visible: boolean
       active: boolean
       ticket?: string
@@ -235,6 +247,7 @@ export interface Events {
   extensionTab: { key: string; profileId: ID; url: string; active: boolean }
   yieldPage: { id: ID; profileId: ID }
   guestReady: { pageId: ID; profileId: ID; id: number }
+  guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number
   closeGuest: number
   historyChanged: ID

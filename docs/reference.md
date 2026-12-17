@@ -34,6 +34,7 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | Command Bar | 766 × 328 at x 129 and y 151 with five results | `src/ui/command/` |
 | Split panes | At 1024 × 640 each frame is 388 points wide with a 10 point gap. Focus adds a 2 point inset ring in the Space’s shaded dark color. Hover reveals the inactive toolbar’s secondary controls. A split keeps both bars when View → Show Toolbar is off | `src/ui/browser/panes.css`, `tests/e2e/splitLayout.spec.ts` |
 | Expand Current Split | A 1708 point row becomes 220, 1248, 220. A 1064 point stack becomes 210, 614, 220. Zero width factors persist through imports and window resizing. The divider starts at the rendered edge | `src/shared/splitLayout.ts`, `tests/unit/splitLayout.test.ts` |
+| Background media | 33 points at rest, 65.5 expanded and 98.5 with the volume drawer. The last card ends 50 points above the bottom. Up to two more peek out by 7 points each, then open with 5 point gaps in 200 ms | `src/ui/sidebar/NowPlaying.tsx`, `tests/e2e/media.spec.ts` |
 | Toolbars | 32 standard, 40 in Developer Mode | `src/ui/browser/toolbar.css` |
 | Settings | 684 × 650 window, 508 × 500 link routing editor | `src/ui/settings/` |
 | Site controls | 262 wide and a 48 × 32 opening tool cell | `src/ui/browser/SiteControl.tsx` |

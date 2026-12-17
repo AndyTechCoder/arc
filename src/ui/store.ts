@@ -103,6 +103,8 @@ export interface GuestState {
   language?: import('../shared/languages').PageLanguage
   audible: boolean
   media?: MediaStatus
+  mediaStarted?: number
+  playerDismissed?: boolean
   color?: string
   error?: { code: number; reason: string; url: string }
   lastUsed: number

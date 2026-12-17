@@ -1,20 +1,9 @@
-import {
-  ArrowDownToLine,
-  Folder,
-  Pause,
-  PictureInPicture2,
-  Play,
-  RotateCcw,
-  RotateCw,
-  X,
-} from 'lucide-react'
+import { ArrowDownToLine, Folder, Pause, Play, X } from 'lucide-react'
 import type { Download } from '../../shared/types'
-import { findPage } from '../../shared/workspace'
-import { current, get, liveViews, pageById, request, update, useUI } from '../store'
-import { Favicon } from '../common/Icons'
+import { current, request, useUI } from '../store'
 import { IconButton } from '../common/Controls'
-import { focusTab } from '../browser/navigation'
 import { library } from '../browser/actions'
+import { NowPlaying, playersFor } from './NowPlaying'
 
 export function sizeText(n: number) {
   const i = Math.min(3, Math.max(0, Math.floor(Math.log(Math.max(n, 1)) / Math.log(1024))))
@@ -66,13 +55,11 @@ export function DownloadControls({ download: d }: { download: Download }) {
 
 export function Shelf() {
   const s = useUI()
-  const { tab, profile } = current(s)
+  const { profile } = current(s)
   const downloads = s.downloads.filter(
     (d) => d.profileId === profile.id && ['progressing', 'paused'].includes(d.state),
   )
-  const players = Object.entries(s.awake).filter(
-    ([id, r]) => r.profileId === profile.id && r.media && !tab?.pages.some((p) => p.id === id),
-  )
+  const players = playersFor(s)
   if (!downloads.length && !players.length) return null
   return (
     <div className="shelf">
@@ -89,73 +76,7 @@ export function Shelf() {
           {d.size > 0 && <i style={{ width: Math.min(100, (d.bytes / d.size) * 100) + '%' }} />}
         </div>
       ))}
-      {players.slice(0, 2).map(([id, r]) => {
-        const page = pageById(s, id)
-        const media = r.media
-        if (!page || !media) return null
-        const control = (action: string, position?: number) =>
-          void liveViews.get(id)?.send('playback', action, position)
-        function show() {
-          const match = findPage(get().data, id)
-          if (match) focusTab(match.tab.id, id)
-        }
-        return (
-          <div className="mini-player" key={id}>
-            <button className="player-label" onClick={show}>
-              <Favicon {...page} />
-              <span className="truncate">
-                {media.title || page.title}
-                {media.artist && <small>{media.artist}</small>}
-              </span>
-            </button>
-            <div className="row">
-              <IconButton label="Back 10 Seconds" onClick={() => control('back')}>
-                <RotateCcw size={14} />
-              </IconButton>
-              <IconButton
-                label={media.playing ? 'Pause' : 'Play'}
-                onClick={() => control(media.playing ? 'pause' : 'play')}
-              >
-                {media.playing ? (
-                  <Pause fill="currentColor" size={15} />
-                ) : (
-                  <Play fill="currentColor" size={15} />
-                )}
-              </IconButton>
-              <IconButton label="Forward 10 Seconds" onClick={() => control('forward')}>
-                <RotateCw size={14} />
-              </IconButton>
-              {media.video && (
-                <IconButton label="Picture in Picture" onClick={() => control('pip')}>
-                  <PictureInPicture2 size={14} />
-                </IconButton>
-              )}
-              <IconButton
-                label="Dismiss Player"
-                onClick={() => {
-                  control('pause')
-                  update((d) => {
-                    if (d.awake[id]) d.awake[id].media = undefined
-                  })
-                }}
-              >
-                <X size={14} />
-              </IconButton>
-            </div>
-            {media.duration > 0 && (
-              <input
-                type="range"
-                aria-label="Seek"
-                min={0}
-                step="0.1"
-                max={media.duration}
-                value={media.position}
-                onChange={(e) => control('seek', Number(e.target.value))}
-              />
-            )}
-          </div>
-        )
-      })}
+      {!!players.length && <NowPlaying players={players} />}
     </div>
   )
 }

@@ -11,6 +11,7 @@ import { closeTabs, focusTab, openURL, handleLink } from './browser/navigation'
 import './base.css'
 import './sidebar/sidebar.css'
 import './sidebar/dock.css'
+import './sidebar/nowPlaying.css'
 import './sidebar/preview.css'
 import './browser/panes.css'
 import './command/command.css'
@@ -143,6 +144,12 @@ async function start() {
     update((s) => {
       const runtime = s.awake[pageId]
       if (runtime && !runtime.elsewhere && runtime.profileId === profileId) runtime.guestId = id
+    })
+  })
+  on('guestAudio', ({ pageId, id, audible }) => {
+    update((s) => {
+      const runtime = s.awake[pageId]
+      if (runtime?.guestId === id) runtime.audible = audible
     })
   })
   on('yieldPage', ({ id, profileId }) => {

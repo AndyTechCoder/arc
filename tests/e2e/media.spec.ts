@@ -1,0 +1,244 @@
+import { test, expect, type Desktop } from './browser'
+
+const background = (d: Desktop) => d.page.locator('.page-frame.sleep webview')
+const start = (d: Desktop) =>
+  d.page.getByRole('button', { name: 'Getting Started', exact: true }).first().click()
+async function play(d: Desktop, route = 'music', title = 'Night Train') {
+  await d.open(d.url + route)
+  await d.ready(title)
+  await d.guest('document.querySelector("audio").play().then(()=>true)')
+  await expect.poll(() => d.guest('document.querySelector("audio").currentTime')).toBeGreaterThan(0)
+}
+
+test('the mini player follows real audio, site track handlers, pause, volume, and a deliberate close', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await play(d)
+  const p = d.page
+  await d.guest(
+    `window.next=0;navigator.mediaSession.setActionHandler('nexttrack',()=>window.next++);true`,
+  )
+  const stack = p.getByRole('group', { name: 'Now Playing' })
+  const card = stack.locator('.mini-player')
+  await expect(card).toHaveCount(0)
+  await expect(p.locator('.tab-speaker')).toHaveCount(1)
+  await start(d)
+  await expect(card).toBeVisible()
+  await expect.poll(() => card.boundingBox()).toEqual({ x: 8, y: 557, width: 212, height: 33 })
+  await expect(card.getByLabel('Previous Track')).toBeDisabled()
+  await expect(card.getByLabel('Next Track')).toBeEnabled()
+  await d.snap(info.outputPath('mini-player.png'))
+  await card.hover()
+  await expect.poll(() => card.boundingBox()).toEqual({ x: 8, y: 524.5, width: 212, height: 65.5 })
+  await expect(card.locator('.track-title')).toHaveText('Night Train')
+  await card.getByLabel('Next Track').click()
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  await expect.poll(() => read('window.next')).toBe(1)
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('document.querySelector("audio").paused')).toBe(true)
+  await expect(card.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await card.getByLabel('Adjust Tab Volume').click()
+  await expect.poll(() => card.boundingBox()).toEqual({ x: 8, y: 491.5, width: 212, height: 98.5 })
+  const slider = card.getByRole('slider')
+  await slider.press('Home')
+  await expect.poll(() => read('document.querySelector("audio").volume')).toBe(0)
+  await slider.press('End')
+  await slider.press('ArrowLeft')
+  await expect.poll(() => read('document.querySelector("audio").volume')).toBe(0.99)
+  await slider.click({ position: { x: 62, y: 3 } })
+  await expect.poll(() => read('document.querySelector("audio").volume')).toBeLessThan(0.4)
+  await d.snap(info.outputPath('mini-volume.png'))
+  await card.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(() => read('document.querySelector("audio").paused')).toBe(false)
+  await card.getByLabel('Close Mini Player').click()
+  await expect(stack).toHaveCount(0)
+  await expect.poll(() => read('document.querySelector("audio").paused')).toBe(true)
+  await expect(background(d)).toHaveCount(1)
+  await expect(stack).toHaveCount(0)
+})
+
+test('the latest three media cards unfold upward and retain a paused session', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await play(d)
+  await play(d, 'radio', 'The Radio Club')
+  await play(d, 'podcast', 'Library Hours')
+  await start(d)
+  const p = d.page
+  const cards = p.locator('.mini-player')
+  await expect(cards).toHaveCount(3)
+  const rects = () =>
+    cards.evaluateAll((els) =>
+      els.map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return [x, y, width, height]
+      }),
+    )
+  await expect.poll(rects).toEqual([
+    [8, 557, 212, 33],
+    [13, 550, 202, 33],
+    [18, 543, 192, 33],
+  ])
+  await d.snap(info.outputPath('mini-deck.png'))
+  await p.mouse.move(102, 574)
+  await expect.poll(rects).toEqual([
+    [8, 524.5, 212, 65.5],
+    [8, 454, 212, 65.5],
+    [8, 383.5, 212, 65.5],
+  ])
+  await expect(cards.locator('.track-title')).toHaveText([
+    'Library Hours',
+    'The Radio Club',
+    'Night Train',
+  ])
+  await cards.nth(1).getByLabel('Pause').click()
+  await expect(cards.nth(1).getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await d.snap(info.outputPath('mini-stack.png'))
+  await p.mouse.move(715, 404)
+  await expect.poll(rects).toEqual([
+    [8, 557, 212, 33],
+    [13, 550, 202, 33],
+    [18, 543, 192, 33],
+  ])
+  await cards.first().getByLabel('Back to Tab').click()
+  await d.ready('Library Hours')
+  await expect(cards).toHaveCount(2)
+})
+
+test('a short looping notification does not become a mini player', async ({ desktop: d }) => {
+  await d.skip()
+  await play(d, 'ding', 'Notification')
+  await d.guest('document.querySelector("audio").loop=true')
+  await start(d)
+  await expect(d.page.locator('.tab-speaker')).toBeVisible()
+  await expect(d.page.locator('.mini-player')).toHaveCount(0)
+  await expect
+    .poll(() => d.guest('document.querySelector("audio").paused', '.page-frame.sleep webview'))
+    .toBe(false)
+})
+
+test('a simulated call shows capture controls only while its tracks are live', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  expect(
+    await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('use-fake-device-for-media-stream')),
+  ).toBe(true)
+  const p = d.page
+  const card = p.locator('.mini-player')
+  const prompt = p.locator('.permission')
+  await d.guest(`
+    window.callResult='waiting'
+    navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(stream=>{
+      window.call=stream;window.callResult='ok'
+    },e=>window.callResult=e.name);true`)
+  await expect(prompt).toBeVisible()
+  await prompt.getByText('Allow Once', { exact: true }).click()
+  await expect.poll(() => d.guest('window.callResult')).toBe('ok')
+  await start(d)
+  await expect(card).toBeVisible()
+  await expect(card.locator('.playback-buttons button')).toHaveCount(3)
+  const mic = card.getByLabel('Toggle Microphone')
+  const cam = card.getByLabel('Toggle Camera')
+  await expect(mic).toBeDisabled()
+  await expect(cam).toBeDisabled()
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  await read(`
+    const session=navigator.mediaSession
+    session.setActionHandler("togglemicrophone",()=>{
+      const track=window.call.getAudioTracks()[0]
+      track.enabled=!track.enabled
+      session.setMicrophoneActive(track.enabled)
+    })
+    session.setActionHandler("togglecamera",()=>{
+      const track=window.call.getVideoTracks()[0]
+      track.enabled=!track.enabled
+      session.setCameraActive(track.enabled)
+    });true`)
+  await expect(mic).toBeEnabled()
+  await expect(cam).toBeEnabled()
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-pressed', 'false')
+  expect(await read('call.getAudioTracks()[0].enabled')).toBe(false)
+  await d.snap(info.outputPath('mini-call.png'))
+  await cam.click()
+  await expect(cam).toHaveAttribute('aria-pressed', 'false')
+  expect(await read('call.getVideoTracks()[0].enabled')).toBe(false)
+  await read('call.getTracks().forEach(t=>t.stop())')
+  await expect(card).toHaveCount(0)
+})
+
+async function inPicture(d: Desktop) {
+  return background(d).evaluate((el: Electron.WebviewTag) =>
+    el.executeJavaScript('!!document.pictureInPictureElement', false),
+  )
+}
+async function film(d: Desktop) {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`(async()=>{
+    const c=document.createElement('canvas')
+    c.width=300;c.height=166
+    const context=c.getContext('2d')
+    context.fillStyle='#7dabc9'
+    const film=document.createElement('video')
+    film.muted=true
+    film.controls=true
+    film.srcObject=c.captureStream(10)
+    document.body.appendChild(film)
+    setInterval(()=>context.fillRect(0,0,300,166),95)
+    await film.play()
+    return true
+  })()`)
+  await expect.poll(() => d.guest('document.querySelector("video").videoWidth')).toBe(300)
+}
+test('an explicit picture-in-picture request opens the background video and retires its card', async ({
+  desktop: d,
+}) => {
+  await film(d)
+  const p = d.page
+  await p.locator('.page-frame.active .site-trigger').click()
+  await p.getByRole('switch', { name: 'Automatic Picture-in-Picture' }).click()
+  await p.keyboard.press('Escape')
+  await start(d)
+  const card = p.locator('.mini-player')
+  await expect(card).toBeVisible()
+  await card.hover()
+  await card.getByLabel('Open Picture in Picture').click()
+  await expect.poll(() => inPicture(d)).toBe(true)
+  await expect(card).toHaveCount(0)
+  await p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('!!document.pictureInPictureElement')).toBe(true)
+  await d.guest('document.exitPictureInPicture().then(()=>true)')
+  await start(d)
+  await expect(card).toBeVisible()
+})
+test('automatic picture in picture follows the visible video tab and comes back to it', async ({
+  desktop: d,
+}) => {
+  await film(d)
+  // A tab change may come minutes after the visitor pressed Play. Ask the
+  // page without giving it a fresh transient user gesture in the test.
+  await expect
+    .poll(
+      () =>
+        d.page
+          .locator('.page-frame.active webview')
+          .evaluate((el: Electron.WebviewTag) =>
+            el.executeJavaScript('navigator.userActivation.isActive', false),
+          ),
+      { timeout: 10000 },
+    )
+    .toBe(false)
+  await start(d)
+  await expect.poll(() => inPicture(d)).toBe(true)
+  await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => d.guest('!!document.pictureInPictureElement')).toBe(false)
+})

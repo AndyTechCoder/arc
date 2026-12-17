@@ -18,7 +18,7 @@ import { backToReferrer } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
 import { installed, selectGuest, trackGuest, tabReady } from './extensions'
 import { pageMenu } from './menus'
-import { watchMenuTarget } from './pageMedia'
+import { watchMenuTarget, picture } from './pageMedia'
 import { watchPlayer, exitPlayer } from './player'
 import { profileSession } from './sessions'
 import { paintedFrame } from './paint'
@@ -40,7 +40,12 @@ export function ownedGuest(ctx: WindowContext, id: number) {
 export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo'][0]) {
   const guest = ownedGuest(ctx, settings.id)
   if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
-  if (settings.active && !guestPreferences.get(settings.id)?.active) selectGuest(guest)
+  const prior = guestPreferences.get(settings.id)
+  if (settings.active && !prior?.active) selectGuest(guest)
+  if (prior && prior.visible !== settings.visible) {
+    if (settings.visible) void picture(guest, 'return')
+    else if (settings.autoPip && ctx.store.data.settings.pictureInPicture) void picture(guest, 'leave')
+  }
   setPreviewVisible(settings.id, settings.visible)
   guestPreferences.set(settings.id, settings)
 }
@@ -240,6 +245,9 @@ export function allowGuests(ctx: WindowContext) {
         event.returnValue = css
       }
     })
+    guest.on('audio-state-changed', ({ audible }) => {
+      if (ownsPage(ctx, launch)) send(ctx, 'guestAudio', { pageId: launch.pageId, id, audible })
+    })
     const handoff = attachPage(ctx, launch, guest)
     // Stop must be able to target this guest even if a server hasn't sent
     // its HTTP headers. The embedder's dom-ready notification is too late.
@@ -284,6 +292,10 @@ export async function operateGuest(ctx: WindowContext, { id, op, index }: Reques
   const guest = ownedGuest(ctx, id)
   const history = guest.navigationHistory
   switch (op) {
+    case 'pictureInPicture':
+      if (!(await picture(guest, 'toggle')))
+        send(ctx, 'toast', 'Picture in Picture is unavailable on this page.')
+      break
     case 'exitPlayer':
       exitPlayer(ctx, guest)
       break

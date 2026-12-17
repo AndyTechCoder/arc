@@ -6,12 +6,12 @@ import './translation'
 import { permitsQuote, quoteSelection } from '../shared/quotes'
 import { watchHistorySwipe } from '../shared/historySwipe'
 import { ipcRenderer } from 'electron'
+import { invokeSession, readSession } from './mediaSession'
+import { hasTransport, type PlaybackAction } from '../shared/nowPlaying'
 import type { MediaStatus } from '../shared/bridge'
 
-let config = { optionLittle: true, pinned: false, shiftPeek: true, autoPip: true, visible: true }
+let config = { optionLittle: true, pinned: false, shiftPeek: true, visible: true }
 let zapMode = false
-let previousVideo: HTMLVideoElement | null = null
-let autoEntered = false
 
 const post = (type: string, value?: unknown) => ipcRenderer.sendToHost(type, value)
 
@@ -121,89 +121,91 @@ window.addEventListener(
 
 function currentMedia() {
   const list = [...document.querySelectorAll<HTMLMediaElement>('video, audio')]
-  return (
-    list.find((item) => !item.paused && !item.ended) ??
-    list.find((item) => item.currentTime > 0 && !item.ended)
-  )
+  const session = navigator.mediaSession?.playbackState ?? 'none'
+  const candidates = list.filter((item) => hasTransport(item.duration, session) && !item.ended)
+  return candidates.find((item) => !item.paused) ?? candidates.find((item) => item.currentTime > 0)
 }
 
+let timer: ReturnType<typeof setTimeout> | undefined
+let scheduled = false
+let prior = ''
 function mediaStatus() {
+  scheduled = false
+  clearTimeout(timer)
   const el = currentMedia()
-  if (!el) return post('media', null)
-  const meta = navigator.mediaSession?.metadata
-  const state: MediaStatus = {
-    playing: !el.paused,
-    video: el instanceof HTMLVideoElement && el.videoWidth > 0,
-    position: el.currentTime,
-    duration: Number.isFinite(el.duration) ? el.duration : 0,
-    title: (meta?.title || document.title).slice(0, 180),
-    artist: (meta?.artist || '').slice(0, 180),
-    pip: !!document.pictureInPictureElement,
+  const { next, previous, play, pause, call } = readSession()
+  const session = navigator.mediaSession
+  const meta = session?.metadata
+  const explicit =
+    (play || pause || next || previous) && session?.playbackState && session.playbackState !== 'none'
+  const state: MediaStatus | null =
+    el || call || explicit
+      ? {
+          playing: call ? true : el ? !el.paused : session.playbackState === 'playing',
+          video:
+            el instanceof HTMLVideoElement &&
+            el.videoWidth > 0 &&
+            !el.disablePictureInPicture &&
+            document.pictureInPictureEnabled,
+          position: el?.currentTime ?? 0,
+          duration: el && Number.isFinite(el.duration) ? el.duration : 0,
+          title: (meta?.title || document.title).slice(0, 180),
+          artist: (meta?.artist || '').slice(0, 180),
+          pip: !!document.pictureInPictureElement,
+          next,
+          previous,
+          call,
+          volume: el?.volume ?? 1,
+          muted: el?.muted ?? false,
+        }
+      : null
+  // Do not rerender the sidebar at the media clock's rate. Only the
+  // buttons, text, volume or session activity change the card.
+  const signature = JSON.stringify(state && { ...state, position: 0 })
+  if (signature !== prior) {
+    prior = signature
+    post('media', state)
   }
-  post('media', state)
+  if (state || el || explicit) timer = setTimeout(mediaStatus, call ? 450 : 1000)
 }
-
-let timer: ReturnType<typeof setInterval> | undefined
-for (const event of ['play', 'pause', 'ended', 'enterpictureinpicture', 'leavepictureinpicture']) {
-  document.addEventListener(
-    event,
-    () => {
-      mediaStatus()
-      clearInterval(timer)
-      if (!currentMedia()?.paused && currentMedia()) timer = setInterval(mediaStatus, 1000)
-    },
-    true,
-  )
+function scheduleMedia() {
+  if (scheduled) return
+  scheduled = true
+  queueMicrotask(mediaStatus)
 }
-
-async function pip(auto: boolean) {
-  try {
-    if (document.pictureInPictureElement) {
-      if (!auto || autoEntered) await document.exitPictureInPicture()
-      autoEntered = false
-      return
-    }
-    const el = currentMedia()
-    if (
-      el instanceof HTMLVideoElement &&
-      el.videoWidth &&
-      !el.disablePictureInPicture &&
-      document.pictureInPictureEnabled
-    ) {
-      previousVideo = el
-      await el.requestPictureInPicture()
-      autoEntered = auto
-    }
-  } catch {
-    if (!auto) post('notice', 'Picture in Picture is unavailable on this page.')
-  }
+for (const event of [
+  'arc-session-change',
+  'play',
+  'pause',
+  'ended',
+  'emptied',
+  'seeked',
+  'loadedmetadata',
+  'durationchange',
+  'volumechange',
+  'enterpictureinpicture',
+  'leavepictureinpicture',
+]) {
+  document.addEventListener(event, scheduleMedia, true)
 }
 
 ipcRenderer.on('configure', (_, next: typeof config) => {
-  const wasVisible = config.visible
   config = next
-  if (
-    wasVisible &&
-    !next.visible &&
-    next.autoPip &&
-    !currentMedia()?.paused &&
-    !document.pictureInPictureElement
-  ) {
-    void pip(true)
-  }
-  if (!wasVisible && next.visible && autoEntered && document.pictureInPictureElement === previousVideo)
-    void pip(true)
 })
 
-ipcRenderer.on('playback', (_, action: string, value?: number) => {
+ipcRenderer.on('playback', (_, action: PlaybackAction, value?: number) => {
   const item = currentMedia()
-  if (!item) return
-  if (action === 'pip') void pip(false)
-  if (action === 'play') void item.play().catch(() => post('notice', 'Open the tab to resume playback.'))
-  if (action === 'pause') item.pause()
-  if (action === 'seek' && Number.isFinite(value)) item.currentTime = value!
-  if (action === 'forward' || action === 'back') item.currentTime += action === 'forward' ? 10 : -10
-  mediaStatus()
+  if (action === 'volume') {
+    if (item && typeof value === 'number' && Number.isFinite(value)) {
+      item.volume = Math.max(0, Math.min(value, 1))
+      if (item.volume > 0) item.muted = false
+    }
+  } else if (!invokeSession(action) && item) {
+    if (action === 'play')
+      void item.play().catch(() => post('notice', 'Open the tab to resume playback.'))
+    if (action === 'pause') item.pause()
+  }
+  scheduleMedia()
 })
 
 function cssPath(element: Element) {

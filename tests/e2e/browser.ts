@@ -1,3 +1,4 @@
+import { sound } from './sound'
 import { test as base, expect } from '@playwright/test'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
 import { createServer } from 'node:http'
@@ -36,7 +37,8 @@ export class Desktop {
         ? ['--no-sandbox', '--disable-gpu']
         : []
     this.app = await electron.launch({
-      args: ['.', ...flags],
+      // The fixture suite must never open a physical camera or microphone.
+      args: ['.', ...flags, '--use-fake-device-for-media-stream'],
       env: { ...process.env, ARC_TEST_PROFILE: this.profile },
       timeout: 20_000,
     })
@@ -210,6 +212,24 @@ export const test = base.extend<Fixtures>({
         <p>Je voudrais réserver une chambre pour deux personnes.</p>
         <a href="/next" translate="no">Jardin de Paris</a>
         <input type="hidden" value="La vie est belle."><div contenteditable="true" hidden>Bonjour le monde !</div></body></html>`)
+      } else if (uri.startsWith('/long.wav') || uri === '/ding.wav') {
+        sound(req, res)
+      } else if (uri === '/music' || uri === '/radio' || uri === '/podcast' || uri === '/ding') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        const title =
+          uri === '/music'
+            ? 'Night Train'
+            : uri === '/radio'
+              ? 'The Radio Club'
+              : uri === '/podcast'
+                ? 'Library Hours'
+                : 'Notification'
+        res.end(
+          webpage(title) +
+            '<audio id="track" controls src="' +
+            (uri === '/ding' ? '/ding.wav' : '/long.wav?' + uri.slice(1)) +
+            '"></audio>',
+        )
       } else if (uri === '/cached') {
         res.writeHead(200, { 'Cache-Control': 'max-age=7200, immutable', 'Content-Type': 'text/plain' })
         res.end(String(++hits))

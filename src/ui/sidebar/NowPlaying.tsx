@@ -1,0 +1,298 @@
+import { useState } from 'react'
+import { Mic, MicOff, PictureInPicture2, Video, VideoOff, X } from 'lucide-react'
+import type { ID, Page } from '../../shared/types'
+import type { MediaStatus } from '../../shared/bridge'
+import { maxPlayers, playerStack, type PlaybackAction } from '../../shared/nowPlaying'
+import { findPage } from '../../shared/workspace'
+import { current, get, liveViews, pageById, update, type BrowserState } from '../store'
+import { Favicon } from '../common/Icons'
+import { IconButton } from '../common/Controls'
+import { focusTab, guestAction } from '../browser/navigation'
+
+export function Speaker({
+  volume = 1,
+  muted = false,
+  width = 19,
+}: {
+  volume?: number
+  muted?: boolean
+  width?: number
+}) {
+  return (
+    <svg width={width} height={(width * 13) / 19} viewBox="0 0 19 13" fill="currentColor" aria-hidden>
+      <path d="M.3 4.9Q.3 3.9 1.3 3.9H3.25L6.7 1.04Q8.1-.08 8.1 1.69V11.31Q8.1 13.08 6.7 11.96L3.25 9.1H1.3Q.3 9.1.3 8.1Z" />
+      <g fill="none" stroke="currentColor" strokeWidth="1.47" strokeLinecap="round">
+        {muted ? (
+          <path d="M11 4L16 9M11 9L16 4" />
+        ) : (
+          volume > 0 && (
+            <>
+              <path d="M10.35 4.64Q11.36 6.5 10.35 8.36" />
+              {volume >= 0.5 && <path d="M12.9 2.99Q15 6.5 12.9 10.01" />}
+              {volume >= 0.75 && <path d="M15.45 1.12Q18.8 6.49 15.45 11.88" />}
+            </>
+          )
+        )}
+      </g>
+    </svg>
+  )
+}
+
+function Track({ back = false }: { back?: boolean }) {
+  return (
+    <svg
+      width="13"
+      height="12"
+      viewBox="0 0 13 12"
+      fill="currentColor"
+      aria-hidden
+      style={{ scale: back ? '-1 1' : undefined }}
+    >
+      <path d="M.48 1.61Q.48-.25 2.04.67L9.03 4.81Q10.84 5.86 9.08 7L2 11.27Q.48 12.16.48 10.34ZM10.53 1Q10.53.24 11.34.24H12.01Q12.8.24 12.8 1V11Q12.8 11.76 12 11.76H11.34Q10.53 11.76 10.53 11Z" />
+    </svg>
+  )
+}
+function Transport({ playing }: { playing: boolean }) {
+  return (
+    <svg width="11" height="13" viewBox="0 0 11 13" fill="currentColor" aria-hidden>
+      {playing ? (
+        <>
+          <rect x="1.25" y="0.65" width="3.16" height="11.7" rx=".76" />
+          <rect x="6.59" y=".65" width="3.16" height="11.7" rx=".76" />
+        </>
+      ) : (
+        <path d="M.93 1.49Q.93-.45 2.61.52L10.06 5.3Q11.68 6.47 10.06 7.62L2.61 12.44Q.93 13.42.93 11.52Z" />
+      )}
+    </svg>
+  )
+}
+
+export interface Player {
+  page: Page
+  media: MediaStatus
+  started: number
+}
+export function playersFor(s: BrowserState) {
+  const { tab, profile } = current(s)
+  const players: Player[] = []
+  for (const [id, r] of Object.entries(s.awake)) {
+    if (!r.media || r.media.pip || r.elsewhere || r.profileId !== profile.id || r.playerDismissed)
+      continue
+    if (tab?.pages.some((p) => p.id === id) || id === s.peek?.id) continue
+    const page = pageById(s, id)
+    if (page && findPage(s.data, id))
+      players.push({ page, media: r.media, started: r.mediaStarted ?? 0 })
+  }
+  return players.sort((a, b) => b.started - a.started).slice(0, maxPlayers)
+}
+
+function control(id: ID, action: PlaybackAction, value?: number) {
+  void liveViews
+    .get(id)
+    ?.send('playback', action, value)
+    .catch(() => {})
+}
+function VolumeDrawer({ page, media }: { page: Page; media: MediaStatus }) {
+  const [sliding, slide] = useState<number>()
+  const value = sliding ?? (page.muted || media.muted ? 0 : media.volume)
+  return (
+    <div className="volume-drawer">
+      <input
+        type="range"
+        aria-label="Tab Volume"
+        min="0"
+        max="1"
+        step=".01"
+        value={value}
+        aria-valuetext={Math.round(value * 100) + '%'}
+        style={{
+          backgroundImage:
+            'linear-gradient(to right,var(--level) ' +
+            value * 100 +
+            '%,var(--rest) ' +
+            value * 100 +
+            '%)',
+        }}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          slide(Number(e.currentTarget.value))
+        }}
+        onLostPointerCapture={() => slide(undefined)}
+        onChange={(e) => {
+          const volume = Number(e.currentTarget.value)
+          if (sliding !== undefined) slide(volume)
+          if (page.muted && volume > 0)
+            update((s) => {
+              const p = pageById(s, page.id)
+              if (p) p.muted = false
+            })
+          control(page.id, 'volume', volume)
+        }}
+      />
+    </div>
+  )
+}
+
+function PlaybackButtons({
+  media: m,
+  page,
+  drawer,
+  toggle,
+}: {
+  media: MediaStatus
+  page: Page
+  drawer: boolean
+  toggle: () => void
+}) {
+  const { id } = page
+  if (m.call) {
+    const MicIcon = m.call.microphone ? Mic : MicOff
+    const VideoIcon = m.call.camera ? Video : VideoOff
+    return (
+      <div className="call-buttons">
+        <IconButton
+          label="Toggle Microphone"
+          aria-pressed={m.call.microphone}
+          disabled={!m.call.canMicrophone}
+          data-tip={m.call.canMicrophone ? 'Toggle Microphone' : undefined}
+          onClick={() => control(id, 'togglemicrophone')}
+        >
+          <MicIcon size={16} />
+        </IconButton>
+        <IconButton
+          label="Toggle Camera"
+          aria-pressed={m.call.camera}
+          disabled={!m.call.canCamera}
+          data-tip={m.call.canCamera ? 'Toggle Camera' : undefined}
+          onClick={() => control(id, 'togglecamera')}
+        >
+          <VideoIcon size={17} fill={m.call.camera ? 'currentColor' : 'none'} />
+        </IconButton>
+      </div>
+    )
+  }
+  return (
+    <>
+      <IconButton
+        label="Previous Track"
+        disabled={!m.previous}
+        data-tip={m.previous ? 'Previous Track' : undefined}
+        onClick={() => control(id, 'previoustrack')}
+      >
+        <Track back />
+      </IconButton>
+      <IconButton
+        label={m.playing ? 'Pause' : 'Play'}
+        onClick={() => control(id, m.playing ? 'pause' : 'play')}
+      >
+        <Transport playing={m.playing} />
+      </IconButton>
+      <IconButton
+        label="Next Track"
+        disabled={!m.next}
+        data-tip={m.next ? 'Next Track' : undefined}
+        onClick={() => control(id, 'nexttrack')}
+      >
+        <Track />
+      </IconButton>
+      <IconButton label="Adjust Tab Volume" aria-expanded={drawer} onClick={toggle}>
+        <Speaker muted={page.muted || m.muted} volume={m.volume} />
+      </IconButton>
+    </>
+  )
+}
+
+export function NowPlaying({ players }: { players: Player[] }) {
+  const [open, setOpen] = useState(false)
+  const [drawer, setDrawer] = useState<ID>()
+  const { height, frames } = playerStack(
+    open,
+    players.map((p) => p.page.id === drawer && !p.media.call),
+  )
+  const collapse = () => {
+    setOpen(false)
+    setDrawer(undefined)
+  }
+  return (
+    <div
+      className={'player-stack' + (open ? ' open' : '')}
+      style={{ height }}
+      role="group"
+      aria-label="Now Playing"
+      onPointerEnter={() => setOpen(true)}
+      onPointerLeave={(e) => {
+        if (!e.buttons) collapse()
+      }}
+      onPointerUp={(e) => {
+        if (!e.currentTarget.matches(':hover')) collapse()
+      }}
+      onFocus={(e) => {
+        if (e.target.matches(':focus-visible')) setOpen(true)
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(':hover')) collapse()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.preventDefault()
+          e.stopPropagation()
+          if (drawer) setDrawer(undefined)
+          else collapse()
+        }
+      }}
+    >
+      {players.map(({ page, media }, i) => {
+        const { id } = page
+        const volume = open && drawer === id && !media.call
+        const show = () => {
+          const match = findPage(get().data, id)
+          if (match) focusTab(match.tab.id, id)
+        }
+        function close() {
+          if (media.playing && !media.call) control(id, 'pause')
+          update((s) => {
+            if (s.awake[id]) s.awake[id].playerDismissed = true
+          })
+          if (drawer === id) setDrawer(undefined)
+        }
+        return (
+          <div
+            key={id}
+            className={'mini-player' + (volume ? ' adjusting' : '')}
+            style={frames[i]}
+            data-page={id}
+          >
+            <div className="track-title" inert={!open}>
+              <button className="truncate" onClick={show}>
+                {page.title || media.title}
+              </button>
+              {media.video && !media.call && (
+                <IconButton
+                  label="Open Picture in Picture"
+                  onClick={() => void guestAction('pictureInPicture', page)}
+                >
+                  <PictureInPicture2 size={16} />
+                </IconButton>
+              )}
+              <IconButton label="Close Mini Player" onClick={close}>
+                <X size={15} strokeWidth={2.25} />
+              </IconButton>
+            </div>
+            <div className="playback-buttons">
+              <IconButton label="Back to Tab" onClick={show}>
+                <Favicon {...page} />
+              </IconButton>
+              <PlaybackButtons
+                page={page}
+                media={media}
+                drawer={volume}
+                toggle={() => setDrawer(volume ? undefined : id)}
+              />
+            </div>
+            {volume && <VolumeDrawer page={page} media={media} />}
+          </div>
+        )
+      })}
+    </div>
+  )
+}

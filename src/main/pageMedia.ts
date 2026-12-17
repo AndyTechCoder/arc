@@ -196,3 +196,78 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
     }
   }
 }
+
+type PictureAction = 'toggle' | 'leave' | 'return' | 'eligible'
+const operations = new WeakMap<WebContents, Promise<boolean>>()
+
+// Run these DOM actions in a separate world. Closing a manually opened
+// video belongs to its user, so tab return only exits an automatic one.
+async function videoAction(action: PictureAction, url: string) {
+  if (location.href !== url) return false
+  const key = 'arcAutomaticVideo'
+  const previous = Reflect.get(globalThis, key) as WeakRef<HTMLVideoElement> | undefined
+  if (action === 'return') {
+    const item = previous?.deref()
+    Reflect.deleteProperty(globalThis, key)
+    if (!item || document.pictureInPictureElement !== item) return false
+    await document.exitPictureInPicture()
+    return true
+  }
+  if (document.pictureInPictureElement) {
+    if (action !== 'toggle') return false
+    await document.exitPictureInPicture()
+    return true
+  }
+  const videos = Array.from(document.querySelectorAll('video')).filter(
+    (el) =>
+      !el.ended &&
+      !el.disablePictureInPicture &&
+      el.videoWidth > 0 &&
+      (el.duration > 5 || !Number.isFinite(el.duration)),
+  )
+  const item =
+    videos.find((el) => !el.paused) ??
+    (action === 'toggle' ? videos.find((el) => el.currentTime > 0) : undefined)
+  if (!item || !document.pictureInPictureEnabled) return false
+  if (action === 'eligible') return true
+  await item.requestPictureInPicture()
+  if (action === 'leave') {
+    Reflect.set(globalThis, key, new WeakRef(item))
+    item.addEventListener('leavepictureinpicture', () => Reflect.deleteProperty(globalThis, key), {
+      once: true,
+    })
+  }
+  return true
+}
+
+// The browser gets the gesture when switching tabs. The video page's
+// previous click has usually expired. Check eligibility without activation
+// and only invoke PiP for the same document in that guest.
+export function picture(guest: WebContents, action: Exclude<PictureAction, 'eligible'>) {
+  const url = guest.getURL()
+  async function run(op: PictureAction) {
+    if (guest.isDestroyed() || guest.getURL() !== url || guest.isLoadingMainFrame()) return false
+    const code = '(' + videoAction.toString() + ')(...' + JSON.stringify([op, url]) + ')'
+    return (
+      (await guest.executeJavaScriptInIsolatedWorld(
+        218,
+        [{ code }],
+        op === 'toggle' || op === 'leave',
+      )) === true
+    )
+  }
+  const prior = operations.get(guest)
+  if (action === 'return' && !prior) return Promise.resolve(false)
+  const next = (prior ?? Promise.resolve(false))
+    .then(async (active) => {
+      if (action === 'leave' && !(await run('eligible'))) return false
+      if (action === 'return' && !active) return false
+      return run(action)
+    })
+    .catch(() => false)
+  operations.set(guest, next)
+  void next.then((active) => {
+    if (operations.get(guest) === next && (!active || action !== 'leave')) operations.delete(guest)
+  })
+  return next
+}

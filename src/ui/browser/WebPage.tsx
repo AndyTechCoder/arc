@@ -129,6 +129,10 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       disposeTranslation(id)
       change(id, (r) => {
         delete r.language
+        delete r.media
+        delete r.mediaStarted
+        delete r.playerDismissed
+        r.audible = false
       })
       updateLocation(view, id, e.url)
     }
@@ -258,8 +262,11 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
         break
       case 'media':
         change(id, (r) => {
+          if (value && (!r.media || (value.playing && !r.media.playing))) {
+            r.mediaStarted = performance.now()
+            delete r.playerDismissed
+          }
           r.media = value ?? undefined
-          r.audible = value?.playing ?? false
         })
         break
       case 'zap':
@@ -410,7 +417,6 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
         optionLittle: settings.optionLittle,
         pinned: pinned && settings.peek,
         shiftPeek: settings.shiftPeek,
-        autoPip,
         visible,
       })
       .catch(() => {})
@@ -419,6 +425,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       pinned,
       peek: settings.peek,
       shiftPeek: settings.shiftPeek,
+      autoPip,
       visible,
       active,
       ticket: runtime.ticket,
