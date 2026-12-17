@@ -97,8 +97,20 @@ static void sendError(NSAppleEventDescriptor *reply, int code, NSString *message
   [reply setParamDescriptor:[NSAppleEventDescriptor descriptorWithString:message] forKeyword:'errs'];
 }
 
+typedef void (^EventCompletion)(NSDictionary *);
+static void writeReply(NSAppleEventDescriptor *reply, NSDictionary *result) {
+  if (!reply || reply.descriptorType == 'null') return;
+  @try {
+    if (!result) sendError(reply, -1712, @"The browser did not answer in time.");
+    else if (result[@"error"]) sendError(reply, [result[@"code"] intValue], result[@"error"]);
+    else if (result[@"value"]) [reply setParamDescriptor:writeValue(result[@"value"]) forKeyword:'----'];
+  } @catch (NSException *exception) {
+    sendError(reply, -1700, @"The result could not be converted.");
+  }
+}
+
 @interface ArcEventReceiver : NSObject
-@property(nonatomic, strong) NSMutableDictionary<NSNumber *,NSValue *> *waiting;
+@property(nonatomic, strong) NSMutableDictionary<NSNumber *,EventCompletion> *waiting;
 @property(nonatomic, assign) napi_threadsafe_function delivery;
 @property(nonatomic, assign) uint32_t serial;
 - (void)accept:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply;
@@ -115,27 +127,31 @@ static const size_t commandCount = sizeof(commands)/sizeof(commands[0]);
 
 @implementation ArcEventReceiver
 - (void)finish:(NSNumber *)token result:(NSDictionary *)result {
-  NSValue *ref = self.waiting[token];
-  if (!ref) return;
+  EventCompletion completion = self.waiting[token];
+  if (!completion) return;
   [self.waiting removeObjectForKey:token];
-  NSAppleEventManagerSuspensionID sid = ref.pointerValue;
-  NSAppleEventManager *manager = NSAppleEventManager.sharedAppleEventManager;
-  NSAppleEventDescriptor *reply = [manager replyAppleEventForSuspensionID:sid];
-  @try {
-    if (!result) sendError(reply, -1712, @"The browser did not answer in time.");
-    else if (result[@"error"]) sendError(reply, [result[@"code"] intValue], result[@"error"]);
-    else if (result[@"value"]) [reply setParamDescriptor:writeValue(result[@"value"]) forKeyword:'----'];
-  } @catch (NSException *exception) {
-    sendError(reply, -1700, @"The result could not be converted.");
-  } @finally {
-    [manager resumeWithSuspensionID:sid];
+  completion(result);
+}
+
+- (void)deliver:(NSData *)json token:(NSNumber *)token completion:(EventCompletion)completion {
+  if (!self.delivery || self.waiting.count >= 32) {
+    completion(nil);
+    return;
   }
+  self.waiting[token] = completion;
+  void *payload = (__bridge_retained void *)json;
+  if (napi_call_threadsafe_function(self.delivery, payload, napi_tsfn_nonblocking) != napi_ok) {
+    (void)CFBridgingRelease(payload);
+    [self finish:token result:nil];
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    [self finish:token result:nil];
+  });
 }
 
 - (void)accept:(NSAppleEventDescriptor *)event reply:(NSAppleEventDescriptor *)reply {
   @autoreleasepool {
-    // An in-process sender can invoke the handler on its own worker.
-    // NSAppleEventManager must suspend the event on the incoming thread.
     if (event.data.length > 512 * 1024) {
       sendError(reply, -1700, @"This Apple Event is too large.");
       return;
@@ -171,29 +187,36 @@ static const size_t commandCount = sizeof(commands)/sizeof(commands[0]);
       sendError(reply, -1700, @"Invalid Apple Event.");
       return;
     }
-    NSAppleEventManagerSuspensionID sid = [NSAppleEventManager.sharedAppleEventManager suspendCurrentAppleEvent];
+    if (!NSThread.isMainThread) {
+      // The event manager dispatches an event sent within our process on
+      // the sender's worker. Return that reply on its original stack.
+      // Never wait for this semaphore on AppKit's thread.
+      dispatch_semaphore_t signal = dispatch_semaphore_create(0);
+      __block NSDictionary *answer;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        [self deliver:json token:token completion:^(NSDictionary *result) {
+          answer = result;
+          dispatch_semaphore_signal(signal);
+        }];
+      });
+      if (dispatch_semaphore_wait(signal, dispatch_time(DISPATCH_TIME_NOW, 26 * NSEC_PER_SEC)) == 0)
+        writeReply(reply, answer);
+      else sendError(reply, -1712, @"The browser did not answer in time.");
+      return;
+    }
+    NSAppleEventManager *manager = NSAppleEventManager.sharedAppleEventManager;
+    NSAppleEventManagerSuspensionID sid = [manager suspendCurrentAppleEvent];
     if (!sid) {
       sendError(reply, -1712, @"Could not defer this Apple Event.");
       return;
     }
-    // The manager supports resuming a suspension on another thread.
-    // Keep all access to the pending replies and Node handle on main.
-    dispatch_async(dispatch_get_main_queue(), ^{
-      self.waiting[token] = [NSValue valueWithPointer:sid];
-      if (!self.delivery || self.waiting.count > 32) {
-        [self finish:token result:nil];
-        return;
+    [self deliver:json token:token completion:^(NSDictionary *result) {
+      @try {
+        writeReply([manager replyAppleEventForSuspensionID:sid], result);
+      } @finally {
+        [manager resumeWithSuspensionID:sid];
       }
-      void *payload = (__bridge_retained void *)json;
-      if (napi_call_threadsafe_function(self.delivery, payload, napi_tsfn_nonblocking) != napi_ok) {
-        (void)CFBridgingRelease(payload);
-        [self finish:token result:nil];
-        return;
-      }
-      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        [self finish:token result:nil];
-      });
-    });
+    }];
   }
 }
 @end

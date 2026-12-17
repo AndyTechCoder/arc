@@ -204,6 +204,13 @@ test('Command-arrows use history and the opener while text fields, editors and s
   await d.ready('Around Rome')
   await d.guestClick('#link')
   await d.ready('Italian Gardens')
+  // A BrowserWindow key is delivered to the OS first responder. Give the
+  // guest focus through the composed webview at the input's actual location.
+  const web = d.page.locator('.page-frame.active webview')
+  const field = await d.guest<{ x: number; y: number }>(
+    'document.querySelector("input").getBoundingClientRect().toJSON()',
+  )
+  await web.click({ position: { x: field.x + 12, y: field.y + 12 } })
   await d.guest(`
     const field=document.querySelector('input')
     field.focus()
@@ -217,6 +224,7 @@ test('Command-arrows use history and the opener while text fields, editors and s
       }
     },true)
     true`)
+  await expect.poll(() => d.guest('document.hasFocus() && document.activeElement.tagName')).toBe('INPUT')
   const editorKey = await editorArrows(d)
   const selection = () =>
     d.page.evaluate(async () => {
