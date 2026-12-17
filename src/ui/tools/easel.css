@@ -93,14 +93,28 @@
   border-radius: 8px;
   padding: 0;
 }
-.easel-bar .icon-btn img {
-  border-radius: 5px;
-  object-fit: cover;
+.easel-bar .drawing-rule {
+  flex: 0 0 1px;
+  margin: 2px 0;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.easel-bar .icon-btn[data-key]::after {
+  content: attr(data-key);
+  position: absolute;
+  display: none;
+  right: 5.5px;
+  bottom: 3px;
+  font-size: 10px;
+  line-height: 10px;
+  font-weight: 730;
+}
+.easel-bar .icon-btn[data-key]:is(.chosen, :hover)::after {
+  display: block;
 }
 .easel-bar .icon-btn:hover,
 .easel-extras button:hover,
 .easel-zoom button:hover {
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  background: color-mix(in srgb, currentColor 14.5%, transparent);
 }
 .easel-bar .icon-btn.chosen {
   background: var(--tools-active);

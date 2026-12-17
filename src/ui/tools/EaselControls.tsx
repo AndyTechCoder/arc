@@ -11,7 +11,7 @@ import {
   Square,
   Type,
   UserRoundPlus,
-  Images,
+  Copy,
   Undo2,
   Redo2,
   Hand,
@@ -47,6 +47,66 @@ const tools = [
   ['arrow', ArrowUpRight, 'Arrow'],
   ['pen', Pencil, 'Freehand'],
 ] as const
+export type DrawingTool = (typeof tools)[number][0]
+const letters: Record<DrawingTool, string> = {
+  select: 'v',
+  image: 'i',
+  text: 't',
+  ellipse: 'o',
+  rectangle: 'r',
+  arrow: 'a',
+  pen: 'p',
+}
+export function drawingKey(key: string) {
+  return tools.find(([name]) => letters[name] === key.toLowerCase())?.[0]
+}
+interface DrawingProps {
+  tool: Tool
+  choose: (key: DrawingTool) => void
+  duplicate?: () => void
+  captures?: { open: boolean; toggle: () => void; canInsert: boolean }
+}
+export function DrawingButtons({ tool, choose, duplicate, captures }: DrawingProps) {
+  return (
+    <>
+      {tools.map(([key, Icon, label]) => {
+        const extra = key === 'image' && captures
+        return (
+          <IconButton
+            key={key}
+            label={label}
+            aria-keyshortcuts={letters[key]}
+            data-key={key !== 'select' ? letters[key] : undefined}
+            data-tip={extra ? 'Image · Right-click for more tools' : label}
+            className={tool === key || (extra && extra.open) ? 'chosen' : ''}
+            aria-pressed={tool === key}
+            aria-expanded={extra ? extra.open : undefined}
+            disabled={!!extra && !extra.canInsert}
+            onContextMenu={
+              extra
+                ? (e) => {
+                    e.preventDefault()
+                    extra.toggle()
+                  }
+                : undefined
+            }
+            onClick={() => choose(key)}
+          >
+            <Icon size={19} strokeWidth={1.9} fill={key === 'select' ? 'currentColor' : 'none'} />
+          </IconButton>
+        )
+      })}
+      {captures && (
+        <>
+          <span className="drawing-rule" />
+          <IconButton label="Duplicate" disabled={!duplicate} onClick={duplicate}>
+            <Copy size={18} strokeWidth={1.9} />
+          </IconButton>
+        </>
+      )}
+    </>
+  )
+}
 const labels: Record<Shade, string> = {
   black: 'Black',
   white: 'White',
@@ -90,7 +150,7 @@ export function screenFrame(item: Frame, view: View) {
 }
 interface Controls {
   view: View
-  doc: Easel
+  doc: Pick<Easel, 'palette'>
   item: EaselObject
   dark: boolean
   moving: boolean
@@ -231,6 +291,7 @@ interface ToolbarProps {
   doc: Easel
   tool: Tool
   choose: (t: Tool) => void
+  duplicate?: () => void
   canUndo: boolean
   canRedo: boolean
   revert: (redo: boolean) => void
@@ -247,6 +308,7 @@ export function EaselTools({
   doc,
   tool,
   choose,
+  duplicate,
   canUndo,
   canRedo,
   revert,
@@ -293,36 +355,12 @@ export function EaselTools({
   return (
     <>
       <div ref={bar} className="easel-bar" role="toolbar" aria-label="Easel tools">
-        {tools.map(([key, Icon, label]) => (
-          <IconButton
-            key={key}
-            label={label}
-            className={tool === key ? 'chosen' : ''}
-            aria-pressed={tool === key}
-            disabled={!usable && key === 'image'}
-            onClick={() => useTool(key)}
-          >
-            <Icon size={19} strokeWidth={1.9} fill={key === 'select' ? 'currentColor' : 'none'} />
-          </IconButton>
-        ))}
-        <IconButton
-          label="Captures and more tools"
-          className={open ? 'chosen' : ''}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {available.length ? (
-            <img
-              src={'arc-media://' + available[0].id}
-              width={26}
-              height={26}
-              draggable={false}
-              alt=""
-            />
-          ) : (
-            <Images size={18} />
-          )}
-        </IconButton>
+        <DrawingButtons
+          tool={tool}
+          choose={useTool}
+          duplicate={duplicate}
+          captures={{ open, toggle: () => setOpen(!open), canInsert: usable }}
+        />
       </div>
       {open && (
         <>

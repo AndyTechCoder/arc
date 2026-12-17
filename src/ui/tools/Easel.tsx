@@ -41,7 +41,7 @@ import { useLiveCards } from './liveCards'
 import { useStage } from './easelStage'
 import { draw, illustrations, reflow } from './easelDrawing'
 import { exportEasel, imageInfo, importImage, useEaselHistory } from './easelDocument'
-import { EaselTools, screenFrame, SelectionFrame, type Tool } from './EaselControls'
+import { drawingKey, EaselTools, screenFrame, SelectionFrame, type Tool } from './EaselControls'
 import './easel.css'
 
 interface Drag {
@@ -521,7 +521,10 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     if (e.nativeEvent.isComposing) return
     const primary = e.ctrlKey || e.metaKey
     const k = e.key.toLowerCase()
-    if (k === 'escape') {
+    const toolKey = !primary && !e.altKey && drawingKey(k)
+    if (toolKey && (usable || toolKey !== 'image')) {
+      choose(toolKey)
+    } else if (k === 'escape') {
       if (drag.current) clear()
       else if (tool === 'select' && !picked && root.current?.closest('.page-frame.peek')) return
       else choose('select')
@@ -752,6 +755,14 @@ export function EaselEditor({ doc }: { doc: Easel }) {
         doc={doc}
         tool={tool}
         choose={choose}
+        duplicate={
+          picked
+            ? () => {
+                edit(undefined)
+                insert(duplicate(picked))
+              }
+            : undefined
+        }
         canUndo={history.canUndo}
         canRedo={history.canRedo}
         revert={revert}

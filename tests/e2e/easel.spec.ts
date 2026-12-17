@@ -59,6 +59,9 @@ test('New Easel starts in Today, selects its centered title and fixes the toolba
   await d.snap(info.outputPath('easel-new.png'))
   const bar = await rect(toolbar)
   expect(bar.x - paper.x).toBe(16)
+  expect(bar.width).toBe(313)
+  expect(bar.height).toBe(44)
+  expect((await rect(tool('Duplicate'))).x - bar.x).toBe(273)
   expect(paper.y + paper.height - bar.height - bar.y).toBe(16)
   const first = await rect(tool('Pointer'))
   expect(first).toMatchObject({ width: 36, height: 36 })
@@ -211,7 +214,7 @@ test('Easel headings share the canvas with objects, and image descriptions and t
   await p.mouse.dblclick(t.x + t.width / 2, t.y + t.height / 2)
   await expect(title).toBeFocused()
   await title.fill('Paint samples')
-  await tool('Captures and more tools').click()
+  await tool('Image').click({ button: 'right' })
   await expect(p.getByLabel('More Easel tools')).toBeVisible()
   await p.keyboard.press('Escape')
   await expect(p.getByLabel('More Easel tools')).toHaveCount(0)
@@ -388,4 +391,36 @@ test('Library opens a saved Easel in Peek with only close and expand controls', 
   await p.locator('.page-frame.peek canvas').click({ position: { x: 145, y: 234 } })
   await p.keyboard.press('Escape')
   await expect(p.locator('.page-frame.peek')).toHaveCount(0)
+})
+
+test('canvas-only tool shortcuts, hints and the final Duplicate button select and copy shapes', async ({
+  desktop: d,
+}) => {
+  const { p, canvas, title, tool } = await easel(d)
+  await title.pressSequentially('torpa')
+  await expect(title).toHaveValue('torpa')
+  await expect(tool('Pointer')).toHaveAttribute('aria-pressed', 'true')
+  await canvas.click({ position: { x: 250, y: 175 } })
+  for (const [key, label] of [
+    ['o', 'Ellipse'],
+    ['p', 'Freehand'],
+    ['a', 'Arrow'],
+    ['t', 'Text'],
+    ['r', 'Rectangle'],
+  ]) {
+    await p.keyboard.press(key)
+    await expect(tool(label)).toHaveAttribute('aria-pressed', 'true')
+    expect(await tool(label).evaluate((el) => getComputedStyle(el, '::after').content)).toBe(
+      '"' + key + '"',
+    )
+  }
+  await canvas.click({ position: { x: 350, y: 230 } })
+  await tool('Duplicate').click()
+  await expect.poll(async () => (await current(d)).objects.length).toBe(2)
+  await p.keyboard.press('o')
+  await p.keyboard.press('v')
+  await expect(tool('Pointer')).toHaveAttribute('aria-pressed', 'true')
+  await p.keyboard.press('p')
+  await p.keyboard.press('Escape')
+  await expect(tool('Pointer')).toHaveAttribute('aria-pressed', 'true')
 })

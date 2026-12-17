@@ -43,7 +43,7 @@ Right-click a Space name, its bottom icon, or the empty sidebar for Space action
 
 To keep part of a website, take a Capture with ⇧⌘2. Drag a rectangle or click an element, then select **New Easel** or an existing board. Right-click the saved picture and choose **Show Live Website** to [load its current contents](docs/privacy.md#live-captures). Choose **Show Screenshot** to return to the original.
 
-Open a new **Easel** with ⌃⇧E. Name it, pick a drawing tool or paste an image or web address. Drag a tab into the middle of the canvas to add a [link preview](docs/privacy.md#easels). Drag a handle to resize, hold ⌘ while moving to skip alignment guides or hold Space to pan. Right-click the canvas to switch between Vibrant and Chill. Choose **Share Easel** for an image or a web page.
+Open a new **Easel** with ⌃⇧E. Name it, pick a drawing tool or paste an image or web address. With the canvas focused, V selects the pointer, I inserts an image, T adds text, O draws an ellipse, R draws a rectangle, A draws an arrow and P draws freehand. Right-click **Image** to see recent captures and more tools. Drag a tab into the middle of the canvas to add a [link preview](docs/privacy.md#easels). Drag a handle to resize, hold ⌘ while moving to skip alignment guides or hold Space to pan. Right-click the canvas to switch between Vibrant and Chill. Choose **Share Easel** for an image or a web page.
 
 The packaged Mac app has an [AppleScript dictionary](docs/applescript.md) for windows, Spaces and tabs. JavaScript from Apple Events starts disabled.
 
