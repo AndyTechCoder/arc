@@ -136,7 +136,10 @@ test('a simulated call shows capture controls only while its tracks are live', a
   const row = p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
   const dot = row.locator('.recording-dot')
   const icon = row.locator('.row-icon')
-  const before = (await icon.boundingBox())!
+  // Wait for the new row's insertion animation to reach its actual x.
+  // Even the last fraction of a frame moves the baseline by 0.03 pt.
+  const iconX = () => icon.boundingBox().then((box) => box?.x)
+  await expect.poll(iconX).toBe(16)
   await d.guest(`
     window.callResult='waiting'
     navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(stream=>{
@@ -147,8 +150,8 @@ test('a simulated call shows capture controls only while its tracks are live', a
   await prompt.getByText('Allow', { exact: true }).click({ modifiers: ['Alt'] })
   await expect.poll(() => d.guest('window.callResult')).toBe('ok')
   await expect(dot).toBeVisible()
-  expect(await dot.boundingBox()).toMatchObject({ width: 7, height: 7, x: before.x + 2 })
-  expect((await icon.boundingBox())!.x - before.x).toBe(14)
+  await expect.poll(() => dot.boundingBox()).toMatchObject({ width: 7, height: 7, x: 18 })
+  await expect.poll(iconX).toBe(30)
   await expect(dot).toHaveCSS('animation-duration', '0.75s')
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await expect(dot).toHaveCSS('animation-iteration-count', '1')
@@ -194,7 +197,7 @@ test('a simulated call shows capture controls only while its tracks are live', a
   await expect(card).toHaveCount(0)
   await expect(dot).toHaveCount(0)
   await expect.poll(protectedIds).not.toContain(tab)
-  expect((await icon.boundingBox())!.x).toBe(before.x)
+  await expect.poll(iconX).toBe(16)
 })
 
 async function inPicture(d: Desktop) {
