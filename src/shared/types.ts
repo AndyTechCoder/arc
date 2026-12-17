@@ -209,6 +209,7 @@ export interface Preferences {
   suggest: boolean
   tidyTabs: boolean
   tidyTitles: boolean
+  tidyDownloads: boolean
   chatGPT: boolean
   suggestionsNoticeDismissed?: boolean
   includeFavorites: boolean

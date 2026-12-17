@@ -14,6 +14,11 @@ import { basename, join, parse } from 'node:path'
 import type { DownloadOp } from '../shared/bridge'
 import type { Download, ID } from '../shared/types'
 import { uid } from '../shared/workspace'
+import { hostOf } from '../shared/urls'
+import { onDevice } from './localModel'
+import { downloadName, fileStamp, moveDownload, nameInput, type NameInput } from './downloadRename'
+import type { BigIntStats } from 'node:fs'
+import { setTimeout as wait } from 'node:timers/promises'
 import { broadcast, fromGuest, send, type WindowContext } from './windows'
 
 const running = new Map<ID, { item: DownloadItem; data: Download }>()
@@ -96,6 +101,14 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       state: 'progressing',
       started: Date.now(),
     }
+    const input =
+      !ask && ctx.options.mode === 'browser' && ctx.store.data.settings.tidyDownloads
+        ? nameInput(
+            basename(destination),
+            guest.getTitle(),
+            hostOf(guest.getURL()) || hostOf(item.getURL()),
+          )
+        : undefined
     running.set(data.id, { item, data })
     const report = () => {
       if (item.getSavePath()) {
@@ -125,14 +138,74 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       running.delete(data.id)
       if (state === 'completed' && !ctx.window.isDestroyed())
         send(ctx, 'downloadComplete', { id: data.id, profileId, point })
+      if (state === 'completed' && input && data.path === destination && !ctx.window.isDestroyed()) {
+        pendingNames.add(data.id)
+        void tidyDownload(ctx, data, input)
+          .catch(() => {})
+          .finally(() => pendingNames.delete(data.id))
+      }
     })
     report()
   })
 }
 
+const pendingNames = new Set<ID>()
+const reversible = new Map<
+  ID,
+  { ctx: WindowContext; original: string; path: string; stamp: BigIntStats }
+>()
+const inUse = (path: string) => Array.from(running.values()).some(({ data }) => data.path === path)
+function record(ctx: WindowContext, data: Download, path: string) {
+  const updated = { ...data, name: basename(path), path }
+  ctx.library.saveDownload(updated)
+  broadcast(ctx.store, 'download', updated)
+}
+
+async function tidyDownload(ctx: WindowContext, data: Download, input: NameInput) {
+  const { id, path, profileId } = data
+  const valid = () =>
+    pendingNames.has(id) &&
+    !ctx.window.isDestroyed() &&
+    ctx.store.data.settings.tidyDownloads &&
+    ctx.store.data.profiles.some((p) => p.id === profileId) &&
+    ctx.library.download(id)?.path === path
+  const stamp = await fileStamp(path, data.bytes)
+  if (!stamp || !valid()) return
+  const filename = downloadName(input, await onDevice('filename', input, valid))
+  if (!filename || !valid()) return
+  const delay = data.started + 2600 - Date.now()
+  if (delay > 0) await wait(delay)
+  if (!valid()) return
+  const result = await moveDownload(path, stamp, filename, valid, inUse)
+  if (!result || ctx.library.download(id)?.path !== path) return
+  record(ctx, data, result.path)
+  if (!result.stamp || ctx.window.isDestroyed()) return
+  reversible.set(id, { ctx, original: path, path: result.path, stamp: result.stamp })
+  setTimeout(() => reversible.delete(id), 15_000).unref()
+  send(ctx, 'downloadRenamed', { id, profileId, original: basename(path), name: basename(result.path) })
+}
+
+// Only the initiating window can undo, once. The renderer never specifies
+// destination paths and a later download can safely reclaim the old name.
+export async function revertDownloadName(ctx: WindowContext, id: ID) {
+  const pending = reversible.get(id)
+  if (!pending || pending.ctx !== ctx) return false
+  reversible.delete(id)
+  const { path, original, stamp } = pending
+  const data = ctx.library.download(id)
+  const valid = () => !ctx.window.isDestroyed() && ctx.library.download(id)?.path === path
+  if (!data || !valid()) return false
+  const result = await moveDownload(path, stamp, basename(original), valid, inUse, true)
+  if (!result || !valid()) return false
+  record(ctx, data, result.path)
+  return true
+}
+
 export async function controlDownload(ctx: WindowContext, id: ID, action: DownloadOp) {
-  const data = ctx.library.downloads().find((d) => d.id === id)
+  const data = ctx.library.download(id)
   if (!data) return
+  if (['open', 'show', 'drag', 'remove'].includes(action)) pendingNames.delete(id)
+  if (action === 'remove') reversible.delete(id)
   const item = running.get(id)?.item
   switch (action) {
     case 'remove':

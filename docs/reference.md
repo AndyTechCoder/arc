@@ -317,3 +317,9 @@ In the [December drag recording](https://github.com/VictorKildahl/cra/issues/112
 ## Sidebar row motion
 
 [Arc 1.175’s rapid archive recording](https://github.com/VictorKildahl/cra/issues/1347) left one page after eight presses on the first of nine rows, with 166–185 ms between clicks. A Playwright test holds the pointer still and repeats those eight clicks through the web contents lifecycle. Outgoing titles fade in a layer that ignores pointer input and accessibility. Pins move from the last displayed position in 120 ms, matching the pinning footage. The easing, 220 ms exit fade and 225 ms regrouping interval are estimates. Reduced motion skips these effects.
+
+## Tidy Downloads
+
+[Measurements from Arc 1.171](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#tidy-downloads-arc-1171-4-nov-2026-strings--victors-arc-60-fps-recordings) put a 65 pt body and 9 pt tail 1 pt above the bin. The entrance scales from 55% to 105% and settles in 550 ms. The strike starts after 500 ms and takes 150 ms. The card stays for 7.96 seconds and withdraws in 120 ms. The dark colors, 8 pt margins and text sizes follow those measurements. The light variant, sparkle pattern and interpolation between keyframes are estimates.
+
+The former Max service’s responses cannot be reproduced. The replacement suggests a new name on the device, with a rule-based fallback. The first eligible change waits until 2.6 seconds from initiation, or for the download and local inference to finish, whichever takes longer. The rename and undo tests check the actual file, the Library entry and another file with the same desired name.

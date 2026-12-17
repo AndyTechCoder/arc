@@ -99,6 +99,7 @@ export function defaults(): Preferences {
     suggest: false,
     tidyTabs: false,
     tidyTitles: false,
+    tidyDownloads: false,
     chatGPT: false,
     includeFavorites: true,
     shortcuts: {},

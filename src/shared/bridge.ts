@@ -280,6 +280,7 @@ export interface Requests {
   ]
   suggestion: [{ profileId: ID; query: string }, string[]]
   download: [{ id: ID; op: DownloadOp }, void]
+  revertDownloadName: [ID, boolean]
   downloadImages: [{ profileId: ID; ids: ID[]; namesOnly?: boolean }, { id: ID; image?: string }[]]
   permission: [{ id: ID; allow: boolean; save: boolean }, void]
   import: [undefined, ImportFile | null]
@@ -366,6 +367,7 @@ export interface Events {
   permission: PermissionRequest
   permissionClosed: ID
   download: Download
+  downloadRenamed: { id: ID; profileId: ID; original: string; name: string }
   downloadComplete: { id: ID; profileId: ID; point: MenuPosition }
   removeDownload: string
   fullscreen: boolean

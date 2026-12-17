@@ -19,6 +19,13 @@ struct TopicNames {
 }
 
 @available(macOS 26.0, *)
+@Generable
+struct DownloadName {
+    @Guide(description: "A short descriptive file name without any extension, period or path")
+    var newName: String
+}
+
+@available(macOS 26.0, *)
 private func answer(_ task: String, _ input: String) async throws -> [String: Any] {
     let language = Locale.preferredLanguages.first ?? "en"
     let instructions = """
@@ -39,6 +46,20 @@ private func answer(_ task: String, _ input: String) async throws -> [String: An
         let result = try await session.respond(to: Prompt(input), generating: PinNames.self,
                                                 options: options).content
         return ["filtered": result.filtered, "rewritten": result.rewritten]
+    case "filename":
+        let session = LanguageModelSession {
+            instructions
+            """
+            Name a completed download so the person who saved it can recognize it later.
+            Use two to four words separated by spaces. Keep useful version numbers and dates.
+            When the filename consists of codes, infer a subject from the page title or host.
+            Keep an already descriptive name. Do not include private email addresses, extensions,
+            punctuation, URLs, commentary, or words describing the file format.
+            """
+        }
+        let result = try await session.respond(to: Prompt(input), generating: DownloadName.self,
+                                                options: options).content
+        return ["newName": result.newName]
     case "topics":
         let session = LanguageModelSession {
             instructions

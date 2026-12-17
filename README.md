@@ -77,6 +77,8 @@ Under **Settings → Max**, enable **Tidy Tabs** to group your Today tabs. With 
 
 Enable **Tidy Tab Titles** to shorten the names of new pins. The Mac version can use Apple Intelligence on supported systems. The fallback uses local naming rules. Double-click a pinned name to edit it. The [site-specific formatting](docs/reference.md#page-names-in-the-sidebar) of ordinary page titles works with this setting off.
 
+With **Tidy Downloads** enabled, Arc Rebuilt can give automatically saved documents, media and ZIP files clearer names. Click the undo arrow above the Library icon to restore the original name. The feature ignores Save As and Incognito downloads. See [how it handles files](docs/privacy.md#tidy-features).
+
 Enable **Settings → Max → ChatGPT in the Command Bar** for ⌥⌘G, or type `gpt` followed by Tab in the Command Bar. Return opens the prompt on ChatGPT’s website. The prompt appears in the address and in local history. See [what is sent](docs/privacy.md#what-happens-when-you-type).
 
 Open **Settings → Advanced → More Settings…** or type `arc://settings` in the Command Bar. Search for DNS, downloads, memory, site search or permissions. **Site settings** applies to the current Profile. You can block requests for a permission by default and make exceptions for specific sites. **Use secure DNS** applies to all windows and starts with the system provider.

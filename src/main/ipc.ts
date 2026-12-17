@@ -55,7 +55,13 @@ import {
 } from './files'
 import { allowDisplayRequests, chooseDisplay, shareSources, stopDisplay, switchDisplay } from './display'
 import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
-import { chooseDirectory, controlDownload, downloadImages, downloadsDirectory } from './downloads'
+import {
+  chooseDirectory,
+  controlDownload,
+  downloadImages,
+  downloadsDirectory,
+  revertDownloadName,
+} from './downloads'
 import { installed } from './extensions'
 import { nativeMenu, syncViewMenu } from './menus'
 import { transferTabs } from './standalone'
@@ -458,6 +464,7 @@ export function serveIPC(
       return []
     },
     download: (ctx, { id, op }) => controlDownload(ctx, id, op),
+    revertDownloadName: (ctx, id) => revertDownloadName(ctx, id),
     downloadImages: (ctx, { profileId, ids, namesOnly }) =>
       downloadImages(ctx, profileId, ids, namesOnly),
     permission: answerPermission,

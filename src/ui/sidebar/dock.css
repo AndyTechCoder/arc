@@ -472,3 +472,245 @@
 .app:not(.mac) .creation-row > svg {
   margin-right: 6px;
 }
+
+/* The tail follows the actual bin, including the detached version when
+   the Sidebar is tucked away. The body ends nine points above the tip. */
+.download-bin {
+  anchor-name: --finished-file;
+}
+.sidebar-hidden:not(.edge) .sidebar .download-bin {
+  anchor-name: none;
+}
+.download-rename {
+  --rename-bg: #fff;
+  --rename-secondary: #343bd1;
+  --tail: 25px;
+  position: absolute;
+  position-anchor: --finished-file;
+  left: 8px;
+  bottom: calc(anchor(top, 53px) + 1px);
+  width: calc(var(--width) - 16px);
+  height: 74px;
+  z-index: 18;
+  color: #03061f;
+  app-region: no-drag;
+  filter: drop-shadow(0 3px 7px #09083420);
+  transform-origin: var(--tail) 100%;
+  animation: rename-in 550ms linear both;
+}
+.dark .download-rename {
+  --rename-bg: #03061f;
+  color: white;
+}
+.sidebar-hidden.edge .download-rename {
+  left: 13.5px;
+}
+.sidebar-hidden:not(.edge) .download-rename {
+  --tail: 15px;
+  left: 3px;
+}
+.app:has(.sidebar.with-files) .download-rename {
+  visibility: hidden;
+}
+.download-rename.leaving {
+  animation: rename-out 120ms ease-in both;
+}
+.rename-message {
+  background: var(--rename-bg);
+  border-radius: 12px;
+  height: 65px;
+}
+.rename-tail {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--tail) - 12px);
+  color: var(--rename-bg);
+}
+.rename-info {
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: -0.1px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 9.5px 13px 0.5px;
+  line-height: 18px;
+}
+.rename-info span {
+  color: var(--rename-secondary);
+  max-width: 100%;
+}
+.rename-info span:first-child {
+  max-width: calc(100% - 46px);
+}
+.rename-info strong {
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19px;
+}
+.rename-info .old-name {
+  position: relative;
+}
+.rename-info .old-name::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 53%;
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+  transform-origin: left;
+  animation: rename-strike 150ms ease-out 500ms both;
+}
+.rename-actions {
+  position: absolute;
+  right: 8px;
+  top: 4px;
+  display: flex;
+}
+.rename-actions button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: color-mix(in srgb, currentColor 55%, transparent);
+}
+.rename-actions button:hover {
+  background: #8882;
+  color: inherit;
+}
+.rename-sparks {
+  position: absolute;
+  inset: 0 0 9px;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.rename-sparks i {
+  position: absolute;
+  width: var(--star, 7px);
+  aspect-ratio: 1;
+  background: #767dff;
+  clip-path: polygon(50% 0, 62% 34%, 100% 50%, 62% 64%, 50% 100%, 37% 64%, 0 50%, 37% 34%);
+  animation: rename-glint 1.6s ease-in-out var(--shift, 0s) 3 both;
+}
+.rename-sparks i:nth-child(1) {
+  top: 6px;
+  left: 6px;
+  --star: 5px;
+}
+.rename-sparks i:nth-child(2) {
+  top: 5px;
+  left: 64%;
+  --star: 9px;
+  --shift: 0.17s;
+}
+.rename-sparks i:nth-child(3) {
+  top: 18px;
+  left: 69%;
+  --star: 5px;
+  --shift: 0.26s;
+}
+.rename-sparks i:nth-child(4) {
+  bottom: 8px;
+  left: 3px;
+  --star: 10px;
+  --shift: 0.37s;
+}
+.rename-sparks i:nth-child(5) {
+  top: 33px;
+  right: 8px;
+  --star: 8px;
+  --shift: 0.29s;
+}
+.rename-sparks i:nth-child(6) {
+  bottom: 11px;
+  right: 16%;
+  --star: 5px;
+  --shift: 0.51s;
+}
+.rename-sparks i:nth-child(7) {
+  bottom: 2px;
+  left: 44%;
+  --star: 6px;
+  --shift: 0.5s;
+}
+@keyframes rename-in {
+  0% {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  9% {
+    transform: scale(0.72);
+  }
+  18% {
+    transform: scale(0.89);
+    opacity: 1;
+  }
+  33% {
+    transform: scale(1);
+  }
+  43% {
+    transform: scale(1.038);
+  }
+  53% {
+    transform: scale(1.05);
+  }
+  74% {
+    transform: scale(1.012);
+  }
+  89% {
+    transform: scale(0.998);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes rename-strike {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes rename-glint {
+  0%,
+  65%,
+  100% {
+    transform: scale(0) rotate(-14deg);
+    opacity: 0;
+  }
+  22% {
+    transform: scale(1) rotate(10deg);
+    opacity: 1;
+  }
+  47% {
+    transform: scale(0.55) rotate(5deg);
+    opacity: 0.7;
+  }
+}
+@keyframes rename-out {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+}
+.reduce-motion .rename-info .old-name::after {
+  animation-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rename-info .old-name::after {
+    animation-delay: 0s;
+  }
+}

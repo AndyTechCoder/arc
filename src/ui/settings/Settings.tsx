@@ -150,6 +150,11 @@ function Max() {
           help="Automatically rename a tab when you pin it in the Sidebar. Double-click to change its name."
         />
         <Option
+          name="tidyDownloads"
+          label="Tidy Downloads"
+          help="Give automatically saved files clearer names. Click the undo arrow to restore the original name."
+        />
+        <Option
           name="chatGPT"
           label="ChatGPT in the Command Bar"
           help={

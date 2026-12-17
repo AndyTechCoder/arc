@@ -308,6 +308,12 @@ export const test = base.extend<Fixtures>({
       } else if (uri === '/cached') {
         res.writeHead(200, { 'Cache-Control': 'max-age=7200, immutable', 'Content-Type': 'text/plain' })
         res.end(String(++hits))
+      } else if (uri === '/download-tidy') {
+        res.writeHead(200, {
+          'Content-Type': 'text/plain',
+          'Content-Disposition': 'attachment; filename=rome_travel_guide.txt',
+        })
+        res.end('Travel guide')
       } else if (uri === '/download') {
         res.writeHead(200, {
           'Content-Type': 'text/plain',

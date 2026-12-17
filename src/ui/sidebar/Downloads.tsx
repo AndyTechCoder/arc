@@ -12,6 +12,7 @@ import {
 import type { Download, ID } from '../../shared/types'
 import { current, get, request, update, useUI, notifyError } from '../store'
 import { execute, library } from '../browser/actions'
+import { DownloadRename } from './DownloadRename'
 import { LibraryIcon } from '../common/Icons'
 
 function FileImage({ image }: { image?: string }) {
@@ -115,6 +116,7 @@ export function DownloadFlights() {
   return (
     <>
       <div className="flight-layer" aria-hidden ref={root} />
+      <DownloadRename />
       {hidden && !s.library && s.downloadPopup?.profileId === current(s).profile.id && (
         <button
           type="button"
@@ -248,9 +250,10 @@ export function DownloadDock() {
   const [closing, close] = useState(false)
   const eligible = hovered && s.focused && !s.panel && !s.drag && !s.intro
   const downloads = s.downloads
-  const recent = files.filter(
-    (file) => file.profileId === profileId && downloads.some((d) => d.id === file.id),
-  )
+  // While a tray is open its thumbnails stay in place across a rename.
+  const recent = files
+    .map((file) => downloads.find((d) => d.id === file.id && d.profileId === profileId))
+    .filter((file): file is Download => !!file)
   const ids = downloads
     .filter((d) => d.state === 'completed' && d.profileId === profileId)
     .slice(0, 32)

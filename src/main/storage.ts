@@ -356,6 +356,11 @@ export class LibraryDB {
       .run(item.id, item.profileId, item.started, JSON.stringify(item))
   }
 
+  download(id: ID): Download | undefined {
+    const row = this.db.prepare('SELECT payload FROM downloads WHERE id=?').get(id)
+    return row ? JSON.parse(row.payload as string) : undefined
+  }
+
   downloads(profileId?: ID): Download[] {
     const rows = this.db
       .prepare(

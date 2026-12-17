@@ -20,6 +20,8 @@ In **Settings → Profiles**, choose the Profile and turn on **Include search en
 
 **Tidy Tab Titles** starts off. Pinning a tab in a regular window gives the local naming helper its title and host name. It does not need the address path or page contents. On Apple Silicon with macOS 26 or later the helper checks for the on-device [Foundation Models](https://developer.apple.com/documentation/foundationmodels) service. It runs without tools or conversation history. If the model cannot answer, local rules supply the name. The new name is stored with the pin.
 
+**Tidy Downloads** starts off. It uses the original filename, source tab title and host name locally. The naming helper never opens the file. Automatically saved documents, images, videos, audio and ZIP files in a regular browser window qualify. Save As, prompted saves and other window types are excluded. Opening, dragging or revealing the download while a suggestion is pending cancels the suggestion. Existing files keep their names. A new name keeps the original extension and may include a number to avoid a collision. The browser uses a hard link in the same folder to preserve metadata and skips volumes that do not support this operation. Undo needs the same unchanged file and an available original name.
+
 ## On this computer
 
 **View → Appearance** applies to all windows, including Blank and Incognito. Changing the setting in any window also changes the saved preference. Websites can detect the current light or dark mode through the standard `prefers-color-scheme` media query. Sharing your Space palette is a separate setting.
