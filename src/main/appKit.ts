@@ -15,7 +15,9 @@ type WindowAddon = {
 }
 
 function openAddon(): WindowAddon | undefined {
-  if (process.platform !== 'darwin') return
+  // Source-level tests run as native ESM without an Electron process.
+  // Only the bundled main process has an adjacent application addon.
+  if (process.platform !== 'darwin' || !process.versions.electron) return
   const path = join(__dirname, 'window.node')
   try {
     if (existsSync(path)) return require(path)
