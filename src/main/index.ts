@@ -11,6 +11,7 @@ import {
 import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
+import { startExtensionIcons } from './extensions'
 import { allowGuests } from './guests'
 import { guardWindow, guardQuit } from './unload'
 import { WindowSession, type Reopening } from './windowSession'
@@ -403,6 +404,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
       )
       if (!workspace.recovered) library.pruneNavigation(workspace.data)
       startMediaProtocol()
+      startExtensionIcons()
       applyIcon(workspace.data.settings.icon)
       applyAppearance(workspace.data.settings.appearance)
       const updateMenu = () => installMenu(mainBrowser, workspace.data.settings.shortcuts)

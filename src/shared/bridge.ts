@@ -108,6 +108,7 @@ export interface ExtensionInfo {
   version: string
   path: string
   icon?: string
+  action?: boolean
   popup?: string
   options?: string
 }
@@ -256,7 +257,14 @@ export interface Requests {
   capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]
   media: [{ id: ID; op: 'copy' | 'open' | 'show' | 'save' | 'remove' | 'drag' }, void]
   extensions: [
-    { profileId: ID; op: 'list' | 'add' | 'remove' | 'open' | 'options'; id?: ID },
+    {
+      profileId: ID
+      op: 'list' | 'add' | 'remove' | 'open' | 'options'
+      id?: ID
+      popup?: string
+      tabId?: number
+      anchor?: import('./extensionActions').Rect
+    },
     ExtensionInfo[],
   ]
   tasks: [undefined, { pid: number; type: string; name: string; cpu: number; memory: number }[]]
@@ -319,6 +327,16 @@ export interface Events {
 }
 
 export interface ArcBridge {
+  watchExtensionActions(
+    profileId: ID,
+    listener: (entries: import('./extensionActions').ExtensionAction[]) => void,
+  ): () => void
+  runExtension(
+    profileId: ID,
+    id: ID,
+    guestId: number,
+    anchor?: import('./extensionActions').Rect,
+  ): Promise<void>
   request<K extends keyof Requests>(name: K, args: Requests[K][0]): Promise<Requests[K][1]>
   on<K extends keyof Events>(name: K, listener: (data: Events[K]) => void): () => void
   commit(revision: number, patches: Patch[]): Snapshot | null

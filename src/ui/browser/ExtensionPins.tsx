@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Puzzle } from 'lucide-react'
+import { useActionIcons } from './ExtensionIcon'
 import type { ExtensionInfo } from '../../shared/bridge'
 import type { Profile } from '../../shared/types'
 import { extensionGrid, toolbarPinLimit } from '../../shared/sidebar'
 import { IconButton } from '../common/Controls'
-import { request, useUI } from '../store'
+import { current, request, useUI } from '../store'
 import { useExtensions } from './Utility'
 import { orderedExtensions, pinExtension, runExtension } from './site'
 
@@ -12,15 +12,19 @@ function Pins({
   profile,
   items,
   side = false,
+  tabId,
 }: {
   profile: Profile
   items: ExtensionInfo[]
   side?: boolean
+  tabId?: number
 }) {
   const size = side ? 18 : 16
+  const icon = useActionIcons(profile.id, !!items.length, tabId)
   return items.map((item) => (
     <IconButton
       label={item.name}
+      data-tip={undefined}
       className="extension-pin"
       key={item.id}
       onContextMenu={(e) => {
@@ -36,9 +40,9 @@ function Pins({
           else if (action === 'extensions') void request('command', { id: action })
         })
       }}
-      onClick={() => runExtension(profile.id, item)}
+      onClick={(e) => runExtension(profile.id, item, e.currentTarget, tabId)}
     >
-      {item.icon ? <img src={item.icon} alt="" width={size} height={size} /> : <Puzzle size={size} />}
+      {icon(item, size)}
     </IconButton>
   ))
 }
@@ -63,7 +67,7 @@ export function useSidebarPins(profile: Profile) {
   }, [enabled])
   if (!items.length) return {}
   const layout = extensionGrid(Math.min(s.layout.sidebarWidth, width / 2), items.length)
-  const pins = <Pins profile={profile} items={items} side />
+  const pins = <Pins profile={profile} items={items} tabId={current(s).status?.guestId} side />
   if (!layout) return { inline: pins, count: items.length }
   return {
     grid: (
@@ -79,7 +83,7 @@ export function useSidebarPins(profile: Profile) {
   }
 }
 
-export function ToolbarPins({ profile }: { profile: Profile }) {
+export function ToolbarPins({ profile, tabId }: { profile: Profile; tabId?: number }) {
   const items = usePins(profile)
   const bar = useRef<HTMLDivElement>(null)
   const [limit, setLimit] = useState(0)
@@ -122,7 +126,7 @@ export function ToolbarPins({ profile }: { profile: Profile }) {
   const visible = limit ? items.slice(-limit) : []
   return (
     <div className="bar-pins" ref={bar} role="group" aria-label="Pinned Extensions">
-      <Pins profile={profile} items={visible} />
+      <Pins profile={profile} items={visible} tabId={tabId} />
     </div>
   )
 }

@@ -61,6 +61,7 @@ const [, , main, ui] = await Promise.all([
       main: 'src/main/index.ts',
       shell: 'src/preload/shell.ts',
       guest: 'src/preload/guest.ts',
+      'extension-popup': 'src/preload/extensionPopup.ts',
     },
     platform: 'node',
     target: 'node22',

@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, webContents, type Session, type WebContents } from 'electron'
+import { BrowserWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
 import { join, sep } from 'node:path'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { installChromeWebStore, uninstallExtension } from 'electron-chrome-web-store'
@@ -6,6 +6,10 @@ import { broadcast, fromGuest, send, windows, type WindowContext } from './windo
 import { webURL } from '../shared/urls'
 import { uid } from '../shared/workspace'
 
+export function startExtensionIcons() {
+  // Only browser chrome resolves dynamic action icons.
+  ElectronChromeExtensions.handleCRXProtocol(session.defaultSession)
+}
 const ready = new WeakMap<Session, Promise<void>>()
 const tickets = new Map<
   string,

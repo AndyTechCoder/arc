@@ -1,8 +1,11 @@
 import './shareHost'
+import { watchExtensionActions, runExtension } from './extensionActions'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ArcBridge } from '../shared/bridge'
 
 const api: ArcBridge = {
+  watchExtensionActions,
+  runExtension,
   request(name, args) {
     return ipcRenderer.invoke('arc:request', name, args)
   },

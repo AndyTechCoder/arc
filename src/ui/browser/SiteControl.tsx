@@ -19,7 +19,6 @@ import {
   PictureInPicture2,
   Pin,
   Plus,
-  Puzzle,
   Rows2,
   Scan,
   ShieldCheck,
@@ -44,6 +43,7 @@ import { hostOf, webURL } from '../../shared/urls'
 import { MAX_PANES } from '../../shared/workspace'
 import { editBoost, execute, zoom } from './actions'
 import { guestAction, promote } from './navigation'
+import { useActionIcons } from './ExtensionIcon'
 import { developer, orderedExtensions, pinExtension, runExtension, toggleDeveloper } from './site'
 import { useExtensions } from './Utility'
 
@@ -86,6 +86,7 @@ export function SiteControl({ panel }: { panel: Extract<Panel, { kind: 'site' }>
   const { page, status, profile } = current(s)
   const { items, busy } = useExtensions(profile.id)
   const ext = orderedExtensions(profile, items)
+  const icon = useActionIcons(profile.id, !!ext.length, status?.guestId)
   const chosen = panel.cycle !== undefined && ext.length ? ext[panel.cycle % ext.length] : undefined
   const handled = useRef(false)
   useEffect(() => {
@@ -231,12 +232,11 @@ export function SiteControl({ panel }: { panel: Extract<Panel, { kind: 'site' }>
                     const pinned = profile.pinnedExtensions?.includes(item.id)
                     return (
                       <div key={item.id} className={'site-ext' + (chosen === item ? ' chosen' : '')}>
-                        <IconButton label={item.name} onClick={() => runExtension(profile.id, item)}>
-                          {item.icon ? (
-                            <img alt="" width={18} height={18} src={item.icon} />
-                          ) : (
-                            <Puzzle size={17} />
-                          )}
+                        <IconButton
+                          label={item.name}
+                          onClick={(e) => runExtension(profile.id, item, e.currentTarget)}
+                        >
+                          {icon(item, 18)}
                         </IconButton>
                         <button
                           className="pin-ext"

@@ -609,7 +609,7 @@ export function PageToolbar({
   const profile = s.data.profiles.find((p) => p.id === runtime?.profileId) ?? current(s).profile
   const color = runtime?.color
   const pins = profile.pinnedExtensions?.length ? (
-    <ToolbarPins key={profile.id} profile={profile} />
+    <ToolbarPins key={profile.id} profile={profile} tabId={runtime?.guestId} />
   ) : null
   const site = (e: MouseEvent) => present({ kind: 'site' }, e.currentTarget)
   const options = (

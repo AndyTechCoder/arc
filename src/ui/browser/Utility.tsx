@@ -19,6 +19,7 @@ import { CheckBox, IconButton, Modal, Popover } from '../common/Controls'
 import { Favicon } from '../common/Icons'
 import { current, dismiss, notifyError, present, request, toast, useUI } from '../store'
 import { execute } from './actions'
+import { runExtension } from './site'
 import { openURL } from './navigation'
 import { sizeText } from '../sidebar/Shelf'
 
@@ -257,21 +258,14 @@ export function useExtensions(profileId: string, enabled = true) {
 export function ExtensionMenu() {
   const s = useUI()
   const profile = current(s).profile
-  const { items, busy, run } = useExtensions(profile.id)
+  const { items, busy } = useExtensions(profile.id)
   return (
     <Popover width={255} className="extension-menu">
       {items.map((item) => (
         <button
           className="menu-line"
           key={item.id}
-          onClick={() => {
-            if (!item.popup && !item.options) {
-              execute('extensions')
-              return
-            }
-            run(item.popup ? 'open' : 'options', item.id)
-            dismiss()
-          }}
+          onClick={(e) => runExtension(profile.id, item, e.currentTarget)}
         >
           {item.icon ? <img src={item.icon} alt="" height={18} width={18} /> : <Puzzle />}
           <span className="truncate">{item.name}</span>

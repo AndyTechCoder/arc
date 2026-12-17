@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 
 async function loadFixtures(d: Desktop, count: number) {
@@ -23,6 +23,11 @@ async function loadFixtures(d: Desktop, count: number) {
       '<style>body{margin:0;width:268px;height:184px}</style><h1>Map ' + n + '</h1>',
     )
   }
+  await add(d, paths)
+}
+
+async function add(d: Desktop, paths: string[]) {
+  const count = paths.length
   await d.app.evaluate(({ dialog }, paths) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [paths.shift()!] })
     dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
@@ -119,4 +124,140 @@ test('sidebar pins move between the field, a balanced grid and a narrowing toolb
   )
   await expect.poll(async () => (await d.snapshot()).profiles[0].pinnedExtensions?.length).toBe(2)
   await expect(top.last()).toHaveAccessibleName('Atlas 2')
+})
+
+test('the extension picker tracks dynamic popup size, badges, icons and click events per tab', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  // Electron doesn't load service-worker preloads with --no-sandbox.
+  // In the restricted Linux fixture, register the same event handler in
+  // the extension’s options page. Standard launches use a real MV3 worker.
+  const pageListener = await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('no-sandbox'))
+  const dir = join(d.profile, 'city')
+  await mkdir(dir)
+  await writeFile(
+    join(dir, 'manifest.json'),
+    JSON.stringify({
+      name: 'City Guide',
+      version: '1.0.0',
+      manifest_version: 3,
+      permissions: ['tabs'],
+      icons: { 32: 'red.png' },
+      action: { default_icon: 'blue.png', default_popup: 'guide.html' },
+      ...(pageListener
+        ? { options_page: 'options.html' }
+        : { background: { service_worker: 'events.js' } }),
+    }),
+  )
+  await writeFile(
+    join(dir, 'events.js'),
+    `
+    chrome.action.onClicked.addListener(tab=>{
+      chrome.action.setBadgeText({tabId:tab.id,text:tab.url.includes('127.0.0.1')?'1234':'?'})
+    })
+  `,
+  )
+  await writeFile(
+    join(dir, 'guide.html'),
+    `<!doctype html><title>Guide</title>
+    <style>body{margin:0;width:268px;height:184px}</style>
+    <button>Set badge</button><script src="change.js"></script>`,
+  )
+  await writeFile(
+    join(dir, 'change.js'),
+    `
+    document.querySelector('button').onclick=async ()=>{
+      const [tab]=await chrome.tabs.query({active:true})
+      const tabId=tab.id
+      await chrome.action.setIcon({tabId,path:'green.png'})
+      await chrome.action.setBadgeBackgroundColor({tabId,color:[230,194,16,255]})
+      await chrome.action.setBadgeText({tabId,text:'42'})
+      await chrome.action.setPopup({tabId,popup:''})
+      document.body.style.height='276px'
+      document.querySelector('button').innerText='Done'
+    }
+  `,
+  )
+  const images = await d.app.evaluate(({ nativeImage }) =>
+    [0xffff0000, 0xff0000ff, 0xff00ff00].map((bgra) => {
+      const buf = Buffer.alloc(32 * 32 * 4)
+      for (let i = 0; i < buf.length; i += 4) buf.writeUInt32LE(bgra, i)
+      return nativeImage.createFromBitmap(buf, { width: 32, height: 32 }).toPNG().toString('base64')
+    }),
+  )
+  for (const [i, name] of ['red', 'blue', 'green'].entries())
+    await writeFile(join(dir, name + '.png'), Buffer.from(images[i], 'base64'))
+  if (pageListener)
+    await writeFile(join(dir, 'options.html'), '<script src="events.js"></script><h1>Listening</h1>')
+  await add(d, [dir])
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.locator('.sidebar .address').hover()
+  await p.locator('.sidebar .site-trigger').click()
+  const tile = p.locator('.site-ext')
+  await tile.hover()
+  await tile.locator('.pin-ext').click()
+  await p.keyboard.press('Escape')
+  const pin = p.locator('.sidebar .extension-pin')
+  await expect(pin).toHaveCount(1)
+  expect(await pin.getAttribute('data-tip')).toBeNull()
+  await expect(pin.locator('img')).toHaveAttribute('src', 'data:image/png;base64,' + images[1])
+  await expect(tile).toHaveCount(0)
+  await d.guestKey('E', [primary])
+  await expect(tile).toHaveClass(/chosen/)
+  const pending = d.app.waitForEvent('window', { timeout: 7000 })
+  await d.guestKey(primary === 'meta' ? 'Meta' : 'Control')
+  const popup = await pending
+  const button = popup.locator('button')
+  await expect(button).toHaveText('Set badge')
+  const win = await d.app.browserWindow(popup)
+  const placed = () =>
+    win.evaluate((w) => {
+      const a = w.getBounds(),
+        b = w.getParentWindow()!.getBounds()
+      return { x: a.x - b.x, y: a.y - b.y, size: w.getContentSize() }
+    })
+  await expect.poll(placed).toEqual({ x: 40, y: 10, size: [268, 184] })
+  await button.click()
+  await expect(button).toHaveText('Done')
+  await expect.poll(placed).toEqual({ x: 40, y: 10, size: [268, 276] })
+  await win.dispose()
+  await popup.close()
+  await p.locator('.sidebar .address').hover()
+  const badge = pin.locator('.action-badge')
+  await expect(badge).toHaveText('42')
+  await expect(badge).toHaveCSS('background-color', 'rgb(230, 194, 16)')
+  expect(await badge.boundingBox()).toMatchObject({ width: 8, height: 7 })
+  await expect(pin.locator('img')).toHaveAttribute('src', /^crx:/)
+  await expect
+    .poll(() => pin.locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBe(32)
+  await p.locator('.sidebar .site-trigger').click()
+  await expect(tile.locator('.action-badge')).toHaveText('42')
+  await d.snap(info.outputPath('extension-actions.png'))
+  await p.keyboard.press('Escape')
+  await p.locator('.sidebar .address').hover()
+  if (pageListener) {
+    const ready = d.app.waitForEvent('window', { timeout: 7000 })
+    const profile = (await d.snapshot()).profiles[0]
+    await p.evaluate(
+      ({ profileId, id }) => window.arc.request('extensions', { profileId, id, op: 'options' }),
+      { profileId: profile.id, id: profile.pinnedExtensions![0] },
+    )
+    const options = await ready
+    await expect(options.locator('h1')).toHaveText('Listening')
+    await p.bringToFront()
+    await p.locator('.sidebar .address').hover()
+  }
+  await pin.click()
+  await expect(badge).toHaveText('1234')
+  expect(await badge.boundingBox()).toMatchObject({ width: 14, height: 7 })
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expect(badge).toHaveCount(0)
+  await expect(pin.locator('img')).toHaveAttribute('src', 'data:image/png;base64,' + images[1])
+  await p.locator('.today .side-row').filter({ hasText: 'Hotel de Russie' }).click()
+  await expect(badge).toHaveText('1234')
 })

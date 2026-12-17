@@ -72,15 +72,29 @@ export function pinExtension(profileId: string, id: string) {
     else pins.push(id)
   })
 }
-export function runExtension(profileId: string, ext: ExtensionInfo) {
+export function runExtension(
+  profileId: string,
+  ext: ExtensionInfo,
+  source?: Element,
+  tabId = current().status?.guestId,
+) {
+  const rect = source?.getBoundingClientRect()
+  const anchor = rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : undefined
   dismiss()
-  if (!ext.popup && !ext.options) {
+  if (ext.action && tabId) {
+    void window.arc.runExtension(profileId, ext.id, tabId, anchor).catch(notifyError)
+  } else if (ext.popup || ext.options) {
+    void request('extensions', {
+      op: ext.popup ? 'open' : 'options',
+      profileId,
+      id: ext.id,
+      anchor,
+    }).catch(notifyError)
+  } else if (ext.action) {
+    toast('Open a website to use this extension.')
+  } else {
     void request('command', { id: 'extensions' })
-    return
   }
-  void request('extensions', { op: ext.popup ? 'open' : 'options', profileId, id: ext.id }).catch(
-    notifyError,
-  )
 }
 export function openControl(cycle = false) {
   const s = get()

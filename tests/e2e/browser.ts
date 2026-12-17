@@ -37,6 +37,8 @@ export class Desktop {
         ? ['--no-sandbox', '--disable-gpu']
         : []
     this.app = await electron.launch({
+      // Playwright otherwise silently disables Chromium's sandbox on every Linux launch.
+      chromiumSandbox: flags.length === 0,
       // The fixture suite must never open a physical camera or microphone.
       args: ['.', ...flags, '--use-fake-device-for-media-stream'],
       // Let Electron change live sites’ color scheme with the Appearance menu.

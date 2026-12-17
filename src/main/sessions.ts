@@ -1,4 +1,5 @@
-import { BrowserWindow, dialog, session, type Extension, type Session, type WebContents } from 'electron'
+import { extensionWindow } from './extensionWindow'
+import { dialog, session, type Extension, type Session, type WebContents } from 'electron'
 import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { checkGrants, permissionKeys, setGrant } from '../shared/permissions'
@@ -166,10 +167,15 @@ export function profileForSession(ctx: WindowContext, ses: Session) {
 
 async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
   const { manifest, id, name, version, path } = ext
-  const popup = (manifest.action ?? manifest.browser_action)?.default_popup
+  const action = manifest.action ?? manifest.browser_action
+  const popup = action?.default_popup
   const options = manifest.options_page ?? manifest.options_ui?.page
-  const result: ExtensionInfo = { id, name, version, path, popup, options }
-  const icon = manifest.icons?.[48] ?? manifest.icons?.[32] ?? manifest.icons?.[128]
+  const result: ExtensionInfo = { id, name, version, path, action: !!action, popup, options }
+  const icons = action?.default_icon ?? manifest.icons
+  const icon =
+    typeof icons === 'string'
+      ? icons
+      : (icons?.[32] ?? icons?.[48] ?? icons?.[128] ?? icons?.[16] ?? Object.values(icons ?? {})[0])
   if (typeof icon === 'string' && !icon.includes('..') && icon.endsWith('.png')) {
     try {
       result.icon = 'data:image/png;base64,' + (await readFile(join(path, icon))).toString('base64')
@@ -180,7 +186,8 @@ async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
   return result
 }
 
-export async function extensions(ctx: WindowContext, { profileId, op, id }: Requests['extensions'][0]) {
+export async function extensions(ctx: WindowContext, args: Requests['extensions'][0]) {
+  const { profileId, op, id } = args
   if (ctx.options.mode === 'incognito') return []
   const ses = profileSession(ctx, profileId)
   await installed(ses)
@@ -226,32 +233,7 @@ export async function extensions(ctx: WindowContext, { profileId, op, id }: Requ
     )
   if (op === 'open' || op === 'options') {
     const ext = all.find((e) => e.id === id)
-    const path = op === 'open' ? ext?.popup : ext?.options
-    if (ext && path) {
-      const url = new URL(path, 'chrome-extension://' + ext.id + '/')
-      if (url.protocol !== 'chrome-extension:' || url.hostname !== ext.id)
-        throw Error('Unsupported extension URL')
-      const popup = new BrowserWindow({
-        title: ext.name,
-        width: op === 'open' ? 472 : 760,
-        height: op === 'open' ? 380 : 620,
-        minimizable: op !== 'open',
-        maximizable: op !== 'open',
-        fullscreenable: op !== 'open',
-        parent: ctx.window,
-        autoHideMenuBar: true,
-        webPreferences: { session: ses, sandbox: true, nodeIntegration: false, contextIsolation: true },
-      })
-      popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-      popup.webContents.on('will-navigate', (e, href) => {
-        if (URL.parse(href)?.protocol !== 'chrome-extension:') e.preventDefault()
-      })
-      if (op === 'open')
-        popup.on('blur', () => {
-          if (!popup.isDestroyed()) popup.close()
-        })
-      await popup.loadURL(url.href)
-    }
+    if (ext) await extensionWindow(ctx, ses, ext, args)
   }
   return all
 }
