@@ -217,6 +217,8 @@ export interface Preferences {
   chatGPT: boolean
   suggestionsNoticeDismissed?: boolean
   includeFavorites: boolean
+  ninthItem: boolean
+  captureGesture: boolean
   shortcuts: Record<string, string>
   askDownload: boolean
   restoreTabs: boolean

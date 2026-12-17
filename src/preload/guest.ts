@@ -24,6 +24,7 @@ let config = {
   little: false,
   peekPage: false,
   hoverCards: false,
+  captureGesture: true,
 }
 
 const post = (type: string, value?: unknown) => ipcRenderer.sendToHost(type, value)
@@ -365,7 +366,7 @@ window.addEventListener(
   'pointerdown',
   (e) => {
     captureStart =
-      e.isTrusted && e.button === 0 && (e.metaKey || e.ctrlKey) && e.shiftKey
+      config.captureGesture && e.isTrusted && e.button === 0 && (e.metaKey || e.ctrlKey) && e.shiftKey
         ? { x: e.clientX, y: e.clientY }
         : undefined
   },
@@ -377,7 +378,7 @@ window.addEventListener('pointercancel', () => {
 window.addEventListener(
   'pointerup',
   (e) => {
-    if (!captureStart || !e.isTrusted) return
+    if (!config.captureGesture || !captureStart || !e.isTrusted) return
     const box = boxFor(captureStart, { x: e.clientX, y: e.clientY })
     captureStart = undefined
     if (box.width < 6 || box.height < 6) return

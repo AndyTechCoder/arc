@@ -101,6 +101,8 @@ export function defaults(): Preferences {
     maxAutoOptIn: false,
     ...maxDefaults(),
     includeFavorites: true,
+    ninthItem: false,
+    captureGesture: true,
     shortcuts: {},
     askDownload: false,
     restoreTabs: true,

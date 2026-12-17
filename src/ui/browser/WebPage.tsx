@@ -305,7 +305,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
           window.dispatchEvent(new CustomEvent('captureTarget', { detail: value }))
         break
       case 'capture-gesture':
-        if (current().page?.id === id && !get().panel) {
+        if (current().page?.id === id && !get().panel && get().data.settings.captureGesture) {
           update((s) => {
             s.panel = { kind: 'capture', mode: 'area', box: value }
           })
@@ -494,6 +494,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     void view
       .send('configure', {
         hoverCards,
+        captureGesture: settings.captureGesture,
         optionLittle: settings.optionLittle,
         little,
         peekPage,
@@ -525,6 +526,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     runtime?.ticket,
     settings.peek,
     settings.optionLittle,
+    settings.captureGesture,
     hoverCards,
     little,
     settings.shiftPeek,

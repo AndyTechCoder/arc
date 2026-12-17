@@ -1,4 +1,4 @@
-import { webUIEntry } from '../../shared/webUI'
+import { extensionsURL, webUIEntry } from '../../shared/webUI'
 import { importEasels } from '../tools/importEasels'
 import { exportNotes } from '../tools/exportNotes'
 import { joinMeeting } from '../sidebar/liveCalendar'
@@ -560,6 +560,10 @@ export function execute(id: string) {
       return
     }
   }
+  if (id === 'extensionShortcuts') {
+    openURL(extensionsURL('shortcuts'))
+    return
+  }
   if (id.startsWith('focus:')) {
     focusTab(id.slice(6))
     return
@@ -584,7 +588,7 @@ export function execute(id: string) {
   if (id.startsWith('index:')) {
     const ids = tabsIn(state.data, space, true, settingsData.includeFavorites, state.layout)
     const index = Number(id.slice(6)) - 1
-    const target = index === 8 ? ids.at(-1) : ids[index]
+    const target = index === 8 && !settingsData.ninthItem ? ids.at(-1) : ids[index]
     if (target) focusTab(target)
     return
   }

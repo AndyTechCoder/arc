@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { actionFor, keyStroke, shortcutText } from '../../src/shared/commands'
+import { actionFor, keyFor, keyStroke, shortcutText, shortcutActions } from '../../src/shared/commands'
 import { matchingShortcut, normalizeStroke, validShortcut } from '../../src/shared/commands'
 
 test('Mac shortcuts resolve layout-sensitive keys and custom overrides', () => {
@@ -42,4 +42,43 @@ test('recorded shortcuts disallow unmodified text and identify collisions even a
     'archive',
   )
   assert.equal(matchingShortcut('sidebar', 'Mod+Y', { history: '' }, true), undefined)
+})
+
+test('every displayed binding dispatches the same action without duplicate Control keys', () => {
+  for (const mac of [true, false]) {
+    const occupied = new Set<string>()
+    for (const command of shortcutActions) {
+      const key = keyFor(command.id, {}, mac)
+      if (!key) continue
+      const normalized = normalizeStroke(key, mac)
+      assert.equal(occupied.has(normalized), false, command.title + ' duplicates ' + normalized)
+      occupied.add(normalized)
+      assert.ok(!shortcutText(key, mac).includes('Ctrl+Ctrl'))
+      assert.equal(actionFor(normalized, {}, mac), command.id)
+      assert.notEqual(actionFor(normalized, { [command.id]: '' }, mac), command.id)
+    }
+  }
+})
+test('numbered shortcuts participate in conflicts, clearing and reassignment', () => {
+  assert.equal(actionFor('Mod+9', {}, true), 'index:9')
+  assert.equal(actionFor('Ctrl+2', {}, true), 'space:2')
+  assert.equal(actionFor('Alt+2', {}, false), 'space:2')
+  assert.equal(actionFor('Ctrl+Shift+3', {}, true), 'pane:3')
+  assert.equal(actionFor('Mod+3', { 'index:3': 'Mod+Alt+B' }, true), undefined)
+  assert.equal(actionFor('Mod+Alt+B', { 'index:3': 'Mod+Alt+B' }, true), 'index:3')
+  assert.equal(matchingShortcut('blank', 'Ctrl+Shift+1', {}, true)?.id, 'pane:1')
+  assert.equal(matchingShortcut('blank', 'Alt+1', {}, false)?.id, 'space:1')
+})
+
+test('search finds one matching chord with symbols, names, and either order of modifiers', async () => {
+  const { matches } = await import('../../src/ui/settings/shortcutCatalog')
+  const find = (value: string, mac = true) =>
+    shortcutActions.filter((c) => matches(c, keyFor(c.id, {}, mac), value, mac)).map((c) => c.id)
+  assert.deepEqual(find('command e'), ['openExtensions'])
+  assert.deepEqual(find('⌘e'), ['openExtensions'])
+  assert.deepEqual(find('command Shift 2'), ['capture'])
+  assert.deepEqual(find('Shift+CMD+2'), ['capture'])
+  assert.deepEqual(find('⌃⇧2'), ['pane:2'])
+  assert.deepEqual(find('Control E', false), ['openExtensions'])
+  assert.deepEqual(find('control shift 2', false), ['pane:2'])
 })

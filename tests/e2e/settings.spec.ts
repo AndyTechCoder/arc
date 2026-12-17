@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { test, expect, mod, type Desktop } from './browser'
+import { test, expect, mod, primary, type Desktop } from './browser'
+import { pick } from './nativeMenu'
+import { tabsIn } from '../../src/shared/workspace'
 
 // The window may disappear on key down before Chromium acknowledges key up.
 async function closeWith(page: Desktop['page'], key: string) {
@@ -385,4 +387,158 @@ test('Icon uses one keyboard group, reveals the last full row and retains the Do
   await closeWith(page, mod + '+w')
   await d.restart()
   expect((await d.snapshot()).settings.icon).toBe(3)
+})
+
+test('shortcut details keep selection during key search, handle conflicts and open the right extension route', async ({
+  desktop: d,
+}, info) => {
+  const p = await open(d)
+  await p.getByRole('tab', { name: 'Shortcuts' }).click()
+  await p.screenshot({ path: info.outputPath('shortcuts-default.png') })
+  expect(await p.locator('.shortcut-basics').boundingBox()).toEqual({
+    x: 152,
+    y: 108,
+    width: 380,
+    height: 36,
+  })
+  expect(await p.locator('.shortcuts-panel').boundingBox()).toEqual({
+    x: 64,
+    y: 174,
+    width: 340,
+    height: 449,
+  })
+  const buttons = p.locator('.shortcut-name')
+  await expect(buttons.first()).toHaveText('Add Split View')
+  const archive = p.getByRole('button', { name: 'Archive Tab', exact: true })
+  const cap = p.getByRole('button', { name: 'Record Archive Tab' })
+  expect(await cap.boundingBox()).toEqual({ x: 316, y: 313, width: 64, height: 24 })
+  await expect(p.getByRole('button', { name: 'Reset All Shortcuts' })).toBeDisabled()
+  await archive.click()
+  await expect(p.locator('.big-key')).toHaveCount(2)
+  expect(await p.locator('.big-key').first().boundingBox()).toEqual({
+    x: 420,
+    y: 174,
+    width: 64,
+    height: 64,
+  })
+  await expect(p.getByLabel('Shortcut priority')).toHaveValue('browser')
+  await p.screenshot({ path: info.outputPath('shortcuts-archive.png') })
+  const reset = p.getByRole('button', { name: 'Reset Shortcut to Default' })
+  await expect(reset).toBeDisabled()
+  await p.getByLabel('Shortcut priority').selectOption('web')
+  await expect(reset).toBeEnabled()
+  await reset.click()
+  await expect(p.getByLabel('Shortcut priority')).toHaveValue('browser')
+  await cap.click()
+  await p.keyboard.press(mod + '+s')
+  const sheet = p.getByRole('dialog', { name: 'Shortcut already in use' })
+  await expect(sheet).toContainText('Show/Hide Sidebar')
+  await sheet.getByRole('button', { name: 'Cancel' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(reset).toBeDisabled()
+  await p.getByRole('button', { name: 'Capture Full Page', exact: true }).click()
+  const search = p.getByRole('searchbox')
+  await search.fill(mod === 'Meta' ? 'command e' : 'control e')
+  await expect(buttons).toHaveCount(1)
+  await expect(buttons.first()).toHaveText('Open Extensions')
+  await expect(p.getByRole('heading', { name: 'Capture Full Page' })).toBeVisible()
+  await expect(p.getByLabel('Shortcut priority')).toHaveCount(0)
+  await p.screenshot({ path: info.outputPath('shortcuts-search-e.png') })
+  await search.press('ArrowDown')
+  await expect(buttons.first()).toBeFocused()
+  await buttons.first().press('Enter')
+  const more = p.getByRole('button', { name: 'More Shortcut Options' })
+  await pick(d, more, ['Remove Shortcut'], false, 'left')
+  await expect.poll(async () => (await d.snapshot()).settings.shortcuts.openExtensions).toBe('')
+  await reset.click()
+  await expect.poll(async () => (await d.snapshot()).settings.shortcuts.openExtensions).toBeUndefined()
+  await expect(buttons.first()).toHaveText('Open Extensions')
+  await pick(d, more, ['Extension Shortcuts…'], false, 'left')
+  await expect(d.page.locator('.web-extensions')).toHaveAttribute('data-view', 'shortcuts')
+})
+
+test('ninth item switches between the last tab and its own position, with a custom key for another item', async ({
+  desktop: d,
+}) => {
+  const p = await open(d)
+  await p.getByRole('tab', { name: 'Shortcuts' }).click()
+  await p.getByRole('searchbox').fill('Sidebar Item 9')
+  await p.getByRole('button', { name: 'Go to Sidebar Item 9', exact: true }).click()
+  await p.getByRole('switch', { name: 'Switch to ninth tab.' }).click()
+  await p.getByRole('switch', { name: 'Include Favorites in ordering.' }).click()
+  await p.getByRole('searchbox').fill('Sidebar Item 2')
+  await p.getByRole('button', { name: 'Record Go to Sidebar Item 2' }).click()
+  await p.keyboard.press(mod + '+Shift+u')
+  await expect.poll(async () => (await d.snapshot()).settings.shortcuts['index:2']).toBe('Mod+Shift+U')
+  await closeWith(p, mod + '+w')
+  for (let i = 0; i < 9; i++) await d.open(d.url + '?tab=' + i)
+  const data = await d.snapshot()
+  const ids = tabsIn(data, data.spaces[0], true, false)
+  expect(ids.length).toBeGreaterThan(9)
+  const active = async () => (await d.snapshot()).spaces[0].activeId
+  // Focus is now inside a Chromium guest. Use a native keyboard event,
+  // and exercise the new binding from a different item.
+  await d.ready('A postcard from Rome')
+  await d.guestKey('9', [primary])
+  await expect.poll(active).toBe(ids[8])
+  await d.ready('A postcard from Rome')
+  await d.guestKey('U', [primary, 'shift'])
+  await expect.poll(active).toBe(ids[1])
+  const next = d.app.waitForEvent('window')
+  await d.page.evaluate(() =>
+    window.arc.request('openWindow', { mode: 'settings', section: 'Shortcuts/index:9' }),
+  )
+  const q = await next
+  await q.getByRole('switch', { name: 'Switch to ninth tab.' }).click()
+  await closeWith(q, mod + '+w')
+  await d.ready('A postcard from Rome')
+  await d.guestKey('9', [primary])
+  await expect.poll(active).toBe(ids.at(-1))
+})
+test('the Capture gesture can leave a modified drag to the website', async ({ desktop: d }) => {
+  const p = await open(d)
+  await p.getByRole('tab', { name: 'Shortcuts' }).click()
+  await p.getByRole('button', { name: 'Capture…', exact: true }).click()
+  await p.getByRole('switch', { name: 'Hold modifiers to capture' }).click()
+  await closeWith(p, mod + '+w')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .evaluate((v) => (v as Electron.WebviewTag).getWebContentsId())
+  await d.guest('window.releases=0; document.addEventListener("pointerup",()=>window.releases++); true')
+  const drag = () =>
+    d.app.evaluate(
+      ({ webContents }, { id, primary }) => {
+        const wc = webContents.fromId(id)!
+        wc.focus()
+        const modifiers: NonNullable<Electron.MouseInputEvent['modifiers']> = [
+          primary === 'meta' ? 'meta' : 'control',
+          'shift',
+        ]
+        wc.sendInputEvent({ type: 'mouseMove', x: 88, y: 96, modifiers })
+        wc.sendInputEvent({ type: 'mouseDown', button: 'left', x: 88, y: 96, clickCount: 1, modifiers })
+        wc.sendInputEvent({
+          type: 'mouseMove',
+          x: 311,
+          y: 212,
+          modifiers: [...modifiers, 'leftbuttondown'],
+        })
+        wc.sendInputEvent({ type: 'mouseUp', button: 'left', x: 311, y: 212, clickCount: 1, modifiers })
+      },
+      { id, primary },
+    )
+  await drag()
+  await expect.poll(() => d.guest('window.releases')).toBe(1)
+  await expect(d.page.locator('.capture-field')).toHaveCount(0)
+  const next = d.app.waitForEvent('window')
+  await d.page.evaluate(() =>
+    window.arc.request('openWindow', { mode: 'settings', section: 'Shortcuts/capture' }),
+  )
+  const q = await next
+  await q.getByRole('switch', { name: 'Hold modifiers to capture' }).click()
+  await closeWith(q, mod + '+w')
+  await drag()
+  await expect(d.page.locator('.capture-field')).toBeVisible()
+  expect(await d.guest('window.releases')).toBe(1)
 })

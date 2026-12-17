@@ -147,9 +147,42 @@ export const COMMANDS = [
 ]
 
 export const commandsById = new Map(COMMANDS.map((c) => [c.id, c]))
-export const keyFor = (id: string, custom: Record<string, string> = {}, mac = true) =>
-  custom[id] ??
-  (!mac && (id === 'jumpSelection' || id === 'joinMeeting') ? '' : (commandsById.get(id)?.key ?? ''))
+
+// Indexed actions are keyboard targets but don't need twenty-two extra
+// results in every Command Bar search.
+function numbered(prefix: string, title: string, modifier: string, count = 9) {
+  return Array.from({ length: count }, (_, i) =>
+    action(prefix + ':' + (i + 1), title + ' ' + (i + 1), modifier + '+' + (i + 1)),
+  )
+}
+export const shortcutActions = [
+  ...COMMANDS,
+  ...numbered('index', 'Go to Sidebar Item', 'Mod'),
+  ...numbered('space', 'Go to Space', 'Ctrl'),
+  ...numbered('pane', 'Go to Split View Page', 'Ctrl+Shift', 4),
+]
+const shortcutIndex = new Map(shortcutActions.map((c) => [c.id, c]))
+// A Mac can distinguish the Command and Control keys. On Linux both
+// map to Control. Leave an unavailable combination open for assignment.
+const otherDefaults = new Map([
+  ['jumpSelection', ''],
+  ['joinMeeting', ''],
+  ['blank', ''],
+  ['quote', ''],
+  ['fullscreen', 'F11'],
+  ['capture', 'Mod+Alt+Shift+2'],
+  ['newNote', ''],
+  ['noteSplit', ''],
+  ['devMode', ''],
+])
+export function keyFor(id: string, custom: Record<string, string> = {}, mac = true) {
+  if (Object.hasOwn(custom, id)) return custom[id]
+  if (!mac) {
+    if (id.startsWith('space:')) return 'Alt+' + id.slice(6)
+    if (otherDefaults.has(id)) return otherDefaults.get(id)!
+  }
+  return shortcutIndex.get(id)?.key ?? ''
+}
 
 const symbols: Record<string, string> = {
   Mod: '⌘',
@@ -166,16 +199,22 @@ const symbols: Record<string, string> = {
   Backspace: '⌫',
   Escape: 'Esc',
 }
-export function shortcutText(keys: string, mac: boolean) {
-  if (!keys) return ''
+export function shortcutParts(keys: string, mac: boolean) {
+  if (!keys) return []
   const parts = keys.split('+')
   if (mac) {
     const order = ['Ctrl', 'Alt', 'Shift', 'Mod']
-    return [...order.filter((token) => parts.includes(token)), parts.at(-1)!]
-      .map((token) => symbols[token] ?? token)
-      .join('')
+    const key = parts.pop()!
+    return [...order.filter((token) => parts.includes(token)), key].map(
+      (token) => symbols[token] ?? token,
+    )
   }
-  return parts.map((token) => (token === 'Mod' ? 'Ctrl' : token)).join('+')
+  if (parts.includes('Ctrl') && parts.includes('Mod')) return []
+  return parts.map((token) => (token === 'Mod' ? 'Ctrl' : token))
+}
+
+export function shortcutText(keys: string, mac: boolean) {
+  return shortcutParts(keys, mac).join(mac ? '' : '+')
 }
 
 export function accelerator(key: string, mac: boolean) {
@@ -226,15 +265,10 @@ export function actionFor(stroke: string, custom: Record<string, string>, mac: b
   if (!stroke) return
   const customId = Object.keys(custom).find((id) => custom[id] === stroke)
   if (customId) return customId
-  if (/^Mod\+[1-9]$/.test(stroke)) return 'index:' + stroke.slice(-1)
-  if (/^(?:Ctrl|Alt)\+[1-9]$/.test(stroke)) return 'space:' + stroke.slice(-1)
-  const normalized = mac ? stroke : stroke.replace('Mod+', 'Ctrl+')
-  if (/^Ctrl\+Shift\+[1-4]$/.test(normalized)) return 'pane:' + stroke.slice(-1)
-  const lookup = (value: string) =>
-    COMMANDS.find((c) => c.key === value && !(c.id in custom) && (mac || c.id !== 'jumpSelection'))
-  const canonical = lookup(stroke) ?? (normalized === stroke ? undefined : lookup(normalized))
-  if (canonical) return canonical.id
-  return (
+  const normalized = normalizeStroke(stroke, mac)
+  const defaultId = (mac ? macDefaults : desktopDefaults).get(normalized)
+  if (defaultId && !Object.hasOwn(custom, defaultId)) return defaultId
+  const fallback = (
     {
       F12: 'devtools',
       F11: 'fullscreen',
@@ -259,6 +293,7 @@ export function actionFor(stroke: string, custom: Record<string, string>, mac: b
         : {}),
     } as Record<string, string>
   )[stroke]
+  return fallback && !Object.hasOwn(custom, fallback) ? fallback : undefined
 }
 
 // Compare the actual key combination, independent of the order its modifiers
@@ -272,15 +307,27 @@ export function normalizeStroke(stroke: string, mac: boolean) {
   return [...order.filter((k) => parts.includes(k)), key].join('+')
 }
 
+function defaultKeys(mac: boolean) {
+  const defaults = new Map<string, string>()
+  for (const { id } of shortcutActions) {
+    const key = normalizeStroke(keyFor(id, {}, mac), mac)
+    if (key) defaults.set(key, id)
+  }
+  return defaults
+}
+const macDefaults = defaultKeys(true)
+const desktopDefaults = defaultKeys(false)
+
 export function matchingShortcut(
   id: string,
   stroke: string,
   custom: Record<string, string>,
   mac: boolean,
 ) {
-  return COMMANDS.find(
-    (c) =>
-      c.id !== id && normalizeStroke(keyFor(c.id, custom, mac), mac) === normalizeStroke(stroke, mac),
+  const normalized = normalizeStroke(stroke, mac)
+  if (!normalized) return
+  return shortcutActions.find(
+    (c) => c.id !== id && normalizeStroke(keyFor(c.id, custom, mac), mac) === normalized,
   )
 }
 

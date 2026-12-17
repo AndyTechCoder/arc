@@ -152,7 +152,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
   const [hover, setHover] = useState<Box>()
   const [drag, setDrag] = useState<Box>()
   const [editing, edit] = useState(false)
-  const [hint] = useState(!get().data.settings.captureHintSeen)
+  const [hint] = useState(get().data.settings.captureGesture && !get().data.settings.captureHintSeen)
   const start = useRef<Point | undefined>(undefined)
   const pending = useRef(0)
   const root = useRef<HTMLDivElement>(null)
