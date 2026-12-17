@@ -7,9 +7,9 @@ The packaged **Arc Rebuilt.app** includes a dictionary for windows, Spaces and t
 ```applescript
 tell application "Arc Rebuilt"
     tell front window
-        set matches to every tab whose URL contains "example.com"
-        if (count of matches) > 0 then
-            select item 1 of matches
+        set matchingTabs to every tab whose URL contains "example.com"
+        if (count of matchingTabs) > 0 then
+            select item 1 of matchingTabs
         else
             make new tab with properties {URL:"https://example.com/"}
         end if
@@ -25,13 +25,13 @@ The window lists tabs from the current Space first, then the other Spaces in sid
 tell application "Arc Rebuilt"
     tell front window
         focus space "Work"
-        set article to make new tab with properties {URL:"https://example.org/"}
-        return {id of article, URL of article}
+        set newPage to make new tab with properties {URL:"https://example.org/"}
+        return {id of newPage, URL of newPage}
     end tell
 end tell
 ```
 
-You can also use `title of active tab of front window`, `loading of article`, `set URL of article to "https://example.net/"`, `go back article`, `go forward article`, `reload article`, `stop article` and `close article`. Closing a tab follows the browser’s ordinary rules for pinned pages and drafts. A website may still be loading when a command returns.
+You can also use `title of active tab of front window`, `loading of newPage`, `set URL of newPage to "https://example.net/"`, `go back newPage`, `go forward newPage`, `reload newPage`, `stop newPage` and `close newPage`. Closing a tab follows the browser’s ordinary rules for pinned pages and drafts. A website may still be loading when a command returns.
 
 ## Open a separate window
 

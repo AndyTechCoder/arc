@@ -37,6 +37,7 @@ mac:
     - from: src/mac/ArcRebuilt.sdef
       to: ArcRebuilt.sdef
   extendInfo:
+    NSAppleScriptEnabled: true
     OSAScriptingDefinition: ArcRebuilt.sdef
     NSCameraUsageDescription: Allow access when a site you approve uses your camera.
     NSMicrophoneUsageDescription: Allow access when a site you approve uses your microphone.
