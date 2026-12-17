@@ -22,6 +22,7 @@ import { startMediaProtocol } from './files'
 import { applyIcon, serveIPC } from './ipc'
 import { installMenu, syncViewMenu } from './menus'
 import { LibraryDB, WorkspaceStore } from './storage'
+import { startResolver } from './resolver'
 import { windows, send, broadcast, type WindowContext } from './windows'
 import { cancelPrivateDownloads, downloadsDirectory } from './downloads'
 import { installAppleEvents } from './scripting/service'
@@ -437,6 +438,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
         )
       }
       library = new LibraryDB(home)
+      startResolver(library)
       windowSession = new WindowSession(
         library,
         workspace,

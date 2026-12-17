@@ -1,3 +1,4 @@
+import { secureDNS } from './resolver'
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
 import { sampleToolbar } from './toolbarSample'
@@ -313,6 +314,7 @@ export function serveIPC(
       return clipboard.readText()
     },
     openExternal: openProtocol,
+    secureDNS,
     commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
     history: (ctx, arg) =>
@@ -325,6 +327,18 @@ export function serveIPC(
       clearNavigation(ctx, arg.profileId, arg.url)
       ctx.library.removeHistory(arg.profileId, arg.url)
       broadcast(ctx.store, 'historyChanged', arg.profileId)
+    },
+    siteCounts: async (ctx, profileId) => {
+      if (ctx.options.mode !== 'browser') throw Error('Open Settings in a regular window.')
+      // Only counts by host cross the process boundary. Never return cookie
+      // names, values, paths, or expiration times to a page or the shell.
+      const counts = new Map<string, number>()
+      for (const cookie of await profileSession(ctx, profileId).cookies.get({})) {
+        const domain = cookie.domain?.replace(/^\./, '')
+        if (domain && webURL('https://' + domain)?.hostname === domain)
+          counts.set(domain, (counts.get(domain) ?? 0) + 1)
+      }
+      return Array.from(counts, ([domain, count]) => ({ domain, count }))
     },
     clear: async (ctx, { profileId, kinds, since, origin }) => {
       if (origin !== undefined && (!webURL(origin) || webURL(origin)?.origin !== origin))
@@ -478,7 +492,12 @@ export function serveIPC(
     event.returnValue = response
     if (!response) {
       broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
-      if (patches.some((p) => p.path[0] === 'profiles' && p.path[2] === 'sites')) refreshPermissions(ctx)
+      if (
+        patches.some(
+          (p) => p.path[0] === 'profiles' && ['sites', 'blockedPermissions'].includes(String(p.path[2])),
+        )
+      )
+        refreshPermissions(ctx)
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'appearance'))
         applyAppearance(ctx.store.data.settings.appearance)
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'shortcuts')) updateMenu()

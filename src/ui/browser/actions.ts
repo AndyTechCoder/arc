@@ -720,6 +720,10 @@ export function execute(id: string) {
         else openBar('new', v)
       })
       break
+    case 'browserSettings':
+      if (state.options.mode === 'browser') openURL('arc://settings')
+      else void request('command', { id: 'browserSettings' })
+      break
     case 'settings':
       settings()
       break
@@ -743,7 +747,11 @@ export function execute(id: string) {
       for (const item of tabsIn(state.data, space)) resetTab(item)
       break
     case 'find':
-      openFind()
+      if (page?.url.startsWith('arc://settings'))
+        document
+          .querySelector<HTMLElement>('[data-page="' + CSS.escape(page.id) + '"] [data-settings-search]')
+          ?.click()
+      else openFind()
       break
     case 'findSelection':
       void findSelection()

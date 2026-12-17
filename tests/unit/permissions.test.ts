@@ -27,3 +27,16 @@ test('alternate permission names use the same saved choices', () => {
   for (const key of ['local-network', 'local-network-access', 'geolocation', 'geolocation-approximate'])
     assert.equal(checkGrants(choices, permissionKeys(key)).denied, true)
 })
+
+test('profile defaults suppress prompts while keeping explicit site exceptions and legacy grants', () => {
+  const blocked = ['notifications', 'media:audio']
+  assert.deepEqual(checkGrants(undefined, ['notifications'], blocked), {
+    denied: true,
+    unanswered: [],
+    allowed: false,
+  })
+  assert.equal(checkGrants({ notifications: 'allow' }, ['notifications'], blocked).allowed, true)
+  assert.equal(checkGrants({ media: 'allow' }, ['media:audio'], blocked).allowed, true)
+  assert.equal(checkGrants(undefined, ['media:video'], blocked).denied, false)
+  assert.equal(checkGrants(undefined, ['media:audio', 'media:video'], blocked).denied, true)
+})

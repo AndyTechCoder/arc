@@ -1,3 +1,4 @@
+import { settingsRoute, settingsURL } from './browserSettings'
 import { getDomain } from 'tldts'
 import type { Bookmark, Profile, Route, SearchEngine, SiteSearch } from './types'
 
@@ -27,8 +28,8 @@ export function isShareURL(url: string) {
 }
 
 export function internalURL(url: string) {
-  if (isShareURL(url)) return true
-  return /^arc:\/\/(?:welcome|basics|newtab|tasks|history|extensions|downloads|settings|archive|boosts|shortcuts|[a-z-]+\/[\da-f-]+)\/?$/i.test(
+  if (isShareURL(url) || settingsRoute(url) !== undefined) return true
+  return /^arc:\/\/(?:welcome|basics|newtab|tasks|history|extensions|downloads|archive|boosts|shortcuts|(?:note|easel)\/[\da-f-]+)\/?$/i.test(
     url,
   )
 }
@@ -64,6 +65,8 @@ export function asAddress(input: string): string | null {
   const value = input.trim()
   if (!value || /[\u0000-\u001f\u007f]/.test(value)) return null
   if (isShareURL(value)) return value
+  const page = settingsRoute(value.replace(/^chrome:\/\/settings/i, 'arc://settings'))
+  if (page !== undefined) return settingsURL(page)
   if (internalURL(value)) return value.toLowerCase().replace(/\/$/, '')
   const absolute = webURL(value)
   if (absolute) return absolute.href

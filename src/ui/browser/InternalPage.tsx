@@ -8,6 +8,8 @@ import { useUI } from '../store'
 import { Utility } from './Utility'
 import { SharedPage } from '../sidebar/Share'
 import { isShareURL } from '../../shared/urls'
+import { settingsRoute } from '../../shared/browserSettings'
+import { BrowserSettings } from '../webui/BrowserSettings'
 import { DocumentPage } from '../tools/Documents'
 
 const sections = [
@@ -69,6 +71,8 @@ export function Shortcuts() {
 export function InternalPage({ page }: { page: Page }) {
   const [active, setActive] = useState<number | null>(null)
   const doc = useUI((s) => s.data.docs[page.url.split('/').at(-1)!])
+  const route = settingsRoute(page.url)
+  if (route !== undefined) return <BrowserSettings page={page} route={route} />
   if (isShareURL(page.url)) return <SharedPage url={page.url} key={page.url} />
   if (['arc://history', 'arc://extensions', 'arc://tasks'].includes(page.url))
     return <Utility url={page.url} />

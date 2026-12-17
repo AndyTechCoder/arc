@@ -70,7 +70,10 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
     page && !forward ? backToReferrer(s.data, page.id, s.spaceId) : undefined,
   )
   const little = useUI((s) => !!page && s.little?.id === page.id)
-  const enabled = forward ? status?.forward : status?.back || !!parent || little
+  const stack = useUI((s) => page && s.settingsHistory[page.id])
+  const enabled = forward
+    ? status?.forward || (stack && stack.index < stack.entries.length - 1)
+    : status?.back || !!stack?.index || !!parent || little
   const op = forward ? 'forward' : 'back'
   const Icon = forward ? ForwardIcon : BackIcon
   async function history(point: { x: number; y: number }, tab = false) {
@@ -171,7 +174,7 @@ function Refresh({ page }: { page?: Page }) {
   const main = (
     <IconButton
       label={status?.loading ? 'Stop Loading' : 'Reload'}
-      disabled={!status}
+      disabled={!status && !page?.url.startsWith('arc://settings')}
       className="refresh-button"
       data-ignore-cache={force || undefined}
       data-tip={status?.loading ? 'Stop Loading' : force ? 'Refresh (Ignore Cache)' : 'Reload'}
@@ -237,7 +240,10 @@ export function SidebarMenu() {
   }
   return (
     <Popover className="sidebar-options" width={200} height={dev ? 176 : 96} point={point}>
-      <button disabled={!status} onClick={() => execute('reload')}>
+      <button
+        disabled={!status && !page?.url.startsWith('arc://settings')}
+        onClick={() => execute('reload')}
+      >
         <ReloadIcon size={18} />
         Reload
         <Keys action="reload" />

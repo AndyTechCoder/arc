@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { applyPatches, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
-import type { Bootstrap, Events, MediaStatus, PermissionRequest } from '../shared/bridge'
+import type { Bootstrap, Events, MediaStatus, PermissionRequest, PageHistory } from '../shared/bridge'
 import type { RecentService } from '../shared/preview'
 import type { SplitDrop } from '../shared/splitDrop'
 import type { ID, Page, Position, Theme, Workspace } from '../shared/types'
@@ -120,6 +120,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   selected: Record<ID, ID | null>
   mru: ID[]
   awake: Record<ID, GuestState>
+  settingsHistory: Record<ID, PageHistory & { reload?: number }>
   multi: ID[]
   closedPins: { profileId: ID; spaceId: ID; id: ID; activePage: ID; pages: Page[]; when: number }[]
   peek?: Page
@@ -344,6 +345,9 @@ function reconcile(s: BrowserState) {
     })
     if (remaining.length !== s.closedPins.length) s.closedPins = remaining
   }
+  for (const [id, history] of Object.entries(s.settingsHistory)) {
+    if (pageById(s, id)?.url !== history.entries[history.index]?.url) delete s.settingsHistory[id]
+  }
   const live = new Set<ID>()
   for (const [owner, preview] of Object.entries(s.parked)) {
     const parent = tabById(s.data, owner)
@@ -534,6 +538,7 @@ export function init(boot: Bootstrap) {
         .map((i) => i.id),
     ].slice(0, 80),
     awake: {},
+    settingsHistory: {},
     parked: {},
     sharing: [],
     permissions: [],

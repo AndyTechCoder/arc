@@ -31,6 +31,7 @@ export interface WindowState {
   menu?: {
     web: boolean
     easel?: boolean
+    browserSettings?: boolean
     pinned: boolean
     peek: boolean
     loading: boolean
@@ -189,6 +190,7 @@ export type SheetRequest =
 export type SheetChoice = 'cancel' | 'accept' | 'suppress'
 export const installDelay = 500
 export interface Requests {
+  secureDNS: [import('./dns').ResolverChoice | undefined, import('./dns').ResolverChoice]
   sheetAnswer: [{ id: string; choice: SheetChoice | 'shown' }, boolean]
   sidebarBackups: [undefined, import('./recovery').BackupEntry[]]
   saveSidebar: [undefined, string]
@@ -237,6 +239,7 @@ export interface Requests {
   commandMemory: [{ profileId: ID; query: string }, { choice?: string; usage: Record<string, number> }]
   recordPick: [{ profileId: ID; query: string; choice: string }, void]
   forget: [{ profileId: ID; url: string }, void]
+  siteCounts: [ID, { domain: string; count: number }[]]
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
   favicon: [{ id: number; url: string }, string | null]
   guest: [{ id: number; op: GuestOp; index?: number }, PageHistory | string | void]
@@ -305,6 +308,7 @@ export interface Requests {
 }
 
 export interface Events {
+  resolverChanged: import('./dns').ResolverChoice
   sheet: SheetRequest
   sheetClosed: string
   sidebarRestored: Snapshot & { owner: boolean }

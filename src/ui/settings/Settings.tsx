@@ -385,6 +385,16 @@ function Advanced() {
         />
         <Option label="Enable Boosts on websites you visit" icon={Zap} color="#f5a300" name="boosts" />
       </Card>
+      <Card>
+        <Row label="Browser settings">
+          <button
+            className="pref-button"
+            onClick={() => void request('command', { id: 'browserSettings' })}
+          >
+            More Settings…
+          </button>
+        </Row>
+      </Card>
       <Languages />
       <Card>
         <Option label="Check spelling while typing" icon={Check} color="#1cbd89" name="spellcheck" />

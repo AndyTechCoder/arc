@@ -1,0 +1,285 @@
+import { useEffect, useState } from 'react'
+import { CircleUserRound, ExternalLink, FolderOpen, X } from 'lucide-react'
+import { languageName, languages, targetLanguage } from '../../shared/languages'
+import type { Appearance } from '../../shared/types'
+import { execute, settings } from '../browser/actions'
+import { preference } from '../settings/Fields'
+import { notifyError, request, useUI } from '../store'
+import { editProfile, Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
+
+function DefaultBrowser() {
+  const [isDefault, setDefault] = useState(useUI((s) => s.defaultBrowser))
+  const focused = useUI((s) => s.focused)
+  useEffect(() => {
+    if (focused) void request('defaultBrowser', undefined).then(setDefault, notifyError)
+  }, [focused])
+  return (
+    <Group title="Default browser">
+      <Row
+        label={
+          isDefault ? 'Arc Rebuilt is your default browser' : 'Make Arc Rebuilt your default browser'
+        }
+      >
+        {!isDefault && (
+          <button className="ws-button" onClick={() => execute('defaultBrowser')}>
+            Make default
+          </button>
+        )}
+      </Row>
+    </Group>
+  )
+}
+function Downloads({ profile: p }: SectionProps) {
+  const [folder, setFolder] = useState('')
+  const focused = useUI((s) => s.focused)
+  const ask = useUI((s) => p.askDownload ?? s.data.settings.askDownload)
+  useEffect(() => {
+    let active = true
+    if (focused)
+      void request('downloadPath', p.id).then((path) => {
+        if (active) setFolder(path)
+      }, notifyError)
+    return () => {
+      active = false
+    }
+  }, [p.id, focused])
+  const choose = (reset = false) =>
+    void request('chooseDownloadPath', { profileId: p.id, reset }).then(setFolder, notifyError)
+  return (
+    <Group title="Downloads">
+      <Row label="Location" detail={folder}>
+        <button
+          className="ws-round"
+          onClick={() => void request('openDownloads', p.id)}
+          aria-label="Show in folder"
+        >
+          <FolderOpen size={18} />
+        </button>
+        <button className="ws-button" onClick={() => choose()}>
+          Change
+        </button>
+      </Row>
+      <Switch
+        label="Ask where to save each file before downloading"
+        value={ask}
+        change={(value) =>
+          editProfile(p.id, (q) => {
+            q.askDownload = value
+          })
+        }
+      />
+      <Jump label="Restore default download location" action={() => choose(true)} />
+      <Jump label="Show downloads" action={() => execute('downloads')} />
+    </Group>
+  )
+}
+function Languages() {
+  const prefs = useUI((s) => s.data.settings)
+  const [bytes, size] = useState(0)
+  useEffect(() => {
+    void request('translationStorage', {}).then(size, notifyError)
+  }, [])
+  return (
+    <>
+      <Group title="Spell check">
+        <Setting label="Check for spelling errors when you type text on web pages" name="spellcheck" />
+      </Group>
+      <Group title="Translation">
+        <Row
+          label="Translate into this language"
+          detail="Translation runs on this device. Arc downloads language packs from Mozilla when you first use them."
+        >
+          <select
+            aria-label="Translate into this language"
+            value={prefs.translateTarget}
+            onChange={(e) => preference('translateTarget', e.target.value)}
+          >
+            <option value="">
+              Automatic ({languageName(targetLanguage({ translateTarget: '' }, navigator.language))})
+            </option>
+            {languages.map((code) => (
+              <option key={code} value={code}>
+                {languageName(code)}
+              </option>
+            ))}
+          </select>
+        </Row>
+        <Row
+          label="Never offer to translate these sites"
+          detail={!prefs.translateNeverHosts.length ? 'No sites added' : undefined}
+        >
+          {prefs.translateNeverHosts.length > 0 && (
+            <button className="ws-button" onClick={() => preference('translateNeverHosts', [])}>
+              Reset
+            </button>
+          )}
+        </Row>
+        {prefs.translateNeverHosts.map((site) => (
+          <Row key={site} label={site}>
+            <button
+              className="ws-round"
+              aria-label={'Remove ' + site}
+              onClick={() =>
+                preference(
+                  'translateNeverHosts',
+                  prefs.translateNeverHosts.filter((v) => v !== site),
+                )
+              }
+            >
+              <X size={18} />
+            </button>
+          </Row>
+        ))}
+        {bytes > 0 && (
+          <Row
+            label="Downloaded language packs"
+            detail={Math.ceil(bytes / 1000000) + ' MB on this device'}
+          >
+            <button
+              className="ws-button"
+              onClick={() => void request('translationStorage', { clear: true }).then(size, notifyError)}
+            >
+              Remove downloads
+            </button>
+          </Row>
+        )}
+      </Group>
+    </>
+  )
+}
+
+export function Other(props: SectionProps) {
+  const { profile: p, route, go } = props
+  const prefs = useUI((s) => s.data.settings)
+  const version = useUI((s) => s.version)
+  const chromium = useUI((s) => s.chromium)
+  switch (route) {
+    case '':
+      return (
+        <>
+          <Group title="Your profile">
+            <Jump
+              label={p.name}
+              detail="Manage profiles"
+              icon={CircleUserRound}
+              action={() => settings('Profiles')}
+            />
+            <Jump label="Import bookmarks and settings" action={() => execute('import')} />
+            <Jump label="Privacy and security" action={() => go('privacy')} />
+          </Group>
+          <Group title="Arc">
+            <Jump label="Space and Sidebar settings" action={() => settings('General')}>
+              <ExternalLink size={17} />
+            </Jump>
+            <Jump label="Keyboard shortcuts" action={() => settings('Shortcuts')}>
+              <ExternalLink size={17} />
+            </Jump>
+            <Jump label="Advanced settings" action={() => settings('Advanced')}>
+              <ExternalLink size={17} />
+            </Jump>
+          </Group>
+        </>
+      )
+    case 'appearance':
+      return (
+        <Group title="Appearance">
+          <Row label="Mode">
+            <select
+              aria-label="Mode"
+              value={prefs.appearance}
+              onChange={(e) => preference('appearance', e.target.value as Appearance)}
+            >
+              <option value="auto">Device</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </Row>
+          <Jump label="Customize the current Space" action={() => execute('theme')} />
+          <Setting label="Show full URL when Toolbar is enabled" name="fullURL" />
+          <Setting label="Allow websites to get your theme data" name="shareTheme" />
+          <Jump label="App icon" action={() => settings('Icon')} />
+        </Group>
+      )
+    case 'performance':
+      return (
+        <>
+          <Group title="Memory">
+            <Switch
+              label="Memory Saver"
+              detail="Put inactive tabs to sleep to free up memory. Playing tabs stay awake."
+              value={!!prefs.sleepMinutes}
+              change={(v) => preference('sleepMinutes', v ? 30 : 0)}
+            />
+            {!!prefs.sleepMinutes && (
+              <Row label="Put inactive tabs to sleep after">
+                <select
+                  aria-label="Put inactive tabs to sleep after"
+                  value={prefs.sleepMinutes}
+                  onChange={(e) => preference('sleepMinutes', Number(e.target.value))}
+                >
+                  {[5, 15, 30, 60, 120, 240].map((n) => (
+                    <option key={n} value={n}>
+                      {n < 60 ? n + ' minutes' : n === 60 ? '1 hour' : n / 60 + ' hours'}
+                    </option>
+                  ))}
+                </select>
+              </Row>
+            )}
+            <Jump label="Task manager" action={() => execute('taskManager')} />
+          </Group>
+        </>
+      )
+    case 'defaultBrowser':
+      return <DefaultBrowser />
+    case 'onStartup':
+      return (
+        <Group title="On startup">
+          <Setting label="When opening Arc, restore windows from previous session" name="restoreTabs" />
+          <Setting label="Warn before quitting" name="warnBeforeQuit" />
+        </Group>
+      )
+    case 'accessibility':
+      return (
+        <Group title="Accessibility">
+          <Setting label="Animate transitions" name="animations" />
+          <Setting label="Play Arc sound effects" name="sounds" />
+          <Jump label="Customize keyboard shortcuts" action={() => settings('Shortcuts')} />
+        </Group>
+      )
+    case 'system':
+      return (
+        <Group title="System">
+          <Setting label="Allow window dragging from the top of webpages" name="dragFromTop" />
+          <Setting label="Automatically enable Developer Mode on localhost" name="devLocalhost" />
+          <Setting
+            label="Enable Picture in Picture when you leave a video tab"
+            name="pictureInPicture"
+          />
+          <Jump label="Show Arc data folder" action={() => execute('revealData')} />
+        </Group>
+      )
+    case 'downloads':
+      return <Downloads {...props} />
+    case 'languages':
+      return <Languages />
+    case 'help':
+      return (
+        <Group title="About Arc Rebuilt">
+          <Row label="Arc Rebuilt" detail={'Version ' + version + ' · Chromium ' + chromium}>
+            <button className="ws-button" onClick={() => execute('checkUpdates')}>
+              Check for updates
+            </button>
+          </Row>
+          <Jump label="About this build" action={() => execute('about')} />
+          <Jump label="Report an issue" action={() => execute('contact')}>
+            <ExternalLink size={17} />
+          </Jump>
+          <Jump label="Privacy" action={() => execute('privacy')}>
+            <ExternalLink size={17} />
+          </Jump>
+        </Group>
+      )
+    default:
+      return null
+  }
+}

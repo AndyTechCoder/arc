@@ -31,6 +31,7 @@ export function separateWorkspace(
     data.media = main.media
   } else {
     profile.engine = parent.engine
+    if (parent.blockedPermissions) profile.blockedPermissions = [...parent.blockedPermissions]
     profile.searches = structuredClone(parent.searches)
     profile.askDownload = parent.askDownload
     profile.suggest = false

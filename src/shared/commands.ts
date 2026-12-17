@@ -15,6 +15,12 @@ export const COMMANDS = [
   action('newTab', 'New Tab', 'Mod+T'),
   action('location', 'Open Command Bar', 'Mod+L', 'address url location'),
   action('settings', 'Settings…', 'Mod+,', 'preferences'),
+  action(
+    'browserSettings',
+    'More Settings…',
+    undefined,
+    'browser settings security dns site settings languages arc://settings',
+  ),
   action('newWindow', 'New Window', 'Mod+N'),
   action('blank', 'Blank Window', 'Mod+Ctrl+N', 'this window standalone new'),
   action('incognito', 'New Incognito Window', 'Mod+Shift+N', 'private window'),

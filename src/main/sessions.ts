@@ -68,11 +68,10 @@ export function answerPermission(ctx: WindowContext, { id, allow, save }: Reques
 }
 
 function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
-  const policy = (origin: string, keys: string[]) =>
-    checkGrants(
-      ctx.shared.data.profiles.find((p) => p.id === profileId)?.sites[origin]?.permissions,
-      keys,
-    )
+  const policy = (origin: string, keys: string[]) => {
+    const p = ctx.shared.data.profiles.find((p) => p.id === profileId)
+    return checkGrants(p?.sites[origin]?.permissions, keys, p?.blockedPermissions)
+  }
   ses.setPermissionCheckHandler((guest, permission, requestingOrigin, details) => {
     const origin = webURL(requestingOrigin)?.origin
     if (!origin || (guest && origin !== webURL(guest.getURL())?.origin)) return false

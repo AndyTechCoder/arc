@@ -1,5 +1,5 @@
 import { type Grant, type Profile, type SitePreferences } from '../../shared/types'
-import { setGrant } from '../../shared/permissions'
+import { setGrant, siteGrant } from '../../shared/permissions'
 import { patchWorkspace } from '../store'
 import { Choice } from './Fields'
 
@@ -45,7 +45,7 @@ export function SitePermissions({
     <div className="site-permissions">
       {all.map(([key, label]) => {
         if (only && key !== only) return null
-        const value = active?.[key] ?? (key.startsWith('media:') ? active?.media : undefined)
+        const value = siteGrant(active, key)
         return (
           <div className="permission-choice" key={key}>
             <span>{label}</span>
@@ -59,7 +59,9 @@ export function SitePermissions({
                 })
               }
             >
-              <option value="ask">Ask</option>
+              <option value="ask">
+                {profile.blockedPermissions?.includes(key) ? 'Block (default)' : 'Ask'}
+              </option>
               <option value="allow">Allow</option>
               <option value="deny">Block</option>
             </Choice>

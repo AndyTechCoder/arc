@@ -38,6 +38,14 @@ When a top-level page reports an input edit, Arc Rebuilt keeps a flag in memory 
 
 Apps that macOS allows to send Apple Events to Arc Rebuilt can inspect regular windows, titles and URLs and control tabs. The browser withholds Incognito tab and Space details. The optional **Allow JavaScript from Apple Events** switch applies only to this launch and requires a separate confirmation. It lets authorized apps read and change the selected website using JavaScript. A website may be signed in. Review [script permissions](applescript.md#permissions-and-limits) before enabling it.
 
+## DNS and internal settings
+
+The default is Chromium’s automatic mode. It uses your system’s resolver and can upgrade to DNS over HTTPS when supported. In `arc://settings/security`, choosing a specific provider sends lookups to that provider without a fallback to unencrypted DNS. An unreachable provider may prevent sites from loading. To undo the change, reopen the same settings page offline and select **OS default (when available)**.
+
+The choice affects every Profile and window, including Incognito. Only a regular window can change it. The address for a custom provider can contain private information. Arc stores it locally in the library database and leaves it out of the Sidebar and its backups. A settings link can open the page but cannot set the resolver. The chooser does not send test queries.
+
+The **All sites** list combines saved site settings with cookie counts grouped by domain. The main process reads cookies from the current Profile. The settings tab receives domain names and counts only. A site using only local storage may be absent. Deleting data for one site may sign you out of related subdomains.
+
 ## Site access
 
 A permission request shows the website's host and any nonstandard port. **Not Now** declines this request. **Allow** remembers the choice for this origin in the Profile. Click the information badge or right-click the request for **Allow Once** and **Block**. Using the lock on the card or **Site Control Center** lets you review or change permissions. A site setting changed there also resolves its pending request.

@@ -65,6 +65,8 @@ On Linux most Command shortcuts use Control. In **Settings → Shortcuts**, sele
 
 The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/screenshots/folder-preview.png) show two more states. Screenshots are from [the macOS test run](https://github.com/AndyTechCoder/arc/actions/runs/49909874512). The first is a native window capture. The in-app snapshots omit macOS window buttons.
 
+Open **Settings → Advanced → More Settings…** or type `arc://settings` in the Command Bar. Search for DNS, downloads, memory, site search or permissions. **Site settings** applies to the current Profile. You can block requests for a permission by default and make exceptions for specific sites. **Use secure DNS** applies to all windows and starts with the system provider.
+
 To allow ads on one site, open **Site Control Center → Block Ads & Trackers**. Turn on **Settings → General → Block Cookie Banners** to hide supported banners. Both features use [local filter lists](assets/filters/NOTICE.txt).
 
 To let sites adapt to your Space, enable **Settings → Advanced → Allow websites to get your theme data**. Sites can use properties such as `var(--arc-palette-background)` and `var(--arc-palette-title)`. See [site access](docs/privacy.md#site-access) for the privacy implications.

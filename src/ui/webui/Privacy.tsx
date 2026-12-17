@@ -1,0 +1,154 @@
+import { useState } from 'react'
+import { Cookie, LockKeyhole, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { HOUR } from '../../shared/workspace'
+import type { ClearKind } from '../../shared/bridge'
+import { execute } from '../browser/actions'
+import { notifyError, request, toast } from '../store'
+import { Group, Jump, Row, Setting, type SectionProps } from './Rows'
+import { SecureDNS } from './SecureDNS'
+import { Permissions } from './Permissions'
+
+function DeleteData({ profile, go }: SectionProps) {
+  const [items, change] = useState<ClearKind[]>(['history', 'cache'])
+  const [range, choose] = useState(0)
+  const [busy, wait] = useState(false)
+  async function remove() {
+    if (busy || !items.length) return
+    wait(true)
+    try {
+      await request('clear', {
+        profileId: profile.id,
+        kinds: items,
+        since: range ? Date.now() - range * HOUR : 0,
+      })
+      toast('Browsing data cleared')
+      go('privacy')
+    } catch (e) {
+      notifyError(e)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <>
+      <h3>Delete browsing data from {profile.name}</h3>
+      <Row label="History range">
+        <select
+          aria-label="History range"
+          value={range}
+          onChange={(e) => choose(Number(e.target.value))}
+        >
+          <option value={1}>Last hour</option>
+          <option value={24}>Last 24 hours</option>
+          <option value={168}>Last 7 days</option>
+          <option value={672}>Last 4 weeks</option>
+          <option value={0}>All time</option>
+        </select>
+      </Row>
+      {(
+        [
+          ['history', 'Browsing history', 'Keep archived tabs and the items in your Sidebar.'],
+          [
+            'cookies',
+            'Cookies and other site data',
+            'Sign out of most sites and clear local data, including unsaved drafts, for all time.',
+          ],
+          [
+            'cache',
+            'Cached images and files',
+            'Clear the full cache. Some sites may load more slowly on your next visit.',
+          ],
+        ] as const
+      ).map(([key, label, note]) => (
+        <label key={key} className="ws-row">
+          <input
+            type="checkbox"
+            disabled={busy}
+            checked={items.includes(key)}
+            aria-label={label}
+            onChange={(e) => change(e.target.checked ? [...items, key] : items.filter((v) => v !== key))}
+          />
+          <span className="ws-name">
+            {label}
+            <span className="ws-detail">{note}</span>
+          </span>
+        </label>
+      ))}
+      <div className="ws-actions">
+        <button disabled={busy} className="ws-button" onClick={() => go('privacy')}>
+          Cancel
+        </button>
+        <button
+          disabled={busy || !items.length}
+          className="ws-button main"
+          onClick={() => void remove()}
+        >
+          {busy ? 'Deleting…' : 'Delete data'}
+        </button>
+      </div>
+    </>
+  )
+}
+
+export function Privacy(props: SectionProps) {
+  const { route, go } = props
+  if (route === 'privacy')
+    return (
+      <>
+        <Group title="Privacy and security">
+          <Jump
+            icon={Trash2}
+            label="Delete browsing data"
+            detail="Delete history, cookies, cache, and more"
+            action={() => go('clearBrowserData')}
+          />
+          <Jump
+            icon={Cookie}
+            label="Cookies and site data"
+            detail="Review sites with cookies and delete stored data"
+            action={() => go('content/all')}
+          />
+          <Jump
+            icon={LockKeyhole}
+            label="Security"
+            detail="Secure DNS, ad blocking, and tracker protection"
+            action={() => go('security')}
+          />
+          <Jump
+            icon={SlidersHorizontal}
+            label="Site settings"
+            detail="Controls what information sites can use and show (location, camera, notifications, and more)"
+            action={() => go('content')}
+          />
+        </Group>
+        <Group>
+          <Setting
+            label="Block cookie banners"
+            name="blockCookieBanners"
+            detail="Hide common cookie requests using local filter lists."
+          />
+          <Jump label="Privacy in Arc Rebuilt" icon={ShieldCheck} action={() => execute('privacy')} />
+        </Group>
+      </>
+    )
+  if (route === 'clearBrowserData') return <DeleteData {...props} />
+  if (route === 'security')
+    return (
+      <>
+        <h3>Protection</h3>
+        <Setting
+          label="Block common ads and trackers"
+          name="blockAds"
+          detail="Use local filter lists. To allow ads on a site, open its Site Control Center."
+        />
+        <Setting
+          label="Enable Boosts on websites you visit"
+          name="boosts"
+          detail="Apply your saved styles and changes when you open matching websites."
+        />
+        <h3>Advanced</h3>
+        <SecureDNS />
+      </>
+    )
+  return <Permissions {...props} />
+}

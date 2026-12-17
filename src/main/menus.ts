@@ -70,8 +70,8 @@ export function syncViewMenu(ctx: WindowContext) {
     'resetSpace',
     browser && (space.pinned.length > 0 || !!profileFor(ctx.store.data, space).favorites.length),
   )
-  command('back', web && (!!active?.back || !!little))
-  command('forward', web && !!active?.forward)
+  command('back', (web || !!active?.browserSettings) && (!!active?.back || !!little))
+  command('forward', (web || !!active?.browserSettings) && !!active?.forward)
   command('stop', web && !!active?.loading)
   command('clearArchive', ctx.store.data.archive.length > 0)
   // Share remains available in an empty Space. With no address to share
@@ -104,7 +104,9 @@ export function syncViewMenu(ctx: WindowContext) {
   ])
     command(
       id,
-      web || (!!active?.easel && ['zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload'].includes(id)),
+      web ||
+        (!!active?.browserSettings && ['reload', 'forceReload', 'find'].includes(id)) ||
+        (!!active?.easel && ['zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload'].includes(id)),
     )
   for (const id of ['split', 'vertical']) command(id, main && paneCount > 0 && paneCount < MAX_PANES)
   for (const id of ['removePane', 'separate', 'expandPane']) command(id, main && paneCount > 1)

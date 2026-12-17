@@ -233,3 +233,11 @@ The six reference clips in `ARC_HomeButton.bundle` were examined locally at fram
 ## Empty tab area
 
 In [the color comparison](https://github.com/VictorKildahl/cra/issues/669), the empty dark page follows the Space gradient. [Measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#the-empty-card-and-the-gradients-direction-arc-1174-21-nov-2026-issue-669-offline-arc) show a 17–22 level increase per channel on Dark and a 69–80 percent white layer on Light. The browser adds 20 before the window material is composited, keeping its transmission unchanged. The light opacity is interpolated from the theme's brightness. The desktop test samples four heights on dark and pastel themes and compares the pixels with the material alone.
+
+## Browser settings
+
+Arc’s [Advanced pane](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) links to a second destination at `arc://settings`. The [resolver observations](https://github.com/VictorKildahl/cra/issues/110) put Secure DNS in the Security section with automatic mode and no chosen endpoint. The provider templates follow [Chromium’s public list](https://github.com/chromium/chromium/blob/main/net/dns/public/doh_provider_entry.cc). Electron exposes [configureHostResolver](https://www.electronjs.org/docs/latest/api/app#appconfigurehostresolveroptions) for the process.
+
+The settings tab is implemented in the trusted window. The reference Chromium 156 Linux settings page in an empty profile measured 56 px for the header, 266 px for navigation and 680 px for full-width sections. The drawer takes over at 980 px. This build bases the breakpoint on the pane width so it works inside Split View. It includes the preferences backed by the local browser, with a smaller list of sections than Chrome. Google services, password sync and enterprise policy controls are absent. Back and Forward between sections stay in this window. Reopening the browser restores the section address.
+
+The tests use a local server, temporary Profiles and fake media devices. They exercise the automatic and disabled DNS modes and record the secure provider API arguments without routing test activity through a third-party resolver.

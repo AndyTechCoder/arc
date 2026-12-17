@@ -1,0 +1,100 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { asAddress, internalURL } from '../../src/shared/urls'
+import {
+  settingsPages,
+  settingsRoute,
+  settingsURL,
+  visitSettings,
+  type SettingsRoute,
+} from '../../src/shared/browserSettings'
+import { dnsEndpoint, dnsProviders, resolverChoice, resolverOptions } from '../../src/shared/dns'
+
+test('Settings only accepts named routes and preserves the canonical subpage spelling', () => {
+  for (const key of Object.keys(settingsPages) as SettingsRoute[]) {
+    const url = settingsURL(key)
+    assert.equal(settingsRoute(url), key)
+    assert.equal(asAddress(url.toUpperCase() + '/'), url)
+    assert.equal(asAddress(url.replace(/^arc:/, 'chrome:')), url)
+    assert.equal(internalURL(url), true)
+    assert.equal(internalURL(url.replace(/^arc:/, 'chrome:')), false)
+  }
+  for (const url of [
+    'arc://settings/dead',
+    'arc://settings/invalid',
+    'arc://settings/security?dns=external',
+    'arc://settings/security#x',
+    'arc://settings//security',
+    'arc://settings/../security',
+    'arc://unknown/abc',
+    'chrome://flags',
+    'chrome://settings/123',
+  ]) {
+    assert.equal(settingsRoute(url), undefined)
+    assert.equal(internalURL(url), false)
+    assert.equal(asAddress(url), null)
+  }
+})
+
+test('Settings history branches after going back and forgets entries on external replacement', () => {
+  const s = visitSettings(undefined, '', 'privacy')
+  const next = visitSettings(s, 'privacy', 'security')
+  const branch = visitSettings({ ...next, index: 1 }, 'privacy', 'content')
+  assert.deepEqual(
+    next.entries.map((i) => i.url),
+    ['arc://settings', 'arc://settings/privacy', 'arc://settings/security'],
+  )
+  assert.deepEqual(
+    branch.entries.map((i) => i.url),
+    ['arc://settings', 'arc://settings/privacy', 'arc://settings/content'],
+  )
+  assert.equal(branch.index, 2)
+  assert.deepEqual(
+    visitSettings(next, 'search', 'searchEngines').entries.map((i) => i.url),
+    ['arc://settings/search', 'arc://settings/searchEngines'],
+  )
+})
+
+test('Secure DNS defaults to Chromium automatic with no seeded provider', () => {
+  assert.deepEqual(resolverOptions({ mode: 'automatic' }), {
+    secureDnsMode: 'automatic',
+    secureDnsServers: [],
+  })
+  assert.deepEqual(resolverChoice({ mode: 'off', endpoint: 'https://ignored.test' }), { mode: 'off' })
+  for (const { endpoint } of dnsProviders) {
+    assert.equal(dnsEndpoint(endpoint), endpoint)
+    assert.deepEqual(resolverOptions({ mode: 'secure', endpoint }), {
+      enableBuiltInResolver: true,
+      secureDnsMode: 'secure',
+      secureDnsServers: [endpoint],
+    })
+  }
+  assert.equal(dnsEndpoint('https://EXAMPLE.test:443/doH{?dns}'), 'https://example.test/doH{?dns}')
+  assert.equal(
+    dnsEndpoint('https://[::1]:8143/dns-query?filter=1{&dns}'),
+    'https://[::1]:8143/dns-query?filter=1{&dns}',
+  )
+  for (const endpoint of [
+    false,
+    '',
+    '\t',
+    'http://example.test',
+    'https://host:123@other.test',
+    'https://@foo',
+    'https:///foo',
+    'https://a..b',
+    'https://a/dns#token',
+    'https://a/a%zz',
+    'https://a/\\foo',
+    'https://example.test/dns\n',
+    'https://a/dns?i=1{?dns}',
+    'https://a/{&dns}',
+    'https://a/{?wrong}',
+    'https://a/{?dns}/foo',
+    'https://a/a https://b/a',
+    'https://a/' + 'b'.repeat(2048),
+  ]) {
+    assert.equal(resolverChoice({ mode: 'secure', endpoint }), undefined, String(endpoint))
+  }
+  assert.equal(resolverChoice({ mode: 'anything' }), undefined)
+})

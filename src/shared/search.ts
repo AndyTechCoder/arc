@@ -124,3 +124,25 @@ export function completeAddress(input: string, url?: string) {
   )
   return value?.slice(input.length) ?? ''
 }
+
+export function validateSearch(profile: Profile, draft: SiteSearch) {
+  const result = {
+    ...draft,
+    name: draft.name.trim(),
+    keyword: draft.keyword.toLowerCase().trim(),
+    template: draft.template.trim(),
+  }
+  const { keyword, template } = result
+  if (!result.name || !keyword || /\s/.test(keyword)) return 'Use a name and a shortcut without spaces.'
+  if (profile.searches.some((s) => s.keyword === keyword && s.id !== result.id))
+    return 'That shortcut is already in use.'
+  if (!template.includes('%s') || !webURL(template.replaceAll('%s', 'test')))
+    return 'Include %s in a web address where the search terms should go.'
+  return result
+}
+
+export function upsertSearch(profile: Profile, result: SiteSearch) {
+  const index = profile.searches.findIndex((s) => s.id === result.id)
+  if (index < 0) profile.searches.push(result)
+  else profile.searches[index] = result
+}

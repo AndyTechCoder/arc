@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Bell, ChevronRight, Minus, Pencil, Plus, Shield, Trash2, type LucideIcon } from 'lucide-react'
-import { ENGINES, webURL } from '../../shared/urls'
+import { upsertSearch, validateSearch } from '../../shared/search'
+import { ENGINES } from '../../shared/urls'
 import { newProfile, removeDocument, uid } from '../../shared/workspace'
 import type { Profile, SearchEngine, SiteSearch } from '../../shared/types'
 import {
@@ -35,24 +36,9 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
   function save(e: FormEvent) {
     e.preventDefault()
     if (!draft) return
-    const result = {
-      ...draft,
-      name: draft.name.trim(),
-      keyword: draft.keyword.toLowerCase().trim(),
-      template: draft.template.trim(),
-    }
-    const { keyword, template } = result
-    if (!result.name || !keyword || /\s/.test(keyword))
-      return fail('Use a name and a shortcut without spaces.')
-    if (p.searches.some((s) => s.keyword === keyword && s.id !== result.id))
-      return fail('That shortcut is already in use.')
-    if (!template.includes('%s') || !webURL(template.replaceAll('%s', 'test')))
-      return fail('Include %s in a web address where the search terms should go.')
-    change(p.id, (profile) => {
-      const index = profile.searches.findIndex((s) => s.id === result.id)
-      if (index < 0) profile.searches.push(result)
-      else profile.searches[index] = result
-    })
+    const result = validateSearch(p, draft)
+    if (typeof result === 'string') return fail(result)
+    change(p.id, (profile) => upsertSearch(profile, result))
     edit(undefined)
     fail('')
   }

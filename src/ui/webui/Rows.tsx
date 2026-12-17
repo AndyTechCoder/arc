@@ -1,0 +1,74 @@
+import type { ReactNode } from 'react'
+import { ChevronRight, type LucideIcon } from 'lucide-react'
+import type { SettingsRoute } from '../../shared/browserSettings'
+import type { Profile, Preferences } from '../../shared/types'
+import { patchWorkspace, useUI } from '../store'
+import { preference } from '../settings/Fields'
+
+export type SectionProps = { profile: Profile; route: SettingsRoute; go: (route: SettingsRoute) => void }
+export function editProfile(id: string, edit: (p: Profile) => void) {
+  patchWorkspace((data) => {
+    const profile = data.profiles.find((p) => p.id === id)
+    if (profile) edit(profile)
+  })
+}
+
+type RowProps = { label: string; detail?: ReactNode; icon?: LucideIcon; children?: ReactNode }
+function Title({ label, detail, icon: Icon }: RowProps) {
+  return (
+    <>
+      {Icon && <Icon className="ws-icon" size={19} />}
+      <span className="ws-name">
+        {label}
+        {detail && <span className="ws-detail">{detail}</span>}
+      </span>
+    </>
+  )
+}
+export function Row({ children, ...props }: RowProps) {
+  return (
+    <div className="ws-row">
+      <Title {...props} />
+      {children}
+    </div>
+  )
+}
+export function Jump({ action, children, ...props }: RowProps & { action: () => void }) {
+  return (
+    <button className="ws-row" aria-label={props.label} onClick={action}>
+      <Title {...props} />
+      {children ?? <ChevronRight size={16} strokeWidth={2.4} />}
+    </button>
+  )
+}
+export function Switch({
+  value,
+  change,
+  ...props
+}: RowProps & { value: boolean; change: (value: boolean) => void }) {
+  return (
+    <button
+      className="ws-row"
+      role="switch"
+      aria-label={props.label}
+      aria-checked={value}
+      onClick={() => change(!value)}
+    >
+      <Title {...props} />
+      <span className="ws-switch" />
+    </button>
+  )
+}
+type Flag = { [K in keyof Preferences]-?: Preferences[K] extends boolean ? K : never }[keyof Preferences]
+export function Setting({ name, ...props }: RowProps & { name: Flag }) {
+  const value = useUI((s) => s.data.settings[name])
+  return <Switch {...props} value={value} change={(next) => preference(name, next)} />
+}
+export function Group({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section className="ws-group">
+      {title && <h2>{title}</h2>}
+      <div className="ws-card">{children}</div>
+    </section>
+  )
+}

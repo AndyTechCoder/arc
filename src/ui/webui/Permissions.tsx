@@ -1,0 +1,368 @@
+import { useEffect, useState } from 'react'
+import {
+  Bell,
+  Camera,
+  Clipboard,
+  Database,
+  MapPin,
+  Mic,
+  MousePointer2,
+  Network,
+  Piano,
+  SlidersHorizontal,
+  Type,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
+import { settingsPages, type SettingsRoute } from '../../shared/browserSettings'
+import { setGrant, siteGrant } from '../../shared/permissions'
+import type { Grant, Profile } from '../../shared/types'
+import { asAddress, webURL } from '../../shared/urls'
+import { notifyError, request, toast, useUI } from '../store'
+import { siteEdit } from '../settings/Permissions'
+import { editProfile, Group, Jump, Row, type SectionProps } from './Rows'
+
+type Permission = {
+  route: SettingsRoute
+  key: string
+  description: string
+  icon: LucideIcon
+}
+const categories: Permission[] = [
+  { route: 'content/location', key: 'geolocation', description: 'see your location', icon: MapPin },
+  { route: 'content/camera', key: 'media:video', description: 'use your camera', icon: Camera },
+  { route: 'content/microphone', key: 'media:audio', description: 'use your microphone', icon: Mic },
+  {
+    route: 'content/notifications',
+    key: 'notifications',
+    description: 'send notifications',
+    icon: Bell,
+  },
+  {
+    route: 'content/clipboard',
+    key: 'clipboard-read',
+    description: 'read your clipboard',
+    icon: Clipboard,
+  },
+  {
+    route: 'content/pointerLock',
+    key: 'pointerLock',
+    description: 'lock your mouse pointer',
+    icon: MousePointer2,
+  },
+  {
+    route: 'content/localFonts',
+    key: 'local-fonts',
+    description: 'use fonts installed on your device',
+    icon: Type,
+  },
+  { route: 'content/midiDevices', key: 'midi', description: 'connect to MIDI devices', icon: Piano },
+  {
+    route: 'content/localNetwork',
+    key: 'local-network',
+    description: 'connect to devices on your network',
+    icon: Network,
+  },
+]
+function description(item: Permission, blocked?: boolean) {
+  return (blocked ? 'Don’t allow sites to ' : 'Sites can ask to ') + item.description
+}
+
+function exceptions(p: Profile, key: string) {
+  return Object.keys(p.sites)
+    .filter((site) => siteGrant(p.sites[site]?.permissions, key))
+    .sort()
+}
+
+function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permission }) {
+  const blocked = !!p.blockedPermissions?.includes(item.key)
+  const sites = exceptions(p, item.key)
+  const [draft, add] = useState<Grant>()
+  const [input, edit] = useState('')
+  const [error, fail] = useState('')
+  function change(origin: string, grant?: Grant) {
+    siteEdit(p.id, origin, (site) => setGrant((site.permissions ??= {}), item.key, grant))
+  }
+  return (
+    <>
+      <h3>Default behavior</h3>
+      <span className="ws-explanation">
+        Sites automatically follow this setting when you visit them.
+      </span>
+      <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
+        {[false, true].map((value) => (
+          <label key={String(value)} className="ws-row">
+            <input
+              type="radio"
+              name={'permission-' + item.key}
+              checked={value === blocked}
+              onChange={() => {
+                editProfile(p.id, (q) => {
+                  const keys = new Set(q.blockedPermissions)
+                  if (value) keys.add(item.key)
+                  else keys.delete(item.key)
+                  q.blockedPermissions = [...keys]
+                })
+              }}
+            />
+            {description(item, value)}
+          </label>
+        ))}
+      </div>
+      <h3>Customized behaviors</h3>
+      <span className="ws-explanation">
+        Sites listed below follow a custom setting instead of the default.
+      </span>
+      {(['deny', 'allow'] as const).map((grant) => {
+        const label = (grant === 'allow' ? 'Allowed to ' : 'Not allowed to ') + item.description
+        const list = sites.filter((site) => siteGrant(p.sites[site]?.permissions, item.key) === grant)
+        return (
+          <section className="ws-site-list" key={grant}>
+            <Row label={label}>
+              <button
+                className="ws-button"
+                aria-label={grant === 'allow' ? 'Add allowed site' : 'Add blocked site'}
+                onClick={() => {
+                  edit('')
+                  fail('')
+                  add(grant)
+                }}
+              >
+                Add
+              </button>
+            </Row>
+            {draft === grant && (
+              <form
+                className="ws-editor"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const url = webURL(asAddress(input) ?? '')
+                  if (!url || url.pathname !== '/' || url.search || url.hash)
+                    return fail('Enter a site address without a path, such as https://example.com.')
+                  change(url.origin, grant)
+                  add(undefined)
+                }}
+              >
+                <input
+                  required
+                  maxLength={2048}
+                  aria-label="Site"
+                  spellCheck={false}
+                  value={input}
+                  onChange={(e) => {
+                    edit(e.target.value)
+                    fail('')
+                  }}
+                  placeholder="https://example.com"
+                  autoFocus
+                />
+                {error && <p role="alert">{error}</p>}
+                <div className="ws-actions">
+                  <button type="button" className="ws-button" onClick={() => add(undefined)}>
+                    Cancel
+                  </button>
+                  <button className="ws-button main">Add</button>
+                </div>
+              </form>
+            )}
+            {!list.length && <span className="ws-explanation">No sites added</span>}
+            {list.map((site) => (
+              <Row key={site} label={site}>
+                <select
+                  aria-label={'Permission for ' + site}
+                  value={grant}
+                  onChange={(e) => change(site, e.target.value as Grant)}
+                >
+                  <option value="allow">Allow</option>
+                  <option value="deny">Block</option>
+                </select>
+                <button className="ws-round" aria-label={'Remove ' + site} onClick={() => change(site)}>
+                  <X size={18} />
+                </button>
+              </Row>
+            ))}
+          </section>
+        )
+      })}
+    </>
+  )
+}
+
+// List actual cookie domains alongside saved permission origins. Never infer
+// how much site storage exists from the number of cookies.
+function AllSites({ profile: p }: SectionProps) {
+  const [counts, setCounts] = useState<{ domain: string; count: number }[]>([])
+  const [query, filter] = useState('')
+  const [active, select] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [confirm, ask] = useState(false)
+  const [revision, refresh] = useState(0)
+  const focused = useUI((s) => s.focused)
+  useEffect(() => {
+    if (!focused) return
+    let done = false
+    void request('siteCounts', p.id).then((list) => {
+      if (!done) setCounts(list)
+    }, notifyError)
+    return () => {
+      done = true
+    }
+  }, [p.id, focused, revision])
+  const map = new Map<string, number>()
+  for (const origin of Object.keys(p.sites)) if (webURL(origin)?.origin === origin) map.set(origin, 0)
+  for (const { domain, count } of counts) {
+    const origin = 'https://' + domain
+    map.set(origin, count)
+  }
+  const sites = Array.from(map.keys())
+    .filter((site) => site.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => new URL(a).host.localeCompare(new URL(b).host))
+  async function clear(site: string) {
+    setBusy(true)
+    try {
+      await request('clear', { profileId: p.id, origin: site, kinds: ['cookies'] })
+      refresh((n) => n + 1)
+      ask(false)
+      toast('Site data cleared')
+    } catch (e) {
+      notifyError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <div className="ws-site-search">
+        <input
+          aria-label="Search sites"
+          placeholder="Search sites"
+          value={query}
+          onChange={(e) => filter(e.target.value)}
+        />
+      </div>
+      <span className="ws-explanation">
+        Sites with cookies or saved settings in {p.name}. Cookie counts are grouped by domain.
+      </span>
+      {!sites.length && <Row label={query ? 'No results found' : 'No saved sites'} />}
+      {sites.map((site) => {
+        const count = map.get(site)!
+        const saved = p.sites[site]
+        const grants = saved?.permissions
+        return (
+          <section key={site} className="ws-site-list">
+            <Jump
+              label={site}
+              icon={SlidersHorizontal}
+              detail={[
+                count ? count + (count === 1 ? ' cookie' : ' cookies') : '',
+                saved ? 'Saved settings' : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              action={() => {
+                select(site === active ? '' : site)
+                ask(false)
+              }}
+            />
+            {active === site && (
+              <div className="ws-expanded">
+                {categories.map((item) => (
+                  <Row key={item.key} label={settingsPages[item.route]} icon={item.icon}>
+                    <select
+                      aria-label={settingsPages[item.route]}
+                      value={siteGrant(grants, item.key) ?? 'default'}
+                      onChange={(e) => {
+                        const value = e.target.value
+                        siteEdit(p.id, site, (s) =>
+                          setGrant(
+                            (s.permissions ??= {}),
+                            item.key,
+                            value === 'default' ? undefined : (value as Grant),
+                          ),
+                        )
+                      }}
+                    >
+                      <option value="default">
+                        {p.blockedPermissions?.includes(item.key) ? 'Block' : 'Ask'} (default)
+                      </option>
+                      <option value="allow">Allow</option>
+                      <option value="deny">Block</option>
+                    </select>
+                  </Row>
+                ))}
+                {confirm ? (
+                  <>
+                    <Row
+                      label="Delete site data?"
+                      detail={
+                        'You may be signed out of ' +
+                        new URL(site).hostname +
+                        ' and related sites. Local drafts may be lost.'
+                      }
+                    />
+                    <div className="ws-actions">
+                      <button disabled={busy} className="ws-button" onClick={() => ask(false)}>
+                        Cancel
+                      </button>
+                      <button
+                        disabled={busy}
+                        className="ws-button main"
+                        onClick={() => void clear(site)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="ws-actions">
+                    <button
+                      className="ws-button"
+                      disabled={!saved}
+                      onClick={() =>
+                        editProfile(p.id, (q) => {
+                          delete q.sites[site]
+                        })
+                      }
+                    >
+                      Reset site settings
+                    </button>
+                    <button className="ws-button" onClick={() => ask(true)}>
+                      Delete data
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )
+      })}
+    </>
+  )
+}
+export function Permissions(props: SectionProps) {
+  const { profile, route, go } = props
+  if (route === 'content/all') return <AllSites {...props} />
+  const item = categories.find((i) => i.route === route)
+  if (item) return <PermissionDetail key={item.key} item={item} profile={profile} />
+  return (
+    <>
+      <Group>
+        <Jump
+          label="View permissions and data stored across sites"
+          icon={Database}
+          action={() => go('content/all')}
+        />
+      </Group>
+      <h3>Permissions</h3>
+      {categories.map((category) => (
+        <Jump
+          key={category.key}
+          icon={category.icon}
+          label={settingsPages[category.route]}
+          detail={description(category, profile.blockedPermissions?.includes(category.key))}
+          action={() => go(category.route)}
+        />
+      ))}
+    </>
+  )
+}

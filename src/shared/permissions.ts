@@ -10,11 +10,19 @@ export function permissionKeys(name: string, mediaTypes?: string[]) {
   return [name]
 }
 
-export function checkGrants(grants: Record<string, Grant> | undefined, keys: string[]) {
+export function siteGrant(grants: Record<string, Grant> | undefined, key: string) {
+  return grants?.[key] ?? (key.startsWith('media:') ? grants?.media : undefined)
+}
+
+export function checkGrants(
+  grants: Record<string, Grant> | undefined,
+  keys: string[],
+  blocked?: string[],
+) {
   // Older settings may contain a joint camera/microphone permission.
   // An explicit decision for a device always takes precedence over it.
   const allowed = (key: string) =>
-    grants?.[key] ?? (key.startsWith('media:') ? grants?.media : undefined)
+    siteGrant(grants, key) ?? (blocked?.includes(key) ? 'deny' : undefined)
   const denied = keys.some((k) => allowed(k) === 'deny')
   const unanswered = keys.filter((k) => !allowed(k))
   return { denied, unanswered, allowed: !denied && keys.length > 0 && !unanswered.length }

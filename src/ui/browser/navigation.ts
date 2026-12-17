@@ -1,3 +1,9 @@
+import {
+  settingsEntry,
+  settingsRoute,
+  visitSettings,
+  type SettingsRoute,
+} from '../../shared/browserSettings'
 import { ignoresCache } from './site'
 import { animatePeek } from './peekMotion'
 import type { GuestOp, LinkMessage } from '../../shared/bridge'
@@ -160,8 +166,59 @@ export function leavePlayer(pageId: ID) {
   } else detached()
 }
 
+export function openSettingsRoute(page: Page, route: SettingsRoute) {
+  const entry = settingsEntry(route)
+  if (page.url === entry.url) return
+  update((s) => {
+    const p = pageById(s, page.id)
+    if (!p || p.url !== page.url) return
+    const from = settingsRoute(p.url)
+    if (from === undefined) return
+    s.settingsHistory[p.id] = visitSettings(s.settingsHistory[p.id], from, route)
+    Object.assign(p, entry)
+    hidePanel(s)
+  })
+}
+
+function moveInSettings(op: GuestOp, page: Page, route: SettingsRoute, index?: number) {
+  const s = get()
+  const stack = s.settingsHistory[page.id] ?? visitSettings(undefined, route, route)
+  if (op === 'history') return stack
+  if (op === 'reload' || op === 'hardReload') {
+    update((draft) => {
+      draft.settingsHistory[page.id] = { ...stack, reload: performance.now() }
+    })
+    return
+  }
+  if (op !== 'back' && op !== 'forward' && op !== 'restore') return
+  const next = op === 'restore' ? index : stack.index + (op === 'back' ? -1 : 1)
+  if (next === undefined || !Number.isInteger(next)) return
+  const entry = stack.entries[next]
+  if (!entry) {
+    if (op === 'back' && current().page?.id === page.id) {
+      if (s.little?.id === page.id) void request('window', 'close')
+      else {
+        const { tab } = current()
+        const parent = backToReferrer(s.data, page.id, s.spaceId)
+        if (tab && parent) void closeTabs([tab.id], false, false, parent.id)
+      }
+    }
+    return
+  }
+  update((draft) => {
+    const p = pageById(draft, page.id)
+    if (!p || p.url !== page.url) return
+    draft.settingsHistory[page.id] = { ...stack, index: next }
+    Object.assign(p, entry)
+    hidePanel(draft)
+  })
+  return undefined
+}
+
 export async function guestAction(op: GuestOp, page = current().page, index?: number) {
   if (!page) return
+  const route = settingsRoute(page.url)
+  if (route !== undefined) return moveInSettings(op, page, route, index)
   const id = get().awake[page.id]?.guestId
   if (!id) return
   if (op === 'reload' && ignoresCache(page)) op = 'hardReload'
@@ -194,6 +251,10 @@ export async function replacePage(id: ID, url: string, title = '') {
   if (!webURL(url) && !internalURL(url)) return
   const previous = pageById(get(), id)
   if (!previous) return
+  const route = settingsRoute(url)
+  if (route !== undefined && settingsRoute(previous.url) !== undefined && previous.url !== url)
+    return openSettingsRoute(previous, route)
+  if (route !== undefined) title = settingsEntry(route).title
   const reload = previous.url === url
   const live = !reload && !!get().awake[id]?.hasDocument && liveViews.has(id)
   if (live && internalURL(url)) {
@@ -275,15 +336,34 @@ export function openURL(
     toast('This address can’t be opened.')
     return
   }
+  const route = settingsRoute(url)
+  if (route !== undefined) {
+    const entry = settingsEntry(route)
+    url = entry.url
+    options.title = entry.title
+    if (
+      !options.replace &&
+      !options.axis &&
+      !options.background &&
+      !options.destination &&
+      !state.little
+    ) {
+      for (const id of tabsIn(state.data, space)) {
+        const existing = tabById(state.data, id)?.pages.find((p) => settingsRoute(p.url) !== undefined)
+        if (!existing) continue
+        focusTab(id, existing.id)
+        openSettingsRoute(existing, route)
+        return
+      }
+    }
+  }
   const virtual: Record<string, string> = {
-    'arc://settings': 'settings',
     'arc://archive': 'archive',
     'arc://downloads': 'downloads',
     'arc://boosts': 'boosts',
   }
   if (virtual[url]) {
-    if (url === 'arc://settings') void request('openWindow', { mode: 'settings' })
-    else showLibrary(virtual[url] as 'archive' | 'downloads' | 'boosts')
+    showLibrary(virtual[url] as 'archive' | 'downloads' | 'boosts')
     return
   }
   if (['arc://history', 'arc://extensions', 'arc://tasks'].includes(url)) {

@@ -1,6 +1,7 @@
 import { runExtension } from './browser/site'
 import { runScriptAction } from './browser/scripting'
 import { createRoot } from 'react-dom/client'
+import { settingsRoute } from '../shared/browserSettings'
 import { webURL } from '../shared/urls'
 import { commandsById, shortcutText } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
@@ -40,6 +41,7 @@ import './browser/toolbar.css'
 import './tools/capture.css'
 import './tools/boost.css'
 import './tools/zap.css'
+import './webui/settings.css'
 
 function protectedHere(state = get()) {
   const protectedIds = new Set<string>()
@@ -74,6 +76,7 @@ function trackWindow() {
     if (
       previous &&
       s.awake === previous.awake &&
+      s.settingsHistory === previous.settingsHistory &&
       s.data.items === previous.data.items &&
       s.peek === previous.peek &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
@@ -87,14 +90,16 @@ function trackWindow() {
       return
     const { tab, page, status } = current(s)
     const paneCount = tab?.pages.length ?? 0
+    const stack = page && s.settingsHistory[page.id]
     const menu = {
+      browserSettings: !!page && settingsRoute(page.url) !== undefined,
       web: !!page && !!webURL(page.url),
       easel: !!page?.url.startsWith('arc://easel/'),
       pinned: !!page?.home,
       peek: !!s.peek,
       loading: !!status?.loading,
-      back: !!status?.back || !!tab?.referrerId,
-      forward: !!status?.forward,
+      back: !!status?.back || !!stack?.index || !!tab?.referrerId,
+      forward: !!status?.forward || (!!stack && stack.index < stack.entries.length - 1),
     }
     const signature = JSON.stringify(menu)
     const active = [...protectedHere(s)]

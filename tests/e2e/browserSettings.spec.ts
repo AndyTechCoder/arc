@@ -1,0 +1,238 @@
+import { test, expect, mod, type Desktop } from './browser'
+import { dnsProviders } from '../../src/shared/dns'
+
+async function resize(d: Desktop, width: number) {
+  const win = await d.app.browserWindow(d.page)
+  const gap = await d.page.locator('.web-settings').evaluate((el) => innerWidth - el.clientWidth)
+  await win.evaluate((w, size) => w.setContentSize(size, 700), width + gap)
+  await win.dispose()
+  await expect.poll(() => d.page.locator('.web-settings').evaluate((el) => el.clientWidth)).toBe(width)
+}
+
+test('More Settings opens an addressable browser tab with compact navigation, search and history', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const wait = d.app.waitForEvent('window')
+  await p.keyboard.press(mod + '+Comma')
+  const prefs = await wait
+  await prefs.getByRole('tab', { name: 'Advanced' }).click()
+  await prefs.getByRole('button', { name: 'More Settings…' }).click()
+  const web = p.locator('.web-settings')
+  await expect(web).toHaveAttribute('data-route', '')
+  await expect(p.locator('.side-row.current')).toContainText('Settings')
+  await expect(web.locator('webview')).toHaveCount(0)
+  await web.getByRole('button', { name: 'Main menu' }).click()
+  await web.getByRole('navigation').getByRole('button', { name: 'Privacy and security' }).click()
+  await expect(web).toHaveAttribute('data-route', 'privacy')
+  await web.getByRole('button', { name: 'Security', exact: true }).click()
+  await expect(web).toHaveAttribute('data-route', 'security')
+  await d.snap(info.outputPath('settings-compact.png'))
+  await p.getByRole('button', { name: 'Back', exact: true }).first().click()
+  await expect(web).toHaveAttribute('data-route', 'privacy')
+  await p.getByRole('button', { name: 'Forward', exact: true }).first().click()
+  await expect(web).toHaveAttribute('data-route', 'security')
+  await web.getByRole('button', { name: 'Back to Privacy and security' }).click()
+  await expect(web).toHaveAttribute('data-route', 'privacy')
+  await p.keyboard.press(mod + '+f')
+  const input = web.getByRole('textbox', { name: 'Search settings' })
+  await expect(input).toBeFocused()
+  await input.fill('memory')
+  await web.getByRole('button', { name: 'Performance' }).click()
+  await expect(web).toHaveAttribute('data-route', 'performance')
+  await expect(p.getByRole('button', { name: 'Forward', exact: true }).first()).toBeDisabled()
+  await resize(d, 980)
+  await expect(web.getByRole('button', { name: 'Main menu' })).toBeVisible()
+  await resize(d, 981)
+  await expect(web.getByRole('navigation')).toBeVisible()
+  await resize(d, 1060)
+  await web.getByRole('navigation').getByRole('button', { name: 'Privacy and security' }).click()
+  expect(await web.locator('.ws-header').boundingBox()).toMatchObject({ height: 56 })
+  expect(await web.locator('.ws-nav').boundingBox()).toMatchObject({ width: 266 })
+  expect(await web.locator('.ws-card').first().boundingBox()).toMatchObject({ width: 680 })
+  await d.snap(info.outputPath('settings-privacy.png'))
+  await d.open('chrome://settings/security')
+  await expect(web).toHaveAttribute('data-route', 'security')
+  expect(
+    Object.values((await d.snapshot()).items).filter(
+      (t) => t.kind === 'tab' && t.pages.some((i) => i.url.startsWith('arc://settings')),
+    ),
+  ).toHaveLength(1)
+  await d.snap(info.outputPath('settings-security.png'))
+})
+
+test('Secure DNS uses the OS default, rejects bad templates and keeps the device setting out of the Sidebar', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open('arc://settings/security')
+  const web = d.page.locator('.web-settings')
+  const toggle = web.getByRole('switch', { name: 'Use secure DNS' })
+  const select = web.getByLabel('DNS service provider', { exact: true })
+  await expect(toggle).toBeChecked()
+  await expect(select).toHaveValue('automatic')
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await d.restart()
+  await expect(d.page.getByRole('switch', { name: 'Use secure DNS' })).not.toBeChecked()
+  // Exercise secure mode without sending any fixture traffic to public resolvers.
+  await d.app.evaluate(({ app }) => {
+    const log: unknown[] = []
+    Object.assign(app, { resolverCalls: log })
+    app.configureHostResolver = (options) => {
+      log.push(options)
+    }
+  })
+  const p = d.page
+  await p.getByRole('switch', { name: 'Use secure DNS' }).click()
+  const picker = p.getByLabel('DNS service provider', { exact: true })
+  await picker.selectOption(dnsProviders[1].endpoint)
+  await expect(picker).toHaveValue(dnsProviders[1].endpoint)
+  await picker.selectOption('custom')
+  const custom = p.getByLabel('Custom DNS provider')
+  const save = p.locator('.ws-dns .ws-button')
+  await custom.fill('http://example.test/dns')
+  await save.click()
+  await expect(p.locator('.ws-dns [role=alert]')).toContainText('HTTPS')
+  const endpoint = 'https://example.test/private-template{?dns}'
+  await custom.fill(endpoint)
+  await save.click()
+  await expect
+    .poll(() => p.evaluate(() => window.arc.request('secureDNS', undefined)))
+    .toEqual({ mode: 'secure', endpoint })
+  expect(JSON.stringify(await d.snapshot())).not.toContain('private-template')
+  await picker.selectOption('automatic')
+  await expect(picker).toHaveValue('automatic')
+  const calls = await d.app.evaluate(
+    ({ app }) => (app as unknown as { resolverCalls: unknown[] }).resolverCalls,
+  )
+  expect(calls).toEqual([
+    { secureDnsMode: 'automatic', secureDnsServers: [] },
+    {
+      secureDnsMode: 'secure',
+      secureDnsServers: [dnsProviders[1].endpoint],
+      enableBuiltInResolver: true,
+    },
+    { secureDnsMode: 'secure', secureDnsServers: [endpoint], enableBuiltInResolver: true },
+    { secureDnsMode: 'automatic', secureDnsServers: [] },
+  ])
+})
+
+test('site search and download preferences work across a restart', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open('arc://settings/searchEngines')
+  const web = d.page.locator('.web-settings')
+  await web.getByRole('button', { name: 'Add', exact: true }).click()
+  const form = web.locator('.ws-editor')
+  await form.getByLabel('Name', { exact: true }).fill('Garden tours')
+  await form.getByLabel('Shortcut', { exact: true }).fill('tour')
+  await form.getByLabel(/URL with/).fill(d.url + '?q=invalid')
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(form.getByRole('alert')).toContainText('%s')
+  await form.getByLabel(/URL with/).fill(d.url + '?q=%s')
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(web.getByRole('button', { name: 'Edit Garden tours (tour)' })).toBeVisible()
+  await d.open('arc://settings/downloads')
+  const toggle = web.getByRole('switch', { name: /Ask where/ })
+  const before = await toggle.isChecked()
+  await toggle.click()
+  await d.restart()
+  await expect(d.page.getByRole('switch', { name: /Ask where/ })).toBeChecked({ checked: !before })
+  await d.page.keyboard.press(mod + '+t')
+  const bar = d.page.locator('input[role=combobox]')
+  await bar.fill('tour')
+  await expect(d.page.locator('.site-hint')).toContainText('Garden tours')
+  await bar.press('Tab')
+  await bar.fill('rome today')
+  await bar.press('Enter')
+  await d.ready('A postcard from Rome')
+  await expect.poll(() => d.guest('location.search')).toBe('?q=rome%20today')
+})
+
+test('a Profile default closes a pending prompt and an explicit site exception takes precedence', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page,
+    origin = new URL(d.url).origin
+  await d.guest('void Notification.requestPermission().then(v=>window.answer=v)')
+  await expect(p.locator('.permission')).toContainText('send notifications')
+  await d.open('arc://settings/content/notifications')
+  const web = p.locator('.web-settings')
+  await web.getByRole('radio', { name: 'Don’t allow sites to send notifications' }).check()
+  expect((await d.snapshot()).profiles[0].blockedPermissions).toContain('notifications')
+  await expect.poll(() => d.guest('window.answer', 'webview')).toBe('denied')
+  await web.getByRole('button', { name: 'Add allowed site' }).click()
+  const form = web.locator('form')
+  await form.getByLabel('Site').fill(origin)
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(web.getByLabel('Permission for ' + origin)).toHaveValue('allow')
+  await d.snap(info.outputPath('settings-permissions.png'))
+  await p.locator('.side-row').filter({ hasText: 'Hotel de Russie' }).first().click()
+  await expect.poll(() => d.guest('Notification.requestPermission()')).toBe('granted')
+  await expect(p.locator('.permission')).toHaveCount(0)
+  await d.open('arc://settings/content/notifications')
+  await web.getByLabel('Remove ' + origin).click()
+  await expect(web.getByLabel('Permission for ' + origin)).toHaveCount(0)
+  expect((await d.snapshot()).profiles[0].sites[origin]?.permissions).toBeUndefined()
+})
+
+test('All sites displays only domain counts and requires confirmation before deleting data', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.cookie="private=placeholder";document.cookie="two=2"')
+  const p = d.page
+  await d.open('arc://settings/content/all')
+  const list = await p.evaluate(async () =>
+    window.arc.request(
+      'siteCounts',
+      (await window.arc.request('bootstrap', undefined)).data.profiles[0].id,
+    ),
+  )
+  expect(list).toEqual([{ domain: '127.0.0.1', count: 2 }])
+  const web = p.locator('.web-settings')
+  await expect(web).toContainText('2 cookies')
+  await web.getByRole('button', { name: 'https://127.0.0.1' }).click()
+  await web.getByRole('button', { name: 'Delete data' }).click()
+  await web.getByRole('button', { name: 'Cancel' }).click()
+  expect(await d.guest('document.cookie', 'webview')).toContain('private=placeholder')
+  await web.getByRole('button', { name: 'Delete data' }).click()
+  await web.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect.poll(() => d.guest('document.cookie', 'webview')).toBe('')
+  await expect(web).toContainText('No saved sites')
+})
+
+test('Incognito can open regular Settings without reading or writing the device resolver', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const win = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Shift+n')
+  const incog = await win
+  const bar = incog.getByRole('combobox', { name: /Search or Enter URL/ })
+  await bar.fill('arc://settings/security')
+  await bar.press('Enter')
+  const web = incog.locator('.web-settings')
+  await expect(web).toContainText('regular window')
+  await expect(web.getByRole('switch')).toHaveCount(0)
+  expect(
+    await incog.evaluate(async () => {
+      const attempts = await Promise.allSettled([
+        window.arc.request('secureDNS', undefined),
+        window.arc.request('secureDNS', { mode: 'off' }),
+      ])
+      return attempts.map((v) => v.status)
+    }),
+  ).toEqual(['rejected', 'rejected'])
+  await web.getByRole('button', { name: 'Open Settings' }).click()
+  await expect(d.page.locator('.web-settings')).toHaveAttribute('data-route', '')
+  expect(await d.page.evaluate(() => window.arc.request('secureDNS', undefined))).toEqual({
+    mode: 'automatic',
+  })
+})
