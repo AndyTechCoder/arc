@@ -1,7 +1,8 @@
 import { test, expect, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
 import { desktopFeed } from '../../src/shared/updates'
-import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import type { Stamp } from '../../src/shared/updates'
 import type { Page, Locator } from 'playwright'
 
 // Closing the window can tear down the DevTools target before Playwright's
@@ -34,14 +35,9 @@ test('Check for Updates uses a separate compact window and asks only for success
   desktop: d,
 }, info) => {
   await d.skip()
-  // Pin the answer to this checkout, without reaching GitHub from tests.
-  let commit = ''
-  try {
-    commit = execFileSync('git', ['rev-parse', 'HEAD'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim()
-  } catch {}
+  // A checkout can advance while tests run. Match the revision in the
+  // running binary, including builds from a source tree without Git.
+  const { commit }: Stamp = JSON.parse(readFileSync('dist/build.json', 'utf8'))
   await d.app.evaluate(
     (_electron, { url, commit }) => {
       const real = globalThis.fetch

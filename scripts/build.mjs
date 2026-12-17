@@ -5,7 +5,7 @@ import { buildMacWindow } from './mac-window.mjs'
 import { buildIcons } from './icons.mjs'
 import { build } from 'esbuild'
 import { writeNotices } from './notices.mjs'
-import { mkdir, copyFile, readFile } from 'node:fs/promises'
+import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
 
 const dev = process.env.ARC_DEVELOPMENT === '1'
 let commit = ''
@@ -107,3 +107,4 @@ const [, , main, ui] = await Promise.all([
   buildFilters(),
 ])
 await writeNotices([main, ui])
+await writeFile('dist/build.json', JSON.stringify(stamp) + '\n')
