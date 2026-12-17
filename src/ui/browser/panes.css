@@ -177,11 +177,16 @@ webview {
 .split-divider.offered i {
   opacity: 1;
 }
-.panes.media-fullscreen {
-  position: fixed;
-  z-index: 200;
+.app.fullscreen.sidebar-hidden .panes,
+.app .panes.media-fullscreen {
   inset: 0;
   --frame-radius: 0px;
+  --frame-shadow: none;
+}
+.app .panes.media-fullscreen {
+  position: fixed;
+  z-index: 9;
+  transition: none;
 }
 .media-fullscreen .page-frame.visible {
   inset: 0 !important;

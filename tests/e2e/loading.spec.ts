@@ -41,10 +41,10 @@ test('the first document can be stopped before response headers and a slow load 
     const p = d.page
     const bar = p.getByRole('progressbar', { name: 'Loading page' })
     await expect(bar).toHaveAttribute('data-phase', 'waiting')
+    await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 597, y: 3, width: 48, height: 4 })
     await expect(p.locator('.side-row.tab.current .row-title')).toHaveAttribute('data-tip', 'Untitled')
     await expect(p.locator('.address-body')).toHaveText('about:blank')
     await expect(p.getByLabel('Stop Loading', { exact: true })).toBeVisible()
-    await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 597, y: 3, width: 48, height: 4 })
     await expect(bar).toHaveAttribute('data-phase', 'sweeping')
     await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 556, y: 3, width: 130, height: 4 })
     await d.snap(info.outputPath('load-track.png'))

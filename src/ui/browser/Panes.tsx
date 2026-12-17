@@ -4,7 +4,7 @@ import type { Page, Tab } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { previewWeights } from '../../shared/splitDrop'
 import { resizeSplit, tabById } from '../../shared/workspace'
-import { current, pageById, present, update, useUI } from '../store'
+import { current, liveViews, pageById, present, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
 import { closePeek, promote, changeActivePage, openBar } from './navigation'
 import { findInPage, stopFind } from './actions'
@@ -196,6 +196,19 @@ export function Panes() {
     ...pages.map((p) => p.id),
     ...(s.peek ? [s.peek.id] : []),
   ])
+  // Sidebar actions may change the selected page while an element owns
+  // full screen. Release the previous guest before showing its replacement.
+  useLayoutEffect(() => {
+    const id = s.mediaFullscreen
+    if (!id || (id === page?.id && !s.library)) return
+    void liveViews
+      .get(id)
+      ?.executeJavaScript('document.fullscreenElement && document.exitFullscreen()')
+      .catch(() => {})
+    update((d) => {
+      if (d.mediaFullscreen === id) d.mediaFullscreen = undefined
+    })
+  }, [s.mediaFullscreen, page?.id, s.library])
   const peekId = s.peek?.id
   useLayoutEffect(() => {
     if (peekId && s.peekNew === peekId) void animatePeek(peekId)

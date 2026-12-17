@@ -889,3 +889,12 @@ body.grabbing * {
 .shield-pages webview {
   pointer-events: none;
 }
+
+@media (prefers-reduced-transparency: reduce) {
+  .app.mac {
+    background: var(--gradient);
+  }
+  .app.mac::before {
+    opacity: 0;
+  }
+}

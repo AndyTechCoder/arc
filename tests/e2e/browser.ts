@@ -52,8 +52,28 @@ export class Desktop {
     this.page.setDefaultTimeout(7000)
     await this.page.locator('.app').waitFor()
     const browser = await this.app.browserWindow(this.page)
-    await browser.evaluate((win) => win.setContentSize(1024, 640))
-    await browser.dispose()
+    // Cocoa can restore the original welcome frame as it orders the
+    // window on screen. Resize only after the browser is visible, then
+    // confirm that the renderer has presented the fixture dimensions.
+    try {
+      await expect.poll(() => browser.evaluate((win) => win.isVisible())).toBe(true)
+      await expect
+        .poll(async () => {
+          await browser.evaluate((win) => {
+            const [w, h] = win.getContentSize()
+            if (w !== 1024 || h !== 640) win.setContentSize(1024, 640)
+          })
+          return this.page.evaluate(
+            () =>
+              new Promise<number[]>((resolve) =>
+                requestAnimationFrame(() => resolve([innerWidth, innerHeight])),
+              ),
+          )
+        })
+        .toEqual([1024, 640])
+    } finally {
+      await browser.dispose()
+    }
   }
   async shutdown() {
     await this.app.close()

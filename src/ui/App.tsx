@@ -1,8 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { libraryWidth } from '../shared/paging'
+import { edgeSpring } from '../shared/edge'
+import { PlayerControls } from './sidebar/PlayerControls'
+import { useEdge } from './sidebar/useEdge'
 import { usePaging } from './sidebar/paging'
 import { themeValues } from '../shared/themes'
-import { current, request, update, useUI } from './store'
+import { current, request, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
 import { LittleToolbar } from './browser/Toolbar'
 import { Panes } from './browser/Panes'
@@ -40,23 +43,19 @@ export function App() {
   const settings = state.options.mode === 'settings'
   const drafting = state.panel?.kind === 'newSpace'
   const showingLibrary = !!state.library
-  const hidden = state.layout.sidebarHidden && !little && !settings && !drafting && !showingLibrary
+  const full = state.fullscreen || !!state.mediaFullscreen
+  const hidden =
+    (state.layout.sidebarHidden || !!state.mediaFullscreen) &&
+    !little &&
+    !settings &&
+    !drafting &&
+    !showingLibrary
   const mac = state.platform === 'darwin'
   const edge = state.edge && hidden
-  const timer = useRef(0)
-  useEffect(() => {
-    if (!edge) return
-    const leave = (e: PointerEvent) => {
-      if (e.clientX <= Math.min(state.layout.sidebarWidth, innerWidth / 2) + 10) return
-      update((s) => {
-        if (!s.editing && !s.drag && !s.panel && !document.querySelector('.dragging-space'))
-          s.edge = false
-      })
-    }
-    window.addEventListener('pointermove', leave)
-    return () => window.removeEventListener('pointermove', leave)
-  }, [edge, state.layout.sidebarWidth])
-  useEffect(() => () => clearTimeout(timer.current), [hidden])
+  const player = !!state.mediaFullscreen && !little && !settings && !state.intro
+  const playerPanel = player && (edge || !!state.panel || !!state.permissions.length)
+  useEdge(hidden && state.focused && !state.intro)
+  const spring = useMemo(() => edgeSpring(state.layout.sidebarWidth), [state.layout.sidebarWidth])
   const shield =
     !!state.panel &&
     !['folder', 'pull', 'recentPages', 'boost', 'bar', 'switcher'].includes(state.panel.kind)
@@ -66,6 +65,7 @@ export function App() {
   const classes = [
     shield ? 'shield-pages' : '',
     'app',
+    full ? 'fullscreen' : '',
     drafting ? 'drafting' : '',
     showingLibrary ? 'with-library' : '',
     state.layout.sidebarHidden && (libraryPage || showingLibrary) ? 'library-from-hidden' : '',
@@ -90,11 +90,11 @@ export function App() {
   useEffect(() => {
     if (mac)
       void request('trafficLights', {
-        visible: !state.mediaFullscreen && (!hidden || edge || state.intro),
+        visible: !full && (!hidden || state.intro),
         floating: edge,
         intro: state.intro,
       })
-  }, [hidden, edge, mac, state.mediaFullscreen, state.intro])
+  }, [hidden, edge, mac, full, state.intro])
   const previousSpace = useRef(space.id)
   const gradient = colors.style['--gradient']
   useLayoutEffect(() => {
@@ -122,6 +122,15 @@ export function App() {
       animation.onfinish = () => layer.remove()
     }
   }, [space.id, gradient])
+  const sidebar = (
+    <Sidebar journey={stage?.kind === 'space' || stage?.kind === 'end' ? stage : undefined} />
+  )
+  const overlays = (
+    <>
+      <Overlays navigating={!!stage} />
+      <Tooltips />
+    </>
+  )
   return (
     <div
       ref={root}
@@ -129,6 +138,7 @@ export function App() {
       style={
         {
           ...colors.style,
+          '--edge-spring': spring,
           '--sidebar-width': state.layout.sidebarWidth + 'px',
           '--library-width': libraryWidth(state.data.spaces.length, libraryPage === 'spaces'),
         } as CSSProperties
@@ -142,11 +152,13 @@ export function App() {
         <>
           {little ? (
             <LittleToolbar />
+          ) : player ? (
+            <PlayerControls shown={playerPanel}>
+              {sidebar}
+              {overlays}
+            </PlayerControls>
           ) : (
-            !drafting &&
-            (!showingLibrary || !!librarySlide) && (
-              <Sidebar journey={stage?.kind === 'space' || stage?.kind === 'end' ? stage : undefined} />
-            )
+            !drafting && (!showingLibrary || !!librarySlide) && sidebar
           )}
           {libraryPage && <Library section={libraryPage} />}
           {destination && (
@@ -157,33 +169,12 @@ export function App() {
             />
           )}
           <Panes />
-          {hidden && !edge && (
-            <div
-              className="edge-sensor"
-              onMouseEnter={() => {
-                timer.current = window.setTimeout(
-                  () =>
-                    update((s) => {
-                      if (
-                        s.focused &&
-                        !s.panel &&
-                        !s.drag &&
-                        !document.body.classList.contains('resizing-sidebar')
-                      )
-                        s.edge = true
-                    }),
-                  142,
-                )
-              }}
-              onMouseLeave={() => clearTimeout(timer.current)}
-            />
-          )}
+          {hidden && !edge && <div className="edge-sensor" />}
           <DragPreview />
           <DownloadFlights />
         </>
       )}
-      <Overlays navigating={!!stage} />
-      <Tooltips />
+      {!player && overlays}
     </div>
   )
 }

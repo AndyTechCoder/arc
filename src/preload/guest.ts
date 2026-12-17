@@ -20,6 +20,25 @@ watchHistorySwipe(
   (distance, released) => post('history-swipe', { distance, released }),
 )
 
+// When a page enters element full screen, Chromium can put its view above
+// the shell's five-point edge target. Report crossings from this isolated
+// world without covering any part of the page with a click interceptor.
+let floatingSidebar = false
+let atLeft = false
+ipcRenderer.on('floating-sidebar', (_, value) => {
+  floatingSidebar = !!value
+})
+window.addEventListener(
+  'pointermove',
+  (e) => {
+    if (!e.isTrusted || e.buttons || !config.visible || !innerWidth || !innerHeight) return
+    const near = !!document.fullscreenElement && e.clientX < 10
+    if (!floatingSidebar && !near && !atLeft) return
+    atLeft = near
+    post('edge-move', { x: e.clientX / innerWidth, y: e.clientY / innerHeight })
+  },
+  true,
+)
 let hadHighlight = false
 let checkingSelection = false
 function changedSelection() {

@@ -63,7 +63,7 @@ export function Lights({ custom = false }: { custom?: boolean } = {}) {
           <button
             className="zoom-light"
             aria-label="Zoom Window"
-            onClick={(e) => void request('window', e.altKey ? 'fullscreen' : 'maximize')}
+            onClick={(e) => void request('window', e.altKey !== isMac() ? 'fullscreen' : 'maximize')}
           >
             <Plus />
           </button>

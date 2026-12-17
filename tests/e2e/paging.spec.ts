@@ -3,11 +3,12 @@ import type { Page } from 'playwright'
 
 async function wheel(p: Page, selector: string, dx: number) {
   return p.evaluate(
-    async ({ selector, dx }) => {
+    ({ selector, dx }) => {
       const target = document.querySelector(selector)!
       const wheel = new WheelEvent('wheel', { deltaX: dx, bubbles: true, cancelable: true })
       target.dispatchEvent(wheel)
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      // The wheel handler commits the incoming list synchronously. Read
+      // before a stalled compositor frame can outlast the release delay.
       const rect = (sel: string) => document.querySelector(sel)?.getBoundingClientRect()
       return {
         taken: wheel.defaultPrevented,
@@ -120,6 +121,7 @@ test('a change of Profile moves Favorites with the Space, and reduced motion ski
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       ),
   )
+  await expect(p.locator('.app')).not.toHaveClass(/inactive/)
   const mid = await wheel(p, '.sidebar', -115)
   expect(mid.fixed).toBe(123)
   await expect(p.locator('.space-name')).toHaveText(['Work'])

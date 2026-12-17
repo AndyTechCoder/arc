@@ -602,6 +602,18 @@ export function execute(id: string) {
       cycleTab(-1)
       break
     case 'sidebar':
+      if (state.mediaFullscreen) {
+        void liveViews
+          .get(state.mediaFullscreen)
+          ?.executeJavaScript('document.fullscreenElement && document.exitFullscreen()')
+          .catch(() => {})
+        update((s) => {
+          s.mediaFullscreen = undefined
+          s.layout.sidebarHidden = false
+          s.edge = false
+        })
+        break
+      }
       update((s) => {
         s.edge = false
         s.layout.sidebarHidden = !s.layout.sidebarHidden

@@ -884,24 +884,7 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
     all[(idx + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus()
   }
   return (
-    <aside
-      ref={sidebar}
-      className="sidebar"
-      aria-label="Sidebar"
-      onKeyDown={key}
-      onMouseLeave={() => {
-        if (
-          get().edge &&
-          !get().panel &&
-          !get().drag &&
-          !get().editing &&
-          !sidebar.current?.querySelector('.dragging-space')
-        )
-          update((d) => {
-            d.edge = false
-          })
-      }}
-    >
+    <aside ref={sidebar} className="sidebar" aria-label="Sidebar" onKeyDown={key}>
       <WindowHeader />
       {!s.layout.toolbar && (
         <div className="url-wrap">

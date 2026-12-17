@@ -276,12 +276,12 @@ export function WindowHeader() {
   const { page } = current(s)
   return (
     <div className={'window-header' + (s.layout.sidebarWidth < NARROW_WIDTH ? ' narrow' : '')}>
-      <Lights />
+      {!s.fullscreen && !s.mediaFullscreen && <Lights custom={s.edge} />}
       {(s.layout.sidebarWidth >= NARROW_WIDTH ||
         (s.layout.toolbar && !(page && developer(page, s)))) && (
         <IconButton
           action="sidebar"
-          label={s.layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'}
+          label={s.layout.sidebarHidden || s.mediaFullscreen ? 'Show Sidebar' : 'Hide Sidebar'}
           className="sidebar-button"
           onClick={() => execute('sidebar')}
         >

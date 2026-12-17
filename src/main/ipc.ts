@@ -1,3 +1,4 @@
+import { pointer, trackEdge } from './edge'
 import { translationPack, translationStorage } from './translation'
 import { pulls, pullDetails } from './pulls'
 import { join } from 'node:path'
@@ -9,7 +10,6 @@ import {
   dialog,
   ipcMain,
   nativeTheme,
-  screen,
   ShareMenu,
   shell,
   type IpcMainEvent,
@@ -173,11 +173,8 @@ export function serveIPC(
       } else send(target, 'command', id)
     },
     menu: (ctx, { items, point }) => nativeMenu(ctx, items, point),
-    pointer: ({ window }) => {
-      const point = screen.getCursorScreenPoint(),
-        origin = window.getContentBounds()
-      return { x: point.x - origin.x, y: point.y - origin.y }
-    },
+    pointer,
+    trackEdge,
     share: (ctx, { url, point }) => {
       if (process.platform === 'darwin' && webURL(url))
         new ShareMenu({ urls: [url] }).popup({

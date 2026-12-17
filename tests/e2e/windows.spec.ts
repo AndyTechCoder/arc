@@ -126,7 +126,7 @@ test('sidebar resizes past the compact breakpoint, hides and retains width durin
   await p.mouse.move(2, 214)
   await expect(p.locator('.app')).toHaveClass(/edge/)
   await d.snap(info.outputPath('floating.png'))
-  expect(await p.locator('.sidebar').boundingBox()).toMatchObject({ x: 6, width: 164 })
+  expect(await p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5.5, y: 5.5, width: 164 })
   await p.mouse.move(101, 214)
   await p.mouse.move(332, 214)
   await expect(p.locator('.app')).not.toHaveClass(/edge/)
@@ -244,4 +244,102 @@ test('a Little Arc menu shields the underlying website even when input is routed
   await expect(menu).toHaveCount(0)
   await expect(page.locator('.app')).not.toHaveClass(/shield-pages/)
   expect(await press()).toBe(1)
+})
+test('the floating rail respects a short brush, the title bar and the full leave margin', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page,
+    host = p.locator('.app')
+  await p.keyboard.press(mod + '+s')
+  await expect(host).toHaveClass(/sidebar-hidden/)
+  await p.mouse.move(2, 28)
+  await p.waitForTimeout(235)
+  await expect(host).not.toHaveClass(/edge/)
+  await p.mouse.move(2, 190)
+  await p.mouse.move(24, 190)
+  await p.waitForTimeout(230)
+  await expect(host).not.toHaveClass(/edge/)
+  await p.mouse.move(3, 190)
+  await expect(host).toHaveClass(/edge/)
+  await p.mouse.move(78, 190)
+  await p.mouse.move(294, 190)
+  await p.waitForTimeout(150)
+  await expect(host).toHaveClass(/edge/)
+  await p.mouse.move(319, 190)
+  await expect(host).not.toHaveClass(/edge/)
+})
+test('window full screen removes the inset only when hidden and floats its controls over the live viewport', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page,
+    host = p.locator('.app')
+  const win = await d.app.browserWindow(p)
+  try {
+    await win.evaluate((w) => w.setFullScreen(true))
+    await expect(host).toHaveClass(/fullscreen/)
+    const panel = p.locator('.page-frame.visible')
+    await expect.poll(() => panel.boundingBox()).toMatchObject({ x: 228, y: 10 })
+    await expect(p.locator('.window-header .lights')).toHaveCount(0)
+    await p.locator('.sidebar-button').first().click()
+    await expect(host).toHaveClass(/sidebar-hidden/)
+    const screen = await p.evaluate(() => ({ x: 0, y: 0, width: innerWidth, height: innerHeight }))
+    await expect.poll(() => panel.boundingBox()).toEqual(screen)
+    await expect(panel).toHaveCSS('border-radius', '0px')
+    await expect(panel).toHaveCSS('box-shadow', 'none')
+    await expect
+      .poll(() => p.locator('.page-frame.visible .dev-toolbar').boundingBox())
+      .toMatchObject({ x: 0, y: 0, width: screen.width, height: 40 })
+    await expect
+      .poll(() => d.guest('[innerWidth,innerHeight]'))
+      .toEqual([screen.width, screen.height - 40])
+    await p.mouse.move(1, 230)
+    await expect(host).toHaveClass(/edge/)
+    await d.snap(info.outputPath('full-screen-sidebar.png'))
+    expect(await panel.boundingBox()).toEqual(screen)
+    expect(await p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5, y: 5, width: 228 })
+    await expect(p.locator('.window-header .lights')).toHaveCount(0)
+    expect(await p.locator('.sidebar-button').first().boundingBox()).toMatchObject({ x: 13 })
+    await p.mouse.move(710, 240)
+    await expect(host).not.toHaveClass(/edge/)
+  } finally {
+    await win.evaluate((w) => w.setFullScreen(false))
+    await win.dispose()
+  }
+  await expect(host).not.toHaveClass(/fullscreen/)
+  await expect.poll(() => p.locator('.page-frame.visible').boundingBox()).toMatchObject({ x: 10, y: 10 })
+})
+test('element full screen also reveals the sidebar and returns to the original layout', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(
+    `document.querySelector('h1').addEventListener('click',()=>document.body.requestFullscreen(),{once:true});true`,
+  )
+  await d.guestClick('h1')
+  const p = d.page,
+    host = p.locator('.app')
+  await expect(p.locator('.panes.media-fullscreen')).toBeVisible()
+  await expect.poll(() => d.guest('!!document.fullscreenElement')).toBe(true)
+  await expect(host).toHaveClass(/sidebar-hidden/)
+  await expect(p.locator('.edge-sensor')).toHaveCount(1)
+  await p.mouse.move(2, 304)
+  await expect(host).toHaveClass(/edge/)
+  await expect(p.locator('.sidebar')).toBeVisible()
+  await expect(p.locator('.window-header .lights')).toHaveCount(0)
+  await expect
+    .poll(() => p.evaluate(() => !!document.elementFromPoint(88, 105)?.closest('.sidebar')))
+    .toBe(true)
+  await p.getByRole('button', { name: 'Show Sidebar', exact: true }).click()
+  await expect.poll(() => d.guest('!!document.fullscreenElement')).toBe(false)
+  await expect(p.locator('.panes.media-fullscreen')).toHaveCount(0)
+  await expect(host).not.toHaveClass(/sidebar-hidden/)
+  await expect
+    .poll(() => p.locator('.page-frame.visible').boundingBox())
+    .toMatchObject({ x: 228, y: 10 })
 })

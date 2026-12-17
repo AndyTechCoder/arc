@@ -19,6 +19,7 @@ import {
   useUI,
   type GuestState,
 } from '../store'
+import { sampleGuest } from '../sidebar/useEdge'
 import { changeActivePage, guestAction, handleLink, openBar } from './navigation'
 
 function boostStyle(boost?: Boost) {
@@ -177,12 +178,16 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   })
   view.addEventListener('enter-html-full-screen', () =>
     update((s) => {
+      s.edge = false
       s.mediaFullscreen = id
     }),
   )
   view.addEventListener('leave-html-full-screen', () =>
     update((s) => {
-      s.mediaFullscreen = undefined
+      if (s.mediaFullscreen === id) {
+        s.mediaFullscreen = undefined
+        s.edge = false
+      }
     }),
   )
   view.addEventListener('update-target-url', (e) => {
@@ -206,6 +211,9 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     switch (channel) {
       case 'link':
         handleLink({ ...value, id: view.getWebContentsId() })
+        break
+      case 'edge-move':
+        sampleGuest(view, value)
         break
       case 'history-swipe':
         swipeHistory(id, value.distance, value.released)
@@ -291,6 +299,10 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const pinned = !!page?.home
   const active = useUI((s) => current(s).page?.id === id)
   const focused = useUI((s) => s.focused)
+  const floating = useUI((s) => s.edge && visible)
+  useEffect(() => {
+    if (doc) void doc.view.send('floating-sidebar', floating).catch(() => {})
+  }, [doc, floating])
   const elsewhere = runtime?.elsewhere
   useLayoutEffect(() => {
     // Focus and "yield" arrive over separate IPC paths. React may batch a

@@ -156,6 +156,7 @@ export interface Requests {
   command: [{ id: string; url?: string; spaceId?: string }, void]
   menu: [{ items: NativeMenuItem[]; point?: MenuPosition }, string | null]
   pointer: [undefined, { x: number; y: number }]
+  trackEdge: [boolean, { x: number; y: number } | undefined]
   share: [{ url: string; point: MenuPosition }, void]
   shareCapture: [{ image: string; point: MenuPosition }, void]
   clipboard: [{ text?: string }, string]
@@ -220,6 +221,7 @@ export interface Requests {
 }
 
 export interface Events {
+  edgePoint: { x: number; y: number }
   extensionsChanged: ID
   extensionTab: { key: string; profileId: ID; url: string; active: boolean }
   yieldPage: { id: ID; profileId: ID }
