@@ -216,7 +216,7 @@ export interface Requests {
   pointer: [undefined, { x: number; y: number }]
   trackEdge: [boolean, { x: number; y: number } | undefined]
   share: [{ url: string; point: MenuPosition }, void]
-  shareCapture: [{ image: string; point: MenuPosition }, void]
+  shareCapture: [{ image: string; point: MenuPosition; message?: boolean }, void]
   clipboard: [{ text?: string }, string]
   captureViewport: [number, import('./capture').CapturedViewport | undefined]
   liveCapture: [import('./capture').LiveRequest, string | undefined]

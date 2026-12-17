@@ -162,7 +162,13 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
       patchWorkspace((d) => {
         d.settings.captureHintSeen = true
       })
-    root.current?.focus()
+    if (!editing) {
+      if (target)
+        root.current
+          ?.querySelector<HTMLInputElement>('.capture-menu input')
+          ?.focus({ preventScroll: true })
+      else root.current?.focus()
+    }
     const hit = (event: Event) => {
       if (start.current || target) return
       const rect = (event as CustomEvent<Box | undefined>).detail

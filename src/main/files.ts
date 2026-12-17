@@ -3,6 +3,7 @@ import { readFile, stat, writeFile, unlink, mkdir } from 'node:fs/promises'
 import { unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Requests } from '../shared/bridge'
+import { appKit } from './appKit'
 import { uid } from '../shared/workspace'
 import type { WindowContext } from './windows'
 
@@ -68,10 +69,14 @@ export async function capture(ctx: WindowContext, { image, copy, store }: Reques
   return id
 }
 
-export async function shareCapture(ctx: WindowContext, { image, point }: Requests['shareCapture'][0]) {
+export async function shareCapture(
+  ctx: WindowContext,
+  { image, point, message }: Requests['shareCapture'][0],
+) {
   if (process.platform !== 'darwin') return
   const shot = nativeImage.createFromDataURL(image)
   if (shot.isEmpty()) throw Error('Empty capture')
+  if (message && ctx.window.isFocused() && appKit?.composeImage(shot.toPNG())) return
   const file = join(app.getPath('temp'), 'Capture-' + uid() + '.png')
   await writeFile(file, shot.toPNG(), { mode: 0o600, flag: 'wx' })
   const cleanup = () => {

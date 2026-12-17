@@ -186,3 +186,69 @@ test('Incognito captures cannot be saved into the normal Library', async ({ desk
     await d.page.evaluate((id) => window.arc.request('history', { profileId: id }), db.profiles[0].id),
   ).toEqual([])
 })
+
+test('Capture focuses Send To, fits its current destinations and keyboard-selects an open Easel', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  for (const title of ['Travel list', 'Travel plans']) {
+    await p.evaluate(() => window.arc.request('command', { id: 'newEasel' }))
+    const heading = p.locator('.page-frame.active .easel-title')
+    await heading.fill(title)
+    await heading.press('Enter')
+  }
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await p.locator('.dev-toolbar').getByLabel('Capture', { exact: true }).click()
+  const area = p.locator('.capture-field')
+  await expect(area).toBeVisible()
+  const r = (await area.boundingBox())!
+  await p.mouse.move(r.x + 44, r.y + 62)
+  await p.mouse.down()
+  await p.mouse.move(r.x + 334, r.y + 203, { steps: 6 })
+  await p.mouse.up()
+  const menu = p.getByRole('menu', { name: 'Capture actions' })
+  const field = menu.getByRole('searchbox', { name: 'Send To' })
+  await expect(field).toBeFocused()
+  await d.snap(info.outputPath('capture-destinations.png'))
+  const box = (await menu.boundingBox())!,
+    input = (await field.boundingBox())!
+  expect(box.width).toBe(273)
+  expect(box.height).toBe(process.platform === 'darwin' ? 433 : 393)
+  expect(input.x - box.x).toBe(10)
+  expect(input.y - box.y).toBe(12)
+  expect(input.height).toBe(30)
+  const rows = menu.getByRole('menuitem')
+  const first = (await rows.first().boundingBox())!,
+    second = (await rows.nth(1).boundingBox())!
+  expect(first.y - input.y - input.height).toBe(7.5)
+  expect(second.y - first.y).toBe(40)
+  const library = menu.getByText('Save to Library')
+  await library.click()
+  await expect.poll(async () => (await d.snapshot()).media.length).toBe(1)
+  const media = (await d.snapshot()).media[0]
+  await library.click()
+  await expect.poll(async () => (await d.snapshot()).media.length).toBe(0)
+  await library.click()
+  await expect.poll(async () => (await d.snapshot()).media).toEqual([media])
+  await field.fill('travel')
+  await expect(rows).toHaveText(['Travel plans', 'Travel list'])
+  await field.press('ArrowUp')
+  await expect(menu.locator('.cap-option.chosen')).toHaveText('Travel list')
+  await field.press('Enter')
+  await expect(menu).toHaveCount(0)
+  const doc = Object.values((await d.snapshot()).docs).find((o) => o.title === 'Travel list')
+  expect(doc?.type === 'easel' && doc.objects).toHaveLength(1)
+  await p.locator('.side-row.tab').filter({ hasText: 'Travel list' }).click()
+  const canvas = p.locator('.page-frame.active .easel-editor canvas')
+  await expect(canvas).toBeVisible()
+  await expect
+    .poll(() =>
+      canvas.evaluate((el: HTMLCanvasElement) => {
+        const dpr = devicePixelRatio
+        return el.getContext('2d')!.getImageData(el.width / 2, dpr * 144, 1, 1).data[3]
+      }),
+    )
+    .toBe(255)
+})

@@ -61,6 +61,31 @@ static napi_value feedback(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Present the system Messages composer with a single PNG. The person
+// chooses recipients and sends (or cancels) in the native service.
+static napi_value composeImage(napi_env env, napi_callback_info info) {
+  size_t argc = 1;
+  napi_value input, result;
+  void *bytes = NULL;
+  size_t length = 0;
+  bool opened = false;
+  if (napi_get_cb_info(env, info, &argc, &input, NULL, NULL) == napi_ok &&
+      argc == 1 && NSThread.isMainThread && NSApp.isActive && NSApp.keyWindow &&
+      napi_get_buffer_info(env, input, &bytes, &length) == napi_ok &&
+      length > 8 && length <= 128000000 && bytes) {
+    @autoreleasepool {
+      NSImage *image = [[NSImage alloc] initWithData:[NSData dataWithBytes:bytes length:length]];
+      NSSharingService *service = [NSSharingService sharingServiceNamed:NSSharingServiceNameComposeMessage];
+      if (image && image.valid && service && [service canPerformWithItems:@[image]]) {
+        [service performWithItems:@[image]];
+        opened = true;
+      }
+    }
+  }
+  if (napi_get_boolean(env, opened, &result) != napi_ok) return NULL;
+  return result;
+}
+
 bool registerAppleEvents(napi_env env, napi_value exports);
 
 static napi_value init(napi_env env, napi_value exports) {
@@ -70,6 +95,8 @@ static napi_value init(napi_env env, napi_value exports) {
       napi_set_named_property(env, exports, "begin", handler) != napi_ok) return NULL;
   if (napi_create_function(env, "feedback", NAPI_AUTO_LENGTH, feedback, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "feedback", handler) != napi_ok) return NULL;
+  if (napi_create_function(env, "composeImage", NAPI_AUTO_LENGTH, composeImage, NULL, &handler) != napi_ok ||
+      napi_set_named_property(env, exports, "composeImage", handler) != napi_ok) return NULL;
   return exports;
 }
 NAPI_MODULE(arc_window, init)
