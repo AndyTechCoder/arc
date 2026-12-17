@@ -180,6 +180,7 @@ const pageRequired = new Set([
   'vertical',
   'capture',
   'portrait',
+  'pictureInPicture',
   'cast',
   'save',
   'moveTo',
@@ -203,7 +204,7 @@ function actionTitle(args: Query, action: Command) {
   if (
     (id === 'clearSiteCache' ||
       id === 'clearSiteCookies' ||
-      (id === 'cast' && args.windowMode !== 'little')) &&
+      ((id === 'cast' || id === 'pictureInPicture') && args.windowMode !== 'little')) &&
     (!tab || !/^https?:/.test(activePage(tab).url))
   )
     return

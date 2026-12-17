@@ -133,8 +133,27 @@ static napi_value editorArrow(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Geometry only, in the fixture's own process. Page and window titles
+// never enter the diagnostics.
+static napi_value videoFrames(napi_env env, napi_callback_info info) {
+  NSMutableArray *result = [NSMutableArray array];
+  for (NSWindow *win in NSApp.windows) {
+    if (!win.isVisible || win.frame.size.width < 50 || win.frame.size.height < 25) continue;
+    [result addObject:@{@"kind": NSStringFromClass(win.class), @"level": @(win.level),
+        @"id": @(win.windowNumber), @"parent": @(win.parentWindow.windowNumber),
+        @"shadow": @(win.hasShadow), @"width": @(win.frame.size.width), @"height": @(win.frame.size.height),
+        @"x": @(win.frame.origin.x), @"y": @(win.frame.origin.y)}];
+  }
+  NSData *data = [NSJSONSerialization dataWithJSONObject:result options:0 error:NULL];
+  napi_value value;
+  napi_create_string_utf8(env, (const char *)data.bytes, data.length, &value);
+  return value;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
+  napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);
+  napi_set_named_property(env, exports, "videoFrames", fn);
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);
   napi_set_named_property(env, exports, "readPage", fn);
   napi_create_function(env, "editorClick", NAPI_AUTO_LENGTH, editorClick, NULL, &fn);

@@ -1,0 +1,72 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  fitVideo,
+  onScreen,
+  placeVideo,
+  resizeVideo,
+  scrub,
+  scrubFactor,
+  throwVideo,
+  validVideoAction,
+} from '../../src/shared/picture'
+const main = {
+  bounds: { x: 0, y: 0, width: 1728, height: 1117 },
+  workArea: { x: 0, y: 33, width: 1728, height: 1084 },
+}
+const side = {
+  bounds: { x: -1440, y: -100, width: 1440, height: 900 },
+  workArea: { x: -1440, y: -75, width: 1440, height: 835 },
+}
+const wide = 16 / 9
+test('a floating video keeps its aspect and starts 10 points inside the usable upper right corner', () => {
+  assert.deepEqual(placeVideo(main, wide, 120), { x: 1494, y: 43, width: 224, height: 126 })
+  assert.deepEqual(placeVideo(main, wide, 782), { x: 936, y: 43, width: 782, height: 440 })
+  assert.deepEqual(fitVideo(main, wide, 1900), { width: 1066, height: 600 })
+  assert.deepEqual(placeVideo(side, wide, 640), { x: -650, y: -65, width: 640, height: 360 })
+  const portrait = placeVideo(main, 9 / 16, 940)
+  assert.ok(portrait.height <= main.workArea.height - 20)
+  assert.ok(Math.abs(portrait.width / portrait.height - 9 / 16) < 0.001)
+})
+test('resizing a corner keeps the opposite corner still and position is constrained after a display change', () => {
+  const box = { x: 612, y: 270, width: 400, height: 225 }
+  assert.deepEqual(resizeVideo(main, wide, box, 'nw', { x: -160, y: -90 }), {
+    x: 452,
+    y: 180,
+    width: 560,
+    height: 315,
+  })
+  assert.deepEqual(resizeVideo(main, wide, box, 'e', { x: 160, y: -400 }), {
+    x: 612,
+    y: 225,
+    width: 560,
+    height: 315,
+  })
+  assert.deepEqual(onScreen(box, main), box)
+  assert.deepEqual(onScreen(box, side), { ...box, x: -410 })
+  assert.deepEqual(throwVideo(main, box, { x: 2100, y: -650 }), { ...box, x: 1318, y: 43 })
+  assert.deepEqual(throwVideo(main, box, { x: -2100, y: 1800 }), { ...box, x: 10, y: 882 })
+})
+test('a vertical scrub changes subsequent horizontal speed without jumping the playhead', () => {
+  assert.deepEqual(
+    [0, 60, 120, 180, 240, 1000].map((h) => scrubFactor(-h)),
+    [1, 0.5, 0.25, 0.125, 0.0625, 0.0625],
+  )
+  const time = scrub(2, 100, 500, 50, 0)
+  assert.equal(time, 12)
+  assert.equal(scrub(time, 100, 500, 0, -120), time)
+  assert.equal(scrub(time, 100, 500, 50, -120), 14.5)
+  assert.equal(scrub(time, 100, 500, -1000, -120), 0)
+  assert.equal(scrub(time, 100, 500, 1000, 130), 100)
+  assert.equal(validVideoAction({ seek: 42 }), true)
+  for (const bad of [
+    undefined,
+    null,
+    'closeTab',
+    { seek: NaN },
+    { seek: Infinity },
+    'openURL',
+    { play: true },
+  ])
+    assert.equal(validVideoAction(bad), false)
+})

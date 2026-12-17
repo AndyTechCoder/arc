@@ -1,0 +1,122 @@
+import type { Point, Rectangle } from 'electron'
+
+export type VideoStatus = {
+  token: string
+  width: number
+  height: number
+  presentedWidth: number
+  paused: boolean
+  time: number
+  duration: number
+  rate: number
+}
+export type VideoPanel = Pick<VideoStatus, 'paused' | 'time' | 'duration' | 'rate'> & { site: string }
+export type VideoOperation =
+  'back' | 'minimize' | 'close' | 'toggle' | 'pause' | 'play' | 'earlier' | 'later'
+export type VideoAction = VideoOperation | { seek: number }
+export type PictureInput =
+  VideoAction | { gesture: 'move' | 'resize' | 'swipe'; delta: Point; edge?: string; final?: boolean }
+export interface PictureDisplay {
+  bounds: Rectangle
+  workArea: Rectangle
+}
+export const pictureInset = 10
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
+
+// AppKit and the browser use points for placement. Do not convert through
+// the pixel scale when changing displays or restoring a saved position.
+export function fitVideo(display: PictureDisplay, aspect: number, preferred: number) {
+  const room = display.workArea
+  const minimum = Math.max(224, 126 * aspect)
+  const maximum = Math.min(
+    Math.max(224, Math.floor(display.bounds.width * 0.617)),
+    room.width - 2 * pictureInset,
+    Math.max(126, room.height - 2 * pictureInset) * aspect,
+  )
+  const width = Math.max(1, Math.round(clamp(preferred, Math.min(minimum, maximum), maximum)))
+  return {
+    width,
+    height: Math.max(1, Math.min(room.height - 2 * pictureInset, Math.round(width / aspect))),
+  }
+}
+
+export function onScreen(box: Rectangle, display: PictureDisplay) {
+  const { workArea: r } = display
+  return {
+    ...box,
+    x: Math.round(clamp(box.x, r.x + pictureInset, r.x + r.width - box.width - pictureInset)),
+    y: Math.round(clamp(box.y, r.y + pictureInset, r.y + r.height - box.height - pictureInset)),
+  }
+}
+
+export function placeVideo(
+  display: PictureDisplay,
+  aspect: number,
+  preferred: number,
+  prior?: Rectangle,
+) {
+  const { width, height } = fitVideo(display, aspect, prior?.width ?? preferred)
+  const { workArea: r } = display
+  return onScreen(
+    {
+      width,
+      height,
+      x: prior?.x ?? r.x + r.width - width - pictureInset,
+      y: prior?.y ?? r.y + pictureInset,
+    },
+    display,
+  )
+}
+
+export function resizeVideo(
+  display: PictureDisplay,
+  aspect: number,
+  box: Rectangle,
+  edge: string,
+  delta: Point,
+) {
+  const left = edge.includes('w')
+  const top = edge.includes('n')
+  const horizontal = left || edge.includes('e')
+  const vertical = top || edge.includes('s')
+  const dw = horizontal ? delta.x * (left ? -1 : 1) : 0
+  const dh = vertical ? delta.y * (top ? -1 : 1) * aspect : 0
+  const distance = Math.abs(dw) > Math.abs(dh) ? dw : dh
+  const { width, height } = fitVideo(display, aspect, box.width + distance)
+  return onScreen(
+    {
+      width,
+      height,
+      x: box.x + (box.width - width) * (left ? 1 : horizontal ? 0 : 0.5),
+      y: box.y + (box.height - height) * (top ? 1 : vertical ? 0 : 0.5),
+    },
+    display,
+  )
+}
+
+// A plain finger lift stays exactly where it was released. AppKit signals
+// a flick separately by starting a momentum phase after the lift.
+export function throwVideo(display: PictureDisplay, box: Rectangle, velocity: Point) {
+  const r = display.workArea
+  const right = box.x + box.width / 2 + velocity.x * 0.21 >= r.x + r.width / 2
+  const down = box.y + box.height / 2 + velocity.y * 0.21 >= r.y + r.height / 2
+  return onScreen({ ...box, x: right ? r.x + r.width : r.x, y: down ? r.y + r.height : r.y }, display)
+}
+export const scrubFactor = (dy: number) => 2 ** -clamp(Math.round(-dy / 60), 0, 4)
+export function scrub(position: number, duration: number, trackWidth: number, dx: number, dy: number) {
+  return clamp(position + ((duration * dx) / Math.max(1, trackWidth)) * scrubFactor(dy), 0, duration)
+}
+export function enforceTime(position: number, duration: number) {
+  return clamp(Number.isFinite(position) ? position : 0, 0, Math.max(0, duration))
+}
+export function validVideoAction(action: unknown): action is VideoAction {
+  if (typeof action === 'string')
+    return ['back', 'minimize', 'close', 'toggle', 'pause', 'play', 'earlier', 'later'].includes(action)
+  return (
+    !!action &&
+    typeof action === 'object' &&
+    'seek' in action &&
+    typeof action.seek === 'number' &&
+    Number.isFinite(action.seek)
+  )
+}

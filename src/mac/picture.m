@@ -1,0 +1,139 @@
+#import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
+#include <node_api.h>
+#include <string.h>
+#include <math.h>
+
+// Chromium owns the video widget. This module deals exclusively with
+// AppKit windows belonging to this process, without reading their pixels.
+static __weak NSWindow *video;
+static __weak NSWindow *controls;
+static id closeObserver;
+
+bool arcVideoControl(NSWindow *window) {
+  return window && window == controls && controls.parentWindow == video;
+}
+static void detach(void) {
+  if (closeObserver) [NSNotificationCenter.defaultCenter removeObserver:closeObserver];
+  closeObserver = nil;
+  NSWindow *child = controls;
+  if (child && child.parentWindow == video) [video removeChildWindow:child];
+  [child orderOut:nil];
+  video = nil;
+  controls = nil;
+}
+static void cleanup(void *context) { detach(); }
+
+// Called only during a trusted enterpictureinpicture event. Never match
+// an ordinary application window, menu, sheet or another application.
+static NSWindow *candidate(int32_t wanted) {
+  NSWindow *result = nil;
+  for (NSWindow *window in NSApp.windows) {
+    if (!window.isVisible || window.isMiniaturized || window.parentWindow ||
+        window.windowNumber <= 0 || (wanted && window.windowNumber != wanted)) continue;
+    if (![NSStringFromClass(window.class) containsString:@"NativeWidgetMac"] ||
+        window.level != NSFloatingWindowLevel || window.frame.size.width < 80 ||
+        window.frame.size.height < 50) continue;
+    if (result) return nil;
+    result = window;
+  }
+  return result;
+}
+static bool containsHandle(NSView *view, void *pointer) {
+  if (!view || !pointer) return false;
+  if ((__bridge void *)view == pointer) return true;
+  for (NSView *child in view.subviews)
+    if (containsHandle(child,pointer)) return true;
+  return false;
+}
+static NSWindow *overlay(napi_env env, napi_value value) {
+  void *bytes = NULL, *pointer = NULL;
+  size_t length = 0;
+  if (napi_get_buffer_info(env,value,&bytes,&length) != napi_ok || !bytes || length != sizeof(void *)) return nil;
+  memcpy(&pointer, bytes, sizeof(pointer));
+  // The handle comes from the dedicated controls BrowserWindow in main.
+  for (NSWindow *window in NSApp.windows) {
+    if (containsHandle(window.contentView,pointer)) return window;
+  }
+  return nil;
+}
+
+static napi_value pictureWindow(napi_env env, napi_callback_info info) {
+  size_t argc = 7;
+  napi_value args[7], empty;
+  int32_t op = 0, number = 0;
+  napi_get_undefined(env,&empty);
+  if (!NSThread.isMainThread || !NSApp ||
+      napi_get_cb_info(env,info,&argc,args,NULL,NULL) != napi_ok || argc < 2 ||
+      napi_get_value_int32(env,args[0],&op) != napi_ok ||
+      napi_get_value_int32(env,args[1],&number) != napi_ok) return empty;
+  if (op == 3) {
+    if (video.windowNumber == number) detach();
+    return empty;
+  }
+  NSWindow *parent = number && video.windowNumber == number ? video : candidate(number);
+  NSScreen *primary = NSScreen.screens.firstObject;
+  if (!parent || !parent.isVisible || !primary) return empty;
+  const CGFloat top = NSMaxY(primary.frame);
+  if (op == 1) {
+    if (argc != 3 || !number) return empty;
+    NSWindow *child = overlay(env,args[2]);
+    if (!child || child == parent || child.parentWindow || child.hasShadow) return empty;
+    detach();
+    video = parent;
+    controls = child;
+    NSWindowCollectionBehavior behavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
+        NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
+    parent.collectionBehavior = behavior;
+    child.collectionBehavior = behavior;
+    child.level = parent.level;
+    child.movable = NO;
+    child.opaque = NO;
+    child.backgroundColor = NSColor.clearColor;
+    parent.hasShadow = YES;
+    if (parent.contentView.layer) {
+      parent.contentView.layer.cornerCurve = kCACornerCurveContinuous;
+      parent.contentView.layer.cornerRadius = 6;
+      parent.contentView.layer.masksToBounds = YES;
+    }
+    [child setFrame:parent.frame display:NO];
+    [parent addChildWindow:child ordered:NSWindowAbove];
+    closeObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification
+      object:parent queue:nil usingBlock:^(NSNotification *notification) {
+        if (notification.object == video) detach();
+      }];
+  } else if (op == 2) {
+    if (argc != 6 || !number || parent != video || !controls) return empty;
+    double p[4];
+    for (int i=0; i<4; i++) {
+      if (napi_get_value_double(env,args[2+i],&p[i]) != napi_ok ||
+          !isfinite(p[i]) || fabs(p[i]) > 131072) return empty;
+    }
+    if (p[2] < 20 || p[3] < 20 || p[2] > 16384 || p[3] > 16384) return empty;
+    NSRect frame = NSMakeRect(p[0],top-p[1]-p[3],p[2],p[3]);
+    if (!NSEqualRects(parent.frame,frame)) {
+      if (parent.minSize.width > p[2] || parent.minSize.height > p[3])
+        parent.minSize = NSMakeSize(MIN(p[2],224),MIN(p[3],126));
+      [parent setFrame:frame display:YES];
+    }
+  }
+  if (parent == video && controls && !NSEqualRects(parent.frame,controls.frame))
+    [controls setFrame:parent.frame display:YES];
+  NSRect frame = parent.frame;
+  double values[] = {parent.windowNumber,frame.origin.x,top-NSMaxY(frame),frame.size.width,frame.size.height};
+  napi_value result;
+  if (napi_create_array_with_length(env,5,&result)!=napi_ok) return empty;
+  for(uint32_t i=0;i<5;i++){
+    napi_value value;
+    if (napi_create_double(env, values[i], &value)!=napi_ok ||
+        napi_set_element(env,result,i,value)!=napi_ok) return empty;
+  }
+  return result;
+}
+
+bool registerVideoPicture(napi_env env, napi_value exports) {
+  napi_value handler;
+  return napi_create_function(env,"pictureWindow",NAPI_AUTO_LENGTH,pictureWindow,NULL,&handler) == napi_ok &&
+         napi_set_named_property(env,exports,"pictureWindow",handler) == napi_ok &&
+         napi_add_env_cleanup_hook(env,cleanup,NULL) == napi_ok;
+}

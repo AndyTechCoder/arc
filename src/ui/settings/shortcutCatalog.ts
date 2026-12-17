@@ -10,6 +10,7 @@ const descriptions: Record<string, string> = {
   capture: 'Capture a part of the page, then save it or add it to an Easel.',
   captureFull: 'Capture full page.',
   portrait: 'Capture in Portrait Mode.',
+  pictureInPicture: 'Opens a playing video in a floating window.',
   cast: 'Casts your current tab to an external screen.',
   clearArchive: 'Clears all tabs in the Archive.',
   clearToday: 'Moves all your unpinned tabs to the Archive.',

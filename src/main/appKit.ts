@@ -7,7 +7,12 @@ type WindowAddon = {
   hasSpaces: () => boolean
   begin: (view: Buffer) => boolean
   feedback: (pattern: number) => boolean
-  scrollPhases: (phase: (code: number) => void) => boolean
+  scrollPhases: (phase: (code: number, x?: number, y?: number, time?: number) => void) => boolean
+  pictureWindow: (
+    op: 0 | 1 | 2 | 3,
+    id: number,
+    ...args: (number | Buffer)[]
+  ) => [number, number, number, number, number] | undefined
   desktopPicture: () => Promise<Buffer | undefined> | undefined
   copyCard: (bytes: Buffer, picture: boolean) => boolean
   composeImage: (image: Buffer) => boolean

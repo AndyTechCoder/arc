@@ -1,3 +1,4 @@
+import { videoScroll } from './videoPicture'
 import { startSidebarSync } from './sync/service'
 import { focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
 import { app, dialog, globalShortcut, nativeTheme, protocol, screen, type Rectangle } from 'electron'
@@ -450,7 +451,11 @@ if (!testing && !app.requestSingleInstanceLock()) {
       guardQuit(confirmQuit, () => windowSession.finish())
       updateMenu()
       installAppleEvents(open, !!testing)
-      appKit?.scrollPhases((code) => {
+      appKit?.scrollPhases((code, x, y, time) => {
+        if (code >= 6) {
+          videoScroll(code, x, y, time)
+          return
+        }
         const phase = (['begin', 'end', 'cancel', 'momentum', 'stop'] as const)[code - 1]
         const active = focusedHost()
         const owner = active && windows.get(active.webContents.id)

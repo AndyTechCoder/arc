@@ -1,4 +1,7 @@
-import { test, expect, type Desktop } from './browser'
+import { test, expect, type Desktop, primary } from './browser'
+import { applicationAction } from './nativeMenu'
+import { buildFixture } from './macFixture'
+import { execFileSync } from 'node:child_process'
 
 const background = (d: Desktop) => d.page.locator('.page-frame.sleep webview')
 const start = (d: Desktop) =>
@@ -300,3 +303,104 @@ test('the recording marker follows the capturing pane and clears on navigation',
   await d.ready('Around Rome')
   await expect(dot).toHaveCount(0)
 })
+
+test('the Command Bar and Extensions menu share the current video’s Picture in Picture session', async ({
+  desktop: d,
+}) => {
+  await film(d)
+  const state = () => d.guest('!!document.pictureInPictureElement')
+  await d.guestKey('T', [primary])
+  const field = d.page.locator('.command input')
+  await field.fill('open picture in picture')
+  await d.page.getByText('Open Picture in Picture', { exact: true }).first().click()
+  await expect.poll(state).toBe(true)
+  await applicationAction(d, 'pictureInPicture')
+  await expect.poll(state).toBe(false)
+  expect(await d.guest('document.querySelector("video").paused')).toBe(false)
+})
+
+if (process.platform === 'darwin') {
+  test('the AppKit video controls stay attached to Chromium, minimize without pausing and return to the source tab', async ({
+    desktop: d,
+  }, info) => {
+    const path = buildFixture(d)
+    const frames = async () =>
+      d.app.evaluate((_electron, path) => {
+        const req = process.getBuiltinModule('node:module')!.createRequire(path)
+        return JSON.parse(req(path).videoFrames()) as Array<{
+          kind: string
+          id: number
+          level: number
+          parent: number
+          shadow: boolean
+          x: number
+          y: number
+          width: number
+          height: number
+        }>
+      }, path)
+    const open = async () => {
+      await expect.poll(() => inPicture(d)).toBe(true)
+      const control = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+      try {
+        await expect.poll(() => !!control()).toBe(true)
+        const win = control()!
+        await expect(win.locator('#site')).toContainText('127.0.0.1')
+        await expect(win.getByRole('button', { name: 'Pause' })).toBeVisible()
+        return win
+      } catch (e) {
+        console.log('Video window geometry', JSON.stringify(await frames()))
+        throw e
+      }
+    }
+    await film(d)
+    await start(d)
+    const controls = await open()
+    const holder = await d.app.browserWindow(controls)
+    const id = await holder.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+    await holder.dispose()
+    const visible = await frames()
+    console.log('Video window geometry', JSON.stringify(visible))
+    const child = visible.find((row) => row.id === id)!
+    const parent = visible.find((row) => row.id === child.parent)!
+    expect(parent.level).toBe(3)
+    expect(parent.width).toBeGreaterThanOrEqual(224)
+    expect(parent.height).toBeGreaterThanOrEqual(126)
+    expect(child).toMatchObject({ width: parent.width, height: parent.height, x: parent.x, y: parent.y })
+    const hosted =
+      process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+    if (hosted) {
+      execFileSync('screencapture', [
+        '-x',
+        '-o',
+        '-l',
+        String(parent.id),
+        info.outputPath('pip-host.png'),
+      ])
+    }
+    const toggle = controls.getByRole('button', { name: 'Pause' })
+    await toggle.hover()
+    await expect(controls.locator('main')).toHaveCSS('opacity', '1')
+    await controls.screenshot({ path: info.outputPath('pip-mac-controls.png'), animations: 'disabled' })
+    await toggle.click()
+    await expect(controls.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+    await controls.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect(toggle).toBeVisible()
+    await controls.getByRole('button', { name: 'Minimize' }).click()
+    await expect.poll(() => inPicture(d)).toBe(false)
+    await expect.poll(() => controls.isClosed()).toBe(true)
+    expect(
+      await background(d).evaluate((v: Electron.WebviewTag) =>
+        v.executeJavaScript('document.querySelector("video").paused'),
+      ),
+    ).toBe(false)
+    const card = d.page.locator('.mini-player')
+    await card.hover()
+    await card.getByLabel('Open Picture in Picture').click()
+    const again = await open()
+    await again.getByRole('button', { name: 'Back to Tab' }).click()
+    await d.ready('Hotel de Russie')
+    await expect.poll(() => again.isClosed()).toBe(true)
+    expect(await d.guest('document.querySelector("video").paused')).toBe(false)
+  })
+}

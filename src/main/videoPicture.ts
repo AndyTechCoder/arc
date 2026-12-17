@@ -1,0 +1,362 @@
+import {
+  BrowserWindow,
+  screen,
+  type Rectangle,
+  type WebContents,
+  type Display,
+  type Point,
+} from 'electron'
+import { join } from 'node:path'
+import { fromGuest, send } from './windows'
+import { appKit } from './appKit'
+import { webURL } from '../shared/urls'
+import {
+  placeVideo,
+  resizeVideo,
+  throwVideo,
+  onScreen,
+  validVideoAction,
+  type VideoStatus,
+  type VideoPanel,
+  type PictureInput,
+} from '../shared/picture'
+
+type Placement = { screenId: number; area: Rectangle; box: Rectangle }
+const savedKey = 'LastVideoPIPPosition'
+const xy = ({ x, y }: Point) => Number.isFinite(x) && Number.isFinite(y)
+function validBox(box?: Rectangle): box is Rectangle {
+  return !!box && xy(box) && box.width > 0 && box.height > 0 && box.width <= 16384 && box.height <= 16384
+}
+function same(a: Rectangle, b: Rectangle) {
+  return a.width === b.width && a.height === b.height && a.x === b.x && a.y === b.y
+}
+function safeStatus(state: VideoStatus) {
+  return (
+    !!state &&
+    state.width > 0 &&
+    state.height > 0 &&
+    state.width <= 32768 &&
+    state.height <= 32768 &&
+    typeof state.token === 'string' &&
+    /^[a-f0-9]{32}$/.test(state.token) &&
+    typeof state.paused === 'boolean' &&
+    [state.presentedWidth, state.rate, state.duration, state.time, state.width, state.height].every(
+      Number.isFinite,
+    )
+  )
+}
+const videoWindow = appKit?.pictureWindow
+let active: FloatingVideo | undefined
+
+// The transparent controls are a child of Chromium's video window on
+// macOS. The video itself never crosses this interface. No screen capture,
+// hidden player, media URL, site script or duplicated audio is involved.
+class FloatingVideo {
+  private overlay?: BrowserWindow
+  private attached = false
+  private id = 0
+  private frame?: Rectangle
+  private poller?: NodeJS.Timeout
+  private flight?: NodeJS.Timeout
+  private start?: Rectangle
+  private gesture?: { last: number; lifted?: number; velocity: Point; position: Point }
+  private handled = false
+  private display?: Display
+  private readonly started = performance.now()
+  constructor(
+    readonly guest: WebContents,
+    public state: VideoStatus,
+  ) {}
+  get aspect() {
+    return this.state.width / this.state.height
+  }
+  private showState() {
+    const wc = this.overlay?.webContents
+    if (!this.attached || !wc || wc.isDestroyed() || this.guest.isDestroyed()) return
+    const { paused, time, rate, duration } = this.state
+    const site = webURL(this.guest.getURL())?.host ?? ''
+    wc.send('arc:picture-state', { site, paused, time, rate, duration } satisfies VideoPanel)
+  }
+  update(next: VideoStatus) {
+    const prior = this.aspect
+    this.state = next
+    const frame = this.frame
+    if (frame && Math.abs(this.aspect - prior) > 0.001)
+      this.place(placeVideo(this.screen(), this.aspect, frame.width, frame))
+    this.showState()
+  }
+  private screen() {
+    return this.display ?? screen.getPrimaryDisplay()
+  }
+  private remember() {
+    const ctx = fromGuest(this.guest)
+    if (!this.frame || !ctx || ctx.options.mode !== 'browser' || !this.handled) return
+    const display = this.screen()
+    try {
+      ctx.library.put(savedKey, {
+        screenId: display.id,
+        area: display.workArea,
+        box: this.frame,
+      } satisfies Placement)
+    } catch {
+      /* The main window may have already closed its database. */
+    }
+  }
+  private restore() {
+    const ctx = fromGuest(this.guest)
+    if (!ctx || ctx.window.isDestroyed()) return
+    const previous =
+      ctx.options.mode === 'browser'
+        ? ctx.library.get<Placement | undefined>(savedKey, undefined)
+        : undefined
+    const saved =
+      previous && validBox(previous.box) && validBox(previous.area)
+        ? screen.getAllDisplays().find((d) => d.id === previous.screenId)
+        : undefined
+    this.display = saved ?? screen.getDisplayMatching(ctx.window.getBounds())
+    const prior =
+      saved && previous
+        ? {
+            ...previous.box,
+            x: previous.box.x + saved.workArea.x - previous.area.x,
+            y: previous.box.y + saved.workArea.y - previous.area.y,
+          }
+        : undefined
+    return placeVideo(
+      this.display,
+      this.aspect,
+      this.state.presentedWidth || this.frame?.width || 224,
+      prior,
+    )
+  }
+  private place(frame: Rectangle) {
+    if (!this.attached || !validBox(frame)) return
+    const actual = videoWindow?.(2, this.id, frame.x, frame.y, frame.width, frame.height)
+    if (!actual) return this.dispose()
+    const [, x, y, width, height] = actual
+    this.frame = { x, y, width, height }
+  }
+  private check = () => {
+    if (this.guest.isDestroyed() || !fromGuest(this.guest)) return this.dispose()
+    const frame = videoWindow?.(0, this.id)
+    if (!frame) {
+      if (this.id || performance.now() - this.started > 2500) this.dispose()
+      return
+    }
+    const [id, x, y, width, height] = frame
+    if (!this.id) {
+      this.id = id
+      this.frame = { x, y, width, height }
+      this.create()
+    } else if (this.attached && this.frame && !this.start && !this.gesture && !this.flight) {
+      const visible = { x, y, width, height }
+      if (!same(this.frame, visible)) {
+        // Chromium can resize the overlay again on the first decoded frame.
+        this.place(this.frame)
+      }
+    }
+  }
+  begin() {
+    this.poller = setInterval(this.check, 60)
+    this.poller.unref()
+    this.check()
+  }
+  private adjust = () => {
+    if (!this.frame || !this.attached) return
+    const current = this.screen()
+    const next = screen.getAllDisplays().find((d) => d.id === current.id)
+    this.display = next ?? screen.getPrimaryDisplay()
+    this.place(placeVideo(this.display, this.aspect, this.frame.width, next ? this.frame : undefined))
+  }
+  private create() {
+    const window = new BrowserWindow({
+      ...this.frame,
+      title: 'Picture in Picture',
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      show: false,
+      roundedCorners: false,
+      resizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      acceptFirstMouse: true,
+      minimizable: false,
+      maximizable: false,
+      movable: false,
+      backgroundColor: '#00000000',
+      type: 'panel',
+      webPreferences: {
+        nodeIntegration: false,
+        sandbox: true,
+        contextIsolation: true,
+        webviewTag: false,
+        partition: 'arc-picture-controls',
+        preload: join(__dirname, 'picture.cjs'),
+      },
+    })
+    this.overlay = window
+    window.setMenu(null)
+    const wc = window.webContents
+    wc.session.setPermissionRequestHandler((_wc, _permission, done) => done(false))
+    wc.session.setPermissionCheckHandler(() => false)
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }))
+    wc.on('will-navigate', (event) => event.preventDefault())
+    wc.ipc.on('arc:picture-input', (event, input: PictureInput) => {
+      if (this.attached && event.senderFrame === wc.mainFrame && active === this) this.input(input)
+    })
+    window.on('closed', () => this.dispose())
+    window.once('ready-to-show', () => {
+      if (active !== this || window.isDestroyed() || this.guest.isDestroyed()) return
+      if (!videoWindow?.(1, this.id, window.getNativeWindowHandle())) return this.dispose()
+      this.attached = true
+      const frame = this.restore()
+      if (!frame) return this.dispose()
+      this.place(frame)
+      if (!this.attached || window.isDestroyed()) return
+      screen.on('display-metrics-changed', this.adjust)
+      screen.on('display-removed', this.adjust)
+      window.showInactive()
+      this.showState()
+      clearInterval(this.poller)
+      this.poller = setInterval(this.check, 500)
+      this.poller.unref()
+    })
+    void wc.loadFile(join(__dirname, 'picture.html')).catch(() => this.dispose())
+  }
+  dispose() {
+    if (active !== this) return
+    active = undefined
+    clearInterval(this.flight)
+    clearInterval(this.poller)
+    screen.off('display-removed', this.adjust)
+    screen.off('display-metrics-changed', this.adjust)
+    if (this.attached) videoWindow?.(3, this.id)
+    this.attached = false
+    if (this.overlay && !this.overlay.isDestroyed()) this.overlay.destroy()
+  }
+  private input(input: PictureInput) {
+    if (this.guest.isDestroyed() || !this.frame) return
+    if (validVideoAction(input)) {
+      if (input === 'back') {
+        const ctx = fromGuest(this.guest)
+        if (ctx && !ctx.window.isDestroyed()) {
+          ctx.window.show()
+          ctx.window.focus()
+          send(ctx, 'selectGuest', this.guest.id)
+        }
+      }
+      if (!this.guest.isDestroyed()) this.guest.send('arc:video-control', this.state.token, input)
+      return
+    }
+    if (!input || typeof input !== 'object' || !input.delta || !xy(input.delta)) return
+    clearInterval(this.flight)
+    this.flight = undefined
+    this.gesture = undefined
+    const box = (this.start ??= this.frame)
+    if (input.gesture === 'resize' && typeof input.edge === 'string') {
+      this.place(resizeVideo(this.screen(), this.aspect, box, input.edge, input.delta))
+    } else if (input.gesture === 'move') {
+      const proposed = { ...box, x: box.x + input.delta.x, y: box.y + input.delta.y }
+      const display = screen.getDisplayMatching(proposed)
+      this.display = display
+      this.place(placeVideo(display, this.aspect, box.width, proposed))
+    }
+    if (input.final) {
+      this.handled = true
+      this.start = undefined
+      this.remember()
+    }
+  }
+  scroll(phase: number, x: number, y: number, time: number) {
+    if (!this.attached || !this.frame || this.start || ![x, y, time].every(Number.isFinite)) return
+    if (phase === 6) {
+      clearInterval(this.flight)
+      this.flight = undefined
+      this.gesture = {
+        last: time - 16,
+        velocity: { x: 0, y: 0 },
+        position: { x: this.frame.x, y: this.frame.y },
+      }
+    }
+    const g = this.gesture
+    if (!g) return
+    if (phase === 6 || phase === 7) {
+      const dt = Math.max(4, time - g.last)
+      g.velocity = { x: g.velocity.x * 0.42 + (x * 580) / dt, y: g.velocity.y * 0.42 + (y * 580) / dt }
+      g.last = time
+      const target = { ...this.frame, x: g.position.x + x, y: g.position.y + y }
+      const display = screen.getDisplayMatching(target)
+      this.display = display
+      const next = onScreen(target, display)
+      g.position = {
+        x: next.x === Math.round(target.x) ? target.x : next.x,
+        y: next.y === Math.round(target.y) ? target.y : next.y,
+      }
+      this.place(next)
+    } else if (phase === 8 || phase === 10) {
+      g.lifted = time
+      this.handled = true
+      this.remember()
+      if (phase === 10) this.gesture = undefined
+      else
+        setTimeout(() => {
+          if (this.gesture === g) this.gesture = undefined
+        }, 180).unref()
+    } else if (phase === 9 && g.lifted !== undefined && time - g.lifted < 110) {
+      this.gesture = undefined
+      const start = this.frame
+      const goal = throwVideo(this.screen(), start, g.velocity)
+      const since = performance.now()
+      this.flight = setInterval(() => {
+        const t = (performance.now() - since) / 1000
+        if (t > 0.4) {
+          clearInterval(this.flight)
+          this.flight = undefined
+          this.place(goal)
+          this.remember()
+          return
+        }
+        const step = (key: 'x' | 'y') => {
+          const diff = start[key] - goal[key]
+          return goal[key] + (diff + (diff * 24 + g.velocity[key]) * t) * Math.exp(-24 * t)
+        }
+        this.place(onScreen({ ...start, x: step('x'), y: step('y') }, this.screen()))
+      }, 10)
+    }
+  }
+}
+
+export function videoScroll(phase: number, x = 0, y = 0, time = 0) {
+  active?.scroll(phase, x, y, time)
+}
+export function watchVideoPicture(guest: WebContents) {
+  if (!videoWindow) return
+  const clear = () => {
+    if (active?.guest === guest) active.dispose()
+  }
+  let lastToken: string | undefined
+  guest.ipc.on('arc:video-picture', (event, state: VideoStatus) => {
+    if (
+      guest.isDestroyed() ||
+      event.senderFrame !== guest.mainFrame ||
+      !safeStatus(state) ||
+      !fromGuest(guest)
+    )
+      return
+    if (lastToken === state.token) {
+      if (active?.guest === guest && active.state.token === state.token) active.update(state)
+      return
+    }
+    lastToken = state.token
+    active?.dispose()
+    active = new FloatingVideo(guest, state)
+    active.begin()
+  })
+  guest.ipc.on('arc:video-picture-ended', (event, token) => {
+    if (!guest.isDestroyed() && event.senderFrame === guest.mainFrame && active?.state.token === token)
+      clear()
+  })
+  guest.on('did-navigate', clear)
+  guest.once('destroyed', clear)
+}

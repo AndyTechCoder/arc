@@ -883,6 +883,10 @@ export function execute(binding: string) {
         })
       else toast('Open a web page to take a Capture.')
       break
+    case 'pictureInPicture':
+      if (page && webURL(page.url)) void guestAction('pictureInPicture', page)
+      else toast('Play a video to open Picture in Picture.')
+      break
     case 'cast': {
       const guestId = current().status?.guestId
       if (page && guestId && webURL(page.url))

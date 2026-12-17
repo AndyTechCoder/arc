@@ -100,7 +100,7 @@ jobs:
           pgrep -x Dock >/dev/null && echo "Dock available for desktop Spaces" || echo "No Dock process"
           node -e "const binding = require('./dist/window.node'); if (binding.begin(Buffer.alloc(0)) || binding.feedback(3)) process.exit(1)"
       - name: Check native Apple Events, window restoration and video presentation before packaging
-        run: node_modules/.bin/playwright test appleEvents.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts --grep 'a native Apple Event|Command-arrows|element full screen|window full screen|a locked library' --reporter=list --output=test-player
+        run: node_modules/.bin/playwright test appleEvents.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts media.spec.ts --grep 'a native Apple Event|Command-arrows|element full screen|window full screen|a locked library|AppKit video controls' --reporter=list --output=test-player
       - name: Measure window materials on the hosted desktop
         continue-on-error: true
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[sample-material]')
@@ -180,6 +180,7 @@ jobs:
           name: macOS-browser-tests
           path: |
             test-player/**/error-context.md
+            test-player/**/*.png
             test-results/**/*.png
             test-results/packaged-timing/*.jpg
             playwright-report/
@@ -200,6 +201,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts --no-audit
+      - name: Measure continuous and circular corner masks at three sizes
+        run: |
+          mkdir -p test-results
+          swift scripts/corner-samples.swift test-results/reference-corners.png
       - name: Inspect the signed reference application's initial window
         run: bash scripts/mac-smoke.sh reference
       - uses: actions/upload-artifact@v6
@@ -208,6 +213,7 @@ jobs:
           path: |
             test-results/reference-native.png
             test-results/reference-continue.png
+            test-results/reference-corners.png
             test-results/reference-timing/*.jpg
           if-no-files-found: warn
           retention-days: 1

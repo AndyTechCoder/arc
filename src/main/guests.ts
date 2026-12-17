@@ -1,3 +1,4 @@
+import { watchVideoPicture } from './videoPicture'
 import { nativeEnabled, nativeView } from './nativePage'
 import { whenMoved } from './windows'
 import { hostOfGuest } from './windows'
@@ -390,6 +391,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch) {
   handleNewWindow(ctx, guest)
   watchMenuTarget(guest)
   watchPlayer(ctx, guest)
+  watchVideoPicture(guest)
   guest.on('will-navigate', (event, url) => {
     if (webURL(url)) return
     event.preventDefault()

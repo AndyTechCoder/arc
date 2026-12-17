@@ -118,6 +118,8 @@ Closing an active pin stores its last page in a window-local list of up to 50 re
 
 The mini player uses audio and video elements and the website’s Media Session handlers. On web pages, the app observes handler registration and whether a site’s successful camera or microphone request still has live tracks. The app does not initiate those requests. No stream, recording or device identifier goes to the sidebar. It receives player text, playback status and which controls the page supports. Click the site icon to go back to the tab. Closing the player for a call hides the controls without hanging up or turning off the camera or microphone. Manage access in Site Control Center.
 
+For video Picture in Picture on a Mac, the app attaches a sandboxed local controls window to Chromium’s video window. It receives the source host, timing and playback state. It has no site session or live video feed. Dragging or resizing can save the screen identifier and position in the local library for reuse across regular tabs. Video playback remains in the original document. If the app cannot identify a unique floating video window, Chromium keeps its own controls.
+
 The controls use the main frame. A site with a custom player, a player inside another frame, or its own media API overrides may offer fewer controls. To turn off automatic Picture in Picture, open **Settings → Advanced** or use the per-site switch.
 
 ## Screen sharing
