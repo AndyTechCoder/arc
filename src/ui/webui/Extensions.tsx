@@ -1,0 +1,271 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowLeft, Keyboard, Puzzle, Store } from 'lucide-react'
+import type { Page, Profile } from '../../shared/types'
+import type { ExtensionInfo } from '../../shared/bridge'
+import { extensionsURL } from '../../shared/webUI'
+import { current, get, useUI } from '../store'
+import { guestAction, openURL, openWebUI } from '../browser/navigation'
+import { useExtensions } from '../browser/Utility'
+import { useWebUI, WebDrawer, WebHeader } from './WebUI'
+import { editProfile } from './Rows'
+import { ExtensionCard, ExtensionDetails, ExtensionSwitch } from './ExtensionCard'
+import { ExtensionShortcuts } from './ExtensionShortcuts'
+import { ExtensionDialog } from './ExtensionDialog'
+
+type Props = { page: Page; view: string }
+export function ExtensionsPage(props: Props) {
+  const profile = useUI((s) => current(s).profile)
+  const incognito = useUI((s) => s.options.mode === 'incognito')
+  if (incognito)
+    return (
+      <div className="web-settings">
+        <div className="ws-none">
+          <h1>Extensions</h1>
+          <p>Extensions are disabled in Incognito.</p>
+        </div>
+      </div>
+    )
+  return <Manager key={profile.id} {...props} profile={profile} />
+}
+function Manager({ page, view, profile }: Props & { profile: Profile }) {
+  const { items, run, busy, error } = useExtensions(profile.id, true, true)
+  const [dialog, ask] = useState<ExtensionInfo | 'pack'>()
+  const [raised, raise] = useState(false)
+  const body = useRef<HTMLElement>(null)
+  const before = useRef<HTMLElement | null>(null)
+  const frame = useWebUI(page, 1001, !!dialog)
+  const { narrow, root, input, reload, drawer } = frame
+  const query = frame.query.trim().toLowerCase()
+  const dev = !!profile.extensionDeveloperMode
+  const shortcuts = view === 'shortcuts'
+  const details = !shortcuts && view !== 'list'
+  const item = details ? items.find((item) => item.id === view) : undefined
+  const filtered = items.filter(
+    (item) =>
+      !query ||
+      item.name.toLowerCase().includes(query) ||
+      (item.description ?? '').toLowerCase().includes(query) ||
+      (dev && item.id.includes(query)),
+  )
+  function go(next: string) {
+    frame.reset()
+    if (next === 'list' && details) {
+      const history = get().webUIHistory[page.id]
+      if (history?.entries[history.index - 1]?.url === extensionsURL()) {
+        void guestAction('back', page)
+        return
+      }
+    }
+    openWebUI(page, extensionsURL(next))
+  }
+  function remove(ext: ExtensionInfo | 'pack') {
+    before.current = document.activeElement as HTMLElement | null
+    ask(ext)
+  }
+  const openStore = () => openURL('https://chromewebstore.google.com/category/extensions')
+  useLayoutEffect(() => {
+    body.current?.scrollTo(0, 0)
+    raise(false)
+    if (current().page?.id !== page.id || get().panel || !get().focused) return
+    if (details)
+      body.current
+        ?.querySelector<HTMLButtonElement>('.ex-detail-title button')
+        ?.focus({ preventScroll: true })
+    else if ((root.current?.clientWidth ?? 0) > 1000) input.current?.focus({ preventScroll: true })
+    else if (!query) root.current?.focus({ preventScroll: true })
+  }, [page.id, view, reload])
+  useLayoutEffect(() => {
+    if (item && page.url.endsWith('#permissions')) {
+      const target = body.current?.querySelector<HTMLElement>('[data-section="Permissions"]')
+      if (target && body.current)
+        body.current.scrollTop =
+          target.getBoundingClientRect().top -
+          body.current.getBoundingClientRect().top +
+          body.current.scrollTop
+    }
+  }, [item?.id, page.url, reload])
+  useLayoutEffect(() => {
+    if (dialog) return
+    if (before.current?.isConnected) before.current.focus({ preventScroll: true })
+    before.current = null
+  }, [dialog])
+  useEffect(() => {
+    if (reload) {
+      frame.reset()
+      run('list')
+    }
+  }, [reload])
+  useEffect(() => {
+    if (query && details) openWebUI(page, extensionsURL())
+    body.current?.scrollTo(0, 0)
+  }, [query])
+  const menu = (
+    <nav aria-label="Extension sections" className="ws-nav ex-nav">
+      <button aria-current={!shortcuts ? 'page' : undefined} onClick={() => go('list')}>
+        <Puzzle size={19} />
+        My extensions
+      </button>
+      <button aria-current={shortcuts ? 'page' : undefined} onClick={() => go('shortcuts')}>
+        <Keyboard size={19} />
+        Keyboard shortcuts
+      </button>
+      <hr />
+      <div className="ex-store">
+        <Store size={19} />
+        <span>
+          Discover more extensions and themes on the{' '}
+          <a
+            className="ws-link"
+            href="https://chromewebstore.google.com/category/extensions"
+            onClick={(e) => {
+              e.preventDefault()
+              openStore()
+            }}
+          >
+            Chrome Web Store
+          </a>
+        </span>
+      </div>
+    </nav>
+  )
+  const shared = { profile, busy, run, remove, go }
+  return (
+    <div
+      ref={root}
+      className="web-settings web-extensions"
+      tabIndex={-1}
+      data-view={view}
+      data-dev={dev}
+      data-compact={narrow}
+      data-dark={frame.dark}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return
+        if (dialog) ask(undefined)
+        else if (drawer) frame.show(false)
+        else if (frame.expanded || frame.query) frame.reset()
+        else return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+    >
+      <div className="history-swipe" aria-hidden="true">
+        <ArrowLeft size={22} strokeWidth={2.25} />
+      </div>
+      <div className="ex-area" inert={!!dialog || drawer}>
+        <WebHeader title="Extensions" frame={frame} raised={!dev && (raised || details)}>
+          <ExtensionSwitch
+            label="Developer mode"
+            value={dev}
+            toggle={() =>
+              editProfile(profile.id, (p) => {
+                p.extensionDeveloperMode = !dev
+              })
+            }
+          >
+            <span>Developer mode</span>
+          </ExtensionSwitch>
+        </WebHeader>
+        <div className="ex-dev" data-raised={raised || details} inert={!dev}>
+          <button className="ws-button" disabled={busy} onClick={() => run('add')}>
+            Load unpacked
+          </button>
+          <button className="ws-button" disabled={busy} onClick={() => remove('pack')}>
+            Pack extension
+          </button>
+          <button className="ws-button" disabled={busy} onClick={() => run('update')}>
+            Update
+          </button>
+        </div>
+        <div className="ws-body">
+          {!narrow && menu}
+          <main
+            ref={body}
+            onScroll={(e) => raise(e.currentTarget.scrollTop > 0)}
+            aria-label="Extensions"
+          >
+            {error && (
+              <p className="ex-error" role="alert">
+                {error}
+              </p>
+            )}
+            {shortcuts ? (
+              <ExtensionShortcuts items={items} profile={profile} query={query} />
+            ) : details ? (
+              item ? (
+                <ExtensionDetails {...shared} key={item.id} item={item} />
+              ) : (
+                !busy && (
+                  <div className="ws-none">
+                    <p>Extension not found in this Profile.</p>
+                    <button className="ws-button" onClick={() => go('list')}>
+                      Back to extensions
+                    </button>
+                  </div>
+                )
+              )
+            ) : !filtered.length ? (
+              !busy && (
+                <div className="ex-empty" role="status">
+                  {query ? (
+                    'No search results found'
+                  ) : (
+                    <>
+                      Find extensions and themes in the{' '}
+                      <a
+                        className="ws-link"
+                        href="https://chromewebstore.google.com/category/extensions"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          openStore()
+                        }}
+                      >
+                        Chrome Web Store
+                      </a>
+                    </>
+                  )}
+                </div>
+              )
+            ) : (
+              <div className="ex-list">
+                <div className="ex-list-heading">
+                  <h2>All Extensions</h2>
+                  <ExtensionSwitch
+                    label="Pin new extensions to Toolbar"
+                    value={!!profile.pinNewExtensions}
+                    toggle={() =>
+                      editProfile(profile.id, (p) => {
+                        p.pinNewExtensions = !p.pinNewExtensions
+                      })
+                    }
+                  >
+                    Pin new extensions to Toolbar
+                  </ExtensionSwitch>
+                </div>
+                <div className="ex-grid">
+                  {filtered.map((item) => (
+                    <ExtensionCard key={item.id} {...shared} item={item} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+      </div>
+      <WebDrawer title="Extensions" frame={frame}>
+        {menu}
+      </WebDrawer>
+      {dialog && (
+        <ExtensionDialog
+          content={dialog}
+          close={() => ask(undefined)}
+          remove={() => {
+            if (dialog === 'pack') return
+            ask(undefined)
+            run('remove', dialog.id)
+            if (details) go('list')
+          }}
+        />
+      )}
+    </div>
+  )
+}

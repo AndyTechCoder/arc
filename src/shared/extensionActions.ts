@@ -1,12 +1,46 @@
 import { actionFor } from './commands'
 import type { ExtensionInfo } from './bridge'
 
-export function extensionKeys(items: ExtensionInfo[], custom: Record<string, string>, mac: boolean) {
+export function validExtensionStroke(key: string, mac: boolean) {
+  return (
+    /^((Mod\+)(Ctrl\+)?(Alt\+)?|(Ctrl\+)(Alt\+)?|Alt\+)(Shift\+)?([A-Z0-9]|[.,]|Space|Insert|Delete|Home|End|PageUp|PageDown|Up|Down|Left|Right)$/.test(
+      key,
+    ) &&
+    (mac || !key.includes('Ctrl+')) &&
+    !/^Mod\+(Shift\+)?([ACVXZQHM]|Tab|Space|,|\.)$/.test(key)
+  )
+}
+
+export function namedExtensionCommands(item: ExtensionInfo) {
+  return (item.commands ?? []).map((command) => ({ ...command, id: item.id + ':' + command.name }))
+}
+
+export function extensionKeys(
+  items: ExtensionInfo[],
+  custom: Record<string, string>,
+  mac: boolean,
+  overrides: Record<string, string> = {},
+) {
   const occupied = new Set<string>()
   const active = new Map<string, string>()
-  for (const item of items) {
-    const key = item.shortcut
-    if (!key || occupied.has(key) || actionFor(key, custom, mac)) continue
+  // Prefer a key the user recorded over a manifest suggestion, even if
+  // that extension comes later alphabetically. Empty strings unbind keys.
+  const order = items
+    .flatMap((item) => [
+      { id: item.id, shortcut: item.shortcut, disabled: item.disabled },
+      ...namedExtensionCommands(item).map((cmd) => ({ ...cmd, disabled: item.disabled })),
+    ])
+    .sort((a, b) => Number(Object.hasOwn(overrides, b.id)) - Number(Object.hasOwn(overrides, a.id)))
+  for (const item of order) {
+    const key = overrides[item.id] ?? item.shortcut
+    if (
+      item.disabled ||
+      !key ||
+      !validExtensionStroke(key, mac) ||
+      occupied.has(key) ||
+      actionFor(key, custom, mac)
+    )
+      continue
     occupied.add(key)
     active.set(item.id, key)
   }
@@ -79,7 +113,7 @@ export function actionColor(input: ActionDetails['color']) {
   return 'rgba(' + r + ',' + g + ',' + b + ',' + a / 255 + ')'
 }
 
-// Read the action command only. A suggested key must not override a browser
+// A suggested key must not override a browser
 // command or standard editing shortcut. Chrome maps Ctrl to Command on Mac.
 export function extensionStroke(source: unknown, mac: boolean) {
   if (typeof source !== 'string' || source.length > 45) return
@@ -107,4 +141,31 @@ export function extensionStroke(source: unknown, mac: boolean) {
   ].join('+')
   if (/^Mod\+(Shift\+)?([ACVXZQHM]|Tab|Space|,|\.)$/.test(stroke)) return
   return stroke
+}
+
+// Match WebExtension origin patterns, including the apex of *.example.
+// A declaration of activeTab alone is a temporary grant on invocation.
+export function extensionAccess(item: ExtensionInfo, url: string) {
+  const site = URL.parse(url)
+  if (
+    !site ||
+    !['https:', 'http:'].includes(site.protocol) ||
+    site.hostname === 'chromewebstore.google.com'
+  )
+    return 'none'
+  let specific = false
+  for (const pattern of item.hosts ?? []) {
+    if (pattern === '<all_urls>' || pattern === '*://*/*') return 'all'
+    const match = /^(https?|\*):\/\/([^/]+)\/.*$/i.exec(pattern)
+    if (!match || (match[1] !== '*' && match[1].toLowerCase() + ':' !== site.protocol)) continue
+    const host = match[2].toLowerCase()
+    if (
+      host === '*' ||
+      host === site.hostname ||
+      (host.startsWith('*.') &&
+        (site.hostname === host.slice(2) || site.hostname.endsWith(host.slice(1))))
+    )
+      specific = true
+  }
+  return specific ? 'site' : item.permissions?.includes('activeTab') ? 'click' : 'none'
 }

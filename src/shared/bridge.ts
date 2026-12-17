@@ -110,6 +110,12 @@ export interface ExtensionInfo {
   name: string
   version: string
   path: string
+  description?: string
+  permissions?: string[]
+  hosts?: string[]
+  unpacked?: boolean
+  worker?: string
+  commands?: { name: string; description: string; shortcut?: string }[]
   icon?: string
   action?: boolean
   disabled?: boolean
@@ -285,7 +291,17 @@ export interface Requests {
   extensions: [
     {
       profileId: ID
-      op: 'list' | 'add' | 'remove' | 'open' | 'options' | 'enable' | 'disable'
+      op:
+        | 'list'
+        | 'add'
+        | 'remove'
+        | 'open'
+        | 'options'
+        | 'enable'
+        | 'disable'
+        | 'reload'
+        | 'reveal'
+        | 'update'
       manager?: boolean
       id?: ID
       popup?: string
@@ -294,6 +310,13 @@ export interface Requests {
     },
     ExtensionInfo[],
   ]
+  packSource: [{ kind: 'root' | 'key' }, { label: string; ticket: string } | null]
+  packExtension: [{ root: string; key?: string }, { path: string; pem?: string } | null]
+  extensionMenu: [
+    { profileId: ID; id: ID; tabId?: number },
+    'pin' | 'manage' | 'permissions' | 'help' | 'store' | null,
+  ]
+  extensionSize: [{ profileId: ID; id: ID }, number]
   tasks: [undefined, { pid: number; type: string; name: string; cpu: number; memory: number }[]]
   chooseDownloadPath: [{ profileId: ID; reset?: boolean }, string]
   downloadPath: [ID | undefined, string]

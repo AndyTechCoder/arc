@@ -6,19 +6,52 @@ import { extensionStroke } from '../shared/extensionActions'
 import type { WindowContext } from './windows'
 import { profileFor, spaceById } from '../shared/workspace'
 
+export function manifestAccess(manifest: Extension['manifest']) {
+  const strings = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : []
+  const permissions = strings(manifest.permissions)
+  const origins = (s: string) => s === '<all_urls>' || s.includes('://')
+  const access = permissions.filter((s) => !origins(s))
+  const scripts: { matches?: string[] }[] = Array.isArray(manifest.content_scripts)
+    ? manifest.content_scripts
+    : []
+  const hosts = [
+    ...new Set([
+      ...permissions.filter(origins),
+      ...strings(manifest.host_permissions),
+      ...scripts.flatMap((s) => strings(s?.matches)),
+    ]),
+  ].sort()
+  return { permissions: access, hosts }
+}
+
 async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
   const { manifest, id, name, version, path } = ext
   const action = manifest.action ?? manifest.browser_action
   const popup = action?.default_popup
   const options = manifest.options_page ?? manifest.options_ui?.page
   const result: ExtensionInfo = { id, name, version, path, action: !!action, popup, options }
+  Object.assign(result, manifestAccess(manifest))
+  if (typeof manifest.description === 'string') result.description = manifest.description
+  if (typeof manifest.background?.service_worker === 'string')
+    result.worker = manifest.background.service_worker
   const suggested = (manifest.commands?._execute_action ?? manifest.commands?._execute_browser_action)
     ?.suggested_key
   const mac = process.platform === 'darwin'
-  result.shortcut = extensionStroke(
-    suggested?.[mac ? 'mac' : process.platform === 'win32' ? 'windows' : 'linux'] ?? suggested?.default,
-    mac,
-  )
+  const platform = mac ? 'mac' : process.platform === 'win32' ? 'windows' : 'linux'
+  result.shortcut = extensionStroke(suggested?.[platform] ?? suggested?.default, mac)
+  result.commands = Object.entries(manifest.commands ?? {}).flatMap(([name, cmd]) => {
+    if (!name || name.startsWith('_') || name.length > 160 || !cmd || typeof cmd !== 'object') return []
+    const command = cmd as { description?: string; suggested_key?: Record<string, string> }
+    const keys = command.suggested_key
+    return [
+      {
+        name,
+        description: typeof command.description === 'string' ? command.description : name,
+        shortcut: extensionStroke(keys?.[platform] ?? keys?.default, mac),
+      },
+    ]
+  })
   const icons = action?.default_icon ?? manifest.icons
   const icon =
     typeof icons === 'string'

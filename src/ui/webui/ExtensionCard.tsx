@@ -1,0 +1,270 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { ArrowLeft, ExternalLink, RotateCw, Settings } from 'lucide-react'
+import type { ExtensionInfo, Requests } from '../../shared/bridge'
+import type { Profile } from '../../shared/types'
+import { request } from '../store'
+import { openURL } from '../browser/navigation'
+import { pinExtension } from '../browser/site'
+
+export function ExtensionIcon({ item, size = 36 }: { item: ExtensionInfo; size?: number }) {
+  return item.icon ? (
+    <img alt="" src={item.icon} width={size} height={size} />
+  ) : (
+    <span
+      aria-hidden="true"
+      className="ex-icon"
+      style={{ width: size, height: size, fontSize: size * 0.39 }}
+    >
+      {Array.from(item.name)[0]?.toUpperCase()}
+    </span>
+  )
+}
+
+export function ExtensionSwitch({
+  label,
+  value,
+  toggle,
+  disabled,
+  children,
+}: {
+  label: string
+  value: boolean
+  toggle: () => void
+  disabled?: boolean
+  children?: ReactNode
+}) {
+  return (
+    <button
+      className="ex-switch"
+      role="switch"
+      aria-label={label}
+      aria-checked={value}
+      onClick={toggle}
+      disabled={disabled}
+    >
+      {children}
+      <span className="ws-switch" />
+    </button>
+  )
+}
+
+export interface ExtensionControls {
+  item: ExtensionInfo
+  profile: Profile
+  busy: boolean
+  run: (op: Requests['extensions'][0]['op'], id?: string) => void
+  remove: (item: ExtensionInfo) => void
+  go: (view: string) => void
+}
+
+function Reload({ item, busy, run }: ExtensionControls) {
+  return item.unpacked && !item.disabled ? (
+    <button
+      className="ws-round"
+      aria-label="Reload"
+      title="Reload"
+      disabled={busy}
+      onClick={() => run('reload', item.id)}
+    >
+      <RotateCw size={15} strokeWidth={2.4} />
+    </button>
+  ) : null
+}
+function Enable({ item, busy, run }: ExtensionControls) {
+  return (
+    <ExtensionSwitch
+      label={'Enable ' + item.name}
+      value={!item.disabled}
+      disabled={busy}
+      toggle={() => run(item.disabled ? 'enable' : 'disable', item.id)}
+    />
+  )
+}
+
+export function ExtensionCard(props: ExtensionControls) {
+  const { item, profile, go, remove, busy } = props
+  const dev = profile.extensionDeveloperMode
+  return (
+    <article className="extension-row ex-card" aria-label={item.name} data-disabled={!!item.disabled}>
+      <div className="ex-main">
+        <div className="ex-iconbox">
+          <ExtensionIcon item={item} />
+          {item.unpacked && (
+            <span
+              className="ex-source"
+              role="img"
+              aria-label="Unpacked extension"
+              title="Unpacked extension"
+            >
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
+                <path
+                  fillRule="evenodd"
+                  d="M3 3h10a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM4 8a3 3 0 1 0 6 0 3 3 0 1 0-6 0Zm2 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0Z"
+                />
+                <path d="M1 5h2v2H1zm0 4h2v2H1zm12-4h2v2h-2zm0 4h2v2h-2z" />
+              </svg>
+            </span>
+          )}
+        </div>
+        <div className="ex-info">
+          <div className="ex-name">
+            <h3 className="truncate" title={item.name} dir="auto">
+              {item.name}
+            </h3>
+            {dev && <span>{item.version}</span>}
+          </div>
+          <p className="ex-description" dir="auto">
+            {item.description}
+          </p>
+          {dev && <div className="ex-id">ID: {item.id}</div>}
+        </div>
+      </div>
+      <div className="ex-strip">
+        <button className="ws-button" onClick={() => go(item.id)}>
+          Details
+        </button>
+        <button
+          className="ws-button"
+          aria-label={'Remove ' + item.name}
+          onClick={() => remove(item)}
+          disabled={busy}
+        >
+          Remove
+        </button>
+        <i className="spacer" />
+        <Reload {...props} />
+        <Enable {...props} />
+      </div>
+    </article>
+  )
+}
+
+function Info({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="ex-detail-section" data-section={label}>
+      <h3>{label}</h3>
+      {children}
+    </div>
+  )
+}
+function Link({ children, action }: { children: ReactNode; action: () => void }) {
+  return (
+    <button className="ex-detail-link" onClick={action}>
+      {children}
+      <ExternalLink size={16} />
+    </button>
+  )
+}
+export function ExtensionDetails(props: ExtensionControls) {
+  const { item, profile, run, remove, go } = props
+  const [size, setSize] = useState('')
+  const dev = profile.extensionDeveloperMode
+  const pinned = profile.pinnedExtensions?.includes(item.id) ?? false
+  useEffect(() => {
+    let live = true
+    void request('extensionSize', { profileId: profile.id, id: item.id })
+      .then((n) => {
+        if (live) setSize(n < 1024 ** 2 ? '< 1 MB' : (n / 1024 ** 2).toFixed(1) + ' MB')
+      })
+      .catch(() => {
+        if (live) setSize('Unavailable')
+      })
+    return () => {
+      live = false
+    }
+  }, [item, profile.id])
+  return (
+    <section className="ex-details ex-card">
+      <div className="ex-detail-title">
+        <button className="ws-round" aria-label="Back to extensions" onClick={() => go('list')}>
+          <ArrowLeft size={17} />
+        </button>
+        <ExtensionIcon item={item} size={24} />
+        <h2 className="truncate" dir="auto">
+          {item.name}
+        </h2>
+        <Reload {...props} />
+      </div>
+      <div className="ex-enabled">
+        <span>{item.disabled ? 'Off' : 'On'}</span>
+        <Enable {...props} />
+      </div>
+      {item.description && (
+        <Info label="Description">
+          <p dir="auto">{item.description}</p>
+        </Info>
+      )}
+      <Info label="Version">{item.version}</Info>
+      <Info label="Size">{size || 'Calculating…'}</Info>
+      {dev && <Info label="ID">{item.id}</Info>}
+      {dev && item.worker && <Info label="Service worker">{item.worker}</Info>}
+      <Info label="Permissions">
+        {item.permissions?.length ? (
+          <ul>
+            {item.permissions.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ul>
+        ) : (
+          'No special permissions'
+        )}
+      </Info>
+      <Info label="Site access">
+        {item.hosts?.length ? (
+          <>
+            <p>This extension requests access to the following sites.</p>
+            <ul>
+              {item.hosts.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          'No host permissions requested'
+        )}
+      </Info>
+      <div className="ex-detail-section">
+        <ExtensionSwitch
+          label="Pin to toolbar"
+          value={pinned}
+          toggle={() => pinExtension(profile.id, item.id)}
+        >
+          Pin to toolbar
+        </ExtensionSwitch>
+      </div>
+      {!item.disabled && item.popup && <Link action={() => run('open', item.id)}>Open extension</Link>}
+      {!item.disabled && item.options && (
+        <Link action={() => run('options', item.id)}>
+          <span>Extension options</span>
+        </Link>
+      )}
+      {(item.action || !!item.commands?.length) && !item.disabled && (
+        <button className="ex-detail-link" onClick={() => go('shortcuts')}>
+          Keyboard shortcuts
+          <Settings size={16} />
+        </button>
+      )}
+      {!item.unpacked && (
+        <Link action={() => openURL('https://chromewebstore.google.com/detail/' + item.id)}>
+          View in Chrome Web Store
+        </Link>
+      )}
+      <Info label="Source">
+        {item.unpacked ? (
+          <>
+            Unpacked extension
+            <br />
+            <button className="ws-link" onClick={() => run('reveal', item.id)}>
+              {item.path}
+            </button>
+          </>
+        ) : (
+          'Chrome Web Store'
+        )}
+      </Info>
+      <button className="ex-detail-link" onClick={() => remove(item)}>
+        Remove extension
+      </button>
+    </section>
+  )
+}

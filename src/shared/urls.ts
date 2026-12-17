@@ -29,7 +29,7 @@ export function isShareURL(url: string) {
 
 export function internalURL(url: string) {
   if (isShareURL(url) || webUIEntry(url) !== undefined) return true
-  return /^arc:\/\/(?:welcome|basics|newtab|tasks|extensions|downloads|archive|boosts|shortcuts|(?:note|easel)\/[\da-f-]+)\/?$/i.test(
+  return /^arc:\/\/(?:welcome|basics|newtab|tasks|downloads|archive|boosts|shortcuts|(?:note|easel)\/[\da-f-]+)\/?$/i.test(
     url,
   )
 }

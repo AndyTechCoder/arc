@@ -1,3 +1,4 @@
+import { webUIEntry } from '../../shared/webUI'
 import { importEasels } from '../tools/importEasels'
 import { exportNotes } from '../tools/exportNotes'
 import { joinMeeting } from '../sidebar/liveCalendar'
@@ -747,7 +748,7 @@ export function execute(id: string) {
       for (const item of tabsIn(state.data, space)) resetTab(item)
       break
     case 'find':
-      if (page?.url.startsWith('arc://settings') || page?.url.startsWith('arc://history'))
+      if (page && webUIEntry(page.url))
         document
           .querySelector<HTMLElement>('[data-page="' + CSS.escape(page.id) + '"] .web-settings')
           ?.dispatchEvent(new Event('webui-find'))

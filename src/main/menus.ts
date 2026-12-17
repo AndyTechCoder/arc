@@ -9,7 +9,8 @@ import {
   type WebContents,
   type ContextMenuParams,
 } from 'electron'
-import { extensionKeys } from '../shared/extensionActions'
+import { bindCommands, invokeCommand } from './extensionMenu'
+import { extensionKeys, namedExtensionCommands } from '../shared/extensionActions'
 import { currentExtensions, refreshWhenChanged } from './extensionIndex'
 import { javascriptMenuItem } from './scripting/consent'
 import { extensionMenu } from './extensions'
@@ -142,14 +143,36 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     click: () => invoke(id),
   })
   const actions = (...ids: string[]) => ids.map((id) => (id === '-' ? divider : cmd(id)))
-  bound = currentExtensions(focusedBrowser())
+  const browser = focusedBrowser()
+  bound = currentExtensions(browser)
   rebind = () => installMenu(show, keys)
   refreshWhenChanged(() => {
     const active = focusedBrowser()
     if (active) syncViewMenu(active)
   })
-  const suggested = extensionKeys(bound, keys, mac)
+  const prefs =
+    browser && profileFor(browser.store.data, spaceById(browser.store.data, browser.state.spaceId))
+  const suggested = extensionKeys(bound, keys, mac, prefs?.extensionShortcuts)
+  if (browser && prefs) bindCommands(browser, prefs.id, bound, suggested)
+  const namedCommands: MenuEntry[] = []
   const nativeExtensions = bound.map((ext): MenuEntry => {
+    if (prefs)
+      for (const command of namedExtensionCommands(ext)) {
+        const stroke = suggested.get(command.id)
+        if (stroke)
+          namedCommands.push({
+            id: 'extension-command:' + command.id,
+            label: command.description.replaceAll('&', '&&'),
+            visible: false,
+            acceleratorWorksWhenHidden: true,
+            accelerator: accelerator(stroke, mac),
+            click: () => {
+              const ctx = focusedBrowser()
+              if (ctx && currentExtensions(ctx).includes(ext))
+                invokeCommand(ctx, prefs.id, ext, command.name)
+            },
+          })
+      }
     const key = suggested.get(ext.id)
     const icon = ext.icon && nativeImage.createFromDataURL(ext.icon)
     return {
@@ -326,6 +349,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
       label: 'Extensions',
       submenu: [
         ...nativeExtensions,
+        ...namedCommands,
         ...(nativeExtensions.length ? [divider] : []),
         ...actions('openExtensions', 'addExtension', 'extensions'),
       ],

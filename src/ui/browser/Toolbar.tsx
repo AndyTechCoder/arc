@@ -18,6 +18,7 @@ import {
   SquareTerminal,
   X,
 } from 'lucide-react'
+import { webUIEntry } from '../../shared/webUI'
 import { holdHistory, historyRows } from '../../shared/backForward'
 import { watchHistorySwipe } from '../../shared/historySwipe'
 import { swipeHistory } from './historySwipe'
@@ -204,7 +205,7 @@ function Refresh({ page }: { page?: Page }) {
   const main = (
     <IconButton
       label={status?.loading ? 'Stop Loading' : 'Reload'}
-      disabled={!status && !page?.url.startsWith('arc://settings')}
+      disabled={!status && (!page || !webUIEntry(page.url))}
       className="refresh-button"
       data-ignore-cache={force || undefined}
       data-tip={status?.loading ? 'Stop Loading' : force ? 'Refresh (Ignore Cache)' : 'Reload'}
@@ -276,10 +277,7 @@ export function SidebarMenu() {
       height={dev ? 176 : 96}
       point={point}
     >
-      <button
-        disabled={!status && !page?.url.startsWith('arc://settings')}
-        onClick={() => execute('reload')}
-      >
+      <button disabled={!status && (!page || !webUIEntry(page.url))} onClick={() => execute('reload')}>
         <ReloadIcon size={18} />
         Reload
         <Keys action="reload" />

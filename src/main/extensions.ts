@@ -1,5 +1,6 @@
 import { BrowserWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
 import { askSheet } from './sheets'
+import { changeExtensionPin } from './extensionPreferences'
 import { refreshExtensions } from './extensionIndex'
 import { join, sep, isAbsolute } from 'node:path'
 import { readdir, readFile } from 'node:fs/promises'
@@ -117,7 +118,12 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     refreshExtensions(ses, profileId, removed)
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
-  ses.extensions.on('extension-loaded', () => changed())
+  const installing = new Set<string>()
+  ses.extensions.on('extension-loaded', (_event, ext) => {
+    if (installing.delete(ext.id) && storeExtension(ses, ext.path))
+      changeExtensionPin(ctx, profileId, ext.id, true)
+    changed()
+  })
   ses.extensions.on('extension-unloaded', (_event, ext) => changed(ext.id))
   const extensionsPath = extensionPath(ses)
   const disabled = disabledExtensions(ctx, profileId)
@@ -184,6 +190,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
         disabledExtensions(owner, profileId).some((item) => item.id === id)
       )
         return { action: 'deny' }
+      installing.add(id)
       return { action: 'allow' }
     },
   })

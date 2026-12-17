@@ -1,3 +1,5 @@
+import { extensionMenu } from './extensionMenu'
+import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
@@ -31,7 +33,13 @@ import type { Patch } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL } from '../shared/urls'
-import { answerPermission, extensions, profileSession, refreshPermissions } from './sessions'
+import {
+  answerPermission,
+  extensionSize,
+  extensions,
+  profileSession,
+  refreshPermissions,
+} from './sessions'
 import { openEasels } from './easelFiles'
 import {
   easelPicture,
@@ -453,6 +461,10 @@ export function serveIPC(
     shareCapture,
     media: mediaAction,
     extensions,
+    extensionSize,
+    extensionMenu,
+    packSource,
+    packExtension: savePackage,
     tasks: () =>
       app.getAppMetrics().map(({ pid, type, name, cpu, memory }) => ({
         pid,
@@ -462,7 +474,8 @@ export function serveIPC(
         memory: memory.workingSetSize,
       })),
     captureKeys: (ctx, capture) => {
-      if (ctx.options.mode === 'settings') ctx.window.webContents.setIgnoreMenuShortcuts(capture)
+      if (ctx.options.mode === 'settings' || ctx.options.mode === 'browser')
+        ctx.window.webContents.setIgnoreMenuShortcuts(capture)
     },
     globalLittle: (ctx, value) => ctx.options.mode === 'settings' && registerLittle(value),
     defaultBrowser: () => app.isDefaultProtocolClient('https'),
@@ -511,7 +524,14 @@ export function serveIPC(
         refreshPermissions(ctx)
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'appearance'))
         applyAppearance(ctx.store.data.settings.appearance)
-      if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'shortcuts')) updateMenu()
+      if (
+        patches.some(
+          (p) =>
+            (p.path[0] === 'settings' && p.path[1] === 'shortcuts') ||
+            (p.path[0] === 'profiles' && p.path[2] === 'extensionShortcuts'),
+        )
+      )
+        updateMenu()
       else if (patches.some((p) => ['spaces', 'profiles', 'archive'].includes(String(p.path[0]))))
         syncViewMenu(ctx)
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'icon'))

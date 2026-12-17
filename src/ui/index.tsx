@@ -43,6 +43,7 @@ import './tools/boost.css'
 import './tools/zap.css'
 import './webui/settings.css'
 import './webui/history.css'
+import './webui/extensions.css'
 
 function protectedHere(state = get()) {
   const protectedIds = new Set<string>()
@@ -213,7 +214,7 @@ async function start() {
       })
   })
   on('extensionAction', (id) => {
-    if (modal()) return
+    if (modal() || get().shortcutRecording) return
     const { profile } = current()
     if (get().options.mode === 'incognito') return
     void request('extensions', { profileId: profile.id, op: 'list' }).then((items) => {

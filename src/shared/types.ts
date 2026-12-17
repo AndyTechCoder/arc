@@ -134,6 +134,9 @@ export interface Profile {
   ignoreCacheHosts?: string[]
   searches: SiteSearch[]
   pinnedExtensions?: ID[]
+  extensionDeveloperMode?: boolean
+  pinNewExtensions?: boolean
+  extensionShortcuts?: Record<string, string>
   suggest?: boolean
   askDownload?: boolean
   noteProvider?: 'Confluence Page' | 'Google Doc' | 'Notion Page' | 'Word Doc'

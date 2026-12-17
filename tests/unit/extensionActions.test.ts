@@ -58,3 +58,92 @@ test('suggested extension accelerators respect browser, custom and previously bo
   }))
   assert.deepEqual([...extensionKeys(rows, { settings: 'Mod+Shift+9' }, true)], [['1', 'Mod+Shift+8']])
 })
+
+test('user assigned actions win over alphabetically earlier suggestions but never displace browser or editing shortcuts', () => {
+  const items = ['a', 'b', 'c', 'd', 'e'].map((id) => ({
+    id,
+    name: id,
+    path: '',
+    version: '1',
+    shortcut: 'Mod+Shift+8',
+  }))
+  const choices = { b: 'Mod+Shift+8', c: 'Mod+L', d: 'Mod+V', e: 'Mod+Shift+9' }
+  assert.deepEqual(
+    [...extensionKeys(items, {}, true, choices)],
+    [
+      ['b', 'Mod+Shift+8'],
+      ['e', 'Mod+Shift+9'],
+    ],
+  )
+  assert.deepEqual(
+    [...extensionKeys(items, { settings: 'Mod+Shift+9' }, false, { ...choices, b: '' })],
+    [['a', 'Mod+Shift+8']],
+  )
+  assert.deepEqual([...extensionKeys([{ ...items[0], disabled: true }], {}, true)], [])
+})
+
+import { extensionAccess } from '../../src/shared/extensionActions'
+import { asAddress, internalURL } from '../../src/shared/urls'
+import { extensionView, extensionsURL } from '../../src/shared/webUI'
+
+test('extension commands arbitrate per Profile across actions and named commands', () => {
+  const item = {
+    name: 'Pocket',
+    id: 'pocket',
+    version: '1',
+    path: '',
+    shortcut: 'Mod+Shift+9',
+    commands: [{ name: 'save', description: 'Save page', shortcut: 'Mod+Shift+9' }],
+  }
+  assert.deepEqual([...extensionKeys([item], {}, true)], [['pocket', 'Mod+Shift+9']])
+  assert.deepEqual(
+    [...extensionKeys([item], {}, true, { 'pocket:save': 'Mod+Shift+9' })],
+    [['pocket:save', 'Mod+Shift+9']],
+  )
+  assert.deepEqual([...extensionKeys([item], {}, true, { pocket: '', 'pocket:save': '' })], [])
+  assert.deepEqual([...extensionKeys([{ ...item, disabled: true }], {}, true)], [])
+})
+
+test('extension access descriptions match origin boundaries, schemes and protected pages', () => {
+  const item = {
+    name: 'Reader',
+    id: 'reader',
+    version: '1',
+    path: '',
+    hosts: ['https://*.example.org/*'],
+  }
+  for (const url of ['https://example.org', 'https://shop.example.org/posts'])
+    assert.equal(extensionAccess(item, url), 'site')
+  for (const url of [
+    'https://example.org.test',
+    'http://example.org',
+    'https://badexample.org',
+    'arc://history',
+  ])
+    assert.equal(extensionAccess(item, url), 'none')
+  assert.equal(extensionAccess({ ...item, permissions: ['activeTab'] }, 'http://example.org'), 'click')
+  assert.equal(extensionAccess({ ...item, hosts: ['<all_urls>'] }, 'https://example.org'), 'all')
+  assert.equal(
+    extensionAccess({ ...item, hosts: ['<all_urls>'] }, 'https://chromewebstore.google.com/detail'),
+    'none',
+  )
+})
+
+test('the extension manager resolves only list, keyboard and extension ID routes', () => {
+  const id = 'abcdefghijklmnop'.repeat(2)
+  const detail = 'arc://extensions/?id=' + id
+  assert.equal(asAddress('chrome://extensions/?id=' + id + '#permissions'), detail + '#permissions')
+  assert.equal(extensionsURL(id), detail)
+  assert.equal(extensionView(detail), id)
+  assert.equal(asAddress('chrome://extensions/shortcuts/'), extensionsURL('shortcuts'))
+  for (const url of [
+    'arc://extensions@site.example/',
+    'arc://extensions/?id=1234',
+    detail + '#profile',
+    detail + '&other=1',
+    'arc://extensions/something',
+  ]) {
+    assert.equal(internalURL(url), false)
+    assert.equal(asAddress(url), null)
+  }
+})

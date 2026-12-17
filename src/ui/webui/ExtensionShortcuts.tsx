@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Pencil, X } from 'lucide-react'
+import { actionFor, keyStroke, shortcutText } from '../../shared/commands'
+import {
+  extensionKeys,
+  namedExtensionCommands,
+  validExtensionStroke,
+} from '../../shared/extensionActions'
+import type { Profile } from '../../shared/types'
+import type { ExtensionInfo } from '../../shared/bridge'
+import { get, isMac, request, update, useUI } from '../store'
+import { editProfile } from './Rows'
+import { ExtensionIcon } from './ExtensionCard'
+
+export function ExtensionShortcuts({
+  items,
+  profile,
+  query,
+}: {
+  items: ExtensionInfo[]
+  profile: Profile
+  query: string
+}) {
+  const custom = useUI((s) => s.data.settings.shortcuts)
+  const keys = extensionKeys(items, custom, isMac(), profile.extensionShortcuts)
+  const visible = items.filter(
+    (item) =>
+      !item.disabled &&
+      (item.action || item.commands?.length) &&
+      item.name.toLowerCase().includes(query),
+  )
+  function assign(id: string, stroke: string) {
+    editProfile(profile.id, (p) => {
+      const assigned = (p.extensionShortcuts ??= {})
+      assigned[id] = stroke
+    })
+  }
+  return (
+    <div className="ex-commands">
+      {visible.map((item) => {
+        const commands = [
+          ...(item.action
+            ? [{ id: item.id, description: 'Activate the extension', label: item.name }]
+            : []),
+          ...namedExtensionCommands(item).map(({ id, description }) => ({
+            id,
+            description,
+            label: item.name + ' ' + description,
+          })),
+        ]
+        return (
+          <section key={item.id} className="ex-card ex-command" aria-label={item.name}>
+            <div className="ex-detail-title">
+              <ExtensionIcon item={item} size={20} />
+              <h2 dir="auto">{item.name}</h2>
+            </div>
+            {commands.map((command) => (
+              <ShortcutRow
+                key={command.id}
+                command={command}
+                currentKey={keys.get(command.id) ?? ''}
+                assign={(key) => {
+                  if (key && (!validExtensionStroke(key, isMac()) || actionFor(key, custom, isMac())))
+                    return 'Choose a shortcut that the browser doesn’t use.'
+                  if (key && [...keys].some(([id, value]) => id !== command.id && value === key))
+                    return 'Another extension already uses this shortcut.'
+                  assign(command.id, key)
+                  return ''
+                }}
+              />
+            ))}
+          </section>
+        )
+      })}
+      {!visible.length && (
+        <p className="ws-none" role="status">
+          {query ? 'No results found' : 'No extensions have keyboard shortcuts.'}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function ShortcutRow({
+  command,
+  currentKey,
+  assign,
+}: {
+  command: { id: string; description: string; label: string }
+  currentKey: string
+  assign: (key: string) => string
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [error, warn] = useState('')
+  const [editing, edit] = useState(false)
+  const id = 'extension:' + command.id
+  function release() {
+    if (get().shortcutRecording !== id) return
+    update((s) => {
+      s.shortcutRecording = undefined
+    })
+    void request('captureKeys', false)
+  }
+  useEffect(() => () => release(), [id])
+  function start() {
+    edit(true)
+    update((s) => {
+      s.shortcutRecording = id
+    })
+    void request('captureKeys', true)
+  }
+  function stop() {
+    warn('')
+    edit(false)
+    release()
+  }
+  function key(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Tab') return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.key === 'Escape') {
+      input.current?.blur()
+      return
+    }
+    const stroke = keyStroke(
+      {
+        key: e.key,
+        code: e.code,
+        alt: e.altKey,
+        meta: e.metaKey,
+        control: e.ctrlKey,
+        shift: e.shiftKey,
+      },
+      isMac(),
+    )
+    if (!stroke) return
+    const message = assign(stroke === 'Backspace' || stroke === 'Delete' ? '' : stroke)
+    if (message) warn(message)
+    else input.current?.blur()
+  }
+  const label = currentKey ? shortcutText(currentKey, isMac()).replaceAll('+', ' + ') : 'Not set'
+  return (
+    <div className="ex-combo">
+      <span dir="auto">{command.description}</span>
+      <div>
+        <label>
+          Type a shortcut
+          <input
+            ref={input}
+            aria-label={'Shortcut for ' + command.label}
+            readOnly
+            onFocus={start}
+            onBlur={stop}
+            onKeyDown={key}
+            value={editing ? 'Type a shortcut' : label}
+          />
+        </label>
+        <button
+          className="ws-round"
+          aria-label={'Edit ' + command.label + ' shortcut'}
+          onClick={() => input.current?.focus()}
+        >
+          <Pencil size={16} />
+        </button>
+        <button
+          className="ws-round"
+          aria-label={'Clear ' + command.label + ' shortcut'}
+          disabled={!currentKey}
+          onClick={() => assign('')}
+        >
+          <X size={16} />
+        </button>
+      </div>
+      <label>
+        Scope
+        <select disabled defaultValue="in">
+          <option value="in">In Arc</option>
+        </select>
+      </label>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  )
+}

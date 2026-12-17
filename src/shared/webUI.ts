@@ -11,12 +11,31 @@ export function historyURL(view: HistoryView) {
   return 'arc://history' + (view === 'date' ? '' : '/' + view)
 }
 
+export function extensionView(url: string): string | undefined {
+  const match =
+    /^arc:\/\/extensions(?:\/(shortcuts)\/?|\/?(?:\?id=([a-p]{32})(?:#permissions)?)?)$/i.exec(url)
+  if (!match) return
+  return match[1] ? 'shortcuts' : (match[2]?.toLowerCase() ?? 'list')
+}
+export function extensionsURL(view: string = 'list') {
+  return (
+    'arc://extensions' +
+    (view === 'shortcuts' ? '/shortcuts' : /^[a-p]{32}$/.test(view) ? '/?id=' + view : '')
+  )
+}
+
 type Entry = PageHistory['entries'][number]
 export function webUIEntry(url: string): Entry | undefined {
   const settings = settingsRoute(url)
   if (settings !== undefined) return settingsEntry(settings)
   const view = historyView(url)
   if (view) return { url: historyURL(view), title: 'History' }
+  const ext = extensionView(url)
+  if (ext)
+    return {
+      url: extensionsURL(ext) + (/#permissions$/i.test(url) ? '#permissions' : ''),
+      title: 'Extensions',
+    }
   return undefined
 }
 

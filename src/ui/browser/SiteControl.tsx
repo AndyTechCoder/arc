@@ -45,6 +45,7 @@ import { editBoost, execute, zoom } from './actions'
 import { guestAction, promote } from './navigation'
 import { useActionIcons } from './ExtensionIcon'
 import { developer, orderedExtensions, pinExtension, runExtension, toggleDeveloper } from './site'
+import { extensionMenu } from './extensionMenu'
 import { useExtensions } from './Utility'
 
 function Setting({
@@ -231,6 +232,7 @@ export function SiteControl({ panel }: { panel: Extract<Panel, { kind: 'site' }>
                       <div key={item.id} className={'site-ext' + (chosen === item ? ' chosen' : '')}>
                         <IconButton
                           label={item.name}
+                          onContextMenu={(e) => extensionMenu(e, profile.id, item, status?.guestId)}
                           onClick={(e) => runExtension(profile.id, item, e.currentTarget)}
                         >
                           {icon(item, 18)}

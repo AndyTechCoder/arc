@@ -93,7 +93,12 @@ export function useWebUI(page: Page, breakpoint: number, blocked = false, before
   }
 }
 type Frame = { title: string; frame: ReturnType<typeof useWebUI> }
-export function WebHeader({ title, frame, raised = false }: Frame & { raised?: boolean }) {
+export function WebHeader({
+  title,
+  frame,
+  raised = false,
+  children,
+}: Frame & { raised?: boolean; children?: ReactNode }) {
   const { narrow, expanded, drawer, show, search, reset, focusSearch, input, query, setQuery } = frame
   const label = 'Search ' + title.toLowerCase()
   const exitButton = title === 'Settings' && narrow && expanded
@@ -108,9 +113,13 @@ export function WebHeader({ title, frame, raised = false }: Frame & { raised?: b
               className="ws-round"
               onClick={() => show(!drawer)}
             >
-              {title === 'History' ? (
+              {title !== 'Settings' ? (
                 <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-                  <path stroke="currentColor" strokeWidth="2" d="M2 5H18M2 10H18M2 15H18" />
+                  <path
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    d="M3.3 6H16.7M3.3 10H16.7M3.3 14H16.7"
+                  />
                 </svg>
               ) : (
                 <Menu size={21} />
@@ -132,7 +141,7 @@ export function WebHeader({ title, frame, raised = false }: Frame & { raised?: b
             {exitButton ? <ArrowLeft size={20} /> : <Search size={17} strokeWidth={2.4} />}
           </button>
           <input
-            type={title === 'History' ? 'search' : 'text'}
+            type={title !== 'Settings' ? 'search' : 'text'}
             aria-label={label}
             placeholder={label}
             ref={input}
@@ -162,6 +171,7 @@ export function WebHeader({ title, frame, raised = false }: Frame & { raised?: b
           )}
         </div>
       </div>
+      {children}
     </header>
   )
 }

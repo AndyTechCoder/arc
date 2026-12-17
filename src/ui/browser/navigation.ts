@@ -1,10 +1,5 @@
-import {
-  settingsEntry,
-  settingsRoute,
-  settingsURL,
-  type SettingsRoute,
-} from '../../shared/browserSettings'
-import { webUIEntry, visitWebUI, historyView } from '../../shared/webUI'
+import { settingsURL, type SettingsRoute } from '../../shared/browserSettings'
+import { webUIEntry, visitWebUI } from '../../shared/webUI'
 import { ignoresCache } from './site'
 import { animatePeek } from './peekMotion'
 import type { GuestOp, LinkMessage } from '../../shared/bridge'
@@ -355,9 +350,8 @@ export function openURL(
     toast('This address can’t be opened.')
     return
   }
-  const route = settingsRoute(url)
-  if (route !== undefined) {
-    const entry = settingsEntry(route)
+  const entry = webUIEntry(url)
+  if (entry) {
     url = entry.url
     options.title = entry.title
     if (
@@ -367,12 +361,18 @@ export function openURL(
       !options.destination &&
       !state.little
     ) {
+      // Keep one utility tab per Space by default, with a separate subpage
+      // history in each window. An explicit background or split open wins.
+      const host = new URL(url).hostname
       for (const id of tabsIn(state.data, space)) {
-        const existing = tabById(state.data, id)?.pages.find((p) => settingsRoute(p.url) !== undefined)
-        if (!existing) continue
-        focusTab(id, existing.id)
-        openSettingsRoute(existing, route)
-        return
+        const existing = tabById(state.data, id)?.pages.find(
+          (p) => p.url.startsWith('arc://' + host) && !!webUIEntry(p.url),
+        )
+        if (existing) {
+          focusTab(id, existing.id)
+          openWebUI(existing, url)
+          return
+        }
       }
     }
   }
@@ -385,26 +385,7 @@ export function openURL(
     showLibrary(virtual[url] as 'archive' | 'downloads' | 'boosts')
     return
   }
-  const view = historyView(url)
-  if (view) {
-    options.title = 'History'
-    if (
-      !options.replace &&
-      !options.axis &&
-      !options.background &&
-      !options.destination &&
-      !state.little
-    ) {
-      for (const id of tabsIn(state.data, space)) {
-        const existing = tabById(state.data, id)?.pages.find((p) => historyView(p.url))
-        if (!existing) continue
-        focusTab(id, existing.id)
-        openWebUI(existing, url)
-        return
-      }
-    }
-  }
-  if (['arc://extensions', 'arc://tasks'].includes(url)) {
+  if (url === 'arc://tasks') {
     const existing = Object.values(state.data.items).find(
       (item) =>
         item.kind === 'tab' &&
@@ -415,12 +396,7 @@ export function openURL(
       focusTab(existing.id)
       return
     }
-    options.title = (
-      {
-        'arc://extensions': 'Extensions',
-        'arc://tasks': 'Task Manager',
-      } as Record<string, string>
-    )[url]
+    options.title = 'Task Manager'
   }
   const nextHost = webURL(url)?.hostname
   const replacePinned = page?.home && nextHost && nextHost !== webURL(page.url)?.hostname

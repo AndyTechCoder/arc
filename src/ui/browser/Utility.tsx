@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, ArrowUpRight, FolderPlus, Plus, Puzzle, Settings, Trash2 } from 'lucide-react'
+import { Activity, Plus, Puzzle } from 'lucide-react'
 import type { ClearKind, ExtensionInfo, Requests } from '../../shared/bridge'
 import type { ID } from '../../shared/types'
 import { HOUR } from '../../shared/workspace'
-import { CheckBox, IconButton, Modal, Popover, Toggle } from '../common/Controls'
+import { CheckBox, Modal, Popover } from '../common/Controls'
 import { current, dismiss, notifyError, request, toast, useUI } from '../store'
 import { execute } from './actions'
 import { runExtension } from './site'
-import { openURL } from './navigation'
 import { sizeText } from '../sidebar/Shelf'
 
 export function ClearData({ id }: { id?: string }) {
@@ -92,6 +91,7 @@ export function ClearData({ id }: { id?: string }) {
 
 export function useExtensions(profileId: string, enabled = true, manager = false) {
   const sequence = useRef(0)
+  const mutating = useRef(false)
   const [result, show] = useState<{ profileId: string; items: ExtensionInfo[] }>()
   const items = result?.profileId === profileId ? result.items : []
   const [busy, load] = useState(true)
@@ -100,27 +100,46 @@ export function useExtensions(profileId: string, enabled = true, manager = false
     load(true)
     setError('')
     const n = ++sequence.current
+    if (op !== 'list') mutating.current = true
     void request('extensions', { profileId, op, id, manager })
       .then((items) => {
-        if (n === sequence.current) show({ profileId, items })
+        if (n !== sequence.current) return
+        show({ profileId, items })
+        if (op === 'reload') toast('Extension reloaded')
+        if (op === 'update') toast('Extension update check finished')
       })
       .catch((e) => {
         if (n !== sequence.current) return
-        setError('Unable to load this extension.')
+        setError(
+          op === 'reload'
+            ? 'Unable to reload. Check the extension files and turn it on again.'
+            : 'Unable to complete this extension action.',
+        )
+        if (op !== 'list') {
+          void request('extensions', { profileId, op: 'list', manager })
+            .then((items) => {
+              if (n === sequence.current) show({ profileId, items })
+            })
+            .catch(notifyError)
+        }
         notifyError(e)
       })
       .finally(() => {
-        if (n === sequence.current) load(false)
+        if (n === sequence.current) {
+          load(false)
+          mutating.current = false
+        }
       })
   }
   useEffect(() => {
     if (!enabled) return
     run('list')
     const off = window.arc.on('extensionsChanged', (id) => {
-      if (id === profileId) run('list')
+      if (id === profileId && !mutating.current) run('list')
     })
     return () => {
       sequence.current++
+      mutating.current = false
       off()
     }
   }, [profileId, enabled, manager])
@@ -164,96 +183,6 @@ export function ExtensionMenu() {
         </>
       )}
     </Popover>
-  )
-}
-
-function ExtensionList({ profileId }: { profileId: string }) {
-  const { items, run, busy, error } = useExtensions(profileId, true, true)
-  const incognito = useUI((s) => s.options.mode === 'incognito')
-  const [remove, setRemove] = useState<ID>()
-  return (
-    <div className="utility-inner">
-      <header>
-        <Puzzle />
-        <h1>Extensions</h1>
-        <i className="spacer" />
-        {!incognito && (
-          <button className="secondary" disabled={busy} onClick={() => run('add')}>
-            <FolderPlus size={15} />
-            Load unpacked…
-          </button>
-        )}
-      </header>
-      <p>
-        {incognito
-          ? 'Extensions are disabled in Incognito.'
-          : 'Choose a trusted folder containing manifest.json. You can also add compatible Manifest V3 extensions from the Chrome Web Store. Some Chrome APIs are unavailable in Electron.'}
-      </p>
-      {!incognito && (
-        <button
-          className="primary"
-          style={{ marginTop: 16 }}
-          onClick={() => openURL('https://chromewebstore.google.com/')}
-        >
-          Chrome Web Store <ArrowUpRight size={14} />
-        </button>
-      )}
-      {error && <p>{error}</p>}
-      {items.map((item) => (
-        <div key={item.id} className="extension-row">
-          {item.icon ? <img src={item.icon} alt="" width={37} height={37} /> : <Puzzle size={32} />}
-          <div className="spacer">
-            <h3>
-              {item.name} <small>{item.version}</small>
-            </h3>
-            <p className="truncate" title={item.path}>
-              {item.path}
-            </p>
-          </div>
-          <Toggle
-            label={'Enable ' + item.name}
-            checked={!item.disabled}
-            onChange={(next) => run(next ? 'enable' : 'disable', item.id)}
-            disabled={busy}
-          />
-          {!item.disabled && item.popup && (
-            <button className="secondary" onClick={() => run('open', item.id)}>
-              Open
-            </button>
-          )}
-          {!item.disabled && item.options && (
-            <IconButton label="Options" onClick={() => run('options', item.id)}>
-              <Settings size={17} />
-            </IconButton>
-          )}
-          {remove === item.id ? (
-            <>
-              <button className="secondary" onClick={() => setRemove(undefined)}>
-                Cancel
-              </button>
-              <button
-                className="danger"
-                onClick={() => {
-                  run('remove', item.id)
-                  setRemove(undefined)
-                }}
-              >
-                Remove
-              </button>
-            </>
-          ) : (
-            <IconButton label={'Remove ' + item.name} onClick={() => setRemove(item.id)}>
-              <Trash2 size={17} />
-            </IconButton>
-          )}
-        </div>
-      ))}
-      {!items.length && !incognito && (
-        <p className="utility-empty">
-          {busy ? 'Checking this Profile…' : 'No extensions installed in this Profile.'}
-        </p>
-      )}
-    </div>
   )
 }
 
@@ -318,12 +247,10 @@ function Tasks() {
   )
 }
 
-export function Utility({ url }: { url: string }) {
-  const s = useUI()
-  const profileId = current(s).profile.id
+export function TaskManager() {
   return (
     <div className="utility internal">
-      {url === 'arc://extensions' ? <ExtensionList profileId={profileId} /> : <Tasks />}
+      <Tasks />
     </div>
   )
 }

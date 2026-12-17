@@ -146,6 +146,7 @@ test('unpacked extension runs with its granted host, reloads, then uninstalls', 
     dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
   }, path)
   await d.open('arc://extensions')
+  await p.getByRole('switch', { name: 'Developer mode' }).click()
   await p.getByRole('button', { name: /Load unpacked/ }).click()
   await expect(p.locator('.extension-row')).toContainText('Travel Marker')
   await d.open()

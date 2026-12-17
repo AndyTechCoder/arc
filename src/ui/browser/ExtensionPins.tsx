@@ -4,9 +4,10 @@ import type { ExtensionInfo } from '../../shared/bridge'
 import type { Profile } from '../../shared/types'
 import { extensionGrid, toolbarPinLimit } from '../../shared/sidebar'
 import { IconButton } from '../common/Controls'
-import { current, request, useUI, usesToolbar } from '../store'
+import { current, useUI, usesToolbar } from '../store'
 import { useExtensions } from './Utility'
-import { orderedExtensions, pinExtension, runExtension } from './site'
+import { extensionMenu } from './extensionMenu'
+import { orderedExtensions, runExtension } from './site'
 
 function Pins({
   profile,
@@ -27,19 +28,7 @@ function Pins({
       data-tip={undefined}
       className="extension-pin"
       key={item.id}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        void request('menu', {
-          items: [
-            { id: 'unpin', label: side ? 'Unpin Extension' : 'Unpin from Toolbar' },
-            { id: 'extensions', label: 'Manage Extensions…' },
-          ],
-        }).then((action) => {
-          if (action === 'unpin') pinExtension(profile.id, item.id)
-          else if (action === 'extensions') void request('command', { id: action })
-        })
-      }}
+      onContextMenu={(e) => extensionMenu(e, profile.id, item, tabId)}
       onClick={(e) => runExtension(profile.id, item, e.currentTarget, tabId)}
     >
       {icon(item, size)}

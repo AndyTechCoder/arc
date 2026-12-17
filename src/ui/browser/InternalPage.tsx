@@ -5,11 +5,12 @@ import { execute } from './actions'
 import { openBar, openURL } from './navigation'
 import { Keys } from '../common/Controls'
 import { useUI } from '../store'
-import { Utility } from './Utility'
+import { TaskManager } from './Utility'
+import { ExtensionsPage } from '../webui/Extensions'
 import { SharedPage } from '../sidebar/Share'
 import { isShareURL } from '../../shared/urls'
 import { settingsRoute } from '../../shared/browserSettings'
-import { historyView } from '../../shared/webUI'
+import { historyView, extensionView } from '../../shared/webUI'
 import { HistoryPage } from '../webui/History'
 import { BrowserSettings } from '../webui/BrowserSettings'
 import { DocumentPage } from '../tools/Documents'
@@ -78,7 +79,9 @@ export function InternalPage({ page }: { page: Page }) {
   if (isShareURL(page.url)) return <SharedPage url={page.url} key={page.url} />
   const view = historyView(page.url)
   if (view) return <HistoryPage page={page} view={view} />
-  if (['arc://extensions', 'arc://tasks'].includes(page.url)) return <Utility url={page.url} />
+  const extensions = extensionView(page.url)
+  if (extensions) return <ExtensionsPage page={page} view={extensions} />
+  if (page.url === 'arc://tasks') return <TaskManager />
   if (doc) return <DocumentPage doc={doc} />
   if (page.url === 'arc://shortcuts')
     return (

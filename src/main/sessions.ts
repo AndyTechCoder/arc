@@ -1,7 +1,11 @@
+import { updateStore } from './extensionUpdate'
 import { extensionWindow } from './extensionWindow'
-import { dialog, session, type Session, type WebContents } from 'electron'
+import { dialog, session, shell, type Session, type WebContents } from 'electron'
 import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
+import { changeExtensionPin } from './extensionPreferences'
+import { lstat, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { checkGrants, permissionKeys, setGrant } from '../shared/permissions'
 import { listenForDownloads } from './downloads'
 import {
@@ -187,6 +191,21 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     )
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
+  if (op === 'update') {
+    // Match the developer command: reload unpacked extensions from their
+    // folders, then check the store only for enabled managed packages.
+    let failed = false
+    for (const ext of await enabledExtensions(ses)) {
+      if (storeExtension(ses, ext.path)) continue
+      try {
+        await extensions(ctx, { profileId, id: ext.id, op: 'reload' })
+      } catch {
+        failed = true
+      }
+    }
+    await updateStore(ctx, ses)
+    if (failed) throw Error('An unpacked extension needs attention.')
+  }
   if (op === 'add') {
     const { filePaths, canceled } = await dialog.showOpenDialog(ctx.window, {
       title: 'Load unpacked extension',
@@ -201,12 +220,25 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
         cancelId: 0,
         defaultId: 0,
       })
-      if (response === 1) forgetDisabled((await api.loadExtension(filePaths[0])).id)
+      if (response === 1) {
+        const old = new Set(
+          [...api.getAllExtensions(), ...disabledExtensions(ctx, profileId)].map((e) => e.id),
+        )
+        const ext = await api.loadExtension(filePaths[0])
+        forgetDisabled(ext.id)
+        if (!old.has(ext.id)) changeExtensionPin(ctx, profileId, ext.id, true)
+      }
     }
   }
-  if (op === 'disable' && id && !inactive) {
+  if (op === 'reveal' && id) {
+    const ext = api.getExtension(id) ?? inactive
+    if (ext && !storeExtension(ses, ext.path)) shell.showItemInFolder(join(ext.path, 'manifest.json'))
+  }
+  if ((op === 'disable' || op === 'reload') && id && !inactive) {
     const ext = (await enabledExtensions(ses)).find((item) => item.id === id)
     if (ext && api.getExtension(id)) {
+      if (op === 'reload' && storeExtension(ses, ext.path))
+        throw Error('Only developer folders can be reloaded.')
       const previous = disabledExtensions(ctx, profileId)
       ctx.library.put(disabledKey, [...previous, { ...ext, disabled: true }])
       try {
@@ -214,6 +246,12 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
       } catch (e) {
         ctx.library.put(disabledKey, previous)
         throw e
+      }
+      if (op === 'reload') {
+        // If the edited manifest is invalid, retain a disabled row. The
+        // developer can repair the files and retry without losing the pin.
+        await enableExtension(ses, ext)
+        forgetDisabled(id)
       }
     }
   }
@@ -224,14 +262,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
   if (op === 'remove' && id) {
     await removeExtension(ses, id, inactive || undefined)
     forgetDisabled(id)
-    if (!api.getExtension(id)) {
-      const [, patches] = produceWithPatches(ctx.store.data, (data) => {
-        const pins = data.profiles.find((p) => p.id === profileId)?.pinnedExtensions
-        if (pins?.includes(id)) pins.splice(pins.indexOf(id), 1)
-      })
-      if (patches.length && !ctx.store.commit(ctx.store.revision, patches))
-        broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches })
-    }
+    if (!api.getExtension(id)) changeExtensionPin(ctx, profileId, id, false)
   }
   const all = await enabledExtensions(ses)
   if (op === 'add' || op === 'remove' || op === 'enable' || op === 'disable')
@@ -247,6 +278,32 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     return [
       ...all,
       ...disabledExtensions(ctx, profileId).filter((item) => !all.some((entry) => entry.id === item.id)),
-    ].sort((a, b) => a.name.localeCompare(b.name))
+    ]
+      .map((ext) => ({ ...ext, unpacked: !storeExtension(ses, ext.path) }))
+      .sort((a, b) => a.name.localeCompare(b.name))
   return all
+}
+
+export async function extensionSize(
+  ctx: WindowContext,
+  { profileId, id }: Requests['extensionSize'][0],
+) {
+  const items = await extensions(ctx, { profileId, op: 'list', manager: true })
+  const item = items.find((item) => item.id === id)
+  if (!item) throw Error('Extension unavailable.')
+  // The shell passes an installed ID, never a filesystem path. Stay inside
+  // the package even for an unpacked extension with directory symlinks.
+  const queue = [item.path]
+  let bytes = 0
+  let inspected = 0
+  while (queue.length) {
+    const dir = queue.pop()!
+    for (const file of await readdir(dir, { withFileTypes: true })) {
+      if (++inspected > 50000) throw Error('Extension directory too large.')
+      const path = join(dir, file.name)
+      if (file.isDirectory()) queue.push(path)
+      else if (file.isFile()) bytes += (await lstat(path)).size
+    }
+  }
+  return bytes
 }

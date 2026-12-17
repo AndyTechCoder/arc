@@ -122,7 +122,7 @@ test('sidebar pins move between the field, a balanced grid and a narrowing toolb
   await expect(top.first()).toHaveAccessibleName('Atlas 3')
   await expect(top.last()).toHaveAccessibleName('Atlas 4')
   await d.snap(info.outputPath('extension-toolbar.png'))
-  await pick(d, top.last(), ['Unpin from Toolbar'])
+  await pick(d, top.last(), ['Unpin'])
   await expect(top.last()).toHaveAccessibleName('Atlas 3')
   await expect.poll(async () => (await d.snapshot()).profiles[0].pinnedExtensions?.length).toBe(3)
   const profile = (await d.snapshot()).profiles[0]

@@ -887,26 +887,6 @@ webview {
   text-align: center;
   font-size: 14px;
 }
-.extension-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 14px;
-  background: rgb(var(--rgb) / 0.04);
-  border-radius: 12px;
-}
-.extension-row h3 {
-  font-size: 15px;
-}
-.extension-row p {
-  font-size: 12px;
-  user-select: text;
-}
-.extension-row small {
-  font-weight: 450;
-  opacity: 0.64;
-}
 .extension-menu p {
   padding: 12px;
   color: var(--muted);

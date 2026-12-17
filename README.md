@@ -33,7 +33,9 @@ npm start
 
 Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and addresses, or choose **Actions → More from this site** on a row. Shift-click a second checkbox to select a range. Open the selected pages together or delete their visits for the dates shown. **By group** organizes visits by site. Archived tabs remain in Library.
 
-Open **Extensions → Manage Extensions…** to add, disable or remove an extension for the current Profile. Use the pins in Site Control Center to keep its buttons in view. On a website, hold ⌘ and tap E to cycle through extensions, then release ⌘ to open the selected one. You can also find extensions by name with ⌘T. [Extension access and compatibility](docs/privacy.md#extensions)
+Open **Extensions → Manage Extensions…** to search, disable, pin or remove extensions for the current Profile. Right-click an icon in the toolbar or Site Control Center to see its own commands and requested site access. Hold ⌘ and tap E to cycle through extensions, then release ⌘ to open the selected one. You can also find extensions by name with ⌘T.
+
+In the manager, choose **Keyboard shortcuts** to assign keys to an extension or one of its commands. Turn on **Developer mode** to load an unpacked folder, pack an extension or check for updates. See [extension access and compatibility](docs/privacy.md#extensions) before loading code or sharing a package.
 
 Hover over a link and hold a modifier to see where it will open. ⌘-click opens it in the background, ⇧⌘-click switches to it, and ⌥-click adds a split. ⌘F searches the current pane, ⌘G repeats the search and ⇧⌘G goes back. On macOS, ⌘J scrolls to the current text selection.
 

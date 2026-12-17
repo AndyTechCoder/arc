@@ -75,7 +75,12 @@ export function useResults(
   }, [query, profile.id, profile.engine, site, actions, moving, remoteEnabled])
   const results = useMemo(() => {
     const currentProfile = local?.profileId === profile.id ? local : undefined
-    const keys = extensionKeys(extensions, state.data.settings.shortcuts, state.platform === 'darwin')
+    const keys = extensionKeys(
+      extensions,
+      state.data.settings.shortcuts,
+      state.platform === 'darwin',
+      profile.extensionShortcuts,
+    )
     return matches({
       data: state.data,
       space,

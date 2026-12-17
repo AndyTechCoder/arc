@@ -349,11 +349,11 @@
     transform 150ms ease,
     background 150ms ease;
 }
-.ws-row[aria-checked='true'] .ws-switch {
+.web-settings [role='switch'][aria-checked='true'] .ws-switch {
   background: var(--ws-accent);
   border-color: var(--ws-accent);
 }
-.ws-row[aria-checked='true'] .ws-switch::after {
+.web-settings [role='switch'][aria-checked='true'] .ws-switch::after {
   transform: translateX(10px) scale(1.5);
   background: var(--ws-bg);
 }

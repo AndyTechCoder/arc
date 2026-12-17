@@ -1,0 +1,451 @@
+import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test, mod, type Desktop } from './browser'
+import { applicationAction, pick } from './nativeMenu'
+
+const description =
+  'For short trips, long weekends and your next adventure. Save a place and revisit your favorite destinations in the Italian countryside.'
+async function fixture(d: Desktop, name: string) {
+  const dir = join(d.profile, name)
+  await mkdir(dir)
+  const manifest = {
+    manifest_version: 3,
+    name,
+    version: '1.0.2',
+    description,
+    action: { default_popup: 'popup.html' },
+    options_page: 'options.html',
+    permissions: ['storage', 'activeTab'],
+    host_permissions: ['https://*.example/*'],
+    content_scripts: [{ matches: ['http://127.0.0.1/*'], js: ['marker.js'] }],
+  }
+  await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest))
+  await writeFile(join(dir, 'popup.html'), '<h1>' + name + '</h1>')
+  await writeFile(join(dir, 'options.html'), '<h1>Options for ' + name + '</h1>')
+  await writeFile(join(dir, 'marker.js'), "document.body.dataset.travel='active'")
+  return { dir, manifest }
+}
+
+async function choose(d: Desktop, paths: string[]) {
+  await d.app.evaluate(({ dialog }, paths) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [paths.shift()!] })
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  }, paths)
+}
+async function add(d: Desktop, names: string[]) {
+  const items = await Promise.all(names.map((name) => fixture(d, name)))
+  await choose(
+    d,
+    items.map((item) => item.dir),
+  )
+  const profileId = (await d.snapshot()).profiles[0].id
+  const loaded = await d.page.evaluate(
+    async ({ profileId, count }) => {
+      for (let i = 0; i < count; i++) await window.arc.request('extensions', { profileId, op: 'add' })
+      return window.arc.request('extensions', { profileId, op: 'list', manager: true })
+    },
+    { profileId, count: names.length },
+  )
+  expect(loaded.map((item) => item.name)).toEqual([...names].sort())
+  return { items, loaded, profileId }
+}
+
+test('the Chromium Extensions manager fits its pane, searches locally and opens a routed detail page', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://extensions')
+  const web = p.locator('.web-extensions')
+  await expect(web).toHaveAttribute('data-compact', 'true')
+  await expect(web.getByRole('status')).toContainText('Find extensions and themes')
+  await d.snap(info.outputPath('extensions-empty.png'))
+  const { loaded } = await add(d, ['Travel Marker', 'Notebook', 'Postcards'])
+  const cards = web.getByRole('article')
+  await expect(cards).toHaveCount(3)
+  const origin = (await web.boundingBox())!
+  expect(await cards.first().boundingBox()).toMatchObject({ x: origin.x + 193, width: 400, height: 160 })
+  expect((await cards.first().boundingBox())!.y - origin.y).toBeCloseTo(145.015625, 1)
+  const head = web.getByRole('heading', { name: 'Notebook' })
+  expect((await head.boundingBox())!.x - origin.x).toBe(285)
+  await d.snap(info.outputPath('extensions-compact.png'))
+  for (const [width, columns, compact] of [
+    [931, 1, true],
+    [932, 2, true],
+    [1000, 2, true],
+    [1001, 1, false],
+    [1187, 1, false],
+    [1188, 2, false],
+    [1649, 2, false],
+    [1650, 3, false],
+  ] as const) {
+    await web.evaluate((el, w) => {
+      el.style.width = w + 'px'
+      el.style.flexShrink = '0'
+    }, width)
+    await expect(web).toHaveAttribute('data-compact', String(compact))
+    await expect
+      .poll(() =>
+        cards.evaluateAll((els) => new Set(els.map((el) => el.getBoundingClientRect().x)).size),
+      )
+      .toBe(columns)
+  }
+  await web.evaluate((el) => {
+    el.style.removeProperty('width')
+    el.style.removeProperty('flex-shrink')
+  })
+  await expect(web).toHaveAttribute('data-compact', 'true')
+  await p.keyboard.press(mod + '+f')
+  const input = web.getByRole('searchbox')
+  await expect(input).toBeFocused()
+  await input.fill('Travel')
+  await expect(cards).toHaveCount(1)
+  await d.snap(info.outputPath('extensions-search.png'))
+  await input.fill('none here')
+  await expect(web.getByText('No search results found')).toBeVisible()
+  await input.press('Escape')
+  await expect(cards).toHaveCount(3)
+  const dev = web.getByRole('switch', { name: 'Developer mode' })
+  await dev.click()
+  await expect(web.locator('.ex-dev')).toHaveCSS('height', '58px')
+  await expect(cards.first()).toContainText(loaded[0].id)
+  expect(await cards.first().boundingBox()).toMatchObject({ height: 208 })
+  await d.snap(info.outputPath('extensions-dev.png'))
+  await cards.first().getByRole('button', { name: 'Details' }).click()
+  await expect(web).toHaveAttribute('data-view', loaded[0].id)
+  await expect(web.getByText('< 1 MB')).toBeVisible()
+  await expect(web.getByText('https://*.example/*')).toHaveCount(1)
+  await expect(web.getByText('http://127.0.0.1/*')).toHaveCount(1)
+  await d.snap(info.outputPath('extensions-details.png'))
+  const toggle = web.getByRole('switch', { name: 'Pin to toolbar' })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await expect
+    .poll(async () => (await d.snapshot()).profiles[0].pinnedExtensions)
+    .toEqual([loaded[0].id])
+  const next = d.app.waitForEvent('window')
+  await web.getByRole('button', { name: 'Extension options' }).click()
+  const options = await next
+  await expect(options.locator('h1')).toHaveText('Options for Notebook')
+  await options.close()
+  await p.getByRole('button', { name: 'Back', exact: true }).first().click()
+  await expect(cards).toHaveCount(3)
+  await p.getByRole('button', { name: 'Forward', exact: true }).first().click()
+  await expect(web).toHaveAttribute('data-view', loaded[0].id)
+  await web.getByLabel('Back to extensions').click()
+  await expect(cards).toHaveCount(3)
+  await dev.click()
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await expect(web).toHaveAttribute('data-dark', 'true')
+  await expect(web.locator('.ex-dev')).toHaveCSS('height', '0px')
+  await d.snap(info.outputPath('extensions-dark.png'))
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await expect(p.locator('.sidebar .extension-pin')).toHaveCount(1)
+  await expect(p.locator('.sidebar .extension-pin')).toHaveAttribute('aria-label', 'Notebook')
+})
+
+test('an action shortcut is owned by the Profile, invokes the real extension and clears on uninstall', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const { loaded } = await add(d, ['Travel Marker', 'Notebook'])
+  const p = d.page
+  await d.open('arc://extensions')
+  const web = p.locator('.web-extensions')
+  await web.getByRole('button', { name: 'Main menu' }).click()
+  await expect(web.locator('.ws-drawer')).toBeVisible()
+  await d.snap(info.outputPath('extensions-drawer.png'))
+  await web.getByRole('button', { name: 'Keyboard shortcuts' }).click()
+  await expect(web).toHaveAttribute('data-view', 'shortcuts')
+  await d.snap(info.outputPath('extensions-shortcuts.png'))
+  const field = web.getByLabel('Shortcut for Notebook')
+  const action = 'extension:' + loaded[0].id
+  const native = () =>
+    d.app.evaluate(({ Menu }, id) => Menu.getApplicationMenu()?.getMenuItemById(id)?.accelerator, action)
+  await field.focus()
+  await expect(field).toHaveValue('Type a shortcut')
+  await field.press(mod + '+l')
+  await expect(web.getByRole('alert')).toHaveText(/browser/)
+  await expect(p.locator('.command')).toHaveCount(0)
+  await field.press(mod + '+Shift+8')
+  await expect.poll(native).toBe('CommandOrControl+Shift+8')
+  await web.getByLabel('Shortcut for Travel Marker').press(mod + '+Shift+8')
+  await expect(web.getByRole('alert')).toHaveText(/Another extension/)
+  await p.keyboard.press('Escape')
+  const next = d.app.waitForEvent('window')
+  await applicationAction(d, action)
+  const popup = await next
+  await expect(popup.locator('h1')).toHaveText('Notebook')
+  await popup.close()
+  await d.restart()
+  await expect.poll(native).toBe('CommandOrControl+Shift+8')
+  await d.open('arc://extensions')
+  await d.page.getByLabel('Remove Notebook').click()
+  await d.page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(d.page.locator('.extension-row')).toHaveCount(1)
+  await expect.poll(native).toBeFalsy()
+  expect((await d.snapshot()).profiles[0].extensionShortcuts).toEqual({})
+})
+
+test('Pack extension uses native file choices, creates separate CRX and PEM files and refuses arbitrary references', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const { dir } = await fixture(d, 'Travel')
+  const out = join(d.profile, 'Travel.crx')
+  await choose(d, [dir])
+  await d.app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+  }, out)
+  await d.open('arc://extensions')
+  await p.getByRole('switch', { name: 'Developer mode' }).click()
+  await p.getByRole('button', { name: 'Pack extension' }).click()
+  const box = p.getByRole('dialog')
+  const pack = box.getByRole('button', { name: 'Pack extension' })
+  await expect(pack).toBeDisabled()
+  await d.snap(info.outputPath('extensions-pack.png'))
+  await box.getByRole('button', { name: 'Browse Extension root directory' }).click()
+  await expect(box.getByLabel('Extension root directory', { exact: true })).toHaveValue(dir)
+  await expect(p.evaluate((root) => window.arc.request('packExtension', { root }), dir)).rejects.toThrow(
+    'Select an extension folder',
+  )
+  await pack.click()
+  await expect(box).toContainText('Extension created')
+  expect((await readFile(out)).toString('ascii', 0, 4)).toBe('Cr24')
+  expect((await stat(join(d.profile, 'Travel.pem'))).size).toBeGreaterThan(1024)
+  await box.getByRole('button', { name: 'OK' }).click()
+  await expect(box).toHaveCount(0)
+})
+
+test('pin new actions, retry an invalid unpacked extension and preserve local files through removal', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const { loaded } = await add(d, ['Notebook'])
+  await d.open('arc://extensions')
+  const web = p.locator('.web-extensions')
+  const auto = web.getByRole('switch', { name: 'Pin new extensions to Toolbar' })
+  await expect(auto).toHaveAttribute('aria-checked', 'false')
+  await auto.click()
+  const { dir, manifest } = await fixture(d, 'Travel Marker')
+  const path = join(dir, 'manifest.json')
+  await choose(d, [dir])
+  await web.getByRole('switch', { name: 'Developer mode' }).click()
+  await web.getByRole('button', { name: 'Load unpacked' }).click()
+  const row = web.getByRole('article', { name: 'Travel Marker' })
+  await expect(row).toBeVisible()
+  const pins = async () => (await d.snapshot()).profiles[0].pinnedExtensions
+  await expect.poll(pins).toHaveLength(1)
+  const pinned = (await pins())![0]
+  expect(pinned).not.toBe(loaded[0].id)
+  await web.getByRole('button', { name: 'Main menu' }).click()
+  await web.getByRole('button', { name: 'Keyboard shortcuts' }).click()
+  await web.getByLabel('Shortcut for Travel Marker').press(mod + '+Shift+8')
+  await expect
+    .poll(async () => (await d.snapshot()).profiles[0].extensionShortcuts?.[pinned])
+    .toBe('Mod+Shift+8')
+  await p.getByRole('button', { name: 'Back', exact: true }).first().click()
+  await writeFile(path, JSON.stringify({ ...manifest, version: '2.1.0' }))
+  await row.getByLabel('Reload', { exact: true }).click()
+  await expect(row).toContainText('2.1.0')
+  await writeFile(path, '{}')
+  await row.getByLabel('Reload', { exact: true }).click()
+  await expect(web.getByRole('alert')).toContainText('Unable to reload')
+  const toggle = row.getByRole('switch')
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  expect(await pins()).toEqual([pinned])
+  await writeFile(path, JSON.stringify({ ...manifest, version: '3.0.1' }))
+  await toggle.click()
+  await expect(row).toContainText('3.0.1')
+  await expect(web.getByRole('alert')).toHaveCount(0)
+  await d.restart()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => d.guest('document.body.dataset.travel')).toBe('active')
+  expect(await pins()).toEqual([pinned])
+  expect((await d.snapshot()).profiles[0].extensionShortcuts?.[pinned]).toBe('Mod+Shift+8')
+  await d.open('arc://extensions')
+  await d.page.getByLabel('Remove Travel Marker').click()
+  await d.page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect.poll(pins).toEqual([])
+  expect(JSON.parse(await readFile(path, 'utf8')).version).toBe('3.0.1')
+})
+
+test('an extension action menu dispatches its own nested command and opens permissions on the right item', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const { dir, manifest } = await fixture(d, 'Travel')
+  await writeFile(
+    join(dir, 'manifest.json'),
+    JSON.stringify({
+      ...manifest,
+      permissions: ['tabs', 'contextMenus', 'storage'],
+      commands: {
+        'save-location': { description: 'Save a place', suggested_key: { default: 'Ctrl+Shift+9' } },
+      },
+    }),
+  )
+  await writeFile(join(dir, 'options.html'), '<h1>Listening</h1><script src="menu.js"></script>')
+  await writeFile(
+    join(dir, 'menu.js'),
+    `
+    chrome.commands.onCommand.addListener((name,tab)=>{
+      document.querySelector('h1').textContent=name+' '+tab.url
+    })
+    chrome.commands.getAll().then(commands=>document.body.dataset.binding=commands.find(c=>c.name==='save-location')?.shortcut)
+    chrome.contextMenus.onClicked.addListener((info,tab)=>{
+      document.querySelector('h1').textContent=info.menuItemId+' '+tab.url
+    })
+    chrome.contextMenus.create({id:'book',title:'Save',type:'normal',contexts:['action']})
+    chrome.contextMenus.create({id:'place',parentId:'book',title:'Save Place',contexts:['action']})
+    document.title='Listening'
+  `,
+  )
+  await choose(d, [dir])
+  const profileId = (await d.snapshot()).profiles[0].id
+  const [item] = await p.evaluate(
+    (profileId) => window.arc.request('extensions', { op: 'add', profileId }),
+    profileId,
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const address = p.locator('.sidebar .address')
+  await address.hover()
+  await address.locator('.site-trigger').click()
+  const tile = p.locator('.site-ext')
+  await pick(d, tile.getByRole('button', { name: 'Travel', exact: true }), ['Pin'])
+  await expect(tile.locator('.pin-ext')).toHaveAttribute('aria-pressed', 'true')
+  await p.keyboard.press('Escape')
+  await address.hover()
+  const pin = address.locator('.extension-pin')
+  const next = d.app.waitForEvent('window')
+  await pick(d, pin, ['Options'])
+  const options = await next
+  await expect(options).toHaveTitle('Listening')
+  const primary = await d.app.browserWindow(p)
+  await primary.evaluate((w) => w.focus())
+  await expect.poll(() => primary.evaluate((w) => w.isFocused())).toBe(true)
+  await primary.dispose()
+  await address.hover()
+  await pick(d, pin, ['Save', 'Save Place'])
+  await expect(options.locator('h1')).toHaveText('place ' + d.url)
+  await expect(options.locator('body')).toHaveAttribute(
+    'data-binding',
+    process.platform === 'darwin' ? '⇧⌘9' : 'Ctrl+Shift+9',
+  )
+  const key = 'extension-command:' + item.id + ':save-location'
+  const native = () =>
+    d.app.evaluate(({ Menu }, key) => Menu.getApplicationMenu()?.getMenuItemById(key)?.accelerator, key)
+  await expect.poll(native).toBe('CommandOrControl+Shift+9')
+  await d.app.evaluate(({ Menu, BrowserWindow }, key) => {
+    const row = Menu.getApplicationMenu()!.getMenuItemById(key)!
+    const win = BrowserWindow.getFocusedWindow()
+    Reflect.apply(row.click, row, [{}, win, win?.webContents])
+  }, key)
+  await expect(options.locator('h1')).toHaveText('save-location ' + d.url)
+  await options.close()
+  await address.hover()
+  await pick(d, pin, ['View Web Permissions'])
+  const web = p.locator('.web-extensions')
+  await expect(web).toHaveAttribute('data-view', item.id)
+  await expect(web.getByRole('heading', { name: 'Permissions', exact: true })).toBeInViewport()
+  await expect(web.getByText('http://127.0.0.1/*')).toBeInViewport()
+  await expect(web.locator('.ex-details')).toContainText('Travel')
+  const snapshot = await d.snapshot()
+  expect(snapshot.items[snapshot.spaces[0].today[0]]).toMatchObject({
+    kind: 'tab',
+    pages: [{ url: 'arc://extensions/?id=' + item.id + '#permissions' }],
+  })
+  await web.getByRole('button', { name: 'Keyboard shortcuts' }).click()
+  const action = web.getByLabel('Shortcut for Travel', { exact: true })
+  await action.press(mod + '+Shift+9')
+  await expect(web.getByRole('alert')).toHaveText(/Another extension/)
+  await p.keyboard.press('Escape')
+  await web.getByLabel('Shortcut for Travel Save a place').press(mod + '+Shift+8')
+  await expect.poll(native).toBe('CommandOrControl+Shift+8')
+  await web.getByLabel('Clear Travel Save a place shortcut').click()
+  await expect.poll(native).toBeFalsy()
+  await p.locator('.side-row').filter({ hasText: 'Hotel de Russie' }).click()
+  await address.hover()
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
+  })
+  await pick(d, pin, ['Remove from Arc'])
+  await expect(pin).toHaveCount(1)
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  })
+  await pick(d, pin, ['Remove from Arc'])
+  await expect(pin).toHaveCount(0)
+  expect(
+    (await d.snapshot()).profiles[0].extensionShortcuts?.[item.id + ':save-location'],
+  ).toBeUndefined()
+  expect(await readFile(join(dir, 'manifest.json'), 'utf8')).toContain('Travel')
+})
+
+test('named shortcut with only a content script receives the active tab without url or title', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const { dir, manifest } = await fixture(d, 'Shortcut')
+  await writeFile(
+    join(dir, 'manifest.json'),
+    JSON.stringify({
+      ...manifest,
+      action: undefined,
+      permissions: ['storage'],
+      commands: {
+        toggle: { description: 'Toggle reading', suggested_key: { default: 'Ctrl+Shift+9' } },
+      },
+    }),
+  )
+  await writeFile(join(dir, 'options.html'), '<h1>Listening</h1><script src="keys.js"></script>')
+  await writeFile(
+    join(dir, 'keys.js'),
+    `
+    let count=0
+    chrome.commands.onCommand.addListener((name,tab)=>{
+      document.querySelector('h1').textContent=JSON.stringify({name,tab,count:++count})
+    })
+    document.title='Keyboard'
+  `,
+  )
+  await choose(d, [dir])
+  const profileId = (await d.snapshot()).profiles[0].id
+  const p = d.page
+  const [item] = await p.evaluate(
+    (profileId) => window.arc.request('extensions', { op: 'add', profileId }),
+    profileId,
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const next = d.app.waitForEvent('window')
+  await p.evaluate(
+    ({ id, profileId }) => window.arc.request('extensions', { op: 'options', id, profileId }),
+    { profileId, id: item.id },
+  )
+  const options = await next
+  await expect(options).toHaveTitle('Keyboard')
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) => w.focus())
+  await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(true)
+  const id = await win.evaluate((w) => w.id)
+  await win.dispose()
+  const guestId = await p
+    .locator('webview')
+    .first()
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  await d.guestKey('9', [process.platform === 'darwin' ? 'meta' : 'control', 'shift'])
+  await expect(options.locator('h1')).toHaveText(
+    JSON.stringify({ name: 'toggle', tab: { id: guestId, windowId: id, active: true }, count: 1 }),
+    { timeout: 3000 },
+  )
+  await options.close()
+})
