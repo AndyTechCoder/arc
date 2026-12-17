@@ -455,7 +455,11 @@ export function openURL(
         : undefined
     const position =
       opener && dest.index === undefined
-        ? { ...dest, index: nextLinkIndex(s.data, target, opener) }
+        ? {
+            ...dest,
+            index: nextLinkIndex(s.data, target, opener),
+            groupId: tabById(s.data, opener)?.todayGroup?.id,
+          }
         : dest
     const added = addTab(s.data, created, position, !options.background)
     if (opener) added.referrerId = opener

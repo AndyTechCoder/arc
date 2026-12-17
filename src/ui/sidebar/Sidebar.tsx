@@ -1,3 +1,4 @@
+import { GroupHeading, TodayDivider } from './Today'
 import { PinTitle } from './PinTitle'
 import { pageLabel } from '../../shared/tabTitles'
 import { pulse } from '../common/haptics'
@@ -43,7 +44,7 @@ import {
   notifyError,
   usesToolbar,
 } from '../store'
-import { LineEdit, IconButton, Keys } from '../common/Controls'
+import { LineEdit, Keys } from '../common/Controls'
 import { SidebarSearch, ringId } from './SidebarSearch'
 import { TabViewport } from './TabViewport'
 import { FolderContents } from './FolderContents'
@@ -818,31 +819,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
             pinned.map((id) => <Row key={id} item={s.data.items[id]} />)
           )}
         </div>
-        {!!today.length && (
-          <div className="rule">
-            <i />
-            <IconButton
-              onClick={() => execute('clearToday')}
-              label="Clear Today tabs"
-              aria-label="Clear Unpinned Tabs"
-              action="clearToday"
-            >
-              <svg
-                width="9"
-                height="11"
-                viewBox="0 0 9 11"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.25"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M4.5 1v9M1 6.5l3.5 3.5L8 6.5" />
-              </svg>
-              Clear
-            </IconButton>
-          </div>
-        )}
+        {!!today.length && <TodayDivider space={space} />}
         <div
           className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}
         >
@@ -861,9 +838,16 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
             <span>New Tab</span>
             <Keys action="newTab" />
           </button>
-          {today.map((id) => (
-            <Row key={id} item={s.data.items[id]} today />
-          ))}
+          {today.flatMap((id, i) => {
+            const group = tabById(s.data, id)?.todayGroup
+            const row = <Row key={id} item={s.data.items[id]} today />
+            if (group && tabById(s.data, today[i - 1])?.todayGroup?.id !== group.id)
+              return [
+                <GroupHeading key={'group-' + id} group={group} first={id} spaceId={space.id} />,
+                row,
+              ]
+            return [row]
+          })}
         </div>
       </TabViewport>
     </div>

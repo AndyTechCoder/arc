@@ -1,0 +1,128 @@
+.sidebar .rule.with-tidy {
+  gap: 0;
+}
+.sidebar .rule.with-tidy button,
+.tidy-divider {
+  display: none;
+}
+.sidebar .rule.with-tidy:is(:hover, :focus-within, .busy) button {
+  display: flex;
+  font-weight: 600;
+  gap: 3px;
+  justify-content: flex-start;
+  flex: none;
+  letter-spacing: -0.018em;
+}
+.sidebar .rule.with-tidy:is(:hover, :focus-within, .busy) .tidy-divider {
+  height: 12.5px;
+  width: 1px;
+  display: block;
+  transform: scaleX(0.5);
+  background: rgb(var(--rgb) / 0.34);
+}
+.sidebar .rule.with-tidy .clear-button {
+  width: 37.5px;
+  padding: 2px 0 2px 10px;
+}
+.sidebar .rule.with-tidy .tidy-button {
+  width: 51.5px;
+  padding: 2px 0 2px 6px;
+}
+.sidebar .rule.with-tidy .tidy-button svg {
+  flex: none;
+  translate: 1.5px 0;
+}
+.sidebar .rule.with-tidy .tidy-button:disabled {
+  opacity: 1;
+  color: var(--ink);
+}
+.rule.tidy-animating .tidy-button svg {
+  transform-origin: 10px 1.25px;
+  animation: tidy-sweep 0.9s both;
+}
+.tidy-wave {
+  flex: 1;
+  width: 0;
+  color: rgb(var(--rgb) / 0.25);
+  overflow: hidden;
+}
+.tidy-wave path {
+  animation: tidy-motion 0.2s linear infinite;
+}
+.tidy-grow {
+  animation: tidy-grow 0.4s linear both;
+}
+.rule[data-phase='settling'] .tidy-fade {
+  animation: tidy-grow 0.4s linear reverse both;
+}
+@keyframes tidy-sweep {
+  0% {
+    transform: rotate(0deg);
+    animation-timing-function: ease-out;
+  }
+  22%,
+  35.5% {
+    transform: rotate(31deg);
+    animation-timing-function: ease-in-out;
+  }
+  72% {
+    transform: rotate(-7deg);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+@keyframes tidy-motion {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-12.75px);
+  }
+}
+@keyframes tidy-grow {
+  from {
+    transform: scaleY(0.001);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.today-group {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 36px;
+  gap: 2px;
+  padding: 0 5px 0 9px;
+  color: rgb(var(--rgb) / 0.46);
+  font-size: 13px;
+  letter-spacing: -0.016em;
+  font-weight: 600;
+  line-height: 16px;
+  app-region: no-drag;
+}
+.light-ink .today-group {
+  color: #ffffff73;
+}
+.today-group > span {
+  flex: 1;
+}
+.today-group .icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+.today-group:is(:hover, :focus-within) .icon-btn {
+  color: rgb(var(--rgb) / 0.58);
+  opacity: 1;
+  pointer-events: auto;
+}
+.today-group .icon-btn:hover {
+  background: var(--hover-fill);
+  color: var(--ink);
+}

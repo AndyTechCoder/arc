@@ -131,6 +131,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   awake: Record<ID, GuestState>
   webUIHistory: Record<ID, PageHistory & { reload?: number }>
   multi: ID[]
+  tidyToday?: Record<ID, { key: string; phase: 'working' | 'settling' | 'done' }>
   pinRenames?: Record<ID, { was: string; name: string; token: string }>
   sidebarReveal?: { spaceId: ID; id: ID }
   sidebarRing?: { spaceId: ID; id: ID | null }

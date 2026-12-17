@@ -1,8 +1,8 @@
-import { expect, mod, type Desktop } from './browser'
+import { expect, type Desktop } from './browser'
 
 export async function optInMax(d: Desktop, name: string, snap?: string) {
   const next = d.app.waitForEvent('window')
-  await d.page.keyboard.press(mod + '+Comma')
+  await d.page.evaluate(() => window.arc.request('command', { id: 'settings' }))
   const settings = await next
   await settings.getByRole('tab', { name: 'Max' }).click()
   const toggle = settings.getByRole('switch', { name, exact: true })

@@ -59,7 +59,12 @@ export interface GitHubFeed {
   reviews: boolean
   team?: string
 }
+export interface TodayGroup {
+  id: ID
+  title: string
+}
 export interface Tab extends Item {
+  todayGroup?: TodayGroup
   pull?: PullRequest & { managedBy: ID }
   calendar?: import('./calendar').CalendarOptions
   kind: 'tab'
@@ -86,6 +91,7 @@ export type Zone = 'favorites' | 'pinned' | 'today'
 export interface Position {
   spaceId: ID
   zone: Zone
+  groupId?: ID
   folderId?: ID
   index?: number
 }
@@ -201,6 +207,7 @@ export interface Preferences {
   animations: boolean
   sounds: boolean
   suggest: boolean
+  tidyTabs: boolean
   tidyTitles: boolean
   chatGPT: boolean
   suggestionsNoticeDismissed?: boolean

@@ -26,12 +26,14 @@ import {
   pageFor,
   profileFor,
   tabById,
+  uid,
 } from './workspace'
 
 export type ImportItem =
   | { type: 'group'; name: string; children: ImportItem[]; icon?: string }
   | {
       type: 'tab'
+      todayGroup?: { id: string; title: string }
       sourceIds?: string[]
       referrer?: string
       pages: (Bookmark & { muted?: boolean })[]
@@ -307,6 +309,13 @@ function readSidebar(data: Dict) {
             referrer: string(unwrap(source.referrerID ?? entry.referrerID)) || undefined,
           })
         }
+      } else if (payload.tabGroup) {
+        // Import the children even if the original group title is missing.
+        const group = title(dict(payload.tabGroup).title).slice(0, 160)
+        for (const child of children(key, depth + 1)) {
+          if (group && child.type === 'tab') child.todayGroup = { id: key, title: group }
+          output.push(child)
+        }
       } else if (payload.list) {
         output.push({
           type: 'group',
@@ -409,6 +418,9 @@ function readLocalSidebar(data: Dict) {
         factors.push([key, weights[index]])
         ids.push(key)
       }
+      const group = dict(item.todayGroup)
+      const groupName = title(group.title).slice(0, 160)
+      const groupId = string(group.id).slice(0, 128)
       if (sources.length > MAX_PANES) reader.plan.skipped += sources.length - MAX_PANES
       if (pages.length)
         output.push({
@@ -417,6 +429,7 @@ function readLocalSidebar(data: Dict) {
           name: title(item.name) || undefined,
           icon: icon(item.icon),
           sourceIds: [id],
+          ...(groupName && groupId ? { todayGroup: { title: groupName, id: groupId } } : {}),
           referrer: string(item.referrerId) || undefined,
           ...splitLayout(
             { itemWidthFactors: factors.flat(), axis: item.axis, focusItemID: item.activePage },
@@ -498,6 +511,7 @@ export function importInto(
   if (!space) throw Error('This Space is no longer available.')
   const profile = profileFor(data, space)
   let imported = 0
+  const groups = new Map<string, ID>()
   const add = (item: ImportItem, zone: Zone, folderId?: ID): ID | undefined => {
     if (item.type === 'group') {
       const id = makeFolder(data, { spaceId: space.id, zone: 'pinned', folderId }, item.name)
@@ -535,6 +549,11 @@ export function importInto(
       return page
     })
     const tab = addTab(data, first, pos, false)
+    if (zone === 'today' && item.todayGroup) {
+      const { id, title } = item.todayGroup
+      if (!groups.has(id)) groups.set(id, uid())
+      tab.todayGroup = { id: groups.get(id)!, title }
+    }
     for (const page of rest) {
       if (zone !== 'today') page.home = bookmark(page)
       tab.pages.push(page)
@@ -689,7 +708,22 @@ export function exportBookmarks(data: Workspace) {
       const fav = profileFor(data, space).favorites
       if (fav.length) group('Favorites', 2, () => write(fav, 3))
       write(space.pinned, 2)
-      if (space.today.length) group('Today', 2, () => write(space.today, 3))
+      if (space.today.length)
+        group('Today', 2, () => {
+          for (let i = 0; i < space.today.length;) {
+            const start = i++
+            const header = tabById(data, space.today[start])?.todayGroup
+            if (!header) write([space.today[start]], 3)
+            else {
+              while (
+                i < space.today.length &&
+                tabById(data, space.today[i])?.todayGroup?.id === header.id
+              )
+                i++
+              group(header.title, 3, () => write(space.today.slice(start, i), 4))
+            }
+          }
+        })
     })
   out.push('</DL><p>')
   return out.join('\n') + '\n'

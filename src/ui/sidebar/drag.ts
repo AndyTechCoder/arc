@@ -83,6 +83,12 @@ function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
     }
     return { over: id, target: { ...pos, index: pos.index! + (fy > 0.5 ? 1 : 0) } }
   }
+  const heading = el?.closest<HTMLElement>('.today-group')
+  if (heading?.dataset.first) {
+    const over = heading.dataset.first
+    const pos = locate(state.data, over, spaceId)
+    if (pos?.zone === 'today') return { over, target: pos }
+  }
   if (el?.closest('.favorites,.url-wrap')) return {}
   if (el?.closest('.space-heading,.pinned,.rule')) return { target: { spaceId, zone: 'pinned' } }
   if (el?.closest('.today,.space-scroll,.new-tab,.space-list'))

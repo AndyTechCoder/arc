@@ -5,7 +5,9 @@ import type { WindowContext } from './windows'
 import { locate, tabById } from '../shared/workspace'
 import { pinInput, pinNames } from '../shared/tidy'
 
-type Task = 'pin'
+import { assignments, looseToday, tidyMinimum } from '../shared/todayGroups'
+
+type Task = 'pin' | 'topics'
 type Output = Record<string, unknown>
 let queue = Promise.resolve()
 let pending = 0
@@ -75,4 +77,22 @@ export async function suggestPin(ctx: WindowContext, id: string) {
   const input = pinInput(tab.pages[0].home)
   if (!input) return
   return pinNames(input, await onDevice('pin', input, valid))
+}
+
+export async function suggestTopics(ctx: WindowContext, spaceId: string) {
+  const valid = () =>
+    ctx.options.mode === 'browser' && ctx.store.data.settings.tidyTabs && !ctx.window.isDestroyed()
+  const data = ctx.store.data
+  const space = data.spaces.find((s) => s.id === spaceId)
+  if (!valid() || !space || space.today.length < tidyMinimum) return []
+  const rows = looseToday(data, space)
+  const model =
+    rows.length && rows.length <= 40
+      ? await onDevice(
+          'topics',
+          rows.map(({ title, host }) => ({ title: title.slice(0, 112), host })),
+          valid,
+        )
+      : undefined
+  return assignments(rows, model?.titles)
 }

@@ -1,0 +1,217 @@
+import type { ID, Space, TodayGroup, Workspace } from './types'
+import { activePage, makeFolder, tabById, titleOf, uid } from './workspace'
+import { hostOf } from './urls'
+import { plainLabel, pinNames } from './tidy'
+
+export const tidyMinimum = 6
+
+export function groupMembers(data: Workspace, space: Space, first: ID) {
+  const start = space.today.indexOf(first)
+  const group = tabById(data, first)?.todayGroup
+  if (start < 0 || !group || tabById(data, space.today[start - 1])?.todayGroup?.id === group.id)
+    return []
+  let end = start + 1
+  while (end < space.today.length && tabById(data, space.today[end])?.todayGroup?.id === group.id) end++
+  return space.today.slice(start, end)
+}
+
+export function removeHeader(data: Workspace, space: Space, first: ID) {
+  for (const id of groupMembers(data, space, first)) delete tabById(data, id)!.todayGroup
+}
+
+export function pinGroup(data: Workspace, space: Space, first: ID) {
+  const members = groupMembers(data, space, first)
+  if (!members.length) return
+  return makeFolder(
+    data,
+    { spaceId: space.id, zone: 'pinned', index: 0 },
+    tabById(data, first)!.todayGroup!.title,
+    members,
+  )
+}
+
+export interface TopicInput {
+  id: ID
+  title: string
+  host: string
+}
+export interface Assignment {
+  id: ID
+  title: string
+}
+
+export function looseToday(data: Workspace, space: Space) {
+  const rows: TopicInput[] = []
+  for (const id of space.today) {
+    const tab = tabById(data, id)
+    if (!tab || tab.todayGroup) continue
+    const host = hostOf(activePage(tab).url)
+    const title = plainLabel(titleOf(tab).slice(0, 180), 180) || host || 'Untitled'
+    rows.push({ id, title, host })
+  }
+  return rows
+}
+
+const topics: [string, RegExp][] = [
+  ['Calendar', /\b(calendar|weekly view|agenda|scheduling|iCal|calendly)\b/i],
+  ['Mail', /\b(gmail|inbox|webmail|protonmail|mail\.google|outlook\.live)\b/i],
+  ['Planets', /\b(solar system|planets?|mercury|venus|mars|jupiter|saturn|uranus|neptune|pluto)\b/i],
+  [
+    'Movies',
+    /\b(films?|imdb|letterboxd|cinemas?|movies?|showtimes|rotten tomatoes|fandango|box office|netflix|trailers?)\b/i,
+  ],
+  [
+    'Music',
+    /\b(music|bands?|vinyl|lyrics|spotify|soundcloud|bandcamp|discogs|playlists?|albums?|guitar|concerts?)\b/i,
+  ],
+  [
+    'Cooking',
+    /\b(baking|bake|cooking|recipes?|cookbooks?|kitchen|sourdough|nutrition|food52|epicurious)\b/i,
+  ],
+  [
+    'Travel',
+    /\b(airbnb|maps|itinerar(y|ies)|restaurants?|flights?|airlines?|trains?|hotels?|travel|lodging|tourism|tripadvisor|booking\.com|destination|trips?|vacation)\b/i,
+  ],
+  [
+    'Finance',
+    /\b(banks?|banking|finance|investing|stocks?|financial|brokerage|invoices?|payroll|taxes|irs\.gov|etf|paystub|nasdaq)\b/i,
+  ],
+  [
+    'Shopping',
+    /\b(amazon|etsy|ebay|ikea|walmart|target\.com|checkout|shopping|shop|buy|price|sale|deals|best buy|store|cart|orders?)\b/i,
+  ],
+  [
+    'Design',
+    /\b(design|designer|dribbble|figma|sketch|canva|fonts?|typography|behance|illustration|graphic|unsplash|photoshop)\b/i,
+  ],
+  [
+    'Development',
+    /\b(github|gitlab|bitbucket|npmjs|developer|api|code|programming|documentation|programmer|python|typescript|javascript|rust|swift|stack\s?overflow|react|web development|css|pull requests?|localhost|web components)\b/i,
+  ],
+  [
+    'Research',
+    /\b(journal|arxiv|scholar|pubmed|research|papers?|scientific|stud(y|ies)|clinical trials?)\b/i,
+  ],
+  [
+    'Work',
+    /\b(jira|linear\.app|asana|slack|trello|backlog|timesheet|sprint|confluence|standup|meet\.google|zoom\.us|meeting notes?)\b/i,
+  ],
+  ['Messages', /\b(whatsapp|messenger|discord|telegram|messages|signal\.org)\b/i],
+  ['Social', /\b(twitter|facebook|instagram|linkedin|reddit|tiktok|bluesky|bsky\.app|x\.com)\b/i],
+  ['Video', /\b(youtube|vimeo|twitch|videos?)\b/i],
+  ['News', /\b(news|bbc|nytimes|cnn|reuters|apnews|washingtonpost|the guardian|breaking|theverge)\b/i],
+]
+
+// On devices without the OS model, find terms and phrases shared by
+// independent titles. Count at most once per document. No pairwise search.
+const skip = new Set(
+  'and or why how for into the your our his her are this these there that from their of with more get all its not was were about what best can you want should would need top out new one first buy sale page free near search home google wikipedia official results site read news article guide untitled online index reviews review video articles welcome forum vs website prices store amazon com www'.split(
+    ' ',
+  ),
+)
+const key = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
+const capitalize = (s: string) => s.replace(/^\p{Ll}/u, (c) => c.toUpperCase())
+function terms(row: TopicInput) {
+  const title = pinNames(row).filtered
+  const words = (title.match(/[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}+#'-]*/gu) || [])
+    .slice(0, 20)
+    .map((w) => w.replace(/['-]+$/, ''))
+  const found = new Map<string, string>()
+  let previous = ''
+  for (const word of words) {
+    const normalized = key(word)
+    if (
+      skip.has(normalized) ||
+      !/\p{L}/u.test(word) ||
+      normalized.length < 2 ||
+      normalized.length > 32
+    ) {
+      previous = ''
+      continue
+    }
+    if (previous && word.length + previous.length < 37) {
+      const phrase = previous + ' ' + word
+      found.set(key(phrase), phrase)
+    }
+    if (word.length >= 3 || /^[A-Z]{2}$/.test(word)) found.set(normalized, word)
+    previous = word
+  }
+  return found
+}
+
+export function localTopics(rows: TopicInput[]) {
+  const vocabulary = rows.map(terms)
+  const frequency = new Map<string, number>()
+  const hosts = new Map<string, number>()
+  for (const [i, words] of vocabulary.entries()) {
+    for (const word of words.keys()) frequency.set(word, (frequency.get(word) ?? 0) + 1)
+    const host = rows[i].host
+    if (host) hosts.set(host, (hosts.get(host) ?? 0) + 1)
+  }
+  const names = rows.map((row, i) => {
+    const tag = topics.find(([, pattern]) => pattern.test(row.title + ' ' + row.host))?.[0]
+    let best = '',
+      score = 0
+    for (const [word, shown] of vocabulary[i]) {
+      const count = frequency.get(word)!
+      if (count < 2 || (count === rows.length && tag)) continue
+      const rank = count + (word.includes(' ') ? 1.4 : 0)
+      if (rank > score) {
+        best = capitalize(shown)
+        score = rank
+      }
+    }
+    if (tag === 'Shopping' && best && !/shopping|shop|order|amazon/i.test(best))
+      return best + ' Shopping'
+    if (tag && !(best && ['News', 'Video', 'Research', 'Work', 'Development'].includes(tag))) return tag
+    if (best) return best
+    if ((hosts.get(row.host) ?? 0) > 1) return capitalize(row.host.split('.')[0].slice(0, 32))
+    return tag ?? 'Miscellaneous'
+  })
+  return names
+}
+
+export function assignments(rows: TopicInput[], proposed?: unknown): Assignment[] {
+  if (!rows.length) return []
+  const generated =
+    Array.isArray(proposed) && proposed.length === rows.length
+      ? proposed.map((s) => plainLabel(s, 48))
+      : []
+  const names = generated.length && generated.every(Boolean) ? generated : localTopics(rows)
+  if (names.every((name) => name === 'Miscellaneous')) return []
+  return rows.map(({ id }, i) => ({ id, title: names[i] }))
+}
+
+// Model output never selects a page ID. It can only supply one name per
+// input, in order. Discard stale plans rather than moving a newer tab.
+export function arrangeToday(data: Workspace, space: Space, plan: Assignment[]) {
+  if (!plan.length || space.today.length < tidyMinimum) return false
+  const loose = space.today.filter((id) => !tabById(data, id)?.todayGroup)
+  if (
+    loose.length !== plan.length ||
+    plan.some(({ id, title }, i) => id !== loose[i] || !plainLabel(title, 48))
+  )
+    return false
+  const byName = new Map<string, TodayGroup>()
+  const runs = new Map<string, ID[]>()
+  const names = new Map(plan.map(({ id, title }) => [id, plainLabel(title, 48)]))
+  for (const id of space.today) {
+    const group = tabById(data, id)?.todayGroup
+    if (group && !byName.has(key(group.title))) byName.set(key(group.title), { ...group })
+  }
+  for (const id of space.today) {
+    const tab = tabById(data, id)!
+    let group = tab.todayGroup
+    if (!group) {
+      const title = names.get(id)!
+      const normalized = key(title)
+      group = byName.get(normalized) ?? { id: uid(), title }
+      byName.set(normalized, group)
+      tab.todayGroup = { ...group }
+    }
+    if (!runs.has(group.id)) runs.set(group.id, [])
+    runs.get(group.id)!.push(id)
+  }
+  space.today = [...runs.values()].flat()
+  return true
+}

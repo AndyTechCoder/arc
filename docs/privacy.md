@@ -16,6 +16,8 @@ In **Settings → Profiles**, choose the Profile and turn on **Include search en
 
 ## Tidy features
 
+**Tidy Tabs** starts off. Clicking Tidy in a regular window uses the titles and host names of loose Today tabs in that Space. The browser asks the on-device model for one short topic per tab. When that service is unavailable, the list has more than 40 loose tabs, or the answer is incomplete, local rules look for shared phrases and common topics. Group membership is stored with your tabs.
+
 **Tidy Tab Titles** starts off. Pinning a tab in a regular window gives the local naming helper its title and host name. It does not need the address path or page contents. On Apple Silicon with macOS 26 or later the helper checks for the on-device [Foundation Models](https://developer.apple.com/documentation/foundationmodels) service. It runs without tools or conversation history. If the model cannot answer, local rules supply the name. The new name is stored with the pin.
 
 ## On this computer

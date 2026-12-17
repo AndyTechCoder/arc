@@ -1,5 +1,5 @@
 import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
-import { suggestPin } from './localModel'
+import { suggestPin, suggestTopics } from './localModel'
 import { extensionMenu } from './extensionMenu'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { packSource, savePackage } from './packDialog'
@@ -287,6 +287,7 @@ export function serveIPC(
           y: Math.round(point.y),
         })
     },
+    suggestTopics,
     suggestPin,
     translationPack,
     translationStorage,

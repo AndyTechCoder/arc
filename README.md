@@ -73,7 +73,9 @@ On Linux most Command shortcuts use Control. In **Settings → Shortcuts**, sele
 
 The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/screenshots/folder-preview.png) show two more states. Screenshots are from [the macOS test run](https://github.com/AndyTechCoder/arc/actions/runs/49909874512). The first is a native window capture. The in-app snapshots omit macOS window buttons.
 
-Under **Settings → Max**, enable **Tidy Tab Titles** to shorten the names of new pins. The Mac version can use Apple Intelligence on supported systems. The fallback uses local naming rules. Double-click a pinned name to edit it. The [site-specific formatting](docs/reference.md#page-names-in-the-sidebar) of ordinary page titles works with this setting off.
+Under **Settings → Max**, enable **Tidy Tabs** to group your Today tabs. With six or more tabs, hover over the line above New Tab and click **Tidy**. Hover over a group heading to create a pinned folder or close the group. Right-click the heading and choose **Remove header** to keep the tabs without the group.
+
+Enable **Tidy Tab Titles** to shorten the names of new pins. The Mac version can use Apple Intelligence on supported systems. The fallback uses local naming rules. Double-click a pinned name to edit it. The [site-specific formatting](docs/reference.md#page-names-in-the-sidebar) of ordinary page titles works with this setting off.
 
 Enable **Settings → Max → ChatGPT in the Command Bar** for ⌥⌘G, or type `gpt` followed by Tab in the Command Bar. Return opens the prompt on ChatGPT’s website. The prompt appears in the address and in local history. See [what is sent](docs/privacy.md#what-happens-when-you-type).
 

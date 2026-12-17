@@ -140,6 +140,11 @@ function Max() {
       </p>
       <Card>
         <Option
+          name="tidyTabs"
+          label="Tidy Tabs"
+          help="When you have six or more Today tabs, click Tidy to group them by topic."
+        />
+        <Option
           name="tidyTitles"
           label="Tidy Tab Titles"
           help="Automatically rename a tab when you pin it in the Sidebar. Double-click to change its name."

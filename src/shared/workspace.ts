@@ -97,6 +97,7 @@ export function defaults(): Preferences {
     animations: true,
     sounds: true,
     suggest: false,
+    tidyTabs: false,
     tidyTitles: false,
     chatGPT: false,
     includeFavorites: true,
@@ -255,7 +256,10 @@ export function locate(
 ): Position | undefined {
   const search = (ids: ID[], pos: Position): Position | undefined => {
     const index = ids.indexOf(id)
-    if (index !== -1) return { ...pos, index }
+    if (index !== -1) {
+      const groupId = pos.zone === 'today' && tabById(data, id)?.todayGroup?.id
+      return groupId ? { ...pos, index, groupId } : { ...pos, index }
+    }
     for (const child of ids) {
       const item = data.items[child]
       if (item?.kind === 'folder') {
@@ -291,11 +295,13 @@ export function findPage(data: Workspace, id: ID) {
 export function nextLinkIndex(data: Workspace, space: Space, opener: ID) {
   const family = new Set([opener])
   const list = space.today
+  const group = tabById(data, opener)?.todayGroup?.id
   let index = list.indexOf(opener) + 1
   while (index < list.length) {
     const id = list[index]
-    const source = tabById(data, id)?.referrerId
-    if (!source || !family.has(source)) break
+    const next = tabById(data, id)
+    const source = next?.referrerId
+    if (!source || !family.has(source) || next.todayGroup?.id !== group) break
     family.add(id)
     index++
   }
@@ -320,7 +326,18 @@ export function backToReferrer(data: Workspace, pageId: ID, spaceId: ID) {
   return parent
 }
 
+// A header belongs to a contiguous run of Today rows. A drop between two
+// members stays in the run. At a boundary, the hovered row decides.
+function groupAt(data: Workspace, list: ID[], index: number, preferred?: ID) {
+  const left = tabById(data, list[index - 1])?.todayGroup
+  const right = tabById(data, list[index])?.todayGroup
+  if (left && (left.id === right?.id || left.id === preferred)) return { ...left }
+  if (right && right.id === preferred) return { ...right }
+  return undefined
+}
+
 function setZone(tab: Tab, pinned: boolean) {
+  if (pinned) delete tab.todayGroup
   for (const p of tab.pages) {
     if (pinned) p.home ??= bookmark(p)
     else delete p.home
@@ -343,8 +360,16 @@ function insert(data: Workspace, item: SidebarItem, pos: Position) {
   if (!list || (pos.zone === 'favorites' && list.length >= MAX_FAVORITES)) return false
   if (item.kind === 'folder' && pos.zone !== 'pinned') return false
   data.items[item.id] = item
-  if (item.kind === 'tab') setZone(item, pos.zone !== 'today')
-  list.splice(pos.index ?? (pos.zone === 'today' ? 0 : list.length), 0, item.id)
+  const index = pos.index ?? (pos.zone === 'today' ? 0 : list.length)
+  if (item.kind === 'tab') {
+    setZone(item, pos.zone !== 'today')
+    if (pos.zone === 'today') {
+      const group = groupAt(data, list, index, pos.groupId)
+      if (group) item.todayGroup = group
+      else if (item.todayGroup?.id !== pos.groupId) delete item.todayGroup
+    }
+  }
+  list.splice(index, 0, item.id)
   return true
 }
 
@@ -393,6 +418,7 @@ export function moveItems(data: Workspace, selection: ID[], dest: Position, reve
   if (dest.zone !== 'pinned' && ids.some((id) => data.items[id].kind === 'folder')) return false
   if (dest.zone === 'favorites' && new Set([...target, ...ids]).size > MAX_FAVORITES) return false
   let index = dest.index ?? (dest.zone === 'today' ? 0 : target.length)
+  const group = dest.zone === 'today' && groupAt(data, target, index, dest.groupId)
   for (const id of ids) {
     const source = locate(data, id, dest.spaceId)
     if (!source) continue
@@ -400,7 +426,11 @@ export function moveItems(data: Workspace, selection: ID[], dest: Position, reve
     if (list === target && source.index! < index) index--
     list.splice(source.index!, 1)
     const item = data.items[id]
-    if (item.kind === 'tab') setZone(item, dest.zone !== 'today')
+    if (item.kind === 'tab') {
+      setZone(item, dest.zone !== 'today')
+      if (group) item.todayGroup = { ...group }
+      else delete item.todayGroup
+    }
   }
   target.splice(Math.max(0, index), 0, ...ids)
   if (dest.folderId && reveal) (data.items[dest.folderId] as Folder).open = true
@@ -517,7 +547,10 @@ export function restore(data: Workspace, entryId: ID, target?: ID, atIndex = tru
   if (!space) return
   const pos = { ...from, spaceId: space.id }
   if (pos.folderId && locate(data, pos.folderId)?.spaceId !== space.id) delete pos.folderId
-  if (!pos.folderId && (!atIndex || from.spaceId !== space.id || from.folderId)) delete pos.index
+  if (!pos.folderId && (!atIndex || from.spaceId !== space.id || from.folderId)) {
+    delete pos.index
+    delete pos.groupId
+  }
   if (data.items[tab.id] || !insert(data, tab, pos)) return
   data.archive.splice(entryIndex, 1)
   selectTab(data, tab.id, space.id)
@@ -760,6 +793,16 @@ export function validateWorkspace(data: Workspace) {
         !item.pages.some((p) => p.id === item.activePage)
       )
         throw Error('Invalid split')
+      if (
+        item.todayGroup &&
+        (typeof item.todayGroup.id !== 'string' ||
+          !item.todayGroup.id ||
+          typeof item.todayGroup.title !== 'string' ||
+          !item.todayGroup.title.trim() ||
+          item.todayGroup.title.length > 160 ||
+          item.pages.some((page) => !!page.home))
+      )
+        throw Error('Invalid Today tab group')
       for (const page of item.pages) {
         if (
           !page.id ||

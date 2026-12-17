@@ -1,0 +1,191 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { test, expect, primary, type Desktop } from './browser'
+import { createWorkspace, openTab, tabById } from '../../src/shared/workspace'
+import { THEMES } from '../../src/shared/themes'
+import { optInMax } from './max'
+import { pick } from './nativeMenu'
+
+const names = ['Mars', 'Flights to Rome', 'Venus', 'Movie showtimes', 'Jupiter', 'Hotels in Rome']
+async function setup(d: Desktop, count = 6) {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  data.items = {}
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  data.settings.appearance = 'dark'
+  data.settings.tidyTabs = count === 6
+  space.theme = { ...THEMES.Graphite, material: 'dark', appearance: 'dark', colors: ['#262838'] }
+  space.pinned = []
+  const ids = names.slice(0, count).map((name, index) => {
+    const tab = openTab(
+      data,
+      d.url + (index ? '?tab=' + index : ''),
+      { spaceId: space.id, zone: 'today', index },
+      name,
+      !index,
+    )
+    tab.name = name
+    if (index) tab.sleeping = true
+    return tab.id
+  })
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const handle = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const grip = (await handle.boundingBox())!
+  const x = grip.x + grip.width / 2
+  const width = Number(await handle.getAttribute('aria-valuenow'))
+  await p.mouse.move(x, 180)
+  await p.mouse.down()
+  await p.mouse.move(x + 347 - width, 180, { steps: 8 })
+  await p.mouse.up()
+  await expect(handle).toHaveAttribute('aria-valuenow', '347')
+  await expect(p.locator('.today .side-row.tab')).toHaveCount(count)
+  return {
+    ids,
+    p,
+    rule: p.locator('.space-list .rule').first(),
+    button: p.getByRole('button', { name: 'Organize Today Tabs' }),
+  }
+}
+
+test('Tidy appears with six Today tabs, sweeps the divider and makes an undoable rearrangement', async ({
+  desktop: d,
+}, info) => {
+  const { ids, p, rule, button } = await setup(d, 5)
+  await optInMax(d, 'Tidy Tabs')
+  await rule.hover()
+  await expect(button).toHaveCount(0)
+  await d.open(d.url + '?tab=6')
+  await d.ready('A postcard from Rome')
+  await d.guest('document.title="Hotels in Rome";window.keepThis=54')
+  const rows = p.locator('.today .side-row.tab')
+  await expect(rows.first()).toContainText('Hotels in Rome')
+  const before = (await d.snapshot()).spaces[0]
+  const active = before.activeId
+  await rule.hover()
+  await expect(button).toBeVisible()
+  const layout = await rule.boundingBox()
+  const line = await rule.locator('i').boundingBox()
+  expect(line!.x + line!.width).toBe(239)
+  const separator = await rule.locator('.tidy-divider').boundingBox()
+  expect(separator).toMatchObject({ x: 290.75, width: 0.5, height: 12.5 })
+  const labels = await rule.evaluate((el) =>
+    Array.from(el.querySelectorAll('button'), (b) => {
+      const range = document.createRange()
+      range.selectNodeContents(b.lastChild!)
+      return range.getBoundingClientRect().x
+    }),
+  )
+  expect(labels).toEqual([262, 301.5])
+  await p.screenshot({ path: info.outputPath('tidy-offer.png') })
+  await button.click()
+  const sampled = await rule.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    const ms: Record<string, number> = { height: rect.height, width: rect.width }
+    for (const a of node.getAnimations({ subtree: true })) {
+      if (a instanceof CSSAnimation && a.animationName.startsWith('tidy-')) {
+        ms[a.animationName] = Number(a.effect!.getTiming().duration)
+        a.pause()
+        a.currentTime = 401
+      }
+    }
+    return ms
+  })
+  expect(sampled).toMatchObject({
+    height: layout?.height,
+    width: layout?.width,
+    'tidy-sweep': 900,
+    'tidy-motion': 200,
+    'tidy-grow': 400,
+  })
+  await p.screenshot({ path: info.outputPath('tidy-wave.png') })
+  const headers = p.locator('.today-group')
+  await expect(headers).toHaveText(['Travel', 'Planets', 'Movies'])
+  await expect(button).toHaveCount(0)
+  await expect(rows.locator('.row-title')).toHaveText([
+    'Hotels in Rome',
+    'Flights to Rome',
+    'Mars',
+    'Venus',
+    'Jupiter',
+    'Movie showtimes',
+  ])
+  const result = (await d.snapshot()).spaces[0]
+  expect(result.activeId).toBe(active)
+  expect(result.today).toEqual([active, ids[1], ids[0], ids[2], ids[4], ids[3]])
+  expect(await d.guest('window.keepThis')).toBe(54)
+  await p.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+  await expect(headers).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].today).toEqual(before.today)
+  await rule.hover()
+  await expect(button).toBeVisible()
+})
+
+test('group headers retain links through relaunch, remove just the label or make a pinned folder and archive a group', async ({
+  desktop: d,
+}, info) => {
+  const { ids, p, rule, button } = await setup(d)
+  await rule.hover()
+  await button.click()
+  const headings = p.locator('.today-group')
+  await expect(headings).toHaveText(['Planets', 'Travel', 'Movies'])
+  const planets = headings.first()
+  await planets.hover()
+  const rect = await planets.getByRole('heading').boundingBox()
+  expect(rect?.x).toBeCloseTo(17, 0)
+  expect((await planets.getByLabel('Create Folder').boundingBox())?.width).toBe(26)
+  const first = p.locator('.today .side-row.tab').first()
+  const headBox = await planets.boundingBox()
+  const row = await first.boundingBox()
+  expect(row!.y - headBox!.y).toBe(41)
+  expect(row!.x).toBe(8)
+  await p.screenshot({ path: info.outputPath('tidy-groups.png') })
+  await d.guestClick('#link', [primary])
+  await expect(p.locator('.today .side-row.tab')).toHaveCount(7)
+  const data = await d.snapshot()
+  const linked = data.spaces[0].today[1]
+  expect(tabById(data, linked)?.todayGroup).toEqual(tabById(data, ids[0])?.todayGroup)
+  expect(tabById(data, linked)?.referrerId).toBe(ids[0])
+  await d.restart()
+  const groups = d.page.locator('.today-group')
+  await expect(groups).toHaveText(['Planets', 'Travel', 'Movies'])
+  await pick(d, groups.last(), ['Remove header'])
+  await expect(groups).toHaveText(['Planets', 'Travel'])
+  await expect(d.page.locator('.today .side-row.tab')).toHaveCount(7)
+  await groups.first().hover()
+  await groups.first().getByLabel('Create Folder').click()
+  const folder = d.page.getByTestId('folder').first()
+  await expect(folder).toHaveAttribute('aria-label', 'Planets')
+  await expect(folder).toHaveAttribute('aria-expanded', 'true')
+  await expect(d.page.locator('.pinned .side-row.tab')).toHaveCount(4)
+  await expect(groups).toHaveText(['Travel'])
+  await groups.hover()
+  await groups.getByLabel('Close tab group').click()
+  await expect(groups).toHaveCount(0)
+  const end = await d.snapshot()
+  expect(end.spaces[0].today).toEqual([ids[3]])
+  expect(end.archive.map((a) => a.tab.id)).toEqual([ids[1], ids[5]])
+  expect(end.spaces[0].activeId).toEqual(ids[0])
+})
+
+test('a move while Tidy is working invalidates the response and reduced motion still organizes', async ({
+  desktop: d,
+}) => {
+  const { p, rule, button } = await setup(d)
+  await rule.hover()
+  await button.click()
+  await d.guestKey('D', [primary])
+  await expect(p.locator('.today .side-row.tab')).toHaveCount(5)
+  await expect(rule).not.toHaveClass(/busy/)
+  await expect(p.locator('.today-group')).toHaveCount(0)
+  await d.guestKey('D', [primary])
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await rule.hover()
+  await button.click()
+  await expect(rule.locator('.tidy-wave')).toHaveCount(0)
+  await expect(p.locator('.today-group')).toHaveText(['Planets', 'Travel', 'Movies'])
+})

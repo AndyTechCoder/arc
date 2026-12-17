@@ -12,6 +12,13 @@ struct PinNames {
 }
 
 @available(macOS 26.0, *)
+@Generable
+struct TopicNames {
+    @Guide(description: "One concise category per page, in the same order and including repeated names")
+    var titles: [String]
+}
+
+@available(macOS 26.0, *)
 private func answer(_ task: String, _ input: String) async throws -> [String: Any] {
     let language = Locale.preferredLanguages.first ?? "en"
     let instructions = """
@@ -32,6 +39,19 @@ private func answer(_ task: String, _ input: String) async throws -> [String: An
         let result = try await session.respond(to: Prompt(input), generating: PinNames.self,
                                                 options: options).content
         return ["filtered": result.filtered, "rewritten": result.rewritten]
+    case "topics":
+        let session = LanguageModelSession {
+            instructions
+            """
+            Assign the open pages to a few useful topics. Describe the person's task rather than
+            the web site. Use the same short, specific name for related pages. Return one entry
+            for every input, in order. Repeat a name for every member of that topic. A related pair
+            may be on different sites. Keep unrelated topics separate.
+            """
+        }
+        let result = try await session.respond(to: Prompt(input), generating: TopicNames.self,
+            options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 600)).content
+        return ["titles": result.titles]
     default:
         return [:]
     }
