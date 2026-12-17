@@ -180,3 +180,41 @@ export function renderCard(
   }
   c.putImageData(paper, 0, 0)
 }
+
+// A separate, printable card. Keep the secret out of the public member
+// artwork, which also supports sharing and drag to other applications.
+export function renderRecoveryCard(canvas: HTMLCanvasElement, phrase: string, art: number) {
+  const c = canvas.getContext('2d')!
+  c.reset()
+  c.scale(canvas.width / 360, canvas.height / 204)
+  c.fillStyle = cream
+  c.fillRect(0, 0, 360, 204)
+  c.save()
+  c.scale(1.5, 0.4)
+  landscape(c, art)
+  c.restore()
+  badge(c, 18, 15, 27, cream)
+  c.fillStyle = cream
+  c.textAlign = 'right'
+  c.font = 'bold 10px ' + mono
+  c.letterSpacing = '.5px'
+  c.fillText('ARC REBUILT', 340, 32)
+  c.fillStyle = ink
+  c.textAlign = 'left'
+  c.font = '640 19px ' + sans
+  c.letterSpacing = '-.65px'
+  c.fillText('Recovery Phrase', 20, 100)
+  c.letterSpacing = '.35px'
+  c.font = 'bold 15.5px ' + mono
+  const blocks = phrase.split('-')
+  for (let i = 0; i < 2; i++) c.fillText(blocks.slice(i * 4, i * 4 + 4).join('-'), 20, 126 + i * 22, 320)
+  c.strokeStyle = '#29232156'
+  c.lineWidth = 0.6
+  c.stroke(new Path2D('M20 164H340'))
+  c.font = '650 10px ' + sans
+  c.letterSpacing = '.2px'
+  c.fillText('SYNC SIDEBAR', 20, 186)
+  c.textAlign = 'right'
+  c.font = 'italic 12px Georgia, "Times New Roman", serif'
+  c.fillText('Keep this card private', 340, 186)
+}

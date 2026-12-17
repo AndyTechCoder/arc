@@ -1,3 +1,4 @@
+import { startSidebarSync } from './sync/service'
 import { focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
 import { app, dialog, globalShortcut, nativeTheme, protocol, screen, type Rectangle } from 'electron'
 import { join } from 'node:path'
@@ -442,6 +443,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
       applyIcon(workspace.data.settings.icon)
       applyAppearance(workspace.data.settings.appearance)
       const updateMenu = () => installMenu(mainBrowser, workspace.data.settings.shortcuts)
+      startSidebarSync(home, workspace)
       serveIPC(open, mainBrowser, updateMenu, registerLittle, applyAppearance)
       if (workspace.data.settings.globalLittle && !registerLittle(true))
         workspace.data.settings.globalLittle = false

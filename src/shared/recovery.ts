@@ -1,7 +1,7 @@
 import type { ID, Profile, Workspace } from './types'
 import { uid, validateWorkspace } from './workspace'
 
-export type BackupReason = 'automatic' | 'manual' | 'restore'
+export type BackupReason = 'automatic' | 'manual' | 'restore' | 'sync'
 export type SidebarCopy = {
   format: 'arc-rebuilt-sidebar-v1'
   spaces: Workspace['spaces']

@@ -203,6 +203,7 @@ export type SheetRequest =
 export type SheetChoice = 'cancel' | 'accept' | 'suppress'
 export const installDelay = 500
 export interface Requests {
+  sidebarSync: [import('./sidebarSync').SyncRequest, import('./sidebarSync').SyncReply]
   secureDNS: [import('./dns').ResolverChoice | undefined, import('./dns').ResolverChoice]
   sheetAnswer: [{ id: string; choice: SheetChoice | 'shown' }, boolean]
   sidebarBackups: [undefined, import('./recovery').BackupEntry[]]
@@ -361,6 +362,7 @@ export interface Requests {
 }
 
 export interface Events {
+  sidebarSync: import('./sidebarSync').SyncStatus
   buildNotice: BuildNotice | undefined
   resolverChanged: import('./dns').ResolverChoice
   sheet: SheetRequest

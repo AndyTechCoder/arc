@@ -32,6 +32,7 @@ export class WorkspaceStore {
   private backedUp = false
   private warned = false
   onWriteError?: (error: unknown) => void
+  onSidebarChange?: () => void
 
   constructor(directory?: string, initial = createWorkspace()) {
     this.data = initial
@@ -104,6 +105,11 @@ export class WorkspaceStore {
       }
     }
     this.revision++
+    if (
+      this.onSidebarChange &&
+      patches.some((p) => !p.path.length || ['items', 'spaces'].includes(String(p.path[0])))
+    )
+      this.onSidebarChange()
     this.dirty = true
     if (this.file && !this.timer) {
       this.timer = setTimeout(() => this.flush(), 425)
@@ -123,6 +129,7 @@ export class WorkspaceStore {
     atomicWrite(this.file, JSON.stringify(replacement))
     this.data = replacement
     this.revision++
+    this.onSidebarChange?.()
     this.dirty = false
     this.backedUp = true
     return this.snapshot()

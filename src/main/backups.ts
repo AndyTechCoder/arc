@@ -15,7 +15,7 @@ import { atomicWrite } from './atomic'
 const minute = 60_000
 const day = 24 * 60 * minute
 const interval = 30 * minute
-const name = /^(\d{13})-(automatic|manual|restore)-([a-f0-9]{64})\.json$/
+const name = /^(\d{13})-(automatic|manual|restore|sync)-([a-f0-9]{64})\.json$/
 function digest(text: string) {
   return createHash('sha256').update(text).digest('hex')
 }
@@ -25,12 +25,14 @@ function digest(text: string) {
 export function expiredBackups(entries: BackupEntry[], now: number) {
   const days = new Set<number>()
   let recent = 0,
-    undo = 0
+    undo = 0,
+    sync = 0
   return [...entries]
     .sort((a, b) => b.when - a.when)
     .filter((entry) => {
       if (entry.reason === 'manual') return false
       if (entry.reason === 'restore') return ++undo > 10
+      if (entry.reason === 'sync') return ++sync > 10
       if (now - entry.when > day * 7) return true
       const date = Math.floor(entry.when / day)
       const first = !days.has(date)

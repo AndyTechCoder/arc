@@ -1,3 +1,4 @@
+import { syncRequest } from './sync/service'
 import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
 import { instantLinks, stopInstant } from './instantLinks'
 import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
@@ -135,6 +136,7 @@ export function serveIPC(
 ) {
   allowDisplayRequests()
   const handlers: Handlers = {
+    sidebarSync: syncRequest,
     sheetAnswer: answerSheet,
     sidebarBackups: (ctx) => backups(ctx).list(),
     saveSidebar: (ctx) => backups(ctx).save(ctx.store.data, 'manual')!,

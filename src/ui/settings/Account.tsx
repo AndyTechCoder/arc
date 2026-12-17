@@ -3,7 +3,7 @@ import { Check, ChevronRight, Copy, Download, Gift, Share } from 'lucide-react'
 import { localDay, membership } from '../../shared/membership'
 import { settings } from '../browser/actions'
 import { AppMark } from '../common/Icons'
-import { exportFile } from '../setup/Import'
+import { SidebarSync } from './SidebarSync'
 import { isMac, notifyError, patchWorkspace, present, request, toast, useUI } from '../store'
 import { Card, Row, Sheet } from './Fields'
 import { artShape, editions, renderCard } from './membershipArt'
@@ -240,23 +240,7 @@ export function Account() {
               </button>
             </Row>
           </Card>
-          <h3>Sync Sidebar</h3>
-          <Card>
-            <p className="member-local">
-              Arc Rebuilt keeps your sidebar on this device. You can move Spaces and tabs with an export
-              file.
-            </p>
-            <Row label="Import from a Browser">
-              <button className="pref-button" onClick={() => void request('command', { id: 'import' })}>
-                Import…
-              </button>
-            </Row>
-            <Row label="Spaces and Tabs">
-              <button className="pref-button" onClick={() => void exportFile('markdown')}>
-                Export Data…
-              </button>
-            </Row>
-          </Card>
+          <SidebarSync />
           <Card className="gift-row">
             <button className="pref-action" onClick={() => present({ kind: 'gift' })}>
               <Gift size={17} />

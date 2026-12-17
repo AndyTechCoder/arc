@@ -15,7 +15,12 @@ const time = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
   second: '2-digit',
 })
-const label = { manual: 'Saved Backup', automatic: 'Automatic Backup', restore: 'Before Restore' }
+const label = {
+  manual: 'Saved Backup',
+  automatic: 'Automatic Backup',
+  restore: 'Before Restore',
+  sync: 'Before Sync',
+}
 function count(n: number, what: string) {
   return n + ' ' + what + (n === 1 ? '' : 's')
 }
@@ -146,7 +151,7 @@ export function RestoreData() {
         <p>
           {remove
             ? 'Your current sidebar will stay the same. This backup will be permanently deleted.'
-            : 'This replaces Spaces, tabs, and Favorites in regular windows. Link rules for removed Spaces will go away. Save any edits first. A copy of your current sidebar will be kept.'}
+            : 'This replaces Spaces, tabs and Favorites, and removes link rules for missing Spaces. If you sync, changes can reach other computers. Save any edits first. A copy of your current sidebar will be kept.'}
         </p>
         <div className="actions">
           <button className="secondary" autoFocus disabled={busy} onClick={() => setChoice(undefined)}>

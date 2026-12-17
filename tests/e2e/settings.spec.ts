@@ -542,3 +542,21 @@ test('the Capture gesture can leave a modified drag to the website', async ({ de
   await expect(d.page.locator('.capture-field')).toBeVisible()
   expect(await d.guest('window.releases')).toBe(1)
 })
+
+test('Settings opens with the keyboard from a focused webpage and closes without reloading the tab', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(
+    "document.querySelector('input').focus();document.querySelector('input').value='My draft'",
+  )
+  const [page] = await Promise.all([
+    d.app.waitForEvent('window', { timeout: 7500 }),
+    d.guestKey(',', [primary]),
+  ])
+  await expect(page.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true')
+  await closeWith(page, mod + '+w')
+  await expect.poll(() => d.guest("document.querySelector('input').value")).toBe('My draft')
+})

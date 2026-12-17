@@ -120,6 +120,12 @@ Keep a separate backup of your original profile. The import does not transfer co
 
 Right-click a folder, split or selection to share it. **Copy Link** creates an `arc://share/` link for someone to paste into Arc Rebuilt. **Save HTML…** saves the list for any browser. Review the addresses before sharing. Anyone with the file or link can read the included titles and URLs. A shared snapshot stays the same when you edit the original.
 
+## Sync your sidebar
+
+Sync starts off. Open **Settings → Account → Sync Sidebar → Turn On…** and choose a folder that syncs across your computers. Store the Recovery Card separately. Once the folder has finished syncing, choose it in Arc Rebuilt on the next computer. Enter your Recovery Phrase, check the counts and choose **Merge Sidebars**. This works between copies of Arc Rebuilt. Arc accounts, original Arc Recovery Cards and Arc Search on mobile use different services.
+
+The shared sidebar includes full web addresses and titles. Closing a synced tab affects the other computers. When a change would close a loaded page, you can review the list in Account. **Help → Restore Data** keeps local **Before Sync** copies. Read about [what is encrypted and how changes merge](docs/privacy.md#sidebar-sync) before connecting a real workspace.
+
 ## Scope and privacy
 
 This is an independent reconstruction in development. The Browser Company has no involvement in the project. There is no connection to Arc's account, Sync, Max or cloud sharing services. Site compatibility, extension APIs, platform gestures, accessibility and rendering can differ from Arc. Chromium builds used by Electron do not include all proprietary media and identity services. This project has no automatic security update channel. Use an isolated test profile while evaluating it.
