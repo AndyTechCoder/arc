@@ -64,6 +64,12 @@ When you press **Share**, the browser starts capture. The selected site's top do
 
 **Stop Sharing** releases the source separately from your camera and microphone. Closing or navigating the requesting page also ends the presentation. Arc Rebuilt uses Chromium's local media pipeline and does not save these streams. It denies the older direct desktop capture API to websites. Custom capture clients, embedded frames and services that require native Chrome capture handles may be incompatible.
 
+## Easels
+
+Adding or pasting a web address on the canvas, including dropping a tab, asks the destination for its page title, description and preview artwork. The request uses the address without its fragment. The site can see the request, your IP address and any query parameters in that address. This lookup omits cookies and the referring page, follows no redirects and only fetches artwork on the same origin. A blocked or unavailable page still makes a usable card. Reopening a saved card does not repeat the lookup.
+
+Copying an object writes a picture, address or text to the system clipboard. An accompanying random marker allows pasting the editable object into another Easel in the same Profile while the app is running. Other apps can read the ordinary clipboard content. Image files saved in an Easel live under `Captures` in the application data directory.
+
 ## Shared links
 
 **Share Quote** builds a text-fragment link, formatted quotation and PNG card on your device and writes them to the clipboard. The URL includes words from your selection, even in plain text. Anyone with the link can read those words. The recipient’s app decides which clipboard format to use. This build has no hosted preview service. Turn off the button under **Settings → Advanced → Enable Shared Quotes**.

@@ -174,6 +174,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     rowWidth?: number
     holding?: ID
     split?: SplitDrop
+    easel?: ID
   }
   downloadPopup?: { id: ID; profileId: ID; image?: string; fading?: boolean }
   settingsSection: string

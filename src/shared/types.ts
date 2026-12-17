@@ -238,6 +238,7 @@ export type EaselObject = {
   face?: EaselFace
   style?: EaselStyle
   alt?: string
+  description?: string
   image?: string
   favicon?: string
   source?: {

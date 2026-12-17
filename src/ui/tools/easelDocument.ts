@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import type { CardImage } from '../../shared/linkMetadata'
 import { elements, headingId } from '../../shared/easel'
 import type { Easel, EaselObject, ID, Workspace } from '../../shared/types'
 import { get, patchWorkspace, request, toast } from '../store'
@@ -40,6 +41,43 @@ export function useEaselHistory(id: ID) {
   function latest() {
     const doc = get().data.docs[id]
     return doc?.type === 'easel' ? doc : undefined
+  }
+  // Link metadata is part of the insertion. Apply it to the matching item
+  // in saved steps too, without replacing coordinates or adding an undo step.
+  async function previewLink(key: ID) {
+    const preview = await request('easelLink', { doc: id, id: key })
+    const hasLink = (board: Easel | undefined) =>
+      board?.objects.some((o) => o.id === key && o.kind === 'link')
+    if (!hasLink(latest())) return
+    const picture = async (image: CardImage | undefined, max: number) => {
+      if (!image) return
+      const file = new File([new Uint8Array(image.data)], 'Card image', { type: image.type })
+      return storePicture(file, max)
+    }
+    const [image, favicon] = await Promise.all([
+      picture(preview.image, 1000).catch(() => undefined),
+      picture(preview.favicon, 96).catch(() => undefined),
+    ])
+    if (!preview.title && !preview.description && !image && !favicon) return
+    const decorate = (item: EaselObject): EaselObject => ({
+      ...item,
+      text: preview.title || item.text,
+      description: preview.description,
+      image,
+      favicon,
+    })
+    const apply = (board: Easel) =>
+      hasLink(board)
+        ? { ...board, objects: board.objects.map((o) => (o.id === key ? decorate(o) : o)) }
+        : board
+    undo.current = undo.current.map(apply)
+    redo.current = redo.current.map(apply)
+    patchWorkspace((data) => {
+      const board = data.docs[id]
+      if (board?.type !== 'easel') return
+      const item = board.objects.find((o) => o.id === key && o.kind === 'link')
+      if (item) Object.assign(item, decorate(item))
+    })
   }
   function save(edit: (d: Easel) => void, typingId?: ID) {
     const before = latest()
@@ -88,6 +126,7 @@ export function useEaselHistory(id: ID) {
   }
   return {
     latest,
+    previewLink,
     save,
     put,
     remove,
@@ -127,11 +166,14 @@ export async function exportEasel(doc: Easel, html = false) {
     })
 }
 export async function importImage(file: File) {
+  return imageInfo(await storePicture(file, 3200))
+}
+async function storePicture(file: File, max: number) {
   if (file.size > 20_000_000) throw Error('Choose an image under 20 MB.')
   const image = await createImageBitmap(file)
   const canvas = document.createElement('canvas')
   try {
-    const ratio = Math.min(1, 3200 / image.width, 3200 / image.height)
+    const ratio = Math.min(1, max / image.width, max / image.height)
     canvas.width = Math.max(1, Math.round(image.width * ratio))
     canvas.height = Math.max(1, Math.round(image.height * ratio))
     canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
@@ -144,7 +186,7 @@ export async function importImage(file: File) {
     store: true,
     name: file.name || 'Picture',
   })
-  return imageInfo('arc-media://' + id)
+  return 'arc-media://' + id
 }
 export async function imageInfo(href: string) {
   const asset = await loadImage(href)

@@ -1,3 +1,5 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { Locator, Page } from 'playwright'
 import { expect, test, mod, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
@@ -249,4 +251,120 @@ test('Easel headings share the canvas with objects, and image descriptions and t
   await expect.poll(async () => (await current(d)).thumbnail).toBe(id)
   await pick(d, menu, ['Reset to Default Thumbnail'])
   await expect.poll(async () => (await current(d)).thumbnail).toBeUndefined()
+})
+
+test('a pasted address loads a cookie-free preview once, keeps its image after undo and restart, then opens in a tab', async ({
+  desktop: d,
+}, info) => {
+  const { p, title, canvas, frame } = await easel(d)
+  const png = Buffer.from(
+    await p.evaluate(() => {
+      const c = document.createElement('canvas')
+      c.width = 458
+      c.height = 263
+      const ctx = c.getContext('2d')!
+      ctx.fillStyle = '#113322'
+      ctx.fillRect(0, 0, 458, 263)
+      ctx.fillStyle = '#388146'
+      ctx.fillRect(0, 0, 452, 256)
+      ctx.font = 'italic 42px Georgia'
+      ctx.fillStyle = 'white'
+      ctx.fillText('Villa Borghese', 40, 116)
+      return c.toDataURL().split(',')[1]
+    }),
+    'base64',
+  )
+  const requests: { url: string; cookie?: string; referrer?: string }[] = []
+  const server = createServer((req, res) => {
+    requests.push({ url: req.url!, cookie: req.headers.cookie, referrer: req.headers.referer })
+    if (req.url?.endsWith('.png')) {
+      res.writeHead(200, { 'Content-Type': 'image/png' })
+      res.end(png)
+      return
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Set-Cookie': 'during=private; Path=/',
+    })
+    res.end(
+      '<!doctype html><title>Visit the Villa</title><meta property="og:title" content="Gardens &amp; Museums"><meta property="og:description" content="Rome"><meta property="og:image" content="/cover.png"><link rel="icon" href="/logo.png"><body><h1>Visit the Villa</h1></body>',
+    )
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const addr = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/villa#plan'
+  try {
+    await d.app.evaluate(
+      async ({ session }, url) =>
+        session.defaultSession.cookies.set({ url, name: 'session', value: 'private' }),
+      addr,
+    )
+    await title.fill('Favorites')
+    await title.press('Enter')
+    await p.evaluate((url) => window.arc.request('clipboard', { text: url }), addr)
+    await p.keyboard.press(mod + '+v')
+    await expect(frame).toHaveClass(/link/)
+    await expect(frame.locator('i')).toHaveCount(0)
+    await expect.poll(async () => (await current(d)).objects[0]?.image).toMatch(/^arc-media:\/\//)
+    const item = (await current(d)).objects[0]
+    expect(item).toMatchObject({
+      href: addr,
+      text: 'Gardens & Museums',
+      description: 'Rome',
+      width: 459,
+      height: 324,
+    })
+    expect(item.favicon).toMatch(/^arc-media:\/\//)
+    expect(requests.map((r) => r.url).sort()).toEqual(['/cover.png', '/logo.png', '/villa'])
+    expect(requests.every((r) => !r.cookie && !r.referrer)).toBe(true)
+    await canvas.hover()
+    await expect(canvas).toHaveAttribute('title', 'Gardens & Museums\n' + addr)
+    await d.snap(info.outputPath('easel-link.png'))
+    await p.keyboard.press(mod + '+z')
+    await expect.poll(async () => (await current(d)).objects.length).toBe(0)
+    await p.keyboard.press(mod + '+Shift+z')
+    await expect.poll(async () => (await current(d)).objects[0]?.image).toBe(item.image)
+    await d.restart()
+    const again = d.page.getByLabel('Easel canvas')
+    await expect(again).toBeVisible()
+    await expect
+      .poll(() =>
+        again.evaluate((el: HTMLCanvasElement) => {
+          const color = el.getContext('2d')!.getImageData(el.width * 0.5, el.height * 0.54, 1, 1).data
+          return Array.from(color)
+        }),
+      )
+      .toEqual([56, 129, 70, 255])
+    expect(requests).toHaveLength(3)
+    await again.dblclick()
+    await d.ready('Visit the Villa')
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
+
+test('dragging a Today tab onto an Easel adds a card and keeps the source in the sidebar', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.evaluate(() => window.arc.request('command', { id: 'newEasel' }))
+  await p.getByLabel('Easel title').fill('Hotel options')
+  const paper = await rect(p.getByLabel('Easel canvas'))
+  const source = p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
+  const row = await rect(source)
+  await p.mouse.move(row.x + 55, row.y + 18)
+  await p.mouse.down()
+  await p.mouse.move(row.x + 72, row.y + 18)
+  await p.mouse.move(paper.x + paper.width * 0.53, paper.y + paper.height * 0.48, { steps: 12 })
+  await expect(p.locator('.easel-editor.easel-drop')).toBeVisible()
+  await p.mouse.up()
+  await expect.poll(async () => (await current(d)).objects[0]?.text).toBe('Hotel de Russie')
+  await expect(source).toBeVisible()
+  await expect(p.locator('.page-frame.visible')).toHaveCount(1)
+  await expect(p.locator('.side-row.current')).toContainText('Hotel options')
+  await source.click()
+  await d.ready('Hotel de Russie')
 })

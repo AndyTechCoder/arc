@@ -1,5 +1,6 @@
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
+import { easelLink } from './easelLink'
 import { copyEaselItem, pasteEaselItem } from './easelClipboard'
 import { answerSheet } from './sheets'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
@@ -279,6 +280,7 @@ export function serveIPC(
       ])
       return url
     },
+    easelLink,
     copyEaselItem,
     pasteEaselItem,
     clipboard: async (_, { text }) => {

@@ -218,6 +218,7 @@ export interface Requests {
   share: [{ url: string; point: MenuPosition }, void]
   shareCapture: [{ image: string; point: MenuPosition }, void]
   clipboard: [{ text?: string }, string]
+  easelLink: [{ doc: ID; id: ID }, import('./linkMetadata').CardPreview]
   copyEaselItem: [{ doc: ID; id: ID; image?: string }, void]
   pasteEaselItem: [ID, { item?: import('./types').EaselObject; text?: string; image?: Uint8Array }]
   copyQuote: [{ address: string; title: string; text: string; image: string }, string]

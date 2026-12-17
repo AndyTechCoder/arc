@@ -1,6 +1,7 @@
 import { pulse } from '../common/haptics'
 import type { PointerEvent as ReactPointer } from 'react'
 import type { ID } from '../../shared/types'
+import { webURL } from '../../shared/urls'
 import { favoriteGrid, favoriteDrop, offeredSlot } from '../../shared/sidebar'
 import { rowDrop, rowSplitDelay, paneDrop } from '../../shared/splitDrop'
 import {
@@ -90,6 +91,17 @@ function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
   const panes = el?.closest('.panes')
   if (panes && tab && origin && drag.ids.length === 1 && !state.peek && !state.mediaFullscreen) {
     if (locate(state.data, source, spaceId)?.spaceId !== spaceId) return {}
+    // Keep the browser's split targets at the edges. Drop in the body
+    // of an Easel to add a card without moving or unloading its source.
+    if (origin.id !== tab.id && origin.pages.length === 1 && webURL(origin.pages[0].url)) {
+      for (const board of panes.querySelectorAll<HTMLElement>(
+        '.page-frame.visible .easel-editor[data-easel-id]',
+      )) {
+        const area = (tab.pages.length === 1 ? panes : board).getBoundingClientRect()
+        if (x > area.left + 40 && x < area.right - 40 && y > area.top + 40 && y < area.bottom - 40)
+          return { easel: board.dataset.easelId }
+      }
+    }
     let target = tab
     if (source === tab.id) {
       const ids = tabsIn(state.data, space)
@@ -128,6 +140,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     ids.length === 1 &&
     state.data.items[id]?.kind === 'tab' &&
     original !== id &&
+    !current(state).tab?.pages.some((p) => p.url.startsWith('arc://easel/')) &&
     locate(state.data, id, state.spaceId)?.zone === 'today' &&
     !e.altKey &&
     !e.metaKey &&
@@ -247,7 +260,19 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
       return
     }
     if (get().options.mode === 'blank' && drag.target && drag.target.zone !== 'today') return
-    if (drag.split) {
+    if (drag.easel) {
+      const origin = tabById(get().data, ids[0])
+      const url = origin?.pages[0]?.url
+      const board = Array.from(
+        document.querySelectorAll<HTMLElement>('.page-frame.visible .easel-editor'),
+      ).find((el) => el.dataset.easelId === drag.easel)
+      if (board && url && webURL(url))
+        board.dispatchEvent(
+          new CustomEvent('arc:easel-drop', {
+            detail: { clientX: ev.clientX, clientY: ev.clientY, url },
+          }),
+        )
+    } else if (drag.split) {
       joinTabs(drag.split.tabId, ids[0], drag.split.axis, drag.split.index === 0, drag.split)
     } else if (drag.target) {
       if (ev.altKey) {

@@ -138,8 +138,10 @@ export async function clearProfileMedia(ctx: WindowContext, profileId: string) {
   for (const doc of Object.values(docs)) {
     if (doc.type !== 'easel') continue
     for (const item of doc.objects) {
-      const match = item.href?.match(/^arc-media:\/\/([0-9a-f-]{36})\/?$/i)
-      if (match) files(doc.profileId).add(match[1])
+      for (const reference of [item.href, item.image, item.favicon]) {
+        const match = reference?.match(/^arc-media:\/\/([0-9a-f-]{36})\/?$/i)
+        if (match) files(doc.profileId).add(match[1])
+      }
     }
   }
   for (const id of remove) {

@@ -41,6 +41,8 @@ Use ⌘N for another window with its own selected tab, sidebar width, toolbar an
 
 Right-click a Space name, its bottom icon, or the empty sidebar for Space actions. **Export into Folder** moves pinned and Today tabs into another Space and removes the original Space. Favorites stay with the original Profile. **Live Folders → GitHub** can follow public pull requests from a specified account and show review requests. See [what it sends](docs/privacy.md#github-live-folders).
 
+Open a new **Easel** with ⌃⇧E. Name it, pick a drawing tool or paste an image or web address. Drag a tab into the middle of the canvas to add a [link preview](docs/privacy.md#easels). Drag a handle to resize, hold ⌘ while moving to skip alignment guides or hold Space to pan. Right-click the canvas to switch between Vibrant and Chill. Choose **Share Easel** for an image or a web page.
+
 The packaged Mac app has an [AppleScript dictionary](docs/applescript.md) for windows, Spaces and tabs. JavaScript from Apple Events starts disabled.
 
 On Linux most Command shortcuts use Control. In **Settings → Shortcuts**, select **Use Both** to give the site first use of a shortcut. If it handles the shortcut, press it again while the prompt is visible to use the browser action. **Prefer Websites** skips that prompt. **Prefer Arc** runs the browser action first. Under **Advanced**, turn on **Allow window dragging from the top of webpages** to move the browser from the page itself. Text fields, links with hand cursors and the scrollbar remain available. On a Mac with a supported trackpad, the **Haptic feedback when reordering tabs** switch controls the ticks at drop positions and sidebar snap points.

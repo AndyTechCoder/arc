@@ -238,8 +238,9 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     if (!href) return
     const width = 459,
       height = 324
+    const id = uid()
     insert({
-      id: uid(),
+      id,
       kind: 'link',
       href,
       text: href,
@@ -249,6 +250,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       x: p.x - width / 2,
       y: p.y - height / 2,
     })
+    if (usable) void history.previewLink(id).catch(() => {})
     writeLink('')
   }
   function addText(text: string, p = center()) {
@@ -543,8 +545,16 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       if (id === 'save') void exportEasel(doc).catch(notifyError)
       if (id === 'share') el.querySelector<HTMLButtonElement>('.easel-share')?.click()
     }
+    const drop = (e: Event) => {
+      const data = (e as CustomEvent<{ clientX: number; clientY: number; url: string }>).detail
+      if (webURL(data.url)) addLink(data.url, point(data))
+    }
+    el.addEventListener('arc:easel-drop', drop)
     el.addEventListener('arc:easel', command)
-    return () => el.removeEventListener('arc:easel', command)
+    return () => {
+      el.removeEventListener('arc:easel-drop', drop)
+      el.removeEventListener('arc:easel', command)
+    }
   })
 
   function editor(item: EaselObject, title: boolean) {
@@ -601,7 +611,12 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   return (
     <div
       ref={root}
-      className={'easel-editor' + (dark ? ' easel-night' : '')}
+      data-easel-id={doc.id}
+      className={
+        'easel-editor' +
+        (state.drag?.easel === doc.id ? ' easel-drop' : '') +
+        (dark ? ' easel-night' : '')
+      }
       style={
         {
           '--page-color': tones.background,
@@ -681,7 +696,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
             }}
             title={
               hovered?.kind === 'link'
-                ? [hovered.text, hovered.href].filter(Boolean).join('\n')
+                ? [...new Set([hovered.text, hovered.href].filter(Boolean))].join('\n')
                 : undefined
             }
           />

@@ -325,3 +325,18 @@
     bottom: 12px;
   }
 }
+
+.easel-editor.easel-drop::after {
+  content: '';
+  display: block;
+  position: absolute;
+  z-index: 8;
+  inset: 2px;
+  border: 2px solid var(--selection);
+  border-radius: inherit;
+  background: #257fff0a;
+  pointer-events: none;
+}
+body.grabbing .easel-editor.easel-drop {
+  cursor: copy !important;
+}
