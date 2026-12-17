@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { LibraryDB } from '../../src/main/storage'
+import { localDay, membership } from '../../src/shared/membership'
+
+test('membership is local to the library and never written by a private window', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'membership-'))
+  try {
+    const first = new LibraryDB(folder)
+    assert.equal(first.firstDay, localDay())
+    first.put('firstDay', '2023-07-01')
+    first.close()
+    const next = new LibraryDB(folder)
+    assert.equal(next.firstDay, '2023-07-01')
+    next.close()
+    const privateDB = new LibraryDB()
+    assert.equal(privateDB.firstDay, undefined)
+    assert.equal(privateDB.get('firstDay', null), null)
+    privateDB.close()
+  } finally {
+    rmSync(folder, { recursive: true })
+  }
+})
+
+test('card stamps use completed calendar months and the local anniversary', () => {
+  assert.equal(localDay(new Date(2025, 0, 1, 0, 1)), '2025-01-01')
+  assert.deepEqual(membership('2024-02-29', new Date(2025, 1, 27, 23, 59)), {
+    joined: 'February 29, 2024',
+    season: 'EARLY ’24',
+    months: 11,
+    years: 0,
+  })
+  assert.equal(membership('2024-02-29', new Date(2025, 1, 28)).years, 1)
+  assert.equal(membership('2024-02-29', new Date(2028, 1, 28)).years, 3)
+  assert.equal(membership('2024-02-29', new Date(2028, 1, 29)).years, 4)
+  assert.equal(membership('2026-01-31', new Date(2026, 3, 30)).months, 3)
+  assert.equal(membership('2026-12-01', new Date(2026, 11, 1)).season, 'LATE ’26')
+  assert.equal(membership('2026-07-01', new Date(2026, 3, 3)).months, 0)
+  assert.equal(membership('bad', new Date(2026, 6, 8)).joined, 'July 8, 2026')
+})

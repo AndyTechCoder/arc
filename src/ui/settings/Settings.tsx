@@ -22,105 +22,14 @@ import {
 } from 'lucide-react'
 import { languageName, languages, targetLanguage } from '../../shared/languages'
 import { current, isMac, present, request, useUI } from '../store'
-import { CheckBox, Lights, LineEdit } from '../common/Controls'
+import { CheckBox, Lights } from '../common/Controls'
 import { settings } from '../browser/actions'
 import { exportFile } from '../setup/Import'
 import { Card, Choice, Option, preference, Row, Sheet } from './Fields'
+import { Account } from './Account'
 import { Profiles } from './Profiles'
 import { Shortcuts } from './Shortcuts'
 import { Links } from './Links'
-
-function Account() {
-  const s = useUI()
-  const name = s.data.settings.accountName
-  const [editing, edit] = useState(false)
-  const [isDefault, setDefault] = useState(s.defaultBrowser)
-  useEffect(() => {
-    if (s.focused) void request('defaultBrowser', undefined).then(setDefault)
-  }, [s.focused])
-  return (
-    <>
-      <Card className="account-card">
-        <div className="account-info">
-          <div className="avatar">
-            {name === 'Account' ? <UserRound size={33} strokeWidth={2.3} /> : name[0]?.toUpperCase()}
-          </div>
-          <div>
-            {editing ? (
-              <LineEdit
-                label="Account name"
-                value={name === 'Account' ? '' : name}
-                save={(v) => {
-                  preference('accountName', v.trim().slice(0, 36) || 'Account')
-                  edit(false)
-                }}
-                cancel={() => edit(false)}
-              />
-            ) : (
-              <h2>{name === 'Account' ? 'Local account' : name}</h2>
-            )}
-            <small>On this device</small>
-          </div>
-          <i className="spacer" />
-          <button className="pref-button" onClick={() => edit(true)}>
-            Edit Name…
-          </button>
-        </div>
-      </Card>
-      <h3>Account</h3>
-      <Card>
-        <Row label="Default browser">
-          {isDefault ? (
-            <span className="pref-selected">
-              <Check size={14} />
-              Arc Rebuilt
-            </span>
-          ) : (
-            <button className="pref-button" onClick={() => void request('window', 'defaultBrowser')}>
-              Make Default
-            </button>
-          )}
-        </Row>
-        <Row
-          label="Profiles"
-          help={
-            s.data.profiles.length +
-            ' ' +
-            (s.data.profiles.length === 1 ? 'Profile' : 'Profiles') +
-            ' · ' +
-            s.data.spaces.length +
-            ' ' +
-            (s.data.spaces.length === 1 ? 'Space' : 'Spaces')
-          }
-        >
-          <button className="pref-button" onClick={() => settings('Profiles')}>
-            Manage Profiles…
-          </button>
-        </Row>
-      </Card>
-      <h3>Sidebar</h3>
-      <Card>
-        <Row
-          label="Import from Another Browser"
-          help="Import an Arc sidebar, Markdown export, or bookmarks."
-        >
-          <button className="pref-button" onClick={() => void request('command', { id: 'import' })}>
-            Import…
-          </button>
-        </Row>
-        <Row label="Export Spaces and Tabs">
-          <button className="pref-button" onClick={() => void exportFile('markdown')}>
-            Export Data…
-          </button>
-        </Row>
-      </Card>
-      <p className="pref-note">
-        This independent build stores your sidebar locally. It doesn’t connect to an Arc account or sync
-        data with The Browser Company.
-      </p>
-    </>
-  )
-}
 
 function General() {
   const s = useUI()
@@ -438,21 +347,22 @@ const sections = [
 export function Settings() {
   const section = useUI((s) => s.settingsSection)
   const name = useUI((s) => s.data.settings.accountName)
+  const display = name.split(' ')[0] || 'Account'
   const [selected, , Pane] = sections.find(([id]) => id === section.split('/')[0]) ?? sections[0]
   useEffect(() => {
-    void request('setTitle', selected)
-  }, [selected])
+    void request('setTitle', selected === 'Account' ? display : selected)
+  }, [selected, display])
   return (
     <section className="settings-window">
       <header>
         <Lights />
-        {selected === 'Account' ? name : selected}
+        {selected === 'Account' ? display : selected}
       </header>
       <div role="tablist" aria-label="Settings">
         {sections.map(([id, Glyph]) => (
           <button role="tab" aria-selected={selected === id} key={id} onClick={() => settings(id)}>
             <Glyph size={22} strokeWidth={id === 'Account' ? 2.25 : 1.95} />
-            <span>{id === 'Account' ? name : id}</span>
+            <span>{id === 'Account' ? display : id}</span>
           </button>
         ))}
       </div>

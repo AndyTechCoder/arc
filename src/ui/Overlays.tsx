@@ -11,7 +11,7 @@ import { NewSpace } from './spaces/NewSpace'
 import { RestoreData } from './setup/RestoreData'
 import { ImportStart, ImportPreview } from './setup/Import'
 import { SpaceDialog, ChooseIcon, ProfilePicker } from './spaces/Spaces'
-import { ShareDialog } from './sidebar/Share'
+import { GiftDialog, ShareDialog } from './sidebar/Share'
 import { PinnedEditor, RenameFavorite } from './sidebar/PinnedEditor'
 import { PullPreview } from './sidebar/PullPreview'
 import { AppPreview } from './sidebar/AppPreview'
@@ -67,6 +67,8 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
       return <GitHubFolder spaceId={p.spaceId} id={p.id} />
     case 'spaceDialog':
       return <SpaceDialog panel={p} />
+    case 'gift':
+      return <GiftDialog />
     case 'shareGroup':
       return <ShareDialog ids={p.ids} space={p.space} />
     case 'renameFavorite':

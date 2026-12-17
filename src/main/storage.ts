@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, copyFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
+import { localDay } from '../shared/membership'
 import { atomicWrite } from './atomic'
 import { SidebarBackups } from './backups'
 import { join } from 'node:path'
@@ -167,6 +168,7 @@ function queryHash(query: string) {
 
 export class LibraryDB {
   private db: DatabaseSync
+  readonly firstDay?: string
   constructor(directory?: string) {
     this.db = new DatabaseSync(directory ? join(directory, 'Library.sqlite') : ':memory:')
     this.db.exec(`
@@ -194,6 +196,16 @@ export class LibraryDB {
         PRIMARY KEY(profile,page)
       );
     `)
+    if (directory) {
+      // Older installations already have a library file. Keep the first-use
+      // date separate from the sidebar so restoring a backup won't change it.
+      this.firstDay = this.get<string | undefined>('firstDay', undefined)
+      if (!this.firstDay) {
+        const birth = statSync(join(directory, 'Library.sqlite')).birthtimeMs
+        this.firstDay = localDay(birth > 0 && birth <= Date.now() ? new Date(birth) : new Date())
+        this.put('firstDay', this.firstDay)
+      }
+    }
   }
 
   // Learn from a selection, never from a keystroke alone. An exact query

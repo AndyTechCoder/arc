@@ -65,6 +65,7 @@ export type Panel =
   | { kind: 'newSpace'; move?: ID[]; convert?: ID; swipe?: boolean }
   | { kind: 'editPin'; id: ID }
   | { kind: 'renameFavorite'; id: ID }
+  | { kind: 'gift' }
   | { kind: 'shareGroup'; ids: ID[]; space?: ID }
   | { kind: 'profile'; spaceId: ID; create?: boolean; profileId?: ID }
   | { kind: 'icon'; id: ID; space?: boolean }

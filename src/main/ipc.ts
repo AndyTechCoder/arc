@@ -147,6 +147,7 @@ export function serveIPC(
         dark: nativeTheme.shouldUseDarkColors,
         recovered: ctx.store.recovered,
         downloads: ctx.library.downloads(),
+        firstDay: ctx.options.mode === 'settings' ? ctx.library.firstDay : undefined,
         defaultBrowser: app.isDefaultProtocolClient('https'),
       }
     },

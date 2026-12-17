@@ -182,6 +182,8 @@ export interface Preferences {
   haptics: boolean
   dragFromTop: boolean
   accountName: string
+  memberNickname?: string
+  memberArt?: number
   icon: number
   priorities: Record<string, 'web' | 'both' | 'browser'>
   defaultSpace?: ID

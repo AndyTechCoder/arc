@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowUpRight, Check, Columns2, Folder, Layers3, Share as ShareIcon } from 'lucide-react'
+import { ArrowUpRight, Check, Columns2, Gift, Folder, Layers3, Share as ShareIcon } from 'lucide-react'
 import type { ID } from '../../shared/types'
 import {
   collectLinks,
@@ -12,9 +12,53 @@ import { importInto, importPlan, type ImportItem } from '../../shared/transfer'
 import { displayURL } from '../../shared/urls'
 import { current, dismiss, notifyError, organize, request, selectInWindow, toast, useUI } from '../store'
 import { Modal } from '../common/Controls'
-import { copyText } from '../browser/actions'
+import { copyText, projectURL, shareLink } from '../browser/actions'
 import { openURL } from '../browser/navigation'
 import { Favicon } from '../common/Icons'
+
+export function GiftDialog() {
+  return (
+    <Modal label="Gift Arc to a Friend" className="share-group gift">
+      <div className="share-mark">
+        <Gift size={30} />
+      </div>
+      <h2>Gift Arc to a Friend</h2>
+      <p>Share the link to Arc Rebuilt, an independent browser for Mac and Linux.</p>
+      <input
+        className="field"
+        aria-label="Project link"
+        value={projectURL}
+        readOnly
+        onFocus={(e) => e.currentTarget.select()}
+      />
+      <div className="actions">
+        <button className="secondary" onClick={dismiss}>
+          Cancel
+        </button>
+        <button
+          className="secondary"
+          onClick={(e) => {
+            const { left, width, bottom } = e.currentTarget.getBoundingClientRect()
+            void shareLink(projectURL, { x: left + width / 2, y: bottom }).catch(notifyError)
+          }}
+        >
+          Share…
+        </button>
+        <button
+          className="primary"
+          autoFocus
+          onClick={() => {
+            void copyText(projectURL, 'Link Copied').then((copied) => {
+              if (copied) dismiss()
+            })
+          }}
+        >
+          Copy Link
+        </button>
+      </div>
+    </Modal>
+  )
+}
 
 export function ShareDialog({ ids, space }: { ids: ID[]; space?: ID }) {
   const currentData = useUI((s) => s.data)

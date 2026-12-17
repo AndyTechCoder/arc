@@ -389,39 +389,143 @@
   color: #ef5244;
   margin-top: 10px;
 }
-.account-info {
-  padding: 15px;
+.default-banner {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  align-items: center;
+}
+.default-banner .pref-button {
+  border: none;
+  margin-left: auto;
+  background: var(--pref-blue);
+  color: white;
+}
+.default-banner .pref-button:active {
+  filter: brightness(0.9);
+}
+.member-pane {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 24px;
+  margin-top: 22px;
+}
+.member-pane:first-child {
+  margin-top: 38px;
+}
+.member-pane h3:first-child {
+  margin-top: 0;
+}
+.member-pane .pref-field {
+  padding: 10px 11px;
+}
+.member-local {
+  margin: 0;
+  line-height: 1.38;
+  padding: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pref-card + .gift-row {
+  margin-top: 18px;
+}
+.gift-row {
+  overflow: hidden;
+}
+.gift-row svg:first-child {
+  color: #ef4651;
+  margin: 0 2px;
+}
+.gift-row svg:last-child {
+  color: var(--muted);
+}
+.member-editions,
+.member-actions,
+.member-actions button {
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: center;
 }
-.account-info .avatar {
-  height: 58px;
-  width: 58px;
+.member-editions {
+  justify-content: space-between;
+  margin: 15px 0;
+}
+.member-editions button {
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 26px;
-  font-weight: 600;
-  color: #fff;
-  background: linear-gradient(158deg, #98caff, #645de7);
+  color: white;
 }
-.account-info h2 {
-  font-size: 18px;
-  margin: 0 0 2px;
-  overflow-wrap: anywhere;
+.member-editions button[aria-pressed='true'] {
+  outline: 2px solid var(--pref-blue);
+  outline-offset: 1px;
 }
-.account-info small {
-  font-size: 12px;
+.member-editions svg {
+  filter: drop-shadow(0 1px 2px #0007);
 }
-.account-info input {
-  background: var(--pref-popup);
-  height: 25px;
-  font-size: 14px;
-  margin: 0 0 3px;
-  width: 208px;
-  color: var(--ui);
-  border-radius: 5px;
+.member-actions {
+  margin-top: 15px;
+  gap: 6px;
+}
+.member-actions button {
+  gap: 5px;
+  padding: 0 9px;
+}
+.membership-card {
+  position: relative;
+  width: 240px;
+  height: 360px;
+}
+.member-print,
+.member-print canvas,
+.member-light {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.member-print {
+  border-radius: 16px;
+  overflow: hidden;
+  transform: perspective(360px) rotateX(0deg) rotateY(0deg) scale(1);
+  transition: transform 0.3s cubic-bezier(0.24, 0.72, 0.2, 1);
+}
+.membership-card:hover .member-print {
+  border-radius: 16px;
+  overflow: hidden;
+  transform: perspective(360px) rotateX(var(--pitch, 0deg)) rotateY(var(--yaw, 0deg)) scale(1.05);
+  transition-duration: 0.17s;
+}
+.member-light {
+  background: radial-gradient(
+    ellipse 185px 230px at var(--light-x, 50%) var(--light-y, 50%),
+    #fffad967,
+    #fff0
+  );
+  opacity: 0;
+  transition: opacity 0.8s ease-out;
+}
+.membership-card:hover .member-light {
+  opacity: 1;
+  transition-duration: 0.2s;
+}
+.reduce-motion .membership-card .member-print {
+  transform: none;
+}
+.reduce-motion .member-light {
+  background: radial-gradient(ellipse at 50% 40%, #fffad94d, transparent 70%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .membership-card .member-print,
+  .membership-card:hover .member-print {
+    transform: none;
+  }
+  .member-light {
+    background: radial-gradient(ellipse at 50% 40%, #fffad94d, transparent 70%);
+  }
 }
 .profile-settings-grid {
   display: grid;

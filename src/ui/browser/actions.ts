@@ -96,7 +96,7 @@ export async function copyText(text: string, message = 'Copied Current URL', sha
   }
 }
 
-const projectURL = 'https://github.com/AndyTechCoder/arc'
+export const projectURL = 'https://github.com/AndyTechCoder/arc'
 export async function shareLink(address: string, anchor?: { x: number; y: number }) {
   if (!webURL(address)) return
   const url = cleanURL(address)
@@ -842,7 +842,7 @@ export function execute(id: string) {
       if (page) void shareLink(page.url)
       break
     case 'shareArc':
-      void shareLink(projectURL)
+      present({ kind: 'gift' })
       break
     case 'privacy':
       openURL(projectURL + '/blob/main/docs/privacy.md')

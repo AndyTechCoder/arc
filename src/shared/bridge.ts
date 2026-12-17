@@ -64,6 +64,7 @@ export interface Bootstrap extends Snapshot {
   recovered: boolean
   downloads: Download[]
   defaultBrowser: boolean
+  firstDay?: string
 }
 
 export type GuestOp =

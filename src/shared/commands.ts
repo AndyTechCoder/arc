@@ -90,6 +90,7 @@ export const COMMANDS = [
   action('markdown', 'Copy URL as Markdown', 'Mod+Alt+Shift+C'),
   action('quote', 'Copy URL as Quote', 'Mod+Ctrl+Shift+C'),
   action('paste', 'Paste URL as New Tab', 'Mod+Alt+V'),
+  action('shareArc', 'Gift Arc to a Friend', undefined, 'share arc rebuilt invite'),
   action('share', 'Share…', undefined, 'current url page link'),
   action('print', 'Print…', 'Mod+P'),
   action('save', 'Save Page As…', 'Mod+Shift+S'),

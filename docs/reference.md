@@ -249,3 +249,9 @@ The [full-screen measurements](https://github.com/VictorKildahl/cra/issues/548) 
 ## Back and Forward menus
 
 The [2× Back menu and hold timing](https://github.com/VictorKildahl/cra/issues/416) show a 220 pt panel with 8 pt insets and 40 pt rows. The arrow tip sits 10 pt below the button. Titles start 40 pt in and have 160 pt of room. A 780 ms press threshold allows a frame for presentation. The menu lists the nearest entry first, keeps repeated URLs separate, and uses cached per-Profile icons. Twelve entries per direction is a Chromium convention. The maximum in Arc has not been confirmed.
+
+## Membership card
+
+Arc’s [July 2022 notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) describe the card in Preferences. The February 22, 2024 update adds anniversary stickers. The [Settings comparison](https://github.com/VictorKildahl/cra/issues/372) and [card observations from December 4](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md) describe a 240 × 360 pt card, 5% enlargement, up to 2° on each axis and the return to flat over about 300 ms. The light fades over 800 ms. Only the original rectangle accepts pointer movement. Reduce Motion holds a stationary light.
+
+The drawing, stamps, color choices and nickname are original, and the printed date belongs to the local library. No account service or invitation code is involved. The desktop tests compare the saved PNG and clipboard pixels to the flat 3× drawing and check that the gift sheet only exposes the repository URL. These checks do not compare the artwork with an authenticated Arc account.

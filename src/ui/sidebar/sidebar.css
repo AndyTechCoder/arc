@@ -1620,6 +1620,20 @@
   background: var(--control);
   color: var(--accent);
 }
+.share-group.gift {
+  width: min(370px, 95vw);
+}
+.share-group.gift .share-mark {
+  color: white;
+  background: linear-gradient(145deg, #ff9530, #fa334b 60%, #d42680);
+  box-shadow:
+    inset 0 0 0 1px #e82d4420,
+    0 2px 6px #f7314b34;
+}
+.share-group.gift .field {
+  font-size: 13px;
+  text-align: center;
+}
 .share-group .actions {
   justify-content: center;
   flex-wrap: wrap;
