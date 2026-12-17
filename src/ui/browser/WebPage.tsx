@@ -209,12 +209,28 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       }
     }),
   )
-  view.addEventListener('update-target-url', (e) => {
-    if (current().page?.id !== id) return
+  let hideTarget: number | undefined
+  let generation = 0
+  function linkTarget(url?: string) {
+    if (!connected()) return
+    if (url && !view.closest('.page-frame.visible')) return
+    clearTimeout(hideTarget)
+    if (!url && get().status?.pageId !== id) return
+    generation++
+    void view.send('watch-link-frame', url ? generation : 0).catch(() => {})
     update((s) => {
-      s.status = webURL(e.url)?.href
+      if (url) s.status = { pageId: id, url }
+      else if (s.status?.pageId === id) s.status.leaving = true
     })
-  })
+    if (!url)
+      hideTarget = window.setTimeout(() => {
+        if (get().status?.pageId !== id || !get().status?.leaving) return
+        update((s) => {
+          s.status = undefined
+        })
+      }, 250)
+  }
+  view.addEventListener('update-target-url', (e) => linkTarget(webURL(e.url)?.href))
   view.addEventListener('found-in-page', (event) => {
     if (current().page?.id !== id) return
     const { matches, activeMatchOrdinal } = event.result
@@ -228,6 +244,9 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   view.addEventListener('ipc-message', ({ channel, args: [value] }) => {
     if (!connected()) return
     switch (channel) {
+      case 'link-frame-gone':
+        if (value === generation) linkTarget()
+        break
       case 'link':
         handleLink({ ...value, id: view.getWebContentsId() })
         break
@@ -332,6 +351,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     lastFilters.current = { view: doc.view, revision }
   }, [doc, id, revision])
   const peekPage = useUI((s) => s.peek?.id === id)
+  const little = useUI((s) => s.options.mode === 'little')
   const confirmingPeek = useUI((s) => s.peekClose?.id === id)
   const retry = useUI((s) =>
     s.toast?.retry?.pageId === id && !s.toast.leaving ? s.toast.retry.stroke : undefined,
@@ -446,6 +466,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     void view
       .send('configure', {
         optionLittle: settings.optionLittle,
+        little,
+        peekPage,
         pinned: pinned && settings.peek,
         shiftPeek: settings.shiftPeek,
         visible,
@@ -474,6 +496,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     runtime?.ticket,
     settings.peek,
     settings.optionLittle,
+    little,
     settings.shiftPeek,
     autoPip,
     pinned,

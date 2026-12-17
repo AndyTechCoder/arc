@@ -1,0 +1,137 @@
+import { test, expect, primary, type Desktop } from './browser'
+
+const selected = '.page-frame.visible.active'
+async function pointer(d: Desktop, selector: string, frame = selected) {
+  const where = await d.page
+    .locator(frame + ' webview')
+    .first()
+    .evaluate(async (el, selector) => {
+      const view = el as Electron.WebviewTag
+      const r = await view.executeJavaScript(
+        'document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect().toJSON()',
+      )
+      return {
+        id: view.getWebContentsId(),
+        x: Math.round(r.left + 10),
+        y: Math.round(r.top + r.height / 2),
+      }
+    }, selector)
+  await d.app.evaluate(({ webContents }, { id, x, y }) => {
+    const wc = webContents.fromId(id)!
+    wc.sendInputEvent({ type: 'mouseMove', x, y })
+  }, where)
+  return where.id
+}
+
+async function hold(
+  d: Desktop,
+  id: number,
+  keyCode: string,
+  modifiers: Electron.KeyboardInputEvent['modifiers'],
+  up = false,
+) {
+  await d.app.evaluate(
+    ({ webContents }, { id, keyCode, modifiers, up }) => {
+      webContents.fromId(id)!.sendInputEvent({ type: up ? 'keyUp' : 'keyDown', keyCode, modifiers })
+    },
+    { id, keyCode, modifiers, up },
+  )
+}
+
+test('hover shows the compact path, changes the click instructions without moving, and fades away', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const addr = 'https://adblock-tester.com/ad-blockers/'
+  await d.guest('document.querySelector("#link").href=' + JSON.stringify(addr))
+  const id = await pointer(d, '#link')
+  const pill = d.page.locator('.status-pill')
+  await expect(pill).toHaveText('adblock-tester.com/ad-blockers')
+  const card = await d.page.locator(selected).boundingBox()
+  const pos = await pill.boundingBox()
+  expect(pos?.height).toBe(24)
+  expect(pos!.x - card!.x).toBe(8)
+  expect(card!.y + card!.height - pos!.y - pos!.height).toBe(8)
+  await d.snap(info.outputPath('link-hover.png'))
+  const command = primary === 'control' ? 'Control' : 'Meta'
+  await hold(d, id, 'Shift', ['shift'])
+  await expect(pill).toHaveText('Open ' + addr + ' in Peek')
+  await hold(d, id, command, [primary, 'shift'])
+  await expect(pill).toHaveText('Open ' + addr + ' in a new tab and focus it')
+  await d.snap(info.outputPath('link-focus.png'))
+  await hold(d, id, 'Shift', [primary], true)
+  await expect(pill).toHaveText('Open ' + addr + ' in a new tab')
+  await hold(d, id, 'Alt', [primary, 'alt'])
+  await expect(pill).toHaveText('Open ' + addr + ' in Little Arc')
+  await hold(d, id, command, ['alt'], true)
+  await expect(pill).toHaveText('Open ' + addr + ' in Split View')
+  await hold(d, id, 'Alt', [], true)
+  await expect(pill).toHaveText('adblock-tester.com/ad-blockers')
+  await pointer(d, 'h1')
+  await expect(pill).toHaveCount(0)
+})
+
+test('the preview stays inside the hovered split or Peek without activating the other pane', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const address = new URL(d.url).host
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  const inactive = '.page-frame.visible.split:not(.active)'
+  await pointer(d, '#new', inactive)
+  await expect(d.page.locator(inactive + ' .status-pill')).toHaveText(address + '/elsewhere')
+  await expect(d.page.locator(selected + ' .status-pill')).toHaveCount(0)
+  expect(await d.guest('document.title')).toBe('Italian Gardens')
+  await d.snap(info.outputPath('link-split.png'))
+  await d.guestClick('#new', ['shift'])
+  await d.ready('Around Rome')
+  await pointer(d, '#file')
+  await expect(d.page.locator('.page-frame.peek .status-pill')).toHaveText(address + '/download')
+  await expect(d.page.locator('.status-pill')).toHaveCount(1)
+  await d.guestKey('Escape')
+  await expect(d.page.locator('.page-frame.peek')).toHaveCount(0)
+  await expect(d.page.locator('.status-pill')).toHaveCount(0)
+})
+
+test('a subframe can show its destination, then a Little Arc keeps a Shift-click in the same window', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const address = new URL(d.url).host
+  // The frame has an opaque origin. Its markup never needs the host's preload bridge.
+  await d.guest(`new Promise(done=>{
+    const item=document.createElement('iframe')
+    item.setAttribute('sandbox','')
+    item.srcdoc='<a href="https://fast.com/">Test the connection</a>'
+    item.style='position:fixed;left:0;top:0;width:200px;height:80px;border:0'
+    item.onload=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))
+    document.body.appendChild(item)
+  })`)
+  // Route input through Chromium's compositor so a cross-process child
+  // frame gets its own hit test.
+  const box = (await d.page.locator(selected + ' webview').boundingBox())!
+  await d.page.mouse.move(box.x + 26, box.y + 42)
+  await d.page.mouse.move(box.x + 35, box.y + 16, { steps: 6 })
+  await d.snap(info.outputPath('link-frame.png'))
+  await expect(d.page.locator('.status-pill')).toHaveText('fast.com')
+  await d.guest('document.querySelector("iframe").remove();true')
+  await expect(d.page.locator('.status-pill')).toHaveCount(0)
+  const second = d.app.waitForEvent('window')
+  await d.guestClick('#link', [primary, 'alt'])
+  d.page = await second
+  await d.ready('Italian Gardens')
+  await pointer(d, '#new')
+  await expect(d.page.locator('.status-pill')).toHaveText(address + '/elsewhere')
+  await d.snap(info.outputPath('link-little.png'))
+  await d.guestClick('#new', ['shift'])
+  await d.ready('Around Rome')
+  await expect(d.page.locator('.page-frame.peek')).toHaveCount(0)
+  expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(2)
+})

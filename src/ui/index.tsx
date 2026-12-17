@@ -241,6 +241,11 @@ async function start() {
       if (s.downloadPopup?.id === id) s.downloadPopup = undefined
     }),
   )
+  on('linkKeys', (keys) =>
+    update((s) => {
+      s.linkKeys = keys
+    }),
+  )
   on('shortcutRelease', finishSwitcher)
   on('context', (e) => {
     const state = get()

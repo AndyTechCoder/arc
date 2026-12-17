@@ -4,6 +4,7 @@ import './siteTheme'
 import './pageFilters'
 import './shortcutChoice'
 import './tint'
+import { modifiedClick } from '../shared/linkPreview'
 import './translation'
 import { permitsQuote, quoteSelection } from '../shared/quotes'
 import { watchHistorySwipe } from '../shared/historySwipe'
@@ -12,7 +13,14 @@ import { invokeSession, readSession } from './mediaSession'
 import { hasTransport, type PlaybackAction } from '../shared/nowPlaying'
 import type { MediaStatus } from '../shared/bridge'
 
-let config = { optionLittle: true, pinned: false, shiftPeek: true, visible: true }
+let config = {
+  optionLittle: true,
+  pinned: false,
+  shiftPeek: true,
+  visible: true,
+  little: false,
+  peekPage: false,
+}
 let zapMode = false
 
 const post = (type: string, value?: unknown) => ipcRenderer.sendToHost(type, value)
@@ -70,6 +78,40 @@ document.addEventListener('selectionchange', changedSelection)
 document.addEventListener('focusin', changedSelection)
 window.addEventListener('pageshow', changedSelection)
 
+// A detached out-of-process frame can leave a stale Chromium target. Its
+// parent sometimes has no :hover chain at all. Watch only existing frame
+// containers for as long as a preview is visible, without reading a frame.
+let releaseFrame: (() => void) | undefined
+ipcRenderer.on('watch-link-frame', (_, generation: number) => {
+  releaseFrame?.()
+  if (!generation || !config.visible || !window.length) return
+  const chain = document.querySelectorAll(':hover')
+  const frame = chain[chain.length - 1]
+  if (frame && !frame.matches('iframe,frame')) return
+  const frames = frame ? [frame] : Array.from(document.querySelectorAll('iframe,frame'))
+  if (!frames.length) return
+  const gone = () => {
+    releaseFrame?.()
+    post('link-frame-gone', generation)
+  }
+  const observer = new MutationObserver(() => {
+    if (frames.some((item) => !item.isConnected)) gone()
+  })
+  const watched = new Set<Node>()
+  for (const item of frames) {
+    for (let el = item.parentNode; el && !watched.has(el); el = el.parentNode) {
+      watched.add(el)
+      observer.observe(el, { childList: true })
+    }
+    item.addEventListener('load', gone)
+  }
+  releaseFrame = () => {
+    observer.disconnect()
+    for (const item of frames) item.removeEventListener('load', gone)
+    releaseFrame = undefined
+  }
+})
+
 function linkIn(event: MouseEvent) {
   return event
     .composedPath()
@@ -83,23 +125,21 @@ function handleLink(event: MouseEvent) {
   if (!event.isTrusted || event.defaultPrevented || event.button > 1 || zapMode) return
   const link = linkIn(event)
   if (!link || !['https:', 'http:'].includes(link.protocol)) return
-  const modified = event.metaKey || event.ctrlKey
   const where =
-    modified && event.altKey && config.optionLittle
-      ? 'little'
-      : modified || event.button === 1
-        ? event.shiftKey
-          ? 'foreground'
-          : 'background'
-        : event.shiftKey && config.shiftPeek
-          ? 'peek'
-          : event.altKey
-            ? 'split'
-            : config.pinned && link.target.toLowerCase() === '_blank'
-              ? 'peek'
-              : config.pinned && link.hostname !== location.hostname
-                ? 'check'
-                : null
+    modifiedClick(
+      {
+        primary: event.metaKey || event.ctrlKey,
+        shift: event.shiftKey,
+        option: event.altKey,
+      },
+      config,
+      event.button === 1,
+    ) ??
+    (config.pinned && link.target.toLowerCase() === '_blank'
+      ? 'peek'
+      : config.pinned && link.hostname !== location.hostname
+        ? 'check'
+        : null)
   if (!where) return
   event.preventDefault()
   event.stopImmediatePropagation()
@@ -192,6 +232,7 @@ for (const event of [
 }
 
 ipcRenderer.on('configure', (_, next: typeof config) => {
+  if (!next.visible) releaseFrame?.()
   config = next
 })
 

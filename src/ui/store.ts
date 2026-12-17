@@ -146,7 +146,8 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     sequence: number
     leaving?: boolean
   }
-  status?: string
+  status?: { pageId: ID; url: string; leaving?: boolean }
+  linkKeys?: import('../shared/linkPreview').LinkKeys
   drag?: {
     ids: ID[]
     pageId?: ID
@@ -287,6 +288,15 @@ function reconcile(s: BrowserState) {
     s.selected[space.id] = space.activeId
   const { tab } = current(s)
   if (s.peekOwner && s.peekOwner !== tab?.id) syncPeeks(s, tab?.id)
+  if (
+    s.status &&
+    (s.peek
+      ? s.peek.id !== s.status.pageId
+      : s.little
+        ? s.little.id !== s.status.pageId
+        : !tab?.pages.some((p) => p.id === s.status?.pageId))
+  )
+    s.status = undefined
   if (s.peekClose && s.peekClose.id !== s.peek?.id) s.peekClose = undefined
   if (s.toast?.retry && current(s).page?.id !== s.toast.retry.pageId) s.toast = undefined
   const panel = s.panel

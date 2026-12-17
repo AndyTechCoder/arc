@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEven
 import { Expand, ChevronDown, ChevronUp, Columns2, PhoneOff, X } from 'lucide-react'
 import type { Page, Tab } from '../../shared/types'
 import { webURL } from '../../shared/urls'
+import { previewText } from '../../shared/linkPreview'
 import { paneGap, paneLengths, slideDivider } from '../../shared/splitLayout'
 import { pulse } from '../common/haptics'
 import { previewWeights, type SplitDrop } from '../../shared/splitDrop'
@@ -99,6 +100,32 @@ function Divider({ tab, index, layout }: { tab: Tab; index: number; layout: Layo
   )
 }
 
+function LinkPreview({ id, peek, little }: { id: string; peek: boolean; little: boolean }) {
+  const status = useUI((s) =>
+    s.status?.pageId === id && !s.drag && !s.panel && !s.library ? s.status : undefined,
+  )
+  const keys = useUI((s) => (s.status?.pageId === id ? s.linkKeys : undefined))
+  const settings = useUI((s) => s.data.settings)
+  if (!status) return null
+  const url = webURL(status.url)
+  if (!url) return null
+  const { address, suffix } = previewText(url, keys, {
+    optionLittle: settings.optionLittle,
+    shiftPeek: settings.shiftPeek,
+    peekPage: peek,
+    little,
+  })
+  return (
+    <div className={'status-pill' + (status.leaving ? ' leaving' : '')} aria-hidden="true">
+      {suffix && <span>Open </span>}
+      <bdi className={suffix ? 'destination' : undefined} dir="ltr">
+        {address}
+      </bdi>
+      {suffix && <span>{' ' + suffix}</span>}
+    </div>
+  )
+}
+
 function FindBar() {
   const find = useUI((s) => s.find)
   if (!find) return null
@@ -178,6 +205,7 @@ function Frame({
       {toolbar &&
         (peek ? <PeekToolbar page={page} /> : <PageToolbar page={page} dev={dev} split={split} />)}
       {webURL(page.url) ? <WebPage id={page.id} visible={showing} /> : <InternalPage page={page} />}
+      {showing && <LinkPreview id={page.id} peek={peek} little={little} />}
     </section>
   )
 }
@@ -201,7 +229,6 @@ export function Panes() {
   const preview = drop?.surface === 'pane' ? drop : offer
   const tab = preview ? tabById(s.data, preview.tabId) : selected
   const inserting = preview?.kind === 'insert'
-  const [avoid, setAvoid] = useState(false)
   const split = !!(tab && (tab.pages.length > 1 || offer) && !s.mediaFullscreen)
   const surface = useRef<HTMLElement>(null)
   const axis = preview?.axis ?? tab?.axis ?? 'horizontal'
@@ -379,11 +406,6 @@ export function Panes() {
           )
         })}
       {s.find && <FindBar />}
-      {s.status && !s.drag && !s.panel && (
-        <div className={'status-pill' + (avoid ? ' right' : '')} onMouseEnter={() => setAvoid(!avoid)}>
-          {s.status}
-        </div>
-      )}
     </main>
   )
 }

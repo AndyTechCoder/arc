@@ -150,6 +150,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--window-opacity': opacity,
       '--base': colors[0],
       '--key': raw[0],
+      '--link-fill': empty ? '#121212' : 'hsl(from var(--key) h s 6.5%)',
       '--grain': theme.grain * 0.35,
       '--tone-deep': tones.shadedDark,
       '--tone-dim': tones.shaded,

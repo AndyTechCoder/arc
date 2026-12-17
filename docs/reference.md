@@ -19,6 +19,7 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | Loading | A 48 × 4 pulse above the page, then a 130 × 4 sweep at 3 seconds. Stop belongs to the main frame | `src/shared/loading.ts`, `tests/e2e/loading.spec.ts` |
 | Developer Mode | Separate Reload and chevron hover targets, persistent cache preference per hostname, a one-time shortcut, and the site popover anchored to the sidebar | `src/ui/browser/Toolbar.tsx`, `tests/e2e/refresh.spec.ts` |
 | Main page | x 228, y 10, right and bottom margins 10 | `src/ui/browser/Panes.tsx` |
+| Link preview | 24 pt capsule 8 pt from the bottom left of the hovered pane, 12 pt medium text, 10 pt horizontal padding and 20% white rim | `src/shared/linkPreview.ts`, `src/ui/browser/panes.css` |
 | Favorites | 47 high, 8 gap, four tiles in one row down to 228, then two rows at 227 | `src/shared/sidebar.ts` |
 | Copy URL | The sidebar’s 30 pt and toolbar’s 24 pt buttons draw a check between 170 and 310 ms and restore their links after 1.26 s. Keyboard and Developer Mode copies show only the toast | `src/ui/browser/CopyButton.tsx`, `tests/e2e/copy.spec.ts` |
 | Empty Space | A floating sidebar stays open across blur. The empty card uses white at 65% in Light or 10% in Dark and shares the page shadow | `src/ui/App.tsx`, `tests/e2e/windows.spec.ts` |
@@ -104,6 +105,12 @@ The bundled lists are fixed snapshots. The current implementation matches subres
 Arc's shortcut priority values and the two Peek confirmation states are described in [the independent macOS measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md). The isolated preload checks whether a trusted keydown was canceled after the page's handlers have run. A matched command is scoped to the focused page. The browser allows 500 ms for a response. With **Use Both**, an unanswered shortcut counts as used by the site. **Edit the Shortcut** opens the same action in Settings. Cross-origin subframes and native browser shortcuts can handle keys differently.
 
 The close control changes to a red confirmation when a Peek has a live microphone or camera. The reference gives a 10 second reset for a call and 1 second for Escape, with a 0.25 second spring response and 0.8 damping. Asking for confirmation when a site keeps Escape is an inference from those states. The original caller was unverified. At narrow widths the pill shifts left just enough to keep its label visible.
+
+## Link previews
+
+[The 2× captures and recording](https://github.com/VictorKildahl/cra/issues/689) show a fade of about 0.2 seconds with immediate changes to the words while modifiers are held. The 50 ms grace period on exit is an estimate to keep the capsule visible across small gaps. [Space colors and combined modifiers](https://github.com/VictorKildahl/cra/issues/1771) informed the fill and wording. A separate [Mac comparison](https://github.com/VictorKildahl/cra/pull/1837) shows a preview at the lower left of each hovered surface, including a Peek, Little Arc or inactive split. That comparison used 1.178. The reference disk image here is 1.177.
+
+The URL comes from Chromium. When an embedded frame disappears without clearing it, the browser discards the preview. Chromium does not always identify which frame the pointer is over. In that case an unrelated frame unloading can also clear the preview.
 
 ## Unsaved changes
 

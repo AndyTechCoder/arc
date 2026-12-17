@@ -149,8 +149,45 @@ export async function prepareGuest(ctx: WindowContext, launch: Launch) {
   return { source, resumed: slot.resumed }
 }
 
+// A hovered link can belong to a different pane than the one taking
+// keyboard input. Send only changes to the three modifier flags.
+function previewKeys(ctx: WindowContext) {
+  let last = { primary: false, option: false, shift: false }
+  const change = (primary: boolean, option: boolean, shift: boolean) => {
+    if (last.primary === primary && last.option === option && last.shift === shift) return
+    last = { primary, option, shift }
+    send(ctx, 'linkKeys', last)
+  }
+  ctx.window.on('blur', () => change(false, false, false))
+  return (target: WebContents) => {
+    target.on('before-input-event', (_, input) => {
+      const down = input.type === 'keyDown'
+      change(
+        input.key === 'Meta' || input.key === 'Control' ? down : input.meta || input.control,
+        input.key === 'Alt' ? down : input.alt,
+        input.key === 'Shift' ? down : input.shift,
+      )
+    })
+    target.on('before-mouse-event', (_, input) => {
+      if (input.type !== 'mouseMove') return
+      const keys = input.modifiers ?? []
+      change(
+        keys.includes('meta') ||
+          keys.includes('control') ||
+          keys.includes('command') ||
+          keys.includes('ctrl') ||
+          keys.includes('cmd'),
+        keys.includes('alt'),
+        keys.includes('shift'),
+      )
+    })
+  }
+}
+
 export function allowGuests(ctx: WindowContext) {
   const shell = ctx.window.webContents
+  const observe = previewKeys(ctx)
+  observe(shell)
   shell.on('will-attach-webview', (event, prefs, params) => {
     const profile = ctx.store.data.profiles.find(
       (p) => partition(p.id, ctx.options.mode === 'incognito') === params.partition,
@@ -198,6 +235,7 @@ export function allowGuests(ctx: WindowContext) {
   shell.on('did-attach-webview', (_, guest) => {
     const id = guest.id
     trackGuest(ctx, guest)
+    observe(guest)
     bindInput(ctx, guest)
     handleNewWindow(ctx, guest)
     watchMenuTarget(guest)
