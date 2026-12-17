@@ -151,8 +151,25 @@ function DownloadBin() {
   )
 }
 
-type Card = Download & { image?: string }
-function RecentFiles({ cards, closing }: { cards: Card[]; closing: boolean }) {
+// One slow thumbnail provider must never delay opening the tray, or
+// prevent other rows from displaying their previews.
+function FilePreview({ file }: { file: Download }) {
+  const { id, profileId } = file
+  const [image, setImage] = useState<string>()
+  useEffect(() => {
+    let obsolete = false
+    void request('downloadImages', { profileId, ids: [id] })
+      .then(([row]) => {
+        if (!obsolete) setImage(row?.image)
+      })
+      .catch(notifyError)
+    return () => {
+      obsolete = true
+    }
+  }, [id, profileId])
+  return <FileImage image={image} />
+}
+function RecentFiles({ cards, closing }: { cards: Download[]; closing: boolean }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -195,7 +212,7 @@ function RecentFiles({ cards, closing }: { cards: Card[]; closing: boolean }) {
             }}
           >
             <div className="recent-thumbnail">
-              <FileImage image={d.image} />
+              <FilePreview file={d} />
             </div>
             <span>
               <strong className="truncate">{d.name}</strong>
@@ -227,7 +244,7 @@ export function DownloadDock() {
   const profileId = current(s).profile.id
   const root = useRef<HTMLDivElement>(null)
   const [hovered, hover] = useState(false)
-  const [files, setFiles] = useState<Card[]>([])
+  const [files, setFiles] = useState<Download[]>([])
   const [closing, close] = useState(false)
   const eligible = hovered && s.focused && !s.panel && !s.drag && !s.intro
   const downloads = s.downloads
@@ -289,16 +306,15 @@ export function DownloadDock() {
     close(false)
     let obsolete = false
     const wait = new Promise<void>((resolve) => window.setTimeout(resolve, files.length ? 0 : trayWait))
-    void Promise.all([wait, request('downloadImages', { profileId, ids: ids.split(',') })])
+    void Promise.all([
+      wait,
+      request('downloadImages', { profileId, ids: ids.split(','), namesOnly: true }),
+    ])
       .then(([, images]) => {
         if (obsolete) return
-        const available = new Map(images.map((file) => [file.id, file]))
+        const available = new Set(images.map((file) => file.id))
         const rows = get().downloads.filter((d) => d.profileId === profileId && available.has(d.id))
-        setFiles(
-          rows
-            .map((d) => ({ ...d, image: available.get(d.id)?.image }))
-            .sort((a, b) => a.started - b.started),
-        )
+        setFiles(rows.sort((a, b) => a.started - b.started))
       })
       .catch(notifyError)
     return () => {

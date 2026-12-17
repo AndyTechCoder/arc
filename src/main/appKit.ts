@@ -4,6 +4,7 @@ import type { WindowContext } from './windows'
 import type { Requests } from '../shared/bridge'
 
 type WindowAddon = {
+  hasSpaces: () => boolean
   begin: (view: Buffer) => boolean
   feedback: (pattern: number) => boolean
   scrollPhases: (phase: (code: number) => void) => boolean

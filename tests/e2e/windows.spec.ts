@@ -284,9 +284,8 @@ test('window full screen removes the inset only when hidden and floats its contr
   await d.ready('Hotel de Russie')
   const p = d.page,
     host = p.locator('.app')
-  const win = await d.app.browserWindow(p)
   try {
-    await win.evaluate((w) => w.setFullScreen(true))
+    await d.setWindowFullScreen(true)
     await expect(host).toHaveClass(/fullscreen/)
     const panel = p.locator('.page-frame.visible')
     await expect.poll(() => panel.boundingBox()).toMatchObject({ x: 228, y: 10 })
@@ -313,8 +312,7 @@ test('window full screen removes the inset only when hidden and floats its contr
     await p.mouse.move(710, 240)
     await expect(host).not.toHaveClass(/edge/)
   } finally {
-    await win.evaluate((w) => w.setFullScreen(false))
-    await win.dispose()
+    await d.setWindowFullScreen(false)
   }
   await expect(host).not.toHaveClass(/fullscreen/)
   await expect.poll(() => p.locator('.page-frame.visible').boundingBox()).toMatchObject({ x: 10, y: 10 })

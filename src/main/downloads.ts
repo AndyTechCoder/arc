@@ -177,9 +177,23 @@ export function cancelPrivateDownloads(ctx: WindowContext) {
   }
 }
 
+// Quick Look providers can stall indefinitely, especially when an iCloud
+// item isn't downloaded locally. Fall back to the file icon in that case.
+async function withDeadline<T>(job: Promise<T>) {
+  let timer: NodeJS.Timeout | undefined
+  const deadline = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), 1500)
+  })
+  try {
+    return await Promise.race([job, deadline])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 // Resolve IDs only through this window's own download store. Never
 // generate a preview from a caller-provided filesystem path.
-export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[]) {
+export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[], namesOnly = false) {
   if (!ctx.store.data.profiles.some((p) => p.id === profileId)) return []
   const wanted = new Set(ids.slice(0, 32))
   const files = ctx.library
@@ -192,6 +206,7 @@ export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[
     if (!stat?.isFile()) continue
     result.push({ id: file.id })
   }
+  if (namesOnly) return result
   await Promise.all(
     result.map(async (item) => {
       const file = files.find((f) => f.id === item.id)!
@@ -200,11 +215,13 @@ export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[
           process.platform === 'darwin' &&
           /\.(?:png|jpe?g|gif|heic|webp|avif|mov|mp4|txt|pdf|md|rtf)$/i.test(file.name)
         ) {
-          const thumbnail = await nativeImage.createThumbnailFromPath(file.path, {
-            width: 96,
-            height: 96,
-          })
-          if (!thumbnail.isEmpty()) {
+          const thumbnail = await withDeadline(
+            nativeImage.createThumbnailFromPath(file.path, {
+              width: 96,
+              height: 96,
+            }),
+          )
+          if (thumbnail && !thumbnail.isEmpty()) {
             item.image = thumbnail.toDataURL()
             return
           }
@@ -213,8 +230,8 @@ export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[
         /* A thumbnail provider is optional. Use the OS file icon below. */
       }
       try {
-        const image = await app.getFileIcon(file.path, { size: 'normal' })
-        if (!image.isEmpty()) item.image = image.toDataURL()
+        const image = await withDeadline(app.getFileIcon(file.path, { size: 'normal' }))
+        if (image && !image.isEmpty()) item.image = image.toDataURL()
       } catch {
         /* The file name and a generic document glyph still work. */
       }

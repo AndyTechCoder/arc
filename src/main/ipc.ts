@@ -1,3 +1,4 @@
+import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
 import { extensionMenu } from './extensionMenu'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
@@ -214,7 +215,7 @@ export function serveIPC(
           else win.maximize()
           break
         case 'fullscreen':
-          win.setFullScreen(!win.isFullScreen())
+          setBrowserFullScreen(ctx, !browserFullScreen(ctx))
           break
         case 'hide':
           win.hide()
@@ -450,7 +451,8 @@ export function serveIPC(
       return []
     },
     download: (ctx, { id, op }) => controlDownload(ctx, id, op),
-    downloadImages: (ctx, { profileId, ids }) => downloadImages(ctx, profileId, ids),
+    downloadImages: (ctx, { profileId, ids, namesOnly }) =>
+      downloadImages(ctx, profileId, ids, namesOnly),
     permission: answerPermission,
     import: importFile,
     openEasels,
@@ -473,8 +475,10 @@ export function serveIPC(
         memory: memory.workingSetSize,
       })),
     captureKeys: (ctx, capture) => {
-      if (ctx.options.mode === 'settings' || ctx.options.mode === 'browser')
+      if (ctx.options.mode === 'settings' || ctx.options.mode === 'browser') {
+        ctx.captureKeys = capture
         ctx.window.webContents.setIgnoreMenuShortcuts(capture)
+      }
     },
     globalLittle: (ctx, value) => ctx.options.mode === 'settings' && registerLittle(value),
     defaultBrowser: () => app.isDefaultProtocolClient('https'),

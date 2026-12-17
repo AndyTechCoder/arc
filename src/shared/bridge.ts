@@ -280,7 +280,7 @@ export interface Requests {
   ]
   suggestion: [{ profileId: ID; query: string }, string[]]
   download: [{ id: ID; op: DownloadOp }, void]
-  downloadImages: [{ profileId: ID; ids: ID[] }, { id: ID; image?: string }[]]
+  downloadImages: [{ profileId: ID; ids: ID[]; namesOnly?: boolean }, { id: ID; image?: string }[]]
   permission: [{ id: ID; allow: boolean; save: boolean }, void]
   import: [undefined, ImportFile | null]
   openEasels: [undefined, import('./easelArchive').EaselInput | null]

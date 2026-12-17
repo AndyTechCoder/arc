@@ -1,3 +1,4 @@
+import { browserFullScreen } from './fullscreen'
 import {
   app,
   BrowserWindow,
@@ -28,6 +29,31 @@ const mac = process.platform === 'darwin'
 const divider: MenuEntry = { type: 'separator' }
 let bound = currentExtensions()
 let rebind: (() => void) | undefined
+const extensionBindings = new Map<string, () => void>()
+
+// A Cocoa key equivalent can bypass a hidden menu item (notably with
+// Shift + a number). Consume it at the first responder when it gets that
+// far, using the same binding and permission checks as the menu.
+export function handleExtensionKey(
+  ctx: WindowContext,
+  event: Electron.Event,
+  input: Electron.Input,
+  key: string,
+) {
+  if (
+    !extensionBindings.size ||
+    ctx.captureKeys ||
+    !key ||
+    input.isComposing ||
+    input.type !== 'keyDown'
+  )
+    return false
+  const run = extensionBindings.get(key)
+  if (!run || focusedBrowser() !== ctx || currentExtensions(ctx) !== bound) return false
+  event.preventDefault()
+  if (!input.isAutoRepeat) run()
+  return true
+}
 function focusedBrowser() {
   const win = BrowserWindow.getFocusedWindow()
   return win ? windows.get(win.webContents.id) : undefined
@@ -55,7 +81,7 @@ export function syncViewMenu(ctx: WindowContext) {
     const item = menu.getMenuItemById(id)
     if (item && item.checked !== value) item.checked = value
   }
-  const fixedToolbar = ctx.window.isFullScreen() && layout.sidebarHidden
+  const fixedToolbar = browserFullScreen(ctx) && layout.sidebarHidden
   command(
     'toolbar',
     main && paneCount < 2 && !fixedToolbar,
@@ -124,7 +150,7 @@ export function syncViewMenu(ctx: WindowContext) {
   command(
     'fullscreen',
     mode !== 'settings',
-    ctx.window.isFullScreen() ? 'Exit Full Screen' : 'Enter Full Screen',
+    browserFullScreen(ctx) ? 'Exit Full Screen' : 'Enter Full Screen',
   )
   command('stayOnTop', mode !== 'settings')
   check('stayOnTop', ctx.window.isAlwaysOnTop())
@@ -154,36 +180,42 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     browser && profileFor(browser.store.data, spaceById(browser.store.data, browser.state.spaceId))
   const suggested = extensionKeys(bound, keys, mac, prefs?.extensionShortcuts)
   if (browser && prefs) bindCommands(browser, prefs.id, bound, suggested)
+  extensionBindings.clear()
   const namedCommands: MenuEntry[] = []
   const nativeExtensions = bound.map((ext): MenuEntry => {
     if (prefs)
       for (const command of namedExtensionCommands(ext)) {
         const stroke = suggested.get(command.id)
-        if (stroke)
+        if (stroke) {
+          const click = () => {
+            const ctx = focusedBrowser()
+            if (ctx && currentExtensions(ctx).includes(ext))
+              invokeCommand(ctx, prefs.id, ext, command.name)
+          }
+          extensionBindings.set(stroke, click)
           namedCommands.push({
             id: 'extension-command:' + command.id,
             label: command.description.replaceAll('&', '&&'),
             visible: false,
             acceleratorWorksWhenHidden: true,
             accelerator: accelerator(stroke, mac),
-            click: () => {
-              const ctx = focusedBrowser()
-              if (ctx && currentExtensions(ctx).includes(ext))
-                invokeCommand(ctx, prefs.id, ext, command.name)
-            },
+            click,
           })
+        }
       }
     const key = suggested.get(ext.id)
+    const click = () => {
+      const ctx = focusedBrowser()
+      if (ctx && currentExtensions(ctx).includes(ext)) send(ctx, 'extensionAction', ext.id)
+    }
+    if (key) extensionBindings.set(key, click)
     const icon = ext.icon && nativeImage.createFromDataURL(ext.icon)
     return {
       id: 'extension:' + ext.id,
       label: ext.name.replaceAll('&', '&&'),
       icon: icon && !icon.isEmpty() ? icon.resize({ width: 16, height: 16 }) : undefined,
       accelerator: key ? accelerator(key, mac) : undefined,
-      click: () => {
-        const ctx = focusedBrowser()
-        if (ctx && currentExtensions(ctx).includes(ext)) send(ctx, 'extensionAction', ext.id)
-      },
+      click,
     }
   })
   const template: MenuEntry[] = [

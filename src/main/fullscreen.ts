@@ -1,0 +1,65 @@
+import type { Rectangle } from 'electron'
+import { appKit } from './appKit'
+import { send, type WindowContext } from './windows'
+
+const mac = process.platform === 'darwin'
+const presentations = new WeakMap<WindowContext, { frame: Rectangle; maximized: boolean }>()
+const update = new WeakMap<WindowContext, (on: boolean) => void>()
+
+export function presentationFrame(ctx: WindowContext) {
+  return presentations.get(ctx)
+}
+
+export function browserFullScreen(ctx: WindowContext) {
+  return presentations.has(ctx) || ctx.window.isFullScreen()
+}
+
+export function observeFullScreen(ctx: WindowContext, menuChanged: () => void) {
+  const win = ctx.window
+  let timer: NodeJS.Timeout | undefined
+  const changed = (on: boolean) => {
+    clearTimeout(timer)
+    if (win.isDestroyed() || !!ctx.nativeFullscreen === on) return
+    ctx.nativeFullscreen = on
+    menuChanged()
+    ctx.windowChanged?.()
+    send(ctx, 'fullscreen', on)
+  }
+  update.set(ctx, changed)
+  win.on('enter-full-screen', () => changed(true))
+  win.on('leave-full-screen', () => changed(false))
+  if (!mac) return
+  // On a busy WindowServer the style mask can be committed without
+  // notifying Electron. Check only after the native resize has settled.
+  // Never infer full screen from dimensions, even on a borderless display.
+  win.on('resize', () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      if (!win.isDestroyed()) changed(browserFullScreen(ctx))
+    }, 700)
+  })
+  win.once('closed', () => clearTimeout(timer))
+}
+
+export function setBrowserFullScreen(ctx: WindowContext, on: boolean) {
+  const win = ctx.window
+  if (win.isDestroyed() || browserFullScreen(ctx) === on) return
+  // With no Dock to create a Space the OS can strand toggleFullScreen
+  // mid-transition, preventing both exit and Quit. Stay on this desktop.
+  if (mac && (presentations.has(ctx) || (on && appKit?.hasSpaces() === false))) {
+    if (on) {
+      presentations.set(ctx, { frame: win.getNormalBounds(), maximized: win.isMaximized() })
+      win.setSimpleFullScreen(true)
+      if (!win.isSimpleFullScreen()) presentations.delete(ctx)
+    } else {
+      const prior = presentations.get(ctx)!
+      win.setSimpleFullScreen(false)
+      presentations.delete(ctx)
+      win.setBounds(prior.frame)
+      if (prior.maximized) win.maximize()
+    }
+    update.get(ctx)?.(browserFullScreen(ctx))
+    return
+  }
+  win.setFullScreen(on)
+}

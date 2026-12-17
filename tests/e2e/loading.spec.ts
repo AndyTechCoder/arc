@@ -121,7 +121,6 @@ test('fullscreen keeps the loading indicator three points below the top over its
 }, info) => {
   const server = await controlled()
   const p = d.page
-  const win = await d.app.browserWindow(p)
   try {
     await d.skip()
     await d.open(server.url + '/dark')
@@ -141,7 +140,7 @@ test('fullscreen keeps the loading indicator three points below the top over its
         return item?.kind === 'tab' && item.pages[0].toolbarColor
       })
       .toBe('#151515')
-    await win.evaluate((w) => w.setFullScreen(true))
+    await d.setWindowFullScreen(true)
     await expect(p.locator('.app')).toHaveClass(/fullscreen/)
     await p.getByRole('button', { name: 'Hide Sidebar', exact: true }).first().click()
     const toolbar = p.locator('.page-frame.active .normal-toolbar')
@@ -168,11 +167,11 @@ test('fullscreen keeps the loading indicator three points below the top over its
     second.end('<!doctype html><title>Arrived</title>')
     await d.ready('Arrived')
     await expect(bar).toHaveCount(0)
-    await win.evaluate((w) => w.setFullScreen(false))
+    await d.setWindowFullScreen(false)
     await expect(p.locator('.app')).not.toHaveClass(/fullscreen/)
     await expect(toolbar).toHaveCount(0)
   } finally {
     server.close()
-    await win.dispose()
+    await d.setWindowFullScreen(false)
   }
 })

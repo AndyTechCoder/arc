@@ -1,3 +1,4 @@
+import { browserFullScreen } from './fullscreen'
 import type { WebContents } from 'electron'
 import { send, type WindowContext } from './windows'
 import type { Requests } from '../shared/bridge'
@@ -45,7 +46,7 @@ export function pageShortcuts(
       ? 'web'
       : escape && options?.peekPage
         ? 'both'
-        : cmd === 'fullscreen' && process.platform === 'darwin' && ctx.window.isFullScreen()
+        : cmd === 'fullscreen' && process.platform === 'darwin' && browserFullScreen(ctx)
           ? 'browser'
           : (ctx.store.data.settings.priorities[cmd] ??
             (cmd === 'fullscreen' && process.platform === 'darwin' ? 'web' : 'browser'))

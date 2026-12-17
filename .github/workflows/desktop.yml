@@ -60,7 +60,7 @@ jobs:
     # A push marked [intel-mac] runs the same checks on the standard Intel
     # runner, including the mounted x64 image. Both builds are still verified.
     runs-on: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[intel-mac]') && 'macos-26-intel' || 'macos-latest' }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
         with:
@@ -76,6 +76,7 @@ jobs:
       - name: Verify the AppKit integration loads and ignores invalid input
         run: |
           npm run build
+          pgrep -x Dock >/dev/null && echo "Dock available for desktop Spaces" || echo "No Dock process"
           node -e "const binding = require('./dist/window.node'); if (binding.begin(Buffer.alloc(0)) || binding.feedback(3)) process.exit(1)"
       - name: Check native Apple Events and macOS video presentation before packaging
         run: node_modules/.bin/playwright test appleEvents.spec.ts windows.spec.ts referrer.spec.ts --grep 'a native Apple Event|Command-arrows|element full screen' --reporter=list --output=test-player
@@ -87,6 +88,7 @@ jobs:
         if: github.event_name != 'pull_request'
         run: npm run package -- --mac dmg zip --arm64 --x64
       - name: Verify both app bundles and disk images
+        id: verify-mac
         if: github.event_name != 'pull_request'
         working-directory: release
         shell: bash
@@ -142,7 +144,7 @@ jobs:
         env:
           ARC_TEST_DOWNLOAD_MODEL: '1'
       - name: Start the native app from the read-only disk image
-        if: github.event_name != 'pull_request'
+        if: ${{ !cancelled() && steps.verify-mac.outcome == 'success' }}
         run: bash scripts/mac-smoke.sh
         env:
           COMPARE_LAUNCH: ${{ contains(github.event.head_commit.message, '[compare-mac]') || contains(github.event.head_commit.message, '[sample-launch]') }}

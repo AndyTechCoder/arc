@@ -10,6 +10,7 @@ export interface WindowContext {
   options: WindowOptions
   state: WindowState
   shieldPages?: boolean
+  captureKeys?: boolean
   windowChanged?: () => void
   nativeFullscreen?: boolean
   inactive?: boolean

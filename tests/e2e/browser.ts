@@ -40,7 +40,8 @@ export class Desktop {
       // Playwright otherwise silently disables Chromium's sandbox on every Linux launch.
       chromiumSandbox: flags.length === 0,
       // The fixture suite must never open a physical camera or microphone.
-      args: ['.', ...flags, '--use-fake-device-for-media-stream'],
+      // Keep CSS-to-canvas samples independent of the test host's display profile.
+      args: ['.', ...flags, '--force-color-profile=srgb', '--use-fake-device-for-media-stream'],
       // Let Electron change live sites’ color scheme with the Appearance menu.
       colorScheme: null,
       env: { ...process.env, ARC_TEST_PROFILE: this.profile },
@@ -155,6 +156,22 @@ export class Desktop {
   }
   // CDP's page.keyboard skips Electron's before-input-event when a guest
   // owns focus. Send native key events to the actual guest in these tests.
+  async setWindowFullScreen(on: boolean) {
+    const handle = await this.app.browserWindow(this.page)
+    try {
+      const full = () =>
+        handle.evaluate(
+          (win) =>
+            win.isFullScreen() ||
+            (typeof win.isSimpleFullScreen === 'function' && win.isSimpleFullScreen()),
+        )
+      if ((await full()) !== on)
+        await this.page.evaluate(() => window.arc.request('window', 'fullscreen'))
+      await expect.poll(full).toBe(on)
+    } finally {
+      await handle.dispose()
+    }
+  }
   async guestKey(
     keyCode: string,
     modifiers: Electron.KeyboardInputEvent['modifiers'] = [],

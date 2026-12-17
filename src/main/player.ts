@@ -1,5 +1,6 @@
 import type { Rectangle, WebContents } from 'electron'
 import type { WindowContext } from './windows'
+import { browserFullScreen, presentationFrame } from './fullscreen'
 
 type Player = {
   guest: WebContents
@@ -14,10 +15,11 @@ const mac = process.platform === 'darwin'
 export function browserGeometry(ctx: WindowContext) {
   const player = current.get(ctx)
   const win = ctx.window
+  const prior = player?.prior ?? presentationFrame(ctx)
   return {
-    frame: player?.prior?.frame ?? win.getNormalBounds(),
-    maximized: player?.prior?.maximized ?? win.isMaximized(),
-    fullscreen: player?.priorFullscreen ?? win.isFullScreen(),
+    frame: prior?.frame ?? win.getNormalBounds(),
+    maximized: prior?.maximized ?? win.isMaximized(),
+    fullscreen: player?.priorFullscreen ?? browserFullScreen(ctx),
   }
 }
 

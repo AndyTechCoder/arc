@@ -1,3 +1,4 @@
+import { browserFullScreen } from './fullscreen'
 import type { WebContents } from 'electron'
 import { appKit } from './appKit'
 import { isArrow, permitsDrag, moveFrom, type DragMove, type Grip } from '../shared/windowDrag'
@@ -34,7 +35,7 @@ export function handleWindowDrag(ctx: WindowContext, guest: WebContents) {
       !ctx.store.data.settings.dragFromTop ||
       window.isDestroyed() ||
       !window.isFocused() ||
-      window.isFullScreen() ||
+      browserFullScreen(ctx) ||
       window.isMaximized() ||
       input.button !== 'left'
     ) {

@@ -13,6 +13,7 @@ import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
 import { startExtensionIcons } from './extensions'
 import { appKit } from './appKit'
+import { browserFullScreen, observeFullScreen, setBrowserFullScreen } from './fullscreen'
 import { allowGuests, scrollPhase } from './guests'
 import { askSheet } from './sheets'
 import { guardWindow, guardQuit } from './unload'
@@ -220,7 +221,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   const last = previous?.state
   const fullscreen =
     reopen?.fullscreen ??
-    (mode === 'browser' && options.command === 'newTab' && previous?.window.isFullScreen())
+    (mode === 'browser' && options.command === 'newTab' && previous && browserFullScreen(previous))
   const prefs = store.data.settings
   const layout =
     reopen?.layout ??
@@ -306,16 +307,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.on('will-redirect', (event) => event.preventDefault())
   if (!settings) allowGuests(ctx)
-  window.on('enter-full-screen', () => {
-    syncViewMenu(ctx)
-    ctx.nativeFullscreen = true
-    send(ctx, 'fullscreen', true)
-  })
-  window.on('leave-full-screen', () => {
-    syncViewMenu(ctx)
-    ctx.nativeFullscreen = false
-    send(ctx, 'fullscreen', false)
-  })
+  observeFullScreen(ctx, () => syncViewMenu(ctx))
   window.on('swipe', (_, direction) => {
     if (direction !== 'left' && direction !== 'right') return
     const cursor = screen.getCursorScreenPoint()
@@ -346,7 +338,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     if (reopen?.maximized && !fullscreen) window.maximize()
     if (reopen?.inactive) window.showInactive()
     else window.show()
-    if (fullscreen) window.setFullScreen(true)
+    if (fullscreen) setBrowserFullScreen(ctx, true)
     else if (reopen?.minimized) window.minimize()
   }
   ctx.firstPaint = () => {
@@ -364,7 +356,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   guardWindow(ctx)
   window.on('close', (event) => {
     if (event.defaultPrevented) return
-    if (mode === 'browser' && !window.isFullScreen() && !window.isMinimized())
+    if (mode === 'browser' && !browserFullScreen(ctx) && !window.isMinimized())
       library.put('bounds', window.getNormalBounds())
     if (mode === 'browser') library.put('window-layout', ctx.state.layout)
     if (!isPrivate) store.flush()

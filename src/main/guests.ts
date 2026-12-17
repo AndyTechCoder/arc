@@ -18,7 +18,7 @@ import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
 import { backToReferrer } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
 import { installed, selectGuest, trackGuest, tabReady } from './extensions'
-import { pageMenu } from './menus'
+import { handleExtensionKey, pageMenu } from './menus'
 import { watchMenuTarget, picture } from './pageMedia'
 import { watchPlayer, exitPlayer } from './player'
 import { profileSession } from './sessions'
@@ -96,6 +96,12 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
     guest.setIgnoreMenuShortcuts(false)
     const cmd = key === 'Escape' ? 'escape' : actionFor(key, ctx.store.data.settings.shortcuts, mac)
     if (cmd) return dispatch(event, input, key, cmd)
+    if (
+      !ctx.shieldPages &&
+      guestPreferences.get(guest.id)?.active &&
+      handleExtensionKey(ctx, event, input, key)
+    )
+      return
     if (mac && !input.isAutoRepeat && ['Mod+M', 'Mod+Q', 'Mod+H'].includes(key)) {
       event.preventDefault()
       if (key === 'Mod+M') ctx.window.minimize()
@@ -223,6 +229,10 @@ export function allowGuests(ctx: WindowContext) {
   const shell = ctx.window.webContents
   const observe = previewKeys(ctx)
   observe(shell)
+  shell.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && (input.meta || input.control || input.alt) && !sheetActive(ctx))
+      handleExtensionKey(ctx, event, input, keyStroke(input, mac))
+  })
   // Cocoa sends some key equivalents to the outer RenderWidget even
   // while a guest owns the first responder. Keep them on the same
   // page-key path as events delivered directly to that guest.

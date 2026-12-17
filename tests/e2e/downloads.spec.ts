@@ -100,3 +100,24 @@ test('recent Downloads are ordered, draggable and scoped to regular files in the
   await expect(bin).toHaveCount(0)
   expect(await readFile(second, 'utf8')).toBe('Travel journal')
 })
+
+test('the Library opens before a stalled system thumbnail arrives', async ({ desktop: d }) => {
+  await prepare(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await d.app.evaluate(({ app, nativeImage }) => {
+    const hold = () => new Promise<Electron.NativeImage>(() => {})
+    if (process.platform === 'darwin') nativeImage.createThumbnailFromPath = hold
+    app.getFileIcon = hold
+  })
+  await download(d)
+  await expect(p.locator('.download-bin')).toHaveAttribute('data-file', 'Rome.txt')
+  await p.getByLabel('Library', { exact: true }).hover()
+  const file = p.locator('.recent-download')
+  await expect(file.locator('strong')).toHaveText('Rome.txt', { timeout: 1200 })
+  await expect(file.locator('.recent-thumbnail svg')).toBeVisible()
+  await file.locator('.file-label').hover()
+  await p.getByLabel('Remove from List', { exact: true }).click()
+  await expect(file).toHaveCount(0)
+  expect(await readFile(join(d.profile, 'Rome.txt'), 'utf8')).toBe('Travel journal')
+})
