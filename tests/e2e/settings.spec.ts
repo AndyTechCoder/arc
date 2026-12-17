@@ -99,9 +99,24 @@ test('Link destinations, custom shortcuts, command dispatch and dark mode', asyn
   })
   await expect(page.locator('.settings-window')).toHaveCSS('color', 'rgb(248, 248, 253)')
   await page.getByRole('tab', { name: 'Advanced' }).click()
-  const fields = page.locator('.pref-field.short')
-  expect((await fields.nth(1).boundingBox())!.y - (await fields.first().boundingBox())!.y).toBe(36)
-  expect((await fields.nth(4).boundingBox())!.y - (await fields.nth(3).boundingBox())!.y).toBe(37)
+  const cards = page.locator('.advanced-settings > .pref-card')
+  const feedback = cards.first().getByRole('switch', { name: /Haptic feedback/ })
+  if (process.platform === 'darwin') {
+    await expect(feedback).toBeChecked()
+    await feedback.click()
+    expect((await d.snapshot()).settings.haptics).toBe(false)
+    await feedback.click()
+    await expect(feedback).toBeChecked()
+  } else await expect(feedback).toHaveCount(0)
+  const first = (await cards.first().boundingBox())!
+  const switchCard = (await cards.nth(1).boundingBox())!
+  expect(switchCard.y - first.y - first.height).toBe(9)
+  const rows = cards.nth(1).locator('.pref-field.short')
+  const heights = await rows.evaluateAll((items) =>
+    items.map((row) => row.getBoundingClientRect().height),
+  )
+  expect(heights.length).toBeGreaterThanOrEqual(4)
+  expect(heights).toEqual([36, ...heights.slice(1).map(() => 37)])
   await page.screenshot({ path: info.outputPath('advanced-dark.png') })
   await closeWith(page, 'Escape')
   await d.page.keyboard.press(mod + '+Shift+u')

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sidebarDrag, musicSite } from '../../src/shared/sidebar'
+import { sidebarDrag, musicSite, offeredSlot } from '../../src/shared/sidebar'
 
 test('sidebar movement respects speed, the default notch and the hide threshold', () => {
   const drag = (width: number, velocity = 22) => sidebarDrag(260, width - 260, velocity, 1600)
@@ -66,4 +66,25 @@ test('theme glyph tones preserve dark colors, pale greens and slate saturation',
   assert.equal(primaryPalette('#01021f').midTone, '#8389ff')
   assert.equal(primaryPalette().shadedDark, '#1f2aff')
   assert.equal(primaryPalette('#000000').tintedLight, '#efefef')
+})
+
+test('feedback follows changes in the proposed operation and ignores motion over the same slot', () => {
+  const target = { spaceId: 's', zone: 'pinned' as const, index: 2 }
+  const above = { target, over: 'first', x: 50, y: 104 }
+  const below = { target, over: 'second', x: 70, y: 108 }
+  assert.equal(offeredSlot(above), offeredSlot(below))
+  assert.notEqual(offeredSlot(above), offeredSlot({ target: { ...target, folderId: 'a' } }))
+  assert.notEqual(offeredSlot(above), offeredSlot({ target: { ...target, index: 3 } }))
+  assert.notEqual(offeredSlot(above), offeredSlot({ target: { ...target, zone: 'favorites' } }))
+  const split = {
+    tabId: 'second',
+    kind: 'insert',
+    axis: 'horizontal',
+    surface: 'row',
+    index: 0,
+    count: 1,
+  } as const
+  assert.notEqual(offeredSlot(above), offeredSlot({ split }))
+  assert.notEqual(offeredSlot({ split }), offeredSlot({ split: { ...split, index: 1 } }))
+  assert.equal(offeredSlot({}), undefined)
 })

@@ -19,6 +19,7 @@ import {
   useUI,
   type GuestState,
 } from '../store'
+import { gripArea } from '../../shared/windowDrag'
 import { sampleGuest } from '../sidebar/useEdge'
 import { changeActivePage, guestAction, handleLink, openBar } from './navigation'
 
@@ -438,6 +439,40 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     muted,
     zoom,
   ])
+
+  const grip = useUI(
+    (s) =>
+      visible &&
+      s.data.settings.dragFromTop &&
+      !s.fullscreen &&
+      !s.mediaFullscreen &&
+      !s.library &&
+      !s.panel &&
+      !s.drag &&
+      !s.edge &&
+      !s.peek &&
+      !s.intro,
+  )
+  useLayoutEffect(() => {
+    const view = doc?.view
+    const frame = view?.closest<HTMLElement>('.page-frame')
+    const guest = runtime?.guestId
+    if (!view || !frame || !guest || !grip) return
+    const measure = () => {
+      const page = view.getBoundingClientRect()
+      const card = frame.getBoundingClientRect()
+      const area = gripArea(page.width, page.top - card.top)
+      void request('grip', { id: guest, area }).catch(() => {})
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(frame)
+    observer.observe(view)
+    return () => {
+      observer.disconnect()
+      if (view.isConnected) void request('grip', { id: guest }).catch(() => {})
+    }
+  }, [grip, doc, runtime?.guestId])
 
   const tint = tintFor(boost)
   useEffect(() => {

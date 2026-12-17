@@ -180,6 +180,8 @@ export interface Requests {
   prepareGuest: [{ pageId: ID; profileId: ID; url: string }, { source: string; resumed: boolean } | null]
   canReclaim: [Requests['prepareGuest'][0], boolean]
   cloneHistory: [{ profileId: ID; pages: { from: ID; to: ID }[] }, void]
+  feedback: ['snap' | 'reorder' | 'page', void]
+  grip: [{ id: number; area?: import('./windowDrag').Grip }, void]
   guestInfo: [
     {
       id: number

@@ -1,3 +1,5 @@
+import { feedback } from './appKit'
+import { setGrip } from './windowDrag'
 import { pointer, trackEdge } from './edge'
 import { translationPack, translationStorage } from './translation'
 import { pulls, pullDetails } from './pulls'
@@ -93,6 +95,8 @@ export function serveIPC(
         defaultBrowser: app.isDefaultProtocolClient('https'),
       }
     },
+    feedback,
+    grip: (ctx, { id, area }) => setGrip(ownedGuest(ctx, id), area),
     windowState: (ctx, state) => {
       if (ctx.options.mode === 'settings') return
       ctx.state = state

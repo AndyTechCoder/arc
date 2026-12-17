@@ -70,6 +70,10 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run setup:electron
+      - name: Verify the AppKit integration loads and ignores invalid input
+        run: |
+          npm run build
+          node -e "const binding = require('./dist/window.node'); if (binding.begin(Buffer.alloc(0)) || binding.feedback(3)) process.exit(1)"
       - name: Measure window materials on the hosted desktop
         continue-on-error: true
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[sample-material]')
@@ -93,6 +97,7 @@ jobs:
             codesign --verify --deep --strict --verbose=2 "$bundle"
             plutil -lint "$bundle/Contents/Info.plist"
             lipo -archs "$bundle/Contents/MacOS/Arc Rebuilt"
+            lipo "$bundle/Contents/Resources/app.asar.unpacked/dist/window.node" -verify_arch arm64 x86_64
           done
           shasum -a 256 *.dmg *.zip > SHA256SUMS
           cat SHA256SUMS

@@ -10,6 +10,8 @@ files:
   - "!**/*.map"
   - "!**/*.d.ts"
 asar: true
+asarUnpack:
+  - dist/window.node
 npmRebuild: false
 electronFuses:
   runAsNode: false

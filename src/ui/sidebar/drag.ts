@@ -1,6 +1,7 @@
+import { pulse } from '../common/haptics'
 import type { PointerEvent as ReactPointer } from 'react'
 import type { ID } from '../../shared/types'
-import { favoriteGrid, favoriteDrop } from '../../shared/sidebar'
+import { favoriteGrid, favoriteDrop, offeredSlot } from '../../shared/sidebar'
 import { rowDrop, rowSplitDelay, paneDrop } from '../../shared/splitDrop'
 import {
   descendants,
@@ -153,9 +154,13 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   let holding: ID | undefined
   let ready: ID | undefined
   let holdTimer = 0
+  let offered: string | undefined
   function position(x: number, y: number) {
     const drag: Drag = { ...base, x, y }
     Object.assign(drag, targetAt(drag, x, y, ready))
+    const next = offeredSlot(drag)
+    if (next && next !== offered) pulse('reorder')
+    offered = next
     const center = drag.holding ?? (drag.split?.surface === 'row' ? drag.over : undefined)
     if (holding !== center) {
       clearTimeout(holdTimer)

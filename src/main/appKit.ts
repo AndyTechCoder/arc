@@ -1,0 +1,25 @@
+import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import type { WindowContext } from './windows'
+import type { Requests } from '../shared/bridge'
+
+type WindowAddon = { begin: (view: Buffer) => boolean; feedback: (pattern: number) => boolean }
+
+function openAddon(): WindowAddon | undefined {
+  if (process.platform !== 'darwin') return
+  const path = join(__dirname, 'window.node')
+  try {
+    if (existsSync(path)) return require(path)
+  } catch (error) {
+    console.warn('Could not load AppKit integration', error)
+  }
+  return undefined
+}
+export const appKit = openAddon()
+
+export function feedback(ctx: WindowContext, kind: Requests['feedback'][0]) {
+  if (!appKit || !ctx.window.isFocused() || !ctx.store.data.settings.haptics) return
+  if (kind === 'reorder') appKit.feedback(0)
+  if (kind === 'snap') appKit.feedback(1)
+  if (kind === 'page') appKit.feedback(2)
+}

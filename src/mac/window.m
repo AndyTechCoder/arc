@@ -1,0 +1,72 @@
+// The drag must belong to the current AppKit event and to our own NSView.
+// This helper neither installs an input monitor nor synthesizes events.
+#import <AppKit/AppKit.h>
+#include <node_api.h>
+#include <string.h>
+
+static bool startDrag(napi_env env, napi_callback_info info) {
+  size_t argc = 1;
+  napi_value arg;
+  if (napi_get_cb_info(env, info, &argc, &arg, NULL, NULL) != napi_ok || argc != 1 ||
+      !NSThread.isMainThread) return false;
+  void *bytes = NULL;
+  size_t length = 0;
+  if (napi_get_buffer_info(env, arg, &bytes, &length) != napi_ok ||
+      length != sizeof(void *) || !bytes) return false;
+
+  NSEvent *event = NSApp.currentEvent;
+  if (event.type != NSEventTypeLeftMouseDragged || !(NSEvent.pressedMouseButtons & 1) ||
+      ![NSCursor.currentCursor isEqual:NSCursor.arrowCursor]) return false;
+
+  void *pointer = NULL;
+  memcpy(&pointer, bytes, sizeof(pointer));
+  NSView *view = (__bridge NSView *)pointer;
+  NSWindow *window = view.window;
+  if (!window || event.window != window || !window.isMovable ||
+      !window.isKeyWindow || (window.styleMask & NSWindowStyleMaskFullScreen)) return false;
+  [window performWindowDragWithEvent:event];
+  return true;
+}
+
+static napi_value begin(napi_env env, napi_callback_info info) {
+  bool accepted = startDrag(env, info);
+  napi_value result;
+  if (napi_get_boolean(env, accepted, &result) != napi_ok) return NULL;
+  return result;
+}
+
+static napi_value feedback(napi_env env, napi_callback_info info) {
+  size_t argc = 1;
+  napi_value arg;
+  int32_t kind = 0;
+  bool sent = false;
+  if (napi_get_cb_info(env, info, &argc, &arg, NULL, NULL) == napi_ok && argc == 1 &&
+      napi_get_value_int32(env, arg, &kind) == napi_ok && NSThread.isMainThread &&
+      NSApp.isActive && NSApp.keyWindow) {
+    // Only the physical gesture contributes page detents. Ignore an ordinary
+    // wheel and the momentum / settling frames after a trackpad flick.
+    NSEvent *event = NSApp.currentEvent;
+    bool gesture = event.type == NSEventTypeScrollWheel && event.hasPreciseScrollingDeltas &&
+                   event.momentumPhase == NSEventPhaseNone && event.phase != NSEventPhaseNone;
+    if (kind == 0 || kind == 1 || (kind == 2 && gesture)) {
+      NSHapticFeedbackPattern pattern = kind == 0 ? NSHapticFeedbackPatternGeneric :
+                                                    NSHapticFeedbackPatternAlignment;
+      [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:pattern
+                                                       performanceTime:NSHapticFeedbackPerformanceTimeNow];
+      sent = true;
+    }
+  }
+  napi_value result;
+  if (napi_get_boolean(env, sent, &result) != napi_ok) return NULL;
+  return result;
+}
+
+static napi_value init(napi_env env, napi_value exports) {
+  napi_value handler;
+  if (napi_create_function(env, "begin", NAPI_AUTO_LENGTH, begin, NULL, &handler) != napi_ok ||
+      napi_set_named_property(env, exports, "begin", handler) != napi_ok) return NULL;
+  if (napi_create_function(env, "feedback", NAPI_AUTO_LENGTH, feedback, NULL, &handler) != napi_ok ||
+      napi_set_named_property(env, exports, "feedback", handler) != napi_ok) return NULL;
+  return exports;
+}
+NAPI_MODULE(arc_window, init)

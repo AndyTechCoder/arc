@@ -169,6 +169,7 @@ export interface Preferences {
   warnBeforeQuit: boolean
   folderPreview: boolean
   recentPreview: boolean
+  haptics: boolean
   dragFromTop: boolean
   accountName: string
   icon: number

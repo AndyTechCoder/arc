@@ -1,3 +1,4 @@
+import { pulse } from '../common/haptics'
 import { openSpaceMenu } from '../spaces/menu'
 import { textIcon } from '../../shared/symbols'
 import { SymbolMark } from '../common/SymbolMark'
@@ -831,6 +832,7 @@ function resize(e: PointerEvent) {
   const pointer = e.clientX
   let last = e.timeStamp
   let x = pointer
+  let snapped = start === DEFAULT_WIDTH
   let canSnap = start > DEFAULT_WIDTH
   document.body.classList.add('resizing-sidebar')
   function move(ev: globalThis.PointerEvent) {
@@ -840,6 +842,9 @@ function resize(e: PointerEvent) {
     x = ev.clientX
     if (start + x - pointer >= DEFAULT_WIDTH) canSnap = true
     const next = sidebarDrag(start, x - pointer, speed, innerWidth, canSnap)
+    const near = !next.hidden && next.width === DEFAULT_WIDTH && canSnap && Math.abs(speed) < 50
+    if (near && !snapped) pulse('snap')
+    snapped = near
     update((d) => {
       d.layout.sidebarWidth = next.width
       d.layout.sidebarHidden = next.hidden

@@ -6,7 +6,7 @@ An independent desktop browser modeled on Arc for macOS. It uses Electron and Ch
 
 ## Run it
 
-Use Node.js 24, npm, and a desktop session. On macOS, install the native dependencies for the architecture you'll use to run the app.
+Use Node.js 24, npm, and a desktop session. On macOS, use Xcode Command Line Tools to build the small universal AppKit module for window dragging and haptic feedback. A local build without the compiler uses Electron window movement.
 
 ```sh
 npm ci
@@ -30,7 +30,7 @@ npm start
 
 Right-click a Space name, its bottom icon, or the empty sidebar for Space actions. **Export into Folder** moves pinned and Today tabs into another Space and removes the original Space. Favorites stay with the original Profile. **Live Folders → GitHub** can follow public pull requests from a specified account and show review requests. See [what it sends](docs/privacy.md#github-live-folders).
 
-On Linux most Command shortcuts use Control. Keyboard shortcuts and their precedence over page shortcuts can be edited in Settings.
+On Linux most Command shortcuts use Control. Keyboard shortcuts and their precedence over page shortcuts can be edited in Settings. Under **Advanced**, turn on **Allow window dragging from the top of webpages** to move the browser from the page itself. Text fields, links with hand cursors and the scrollbar remain available. On a Mac with a supported trackpad, the **Haptic feedback when reordering tabs** switch controls the ticks at drop positions and sidebar snap points.
 
 | Edit a Space | Change a website with a Boost |
 | --- | --- |

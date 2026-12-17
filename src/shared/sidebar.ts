@@ -73,3 +73,16 @@ export function favoriteDrop(ids: string[], id: string, slot: number) {
   // Insertion points in the durable model refer to the original order.
   return { order, index: source >= 0 && source < slot ? slot + 1 : slot }
 }
+
+type Drop = {
+  target?: import('./types').Position
+  split?: import('./splitDrop').SplitDrop
+}
+
+// Treat the lower half of a row and the upper half of its neighbour
+// as the same slot. Keep hover and pointer coordinates out of the key.
+export function offeredSlot({ target, split }: Drop) {
+  if (split) return ['split', split.tabId, split.kind, split.axis, split.index].join(':')
+  if (target) return [target.spaceId, target.zone, target.folderId, target.index].join(':')
+  return undefined
+}

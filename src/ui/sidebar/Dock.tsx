@@ -1,3 +1,4 @@
+import { pulse } from '../common/haptics'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { ID, Space } from '../../shared/types'
@@ -65,7 +66,9 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
     if (!rail) return
     const left = rail.getBoundingClientRect().left - rail.scrollLeft
     const count = rail.children.length
-    p.target = Math.min(count - 1, Math.max(0, Math.floor((p.x - left) / pitch)))
+    const proposed = Math.min(count - 1, Math.max(0, Math.floor((p.x - left) / pitch)))
+    if (p.target !== proposed) pulse('reorder')
+    p.target = proposed
     setDrag({ ...p })
   }
   function move(event: PointerEvent) {

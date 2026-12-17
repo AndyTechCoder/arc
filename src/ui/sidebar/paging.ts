@@ -1,3 +1,4 @@
+import { pulse } from '../common/haptics'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -54,6 +55,7 @@ export function usePaging() {
     let animation = 0
     let lastScroll = 0
     let scrollingCards = false
+    let detent = false
     let momentum = false
     let priorDelta = 0
     const style = app.style
@@ -194,6 +196,7 @@ export function usePaging() {
       }
       e.preventDefault()
       if (!drag) {
+        detent = false
         const route = destination(dx)
         const width =
           route.kind === 'library' ? libraryTravel : Math.min(innerWidth / 2, s.layout.sidebarWidth)
@@ -223,6 +226,10 @@ export function usePaging() {
       drag.speed = drag.travel === 0 ? velocity : 0.36 * drag.speed + 0.64 * velocity
       drag.travel += distance
       drag.last = now
+      const next = drag.travel >= drag.width / 2
+      if (next !== detent && e.isTrusted && e.deltaMode === 0 && !shift && drag.route.kind !== 'end')
+        pulse('page')
+      detent = next
       paint(drag.route, pageProgress(drag.travel, drag.width))
       clearTimeout(idle)
       idle = window.setTimeout(settle, 82)

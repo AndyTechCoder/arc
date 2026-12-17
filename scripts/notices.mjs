@@ -11,6 +11,7 @@ export async function writeNotices(results) {
     (path) =>
       !packages[path].dev ||
       path === 'node_modules/electron' ||
+      path === 'node_modules/node-api-headers' ||
       path === 'node_modules/@browsermt/bergamot-translator' ||
       [...inputs].some(
         (file) => file.startsWith(path + '/') && !file.slice(path.length).includes('/node_modules/'),

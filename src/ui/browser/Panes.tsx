@@ -125,7 +125,6 @@ function Frame({
   style: CSSProperties
   active: boolean
 }) {
-  const prefs = useUI((s) => s.data.settings)
   const fullscreen = useUI((s) => s.mediaFullscreen)
   const little = useUI((s) => s.options.mode === 'little')
   const dev = useUI((s) => !peek && developer(page, s))
@@ -162,7 +161,6 @@ function Frame({
           <PageToolbar page={page} dev={dev} split={split} active={active} />
         ))}
       {webURL(page.url) ? <WebPage id={page.id} visible={showing} /> : <InternalPage page={page} />}
-      {prefs.dragFromTop && !toolbar && !fullscreen && <div className="drag-from-page" />}
       {split && !toolbar && !fullscreen && (
         <button
           className="split-controls"

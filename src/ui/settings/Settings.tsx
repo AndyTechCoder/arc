@@ -3,6 +3,7 @@ import {
   Quote,
   AppWindow,
   AudioLines,
+  Vibrate,
   Check,
   ContactRound,
   Keyboard,
@@ -19,7 +20,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { languageName, languages, targetLanguage } from '../../shared/languages'
-import { current, present, request, useUI } from '../store'
+import { current, isMac, present, request, useUI } from '../store'
 import { CheckBox, Lights, LineEdit } from '../common/Controls'
 import { settings } from '../browser/actions'
 import { exportFile } from '../setup/Import'
@@ -304,7 +305,14 @@ function Advanced() {
     <>
       <Card>
         <Option label="Play Arc sound effects" icon={AudioLines} color="#fb5055" name="sounds" />
-        <Option label="Check spelling while typing" icon={Check} color="#1cbd89" name="spellcheck" />
+        {isMac() && (
+          <Option
+            label="Haptic feedback when reordering tabs"
+            icon={Vibrate}
+            color="#b060de"
+            name="haptics"
+          />
+        )}
       </Card>
       <Card>
         <Option
@@ -355,6 +363,7 @@ function Advanced() {
       </Card>
       <Languages />
       <Card>
+        <Option label="Check spelling while typing" icon={Check} color="#1cbd89" name="spellcheck" />
         <Row label="Extensions">
           <button className="pref-button" onClick={() => void request('command', { id: 'extensions' })}>
             Manage Extensions…

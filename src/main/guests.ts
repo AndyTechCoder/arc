@@ -19,6 +19,7 @@ import { pageMenu } from './menus'
 import { watchMenuTarget } from './pageMedia'
 import { profileSession } from './sessions'
 import { paintedFrame } from './paint'
+import { handleWindowDrag } from './windowDrag'
 import { startNavigation } from './navigationGuest'
 import { reservePage, attachPage, ownsPage } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
@@ -42,6 +43,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
 }
 
 function bindInput(ctx: WindowContext, guest: WebContents) {
+  handleWindowDrag(ctx, guest)
   // An embedded Chromium surface can still receive an event for the last
   // compositor frame just as a popover opens. Never send that click through.
   guest.on('before-mouse-event', (event, input) => {

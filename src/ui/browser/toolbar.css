@@ -5,13 +5,13 @@
 .page-frame:has(.dev-results) {
   z-index: 9;
 }
-.drag-from-page {
+.app:not(.fullscreen, .little, .with-library) .panes::before {
+  content: '';
   position: absolute;
-  z-index: 3;
-  top: 0;
-  left: 8px;
-  right: 8px;
-  height: 6px;
+  left: 0;
+  right: 0;
+  top: -7px;
+  height: 7px;
   app-region: drag;
 }
 .page-toolbar {
