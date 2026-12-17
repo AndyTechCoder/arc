@@ -137,6 +137,13 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
     : raw.map((c) =>
         hex(rgb(c).map((channel) => (channel * alpha + base.floor * (1 - alpha)) / opacity)),
       )
+  // On Light, the white material gets denser over pastel gradients.
+  const lightness =
+    colors.reduce((sum, value) => {
+      const channels = rgb(value)
+      return sum + (Math.min(...channels) + Math.max(...channels)) / 510
+    }, 0) / colors.length
+  const veil = Math.max(0.69, Math.min(0.8, 0.645 + 0.18 * lightness))
   const inkBase = colors[0]
   const lightInk = preset ? darkKey(inkBase) : mode === 'dark'
   const tones = theme.palette ?? primaryPalette(theme.colors[0])
@@ -148,6 +155,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--gradient': gradient(colors, theme.angle, !preset),
       '--window-fill': gradient(native, theme.angle, !preset),
       '--window-opacity': opacity,
+      '--empty-veil': Math.round(veil * 1000) / 1000,
       '--base': colors[0],
       '--key': raw[0],
       '--link-fill': empty ? '#121212' : 'hsl(from var(--key) h s 6.5%)',

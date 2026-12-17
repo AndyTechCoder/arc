@@ -1,11 +1,11 @@
-.panes {
+:is(.panes, .empty-lift) {
   position: absolute;
   inset: 10px 10px 10px var(--width);
   transition: left 0.29s var(--ease);
   --frame-radius: 6px;
   --frame-shadow: 0 0.8px 7.2px rgb(0 0 0 / 0.26);
 }
-.sidebar-hidden .panes {
+.sidebar-hidden :is(.panes, .empty-lift) {
   left: 10px;
 }
 .empty-page,
@@ -24,11 +24,45 @@
 .empty-page {
   align-items: center;
   justify-content: center;
-  background: rgb(255 255 255 / 0.65);
+  background: rgb(255 255 255 / var(--empty-veil, 0.73));
   overflow: hidden;
 }
 .dark .empty-page {
   background: rgb(255 255 255 / 0.1);
+}
+/* Add 20 to each channel inside the same material as the window. Adding
+   white outside a translucent window would also change its opacity and
+   lose the lift with a bright desktop behind it. */
+.empty-wash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -2;
+  isolation: isolate;
+  background: var(--gradient);
+  --wash-alpha: 1;
+}
+.app.mac:has(> .empty-wash)::before {
+  opacity: 0;
+}
+.app.mac .empty-wash {
+  background: var(--window-fill);
+  --wash-alpha: var(--window-opacity);
+  opacity: var(--wash-alpha);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .app.mac .empty-wash {
+    --wash-alpha: 1;
+    background: var(--gradient);
+  }
+}
+.empty-lift {
+  border-radius: var(--frame-radius);
+  background: rgb(255 255 255 / calc(20 / 255 / var(--wash-alpha)));
+  mix-blend-mode: plus-lighter;
+}
+.app .empty-wash ~ .panes > .empty-page {
+  background: transparent;
 }
 .private-page {
   max-width: 370px;
@@ -778,25 +812,25 @@ webview {
     width: 100%;
   }
 }
-.panes {
+:is(.panes, .empty-lift) {
   transition:
     left 85ms cubic-bezier(0.3, 0.7, 0.5, 1),
     transform 85ms cubic-bezier(0.3, 0.7, 0.5, 1);
 }
 /* Slide the existing browser surface under the right edge. Keep its layout
    width stable so sites don't enter a tablet or phone layout in Library. */
-.app.with-library .panes {
+.app.with-library :is(.panes, .empty-lift) {
   transition: transform 55ms var(--ease);
 }
-.app:is(.with-library, .library-sliding) .panes {
+.app:is(.with-library, .library-sliding) :is(.panes, .empty-lift) {
   --home-start: var(--width);
   left: var(--home-start);
   transform: translateX(calc((var(--library-width) - var(--home-start)) * var(--library-fraction, 1)));
 }
-.app.library-from-hidden .panes {
+.app.library-from-hidden :is(.panes, .empty-lift) {
   --home-start: 10px;
 }
-.app:is(.library-sliding, [data-finished-swipe]) .panes {
+.app:is(.library-sliding, [data-finished-swipe]) :is(.panes, .empty-lift) {
   transition: none;
 }
 .page-toolbar {

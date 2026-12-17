@@ -32,7 +32,7 @@ export function App() {
     })
     return () => cancelAnimationFrame(handle)
   }, [])
-  const { space, page } = current(state)
+  const { space, page, primary } = current(state)
   const natural = state.data.settings.appearance
   const theme = state.themePreview ?? (state.panel?.kind === 'newSpace' ? emptyTheme : space.theme)
   const appearanceDark = natural === 'auto' ? state.dark : natural === 'dark'
@@ -173,6 +173,11 @@ export function App() {
         <Settings />
       ) : (
         <>
+          {!primary && colors.dark && !little && !drafting && (
+            <div className="empty-wash" aria-hidden>
+              <div className="empty-lift" />
+            </div>
+          )}
           {little ? (
             <LittleToolbar />
           ) : player ? (

@@ -420,10 +420,15 @@ test('the empty card holds the undocked sidebar through blur then releases it wh
   await expect(root).not.toHaveClass(/inactive/)
   await d.snap(info.outputPath('empty-window.png'))
   const dark = await root.evaluate((el) => el.classList.contains('dark'))
-  await expect(card).toHaveCSS(
-    'background-color',
-    dark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.65)',
-  )
+  if (dark) await expect(p.locator('.empty-lift')).toBeVisible()
+  else {
+    const veil = await card.evaluate((el) =>
+      Number(getComputedStyle(el).getPropertyValue('--empty-veil')),
+    )
+    expect(veil).toBeGreaterThanOrEqual(0.69)
+    expect(veil).toBeLessThanOrEqual(0.8)
+    await expect(card).toHaveCSS('background-color', 'rgba(255, 255, 255, ' + veil + ')')
+  }
   await p.getByRole('button', { name: 'Show Sidebar', exact: true }).click()
   await expect(root).not.toHaveClass(/sidebar-hidden/)
   await p.getByRole('button', { name: 'Hide Sidebar', exact: true }).click()
