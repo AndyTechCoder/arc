@@ -1,3 +1,4 @@
+import { developerTools } from './devTools'
 import { watchVideoPicture } from './videoPicture'
 import { nativeEnabled, nativeView } from './nativePage'
 import { whenMoved } from './windows'
@@ -597,34 +598,9 @@ export async function operateGuest(
     case 'devtools':
     case 'console':
     case 'network':
-    case 'inspect': {
-      if (op === 'devtools' && guest.isDevToolsOpened()) {
-        guest.closeDevTools()
-        break
-      }
-      // These commands run in Chromium's own tools, never in the web page.
-      const shown = async () => {
-        const tools = guest.devToolsWebContents
-        if (!tools || tools.isDestroyed() || op === 'devtools') return
-        const command =
-          op === 'inspect'
-            ? 'DevToolsAPI.enterInspectElementMode()'
-            : op === 'network'
-              ? 'DevToolsAPI.showPanel("network")'
-              : 'DevToolsAPI.showPanel("console")'
-        await tools.executeJavaScript(command).catch(() => {})
-      }
-      if (guest.isDevToolsOpened()) {
-        guest.devToolsWebContents?.focus()
-        await shown()
-      } else {
-        guest.once('devtools-opened', () => {
-          void shown()
-        })
-        guest.openDevTools({ mode: 'detach' })
-      }
+    case 'inspect':
+      await developerTools(guest, op, nativeEnabled(ctx))
       break
-    }
     case 'jumpSelection':
       await guest.executeJavaScriptInIsolatedWorld(218, [
         { code: '(' + jumpToSelection.toString() + ')()' },

@@ -22,7 +22,7 @@ import { moveGuest, send, type WindowContext } from './windows'
 const pages = new Map<number, NativePage>()
 const observed = new WeakSet<BaseWindow>()
 export const nativeMode = (mode: WindowOptions['mode']) =>
-  mode === 'browser' && process.env.ARC_NATIVE_PAGES !== '0'
+  mode !== 'settings' && process.env.ARC_NATIVE_PAGES !== '0'
 export const nativeEnabled = (ctx: WindowContext) => nativeMode(ctx.options.mode)
 
 function track(win: BaseWindow) {
