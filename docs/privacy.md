@@ -28,6 +28,10 @@ Tab previews are small images of the web page, including anything visible in it.
 
 Choose **Site Control Center** to change a site's permissions. Extensions and custom Boost scripts you enable may see and change page contents. Install only extensions you trust. A page capture may include names, account details or other private information. Review the image or document before sharing it.
 
+**Block common ads and trackers** in Settings → Advanced starts on. Use **Block Ads & Trackers** in Site Control Center to make an exception for one origin in this Profile. **Block Cookie Banners** in Settings → General starts off. It uses separate rules. Hiding a notice leaves the consent decision to you. If the page becomes unusable, turn the setting off and reload.
+
+Filtering uses local [subscription snapshots](../assets/filters/NOTICE.txt). The browser compares requests to the rules. For element hiding, the page’s isolated helper passes classes, IDs and link targets to the browser process on your computer. It does not send them to the list publishers. The browser neither downloads scripts from the publishers nor runs scriptlets in subscriptions. Changing the settings updates CSS immediately. Reload to retry requests the browser already blocked.
+
 **Allow websites to get your theme data** in Settings → Advanced starts off. When enabled, top-level HTTP and HTTPS pages can read the colors of their Space as CSS properties. This includes Peek and Little Arc. Incognito receives no colors. The properties contain no Profile or Space names, but a distinctive palette can help websites recognize your browser. Turning sharing off removes the properties from loaded pages. It cannot erase colors a site has already recorded.
 
 Arc Rebuilt is a development build. It has no automatic security update channel. Keep an independent backup and use a separate test profile when evaluating it.

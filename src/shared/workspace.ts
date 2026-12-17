@@ -91,6 +91,7 @@ export function defaults(): Preferences {
     routes: [{ id: uid(), match: 'contains', pattern: 'meet.google.com', target: 'current' }],
     pictureInPicture: true,
     blockAds: true,
+    blockCookieBanners: false,
     boosts: true,
     animations: true,
     sounds: true,

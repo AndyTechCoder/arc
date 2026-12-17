@@ -305,6 +305,15 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const [doc, setDoc] = useState<{ view: Electron.WebviewTag }>()
   const styleKey = useRef<string>('')
   const site = profile?.sites[webURL(page?.url ?? '')?.origin ?? '']
+  const lastFilters = useRef<{ view: Electron.WebviewTag; revision: string } | undefined>(undefined)
+  const revision = [settings.blockAds, site?.blockAds, settings.blockCookieBanners, page?.url].join('|')
+  useEffect(() => {
+    if (!doc || doc.view !== liveViews.get(id)) return
+    const prior = lastFilters.current
+    if (prior?.view === doc.view && prior.revision !== revision)
+      void doc.view.send('refresh-filters').catch(() => {})
+    lastFilters.current = { view: doc.view, revision }
+  }, [doc, id, revision])
   const pinned = !!page?.home
   const active = useUI((s) => current(s).page?.id === id)
   const focused = useUI((s) => s.focused)

@@ -90,3 +90,11 @@ Tests check the manifest for every source and destination, reject a damaged pack
 Electron owns the native windows, macOS menus, web sessions, browser permissions, disk writes and download jobs. Each web page uses its Profile's partition. The renderer owns the browser interface and ephemeral window state. Main-process IPC accepts requests from registered interface frames and checks guest ownership. Shared types, commands, transformations and import parsers are in `src/shared/`.
 
 The original app and its hosted services are outside this project. Onboarding is local, so the original account screens do not appear. Boost styling, Notes and Easels operate on the device. Proprietary services, live third-party integrations, DRM support, and a complete Chrome extension API are outside the verified behavior. The app icon, graphics and motion are independently drawn or implemented.
+
+## Content filtering
+
+Arc 1.177.0 ships EasyList and EasyPrivacy from 2026-12-03, revision [89b06ed](https://github.com/easylist/easylist/commit/89b06edd3143fdd7a1642a7895d4909ce64b08e0). Their independently licensed public data is included byte for byte, with separate [attribution and license terms](../assets/filters/NOTICE.txt). The two optional cookie subscriptions are snapshots of the public upstream lists named in the reference manifest. The build verifies the SHA-256 of each text file before creating local indexes.
+
+[Measurements on Arc 1.177](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#what-little-arcs-page-gets-boosts-blocking-theme-data-arc-11770-15-dec-2026-pauls-arc) used a named host, an IP address, an EasyList ad slot and a OneTrust notice. The same checks run on loopback in `tests/e2e/filters.spec.ts`. They also cover dynamic content, independent per-site exceptions, script requests and a second notice unique to the AdGuard list.
+
+The bundled lists are fixed snapshots. The current implementation matches subresource requests and injects ordinary CSS into top-level web pages. It omits scriptlets, extended selectors, automatic updates, regional subscriptions, and proprietary lists. Results differ on some sites.

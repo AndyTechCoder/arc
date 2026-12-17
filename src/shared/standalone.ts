@@ -43,6 +43,7 @@ export function separateWorkspace(
       animations: s.animations,
       sounds: s.sounds,
       blockAds: s.blockAds,
+      blockCookieBanners: s.blockCookieBanners,
       askDownload: s.askDownload,
       peek: s.peek,
       shiftPeek: s.shiftPeek,

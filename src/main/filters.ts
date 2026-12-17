@@ -1,66 +1,92 @@
 import { FiltersEngine, Request } from '@ghostery/adblocker'
-import type { Session } from 'electron'
+import type { FeaturesUpdate } from '@ghostery/adblocker-content'
+import type { Session, WebContents } from 'electron'
+import { readFileSync } from 'node:fs'
+import { isIP } from 'node:net'
+import { join } from 'node:path'
+import { webURL } from '../shared/urls'
 import type { WorkspaceStore } from './storage'
 
-// A small offline set is available even on the first launch. EasyList and
-// EasyPrivacy can be refreshed explicitly without sending browsing history.
-const baseline = [
-  'doubleclick.net',
-  'googlesyndication.com',
-  'googleadservices.com',
-  'adservice.google.com',
-  'adnxs.com',
-  'adsrvr.org',
-  'adform.net',
-  'amazon-adsystem.com',
-  'criteo.com',
-  'criteo.net',
-  'scorecardresearch.com',
-  'taboola.com',
-  'outbrain.com',
-  'adroll.com',
-  'pubmatic.com',
-  'rubiconproject.com',
-  'moatads.com',
-  'advertising.com',
-  'casalemedia.com',
-  'zedo.com',
-  'openx.net',
-  'smartadserver.com',
-  'quantserve.com',
-  'ads.twitter.com',
-  'connect.facebook.net/en_US/fbevents.js',
-  'bat.bing.com',
-  'analytics.tiktok.com',
-  'hotjar.com',
-  'google-analytics.com',
-  'analytics.google.com',
-  'pixel.wp.com',
-  'pixel.facebook.com',
-  'px.ads.linkedin.com',
-  'ads.yahoo.com',
-  'ads.reddit.com',
-]
-  .map((host) => '||' + host + '^$third-party')
-  .join('\n')
-let blocker = FiltersEngine.parse(baseline, { loadCosmeticFilters: false })
+type List = 'ads' | 'fanboy' | 'adguard'
+const indexes = new Map<List, FiltersEngine>()
+function index(name: List) {
+  let engine = indexes.get(name)
+  if (!engine) {
+    const file = readFileSync(join(__dirname, 'filters', name + '.bin'))
+    engine = FiltersEngine.deserialize(new Uint8Array(file))
+    indexes.set(name, engine)
+  }
+  return engine
+}
 
-export function loadFilters(text: string) {
-  blocker = FiltersEngine.parse(baseline + '\n' + text, { loadCosmeticFilters: false })
+// Keep the cookie lists independent of both the advertising preference and
+// a site's exception. Incognito sessions pass their own in-memory store.
+function active(store: WorkspaceStore, profileId: string, origin?: string) {
+  const { profiles, settings } = store.data
+  const lists: FiltersEngine[] = []
+  if (
+    settings.blockAds &&
+    (!origin || profiles.find((p) => p.id === profileId)?.sites[origin]?.blockAds !== false)
+  )
+    lists.push(index('ads'))
+  if (settings.blockCookieBanners) lists.push(index('fanboy'), index('adguard'))
+  return lists
 }
 
 export function installBlocker(ses: Session, store: WorkspaceStore, profileId: string) {
-  ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (request, callback) => {
-    if (request.resourceType === 'mainFrame' || !store.data.settings.blockAds) return callback({})
-    const site = request.webContents?.getURL() || request.referrer
-    const origin = URL.parse(site)?.origin
-    const profile = store.data.profiles.find((profile) => profile.id === profileId)
-    if (origin && profile?.sites[origin]?.blockAds === false) return callback({})
-    const check = Request.fromRawDetails({
-      url: request.url,
-      sourceUrl: site,
-      type: request.resourceType,
-    })
-    callback({ cancel: blocker.match(check).match })
+  ses.webRequest.onBeforeRequest(
+    { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
+    (request, callback) => {
+      if (request.resourceType === 'mainFrame') return callback({})
+      let cancel = false
+      try {
+        const contents = request.webContents
+        const site = (contents && !contents.isDestroyed() && contents.getURL()) || request.referrer
+        const lists = active(store, profileId, webURL(site)?.origin)
+        if (lists.length) {
+          const check = Request.fromRawDetails({
+            url: request.url,
+            sourceUrl: webURL(request.referrer)?.href ?? site,
+            type: request.resourceType,
+          })
+          cancel = lists.some((engine) => engine.match(check).match)
+        }
+      } catch (error) {
+        // A bad index must not strand Chromium's network callback.
+        console.warn('Could not apply request filters', error)
+      }
+      callback({ cancel })
+    },
+  )
+}
+
+// Only return local CSS to the isolated preload of the original document.
+// Never execute scriptlets, redirects or HTML rewrites from subscriptions.
+export function applyPageFilters(guest: WebContents, store: WorkspaceStore, profileId: string) {
+  guest.ipc.handle('arc:page-filters', (event, features?: FeaturesUpdate) => {
+    if (guest.isDestroyed() || !event.senderFrame || event.senderFrame !== guest.mainFrame) return null
+    const page = webURL(event.senderFrame.url)
+    if (!page || isIP(page.hostname.replace(/^\[|\]$/g, ''))) return null
+    const lists = active(store, profileId, page.origin)
+    if (!lists.length) return null
+    const url = page.href
+    const { hostname, domain } = Request.fromRawDetails({ url, type: 'mainFrame' })
+    const css = lists.map(
+      (engine) =>
+        engine.getCosmeticsFilters({
+          url,
+          hostname,
+          domain,
+          classes: features?.classes,
+          ids: features?.ids,
+          hrefs: features?.hrefs,
+          getBaseRules: !features,
+          getRulesFromHostname: !features,
+          getRulesFromDOM: !!features,
+          getExtendedRules: false,
+          getInjectionRules: false,
+        }).styles,
+    )
+    return css.filter(Boolean).join('\n')
   })
 }

@@ -21,6 +21,7 @@ import { pageMenu } from './menus'
 import { watchMenuTarget, picture } from './pageMedia'
 import { watchPlayer, exitPlayer } from './player'
 import { profileSession } from './sessions'
+import { applyPageFilters } from './filters'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
 import { startNavigation } from './navigationGuest'
@@ -227,6 +228,7 @@ export function allowGuests(ctx: WindowContext) {
       return
     }
     if (!ownsPage(ctx, launch)) return
+    applyPageFilters(guest, ctx.shared, launch.profileId)
     guest.ipc.on('arc:site-palette', (event) => {
       // A page can read its palette from its very first inline script.
       // Limit the synchronous reply to these CSS properties and this guest.

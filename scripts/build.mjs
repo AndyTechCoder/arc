@@ -1,3 +1,4 @@
+import { buildFilters } from './filters.mjs'
 import { buildMacWindow } from './mac-window.mjs'
 import { buildIcons } from './icons.mjs'
 import { build } from 'esbuild'
@@ -66,5 +67,6 @@ const [, , main, ui] = await Promise.all([
     loader: { '.woff2': 'file', '.svg': 'file', '.png': 'file' },
     assetNames: 'assets/[name]-[hash]',
   }),
+  buildFilters(),
 ])
 await writeNotices([main, ui])

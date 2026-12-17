@@ -1,0 +1,40 @@
+Independent filter subscriptions
+
+These data files retain their original licenses. The .txt files are unmodified
+subscriptions, stored with lossless gzip compression in the repository. Each
+.bin file is a local search index of the corresponding list or lists. The
+same license covers each index as its sources. The application reads them as
+data. Rebuild the indexes from the text with scripts/filters.mjs in
+https://github.com/AndyTechCoder/arc.
+
+EasyList and EasyPrivacy
+The EasyList authors (https://easylist.to/)
+Version 202612031505, December 3, 2026
+Upstream revision 89b06edd3143fdd7a1642a7895d4909ce64b08e0
+https://easylist.to/easylist/easylist.txt
+https://easylist.to/easylist/easyprivacy.txt
+License statement at https://easylist.to/pages/licence.html
+Distributed under Creative Commons Attribution-ShareAlike 3.0 Unported
+https://creativecommons.org/licenses/by-sa/3.0/
+The ads.bin index combines EasyList with EasyPrivacy under those terms.
+
+Easylist Cookie List (CookieMonster by Fanboy)
+Fanboy and The EasyList authors (https://easylist.to/)
+December 16, 2026 at 21:00 UTC
+https://secure.fanboy.co.nz/fanboy-cookiemonster.txt
+Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+CookieMonster.txt and fanboy.bin
+
+AdGuard Cookie Notices filter
+AdGuard and contributors
+Version 2.1.2.22, December 16, 2026
+https://github.com/AdguardTeam/AdguardFilters
+https://filters.adtidy.org/extension/ublock/filters/18.txt
+GNU General Public License version 3
+See AdGuard-LICENSE.txt for the complete terms.
+AdGuardCookies.txt and adguard.bin
+
+The subscriptions are provided without warranty. Users can read the exact
+source data, including all license headers, alongside the indexes under
+dist/filters in the application archive.

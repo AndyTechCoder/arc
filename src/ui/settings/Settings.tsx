@@ -129,6 +129,7 @@ function General() {
     <>
       <Card>
         <Option label="Warn before quitting" name="warnBeforeQuit" />
+        <Option label="Block Cookie Banners" name="blockCookieBanners" />
         <Row label="Appearance">
           <Choice
             label="Appearance"

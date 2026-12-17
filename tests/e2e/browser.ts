@@ -196,6 +196,28 @@ export const test = base.extend<Fixtures>({
       if (uri === '/redirect') {
         res.writeHead(302, { Location: '/next' })
         res.end()
+      } else if (uri === '/filters' || uri === '/filters-peek') {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "style-src 'none'",
+        })
+        res.end(`<!doctype html><title>Filter test</title>
+              <script>window.loads=[]</script>
+              <script src="/ads/cbr.js"></script>
+              <script src="/_lib/ga.js"></script>
+              <script src="/cookie-notice-demo.js"></script>
+              <script src="/ordinary.js"></script>
+              <main id="article">Ordinary page content</main>
+              <div class="ad--300x250">An ad</div>
+              <div id="onetrust-banner-sdk"><button onclick="window.consent=true">Accept</button></div>
+              <div class="coksima-consent-wrapper">Second notice</div>
+              <input id="draft" value="draft">
+              <a href="/filters-peek" id="link">Another story</a>`)
+      } else if (
+        ['/ads/cbr.js', '/_lib/ga.js', '/cookie-notice-demo.js', '/ordinary.js'].includes(uri)
+      ) {
+        res.writeHead(200, { 'Content-Type': 'application/javascript', 'Cache-Control': 'no-store' })
+        res.end('window.loads.push(' + JSON.stringify(uri) + ')')
       } else if (uri === '/palette') {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',

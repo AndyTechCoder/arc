@@ -182,6 +182,7 @@ export interface Preferences {
   routes: Route[]
   pictureInPicture: boolean
   blockAds: boolean
+  blockCookieBanners: boolean
   boosts: boolean
   animations: boolean
   sounds: boolean
