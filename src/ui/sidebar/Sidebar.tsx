@@ -39,6 +39,7 @@ import {
   notifyError,
 } from '../store'
 import { LineEdit, IconButton, Keys } from '../common/Controls'
+import { FolderContents } from './FolderContents'
 import { Dock } from './Dock'
 import { GithubMark, ArchiveIcon, Favicon, FolderIcon, PlusIcon } from '../common/Icons'
 import { Address, WindowHeader } from '../browser/Toolbar'
@@ -707,13 +708,11 @@ function Row({
         )}
       </div>
       {folder && (
-        <div className={'folder-contents' + (children.length ? ' open' : '')}>
-          <div>
-            {children.map((id) => (
-              <Row key={id} item={s.data.items[id]} depth={depth + 1} />
-            ))}
-          </div>
-        </div>
+        <FolderContents open={open} visible={children.length > 0} motion={s.data.settings.animations}>
+          {children.map((id) => (
+            <Row key={id} item={s.data.items[id]} depth={depth + 1} />
+          ))}
+        </FolderContents>
       )}
     </>
   )

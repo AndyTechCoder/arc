@@ -363,7 +363,9 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
   const status = page && s.awake[page.id]
   const internal = page?.url.startsWith('arc://')
   const label = !page
-    ? 'Search or Enter URL…'
+    ? wide
+      ? 'Search or Enter URL…'
+      : 'Search...'
     : status?.loading && !status.hasDocument && page.title === displayURL(page.url)
       ? 'about:blank'
       : internal
@@ -398,7 +400,24 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
         data-tip-cursor
         onClick={edit}
       >
-        {!page && <Search size={14} strokeWidth={2.1} />}
+        {!page &&
+          (wide ? (
+            <Search size={14} strokeWidth={2.1} />
+          ) : (
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 14 14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="6.43" cy="6.43" r="4.625" />
+              <path d="M9.77 9.77 12.2 12.2" />
+            </svg>
+          ))}
         <span dir="ltr">{label}</span>
       </button>
       {page && !wide && !quoting && (
