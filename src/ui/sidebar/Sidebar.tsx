@@ -1,3 +1,4 @@
+import { InstantRow } from './InstantRow'
 import { GroupHeading, TodayDivider } from './Today'
 import { PinTitle } from './PinTitle'
 import { pageLabel } from '../../shared/tabTitles'
@@ -202,7 +203,12 @@ function Favorite({ item }: { item: Tab }) {
   const s = useUI()
   const page = activePage(item)
   const { tab, space } = useListSelection()
-  const selected = tab?.id === item.id && !(space.id === s.spaceId && choosingNewTab(s))
+  const selected =
+    tab?.id === item.id &&
+    !(
+      space.id === s.spaceId &&
+      (choosingNewTab(s) || (s.instant?.spaceId === space.id && s.instant.active))
+    )
   const status = s.awake[page.id]
   const title = titleOf(item)
   const home = page.home ?? page
@@ -498,7 +504,12 @@ function Row({
   const open = folder && (s.layout.folders[item.id] ?? item.open)
   const page = !folder && activePage(item)
   const split = !folder && item.pages.length > 1
-  const selected = tab?.id === item.id && !(space.id === s.spaceId && choosingNewTab(s))
+  const selected =
+    tab?.id === item.id &&
+    !(
+      space.id === s.spaceId &&
+      (choosingNewTab(s) || (s.instant?.spaceId === space.id && s.instant.active))
+    )
   const away = !split && page && page.home && page.url !== page.home.url
   const pull = !folder && item.pull
   const owner = pull && s.data.items[pull.managedBy]
@@ -821,7 +832,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
             pinned.map((id) => <Row key={id} item={s.data.items[id]} />)
           )}
         </div>
-        {!!today.length && <TodayDivider space={space} />}
+        {(!!today.length || s.instant?.spaceId === space.id) && <TodayDivider space={space} />}
         <div
           className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}
         >
@@ -840,6 +851,9 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
             <span>New Tab</span>
             <Keys action="newTab" />
           </button>
+          {s.instant?.spaceId === space.id && (
+            <InstantRow job={s.instant} current={s.instant.active && !adding} />
+          )}
           {today.flatMap((id, i) => {
             const group = tabById(s.data, id)?.todayGroup
             const row = <Row key={id} item={s.data.items[id]} today />

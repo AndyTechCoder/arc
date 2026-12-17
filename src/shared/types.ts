@@ -211,6 +211,7 @@ export interface Preferences {
   tidyTitles: boolean
   tidyDownloads: boolean
   hoverCards: boolean
+  instantLinks: boolean
   chatGPT: boolean
   suggestionsNoticeDismissed?: boolean
   includeFavorites: boolean

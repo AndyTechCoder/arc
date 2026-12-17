@@ -140,6 +140,11 @@ function Max() {
       </p>
       <Card>
         <Option
+          name="instantLinks"
+          label="Instant Links"
+          help="Press Shift + Enter on a web search to open the top result. Searches use your Profile’s engine, with Bing as a fallback for Google."
+        />
+        <Option
           name="hoverCards"
           label="5-Second Previews"
           help="Hover over results on Google, X and Hacker News, or hold Shift as you hover over a link. Arc contacts the destination without cookies and summarizes public pages on this device."

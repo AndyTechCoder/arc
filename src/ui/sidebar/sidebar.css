@@ -1915,3 +1915,15 @@
   margin: 0;
   opacity: 0;
 }
+
+.instant-result:not(.failed) .row-icon svg {
+  animation: search-flower 1s linear infinite;
+}
+.instant-result.failed .row-close {
+  display: grid;
+}
+@keyframes search-flower {
+  to {
+    transform: rotate(1turn);
+  }
+}

@@ -331,3 +331,9 @@ The former Max service’s responses cannot be reproduced. The replacement sugge
 The loading shape is 300 × 52 pt and the short same-site card is 300 × 86 pt. The response may have a 100 pt banner. The timing uses 1,050 ms at rest, a 250 ms entrance and a 140 ms withdrawal. Staged rows simulate the old streaming response. Text and icon choices differ from the old cloud model. The exported image is a light 304 pt composition at 3×, independent of the Space. On macOS the pasteboard also gets flat RTFD or TIFF. The footer identifies this independent browser.
 
 The local test documents use the same selectors with a simulated transport. Tests inspect headers, clipboard pixels, link movement, removed elements, cancellation and private network filtering. These tests do not exercise a real Apple Intelligence model or depend on a live site’s markup.
+
+## Instant Links
+
+The [search and layout examples](https://github.com/VictorKildahl/cra/issues/407) informed the Shift-Return behavior, search row and placement of results. The local planner recognizes requests for a single page, a set of tabs, a folder, or a split. It limits each request to six queries, ten pages and four panes. Apple Intelligence can suggest search phrases on supported Macs. Rankings come from public search result pages and can change with provider markup, region and language. When a ranking is unreadable the browser opens the usual search page. The [privacy notes](privacy.md#instant-links) describe the Bing fallback.
+
+The planner matched page counts and layouts on 49 examples used during development. That check measures interpretation of the request. It does not establish live result quality. The browser tests use a controlled results page with a sponsored link, duplicates and a delayed response to check ordering, cancellation, focus and layout.

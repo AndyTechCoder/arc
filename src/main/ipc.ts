@@ -1,4 +1,5 @@
 import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
+import { instantLinks, stopInstant } from './instantLinks'
 import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
 import { extensionMenu } from './extensionMenu'
@@ -294,6 +295,8 @@ export function serveIPC(
           y: Math.round(point.y),
         })
     },
+    instantLinks,
+    stopInstant,
     hoverSummary,
     stopPreview,
     copyPreview,

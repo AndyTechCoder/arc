@@ -21,6 +21,7 @@ import { Keys } from '../common/Controls'
 import { ChatGlyph } from './ChatGlyph'
 import { CommandGlyph } from './CommandGlyph'
 import { SuggestionsNotice } from './SuggestionsNotice'
+import { startInstant } from './instant'
 import { runResult } from './run'
 import { useResultScroll } from './useResultScroll'
 import { useFieldHistory } from './useFieldHistory'
@@ -205,6 +206,19 @@ export function CommandBar({ bar }: { bar: Bar }) {
       step(e.key === 'ArrowDown' || e.key === 'n' ? 1 : -1)
     } else if (e.key === 'Enter') {
       e.preventDefault()
+      if (
+        e.shiftKey &&
+        !scope &&
+        bar.mode === 'new' &&
+        !bar.destination &&
+        state.options.mode === 'browser' &&
+        state.data.settings.instantLinks
+      ) {
+        if (e.metaKey || e.ctrlKey) return
+        if (top?.kind === 'search' && !top.chat) startInstant(top.title, e.altKey)
+        else run(top)
+        return
+      }
       run(top, e.metaKey || e.ctrlKey, e.shiftKey)
     } else if (e.key === 'Tab') {
       e.preventDefault()

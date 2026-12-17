@@ -33,6 +33,7 @@ import {
 } from '../../shared/workspace'
 import { displayURL, internalURL, routeFor, webURL } from '../../shared/urls'
 import {
+  cancelInstant,
   current,
   get,
   hidePanel,
@@ -724,6 +725,10 @@ export function closeCurrent() {
   }
   if (state.peek) {
     closePeek()
+    return
+  }
+  if (state.instant?.active && state.instant.spaceId === state.spaceId) {
+    cancelInstant()
     return
   }
   const { tab, profile } = current()

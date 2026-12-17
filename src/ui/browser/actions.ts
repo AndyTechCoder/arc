@@ -21,6 +21,7 @@ import {
 } from '../../shared/workspace'
 import { asAddress, cleanURL, hostOf, markdownLink, webURL } from '../../shared/urls'
 import {
+  cancelInstant,
   current,
   dismiss,
   get,
@@ -315,6 +316,10 @@ export function escape() {
   }
   if (s.peek) {
     closePeek()
+    return
+  }
+  if (s.instant?.active && s.instant.spaceId === s.spaceId && !s.drag && !s.editing) {
+    cancelInstant()
     return
   }
   if (s.multi.length || s.drag || s.editing || s.edge || s.downloadPopup) {

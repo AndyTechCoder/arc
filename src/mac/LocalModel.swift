@@ -48,6 +48,15 @@ struct LinkPreview {
 }
 
 @available(macOS 26.0, *)
+@Generable
+struct BrowserSearches {
+    @Guide(description: "A concise title for the requested collection of pages")
+    var title: String
+    @Guide(description: "One search phrase per distinct subject. Usually one. No URLs or commentary.")
+    var queries: [String]
+}
+
+@available(macOS 26.0, *)
 private func answer(_ task: String, _ input: String) async throws -> [String: Any] {
     let language = Locale.preferredLanguages.first ?? "en"
     let instructions = """
@@ -68,6 +77,20 @@ private func answer(_ task: String, _ input: String) async throws -> [String: An
         let result = try await session.respond(to: Prompt(input), generating: PinNames.self,
                                                 options: options).content
         return ["filtered": result.filtered, "rewritten": result.rewritten]
+    case "searches":
+        let session = LanguageModelSession {
+            instructions
+            """
+            A browser user asked for one or more web pages. Convert their phrase into a minimal list of search terms.
+            Preserve their language, quoted text, names, locations, dates and site restrictions. Use one search
+            for a single topic even if they want several results or a folder. Use one per topic when comparing
+            different items side by side. Omit instructions about the tab layout, result count and browser.
+            Never invent destinations. Keep the terms close to the original phrase.
+            """
+        }
+        let result = try await session.respond(to: Prompt(input), generating: BrowserSearches.self,
+            options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 280)).content
+        return ["title": result.title, "queries": result.queries]
     case "preview":
         let session = LanguageModelSession {
             instructions

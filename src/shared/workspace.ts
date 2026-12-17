@@ -101,6 +101,7 @@ export function defaults(): Preferences {
     tidyTitles: false,
     tidyDownloads: false,
     hoverCards: false,
+    instantLinks: false,
     chatGPT: false,
     includeFavorites: true,
     shortcuts: {},

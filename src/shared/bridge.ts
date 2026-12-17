@@ -329,6 +329,11 @@ export interface Requests {
   globalLittle: [boolean, boolean]
   defaultBrowser: [undefined, boolean]
   deleteProfile: [ID, boolean]
+  instantLinks: [
+    { ticket: ID; spaceId: ID; profileId: ID; query: string },
+    import('./instantLinks').InstantResults | undefined,
+  ]
+  stopInstant: [ID, void]
   hoverSummary: [{ id: string; guestId: number; url: string }, import('./hoverCard').HoverAnswer]
   stopPreview: [string, void]
   copyPreview: [{ text: string } | { image: string }, boolean]

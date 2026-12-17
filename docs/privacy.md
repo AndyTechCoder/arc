@@ -14,6 +14,12 @@ In **Settings → Profiles**, choose the Profile and turn on **Include search en
 
 **ChatGPT in the Command Bar** is off by default. Enabling it adds a local suggestion and a dedicated composer. In that composer typing stays on the device. Choosing Ask ChatGPT or submitting a message opens `https://chatgpt.com/?q=…` with your text in the URL. The site receives the message and can associate it with your signed-in account. The URL can be saved in the sidebar, local history, exported tabs and backups. A regular search outside the composer still follows your search provider settings.
 
+## Instant Links
+
+Instant Links starts off. In a regular browser window, pressing Shift-Return on a search can turn the text into several queries using local rules or the on-device model. The browser sends the queries to the Profile’s search engine. If it cannot read any results from Google, it also tries Bing. The lookup omits cookies and referrer and runs no page scripts. Kagi and Perplexity open standard search pages. Option-Shift-Return opens a search on Perplexity.
+
+Matching results open automatically in the selected Profile, including background tabs. Those visits use your normal cookies and permissions. They can appear in History, the sidebar and backups. Results may be inaccurate. For sensitive searches use ordinary Return to review links yourself. Closing the pending row stops the lookup but cannot recall requests already sent.
+
 ## Link previews
 
 5-Second Previews starts off. When enabled in a regular browser window, resting the pointer on an eligible link contacts the destination even if you never click. The site can see your IP address and the requested path, including query parameters. No Profile cookies, referrer or form contents are included. The request follows up to three HTTPS redirects and may also retrieve a same-origin page image and icon. It skips local, private, nonstandard-port and proxy-only destinations. Incognito, Little Arc and Blank Window omit the feature.

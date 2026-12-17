@@ -131,6 +131,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   awake: Record<ID, GuestState>
   webUIHistory: Record<ID, PageHistory & { reload?: number }>
   multi: ID[]
+  instant?: { ticket: ID; spaceId: ID; profileId: ID; query: string; active: boolean; failed?: boolean }
   tidyToday?: Record<ID, { key: string; phase: 'working' | 'settling' | 'done' }>
   pinRenames?: Record<ID, { was: string; name: string; token: string }>
   sidebarReveal?: { spaceId: ID; id: ID }
@@ -286,6 +287,7 @@ export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.space
   s.spaceId = spaceId
   s.sidebarRing = undefined
   s.selected[spaceId] = id
+  if (s.instant) s.instant.active = false
   syncPeeks(s, id)
   s.find = undefined
   s.multi = []
@@ -318,6 +320,12 @@ function reconcile(s: BrowserState) {
     if (!s.data.spaces.some((sp) => sp.id === id)) delete s.layout.collapsed[id]
   if (!s.data.spaces.some((space) => space.id === s.spaceId)) s.spaceId = s.data.spaces[0].id
   const { space, profile } = current(s)
+  if (
+    s.instant &&
+    (!s.data.settings.instantLinks ||
+      !s.data.spaces.some((sp) => sp.id === s.instant?.spaceId && sp.profileId === s.instant.profileId))
+  )
+    s.instant = undefined
   const selectedId = s.selected[space.id]
   if (
     selectedId &&
@@ -614,6 +622,15 @@ export function init(boot: Bootstrap) {
       guest.loading = false
     }
   }
+}
+
+export function cancelInstant() {
+  const job = get().instant
+  if (!job) return
+  update((s) => {
+    s.instant = undefined
+  })
+  void request('stopInstant', job.ticket).catch(() => {})
 }
 
 export function hidePanel(s: BrowserState) {
