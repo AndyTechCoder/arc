@@ -59,14 +59,22 @@ test('the Library translates the page during a swipe and keeps its layout when s
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 736, width: 786 })
   await d.snap(info.outputPath('library-paged.png'))
   expect(await d.guest('[innerWidth,innerHeight]')).toEqual(original)
-  expect(await d.guest('sizes')).toEqual([])
+  expect(
+    await d.guest(
+      'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(sizes))))',
+    ),
+  ).toEqual([])
   await p.getByText('Archived Tabs', { exact: true }).click()
   await expect(p.getByLabel('Search Archive')).toBeFocused()
   await p.mouse.move(100, 300)
   await p.mouse.wheel(235, 0)
   await expect(p.locator('.library')).toHaveCount(0)
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 228, width: 786 })
-  expect(await d.guest('sizes')).toEqual([])
+  expect(
+    await d.guest(
+      'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(sizes))))',
+    ),
+  ).toEqual([])
   await d.guestKey('S', [primary])
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 10, width: 1004 })
   await d.guestKey('L', [primary, 'shift'])
@@ -299,7 +307,13 @@ test('a draft reached from a floating Sidebar leaves the hidden tab at its full 
   const frame = p.locator('.page-frame.active.visible')
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 10, width: 1004 })
   await expect.poll(() => d.guest('innerWidth')).toBe(1004)
-  await d.guest('window.sizes=[];addEventListener("resize",()=>sizes.push(innerWidth));true')
+  // Chromium exposes the new innerWidth before the next frame delivers
+  // the resize from hiding the Sidebar. Observe only the draft transition.
+  await d.guest(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+    window.sizes = []
+    addEventListener("resize", () => sizes.push(innerWidth))
+    resolve(true)
+  })))`)
   await p.mouse.move(2, 199)
   await expect(p.locator('.app')).toHaveClass(/\bedge\b/)
   await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5.5, width: 228 })
@@ -321,7 +335,11 @@ test('a draft reached from a floating Sidebar leaves the hidden tab at its full 
   await expect(p.locator('.draft-sidebar')).toHaveCount(0)
   await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 10, width: 1004 })
-  expect(await d.guest('sizes')).toEqual([])
+  expect(
+    await d.guest(
+      'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(sizes))))',
+    ),
+  ).toEqual([])
 })
 
 test('the 165 point dark draft stacks Profile, wraps its subtitle and keeps every action reachable', async ({

@@ -20,7 +20,17 @@ test('Developer bar, site preferences, split controls and zoom follow the active
   await field.click()
   await field.fill(d.url + 'next')
   await expect(field).toBeFocused()
-  await p.keyboard.press('Enter')
+  // Return transfers focus to the live page. Dispatch the full keystroke
+  // to the focused window before the guest can take the key-up from CDP.
+  const win = await d.app.browserWindow(p)
+  try {
+    await win.evaluate((w) => {
+      w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' })
+      w.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' })
+    })
+  } finally {
+    await win.dispose()
+  }
   await d.ready('Italian Gardens')
   await developer.getByLabel('Site Settings').click()
   const card = p.locator('.site-card')

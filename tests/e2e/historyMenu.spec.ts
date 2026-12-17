@@ -89,7 +89,8 @@ test('a history item jumps to its settings subpage, while modifier-click opens i
   await d.open('arc://settings')
   const p = d.page
   const web = p.locator('.web-settings')
-  await web.getByRole('button', { name: 'Privacy and security', exact: true }).click()
+  await expect(web).toHaveAttribute('data-compact', 'true')
+  await web.locator('main').getByRole('button', { name: 'Privacy and security', exact: true }).click()
   await web.getByRole('button', { name: 'Security', exact: true }).click()
   const back = p.getByRole('button', { name: 'Back', exact: true }).first()
   await back.click({ button: 'right' })
