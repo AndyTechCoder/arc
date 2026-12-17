@@ -78,11 +78,16 @@ export function library(section: LibrarySection) {
   showLibrary(get().library === section ? undefined : section)
 }
 
-export function copyText(text: string, message = 'Copied Current URL', shareURL?: string) {
-  if (!text) return
-  void request('clipboard', { text })
-    .then(() => toast(message, undefined, undefined, shareURL))
-    .catch(notifyError)
+export async function copyText(text: string, message = 'Copied Current URL', shareURL?: string) {
+  if (!text) return false
+  try {
+    await request('clipboard', { text })
+    toast(message, undefined, undefined, shareURL)
+    return true
+  } catch (error) {
+    notifyError(error)
+    return false
+  }
 }
 
 export async function copyPages(pages: Page[], mode = 'copy') {
@@ -96,7 +101,7 @@ export async function copyPages(pages: Page[], mode = 'copy') {
       ? 'Copied URL' + type
       : 'Copied Current URL'
     : 'Copied ' + pages.length + ' URLs' + type
-  copyText(links.join('\n'), label, single && mode === 'copy' ? links[0] : undefined)
+  return copyText(links.join('\n'), label, single && mode === 'copy' ? links[0] : undefined)
 }
 
 export function createFolder(position?: Position, ids = get().multi) {

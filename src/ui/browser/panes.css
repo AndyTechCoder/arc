@@ -3,7 +3,7 @@
   inset: 10px 10px 10px var(--width);
   transition: left 0.29s var(--ease);
   --frame-radius: 6px;
-  --frame-shadow: 0 1px 4px #00000020, 0 1px 13px #00000014, 0 0 0 0.5px #00000009;
+  --frame-shadow: 0 0.8px 7.2px rgb(0 0 0 / 0.26);
 }
 .sidebar-hidden .panes {
   left: 10px;
@@ -24,11 +24,11 @@
 .empty-page {
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse 42% 46% at 50% 42%, #fff 0%, #f5f5f6 100%);
+  background: rgb(255 255 255 / 0.65);
   overflow: hidden;
 }
 .dark .empty-page {
-  background: radial-gradient(ellipse 70% 65%, #27272b, #202025);
+  background: rgb(255 255 255 / 0.1);
 }
 .private-page {
   max-width: 370px;
@@ -688,12 +688,6 @@ webview {
 }
 .little-toolbar {
   height: 46px;
-}
-.empty-page {
-  background: rgb(255 255 255/0.73);
-}
-.dark .empty-page {
-  background: rgb(255 255 255/0.11);
 }
 .internal.utility {
   display: block;

@@ -60,6 +60,7 @@ import {
   focusContent,
 } from './navigation'
 import { copyPages, execute } from './actions'
+import { CopyButton } from './CopyButton'
 
 function activate(p?: Page) {
   if (!p) return
@@ -411,9 +412,13 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
               <Camera size={15} />
             </IconButton>
           )}
-          <IconButton label="Copy URL" action="copy" onClick={() => void copyPages([page])}>
-            <Link size={15} strokeWidth={2.1} />
-          </IconButton>
+          {wide ? (
+            <IconButton label="Copy URL" action="copy" onClick={() => void copyPages([page])}>
+              <Link size={15} strokeWidth={2.1} />
+            </IconButton>
+          ) : (
+            <CopyButton page={page} sidebar />
+          )}
           <IconButton
             label="Site Control Center"
             className={'site-trigger ' + (s.panel?.kind === 'site' ? 'active' : '')}
@@ -574,9 +579,7 @@ function BarAddress({ page, peek = false }: { page: Page; peek?: boolean }) {
       }}
     >
       {quoting && <QuoteButton page={page} />}
-      <IconButton label="Copy Current URL" action="copy" onClick={() => void copyPages([page])}>
-        <Link size={15} />
-      </IconButton>
+      <CopyButton page={page} />
       <button
         className="toolbar-url"
         aria-label="Edit URL"

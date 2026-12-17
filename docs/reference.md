@@ -20,6 +20,8 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | Developer Mode | Separate Reload and chevron hover targets, persistent cache preference per hostname, a one-time shortcut, and the site popover anchored to the sidebar | `src/ui/browser/Toolbar.tsx`, `tests/e2e/refresh.spec.ts` |
 | Main page | x 228, y 10, right and bottom margins 10 | `src/ui/browser/Panes.tsx` |
 | Favorites | 47 high, 8 gap, four tiles in one row down to 228, then two rows at 227 | `src/shared/sidebar.ts` |
+| Copy URL | The sidebar’s 30 pt and toolbar’s 24 pt buttons draw a check between 170 and 310 ms and restore their links after 1.26 s. Keyboard and Developer Mode copies show only the toast | `src/ui/browser/CopyButton.tsx`, `tests/e2e/copy.spec.ts` |
+| Empty Space | A floating sidebar stays open across blur. The empty card uses white at 65% in Light or 10% in Dark and shares the page shadow | `src/ui/App.tsx`, `tests/e2e/windows.spec.ts` |
 | Window dragging | 60 pt from the card's top including the toolbar, 14 pt clear for the scrollbar. The first drag event sets the origin | `src/shared/windowDrag.ts`, `src/main/windowDrag.ts`, `src/mac/window.m` |
 | Haptics | One change per drop position, including when crossing the halfway point of a row. Sidebar width and trackpad paging use alignment feedback. Physical feel needs a local Mac check | `src/shared/sidebar.ts`, `src/mac/window.m` |
 | Full screen | Hidden sidebar removes the 10 pt inset and rounding. The floating sidebar sits 5 pt in on the full screen, 5.5 in a window. The reveal settles after a 4 pt overshoot | `src/shared/edge.ts`, `tests/e2e/windows.spec.ts` |

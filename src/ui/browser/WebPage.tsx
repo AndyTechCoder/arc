@@ -59,7 +59,7 @@ function engage(id: ID) {
     if (found && current(s).tab?.id === found.tab.id) changeActivePage(s, found.tab, id)
     s.multi = []
     s.library = undefined
-    s.edge = false
+    if (s.edge && !document.querySelector('.sidebar:hover')) s.edge = false
     if (s.panel?.kind === 'bar' || s.panel?.kind === 'site') s.panel = undefined
   })
 }

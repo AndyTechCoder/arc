@@ -61,6 +61,9 @@
     0px 3px 18px 1px rgb(0 0 0 / 0.15),
     0 5px 36px rgb(0 0 0 / 0.04);
 }
+.sidebar-hidden.edge.hold-sidebar .sidebar {
+  transition: none;
+}
 .fullscreen.sidebar-hidden .sidebar {
   --edge-inset: 5px;
 }

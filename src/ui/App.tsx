@@ -5,7 +5,7 @@ import { PlayerControls } from './sidebar/PlayerControls'
 import { useEdge } from './sidebar/useEdge'
 import { usePaging } from './sidebar/paging'
 import { themeValues } from '../shared/themes'
-import { current, request, useUI } from './store'
+import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
 import { LittleToolbar } from './browser/Toolbar'
 import { Panes } from './browser/Panes'
@@ -51,10 +51,26 @@ export function App() {
     !drafting &&
     !showingLibrary
   const mac = state.platform === 'darwin'
-  const edge = state.edge && hidden
+  const held = hidden && !page && !state.intro
+  const edge = (state.edge || held) && hidden
+  const previouslyEmpty = useRef(held)
+  useLayoutEffect(() => {
+    // A window with no selection must leave navigation available, even
+    // while inactive. After a selection keep it only under the pointer.
+    const releasing = previouslyEmpty.current && !held
+    previouslyEmpty.current = held
+    if (held && !state.edge)
+      update((s) => {
+        s.edge = true
+      })
+    else if (releasing && state.edge && (!hidden || !document.querySelector('.sidebar:hover')))
+      update((s) => {
+        s.edge = false
+      })
+  }, [held, state.edge, hidden])
   const player = !!state.mediaFullscreen && !little && !settings && !state.intro
   const playerPanel = player && (edge || !!state.panel || !!state.permissions.length)
-  useEdge(hidden && state.focused && !state.intro)
+  useEdge(hidden && !held && state.focused && !state.intro)
   const spring = useMemo(() => edgeSpring(state.layout.sidebarWidth), [state.layout.sidebarWidth])
   const shield =
     !!state.panel &&
@@ -77,6 +93,7 @@ export function App() {
     !state.data.settings.animations ? 'reduce-motion' : '',
     hidden ? 'sidebar-hidden' : '',
     edge ? 'edge' : '',
+    held ? 'hold-sidebar' : '',
     state.focused ? '' : 'inactive',
     little ? 'little' : '',
     state.options.mode === 'blank' ? 'standalone' : '',

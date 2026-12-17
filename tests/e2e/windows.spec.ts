@@ -346,3 +346,53 @@ test('element full screen also reveals the sidebar and returns to the original l
     .poll(() => p.locator('.page-frame.visible').boundingBox())
     .toMatchObject({ x: 228, y: 10 })
 })
+
+test('the empty card holds the undocked sidebar through blur then releases it when a tab is chosen', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const root = p.locator('.app')
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  const card = p.locator('.empty-page')
+  await expect(card).toBeVisible()
+  await p.mouse.move(697, 450)
+  await p.keyboard.press(mod + '+s')
+  await expect(root).toHaveClass(/hold-sidebar/)
+  await expect(p.locator('.edge-sensor')).toHaveCount(0)
+  await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5.5, y: 5.5 })
+  await expect.poll(() => card.boundingBox()).toEqual({ x: 10, y: 10, width: 1004, height: 620 })
+  await p.mouse.move(720, 400)
+  const next = d.app.waitForEvent('window')
+  await p.keyboard.press(mod + '+Comma')
+  const prefs = await next
+  await expect(root).toHaveClass(/inactive/)
+  await expect(p.locator('.sidebar')).toBeVisible()
+  await closeNative(d, prefs)
+  const main = await d.app.browserWindow(p)
+  await main.evaluate((w) => w.focus())
+  await main.dispose()
+  await expect(root).not.toHaveClass(/inactive/)
+  await d.snap(info.outputPath('empty-window.png'))
+  const dark = await root.evaluate((el) => el.classList.contains('dark'))
+  await expect(card).toHaveCSS(
+    'background-color',
+    dark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.65)',
+  )
+  await p.getByRole('button', { name: 'Show Sidebar', exact: true }).click()
+  await expect(root).not.toHaveClass(/sidebar-hidden/)
+  await p.getByRole('button', { name: 'Hide Sidebar', exact: true }).click()
+  await expect(root).toHaveClass(/hold-sidebar/)
+  await p.getByRole('button', { name: 'Switch to Personal', exact: true }).click()
+  await expect(card).toHaveCount(0)
+  await expect(root).not.toHaveClass(/hold-sidebar/)
+  await expect(root).toHaveClass(/edge/)
+  await p.mouse.move(740, 318)
+  await expect(root).not.toHaveClass(/edge/)
+  await p.evaluate(() => window.arc.request('command', { id: 'nextSpace' }))
+  await expect(root).toHaveClass(/hold-sidebar/)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await p.mouse.move(618, 282)
+  await expect(root).not.toHaveClass(/edge/)
+})

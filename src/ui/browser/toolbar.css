@@ -554,3 +554,17 @@
     display: none;
   }
 }
+
+.url-actions .icon-btn.confirm-url {
+  height: 30px;
+  width: 30px;
+}
+.copy-feedback {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.copy-feedback svg {
+  grid-area: 1 / 1;
+  transform-origin: center;
+}
