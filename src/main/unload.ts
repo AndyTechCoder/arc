@@ -157,6 +157,15 @@ export async function confirmHandoff(guest: WebContents, target: WindowContext) 
   return allowed
 }
 
+export function confirmSidebarRestore(context: WindowContext) {
+  return confirm(
+    candidates(
+      (entry) => entry.context.store === context.store && entry.context.options.mode === 'browser',
+    ),
+    context,
+  )
+}
+
 export function confirmPages(context: WindowContext, ids: string[]) {
   const pages = new Set(ids)
   return confirm(candidates((entry) => entry.context.store === context.store && pages.has(entry.pageId)))

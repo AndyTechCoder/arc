@@ -179,6 +179,11 @@ export type ScriptAction =
   | { type: 'close' | 'select' | 'back' | 'forward' | 'reload' | 'stop'; spaceId: string; tabId: string }
 
 export interface Requests {
+  sidebarBackups: [undefined, import('./recovery').BackupEntry[]]
+  saveSidebar: [undefined, string]
+  previewSidebar: [string, import('./recovery').BackupPreview]
+  removeBackup: [string, void]
+  restoreSidebar: [string, boolean]
   shareSources: [{ id: string; type: Exclude<SurfaceKind, 'tab'> }, ShareSource[]]
   chooseDisplay: [{ id: string; source?: string; audio?: boolean }, void]
   stopDisplay: [string, void]
@@ -270,6 +275,7 @@ export interface Requests {
 }
 
 export interface Events {
+  sidebarRestored: Snapshot & { owner: boolean }
   displayRequest: ScreenQuestion
   displayDismiss: string
   sharing: Presentation[]

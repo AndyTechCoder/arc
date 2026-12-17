@@ -7,6 +7,7 @@ import {
   pairs,
   splitLayout,
   readArcTheme,
+  readLocalTheme,
   type Dict,
 } from './arcFormat'
 import { symbolName } from './symbols'
@@ -359,6 +360,96 @@ function readSidebar(data: Dict) {
   return reader.finish()
 }
 
+// A sidebar file chosen by the user is untrusted, including a copy of
+// our own workspace. Rebuild inert links using the same bounds as other
+// import formats. Never import scripts, media paths, or permission grants.
+function readLocalSidebar(data: Dict) {
+  const reader = new Reader('Arc sidebar')
+  const items = dict(data.items)
+  const seen = new Set<string>()
+  const usedNames = new Set<string>()
+  const profiles = new Map<string, { name: string; favorites: ImportItem[] }>()
+  const icon = (value: unknown) => string(value).trim().slice(0, 32) || undefined
+  function children(raw: unknown, depth = 0): ImportItem[] {
+    if (depth > MAX_DEPTH) throw Error('This sidebar contains too many nested folders.')
+    const output: ImportItem[] = []
+    for (const key of list(raw)) {
+      const id = string(key)
+      if (!id || seen.has(id) || !Object.hasOwn(items, id)) {
+        reader.plan.skipped++
+        continue
+      }
+      seen.add(id)
+      if (seen.size > MAX_LINKS * 2) throw Error('This sidebar contains too many items.')
+      const item = dict(items[id])
+      if (item.kind === 'folder') {
+        output.push({
+          type: 'group',
+          name: title(item.name) || 'Untitled',
+          icon: icon(item.icon),
+          children: children(item.children, depth + 1),
+        })
+        continue
+      }
+      if (item.kind !== 'tab') {
+        reader.plan.skipped++
+        continue
+      }
+      const pages: Extract<ImportItem, { type: 'tab' }>['pages'] = []
+      const ids: string[] = []
+      const factors: [string, unknown][] = []
+      const weights = list(item.weights)
+      const sources = list(item.pages)
+      for (const [index, page] of sources.slice(0, MAX_PANES).map(dict).entries()) {
+        const link = dict(page.home).url ? dict(page.home) : page
+        const safe = reader.link(link.url, link.title)
+        if (safe?.type !== 'tab') continue
+        const key = string(page.id) || String(index)
+        pages.push({ ...safe.pages[0], muted: page.muted === true })
+        factors.push([key, weights[index]])
+        ids.push(key)
+      }
+      if (sources.length > MAX_PANES) reader.plan.skipped += sources.length - MAX_PANES
+      if (pages.length)
+        output.push({
+          type: 'tab',
+          pages,
+          name: title(item.name) || undefined,
+          icon: icon(item.icon),
+          sourceIds: [id],
+          referrer: string(item.referrerId) || undefined,
+          ...splitLayout(
+            { itemWidthFactors: factors.flat(), axis: item.axis, focusItemID: item.activePage },
+            ids,
+          ),
+        })
+    }
+    return output
+  }
+  if (list(data.profiles).length > 500) throw Error('This file contains more than 500 Profiles.')
+  for (const profile of list(data.profiles).map(dict)) {
+    const id = string(profile.id)
+    if (!id || profiles.has(id)) continue
+    const fallback = 'Profile ' + (profiles.size + 1)
+    const label = title(profile.name) || fallback
+    let name = profiles.size ? label : ''
+    for (let i = 2; usedNames.has(name); i++) name = label + ' ' + i
+    usedNames.add(name)
+    profiles.set(id, { name, favorites: children(profile.favorites) })
+  }
+  for (const raw of list(data.spaces).map(dict)) {
+    const profile = profiles.get(string(raw.profileId))
+    if (!profile) throw Error('A Space in this file is missing its Profile.')
+    const space = reader.space(title(raw.name), profile.name)
+    space.pinned = children(raw.pinned)
+    space.today = children(raw.today)
+    space.favorites = profile.favorites
+    space.icon = icon(raw.icon) ?? ''
+    space.theme = readLocalTheme(raw.theme)
+  }
+  return reader.finish()
+}
+
 export function parseImport(text: string): Plan {
   const body = text.trim()
   if (body.startsWith('{')) {
@@ -368,6 +459,11 @@ export function parseImport(text: string): Plan {
     } catch {
       throw Error('This JSON file is incomplete or damaged.')
     }
+    if (
+      parsed.format === 'arc-rebuilt-sidebar-v1' ||
+      (parsed.schema === 1 && Array.isArray(parsed.profiles) && parsed.items && parsed.spaces)
+    )
+      return readLocalSidebar(parsed)
     if (parsed.sidebar || parsed.containers || (parsed.items && parsed.spaces))
       return readSidebar(parsed)
     return readBookmarkJson(parsed)

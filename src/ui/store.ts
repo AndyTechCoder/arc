@@ -38,6 +38,7 @@ export interface Anchor {
 }
 
 export type Panel =
+  | { kind: 'restoreData' }
   | { kind: 'presentScreen'; question: import('../shared/display').ScreenQuestion }
   | {
       kind: 'bar'
@@ -447,6 +448,47 @@ export function undo(redo = false) {
     future.length = past.length = 0
     return false
   }
+}
+
+export function acceptRestore({ revision: next, data, owner }: Events['sidebarRestored']) {
+  if (next <= revision) return
+  revision = next
+  past.length = future.length = 0
+  state = produce({ ...state, data }, (s) => {
+    if (s.options.mode === 'browser') {
+      // Every restored page has a fresh ID. No old navigation or delayed
+      // event is allowed to retarget it. Other windows keep their layouts.
+      s.spaceId =
+        owner || !data.spaces.some((space) => space.id === s.spaceId) ? data.lastSpaceId : s.spaceId
+      s.selected = Object.fromEntries(
+        data.spaces.map((space) => [space.id, owner ? space.activeId : null]),
+      )
+      s.awake = {}
+      s.mru = []
+      s.multi = []
+      s.closedPins = []
+      s.peek = undefined
+      s.peekOwner = undefined
+      s.peekNew = undefined
+      s.peekClose = undefined
+      s.parked = {}
+      s.peekOrigins = {}
+      s.panel = undefined
+      s.library = undefined
+      s.anchor = undefined
+      s.editing = undefined
+      s.themePreview = undefined
+      s.drag = undefined
+      s.find = undefined
+      s.layout.folders = {}
+      s.layout.collapsed = {}
+      s.permissions = []
+      s.status = undefined
+    }
+    reconcile(s)
+  })
+  for (const notify of listeners) notify()
+  if (owner) toast('Sidebar restored')
 }
 
 export function acceptPatch({ revision: next, patches }: Events['patch']) {

@@ -1,17 +1,8 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-  copyFileSync,
-  openSync,
-  closeSync,
-  fsyncSync,
-  unlinkSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, copyFileSync } from 'node:fs'
+import { atomicWrite } from './atomic'
+import { SidebarBackups } from './backups'
 import { join } from 'node:path'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { commandsById } from '../shared/commands'
 import { DatabaseSync } from 'node:sqlite'
 import { applyPatches, enablePatches, type Patch } from 'immer'
@@ -23,34 +14,15 @@ import { navigationSnapshot, type SavedNavigation } from './navigation'
 
 enablePatches()
 
-export function atomicWrite(filename: string, content: string | Buffer) {
-  // Each writer owns a private sibling. A flush during teardown must never
-  // rename or truncate a different save's intermediate file.
-  const temporary = filename + '.' + randomUUID() + '.writing'
-  const fd = openSync(temporary, 'wx', 0o600)
-  try {
-    try {
-      writeFileSync(fd, content)
-      fsyncSync(fd)
-    } finally {
-      closeSync(fd)
-    }
-    renameSync(temporary, filename)
-  } catch (error) {
-    try {
-      unlinkSync(temporary)
-    } catch {
-      /* Keep the original write error. */
-    }
-    throw error
-  }
-}
+export { atomicWrite } from './atomic'
 
 export class WorkspaceStore {
   data: Workspace
   revision = 0
   recovered = false
+  readonly backups?: SidebarBackups
   private file?: string
+  private removedProfiles = new Set<ID>()
   private timer?: NodeJS.Timeout
   private dirty = false
   private backedUp = false
@@ -62,6 +34,7 @@ export class WorkspaceStore {
     if (!directory) return
     mkdirSync(directory, { recursive: true })
     this.file = join(directory, 'Sidebar.json')
+    this.backups = new SidebarBackups(directory)
     for (const filename of [this.file, this.file + '.bak']) {
       if (!existsSync(filename)) continue
       try {
@@ -74,6 +47,7 @@ export class WorkspaceStore {
         if (filename === this.file) {
           try {
             this.backup()
+            this.backups.save(data, 'automatic')
           } catch (error) {
             // Failure to write a backup does not make a readable profile corrupt.
             console.warn('Unable to back up the sidebar', error)
@@ -114,6 +88,10 @@ export class WorkspaceStore {
         )
       )
         validateWorkspace(next)
+      if (this.backups && next.profiles !== this.data.profiles) {
+        for (const { id } of this.data.profiles)
+          if (!next.profiles.some((profile) => profile.id === id)) this.removedProfiles.add(id)
+      }
       this.data = next
     } catch (error) {
       return {
@@ -129,6 +107,23 @@ export class WorkspaceStore {
     return null
   }
 
+  restore(id: string, revision: number) {
+    if (!this.file || !this.backups) throw Error('Use a regular window to restore your sidebar.')
+    if (revision !== this.revision) throw Error('The sidebar changed. Review it before restoring.')
+    const replacement = this.backups.resolve(id, this.data)
+    // Always be able to get back to the exact pre-restore sidebar. A
+    // failure at any step leaves the in-memory workspace untouched.
+    if (!this.flush()) throw Error('The browser could not save your current sidebar.')
+    this.backups.save(this.data, 'restore')
+    atomicWrite(this.file + '.bak', JSON.stringify(this.data))
+    atomicWrite(this.file, JSON.stringify(replacement))
+    this.data = replacement
+    this.revision++
+    this.dirty = false
+    this.backedUp = true
+    return this.snapshot()
+  }
+
   flush() {
     if (!this.file) return true
     clearTimeout(this.timer)
@@ -137,7 +132,17 @@ export class WorkspaceStore {
     try {
       validateWorkspace(this.data)
       atomicWrite(this.file, JSON.stringify(this.data))
-      if (!this.backedUp) this.backup()
+      if (!this.backedUp || this.removedProfiles.size) this.backup()
+      if (this.removedProfiles.size) {
+        this.backups?.removeProfiles(this.removedProfiles)
+        this.removedProfiles.clear()
+      }
+      try {
+        this.backups?.save(this.data, 'automatic')
+      } catch (error) {
+        // A problem with a secondary copy should never block a normal save.
+        console.warn('Could not save a dated sidebar backup', error)
+      }
       this.dirty = false
       this.warned = false
       return true

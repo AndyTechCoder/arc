@@ -40,7 +40,7 @@ export async function importFile(ctx: WindowContext) {
   const { filePaths, canceled } = await dialog.showOpenDialog(ctx.window, {
     title: 'Import Spaces or Bookmarks',
     filters: [
-      { name: 'Arc Export, Bookmarks or Sidebar', extensions: ['md', 'html', 'htm', 'json'] },
+      { name: 'Arc Export, Bookmarks or Sidebar', extensions: ['md', 'html', 'htm', 'json', 'bak'] },
       { name: 'All Files', extensions: ['*'] },
     ],
     properties: ['openFile'],

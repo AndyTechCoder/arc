@@ -1,5 +1,5 @@
 import { scriptReply } from './scripting/requests'
-import { activeEdits, confirmPages } from './unload'
+import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback } from './appKit'
 import { setGrip } from './windowDrag'
 import { pointer, trackEdge } from './edge'
@@ -44,6 +44,13 @@ type Handlers = {
   ) => Requests[K][1] | Promise<Requests[K][1]>
 }
 
+function backups(ctx: WindowContext) {
+  const copies = ctx.store.backups
+  if (ctx.options.mode !== 'browser' || !copies)
+    throw Error('Open a regular browser window to manage backups.')
+  return copies
+}
+
 function trustedContext(event: IpcMainEvent | IpcMainInvokeEvent) {
   const ctx = windows.get(event.sender.id)
   if (!ctx || event.senderFrame !== ctx.window.webContents.mainFrame)
@@ -81,6 +88,27 @@ export function serveIPC(
 ) {
   allowDisplayRequests()
   const handlers: Handlers = {
+    sidebarBackups: (ctx) => backups(ctx).list(),
+    saveSidebar: (ctx) => backups(ctx).save(ctx.store.data, 'manual')!,
+    previewSidebar: (ctx, id) => backups(ctx).preview(id, ctx.store.data),
+    removeBackup: (ctx, id) => backups(ctx).remove(id),
+    restoreSidebar: async (ctx, id) => {
+      backups(ctx)
+      const { store, window } = ctx
+      const revision = store.revision
+      if (
+        !window.isFocused() ||
+        !(await confirmSidebarRestore(ctx)) ||
+        window.isDestroyed() ||
+        !window.isFocused()
+      )
+        return false
+      const next = store.restore(id, revision)
+      for (const win of windows.values()) {
+        if (win.store === store) send(win, 'sidebarRestored', { ...next, owner: win === ctx })
+      }
+      return true
+    },
     pulls,
     pullDetails,
     scriptReply,

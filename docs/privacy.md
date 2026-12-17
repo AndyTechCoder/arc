@@ -87,3 +87,11 @@ The folder keeps the search terms and the displayed entries in your local sideba
 ## Page menu searches
 
 The selected-text search command uses your Profile’s search engine. **Search Google for Image** sends the image URL to Google Lens when selected. Images, video frames and image captures are copied or saved locally. For cross-origin images that can’t be decoded directly, a copy can include only the currently visible portion, including anything covering it.
+
+## Sidebar backups
+
+**Help → Restore Data** manages dated copies in `Sidebar Backups` under Arc Rebuilt’s data folder. They include open and pinned URLs, titles, favicons, Favorites, splits, Spaces, themes and folder metadata. They can reveal sensitive links. They exclude site permissions, cookies, Boosts, archived tabs, document bodies, downloads and browsing history. A Note or Easel link in a backup needs the original document to still exist.
+
+After setup, the app takes a checkpoint at startup or on a sidebar save, at most once every 30 minutes. It retains the most recent 24 within a week, then up to one per UTC day for the rest of that week. It also keeps the last ten **Before Restore** copies. **Save Backup** copies stay until you remove them. Removing a Profile deletes dated copies that include it. Clearing history or the Archive leaves dated copies in place. To delete one, select it in Restore Data, click the trash can and confirm.
+
+Restoring a local backup closes regular tabs and Peeks across regular windows. It keeps current site permissions and does not re-enable a deleted GitHub Live Folder. Link rules targeting a Space that goes away are removed. Page history, form state, scroll positions and window layouts are outside the backup. **Import from File…** lets you add selected Spaces as sleeping tabs with fresh identifiers. The importer reads web links only and never loads executable Boosts or other preferences from the file.

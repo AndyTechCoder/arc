@@ -123,3 +123,47 @@ export function splitLayout(source: Dict, children: string[]) {
     focused: Math.max(0, children.indexOf(string(source.focusItemID))),
   }
 }
+
+// File imports never pass CSS fragments through to the Space renderer.
+const hex = (value: unknown) =>
+  typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : undefined
+function localFill(raw: unknown): ThemeFill | undefined {
+  const root = dict(raw)
+  if (!Array.isArray(root.colors) || root.colors.length > 3) return
+  const colors: string[] = []
+  for (const item of root.colors) {
+    const color = hex(item)
+    if (!color) return
+    colors.push(color)
+  }
+  const { angle, wheel, material, vibrant } = root
+  return {
+    colors,
+    accent: hex(root.accent) ?? paletteAccent(colors[0] ?? '#1f2aff'),
+    angle: typeof angle === 'number' && Number.isFinite(angle) ? angle % 360 : 135,
+    intensity: unit(root.intensity, 0.8),
+    grain: unit(root.grain, 0),
+    wheel: wheel === 'opposite' || wheel === 'analogous' ? wheel : undefined,
+    material: material === 'light' || material === 'dark' ? material : undefined,
+    vibrant: typeof vibrant === 'boolean' ? vibrant : undefined,
+  }
+}
+export function readLocalTheme(raw: unknown): Theme | undefined {
+  const root = dict(raw)
+  const fill = localFill(raw)
+  if (!fill) return
+  const palette = dict(root.palette)
+  const shadedDark = hex(palette.shadedDark)
+  const shaded = hex(palette.shaded)
+  const midTone = hex(palette.midTone)
+  const tintedLight = hex(palette.tintedLight)
+  return {
+    ...fill,
+    appearance: root.appearance === 'light' || root.appearance === 'dark' ? root.appearance : 'auto',
+    darkFill: localFill(root.darkFill),
+    palette:
+      shadedDark && shaded && midTone && tintedLight
+        ? { shadedDark, shaded, midTone, tintedLight }
+        : undefined,
+  }
+}

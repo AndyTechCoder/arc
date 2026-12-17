@@ -40,7 +40,7 @@ export async function exportFile(kind: 'markdown' | 'html') {
   }
 }
 
-async function choose(setup?: boolean) {
+export async function chooseImport(setup?: boolean) {
   try {
     const selected = await request('import', undefined)
     if (selected) present({ kind: 'importPreview', file: selected.name, text: selected.text, setup })
@@ -70,7 +70,7 @@ export function ImportStart({ setup }: { setup?: boolean }) {
         <button className="secondary" onClick={dismiss}>
           Cancel <kbd>ESC</kbd>
         </button>
-        <button autoFocus className="primary" onClick={() => void choose(setup)}>
+        <button autoFocus className="primary" onClick={() => void chooseImport(setup)}>
           <FolderOpen size={15} />
           Choose File…
         </button>
@@ -130,7 +130,7 @@ export function ImportPreview({ panel }: { panel: Extract<Panel, { kind: 'import
           <button className="secondary" onClick={dismiss}>
             Cancel
           </button>
-          <button className="primary" onClick={() => void choose(panel.setup)}>
+          <button className="primary" onClick={() => void chooseImport(panel.setup)}>
             Choose Another File…
           </button>
         </div>

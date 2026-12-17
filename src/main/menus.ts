@@ -298,7 +298,16 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
       label: 'Help',
       role: 'help',
       submenu: [
-        ...actions('help', 'shortcuts', 'releaseNotes', 'contact', 'helpCenter', '-', 'export'),
+        ...actions(
+          'help',
+          'shortcuts',
+          'releaseNotes',
+          'contact',
+          'helpCenter',
+          '-',
+          'restoreData',
+          'export',
+        ),
         { label: 'Troubleshooting', submenu: actions('taskManager', 'revealData', 'copyInfo') },
       ],
     },

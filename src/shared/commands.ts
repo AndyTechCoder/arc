@@ -117,6 +117,7 @@ export const COMMANDS = [
   action('shortcuts', 'Essential Keyboard Shortcuts'),
   action('import', 'Import from Another Browser…', '', 'bookmarks'),
   action('export', 'Export Data…', undefined, 'bookmarks'),
+  action('restoreData', 'Restore Data', undefined, 'restore backup sidebar recover pinned tabs'),
   action('defaultBrowser', 'Set as Default Browser…'),
   action('routes', 'Air Traffic Control…', undefined, 'link routing'),
   action('light', 'Switch to Light Mode'),

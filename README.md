@@ -62,6 +62,8 @@ On a foreign-language page, choose **Translation Available** under the URL, then
 
 Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. A saved sidebar can restore Profile groupings, shared Favorites, nested folders, links to the originating tab, split proportions and focus, mute settings, and supported Space colors. A Markdown export contains less information about how tabs were arranged.
 
+**Help → Restore Data** previews the Spaces and counts in a saved sidebar. Choose **Save Backup** for a checkpoint you control. **Restore…** replaces tabs, Favorites and Spaces in every regular window. Save any page edits first. To undo the replacement, open Restore Data again and choose **Before Restore**. To add just one Space, choose **Import from File…** and select a dated JSON copy or `Sidebar.json` from another Arc Rebuilt workspace. Only web links and their arrangement import this way. [Backup contents and retention](docs/privacy.md#sidebar-backups)
+
 Keep a separate backup of your original profile. The import does not transfer cookies, passwords, sign-ins or browser sync. The browser can export links as Markdown or bookmark HTML and save documents for offline viewing.
 
 Right-click a folder, split or selection to share it. **Copy Link** creates an `arc://share/` link for someone to paste into Arc Rebuilt. **Save HTML…** saves the list for any browser. Review the addresses before sharing. Anyone with the file or link can read the included titles and URLs. A shared snapshot stays the same when you edit the original.

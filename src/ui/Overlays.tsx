@@ -6,6 +6,7 @@ import { Capture } from './tools/Capture'
 import { TranslateBubble } from './browser/Translation'
 import { OpenIn, SiteControl, SplitMenu } from './browser/SiteControl'
 import { NewSpace } from './spaces/NewSpace'
+import { RestoreData } from './setup/RestoreData'
 import { ImportStart, ImportPreview } from './setup/Import'
 import { SpaceDialog, ChooseIcon, ProfilePicker } from './spaces/Spaces'
 import { ShareDialog } from './sidebar/Share'
@@ -62,6 +63,8 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
   switch (p.kind) {
     case 'presentScreen':
       return <ScreenPicker key={p.question.id} question={p.question} />
+    case 'restoreData':
+      return <RestoreData />
     case 'import':
       return <ImportStart setup={p.setup} />
     case 'importPreview':

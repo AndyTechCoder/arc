@@ -587,6 +587,10 @@ export function execute(id: string) {
     case 'defaultBrowser':
       void request('window', id)
       break
+    case 'restoreData':
+      if (state.options.mode === 'browser') present({ kind: 'restoreData' })
+      else void request('command', { id })
+      break
     case 'about':
       present({ kind: 'about' })
       break

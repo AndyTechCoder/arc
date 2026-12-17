@@ -9,7 +9,17 @@ import { shareQuote } from './browser/quote'
 import { forgetSearch } from './browser/FindBar'
 import { pageById, present, dismiss } from './store'
 import { App } from './App'
-import { acceptPatch, current, get, init, request, subscribe, toast, update } from './store'
+import {
+  acceptRestore,
+  acceptPatch,
+  current,
+  get,
+  init,
+  request,
+  subscribe,
+  toast,
+  update,
+} from './store'
 import { execute, finishSwitcher, handleKey } from './browser/actions'
 import { nativeSwipe } from './browser/historySwipe'
 import { closeTabs, focusTab, openURL, handleLink } from './browser/navigation'
@@ -138,6 +148,7 @@ async function start() {
   if (boot.options.mode !== 'settings') trackWindow()
   const on = window.arc.on
   on('patch', acceptPatch)
+  on('sidebarRestored', acceptRestore)
   on('displayRequest', (question) => {
     const s = get()
     if (
