@@ -153,8 +153,12 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
         const order = tabsIn(state.data, current().space).filter((i) => ids.includes(i))
         if (order.length !== ids.length) break
         organize((d) => {
-          for (const key of order.slice(1)) combine(d.data, order[0], key, 'horizontal', false, spaceId)
-          selectInWindow(d, order[0])
+          let target = order[0]
+          for (const key of order.slice(1)) {
+            if (!combine(d.data, target, key, 'horizontal', false, spaceId)) break
+            target = current(d).space.activeId!
+          }
+          selectInWindow(d, target)
         })
         focusContent()
         break

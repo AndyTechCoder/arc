@@ -358,7 +358,7 @@ export function openURL(
       options.axis &&
       combine(s.data, tab.id, added.id, options.axis, !!options.before, space.id)
     ) {
-      selectInWindow(s, tab.id, space.id)
+      selectInWindow(s, spaceById(s.data, space.id).activeId, space.id)
     } else selectInWindow(s, added.id, target.id)
     s.editing = undefined
   })
@@ -674,7 +674,7 @@ export function joinTabs(
   let combined = false
   organize((s) => {
     combined = combine(s.data, targetId, sourceId, axis, before, s.spaceId, placement)
-    if (combined) selectInWindow(s, targetId)
+    if (combined) selectInWindow(s, current(s).space.activeId)
     hidePanel(s)
   })
   if (!combined) toast('Select up to four tabs in the same Space.')

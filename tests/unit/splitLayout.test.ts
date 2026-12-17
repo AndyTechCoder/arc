@@ -88,3 +88,42 @@ test('Arc zero factors are durable and still have a target for drop and separati
   assert.deepEqual(a.weights, [0.5, 0.5])
   validateWorkspace(data)
 })
+
+test('combining a Favorite and a pin transfers their live pages to Today and keeps both homes', () => {
+  const data = createWorkspace()
+  const [space, other] = data.spaces
+  const first = openTab(data, 'https://personal.example/', { spaceId: space.id, zone: 'favorites' })
+  other.activeId = first.id
+  first.name = 'Favorite'
+  first.pages[0].url = 'https://personal.example/edit'
+  const second = openTab(data, 'https://work.example/', { spaceId: space.id, zone: 'pinned' })
+  const live = [first.activePage, second.activePage]
+  const pinned = [...space.pinned]
+  assert.ok(combine(data, first.id, second.id, 'horizontal', false, space.id))
+  assert.deepEqual(space.pinned, pinned)
+  assert.deepEqual(data.profiles[0].favorites, [first.id])
+  assert.deepEqual(space.today, [space.activeId])
+  const tab = data.items[space.activeId!]
+  assert.ok(tab.kind === 'tab')
+  assert.deepEqual(
+    tab.pages.map((p) => p.id),
+    live,
+  )
+  assert.equal(tab.pages[0].url, 'https://personal.example/edit')
+  assert.equal(tab.name, undefined)
+  assert.ok(tab.pages.every((p) => !p.home))
+  assert.ok(first.sleeping && second.sleeping)
+  assert.equal(first.name, 'Favorite')
+  assert.equal(first.pages[0].url, first.pages[0].home?.url)
+  assert.equal(other.activeId, null)
+  assert.equal(data.archive.length, 0)
+  assert.ok(combine(data, tab.id, second.id, 'horizontal', false, space.id))
+  assert.deepEqual(
+    tab.pages.map((p) => p.url),
+    ['https://personal.example/edit', 'https://work.example/', 'https://work.example/'],
+  )
+  assert.equal(new Set(tab.pages.map((p) => p.id)).size, 3)
+  assert.equal(space.today.length, 1)
+  assert.equal(second.pages.length, 1)
+  validateWorkspace(data)
+})

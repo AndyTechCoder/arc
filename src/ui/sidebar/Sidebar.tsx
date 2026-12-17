@@ -30,6 +30,7 @@ import {
   get,
   organize,
   peekOn,
+  pendingSplit,
   present,
   toast,
   update,
@@ -140,7 +141,7 @@ function PeekBadge({ id, favorite = false }: { id: ID; favorite?: boolean }) {
 function Favorite({ item }: { item: Tab }) {
   const s = useUI()
   const page = activePage(item)
-  const selected = useListSelection().tab?.id === item.id
+  const selected = useListSelection().tab?.id === item.id && !pendingSplit(s)
   const status = s.awake[page.id]
   const title = titleOf(item)
   const home = page.home ?? page
@@ -428,7 +429,7 @@ function Row({
   const open = folder && (s.layout.folders[item.id] ?? item.open)
   const page = !folder && activePage(item)
   const split = !folder && item.pages.length > 1
-  const selected = tab?.id === item.id
+  const selected = tab?.id === item.id && !pendingSplit(s)
   const away = !split && page && page.home && page.url !== page.home.url
   const pull = !folder && item.pull
   const owner = pull && s.data.items[pull.managedBy]
@@ -672,6 +673,7 @@ function SpaceRows({ space }: { space: Space }) {
   const blank = s.options.mode === 'blank'
   const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
   const { pinned, today } = space
+  const adding = !!pendingSplit(s) && space.id === s.spaceId
   const collapsedPreview = collapsed && tab && locate(s.data, tab.id, space.id)?.zone === 'pinned'
   return (
     <div className="space-list">
@@ -714,7 +716,8 @@ function SpaceRows({ space }: { space: Space }) {
       )}
       <div className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}>
         <button
-          className="side-row new-tab"
+          className={'side-row new-tab' + (adding ? ' current' : '')}
+          aria-pressed={adding}
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={() => openBar()}
           aria-label="New Tab"

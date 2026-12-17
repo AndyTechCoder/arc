@@ -205,6 +205,17 @@ export function current(s = state) {
   return { space, profile, tab, primary, page, status }
 }
 
+export function pendingSplit(s: BrowserState) {
+  const bar = s.panel
+  if (
+    bar?.kind === 'bar' &&
+    (bar.mode === 'split' || bar.mode === 'vertical') &&
+    !s.mediaFullscreen &&
+    !s.peek
+  )
+    return bar
+  return undefined
+}
 export function pageById(s: BrowserState, id: ID) {
   if (s.peek?.id === id) return s.peek
   if (s.little?.id === id) return s.little

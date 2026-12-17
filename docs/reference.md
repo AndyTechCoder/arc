@@ -68,6 +68,8 @@ Run `node scripts/verify-welcome.mjs actual.png reference.png` with two matching
 
 The toolbar, keyboard and trackpad use the [link opener](https://github.com/VictorKildahl/cra/issues/370) when a Today tab reaches its first history entry. A [Little Arc window](https://github.com/VictorKildahl/cra/issues/495) closes at that point. The two-finger gesture uses trusted horizontal wheel deltas, skipping scrollable containers and pages that opt out of overscroll. The 64 point threshold, release debounce and progress indicator are approximations. The automated tests inject wheel events, so native trackpad momentum still needs testing on hardware.
 
+When a split includes a pin or Favorite, its live document moves to Today. The saved item keeps its place in the sidebar and starts at its original URL the next time it opens. The Today copy and original have separate page identities to prevent two copies of the same audio from playing. The [Split View observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) document the copies. Reloading the original at its pinned URL and moving the proportions with a reordered pane are implementation choices.
+
 A pane drop on an existing split's edge inserts a pane. The reference shows a ring when the pointer is over the center of a pane, but does not show the result of releasing there. This implementation exchanges the pane with the dragged row, preserving both live documents and making no new archive entry. The seam and edge hit regions are estimates.
 
 ## Space colors in websites

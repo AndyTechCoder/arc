@@ -6,7 +6,7 @@ import { paneGap, paneLengths, slideDivider } from '../../shared/splitLayout'
 import { pulse } from '../common/haptics'
 import { previewWeights, type SplitDrop } from '../../shared/splitDrop'
 import { MAX_PANES, tabById } from '../../shared/workspace'
-import { current, dismiss, pageById, update, useUI } from '../store'
+import { current, dismiss, pageById, pendingSplit, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
 import { closePeek, promote, changeActivePage, openBar, leavePlayer } from './navigation'
 import { findInPage, stopFind } from './actions'
@@ -186,13 +186,9 @@ export function Panes() {
   const s = useUI()
   const { tab: selected, page, status } = current(s)
   const drop = s.drag?.split
-  const bar = s.panel?.kind === 'bar' ? s.panel : undefined
+  const bar = pendingSplit(s)
   const offer: SplitDrop | undefined =
-    (bar?.mode === 'split' || bar?.mode === 'vertical') &&
-    selected &&
-    selected.pages.length < MAX_PANES &&
-    !s.mediaFullscreen &&
-    !s.peek
+    bar && selected && selected.pages.length < MAX_PANES
       ? {
           surface: 'pane',
           kind: 'insert',

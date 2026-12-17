@@ -104,14 +104,10 @@ test('folders, customized split names, pane menus and exact duplicate placement'
   const d = createWorkspace('blank')
   const spaceId = d.spaces[0].id
   const folder = makeFolder(d, { spaceId, zone: 'pinned' }, 'Rome')!
-  const a = openTab(
-    d,
-    'https://garden.example/',
-    { spaceId, zone: 'pinned', folderId: folder },
-    'Garden',
-  )
+  const a = openTab(d, 'https://garden.example/', { spaceId, zone: 'today' }, 'Garden')
   const b = openTab(d, 'https://city.example/', { spaceId, zone: 'today' }, 'City')
   combine(d, a.id, b.id, 'vertical', false, spaceId)
+  moveItems(d, [a.id], { spaceId, zone: 'pinned', folderId: folder })
   a.icon = '🏡'
   a.weights = [0.72, 0.28]
   const c = duplicate(d, a.id)!
@@ -145,13 +141,14 @@ test('a shared folder keeps nested split links but drops live page state and nev
   const a = openTab(
     d,
     'https://garden.example/item?utm_medium=test&keep=1',
-    { spaceId, zone: 'pinned', folderId: child },
+    { spaceId, zone: 'today' },
     '<iframe src=x>',
   )
-  activePage(a).url = 'https://private.example/payment'
-  activePage(a).title = 'Password'
   const b = openTab(d, 'https://city.example/', { spaceId, zone: 'today' }, 'City')
   combine(d, a.id, b.id, 'vertical', false, spaceId)
+  moveItems(d, [a.id], { spaceId, zone: 'pinned', folderId: child })
+  a.pages[0].url = 'https://private.example/payment'
+  a.pages[0].title = 'Password'
   openTab(d, 'arc://shortcuts', { spaceId, zone: 'pinned', folderId: folder })
   const group = collectLinks(d, [folder])
   const url = collectionLink(group)!

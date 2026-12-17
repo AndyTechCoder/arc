@@ -678,6 +678,10 @@
 .new-tab .row-icon {
   color: rgb(var(--rgb) / 0.53);
 }
+.side-row.new-tab.current,
+.side-row.new-tab.current .row-icon {
+  color: var(--ink);
+}
 .new-tab kbd {
   display: none;
   margin-left: auto;

@@ -563,6 +563,26 @@ export function changeProfile(data: Workspace, spaceId: ID, profileId: ID) {
   repairSelections(data)
 }
 
+// Split View in Today borrows a saved tab's live pages. The original
+// row keeps its name, home URL, profile and position. Give its sleeping
+// pages fresh IDs so reopening it cannot steal the split's webviews.
+function borrowPin(data: Workspace, pin: Tab, spaceId: ID): Tab {
+  const live: Tab = {
+    kind: 'tab',
+    id: uid(),
+    pages: pin.pages.map((p) => ({ ...p })),
+    activePage: pin.activePage,
+    axis: pin.axis,
+    weights: [...pin.weights],
+    lastActive: Date.now(),
+  }
+  const active = pin.pages.findIndex((p) => p.id === pin.activePage)
+  pin.pages = pin.pages.map((p) => ({ ...p, id: uid() }))
+  pin.activePage = pin.pages[active].id
+  closeItem(data, pin.id, spaceId)
+  return live
+}
+
 export function combine(
   data: Workspace,
   targetId: ID,
@@ -596,14 +616,19 @@ export function combine(
     return true
   }
   if (target.pages.length + source.pages.length > MAX_PANES) return false
-  listAt(data, src)!.splice(src.index!, 1)
-  target.weights = insertionWeights(target.weights, index, source.pages.length)
-  target.pages.splice(index, 0, ...source.pages)
-  target.axis = axis
-  setZone(target, dest.zone !== 'today')
-  delete data.items[source.id]
+  const incoming = src.zone === 'today' ? source : borrowPin(data, source, src.spaceId)
+  if (src.zone === 'today') {
+    listAt(data, src)!.splice(src.index!, 1)
+    delete data.items[source.id]
+  }
+  const split = dest.zone === 'today' ? target : borrowPin(data, target, dest.spaceId)
+  split.weights = insertionWeights(split.weights, index, incoming.pages.length)
+  split.pages.splice(index, 0, ...incoming.pages)
+  split.axis = axis
+  if (dest.zone !== 'today') insert(data, split, { spaceId: dest.spaceId, zone: 'today' })
+  else setZone(split, false)
   repairSelections(data)
-  selectTab(data, targetId, dest.spaceId, source.activePage)
+  selectTab(data, split.id, dest.spaceId, incoming.activePage)
   return true
 }
 
