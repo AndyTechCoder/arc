@@ -1,4 +1,5 @@
-import { app, BrowserWindow } from 'electron'
+import { focusedHost } from '../desktopFrame'
+import { app } from 'electron'
 import { setTimeout as pause } from 'node:timers/promises'
 import { webURL } from '../../shared/urls'
 import { activePage, tabById } from '../../shared/workspace'
@@ -25,7 +26,7 @@ function browserCatalog() {
   return catalog(
     app.getName(),
     app.getVersion(),
-    !!BrowserWindow.getFocusedWindow(),
+    !!focusedHost(),
     [...windows.values()]
       .filter((ctx) => !ctx.window.isDestroyed() && ctx.options.mode !== 'settings')
       .sort((a, b) => (b.lastFocus ?? 0) - (a.lastFocus ?? 0))

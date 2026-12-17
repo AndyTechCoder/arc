@@ -173,6 +173,7 @@ export function App() {
         <Settings />
       ) : (
         <>
+          <div className="window-material" aria-hidden />
           {!primary && colors.dark && !little && !drafting && (
             <div className="empty-wash" aria-hidden>
               <div className="empty-lift" />

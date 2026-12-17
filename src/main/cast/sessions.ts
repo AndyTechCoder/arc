@@ -8,10 +8,16 @@ import { randomUUID } from 'node:crypto'
 import { webURL } from '../../shared/urls'
 import type { CastAction, CastEncoding, CastFrame } from '../../shared/cast'
 import { safeLabel, type Presentation, type ShareSource } from '../../shared/display'
-import { send, type WindowContext } from '../windows'
+import { send, whenMoved, type WindowContext } from '../windows'
 import type { Surface } from '../display'
 import { connectDevice, discover } from './provider'
-import { takeRequest, receiverPage, watchPresentation, type SiteRequest } from './presentation'
+import {
+  takeRequest,
+  cancelRequest,
+  receiverPage,
+  watchPresentation,
+  type SiteRequest,
+} from './presentation'
 
 type Choice = { id: string; name: string; address: string; expires: number }
 type Picker = {
@@ -124,6 +130,7 @@ function browse(id: string, source: Surface, site?: SiteRequest) {
 }
 
 export function lostSelection(surface: Surface) {
+  cancelRequest(surface)
   const picker = pickers.get(surface.ctx)
   if (picker?.source === surface) picker.close()
 }
@@ -229,6 +236,9 @@ function start(
   }
   const route: Route = { info, pending: true, stop, grant }
   routes.set(shell, route)
+  // Route controls, the receiver and its one-use encoder grant belong
+  // to this shell. A different owner must choose the device again.
+  const unregister = whenMoved(guest, stop)
   const timeout = setTimeout(() => end('Couldn’t start casting.'), 35000)
   function begin() {
     if (!encoding || !complete || routes.get(shell) !== route) return
@@ -306,6 +316,7 @@ function start(
   function end(error?: string) {
     if (routes.get(shell) !== route) return
     routes.delete(shell)
+    unregister()
     clearTimeout(timeout)
     connection?.stop()
     if (receiver) receiver.close()

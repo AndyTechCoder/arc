@@ -28,6 +28,9 @@ test('two regular windows follow one tab through navigation, back and foreground
   await d.guest(
     "new Promise(done=>{document.addEventListener('scrollend',()=>done(true),{once:true});scrollTo(0,701)})",
   )
+  const before = await a.locator('.page-frame.active webview').elementHandle()
+  const firstID = await before.evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+  await d.guest('globalThis.liveTab={id:"stays live"};true')
   const start = await d.snapshot()
   const id = start.spaces[0].activeId!
   const tab = start.items[id]
@@ -47,6 +50,12 @@ test('two regular windows follow one tab through navigation, back and foreground
   await expect(b.locator('.command')).toBeVisible()
   await focus(d, b)
   await b.keyboard.press('Escape')
+  // Match viewport width so the test isolates tab transfer from Chromium's
+  // scroll anchoring of the page's percentage-based top margin.
+  const frame = await d.app.browserWindow(b)
+  await frame.evaluate((w) => w.setContentSize(1024, 640))
+  await expect.poll(() => b.evaluate(() => innerWidth)).toBe(1024)
+  await frame.dispose()
   await b.locator('.side-row.tab').filter({ hasText: 'A postcard from Rome' }).click()
   await expect.poll(() => title(b)).toBe('A postcard from Rome')
   await expect(a.locator('.elsewhere img')).toBeVisible()
@@ -57,6 +66,38 @@ test('two regular windows follow one tab through navigation, back and foreground
   await expect
     .poll(() => active.evaluate((el: Electron.WebviewTag) => el.executeJavaScript('scrollY')))
     .toBe(701)
+  if (process.env.ARC_NATIVE_PAGES === '1') {
+    expect(await active.evaluate((el: Electron.WebviewTag) => el.getWebContentsId())).toBe(firstID)
+    expect(
+      await active.evaluate((el: Electron.WebviewTag) => el.executeJavaScript('globalThis.liveTab?.id')),
+    ).toBe('stays live')
+  }
+  if (process.env.ARC_NATIVE_PAGES === '1') {
+    // The old element retains its identifier and command token. Neither
+    // that handle nor the old window's general tab API may follow the move.
+    expect(
+      await before.evaluate((view: Electron.WebviewTag) =>
+        view.executeJavaScript('globalThis.liveTab.id="changed by old host"'),
+      ),
+    ).toBeUndefined()
+    expect(
+      await active.evaluate((view: Electron.WebviewTag) =>
+        view.executeJavaScript('globalThis.liveTab.id'),
+      ),
+    ).toBe('stays live')
+    expect(
+      await a.evaluate(
+        (id) =>
+          window.arc.request('guest', { op: 'history', id }).then(
+            () => true,
+            () => false,
+          ),
+        firstID,
+      ),
+    ).toBe(false)
+  }
+  await before.dispose()
+  await expect(b.getByRole('button', { name: 'Back', exact: true }).first()).toBeEnabled()
   await b.getByRole('button', { name: 'Back', exact: true }).first().click()
   await expect.poll(() => title(b)).toEqual('Hotel de Russie')
   await expect(a.locator('.side-row.current')).toContainText('Hotel de Russie')
@@ -77,7 +118,8 @@ test('two regular windows follow one tab through navigation, back and foreground
     .poll(() =>
       d.app.evaluate(
         ({ webContents }) =>
-          webContents.getAllWebContents().filter((w) => w.getType() === 'webview').length,
+          webContents.getAllWebContents().filter((w) => w.getURL().startsWith('http://127.0.0.1'))
+            .length,
       ),
     )
     .toBe(1)
@@ -264,6 +306,21 @@ test('a different recording on the same URL never inherits a prior tab position'
           false,
         ),
       )
+  if (process.env.ARC_NATIVE_PAGES === '1') {
+    // A live move never reloads the initial track. The changed source and
+    // existing playback element must travel together.
+    await expect(d.page.locator('webview')).toHaveCount(0)
+    const [ready, src, paused, time, volume, speed] = await status()
+    expect([ready, src, paused, volume, speed]).toEqual([
+      4,
+      d.url + 'long.wav?different',
+      false,
+      0.4,
+      1.5,
+    ])
+    expect(time).toBeGreaterThan(24)
+    return
+  }
   await expect.poll(status).toEqual([4, d.url + 'long.wav?music', true, 0, 1, 1])
   await expect(d.page.locator('webview')).toHaveCount(0)
   expect(await status()).toEqual([4, d.url + 'long.wav?music', true, 0, 1, 1])

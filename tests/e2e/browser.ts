@@ -1,4 +1,5 @@
 import { sound } from './sound'
+import { captureNative } from './windowCapture'
 import { test as base, expect } from '@playwright/test'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
 import { createServer } from 'node:http'
@@ -60,8 +61,9 @@ export class Desktop {
     // Chromium announces restored renderers as they attach. The first one
     // Playwright sees can be a background window. WindowSession creates the
     // foreground browser first, so select by native ID before changing its frame.
-    const nativeIds = await this.app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()
+    const nativeIds = await this.app.evaluate(({ BaseWindow }) =>
+      BaseWindow.getAllWindows()
+        .filter((win) => 'webContents' in win)
         .map((win) => win.id)
         .sort((a, b) => a - b),
     )
@@ -147,10 +149,14 @@ export class Desktop {
     // CDP Page.captureScreenshot transiently stretches every webview to the
     // outer window size. Capture the composed window without changing layout.
     const main = await this.app.browserWindow(this.page)
-    const data = await main.evaluate(async (win) => (await win.capturePage()).toDataURL())
-    await main.dispose()
-    await mkdir(dirname(file), { recursive: true })
-    await writeFile(file, Buffer.from(data.split(',')[1], 'base64'))
+    try {
+      await mkdir(dirname(file), { recursive: true })
+      if (await captureNative(main, file)) return
+      const data = await main.evaluate(async (win) => (await win.capturePage()).toDataURL())
+      await writeFile(file, Buffer.from(data.split(',')[1], 'base64'))
+    } finally {
+      await main.dispose()
+    }
   }
   async snapshot(): Promise<Workspace> {
     return this.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).data)
@@ -256,6 +262,29 @@ export class Desktop {
         message: 'Waiting for web page ' + title,
       })
       .toBe(title)
+    // A script or the parser can set the title while a new document is
+    // still behind the first-paint curtain. Wait for its viewport before
+    // sending physical keys and clicks. Do not wait for network idle.
+    if (process.env.ARC_NATIVE_PAGES === '1') {
+      await this.page.waitForFunction(
+        () => {
+          const node = document.querySelector<HTMLElement>('.page-frame.active webview')
+          if (!node?.hasAttribute('data-native-page')) return true
+          return (
+            node.dataset.guestId &&
+            !node.parentElement?.querySelector('.page-canvas,.elsewhere.restoring')
+          )
+        },
+        undefined,
+        { timeout: 7000 },
+      )
+      await this.page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      )
+    }
   }
 }
 type Fixtures = { desktop: Desktop }

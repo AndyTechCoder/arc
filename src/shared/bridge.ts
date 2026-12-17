@@ -265,7 +265,11 @@ export interface Requests {
     { id: number; rect: { x: number; y: number; width: number; height: number } },
     string | null,
   ]
-  prepareGuest: [{ pageId: ID; profileId: ID; url: string }, { source: string; resumed: boolean } | null]
+  nativePage: [import('./nativePage').PageRequest, unknown]
+  prepareGuest: [
+    { pageId: ID; profileId: ID; url: string },
+    { source: string; resumed: boolean; native?: import('./nativePage').PageKey } | null,
+  ]
   canReclaim: [Requests['prepareGuest'][0], boolean]
   cloneHistory: [{ profileId: ID; pages: { from: ID; to: ID }[] }, void]
   feedback: ['snap' | 'reorder' | 'page', void]
@@ -374,6 +378,7 @@ export interface Events {
   extensionsChanged: ID
   extensionTab: { key: string; profileId: ID; url: string; active: boolean }
   yieldPage: { id: ID; profileId: ID }
+  nativePage: import('./nativePage').PageUpdate
   guestReady: { pageId: ID; profileId: ID; id: number }
   guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number
@@ -414,6 +419,7 @@ export interface Events {
 }
 
 export interface ArcBridge {
+  findInPage(request: import('./nativePage').PageFind): number
   watchExtensionActions(
     profileId: ID,
     listener: (entries: import('./extensionActions').ExtensionAction[]) => void,

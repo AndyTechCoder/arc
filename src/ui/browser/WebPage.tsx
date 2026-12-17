@@ -1,3 +1,4 @@
+import { mountPage, nativeBoost } from './nativePage'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { disposeTranslation, translateBatch } from './translate'
 import { HoverCard } from './HoverCard'
@@ -212,6 +213,8 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     })
   })
   view.addEventListener('focus', () => {
+    if (view.dataset.nativePage !== undefined && (!view.closest('.page-frame.visible') || get().panel))
+      return
     if (connected()) engage(id)
   })
   view.addEventListener('enter-html-full-screen', () =>
@@ -438,6 +441,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     // setWindowOpenHandler. Electron otherwise drops them before dispatch.
     view.setAttribute('allowpopups', '')
     view.setAttribute('aria-label', 'Web content')
+    let unmount: (() => void) | undefined
     let removed = false
     bindPage(view, id, () => {
       styleKey.current = ''
@@ -447,7 +451,10 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     // after a cold launch. A tab may have closed while the extensions loaded.
     void request('prepareGuest', { profileId: info.profileId, pageId: id, url: info.initialURL })
       .then((registration) => {
-        if (removed || !parent.isConnected) return
+        if (removed || !parent.isConnected) {
+          if (registration?.native) void request('nativePage', { ...registration.native, op: 'dispose' })
+          return
+        }
         if (!registration) {
           change(id, (r) => {
             r.elsewhere = true
@@ -460,9 +467,10 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
             r.resuming = true
             r.waitingForFrame = true
           })
-        view.setAttribute('src', registration.source)
+        if (!registration.native) view.setAttribute('src', registration.source)
         parent.append(view)
         liveViews.set(id, view)
+        if (registration.native) unmount = mountPage(view, registration.native)
         const state = get()
         if (
           current(state).page?.id === id &&
@@ -484,6 +492,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       removed = true
       disposeTranslation(id)
       liveViews.delete(id)
+      unmount?.()
       view.remove()
     }
   }, [id, runtime?.profileId, elsewhere])
@@ -608,6 +617,13 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   useEffect(() => {
     const view = liveViews.get(id)
     if (!view || doc?.view !== view) return
+    const origin = webURL(view.getURL())?.origin
+    if (!origin) return
+    const style = nativeBoost(view, 'boostStyle', css, origin)
+    if (style) {
+      void style.catch(() => {})
+      return
+    }
     let disposed = false
     if (styleKey.current) void view.removeInsertedCSS(styleKey.current).catch(() => {})
     styleKey.current = ''
@@ -628,9 +644,16 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   useEffect(() => {
     // JavaScript is local, per-site and opt-in. Never execute scripts from an import.
     const view = liveViews.get(id)
-    if (!view || doc?.view !== view || !boost?.jsEnabled || !boost.js) return
-    if (hostOf(view.getURL()) !== boost.host || webURL(view.getURL())?.origin !== boost.jsOrigin) return
-    void view.executeJavaScript(boost.js).catch(notifyError)
+    if (!view || doc?.view !== view) return
+    const origin = webURL(view.getURL())?.origin
+    if (!origin) return
+    const script =
+      boost?.jsEnabled && boost.js && hostOf(view.getURL()) === boost.host && origin === boost.jsOrigin
+        ? boost.js
+        : ''
+    const applied = nativeBoost(view, 'boostScript', script, origin)
+    if (applied) void applied.catch(notifyError)
+    else if (script) void view.executeJavaScript(script).catch(notifyError)
   }, [doc, id, boost?.jsEnabled, boost?.host, boost?.jsOrigin, boost?.js])
 
   return (

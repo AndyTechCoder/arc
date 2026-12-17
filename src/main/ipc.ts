@@ -10,6 +10,7 @@ import { openManager, closeManager } from './savedDataWindow'
 import { actOnBuild, noticeFor, syncUpdateChecks } from './updateNotices'
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
+import { pageRegion } from './paint'
 import { sampleToolbar } from './toolbarSample'
 import { calendarPreview, mailPreview } from './appPreview'
 import { liveCapture, captureViewport } from './liveCapture'
@@ -78,6 +79,7 @@ import { nativeMenu, syncViewMenu, windowAction } from './menus'
 import { transferTabs } from './standalone'
 import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
+import { nativePage, nativeFind } from './nativePage'
 import { canReclaim } from './ownership'
 import { clearPreviews, previews } from './previews'
 import { broadcast, send, windows, type WindowContext } from './windows'
@@ -427,6 +429,7 @@ export function serveIPC(
       }
     },
     previews,
+    nativePage,
     canReclaim,
     prepareGuest,
     cloneHistory: (ctx, { profileId, pages }) => {
@@ -453,7 +456,7 @@ export function serveIPC(
       )
         return null
       try {
-        const image = await guest.capturePage(rect)
+        const image = await pageRegion(guest, rect)
         return image.isEmpty() ? null : image.toDataURL()
       } catch {
         return null
@@ -556,6 +559,13 @@ export function serveIPC(
     const ctx = trustedContext(event)
     if (!Object.hasOwn(handlers, name)) throw Error('Unknown request')
     return handlers[name](ctx, arg as never)
+  })
+  ipcMain.on('arc:findInPage', (event, req) => {
+    try {
+      event.returnValue = nativeFind(trustedContext(event), req)
+    } catch {
+      event.returnValue = -1
+    }
   })
   ipcMain.on('arc:commit', (event, revision: number, patches: Patch[]) => {
     const ctx = trustedContext(event)

@@ -1,3 +1,4 @@
+import { whenMoved } from './windows'
 import type { Rectangle, WebContents } from 'electron'
 import type { WindowContext } from './windows'
 import { browserFullScreen, presentationFrame } from './fullscreen'
@@ -24,7 +25,7 @@ export function browserGeometry(ctx: WindowContext) {
 }
 
 export function watchPlayer(ctx: WindowContext, guest: WebContents) {
-  const win = ctx.window
+  let win = ctx.window
   guest.on('enter-html-full-screen', () => {
     if (win.isDestroyed()) return
     const previous = current.get(ctx)
@@ -46,6 +47,11 @@ export function watchPlayer(ctx: WindowContext, guest: WebContents) {
     current.delete(ctx)
     if (player.prior && !win.isDestroyed() && win.isSimpleFullScreen()) win.setSimpleFullScreen(false)
   }
+  whenMoved(guest, (next) => {
+    clear()
+    ctx = next
+    win = ctx.window
+  })
   guest.on('leave-html-full-screen', clear)
   guest.ipc.on('arc:player-left', (event) => {
     if (!guest.isDestroyed() && event.senderFrame === guest.mainFrame) clear()

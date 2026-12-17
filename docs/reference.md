@@ -166,7 +166,7 @@ The indicator follows successful main-frame camera and microphone requests and l
 
 A web navigation can deliver Electron's [will-prevent-unload](https://www.electronjs.org/docs/latest/api/web-contents#event-will-prevent-unload). Chromium makes the check and the browser asks whether to override a veto. Deleting a webview from an Electron window can destroy its contents without that event. The app asks affected interactive top-level documents about a cancelable `beforeunload` event before committing a close, Archive, Profile change, tab transfer or quit. Cancel preserves the whole selection. After 1.6 seconds of silence, the prompt identifies an unresponsive page.
 
-This extra check is synthetic. Sites that accept only trusted browser events, nested frames, pages without user activation and applications with custom saving behavior can differ. Switching a shared tab between regular windows may reload it. When it has an edited field the app checks for a veto before the transfer. Normal focus changes without an edit never trigger this extra check.
+This extra check is synthetic. Sites that accept only trusted browser events, nested frames, pages without user activation and applications with custom saving behavior can differ. Switching a shared tab with an edited field prompts for a veto if the transfer could reload it. Moving an intact document preserves the edit without sending a synthetic unload event. Normal focus changes without an edit never trigger this extra check.
 
 ### Pinned extensions
 

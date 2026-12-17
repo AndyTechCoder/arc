@@ -1,4 +1,5 @@
-import { BrowserWindow, dialog, Menu, type MenuItemConstructorOptions } from 'electron'
+import { focusedHost } from '../desktopFrame'
+import { dialog, Menu, type MenuItemConstructorOptions } from 'electron'
 
 // Only a deliberate action in the native menu can enable this for the
 // running browser. No persisted setting or renderer command can enable it.
@@ -14,7 +15,7 @@ export function javascriptMenuItem(): MenuItemConstructorOptions {
     type: 'checkbox',
     checked: permitted,
     click: (item) => {
-      const win = BrowserWindow.getFocusedWindow()
+      const win = focusedHost()
       item.checked = permitted
       if (permitted) permitted = false
       else if (win)

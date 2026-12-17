@@ -1031,3 +1031,80 @@ webview {
   background: #2478ed;
   color: white;
 }
+
+webview[data-native-page] {
+  position: relative;
+  background-size: 100% 100%;
+}
+.page-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  opacity: 0;
+  pointer-events: none;
+}
+.page-layer.painted {
+  opacity: 1;
+}
+
+/* Multiplying the paper grain directly into .app would create a backdrop
+   root above the page. Keep the blend isolated on just the window fill
+   so a translucent command palette can sample the document beneath. */
+.window-material,
+.app[data-under]::before,
+.app[data-under]::after {
+  display: none;
+}
+.app[data-under] {
+  background: transparent;
+}
+.app[data-under] .window-material,
+.app[data-under] .theme-transition {
+  clip-path: var(--window-cutouts);
+}
+.app[data-under] .window-material {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  isolation: isolate;
+  pointer-events: none;
+  background: var(--gradient);
+}
+.app[data-under].mac .window-material {
+  background: transparent;
+}
+.window-material::before,
+.window-material::after {
+  position: absolute;
+  inset: 0;
+}
+.mac .window-material::before {
+  content: '';
+  background: var(--window-fill);
+  opacity: var(--window-opacity);
+}
+.window-material::after {
+  content: '';
+  background: var(--grain-image);
+  opacity: var(--grain);
+  mix-blend-mode: multiply;
+}
+.light-ink .window-material::after {
+  mix-blend-mode: screen;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .app[data-under].mac .window-material {
+    background: var(--gradient);
+  }
+  .mac .window-material::before {
+    opacity: 0;
+  }
+}
+.page-frame:has(webview[data-under]),
+.web-container:has(webview[data-under]),
+.page-frame .web-container webview[data-under] {
+  background: transparent;
+}

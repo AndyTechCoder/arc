@@ -1,3 +1,4 @@
+import { hostOfGuest } from './windows'
 import { join } from 'node:path'
 import { BrowserWindow, screen, webContents, type Session } from 'electron'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
@@ -5,7 +6,7 @@ import { extensionPosition } from '../shared/extensionActions'
 import { webURL } from '../shared/urls'
 import { send, type WindowContext } from './windows'
 
-const openPopups = new WeakMap<BrowserWindow, BrowserWindow>()
+const openPopups = new WeakMap<Electron.BaseWindow, BrowserWindow>()
 const openOptions = new WeakMap<Session, Map<string, BrowserWindow>>()
 
 export async function extensionWindow(
@@ -24,7 +25,7 @@ export async function extensionWindow(
       !guest ||
       guest.isDestroyed() ||
       guest.session !== ses ||
-      guest.hostWebContents !== ctx.window.webContents
+      hostOfGuest(guest) !== ctx.window.webContents
     )
       throw Error('The extension’s tab is no longer available.')
   }

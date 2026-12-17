@@ -1,3 +1,4 @@
+import { whenMoved } from './windows'
 import { defaultPriorityFor } from '../shared/commands'
 import { browserFullScreen } from './fullscreen'
 import type { WebContents } from 'electron'
@@ -33,6 +34,10 @@ export function pageShortcuts(
     for (const { timer } of pending.values()) clearTimeout(timer)
     pending.clear()
   }
+  whenMoved(guest, (next) => {
+    ctx = next
+    reset()
+  })
   guest.on('did-start-navigation', (event) => {
     if (event.isMainFrame && !event.isSameDocument) reset()
   })

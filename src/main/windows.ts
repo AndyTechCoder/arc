@@ -1,9 +1,10 @@
-import type { BrowserWindow, WebContents } from 'electron'
+import type { WebContents } from 'electron'
+import type { DesktopFrame } from './desktopFrame'
 import type { Events, WindowOptions, WindowState } from '../shared/bridge'
 import type { WorkspaceStore, LibraryDB } from './storage'
 
 export interface WindowContext {
-  window: BrowserWindow
+  window: DesktopFrame
   store: WorkspaceStore
   shared: WorkspaceStore
   library: LibraryDB
@@ -23,9 +24,33 @@ export interface WindowContext {
 }
 
 export const windows = new Map<number, WindowContext>()
+// A native page has no DOM embedder. Only the trusted main process can
+// register an owner. Auxiliary windows never count as browser pages.
+const owners = new WeakMap<WebContents, WindowContext>()
+const moves = new WeakMap<WebContents, ((target: WindowContext) => void)[]>()
+export function whenMoved(guest: WebContents, watch: (target: WindowContext) => void) {
+  if (!owners.has(guest)) return () => {}
+  const list = moves.get(guest) ?? []
+  list.push(watch)
+  moves.set(guest, list)
+  return () => {
+    const index = list.indexOf(watch)
+    if (index >= 0) list.splice(index, 1)
+  }
+}
+export function moveGuest(guest: WebContents, target: WindowContext) {
+  owners.set(guest, target)
+  for (const watch of moves.get(guest)?.slice() ?? []) watch(target)
+}
+export function hostOfGuest(guest: WebContents | null | undefined) {
+  if (!guest || guest.isDestroyed()) return
+  const owner = owners.get(guest)
+  if (owner) return owner.window.isDestroyed() ? undefined : owner.window.webContents
+  return guest.hostWebContents
+}
 export function fromGuest(guest: WebContents | null) {
   if (!guest || guest.isDestroyed()) return
-  const host = guest.hostWebContents
+  const host = hostOfGuest(guest)
   return host && !host.isDestroyed() ? windows.get(host.id) : undefined
 }
 export function send<K extends keyof Events>(ctx: WindowContext, name: K, payload: Events[K]) {

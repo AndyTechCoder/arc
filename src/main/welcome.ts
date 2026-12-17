@@ -1,4 +1,4 @@
-import { BaseWindow, screen, systemPreferences, type BrowserWindow } from 'electron'
+import { BaseWindow, screen, systemPreferences } from 'electron'
 import { welcomeFrame, shadeAlpha, shadeDuration } from '../shared/welcomeFrame'
 
 export function welcomeBounds() {
@@ -8,8 +8,8 @@ export function welcomeBounds() {
 
 // A non-interactive dimmer behind the welcome window. Never cover another
 // focused app, take keyboard focus, or intercept a click on the desktop.
-const dimmers = new WeakMap<BrowserWindow, () => void>()
-export function showWelcome(window: BrowserWindow) {
+const dimmers = new WeakMap<BaseWindow, () => void>()
+export function showWelcome(window: BaseWindow) {
   if (
     dimmers.has(window) ||
     process.platform !== 'darwin' ||
@@ -86,7 +86,7 @@ export function showWelcome(window: BrowserWindow) {
   tick()
   show()
 }
-export function hideWelcome(window: BrowserWindow) {
+export function hideWelcome(window: BaseWindow) {
   dimmers.get(window)?.()
   dimmers.delete(window)
 }

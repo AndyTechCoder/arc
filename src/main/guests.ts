@@ -1,3 +1,6 @@
+import { nativeEnabled, nativeView } from './nativePage'
+import { whenMoved } from './windows'
+import { hostOfGuest } from './windows'
 import {
   app,
   BrowserWindow,
@@ -40,14 +43,14 @@ const guestPreferences = new Map<number, Requests['guestInfo'][0]>()
 export function visibleGuest(ctx: WindowContext, id: number) {
   if (!guestPreferences.get(id)?.visible) return
   const guest = webContents.fromId(id)
-  return guest && !guest.isDestroyed() && guest.hostWebContents === ctx.window.webContents
+  return guest && !guest.isDestroyed() && hostOfGuest(guest) === ctx.window.webContents
     ? guest
     : undefined
 }
 
 export function ownedGuest(ctx: WindowContext, id: number) {
   const guest = webContents.fromId(id)
-  if (!guest || guest.isDestroyed() || guest.hostWebContents !== ctx.window.webContents)
+  if (!guest || guest.isDestroyed() || hostOfGuest(guest) !== ctx.window.webContents)
     throw Error('Tab is no longer available')
   return guest
 }
@@ -59,7 +62,7 @@ export function scrollPhase(ctx: WindowContext, phase: Events['scrollPhase']) {
   for (const entry of guestPreferences.values()) {
     if (!entry.visible) continue
     const guest = webContents.fromId(entry.id)
-    if (guest && !guest.isDestroyed() && guest.hostWebContents === ctx.window.webContents)
+    if (guest && !guest.isDestroyed() && hostOfGuest(guest) === ctx.window.webContents)
       guest.send('history-phase', phase)
   }
 }
@@ -80,6 +83,9 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
 }
 
 function bindInput(ctx: WindowContext, guest: WebContents) {
+  whenMoved(guest, (next) => {
+    ctx = next
+  })
   handleWindowDrag(ctx, guest)
   const dispatch = pageShortcuts(ctx, guest, () => guestPreferences.get(guest.id))
   // An embedded Chromium surface can still receive an event for the last
@@ -130,6 +136,9 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
 }
 
 function handleNewWindow(ctx: WindowContext, guest: WebContents) {
+  whenMoved(guest, (next) => {
+    ctx = next
+  })
   guest.setWindowOpenHandler(({ url, disposition, features, postBody }) => {
     if (url !== 'about:blank' && !webURL(url)) return { action: 'deny' }
     // A script popup may need a live opener or POST body, as in a login.
@@ -181,7 +190,7 @@ export function liveDocuments(ctx: WindowContext) {
   >()
   for (const entry of guestPreferences.values()) {
     const guest = webContents.fromId(entry.id)
-    if (guest?.hostWebContents !== ctx.window.webContents) continue
+    if (!guest || hostOfGuest(guest) !== ctx.window.webContents) continue
     const page = launches.get(guest)
     if (page)
       mapped.set(page.pageId, {
@@ -199,6 +208,18 @@ export async function prepareGuest(ctx: WindowContext, launch: Launch) {
   await installed(profileSession(ctx, launch.profileId))
   const slot = await reservePage(ctx, launch)
   if (!slot) return null
+  if ('native' in slot && slot.native) return { source: '', ...slot }
+  if (nativeEnabled(ctx)) {
+    if (!ownsPage(ctx, launch) || ctx.window.isDestroyed()) return null
+    const prefs = pagePreferences(ctx)
+    prefs.session = profileSession(ctx, launch.profileId)
+    prefs.additionalArguments = [...(prefs.additionalArguments ?? []), '--arc-native-page']
+    const native = nativeView(ctx, prefs, (guest) => {
+      launches.set(guest, launch)
+      return bindPage(ctx, guest, launch)
+    })
+    return { source: '', resumed: slot.resumed, native }
+  }
   const map = pending.get(ctx) ?? new Map<string, Launch>()
   pending.set(ctx, map)
   // This one-use identifier is consumed before Electron loads anything.
@@ -218,35 +239,43 @@ function previewKeys(ctx: WindowContext) {
     send(ctx, 'linkKeys', last)
   }
   ctx.window.on('blur', () => change(false, false, false))
-  return (target: WebContents) => {
-    target.on('before-input-event', (_, input) => {
-      const down = input.type === 'keyDown'
-      change(
-        input.key === 'Meta' || input.key === 'Control' ? down : input.meta || input.control,
-        input.key === 'Alt' ? down : input.alt,
-        input.key === 'Shift' ? down : input.shift,
-      )
-    })
-    target.on('before-mouse-event', (_, input) => {
-      if (input.type !== 'mouseMove') return
-      const keys = input.modifiers ?? []
-      change(
-        keys.includes('meta') ||
-          keys.includes('control') ||
-          keys.includes('command') ||
-          keys.includes('ctrl') ||
-          keys.includes('cmd'),
-        keys.includes('alt'),
-        keys.includes('shift'),
-      )
-    })
-  }
+  return change
+}
+
+const observers = new WeakMap<WindowContext, ReturnType<typeof previewKeys>>()
+function observeKeys(ctx: WindowContext, target: WebContents) {
+  whenMoved(target, (next) => {
+    ctx = next
+  })
+  const change = (primary: boolean, option: boolean, shift: boolean) =>
+    observers.get(ctx)?.(primary, option, shift)
+  target.on('before-input-event', (_, input) => {
+    const down = input.type === 'keyDown'
+    change(
+      input.key === 'Meta' || input.key === 'Control' ? down : input.meta || input.control,
+      input.key === 'Alt' ? down : input.alt,
+      input.key === 'Shift' ? down : input.shift,
+    )
+  })
+  target.on('before-mouse-event', (_, input) => {
+    if (input.type !== 'mouseMove') return
+    const keys = input.modifiers ?? []
+    change(
+      keys.includes('meta') ||
+        keys.includes('control') ||
+        keys.includes('command') ||
+        keys.includes('ctrl') ||
+        keys.includes('cmd'),
+      keys.includes('alt'),
+      keys.includes('shift'),
+    )
+  })
 }
 
 export function allowGuests(ctx: WindowContext) {
   const shell = ctx.window.webContents
-  const observe = previewKeys(ctx)
-  observe(shell)
+  observers.set(ctx, previewKeys(ctx))
+  observeKeys(ctx, shell)
   shell.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && (input.meta || input.control || input.alt) && !sheetActive(ctx))
       handleExtensionKey(ctx, event, input, keyStroke(input, mac))
@@ -267,7 +296,7 @@ export function allowGuests(ctx: WindowContext) {
       )
         return
       const target = webContents.getFocusedWebContents()
-      if (!target || target.hostWebContents !== shell) return
+      if (!target || hostOfGuest(target) !== shell) return
       const info = guestPreferences.get(target.id)
       if (!info?.active || !info.visible) return
       event.preventDefault()
@@ -289,7 +318,7 @@ export function allowGuests(ctx: WindowContext) {
     for (const entry of guestPreferences.values()) {
       if (!entry.active || !entry.visible) continue
       const guest = webContents.fromId(entry.id)
-      if (guest?.hostWebContents !== shell) continue
+      if (!guest || hostOfGuest(guest) !== shell) continue
       const history = guest.navigationHistory
       if (command === 'browser-backward' && history.canGoBack()) history.goBack()
       else if (command === 'browser-forward' && history.canGoForward()) history.goForward()
@@ -308,7 +337,7 @@ export function allowGuests(ctx: WindowContext) {
     // Creation happens synchronously, attachment can finish out of order
     // when loading several panes. Pair by WebContents, never by URL/order.
     const pair = (_: Electron.Event, guest: WebContents) => {
-      if (guest.hostWebContents === shell && guest.session === session) launches.set(guest, launch)
+      if (hostOfGuest(guest) === shell && guest.session === session) launches.set(guest, launch)
     }
     app.once('web-contents-created', pair)
     queueMicrotask(() => app.off('web-contents-created', pair))
@@ -316,95 +345,101 @@ export function allowGuests(ctx: WindowContext) {
     // exact guest with its page ID. Even loading about:blank consumes the
     // one opportunity to call Chromium's navigationHistory.restore().
     params.src = ''
-    Object.assign(prefs, {
-      nodeIntegration: false,
-      nodeIntegrationInSubFrames: false,
-      nodeIntegrationInWorker: false,
-      webviewTag: false,
-      webSecurity: true,
-      sandbox: true,
-      contextIsolation: true,
-      allowRunningInsecureContent: false,
-      plugins: true,
-      // Keep the guest and its embedder out of a second, asynchronous
-      // AppKit transition. player.ts owns the temporary window change.
-      disableHtmlFullscreenWindowResize: mac,
-      safeDialogs: true,
-      spellcheck: ctx.store.data.settings.spellcheck,
-      preload: join(__dirname, 'guest.cjs'),
-      // No blocking request at page start for visitors who have left
-      // theme sharing off. Never put an actual color in process arguments.
-      additionalArguments:
-        ctx.options.mode !== 'incognito' && ctx.store.data.settings.shareTheme === true
-          ? ['--arc-site-palette']
-          : [],
-    })
+    Object.assign(prefs, pagePreferences(ctx))
   })
   shell.on('did-attach-webview', (_, guest) => {
-    const id = guest.id
-    trackGuest(ctx, guest)
-    observe(guest)
-    bindInput(ctx, guest)
-    handleNewWindow(ctx, guest)
-    watchMenuTarget(guest)
-    watchPlayer(ctx, guest)
-    guest.on('will-navigate', (event, url) => {
-      if (webURL(url)) return
-      event.preventDefault()
-      if (/^(?:mailto|tel|sms):/i.test(url)) send(ctx, 'link', { url, where: 'external', id })
-    })
-    guest.on('will-redirect', (event, url, _inPlace, main) => {
-      if (main && !webURL(url)) event.preventDefault()
-    })
-    guest.once('destroyed', () => guestPreferences.delete(id))
     const launch = launches.get(guest)
-    if (!launch) {
-      console.error('Missing browser tab registration')
-      return
-    }
-    if (!ownsPage(ctx, launch)) return
-    const fill =
-      ctx.options.mode === 'browser'
-        ? trackField(ctx, guest, launch.profileId, () => {
-            const info = guestPreferences.get(id)
-            return !!info?.visible && ownsPage(ctx, launch)
-          })
-        : undefined
-    guest.on('context-menu', (_, params) => {
-      const parent = backToReferrer(ctx.store.data, launch.pageId, ctx.state.spaceId)
-      pageMenu(ctx, guest, params, !!parent || ctx.options.mode === 'little', fill?.(params))
-    })
-    watchDocument(ctx, guest, launch.pageId)
-    watchDisplay(ctx, guest, launch.pageId)
-    applyPageFilters(guest, ctx.shared, launch.profileId)
-    guest.ipc.on('arc:site-palette', (event) => {
-      // A page can read its palette from its very first inline script.
-      // Limit the synchronous reply to these CSS properties and this guest.
-      let css = ''
-      try {
-        if (
-          ctx.options.mode !== 'incognito' &&
-          event.senderFrame === guest.mainFrame &&
-          ownsPage(ctx, launch)
-        ) {
-          const data = ctx.store.data
-          const theme = pageTheme(data, launch.pageId, launch.profileId, ctx.state.spaceId)
-          if (theme) css = siteThemeCSS(theme, data.settings.appearance, nativeTheme.shouldUseDarkColors)
-        }
-      } finally {
-        event.returnValue = css
-      }
-    })
-    guest.on('audio-state-changed', ({ audible }) => {
-      if (ownsPage(ctx, launch)) send(ctx, 'guestAudio', { pageId: launch.pageId, id, audible })
-    })
-    const handoff = attachPage(ctx, launch, guest)
-    // Stop must be able to target this guest even if a server hasn't sent
-    // its HTTP headers. The embedder's dom-ready notification is too late.
-    send(ctx, 'guestReady', { pageId: launch.pageId, profileId: launch.profileId, id })
-    watchPreview(ctx, guest, launch, !!handoff)
-    startNavigation(ctx, guest, launch, handoff)
+    if (!launch || !ownsPage(ctx, launch)) return
+    bindPage(ctx, guest, launch)()
   })
+}
+function pagePreferences(ctx: WindowContext): Electron.WebPreferences {
+  return {
+    nodeIntegration: false,
+    nodeIntegrationInSubFrames: false,
+    nodeIntegrationInWorker: false,
+    webviewTag: false,
+    webSecurity: true,
+    sandbox: true,
+    contextIsolation: true,
+    allowRunningInsecureContent: false,
+    plugins: true,
+    // Keep the guest and its embedder out of a second, asynchronous
+    // AppKit transition. player.ts owns the temporary window change.
+    disableHtmlFullscreenWindowResize: mac,
+    safeDialogs: true,
+    spellcheck: ctx.store.data.settings.spellcheck,
+    preload: join(__dirname, 'guest.cjs'),
+    // No blocking request at page start for visitors who have left
+    // theme sharing off. Never put an actual color in process arguments.
+    additionalArguments:
+      ctx.options.mode !== 'incognito' && ctx.store.data.settings.shareTheme === true
+        ? ['--arc-site-palette']
+        : [],
+  }
+}
+function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch) {
+  const id = guest.id
+  whenMoved(guest, (next) => {
+    ctx = next
+    guestPreferences.delete(id)
+  })
+  trackGuest(ctx, guest)
+  observeKeys(ctx, guest)
+  bindInput(ctx, guest)
+  handleNewWindow(ctx, guest)
+  watchMenuTarget(guest)
+  watchPlayer(ctx, guest)
+  guest.on('will-navigate', (event, url) => {
+    if (webURL(url)) return
+    event.preventDefault()
+    if (/^(?:mailto|tel|sms):/i.test(url)) send(ctx, 'link', { url, where: 'external', id })
+  })
+  guest.on('will-redirect', (event, url, _inPlace, main) => {
+    if (main && !webURL(url)) event.preventDefault()
+  })
+  guest.once('destroyed', () => guestPreferences.delete(id))
+  const fill =
+    ctx.options.mode === 'browser'
+      ? trackField(ctx, guest, launch.profileId, () => {
+          const info = guestPreferences.get(id)
+          return !!info?.visible && ownsPage(ctx, launch)
+        })
+      : undefined
+  guest.on('context-menu', (_, params) => {
+    const parent = backToReferrer(ctx.store.data, launch.pageId, ctx.state.spaceId)
+    pageMenu(ctx, guest, params, !!parent || ctx.options.mode === 'little', fill?.(params))
+  })
+  watchDocument(ctx, guest, launch.pageId)
+  watchDisplay(ctx, guest, launch.pageId)
+  applyPageFilters(guest, ctx.shared, launch.profileId)
+  guest.ipc.on('arc:site-palette', (event) => {
+    // A page can read its palette from its very first inline script.
+    // Limit the synchronous reply to these CSS properties and this guest.
+    let css = ''
+    try {
+      if (
+        ctx.options.mode !== 'incognito' &&
+        event.senderFrame === guest.mainFrame &&
+        ownsPage(ctx, launch)
+      ) {
+        const data = ctx.store.data
+        const theme = pageTheme(data, launch.pageId, launch.profileId, ctx.state.spaceId)
+        if (theme) css = siteThemeCSS(theme, data.settings.appearance, nativeTheme.shouldUseDarkColors)
+      }
+    } finally {
+      event.returnValue = css
+    }
+  })
+  guest.on('audio-state-changed', ({ audible }) => {
+    if (ownsPage(ctx, launch)) send(ctx, 'guestAudio', { pageId: launch.pageId, id, audible })
+  })
+  const handoff = attachPage(ctx, launch, guest)
+  // Stop must be able to target this guest even if a server hasn't sent
+  // its HTTP headers. The embedder's dom-ready notification is too late.
+  send(ctx, 'guestReady', { pageId: launch.pageId, profileId: launch.profileId, id })
+  watchPreview(ctx, guest, launch, !!handoff)
+  return () => startNavigation(ctx, guest, launch, handoff)
 }
 
 export async function fetchIcon(ctx: WindowContext, id: number, url: string) {

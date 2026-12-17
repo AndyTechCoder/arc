@@ -286,8 +286,8 @@ test('native mouse history commands stay within the current page, even at the op
   await d.guestClick('#link')
   await d.ready('Italian Gardens')
   const mouse = (dir: 'forward' | 'backward') =>
-    d.app.evaluate(({ BrowserWindow }, dir) => {
-      const win = BrowserWindow.getFocusedWindow()!
+    d.app.evaluate(({ BaseWindow }, dir) => {
+      const win = BaseWindow.getFocusedWindow()!
       let handled = false
       Reflect.apply(win.emit, win, [
         'app-command',

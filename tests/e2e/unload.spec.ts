@@ -198,6 +198,9 @@ test('a declined Command Bar address keeps the original tab, its title, and its 
     return tab.kind === 'tab' ? tab.pages[0] : undefined
   }
   await expect.poll(async () => (await currentPage())?.zoom).toBeDefined()
+  // The color sample commits after the first two presented frames.
+  // Compare two settled documents, keeping every saved property.
+  await expect.poll(async () => (await currentPage())?.toolbarColor).toBeDefined()
   const original = await currentPage()
   const go = async () => {
     await d.guestKey('L', [primary])
@@ -254,6 +257,25 @@ test('declining to move a draft between regular windows refocuses the live docum
   await expect(b.locator('.command')).toBeVisible()
   await b.keyboard.press('Escape')
   await b.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  if (process.env.ARC_NATIVE_PAGES === '1') {
+    await expect(d.page.locator('.elsewhere')).toBeVisible()
+    await expect
+      .poll(() =>
+        b
+          .locator('webview')
+          .evaluate((view: Electron.WebviewTag) =>
+            view.executeJavaScript('document.querySelector("input").value'),
+          ),
+      )
+      .toBe('Unsent note')
+    expect(await questions(d)).toHaveLength(0)
+    await b.evaluate(() => window.arc.request('command', { id: 'close' }))
+    await expect.poll(async () => (await questions(d)).length).toBe(1)
+    await expect(b.locator('webview')).toHaveCount(1)
+    await answer(d, [1])
+    await first.dispose()
+    return
+  }
   await verify(d, 1)
   await expect.poll(() => first.evaluate((w) => w.isFocused())).toBe(true)
   await expect(b.locator('.elsewhere')).toBeVisible()

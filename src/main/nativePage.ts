@@ -1,0 +1,501 @@
+import {
+  WebContentsView,
+  View,
+  type WebPreferences,
+  type WebContents,
+  type BaseWindow,
+  type WebFrameMain,
+} from 'electron'
+import type {
+  PageRequest,
+  PageKey,
+  PageUpdate,
+  PageState,
+  PageFind,
+  PageLocation,
+} from '../shared/nativePage'
+import { foreground } from './desktopFrame'
+import { webURL } from '../shared/urls'
+import { moveGuest, send, type WindowContext } from './windows'
+
+const pages = new Map<number, NativePage>()
+const observed = new WeakSet<BaseWindow>()
+export const nativeEnabled = (ctx: WindowContext) =>
+  process.env.ARC_NATIVE_PAGES === '1' && ctx.options.mode === 'browser'
+
+function track(win: BaseWindow) {
+  if (observed.has(win)) return
+  observed.add(win)
+  win.once('closed', () => {
+    for (const page of pages.values()) if (page.owner.window === win) page.dispose()
+  })
+}
+class NativePage {
+  readonly clip = new View()
+  readonly view: WebContentsView
+  readonly guest: WebContents
+  key: PageKey
+  ready = false
+  mounted = false
+  begin?: () => void
+  last?: PageLocation
+  underlay = false
+  layer?: WebFrameMain
+  info = new Map<string, unknown>()
+  style?: { text: string; key?: string }
+  script = ''
+  constructor(
+    public owner: WindowContext,
+    prefs: WebPreferences,
+  ) {
+    this.view = new WebContentsView({ webPreferences: prefs })
+    // Establish a composited parent even with zero blur. Without its own
+    // layer the rounded clip paints over siblings but does not mask the
+    // WebContentsView's separately composited surface.
+    this.clip.setBackgroundBlur(0)
+    this.clip.addChildView(this.view)
+    const guest = (this.guest = this.view.webContents)
+    this.key = { id: guest.id, token: crypto.randomUUID() }
+    pages.set(guest.id, this)
+    guest.once('destroyed', () => {
+      this.releaseLayer()
+      pages.delete(this.key.id)
+    })
+    this.install()
+    this.attach(owner)
+  }
+  releaseLayer() {
+    const frame = this.layer
+    this.layer = undefined
+    this.underlay = false
+    if (!frame) return
+    layers.delete(frame)
+    const win = this.owner.window
+    if (frame.isDestroyed() || frame.detached || win.isDestroyed() || win.webContents.isDestroyed())
+      return
+    const root = win.webContents.mainFrame
+    if (frame.url !== 'about:blank' || frame.parent !== root || frame.origin !== root.origin) return
+    // Revoke at the source as well as in the UI. A late grant must
+    // stop its tracks even if the outgoing host has not unmounted yet.
+    void frame
+      .executeJavaScript('window.layerClosed=true; window.feed?.getTracks().forEach(t=>t.stop())')
+      .catch(() => {})
+  }
+  attach(ctx: WindowContext) {
+    this.releaseLayer()
+    this.owner = ctx
+    this.key = { id: this.guest.id, token: crypto.randomUUID() }
+    this.last = undefined
+    this.mounted = false
+    this.underlay = false
+    moveGuest(this.guest, ctx)
+    this.clip.setVisible(false)
+    ctx.window.contentView.addChildView(this.clip)
+    track(ctx.window)
+  }
+  state(): PageState {
+    const g = this.guest
+    return {
+      url: g.getURL(),
+      title: g.getTitle(),
+      back: g.navigationHistory.canGoBack(),
+      forward: g.navigationHistory.canGoForward(),
+      muted: g.isAudioMuted(),
+      loading: g.isLoadingMainFrame(),
+      ready: this.ready,
+      zoom: g.getZoomFactor(),
+    }
+  }
+  notify(name: string, data: PageUpdate['data'] = {}, withState = true) {
+    if (!this.mounted || this.guest.isDestroyed()) return
+    send(this.owner, 'nativePage', {
+      ...this.key,
+      name,
+      data,
+      state: withState ? this.state() : undefined,
+    })
+  }
+  install() {
+    const g = this.guest
+    g.on('did-start-navigation', (e) => {
+      // A provisional request may be canceled by the current document.
+      // Keep that document ready until a replacement actually commits.
+      this.notify('did-start-navigation', {
+        isMainFrame: e.isMainFrame,
+        url: e.url,
+        isInPlace: e.isSameDocument,
+      })
+    })
+    g.on('did-navigate', (_, url) => {
+      this.ready = false
+      this.info.clear()
+      this.style = undefined
+      this.script = ''
+      this.notify('did-navigate', { url, isMainFrame: true })
+    })
+    g.on('did-navigate-in-page', (_, url, isMainFrame) =>
+      this.notify('did-navigate-in-page', { url, isMainFrame }),
+    )
+    g.on('dom-ready', () => {
+      this.ready = true
+      this.notify('dom-ready')
+    })
+    g.on('did-finish-load', () => this.notify('did-finish-load'))
+    g.on('did-stop-loading', () => this.notify('did-stop-loading'))
+    g.on('did-fail-load', (_, errorCode, errorDescription, validatedURL, isMainFrame) =>
+      this.notify('did-fail-load', { errorCode, errorDescription, validatedURL, isMainFrame }),
+    )
+    g.on('render-process-gone', () => {
+      this.ready = false
+      this.notify('render-process-gone')
+    })
+    g.on('page-title-updated', (_, title) => this.notify('page-title-updated', { title }))
+    g.on('page-favicon-updated', (_, favicons) => this.notify('page-favicon-updated', { favicons }))
+    g.on('enter-html-full-screen', () => this.notify('enter-html-full-screen'))
+    g.on('leave-html-full-screen', () => this.notify('leave-html-full-screen'))
+    g.on('update-target-url', (_, url) => this.notify('update-target-url', { url }, false))
+    g.on('found-in-page', (_, result) => this.notify('found-in-page', { result }, false))
+    g.on('before-mouse-event', (_, event) => {
+      if (event.type === 'mouseDown' && this.last?.visible && !this.owner.shieldPages)
+        this.notify('focus', {}, false)
+    })
+    g.on('blur', () => this.notify('blur', {}, false))
+    g.ipc.on('arc:page-message', (event, channel: string, value: unknown) => {
+      if (event.senderFrame !== g.mainFrame || typeof channel !== 'string') return
+      if (
+        ['page-color', 'canvas-ink', 'first-paint', 'media', 'language', 'highlight'].includes(channel)
+      )
+        this.info.set(channel, value)
+      this.notify('ipc-message', { channel, args: [value] }, false)
+    })
+  }
+  mount() {
+    if (this.mounted) return
+    this.mounted = true
+    if (this.begin) {
+      const load = this.begin
+      this.begin = undefined
+      load()
+    } else {
+      const g = this.guest
+      this.notify('did-navigate', { url: g.getURL(), isMainFrame: true })
+      if (this.ready) this.notify('dom-ready')
+      for (const [channel, value] of this.info)
+        this.notify('ipc-message', { channel, args: [value] }, false)
+      if (!g.isLoadingMainFrame()) this.notify('did-finish-load')
+      this.notify('audio-state-changed', { audible: g.isCurrentlyAudible() })
+    }
+  }
+  move(bounds: PageLocation) {
+    const { x, y, width, height, radius, visible, covered, inset } = bounds
+    if (
+      ![x, y, width, height, radius, inset].every(
+        (n) => Number.isFinite(n) && Number.isInteger(n) && Math.abs(n) < 65536,
+      ) ||
+      width <= 0 ||
+      height <= 0 ||
+      radius < 0 ||
+      inset < 0 ||
+      inset > 3
+    )
+      return
+    if (
+      bounds.remaining &&
+      ![bounds.remaining.left, bounds.remaining.top, bounds.remaining.bottom].every(
+        (n) => Number.isInteger(n) && n >= 0 && n < 65536,
+      )
+    )
+      return
+    if (!visible || !covered) this.releaseLayer()
+    this.last = bounds
+    this.layout()
+  }
+  layout() {
+    const bounds = this.last
+    if (!bounds) return
+    const { x, y, width, height, radius, visible, chrome, flatTop, inset } = bounds
+    const win = this.owner.window
+    const root = win.contentView
+    const elements = root.children
+    const index = elements.indexOf(this.clip)
+    const shell = elements.indexOf(foreground(win)!)
+    if (visible && index !== -1 && shell !== -1 && bounds.underneath !== index < shell) {
+      if (bounds.underneath) root.addChildView(this.clip, 0)
+      else root.addChildView(this.clip)
+    }
+    if (visible && chrome && win.isFocused() && !win.webContents.isFocused()) win.webContents.focus()
+    if (!visible) {
+      if (win.isFocused() && this.guest.isFocused()) win.webContents.focus()
+      this.clip.setVisible(false)
+      return
+    }
+    // Leave the live widget in the same view hierarchy during a browser
+    // overlay. Hiding a focused WebContentsView steals keyboard focus,
+    // cancels hover and defers viewport changes even during tab capture.
+    const frame = this.view.getBounds()
+    // An attached toolbar supplies the upper two corners. Push the
+    // top of the mask up behind it instead of rounding the document.
+    // An empty SkPath on a composited View can mask *all* descendants.
+    // In fullscreen keep its one-point rounding outside the viewport.
+    const padding = radius === 0 ? 1 : 0
+    const side = inset - padding
+    const remaining = this.underlay ? bounds.remaining : undefined
+    const left = remaining?.left || side
+    const top = remaining?.top || (flatTop ? -Math.max(radius, 1) : side)
+    const bottom = remaining?.bottom || side
+    const mask = { x: x + left, y: y + top, width: width - side - left, height: height - top - bottom }
+    // Native clipping, unlike resizing the web view, never reflows the
+    // document. Leave a nonempty widget in place for keyboard focus.
+    const under = bounds.blank || (this.underlay && !remaining) || mask.width < 32 || mask.height < 32
+    if (!under) this.clip.setBounds(mask)
+    if (!this.clip.getVisible()) this.clip.setVisible(true)
+    // Keep the child intersecting the clip. A toolbar normally offsets
+    // the widget by its upper radius. Carrying that offset into a 1pt
+    // clip would freeze Chromium's viewport during a Zap or a resize.
+    const position = { x: under ? 0 : -left, y: under ? 0 : -top, width, height }
+    if (
+      frame.width !== width ||
+      frame.height !== height ||
+      frame.x !== position.x ||
+      frame.y !== position.y
+    )
+      this.view.setBounds(position)
+    this.clip.setBorderRadius(Math.max(radius, 1))
+    if (under) this.clip.setBounds({ x, y, width: 1, height: 1 })
+  }
+  dispose() {
+    this.mounted = false
+    this.releaseLayer()
+    pages.delete(this.key.id)
+    if (!this.guest.isDestroyed()) {
+      const win = this.owner.window
+      if (!win.isDestroyed()) {
+        if (win.isFocused() && this.guest.isFocused()) win.webContents.focus()
+        win.contentView.removeChildView(this.clip)
+      }
+      this.guest.close()
+    }
+  }
+}
+
+export function nativeView(
+  ctx: WindowContext,
+  prefs: WebPreferences,
+  initialize: (guest: WebContents) => () => void,
+) {
+  const page = new NativePage(ctx, prefs)
+  page.begin = initialize(page.guest)
+  return page.key
+}
+export function moveNativePage(guest: WebContents, owner: WindowContext) {
+  const page = pages.get(guest.id)
+  if (
+    !page ||
+    guest.isDestroyed() ||
+    owner.window.isDestroyed() ||
+    page.owner.store !== owner.store ||
+    page.owner.window.isDestroyed() ||
+    owner.options.mode !== 'browser'
+  )
+    return
+  page.owner.window.contentView.removeChildView(page.clip)
+  page.attach(owner)
+  return page.key
+}
+function target(ctx: WindowContext, key: PageKey) {
+  const page = pages.get(key.id)
+  if (!page || page.owner !== ctx || page.key.token !== key.token || page.guest.isDestroyed()) return
+  return page
+}
+export function nativeFind(ctx: WindowContext, args: PageFind) {
+  return target(ctx, args)?.guest.findInPage(args.text, args.options) ?? -1
+}
+export async function nativePage(ctx: WindowContext, action: PageRequest) {
+  const page = target(ctx, action)
+  if (!page) return
+  const g = page.guest
+  switch (action.op) {
+    case 'mount':
+      page.mount()
+      break
+    case 'move':
+      page.move(action.value)
+      break
+    case 'underlay':
+      return await pageUnderlay(ctx, action)
+    case 'still': {
+      if (!page.last?.covered || !page.last.visible) return
+      const image = await g.capturePage(undefined, { stayHidden: true, stayAwake: true })
+      if (target(ctx, action) && page.last?.covered && page.last.visible && !image.isEmpty())
+        return image.toDataURL()
+      break
+    }
+    case 'present':
+      if (page.last?.covered && page.last.visible) {
+        page.underlay = true
+        page.layout()
+      }
+      break
+    case 'chrome':
+      if (ctx.window.isFocused() && page.last?.visible && !ctx.window.webContents.isFocused())
+        ctx.window.webContents.focus()
+      break
+    case 'focus':
+      if (ctx.window.isFocused() && page.last?.visible && !ctx.shieldPages) g.focus()
+      break
+    case 'dispose':
+      page.dispose()
+      break
+    case 'load':
+      if (webURL(action.value))
+        await g.loadURL(action.value).catch((error: NodeJS.ErrnoException) => {
+          // The renderer already receives did-fail-load with the details.
+          // Don't log the attempted URL or reject a normal user cancellation.
+          if (error.code !== 'ERR_ABORTED' && error.errno !== -3 && !g.isDestroyed())
+            throw new Error(error.code || 'Page load failed')
+        })
+      break
+    case 'reload':
+      g.reload()
+      break
+    case 'stop':
+      g.stop()
+      break
+    case 'back':
+      g.navigationHistory.goBack()
+      break
+    case 'forward':
+      g.navigationHistory.goForward()
+      break
+    case 'zoom':
+      g.setZoomFactor(action.value)
+      break
+    case 'mute':
+      g.setAudioMuted(action.value)
+      break
+    case 'stopFind':
+      g.stopFindInPage(action.value)
+      break
+    // Site customizations belong to a document. A window handoff replays
+    // DOM readiness for the new controls, but keeps the existing page.
+    case 'boostStyle': {
+      if (!page.ready || g.mainFrame.origin !== action.origin || page.style?.text === action.value)
+        return
+      const old = page.style?.key
+      const style: { text: string; key?: string } = { text: action.value }
+      page.style = style
+      if (old) void g.removeInsertedCSS(old).catch(() => {})
+      if (!style.text) return
+      try {
+        const key = await g.insertCSS(style.text)
+        if (page.style === style) style.key = key
+        else if (!g.isDestroyed()) void g.removeInsertedCSS(key).catch(() => {})
+      } catch {
+        if (page.style === style) page.style = undefined
+      }
+      return
+    }
+    case 'boostScript': {
+      const frame = g.mainFrame
+      if (!page.ready || frame.origin !== action.origin || page.script === action.value) return
+      page.script = action.value
+      if (page.script) await frame.executeJavaScript(page.script)
+      return
+    }
+    case 'style': {
+      const key = await g.insertCSS(action.value)
+      if (target(ctx, action)) return key
+      if (!g.isDestroyed()) await g.removeInsertedCSS(key).catch(() => {})
+      return
+    }
+    case 'clearStyle':
+      await g.removeInsertedCSS(action.value)
+      break
+    case 'evaluate': {
+      const result = await g.executeJavaScript(action.value, action.gesture === true)
+      return target(ctx, action) ? result : undefined
+    }
+    case 'send':
+      g.send(action.channel, ...action.value)
+      break
+    case 'input':
+      if (page.last?.visible && ctx.window.isFocused() && !ctx.shieldPages)
+        g.sendInputEvent(action.value)
+      break
+  }
+  return undefined
+}
+
+// A tab stream registered with getMediaSourceId() would request display
+// permission in the *site's* session. Keep that permission unconditionally
+// denied. Instead use one disposable frame belonging to our browser shell.
+// Its request can never consume a site presentation or Cast picker grant.
+const layers = new WeakMap<WebFrameMain, () => WebFrameMain | undefined>()
+export function takePageLayer(
+  frame: WebFrameMain,
+  request: Electron.DisplayMediaRequestHandlerHandlerRequest,
+) {
+  const consume = layers.get(frame)
+  layers.delete(frame)
+  if (!consume || !request.videoRequested || request.audioRequested || !request.userGesture) return
+  return consume()
+}
+async function pageUnderlay(ctx: WindowContext, action: Extract<PageRequest, { op: 'underlay' }>) {
+  const page = target(ctx, action)
+  if (!page?.last?.visible || !page.last.covered || !/^page-[0-9a-f-]{36}$/.test(action.frame))
+    return false
+  const shell = ctx.window.webContents.mainFrame
+  const frame = shell.frames.find((child) => child.name === action.frame)
+  if (
+    !frame ||
+    frame.detached ||
+    frame.url !== 'about:blank' ||
+    frame.origin !== shell.origin ||
+    frame.parent !== shell
+  )
+    return false
+  page.releaseLayer()
+  page.layer = frame
+  layers.set(frame, () => {
+    if (
+      !target(ctx, action) ||
+      page.layer !== frame ||
+      !page.last?.visible ||
+      !page.last.covered ||
+      ctx.window.isDestroyed() ||
+      frame.isDestroyed() ||
+      frame.detached ||
+      frame.parent !== shell ||
+      frame.url !== 'about:blank'
+    )
+      return
+    for (const wait of [80, 360])
+      setTimeout(() => {
+        if (
+          !frame.isDestroyed() &&
+          !frame.detached &&
+          target(ctx, action) &&
+          page.last?.covered &&
+          page.guest.isBeingCaptured()
+        )
+          page.guest.invalidate()
+      }, wait).unref()
+    return page.guest.mainFrame
+  })
+  try {
+    await frame.executeJavaScript(
+      `navigator.mediaDevices.getDisplayMedia({
+      video:{frameRate:{max:30}},audio:false
+    }).then(stream=>{
+      if(window.layerClosed)stream.getTracks().forEach(t=>t.stop())
+      else window.feed=stream
+    })`,
+      true,
+    )
+    return page.layer === frame && !!target(ctx, action) && !frame.isDestroyed() && !frame.detached
+  } catch {
+    return false
+  } finally {
+    layers.delete(frame)
+  }
+}

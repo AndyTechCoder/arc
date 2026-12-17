@@ -46,9 +46,9 @@ export async function pick(
 }
 
 export const applicationAction = (d: Desktop, id: string) =>
-  d.app.evaluate(({ Menu, BrowserWindow }, id) => {
+  d.app.evaluate(({ Menu, BaseWindow }, id) => {
     const entry = Menu.getApplicationMenu()!.getMenuItemById(id)
     if (!entry?.enabled || !entry.visible) throw new Error('Unavailable menu command ' + id)
-    const win = BrowserWindow.getFocusedWindow()
+    const win = BaseWindow.getFocusedWindow() as Electron.BrowserWindow | null
     Reflect.apply(entry.click, entry, [{}, win, win?.webContents])
   }, id)

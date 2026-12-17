@@ -1,13 +1,5 @@
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  globalShortcut,
-  nativeTheme,
-  protocol,
-  screen,
-  type Rectangle,
-} from 'electron'
+import { focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
+import { app, dialog, globalShortcut, nativeTheme, protocol, screen, type Rectangle } from 'electron'
 import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
@@ -244,38 +236,43 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     store.data.settings.icon ? 'icon-' + store.data.settings.icon + '.png' : 'icon.png',
   )
   const welcome = mac && mode === 'browser' && !store.data.onboarded
-  const window = new BrowserWindow({
-    ...(welcome ? welcomeBounds() : (reopen?.frame ?? bounds(options))),
-    enableLargerThanScreen: welcome,
-    minWidth: settings ? Math.min(684, screen.getPrimaryDisplay().workArea.width) : little ? 408 : 590,
-    minHeight: settings ? 490 : little ? 280 : 360,
-    resizable: !settings,
-    minimizable: !settings,
-    maximizable: !settings,
-    title: settings ? 'Arc Settings' : little ? 'Little Arc' : 'Arc Rebuilt',
-    show: false,
-    frame: mac,
-    titleBarStyle: mac ? 'hidden' : undefined,
-    trafficLightPosition: mac ? { x: settings ? 8 : 14, y: settings ? 8 : little ? 15 : 18 } : undefined,
-    fullscreenable: !settings,
-    autoHideMenuBar: true,
-    hasShadow: true,
-    roundedCorners: true,
-    vibrancy: mac ? 'under-window' : undefined,
-    visualEffectState: mac ? 'active' : undefined,
-    ...(existsSync(icon) ? { icon } : {}),
-    backgroundColor: mac ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#24252e' : '#e5e5e8',
-    webPreferences: {
-      sandbox: true,
-      contextIsolation: true,
-      webviewTag: !settings,
-      disableHtmlFullscreenWindowResize: mac,
-      nodeIntegration: false,
-      preload: join(__dirname, 'shell.cjs'),
-      webSecurity: true,
-      spellcheck: false,
+  const window = desktopFrame(
+    {
+      ...(welcome ? welcomeBounds() : (reopen?.frame ?? bounds(options))),
+      enableLargerThanScreen: welcome,
+      minWidth: settings ? Math.min(684, screen.getPrimaryDisplay().workArea.width) : little ? 408 : 590,
+      minHeight: settings ? 490 : little ? 280 : 360,
+      resizable: !settings,
+      minimizable: !settings,
+      maximizable: !settings,
+      title: settings ? 'Arc Settings' : little ? 'Little Arc' : 'Arc Rebuilt',
+      show: false,
+      frame: mac,
+      titleBarStyle: mac ? 'hidden' : undefined,
+      trafficLightPosition: mac
+        ? { x: settings ? 8 : 14, y: settings ? 8 : little ? 15 : 18 }
+        : undefined,
+      fullscreenable: !settings,
+      autoHideMenuBar: true,
+      hasShadow: true,
+      roundedCorners: true,
+      vibrancy: mac ? 'under-window' : undefined,
+      visualEffectState: mac ? 'active' : undefined,
+      ...(existsSync(icon) ? { icon } : {}),
+      backgroundColor: mac ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#24252e' : '#e5e5e8',
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        webviewTag: !settings && !(mode === 'browser' && process.env.ARC_NATIVE_PAGES === '1'),
+        disableHtmlFullscreenWindowResize: mac,
+        nodeIntegration: false,
+        preload: join(__dirname, 'shell.cjs'),
+        webSecurity: true,
+        spellcheck: false,
+      },
     },
-  })
+    process.env.ARC_NATIVE_PAGES === '1' && mode === 'browser',
+  )
   if (welcome) window.setWindowButtonVisibility(false)
   const id = window.webContents.id
   const ctx: WindowContext = {
@@ -346,7 +343,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     painted = true
     present()
   }
-  window.once('ready-to-show', () => {
+  onFrameLoad(window, () => {
     canShow = true
     // Do not strand a hidden window if the renderer misses a frame callback.
     fallback = setTimeout(() => ctx.firstPaint?.(), 4000)
@@ -380,7 +377,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     }
     if (isPrivate) setTimeout(() => db.close(), 1000)
   })
-  void window.loadFile(join(__dirname, 'index.html'))
+  void window.webContents.loadFile(join(__dirname, 'index.html'))
   return ctx
 }
 
@@ -453,7 +450,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
       installAppleEvents(open, !!testing)
       appKit?.scrollPhases((code) => {
         const phase = (['begin', 'end', 'cancel', 'momentum', 'stop'] as const)[code - 1]
-        const active = BrowserWindow.getFocusedWindow()
+        const active = focusedHost()
         const owner = active && windows.get(active.webContents.id)
         if (phase && owner?.ready) scrollPhase(owner, phase)
       })

@@ -357,8 +357,10 @@ test('dragging a Today tab onto an Easel adds a card and keeps the source in the
   await p.getByLabel('Easel title').fill('Hotel options')
   const paper = await rect(p.getByLabel('Easel canvas'))
   const source = p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
+  // Opening the Easel inserts a row above the drag source. Start the
+  // press on the actual tab after its insertion animation.
+  await source.hover({ position: { x: 55, y: 18 } })
   const row = await rect(source)
-  await p.mouse.move(row.x + 55, row.y + 18)
   await p.mouse.down()
   await p.mouse.move(row.x + 72, row.y + 18)
   await p.mouse.move(paper.x + paper.width * 0.53, paper.y + paper.height * 0.48, { steps: 12 })

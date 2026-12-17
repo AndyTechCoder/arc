@@ -1,3 +1,4 @@
+import { hostOfGuest } from './windows'
 import { type WebContents } from 'electron'
 import { type Requests, type SheetChoice, type SheetRequest, installDelay } from '../shared/bridge'
 import { send, type WindowContext } from './windows'
@@ -61,7 +62,7 @@ export function askSheet(ctx: WindowContext, sheet: SheetRequest, guest?: WebCon
       !selected.has(guest) ||
       guest.isDestroyed() ||
       guest.id !== sheet.guestId ||
-      guest.hostWebContents !== win.webContents ||
+      hostOfGuest(guest) !== win.webContents ||
       !win.isFocused() ||
       ctx.shieldPages)
   )

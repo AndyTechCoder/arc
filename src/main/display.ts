@@ -1,3 +1,5 @@
+import { takePageLayer } from './nativePage'
+import { whenMoved } from './windows'
 import {
   desktopCapturer,
   webContents,
@@ -40,6 +42,9 @@ type Prompt = {
   done: (accepted?: boolean) => void
 }
 type Sharing = {
+  // The trusted shell that started the relay owns its ports and tracks.
+  // The requesting page and each shared tab can change windows independently.
+  shell: WebContents
   id: string
   requester: Surface
   target: Target
@@ -138,6 +143,7 @@ function capture(prompt: Prompt, target: Target, audio: boolean) {
     announce(active)
   }
   const active: Sharing = {
+    shell,
     id,
     requester,
     target,
@@ -163,6 +169,18 @@ function capture(prompt: Prompt, target: Target, audio: boolean) {
 
 export function watchDisplay(ctx: WindowContext, guest: WebContents, pageId: string) {
   const source: Surface = { guest, ctx, pageId, selected: false }
+  whenMoved(guest, (next) => {
+    const prior = source.ctx
+    displayFocus(guest, false)
+    for (const active of streams.values()) {
+      // Never transfer an unfinished grant. A confirmed session uses
+      // the same guest frame, media tracks and original trusted relay.
+      if (active.requester === source && (!active.confirmed || active.next)) active.close()
+    }
+    source.ctx = next
+    redraw(prior)
+    redraw(next)
+  })
   surfaces.set(guest, source)
   watchCasting(source)
   guest.once('destroyed', () => surfaces.delete(guest))
@@ -205,7 +223,11 @@ export function allowDisplayRequests() {
     const frame = request.frame
     const shell = frame && !frame.isDestroyed() && webContents.fromFrame(frame)
     const active = shell && pending.get(shell)
-    if (!shell || frame !== shell.mainFrame) return callback(null)
+    if (!shell || !frame) return callback(null)
+    if (frame !== shell.mainFrame) {
+      const video = takePageLayer(frame, request)
+      return callback(video ? { video } : null)
+    }
     if (!active) return castGrant(shell, request, callback)
     pending.delete(shell)
     const { requester, audio } = active
@@ -249,7 +271,7 @@ export function allowDisplayRequests() {
       !active ||
       active.linked ||
       !deliverable(active) ||
-      active.requester.ctx.window.webContents !== event.sender ||
+      active.shell !== event.sender ||
       event.senderFrame !== event.sender.mainFrame ||
       event.ports.length !== 1
     ) {
@@ -264,7 +286,7 @@ export function allowDisplayRequests() {
     if (
       !active?.next ||
       active.target.kind !== 'tab' ||
-      active.requester.ctx.window.webContents !== event.sender ||
+      active.shell !== event.sender ||
       event.senderFrame !== event.sender.mainFrame
     )
       return
@@ -278,11 +300,7 @@ export function allowDisplayRequests() {
   })
   ipcMain.on('arc:display-ended', (event, id: string) => {
     const active = streams.get(id)
-    if (
-      active &&
-      active.requester.ctx.window.webContents === event.sender &&
-      event.senderFrame === event.sender.mainFrame
-    )
+    if (active && active.shell === event.sender && event.senderFrame === event.sender.mainFrame)
       active.close()
   })
 }
@@ -433,8 +451,9 @@ export function switchDisplay(
     active.target.kind !== 'tab' ||
     !ctx.window.isFocused() ||
     !deliverable(active) ||
-    pending.has(ctx.window.webContents) ||
-    waitingForCast(ctx.window.webContents)
+    active.shell.isDestroyed() ||
+    pending.has(active.shell) ||
+    waitingForCast(active.shell)
   )
     return false
   const guest = webContents.fromId(guestId)
@@ -463,9 +482,9 @@ export function switchDisplay(
   guest.once('destroyed', active.close)
   active.timeout = setTimeout(active.close, 15_000)
   active.timeout.unref()
-  pending.set(ctx.window.webContents, active)
+  pending.set(active.shell, active)
   announce(active)
-  ctx.window.webContents.send('arc:start-display', { id, audio: active.audio })
+  active.shell.send('arc:start-display', { id, audio: active.audio })
   return true
 }
 

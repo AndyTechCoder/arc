@@ -1,0 +1,238 @@
+import { pageLayer, type PageCommand } from './pageLayer'
+import type { PageKey, PageLocation, PageState } from '../../shared/nativePage'
+import { get, request, subscribe } from '../store'
+
+const commands = new WeakMap<Electron.WebviewTag, (cmd: PageCommand) => Promise<unknown>>()
+export function nativeBoost(
+  view: Electron.WebviewTag,
+  op: 'boostStyle' | 'boostScript',
+  value: string,
+  origin: string,
+) {
+  return commands.get(view)?.({ op, value, origin })
+}
+const holes = new Map<HTMLElement, string>()
+function backdrop(view: HTMLElement, bounds?: PageLocation) {
+  const app = document.querySelector<HTMLElement>('.app')
+  if (!app) return
+  if (!bounds?.underneath) {
+    if (!holes.delete(view)) return
+    delete view.dataset.under
+  } else {
+    const { x, y, width, height, radius: r, flatTop } = bounds
+    const a = flatTop ? 0 : r
+    const right = x + width,
+      bottom = y + height
+    holes.set(
+      view,
+      `M${x + a} ${y} H${right - a} Q${right} ${y} ${right} ${y + a} V${bottom - r} Q${right} ${bottom} ${right - r} ${bottom} H${x + r} Q${x} ${bottom} ${x} ${bottom - r} V${y + a} Q${x} ${y} ${x + a} ${y} Z`,
+    )
+    view.dataset.under = ''
+  }
+  if (!holes.size) {
+    app.style.removeProperty('--window-cutouts')
+    app.removeAttribute('data-under')
+    return
+  }
+  const path = `M0 0H${innerWidth} V${innerHeight} H0Z ` + [...holes.values()].join(' ')
+  app.style.setProperty('--window-cutouts', 'path(evenodd,"' + path + '")')
+  app.setAttribute('data-under', '')
+}
+export function mountPage(view: Electron.WebviewTag, key: PageKey) {
+  const send = (cmd: PageCommand) => request('nativePage', { ...key, ...cmd })
+  commands.set(view, send)
+  view.dataset.nativePage = ''
+  const layer = pageLayer(view, send)
+  let state: PageState = {
+    title: '',
+    url: '',
+    loading: true,
+    back: false,
+    forward: false,
+    zoom: 1,
+    muted: false,
+    ready: false,
+  }
+  let disposed = false
+  let last = ''
+  const stop = window.arc.on('nativePage', (event) => {
+    if (event.id !== key.id || event.token !== key.token || disposed) return
+    if (event.state) state = event.state
+    view.dispatchEvent(Object.assign(new Event(event.name), event.data))
+  })
+  const methods = {
+    getWebContentsId: () => key.id,
+    getTitle: () => state.title,
+    getURL: () => state.url,
+    canGoBack: () => state.back,
+    canGoForward: () => state.forward,
+    isLoading: () => state.loading,
+    getZoomFactor: () => state.zoom,
+    isAudioMuted: () => state.muted,
+    focus: () => void send({ op: 'focus' }),
+    send: (channel: string, ...value: unknown[]) => send({ op: 'send', channel, value }),
+    loadURL: (value: string) => send({ op: 'load', value }),
+    setAudioMuted: (value: boolean) => {
+      state = { ...state, muted: value }
+      void send({ op: 'mute', value })
+    },
+    setZoomFactor: (value: number) => {
+      state = { ...state, zoom: value }
+      void send({ op: 'zoom', value })
+    },
+    executeJavaScript: (value: string, gesture?: boolean) => send({ op: 'evaluate', value, gesture }),
+    insertCSS: (value: string) => send({ op: 'style', value }),
+    removeInsertedCSS: (value: string) => send({ op: 'clearStyle', value }),
+    findInPage: (text: string, options?: Electron.FindInPageOptions) =>
+      window.arc.findInPage({ ...key, text, options }),
+    stopFindInPage: (value: 'clearSelection' | 'keepSelection' | 'activateSelection') =>
+      void send({ op: 'stopFind', value }),
+    goBack: () => void send({ op: 'back' }),
+    goForward: () => void send({ op: 'forward' }),
+    reload: () => void send({ op: 'reload' }),
+    stop: () => void send({ op: 'stop' }),
+    sendInputEvent: (value: Electron.MouseInputEvent | Electron.MouseWheelInputEvent) =>
+      send({ op: 'input', value }),
+  }
+  for (const [name, value] of Object.entries(methods)) Object.defineProperty(view, name, { value })
+  const frame = view.closest('.page-frame')!
+  function focusField(e: FocusEvent) {
+    if (!frame.classList.contains('active') || !frame.classList.contains('visible')) return
+    if (e.target instanceof Element && e.target.closest('input,textarea,[contenteditable=true]'))
+      void send({ op: 'chrome' })
+  }
+  document.addEventListener('focusin', focusField)
+  const place = () => {
+    const state = get()
+    const rect = view.getBoundingClientRect()
+    const container = getComputedStyle(view.parentElement!)
+    const border = frame.matches('.split.active,[data-sharing]') ? 2 : 0
+    const inset = Math.max(0, border - (parseInt(container.paddingLeft) || 0))
+    const radius = Math.max(0, Math.round(parseFloat(container.borderBottomLeftRadius) || 0) - border)
+    const flatTop = container.borderTopLeftRadius === '0px'
+    const visible =
+      frame.classList.contains('visible') &&
+      getComputedStyle(view).visibility === 'visible' &&
+      rect.width > 1 &&
+      rect.height > 1
+    const moving =
+      visible &&
+      (frame.getAnimations().some((a) => a.playState === 'running') ||
+        !!frame.parentElement?.hasAttribute('data-peek-swipe'))
+    if (moving) queue()
+    const scaled =
+      Math.abs(rect.width - view.clientWidth) > 1 || Math.abs(rect.height - view.clientHeight) > 1
+    const chrome =
+      visible &&
+      !!(
+        state.find ||
+        state.sheet ||
+        state.sidebarRing ||
+        state.editing ||
+        (state.panel &&
+          !['folder', 'appPreview', 'pull', 'recentPages', 'switcher'].includes(state.panel.kind))
+      )
+    const blank = !!frame.querySelector('.page-canvas,.elsewhere.restoring')
+    // Leave the native surface and its hit testing in place around a
+    // passive overlay. This includes site scrollbars, video controls,
+    // text selection and independently composited child frames.
+    const modal = !!(
+      view.clientWidth < 36 ||
+      view.clientHeight < 36 ||
+      moving ||
+      scaled ||
+      state.panel ||
+      state.library ||
+      state.drag ||
+      state.sheet ||
+      state.permissions.length ||
+      (!frame.classList.contains('peek') && state.peek) ||
+      frame.querySelector('.hover-card,.history-swipe.shown,.zap-veil,.dev-results') ||
+      document.querySelector(
+        '.tip,dialog[open],.peek-picture,.library-sliding,.space-sliding,.resizing,.resizing-sidebar',
+      )
+    )
+    const left = state.edge
+      ? Math.max(0, Math.ceil(Math.min(innerWidth / 2, state.layout.sidebarWidth) + 43 - rect.left))
+      : 0
+    const toast = state.toast ? document.querySelector<HTMLElement>('.toast') : null
+    const top = Math.max(
+      state.find && frame.querySelector('.find') ? 67 : 0,
+      toast ? Math.ceil(toast.offsetTop + toast.offsetHeight + 40 - rect.top) : 0,
+    )
+    const bottom = state.status?.pageId === frame.getAttribute('data-page') ? 46 : 0
+    const covered = visible && !blank && !!(modal || top || bottom || left)
+    const remaining = covered && !modal ? { top, left, bottom } : undefined
+    const underneath = !!(
+      covered &&
+      modal &&
+      !moving &&
+      !scaled &&
+      !state.peek &&
+      !state.library &&
+      !state.drag &&
+      !frame.classList.contains('peek') &&
+      view.clientWidth >= 36 &&
+      view.clientHeight >= 36
+    )
+    const value: PageLocation = {
+      x: Math.round(rect.left),
+      y: Math.round(rect.top),
+      width: Math.max(1, view.clientWidth),
+      height: Math.max(1, view.clientHeight),
+      radius,
+      visible,
+      blank,
+      underneath,
+      covered: covered && !underneath,
+      remaining,
+      chrome,
+      inset,
+      flatTop,
+    }
+    const next = JSON.stringify(value)
+    if (next === last || disposed) return
+    last = next
+    backdrop(view, value)
+    void send({ op: 'move', value })
+    layer.cover(value.covered)
+  }
+  let pending = 0
+  const queue = () => {
+    if (!pending)
+      pending = requestAnimationFrame(() => {
+        pending = 0
+        place()
+      })
+  }
+  const resize = new ResizeObserver(queue)
+  resize.observe(view)
+  const watcher = new MutationObserver(queue)
+  watcher.observe(frame, {
+    attributes: true,
+    childList: true,
+    subtree: true,
+    attributeFilter: ['class', 'style'],
+  })
+  watcher.observe(document.querySelector('.app')!, {
+    attributes: true,
+    childList: true,
+    attributeFilter: ['class'],
+  })
+  const unwatch = subscribe(queue)
+  place()
+  void send({ op: 'mount' })
+  return () => {
+    commands.delete(view)
+    disposed = true
+    document.removeEventListener('focusin', focusField)
+    backdrop(view)
+    layer.release()
+    if (pending) cancelAnimationFrame(pending)
+    watcher.disconnect()
+    unwatch()
+    resize.disconnect()
+    stop()
+    void send({ op: 'dispose' })
+  }
+}

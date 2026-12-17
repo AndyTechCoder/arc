@@ -23,8 +23,9 @@ function reply(guest: WebContents, frame: WebFrameMain, value: PresentationEvent
   if (same(guest, frame)) guest.send('arc:cast-result', value)
 }
 export function watchPresentation(source: Surface, available: () => boolean) {
-  const { guest, ctx } = source
+  const { guest } = source
   guest.ipc.on('arc:cast-request', (event, values: unknown) => {
+    const { ctx } = source
     const frame = event.senderFrame
     if (!frame || !same(guest, frame)) return
     const deny = (name: Reason) => reply(guest, frame, { op: 'denied', name })
@@ -49,6 +50,10 @@ export function watchPresentation(source: Surface, available: () => boolean) {
     waiting.set(ctx, { source, id, frame, url, deny, timer })
     send(ctx, 'castRequest', { id, site: origin.host, guestId: guest.id, supported: !!url })
   })
+}
+export function cancelRequest(source: Surface) {
+  const request = waiting.get(source.ctx)
+  if (request?.source === source) takeRequest(source.ctx, request.id)?.deny('NotAllowedError')
 }
 export function takeRequest(ctx: WindowContext, id: string) {
   const prompt = waiting.get(ctx)

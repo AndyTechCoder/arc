@@ -1,0 +1,187 @@
+import type { PageKey, PageRequest } from '../../shared/nativePage'
+
+type WithoutKey<T> = T extends PageKey ? Omit<T, keyof PageKey> : never
+export type PageCommand = WithoutKey<PageRequest>
+type Send = (query: PageCommand) => Promise<unknown>
+
+// Most overlays draw directly above the native page. A moving card or
+// a partially covered page that needs native hit testing has to be clipped
+// by the shell instead. For those cases use the same tab's video-only
+// surface in its DOM slot. Never capture a display or the host window.
+export function pageLayer(view: Electron.WebviewTag, send: Send) {
+  let current: AbortController | undefined
+  let painted = false
+  let stopped = false
+  function present(signal: AbortSignal) {
+    if (signal.aborted || painted) return
+    painted = true
+    void send({ op: 'present' })
+  }
+  async function fallback(signal: AbortSignal) {
+    if (signal.aborted || painted) return
+    const frame = await send({ op: 'still' }).catch(() => undefined)
+    if (signal.aborted || painted) return
+    if (typeof frame === 'string') {
+      const image = new Image()
+      image.src = frame
+      await image.decode().catch(() => {})
+      if (signal.aborted || painted) return
+      view.style.backgroundImage = 'url(' + image.src + ')'
+      signal.addEventListener('abort', () => {
+        view.style.backgroundImage = ''
+      })
+    }
+    present(signal)
+  }
+  async function stream(signal: AbortSignal) {
+    const host = document.createElement('iframe')
+    host.name = 'page-' + crypto.randomUUID()
+    host.allow = "display-capture 'self'"
+    host.hidden = true
+    host.tabIndex = -1
+    host.setAttribute('aria-hidden', 'true')
+    view.append(host)
+    const discard = () => host.remove()
+    signal.addEventListener('abort', discard)
+    const granted = await send({ op: 'underlay', frame: host.name })
+    if (signal.aborted) return
+    const media = (host.contentWindow as (Window & { feed?: MediaStream }) | null)?.feed
+    if (!granted || !media || media.getAudioTracks().length || media.getVideoTracks().length !== 1) {
+      host.remove()
+      throw new Error('No live page surface')
+    }
+    const end = () => media.getTracks().forEach((track) => track.stop())
+    if (signal.aborted) return end()
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    video.disablePictureInPicture = true
+    video.disableRemotePlayback = true
+    video.className = 'page-layer'
+    video.setAttribute('aria-hidden', 'true')
+    video.srcObject = media
+    signal.removeEventListener('abort', discard)
+    signal.addEventListener('abort', () => {
+      end()
+      video.srcObject = null
+      video.remove()
+      discard()
+    })
+    media.getVideoTracks()[0]?.addEventListener(
+      'ended',
+      () => {
+        if (signal.aborted) return
+        video.remove()
+        painted = false
+        void fallback(signal)
+      },
+      { once: true, signal },
+    )
+    view.append(video)
+    video.requestVideoFrameCallback(() => {
+      if (signal.aborted) return
+      video.classList.add('painted')
+      present(signal)
+    })
+    await video.play()
+  }
+  function cover(value: boolean) {
+    if (stopped || value === !!current) return
+    current?.abort()
+    painted = false
+    current = undefined
+    if (!value) return
+    current = new AbortController()
+    const { signal } = current
+    const timer = setTimeout(() => void fallback(signal), 260)
+    signal.addEventListener('abort', () => clearTimeout(timer))
+    void stream(signal).catch((e) => {
+      if (!signal.aborted) console.warn('Page layer unavailable', e.name, e.message)
+      void fallback(signal)
+    })
+  }
+  function release() {
+    cover(false)
+    stopped = true
+    listeners.abort()
+  }
+  // The covering element receives only events that actually hit the
+  // page. Browser controls retain normal DOM hit testing and page shields
+  // still apply in the main process.
+  function relay(e: MouseEvent | WheelEvent) {
+    if (!e.isTrusted || e.defaultPrevented || !view.closest('.page-frame.visible')) return
+    const r = view.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    const modifiers: NonNullable<Electron.MouseInputEvent['modifiers']> = []
+    if (e.metaKey) modifiers.push('meta')
+    if (e.ctrlKey) modifiers.push('control')
+    if (e.altKey) modifiers.push('alt')
+    if (e.shiftKey) modifiers.push('shift')
+    if (e.buttons & 1) modifiers.push('leftbuttondown')
+    if (e.buttons & 2) modifiers.push('rightbuttondown')
+    if (e.buttons & 4) modifiers.push('middlebuttondown')
+    const base = {
+      x: Math.round(((e.clientX - r.x) * view.clientWidth) / r.width),
+      globalX: Math.round(e.screenX),
+      globalY: Math.round(e.screenY),
+      y: Math.round(((e.clientY - r.y) * view.clientHeight) / r.height),
+      modifiers,
+    }
+    if (e.type === 'contextmenu') {
+      e.preventDefault()
+      return
+    }
+    if (e instanceof WheelEvent) {
+      e.preventDefault()
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1
+      void send({
+        op: 'input',
+        value: {
+          ...base,
+          type: 'mouseWheel',
+          canScroll: true,
+          hasPreciseScrollingDeltas: true,
+          deltaX: -e.deltaX * unit,
+          deltaY: -e.deltaY * unit,
+        },
+      })
+      return
+    }
+    const type =
+      e.type === 'mousedown'
+        ? 'mouseDown'
+        : e.type === 'mouseup'
+          ? 'mouseUp'
+          : e.type === 'mouseleave'
+            ? 'mouseLeave'
+            : 'mouseMove'
+    const button = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left'
+    if (type === 'mouseDown') {
+      e.preventDefault()
+      void send({ op: 'focus' })
+    }
+    void send({
+      op: 'input',
+      value: {
+        ...base,
+        type,
+        button,
+        clickCount: e.detail,
+        movementX: e.movementX,
+        movementY: e.movementY,
+      },
+    })
+  }
+  const listeners = new AbortController()
+  const target: HTMLElement = view
+  for (const type of [
+    'wheel',
+    'mousedown',
+    'mouseup',
+    'mousemove',
+    'mouseleave',
+    'contextmenu',
+  ] as const)
+    target.addEventListener(type, relay, { signal: listeners.signal, passive: false })
+  return { cover, release }
+}

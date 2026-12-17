@@ -1,3 +1,4 @@
+import { whenMoved } from './windows'
 import { webContents, type WebContents } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
@@ -28,6 +29,9 @@ export function startNavigation(
   launch: Launch,
   handoff?: Handoff,
 ) {
+  whenMoved(guest, (next) => {
+    ctx = next
+  })
   live.set(guest, launch)
   const { library } = ctx
   const { pageId, profileId, url } = launch

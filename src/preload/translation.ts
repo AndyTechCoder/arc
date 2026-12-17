@@ -1,3 +1,4 @@
+import { sendGuestMessage } from './guestMessage'
 import { ipcRenderer } from 'electron'
 import { detectAll } from 'tinyld/light'
 import { languageCode, type TranslationBatch, type TranslationTask } from '../shared/languages'
@@ -48,7 +49,7 @@ function identify() {
   active?.restore()
   active = undefined
   key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
-  ipcRenderer.sendToHost('language', { code: detect(), document: key })
+  sendGuestMessage('language', { code: detect(), document: key })
 }
 document.addEventListener('DOMContentLoaded', identify, { once: true })
 window.addEventListener('pageshow', (e) => {
@@ -108,7 +109,7 @@ function translateDocument(job: string) {
     if (!batch.length && !first) return
     inFlight = batch
     const message: TranslationBatch = { document: key, job, lines: [...lines], initial }
-    ipcRenderer.sendToHost('translation-batch', message)
+    sendGuestMessage('translation-batch', message)
     initial = false
   }
   const monitor = new MutationObserver((changes) => {

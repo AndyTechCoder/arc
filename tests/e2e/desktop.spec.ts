@@ -41,7 +41,7 @@ test('first launch, keyboard navigation, pinning and native split shortcuts', as
   await d.guestKey('D', [primary])
   await expect.poll(async () => (await d.snapshot()).spaces[0].pinned.length).toBe(3)
   await d.guestKey('L', [primary])
-  const location = p.getByRole('combobox', { name: 'Developer URL' })
+  const location = p.locator('.command').getByRole('combobox', { name: 'Developer URL' })
   await expect(location).toHaveValue(d.url)
   await expect(location).toBeFocused()
   await location.press('Escape')

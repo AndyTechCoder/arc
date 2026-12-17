@@ -1,4 +1,4 @@
-import { ipcRenderer } from 'electron'
+import { sendGuestMessage } from './guestMessage'
 import { automaticPreview, hoverDelay, type HoverLink } from '../shared/hoverCard'
 
 let stop: (() => void) | undefined
@@ -27,7 +27,7 @@ export function watchHoverLinks(enabled: boolean) {
     anchor = undefined
     guard?.disconnect()
     guard = undefined
-    if (shown) ipcRenderer.sendToHost('summary-leave', immediate)
+    if (shown) sendGuestMessage('summary-leave', immediate)
     shown = false
   }
   function ready() {
@@ -57,7 +57,7 @@ export function watchHoverLinks(enabled: boolean) {
     })
     guard.observe(anchor, { attributes: true, attributeFilter: ['href'] })
     for (let el = anchor.parentNode; el; el = el.parentNode) guard.observe(el, { childList: true })
-    ipcRenderer.sendToHost('summary-link', link)
+    sendGuestMessage('summary-link', link)
   }
 
   window.addEventListener(

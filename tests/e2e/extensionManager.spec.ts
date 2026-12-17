@@ -344,9 +344,9 @@ test('an extension action menu dispatches its own nested command and opens permi
   const native = () =>
     d.app.evaluate(({ Menu }, key) => Menu.getApplicationMenu()?.getMenuItemById(key)?.accelerator, key)
   await expect.poll(native).toBe('CommandOrControl+Shift+9')
-  await d.app.evaluate(({ Menu, BrowserWindow }, key) => {
+  await d.app.evaluate(({ Menu, BaseWindow }, key) => {
     const row = Menu.getApplicationMenu()!.getMenuItemById(key)!
-    const win = BrowserWindow.getFocusedWindow()
+    const win = BaseWindow.getFocusedWindow() as Electron.BrowserWindow | null
     Reflect.apply(row.click, row, [{}, win, win?.webContents])
   }, key)
   await expect(options.locator('h1')).toHaveText('save-location ' + d.url)

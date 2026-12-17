@@ -58,7 +58,15 @@ Live Calendar reads timed events from a loaded calendar tab. A Calendar Favorite
 
 The browser samples a 2 × 12 point strip in the top-right of a visible page after loading. It keeps a single RGB color with the tab to restore the toolbar color on restart. The sample stays local and the browser discards its pixels after averaging them.
 
-Tab previews are small images of the web page, including anything visible in it. The app keeps up to 40 in memory per workspace. A shared tab can be active in only one regular window at a time. Switching that tab between windows passes Chromium's session history within the same Profile in memory. Chromium may restore form edits. For ordinary audio and video with a stable source, the browser attempts to resume playback at the same position, speed and volume. It matches the source and duration using a temporary SHA-256 digest and discards the handoff when the page loads or the transfer expires. No playback record goes into the workspace. Streams, protected media, blob URLs and pages without Web Crypto support are excluded. The new page loads again, so scripts and unsaved changes can reset. Save important drafts first.
+Tab previews are small images of the web page, including anything visible in it. The app keeps up to 40 in memory per workspace.
+
+### Moving a tab between windows
+
+A shared tab can be active in only one regular window at a time. With `ARC_NATIVE_PAGES=1`, selecting it in another window of the same workspace moves the running page and its history, form controls and scripts. The old window shows a placeholder. An unanswered permission request is canceled. An approved screen share stays active while both windows are open. Moving the sender stops a Cast session. Each move invalidates the old window’s control over the tab.
+
+If the live document is unavailable, its address no longer matches or movable pages are disabled, the browser may reload the tab. It passes Chromium’s session history in memory within the same Profile. Chromium may restore form edits. The browser tries to resume ordinary audio and video at the same position, speed and volume. It matches the source and duration using a temporary SHA-256 digest and discards that transfer when the page loads or the transfer expires. Streams, protected media, blob URLs and pages without Web Crypto support are excluded from this fallback. Keep important drafts saved.
+
+With movable pages, the browser draws the Command Bar directly over the live page. Some effects, such as a moving Peek or a floating sidebar, temporarily use a silent video surface from that tab through Chromium’s local display capture API. Only a disposable frame in the trusted browser interface can request this surface. It cannot select a screen, window, camera, microphone or different Profile. No stream goes to a website or to disk. The browser releases the surface when the effect ends or the tab moves.
 
 When a top-level page reports an input edit, Arc Rebuilt keeps a flag in memory to protect the tab from automatic sleep and archiving. This signal contains no field value. The flag resets on a new document. A site can ask for confirmation before leaving. The prompt displays the site's origin and a browser message. The [limits of this check](reference.md#unsaved-changes) matter for pages without a normal form.
 

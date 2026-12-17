@@ -93,14 +93,18 @@ test('editing an address stays inside a pin on the same host, but another host o
   await d.open()
   await d.ready('Hotel de Russie')
   await d.guestKey('D', [primary])
-  const input = d.page.getByRole('combobox', { name: 'Developer URL' })
+  // Cmd-L opens a second address field above the resting toolbar input.
+  // Wait for that editor before sending a replacement URL.
+  const input = d.page.locator('.command').getByRole('combobox', { name: 'Developer URL' })
   await d.guestKey('L', [primary])
+  await expect(input).toBeFocused()
   await input.fill(d.url + 'next')
   await input.press('Enter')
   await d.ready('Italian Gardens')
   const rows = d.page.locator('.today .side-row.tab')
   await expect(rows).toHaveCount(0)
   await d.guestKey('L', [primary])
+  await expect(input).toBeFocused()
   await input.fill(d.url.replace('127.0.0.1', 'localhost') + 'elsewhere')
   await input.press('Enter')
   await d.ready('Around Rome')
@@ -188,6 +192,9 @@ test('pin close, Archive this tab, and per-pane close have distinct pointer acti
   await expect(row).not.toHaveClass(/current/)
   expect((await d.snapshot()).archive).toHaveLength(0)
   await expect(row.locator('.row-close')).toHaveAttribute('data-tip', 'Archive this tab')
+  // Re-enter after the native page beneath the pin was removed. The
+  // virtual input device and the desktop cursor can differ in CI.
+  await row.hover()
   await row.locator('.row-close').click()
   await expect(row).toHaveCount(0)
   expect((await d.snapshot()).archive[0].tab.id).toBe(id)

@@ -1,3 +1,4 @@
+import { whenMoved } from './windows'
 import type { WebContents } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { findPage, locate, spaceById } from '../shared/workspace'
@@ -114,6 +115,10 @@ export function watchPreview(
 ) {
   const id = contents.id
   const entry: Entry = { context, contents, source, visible: false, epoch: 0 }
+  whenMoved(contents, (next) => {
+    context = next
+    entry.context = next
+  })
   guests.set(id, entry)
   contents.on('did-start-navigation', (event) => {
     if (!event.isMainFrame) return

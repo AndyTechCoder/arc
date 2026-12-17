@@ -1,3 +1,4 @@
+import { whenMoved } from './windows'
 import { app, dialog, type WebContents } from 'electron'
 import { cancelSheet, sheetActive } from './sheets'
 import { webURL } from '../shared/urls'
@@ -37,6 +38,10 @@ function decide(entry: Document, timeout = false, context = entry.context) {
 
 export function watchDocument(context: WindowContext, guest: WebContents, pageId: string) {
   const entry: Document = { context, guest, pageId, interactive: false, edited: false, generation: 0 }
+  whenMoved(guest, (next) => {
+    context = next
+    entry.context = next
+  })
   documents.set(guest, entry)
   guest.once('destroyed', () => documents.delete(guest))
   guest.on('did-navigate', () => {

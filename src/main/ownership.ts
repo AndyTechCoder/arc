@@ -5,6 +5,7 @@ import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { findPage, locate, spaceById } from '../shared/workspace'
 import { send, type WindowContext } from './windows'
+import { moveNativePage } from './nativePage'
 import { confirmHandoff, resumeEdit } from './unload'
 import type { WorkspaceStore } from './storage'
 
@@ -90,6 +91,29 @@ export async function reservePage(context: WindowContext, source: Source) {
   const seat: Seat = { context, source }
   if (prior && prior.context !== context && !prior.context.window.isDestroyed()) {
     if (!window.isFocused() || !sameDocument(context, source)) return null
+    if (
+      prior.guest &&
+      !prior.guest.isDestroyed() &&
+      prior.source.profileId === source.profileId &&
+      prior.guest.getURL() === source.url
+    ) {
+      const native = moveNativePage(prior.guest, context)
+      if (native) {
+        send(prior.context, 'yieldPage', { id: source.pageId, profileId: source.profileId })
+        prior.context = context
+        send(context, 'guestReady', {
+          pageId: source.pageId,
+          profileId: source.profileId,
+          id: prior.guest.id,
+        })
+        send(context, 'guestAudio', {
+          pageId: source.pageId,
+          id: prior.guest.id,
+          audible: prior.guest.isCurrentlyAudible(),
+        })
+        return { resumed: true, native }
+      }
+    }
     if (prior.edited && prior.guest) {
       if (!(await confirmHandoff(prior.guest, context))) return null
       await settleEdit(prior, source, context)
@@ -127,10 +151,9 @@ export function previewGuest(context: WindowContext, pageId: string, profileId: 
 }
 
 export function ownsPage(context: WindowContext, source: Source) {
-  return (
-    context.options.mode !== 'browser' ||
-    owners.get(context.store)?.get(source.pageId)?.source === source
-  )
+  if (context.options.mode !== 'browser') return true
+  const seat = owners.get(context.store)?.get(source.pageId)
+  return seat?.source === source && seat.context === context
 }
 export function attachPage(context: WindowContext, source: Source, guest: WebContents) {
   const group = owners.get(context.store)

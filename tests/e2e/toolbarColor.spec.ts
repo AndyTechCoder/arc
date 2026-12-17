@@ -2,6 +2,7 @@ import { test, expect, primary, type Desktop } from './browser'
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { applicationAction } from './nativeMenu'
+import { windowPixel } from './windowCapture'
 
 async function fixtures(
   d: Desktop,
@@ -70,17 +71,7 @@ async function fixtures(
     server.closeAllConnections()
   }
 }
-async function canvasPixel(d: Desktop) {
-  const win = await d.app.browserWindow(d.page)
-  try {
-    return await win.evaluate(async (w) => {
-      const image = await w.capturePage({ x: 720, y: 380, width: 3, height: 3 })
-      return Array.from<number>(image.toBitmap().subarray(0, 3)).reverse()
-    })
-  } finally {
-    await win.dispose()
-  }
-}
+const canvasPixel = (d: Desktop) => windowPixel(d, 720, 380)
 async function showBar(d: Desktop) {
   const p = d.page
   await p.locator('.page-frame.active .dev-toolbar').getByLabel('Site Settings').click()

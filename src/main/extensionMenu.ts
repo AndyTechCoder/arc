@@ -1,3 +1,4 @@
+import { hostOfGuest } from './windows'
 import { Menu, MenuItem, dialog, webContents, type Session } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { extensionAccess } from '../shared/extensionActions'
@@ -17,14 +18,39 @@ function extensionHost(ses: Session) {
     ctx?: {
       store: {
         buildMenuItems?(id: string, context: 'action' | 'browser_action'): MenuItem[]
-        getActiveTabFromWindow(win: Electron.BrowserWindow): Electron.WebContents | undefined
+        getActiveTabFromWindow(win: Electron.BaseWindow): Electron.WebContents | undefined
         tabDetailsCache: Map<number, Record<string, unknown>>
+        tabToWindow: WeakMap<Electron.WebContents, Electron.BaseWindow>
+        windowToActiveTab: WeakMap<Electron.BaseWindow, Electron.WebContents>
+        addWindow(win: Electron.BaseWindow): void
       }
-      router: { sendEvent(id: string, event: string, ...args: unknown[]): void }
+      router: {
+        broadcastEvent(event: string, ...args: unknown[]): void
+        sendEvent(id: string, event: string, ...args: unknown[]): void
+      }
     }
     api?: { commands?: { commandMap: Map<string, { name: string; shortcut: string }[]> } }
   }
   return ElectronChromeExtensions.fromSession(ses) as unknown as Host | undefined
+}
+
+// The pinned extension host has no reparent API. Removing and registering
+// the same tab a second time would close it and stack navigation observers.
+// Keep the tab ID, update the existing record and deliver detach/attach.
+export function moveExtensionTab(tab: Electron.WebContents, win: Electron.BaseWindow) {
+  const context = extensionHost(tab.session)?.ctx
+  if (!context) return
+  const { store, router } = context
+  const prior = store.tabToWindow.get(tab)
+  if (!prior || prior === win || prior.isDestroyed() || win.isDestroyed()) return
+  const detail = store.tabDetailsCache.get(tab.id)
+  const oldPosition = detail?.index ?? -1
+  if (store.windowToActiveTab.get(prior) === tab) store.windowToActiveTab.delete(prior)
+  store.addWindow(win)
+  store.tabToWindow.set(tab, win)
+  if (detail) Object.assign(detail, { windowId: win.id, active: false, highlighted: false })
+  router.broadcastEvent('tabs.onDetached', tab.id, { oldWindowId: prior.id, oldPosition })
+  router.broadcastEvent('tabs.onAttached', tab.id, { newWindowId: win.id, newPosition: oldPosition })
 }
 
 export function bindCommands(
@@ -55,7 +81,7 @@ export function invokeCommand(ctx: WindowContext, profileId: string, ext: Extens
   if (!host || live?.path !== ext.path || !live.manifest.commands?.[name]) return
   const guest = ctx.state.menu?.web ? host.store.getActiveTabFromWindow(ctx.window) : undefined
   let tab
-  if (guest && guest.session === ses && guest.hostWebContents === ctx.window.webContents) {
+  if (guest && guest.session === ses && hostOfGuest(guest) === ctx.window.webContents) {
     const url = guest.getURL()
     // A content script's matches alone don't grant chrome.tabs access.
     const hosts = Array.isArray(live.manifest.host_permissions)
@@ -96,7 +122,7 @@ export async function extensionMenu(
   )
   if (!item || ctx.window.isDestroyed()) return null
   const guest = tabId !== undefined ? webContents.fromId(tabId) : undefined
-  if (guest && (guest.session !== ses || guest.hostWebContents !== ctx.window.webContents)) return null
+  if (guest && (guest.session !== ses || hostOfGuest(guest) !== ctx.window.webContents)) return null
   const url = guest?.getURL() ?? ''
   const site = URL.parse(url)?.hostname
   const pinned = profile.pinnedExtensions?.includes(id)

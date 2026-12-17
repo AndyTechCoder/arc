@@ -296,7 +296,9 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     })
   }
   function move(ev: PointerEvent) {
-    if (ev.pointerId !== pointerId) return
+    // The window server may send a stationary hover after a native
+    // surface changes. It doesn't belong to the active drag.
+    if (ev.pointerId !== pointerId || !(ev.buttons & 1)) return
     if (!started) {
       if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return
       started = true

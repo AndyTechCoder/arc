@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { stripColor, toolbarStrip } from '../shared/toolbar'
+import { pageRegion } from './paint'
 import { webURL } from '../shared/urls'
 
 // A small slice of the visible document, never a window or desktop image.
@@ -23,7 +24,7 @@ export async function sampleToolbar(guest: WebContents, dark: boolean) {
     if (!check()) return
     const rect = toolbarStrip(size[0], size[1], guest.getZoomFactor())
     if (!rect) return
-    const image = await guest.capturePage(rect)
+    const image = await pageRegion(guest, rect)
     if (!check() || image.isEmpty()) return
     return stripColor(image.toBitmap(), dark)
   } catch {

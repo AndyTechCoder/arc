@@ -1,7 +1,8 @@
+import { focusedHost } from './desktopFrame'
+import { hostOfGuest } from './windows'
 import { browserFullScreen } from './fullscreen'
 import {
   app,
-  BrowserWindow,
   Menu,
   MenuItem,
   webContents,
@@ -56,7 +57,7 @@ export function handleExtensionKey(
   return true
 }
 function focusedBrowser() {
-  const win = BrowserWindow.getFocusedWindow()
+  const win = focusedHost()
   return win ? windows.get(win.webContents.id) : undefined
 }
 export function syncViewMenu(ctx: WindowContext) {
@@ -165,14 +166,14 @@ export function windowAction(ctx: WindowContext, action: string) {
   else if (action === 'hideOthers' && mac) Menu.sendActionToFirstResponder('hideOtherApplications:')
   else if (action === 'pasteMatch') {
     const target = webContents.getFocusedWebContents()
-    if (target && (target === win.webContents || target.hostWebContents === win.webContents))
+    if (target && (target === win.webContents || hostOfGuest(target) === win.webContents))
       target.pasteAndMatchStyle()
   }
 }
 
 export function installMenu(show: () => WindowContext, keys: Record<string, string>) {
   const invoke = (id: string) => {
-    const win = BrowserWindow.getFocusedWindow()
+    const win = focusedHost()
     const ctx = win && windows.get(win.webContents.id)
     if (ctx?.options.mode === 'settings' && (id === 'close' || id === 'closeWindow')) return win?.close()
     send(ctx ?? show(), 'command', id)
@@ -444,7 +445,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
-  const win = BrowserWindow.getFocusedWindow()
+  const win = focusedHost()
   const focused = win && windows.get(win.webContents.id)
   if (focused) syncViewMenu(focused)
 }

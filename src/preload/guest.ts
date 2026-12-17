@@ -1,3 +1,4 @@
+import { sendGuestMessage } from './guestMessage'
 // Runs in the guest's isolated world. Do not expose Electron, runtime state,
 // filesystem paths, or application callbacks in the page's main world.
 import { watchHoverLinks } from './linkHover'
@@ -30,7 +31,7 @@ let config = {
   captureGesture: true,
 }
 
-const post = (type: string, value?: unknown) => ipcRenderer.sendToHost(type, value)
+const post = (type: string, value?: unknown) => sendGuestMessage(type, value)
 
 // A first paint can precede DOMContentLoaded by several seconds. Let the
 // first frame through even while images, scripts or slow subframes load.
@@ -129,9 +130,14 @@ ipcRenderer.on('watch-link-frame', (_, generation: number) => {
   releaseFrame?.()
   if (!generation || !config.visible || !window.length) return
   const chain = document.querySelectorAll(':hover')
-  const frame = chain[chain.length - 1]
-  if (frame && !frame.matches('iframe,frame')) return
-  const frames = frame ? [frame] : Array.from(document.querySelectorAll('iframe,frame'))
+  const last = chain[chain.length - 1]
+  // Across a native child surface Chromium can leave :hover on the
+  // parent body instead of the frame. Only a real link in the top
+  // document rules out a child target.
+  if (last?.closest('a[href],area[href]')) return
+  const frames = last?.matches('iframe,frame')
+    ? [last]
+    : Array.from(document.querySelectorAll('iframe,frame'))
   if (!frames.length) return
   const gone = () => {
     releaseFrame?.()

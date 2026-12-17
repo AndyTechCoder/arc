@@ -1,3 +1,4 @@
+import { sendGuestMessage } from './guestMessage'
 import { ipcRenderer } from 'electron'
 import type { ZapGroup, ZapBox, ZapRequest, ZapResponse } from '../shared/zap'
 
@@ -110,7 +111,7 @@ function boxes(group: ZapGroup) {
   return shown
 }
 function reply(value: ZapResponse) {
-  ipcRenderer.sendToHost('zap-result', value)
+  sendGuestMessage('zap-result', value)
 }
 let active = false
 let pending = 0

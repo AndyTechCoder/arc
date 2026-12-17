@@ -108,7 +108,7 @@ test('Stay On Top and the checked Appearance follow the focused native window', 
   await expect.poll(() => first.evaluate((w) => w.isFocused())).toBe(true)
   const firstId = await first.evaluate((w) => w.id)
   await expect
-    .poll(() => d.app.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.id))
+    .poll(() => d.app.evaluate(({ BaseWindow }) => BaseWindow.getFocusedWindow()?.id))
     .toBe(firstId)
   await expect.poll(() => item(d, 'stayOnTop')).toMatchObject({ checked: true })
   expect(await item(d, 'dark')).toMatchObject({ checked: true })

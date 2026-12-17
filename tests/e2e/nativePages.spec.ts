@@ -1,0 +1,229 @@
+import { test, expect, primary } from './browser'
+
+import { windowPixel, nativeCaptureAvailable } from './windowCapture'
+
+test.skip(process.env.ARC_NATIVE_PAGES !== '1', 'This group exercises native movable pages')
+
+test('the Command Bar gets real keyboard focus above a live webpage and releases the surface on Escape', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const view = p.locator('.page-frame.active webview')
+  const id = await view.evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+  const focused = () => d.app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.id)
+  const win = await d.app.browserWindow(p)
+  const shell = await win.evaluate((w) => w.webContents.id)
+  const inFront = () =>
+    win.evaluate((w) => {
+      const layers = w.contentView.children.filter((v: Electron.View) => v.getVisible())
+      return (
+        layers.length === 2 &&
+        (layers.at(-1) as Electron.WebContentsView).webContents?.id === w.webContents.id
+      )
+    })
+  await d.guest('document.body.style.backgroundColor="#2a715e"')
+  await d.guestKey('T', [primary])
+  await expect(p.locator('.command input')).toBeFocused()
+  await expect(view).toHaveAttribute('data-under', '')
+  await expect.poll(inFront).toBe(true)
+  await expect.poll(focused).toBe(shell)
+  await expect(view.locator('video,iframe')).toHaveCount(0)
+  if (nativeCaptureAvailable) {
+    const contrast = async () => {
+      const [red, green] = await windowPixel(d, 760, 90)
+      return red - green
+    }
+    await expect.poll(contrast).toBeLessThan(-50)
+    await d.guest('document.body.style.backgroundColor="#e34a36"')
+    await expect.poll(contrast).toBeGreaterThan(110)
+  }
+  await d.snap(info.outputPath('moving-tab-command.png'))
+  await win.evaluate((w) => w.webContents.sendInputEvent({ type: 'char', keyCode: 'Z' }))
+  await expect(p.locator('.command input')).toHaveValue('Z')
+  await p.keyboard.press('Escape')
+  await expect(view).not.toHaveAttribute('data-under', '')
+  await expect.poll(inFront).toBe(false)
+  await expect.poll(focused).toBe(id)
+  await win.dispose()
+})
+
+test('a click through a passive link label reaches precisely one target', async ({ desktop: d }) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const view = p.locator('.page-frame.active webview')
+  const id = await view.evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+  const link = await d.guest<{ x: number; y: number }>(`(()=>{
+    window.hits=0
+    const link=document.querySelector("#link")
+    link.addEventListener("click",e=>{e.preventDefault();window.hits++})
+    const rect=link.getBoundingClientRect()
+    return {x:Math.round(rect.left+8),y:Math.round(rect.top+8)}
+  })()`)
+  await d.app.evaluate(
+    ({ webContents }, { link, id }) =>
+      webContents.fromId(id)!.sendInputEvent({ type: 'mouseMove', ...link }),
+    { link, id },
+  )
+  await expect(p.locator('.status-pill')).toBeVisible()
+  const overlay = p.locator('video.page-layer.painted')
+  await expect(overlay).toBeVisible()
+  const track = await overlay.evaluateHandle(
+    (v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0],
+  )
+  const box = (await view.boundingBox())!
+  await p.mouse.click(box.x + link.x, box.y + link.y)
+  await expect.poll(() => d.guest('window.hits')).toBe(1)
+  await d.ready('Hotel de Russie')
+  await p.mouse.move(box.x + 10, box.y + 12)
+  await expect(p.locator('.status-pill')).toHaveCount(0)
+  await expect.poll(() => track.evaluate((t) => t.readyState)).toBe('ended')
+  await track.dispose()
+  await expect(view.locator('iframe,video')).toHaveCount(0)
+  expect(await d.guest('window.hits')).toBe(1)
+})
+
+async function follow(d: import('./browser').Desktop, name: string) {
+  const next = d.app.waitForEvent('window')
+  await d.guestKey('N', [primary])
+  const p = await next
+  const win = await d.app.browserWindow(p)
+  await expect(p.locator('.command')).toBeVisible()
+  await win.evaluate((w) => {
+    w.show()
+    w.focus()
+  })
+  await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(true)
+  await win.dispose()
+  await p.keyboard.press('Escape')
+  await p.locator('.side-row.tab').filter({ hasText: name }).click()
+  const view = p.locator('.page-frame.active.visible webview')
+  await expect
+    .poll(() => view.evaluate((el: Electron.WebviewTag) => el.getTitle()).catch(() => ''))
+    .toBe(name)
+  await expect(d.page.locator('.elsewhere')).toBeVisible()
+  return {
+    p,
+    read: (script: string) =>
+      view.evaluate((el: Electron.WebviewTag, code) => el.executeJavaScript(code), script),
+  }
+}
+
+test('the previous host drops an unanswered permission and its temporary page surface', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('void Notification.requestPermission().then(answer=>window.answered=answer)')
+  const question = d.page.locator('.permission')
+  await expect(question).toContainText('send notifications')
+  await expect(d.page.locator('webview[data-under]')).toBeVisible()
+  const { p, read } = await follow(d, 'Hotel de Russie')
+  await expect(question).toHaveCount(0)
+  await expect(p.locator('.permission')).toHaveCount(0)
+  await expect(d.page.locator('webview[data-under]')).toHaveCount(0)
+  await expect(p.locator('webview[data-under]')).toHaveCount(0)
+  await expect.poll(() => read('window.answered')).toBe('denied')
+  const origin = new URL(d.url).origin
+  expect((await d.snapshot()).profiles[0].sites[origin]?.permissions).toBeUndefined()
+  await read('void Notification.requestPermission().then(answer=>window.retry=answer)')
+  await expect(p.locator('.permission')).toContainText('send notifications')
+  await p
+    .locator('.permission')
+    .getByText('Allow', { exact: true })
+    .click({ modifiers: ['Alt'] })
+  await expect.poll(() => read('window.retry')).toBe('granted')
+})
+
+test('a handoff keeps one live Boost and removes the original stylesheet when disabled', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const first = d.page
+  await first.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await first.getByRole('button', { name: 'New Boost' }).click()
+  const panel = first.getByRole('dialog', { name: 'Boost Editor' })
+  await panel.getByRole('button', { name: 'Code', exact: true }).click()
+  await panel.getByLabel('Boost CSS').fill('header {letter-spacing:17px !important}')
+  await panel.getByRole('tab', { name: 'JS', exact: true }).click()
+  await panel.getByLabel('Boost JavaScript').fill('window.applied=(window.applied||0)+1')
+  await panel.getByRole('button', { name: 'Save Script…' }).click()
+  await panel.getByRole('button', { name: 'Save and Run' }).click()
+  const status = '[window.applied,getComputedStyle(document.querySelector("header")).letterSpacing]'
+  await expect.poll(() => d.guest(status)).toEqual([1, '17px'])
+  await panel.getByRole('button', { name: 'Back' }).click()
+  await panel.getByLabel('Done').click()
+  const { p, read } = await follow(d, 'Hotel de Russie')
+  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await p.getByRole('switch', { name: 'My Boost' }).click()
+  await expect.poll(() => read(status)).toEqual([1, '3px'])
+  await p.getByRole('switch', { name: 'My Boost' }).click()
+  await expect.poll(() => read(status)).toEqual([2, '17px'])
+})
+
+test('a confirmed screen share keeps one track and follows the calling page’s Stop control', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.guest(
+    'void navigator.mediaDevices.getDisplayMedia({video:true}).then(s=>window.track=s.getVideoTracks()[0])',
+  )
+  const picker = d.page.getByRole('dialog', { name: 'Choose what to share' })
+  await picker.getByRole('button', { name: /Hotel de Russie/ }).click()
+  await picker.getByRole('button', { name: 'Share', exact: true }).click()
+  await expect.poll(() => d.guest('window.track?.readyState')).toBe('live')
+  await expect(d.page.locator('.side-row[data-sharing]')).toContainText('Hotel de Russie')
+  const { p, read } = await follow(d, 'Italian Gardens')
+  expect(await read('track.readyState')).toBe('live')
+  await p.getByRole('button', { name: 'Stop Sharing' }).click()
+  await expect.poll(() => read('track.readyState')).toBe('ended')
+  await expect(d.page.locator('.side-row[data-sharing]')).toHaveCount(0)
+})
+
+test('canceling an address then moving the tab keeps the same ready document and live draft', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.app.evaluate(({ dialog }) => {
+    let canceled = false
+    dialog.showMessageBoxSync = () => {
+      if (canceled) return 1
+      canceled = true
+      return 0
+    }
+  })
+  await d.guestClick('input')
+  await d.guest(`window.canceled=0
+ document.querySelector("input").value="Left unsent"
+ window.onbeforeunload=()=>{window.canceled++;return "save"}
+ true`)
+  await d.guestKey('L', [primary])
+  const field = d.page.locator('.command').getByRole('combobox', { name: 'Developer URL' })
+  await field.fill(d.url + 'next')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await expect.poll(() => d.guest('window.canceled')).toBe(1)
+  await d.guest('window.onbeforeunload=null')
+  const { p, read } = await follow(d, 'Hotel de Russie')
+  const view = p.locator('.page-frame.active webview')
+  await expect(view).toHaveAttribute('data-guest-id', /^\d+$/)
+  await expect(p.locator('.page-frame.active .elsewhere')).toHaveCount(0)
+  expect(await read('[location.href,window.canceled,document.querySelector("input").value]')).toEqual([
+    d.url,
+    1,
+    'Left unsent',
+  ])
+})

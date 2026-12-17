@@ -1,4 +1,6 @@
-import { BrowserWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
+import { hostOfGuest, whenMoved } from './windows'
+import { moveExtensionTab } from './extensionMenu'
+import { type BaseWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
 import { askSheet } from './sheets'
 import { changeExtensionPin } from './extensionPreferences'
 import { refreshExtensions } from './extensionIndex'
@@ -16,6 +18,15 @@ export function startExtensionIcons() {
   // Only browser chrome resolves dynamic action icons.
   ElectronChromeExtensions.handleCRXProtocol(session.defaultSession)
 }
+const fromBrowser = new WeakSet<WebContents>()
+function browserSelection(guest: WebContents, change: () => void) {
+  fromBrowser.add(guest)
+  try {
+    change()
+  } finally {
+    fromBrowser.delete(guest)
+  }
+}
 const ready = new WeakMap<Session, Promise<void>>()
 const tickets = new Map<
   string,
@@ -31,14 +42,14 @@ export function tabReady(ctx: WindowContext, key: string, id: number) {
     ticket.window !== ctx ||
     !tab ||
     tab.session !== ticket.session ||
-    tab.hostWebContents !== ctx.window.webContents
+    hostOfGuest(tab) !== ctx.window.webContents
   )
     return
   tickets.delete(key)
   ticket.finish(tab)
 }
 
-async function ask(win: BrowserWindow, message: string, detail: string, ok = 'Allow') {
+async function ask(win: BaseWindow, message: string, detail: string, ok = 'Allow') {
   const { response } = await dialog.showMessageBox(win, {
     type: 'question',
     buttons: ['Cancel', ok],
@@ -96,6 +107,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
       return [tab, target.window]
     },
     selectTab: (tab) => {
+      if (fromBrowser.has(tab)) return
       const c = fromGuest(tab)
       if (c && !tab.isDestroyed()) send(c, 'selectGuest', tab.id)
     },
@@ -294,12 +306,13 @@ export function trackGuest(ctx: WindowContext, guest: WebContents) {
   if (ctx.options.mode === 'incognito') return
   const host = ElectronChromeExtensions.fromSession(guest.session)
   if (!host) return
-  host.addTab(guest, ctx.window)
+  browserSelection(guest, () => host.addTab(guest, ctx.window))
+  whenMoved(guest, (next) => moveExtensionTab(guest, next.window))
   // ElectronChromeExtensions drops destroyed tabs through its own listener.
 }
 
 export function selectGuest(guest: WebContents) {
-  ElectronChromeExtensions.fromSession(guest.session)?.selectTab(guest)
+  browserSelection(guest, () => ElectronChromeExtensions.fromSession(guest.session)?.selectTab(guest))
 }
 
 export function extensionMenu(guest: WebContents, params: Electron.ContextMenuParams) {

@@ -1,3 +1,4 @@
+import { whenMoved } from './windows'
 import { browserFullScreen } from './fullscreen'
 import type { WebContents } from 'electron'
 import { appKit } from './appKit'
@@ -18,6 +19,10 @@ export function setGrip(guest: WebContents, area?: Grip) {
 }
 
 export function handleWindowDrag(ctx: WindowContext, guest: WebContents) {
+  whenMoved(guest, (next) => {
+    ctx = next
+    press = undefined
+  })
   let cursor = 'pointer'
   let press: { origin: DragMove; first?: DragMove; native?: boolean } | undefined
   guest.on('cursor-changed', (_ev, next) => {

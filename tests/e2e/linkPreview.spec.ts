@@ -117,8 +117,34 @@ test('a subframe can show its destination, then a Little Arc keeps a Shift-click
   // Route input through Chromium's compositor so a cross-process child
   // frame gets its own hit test.
   const box = (await d.page.locator(selected + ' webview').boundingBox())!
-  await d.page.mouse.move(box.x + 26, box.y + 42)
-  await d.page.mouse.move(box.x + 35, box.y + 16, { steps: 6 })
+  const native = d.page.locator(selected + ' webview[data-native-page]')
+  if (await native.count()) {
+    const id = await native.evaluate((node: Electron.WebviewTag) => node.getWebContentsId())
+    await d.app.evaluate(async ({ webContents }, id) => {
+      const guest = webContents.fromId(id)!
+      const protocol = guest.debugger
+      const attach = !protocol.isAttached()
+      if (attach) protocol.attach()
+      try {
+        for (const [x, y] of [
+          [26, 42],
+          [28, 35],
+          [30, 30],
+          [32, 25],
+          [34, 19],
+          [35, 16],
+        ]) {
+          await protocol.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+          await new Promise<void>((resolve) => setTimeout(resolve, 16))
+        }
+      } finally {
+        if (attach) protocol.detach()
+      }
+    }, id)
+  } else {
+    await d.page.mouse.move(box.x + 26, box.y + 42)
+    await d.page.mouse.move(box.x + 35, box.y + 16, { steps: 6 })
+  }
   await expect(d.page.locator('.status-pill')).toHaveText('fast.com')
   await d.snap(info.outputPath('link-frame.png'))
   await d.guest('document.querySelector("iframe").remove();true')

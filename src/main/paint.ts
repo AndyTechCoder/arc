@@ -1,5 +1,26 @@
 import { setTimeout as wait } from 'node:timers/promises'
-import type { WebContents } from 'electron'
+import type { WebContents, Rectangle } from 'electron'
+
+// Chromium uses the first explicit capture rectangle as the preferred
+// size for a captured tab entering HTML fullscreen. While any other
+// capturer is attached (e.g. sharing), that preference survives after
+// the one-shot capture resolves. Keep small crops local in that case.
+export async function pageRegion(guest: WebContents, rect: Rectangle) {
+  if (!guest.isBeingCaptured()) return guest.capturePage(rect)
+  const frame = await guest.capturePage()
+  const { width, height } = frame.getSize()
+  if (
+    frame.isEmpty() ||
+    rect.x < 0 ||
+    rect.y < 0 ||
+    rect.width < 1 ||
+    rect.height < 1 ||
+    rect.x + rect.width > width ||
+    rect.y + rect.height > height
+  )
+    throw new Error('Tab resized during the capture')
+  return frame.crop(rect)
+}
 
 // A successful DOM load does not mean that the Mac compositor has a
 // surface. Ask for another paint without activating any other guest.

@@ -17,7 +17,7 @@ import {
   disabledExtensions,
 } from './extensions'
 import { installBlocker } from './filters'
-import { fromGuest, partition, send, broadcast, type WindowContext } from './windows'
+import { fromGuest, partition, send, broadcast, whenMoved, type WindowContext } from './windows'
 import { uid } from '../shared/workspace'
 import { webURL } from '../shared/urls'
 import type { ID } from '../shared/types'
@@ -103,10 +103,12 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
     const finish = (allow: boolean, save = false) => {
       if (!pending.delete(id)) return
       clearTimeout(timeout)
+      unregister()
       guest.off('destroyed', cancel)
       guest.off('did-start-navigation', navigating)
       if (!owner.window.isDestroyed()) send(owner, 'permissionClosed', id)
-      if (guest.isDestroyed() || owner.window.isDestroyed()) return callback(false)
+      if (guest.isDestroyed() || owner.window.isDestroyed() || fromGuest(guest) !== owner)
+        return callback(false)
       const now = policy(origin, keys)
       if (now.denied || !ctx.shared.data.profiles.some((p) => p.id === profileId)) return callback(false)
       if (save) {
@@ -129,6 +131,9 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
       if (event.isMainFrame && !event.isSameDocument) cancel()
     }
     const timeout = setTimeout(cancel, 60_000)
+    // Permission decisions belong to the window that presented them.
+    // A moved document can ask again from its new owner.
+    const unregister = whenMoved(guest, cancel)
     guest.once('destroyed', cancel)
     guest.on('did-start-navigation', navigating)
     // A pending question can be answered through the lock or Settings.

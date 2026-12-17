@@ -1,3 +1,5 @@
+import { whenMoved } from './windows'
+import { hostOfGuest } from './windows'
 import type {
   WebContents,
   WebFrameMain,
@@ -30,6 +32,10 @@ export function trackField(
   const forget = () => {
     target = undefined
   }
+  whenMoved(guest, (next) => {
+    forget()
+    ctx = next
+  })
   guest.on('did-start-navigation', (event) => {
     if (event.isMainFrame) forget()
   })
@@ -57,7 +63,7 @@ export function trackField(
       !!active() &&
       target === hit &&
       performance.now() - hit.time < 3 * 60_000 &&
-      guest.hostWebContents === ctx.window.webContents &&
+      hostOfGuest(guest) === ctx.window.webContents &&
       !frame.isDestroyed() &&
       !frame.detached &&
       frame === guest.mainFrame &&

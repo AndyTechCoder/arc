@@ -5,6 +5,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { ArcBridge } from '../shared/bridge'
 
 const api: ArcBridge = {
+  findInPage: (request) => ipcRenderer.sendSync('arc:findInPage', request),
   watchExtensionActions,
   runExtension,
   request(name, args) {
