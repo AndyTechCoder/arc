@@ -51,7 +51,7 @@ export type Panel =
   | { kind: 'spaceDialog'; id: ID; action: 'rename' | 'delete' | 'export'; to?: ID }
   | { kind: 'github'; spaceId: ID; id?: ID }
   | { kind: 'translate'; id: ID }
-  | { kind: 'site'; cycle?: number; released?: boolean }
+  | { kind: 'site'; cycle?: number; released?: boolean; details?: boolean }
   | { kind: 'theme'; spaceId: ID }
   | { kind: 'newSpace'; move?: ID[]; convert?: ID }
   | { kind: 'editPin'; id: ID }

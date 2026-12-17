@@ -16,47 +16,13 @@ import { Switcher } from './browser/Switcher'
 import { Toast } from './common/Toast'
 import { CreationMenu } from './sidebar/CreationMenu'
 import { removeDocument } from '../shared/workspace'
-import { webURL } from '../shared/urls'
-import { current, dismiss, request, update, hidePanel, organize, useUI, type Panel } from './store'
+import { current, dismiss, hidePanel, organize, useUI, type Panel } from './store'
 import { Modal } from './common/Controls'
 import { AppMark } from './common/Icons'
 import { CommandBar } from './command/CommandBar'
 import { closeTabs } from './browser/navigation'
 import { ExtensionMenu, ClearData } from './browser/Utility'
 import { Shortcuts } from './browser/InternalPage'
-
-function Permissions() {
-  const s = useUI()
-  const { page, status } = current(s)
-  const permission = s.permissions.find(
-    (p) => p.guestId === status?.guestId && p.origin === webURL(page?.url ?? '')?.origin,
-  )
-  if (!permission || !s.focused || s.library || s.panel) return null
-  const { origin, label, id } = permission
-  function answer(allow: boolean, save: boolean) {
-    update((d) => {
-      d.permissions = d.permissions.filter((p) => p.id !== id)
-    })
-    void request('permission', { id, allow, save })
-  }
-  return (
-    <div className="permission floating-panel">
-      <h3>{webURL(origin)?.host}</h3>
-      <p>This site wants to {label}.</p>
-      <div className="row">
-        <button className="secondary" onClick={() => answer(false, true)}>
-          Block
-        </button>
-        <button className="secondary" onClick={() => answer(true, false)}>
-          Allow Once
-        </button>
-        <button className="primary" onClick={() => answer(true, true)}>
-          Allow
-        </button>
-      </div>
-    </div>
-  )
-}
 
 function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
   function accept() {
@@ -180,7 +146,6 @@ export function Overlays({ navigating }: { navigating: boolean }) {
     <>
       {s.panel && <PanelContent panel={s.panel} navigating={navigating} />}
       {note && <Toast note={note} key={note.message} />}
-      <Permissions />
     </>
   )
 }

@@ -23,15 +23,20 @@ import type { ExtensionInfo, Requests } from '../shared/bridge'
 const initialized = new WeakSet<Session>()
 const pending = new Map<
   string,
-  { guest: WebContents; origin: string; finish: (allow: boolean, save?: boolean) => void }
+  {
+    guest: WebContents
+    origin: string
+    finish: (allow: boolean, save?: boolean) => void
+    refresh: () => void
+  }
 >()
 const permissionNames: Record<string, string> = {
   notifications: 'send notifications',
   geolocation: 'know your location',
   'geolocation-approximate': 'know your approximate location',
-  media: 'use your microphone and camera',
-  'media:audio': 'use your microphone',
-  'media:video': 'use your camera',
+  media: 'access your microphone and camera',
+  'media:audio': 'access your microphone',
+  'media:video': 'access your camera',
   'clipboard-read': 'read your clipboard',
   pointerLock: 'lock your pointer',
   'local-fonts': 'use installed fonts',
@@ -40,7 +45,7 @@ const permissionNames: Record<string, string> = {
   'loopback-network': 'connect to local apps',
   'persistent-storage': 'store data on this device',
   'screen-wake-lock': 'keep the screen awake',
-  midi: 'use your MIDI devices',
+  midi: 'access your MIDI devices',
 }
 const implicit = new Set([
   'fullscreen',
@@ -48,6 +53,12 @@ const implicit = new Set([
   'mediaKeySystem',
   'background-sync',
 ])
+
+export function refreshPermissions(ctx: WindowContext) {
+  for (const entry of pending.values()) {
+    if (fromGuest(entry.guest)?.shared === ctx.shared) entry.refresh()
+  }
+}
 
 export function answerPermission(ctx: WindowContext, { id, allow, save }: Requests['permission'][0]) {
   const request = pending.get(id)
@@ -102,8 +113,10 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
           for (const k of unanswered)
             if (now.unanswered.includes(k)) setGrant(grants, k, allow ? 'allow' : 'deny')
         })
-        if (changes.length && !owner.store.commit(owner.store.revision, changes))
+        if (changes.length && !owner.store.commit(owner.store.revision, changes)) {
           broadcast(owner.store, 'patch', { revision: owner.store.revision, patches: changes })
+          refreshPermissions(owner)
+        }
       }
       callback(allow)
     }
@@ -114,7 +127,13 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
     const timeout = setTimeout(cancel, 60_000)
     guest.once('destroyed', cancel)
     guest.on('did-start-navigation', navigating)
-    pending.set(id, { guest, origin, finish })
+    // A pending question can be answered through the lock or Settings.
+    // Never ask again after the user just decided for this same origin.
+    const refresh = () => {
+      const { allowed, denied } = policy(origin, keys)
+      if (denied || allowed) finish(allowed && webURL(guest.getURL())?.origin === origin)
+    }
+    pending.set(id, { guest, origin, finish, refresh })
     send(owner, 'permission', {
       id,
       guestId: guest.id,

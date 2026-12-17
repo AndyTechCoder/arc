@@ -82,7 +82,7 @@ function Setting({
 
 export function SiteControl({ panel }: { panel: Extract<Panel, { kind: 'site' }> }) {
   const s = useUI()
-  const [details, show] = useState(false)
+  const [details, show] = useState(!!panel.details)
   const { page, status, profile } = current(s)
   const { items, busy } = useExtensions(profile.id)
   const ext = orderedExtensions(profile, items)

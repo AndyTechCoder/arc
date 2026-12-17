@@ -23,7 +23,7 @@ import type { Patch } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL } from '../shared/urls'
-import { answerPermission, extensions, profileSession } from './sessions'
+import { answerPermission, extensions, profileSession, refreshPermissions } from './sessions'
 import { capture, importFile, mediaAction, saveFile, shareCapture, clearProfileMedia } from './files'
 import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
 import { chooseDirectory, controlDownload, downloadImages, downloadsDirectory } from './downloads'
@@ -407,6 +407,7 @@ export function serveIPC(
     event.returnValue = response
     if (!response) {
       broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
+      if (patches.some((p) => p.path[0] === 'profiles' && p.path[2] === 'sites')) refreshPermissions(ctx)
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'appearance'))
         applyAppearance(ctx.store.data.settings.appearance)
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'shortcuts')) updateMenu()

@@ -850,20 +850,6 @@ body.grabbing * {
     transform: scale(0.65);
   }
 }
-.permission {
-  position: absolute;
-  left: calc(var(--width) + 9px);
-  top: 16px;
-  width: min(323px, 52vw);
-  padding: 18px;
-  z-index: 130;
-  animation: arrive 0.22s var(--spring);
-  overflow-wrap: anywhere;
-}
-.permission p {
-  margin: 8px 0 16px;
-  color: var(--muted);
-}
 .about {
   text-align: center;
 }

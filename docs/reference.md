@@ -126,6 +126,12 @@ The public class, property and command identifiers come from the reference bundl
 
 The URL comes from Chromium. When an embedded frame disappears without clearing it, the browser discards the preview. Chromium does not always identify which frame the pointer is over. In that case an unrelated frame unloading can also clear the preview.
 
+## Permission requests
+
+The [Little Arc permission measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) and [issue about local network access](https://github.com/VictorKildahl/cra/issues/371) show a small, nonmodal card. With two lines of text it measures 232 × 126 pt, 12 pt inside the upper left corner of the page, with a 24 pt badge and two 96 × 32 pt buttons. The same colors and placement are used in regular windows, Peek and splits. Long origins can wrap, and narrow panes adapt the width.
+
+The question uses the actual requesting host and port to help identify the website even when its page title is misleading. The temporary refusal and extra options under the information badge are implementation choices.
+
 ## Recording indicators
 
 The [Arc call observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md) place a 7 pt red dot at the usual favicon position and move the favicon 14 pt. Each half of the pulse lasts 750 ms. A split shows it on the individual pane. A Favorite uses the tile corner and a Peek uses its owner. The amount of white in the pulse and those two placements are estimates.

@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { disposeTranslation, translateBatch } from './translate'
+import { PermissionCard } from './PermissionCard'
 import { FindBar, foundInPage } from './FindBar'
 import { swipeHistory } from './historySwipe'
 import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
@@ -614,6 +615,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
         <ArrowLeft size={22} strokeWidth={2.25} />
       </div>
       {visible && !elsewhere && <FindBar id={id} />}
+      {visible && !elsewhere && <PermissionCard pageId={id} />}
       {runtime?.error && <Failed id={id} error={runtime.error} />}
     </div>
   )

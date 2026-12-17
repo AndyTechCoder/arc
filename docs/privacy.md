@@ -34,7 +34,9 @@ Apps that macOS allows to send Apple Events to Arc Rebuilt can inspect regular w
 
 ## Site access
 
-Choose **Site Control Center** to change a site's permissions. Extensions and custom Boost scripts you enable may see and change page contents. Install only extensions you trust. A page capture may include names, account details or other private information. Review the image or document before sharing it.
+A permission request shows the website's host and any nonstandard port. **Not Now** declines this request. **Allow** remembers the choice for this origin in the Profile. Click the information badge or right-click the request for **Allow Once** and **Block**. Using the lock on the card or **Site Control Center** lets you review or change permissions. A site setting changed there also resolves its pending request.
+
+Extensions and custom Boost scripts you enable may see and change page contents. Install only extensions you trust. A page capture may include names, account details or other private information. Review the image or document before sharing it.
 
 **Block common ads and trackers** in Settings → Advanced starts on. Use **Block Ads & Trackers** in Site Control Center to make an exception for one origin in this Profile. **Block Cookie Banners** in Settings → General starts off. It uses separate rules. Hiding a notice leaves the consent decision to you. If the page becomes unusable, turn the setting off and reload.
 

@@ -144,7 +144,7 @@ test('a simulated call shows capture controls only while its tracks are live', a
     },e=>window.callResult=e.name);true`)
   await expect(prompt).toBeVisible()
   await expect(dot).toHaveCount(0)
-  await prompt.getByText('Allow Once', { exact: true }).click()
+  await prompt.getByText('Allow', { exact: true }).click({ modifiers: ['Alt'] })
   await expect.poll(() => d.guest('window.callResult')).toBe('ok')
   await expect(dot).toBeVisible()
   expect(await dot.boundingBox()).toMatchObject({ width: 7, height: 7, x: before.x + 2 })
@@ -278,7 +278,10 @@ test('the recording marker follows the capturing pane and clears on navigation',
     await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('use-fake-device-for-media-stream')),
   ).toBe(true)
   await d.guest('navigator.mediaDevices.getUserMedia({audio:true}).then(s=>window.activeStream=s);true')
-  await d.page.locator('.permission').getByText('Allow Once', { exact: true }).click()
+  await d.page
+    .locator('.permission')
+    .getByText('Allow', { exact: true })
+    .click({ modifiers: ['Alt'] })
   const dot = d.page.locator('.side-row .recording-dot')
   await expect(dot).toBeVisible()
   await d.guestClick('#link', ['alt'])
@@ -286,6 +289,7 @@ test('the recording marker follows the capturing pane and clears on navigation',
   const chip = d.page.locator('.pane-chip').filter({ hasText: 'Hotel de Russie' })
   await expect(chip.locator('.recording-dot')).toBeVisible()
   await expect(dot).toHaveCount(1)
+  await expect(d.page.locator('.pane-chip').last()).toContainText('Italian Gardens')
   await d.snap(info.outputPath('recording-split.png'))
   await chip.click()
   await d.ready('Hotel de Russie')

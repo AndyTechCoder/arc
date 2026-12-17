@@ -1,0 +1,95 @@
+.permission {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  width: 232px;
+  padding: 16px;
+  z-index: 13;
+  background: #050627;
+  color: white;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 25%);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  container-type: inline-size;
+  animation: arrive 0.2s var(--spring);
+  transform-origin: 24px 0;
+  app-region: no-drag;
+}
+.permission-question {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.permission-question h3 {
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.permission-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  background: #090d4f;
+  color: #ecedff;
+}
+.permission-badge:hover {
+  background: #19206b;
+}
+.permission-hint {
+  display: block;
+  text-align: left;
+  margin: 8px 0;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: -0.009em;
+  white-space: normal;
+}
+.permission-hint svg {
+  display: inline-block;
+  vertical-align: -1.5px;
+  stroke-width: 2.2;
+}
+.permission-hint:hover {
+  color: #c3c8ff;
+}
+.permission-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.permission-actions button {
+  height: 32px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px #2a2b47;
+}
+.permission-actions .grant {
+  background: #434bdf;
+  box-shadow: 0 0 0 1px #232441;
+}
+.permission-actions button:hover {
+  background: #191a3a;
+}
+.permission-actions .grant:hover {
+  background: #535bf1;
+}
+.permission-actions button:active {
+  filter: brightness(0.83);
+}
+@container (width < 125px) {
+  .permission-actions {
+    grid-template-columns: 1fr;
+  }
+  .permission-question {
+    display: grid;
+  }
+}

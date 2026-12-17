@@ -119,7 +119,10 @@ test('a Peek with a microphone ignores repeated backdrop clicks until close is c
     await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('use-fake-device-for-media-stream')),
   ).toBe(true)
   await d.guest('navigator.mediaDevices.getUserMedia({audio:true}).then(s=>window.live=s);true')
-  await p.locator('.permission').getByText('Allow Once', { exact: true }).click()
+  await p
+    .locator('.permission')
+    .getByText('Allow', { exact: true })
+    .click({ modifiers: ['Alt'] })
   await expect.poll(() => d.guest('!!window.live?.active')).toBe(true)
   const shade = p.locator('.peek-backdrop')
   const outside = () => shade.click({ position: { x: 30, y: 200 } })
