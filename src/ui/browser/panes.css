@@ -69,12 +69,27 @@
   isolation: isolate;
 }
 webview {
+  /* The guest can present transparent pixels before its load event.
+     Unstyled documents still have black text, even in a dark Space. */
+  background-color: #fff;
   display: flex;
   flex: 1;
   width: 100%;
   height: 100%;
   min-height: 0;
   outline: none;
+}
+/* Cover the initial compositor surface only. Painting a background on
+   web content would turn a transparent body into black text on black. */
+.page-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--page-canvas);
+}
+.web-container[data-dark-canvas] webview {
+  background-color: #121212;
 }
 .web-container:has(.load-failed) webview {
   visibility: hidden;

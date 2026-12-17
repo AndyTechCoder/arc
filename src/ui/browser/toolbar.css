@@ -29,7 +29,7 @@
 }
 .page-toolbar .nav-controls {
   margin-left: 0;
-  gap: 4px;
+  gap: 5px;
 }
 .page-toolbar .nav-controls .icon-btn {
   width: 32px;
@@ -48,6 +48,7 @@
   flex: 1;
 }
 .toolbar-left {
+  gap: 5px;
   justify-content: flex-start;
 }
 .toolbar-right {
@@ -645,4 +646,20 @@
 }
 .dark .action-badge {
   background-color: #282828;
+}
+
+/* The top right of the loaded page supplies the color of this strip. */
+.page-toolbar:is(.normal-toolbar, .peek-toolbar) {
+  transition:
+    background-color 155ms ease-in-out,
+    color 155ms ease-in-out;
+  box-shadow: inset 0 -1px rgb(var(--rgb) / 0.05);
+}
+@media (min-resolution: 2dppx) {
+  .page-toolbar:is(.normal-toolbar, .peek-toolbar) {
+    box-shadow: inset 0 -0.5px rgb(var(--rgb) / 0.05);
+  }
+}
+.page-toolbar:is(.normal-toolbar, .peek-toolbar) :is(.icon-btn, .toolbar-url):hover {
+  background-color: rgb(var(--rgb) / var(--bar-hover, 0.05));
 }

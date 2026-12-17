@@ -12,7 +12,6 @@ import {
   Link,
   LockKeyhole,
   LockKeyholeOpen,
-  PanelLeftOpen,
   Puzzle,
   Scan,
   Search,
@@ -21,6 +20,7 @@ import {
 } from 'lucide-react'
 import { watchHistorySwipe } from '../../shared/historySwipe'
 import { swipeHistory } from './historySwipe'
+import { toolbarStyle } from './toolbarColor'
 import type { HistoryEntry, Page, Profile } from '../../shared/types'
 import { TranslationButton } from './Translation'
 import { translationAvailable } from './translate'
@@ -585,7 +585,7 @@ function BarAddress({ page, peek = false }: { page: Page; peek?: boolean }) {
 
 export function PeekToolbar({ page }: { page: Page }) {
   return (
-    <div className="page-toolbar peek-toolbar">
+    <div className="page-toolbar peek-toolbar" style={toolbarStyle(page.toolbarColor)}>
       <div className="toolbar-left">
         <NavControls page={page} />
       </div>
@@ -607,7 +607,6 @@ export function PageToolbar({
   const s = useUI()
   const runtime = s.awake[page.id]
   const profile = s.data.profiles.find((p) => p.id === runtime?.profileId) ?? current(s).profile
-  const color = runtime?.color
   const pins = profile.pinnedExtensions?.length ? (
     <ToolbarPins key={profile.id} profile={profile} tabId={runtime?.guestId} />
   ) : null
@@ -699,19 +698,11 @@ export function PageToolbar({
       </div>
     )
   return (
-    <div
-      className="page-toolbar normal-toolbar"
-      style={{
-        backgroundColor:
-          color && color !== 'rgba(0, 0, 0, 0)'
-            ? 'color-mix(in srgb, ' + color + ' 24%, var(--paper))'
-            : undefined,
-      }}
-    >
+    <div className="page-toolbar normal-toolbar" style={toolbarStyle(page.toolbarColor)}>
       <div className="toolbar-left">
         {s.layout.sidebarHidden && !split && (
           <IconButton label="Show Sidebar" onClick={() => execute('sidebar')}>
-            <PanelLeftOpen size={17} />
+            <SidebarIcon size={19} />
           </IconButton>
         )}
         <NavControls page={page} />

@@ -3,6 +3,7 @@ import { disposeTranslation, translateBatch } from './translate'
 import { PermissionCard } from './PermissionCard'
 import { BoostZap } from '../tools/BoostZap'
 import { FindBar, foundInPage } from './FindBar'
+import { useToolbarSample } from './toolbarColor'
 import { swipeHistory } from './historySwipe'
 import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
 import { bookmark, findPage } from '../../shared/workspace'
@@ -114,6 +115,12 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     })
     ready()
   })
+  function reveal() {
+    if (connected() && !get().awake[id]?.painted)
+      change(id, (r) => {
+        r.painted = true
+      })
+  }
   function complete() {
     if (!connected() || !get().awake[id]?.loading) return
     change(id, (runtime) => {
@@ -122,6 +129,8 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       runtime.back = view.canGoBack()
     })
     if (get().awake[id]?.hasDocument) logVisit(id, false)
+    // PDF viewers and empty documents can finish without a paint entry.
+    if (!get().awake[id]?.painted) requestAnimationFrame(() => requestAnimationFrame(reveal))
   }
   view.addEventListener('did-finish-load', complete)
   // An aborted load may never emit did-finish-load.
@@ -244,6 +253,13 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   view.addEventListener('ipc-message', ({ channel, args: [value] }) => {
     if (!connected()) return
     switch (channel) {
+      case 'first-paint':
+      case 'canvas-ink':
+        change(id, (r) => {
+          if (channel === 'first-paint') r.painted = true
+          r.darkCanvas = value === true
+        })
+        break
       case 'link-frame-gone':
         if (value === generation) linkTarget()
         break
@@ -350,6 +366,11 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     if (doc) void doc.view.send('floating-sidebar', floating).catch(() => {})
   }, [doc, floating])
   const elsewhere = runtime?.elsewhere
+  useToolbarSample(
+    id,
+    doc,
+    visible && !little && !elsewhere && !runtime?.loading && !!runtime?.hasDocument && !runtime?.error,
+  )
   useLayoutEffect(() => {
     // Focus and "yield" arrive over separate IPC paths. React may batch a
     // brief blur/focus pair, or the prior reservation may resolve last.
@@ -588,7 +609,15 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   }, [doc, id, boost?.jsEnabled, boost?.host, boost?.jsOrigin, boost?.js])
 
   return (
-    <div className="web-container" ref={element} data-page-id={id}>
+    <div
+      className="web-container"
+      ref={element}
+      data-page-id={id}
+      data-dark-canvas={runtime?.darkCanvas || undefined}
+    >
+      {!elsewhere && !runtime?.error && !runtime?.painted && (
+        <div className="page-canvas" aria-hidden="true" />
+      )}
       {visible && page && runtime && !runtime.error && (elsewhere || runtime.waitingForFrame) && (
         <Elsewhere
           key={runtime.profileId}

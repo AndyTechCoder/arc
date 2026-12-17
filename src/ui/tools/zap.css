@@ -46,7 +46,7 @@
   width: 100%;
   height: 58px;
   padding: 10px;
-  box-shadow: inset 0 1px 0 rgb(0 0 0 / 0.09);
+  box-shadow: inset 0 1px 0 rgb(var(--rgb) / 0.1);
   background: var(--paper);
   container-type: inline-size;
   font-size: 13px;
@@ -54,21 +54,14 @@
   white-space: nowrap;
   color: var(--ui);
 }
-.dark .zap-shelf {
-  background: #222;
-  box-shadow: inset 0 1px 0 #383838;
-}
 .zap-instruction {
   flex: 1;
   margin-left: 10px;
   text-align: center;
 }
 .zap-instruction b {
-  color: var(--tone-deep);
+  color: var(--bar-accent);
   font-weight: 730;
-}
-.dark .zap-instruction b {
-  color: var(--tone-light);
 }
 .zap-done,
 .zap-cells button {

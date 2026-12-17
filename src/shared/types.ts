@@ -28,6 +28,7 @@ export type Bookmark = {
 
 export interface Page extends Bookmark {
   id: ID
+  toolbarColor?: string
   // Navigating a pinned tab never overwrites its original destination.
   home?: Bookmark
   muted?: boolean

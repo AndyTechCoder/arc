@@ -101,6 +101,8 @@ export interface GuestState {
   loading: boolean
   loadStart?: number
   hasDocument?: boolean
+  painted?: boolean
+  darkCanvas?: boolean
   highlight?: boolean
   language?: import('../shared/languages').PageLanguage
   audible: boolean

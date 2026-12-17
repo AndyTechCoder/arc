@@ -159,6 +159,7 @@ export function App() {
         {
           ...colors.style,
           '--edge-spring': spring,
+          '--page-canvas': appearanceDark ? '#000' : '#fff',
           '--sidebar-width': state.layout.sidebarWidth + 'px',
           '--library-width': libraryWidth(state.data.spaces.length, libraryPage === 'spaces'),
         } as CSSProperties
