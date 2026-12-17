@@ -14,13 +14,13 @@ import {
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   SwatchBook,
   Palette,
   UserRound,
   Zap,
 } from 'lucide-react'
-import { keyFor, shortcutText } from '../../shared/commands'
+import { Max } from './Max'
+import { MaxGlyph } from './MaxArt'
 import { languageName, languages, targetLanguage } from '../../shared/languages'
 import { current, isMac, present, request, useUI } from '../store'
 import { CheckBox, Lights } from '../common/Controls'
@@ -117,65 +117,6 @@ function General() {
           </div>
         </Sheet>
       )}
-    </>
-  )
-}
-
-function Max() {
-  const keys = useUI((s) => s.data.settings.shortcuts)
-  const shortcut = shortcutText(keyFor('gptMessage', keys, isMac()), isMac())
-  return (
-    <>
-      <div className="pref-hero max-hero">
-        <i>✿</i>
-        <span>Max</span>
-        <i>✳</i>
-        <i>✿</i>
-        <i>✳</i>
-      </div>
-      <h2>Arc Max</h2>
-      <p>
-        The original Max service closed on December 3, 2026. Tidy features run on this device with Apple
-        Intelligence when available and local rules otherwise.
-      </p>
-      <Card>
-        <Option
-          name="instantLinks"
-          label="Instant Links"
-          help="Press Shift + Enter on a web search to open the top result. Searches use your Profile’s engine, with Bing as a fallback for Google."
-        />
-        <Option
-          name="hoverCards"
-          label="5-Second Previews"
-          help="Hover over results on Google, X and Hacker News, or hold Shift as you hover over a link. Arc contacts the destination without cookies and summarizes public pages on this device."
-        />
-        <Option
-          name="tidyTabs"
-          label="Tidy Tabs"
-          help="When you have six or more Today tabs, click Tidy to group them by topic."
-        />
-        <Option
-          name="tidyTitles"
-          label="Tidy Tab Titles"
-          help="Automatically rename a tab when you pin it in the Sidebar. Double-click to change its name."
-        />
-        <Option
-          name="tidyDownloads"
-          label="Tidy Downloads"
-          help="Give automatically saved files clearer names. Click the undo arrow to restore the original name."
-        />
-        <Option
-          name="chatGPT"
-          label="ChatGPT in the Command Bar"
-          help={
-            shortcut
-              ? 'Add ChatGPT to your Search suggestions, or press ' +
-                shortcut +
-                ' to ask any question instantly.'
-              : 'Add ChatGPT to your Search suggestions, or type ChatGPT and press Tab.'
-          }
-        />
-      </Card>
     </>
   )
 }
@@ -368,7 +309,7 @@ const sections = [
   ['Account', ContactRound, Account],
   ['General', Settings2, General],
   ['Profiles', UserRound, Profiles],
-  ['Max', Sparkles, Max],
+  ['Max', MaxGlyph, Max],
   ['Links', Link2, Links],
   ['Shortcuts', Keyboard, Shortcuts],
   ['Icon', SwatchBook, Icon],

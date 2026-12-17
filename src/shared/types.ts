@@ -207,6 +207,7 @@ export interface Preferences {
   animations: boolean
   sounds: boolean
   suggest: boolean
+  maxAutoOptIn: boolean
   tidyTabs: boolean
   tidyTitles: boolean
   tidyDownloads: boolean

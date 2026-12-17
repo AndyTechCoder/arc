@@ -15,6 +15,7 @@ import type {
   Theme,
   Workspace,
 } from './types'
+import { maxDefaults } from './max'
 import { pageLabel } from './tabTitles'
 import { siteSearches } from './search'
 import { insertionWeights, normalise } from './splitLayout'
@@ -97,12 +98,8 @@ export function defaults(): Preferences {
     animations: true,
     sounds: true,
     suggest: false,
-    tidyTabs: false,
-    tidyTitles: false,
-    tidyDownloads: false,
-    hoverCards: false,
-    instantLinks: false,
-    chatGPT: false,
+    maxAutoOptIn: false,
+    ...maxDefaults(),
     includeFavorites: true,
     shortcuts: {},
     askDownload: false,

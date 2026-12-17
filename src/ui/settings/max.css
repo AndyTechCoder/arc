@@ -1,0 +1,135 @@
+.settings-body.max-settings {
+  padding-bottom: 16px;
+}
+.max-settings .max-hero {
+  height: 128px;
+  margin-bottom: 24px;
+  background: #333cff;
+  clip-path: none;
+  mask:
+    linear-gradient(black 0 0) top left / 100% calc(100% - 9px) no-repeat,
+    url("data:image/svg+xml,%3Csvg width='20' height='10' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0H20V5C16.66 8.33 13.33 8.33 10 5S3.33 1.67 0 5Z'/%3E%3C/svg%3E")
+      bottom left / 20px 10px repeat-x;
+}
+.max-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--grain-image);
+  opacity: 0.1;
+  mix-blend-mode: soft-light;
+}
+.max-settings .max-hero svg {
+  flex: none;
+  position: relative;
+}
+.max-settings > p:not(.pref-note) {
+  margin: 0 5px 24px;
+  line-height: 16px;
+}
+.max-master .pref-field {
+  padding: 8px 9px;
+  gap: 8px;
+}
+.max-master .pref-field.short {
+  min-height: 38px;
+  padding: 6px 9px 10px 12px;
+}
+.max-master .max-tile {
+  background: #484fff;
+  border-radius: 6px;
+}
+.max-button {
+  height: 27px;
+  width: 116.5px;
+  border-radius: 6px;
+  padding: 0 10px;
+  background: #333bf9;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow:
+    inset 0 0.6px 0.5px #fff5,
+    0 0 0 0.5px #0004,
+    0 1px 3px #0002;
+  transition: background 0.12s;
+}
+.max-button:hover {
+  background: #4349fe;
+}
+.max-button:active {
+  background: #202ae5;
+}
+.max-settings .max-art {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  border: 3px solid #fff;
+  border-radius: 6px;
+  background: white;
+  letter-spacing: -0.014em;
+}
+.max-settings .max-features {
+  margin-top: 24px;
+}
+.max-features > .pref-field {
+  gap: 16px;
+  padding: 9px;
+}
+.max-features .pref-field:first-child {
+  padding-top: 8px;
+}
+.max-features .pref-field:last-child {
+  padding-bottom: 8px;
+}
+.max-features .pref-name {
+  align-self: flex-start;
+  margin-top: 2px;
+  margin-right: -10px;
+  line-height: 16px;
+}
+.max-features .pref-name small {
+  margin-top: 4px;
+  line-height: 14px;
+}
+.max-features .max-broom {
+  display: inline;
+  vertical-align: -2px;
+}
+.max-settings .max-more {
+  color: var(--pref-blue);
+  display: inline;
+  white-space: normal;
+  text-align: left;
+}
+.max-settings .max-more:hover {
+  text-decoration: underline;
+}
+.max-settings > .pref-note {
+  text-align: center;
+  font-size: 12px;
+  line-height: 15px;
+  margin-top: 16px;
+}
+.max-settings .pref-note .max-more {
+  text-decoration: underline;
+}
+.max-data p + p {
+  margin-top: 10px;
+}
+.max-data h3 {
+  margin: 12px 0 4px;
+}
+.max-data p {
+  margin: 0;
+}
+.max-data > button {
+  display: block;
+  margin: 18px 0 0 auto;
+  min-width: 72px;
+  color: white;
+  background: var(--pref-blue);
+}
+.max-data > button:hover {
+  background: color-mix(in srgb, var(--pref-blue) 87%, black);
+}

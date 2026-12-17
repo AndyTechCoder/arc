@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
+import { maxDefaults } from '../shared/max'
 import { localDay } from '../shared/membership'
 import { VisitLog } from './visits'
 import { historySearch, prepareSearch, type SearchQuery } from './historySearch'
@@ -42,7 +43,7 @@ export class WorkspaceStore {
       if (!existsSync(filename)) continue
       try {
         const data = validateWorkspace(JSON.parse(readFileSync(filename, 'utf8')))
-        data.settings = { ...defaults(), ...data.settings }
+        data.settings = { ...defaults(), ...data.settings, ...maxDefaults(data.settings) }
         for (const profile of data.profiles) upgradeSearches(profile)
         this.data = data
         this.dirty = filename !== this.file

@@ -156,3 +156,26 @@ test('Back and Forward icons are cached by exact address and Profile', () => {
     db.close()
   }
 })
+
+test('a new Max feature opts in only if requested and leaves existing preferences alone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'max-settings-'))
+  try {
+    const initial = new WorkspaceStore(dir).data
+    const { chatGPT: _, ...settings } = initial.settings
+    for (const maxAutoOptIn of [false, true]) {
+      writeFileSync(
+        join(dir, 'Sidebar.json'),
+        JSON.stringify({
+          ...initial,
+          settings: { ...settings, tidyTabs: true, maxAutoOptIn },
+        }),
+      )
+      const restored = new WorkspaceStore(dir).data.settings
+      assert.equal(restored.chatGPT, maxAutoOptIn)
+      assert.equal(restored.tidyTabs, true)
+      assert.equal(restored.tidyDownloads, false)
+    }
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+})

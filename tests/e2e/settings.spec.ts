@@ -102,7 +102,7 @@ test('Link destinations, custom shortcuts, command dispatch and dark mode', asyn
   await d.app.evaluate(({ nativeTheme }) => {
     nativeTheme.themeSource = 'dark'
   })
-  await expect(page.locator('.settings-window')).toHaveCSS('color', 'rgb(248, 248, 253)')
+  await expect(page.locator('.settings-window')).toHaveCSS('color', 'rgb(193, 193, 200)')
   await page.getByRole('tab', { name: 'Advanced' }).click()
   const cards = page.locator('.advanced-settings > .pref-card')
   const feedback = cards.first().getByRole('switch', { name: /Haptic feedback/ })
@@ -128,4 +128,98 @@ test('Link destinations, custom shortcuts, command dispatch and dark mode', asyn
   await expect(d.page.locator('.app')).toHaveClass(/sidebar-hidden/)
   await d.page.keyboard.press(mod + '+s')
   await expect(d.page.locator('.app')).toHaveClass(/sidebar-hidden/)
+})
+
+test('Max changes six switches together, remembers separate choices and explains network requests', async ({
+  desktop: d,
+}, info) => {
+  const page = await open(d)
+  await page.getByRole('tab', { name: 'Max' }).click()
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await expect(page.locator('.settings-window')).toHaveCSS('color', 'rgb(193, 193, 200)')
+  const hero = page.getByRole('img', { name: 'Arc Max' })
+  expect(await hero.boundingBox()).toMatchObject({ x: 0, y: 88, width: 684, height: 128 })
+  const list = page.locator('.max-features')
+  expect(await list.boundingBox()).toMatchObject({ x: 64, width: 556 })
+  await expect(list.locator('.max-art')).toHaveCount(6)
+  expect(
+    await list.getByRole('switch').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))),
+  ).toEqual([
+    'Tidy Tabs',
+    'Instant Links',
+    '5-Second Previews',
+    'Tidy Tab Titles',
+    'Tidy Downloads',
+    'ChatGPT in the Command Bar',
+  ])
+  const enabled = list.getByRole('switch', { checked: true })
+  const auto = page.getByRole('switch', { name: 'Automatically enable future Arc Max features' })
+  await expect(enabled).toHaveCount(0)
+  await expect(auto).not.toBeChecked()
+  await page.screenshot({ path: info.outputPath('max-features.png'), animations: 'disabled' })
+  expect(await page.locator('.max-master').boundingBox()).toMatchObject({
+    x: 64,
+    y: 296,
+    width: 556,
+    height: 84,
+  })
+  expect(await list.boundingBox()).toMatchObject({ x: 64, y: 404, width: 556, height: 485 })
+  expect(await list.locator('.max-art').first().boundingBox()).toMatchObject({
+    x: 74,
+    y: 413,
+    width: 94,
+    height: 62,
+  })
+  expect(await list.getByRole('switch').first().boundingBox()).toMatchObject({
+    x: 574,
+    y: 436,
+    width: 36,
+    height: 16,
+  })
+  await expect(list.locator('.max-art').first()).toHaveCSS('overflow', 'hidden')
+  for (const [name, title] of [
+    ['You can also search multiple queries!', 'Search for several pages'],
+    ['certain websites.', 'Preview links'],
+  ]) {
+    await page.getByRole('button', { name }).click()
+    await expect(page.getByRole('dialog', { name: title })).toBeVisible()
+    await page.getByRole('button', { name: 'Done' }).click()
+  }
+  await page.getByRole('button', { name: 'Learn more about what we send' }).click()
+  const dialog = page.getByRole('dialog', { name: 'What Max sends' })
+  await expect(dialog).toContainText('Bing')
+  await expect(dialog).toContainText('cookies')
+  await page.screenshot({ path: info.outputPath('max-data.png'), animations: 'disabled' })
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: 'Turn On Max' }).click()
+  await expect(enabled).toHaveCount(6)
+  await expect(auto).not.toBeChecked()
+  await list.getByRole('switch', { name: 'ChatGPT in the Command Bar' }).click()
+  await expect(enabled).toHaveCount(5)
+  await page.locator('.settings-body').evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  expect(await list.boundingBox()).toMatchObject({ y: 103 })
+  await page.screenshot({ path: info.outputPath('max-bottom.png'), animations: 'disabled' })
+  await page.getByRole('button', { name: 'Turn On All' }).click()
+  await expect(enabled).toHaveCount(6)
+  await page.getByRole('button', { name: 'Turn Off Max' }).click()
+  await expect(enabled).toHaveCount(0)
+  await auto.click()
+  await list.getByRole('switch', { name: 'Tidy Tabs', exact: true }).click()
+  await expect(enabled).toHaveCount(1)
+  await expect(auto).toBeChecked()
+  await expect.poll(async () => (await d.snapshot()).settings.tidyTabs).toBe(true)
+  await closeWith(page, mod + '+w')
+  await d.restart()
+  expect((await d.snapshot()).settings).toMatchObject({
+    maxAutoOptIn: true,
+    tidyTabs: true,
+    tidyTitles: false,
+    tidyDownloads: false,
+    chatGPT: false,
+    hoverCards: false,
+    instantLinks: false,
+  })
 })

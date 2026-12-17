@@ -73,6 +73,8 @@ On Linux most Command shortcuts use Control. In **Settings → Shortcuts**, sele
 
 The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/screenshots/folder-preview.png) show two more states. Screenshots are from [the macOS test run](https://github.com/AndyTechCoder/arc/actions/runs/49909874512). The first is a native window capture. The in-app snapshots omit macOS window buttons.
 
+Open **Settings → Max** to enable the six features individually or together. Everything starts off. The independent “Automatically enable future Arc Max features” switch applies only to new features after an update. [Review what the browser sends](docs/privacy.md#instant-links) before enabling them.
+
 With **Settings → Max → Instant Links** enabled, type a search in ⌘T and press ⇧Return to open a result directly. Try `compare Paris and Rome in split view` or `make a folder of 3 museums in Milan`. While the flower spins you can close the pending row to cancel. Queries can go to Bing if Google returns no readable results. See [search privacy](docs/privacy.md#instant-links).
 
 Turn on **Settings → Max → 5-Second Previews** to preview story links on Hacker News, results on Google and links in posts on X. Elsewhere hold Shift before moving onto a link. Pause about a second to open the card. The browser contacts the linked site and looks for a public page without using your cookies. Use the share button to copy a summary or its image. See [preview privacy and limitations](docs/privacy.md#link-previews).
