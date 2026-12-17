@@ -1,8 +1,11 @@
 import { BrowserWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
 import { refreshExtensions } from './extensionIndex'
-import { join, sep } from 'node:path'
+import { join, sep, isAbsolute } from 'node:path'
+import { readdir, readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import type { ExtensionInfo } from '../shared/bridge'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
-import { installChromeWebStore, uninstallExtension } from 'electron-chrome-web-store'
+import { installChromeWebStore, uninstallExtension, loadAllExtensions } from 'electron-chrome-web-store'
 import { broadcast, fromGuest, send, windows, type WindowContext } from './windows'
 import { webURL } from '../shared/urls'
 import { uid } from '../shared/workspace'
@@ -116,10 +119,12 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   ses.extensions.on('extension-loaded', () => changed())
   ses.extensions.on('extension-unloaded', (_event, ext) => changed(ext.id))
   const extensionsPath = extensionPath(ses)
+  const disabled = disabledExtensions(ctx, profileId)
   const task = installChromeWebStore({
     session: ses,
     extensionsPath,
     autoUpdate: false,
+    loadExtensions: !disabled.length,
     allowUnpackedExtensions: false,
     minimumManifestVersion: 3,
     beforeInstall: async ({ frame, manifest, localizedName, id }) => {
@@ -134,6 +139,11 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
         !win.isFocused()
       )
         return { action: 'deny' }
+      if (disabledExtensions(ctx, profileId).some((item) => item.id === id)) {
+        const target = fromGuest(guest)
+        if (target) send(target, 'toast', 'This extension is off. Enable it in Manage Extensions.')
+        return { action: 'deny' }
+      }
       const access = [...(manifest.permissions ?? []), ...(manifest.host_permissions ?? [])]
         .map(String)
         .slice(0, 40)
@@ -150,14 +160,35 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
       )
       return { action: approved ? 'allow' : 'deny' }
     },
-  }).catch((e) => {
-    console.error('Chrome Web Store unavailable', e)
-    const target = owner()
-    if (target) send(target, 'toast', 'Chrome Web Store access is unavailable.')
   })
+    .then(async () => {
+      if (!disabled.length) return
+      // Skip disabled directories before any of their scripts can start. The
+      // store's own loader still resolves versions and starts enabled workers.
+      const dirs = await readdir(extensionsPath, { withFileTypes: true }).catch(
+        (e: NodeJS.ErrnoException) => {
+          if (e.code === 'ENOENT') return []
+          throw e
+        },
+      )
+      for (const dir of dirs) {
+        if (
+          !dir.isDirectory() ||
+          !/^[a-p]{32}$/.test(dir.name) ||
+          disabled.some((d) => d.id === dir.name)
+        )
+          continue
+        await loadAllExtensions(ses, join(extensionsPath, dir.name))
+      }
+    })
+    .catch((e) => {
+      console.error('Chrome Web Store unavailable', e)
+      const target = owner()
+      if (target) send(target, 'toast', 'Chrome Web Store access is unavailable.')
+    })
   const local = library
     .get<string[]>('extensions-' + profileId, [])
-    .filter((path) => !path.startsWith(extensionsPath))
+    .filter((path) => !path.startsWith(extensionsPath) && !disabled.some((item) => item.path === path))
     .map((dir) =>
       ses.extensions.loadExtension(dir).catch(() => {
         const target = owner()
@@ -178,12 +209,52 @@ export function storeExtension(ses: Session, path: string) {
   return path.startsWith(extensionPath(ses) + sep)
 }
 
-export async function removeExtension(ses: Session, id: string) {
-  const ext = ses.extensions.getExtension(id)
-  if (!ext) return
+export function disabledExtensions(ctx: WindowContext, profileId: string) {
+  return ctx.library
+    .get<ExtensionInfo[]>('disabled-extensions-' + profileId, [])
+    .filter(
+      (item) =>
+        item.disabled === true &&
+        /^[a-p]{32}$/.test(item.id) &&
+        typeof item.path === 'string' &&
+        isAbsolute(item.path),
+    )
+}
+
+export async function enableExtension(ses: Session, inactive: ExtensionInfo) {
+  const api = ses.extensions
+  const { path, id } = inactive
+  const changed = Error('The extension at this location has changed. Remove it and add it again.')
+  // Every store package carries its identity in the manifest. Check this
+  // before letting a replacement package start its background worker.
+  const raw = await readFile(join(path, 'manifest.json'), 'utf8')
+  let key
+  try {
+    key = JSON.parse(raw.replace(/^\uFEFF/, ''))?.key
+  } catch {
+    // Unpacked developer folders can contain comments in their manifests.
+  }
+  if (typeof key === 'string') {
+    const computed = createHash('sha256')
+      .update(key, 'base64')
+      .digest('hex')
+      .slice(0, 32)
+      .replace(/[0-9a-f]/g, (c) => String.fromCharCode(97 + parseInt(c, 16)))
+    if (computed !== id) throw changed
+  } else if (storeExtension(ses, path)) throw changed
+  const loaded = await api.loadExtension(path)
+  if (loaded.id !== id) {
+    api.removeExtension(loaded.id)
+    throw changed
+  }
+}
+
+export async function removeExtension(ses: Session, id: string, disabled?: ExtensionInfo) {
+  const ext = ses.extensions.getExtension(id) ?? disabled
+  if (!ext || ext.id !== id || !/^[a-p]{32}$/.test(id)) return
   if (storeExtension(ses, ext.path))
     await uninstallExtension(id, { session: ses, extensionsPath: extensionPath(ses) })
-  else ses.extensions.removeExtension(id)
+  else if (!disabled) ses.extensions.removeExtension(id)
 }
 
 export function trackGuest(ctx: WindowContext, guest: WebContents) {

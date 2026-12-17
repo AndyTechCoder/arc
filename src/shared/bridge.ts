@@ -109,6 +109,7 @@ export interface ExtensionInfo {
   path: string
   icon?: string
   action?: boolean
+  disabled?: boolean
   shortcut?: string
   popup?: string
   options?: string
@@ -260,7 +261,8 @@ export interface Requests {
   extensions: [
     {
       profileId: ID
-      op: 'list' | 'add' | 'remove' | 'open' | 'options'
+      op: 'list' | 'add' | 'remove' | 'open' | 'options' | 'enable' | 'disable'
+      manager?: boolean
       id?: ID
       popup?: string
       tabId?: number

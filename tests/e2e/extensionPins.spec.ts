@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
@@ -290,12 +290,10 @@ test('an extension launches by name or native menu in the right Profile and disa
       const item = Menu.getApplicationMenu()?.getMenuItemById(id)
       return item && { name: item.label, key: item.accelerator }
     }, action)
-  await expect
-    .poll(native)
-    .toEqual({
-      name: 'Atlas 1',
-      key: process.platform === 'darwin' ? 'CommandOrControl+Ctrl+S' : 'CommandOrControl+Shift+8',
-    })
+  await expect.poll(native).toEqual({
+    name: 'Atlas 1',
+    key: process.platform === 'darwin' ? 'CommandOrControl+Ctrl+S' : 'CommandOrControl+Shift+8',
+  })
   const openBar = async () => {
     await p.locator('.new-tab').first().click()
     const field = p.locator('.command input')
@@ -324,4 +322,131 @@ test('an extension launches by name or native menu in the right Profile and disa
   await openBar()
   await expect(p.locator('.result.selected')).toContainText('Atlas 1')
   await expect(p.locator('.result-extension')).toHaveCount(0)
+})
+
+test('disabled store and unpacked scripts stay out of the session on restart, preserving pins', async ({
+  desktop: d,
+}, info) => {
+  const { generateKeyPairSync, createHash } = await import('node:crypto')
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const base = await d.app.evaluate(
+    ({ session }, id) => session.fromPartition('persist:arc-' + id).getStoragePath()!,
+    profileId,
+  )
+  expect((await realpath(base)).startsWith(await realpath(d.profile))).toBe(true)
+  const make = async (name: string, store: boolean) => {
+    const key = store
+      ? generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({
+          format: 'der',
+          type: 'spki',
+        })
+      : undefined
+    const id =
+      key &&
+      createHash('sha256')
+        .update(key)
+        .digest('hex')
+        .slice(0, 32)
+        .replace(/[0-9a-f]/g, (n) => String.fromCharCode(97 + parseInt(n, 16)))
+    const dir = id ? join(base, 'Web Store Extensions', id, '1.0.0') : join(d.profile, 'unpacked')
+    await mkdir(dir, { recursive: true })
+    await writeFile(
+      join(dir, 'manifest.json'),
+      JSON.stringify({
+        manifest_version: 3,
+        name,
+        version: '1.0.0',
+        action: {},
+        key: key?.toString('base64'),
+        content_scripts: [{ matches: ['http://127.0.0.1/*'], js: ['mark.js'] }],
+      }),
+    )
+    await writeFile(join(dir, 'mark.js'), 'document.body.dataset.' + name + "='loaded'")
+    return dir
+  }
+  const coastManifest = join(await make('coast', true), 'manifest.json')
+  await make('port', true)
+  const local = await make('atlas', false)
+  await d.restart()
+  await add(d, [local])
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const loaded = () =>
+    d.guest("['atlas','coast','port'].filter(name=>document.body.dataset[name]==='loaded')")
+  await expect.poll(loaded).toEqual(['atlas', 'coast', 'port'])
+  await d.page.locator('.sidebar .address').hover()
+  await d.page.locator('.sidebar .site-trigger').click()
+  for (const name of ['atlas', 'coast', 'port']) {
+    const tile = d.page
+      .locator('.site-ext')
+      .filter({ has: d.page.getByRole('button', { name, exact: true }) })
+    await tile.hover()
+    await tile.locator('.pin-ext').click()
+    await expect(tile.locator('.pin-ext')).toHaveAttribute('aria-pressed', 'true')
+  }
+  await d.page.keyboard.press('Escape')
+  const pinNames = () =>
+    d.page
+      .locator('.sidebar .extension-pin')
+      .evaluateAll((items) => items.map((el) => el.getAttribute('aria-label')))
+  await expect.poll(pinNames).toEqual(['atlas', 'coast', 'port'])
+  await d.open('arc://extensions')
+  const change = async (name: string, enabled: boolean) => {
+    const toggle = d.page.getByRole('switch', { name: 'Enable ' + name })
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-checked', String(enabled))
+  }
+  await change('atlas', false)
+  await change('coast', false)
+  await d.snap(info.outputPath('extension-manager.png'))
+  await d.restart()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expect.poll(loaded).toEqual(['port'])
+  await expect.poll(pinNames).toEqual(['port'])
+  const management = () => d.page.locator('.side-row').filter({ hasText: 'Extensions' }).first().click()
+  await management()
+  const manifest = await readFile(coastManifest, 'utf8')
+  const coast = (
+    await d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list', manager: true }),
+      profileId,
+    )
+  ).find((row) => row.name === 'coast')!
+  await writeFile(coastManifest, JSON.stringify({ ...JSON.parse(manifest), key: 'YWJj' }))
+  await expect(
+    d.page.evaluate(
+      ({ profileId, id }) =>
+        window.arc.request('extensions', {
+          profileId,
+          op: 'enable',
+          id,
+        }),
+      { profileId, id: coast.id },
+    ),
+  ).rejects.toThrow('location has changed')
+  expect(
+    await d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+      profileId,
+    ),
+  ).toHaveLength(1)
+  await writeFile(coastManifest, manifest)
+  await change('coast', true)
+  await change('atlas', true)
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await expect.poll(loaded).toEqual(['atlas', 'coast', 'port'])
+  await expect.poll(pinNames).toEqual(['atlas', 'coast', 'port'])
+  await management()
+  await change('coast', false)
+  await d.page.getByLabel('Remove coast').click()
+  await d.page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(d.page.locator('.extension-row')).toHaveCount(2)
+  await d.restart()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await expect.poll(loaded).toEqual(['atlas', 'port'])
+  await expect.poll(pinNames).toEqual(['atlas', 'port'])
 })

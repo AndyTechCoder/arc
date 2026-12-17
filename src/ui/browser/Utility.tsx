@@ -15,7 +15,7 @@ import type { ClearKind, ExtensionInfo, Requests } from '../../shared/bridge'
 import type { HistoryEntry, ID } from '../../shared/types'
 import { displayURL } from '../../shared/urls'
 import { HOUR } from '../../shared/workspace'
-import { CheckBox, IconButton, Modal, Popover } from '../common/Controls'
+import { CheckBox, IconButton, Modal, Popover, Toggle } from '../common/Controls'
 import { Favicon } from '../common/Icons'
 import { current, dismiss, notifyError, present, request, toast, useUI } from '../store'
 import { execute } from './actions'
@@ -218,7 +218,7 @@ function HistoryList({ profileId }: { profileId: string }) {
   )
 }
 
-export function useExtensions(profileId: string, enabled = true) {
+export function useExtensions(profileId: string, enabled = true, manager = false) {
   const sequence = useRef(0)
   const [result, show] = useState<{ profileId: string; items: ExtensionInfo[] }>()
   const items = result?.profileId === profileId ? result.items : []
@@ -228,7 +228,7 @@ export function useExtensions(profileId: string, enabled = true) {
     load(true)
     setError('')
     const n = ++sequence.current
-    void request('extensions', { profileId, op, id })
+    void request('extensions', { profileId, op, id, manager })
       .then((items) => {
         if (n === sequence.current) show({ profileId, items })
       })
@@ -251,7 +251,7 @@ export function useExtensions(profileId: string, enabled = true) {
       sequence.current++
       off()
     }
-  }, [profileId, enabled])
+  }, [profileId, enabled, manager])
   return { items, busy, run, error }
 }
 
@@ -296,7 +296,7 @@ export function ExtensionMenu() {
 }
 
 function ExtensionList({ profileId }: { profileId: string }) {
-  const { items, run, busy, error } = useExtensions(profileId)
+  const { items, run, busy, error } = useExtensions(profileId, true, true)
   const incognito = useUI((s) => s.options.mode === 'incognito')
   const [remove, setRemove] = useState<ID>()
   return (
@@ -338,12 +338,18 @@ function ExtensionList({ profileId }: { profileId: string }) {
               {item.path}
             </p>
           </div>
-          {item.popup && (
+          <Toggle
+            label={'Enable ' + item.name}
+            checked={!item.disabled}
+            onChange={(next) => run(next ? 'enable' : 'disable', item.id)}
+            disabled={busy}
+          />
+          {!item.disabled && item.popup && (
             <button className="secondary" onClick={() => run('open', item.id)}>
               Open
             </button>
           )}
-          {item.options && (
+          {!item.disabled && item.options && (
             <IconButton label="Options" onClick={() => run('options', item.id)}>
               <Settings size={17} />
             </IconButton>

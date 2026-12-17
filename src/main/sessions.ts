@@ -4,7 +4,14 @@ import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
 import { checkGrants, permissionKeys, setGrant } from '../shared/permissions'
 import { listenForDownloads } from './downloads'
-import { installed, startExtensions, storeExtension, removeExtension } from './extensions'
+import {
+  installed,
+  startExtensions,
+  storeExtension,
+  enableExtension,
+  removeExtension,
+  disabledExtensions,
+} from './extensions'
 import { installBlocker } from './filters'
 import { fromGuest, partition, send, broadcast, type WindowContext } from './windows'
 import { uid } from '../shared/workspace'
@@ -170,6 +177,17 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
   const ses = profileSession(ctx, profileId)
   await installed(ses)
   const api = ses.extensions
+  const disabledKey = 'disabled-extensions-' + profileId
+  const inactive = id && disabledExtensions(ctx, profileId).find((item) => item.id === id)
+  function forgetDisabled(id: string) {
+    const list = disabledExtensions(ctx, profileId)
+    if (!list.some((item) => item.id === id)) return
+    ctx.library.put(
+      disabledKey,
+      list.filter((item) => item.id !== id),
+    )
+    broadcast(ctx.shared, 'extensionsChanged', profileId)
+  }
   if (op === 'add') {
     const { filePaths, canceled } = await dialog.showOpenDialog(ctx.window, {
       title: 'Load unpacked extension',
@@ -184,11 +202,29 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
         cancelId: 0,
         defaultId: 0,
       })
-      if (response === 1) await api.loadExtension(filePaths[0])
+      if (response === 1) forgetDisabled((await api.loadExtension(filePaths[0])).id)
     }
   }
+  if (op === 'disable' && id && !inactive) {
+    const ext = (await enabledExtensions(ses)).find((item) => item.id === id)
+    if (ext && api.getExtension(id)) {
+      const previous = disabledExtensions(ctx, profileId)
+      ctx.library.put(disabledKey, [...previous, { ...ext, disabled: true }])
+      try {
+        api.removeExtension(id)
+      } catch (e) {
+        ctx.library.put(disabledKey, previous)
+        throw e
+      }
+    }
+  }
+  if (op === 'enable' && id && inactive) {
+    await enableExtension(ses, inactive)
+    forgetDisabled(id)
+  }
   if (op === 'remove' && id) {
-    await removeExtension(ses, id)
+    await removeExtension(ses, id, inactive || undefined)
+    forgetDisabled(id)
     if (!api.getExtension(id)) {
       const [, patches] = produceWithPatches(ctx.store.data, (data) => {
         const pins = data.profiles.find((p) => p.id === profileId)?.pinnedExtensions
@@ -199,7 +235,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     }
   }
   const all = await enabledExtensions(ses)
-  if (op === 'add' || op === 'remove')
+  if (op === 'add' || op === 'remove' || op === 'enable' || op === 'disable')
     ctx.library.put(
       'extensions-' + profileId,
       all.filter((ext) => !storeExtension(ses, ext.path)).map((ext) => ext.path),
@@ -208,5 +244,10 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     const ext = all.find((e) => e.id === id)
     if (ext) await extensionWindow(ctx, ses, ext, args)
   }
+  if (args.manager)
+    return [
+      ...all,
+      ...disabledExtensions(ctx, profileId).filter((item) => !all.some((entry) => entry.id === item.id)),
+    ].sort((a, b) => a.name.localeCompare(b.name))
   return all
 }

@@ -420,8 +420,8 @@ export function serveIPC(
       const ses = profileSession(ctx, id)
       await installed(ses)
       if (!available()) return false
-      for (const ext of ses.extensions.getAllExtensions())
-        await extensions(ctx, { profileId: id, op: 'remove', id: ext.id })
+      const all = await extensions(ctx, { profileId: id, op: 'list', manager: true })
+      for (const ext of all) await extensions(ctx, { profileId: id, op: 'remove', id: ext.id })
       await ses.clearData()
       await ses.clearCache()
       ctx.library.removeHistory(id)

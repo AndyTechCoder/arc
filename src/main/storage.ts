@@ -331,6 +331,7 @@ export class LibraryDB {
     this.removeHistory(id)
     this.db.prepare('DELETE FROM downloads WHERE profile=?').run(id)
     this.put('extensions-' + id, [])
+    this.put('disabled-extensions-' + id, [])
     this.put('directory-' + id, '')
   }
   saveDownload(item: Download) {
