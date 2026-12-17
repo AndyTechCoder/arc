@@ -182,10 +182,10 @@
 .dev-results button[aria-selected='true'] {
   background: color-mix(in srgb, var(--tint) 13%, transparent);
 }
+.bar-pins:empty {
+  display: none;
+}
 @container page (max-width:630px) {
-  .page-toolbar .bar-pins {
-    display: none;
-  }
   .dev-toolbar .capture-tools {
     display: none;
   }

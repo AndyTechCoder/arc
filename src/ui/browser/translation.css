@@ -3,17 +3,13 @@
   padding-top: 2px;
   color: rgb(var(--rgb) / 0.6);
 }
-.address.translatable .camera,
-.sidebar:hover .address.translatable:hover .camera {
-  display: none;
-}
 .translation-available {
   position: absolute;
   bottom: 1px;
   height: 17px;
   line-height: 17px;
   left: 13px;
-  max-width: calc(100% - 74px);
+  max-width: calc(100% - 74px - var(--extension-space, 0px));
   color: rgb(var(--rgb) / 0.8);
   white-space: nowrap;
   overflow: hidden;
@@ -23,6 +19,9 @@
   font-weight: 510;
   text-align: left;
   cursor: default;
+}
+.sidebar:not(:hover) .address:not(:has(:focus-visible, .site-trigger.active)) .translation-available {
+  max-width: calc(100% - 24px);
 }
 .translation-available:hover {
   text-decoration: underline;

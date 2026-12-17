@@ -88,3 +88,37 @@ test('feedback follows changes in the proposed operation and ignores motion over
   assert.notEqual(offeredSlot({ split }), offeredSlot({ split: { ...split, index: 1 } }))
   assert.equal(offeredSlot({}), undefined)
 })
+
+import { extensionGrid, toolbarPinLimit } from '../../src/shared/sidebar'
+
+test('extension pins use the field while the address fits, then fill balanced rows above Favorites', () => {
+  for (const [w, n] of [
+    [240, 3],
+    [252, 4],
+    [262, 4],
+    [300, 5],
+    [347, 7],
+  ])
+    assert.equal(extensionGrid(w, n), undefined)
+  for (const [w, n] of [
+    [240, 4],
+    [245, 4],
+    [200, 5],
+    [270, 7],
+    [300, 7],
+    [320, 7],
+    [347, 8],
+  ])
+    assert.deepEqual(extensionGrid(w, n), { rows: 1, columns: n })
+  assert.deepEqual(extensionGrid(200, 11), { rows: 3, columns: 4 })
+  for (const width of [240, 300, 347])
+    assert.deepEqual(extensionGrid(width, 11), { rows: 2, columns: 6 })
+})
+test('a narrow toolbar keeps its domain centred by dropping the first pins', () => {
+  const fit = (window: number, address = 125) => toolbarPinLimit(window - 240 - 8, address, 68)
+  assert.equal(fit(1100), 7)
+  assert.equal(fit(800), 2)
+  assert.equal(fit(800, 250), 2)
+  assert.equal(fit(800, 310), 1)
+  assert.equal(fit(500), 0)
+})

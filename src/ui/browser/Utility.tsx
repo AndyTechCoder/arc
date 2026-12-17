@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   ArrowUpRight,
@@ -217,27 +217,40 @@ function HistoryList({ profileId }: { profileId: string }) {
   )
 }
 
-export function useExtensions(profileId: string) {
-  const [items, show] = useState<ExtensionInfo[]>([])
+export function useExtensions(profileId: string, enabled = true) {
+  const sequence = useRef(0)
+  const [result, show] = useState<{ profileId: string; items: ExtensionInfo[] }>()
+  const items = result?.profileId === profileId ? result.items : []
   const [busy, load] = useState(true)
   const [error, setError] = useState('')
   function run(op: Requests['extensions'][0]['op'], id?: ID) {
     load(true)
     setError('')
+    const n = ++sequence.current
     void request('extensions', { profileId, op, id })
-      .then(show)
+      .then((items) => {
+        if (n === sequence.current) show({ profileId, items })
+      })
       .catch((e) => {
+        if (n !== sequence.current) return
         setError('Unable to load this extension.')
         notifyError(e)
       })
-      .finally(() => load(false))
+      .finally(() => {
+        if (n === sequence.current) load(false)
+      })
   }
   useEffect(() => {
+    if (!enabled) return
     run('list')
-    return window.arc.on('extensionsChanged', (id) => {
+    const off = window.arc.on('extensionsChanged', (id) => {
       if (id === profileId) run('list')
     })
-  }, [profileId])
+    return () => {
+      sequence.current++
+      off()
+    }
+  }, [profileId, enabled])
   return { items, busy, run, error }
 }
 

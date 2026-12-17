@@ -10,6 +10,7 @@ import {
   type MouseEvent,
   type PointerEvent,
   type CSSProperties,
+  type ReactNode,
   useLayoutEffect,
   createContext,
   useContext,
@@ -42,6 +43,7 @@ import { LineEdit, IconButton, Keys } from '../common/Controls'
 import { FolderContents } from './FolderContents'
 import { Dock } from './Dock'
 import { GithubMark, ArchiveIcon, Favicon, FolderIcon, PlusIcon } from '../common/Icons'
+import { useSidebarPins } from '../browser/ExtensionPins'
 import { Address, WindowHeader } from '../browser/Toolbar'
 import {
   closeTabs,
@@ -824,7 +826,7 @@ function SpaceRows({ space }: { space: Space }) {
     </div>
   )
 }
-function SpaceList({ journey }: { journey?: PageJourney }) {
+function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?: ReactNode }) {
   const s = useUI()
   const { space, tab } = current(s)
   const blank = s.options.mode === 'blank'
@@ -893,6 +895,7 @@ function SpaceList({ journey }: { journey?: PageJourney }) {
           })
       }}
     >
+      {extensions}
       {!blank && !changeProfile && <Favorites />}
       <div className="page-track">
         <div className="space-page outgoing">
@@ -969,7 +972,8 @@ function resize(e: PointerEvent) {
 export function Sidebar({ journey }: { journey?: PageJourney }) {
   usePreviewHover()
   const s = useUI()
-  const { page } = current(s)
+  const { page, profile } = current(s)
+  const pins = useSidebarPins(profile)
   const sidebar = useRef<HTMLElement>(null)
   function key(e: KeyboardEvent) {
     if ((e.target as HTMLElement).tagName === 'INPUT' || e.altKey || e.metaKey || e.ctrlKey) return
@@ -985,10 +989,10 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
       <WindowHeader />
       {!s.layout.toolbar && (
         <div className="url-wrap">
-          <Address page={page} />
+          <Address page={page} pins={pins.inline} count={pins.count} />
         </div>
       )}
-      <SpaceList journey={journey} />
+      <SpaceList journey={journey} extensions={pins.grid} />
       <Shelf />
       <Dock journey={journey} />
       <div

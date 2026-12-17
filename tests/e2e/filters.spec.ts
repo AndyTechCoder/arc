@@ -56,6 +56,7 @@ test('EasyList and EasyPrivacy apply to requests, dynamic elements, and individu
     .toBe('none')
   expect(await d.guest("document.querySelectorAll('style').length")).toBe(0)
   const p = d.page
+  await p.locator('.sidebar .address').hover()
   await p.locator('.sidebar .site-trigger').click()
   const toggle = p.getByRole('switch', { name: 'Block Ads & Trackers' })
   await expect(toggle).toHaveAttribute('aria-checked', 'true')

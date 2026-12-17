@@ -86,3 +86,19 @@ export function offeredSlot({ target, split }: Drop) {
   if (target) return [target.spaceId, target.zone, target.folderId, target.index].join(':')
   return undefined
 }
+
+// Small sets share the address field. When that leaves less than 120 pt
+// for the host and its controls the whole set moves above Favorites.
+export function extensionGrid(width: number, count: number) {
+  if (!count || width - 16 - count * 28 >= 120) return
+  const fit = Math.max(1, Math.floor((width - 8) / 36))
+  const rows = Math.ceil(count / fit)
+  return { rows, columns: Math.ceil(count / rows) }
+}
+
+// Keep the domain centred. Reserve its actual width for a long address,
+// and at least the space measured with a short domain for the remaining
+// controls. Each extension is 32 pt wide with a 4 pt inter-button gap.
+export function toolbarPinLimit(width: number, address: number, buttons: number) {
+  return Math.max(0, Math.floor(((width - 10 - Math.max(196, address)) / 2 - buttons) / 36))
+}

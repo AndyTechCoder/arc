@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { type ReactNode, useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   ArrowUpRight,
   Camera,
@@ -30,17 +30,9 @@ import { cleanURL, displayURL, isLocal, navigateTo, webURL } from '../../shared/
 import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
 import { current, get, pageById, dismiss, present, request, toast, update, useUI } from '../store'
 import { NARROW_WIDTH } from '../../shared/sidebar'
-import {
-  chooseReload,
-  developer,
-  ignoresCache,
-  openControl,
-  orderedExtensions,
-  pinExtension,
-  runExtension,
-} from './site'
+import { chooseReload, developer, ignoresCache, openControl } from './site'
 import { keyFor } from '../../shared/commands'
-import { useExtensions } from './Utility'
+import { ToolbarPins } from './ExtensionPins'
 import {
   BackIcon,
   ForwardIcon,
@@ -358,7 +350,17 @@ function QuoteButton({ page }: { page: Page }) {
   )
 }
 
-export function Address({ page, wide = false }: { page?: Page; wide?: boolean }) {
+export function Address({
+  page,
+  wide = false,
+  pins,
+  count = 0,
+}: {
+  page?: Page
+  wide?: boolean
+  pins?: ReactNode
+  count?: number
+}) {
   const s = useUI()
   const status = page && s.awake[page.id]
   const internal = page?.url.startsWith('arc://')
@@ -388,6 +390,7 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
         (status?.loading ? ' loading' : '') +
         (!page ? ' empty' : '')
       }
+      style={count ? ({ '--extension-space': count * 28 + 'px' } as React.CSSProperties) : undefined}
       onContextMenu={(e) => {
         e.preventDefault()
         void addressMenu(page, false, wide)
@@ -426,19 +429,7 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
       {page && quoting && <QuoteButton page={page} />}
       {page && !internal && (
         <div className="url-actions">
-          {!wide && (
-            <IconButton
-              label="Take a Capture"
-              action="capture"
-              className="camera"
-              onClick={() => {
-                activate(page)
-                execute('capture')
-              }}
-            >
-              <Camera size={15} />
-            </IconButton>
-          )}
+          {pins}
           {wide ? (
             <IconButton label="Copy URL" action="copy" onClick={() => void copyPages([page])}>
               <Link size={15} strokeWidth={2.1} />
@@ -458,37 +449,6 @@ export function Address({ page, wide = false }: { page?: Page; wide?: boolean })
           </IconButton>
         </div>
       )}
-    </div>
-  )
-}
-
-function PinnedButtons({ profile }: { profile: Profile }) {
-  const { items } = useExtensions(profile.id)
-  return (
-    <div className="bar-pins">
-      {orderedExtensions(profile, items)
-        .filter((e) => profile.pinnedExtensions?.includes(e.id))
-        .map((item) => (
-          <IconButton
-            label={item.name}
-            key={item.id}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              void request('menu', {
-                items: [
-                  { id: 'unpin', label: 'Unpin from Toolbar' },
-                  { id: 'extensions', label: 'Manage Extensions…' },
-                ],
-              }).then((action) => {
-                if (action === 'unpin') pinExtension(profile.id, item.id)
-                else if (action) execute(action)
-              })
-            }}
-            onClick={() => runExtension(profile.id, item)}
-          >
-            {item.icon ? <img src={item.icon} alt="" width={16} height={16} /> : <Puzzle size={16} />}
-          </IconButton>
-        ))}
     </div>
   )
 }
@@ -648,7 +608,9 @@ export function PageToolbar({
   const runtime = s.awake[page.id]
   const profile = s.data.profiles.find((p) => p.id === runtime?.profileId) ?? current(s).profile
   const color = runtime?.color
-  const pins = profile.pinnedExtensions?.length ? <PinnedButtons profile={profile} /> : null
+  const pins = profile.pinnedExtensions?.length ? (
+    <ToolbarPins key={profile.id} profile={profile} />
+  ) : null
   const site = (e: MouseEvent) => present({ kind: 'site' }, e.currentTarget)
   const options = (
     <IconButton

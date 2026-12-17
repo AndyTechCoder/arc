@@ -202,7 +202,17 @@ export async function extensions(ctx: WindowContext, { profileId, op, id }: Requ
       if (response === 1) await api.loadExtension(filePaths[0])
     }
   }
-  if (op === 'remove' && id) await removeExtension(ses, id)
+  if (op === 'remove' && id) {
+    await removeExtension(ses, id)
+    if (!api.getExtension(id)) {
+      const [, patches] = produceWithPatches(ctx.store.data, (data) => {
+        const pins = data.profiles.find((p) => p.id === profileId)?.pinnedExtensions
+        if (pins?.includes(id)) pins.splice(pins.indexOf(id), 1)
+      })
+      if (patches.length && !ctx.store.commit(ctx.store.revision, patches))
+        broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches })
+    }
+  }
   const all = await Promise.all(
     api
       .getAllExtensions()
