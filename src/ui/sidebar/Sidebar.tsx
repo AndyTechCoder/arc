@@ -729,6 +729,7 @@ function Row({
                     <span className="item-emoji">{icon}</span>
                   ) : (
                     <FolderIcon
+                      size={18}
                       icon={icon}
                       github={!!item.github}
                       open={open}
@@ -956,7 +957,9 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
             aria-label="New Tab"
           >
             <span className="row-icon">
-              <PlusIcon size={17} />
+              <SystemSymbol name="newTab">
+                <PlusIcon size={15} />
+              </SystemSymbol>
             </span>
             <span>New Tab</span>
             <Keys action="newTab" />

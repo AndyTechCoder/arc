@@ -12,6 +12,7 @@ export const systemSymbols = {
   commandGlass: ['magnifyingglass', 12, 'medium', 12, 12],
   commandSwitch: ['arrow.right', 14, 'semibold', 13, 13],
   commandRemove: ['xmark', 11, 'medium', 10, 10],
+  newTab: ['plus', 14.5, 'medium', 12, 12],
   jumpUp: ['arrow.up', 13, 'semibold', 10, 12],
   jumpDown: ['arrow.down', 13, 'semibold', 10, 12],
   previewSearch: ['magnifyingglass', 12, 'regular', 11.5, 11.5],

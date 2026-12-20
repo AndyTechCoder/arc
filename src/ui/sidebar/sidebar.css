@@ -942,11 +942,14 @@
   font-weight: 460;
   color: rgb(var(--rgb) / 0.335);
 }
-.new-tab .row-icon {
-  color: rgb(var(--rgb) / 0.53);
+.app.light-ink .space-heading,
+.light-ink .side-row.new-tab {
+  color: #ffffff73;
 }
-.side-row.new-tab.current,
-.side-row.new-tab.current .row-icon {
+.new-tab .row-icon {
+  color: inherit;
+}
+.side-row.new-tab.current {
   color: var(--ink);
 }
 .new-tab kbd {
@@ -1288,7 +1291,7 @@
   width: 24px;
   height: 24px;
   flex: none;
-  margin: 0 -2px;
+  margin: 0 -2px 0 -6px;
   background: rgb(var(--rgb) / 6%);
   border-radius: var(--curve-6);
   corner-shape: var(--continuous);
@@ -1444,9 +1447,6 @@
 .sidebar-options button:disabled {
   color: var(--disabled);
   opacity: 1;
-}
-.app.light-ink .space-heading {
-  color: #ffffff73;
 }
 .music-particles {
   position: absolute;
