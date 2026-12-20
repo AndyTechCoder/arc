@@ -1,0 +1,104 @@
+import { useId } from 'react'
+import type { Bookmark } from '../../shared/types'
+import { hostOf, webURL } from '../../shared/urls'
+import { Favicon } from '../common/Icons'
+
+// Favorites have a small set of service-specific drawings. A pinned tab,
+// the address field and the library continue to show the site's favicon.
+export function FavoriteIcon({ home, icon }: { home: Bookmark; icon?: string }) {
+  const host = hostOf(home.url)
+  return (
+    <span className="favorite-icon" aria-hidden>
+      {icon ? <Favicon {...home} icon={icon} /> : <TrayMark home={home} host={host} />}
+    </span>
+  )
+}
+
+function TrayMark({ home, host }: { home: Bookmark; host: string }) {
+  switch (host) {
+    case 'mail.google.com':
+      return (
+        <svg data-tray-icon="gmail" width="14.5" height="11" viewBox="0 0 32 24">
+          <path d="M0 6 7 9v15H2.4A2.4 2.4 0 0 1 0 21.6Z" fill="#4285f4" />
+          <path d="M32 6 25 9v15h4.6a2.4 2.4 0 0 0 2.4-2.4Z" fill="#34a853" />
+          <path d="M7 1.7 16 8.5 25 1.7 27 6l-2 4.7-9 6.8-9-6.8L5 6Z" fill="#ea4335" />
+          <path d="M0 5.5V3.8A3.8 3.8 0 0 1 6.1.8l.9.9v9Z" fill="#c5221f" />
+          <path d="M32 5.5V3.8A3.8 3.8 0 0 0 25.9.8l-.9.9v9Z" fill="#fbbc04" />
+        </svg>
+      )
+    case 'youtube.com':
+      return (
+        <svg data-tray-icon="youtube" width="20" height="14" viewBox="0 0 20 14">
+          <path
+            fill="#fc0d1b"
+            d="M10 .03c3.8 0 6.13.09 7.47.43a2.85 2.85 0 0 1 2.04 2.05C19.88 3.9 20 5.48 20 7s-.12 3.1-.49 4.49a2.85 2.85 0 0 1-2.04 2.05c-1.34.34-3.67.43-7.47.43s-6.13-.09-7.47-.43a2.85 2.85 0 0 1-2.04-2.05C.12 10.1 0 8.52 0 7s.12-3.1.49-4.49A2.85 2.85 0 0 1 2.53.46C3.87.12 6.2.03 10 .03Z"
+          />
+          <path fill="white" d="M8 4v6l5.25-3Z" />
+        </svg>
+      )
+    case 'open.spotify.com':
+    case 'spotify.com':
+      return (
+        <svg data-tray-icon="spotify" width="16.5" height="16.5" viewBox="0 0 18 18">
+          <circle cx="9" cy="9" r="9" fill="#00d14b" />
+          <g fill="none" stroke="black" strokeLinecap="round">
+            <path d="M3.5 6.2Q9 4.5 14.6 7" strokeWidth="1.73" />
+            <path d="M4.25 9.05Q8.93 7.65 13.45 9.95" strokeWidth="1.45" />
+            <path d="M4.86 11.74Q8.9 10.6 12.5 12.65" strokeWidth="1.2" />
+          </g>
+        </svg>
+      )
+    case 'twitter.com':
+    case 'x.com':
+      return (
+        <svg data-tray-icon="x" width="15" height="14.5" viewBox="0 0 15 14.5">
+          <path
+            fill="currentColor"
+            fillRule="evenodd"
+            d="M.1.2h4.7l3.66 4.85L12.76.2h2L9.4 6.25 15 14.3h-4.7l-4.06-5.4-4.65 5.4H0L5.37 7.7Zm2.55 1.35 8.4 11.38h1.38L4.06 1.55Z"
+          />
+        </svg>
+      )
+    case 'web.whatsapp.com':
+      return <ChatMark />
+    case 'nytimes.com':
+      if (/^\/games\/wordle(?:\/|$)/.test(webURL(home.url)?.pathname ?? ''))
+        return (
+          <svg data-tray-icon="wordle" width="18" height="18" viewBox="0 0 18 18">
+            <rect width="18" height="18" fill="#538d4e" rx="2" />
+            <path
+              d="M3.1 5h2.3l1.37 5.4L8.1 5h1.8l1.33 5.4L12.6 5h2.3l-2.37 8h-2.21L9 8.08 7.69 13H5.48Z"
+              fill="white"
+            />
+          </svg>
+        )
+      break
+    case 'calendar.google.com':
+      return <Favicon url={home.url} size={20} />
+  }
+  return <Favicon placeholder {...home} />
+}
+
+function ChatMark() {
+  const id = useId()
+  return (
+    <svg data-tray-icon="whatsapp" width="17" height="17" viewBox="0 0 18 18">
+      <defs>
+        <linearGradient id={id} x2="0" y2="1">
+          <stop stopColor="#58d265" />
+          <stop offset="1" stopColor="#20b038" />
+        </linearGradient>
+      </defs>
+      <path
+        fill={'url(#' + id + ')'}
+        stroke="white"
+        strokeWidth="1.4"
+        d="M1.18 16.87l1.12-4A7.85 7.85 0 1 1 5.16 15.8Z"
+      />
+      <path
+        fill="white"
+        d="M6.64 4.55c.28 0 .46.12.59.48l.91 2.1c.2.49-.04.7-.66 1.48-.1.11-.08.32 0 .43a6.6 6.6 0 0 0 2.91 2.47c.31.11.78-.76 1.1-1.12.15-.2.35-.21.63-.09l2.05.94c.33.18.29.52.24.8-.21 1.29-1.24 1.98-2.71 1.78C8.48 13.31 4.48 9.4 4.48 6.9c0-1.15.68-2.35 1.48-2.35Z"
+      />
+    </svg>
+  )
+}

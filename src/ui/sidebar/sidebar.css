@@ -469,6 +469,23 @@
 .favorite:hover {
   background: var(--tile-hover);
 }
+.favorite-icon {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  left: round(down, 50%, 1px);
+  top: round(down, 50%, 1px);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+@media (min-resolution: 1.5dppx) {
+  .favorite-icon {
+    left: calc(round(down, 100%, 1px) / 2);
+    top: 50%;
+  }
+}
 .recording-dot {
   --recording-red: #ff3b30;
   display: block;

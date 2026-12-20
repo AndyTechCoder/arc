@@ -189,7 +189,7 @@ a {
   --active-fill: rgb(255 255 255 / 0.2);
   --active-shadow: none;
   --hover-fill: rgb(255 255 255 / 0.09);
-  --tile-fill: rgb(255 255 255 / 0.1);
+  --tile-fill: rgb(255 255 255 / 0.095);
   --tile-hover: rgb(255 255 255 / 0.145);
 }
 .app.light-ink.inactive {

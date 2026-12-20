@@ -73,6 +73,14 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
     )
   try {
     for (const scale of [1, 2]) {
+      // A density-only CDP update can leave previously matched CSS media
+      // queries cached. Cross the resolution boundary during a resize.
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        mobile: false,
+        width: 1023,
+        height: 639,
+        deviceScaleFactor: scale,
+      })
       await session.send('Emulation.setDeviceMetricsOverride', {
         mobile: false,
         width: 1024,
@@ -83,6 +91,21 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
       await p.mouse.move(600, 300)
       await expect(badge).toBeVisible()
       const saved = await boxes()
+      await expect(p.locator('.folder-glyph svg').first()).toHaveCSS(
+        'stroke-width',
+        scale === 1 ? '1px' : '1.5px',
+      )
+      const art = await p.locator('.favorite-icon [data-tray-icon]').evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { x, y, width, height } = node.getBoundingClientRect()
+          return [node.getAttribute('data-tray-icon'), x + width / 2, y + height / 2, width, height]
+        }),
+      )
+      const centerY = scale === 1 ? 113 : 113.5
+      expect(art).toEqual([
+        ['youtube', 43, centerY, 20, 14],
+        ['gmail', 121, centerY, 14.5, 11],
+      ])
       const { data: png } = await session.send('Page.captureScreenshot', {
         format: 'png',
         fromSurface: true,
@@ -122,4 +145,46 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
   await d.ready('Hotel de Russie')
   await expect(row).toHaveText(/Example Domain/)
   await expect(badge).toHaveCount(0)
+})
+
+test('Favorite artwork honors the chosen page, custom icons and exact site names', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  space.theme = { ...emptyTheme, appearance: 'dark', colors: ['#0f0f1d'], intensity: 1 }
+  const urls = [
+    'mail.google.com/mail',
+    'www.youtube.com/watch',
+    'open.spotify.com/',
+    'x.com/home',
+    'web.whatsapp.com/',
+    'www.nytimes.com/games/wordle/index.html',
+    'www.nytimes.com/',
+    'mail.google.com.test/',
+    'www.youtube.com/user',
+  ]
+  for (const name of urls) {
+    const tab = openTab(data, 'https://' + name, { spaceId: space.id, zone: 'favorites' }, '', false)
+    tab.sleeping = true
+    if (name.endsWith('/user')) tab.icon = '🍭'
+  }
+  openTab(data, d.url, { spaceId: space.id, zone: 'today' })
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const tiles = d.page.locator('.favorite')
+  await expect(tiles).toHaveCount(9)
+  const art = await tiles.evaluateAll((nodes) =>
+    nodes.map((n) => n.querySelector('[data-tray-icon]')?.getAttribute('data-tray-icon') ?? null),
+  )
+  expect(art).toEqual(['gmail', 'youtube', 'spotify', 'x', 'whatsapp', 'wordle', null, null, null])
+  await expect(tiles.nth(8).locator('.item-emoji')).toHaveText('🍭')
+  await expect(tiles.nth(8).locator('.item-emoji')).toHaveCSS('width', '16px')
+  await expect(tiles.locator('.favicon-placeholder')).toHaveCount(2)
+  await d.page.mouse.move(600, 300)
+  await d.snap(info.outputPath('favorite-artwork.png'))
 })

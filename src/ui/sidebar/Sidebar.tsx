@@ -1,6 +1,7 @@
 import { clickFolder, listedChildren } from '../../shared/folderListing'
 import { webURL } from '../../shared/urls'
 import { selectRow } from '../../shared/sidebarSelection'
+import { FavoriteIcon } from './FavoriteIcon'
 import { BuildBanner } from './BuildBanner'
 import { InstantRow } from './InstantRow'
 import { GroupHeading, TodayDivider } from './Today'
@@ -270,7 +271,6 @@ function Favorite({ item }: { item: Tab }) {
   const title = titleOf(item)
   const home = page.home ?? page
   const host = hostOf(home.url)
-  const special = ['youtube.com', 'calendar.google.com', 'mail.google.com'].includes(host)
   const music = status?.audible && musicSite(host)
   const recording = recordingIn(s, item)
   const split = item.pages.length > 1
@@ -314,13 +314,7 @@ function Favorite({ item }: { item: Tab }) {
           ))}
         </div>
       ) : (
-        <Favicon
-          placeholder
-          {...home}
-          favicon={special ? undefined : home.favicon}
-          icon={item.icon}
-          size={host === 'youtube.com' ? 21 : host === 'calendar.google.com' ? 20 : 16}
-        />
+        <FavoriteIcon home={home} icon={item.icon} />
       )}
       {!split && <CalendarTime item={item} />}
       {music && (
