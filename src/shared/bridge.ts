@@ -353,7 +353,6 @@ export interface Requests {
       id?: ID
       popup?: string
       tabId?: number
-      anchor?: import('./extensionActions').Rect
     },
     ExtensionInfo[],
   ]

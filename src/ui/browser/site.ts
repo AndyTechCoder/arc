@@ -88,7 +88,6 @@ export function runExtension(
       op: ext.popup ? 'open' : 'options',
       profileId,
       id: ext.id,
-      anchor,
     }).catch(notifyError)
   } else if (ext.action) {
     toast('Open a website to use this extension.')

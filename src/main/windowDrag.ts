@@ -29,7 +29,7 @@ export function handleWindowDrag(ctx: WindowContext, guest: WebContents) {
     cursor = next
   })
   guest.on('before-mouse-event', (e, input) => {
-    if (!press && input.type !== 'mouseDown') return
+    if (e.defaultPrevented || (!press && input.type !== 'mouseDown')) return
     const window = ctx.window
     const region = regions.get(guest)
     if (

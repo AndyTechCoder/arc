@@ -8,6 +8,7 @@ import { join, sep, isAbsolute } from 'node:path'
 import { readdir, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import type { ExtensionInfo } from '../shared/bridge'
+import { positionActionPopup } from './extensionWindow'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { installChromeWebStore, uninstallExtension, loadAllExtensions } from 'electron-chrome-web-store'
 import { broadcast, fromGuest, send, windows, type WindowContext } from './windows'
@@ -74,7 +75,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     )
     return candidates.find((c) => c.window.isFocused()) ?? candidates[0]
   }
-  new ElectronChromeExtensions({
+  const extensions = new ElectronChromeExtensions({
     session: ses,
     createTab: async ({ url, active, windowId }) => {
       const target =
@@ -126,6 +127,14 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
         : false
     },
   })
+  // Both the browser and chrome.action.openPopup can create the window.
+  // Only the matching extension's top frame receives a sizing request.
+  ses.registerPreloadScript({
+    id: 'arc-extension-size',
+    type: 'frame',
+    filePath: join(__dirname, 'extension-popup.cjs'),
+  })
+  extensions.on('browser-action-popup-created', (popup) => positionActionPopup(profileId, popup))
   const changed = (removed?: string) => {
     refreshExtensions(ses, profileId, removed)
     broadcast(ctx.shared, 'extensionsChanged', profileId)

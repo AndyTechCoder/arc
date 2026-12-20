@@ -1,3 +1,4 @@
+import { dismissExtensionPopup } from './extensionWindow'
 import { noteDownloadGesture } from './downloads'
 import { developerTools } from './devTools'
 import { watchVideoPicture } from './videoPicture'
@@ -99,13 +100,17 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
   whenMoved(guest, (next) => {
     ctx = next
   })
+  guest.on('before-mouse-event', (event, input) => {
+    dismissExtensionPopup(ctx.window, event, input)
+  })
   handleWindowDrag(ctx, guest)
   const dispatch = pageShortcuts(ctx, guest, () => guestPreferences.get(guest.id))
   // An embedded Chromium surface can still receive an event for the last
   // compositor frame just as a popover opens. Never send that click through.
   guest.on('before-mouse-event', (event, input) => {
     if ((ctx.shieldPages || sheetActive(ctx)) && input.type !== 'mouseLeave') event.preventDefault()
-    else if (input.type === 'mouseDown' && input.button === 'left') noteDownloadGesture(guest)
+    else if (!event.defaultPrevented && input.type === 'mouseDown' && input.button === 'left')
+      noteDownloadGesture(guest)
   })
   guest.on('before-input-event', (event, input: Input) => {
     if (sheetActive(ctx)) {
@@ -308,6 +313,9 @@ function observeKeys(ctx: WindowContext, target: WebContents) {
 
 export function allowGuests(ctx: WindowContext) {
   const shell = ctx.window.webContents
+  shell.on('before-mouse-event', (event, input) => {
+    dismissExtensionPopup(ctx.window, event, input)
+  })
   observers.set(ctx, previewKeys(ctx))
   observeKeys(ctx, shell)
   shell.on('before-input-event', (event, input) => {

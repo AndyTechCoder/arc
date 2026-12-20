@@ -55,7 +55,6 @@ export async function runExtension(profileId: string, id: string, guestId: numbe
       op: 'open',
       tabId: guestId,
       popup,
-      anchor,
     })
     return
   }

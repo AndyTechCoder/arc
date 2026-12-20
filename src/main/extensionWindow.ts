@@ -1,13 +1,78 @@
 import { hostOfGuest } from './windows'
-import { join } from 'node:path'
 import { BrowserWindow, screen, webContents, type Session } from 'electron'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
 import { extensionPosition } from '../shared/extensionActions'
 import { webURL } from '../shared/urls'
-import { send, type WindowContext } from './windows'
+import { send, windows, type WindowContext } from './windows'
 
 const openPopups = new WeakMap<Electron.BaseWindow, BrowserWindow>()
 const openOptions = new WeakMap<Session, Map<string, BrowserWindow>>()
+
+function watchPopup(parent: Electron.BaseWindow, win: BrowserWindow) {
+  const old = openPopups.get(parent)
+  if (old && !old.isDestroyed()) old.destroy()
+  openPopups.set(parent, win)
+  win.once('closed', () => {
+    if (openPopups.get(parent) === win) openPopups.delete(parent)
+  })
+  win.on('blur', () => {
+    // Keep the guard until the mouse-down which caused the focus
+    // transition has passed through the opener's native event queue.
+    setImmediate(() => {
+      if (!win.isDestroyed() && !win.isFocused() && !win.webContents.isDevToolsOpened()) win.destroy()
+    })
+  })
+}
+
+// Applied to the browser surface and to each independently rendered page.
+// On platforms which send the click to the previously inactive window,
+// returning to the opener should only dismiss the extension.
+export function dismissExtensionPopup(
+  parent: Electron.BaseWindow,
+  event: Electron.Event,
+  input: Electron.MouseInputEvent,
+) {
+  if (input.type !== 'mouseDown') return false
+  const popup = openPopups.get(parent)
+  if (!popup || popup.isDestroyed() || !popup.isVisible() || popup.webContents.isDevToolsOpened())
+    return false
+  event.preventDefault()
+  popup.destroy()
+  if (!parent.isDestroyed() && parent.isVisible() && !parent.isFocused()) parent.focus()
+  return true
+}
+
+// chrome.action.openPopup() creates its own frameless BrowserWindow in
+// electron-chrome-extensions. Anchor that existing window, without reloading
+// its content or starting the extension a second time.
+export function positionActionPopup(
+  profileId: string,
+  popup: {
+    parent?: Electron.BaseWindow
+    browserWindow?: BrowserWindow
+    extensionId: string
+    whenReady: () => Promise<void>
+  },
+) {
+  const win = popup.browserWindow
+  const ctx = [...windows.values()].find((candidate) => candidate.window === popup.parent)
+  if (!ctx || ctx.window.isDestroyed() || !win || win.isDestroyed()) return
+  void presentExtension(ctx, win, popup.extensionId, profileId, true, () => popup.whenReady()).catch(
+    () => {
+      if (!win.isDestroyed()) win.destroy()
+    },
+  )
+}
+
+function extensionPage(id: string, value: URL | null) {
+  return (
+    value?.protocol === 'chrome-extension:' &&
+    value.hostname === id &&
+    !value.port &&
+    !value.username &&
+    !value.password
+  )
+}
 
 export async function extensionWindow(
   ctx: WindowContext,
@@ -15,7 +80,7 @@ export async function extensionWindow(
   item: ExtensionInfo,
   request: Requests['extensions'][0],
 ) {
-  const { op, tabId, anchor } = request
+  const { op, tabId } = request
   const popup = op === 'open'
   const path = popup ? (request.popup ?? item.popup) : item.options
   if (!path) return
@@ -30,13 +95,7 @@ export async function extensionWindow(
       throw Error('The extension’s tab is no longer available.')
   }
   const url = new URL(path, 'chrome-extension://' + item.id + '/')
-  const own = (value: URL | null) =>
-    value?.protocol === 'chrome-extension:' &&
-    value.hostname === item.id &&
-    !value.port &&
-    !value.username &&
-    !value.password
-  if (!own(url)) throw Error('Unsupported extension URL')
+  if (!extensionPage(item.id, url)) throw Error('Unsupported extension URL')
   const parent = ctx.window
   if (parent.isDestroyed()) return
   let options = openOptions.get(ses)
@@ -51,13 +110,10 @@ export async function extensionWindow(
       previous.focus()
       return
     }
-  } else openPopups.get(parent)?.destroy()
-  const key = 'extension-window-position'
-  let moved = popup ? ctx.library.get<{ x: number; y: number } | undefined>(key, undefined) : undefined
-  if (moved && (!Number.isFinite(moved.x) || !Number.isFinite(moved.y))) moved = undefined
+  }
   const win = new BrowserWindow({
     show: false,
-    title: item.name,
+    title: popup && process.platform === 'darwin' ? ' ' : item.name,
     width: popup ? 472 : 760,
     height: popup ? 380 : 620,
     resizable: !popup,
@@ -71,32 +127,47 @@ export async function extensionWindow(
       sandbox: true,
       nodeIntegration: false,
       contextIsolation: true,
-      preload: popup ? join(__dirname, 'extension-popup.cjs') : undefined,
       enablePreferredSizeMode: popup,
       webSecurity: true,
     },
   })
+  if (!popup) options.set(item.id, win)
+  return presentExtension(ctx, win, item.id, request.profileId, popup, () => win.loadURL(url.href))
+}
+
+async function presentExtension(
+  ctx: WindowContext,
+  win: BrowserWindow,
+  id: string,
+  profileId: string,
+  popup: boolean,
+  load: () => Promise<void>,
+) {
+  const parent = ctx.window
   const wc = win.webContents
-  if (popup) openPopups.set(parent, win)
-  else options.set(item.id, win)
+  const ses = wc.session
+  const options = openOptions.get(ses)
+  const own = (value: URL | null) => extensionPage(id, value)
+  if (popup) {
+    if (process.platform === 'darwin') wc.on('page-title-updated', (e) => e.preventDefault())
+    watchPopup(parent, win)
+  }
   const close = () => {
     if (!win.isDestroyed()) win.destroy()
   }
   const unloaded = (_: Electron.Event, ext: Electron.Extension) => {
-    if (ext.id === item.id) close()
+    if (ext.id === id) close()
   }
   ses.extensions.on('extension-unloaded', unloaded)
   win.once('closed', () => {
     ses.extensions.off('extension-unloaded', unloaded)
-    if (popup && openPopups.get(parent) === win) openPopups.delete(parent)
-    if (!popup && options.get(item.id) === win) options.delete(item.id)
+    if (!popup && options?.get(id) === win) options.delete(id)
   })
   function open(href: string) {
     const url = webURL(href)
     if (url && !parent.isDestroyed()) {
       const space = ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)
-      if (space?.profileId === request.profileId)
-        send(ctx, 'link', { where: 'foreground', url: url.href })
+      if (space?.profileId === profileId) send(ctx, 'link', { where: 'foreground', url: url.href })
     }
   }
   wc.setWindowOpenHandler(({ url }) => {
@@ -122,11 +193,13 @@ export async function extensionWindow(
       win.close()
     }
   })
+  let refresh: (() => void) | undefined
   let notifySize!: () => void
   const sized = new Promise<void>((resolve) => {
     notifySize = resolve
   })
   if (popup) {
+    let moved: Electron.Point | undefined
     let sizing = false
     let dragging = false
     const layout = (size?: Electron.Size) => {
@@ -142,7 +215,7 @@ export async function extensionWindow(
         ? Math.min(Math.max(25, Math.round(size.height)), 600) + frame.height - content.height
         : frame.height
       const fit = { width: Math.min(work.width, width), height: Math.min(work.height, height) }
-      const point = extensionPosition(bounds, work, fit, anchor, moved)
+      const point = extensionPosition(bounds, work, fit, moved)
       if (
         point.x === frame.x &&
         point.y === frame.y &&
@@ -158,16 +231,22 @@ export async function extensionWindow(
       }
     }
     layout()
-    let observed = false
+    let observed: Electron.Size | undefined
+    // The extension API host may apply a default size once its load promise
+    // resolves. Restore the extension's measured size before the first show.
+    refresh = () => layout(observed)
+    wc.on('dom-ready', () => {
+      if (own(URL.parse(wc.getURL()))) wc.send('arc:watch-extension-size')
+    })
     wc.ipc.on('arc:extension-size', (e, size) => {
       if (e.senderFrame !== wc.mainFrame || !own(URL.parse(e.senderFrame.url))) return
       if (!Number.isFinite(size?.width) || !Number.isFinite(size?.height)) return
-      observed = true
+      observed = size
       layout(size)
       notifySize()
     })
     wc.on('preferred-size-changed', (_e, size) => {
-      if (!observed && size.width > 0 && size.height > 0) layout(size)
+      if (size.width > 0 && size.height > 0) layout(observed ?? size)
     })
     win.on('will-move', () => {
       if (!sizing) dragging = true
@@ -180,16 +259,15 @@ export async function extensionWindow(
     win.on('moved', () => {
       if (!dragging) return
       dragging = false
-      if (moved) ctx.library.put(key, moved)
-    })
-    win.on('blur', () => {
-      if (!wc.isDestroyed() && !wc.isDevToolsOpened()) close()
     })
   }
   try {
-    await win.loadURL(url.href)
+    await load()
     if (popup) await Promise.race([sized, new Promise((resolve) => setTimeout(resolve, 120))])
-    if (!win.isDestroyed()) win.show()
+    if (win.isDestroyed()) return
+    if (!own(URL.parse(wc.getURL()))) return close()
+    refresh?.()
+    if (!win.isVisible()) win.show()
   } catch (e) {
     if (!win.isDestroyed()) {
       close()

@@ -72,17 +72,12 @@ export function extensionPosition(
   parent: Rect,
   screen: Rect,
   size: Pick<Rect, 'width' | 'height'>,
-  anchor?: Rect,
   moved?: Pick<Rect, 'x' | 'y'>,
 ) {
-  const left = anchor ? anchor.x + anchor.width / 2 : 0
-  // A popup opened from the keyboard lives over the upper left corner,
-  // independently of the sidebar. Prefer the space under a button.
-  const x =
-    moved?.x ??
-    parent.x +
-      (anchor ? (left < parent.width / 2 ? anchor.x : anchor.x + anchor.width - size.width) : 40)
-  const y = moved?.y ?? parent.y + (anchor ? anchor.y + anchor.height + 5 : 10)
+  // All entry points use the browser's corner, including an extension
+  // running in Peek. A manual drag lasts until this popup closes.
+  const x = moved?.x ?? parent.x + 40
+  const y = moved?.y ?? parent.y + 10
   const fit = (min: number, max: number, point: number) =>
     Math.round(Math.max(min, Math.min(max, point)))
   return {

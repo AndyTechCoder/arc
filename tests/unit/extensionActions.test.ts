@@ -30,14 +30,14 @@ test('the extension window follows the reference corner and stays visible on neg
   const parent = { x: 43, y: 25, width: 1280, height: 1084 }
   assert.deepEqual(extensionPosition(parent, screen, size), { x: 83, y: 35 })
   assert.deepEqual(extensionPosition({ ...parent, x: 224 }, screen, size), { x: 264, y: 35 })
-  assert.deepEqual(extensionPosition(parent, screen, size, { x: 1190, y: 12, width: 32, height: 28 }), {
-    x: 545,
-    y: 70,
+  assert.deepEqual(extensionPosition(parent, screen, size, { x: 1190, y: 12 }), {
+    x: 1008,
+    y: 25,
   })
-  assert.deepEqual(
-    extensionPosition(parent, { ...screen, x: -1728 }, size, undefined, { x: -500, y: 728 }),
-    { x: -720, y: 540 },
-  )
+  assert.deepEqual(extensionPosition(parent, { ...screen, x: -1728 }, size, { x: -500, y: 728 }), {
+    x: -720,
+    y: 540,
+  })
 })
 
 import { extensionKeys, extensionStroke } from '../../src/shared/extensionActions'

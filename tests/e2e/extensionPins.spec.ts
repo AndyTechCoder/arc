@@ -450,3 +450,121 @@ test('disabled store and unpacked scripts stay out of the session on restart, pr
   await expect.poll(loaded).toEqual(['atlas', 'port'])
   await expect.poll(pinNames).toEqual(['atlas', 'port'])
 })
+
+test('a pinned extension opens at the browser corner over a tab and Peek and consumes the first return press', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await loadFixtures(d, 1)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page,
+    address = p.locator('.sidebar .address')
+  await address.hover()
+  await address.locator('.site-trigger').click()
+  const card = p.locator('.site-card')
+  await card.getByRole('button', { name: 'Atlas 1', exact: true }).hover()
+  await card.getByRole('button', { name: 'Pin Atlas 1' }).click()
+  await p.keyboard.press('Escape')
+  const button = address.locator('.extension-pin')
+  const open = async () => {
+    await address.hover()
+    const pending = d.app.waitForEvent('window', { timeout: 7000 })
+    await button.click()
+    const popup = await pending
+    await expect(popup.locator('h1')).toHaveText('Map 1')
+    const win = await d.app.browserWindow(popup)
+    const rect = () =>
+      win.evaluate((w) => {
+        const bounds = w.getBounds(),
+          parent = w.getParentWindow()!.getBounds()
+        return [bounds.x - parent.x, bounds.y - parent.y, ...w.getContentSize()]
+      })
+    await expect.poll(rect).toEqual([40, 10, 268, 184])
+    await win.dispose()
+    return popup
+  }
+  const top = await open()
+  const welcome = p.locator('.side-row.tab').filter({ hasText: 'Getting Started' })
+  const row = (await welcome.boundingBox())!
+  await p.mouse.move(row.x + 20, row.y + row.height / 2)
+  await p.mouse.down()
+  await expect.poll(() => top.isClosed()).toBe(true)
+  await p.mouse.up()
+  await expect(p.locator('.side-row.current')).toContainText('Hotel de Russie')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const peek = p.locator('.page-frame.visible.peek')
+  await expect(peek).toBeVisible()
+  const floating = await open()
+  await expect(peek).toBeVisible()
+  await d.snap(info.outputPath('extension-peek.png'))
+  await d.guest('window.presses=0;document.addEventListener("mousedown",()=>window.presses++);true')
+  await d.guestClick('h1')
+  await expect.poll(() => floating.isClosed()).toBe(true)
+  await expect(peek).toBeVisible()
+  expect(await d.guest('window.presses')).toBe(0)
+  await d.guestClick('h1')
+  await expect.poll(() => d.guest('window.presses')).toBe(1)
+})
+
+test('chrome.action.openPopup keeps a single document at the browser corner as it grows', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const dir = join(d.profile, 'timetable')
+  await mkdir(dir)
+  await writeFile(
+    join(dir, 'manifest.json'),
+    JSON.stringify({
+      manifest_version: 3,
+      name: 'Timetable',
+      version: '1.0.0',
+      action: { default_popup: 'panel.html' },
+      options_page: 'options.html',
+    }),
+  )
+  await writeFile(join(dir, 'options.html'), '<button>Start</button><script src="options.js"></script>')
+  await writeFile(
+    join(dir, 'options.js'),
+    "document.querySelector('button').onclick=()=>chrome.action.openPopup()",
+  )
+  await writeFile(
+    join(dir, 'panel.html'),
+    '<!doctype html><style>body{margin:0;width:270px;height:195px}</style><button>More trains</button><script src="panel.js"></script>',
+  )
+  await writeFile(
+    join(dir, 'panel.js'),
+    "document.querySelector('button').onclick=()=>{document.body.style.height='320px'; document.querySelector('button').innerText='Fewer trains'}",
+  )
+  await add(d, [dir])
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const profileId = (await d.snapshot()).profiles[0].id
+  const options = d.app.waitForEvent('window')
+  await d.page.evaluate(async (profileId) => {
+    const list = await window.arc.request('extensions', { profileId, op: 'list' })
+    const id = list.find((e) => e.name === 'Timetable')!.id
+    await window.arc.request('extensions', { profileId, op: 'options', id })
+  }, profileId)
+  const launcher = await options
+  const pending = d.app.waitForEvent('window', { timeout: 7000 })
+  await launcher.getByText('Start').click()
+  const panel = await pending
+  const more = panel.getByRole('button')
+  await expect(more).toHaveText('More trains')
+  const win = await d.app.browserWindow(panel)
+  const measure = () =>
+    win.evaluate((w) => {
+      const bounds = w.getBounds(),
+        parent = w.getParentWindow()!.getBounds()
+      return [bounds.x - parent.x, bounds.y - parent.y, w.isVisible(), ...w.getContentSize()]
+    })
+  await expect.poll(measure).toEqual([40, 10, true, 270, 195])
+  await more.click()
+  await expect(more).toHaveText('Fewer trains')
+  await expect.poll(measure).toEqual([40, 10, true, 270, 320])
+  await win.dispose()
+  await panel.close()
+  await launcher.close()
+})

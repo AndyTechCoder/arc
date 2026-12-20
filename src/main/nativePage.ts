@@ -157,8 +157,13 @@ class NativePage {
     g.on('leave-html-full-screen', () => this.notify('leave-html-full-screen'))
     g.on('update-target-url', (_, url) => this.notify('update-target-url', { url }, false))
     g.on('found-in-page', (_, result) => this.notify('found-in-page', { result }, false))
-    g.on('before-mouse-event', (_, event) => {
-      if (event.type === 'mouseDown' && this.last?.visible && !this.owner.shieldPages)
+    g.on('before-mouse-event', (e, event) => {
+      if (
+        !e.defaultPrevented &&
+        event.type === 'mouseDown' &&
+        this.last?.visible &&
+        !this.owner.shieldPages
+      )
         this.notify('focus', {}, false)
     })
     g.on('blur', () => this.notify('blur', {}, false))
