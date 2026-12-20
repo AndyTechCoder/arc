@@ -26,13 +26,13 @@ import { guestAction } from '../browser/navigation'
 import { loadImage } from './easelDrawing'
 import { cropImage } from './captureImage'
 import { CaptureMenu } from './CaptureMenu'
-import { CaptureEdit } from './CaptureEdit'
+import { CaptureEdit, type CaptureLayers } from './CaptureEdit'
 import { Portrait } from './Portrait'
 import { shutter } from '../common/sound'
 
 type CaptureMode = Extract<Panel, { kind: 'capture' }>
 type Source = { image: HTMLImageElement; frame: Box; page: Page; metrics?: CapturedViewport }
-type Target = { box: Box; image: string; from?: Box; revision?: number }
+type Target = { box: Box; image: string; from?: Box; revision?: number; layers?: CaptureLayers }
 
 export function Capture({ panel }: { panel: CaptureMode }) {
   const page = useUI((s) => current(s).page)
@@ -237,6 +237,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
     setHover(undefined)
   }
   const rect = target?.box ?? drag ?? hover
+  const origin = target && { ...target.box, x: target.box.x + frame.x, y: target.box.y + frame.y }
   const position = (r: Box) => ({ left: r.x, top: r.y, width: r.width, height: r.height })
   return (
     <div
@@ -320,7 +321,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
           </>
         )}
       </div>
-      {target && (
+      {target && origin && (
         <CaptureMenu
           key={target.revision}
           image={target.image}
@@ -328,7 +329,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
           viewport={frame}
           editing={editing}
           layout={captureLayout(source.metrics, frame, whole ? undefined : (target.from ?? target.box))}
-          frame={{ ...target.box, x: target.box.x + frame.x, y: target.box.y + frame.y }}
+          frame={origin}
           page={page}
           edit={() => edit(true)}
           retake={() => {
@@ -340,13 +341,19 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
           }}
         />
       )}
-      {target && editing && (
+      {target && origin && editing && (
         <CaptureEdit
-          src={target.image}
-          done={(value) => {
+          src={target.layers?.original ?? target.image}
+          layers={target.layers}
+          origin={origin}
+          done={(image, layers) => {
             edit(false)
-            if (value !== target.image)
-              setTarget({ ...target, image: value, revision: (target.revision ?? 0) + 1 })
+            setTarget({
+              ...target,
+              image,
+              layers,
+              revision: (target.revision ?? 0) + Number(image !== target.image),
+            })
           }}
         />
       )}

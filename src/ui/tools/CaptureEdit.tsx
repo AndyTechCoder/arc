@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import type { EaselObject } from '../../shared/types'
 import { uid } from '../../shared/workspace'
+import type { Box } from '../../shared/capture'
+import { captureMotion } from './captureMotion'
 import {
   contains,
   cornerAt,
@@ -25,20 +27,40 @@ function put(items: EaselObject[], item: EaselObject) {
 
 // Annotation objects and imported pictures are transient even in a regular
 // window. Only the flattened result of an explicit save leaves this editor.
-export function CaptureEdit({ src, done }: { src: string; done: (result: string) => void }) {
+export type CaptureLayers = {
+  original: string
+  items: EaselObject[]
+  images: Map<string, HTMLImageElement>
+  undo: EaselObject[][]
+  redo: EaselObject[][]
+}
+export function CaptureEdit({
+  src,
+  origin,
+  layers,
+  done,
+}: {
+  src: string
+  origin: Box
+  layers?: CaptureLayers
+  done: (result: string, layers: CaptureLayers) => void
+}) {
   const [base, setBase] = useState<HTMLImageElement>()
-  const [items, apply] = useState<EaselObject[]>([])
+  const [items, apply] = useState<EaselObject[]>(layers?.items ?? [])
   const [draft, preview] = useState<EaselObject>()
   const [writing, write] = useState<EaselObject>()
   const [selected, select] = useState<string>()
   const [tool, setTool] = useState<DrawingTool>('text')
   const ref = useRef<HTMLCanvasElement>(null)
+  const card = useRef<HTMLDivElement>(null)
+  const motion = useRef<ReturnType<typeof captureMotion>>(undefined)
+  const leaving = useRef(false)
   const picker = useRef<HTMLInputElement>(null)
-  const images = useRef(new Map<string, HTMLImageElement>())
+  const images = useRef(layers?.images ?? new Map<string, HTMLImageElement>())
   const moving = useRef<DrawingGesture | undefined>(undefined)
   const latest = useRef(items)
-  const undo = useRef<EaselObject[][]>([])
-  const redo = useRef<EaselObject[][]>([])
+  const undo = useRef<EaselObject[][]>(layers?.undo ?? [])
+  const redo = useRef<EaselObject[][]>(layers?.redo ?? [])
   const scale = base
     ? Math.min(1, (innerWidth - 84) / base.naturalWidth, (innerHeight - 100) / base.naturalHeight)
     : 1
@@ -49,7 +71,10 @@ export function CaptureEdit({ src, done }: { src: string; done: (result: string)
   const hit = (p: Point) => latest.current.findLast((o) => contains(o, p, 1))
   const point = (e: { clientX: number; clientY: number }) => {
     const rect = ref.current!.getBoundingClientRect()
-    return { x: e.clientX - rect.x, y: e.clientY - rect.y }
+    return {
+      x: ((e.clientX - rect.x) * size.width) / rect.width,
+      y: ((e.clientY - rect.y) * size.height) / rect.height,
+    }
   }
   function render(ctx: CanvasRenderingContext2D, objects: EaselObject[], editing?: string) {
     if (!base) return
@@ -69,8 +94,14 @@ export function CaptureEdit({ src, done }: { src: string; done: (result: string)
     render(ctx, draft ? put(items, draft) : items, writing?.id)
   }, [items, draft, base, writing])
   useLayoutEffect(() => {
-    if (base) focus()
-  }, [base])
+    if (!base || !card.current) return
+    focus()
+    motion.current = captureMotion(card.current, origin)
+    return () => {
+      motion.current?.cancel()
+      motion.current = undefined
+    }
+  }, [base, origin.x, origin.y, origin.width, origin.height])
   function commit(next: EaselObject[]) {
     undo.current.push(latest.current)
     if (undo.current.length > 120) undo.current.shift()
@@ -113,12 +144,27 @@ export function CaptureEdit({ src, done }: { src: string; done: (result: string)
     write(undefined)
   }
   function finish() {
-    if (!base) return
+    if (!base || leaving.current) return
     confirmText()
-    if (!latest.current.length) return done(src)
-    const target = canvas({ width: base.naturalWidth, height: base.naturalHeight })
-    render(target.getContext('2d')!, latest.current)
-    done(target.toDataURL('image/png'))
+    let result = src
+    if (latest.current.length) {
+      const target = canvas({ width: base.naturalWidth, height: base.naturalHeight })
+      render(target.getContext('2d')!, latest.current)
+      result = target.toDataURL('image/png')
+    }
+    leaving.current = true
+    select(undefined)
+    if (card.current) card.current.inert = true
+    const complete = () =>
+      done(result, {
+        original: src,
+        items: latest.current,
+        images: images.current,
+        undo: undo.current,
+        redo: redo.current,
+      })
+    if (motion.current) motion.current.leave(complete)
+    else complete()
   }
   async function insert(file?: File) {
     if (!file || !file.type.startsWith('image/')) return
@@ -155,6 +201,11 @@ export function CaptureEdit({ src, done }: { src: string; done: (result: string)
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (leaving.current) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        return
+      }
       if (e.isComposing || e.altKey) return
       const primary = e.metaKey || e.ctrlKey
       const k = e.key.toLowerCase()
@@ -271,7 +322,7 @@ export function CaptureEdit({ src, done }: { src: string; done: (result: string)
       }}
     >
       {base && (
-        <div style={size} className="capture-edit-card">
+        <div ref={card} style={size} className="capture-edit-card">
           <canvas
             width={Math.max(1, Math.round(size.width * density))}
             height={Math.max(1, Math.round(size.height * density))}
@@ -344,7 +395,7 @@ export function CaptureEdit({ src, done }: { src: string; done: (result: string)
             style={{
               left: size.width < 296 ? '50%' : 12,
               translate: size.width < 296 ? '-50% 0' : 'none',
-              bottom: size.height < 130 ? -52 : 12,
+              bottom: size.height < 68 ? -52 : 12,
             }}
           >
             <DrawingButtons tool={tool} choose={choose} />

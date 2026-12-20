@@ -286,10 +286,19 @@
   place-items: center;
   background: rgb(0 0 0 / 78%);
   z-index: 3;
-  animation: appear 0.15s;
+}
+.capture-edit:not(:has(.capture-edit-card)) {
+  background: transparent;
+}
+.capture-layer:has(.capture-edit-card) .cap-lens {
+  background: #161c2f;
+}
+.capture-layer:has(.capture-edit-card) .cap-lens img {
+  visibility: hidden;
 }
 .capture-edit-card {
   position: relative;
+  transform-origin: 0 0;
   --bar-shadow: 0 1px 2px #0c111522, 0 4px 14px #17112930;
   --tools-color: #080913;
   --tools-ink: #f9f9ff;

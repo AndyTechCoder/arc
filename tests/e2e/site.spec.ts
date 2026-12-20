@@ -111,6 +111,9 @@ test('a rectangular capture can be edited and saved at the native dimensions', a
   const toolbar = editor.getByRole('toolbar', { name: 'Capture tools' })
   await expect(toolbar.getByRole('button')).toHaveCount(7)
   await expect(toolbar.getByLabel('Text')).toHaveAttribute('aria-pressed', 'true')
+  await editor.locator('.capture-edit-card').evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((a) => a.finished))
+  })
   const art = (await editor.locator('canvas').boundingBox())!
   expect(art.width).toBeCloseTo(340 * scale, 0)
   expect(art.height).toBeCloseTo(166 * scale, 0)
@@ -287,7 +290,12 @@ test('Incognito captures cannot be saved into the normal Library', async ({ desk
     buffer: Buffer.from(source.split(',')[1], 'base64'),
   })
   await expect(editor.locator('.easel-frame.image .corner')).toHaveCount(4)
-  await page.keyboard.press('Backspace')
+  await page.keyboard.press(mod + '+Enter')
+  await expect(editor).toHaveCount(0)
+  await expect(page.getByAltText('Selected area')).not.toHaveAttribute('src', source)
+  await menu.getByText('Edit').click()
+  await expect(editor.locator('canvas')).toBeFocused()
+  await page.keyboard.press(mod + '+z')
   await expect(editor.locator('.easel-frame.image')).toHaveCount(0)
   await page.keyboard.press(mod + '+Enter')
   await expect(editor).toHaveCount(0)
@@ -401,12 +409,16 @@ test('Capture tracks page elements, the edited bitmap survives copying and Save 
   await p.keyboard.press(mod + '+s')
   await expect(editor).toBeVisible()
   await p.keyboard.press('r')
+  await editor.locator('.capture-edit-card').evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((a) => a.finished))
+  })
   const art = (await canvas.boundingBox())!
   await p.mouse.move(art.x + 32, art.y + 19)
   await p.mouse.down()
   await p.mouse.move(art.x + 103, art.y + 67, { steps: 6 })
   await p.mouse.up()
   await editor.click({ position: { x: 14, y: 16 } })
+  await expect(editor).toHaveCount(0)
   const edited = (await p.getByAltText('Selected area').getAttribute('src'))!
   await expect(menu.getByLabel('Send To')).toBeFocused()
   await p.keyboard.press(mod + '+c')
@@ -497,4 +509,78 @@ test('a wide capture places the menu over the page, keeps its search field and o
   await expect(menu).toHaveCount(0)
   await expect(notice).toHaveCount(0)
   await expect(p.locator('.cap-instructions')).toBeVisible()
+})
+
+test('Edit carries the bitmap from its lens to the center, returns it and can undo after reopening', async ({
+  desktop: d,
+}, info) => {
+  await start(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.locator('.dev-toolbar').getByLabel('Capture', { exact: true }).click()
+  const field = (await p.locator('.capture-field').boundingBox())!
+  await p.mouse.move(field.x + 183, field.y + 48)
+  await p.mouse.down()
+  await p.mouse.move(field.x + 563, field.y + 135, { steps: 5 })
+  await p.mouse.up()
+  const selected = p.getByAltText('Selected area')
+  const origin = (await selected.boundingBox())!
+  const original = (await selected.getAttribute('src'))!
+  const menu = p.getByRole('menu', { name: 'Capture actions' })
+  // Pause the native Web Animations at insertion, before the first paint.
+  await p.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const card = document.querySelector('.capture-edit-card')
+      const flight = card?.getAnimations()[0]
+      if (!flight) return
+      observer.disconnect()
+      flight.pause()
+      flight.currentTime = 0
+      card!.setAttribute('data-flying', 'true')
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+  })
+  await menu.getByText('Edit', { exact: true }).click()
+  const editor = p.getByRole('dialog', { name: 'Edit Capture' })
+  const card = editor.locator('.capture-edit-card')
+  await expect(card).toHaveAttribute('data-flying', 'true')
+  const first = (await card.boundingBox())!
+  for (const key of ['x', 'y', 'width', 'height'] as const)
+    expect(first[key]).toBeCloseTo(origin[key], 1)
+  const middle = await card.evaluate((el) => {
+    const animation = el.getAnimations()[0]
+    animation.currentTime = 255 * 0.52
+    const r = el.getBoundingClientRect()
+    return { x: r.x, y: r.y }
+  })
+  await d.snap(info.outputPath('capture-flying.png'))
+  await card.evaluate((el) => el.getAnimations()[0].finish())
+  const rest = (await card.boundingBox())!
+  const windowSize = await p.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  expect(rest.x + rest.width / 2).toBeCloseTo(windowSize.width / 2, 1)
+  expect(rest.y + rest.height / 2).toBeCloseTo(windowSize.height / 2, 1)
+  expect(middle.x).toBeCloseTo(first.x + (rest.x - first.x) * 0.873, 1)
+  expect(middle.y).toBeCloseTo(first.y + (rest.y - first.y) * 0.873, 1)
+  const tools = editor.getByRole('toolbar', { name: 'Capture tools' })
+  const toolbar = (await tools.boundingBox())!
+  expect(toolbar.x - rest.x).toBeCloseTo(12, 1)
+  expect(rest.y + rest.height - toolbar.y - toolbar.height).toBeCloseTo(12, 1)
+  await tools.getByLabel('Rectangle').click()
+  await p.mouse.move(rest.x + rest.width - 66, rest.y + 13)
+  await p.mouse.down()
+  await p.mouse.move(rest.x + rest.width - 16, rest.y + 42, { steps: 4 })
+  await p.mouse.up()
+  await p.keyboard.press(mod + '+Enter')
+  await expect(editor).toHaveCount(0)
+  await expect(selected).not.toHaveAttribute('src', original)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await menu.getByText('Edit', { exact: true }).click()
+  await expect(card).toBeVisible()
+  expect(await card.evaluate((el) => el.getAnimations().length)).toBe(0)
+  expect(await card.boundingBox()).toEqual(rest)
+  await p.keyboard.press(mod + '+z')
+  await p.keyboard.press(mod + '+Enter')
+  await expect(editor).toHaveCount(0)
+  await expect(selected).toHaveAttribute('src', original)
+  await expect(menu.getByLabel('Send To')).toBeFocused()
 })
