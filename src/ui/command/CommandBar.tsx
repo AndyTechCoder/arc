@@ -1,3 +1,4 @@
+import { SystemSymbol } from '../common/SystemSymbol'
 import { SymbolMark } from '../common/SymbolMark'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import {
@@ -43,7 +44,12 @@ function ResultIcon({
 }) {
   if (!r) return <Search size={size} strokeWidth={2.35} />
   if (r.kind === 'search' && r.chat) return <ChatGlyph size={size} />
-  if (r.kind === 'history' && !field && !r.favicon) return <Clock3 size={size} strokeWidth={2.2} />
+  if (r.kind === 'history' && !field && !r.favicon)
+    return (
+      <SystemSymbol name="commandClock">
+        <Clock3 size={14} strokeWidth={2.45} />
+      </SystemSymbol>
+    )
   if (r.kind === 'history' || r.kind === 'address')
     return <Favicon url={r.url} favicon={r.favicon} size={size} />
   if (r.kind === 'tab') return <Favicon {...r.page} icon={r.icon} size={size} />
@@ -63,8 +69,18 @@ function ResultIcon({
     ) : (
       <Puzzle size={size} />
     )
-  if (r.kind === 'command') return <CommandGlyph id={r.action.id} title={r.title} size={size} />
-  return <Search size={size} strokeWidth={2.2} />
+  if (r.kind === 'command') {
+    const glyph = <CommandGlyph id={r.action.id} title={r.title} size={field ? 13 : size} />
+    if (r.action.id === 'history')
+      return <SystemSymbol name={field ? 'commandFieldBook' : 'commandBook'}>{glyph}</SystemSymbol>
+    return glyph
+  }
+  if (field) return <Search size={size} strokeWidth={2.2} />
+  return (
+    <SystemSymbol name="commandGlass">
+      <Search size={14} strokeWidth={2.4} />
+    </SystemSymbol>
+  )
 }
 
 function identity(result: Result) {
@@ -365,7 +381,12 @@ export function CommandBar({ bar }: { bar: Bar }) {
         >
           <div className="command-input">
             {(!scope || chat || (actions && value)) && (
-              <div className="command-leading">
+              <div
+                className={
+                  'command-leading' +
+                  (value && top?.kind === 'command' && !developer && !chat ? ' command-symbol' : '')
+                }
+              >
                 {chat ? (
                   <Search size={14} strokeWidth={2.4} />
                 ) : developer ? (
@@ -500,12 +521,16 @@ export function CommandBar({ bar }: { bar: Bar }) {
                       remove(result.url, i)
                     }}
                   >
-                    <X size={16} strokeWidth={1.9} />
+                    <SystemSymbol name="commandRemove">
+                      <X size={16} strokeWidth={1.9} />
+                    </SystemSymbol>
                   </button>
                 )}
                 {(result.kind === 'tab' || (result.kind === 'search' && result.chat)) && (
                   <div className="result-arrow">
-                    <ArrowRight size={18} strokeWidth={2.5} />
+                    <SystemSymbol name="commandSwitch">
+                      <ArrowRight size={18} strokeWidth={2.5} />
+                    </SystemSymbol>
                   </div>
                 )}
               </div>

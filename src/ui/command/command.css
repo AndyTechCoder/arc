@@ -4,7 +4,7 @@
   z-index: 70;
   pointer-events: none;
   --bar: rgb(246 246 246 / 0.92);
-  --ui: #151518;
+  --ui: #323232;
   --muted: #777780;
   --panel-rgb: 0 0 0;
   --line: #00000016;
@@ -124,6 +124,10 @@
 .command-leading {
   color: rgb(var(--panel-rgb) / 0.82);
 }
+.centered .command-leading.command-symbol {
+  padding: 0 1px 3px 0;
+  color: rgb(var(--panel-rgb) / 0.9);
+}
 .result.hovered:not(.selected) {
   background: rgb(var(--panel-rgb) / 0.05);
 }
@@ -136,13 +140,20 @@
   min-width: 0;
 }
 .result-main strong {
-  font-weight: 560;
+  font-weight: 575;
+  letter-spacing: -0.006em;
 }
 .result-main span {
+  font-weight: 550;
+  letter-spacing: -0.014em;
   opacity: 0.43;
 }
+.result.selected .result-main strong {
+  font-weight: 650;
+  letter-spacing: -0.013em;
+}
 .result.selected .result-main span {
-  opacity: 0.77;
+  opacity: 0.57;
 }
 .result-icon,
 .result-arrow {
@@ -172,8 +183,9 @@
   color: white;
 }
 .result-trailing {
-  opacity: 0.39;
-  font-weight: 550;
+  opacity: 0.52;
+  font-weight: 515;
+  letter-spacing: 0;
 }
 .result.selected .result-trailing {
   opacity: 1;
@@ -438,12 +450,26 @@
 }
 .mac .result-main strong,
 .mac .result-trailing {
-  font-weight: 575;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.mac .result.selected .result-main strong {
+  font-weight: 535;
+  letter-spacing: 0;
+}
+.mac .result-main span {
+  font-weight: 500;
+  letter-spacing: 0;
 }
 .mac .command-input input::placeholder {
   font-weight: 550;
 }
+.centered .command-input input {
+  font-weight: 530;
+  padding-bottom: 2px;
+}
 .mac .centered .command-input input {
+  font-weight: 455;
   letter-spacing: -0.003em;
 }
 .bar-dark .command-input {

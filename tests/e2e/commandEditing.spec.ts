@@ -1,4 +1,5 @@
 import { test, expect, mod, primary } from './browser'
+import { sampleCommandLabels } from './commandLabels'
 import { activePage, tabById } from '../../src/shared/workspace'
 
 test('Delete Suggestion uses the hovered visit, keeps keyboard focus and forgets only that address', async ({
@@ -40,7 +41,23 @@ test('Delete Suggestion uses the hovered visit, keeps keyboard focus and forgets
   const tip = p.getByRole('tooltip').filter({ hasText: 'Delete Suggestion' })
   await expect(tip).toBeVisible()
   await expect(tip.locator('kbd')).toHaveCount(3)
+  const button = (await remove.boundingBox())!
+  const bubble = (await tip.boundingBox())!
+  const width = await p.evaluate(() => innerWidth)
+  expect(bubble.height).toBe(28)
+  expect(bubble.y).toBeCloseTo(button.y + button.height / 2 + 6, 0)
+  expect(bubble.x).toBeCloseTo(Math.min(button.x + button.width / 2 + 6, width - bubble.width - 3), 0)
+  await expect(tip).toHaveCSS('border-top-left-radius', '4px')
+  if (process.platform === 'darwin') {
+    await expect(p.locator('.command-leading [data-system-symbol="commandFieldBook"]')).toBeVisible()
+    await expect(visit.locator('[data-system-symbol="commandClock"]')).toBeVisible()
+  }
   await d.snap(info.outputPath('command-history-hover.png'))
+  if (process.env.ARC_COMMAND_SAMPLES === '1') {
+    await sampleCommandLabels(d, info)
+    await visit.hover()
+    await remove.hover()
+  }
   await remove.click()
   await expect(visit).toHaveCount(0)
   await expect(field).toBeFocused()
