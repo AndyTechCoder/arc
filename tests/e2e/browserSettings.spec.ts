@@ -1,3 +1,5 @@
+import { mkdir, readdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { test, expect, mod, type Desktop } from './browser'
 import { dnsProviders } from '../../src/shared/dns'
 
@@ -222,7 +224,7 @@ test('All sites displays only domain counts and requires confirmation before del
   await expect(web).toContainText('No saved sites')
 })
 
-test('Incognito can open regular Settings without reading or writing the device resolver', async ({
+test('Incognito cannot read or change device DNS or language downloads and can open regular Settings', async ({
   desktop: d,
 }) => {
   await d.skip()
@@ -240,13 +242,33 @@ test('Incognito can open regular Settings without reading or writing the device 
       const attempts = await Promise.allSettled([
         window.arc.request('secureDNS', undefined),
         window.arc.request('secureDNS', { mode: 'off' }),
+        window.arc.request('translationStorage', {}),
+        window.arc.request('translationStorage', { clear: true }),
       ])
       return attempts.map((v) => v.status)
     }),
-  ).toEqual(['rejected', 'rejected'])
+  ).toEqual(['rejected', 'rejected', 'rejected', 'rejected'])
   await web.getByRole('button', { name: 'Open Settings' }).click()
   await expect(d.page.locator('.web-settings')).toHaveAttribute('data-route', '')
   expect(await d.page.evaluate(() => window.arc.request('secureDNS', undefined))).toEqual({
     mode: 'automatic',
   })
+})
+
+test('Languages shows the device cache and removes only completed language packs', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const directory = join(d.profile, 'Translation Models')
+  await mkdir(directory, { recursive: true })
+  const name = 'a'.repeat(64)
+  await writeFile(join(directory, name), Buffer.alloc(1_000_001))
+  await writeFile(join(directory, name + '.in-progress'), 'pending')
+  await mkdir(join(directory, 'b'.repeat(64)))
+  await d.open('arc://settings/languages')
+  const settings = d.page.locator('.web-settings')
+  await expect(settings.getByText('2 MB on this device')).toBeVisible()
+  await settings.getByRole('button', { name: 'Remove downloads' }).click()
+  await expect(settings.getByText('Downloaded language packs')).toHaveCount(0)
+  expect((await readdir(directory)).sort()).toEqual([name + '.in-progress', 'b'.repeat(64)])
 })

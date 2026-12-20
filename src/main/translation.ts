@@ -98,7 +98,10 @@ export async function translationPack(
 }
 
 export async function translationStorage(ctx: WindowContext, { clear }: { clear?: boolean }) {
-  if (ctx.options.mode !== 'settings') throw Error('Open Language Settings to manage translation files.')
+  // Both the native preferences window and the regular More Settings tab
+  // manage this device cache. Private and temporary windows never list it.
+  if (ctx.options.mode !== 'settings' && ctx.options.mode !== 'browser')
+    throw Error('Open Language Settings in a regular window to manage translation files.')
   if (clear) generation++
   const files = await readdir(directory()).catch(() => [] as string[])
   let size = 0
