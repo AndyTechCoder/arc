@@ -263,3 +263,38 @@ test('splitting ad and tracker switches preserves the old value and later indepe
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('scheduled sidebar writes release their timer and a quit flush supersedes the next pending save', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'sidebar-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const clear = t.mock.method(globalThis, 'clearTimeout')
+  const store = new WorkspaceStore(dir)
+  const flush = t.mock.method(store, 'flush')
+  const rename = (value: string) =>
+    assert.equal(
+      store.commit(store.revision, [{ op: 'replace', path: ['spaces', 0, 'name'], value }]),
+      null,
+    )
+  const saved = () => JSON.parse(readFileSync(join(dir, 'Sidebar.json'), 'utf8')).spaces[0].name
+  rename('One')
+  t.mock.timers.tick(400)
+  rename('Two')
+  t.mock.timers.tick(25)
+  assert.equal(flush.mock.callCount(), 1)
+  assert.equal(clear.mock.callCount(), 0)
+  assert.equal(saved(), 'Two')
+  rename('Three')
+  t.mock.timers.tick(424)
+  assert.equal(saved(), 'Two')
+  assert.equal(store.flush(), true)
+  assert.equal(clear.mock.callCount(), 1)
+  assert.equal(saved(), 'Three')
+  t.mock.timers.tick(5000)
+  assert.equal(flush.mock.callCount(), 2)
+  rename('Four')
+  t.mock.timers.tick(425)
+  assert.equal(saved(), 'Four')
+  assert.equal(flush.mock.callCount(), 3)
+  assert.equal(clear.mock.callCount(), 1)
+})

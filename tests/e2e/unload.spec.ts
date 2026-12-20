@@ -15,7 +15,7 @@ async function answer(d: Desktop, choices: number[]) {
 // A failed assertion may leave the next mocked response on Cancel,
 // preventing Playwright from closing its isolated browser during teardown.
 test.afterEach(async ({ desktop: d }, info) => {
-  if (info.status !== info.expectedStatus && d.app.process().exitCode === null)
+  if (info.status !== info.expectedStatus && d.running)
     await d.app
       .evaluate(({ dialog }) => {
         dialog.showMessageBoxSync = () => 1

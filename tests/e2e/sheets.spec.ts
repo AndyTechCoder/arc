@@ -19,7 +19,7 @@ const quit = (d: Desktop) => d.app.evaluate(({ app }) => app.quit())
 
 // Failed assertions must not leave a warning waiting on the test harness.
 test.afterEach(async ({ desktop: d }, info) => {
-  if (info.status === info.expectedStatus || d.app.process().exitCode !== null) return
+  if (info.status === info.expectedStatus || !d.running) return
   await d.app
     .evaluate(({ dialog }) => {
       dialog.showMessageBoxSync = () => 1

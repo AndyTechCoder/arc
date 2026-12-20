@@ -121,7 +121,7 @@ export class WorkspaceStore {
       this.onSidebarChange()
     this.dirty = true
     if (this.file && !this.timer) {
-      this.timer = setTimeout(() => this.flush(), 425)
+      this.timer = setTimeout(this.scheduledFlush, 425)
     }
     return null
   }
@@ -144,10 +144,20 @@ export class WorkspaceStore {
     return this.snapshot()
   }
 
+  // Release the handle before writing. The caller of flush() can cancel a
+  // pending save (notably during quit), but a running callback must never
+  // remove its own timer list or cancel a retry installed by the write.
+  private scheduledFlush = () => {
+    this.timer = undefined
+    this.flush()
+  }
+
   flush() {
     if (!this.file) return true
-    clearTimeout(this.timer)
-    this.timer = undefined
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = undefined
+    }
     if (!this.dirty && existsSync(this.file)) return true
     try {
       validateWorkspace(this.data)
@@ -174,7 +184,7 @@ export class WorkspaceStore {
         this.warned = true
         this.onWriteError?.(error)
       }
-      this.timer = setTimeout(() => this.flush(), 5000)
+      this.timer = setTimeout(this.scheduledFlush, 5000)
       this.timer.unref()
       return false
     }

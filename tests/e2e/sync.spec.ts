@@ -216,7 +216,7 @@ test('two encrypted sidebars merge and stop for review when a remote deletion af
     })
     expect(other.errors).toEqual([])
   } finally {
-    if (other.app?.process().exitCode === null) await other.shutdown()
+    if (other.running) await other.shutdown()
     await rm(temp, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
   }
 })

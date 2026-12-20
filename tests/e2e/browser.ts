@@ -25,6 +25,7 @@ const webpage = (title: string) =>
 
 export class Desktop {
   app!: ElectronApplication
+  private child?: ReturnType<ElectronApplication['process']>
   page!: Page
   errors: string[] = []
   constructor(
@@ -48,7 +49,8 @@ export class Desktop {
       env: { ...process.env, ARC_TEST_PROFILE: this.profile },
       timeout: 20_000,
     })
-    this.app.process().stderr?.on('data', (data) => {
+    this.child = this.app.process()
+    this.child.stderr?.on('data', (data) => {
       const message = String(data)
       if (/Failed to save the sidebar|Uncaught exception/.test(message))
         this.errors.push(message.slice(0, 800))
@@ -106,14 +108,39 @@ export class Desktop {
       await browser.dispose()
     }
   }
+  get running() {
+    return this.child?.exitCode === null && this.child.signalCode === null
+  }
   async shutdown() {
-    const process = this.app.process()
-    const exited =
-      process.exitCode === null && process.signalCode === null
-        ? new Promise<void>((resolve) => process.once('exit', () => resolve()))
-        : undefined
-    await this.app.close()
-    await exited
+    const child = this.child
+    if (!child || !this.running) return
+    const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()))
+    // An unhandled exception during quit can leave the Electron inspector
+    // waiting forever. Fail this test with the original diagnostic and reap
+    // only its temporary app before Playwright times out the entire worker.
+    let timeout: NodeJS.Timeout | undefined
+    const deadline = new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => {
+        const detail = this.errors.at(-1) ?? 'no exception reported'
+        reject(new Error('Electron test application did not quit within 12s: ' + detail))
+      }, 12_000)
+    })
+    try {
+      await Promise.race([Promise.all([this.app.close(), exited]), deadline])
+      if (child.exitCode !== 0)
+        throw new Error(
+          'Electron exited with ' +
+            (child.signalCode ?? child.exitCode) +
+            ': ' +
+            (this.errors.at(-1) ?? 'no exception reported'),
+        )
+    } catch (error) {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+      await exited
+      throw error
+    } finally {
+      clearTimeout(timeout)
+    }
   }
   async restart() {
     await this.shutdown()
@@ -430,17 +457,20 @@ export const test = base.extend<Fixtures>({
       await desktop.launch()
       await use(desktop)
     } finally {
-      if (desktop.app?.process().exitCode === null) {
-        if (testInfo.status !== testInfo.expectedStatus && desktop.page && !desktop.page.isClosed()) {
-          const screenshot = await desktop.page.screenshot({ timeout: 2500 }).catch(() => undefined)
-          if (screenshot)
-            await testInfo.attach('Window at failure', { body: screenshot, contentType: 'image/png' })
+      try {
+        if (desktop.running) {
+          if (testInfo.status !== testInfo.expectedStatus && desktop.page && !desktop.page.isClosed()) {
+            const screenshot = await desktop.page.screenshot({ timeout: 2500 }).catch(() => undefined)
+            if (screenshot)
+              await testInfo.attach('Window at failure', { body: screenshot, contentType: 'image/png' })
+          }
+          await desktop.shutdown()
         }
-        await desktop.shutdown()
+      } finally {
+        server.close()
+        server.closeAllConnections()
+        await rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
       }
-      server.close()
-      server.closeAllConnections()
-      await rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
     }
     expect(desktop.errors).toEqual([])
   },
