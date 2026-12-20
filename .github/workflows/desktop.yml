@@ -156,6 +156,7 @@ jobs:
             test-player/commandEditing-*/**/*.png
             test-player/commandPaint-*/**/focus-space*.png
             test-player/commandScope-*/**/scope-*.png
+            test-player/boosts-*/**/boost*.png
             test-player/boosts-*/**/site-*.png
             test-player/boosts-*/**/zap-*.png
             test-player/boostFrames-*/**/frame-*.png

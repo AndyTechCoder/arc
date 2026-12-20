@@ -37,7 +37,11 @@ function boostStyle(boost?: Boost) {
   if (!boost?.enabled) return ''
   const rules: string[] = []
   if (boost.font)
-    rules.push('*:not([class*="icon"]):not(svg *) {font-family:' + boost.font + ' !important;}')
+    rules.push(
+      '*:not(i, .material-symbols-outlined, .material-icons, [class*="icon"], svg *) {font-family:' +
+        boost.font +
+        ' !important;}',
+    )
   if (boost.size !== 100) rules.push('html {font-size:' + boost.size + '% !important;}')
   if (boost.case !== 'none') rules.push('body * {text-transform:' + boost.case + ' !important;}')
   for (const selector of boost.hidden) rules.push(selector + ' {display:none !important;}')

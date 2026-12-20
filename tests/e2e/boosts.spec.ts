@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { test, expect, mod } from './browser'
 import { windowPixel } from './windowCapture'
 
@@ -14,6 +15,13 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
     swatch.style.cssText='padding:5px;background:white;color:black'
     swatch.textContent='Local colors'
     document.body.append(swatch)
+    for(const tag of ["i","span"]) {
+      const symbol=document.createElement(tag)
+      symbol.className=tag==="i"?"glyph":"material-symbols-outlined"
+      symbol.style.fontFamily="LocalTestIcon"
+      symbol.textContent="x"
+      document.body.append(symbol)
+    }
     const photo=new Image(15,15)
     photo.src='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"><rect width="15" height="15" fill="red"/></svg>'
     document.body.append(photo)
@@ -24,6 +32,58 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
   await expect(panel).toBeVisible()
   await d.snap(info.outputPath('boost.png'))
   expect(await panel.boundingBox()).toMatchObject({ width: 183, height: 588, x: 831 })
+  const fonts = panel.locator('.boost-fonts button')
+  expect(
+    await fonts.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label'))),
+  ).toEqual([
+    'System',
+    'Helvetica Neue',
+    'Avenir',
+    'Futura',
+    'DIN Alternate',
+    'Arial Rounded MT Bold',
+    'PT Mono',
+    'Courier',
+    'Times New Roman',
+    'Charter',
+    'Baskerville',
+    'Hoefler Text',
+    'Palatino',
+    'Chalkboard',
+    'SignPainter',
+    'Snell Roundhand',
+    'Papyrus',
+    'Apple Chancery',
+    'Luminari',
+    'Wingdings',
+  ])
+  if (process.platform === 'darwin') {
+    await expect(panel.locator('[data-system-symbol]')).toHaveCount(8)
+  }
+  if (process.env.ARC_TYPE_SAMPLES === '1') {
+    const session = await p.context().newCDPSession(p)
+    try {
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        width: 1024,
+        height: 640,
+        mobile: false,
+        deviceScaleFactor: 2,
+      })
+      await p.waitForFunction(() => devicePixelRatio === 2)
+      const { data } = await session.send('Page.captureScreenshot', {
+        format: 'png',
+        fromSurface: true,
+        captureBeyondViewport: true,
+        clip: { x: 831, y: 42, width: 183, height: 588, scale: 1 },
+      })
+      const image = Buffer.from(data, 'base64')
+      await writeFile(info.outputPath('boost-2x.png'), image)
+      expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([366, 1176])
+    } finally {
+      await session.send('Emulation.clearDeviceMetricsOverride')
+      await session.detach()
+    }
+  }
   const wheel = panel.locator('.boost-wheel')
   await wheel.click({ position: { x: 73, y: 20 } })
   await expect
@@ -34,8 +94,23 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
   await panel.getByLabel('Advanced color controls').click()
   await d.snap(info.outputPath('boost-advanced.png'))
   await panel.getByLabel('Advanced color controls').click()
-  await panel.getByRole('button', { name: 'Georgia', exact: true }).click()
-  await expect.poll(() => d.guest('getComputedStyle(document.body).fontFamily')).toMatch(/Georgia/)
+  const fontOfBody = () => d.guest<string>('getComputedStyle(document.body).fontFamily')
+  const original = await fontOfBody()
+  expect(original).toContain('Georgia')
+  const mono = panel.getByRole('button', { name: 'PT Mono', exact: true })
+  await mono.click()
+  await expect.poll(fontOfBody).toMatch(/^"PT Mono"/)
+  await expect(mono).toHaveAttribute('aria-pressed', 'true')
+  expect(
+    await d.guest(
+      'Array.from(document.querySelectorAll(".glyph,.material-symbols-outlined"), el => getComputedStyle(el).fontFamily)',
+    ),
+  ).toEqual(['LocalTestIcon', 'LocalTestIcon'])
+  await mono.click()
+  await expect.poll(fontOfBody).toBe(original)
+  await expect(mono).toHaveAttribute('aria-pressed', 'false')
+  await panel.getByRole('button', { name: 'Avenir', exact: true }).click()
+  await expect.poll(fontOfBody).toMatch(/^Avenir/)
   const originalHeight = (await p.locator('webview').boundingBox())!.height
   await panel.getByRole('button', { name: 'Zap', exact: true }).click()
   const shelf = p.locator('.zap-shelf')
@@ -122,6 +197,7 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
   await p.emulateMedia({ reducedMotion: 'no-preference' })
   await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
   await p.getByRole('switch', { name: 'My Boost' }).click()
+  await expect.poll(fontOfBody).toBe(original)
   await expect(filled).toHaveCount(0)
   await expect
     .poll(() => d.guest('getComputedStyle(document.querySelector("header")).letterSpacing'))
@@ -136,6 +212,7 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
     .poll(() => d.guest('getComputedStyle(document.querySelector("header")).letterSpacing'))
     .toBe('8px')
   await expect.poll(() => d.guest('document.body.dataset.note')).toBe('ok')
+  await expect.poll(fontOfBody).toMatch(/^Avenir/)
 })
 
 test('Zap inspects without following a link, steps through related groups, and restores the group in one undo', async ({

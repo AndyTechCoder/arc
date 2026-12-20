@@ -16,32 +16,35 @@ import { hostOf } from '../../shared/urls'
 import { clamp } from '../../shared/colors'
 import { current, dismiss, request, update, useUI } from '../store'
 import { IconButton, LineEdit } from '../common/Controls'
+import { SystemSymbol } from '../common/SystemSymbol'
 import { confirm, execute } from '../browser/actions'
 import { BoostWheel } from './BoostWheel'
 import { BoostCode } from './BoostCode'
 
+// Arc 1.178.2 uses the system face, then nineteen specific Mac families.
+// Keep a CSS fallback for each, without copying any platform fonts.
 const fonts = [
   ['System', '-apple-system, BlinkMacSystemFont, Arial, sans-serif'],
-  ['Rounded', 'ui-rounded, "Arial Rounded MT Bold", sans-serif'],
-  ['Serif', 'ui-serif, Georgia, serif'],
-  ['Monospace', 'ui-monospace, Menlo, monospace'],
   ['Helvetica Neue', '"Helvetica Neue", Arial, sans-serif'],
-  ['Avenir Next', '"Avenir Next", "Inter", sans-serif'],
-  ['Arial', 'Arial, sans-serif'],
-  ['Courier', '"Courier New", monospace'],
-  ['Baskerville', 'Baskerville, serif'],
-  ['Georgia', 'Georgia, serif'],
+  ['Avenir', 'Avenir, "Avenir Next", "Inter", sans-serif'],
+  ['Futura', 'Futura, "Century Gothic", "Inter", sans-serif'],
+  ['DIN Alternate', '"DIN Alternate", "Arial Narrow", "Inter Tight", sans-serif'],
+  ['Arial Rounded MT Bold', '"Arial Rounded MT Bold", ui-rounded, sans-serif'],
+  ['PT Mono', '"PT Mono", Menlo, monospace'],
+  ['Courier', 'Courier, "Courier New", monospace'],
   ['Times New Roman', '"Times New Roman", serif'],
-  ['Palatino', 'Palatino, serif'],
-  ['American Typewriter', '"American Typewriter", Cambria, serif'],
-  ['Chalkboard', 'Chalkboard, cursive'],
-  ['Bradley Hand', '"Bradley Hand", cursive'],
+  ['Charter', 'Charter, Georgia, serif'],
+  ['Baskerville', 'Baskerville, "Times New Roman", serif'],
+  ['Hoefler Text', '"Hoefler Text", Georgia, serif'],
+  ['Palatino', 'Palatino, "Palatino Linotype", serif'],
+  ['Chalkboard', 'Chalkboard, "Chalkboard SE", cursive'],
+  ['SignPainter', 'SignPainter, "SignPainter-HouseScript", cursive'],
   ['Snell Roundhand', '"Snell Roundhand", cursive'],
-  ['Futura', 'Futura, sans-serif'],
-  ['Cochin', 'Cochin, serif'],
   ['Papyrus', 'Papyrus, fantasy'],
-  ['Webdings', 'Webdings, fantasy'],
-]
+  ['Apple Chancery', '"Apple Chancery", cursive'],
+  ['Luminari', 'Luminari, fantasy'],
+  ['Wingdings', 'Wingdings, "Zapf Dingbats", fantasy'],
+] as const
 const neutral = {
   hue: 0,
   darkOffset: undefined,
@@ -216,9 +219,11 @@ export function BoostEditor({ id }: { id: string }) {
         <>
           <header className="boost-head">
             <IconButton label="Done" onClick={dismiss}>
-              <span className="boost-close">
-                <X size={9} strokeWidth={3} />
-              </span>
+              <SystemSymbol name="boostClose">
+                <span className="boost-close">
+                  <X size={10} strokeWidth={3.3} />
+                </span>
+              </SystemSymbol>
             </IconButton>
             {rename ? (
               <LineEdit
@@ -233,11 +238,15 @@ export function BoostEditor({ id }: { id: string }) {
             ) : (
               <button className="boost-title" onClick={() => void menu()}>
                 <span className="truncate">{b.name}</span>
-                <ChevronDown size={16} />
+                <SystemSymbol name="boostMenu">
+                  <ChevronDown size={18} strokeWidth={2.3} />
+                </SystemSymbol>
               </button>
             )}
             <IconButton label="Undo" disabled={!canUndo} onClick={undo}>
-              <RotateCcw size={16} />
+              <SystemSymbol name="boostUndo">
+                <RotateCcw size={16} />
+              </SystemSymbol>
             </IconButton>
           </header>
           <div className="boost-body">
@@ -248,21 +257,27 @@ export function BoostEditor({ id }: { id: string }) {
                 className={b.invert ? 'is-on' : ''}
                 onClick={() => edit({ invert: !b.invert })}
               >
-                <Lightbulb size={17} />
+                <SystemSymbol name="boostInvert">
+                  <Lightbulb size={17} />
+                </SystemSymbol>
               </IconButton>
               <IconButton
                 label="Advanced color controls"
                 className={'popup-action ' + (control === 'advanced' ? 'is-on' : '')}
                 onClick={() => popup('advanced')}
               >
-                <SlidersHorizontal size={16} />
+                <SystemSymbol name="boostAdvanced">
+                  <SlidersHorizontal size={16} />
+                </SystemSymbol>
               </IconButton>
               <IconButton
                 label="Reset to original colors"
                 disabled={noTint}
                 onClick={() => edit(neutral)}
               >
-                <Ban size={16} />
+                <SystemSymbol name="boostReset">
+                  <Ban size={16} />
+                </SystemSymbol>
               </IconButton>
               {control === 'advanced' && (
                 <div
@@ -305,8 +320,7 @@ export function BoostEditor({ id }: { id: string }) {
                   aria-pressed={b.font === font}
                   style={{
                     fontFamily: font,
-                    fontWeight: [3, 4, 5, 11, 13].includes(i) ? 650 : 490,
-                    fontStyle: i === 14 || i === 15 || i === 17 ? 'italic' : 'normal',
+                    fontWeight: i === 0 ? 500 : 400,
                   }}
                   onClick={() => edit({ font: b.font === font ? '' : font })}
                 >
@@ -314,11 +328,11 @@ export function BoostEditor({ id }: { id: string }) {
                     <svg
                       aria-hidden
                       width="20"
-                      height="12"
+                      height="11"
                       viewBox="0 0 20 12"
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth="1"
+                      strokeWidth="0.9"
                       strokeLinejoin="round"
                       strokeLinecap="round"
                     >
@@ -333,14 +347,14 @@ export function BoostEditor({ id }: { id: string }) {
             </div>
             <div className="boost-text-controls">
               <button
-                data-tip="Size"
+                data-tip="Change text size"
                 className={'popup-action ' + (control === 'size' ? 'is-on' : '')}
                 onClick={() => popup('size')}
               >
                 {b.size === 100 ? 'Size' : b.size + '%'}
               </button>
               <button
-                data-tip="Case"
+                data-tip="Change text case"
                 className={'popup-action ' + (control === 'case' ? 'is-on' : '')}
                 onClick={() => popup('case')}
                 style={{ textTransform: b.case }}
@@ -401,7 +415,9 @@ export function BoostEditor({ id }: { id: string }) {
               {b.hidden.length ? (
                 <span className="boost-hidden-count">{b.hidden.length}</span>
               ) : (
-                <Zap size={16} fill="currentColor" strokeWidth={1.5} />
+                <SystemSymbol name="boostZap">
+                  <Zap size={16} fill="currentColor" strokeWidth={1} />
+                </SystemSymbol>
               )}
             </button>
             <button
@@ -413,7 +429,9 @@ export function BoostEditor({ id }: { id: string }) {
               }}
             >
               Code
-              <Braces size={17} />
+              <SystemSymbol name="boostCode">
+                <Braces size={17} />
+              </SystemSymbol>
             </button>
           </div>
         </>
