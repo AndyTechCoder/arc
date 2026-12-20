@@ -185,9 +185,14 @@ test('the source list excludes a separate private session and an abandoned reque
     w.show()
     w.focus()
   })
+  // X11 activation is asynchronous. A synthetic guest script can run
+  // before a real click on this window would be delivered. The picker
+  // must continue rejecting requests from a background browser.
+  await expect.poll(() => win.evaluate((w) => w.isFocused() && w.isVisible())).toBe(true)
   await win.dispose()
   d.page = main
-  await expect(d.page.locator('.app.inactive')).toHaveCount(0)
+  await expect(d.page.locator('.app:not(.inactive)')).toBeVisible()
+  await d.guestClick('h1')
   const regular = await ask(d)
   await expect(regular.locator('.source-list button')).toHaveCount(2)
   await expect(regular.locator('.source-list')).not.toContainText('Around Rome')
