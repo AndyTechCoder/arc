@@ -11,12 +11,13 @@ async function show(d: Desktop) {
   await library(d).click()
   await media(d).click()
 }
-async function picture(d: Desktop, channel = 'Desktop', name = 'Park.png') {
-  const data = await d.page.evaluate(() => {
+async function picture(d: Desktop, channel = 'Desktop', name = 'Park.png', scale = 1) {
+  const data = await d.page.evaluate((scale) => {
     const canvas = document.createElement('canvas')
-    canvas.width = 288
-    canvas.height = 192
+    canvas.width = 288 * scale
+    canvas.height = 192 * scale
     const c = canvas.getContext('2d')!
+    c.scale(scale, scale)
     c.fillStyle = '#dfefff'
     c.fillRect(0, 0, 288, 192)
     c.fillStyle = '#ffc16c'
@@ -32,7 +33,7 @@ async function picture(d: Desktop, channel = 'Desktop', name = 'Park.png') {
     c.arc(246, 300, 176, 0, 7)
     c.fill()
     return canvas.toDataURL().split(',')[1]
-  })
+  }, scale)
   const folder = join(d.profile, channel)
   await mkdir(folder, { recursive: true })
   const path = join(folder, name)
@@ -44,7 +45,7 @@ test('Show Media is opt-in, watches direct files, opens a scaled preview, hides 
 }, info) => {
   await d.skip()
   const p = d.page
-  const source = await picture(d)
+  const source = await picture(d, 'Desktop', 'Park.png', 3)
   await picture(d, 'Desktop/Another', 'Inside.png')
   await picture(d, 'Documents', 'Bridge.png')
   const items = p.locator('.capture-tile')
@@ -61,12 +62,12 @@ test('Show Media is opt-in, watches direct files, opens a scaled preview, hides 
   const park = p.getByRole('button', { name: 'Park.png' })
   await expect
     .poll(() => park.locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth))
-    .toBeGreaterThan(0)
+    .toBe(process.platform === 'darwin' ? 320 : 864)
   await picture(d, 'Downloads', 'Seaside.png')
   await expect(items).toHaveCount(3)
   await park.click()
   const preview = p.getByRole('dialog', { name: 'Preview Image' })
-  await expect(preview.locator('img:not(.blurred)')).toHaveJSProperty('naturalWidth', 288)
+  await expect(preview.locator('img:not(.blurred)')).toHaveJSProperty('naturalWidth', 864)
   await expect(preview.locator('header')).toHaveCSS('height', '46px')
   await expect.poll(async () => Math.round((await preview.boundingBox())?.width ?? 0)).toBe(788)
   await d.snap(info.outputPath('media-preview.png'))
@@ -99,6 +100,7 @@ test('Library video streams play without exposing a local path, and turning off 
   await writeFile(join(d.profile, 'Downloads', 'Sunrise.webm'), Buffer.from(frames))
   await show(d)
   await p.locator('.show-media').click()
+  await expect(p.locator('.capture-tile video')).toHaveJSProperty('videoWidth', 160)
   await p.locator('.capture-tile').click()
   const video = p.locator('.media-layer video')
   await expect(video).toHaveAttribute('src', /^arc-media:\/\/local\/[a-f0-9-]+$/)

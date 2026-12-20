@@ -436,6 +436,8 @@ The first visit uses the heading and explanatory text from Arc 1.177.0’s HomeB
 
 [Measured grid and preview](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#library-measured-arc-11721-victors-arc-8-nov-2026) place two square thumbnails 16 pt apart with 12 pt insets and an 8 pt row gap. An image expands from its tile over approximately 210 ms to a 77% × 75.5% panel with a 46 pt header, 15 pt picture inset and a blurred duplicate behind it. The easing and badge hold are estimates.
 
+The Mac thumbnail test uses an 864 × 576 PNG and checks for a 320 px thumbnail followed by the original 864 px preview. Image I/O reads the same validated file descriptor on a worker. A supported image can also stream directly to Chromium if the decoder returns no thumbnail. Videos use the first playable frame including on macOS.
+
 [The December 10 side-by-side check](https://github.com/VictorKildahl/cra/issues/1468) puts the first-use gate before system screenshots join recent downloads. Mac tests set a binary property-list screen-capture attribute on a generated picture inside an isolated test folder. The remaining checks use temporary folders and a generated VP8 clip to cover file arrivals, folder switches, previews, video playback, access from an ordinary website and revocation. A physical Mac’s folder-consent flow and all third-party screenshot utilities have not been verified.
 
 ## Page magnification

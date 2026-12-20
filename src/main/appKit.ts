@@ -8,6 +8,7 @@ type WindowAddon = {
   isScreenshot: (path: string) => boolean
   screenshotFolder: () => string | undefined
   copyFile: (path: string) => boolean
+  imagePreview: (fd: number, side: number) => Promise<Buffer | undefined> | undefined
   begin: (view: Buffer) => boolean
   feedback: (pattern: number) => boolean
   scrollPhases: (phase: (code: number, x?: number, y?: number, time?: number) => void) => boolean

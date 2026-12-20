@@ -119,7 +119,7 @@ function Welcome({ sources }: { sources: MediaSource[] }) {
   )
 }
 function Thumbnail({ item }: { item: Item }) {
-  if (movie(item) && get().platform !== 'darwin')
+  if (movie(item))
     return (
       <video aria-label={item.name} src={url(item) + '#t=0.01'} preload="metadata" muted playsInline />
     )

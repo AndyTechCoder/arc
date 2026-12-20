@@ -1,4 +1,4 @@
-import { app, clipboard, dialog, nativeImage, shell } from 'electron'
+import { app, clipboard, dialog, shell } from 'electron'
 import { basename, join } from 'node:path'
 import { byteStream } from './byteStream'
 import type { MediaRequest, LibraryMedia } from '../shared/libraryMedia'
@@ -123,15 +123,18 @@ export async function localPreview(req: Request, url: URL) {
   const { handle, path, mime, size, signal } = await index.file(id)
   let streaming = false
   try {
-    if (process.platform === 'darwin' && (small || mime === 'image/heic' || mime === 'image/heif')) {
-      const side = small ? 320 : 2560
-      const image = await nativeImage
-        .createThumbnailFromPath(path, { width: side, height: side })
-        .catch(() => undefined)
-      if (signal.aborted || !index.current(id, path)) return new Response(null, { status: 404 })
-      if (image && !image.isEmpty())
-        return new Response(new Uint8Array(image.toPNG()), {
-          headers: { ...mediaHeaders, 'Content-Type': 'image/png' },
+    const heif = mime === 'image/heic' || mime === 'image/heif'
+    if (appKit && mime.startsWith('image/') && (small || heif)) {
+      const image = await appKit.imagePreview(handle.fd, small ? 320 : 2560)
+      if (signal.aborted || req.signal.aborted || !index.current(id, path))
+        return new Response(null, { status: 404 })
+      if (image?.length)
+        return new Response(req.method === 'HEAD' ? null : new Uint8Array(image), {
+          headers: {
+            ...mediaHeaders,
+            'Content-Type': 'image/png',
+            'Content-Length': String(image.length),
+          },
         })
     }
     streaming = true
