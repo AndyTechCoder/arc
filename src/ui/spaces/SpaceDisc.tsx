@@ -18,9 +18,9 @@ export function SpaceDisc({ edge = false }: { edge?: boolean }) {
   )
 }
 
-export function NewSpaceEdge() {
+export function NewSpaceEdge({ exiting = false }: { exiting?: boolean }) {
   return (
-    <div className="new-space-edge" aria-hidden>
+    <div className={'new-space-edge' + (exiting ? ' full exiting' : '')} aria-hidden>
       <div className="edge-glow" />
       <div className="edge-progress">
         <SpaceDisc edge />

@@ -54,14 +54,14 @@ static napi_value feedback(napi_env env, napi_callback_info info) {
   if (napi_get_cb_info(env, info, &argc, &arg, NULL, NULL) == napi_ok && argc == 1 &&
       napi_get_value_int32(env, arg, &kind) == napi_ok && NSThread.isMainThread &&
       NSApp.isActive && NSApp.keyWindow) {
-    // Only the physical gesture contributes page detents. Ignore an ordinary
+    // The New Space tap needs a physical gesture. Ignore an ordinary
     // wheel and the momentum / settling frames after a trackpad flick.
     NSEvent *event = NSApp.currentEvent;
     bool gesture = event.type == NSEventTypeScrollWheel && event.hasPreciseScrollingDeltas &&
                    event.momentumPhase == NSEventPhaseNone && event.phase != NSEventPhaseNone;
     if (kind == 0 || kind == 1 || (kind == 2 && (gesture || arcHasLiveScroll()))) {
-      NSHapticFeedbackPattern pattern = kind == 0 ? NSHapticFeedbackPatternGeneric :
-                                                    NSHapticFeedbackPatternAlignment;
+      NSHapticFeedbackPattern pattern = kind == 1 ? NSHapticFeedbackPatternAlignment :
+                                                    NSHapticFeedbackPatternGeneric;
       [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:pattern
                                                        performanceTime:NSHapticFeedbackPerformanceTimeNow];
       sent = true;

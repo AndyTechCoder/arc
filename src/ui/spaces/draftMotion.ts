@@ -1,11 +1,17 @@
 import { useLayoutEffect, useRef } from 'react'
 import { dismiss, get } from '../store'
 import { focusContent } from '../browser/navigation'
-import { pageProgress, settleTarget, swipeSpeed, releaseSpeed } from '../../shared/paging'
+import {
+  pageProgress,
+  settleTarget,
+  swipeSpeed,
+  releaseSpeed,
+  settledProgress,
+} from '../../shared/paging'
 
 // Keep the original column mounted during the draft. The root position
 // drives both columns and the theme transition, including a reversed swipe.
-export function useDraftMotion(swipe: boolean, blocked: boolean) {
+export function useDraftMotion(swipe: number | undefined, blocked: boolean) {
   const sidebar = useRef<HTMLElement>(null)
   const close = useRef<() => void>(() => {})
   const locked = useRef(blocked)
@@ -54,11 +60,17 @@ export function useDraftMotion(swipe: boolean, blocked: boolean) {
         return finished()
       root.dataset.draftMotion = 'true'
       set(from)
-      transition = root.animate([{ [key]: String(from) }, { [key]: String(to) }], {
+      const frames = to
+        ? Array.from({ length: 36 }, (_, frame) => ({
+            [key]: String(settledProgress(from, to, 0, (290 * frame) / 35)),
+          }))
+        : [{ [key]: String(from) }, { [key]: '0' }]
+      transition = root.animate(frames, {
         duration,
         fill: 'forwards',
-        easing: to ? 'cubic-bezier(.19,.78,.29,1)' : 'cubic-bezier(.22,.62,.4,1)',
+        easing: to ? 'linear' : 'cubic-bezier(.22,.62,.4,1)',
       })
+      transition.id = 'slide-space-form'
       transition.onfinish = finished
     }
     close.current = () => {
@@ -106,7 +118,8 @@ export function useDraftMotion(swipe: boolean, blocked: boolean) {
     window.addEventListener('pointerdown', cancel, true)
     window.addEventListener('blur', cancel)
     window.addEventListener('resize', cancel)
-    animate(0, 1, swipe ? 180 : 250)
+    // Start where the final overscroll frame left the outgoing column.
+    animate(swipe ?? 0, 1, swipe === undefined ? 250 : 290)
     return () => {
       stop()
       end()

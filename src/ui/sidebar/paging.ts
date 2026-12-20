@@ -2,6 +2,7 @@ import { pulse } from '../common/haptics'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
+  edgeReturn,
   libraryTravel,
   NewSpacePull,
   newSpaceTravel,
@@ -61,30 +62,20 @@ export function usePaging() {
     let animation = 0
     let lastScroll = 0
     let scrollingCards = false
-    let detent = false
     let momentum = false
     let priorDelta = 0
     let touching = false
     let coasting = false
-    let feedbackFrame = 0
     const noMotion = () =>
       !get().data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches
     function edge(track: Tracking, travel: number, now: number, haptic: boolean) {
       const el = app!.querySelector<HTMLElement>('.new-space-edge')
       if (!el) return
       const pull = (track.pull ??= new NewSpacePull())
-      if (pull.update(travel, now, noMotion()) && haptic) pulse('reorder')
+      if (pull.update(travel, now) && haptic) pulse('createSpace')
       el.classList.toggle('full', pull.full)
       el.style.setProperty('--ring', String(pull.ring))
       el.style.setProperty('--shown', String(pull.shown))
-      if (feedbackFrame || noMotion()) return
-      function step(time: number) {
-        feedbackFrame = 0
-        const running = pull.advance(time)
-        el!.style.setProperty('--shown', String(pull.shown))
-        if (running) feedbackFrame = requestAnimationFrame(step)
-      }
-      feedbackFrame = requestAnimationFrame(step)
     }
     const progressFor = (t: Tracking) =>
       t.route.kind === 'end'
@@ -114,8 +105,6 @@ export function usePaging() {
         style.removeProperty(key)
       clearTimeout(idle)
       cancelAnimationFrame(animation)
-      cancelAnimationFrame(feedbackFrame)
-      feedbackFrame = 0
       animation = 0
       drag = undefined
     }
@@ -152,7 +141,8 @@ export function usePaging() {
         else if (route.kind === 'library') {
           showLibrary(route.opening ? route.section : undefined)
           if (!route.opening) focusContent()
-        } else if (get().options.mode === 'browser') present({ kind: 'newSpace', swipe: true })
+        } else if (get().options.mode === 'browser')
+          present({ kind: 'newSpace', swipe: progressFor(track) })
       })
       requestAnimationFrame(() => {
         delete app!.dataset.finishedSwipe
@@ -173,15 +163,16 @@ export function usePaging() {
         // A wheel without native phases has no lift event. Only count time
         // between actual samples, never the idle timeout after a quick flick.
         if (track.pull?.ready(released ?? track.last)) return finish(track, true)
-        edge(track, 0, start, false)
       }
       if (noMotion()) return finish(track, !!to)
       function draw(now: number) {
         if (!valid(track)) return cancel()
-        const progress = settledProgress(from, to, speed, now - start)
+        const progress = end
+          ? from * edgeReturn(now - start)
+          : settledProgress(from, to, speed, now - start)
         paint(track.route, progress)
-        if (end ? now - start >= 420 : Math.abs(to - progress) <= 0.0005 || now - start >= 290)
-          finish(track, !!to)
+        if (end) edge(track, progress * track.width, now, false)
+        if (Math.abs(to - progress) <= 0.0005 || now - start >= 290) finish(track, !!to)
         else animation = requestAnimationFrame(draw)
       }
       animation = requestAnimationFrame(draw)
@@ -243,7 +234,6 @@ export function usePaging() {
       e.preventDefault()
       markSidebarSwipe()
       if (!drag) {
-        detent = false
         const route = destination(dx)
         const width =
           route.kind === 'library' ? libraryTravel : Math.min(innerWidth / 2, s.layout.sidebarWidth)
@@ -260,10 +250,8 @@ export function usePaging() {
       }
       if (!s.library && drag.travel + dx * drag.route.direction < 0) {
         const route = destination(dx)
-        if (drag.pull?.full && e.isTrusted && touching) pulse('reorder')
+        if (drag.pull?.full && e.isTrusted && touching) pulse('createSpace')
         drag.pull = undefined
-        cancelAnimationFrame(feedbackFrame)
-        feedbackFrame = 0
         drag.route = route
         drag.width =
           route.kind === 'library' ? libraryTravel : Math.min(innerWidth / 2, s.layout.sidebarWidth)
@@ -275,10 +263,6 @@ export function usePaging() {
       drag.speed = swipeSpeed(drag.speed, distance, now - drag.last, drag.width)
       drag.travel += distance
       drag.last = now
-      const next = drag.travel >= drag.width / 2
-      if (next !== detent && e.isTrusted && e.deltaMode === 0 && !shift && drag.route.kind !== 'end')
-        pulse('page')
-      detent = next
       const progress = progressFor(drag)
       paint(drag.route, progress)
       if (drag.route.kind === 'end')

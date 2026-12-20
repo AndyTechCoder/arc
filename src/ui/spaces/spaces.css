@@ -1249,6 +1249,12 @@
   --center: rgb(0 0 0 / 22%);
   --activated: rgb(0 0 0 / 68%);
 }
+.light-ink .new-space-edge .space-disc:not(.night) {
+  --center: #1e29ff;
+  --plus: #ecedff;
+  --progress: white;
+  --activated: #1e29ff;
+}
 .disc-face,
 .disc-back {
   position: absolute;
@@ -1294,6 +1300,27 @@
 }
 .new-space-edge.full .edge-progress {
   animation: edge-tick 0.2s ease-in-out;
+}
+.new-space-edge.exiting {
+  --shown: 1;
+  --ring: 1;
+  animation: edge-depart 100ms ease-out both;
+}
+.new-space-edge.exiting .edge-progress {
+  animation: none;
+}
+.new-space-edge.exiting .space-disc {
+  transition: none;
+}
+@keyframes edge-depart {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(47px);
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 @keyframes edge-tick {
   50% {

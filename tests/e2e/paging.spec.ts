@@ -193,6 +193,8 @@ test('a quick pull past the last Space springs back, a held one shows the ring a
   await expect(p.locator('.space-name')).toHaveText('Work')
   await d.scrollPhase('begin')
   await wheel(p, '.sidebar', 208)
+  const shown = await edge.evaluate((el) => +(el as HTMLElement).style.getPropertyValue('--shown'))
+  expect(shown).toBeCloseTo(0.973, 2)
   const ring = () => edge.evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--ring')))
   expect(await ring()).toBeCloseTo(0.649, 2)
   await expect
@@ -204,7 +206,18 @@ test('a quick pull past the last Space springs back, a held one shows the ring a
   expect(await ring()).toBe(1)
   await wheel(p, '.sidebar', -150)
   await expect(edge).not.toHaveClass(/full/)
+  await edge.evaluate((el) => {
+    // Inspect the release in the event task, before the compositor can run
+    // the return animation. Clearing the ring on lift creates a visible pop.
+    const off = window.arc.on('scrollPhase', (phase) => {
+      if (phase !== 'end') return
+      document.body.dataset.liftRing = (el as HTMLElement).style.getPropertyValue('--ring')
+      off()
+    })
+  })
+  const partial = await ring()
   await d.scrollPhase('end')
+  expect(Number(await p.locator('body').getAttribute('data-lift-ring'))).toBe(partial)
   await d.scrollPhase('momentum')
   await wheel(p, '.sidebar', 850)
   await d.scrollPhase('stop')
@@ -223,6 +236,9 @@ test('a quick pull past the last Space springs back, a held one shows the ring a
   expect(disc.y).toBe(305)
   await d.scrollPhase('end')
   await expect(draft).toBeVisible()
+  const departure = draft.locator('.new-space-edge.exiting.full')
+  await expect(departure).toBeAttached()
+  await expect(departure).toHaveCSS('visibility', 'hidden')
   await expect(draft.getByLabel('Space name', { exact: true })).toBeFocused()
   expect((await d.snapshot()).spaces).toHaveLength(2)
   await draft.getByRole('button', { name: 'Cancel' }).click()
@@ -400,6 +416,8 @@ test('a draft reached from a floating Sidebar leaves the hidden tab at its full 
         .evaluate((el) => (el as HTMLElement).style.getPropertyValue('--shown')),
     )
     .toBe('1')
+  // Simulate a deliberate hold. The ring itself is full on the first frame.
+  await p.waitForTimeout(125)
   await d.scrollPhase('end')
   await expect(p.getByLabel('Space name', { exact: true })).toBeFocused()
   await d.snap(info.outputPath('draft-from-hidden.png'))

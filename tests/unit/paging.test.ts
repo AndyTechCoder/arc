@@ -9,6 +9,7 @@ import {
   recedingSidebar,
   libraryWidth,
   bandTravel,
+  edgeReturn,
   NewSpacePull,
   newSpaceTravel,
 } from '../../src/shared/paging'
@@ -62,30 +63,39 @@ test('New Space arms after a continuous hold and disarms immediately when the pu
   assert.equal(feedback.update(23, 610), true)
   assert.equal(feedback.ready(700), false)
   assert.equal(feedback.ready(711), true)
-  feedback.update(0, 720, true)
+  feedback.update(0, 720)
   assert.equal(feedback.shown, 0)
   assert.equal(feedback.ring, 0)
 })
-test('the feedback disc overshoots, follows a reversal and settles identically at 60 and 120 Hz', () => {
+test('the disc arrives on the same frame and the returning ring follows the column at 60 and 120 Hz', () => {
+  const disc = new NewSpacePull()
+  assert.ok(Math.abs(newSpaceTravel(240, 298) - 16.6) < 0.5)
+  for (const [travel, inset] of [
+    [15, 27],
+    [13.5, 22],
+    [9.5, 10],
+  ]) {
+    disc.update(travel, 0)
+    assert.ok(Math.abs(disc.shown * 47 - 20 - inset) < 0.5)
+    assert.equal(disc.ring, travel / 22.5)
+  }
   function simulate(rate: number) {
-    const disc = new NewSpacePull()
-    disc.update(20, 0)
     const samples: number[] = []
-    for (let i = 1; i <= rate * 2; i++) {
+    for (let i = 0; i <= rate / 2; i++) {
       const ms = (1000 * i) / rate
-      disc.advance(ms)
+      const position = 15 * edgeReturn(ms)
+      disc.update(position, ms)
       if (i % (rate / 60) === 0) samples.push(disc.shown)
-      if (i === rate / 2) disc.update(0, ms)
+      assert.ok(Math.abs(disc.ring * 22.5 - position) < 0.00001)
     }
     assert.equal(disc.shown, 0)
     return samples
   }
-  const a = simulate(60),
-    b = simulate(120)
-  assert.ok(a[0] > 0 && a[0] < 0.05)
-  assert.ok(Math.abs(a[19] - 1.015) < 0.001)
-  assert.ok(a[31] < a[30] && a[31] > 0.8)
-  assert.ok(a.every((n, i) => Math.abs(n - b[i]) < 0.00001))
+  const a = simulate(60)
+  assert.equal(a[0], 1)
+  assert.ok(a[2] > 0.89 && a[2] < 0.91)
+  assert.ok(a.every((n, i) => !i || n <= a[i - 1]))
+  assert.deepEqual(a, simulate(120))
 })
 
 test('flick velocity expires during a hold and never outweighs a reversal', () => {

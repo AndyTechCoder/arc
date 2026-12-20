@@ -74,7 +74,7 @@ export type Panel =
   | { kind: 'translate'; id: ID }
   | { kind: 'site'; cycle?: number; released?: boolean; details?: boolean }
   | { kind: 'theme'; spaceId: ID }
-  | { kind: 'newSpace'; move?: ID[]; convert?: ID; swipe?: boolean }
+  | { kind: 'newSpace'; move?: ID[]; convert?: ID; swipe?: number }
   | { kind: 'editPin'; id: ID }
   | { kind: 'renameFavorite'; id: ID }
   | { kind: 'gift' }

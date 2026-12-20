@@ -11,6 +11,7 @@ import { IconPicker } from './IconPicker'
 import { SymbolMark } from '../common/SymbolMark'
 import { ThemeCard } from './ThemePicker'
 import { useDraftMotion } from './draftMotion'
+import { NewSpaceEdge } from './SpaceDisc'
 
 function CreationArt({ icon, name, creating }: { icon: string; name: string; creating: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -62,7 +63,7 @@ function CreationArt({ icon, name, creating }: { icon: string; name: string; cre
   )
 }
 
-export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; swipe?: boolean }) {
+export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; swipe?: number }) {
   const s = useUI()
   const source = convert ? s.data.items[convert] : undefined
   const folder = source?.kind === 'folder' ? source : undefined
@@ -74,7 +75,7 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
   const [profileId, select] = useState(current(s).profile.id)
   const [profileName, rename] = useState('')
   const [creating, setCreating] = useState(false)
-  const motion = useDraftMotion(!!swipe, creating || !!drawer)
+  const motion = useDraftMotion(swipe, creating || !!drawer)
   const field = useRef<HTMLInputElement>(null)
   const iconButton = useRef<HTMLButtonElement>(null)
   const themeButton = useRef<HTMLButtonElement>(null)
@@ -152,6 +153,7 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
         ref={motion.sidebar}
       >
         <WindowHeader />
+        {swipe !== undefined && <NewSpaceEdge exiting />}
         <form className="draft-form" onSubmit={create}>
           <CreationArt creating={creating} name={name} icon={icon} />
           <h2>Create a Space</h2>

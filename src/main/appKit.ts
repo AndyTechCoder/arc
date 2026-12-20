@@ -42,8 +42,12 @@ function openAddon(): WindowAddon | undefined {
 export const appKit = openAddon()
 
 export function feedback(ctx: WindowContext, kind: Requests['feedback'][0]) {
-  if (!appKit || !ctx.window.isFocused() || !ctx.store.data.settings.haptics) return
+  if (!appKit || !ctx.window.isFocused()) return
+  if (kind === 'createSpace') {
+    appKit.feedback(2)
+    return
+  }
+  if (!ctx.store.data.settings.haptics) return
   if (kind === 'reorder') appKit.feedback(0)
   if (kind === 'snap') appKit.feedback(1)
-  if (kind === 'page') appKit.feedback(2)
 }
