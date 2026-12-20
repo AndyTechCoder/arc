@@ -636,3 +636,48 @@
 .preferences-import .import-summary-row > small b {
   color: var(--text, currentColor);
 }
+
+.dialog.routes-import {
+  width: min(530px, 95vw);
+}
+.routes-import .import-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.routes-import .import-summary-row {
+  gap: 10px;
+}
+.routes-import .import-summary-row > svg {
+  color: var(--muted);
+  flex: none;
+}
+.routes-import select {
+  flex: none;
+  width: min(44%, 205px);
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12.5px;
+  border-radius: 6px;
+  text-overflow: ellipsis;
+  border: 1px solid var(--line);
+  background: rgb(var(--panel-rgb) / 0.05);
+}
+.routes-import .route-pages {
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.routes-import .source-label {
+  margin-bottom: 8px;
+}
+.routes-import .route-fallback {
+  border-radius: 10px;
+  background: rgb(var(--panel-rgb) / 0.04);
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
+.routes-import .import-summary:has(+ .route-fallback) {
+  margin-bottom: 0;
+  max-height: min(216px, 34vh);
+}

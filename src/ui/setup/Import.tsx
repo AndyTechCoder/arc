@@ -28,6 +28,8 @@ import { themeValues, themeList } from '../../shared/themes'
 import type { ImportSpace } from '../../shared/transfer'
 import { HistoryImport } from './HistoryImport'
 import { SettingsImport } from './SettingsImport'
+import type { RoutePlan } from '../../shared/arcRoutes'
+import { RouteImport } from './RouteImport'
 
 export async function exportFile(kind: 'markdown' | 'html') {
   const markdown = kind === 'markdown'
@@ -73,8 +75,14 @@ export function ImportStart({ setup }: { setup?: boolean }) {
       <div className="import-help">
         <h4>Coming from Arc on Mac?</h4>
         <p>
-          For Space themes, titles, folders, Favorites, and splits, choose <b>StorableSidebar.json</b> in
-          Arc’s Application Support folder. In the file picker, press ⇧⌘G and enter the path below.
+          Choose <b>StorableSidebar.json</b> for Spaces, Favorites, folders and splits.{' '}
+          {regular && (
+            <>
+              For Air Traffic Control, choose <b>StorableLinkRouting.json</b> after importing
+              Spaces.{' '}
+            </>
+          )}
+          In the file picker, press ⇧⌘G and enter
         </p>
         <code>~/Library/Application Support/Arc/</code>
         {regular && (
@@ -105,9 +113,9 @@ export function ImportStart({ setup }: { setup?: boolean }) {
   )
 }
 
-function preview(body: string): Plan | Error {
+function preview(body: string, regular: boolean): Plan | RoutePlan | Error {
   try {
-    return parseImport(body)
+    return parseImport(body, regular)
   } catch (e) {
     return e instanceof Error ? e : new Error('Unable to open this file.')
   }
@@ -136,6 +144,11 @@ function SpaceLabel({ source, index }: { source: ImportSpace; index: number }) {
 }
 
 export function ImportPreview({ panel }: { panel: Extract<Panel, { kind: 'importPreview' }> }) {
+  const regular = useUI((s) => s.options.mode === 'browser')
+  const plan = useMemo(
+    () => (panel.preferences ? null : preview(panel.text, regular)),
+    [panel.text, panel.preferences, regular],
+  )
   if (panel.preferences)
     return (
       <SettingsImport
@@ -145,11 +158,19 @@ export function ImportPreview({ panel }: { panel: Extract<Panel, { kind: 'import
         choose={() => void chooseImport(panel.setup)}
       />
     )
-  return <SpaceImport panel={panel} />
+  if (!plan) return null
+  if (!(plan instanceof Error) && plan.source === 'Arc routes')
+    return <RouteImport file={panel.file} plan={plan} choose={() => void chooseImport(panel.setup)} />
+  return <SpaceImport panel={panel} plan={plan} />
 }
 
-function SpaceImport({ panel }: { panel: Extract<Panel, { kind: 'importPreview' }> }) {
-  const plan = useMemo(() => preview(panel.text), [panel.text])
+function SpaceImport({
+  panel,
+  plan,
+}: {
+  panel: Extract<Panel, { kind: 'importPreview' }>
+  plan: Plan | Error
+}) {
   const options = useMemo(() => (plan instanceof Error ? [] : plan.spaces.map(counts)), [plan])
   const [selection, select] = useState(() =>
     options.flatMap(({ links }, i) =>

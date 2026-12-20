@@ -109,6 +109,8 @@ export interface Position {
 
 export interface Space {
   id: ID
+  // Local provenance for matching a later StorableLinkRouting.json import.
+  arcSpaceId?: string
   name: string
   icon: string
   profileId: ID

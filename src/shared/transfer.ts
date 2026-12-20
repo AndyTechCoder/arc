@@ -10,6 +10,7 @@ import {
   readLocalTheme,
   type Dict,
 } from './arcFormat'
+import { originalSpace, readArcRoutes, type RoutePlan } from './arcRoutes'
 import { symbolName } from './symbols'
 import { Parser } from 'htmlparser2'
 import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme } from './types'
@@ -45,6 +46,7 @@ export type ImportItem =
     }
 
 export interface ImportSpace {
+  arcSpaceId?: string
   name: string
   icon: string
   profile: string
@@ -94,7 +96,8 @@ function iconFor(record: Dict) {
 }
 
 // Read only bookmark-shaped fields into a fresh, inert tree. No imported
-// scripts, saved permissions, extension paths or source identifiers survive.
+// scripts, saved permissions or extension paths survive. An Arc Space
+// UUID can suggest a destination during a separate route review.
 class Reader {
   plan: Plan
   private count = 0
@@ -359,6 +362,8 @@ function readSidebar(data: Dict) {
     const profile = profileKey(value.profile)
     const space = reader.space(string(value.title ?? value.name), profile)
     space.icon = iconFor(value)
+    const source = originalSpace(value.id)
+    if (source) space.arcSpaceId = source
     space.theme = readArcTheme(dict(value.customInfo).windowTheme) ?? emptyTheme
     if (!sharedFavorites.has(profile))
       sharedFavorites.set(profile, children(favorites.get(profile) ?? ''))
@@ -463,7 +468,9 @@ function readLocalSidebar(data: Dict) {
   return reader.finish()
 }
 
-export function parseImport(text: string): Plan {
+export function parseImport(text: string): Plan
+export function parseImport(text: string, includeRoutes: boolean): Plan | RoutePlan
+export function parseImport(text: string, includeRoutes = false): Plan | RoutePlan {
   const body = text.trim()
   if (body.startsWith('{')) {
     let parsed: Dict
@@ -479,6 +486,8 @@ export function parseImport(text: string): Plan {
       return readLocalSidebar(parsed)
     if (parsed.sidebar || parsed.containers || (parsed.items && parsed.spaces))
       return readSidebar(parsed)
+    if (includeRoutes && parsed.rules && Object.hasOwn(parsed, 'defaultDestination'))
+      return readArcRoutes(parsed)
     return readBookmarkJson(parsed)
   }
   if (/<(?:!doctype\s+netscape|a\s+[^>]*href\s*=|dl[>\s])/i.test(body)) return readHtml(body)
@@ -601,6 +610,7 @@ export function importPlan(
       source.theme ?? themeList[data.spaces.length % themeList.length],
       source.icon,
     )
+    if (plan.source === 'Arc sidebar' && source.arcSpaceId) space.arcSpaceId = source.arcSpaceId
     data.spaces.push(space)
     inserted.push(space.id)
     const { add, count } = importInto(data, space.id, (tab, id) => {

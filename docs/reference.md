@@ -168,6 +168,8 @@ The close control changes to a red confirmation when a Peek has a live microphon
 
 [Arc’s January 2024 release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) also describe routing sites opened from Peek. This implementation applies the first matching Space rule to the address at expansion. Tabs → Open in and the Command Bar display that destination. A split stays beside the source. Moving within a Profile preserves the document. Moving to another Profile checks for unsaved work and opens only the URL in a fresh session. A redirect in an existing page never moves it to a different Space.
 
+The version 1 route importer uses the observed Codable layout for the source component, its match style and the nested destination. Tests use synthetic files, including a named Space destination inferred from the type descriptions. The review, order of insertion and duplicate handling are specific to this project.
+
 ## Mac menus
 
 The [Services shortcut report](https://github.com/VictorKildahl/cra/issues/2205) prompted a check of the native menu. Electron constructs a Services submenu before it installs the new main menu. The AppKit module binds Services to the submenu on the installed tree. The fixture checks both the parent and the menu object’s identity without listing or running any user service.
