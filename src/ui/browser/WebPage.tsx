@@ -243,7 +243,11 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     if (!connected()) return
     change(id, (r) => {
       r.loading = false
-      r.error = { code: 0, reason: 'Page process ended', url: r.initialURL }
+      r.audible = false
+      delete r.media
+      delete r.mediaStarted
+      delete r.highlight
+      r.error = { code: 0, reason: 'Page process ended', url: pageById(get(), id)?.url ?? r.initialURL }
     })
   })
   view.addEventListener('focus', () => {
@@ -839,19 +843,18 @@ function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']>
             ? 'The certificate for this site could not be verified.'
             : offline
               ? 'Check your internet connection, then try again.'
-              : 'Check the address for ' + displayURL(error.url) + ' and try again.'}
+              : error.code === 0
+                ? 'Reload to continue where you left off. Unsaved changes may be lost.'
+                : 'Check the address for ' + displayURL(error.url) + ' and try again.'}
         </p>
         <small>{error.reason}</small>
         <div className="row">
           <button
             className="primary"
             onClick={() => {
-              if (error.code === 0)
-                update((s) => {
-                  delete s.awake[id]
-                  s.selected = { ...s.selected }
-                })
-              else void guestAction('reload', pageById(get(), id))
+              // Chromium can start a new renderer on this same WebContents.
+              // Preserve its committed history and current navigation index.
+              void guestAction('reload', pageById(get(), id))
             }}
           >
             Reload

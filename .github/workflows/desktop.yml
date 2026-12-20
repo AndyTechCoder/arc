@@ -104,6 +104,7 @@ jobs:
           ARC_TYPE_SAMPLES: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[type-samples]')) && '1' || '0' }}
         run: |
           native_checks=(
+            'Task Manager selects' 'ending one background task' 'Shift-Escape can be assigned'
             'two Recent Tabs' 'the narrow sidebar holds' 'expanding a Peek follows'
             'a native Apple Event' 'native Edit submenus' 'spell check follows' 'Command-arrows'
             'Dock activation' 'element full screen' 'window full screen' 'a locked library'
@@ -119,7 +120,7 @@ jobs:
             'Settings uses a fixed frame' 'Settings retains point geometry' 'Settings opens with the keyboard' 'Preferences gives the site first use'
           )
           node_modules/.bin/playwright test \
-            appleEvents.spec.ts menuBar.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts switcher.spec.ts sidebarDetails.spec.ts peek.spec.ts \
+            appleEvents.spec.ts menuBar.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts peek.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
             extensionPins.spec.ts devTools.spec.ts captureText.spec.ts site.spec.ts settings.spec.ts shortcutChoice.spec.ts \
             commandPaint.spec.ts commandEditing.spec.ts spaceMenu.spec.ts childTabs.spec.ts \
@@ -134,6 +135,7 @@ jobs:
             test-player/sidebarDetails-*/**/*.png
             test-player/peek-*/**/*.png
             test-player/switcher-*/**/*.png
+            test-player/tasks-*/**/*.png
             test-player/essential-*/**/*.png
             test-player/settings-*/**/*2x.png
             test-player/settings-*/**/settings-types-*.png

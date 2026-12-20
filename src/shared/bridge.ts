@@ -358,7 +358,8 @@ export interface Requests {
     'pin' | 'manage' | 'permissions' | 'help' | 'store' | null,
   ]
   extensionSize: [{ profileId: ID; id: ID }, number]
-  tasks: [undefined, { pid: number; type: string; name: string; cpu: number; memory: number }[]]
+  tasks: [import('./tasks').TaskAction, import('./tasks').TaskUpdate]
+  showTasks: [undefined, void]
   chooseDownloadPath: [{ profileId: ID; reset?: boolean }, string]
   downloadPath: [ID | undefined, string]
   openDownloads: [ID | undefined, void]

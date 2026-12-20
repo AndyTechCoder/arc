@@ -423,6 +423,7 @@ export function matchingShortcut(
 
 export function validShortcut(stroke: string) {
   return (
+    stroke === 'Shift+Escape' ||
     /^(?:(?:Mod|Ctrl|Alt|Shift)\+)*(?:(?:F[1-9]|F1[0-9]|F2[0-4]))$/.test(stroke) ||
     (/^(Mod|Ctrl|Alt)\+/.test(stroke) &&
       /^(?:[A-Z0-9]|[-=.,[\]\/;'\\\x60]|Space|Tab|Escape|Enter|Backspace|Up|Down|Left|Right|Delete|Home|End|PageDown|PageUp)$/.test(

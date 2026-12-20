@@ -495,13 +495,18 @@ test('Dock activation brings back the last browser with its draft when no window
     const records: string[] = []
     const started = performance.now()
     const record = (name: string) => {
+      if (w.isDestroyed()) return
       const flags = [w.isVisible(), w.isMinimized(), w.isFocused(), w.isFullScreen()]
       records.push([Math.round(performance.now() - started), name, ...flags].join(' '))
     }
-    for (const name of ['show', 'hide', 'focus', 'blur', 'minimize', 'restore'] as const)
-      w.on(name as 'focus', () => record(name))
+    const events = ['show', 'hide', 'focus', 'blur', 'minimize', 'restore'] as const
+    const stops = events.map((name) => {
+      const handler = () => record(name)
+      w.on(name as 'focus', handler)
+      return () => w.off(name as 'focus', handler)
+    })
     record('ready')
-    return { records, record }
+    return { records, record, detach: () => stops.forEach((stop) => stop()) }
   })
   try {
     await win.evaluate((w) => w.focus())
@@ -535,8 +540,9 @@ test('Dock activation brings back the last browser with its draft when no window
     await expect.poll(shown).toBe(true)
     expect(await d.guest("document.querySelector('input').value")).toBe('Unsent message')
   } finally {
-    const events = await trace.evaluate(({ record, records }) => {
+    const events = await trace.evaluate(({ record, records, detach }) => {
       record('end')
+      detach()
       return records
     })
     console.log('Dock timeline (ms event visible minimized focused fullscreen)', events)

@@ -116,6 +116,8 @@ With **Tidy Downloads** enabled, Arc Rebuilt can give automatically saved docume
 
 Enable **Settings → Max → ChatGPT in the Command Bar** for ⌥⌘G, or type `gpt` followed by Tab in the Command Bar. Return opens the prompt on ChatGPT’s website. The prompt appears in the address and in local history. See [what is sent](docs/privacy.md#what-happens-when-you-type).
 
+To investigate a slow page, open **Help → Troubleshooting → Open Task Manager**. Search by tab name, Profile or process ID. Double-click a tab to return to it. Right-click the table to change columns. **End Task** stops the selected page processes and can discard unsaved work. The tabs stay in the sidebar. Select a stopped tab and click **Reload** to use it again. See [which tasks can be stopped](docs/reference.md#task-manager) and [how usage is measured](docs/privacy.md#task-manager).
+
 Open **Settings → Advanced → More Settings…** or type `arc://settings` in the Command Bar. Search for DNS, downloads, memory, site search or permissions. Under **Search engine → Manage search engines and site search** choose **Tab** or **Space or Tab** for site shortcuts. Try typing `youtube.com` in the Command Bar, then press the shortcut and type a query. **Site settings** applies to the current Profile. You can block requests for a permission by default and make exceptions for specific sites. **Use secure DNS** applies to all windows and starts with the system provider.
 
 Under **More Settings → Performance**, Energy Saver turns on at 20% battery while unplugged. You can choose to use it whenever your computer is unplugged or turn it off. [What it changes](docs/reference.md#battery-saver)

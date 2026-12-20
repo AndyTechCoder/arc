@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, Plus, Puzzle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Plus, Puzzle } from 'lucide-react'
 import type { ClearKind, ExtensionInfo, Requests } from '../../shared/bridge'
 import type { ID } from '../../shared/types'
 import { HOUR } from '../../shared/workspace'
@@ -7,7 +7,8 @@ import { CheckBox, Modal, Popover } from '../common/Controls'
 import { current, dismiss, notifyError, request, toast, useUI } from '../store'
 import { execute } from './actions'
 import { runExtension } from './site'
-import { sizeText } from '../sidebar/Shelf'
+import { TaskTable } from '../tasks/TaskTable'
+import type { TaskClient } from '../../shared/tasks'
 
 export function ClearData({ id }: { id?: string }) {
   const s = useUI()
@@ -186,71 +187,11 @@ export function ExtensionMenu() {
   )
 }
 
-function Tasks() {
-  const [tasks, list] = useState<Requests['tasks'][1]>([])
-  const [sort, select] = useState<'cpu' | 'memory' | 'pid'>('memory')
-  useEffect(() => {
-    let live = true
-    function refresh() {
-      void request('tasks', undefined)
-        .then((result) => {
-          if (live) list(result)
-        })
-        .catch(notifyError)
-    }
-    refresh()
-    const timer = setInterval(refresh, 1800)
-    return () => {
-      live = false
-      clearInterval(timer)
-    }
-  }, [])
-  const sorted = useMemo(() => [...tasks].sort((a, b) => b[sort] - a[sort]), [tasks, sort])
-  return (
-    <div className="utility-inner">
-      <header>
-        <Activity />
-        <h1>Task Manager</h1>
-      </header>
-      <table className="task-grid">
-        <thead>
-          <tr>
-            <th>Process</th>
-            {(
-              [
-                ['memory', 'Memory'],
-                ['cpu', 'CPU'],
-                ['pid', 'Process ID'],
-              ] as const
-            ).map(([key, label]) => (
-              <th key={key}>
-                <button onClick={() => select(key)}>
-                  {label}
-                  {key === sort ? ' ↓' : ''}
-                </button>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((t) => (
-            <tr key={t.pid}>
-              <td>{t.name || t.type}</td>
-              <td>{sizeText(t.memory * 1024)}</td>
-              <td>{t.cpu.toFixed(1)}%</td>
-              <td>{t.pid}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
+const taskClient: TaskClient = (action) => request('tasks', action)
 export function TaskManager() {
   return (
-    <div className="utility internal">
-      <Tasks />
+    <div className="internal">
+      <TaskTable client={taskClient} />
     </div>
   )
 }

@@ -103,6 +103,7 @@ import { clearNavigation } from './navigationGuest'
 import { nativePage, nativeFind } from './nativePage'
 import { canReclaim } from './ownership'
 import { clearPreviews, previews } from './previews'
+import { taskRequest, openTaskManager } from './taskWindow'
 import { broadcast, send, windows, type WindowContext } from './windows'
 
 type Handlers = {
@@ -581,14 +582,8 @@ export function serveIPC(
     extensionMenu,
     packSource,
     packExtension: savePackage,
-    tasks: () =>
-      app.getAppMetrics().map(({ pid, type, name, cpu, memory }) => ({
-        pid,
-        type,
-        name: name ?? type,
-        cpu: cpu.percentCPUUsage,
-        memory: memory.workingSetSize,
-      })),
+    tasks: taskRequest,
+    showTasks: openTaskManager,
     captureKeys: (ctx, capture) => {
       if (ctx.options.mode === 'settings' || ctx.options.mode === 'browser') {
         ctx.captureKeys = capture

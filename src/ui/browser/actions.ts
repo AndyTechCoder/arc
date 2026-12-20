@@ -546,6 +546,11 @@ export function execute(binding: string) {
     else void request('command', { id })
     return
   }
+  if (id === 'taskManager') {
+    if (panel) dismiss()
+    void request('showTasks', undefined).catch(notifyError)
+    return
+  }
   if (id === 'close') {
     if (state.options.mode === 'little' && (panel?.kind === 'openIn' || panel?.kind === 'bar')) {
       closePanel()
@@ -569,25 +574,10 @@ export function execute(binding: string) {
   if (
     id === 'library' ||
     id === 'manageSpaces' ||
-    [
-      'history',
-      'archive',
-      'downloads',
-      'media',
-      'documents',
-      'boosts',
-      'extensions',
-      'taskManager',
-    ].includes(id)
+    ['history', 'archive', 'downloads', 'media', 'documents', 'boosts', 'extensions'].includes(id)
   ) {
     library(
-      (id === 'library'
-        ? state.lastLibrary
-        : id === 'manageSpaces'
-          ? 'spaces'
-          : id === 'taskManager'
-            ? 'tasks'
-            : id) as LibrarySection,
+      (id === 'library' ? state.lastLibrary : id === 'manageSpaces' ? 'spaces' : id) as LibrarySection,
     )
     return
   }

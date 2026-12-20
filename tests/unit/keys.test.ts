@@ -53,6 +53,10 @@ test('Mac shortcuts resolve layout-sensitive keys and custom overrides', () => {
 test('recorded shortcuts disallow unmodified text and identify collisions even across layouts', () => {
   assert.equal(validShortcut('A'), false)
   assert.equal(validShortcut('Shift+Z'), false)
+  assert.equal(validShortcut('Escape'), false)
+  assert.equal(validShortcut('Shift+Escape'), true)
+  assert.equal(keyFor('taskManager', {}, true), '')
+  assert.equal(actionFor('Shift+Escape', { taskManager: 'Shift+Escape' }, true), 'taskManager')
   assert.equal(validShortcut('F7'), true)
   assert.equal(validShortcut('Mod+Shift+U'), true)
   assert.equal(validShortcut('Ctrl+Shift+='), true)

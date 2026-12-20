@@ -1,0 +1,339 @@
+.task-manager {
+  --tasks-bg: #fff;
+  --tasks-fg: #1f1f1f;
+  --tasks-detail: #444746;
+  --tasks-accent: #0b57d0;
+  --tasks-on: #fff;
+  --tasks-row: #edf2fa;
+  --tasks-alt: #f8fafd;
+  --tasks-select: #c2e7ff;
+  --tasks-divider: #c4c7c5;
+  --tasks-hover: #1f1f1f0d;
+  --tasks-muted: #1f1f1f1e;
+  --tasks-unavailable: #1f1f1f61;
+  height: 100%;
+  width: 100%;
+  min-height: 210px;
+  display: flex;
+  flex-flow: column;
+  padding: 4px 20px 0;
+  background: var(--tasks-bg);
+  color: var(--tasks-fg);
+  font:
+    13px/18px -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Arial,
+    sans-serif;
+  letter-spacing: normal;
+  container-type: inline-size;
+  user-select: none;
+  isolation: isolate;
+}
+@media (prefers-color-scheme: dark) {
+  .task-manager {
+    --tasks-bg: #202124;
+    --tasks-fg: #e3e3e3;
+    --tasks-detail: #c4c7c5;
+    --tasks-accent: #a8c7fa;
+    --tasks-on: #062e6f;
+    --tasks-row: #333438;
+    --tasks-alt: #2b2c2f;
+    --tasks-select: #004a77;
+    --tasks-divider: #444746;
+    --tasks-hover: #e3e3e312;
+    --tasks-muted: #e3e3e31e;
+    --tasks-unavailable: #e3e3e361;
+  }
+}
+.task-manager,
+.task-manager * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.task-manager :is(button, input) {
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  white-space: nowrap;
+  appearance: none;
+  background: none;
+  padding: 0;
+  border: 0;
+  outline: none;
+  border-radius: 0;
+}
+.task-manager button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  cursor: default;
+}
+.task-manager button:focus-visible {
+  outline: 2px solid var(--tasks-accent);
+  outline-offset: -2px;
+}
+.task-manager svg {
+  flex: none;
+}
+.task-manager header {
+  height: 50px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: inset 0 -1px var(--tasks-divider);
+  margin-bottom: 8px;
+}
+.task-manager [role='tablist'] {
+  align-self: stretch;
+  display: flex;
+  gap: 2px;
+}
+.task-manager [role='tab'] {
+  padding-inline: 12px;
+  position: relative;
+  color: var(--tasks-detail);
+  transition: background 0.12s;
+}
+.task-manager button:hover {
+  background: var(--tasks-hover);
+}
+.task-manager [role='tab'][aria-selected='true'] {
+  color: var(--tasks-accent);
+}
+.task-manager [role='tab'][aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: currentColor;
+}
+.task-manager .task-search {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  width: 160px;
+  height: 36px;
+  border-radius: 18px;
+  padding: 0 8px;
+  color: var(--tasks-detail);
+  flex-shrink: 1;
+  min-width: 108px;
+}
+.task-manager .task-search:hover {
+  background: var(--tasks-hover);
+}
+.task-manager .task-search:focus-within {
+  box-shadow: inset 0 0 0 2px var(--tasks-accent);
+}
+.task-manager .task-search input {
+  flex: 1;
+  height: 100%;
+  color: var(--tasks-fg);
+}
+.task-manager .task-search input::placeholder {
+  color: var(--tasks-detail);
+  opacity: 1;
+}
+.task-manager .task-search button {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.task-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 0;
+  background: var(--tasks-row);
+  border-radius: 12px;
+  scroll-padding-top: 46px;
+}
+.task-scroll:has(table:focus-visible) {
+  outline: 2px solid var(--tasks-accent);
+  outline-offset: 1px;
+}
+.task-manager table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+  table-layout: fixed;
+  font-size: inherit;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.task-manager th,
+.task-manager td {
+  padding: 0 12px;
+  height: 32px;
+  text-align: right;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.task-manager th {
+  position: sticky;
+  top: 0;
+  height: 46px;
+  font-weight: 500;
+  border-bottom: 1px solid var(--tasks-divider);
+  background: var(--tasks-row);
+  padding: 0;
+  z-index: 1;
+}
+.task-manager :is(th, td):is([data-field='name'], [data-field='profile']) {
+  text-align: left;
+}
+.task-manager th button {
+  width: 100%;
+  height: 100%;
+  padding: 14px 12px;
+  justify-content: flex-end;
+  gap: 3px;
+}
+.task-manager th:is([data-field='name'], [data-field='profile']) button {
+  justify-content: flex-start;
+}
+.task-manager th:not([aria-sort='none']) button {
+  padding-left: 7px;
+}
+.task-manager th button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-grip {
+  position: absolute;
+  display: block;
+  inset: 0 0 0 auto;
+  width: 8px;
+  cursor: col-resize;
+}
+.task-grip::after {
+  content: '';
+  position: absolute;
+  inset: 16px 0 16px auto;
+  width: 1px;
+  background: var(--tasks-divider);
+}
+.task-grip:hover::after {
+  background: var(--tasks-accent);
+  width: 2px;
+}
+.task-manager.on-mac tbody tr:nth-child(even) {
+  background: var(--tasks-alt);
+}
+.task-manager tbody tr[aria-selected='true'] {
+  background: var(--tasks-select);
+}
+.task-manager .task-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.task-name i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  background: var(--tasks-bg);
+  border-radius: 5px;
+}
+.task-name i img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.task-name span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.task-manager .task-none {
+  padding: 32px;
+  text-align: center;
+  color: var(--tasks-detail);
+}
+.task-manager footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 0 20px;
+  gap: 12px;
+}
+.task-message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tasks-detail);
+}
+.task-manager .task-end {
+  flex: none;
+  height: 36px;
+  border-radius: 18px;
+  padding-inline: 20px;
+  color: var(--tasks-on);
+  background: var(--tasks-accent);
+}
+.task-manager .task-end:hover {
+  filter: brightness(1.06);
+  background: var(--tasks-accent);
+}
+.task-manager .task-end:focus-visible {
+  outline-offset: 2px;
+}
+.task-manager .task-end:active {
+  filter: brightness(0.94);
+}
+.task-manager .task-end:disabled {
+  color: var(--tasks-unavailable);
+  background: var(--tasks-muted);
+  opacity: 1;
+  filter: none;
+}
+@container (max-width:548px) {
+  .task-manager [role='tab'] {
+    padding-inline: 7px;
+  }
+  .task-manager .task-search {
+    width: 125px;
+  }
+}
+@container (max-width:478px) {
+  .task-manager [role='tab'] svg {
+    display: none;
+  }
+  .task-manager [role='tab'] {
+    font-size: 12px;
+  }
+}
+@container (max-width:408px) {
+  .task-manager header {
+    flex-direction: column-reverse;
+    height: 78px;
+    align-items: flex-start;
+  }
+  .task-manager .task-search {
+    width: 100%;
+  }
+  .task-manager [role='tablist'] {
+    height: 40px;
+    overflow-x: auto;
+  }
+  .task-manager [role='tab'] {
+    flex: none;
+  }
+  .task-manager footer {
+    padding-block: 8px;
+  }
+}

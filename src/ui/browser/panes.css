@@ -800,67 +800,8 @@ webview {
   inset: 46px 0 0;
   --frame-radius: 0;
 }
-.internal.utility {
-  display: block;
-  overflow: auto;
-  container-type: inline-size;
-  color: var(--ui);
-}
-.utility-inner {
-  max-width: 855px;
-  padding: clamp(24px, 6cqw, 65px) 6%;
-  margin: auto;
-}
-.utility-inner > header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 28px;
-}
-.utility-inner > header svg {
-  color: var(--accent);
-}
-.utility h1 {
-  font-size: 24px;
-  letter-spacing: -0.045em;
-}
-.utility .search-box {
-  height: 42px;
-  padding: 0 12px;
-  font-size: 14px;
-}
-.utility p {
-  line-height: 1.5;
-  color: var(--muted);
-}
-.utility-empty {
-  padding-block: 50px;
-  text-align: center;
-  font-size: 14px;
-}
 .extension-menu p {
   padding: 12px;
-  color: var(--muted);
-}
-.task-grid {
-  border-collapse: collapse;
-  width: 100%;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  user-select: text;
-}
-.task-grid tr {
-  border-bottom: 1px solid var(--line);
-}
-.task-grid th,
-.task-grid td {
-  padding: 10px 6px;
-}
-.task-grid :is(th, td):first-child {
-  text-align: left;
-}
-.task-grid th {
-  font-size: 12px;
   color: var(--muted);
 }
 .clear-data .row {
@@ -877,18 +818,6 @@ webview {
   padding: 4px 0 0 22px;
   color: var(--muted);
   line-height: 1.35;
-}
-@container (max-width:460px) {
-  .utility-inner > header > svg {
-    display: none;
-  }
-  .utility h1 {
-    font-size: 18px;
-  }
-  .utility-inner > header .secondary {
-    font-size: 11px;
-    padding: 0 7px;
-  }
 }
 .elsewhere {
   position: absolute;

@@ -234,6 +234,13 @@ type Launch = Requests['prepareGuest'][0]
 const pending = new WeakMap<WindowContext, Map<string, Launch>>()
 const launches = new WeakMap<WebContents, Launch>()
 
+export function taskDocument(guest: WebContents) {
+  const source = launches.get(guest)
+  if (!source) return
+  const state = guestPreferences.get(guest.id)
+  return { pageId: source.pageId, profileId: source.profileId, active: !!state?.active && state.visible }
+}
+
 // A short link may have redirected to a one-time sign-in challenge.
 // On a Profile change, go back to the address the user opened until
 // they leave the initial history entry.

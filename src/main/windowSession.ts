@@ -32,7 +32,11 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 
 // Use the screen with the largest intersection. Preserve negative origins
 // on a left-hand monitor, and bring lost title bars back after undocking.
-export function restoreFrame(value: unknown, displays: Rectangle[]): Rectangle | undefined {
+export function restoreFrame(
+  value: unknown,
+  displays: Rectangle[],
+  minimum = { width: 590, height: 360 },
+): Rectangle | undefined {
   if (!object(value) || !displays.length) return
   const { x, y, width, height } = value
   if (!finite(x) || !finite(y) || !finite(width) || !finite(height) || width <= 0 || height <= 0) return
@@ -46,8 +50,8 @@ export function restoreFrame(value: unknown, displays: Rectangle[]): Rectangle |
       overlap = dx * dy
     }
   }
-  const w = clamp(Math.round(width), 590, area.width)
-  const h = clamp(Math.round(height), 360, area.height)
+  const w = clamp(Math.round(width), minimum.width, area.width)
+  const h = clamp(Math.round(height), minimum.height, area.height)
   return {
     width: w,
     height: h,

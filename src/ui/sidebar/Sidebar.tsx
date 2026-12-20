@@ -609,7 +609,7 @@ function Row({
     !status.hasDocument &&
     page.title === displayURL(page.url)
   const title =
-    page && !item.name && !split && status?.error
+    page && !item.name && !split && status?.error && status.error.code !== 0
       ? hostOf(status.error.url) || titleOf(item)
       : untitled
         ? 'Untitled'

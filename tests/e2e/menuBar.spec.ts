@@ -158,8 +158,13 @@ test('troubleshooting opens only the app data location and copies version info w
   await expect.poll(async () => (await read()).text).toMatch(/Arc Rebuilt .*\nChromium .*\nElectron /)
   expect((await read()).text).not.toContain(d.profile)
   expect((await read()).text).not.toContain(d.url)
+  const opened = d.app.waitForEvent('window')
   await menu(d, 'taskManager')
-  await expect(d.page.locator('.side-row.current')).toContainText('Task Manager')
+  const tasks = await opened
+  await expect(tasks.getByRole('grid')).toContainText('Hotel de Russie')
+  await expect(tasks).toHaveTitle('Task Manager')
+  await expect(d.page.locator('.side-row.current')).toContainText('Hotel de Russie')
+  await tasks.close()
 })
 
 test('the Arc menu exports every Space in one Markdown file directly after Import', async ({

@@ -292,6 +292,14 @@ In a regular tab, right-click a supported field and choose **Select password**, 
 
 This action only supports a visible top-level field on a secure page. Usernames and card fields must have the corresponding HTML autocomplete attribute. Third-party payment frames and many custom widgets won’t offer it. The picker checks the target again, fills one field and leaves submission to you. It doesn’t put the value on your clipboard. The page can still react to input, submit a form or change fields on its own.
 
+## Task Manager
+
+Task Manager reads the operating system process ID, resident memory and CPU counters reported by Electron. Shared memory may appear in several rows. Tab titles, icons and end actions are scoped to the current workspace. Processes belonging to other workspaces can appear without tab details. The window stores display preferences and its last frame. It doesn’t save the search or a log of tasks.
+
+The Network estimate counts the declared sizes of completed HTTP responses over roughly two seconds, excluding cached responses. It misses uploads, ongoing streams and responses without a content length. Counters contain byte counts and timing only. The observer detaches within four seconds of the last refresh. These measurements stay on the device.
+
+**End Task** can discard unsaved edits and interrupt playback or calls. A tab needs its own renderer to be ended this way. The process ID, creation time, page identity and ownership are checked again when you click. The sidebar item and its committed navigation history remain available for Reload.
+
 ## Inactive tabs
 
 Memory Saver in More Settings → Performance unloads inactive pages while leaving their tabs in the sidebar. It starts at 30 minutes. Active pages, playback, calls, shared screens, parked previews and edited forms are protected. Several frequently updated apps stay live, including Notion, Slack workspaces, Google documents, Gmail, Outlook, Linear and some messaging sites. A live page can still run scripts and use the network. Close it to stop that document.

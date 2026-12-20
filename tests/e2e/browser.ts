@@ -418,6 +418,13 @@ export const test = base.extend<Fixtures>({
       } else if (uri === '/cached') {
         res.writeHead(200, { 'Cache-Control': 'max-age=7200, immutable', 'Content-Type': 'text/plain' })
         res.end(String(++hits))
+      } else if (uri === '/sample-bytes') {
+        res.writeHead(200, {
+          'Content-Type': 'text/plain',
+          'Content-Length': '65536',
+          'Cache-Control': 'no-store',
+        })
+        res.end('a'.repeat(65536))
       } else if (uri === '/download-tidy') {
         res.writeHead(200, {
           'Content-Type': 'text/plain',
