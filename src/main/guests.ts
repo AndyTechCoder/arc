@@ -2,7 +2,7 @@ import { dismissExtensionPopup } from './extensionWindow'
 import { noteDownloadGesture } from './downloads'
 import { developerTools } from './devTools'
 import { watchVideoPicture } from './videoPicture'
-import { nativeEnabled, nativeView } from './nativePage'
+import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
 import { whenMoved } from './windows'
 import { hostOfGuest } from './windows'
 import {
@@ -24,7 +24,7 @@ import { documentURL, webURL } from '../shared/urls'
 import { filePartition, localFile } from '../shared/localFile'
 import { documentSession, documentLocation } from './localDocuments'
 import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
-import { backToReferrer } from '../shared/workspace'
+import { backToReferrer, uid } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
 import { installed, selectGuest, trackGuest, tabReady } from './extensions'
 import { trackField } from './formFields'
@@ -41,7 +41,7 @@ import { watchDocument } from './unload'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
 import { startNavigation } from './navigationGuest'
-import { reservePage, attachPage, ownsPage } from './ownership'
+import { reservePage, attachPage, ownsPage, stageChild } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
 
 const mac = process.platform === 'darwin'
@@ -160,8 +160,38 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
   })
   guest.setWindowOpenHandler(({ url, disposition, features, postBody }) => {
     if (url !== 'about:blank' && !webURL(url)) return { action: 'deny' }
-    // A script popup may need a live opener or POST body, as in a login.
-    if (url === 'about:blank' || postBody || (features && disposition === 'new-window')) {
+    const pref = guestPreferences.get(guest.id)
+    const peek = pref?.pinned && pref.peek
+    const source = launches.get(guest)
+    const popup = features && disposition === 'new-window'
+    if (nativeEnabled(ctx) && source && !popup && !peek && ctx.options.mode !== 'little') {
+      const { profileId } = source
+      const prefs = nativePreferences(ctx, false, guest.session)
+      return {
+        action: 'allow',
+        outlivesOpener: true,
+        overrideBrowserWindowOptions: { webPreferences: prefs },
+        createWindow: (options) => {
+          // The original WebContents preserves Chromium's WindowProxy,
+          // referrer, form body, named targets and noopener decision.
+          const child = (options as { webContents: WebContents }).webContents
+          const launch = { profileId, pageId: uid(), url }
+          const native = adoptNativeChild(ctx, child, prefs)
+          stageChild(ctx, launch, native)
+          launches.set(child, launch)
+          send(ctx, 'link', {
+            id: guest.id,
+            url,
+            childPageId: launch.pageId,
+            where: disposition === 'background-tab' ? 'background' : 'foreground',
+          })
+          bindPage(ctx, child, launch, true)()
+          return child
+        },
+      }
+    }
+    // Feature-sized popups and windows without a sidebar need a native host.
+    if (url === 'about:blank' || postBody || popup) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
@@ -180,8 +210,6 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
         },
       }
     }
-    const pref = guestPreferences.get(guest.id)
-    const peek = pref?.pinned && pref.peek
     send(ctx, 'link', {
       id: guest.id,
       url,
@@ -250,9 +278,7 @@ export async function prepareGuest(ctx: WindowContext, launch: Launch) {
   if ('native' in slot && slot.native) return { source: '', ...slot }
   if (nativeEnabled(ctx)) {
     if (!ownsPage(ctx, launch) || ctx.window.isDestroyed()) return null
-    const prefs = pagePreferences(ctx, !!file)
-    prefs.session = session
-    prefs.additionalArguments = [...(prefs.additionalArguments ?? []), '--arc-native-page']
+    const prefs = nativePreferences(ctx, !!file, session)
     const native = nativeView(ctx, prefs, (guest) => {
       launches.set(guest, launch)
       return bindPage(ctx, guest, launch)
@@ -429,7 +455,14 @@ function pagePreferences(ctx: WindowContext, file: boolean): Electron.WebPrefere
         : [],
   }
 }
-function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch) {
+function nativePreferences(ctx: WindowContext, file: boolean, session: Electron.Session) {
+  const prefs = pagePreferences(ctx, file)
+  prefs.session = session
+  prefs.additionalArguments = [...(prefs.additionalArguments ?? []), '--arc-native-page']
+  return prefs
+}
+
+function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopted = false) {
   const id = guest.id
   whenMoved(guest, (next) => {
     ctx = next
@@ -507,7 +540,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch) {
     fileURL: documentLocation(ctx, launch.url, launch.profileId),
   })
   if (!file) watchPreview(ctx, guest, launch, !!handoff)
-  return () => startNavigation(ctx, guest, launch, handoff)
+  return () => startNavigation(ctx, guest, launch, handoff, adopted)
 }
 
 export async function fetchIcon(ctx: WindowContext, id: number, url: string) {

@@ -278,7 +278,15 @@ A new page has a white toolbar until the first sample. The initial page surface 
 
 For [a light-to-dark link in the same tab](https://github.com/VictorKildahl/cra/issues/2070), a stalled stylesheet exposed the outgoing document at 3.9 s and a white Chromium surface at 5.4 s in a Linux test. The browser gives a committed replacement 100 ms to swap frames, a project choice to avoid blanking fast links. A slower document uses the appearance canvas until its first paint. An earlier page's fallback, a same-document link and a request canceled before commit cannot cover a newer page. This doesn't alter the page's own styles or stop it from deliberately painting white.
 
+## Tabs opened by pages
+
+[These tests in Arc 1.175.0](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#tabs-a-page-opens-a-cancelled-quit-mail-links-arc-11750-offline-3-dec-2026-1106-1090-1103) recorded a blank, selected tab with a live opener and successive children below the parent in opening order. A regular new tab takes over the original Chromium document. A targeted form submits once, a named target can be reused, and Chromium controls access to the opener. A child that closes itself in Split View leaves the other panes open. The form body stays in Chromium.
+
+Explicitly sized popups still open in separate windows. Little Arc and pinned tabs set to Peek also use separate windows for script blanks and POST requests. These cases and the behavior of a surviving child when its parent closes are implementation choices.
+
 ## Peek placement and gestures
+
+The live background keeps a still frame until video appears. A stalled first frame, ended track or video error triggers up to two reconnections while the overlay remains open. The 1.8 second timeout and retry delays of 80 and 360 ms are local recovery settings.
 
 [The sidebar comparison](https://github.com/VictorKildahl/cra/issues/648) shows one destination at a time. With the address in the sidebar, it follows the Peek. With the toolbar on, the card has its own 32 pt strip. The card keeps the same live web page when expanded, parked behind another tab or joined to a split. If a page warns about unsaved work, cancelling the warning keeps the draft.
 

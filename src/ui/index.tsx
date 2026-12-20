@@ -29,7 +29,14 @@ import {
 } from './store'
 import { closePanel, execute, finishSwitcher, handleKey } from './browser/actions'
 import { nativeSwipe } from './browser/historySwipe'
-import { closeTabs, focusTab, openURL, handleLink, watchTabVisits } from './browser/navigation'
+import {
+  closeChildPage,
+  closeTabs,
+  focusTab,
+  openURL,
+  handleLink,
+  watchTabVisits,
+} from './browser/navigation'
 import './base.css'
 import './sidebar/sidebar.css'
 import './sidebar/dock.css'
@@ -383,6 +390,10 @@ async function start() {
   on('selectGuest', (id) => {
     const item = matchGuest(id)
     if (item && current().page?.id !== item.page.id) focusTab(item.tab.id, item.page.id)
+  })
+  on('childClosed', (id) => {
+    const item = matchGuest(id)
+    if (item) closeChildPage(item.page.id)
   })
   on('closeGuest', (id) => {
     const item = matchGuest(id)

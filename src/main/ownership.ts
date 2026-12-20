@@ -24,7 +24,7 @@ interface Seat {
   source: Source
   guest?: WebContents
   handoff?: Handoff
-  arriving?: { native: PageKey; url: string }
+  arriving?: { native: PageKey; url: string; child?: boolean }
   edited?: number | 'restored'
   played?: boolean
   pendingPlayback?: PlaybackPoint[]
@@ -161,8 +161,18 @@ function resumeNative(context: WindowContext, source: Source, guest: WebContents
   return { resumed: true, native }
 }
 
+// Chromium creates a child synchronously, before the sidebar can select
+// its new tab. Only that window, profile, page id and initial URL can
+// claim it. No tab state or document data crosses the IPC boundary.
+export function stageChild(context: WindowContext, source: Source, native: PageKey) {
+  seats(context.store).set(source.pageId, {
+    context,
+    source,
+    arriving: { native, url: source.url, child: true },
+  })
+}
+
 export async function reservePage(context: WindowContext, source: Source) {
-  if (!tracked(context)) return { resumed: false }
   const { store, window } = context
   if (window.isDestroyed()) return null
   const group = seats(store)
@@ -176,10 +186,11 @@ export async function reservePage(context: WindowContext, source: Source) {
     prior.arriving.url === source.url &&
     sameDocument(context, source)
   ) {
-    const { native } = prior.arriving
+    const { native, child } = prior.arriving
     prior.arriving = undefined
-    return resumeNative(context, source, prior.guest, native)
+    return { ...resumeNative(context, source, prior.guest, native), resumed: !child }
   }
+  if (!tracked(context)) return { resumed: false }
   const seat: Seat = { context, source }
   if (prior && prior.context !== context && !prior.context.window.isDestroyed()) {
     if (!canFocusChild(window) || !sameDocument(context, source)) return null

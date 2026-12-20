@@ -14,6 +14,9 @@ export const ENGINES: Record<SearchEngine, string> = {
 }
 
 export function documentURL(input: string) {
+  // An ordinary window.open() can start synchronously with a blank
+  // document, then receive content or a destination from its opener.
+  if (input === 'about:blank') return new URL(input)
   return webURL(input) ?? (localFile(input) ? URL.parse(input) : null)
 }
 

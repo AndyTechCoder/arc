@@ -110,13 +110,14 @@ jobs:
             'AppKit video controls' 'Show Media is opt-in' 'undocked DevTools'
             'native Capture menus' 'copying an arrow' 'full-page and portrait captures' 'a pinned extension opens' 'chrome.action.openPopup'
             'Little Arc releases its system shortcut'
+            'window.open keeps its blank' 'a form targeted to a new tab' 'a child closing itself in Split View'
             'Settings uses a fixed frame' 'Settings retains point geometry' 'Settings opens with the keyboard' 'Preferences gives the site first use'
           )
           node_modules/.bin/playwright test \
             appleEvents.spec.ts menuBar.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
             extensionPins.spec.ts devTools.spec.ts captureText.spec.ts site.spec.ts settings.spec.ts shortcutChoice.spec.ts \
-            commandPaint.spec.ts spaceMenu.spec.ts \
+            commandPaint.spec.ts spaceMenu.spec.ts childTabs.spec.ts \
             --grep "$(IFS='|'; echo "${native_checks[*]}")" --reporter=list --output=test-player
       - name: Measure window materials on the hosted desktop
         continue-on-error: true

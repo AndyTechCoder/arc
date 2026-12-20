@@ -28,6 +28,7 @@ export function startNavigation(
   guest: WebContents,
   launch: Launch,
   handoff?: Handoff,
+  adopted = false,
 ) {
   whenMoved(guest, (next) => {
     ctx = next
@@ -35,10 +36,10 @@ export function startNavigation(
   live.set(guest, launch)
   const { library } = ctx
   const { pageId, profileId, url } = launch
-  const saved = webURL(url) ? library.navigation(profileId, pageId, url) : undefined
+  const saved = !adopted && webURL(url) ? library.navigation(profileId, pageId, url) : undefined
   const history = guest.navigationHistory
   let scroll = saved?.scroll
-  let restoring = true
+  let restoring = !adopted
   // Only a settled, top-level web document can update its own record.
   function record() {
     if (guest.isDestroyed() || ctx.window.isDestroyed() || !ownsPage(ctx, launch)) return
@@ -74,6 +75,9 @@ export function startNavigation(
     scroll = position
     record()
   })
+  // Loading a child's request again would lose the original opener,
+  // resubmit a form or replace a document written by its parent.
+  if (adopted) return
   // Chromium handles history entries and navigation itself, including
   // repeated visits to one URL. Only the selected entry issues a request.
   const source = handoff ?? saved

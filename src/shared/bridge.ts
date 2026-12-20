@@ -147,6 +147,7 @@ export interface NativeMenuItem {
 }
 export interface LinkMessage {
   id?: number
+  childPageId?: ID
   url: string
   rect?: { x: number; y: number; width: number; height: number }
   where:
@@ -416,6 +417,7 @@ export interface Events {
   guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number
   closeGuest: number
+  childClosed: number
   historyImportProgress: import('./historyImport').HistoryProgress
   historyChanged: ID
   visitRecorded: ID

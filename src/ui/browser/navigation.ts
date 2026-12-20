@@ -627,7 +627,11 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
     void request('openExternal', msg.url)
     return
   }
-  if (!webURL(msg.url) && !(msg.id === undefined && msg.where === 'foreground' && localFile(msg.url)))
+  if (
+    !webURL(msg.url) &&
+    !(msg.childPageId && msg.url === 'about:blank') &&
+    !(msg.id === undefined && msg.where === 'foreground' && localFile(msg.url))
+  )
     return
   const state = get()
   const { space, profile, page } = current(state)
@@ -645,6 +649,9 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       ? state.peekOwner
       : undefined
   if (original && !msg.spaceId) destination.spaceId = original.spaceId
+  // Pair a live Chromium child by the main process's fresh page id.
+  // Simultaneous opens can have identical addresses or no address yet.
+  const child = msg.childPageId ? { ...pageFor(msg.url), id: msg.childPageId } : undefined
   const where =
     msg.where === 'check' && source
       ? webURL(source.url)?.hostname === webURL(msg.url)?.hostname
@@ -656,10 +663,10 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       if (source) replacePage(source.id, msg.url)
       break
     case 'background':
-      openURL(msg.url, { background: true, destination, referrerId })
+      openURL(msg.url, { background: true, destination, referrerId, page: child })
       break
     case 'foreground':
-      openURL(msg.url, { destination, referrerId })
+      openURL(msg.url, { destination, referrerId, page: child })
       break
     case 'split':
       openURL(msg.url, { axis: 'horizontal' })
@@ -760,6 +767,27 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
   if (clearing) toast(ids.length + ' tab' + (ids.length === 1 ? '' : 's') + ' archived', 'Undo', 'undo')
   focusContent()
   return true
+}
+
+// Chromium has already accepted window.close(). A script can only
+// close its own page, even when it now shares a Split View with a draft.
+export function closeChildPage(pageId: ID) {
+  const { data, spaceId } = get()
+  const tab = findPage(data, pageId)?.tab
+  const pos = tab && locate(data, tab.id, spaceId)
+  if (!tab || !pos) return
+  const active = current().tab?.id === tab.id
+  const activePane = current().page?.id === pageId
+  if (tab.pages.length === 1 && active) {
+    void closeTabs([tab.id], false, false, backToReferrer(data, pageId, spaceId)?.id)
+    return
+  }
+  // Leave another tab's selection, open field and keyboard focus alone.
+  organize((s) => {
+    if (tab.pages.length > 1) separatePage(s.data, tab.id, pageId, pos.spaceId, true)
+    else closeItem(s.data, tab.id, pos.spaceId)
+  })
+  if (activePane) focusContent()
 }
 
 export function closeCurrent() {

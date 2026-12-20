@@ -40,6 +40,8 @@ class NativePage {
   ready = false
   mounted = false
   begin?: () => void
+  private claimTimer?: NodeJS.Timeout
+  private failure?: PageUpdate['data']
   last?: PageLocation
   underlay = false
   layer?: WebFrameMain
@@ -49,8 +51,13 @@ class NativePage {
   constructor(
     public owner: WindowContext,
     prefs: WebPreferences,
+    child?: WebContents,
   ) {
-    this.view = new WebContentsView({ webPreferences: prefs })
+    // Electron reapplies the view preferences when adopting a child.
+    // An empty dictionary would drop the isolated preload and its input handlers.
+    this.view = new WebContentsView(
+      child ? { webContents: child, webPreferences: prefs } : { webPreferences: prefs },
+    )
     // Establish a composited parent even with zero blur. Without its own
     // layer the rounded clip paints over siblings but does not mask the
     // WebContentsView's separately composited surface.
@@ -59,9 +66,23 @@ class NativePage {
     const guest = (this.guest = this.view.webContents)
     this.key = { id: guest.id, token: crypto.randomUUID() }
     pages.set(guest.id, this)
+    if (child) {
+      // Electron emits close just before destroying a script-opened
+      // WebContents. A normal tab disposal has already left the map.
+      // A close or rejected sidebar edit can beat the renderer's reply.
+      this.claimTimer = setTimeout(() => {
+        if (!this.mounted && pages.get(this.key.id) === this) this.dispose()
+      }, 15000).unref()
+      const events: NodeJS.EventEmitter = child
+      events.once('close', () => {
+        if (pages.get(this.key.id) === this) send(this.owner, 'childClosed', this.key.id)
+      })
+    }
     guest.once('destroyed', () => {
+      clearTimeout(this.claimTimer)
       this.releaseLayer()
-      pages.delete(this.key.id)
+      if (pages.delete(this.key.id) && !this.owner.window.isDestroyed())
+        this.owner.window.contentView.removeChildView(this.clip)
     })
     this.install()
     this.attach(owner)
@@ -122,6 +143,7 @@ class NativePage {
     g.on('did-start-navigation', (e) => {
       // A provisional request may be canceled by the current document.
       // Keep that document ready until a replacement actually commits.
+      if (e.isMainFrame && !e.isSameDocument) this.failure = undefined
       this.notify('did-start-navigation', {
         isMainFrame: e.isMainFrame,
         url: e.url,
@@ -144,9 +166,11 @@ class NativePage {
     })
     g.on('did-finish-load', () => this.notify('did-finish-load'))
     g.on('did-stop-loading', () => this.notify('did-stop-loading'))
-    g.on('did-fail-load', (_, errorCode, errorDescription, validatedURL, isMainFrame) =>
-      this.notify('did-fail-load', { errorCode, errorDescription, validatedURL, isMainFrame }),
-    )
+    g.on('did-fail-load', (_, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      const failure = { errorCode, errorDescription, validatedURL, isMainFrame }
+      if (isMainFrame && errorCode !== -3) this.failure = failure
+      this.notify('did-fail-load', failure)
+    })
     g.on('render-process-gone', () => {
       this.ready = false
       this.notify('render-process-gone')
@@ -178,6 +202,7 @@ class NativePage {
   }
   mount() {
     if (this.mounted) return
+    clearTimeout(this.claimTimer)
     this.mounted = true
     if (this.begin) {
       const load = this.begin
@@ -189,7 +214,9 @@ class NativePage {
       if (this.ready) this.notify('dom-ready')
       for (const [channel, value] of this.info)
         this.notify('ipc-message', { channel, args: [value] }, false)
-      if (!g.isLoadingMainFrame()) this.notify('did-finish-load')
+      // An early failure can arrive before the sidebar claims the view.
+      if (this.failure) this.notify('did-fail-load', this.failure)
+      else if (!g.isLoadingMainFrame()) this.notify('did-finish-load')
       this.notify('audio-state-changed', { audible: g.isCurrentlyAudible() })
     }
   }
@@ -294,6 +321,10 @@ class NativePage {
       this.guest.close()
     }
   }
+}
+
+export function adoptNativeChild(ctx: WindowContext, child: WebContents, prefs: WebPreferences) {
+  return new NativePage(ctx, prefs, child).key
 }
 
 export function nativeView(
