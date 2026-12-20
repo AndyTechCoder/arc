@@ -139,6 +139,17 @@ test('Zap inspects without following a link, steps through related groups, and r
   expect(rect.x).toBeCloseTo(screen.x + target.x - 6, 1)
   expect(rect.y).toBeCloseTo(screen.y + target.y + target.height + 12, 1)
   expect((await choices.boundingBox())!.height).toBe(39)
+  // The Mac compositor can present the new shelf before Chromium dispatches
+  // resize. A late viewport update must reposition the selection, not clear it.
+  const shift = (offset: number) =>
+    d.guest(`
+    document.querySelector('#link').style.transform = 'translateY(${offset}px)'
+    window.dispatchEvent(new Event('resize'))
+  `)
+  await shift(16)
+  await expect.poll(async () => (await prompt.boundingBox())?.y).toBeCloseTo(rect.y + 16, 1)
+  await shift(0)
+  await expect.poll(async () => (await prompt.boundingBox())?.y).toBeCloseTo(rect.y, 1)
   await prompt.getByRole('button', { name: 'Cancel' }).click()
   await expect(prompt).toHaveCount(0)
   await expect(inspect).toBeVisible()

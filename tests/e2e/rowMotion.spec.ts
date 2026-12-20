@@ -26,6 +26,7 @@ test('eight rapid close presses in one spot archive eight rows while the departi
       labels: [] as string[],
       clicks: [] as number[],
       durations: [] as number[],
+      firstFrame: [] as string[],
     }
     Object.assign(globalThis, { observation })
     document.addEventListener(
@@ -53,6 +54,16 @@ test('eight rapid close presses in one spot archive eight rows while the departi
         for (const el of record.addedNodes) {
           if (!(el instanceof HTMLElement)) continue
           observation.labels.push(el.dataset.label || '')
+          const [x, y] = observation.targets[0].split('/').slice(-3, -1).map(Number)
+          const stack = document.querySelector('.today .side-row.tab')
+          const moving =
+            stack?.getAnimations({ subtree: true }).filter((anim) => anim.id === 'sidebar-row-motion') ??
+            []
+          // Force the most demanding frame, when the incoming row is still
+          // one full pitch below the pointer. Inspect before painting.
+          for (const anim of moving) anim.currentTime = 0
+          const hit = document.elementFromPoint(x, y)?.closest('.row-close')?.closest('.side-row')
+          observation.firstFrame.push(hit?.getAttribute('aria-label') || 'miss')
           for (const a of el.getAnimations())
             observation.durations.push(Number(a.effect?.getTiming().duration))
         }
@@ -70,6 +81,7 @@ test('eight rapid close presses in one spot archive eight rows while the departi
         clicks: number[]
         labels: string[]
         durations: number[]
+        firstFrame: string[]
       },
   )
   await info.attach('archive-times', { body: JSON.stringify(observed), contentType: 'application/json' })
@@ -79,6 +91,7 @@ test('eight rapid close presses in one spot archive eight rows while the departi
   expect((await d.snapshot()).archive.map((a) => a.tab.id)).toEqual(before.slice(0, 8).reverse())
   expect(observed.durations).toContain(220)
   expect(observed.labels[0]).toBe('Page 9')
+  expect(observed.firstFrame).toEqual(Array.from({ length: 8 }, (_, i) => 'Page ' + (8 - i)))
   await expect(p.locator('.leaving-labels span')).toHaveCount(0)
 })
 

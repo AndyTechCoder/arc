@@ -15,6 +15,8 @@ export interface ZapPick {
   groups: ZapGroup[]
 }
 export type ZapRequest =
+  // Both axes use fractions of the view width. The shelf can commit on
+  // the main thread before the guest receives its new viewport height.
   | { type: 'hover' | 'select'; x: number; y: number }
   | { type: 'preview'; index: number }
   | { type: 'clear' }
@@ -22,6 +24,7 @@ export type ZapResponse =
   | { type: 'hover'; box?: ZapBox }
   | { type: 'select'; pick?: ZapPick }
   | { type: 'preview'; index: number; boxes: ZapBox[] }
+  | { type: 'layout'; box: ZapBox }
   | { type: 'scroll' }
 
 export function zapSlot(fraction: number, groups: number) {

@@ -116,6 +116,8 @@ export class RowMotion extends Component<Props, {}, Snapshot | null> {
         if (a.id === 'sidebar-row-motion' || (a instanceof CSSAnimation && a.animationName === 'arrive'))
           a.cancel()
       }
+      for (const a of row.querySelector(':scope > .row-close')?.getAnimations() ?? [])
+        if (a.id === 'sidebar-row-motion') a.cancel()
     }
     const origin = content.getBoundingClientRect()
     const moves: { row: HTMLElement; x: number; y: number }[] = []
@@ -127,8 +129,17 @@ export class RowMotion extends Component<Props, {}, Snapshot | null> {
       if (Math.abs(x) + Math.abs(y) > 0.5) moves.push({ row, x, y })
     }
     const tidy = get().tidyToday?.[space.id]?.phase === 'settling'
-    for (const { row, x, y } of moves)
+    const archiving = !tidy && previous.space.today.some((k) => before.get(k)?.label)
+    for (const { row, x, y } of moves) {
       this.play(row, [{ translate: x + 'px ' + y + 'px' }, { translate: '0 0' }], tidy ? 225 : 120)
+      // A tap can land during the very first presentation frame of a close.
+      // Put each Today × at its final position straight away, while letting
+      // the rest of the row follow its regular 120 ms slide.
+      if (archiving && !x && y > 0 && row.closest('.today')) {
+        const close = row.querySelector<HTMLElement>(':scope > button.row-close')
+        if (close) this.play(close, [{ translate: '0 ' + -y + 'px' }, { translate: '0 0' }], 120)
+      }
+    }
     // Leave just the outgoing title, without a hit target or a second tab
     // in the accessibility tree. Repeated clicks already reach the next ×.
     for (const { label } of before.values()) {

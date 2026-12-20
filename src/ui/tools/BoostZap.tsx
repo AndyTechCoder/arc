@@ -268,6 +268,12 @@ function Inspector({
         else if (point.current) send({ type: 'hover', ...point.current })
       }
       if (msg.type === 'hover' && !locked.current && point.current) show(msg.box ? [msg.box] : [])
+      if (msg.type === 'layout' && locked.current) {
+        measure()
+        setPick((old) => old && { ...old, box: msg.box })
+        if (groupIndex.current) send({ type: 'preview', index: groupIndex.current })
+        else show([msg.box])
+      }
       if (msg.type === 'preview' && locked.current && groupIndex.current === msg.index) show(msg.boxes)
       if (msg.type !== 'select' || !locked.current) return
       const next = msg.pick
@@ -313,7 +319,7 @@ function Inspector({
       return
     }
     const r = e.currentTarget.getBoundingClientRect()
-    const pos = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }
+    const pos = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.width }
     point.current = pos
     locked.current = selecting
     send({ type: selecting ? 'select' : 'hover', ...pos })

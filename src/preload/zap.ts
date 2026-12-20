@@ -116,6 +116,7 @@ function reply(value: ZapResponse) {
 let active = false
 let pending = 0
 let groups: ZapGroup[] = []
+let selected: Element | undefined
 function changed() {
   if (!active || pending) return
   pending = requestAnimationFrame(() => {
@@ -124,11 +125,17 @@ function changed() {
   })
 }
 document.addEventListener('scroll', changed, { passive: true, capture: true })
-window.addEventListener('resize', changed)
+window.addEventListener('resize', () => {
+  if (active && selected?.isConnected) reply({ type: 'layout', box: bounds(selected) })
+  else changed()
+})
 ipcRenderer.on('zap-point', (_, query: ZapRequest) => {
   active = query.type !== 'clear'
   if (query.type === 'clear') {
     groups = []
+    selected = undefined
+    if (pending) cancelAnimationFrame(pending)
+    pending = 0
     return
   }
   if (query.type === 'preview') {
@@ -136,12 +143,18 @@ ipcRenderer.on('zap-point', (_, query: ZapRequest) => {
     if (group) reply({ type: 'preview', index: query.index, boxes: boxes(group) })
     return
   }
-  const el = document.elementFromPoint(query.x * innerWidth, query.y * innerHeight)
+  const el = document.elementFromPoint(query.x * innerWidth, query.y * innerWidth)
   const target = el && el !== document.body && el !== document.documentElement ? el : undefined
   if (query.type === 'hover') {
+    selected = undefined
     reply({ type: 'hover', box: target && bounds(target) })
     return
   }
+  // Ignore a resize or scroll queued before this click. Its bounding
+  // rectangle is already reflected by this synchronous hit test.
+  if (pending) cancelAnimationFrame(pending)
+  pending = 0
+  selected = target
   groups = target ? alternatives(target) : []
   reply({ type: 'select', pick: target && groups.length ? { box: bounds(target), groups } : undefined })
 })
