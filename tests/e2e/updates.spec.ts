@@ -227,3 +227,76 @@ test('turning off daily checks aborts a pending lookup and leaves manual checks 
   await expect(win.getByRole('status')).toHaveText('Checking for updates...')
   await dismissPanel(d, win, win.getByText('Cancel'))
 })
+
+test('the update pill expands above the dock, and the Library shades the player and notice together', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), d.profile)
+  await d.open(d.url + 'music')
+  await d.ready('Night Train')
+  await d.guest('document.querySelector("audio").play().then(()=>true)')
+  await expect.poll(() => d.guest('document.querySelector("audio").currentTime')).toBeGreaterThan(0)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("#file").click()')
+  await expect(p.locator('.download-bin')).toHaveAttribute('data-file', 'Rome.txt', { timeout: 25000 })
+  const player = p.locator('.mini-player')
+  await expect(player).toBeVisible()
+  await p.mouse.move(470, 300)
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) =>
+    w.webContents.send('arc:notice:buildNotice', { number: 888888, kind: 'available' }),
+  )
+  await win.dispose()
+  const notice = p.locator('.build-offer')
+  await expect(notice).toBeVisible()
+  await d.snap(info.outputPath('build-compact.png'))
+  const compact = (await notice.boundingBox())!
+  expect(compact).toEqual({ x: 8, y: 557, width: 212, height: 24 })
+  expect((await player.boundingBox())?.y).toBe(516)
+  await notice.hover()
+  await expect(notice.locator('.build-message')).toHaveAttribute('aria-expanded', 'true')
+  await expect(notice.getByRole('checkbox', { name: 'Automatic Checks' })).toBeVisible()
+  await d.snap(info.outputPath('build-expanded.png'))
+  const expanded = (await notice.boundingBox())!
+  expect(expanded).toEqual({ ...compact, y: 493, height: 88 })
+  expect((await player.boundingBox())!.y).toBe(452)
+  expect(await notice.locator('.build-view').boundingBox()).toMatchObject({
+    x: 16,
+    y: 549,
+    width: 196,
+    height: 24,
+  })
+  await p.mouse.move(389, 227)
+  await expect.poll(async () => await notice.boundingBox()).toEqual(compact)
+  await p.getByRole('button', { name: 'Library', exact: true }).hover()
+  await expect(p.locator('.recent-files')).toContainText('Rome.txt')
+  await expect(p.locator('.shelf')).toHaveCSS('opacity', '0')
+  await expect(notice).toHaveCSS('opacity', '0')
+  await d.snap(info.outputPath('build-tray.png'))
+  await p.mouse.move(306, 320)
+  await expect(p.locator('.recent-files')).toHaveCount(0)
+  await expect(p.locator('.shelf')).toHaveCSS('opacity', '1')
+  await expect(notice).toHaveCSS('opacity', '1')
+  expect(await notice.boundingBox()).toEqual(compact)
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await expect(p.locator('.app')).toHaveClass(/light-ink/)
+  await notice.hover()
+  await expect(notice.locator('.build-message')).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(async () => await notice.boundingBox()).toEqual(expanded)
+  const pulse = await notice.locator('.build-view').evaluate((el) => {
+    const a = el
+      .getAnimations({ subtree: true })
+      .find((a) => a instanceof CSSAnimation && a.animationName === 'update-shine')
+    if (!a) return
+    a.pause()
+    a.currentTime = 3400
+    return a.effect?.getTiming().duration
+  })
+  expect(pulse).toBe(4000)
+  await d.snap(info.outputPath('build-dark.png'))
+})

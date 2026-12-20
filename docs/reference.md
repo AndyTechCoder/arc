@@ -356,7 +356,7 @@ The [1× and 2× row measurements](https://github.com/VictorKildahl/cra/blob/mai
 
 The pinning film in the disk image gives a 1024 × 640 reference window. The desktop test uses a local travel journal with the same row titles and compares the two Favorite frames, three folders, divider, New Tab, Today, dock and page. Dropping the second tab into the open folder moves its left edge from x 8 to 24 and its top from y 404 to 305.
 
-[Window measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#sidebar-scrolling-arc-1170-25-oct-2026-ax-tree--window-id-captures) and [selection observations](https://github.com/VictorKildahl/cra/issues/47) distinguish the fixed Favorites and header from the scrolling tab list. The list keeps 121 pt of space below a long list and scrolls only as far as needed. A background link can put its parent just out of sight. The jump button returns to that parent. The button size, dark hairline and scroll curve are estimates. This implementation remembers scroll offsets separately for each Space in the window.
+[Window measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#sidebar-scrolling-arc-1170-25-oct-2026-ax-tree--window-id-captures) and [selection observations](https://github.com/VictorKildahl/cra/issues/47) distinguish the fixed Favorites and header from the scrolling tab list. The list keeps 121 pt of space below a long list and scrolls only as far as needed. A background link can put its parent just out of sight. The jump button returns to that parent. The dark hairline and easing curve are estimates. See [the return button measurements](#returning-to-a-tab-outside-the-viewport). This implementation remembers scroll offsets separately for each Space in the window.
 
 The [keyboard measurements](https://github.com/VictorKildahl/cra/issues/1387) and [floating sidebar recording](https://github.com/VictorKildahl/cra/issues/1094) distinguish three uses of Reveal Tab in Sidebar. With the sidebar address visible, focus goes to its search field while a ring moves among the visible rows. With the toolbar visible it reveals the tab. With the sidebar hidden it toggles an overlay without changing the page width.
 
@@ -497,6 +497,12 @@ The separate per-Profile opt-in, first-hover scan, temporary references and rest
 ### Returning to a tab outside the viewport
 
 The [offscreen tab recording](https://github.com/VictorKildahl/cra/issues/1747) shows the 28 pt pale disc, 5 pt between its edge and the divider, and a dark arrow with a 10 × 12 pt ink box. Its three measured diameters are about 28, 30 and 26 pt. The tooltip follows the tab title, including late title changes. On release the control disappears immediately. The 200 ms scroll can be interrupted. AppKit supplies the arrow where available, with a vector fallback elsewhere.
+
+### Update notice in the sidebar
+
+[The recording above](https://github.com/VictorKildahl/cra/issues/1747) has a 24 pt update pill below Now Playing. After a 300 ms hover, the panel grows upward to 88 pt. At full size it has a 24 pt header, 32 pt checkbox area and 24 pt action inside 8 pt insets. The light passed across the action at roughly 25.3, 29.3, 33.3 and 37.3 seconds. We approximate it with rotating gradients tinted by the current Space. The panel and player sit behind the same shade when recent files appear.
+
+The control here reads **Automatic Checks**. It only controls the optional daily query to GitHub. The action shows the build number and opens the manual update window. These builds have no signing identity for unattended updates.
 
 ## Library Media
 

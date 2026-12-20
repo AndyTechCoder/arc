@@ -1982,7 +1982,7 @@
   }
 }
 
-.build-banner {
+.build-installed {
   flex: none;
   position: relative;
   margin-block: 4px 2px;
@@ -1998,7 +1998,7 @@
     opacity: 0;
   }
 }
-.build-message {
+.build-summary {
   display: flex;
   width: 100%;
   text-align: left;
@@ -2008,13 +2008,13 @@
   padding: 0 24px 0 10px;
   line-height: 15px;
 }
-.build-message:hover {
+.build-summary:hover {
   background: rgb(var(--rgb) / 0.04);
 }
-.build-message:active {
+.build-summary:active {
   background: rgb(var(--rgb) / 0.08);
 }
-.build-message > span {
+.build-summary > span {
   width: 23px;
   height: 23px;
   flex: none;
@@ -2025,7 +2025,7 @@
   background: linear-gradient(#4a9dff, #127bf5);
   box-shadow: inset 0 1px #fff4;
 }
-.build-message > .build-heart {
+.build-summary > .build-heart {
   background: linear-gradient(#ff7c96, #ee3d5a);
   animation: build-heart 0.58s ease-in-out 0.2s 2;
 }
@@ -2037,15 +2037,15 @@
     transform: scale(0.97);
   }
 }
-.build-message > div {
+.build-summary > div {
   min-width: 0;
 }
-.build-message strong {
+.build-summary strong {
   display: block;
   font-weight: 590;
   font-size: 12px;
 }
-.build-message small {
+.build-summary small {
   display: block;
   font-size: 11px;
   opacity: 0.68;
@@ -2065,4 +2065,203 @@
 .build-close:hover {
   background: var(--hover-fill);
   opacity: 1;
+}
+
+/* The update notice is the last row above the dock. It grows upward,
+   keeping the dock and the lower edge of the offer fixed. */
+.shelf:has(+ .build-offer) {
+  padding-top: 8px;
+}
+.build-offer {
+  --offer-surface: #fff;
+  --offer-text: #0a0a0c;
+  --offer-peak: color-mix(in srgb, var(--accent) 40%, white);
+  --offer-low: color-mix(in srgb, var(--base) 30%, white);
+  height: 24px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin-block: 8px 9px;
+  overflow: clip;
+  position: relative;
+  app-region: no-drag;
+  border-radius: 12px;
+  color: var(--ink);
+  background: rgb(var(--rgb) / 0.08);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--rgb) / 0.1),
+    0 0 0 0.5px rgb(var(--rgb) / 0.08);
+  font-size: 12px;
+  line-height: 15px;
+  transition:
+    height 175ms cubic-bezier(0.25, 0.68, 0.35, 1),
+    background-color 75ms ease,
+    box-shadow 90ms ease,
+    color 100ms ease;
+}
+.light-ink .build-offer {
+  --offer-surface: color-mix(in srgb, var(--tone-deep) 5%, black);
+  --offer-text: white;
+  --offer-peak: oklch(from var(--tone-light) 0.68 min(0.071, c) h);
+  --offer-low: color-mix(in srgb, var(--base) 48%, #080912);
+  color: white;
+}
+.build-offer:hover {
+  background: rgb(var(--rgb) / 0.17);
+}
+.build-offer.open {
+  height: 88px;
+  color: var(--offer-text);
+  background: var(--offer-surface);
+  box-shadow:
+    0 0 0 0.75px rgb(var(--rgb) / 0.08),
+    0 2px 6px #0001;
+  transition:
+    height 175ms cubic-bezier(0.25, 0.68, 0.35, 1),
+    background-color 150ms ease,
+    box-shadow 160ms ease,
+    color 100ms ease;
+}
+.build-message {
+  position: relative;
+  flex: none;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  padding-inline: 8px;
+  height: 24px;
+  font: inherit;
+  font-weight: 520;
+  color: inherit;
+}
+.build-offer.open .build-message {
+  box-shadow: inset 0 -1px rgb(var(--rgb) / 0.14);
+}
+.build-offer-options {
+  flex: none;
+  padding: 0 8px 8px;
+  display: grid;
+  grid-template-rows: 32px 24px;
+  opacity: 0;
+  transition: opacity 100ms;
+}
+.build-offer.open .build-offer-options {
+  opacity: 1;
+  transition-delay: 40ms;
+}
+.build-offer-options label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, currentColor 75%, transparent);
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 465;
+}
+.build-offer-options label:hover {
+  color: inherit;
+}
+.build-offer-options input {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid currentColor;
+  color: inherit;
+  padding: 0;
+  margin: 0;
+  border-radius: 2px;
+}
+.build-offer-options input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.build-offer-options label > svg {
+  margin-left: -17px;
+  margin-right: 1px;
+  pointer-events: none;
+}
+.build-offer-options input:not(:checked) + svg {
+  visibility: hidden;
+}
+.build-view {
+  display: grid;
+  place-items: center;
+  color: inherit;
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--offer-low);
+  height: 24px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.build-view::before {
+  content: '';
+  position: absolute;
+  width: 128%;
+  aspect-ratio: 1;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  background:
+    radial-gradient(
+      circle at center,
+      color-mix(in srgb, var(--offer-peak) 38%, var(--offer-low)),
+      transparent 12%
+    ),
+    radial-gradient(
+      ellipse 13% 41% at 50% 17%,
+      var(--offer-peak) 12%,
+      color-mix(in srgb, var(--offer-peak) 90%, transparent) 44%,
+      transparent
+    ),
+    radial-gradient(
+      ellipse 13% 41% at 50% 83%,
+      var(--offer-peak) 12%,
+      color-mix(in srgb, var(--offer-peak) 90%, transparent) 44%,
+      transparent
+    );
+}
+.build-offer.open .build-view::before {
+  animation: update-shine 4s linear infinite;
+}
+@keyframes update-shine {
+  from {
+    transform: rotate(-65deg);
+  }
+  to {
+    transform: rotate(115deg);
+  }
+}
+.build-view::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(var(--rgb) / 0.1);
+}
+.build-view:hover::after {
+  background: rgb(var(--rgb) / 0.06);
+}
+.build-view:active::after {
+  background: #0002;
+}
+.build-view > span {
+  position: relative;
+}
+.light-ink .build-view > span {
+  text-shadow: 0 0.5px 2px #10102170;
+}
+.build-offer .build-close {
+  opacity: 0;
+  top: 12px;
+  right: 2px;
+  transition: opacity 100ms;
+}
+.build-offer :is(.build-close:hover, .build-close:focus-visible) {
+  opacity: 0.82;
+}
+.build-offer:has(.build-close:hover) .build-message {
+  padding-right: 22px;
 }

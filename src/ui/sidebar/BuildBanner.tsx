@@ -1,36 +1,97 @@
-import { ArrowUp, Heart, X } from 'lucide-react'
-import { request, useUI, notifyError } from '../store'
+import { useEffect, useState } from 'react'
+import { Check, Heart, X } from 'lucide-react'
+import type { BuildNotice } from '../../shared/updates'
+import { request, useUI, notifyError, patchWorkspace } from '../store'
 
 export function BuildBanner() {
   const notice = useUI((s) => s.buildNotice)
   if (!notice) return null
+  return <BuildOffer key={notice.kind + '-' + notice.number} notice={notice} />
+}
+
+function BuildOffer({ notice }: { notice: BuildNotice }) {
   const installed = notice.kind === 'updated'
-  const title = installed
-    ? 'Updated!'
-    : notice.kind === 'available'
-      ? 'New Arc Version Available'
-      : 'Latest Desktop Build'
-  const perform = (action: 'open' | 'dismiss') => {
+  const [pointing, point] = useState(false)
+  const [expanded, expand] = useState(false)
+  const [keyboard, focus] = useState(false)
+  const enabled = useUI((s) => s.data.settings.autoCheckUpdates)
+  useEffect(() => {
+    if (!pointing) {
+      expand(false)
+      return
+    }
+    const timer = setTimeout(() => expand(true), 300)
+    return () => clearTimeout(timer)
+  }, [pointing])
+  const open = expanded || keyboard
+  function perform(action: 'open' | 'dismiss') {
     void request('buildAction', { ...notice, action }).catch(notifyError)
   }
-  return (
-    <div className="build-banner" role="status">
-      <button className="build-message" onClick={() => perform('open')} title={title}>
-        <span className={installed ? 'build-heart' : ''} aria-hidden>
-          {installed ? (
+  const dismiss = (
+    <button className="build-close" aria-label="Dismiss update" onClick={() => perform('dismiss')}>
+      <X size={13} strokeWidth={2.4} />
+    </button>
+  )
+  if (installed)
+    return (
+      <div className="build-banner build-installed" role="status">
+        <button className="build-summary" onClick={() => perform('open')}>
+          <span className="build-heart" aria-hidden>
             <Heart size={14} strokeWidth={1.3} fill="currentColor" />
-          ) : (
-            <ArrowUp size={16} strokeWidth={2.6} />
-          )}
-        </span>
-        <div>
-          <strong className="truncate">{title}</strong>
-          <small>{installed ? 'See What’s New' : 'View Build ' + notice.number}</small>
-        </div>
+          </span>
+          <div>
+            <strong>Updated!</strong>
+            <small>See What’s New</small>
+          </div>
+        </button>
+        {dismiss}
+      </div>
+    )
+  const name = notice.kind === 'available' ? 'New Arc Version Available' : 'Latest Desktop Build'
+  return (
+    <div
+      className={'build-banner build-offer' + (open ? ' open' : '')}
+      role="status"
+      onMouseEnter={() => point(true)}
+      onMouseLeave={() => point(false)}
+      onFocus={(e) => {
+        if (e.target.matches(':focus-visible')) focus(true)
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) focus(false)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation()
+          e.currentTarget.querySelector<HTMLButtonElement>('.build-message')?.focus()
+          focus(false)
+          expand(false)
+        }
+      }}
+    >
+      <button className="build-message" aria-expanded={open} onClick={() => perform('open')}>
+        <span className="truncate">{name}</span>
       </button>
-      <button className="build-close" aria-label="Dismiss update" onClick={() => perform('dismiss')}>
-        <X size={13} strokeWidth={2.4} />
-      </button>
+      <div className="build-offer-options" inert={!open}>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!enabled}
+            onChange={(event) => {
+              const checked = event.target.checked
+              patchWorkspace((d) => {
+                d.settings.autoCheckUpdates = checked
+              })
+            }}
+          />
+          <Check size={10} strokeWidth={3.2} aria-hidden />
+          Automatic Checks
+        </label>
+        <button className="build-view" onClick={() => perform('open')}>
+          <span>View Build {notice.number}</span>
+        </button>
+      </div>
+      {dismiss}
     </div>
   )
 }
