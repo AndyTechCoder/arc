@@ -469,7 +469,7 @@ export function moveItems(data: Workspace, selection: ID[], dest: Position, reve
   }
   target.splice(Math.max(0, index), 0, ...ids)
   if (dest.folderId && reveal) (data.items[dest.folderId] as Folder).open = true
-  if (dest.zone === 'pinned') spaceById(data, dest.spaceId).collapsed = false
+  if (dest.zone === 'pinned' && reveal) spaceById(data, dest.spaceId).collapsed = false
   repairSelections(data)
   return true
 }

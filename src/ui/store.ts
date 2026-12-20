@@ -204,8 +204,12 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   }
   status?: { pageId: ID; url: string; leaving?: boolean }
   linkKeys?: import('../shared/linkPreview').LinkKeys
+  // A tab dropped on a collapsed heading stays open without becoming
+  // that heading's preview until it comes back on screen.
+  concealedPin?: ID
   drag?: {
     ids: ID[]
+    collapsedHeader?: ID
     pageId?: ID
     x: number
     y: number
@@ -380,6 +384,13 @@ function reconcile(s: BrowserState) {
   )
     s.selected[space.id] = space.activeId
   const { tab } = current(s)
+  if (
+    s.concealedPin &&
+    (s.concealedPin !== tab?.id ||
+      !space.pinned.includes(s.concealedPin) ||
+      !(s.layout.collapsed[space.id] ?? space.collapsed))
+  )
+    s.concealedPin = undefined
   if (s.peekOwner && s.peekOwner !== tab?.id) syncPeeks(s, tab?.id)
   if (
     s.status &&
@@ -508,6 +519,7 @@ function commit(edit: Edit, record = false) {
     state =
       next.data !== state.data ||
       next.spaceId !== state.spaceId ||
+      (next.layout.collapsed !== state.layout.collapsed && !!next.concealedPin) ||
       next.peek !== state.peek ||
       next.little !== state.little ||
       (next.layout.folders !== state.layout.folders && !!next.layout.peeked) ||

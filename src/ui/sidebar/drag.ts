@@ -43,6 +43,22 @@ function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: I
   const spaceButton = el?.closest<HTMLElement>('[data-space]')
   if (spaceButton?.dataset.space)
     return { target: { spaceId: spaceButton.dataset.space, zone: 'pinned' } }
+  // The collapsed name spans both gutters, including the area we would
+  // otherwise offer for the first Favorite when its grid is empty.
+  if (space.pinned.length && (state.layout.collapsed[spaceId] ?? space.collapsed)) {
+    const header = document.querySelector('.space-page.outgoing .space-heading.collapsed')
+    const deck = header?.closest('.space-deck')?.getBoundingClientRect()
+    const box = header?.getBoundingClientRect()
+    if (
+      box &&
+      deck &&
+      y >= Math.max(box.top, deck.top) &&
+      y < Math.min(box.bottom, deck.bottom) &&
+      x >= deck.left &&
+      x < deck.right
+    )
+      return { collapsedHeader: spaceId, target: { spaceId, zone: 'pinned' } }
+  }
   const node = el?.closest<HTMLElement>('[data-item]')
   const id = node?.dataset.item
   const folder = drag.ids.some((id) => state.data.items[id]?.kind === 'folder')
@@ -200,6 +216,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     const step =
       scroll ||
       drag.easel ||
+      drag.collapsedHeader ||
       drag.split ||
       drag.slot !== undefined ||
       drag.y < box.top + 42 ||
@@ -402,7 +419,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
             const copy = duplicate(s.data, item, target)
             if (copy) {
               copies.set(item, copy)
-              revealItem(s, copy, target.spaceId)
+              if (!drag.collapsedHeader) revealItem(s, copy, target.spaceId)
             }
           }
         })
@@ -410,7 +427,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
       } else {
         const follow =
           traveled && drag.target.spaceId === get().spaceId && state.spaceId !== get().spaceId
-        void moveTo(ids, drag.target, follow, !drag.target.folderId)
+        void moveTo(ids, drag.target, follow, !drag.target.folderId && !drag.collapsedHeader)
       }
     }
   }

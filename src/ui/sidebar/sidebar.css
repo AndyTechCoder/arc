@@ -553,7 +553,16 @@
   color: rgb(var(--rgb) / 0.46);
   --space-symbol: rgb(var(--rgb) / 0.59);
 }
-.space-heading:not(.unpinned, .renaming, .choosing-icon):is(
+.space-heading.pin-drop {
+  margin-inline: -8px;
+  padding-inline: 13px 13.5px;
+  border-radius: 0;
+  backdrop-filter: brightness(1.12);
+}
+.light-ink .space-heading.pin-drop {
+  background: rgb(255 255 255 / 0.09);
+}
+.space-heading:not(.unpinned, .renaming, .choosing-icon, .pin-drop):is(
     :hover,
     .showing-menu,
     :has(:focus-visible)
@@ -561,7 +570,7 @@
   background: var(--hover-fill);
 }
 .app.light-ink
-  .space-heading:not(.unpinned, .renaming, .choosing-icon):is(
+  .space-heading:not(.unpinned, .renaming, .choosing-icon, .pin-drop):is(
     :hover,
     .showing-menu,
     :has(:focus-visible)
@@ -675,7 +684,7 @@
   font-size: 10px;
   font-weight: 600;
 }
-.space-heading:is(:hover, .showing-menu, :has(:focus-visible)) .space-edit {
+.space-heading:not(.pin-drop):is(:hover, .showing-menu, :has(:focus-visible)) .space-edit {
   opacity: 1;
   width: 26px;
 }

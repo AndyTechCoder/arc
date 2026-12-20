@@ -198,3 +198,132 @@ test('Library edits the Space name in place with a single click and marks the ic
   await expect(card.locator('.manager-name')).toHaveText('Expeditions')
   await expect(p.locator('.library')).toBeVisible()
 })
+
+test('a drop on a collapsed Space name appends a pin and keeps its live page without revealing a row', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("input").value = "A room for May"')
+  const before = (await d.snapshot()).spaces[0]
+  const id = before.activeId!
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const source = p.locator('.today [data-item="' + id + '"]')
+  const header = p.locator('.space-heading')
+  const name = header.locator('.space-name')
+  const pins = p.locator('.pinned .side-row')
+  await name.click()
+  await expect(pins).toHaveCount(0)
+  await p.mouse.move(500, 325)
+  const box = (await header.boundingBox())!
+  await d.snap(info.outputPath('pin-before.png'))
+  await source.hover()
+  await p.mouse.down()
+  await p.mouse.move(106, box.y + 18, { steps: 9 })
+  await expect(header).toHaveClass(/pin-drop/)
+  await expect(header).toHaveCSS('border-radius', '0px')
+  await expect(header.locator('.space-edit')).toHaveCSS('opacity', '0')
+  await expect(header.locator('.collapse-space svg')).toHaveCSS('opacity', '1')
+  await expect(p.locator('.pinned')).not.toHaveClass(/drop-zone/)
+  expect(await header.boundingBox()).toEqual({ x: 0, y: box.y, width: 228, height: 36 })
+  await p.mouse.move(1, box.y + 5)
+  await expect(header).toHaveClass(/pin-drop/)
+  await p.mouse.move(227, box.y + 31)
+  await expect(header).toHaveClass(/pin-drop/)
+  // Keep the full-size drag image attached to its pickup point. Holding
+  // it on the right leaves the name and the left gutter unobstructed.
+  await d.snap(info.outputPath('pin-over.png'))
+  const samples = await d.app.evaluate(
+    ({ nativeImage }, { files, y }) =>
+      files.map((file) => {
+        const image = nativeImage.createFromPath(file)
+        const scale = image.getSize().width / 1024
+        return [-2, 0, 17, 35, 37].map((dy) => {
+          const pixel = image.crop({
+            x: Math.round(3 * scale),
+            y: Math.round((y + dy) * scale),
+            width: 1,
+            height: 1,
+          })
+          return Array.from(pixel.toBitmap().subarray(0, 3))
+        })
+      }),
+    { files: [info.outputPath('pin-before.png'), info.outputPath('pin-over.png')], y: box.y },
+  )
+  for (const [i, colors] of samples[0].entries()) {
+    const brightness = i === 0 || i === 4 ? 1 : 1.12
+    for (const [c, value] of colors.entries())
+      expect(Math.abs(samples[1][i][c] - Math.min(255, value * brightness))).toBeLessThan(7)
+  }
+  await p.mouse.up()
+  await expect(source).toHaveCount(0)
+  await expect(header).not.toHaveClass(/pin-drop/)
+  await expect(header).toHaveClass(/collapsed/)
+  await expect(pins).toHaveCount(0)
+  await expect(p.locator('.side-row.current')).toHaveCount(0)
+  const after = await d.snapshot()
+  expect(after.spaces[0].activeId).toBe(id)
+  expect(after.spaces[0].pinned).toEqual([...before.pinned, id])
+  expect(after.items[id]).toMatchObject({ pages: [{ home: { url: d.url } }] })
+  const value = () => d.guest('document.querySelector("input").value')
+  await expect.poll(value).toBe('A room for May')
+  await d.snap(info.outputPath('pin-held.png'))
+  await p.locator('.today [data-item]').first().click()
+  await d.ready('Italian Gardens')
+  await p.keyboard.down('Control')
+  await d.guestKey('Tab', ['control'])
+  await expect(p.getByRole('listbox', { name: 'Recent Tabs' })).toBeVisible()
+  await p.keyboard.up('Control')
+  await expect(header).toHaveClass(/collapsed/)
+  await expect(pins).toHaveCount(1)
+  await expect(pins).toHaveAttribute('data-item', id)
+  await expect.poll(value).toBe('A room for May')
+  await name.click()
+  await expect(pins).toHaveCount(3)
+  await expect(pins.last()).toHaveClass(/current/)
+})
+
+test('collapsed Space drop beats an empty Favorites hit area, respects Escape and Option-copies', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.getByRole('button', { name: 'Dismiss Favorites' }).click()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const before = (await d.snapshot()).spaces[0]
+  const id = before.activeId!
+  const header = p.locator('.space-heading')
+  await header.locator('.space-name').click()
+  const source = p.locator('.today [data-item="' + id + '"]')
+  const box = (await header.boundingBox())!
+  for (const copying of [false, true]) {
+    await source.hover()
+    if (copying) await p.keyboard.down('Alt')
+    await p.mouse.down()
+    await p.mouse.move(86, box.y + 14, { steps: 7 })
+    await expect(header).toHaveClass(/pin-drop/)
+    await expect(p.locator('.empty-favorites.receiving')).toHaveCount(0)
+    if (!copying) await p.keyboard.press('Escape')
+    await p.mouse.up()
+    if (copying) await p.keyboard.up('Alt')
+    await expect(header).not.toHaveClass(/pin-drop/)
+    await expect(header).toHaveClass(/collapsed/)
+    await expect(p.locator('.pinned .side-row')).toHaveCount(0)
+    await expect(source).toHaveClass(/current/)
+    const data = await d.snapshot()
+    expect(data.profiles[0].favorites).toHaveLength(0)
+    expect(data.spaces[0].today).toEqual(before.today)
+    const pinned = data.spaces[0].pinned
+    if (!copying) expect(pinned).toEqual(before.pinned)
+    else {
+      expect(pinned.slice(0, -1)).toEqual(before.pinned)
+      const copy = pinned.at(-1)!
+      expect(copy).not.toBe(id)
+      expect(data.items[copy]).toMatchObject({ sleeping: true, pages: [{ home: { url: d.url } }] })
+    }
+  }
+})

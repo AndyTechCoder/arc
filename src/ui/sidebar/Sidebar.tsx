@@ -382,6 +382,7 @@ function SpaceHeader({ space }: { space: Space }) {
       className={[
         'space-heading',
         collapsed && hasPins && 'collapsed',
+        s.drag?.collapsedHeader === space.id && 'pin-drop',
         !hasPins && 'unpinned',
         !space.icon && 'no-icon',
         choosing && 'choosing-icon',
@@ -856,13 +857,19 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
   const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
   const { pinned, today } = space
   const adding = choosingNewTab(s) && space.id === s.spaceId
-  const collapsedPreview = collapsed && tab && locate(s.data, tab.id, space.id)?.zone === 'pinned'
+  const collapsedPreview =
+    collapsed && tab && s.concealedPin !== tab.id && locate(s.data, tab.id, space.id)?.zone === 'pinned'
   return (
     <div className="space-list">
       {blank ? <BlankHeader /> : <SpaceHeader space={space} />}
       <TabViewport space={space} active={tab?.id} adding={adding} positions={positions}>
         <div
-          className={'pinned' + (s.drag?.target?.zone === 'pinned' && !s.drag.over ? ' drop-zone' : '')}
+          className={
+            'pinned' +
+            (s.drag?.target?.zone === 'pinned' && !s.drag.over && !s.drag.collapsedHeader
+              ? ' drop-zone'
+              : '')
+          }
         >
           {collapsed ? (
             collapsedPreview ? (

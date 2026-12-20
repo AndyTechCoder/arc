@@ -941,6 +941,8 @@ export async function moveTo(ids: ID[], dest: Position, follow = false, reveal =
       }
       selectTab(s.data, active, dest.spaceId)
       selectInWindow(s, active, dest.spaceId)
+      if (!reveal && dest.zone === 'pinned' && !dest.folderId && !target.pinned.includes(active))
+        s.concealedPin = active
     }
     s.multi = []
     hidePanel(s)
