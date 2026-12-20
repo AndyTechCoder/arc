@@ -42,7 +42,7 @@
   --pref-button: #2d2d2d;
   --pref-popup: #2d2d2d;
   --pref-current: color-mix(in srgb, var(--pref-blue) 10%, var(--pref-bg));
-  --pref-selected: #393939;
+  --pref-selected: #3a3a3a;
   --ui: #c1c1c1;
   --muted: #818181;
 }
@@ -103,7 +103,7 @@
   align-items: center;
   justify-content: center;
   color: var(--pref-title);
-  font-weight: 650;
+  font-weight: 700;
   z-index: 3;
   font-size: 13px;
   position: relative;
@@ -165,13 +165,25 @@
 .settings-window > [role='tablist'] button:nth-child(8) {
   width: 64px;
 }
-.settings-window > [role='tablist'] button span {
+.settings-glyph {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 0.5px;
+}
+#pref-Advanced .settings-glyph {
+  margin-right: 0;
+}
+.settings-window > [role='tablist'] button > span {
+  position: relative;
+  top: -1px;
   max-width: 100%;
   padding: 0 2px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.settings-window > [role='tablist'] button[aria-selected='false']:not(:hover) svg {
+.settings-window > [role='tablist'] button[aria-selected='false']:not(:hover) .settings-glyph {
   color: var(--pref-symbol);
 }
 .settings-window > [role='tablist'] button:hover {
@@ -191,13 +203,26 @@
   box-shadow: inset 0 -1px #292929;
 }
 .dark.dark-desktop .settings-window > [role='tablist'] button[aria-selected='true'] {
-  border-radius: 8px;
-  background: linear-gradient(#3f3f3f, var(--pref-selected) 70%, #353535);
+  /* Both rims reflect the light. The narrow first two stops keep the
+     half-point highlight visible at 2x and average to a single line at 1x. */
+  border-radius: 10px;
+  corner-shape: var(--continuous);
+  background: linear-gradient(
+    #727272 0.25px,
+    #5b5b5b 0.75px,
+    #464646 1.25px,
+    #3f3f3f 2.5px,
+    var(--pref-selected) 5.5px,
+    var(--pref-selected) calc(100% - 5.5px),
+    #3f3f3f calc(100% - 2.5px),
+    #464646 calc(100% - 1.25px),
+    #585858 calc(100% - 0.75px),
+    #707070 calc(100% - 0.25px)
+  );
   box-shadow:
-    inset 0 1px 0 #ffffff16,
-    inset 0 -1px 0 #ffffff0b,
-    0 0 0 0.75px #0004,
-    0 2px 8px #0002;
+    0.5px 0 0 #0008,
+    -0.5px 0 0 #0008,
+    0 1px 4px #0001;
 }
 .settings-body {
   flex: 1;

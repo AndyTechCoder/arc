@@ -105,7 +105,9 @@ export function Settings() {
             }}
             onClick={() => settings(id)}
           >
-            <ToolbarGlyph name={id} />
+            <i aria-hidden className="settings-glyph">
+              <ToolbarGlyph name={id} />
+            </i>
             <span>{id === 'Account' ? display : id}</span>
           </button>
         ))}

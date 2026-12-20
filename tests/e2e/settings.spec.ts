@@ -77,6 +77,10 @@ test('Settings uses a fixed frame, precise cards, independent Profiles and immed
   await expect(page.locator('.settings-window')).toBeVisible()
   await page.getByRole('button', { name: 'Profile Settings…' }).click()
   await expect(page.getByRole('tab', { name: 'Profiles' })).toHaveAttribute('aria-selected', 'true')
+  if (process.platform === 'darwin') {
+    for (const name of ['General', 'Profiles', 'Shortcuts', 'Advanced'])
+      await expect(page.locator('#pref-' + name + ' [data-system-symbol]')).toBeVisible()
+  }
   await page.screenshot({ path: info.outputPath('profiles.png') })
   expect(await page.locator('.profile-settings-grid').boundingBox()).toEqual({
     x: 64,
@@ -429,7 +433,35 @@ test('Shortcuts shows the desktop accent and blinks twice before winking on its 
   await expect(p.locator('.app.settings')).toHaveCSS('background-color', 'rgb(27, 27, 27)')
   await expect(shortcuts).toHaveCSS('color', 'rgb(255, 69, 77)')
   await p.mouse.move(50, 100)
-  await p.screenshot({ path: info.outputPath('shortcuts-accent.png') })
+  const shot = info.outputPath('shortcuts-accent.png')
+  await p.screenshot({ path: shot })
+  const chip = (await shortcuts.boundingBox())!
+  expect(chip).toMatchObject({ y: 32, width: 63, height: 48 })
+  // Average each one-point strip, including both physical rows at 2x.
+  const [above, top, belowTop, middle, aboveBottom, bottom] = await d.app.evaluate(
+    ({ nativeImage }, { shot, chip }) => {
+      const image = nativeImage.createFromPath(shot)
+      const scale = image.getSize().width / 684
+      return [-3, 0, 2, 25, 45, 47].map((y) => {
+        const strip = image
+          .crop({
+            x: Math.round((chip.x + 17) * scale),
+            y: (chip.y + y) * scale,
+            width: 29 * scale,
+            height: scale,
+          })
+          .toBitmap()
+        let sum = 0
+        for (let i = 1; i < strip.length; i += 4) sum += strip[i]
+        return Math.round((sum * 4) / strip.length)
+      })
+    },
+    { shot, chip },
+  )
+  expect(Math.abs(above - 33)).toBeLessThanOrEqual(4)
+  expect(Math.abs(middle - 58)).toBeLessThanOrEqual(4)
+  for (const edge of [top, bottom]) expect(Math.abs(edge - 101)).toBeLessThanOrEqual(6)
+  for (const inside of [belowTop, aboveBottom]) expect(Math.abs(inside - 63)).toBeLessThanOrEqual(4)
   await general.click()
   await p.emulateMedia({ reducedMotion: 'no-preference' })
   for (let i = 0; i < 2; i++) {

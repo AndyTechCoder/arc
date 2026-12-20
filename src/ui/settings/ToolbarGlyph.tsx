@@ -1,3 +1,4 @@
+import { SystemSymbol } from '../common/SystemSymbol'
 import { MaxGlyph } from './MaxArt'
 
 // Each symbol has its own optical width inside the same 24 pt cell.
@@ -83,7 +84,7 @@ const symbols = {
 }
 export function ToolbarGlyph({ name }: { name: keyof typeof symbols | 'Max' }) {
   if (name === 'Max') return <MaxGlyph />
-  return (
+  const glyph = (
     <svg
       width="24"
       height="24"
@@ -98,4 +99,6 @@ export function ToolbarGlyph({ name }: { name: keyof typeof symbols | 'Max' }) {
       {symbols[name]}
     </svg>
   )
+  if (name === 'Account' || name === 'Icon') return glyph
+  return <SystemSymbol name={`settings${name}`}>{glyph}</SystemSymbol>
 }

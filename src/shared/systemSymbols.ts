@@ -1,6 +1,11 @@
 // Point size and weight select the system drawing. The last two values
 // are the ink box in logical points, independent of AppKit's side bearings.
 export const systemSymbols = {
+  settingsGeneral: ['gearshape', 17, 'regular', 19, 19],
+  settingsProfiles: ['person', 17, 'regular', 15.5, 16.5],
+  settingsLinks: ['macwindow.on.rectangle', 17, 'regular', 22.5, 18.5],
+  settingsShortcuts: ['keyboard', 17, 'regular', 22.5, 14.5],
+  settingsAdvanced: ['slider.horizontal.3', 17, 'regular', 18, 15.5],
   jumpUp: ['arrow.up', 13, 'semibold', 10, 12],
   jumpDown: ['arrow.down', 13, 'semibold', 10, 12],
   previewSearch: ['magnifyingglass', 12, 'regular', 11.5, 11.5],
