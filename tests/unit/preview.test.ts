@@ -66,3 +66,16 @@ test('recent pages match the original service, ignore login redirects and collap
   assert.deepEqual(recentItems('notion', items), [{ ...items[4], title: 'Office' }])
   assert.deepEqual(recentItems('figma', items), [])
 })
+
+test('first-run folder preserves its reading order until one of its pages is visited', () => {
+  const data = createWorkspace('browser')
+  const folder = data.spaces[0].pinned[1]
+  const rows = folderTabs(data, folder)
+  assert.deepEqual(
+    rows.map((row) => row.title),
+    ['Learn Arc in Minutes', 'Essential Shortcuts'],
+  )
+  assert.equal(rows[0].tab.lastActive, rows[1].tab.lastActive)
+  rows[1].tab.lastActive++
+  assert.equal(folderTabs(data, folder)[0].title, 'Essential Shortcuts')
+})

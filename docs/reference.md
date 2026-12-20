@@ -278,6 +278,12 @@ On a Mac, the app asks AppKit for available symbols at the measured point size a
 
 [The floating sidebar](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#library-from-a-hidden-sidebar-measured-arc-11731-18-nov-2026) moves two thirds of the page’s travel toward the left without fading. In full screen the card stays flush to the window. During the slide the renderer draws moving versions of the window buttons, then restores the AppKit controls. The desktop checks sample intermediate positions, reverse direction with Escape, verify the rail stretch, monitor the live page for resize events and check both arrangements in a window and the hidden case in full screen. Trackpad distances use AppKit phase boundaries and Chromium wheel deltas. Physical momentum and the switch to native controls still need checking on Mac hardware.
 
+## Folder preview
+
+[Arc 1.177’s December 18 recordings](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#folder-previews-arc-1171-31-oct-2026-swift-metadata--offline-arc-120-fps-recordings) supersede the earlier estimate for the hover animation. At 430 ms the preview begins a 100 ms ease-in-out reveal. Moving out of both the card and folder for 125 ms reverses it. Scale is 0.8 plus 0.2 times opacity, anchored at the midpoint of the left side. Each row exposes the complete name as a tooltip.
+
+A neutral #606062 tab on the isolated Linux desktop rendered the divider at gray level 59 at both 1× and 2×. At 2× the two upper rim pixels measured 61 and 81. The test checks the rendered pixels, interrupted reversal, delay and intermediate geometry. Different display profiles or backdrops can change the colors.
+
 ## Empty tab area
 
 In [the color comparison](https://github.com/VictorKildahl/cra/issues/669), the empty dark page follows the Space gradient. [Measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#the-empty-card-and-the-gradients-direction-arc-1174-21-nov-2026-issue-669-offline-arc) show a 17–22 level increase per channel on Dark and a 69–80 percent white layer on Light. The browser adds 20 before the window material is composited, keeping its transmission unchanged. The light opacity is interpolated from the theme's brightness. The desktop test samples four heights on dark and pastel themes and compares the pixels with the material alone.

@@ -5,6 +5,7 @@ import { activePage } from '../../shared/workspace'
 import type { HistoryEntry, Page, Tab } from '../../shared/types'
 import { current, dismiss, get, request, useUI, type Panel } from '../store'
 import { Favicon } from '../common/Icons'
+import { SystemSymbol } from '../common/SystemSymbol'
 import { closeTabs, focusTab, joinTabs, openURL } from '../browser/navigation'
 import { copyPages, duplicateTab, execute } from '../browser/actions'
 
@@ -135,7 +136,7 @@ export function TabPreview({ panel }: { panel: Preview }) {
   }
   return (
     <div
-      className={'tab-preview' + (service ? ' recent-pages' : '')}
+      className={'tab-preview' + (service ? ' recent-pages' : ' folder-preview')}
       style={frame}
       role="dialog"
       aria-label={descriptor ? 'Recent ' + descriptor.name + ' Pages' : 'Preview Folder'}
@@ -143,7 +144,11 @@ export function TabPreview({ panel }: { panel: Preview }) {
     >
       {!descriptor ? (
         <label className="preview-search">
-          <Search strokeWidth={2.2} size={13} aria-hidden />
+          <span className="preview-magnifier">
+            <SystemSymbol name="previewSearch">
+              <Search strokeWidth={2.2} size={13} aria-hidden />
+            </SystemSymbol>
+          </span>
           <input
             autoFocus
             spellCheck={false}
@@ -187,6 +192,7 @@ export function TabPreview({ panel }: { panel: Preview }) {
           <button
             id={'preview-result-' + i}
             role="option"
+            title={descriptor ? undefined : row.title}
             key={row.tab?.id ?? row.page.url}
             tabIndex={-1}
             aria-selected={!descriptor && i === selected}

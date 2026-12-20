@@ -102,3 +102,101 @@ test('Recent Pages looks up a Favorite by Profile and service without starting t
   await expect(card).toContainText('Recent Figma files appear here.')
   await expect(p.locator('webview')).toHaveCount(0)
 })
+
+test('folder preview times its two delays separately and scales around the left midpoint in both directions', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.body.style.display="none";document.documentElement.style.background="#606062"')
+  const folder = p.getByRole('button', { name: 'Arc Basics', exact: true })
+  const card = p.locator('.folder-preview')
+  const origin = (await folder.boundingBox())!
+  const center = { x: origin.x + 40, y: origin.y + 18 }
+  await p.mouse.move(125, 58)
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(start + 5000)
+  await p.mouse.move(center.x, center.y)
+  await p.clock.fastForward(429)
+  await expect(card).toHaveCount(0)
+  await p.clock.fastForward(1)
+  await expect(card).toHaveCount(1)
+  await expect(card.getByRole('option').first()).toHaveAttribute('title', 'Learn Arc in Minutes')
+  await expect(card.getByRole('option').last()).toHaveAttribute('title', 'Essential Shortcuts')
+  if (process.platform === 'darwin')
+    await expect(card.locator('[data-system-symbol="previewSearch"]')).toHaveCount(1)
+  const midpoint = async () =>
+    card.evaluate((el) => {
+      const motion = el
+        .getAnimations()
+        .find((a) => a instanceof CSSAnimation && a.animationName === 'folder-reveal')!
+      motion.pause()
+      motion.currentTime = 50
+      const bounds = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      return {
+        opacity: +style.opacity,
+        duration: motion.effect!.getTiming().duration,
+        width: bounds.width,
+        left: bounds.left,
+        center: bounds.top + bounds.height / 2,
+      }
+    })
+  const mid = await midpoint()
+  expect(mid.duration).toBe(100)
+  expect(mid.opacity).toBeCloseTo(0.5, 2)
+  expect(mid.width).toBeCloseTo(216, 1)
+  expect(mid.left).toBeCloseTo(232, 1)
+  expect(mid.center).toBeCloseTo(Math.round(origin.y + origin.height / 2 - 71.5) + 71.5, 1)
+  await card.evaluate((el) => el.getAnimations()[0].finish())
+  await p.clock.runFor(100)
+  const neutral = info.outputPath('preview-neutral.png')
+  await d.snap(neutral)
+  const top = (await card.boundingBox())!.y
+  const gray = await d.app.evaluate(
+    ({ nativeImage }, { neutral, top }) => {
+      const image = nativeImage.createFromPath(neutral)
+      const { width } = image.getSize()
+      const scale = width / 1024
+      const bytes = image.toBitmap()
+      const channel = (offset: number) => bytes[4 * ((top * scale + offset) * width + 441 * scale) + 1]
+      return { scale, outer: channel(-1), inner: channel(0), divider: channel(48 * scale) }
+    },
+    { neutral, top },
+  )
+  expect(Math.abs(gray.divider - 59)).toBeLessThanOrEqual(4)
+  if (gray.scale === 2) {
+    expect(Math.abs(gray.outer - 61)).toBeLessThanOrEqual(4)
+    expect(Math.abs(gray.inner - 81)).toBeLessThanOrEqual(4)
+  }
+  // Pause the real reverse call at its midpoint. setTimeout is on the
+  // page clock, but the compositor has its own high-resolution timeline.
+  await p.evaluate(() => {
+    const reverse = Animation.prototype.reverse
+    Animation.prototype.reverse = function () {
+      reverse.call(this)
+      if (this instanceof CSSAnimation && this.animationName === 'folder-reveal') {
+        Animation.prototype.reverse = reverse
+        this.pause()
+        this.currentTime = 50
+        document.body.dataset.reversed = 'yes'
+      }
+    }
+  })
+  await p.mouse.move(121, 70)
+  await p.clock.fastForward(124)
+  await expect(card).toHaveCSS('opacity', '1')
+  await p.clock.fastForward(1)
+  await expect(p.locator('body')).toHaveAttribute('data-reversed', 'yes')
+  expect(await midpoint()).toEqual(mid)
+  await p.mouse.move(center.x, center.y)
+  await expect(card).toHaveCSS('opacity', '1')
+  await p.mouse.move(121, 70)
+  await p.clock.fastForward(125)
+  await expect(card).toHaveCount(0)
+  await p.clock.resume()
+})

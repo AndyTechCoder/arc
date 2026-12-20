@@ -171,7 +171,16 @@ export function createWorkspace(mode: Mode = 'browser'): Workspace {
       ['arc://basics', 'Learn Arc in Minutes'],
       ['arc://shortcuts', 'Essential Shortcuts'],
     ]) {
-      openTab(data, url, { spaceId: first.id, zone: 'pinned', folderId: basics.id }, title, false)
+      // These two pages arrive together. A clock tick during setup must
+      // not reverse the folder preview before either page is visited.
+      const tab = openTab(
+        data,
+        url,
+        { spaceId: first.id, zone: 'pinned', folderId: basics.id },
+        title,
+        false,
+      )
+      tab.lastActive = welcome.lastActive
     }
     first.activeId = welcome.id
   }

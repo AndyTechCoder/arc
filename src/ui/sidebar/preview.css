@@ -30,6 +30,27 @@
     transform: scale(1);
   }
 }
+.tab-preview.folder-preview {
+  animation: folder-reveal 100ms ease-in-out both;
+  box-shadow:
+    0 0 0 0.5px rgb(61 61 61),
+    inset 0 0 0 0.5px rgb(255 255 255 / 24%),
+    0 9px 29px #0004,
+    0 1px 4px #0002;
+}
+.folder-preview .preview-search {
+  border-bottom-color: rgb(255 255 255 / 14.5%);
+}
+@keyframes folder-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
 .tab-preview::before {
   content: '';
   position: absolute;
@@ -48,7 +69,10 @@
   padding: 0 12px 0 12.5px;
   gap: 9.5px;
 }
-.preview-search svg {
+.preview-magnifier {
+  display: grid;
+  place-items: center;
+  width: 13px;
   color: rgb(255 255 255 / 60%);
   flex: none;
 }

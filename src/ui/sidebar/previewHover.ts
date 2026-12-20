@@ -68,12 +68,15 @@ export function usePreviewHover() {
       clearTimeout(enter)
       row = undefined
     }
-    function cancelExit() {
+    function cancelExit(returning = false) {
       clearTimeout(leave)
       leave = undefined
       if (fade) {
         fade.onfinish = null
-        fade.cancel()
+        if (returning && fade instanceof CSSAnimation) {
+          fade.playbackRate = 1
+          fade.play()
+        } else fade.cancel()
         fade = undefined
       }
     }
@@ -99,34 +102,45 @@ export function usePreviewHover() {
             done()
             return
           }
-          const folder = active.kind === 'folder'
+          if (active.kind === 'folder') {
+            // Reuse the entry animation, including its current position
+            // when a pointer returns before the card has gone away.
+            fade = el
+              .getAnimations()
+              .find((a) => a instanceof CSSAnimation && a.animationName === 'folder-reveal')
+            if (!fade) return done()
+            fade.onfinish = done
+            fade.reverse()
+            return
+          }
           fade = el.animate(
             [
               { opacity: 1, transform: 'scale(1)' },
-              { opacity: 0, transform: folder ? 'scale(1)' : 'scale(.9)' },
+              { opacity: 0, transform: 'scale(.9)' },
             ],
             {
-              duration: folder ? 80 : 68,
+              duration: 68,
               easing: 'ease-out',
               fill: 'both',
             },
           )
           fade.onfinish = done
         },
-        active.kind === 'folder' ? 38 : 170,
+        active.kind === 'folder' ? 125 : 170,
       )
     }
     function over(target: EventTarget | null) {
       const el = target instanceof Element ? target : null
       if (el?.closest('.tab-preview')) {
         cancelEnter()
-        cancelExit()
+        cancelExit(true)
         return
       }
       const next = el?.closest<HTMLElement>('.sidebar [data-item]') ?? undefined
       const active = preview()
       if (active && next?.dataset.item === active.id) {
-        cancelExit()
+        cancelEnter()
+        cancelExit(true)
         return
       }
       if (next === row && next) return
@@ -143,7 +157,7 @@ export function usePreviewHover() {
             present(panel, next)
           }
         },
-        next.classList.contains('folder') ? 450 : 250,
+        next.classList.contains('folder') ? 430 : 250,
       )
     }
     function onOver(e: PointerEvent) {
