@@ -282,9 +282,11 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     {
       label: 'Arc',
       submenu: [
-        ...actions('about', '-', 'settings'),
-        cmd('shareArc', 'Gift Arc to a Friend'),
-        ...actions('defaultBrowser', 'import', 'export', 'checkUpdates', '-'),
+        ...actions('about', '-'),
+        cmd('settings', 'Settings…'),
+        cmd('shareArc', 'Share Arc'),
+        cmd('defaultBrowser', 'Set as Default Browser'),
+        ...actions('-', 'import', 'export', 'checkUpdates', '-'),
         cmd('privacy', 'Privacy Policy'),
         divider,
         ...(mac

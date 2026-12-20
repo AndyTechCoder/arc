@@ -146,6 +146,8 @@ The close control changes to a red confirmation when a Peek has a live microphon
 
 ## Mac menus
 
+[The running app menu](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#default-browser-arc-menu-dia-1542-onboarding-25-oct-2026) shows Settings…, Share Arc and Set as Default Browser followed by a separator. The last of these displays ⌘♡ in the key column on Mac unless the user has assigned a real shortcut. The Shortcuts list uses the Preferences… label from the disk image. About and the sharing sheet identify this build as Arc Rebuilt.
+
 The [File](https://github.com/VictorKildahl/cra/issues/279) and [Tabs](https://github.com/VictorKildahl/cra/issues/622) captures distinguish hidden keyboard commands from the items drawn in the menus. File keeps the Note shortcuts without showing those rows. Share opens the system picker at the top center of a web page and has no effect in an empty Space. Tabs shows the destination of an open Peek or Little Arc. The menu checkmarks track the active window for Stay On Top and the app for Appearance.
 
 Edit follows the 1.178.2 MainMenu file down to the ordering, separator locations, font traits, key equivalents and first-responder actions. On Mac, native editors and [Chromium's view](https://github.com/chromium/chromium/blob/156.0.8078.159/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm) decide which spelling, substitution, transformation, speech and formatting commands are available. Some Cocoa actions are disabled in web forms. Check Spelling While Typing follows the browser's **More Settings → Languages** preference. The browser does not read selected text for case changes.

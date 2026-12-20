@@ -82,14 +82,14 @@ The packaged Mac app has an [AppleScript dictionary](docs/applescript.md) for wi
 
 In **Settings → Shortcuts**, search for a command by name or keys, such as `command e`. Click the white keycap to record a shortcut. Escape cancels and Delete clears it. Selecting **Go to Sidebar Item 9** lets you switch between the last and ninth items and choose whether to include Favorites. Select **Capture…** to change the modifier-drag shortcut. The **…** menu also opens Extension Shortcuts.
 
-On Linux most Command shortcuts use Control. Alt plus a number switches Spaces. Ctrl+Shift+1 through 4 choose split panes, and Ctrl+Alt+Shift+2 starts Capture. In **Preferences → Shortcuts**, **Use Both** gives the site first use of a shortcut. This is the default for Show/Hide Sidebar and Add Split View. If the site handles the shortcut, press it again while the prompt is visible to use the browser action, or click **Edit the shortcut** to change its priority. **Prefer Websites** skips that prompt and is the default for Preferences. **Prefer Arc** runs the browser action first. Under **Advanced**, turn on **Allow window dragging from the top of webpages** to move the browser from the page itself. Text fields, links with hand cursors and the scrollbar remain available. On a Mac with a supported trackpad, the **Haptic feedback when reordering tabs** switch controls the ticks at drop positions and sidebar snap points.
+On Linux most Command shortcuts use Control. Alt plus a number switches Spaces. Ctrl+Shift+1 through 4 choose split panes, and Ctrl+Alt+Shift+2 starts Capture. In **Settings → Shortcuts**, **Use Both** gives the site first use of a shortcut. This is the default for Show/Hide Sidebar and Add Split View. If the site handles the shortcut, press it again while the prompt is visible to use the browser action, or click **Edit the shortcut** to change its priority. **Prefer Websites** skips that prompt and is the default for Preferences. **Prefer Arc** runs the browser action first. Under **Advanced**, turn on **Allow window dragging from the top of webpages** to move the browser from the page itself. Text fields, links with hand cursors and the scrollbar remain available. On a Mac with a supported trackpad, the **Haptic feedback when reordering tabs** switch controls the ticks at drop positions and sidebar snap points.
 
-| Edit a Space | Change a website with a Boost |
-| --- | --- |
+| Edit a Space                                          | Change a website with a Boost                                            |
+| ----------------------------------------------------- | ------------------------------------------------------------------------ |
 | ![The Space theme picker](docs/screenshots/theme.png) | ![The Boost editor over a local sample page](docs/screenshots/boost.png) |
 
-| Peek at a link | Switch between tabs |
-| --- | --- |
+| Peek at a link                                              | Switch between tabs                                                        |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
 | ![Peek over a local sample page](docs/screenshots/peek.png) | ![Five recent tabs in the Tab Switcher](docs/screenshots/tab-switcher.png) |
 
 The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/screenshots/folder-preview.png) show two more states. Screenshots are from [the macOS test run](https://github.com/AndyTechCoder/arc/actions/runs/49909874512). The first is a native window capture. The in-app snapshots omit macOS window buttons.

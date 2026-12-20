@@ -173,6 +173,10 @@ test('the Arc menu exports every Space in one Markdown file directly after Impor
   )
   const start = names.indexOf('import')
   expect(start).toBeGreaterThan(-1)
+  expect((await item(d, 'settings')).label).toBe('Settings…')
+  expect((await item(d, 'shareArc')).label).toBe('Share Arc')
+  expect((await item(d, 'defaultBrowser')).label).toBe('Set as Default Browser')
+  expect(names.indexOf('defaultBrowser')).toBe(start - 2)
   expect(names.slice(start, start + 3)).toEqual(['import', 'export', 'checkUpdates'])
   expect((await item(d, 'export')).label).toBe('Export Data…')
   const file = join(d.profile, 'Arc Data Export.md')
@@ -264,6 +268,8 @@ if (process.platform === 'darwin') {
             length: number
             responder: string
             target: string
+            heart: string
+            command: boolean
           }
         },
         { path, perform, row },
@@ -271,6 +277,7 @@ if (process.platform === 'darwin') {
     await expect
       .poll(() => d.guest('document.hasFocus() && document.activeElement.tagName'))
       .toBe('INPUT')
+    await expect.poll(() => probe()).toMatchObject({ heart: '♡', command: true })
     const read = () => d.guest('document.querySelector("input").value')
     async function transform(row: number, expected: string) {
       await arrow(false)

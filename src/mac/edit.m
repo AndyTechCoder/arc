@@ -30,6 +30,14 @@ static void fontTrait(NSMenu *menu, NSString *title, NSFontTraitMask mask) {
 @end
 @implementation ArcEditMenu
 + (void)install:(id)sender {
+  // The original app menu shows a decorative Command-heart in the key
+  // equivalent column. Never replace a user-assigned shortcut.
+  NSMenu *application = NSApp.mainMenu.itemArray.firstObject.submenu;
+  NSMenuItem *makeDefault = [application itemWithTitle:@"Set as Default Browser"];
+  if (makeDefault && !makeDefault.keyEquivalent.length) {
+    makeDefault.keyEquivalent = @"♡";
+    makeDefault.keyEquivalentModifierMask = NSEventModifierFlagCommand;
+  }
   NSMenu *edit = [NSApp.mainMenu itemWithTitle:@"Edit"].submenu;
   if (!edit) return;
   NSMenu *spelling = [edit itemWithTitle:@"Spelling and Grammar"].submenu;
