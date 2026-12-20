@@ -288,8 +288,6 @@ if (process.platform === 'darwin') {
     await expect
       .poll(() => d.guest('document.hasFocus() && document.activeElement.tagName'))
       .toBe('INPUT')
-    const installed = await probe()
-    console.log('AppKit menu state', installed)
     await expect
       .poll(() => probe())
       .toMatchObject({

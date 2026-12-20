@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #include <node_api.h>
+#import "services.h"
 
 // Let AppKit validate these submenus against the actual first responder.
 // In particular, Chromium can transform selected text in its own view
@@ -31,24 +32,7 @@ static void fontTrait(NSMenu *menu, NSString *title, NSFontTraitMask mask) {
 @implementation ArcEditMenu
 + (void)install:(id)sender {
   NSMenu *application = NSApp.mainMenu.itemArray.firstObject.submenu;
-  // The application's text views use the system pasteboard protocol.
-  // Install a plain AppKit submenu without the Electron model's delegate,
-  // which would otherwise rebuild its contents from an empty template.
-  NSMenuItem *services = [application itemWithTitle:@"Services"];
-  if (application && !services) {
-    NSMenuItem *privacy = [application itemWithTitle:@"Privacy Policy"];
-    NSInteger index = privacy ? [application indexOfItem:privacy] + 1 : application.numberOfItems;
-    services = [application insertItemWithTitle:@"Services" action:NULL keyEquivalent:@"" atIndex:index];
-  }
-  if (services && (!services.submenu || NSApp.servicesMenu != services.submenu)) {
-    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Services"];
-    services.target = nil;
-    services.action = NULL;
-    services.submenu = menu;
-    services.enabled = YES;
-    NSApp.servicesMenu = menu;
-    [NSApp registerServicesMenuSendTypes:@[NSPasteboardTypeString] returnTypes:@[NSPasteboardTypeString]];
-  }
+  attachApplicationServices(application);
   // The original app menu shows a decorative Command-heart in the key
   // equivalent column. Never replace a user-assigned shortcut.
   NSMenuItem *makeDefault = [application itemWithTitle:@"Set as Default Browser"];

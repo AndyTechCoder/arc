@@ -1,30 +1,40 @@
-#import <AppKit/AppKit.h>
+#import "../../src/mac/services.h"
 #include <stdio.h>
 
-// Compare Services registration in the same hosted session, without the
-// browser, a menu template, or any access to the list of installed services.
-static void measure(NSString *stage, NSMenu *appMenu, NSMenuItem *item, NSMenu *expected) {
+// Keep the old bar alive across swaps so the OS cannot detach its item by
+// deallocating it. Check only registration, without listing or invoking any
+// of the user's Services.
+static BOOL verify(NSString *stage, NSMenu *appMenu, NSMenu *expected) {
   NSMenu *current = NSApp.servicesMenu;
+  NSMenuItem *item = [appMenu itemWithTitle:@"Services"];
+  BOOL attached = item && item.submenu && item.submenu.supermenu == appMenu;
+  BOOL same = !expected || item.submenu == expected;
+  BOOL registered = item.submenu == current;
   printf("AppKit Services (%s) present=%d attached=%d same=%d registered=%d\n",
-         stage.UTF8String, current != nil, item.submenu.supermenu == appMenu,
-         item.submenu == expected, current == expected);
+         stage.UTF8String, current != nil, attached, same, registered);
+  return current && attached && same && registered;
 }
 
-static void install(NSString *stage) {
+static BOOL install(NSString *stage, BOOL placeholder) {
+  NSMenu *oldBar = NSApp.mainMenu;
+  NSMenu *old = oldBar.itemArray.firstObject.submenu;
+  NSMenu *expected = NSApp.servicesMenu;
   NSMenu *bar = [[NSMenu alloc] initWithTitle:@"Main Menu"];
   NSMenuItem *application = [bar addItemWithTitle:@"Test" action:NULL keyEquivalent:@""];
   NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"Test"];
   application.submenu = appMenu;
-  NSMenuItem *item = [appMenu addItemWithTitle:@"Services" action:NULL keyEquivalent:@""];
+  if (placeholder) {
+    NSMenuItem *item = [appMenu addItemWithTitle:@"Services" action:NULL keyEquivalent:@""];
+    item.submenu = [[NSMenu alloc] initWithTitle:@"Services"];
+  }
   NSApp.mainMenu = bar;
-  NSMenu *services = [[NSMenu alloc] initWithTitle:@"Services"];
-  item.submenu = services;
-  NSApp.servicesMenu = services;
-  measure(stage, appMenu, item, services);
-  [NSApp registerServicesMenuSendTypes:@[NSPasteboardTypeString] returnTypes:@[NSPasteboardTypeString]];
-  measure(@"registered text", appMenu, item, services);
+  attachApplicationServices(appMenu);
+  if (!verify(stage, appMenu, expected)) return NO;
+  if (expected && [old itemWithTitle:@"Services"].submenu == expected) return NO;
+  expected = NSApp.servicesMenu;
+  attachApplicationServices(appMenu);
   [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
-  measure(@"after run loop", appMenu, item, services);
+  return verify(@"after run loop", appMenu, expected);
 }
 
 int main(void) {
@@ -32,8 +42,9 @@ int main(void) {
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [NSApp finishLaunching];
-    install(@"initial menu");
-    install(@"replacement menu");
+    if (!install(@"initial menu", YES) ||
+        !install(@"replacement menu", YES) ||
+        !install(@"without placeholder", NO)) return 1;
   }
   return 0;
 }
