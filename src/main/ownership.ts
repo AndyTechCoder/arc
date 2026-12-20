@@ -6,6 +6,7 @@ import type { PageKey } from '../shared/nativePage'
 import { webURL } from '../shared/urls'
 import { findPage, locate, spaceById } from '../shared/workspace'
 import { send, type WindowContext } from './windows'
+import { canFocusChild } from './desktopFrame'
 import { moveNativePage, nativeEnabled, prepareNativeMove } from './nativePage'
 import { confirmHandoff, resumeEdit } from './unload'
 import { documentLocation } from './localDocuments'
@@ -44,7 +45,7 @@ function sameDocument(ctx: WindowContext, source: Source) {
 // A renderer may receive a delayed yield immediately after the next focus
 // event. Ask the native window to arbitrate before recreating the guest.
 export function canReclaim(ctx: WindowContext, source: Source) {
-  return !ctx.window.isDestroyed() && ctx.window.isFocused() && sameDocument(ctx, source)
+  return canFocusChild(ctx.window) && sameDocument(ctx, source)
 }
 
 function transfer(source: Source, prior: Seat): Handoff | undefined {
@@ -77,7 +78,7 @@ async function settleEdit(seat: Seat, source: Source, context: WindowContext) {
     Date.now() - edited < 1500 &&
     !guest.isDestroyed() &&
     !context.window.isDestroyed() &&
-    context.window.isFocused() &&
+    canFocusChild(context.window) &&
     guest.getURL() === source.url &&
     history.getActiveIndex() === index &&
     history.getEntryAtIndex(index)?.pageState === start
@@ -181,7 +182,7 @@ export async function reservePage(context: WindowContext, source: Source) {
   }
   const seat: Seat = { context, source }
   if (prior && prior.context !== context && !prior.context.window.isDestroyed()) {
-    if (!window.isFocused() || !sameDocument(context, source)) return null
+    if (!canFocusChild(window) || !sameDocument(context, source)) return null
     if (
       prior.guest &&
       !prior.guest.isDestroyed() &&
@@ -204,7 +205,7 @@ export async function reservePage(context: WindowContext, source: Source) {
       prior.played && prior.guest ? await readPlayback(prior.guest, source.url) : undefined
     if (
       window.isDestroyed() ||
-      !window.isFocused() ||
+      !canFocusChild(window) ||
       !sameDocument(context, source) ||
       group.get(source.pageId) !== prior
     )

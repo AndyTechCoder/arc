@@ -46,6 +46,12 @@ const guestPreferences = new Map<number, Requests['guestInfo'][0]>()
 
 export function visibleGuest(ctx: WindowContext, id: number) {
   if (!guestPreferences.get(id)?.visible) return
+  return guestIfOwned(ctx, id)
+}
+
+// Passive observers can legitimately arrive a frame after handoff. Discard
+// them without trying to configure, sample or control the new owner's page.
+export function guestIfOwned(ctx: WindowContext, id: number) {
   const guest = webContents.fromId(id)
   return guest && !guest.isDestroyed() && hostOfGuest(guest) === ctx.window.webContents
     ? guest
@@ -53,9 +59,8 @@ export function visibleGuest(ctx: WindowContext, id: number) {
 }
 
 export function ownedGuest(ctx: WindowContext, id: number) {
-  const guest = webContents.fromId(id)
-  if (!guest || guest.isDestroyed() || hostOfGuest(guest) !== ctx.window.webContents)
-    throw Error('Tab is no longer available')
+  const guest = guestIfOwned(ctx, id)
+  if (!guest) throw Error('Tab is no longer available')
   return guest
 }
 
@@ -72,7 +77,8 @@ export function scrollPhase(ctx: WindowContext, phase: Events['scrollPhase']) {
 }
 
 export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo'][0]) {
-  const guest = ownedGuest(ctx, settings.id)
+  const guest = guestIfOwned(ctx, settings.id)
+  if (!guest) return
   if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
   const prior = guestPreferences.get(settings.id)
   if (settings.active && !prior?.active) selectGuest(guest)

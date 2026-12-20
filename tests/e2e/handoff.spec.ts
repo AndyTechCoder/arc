@@ -202,6 +202,11 @@ test('both split panes follow rapid focus changes and a history clear discards t
   await b.locator('.side-row.tab').filter({ hasText: 'Italian Gardens' }).click()
   await expect.poll(() => title(b)).toBe('Italian Gardens')
   await expect(a.locator('.elsewhere img')).toHaveCount(2)
+  // Switch once as soon as the first returning pane is mounted, then
+  // cycle the two windows within one handoff interval.
+  await focus(d, a)
+  await a.locator('.page-frame.visible webview').first().waitFor({ state: 'attached' })
+  await focus(d, b)
   for (const win of [a, b, a, b]) await focus(d, win)
   await expect(a.locator('webview')).toHaveCount(0)
   await expect(b.locator('.page-frame.visible webview')).toHaveCount(2)

@@ -72,7 +72,14 @@ import {
   stopDisplay,
   switchDisplay,
 } from './display'
-import { prepareGuest, configureGuest, fetchIcon, operateGuest, ownedGuest } from './guests'
+import {
+  prepareGuest,
+  configureGuest,
+  fetchIcon,
+  operateGuest,
+  guestIfOwned,
+  ownedGuest,
+} from './guests'
 import {
   chooseDirectory,
   controlDownload,
@@ -378,7 +385,10 @@ export function serveIPC(
     },
     calendarPreview,
     mailPreview,
-    toolbarColor: (ctx, { id, dark }) => sampleToolbar(ownedGuest(ctx, id), dark),
+    toolbarColor: (ctx, { id, dark }) => {
+      const guest = guestIfOwned(ctx, id)
+      return guest ? sampleToolbar(guest, dark) : undefined
+    },
     captureViewport: (ctx, id) => captureViewport(ownedGuest(ctx, id)),
     liveCapture,
     easelLink,

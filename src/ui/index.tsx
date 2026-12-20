@@ -448,6 +448,7 @@ async function start() {
   on('focus', (value) =>
     update((s) => {
       s.focused = value
+      if (value) s.focusRevision++
       if (!value && s.toast?.retry) s.toast = undefined
       if (
         !value &&

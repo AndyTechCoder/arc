@@ -15,7 +15,7 @@ import type {
   PageLocation,
 } from '../shared/nativePage'
 import type { WindowOptions } from '../shared/bridge'
-import { foreground } from './desktopFrame'
+import { canFocusChild, foreground } from './desktopFrame'
 import { webURL } from '../shared/urls'
 import { moveGuest, send, type WindowContext } from './windows'
 
@@ -227,9 +227,9 @@ class NativePage {
       if (bounds.underneath) root.addChildView(this.clip, 0)
       else root.addChildView(this.clip)
     }
-    if (visible && chrome && win.isFocused() && !win.webContents.isFocused()) win.webContents.focus()
+    if (visible && chrome && canFocusChild(win) && !win.webContents.isFocused()) win.webContents.focus()
     if (!visible) {
-      if (win.isFocused() && this.guest.isFocused()) win.webContents.focus()
+      if (canFocusChild(win) && this.guest.isFocused()) win.webContents.focus()
       this.clip.setVisible(false)
       return
     }
@@ -283,7 +283,7 @@ class NativePage {
     if (!this.guest.isDestroyed()) {
       const win = this.owner.window
       if (!win.isDestroyed()) {
-        if (win.isFocused() && this.guest.isFocused()) win.webContents.focus()
+        if (canFocusChild(win) && this.guest.isFocused()) win.webContents.focus()
         win.contentView.removeChildView(this.clip)
       }
       this.guest.close()
@@ -364,11 +364,12 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
       }
       break
     case 'chrome':
-      if (ctx.window.isFocused() && page.last?.visible && !ctx.window.webContents.isFocused())
+      if (canFocusChild(ctx.window) && page.last?.visible && !ctx.window.webContents.isFocused())
         ctx.window.webContents.focus()
       break
     case 'focus':
-      if (ctx.window.isFocused() && page.last?.visible && !ctx.shieldPages) g.focus()
+      if (canFocusChild(ctx.window) && page.last?.visible && !ctx.shieldPages && !g.isFocused())
+        g.focus()
       break
     case 'dispose':
       page.dispose()
@@ -446,7 +447,7 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
       g.send(action.channel, ...action.value)
       break
     case 'input':
-      if (page.last?.visible && ctx.window.isFocused() && !ctx.shieldPages)
+      if (page.last?.visible && canFocusChild(ctx.window) && !ctx.shieldPages)
         g.sendInputEvent(action.value)
       break
   }

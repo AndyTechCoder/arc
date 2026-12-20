@@ -11,6 +11,13 @@ export type DesktopFrame = BaseWindow & Pick<BrowserWindow, 'webContents' | 'cap
 // views. This lets a window place a translucent command palette in front
 // of a running website without starting another renderer or recording it.
 const foregrounds = new WeakMap<BaseWindow, WebContentsView>()
+// Some window systems deliver FocusIn on the new frame a few milliseconds
+// before FocusOut on the previous one. Both isFocused() checks can succeed.
+// Only the last activated desktop frame may give keyboard focus to a child.
+let activeFrame: BaseWindow | undefined
+export function canFocusChild(win: BaseWindow) {
+  return !win.isDestroyed() && win.isFocused() && (!foregrounds.has(win) || activeFrame === win)
+}
 const closed = new WeakSet<Electron.WebContents>()
 export const closingControls = (sender: Electron.WebContents) => closed.has(sender)
 export const foreground = (win: BaseWindow) => foregrounds.get(win)
@@ -36,13 +43,31 @@ export function desktopFrame(options: BrowserWindowConstructorOptions, move: boo
   layout()
   base.on('resize', layout)
   base.contentView.on('bounds-changed', layout)
+  // Switching between two windows can queue several activation notices
+  // while the native views are being reparented. A synchronous focus()
+  // in an outgoing notice can raise that window again, even over a more
+  // recent user selection. Wait for the native focus change to finish.
+  let refocus: NodeJS.Immediate | undefined
+  const cancelRefocus = () => {
+    if (refocus) clearImmediate(refocus)
+    refocus = undefined
+  }
+  const deactivate = () => {
+    if (activeFrame === base) activeFrame = undefined
+    cancelRefocus()
+  }
+  base.on('blur', deactivate)
   base.on('focus', () => {
-    // AppKit can deliver one last focus notification while the native
-    // window is gone and its independently owned renderer is still live.
-    if (base.isDestroyed() || wc.isDestroyed()) return
-    if (!base.contentView.children.some((v) => v !== controls && v.getVisible())) wc.focus()
+    activeFrame = base
+    cancelRefocus()
+    refocus = setImmediate(() => {
+      refocus = undefined
+      if (!canFocusChild(base) || wc.isDestroyed() || wc.isFocused()) return
+      if (!base.contentView.children.some((v) => v !== controls && v.getVisible())) wc.focus()
+    })
   })
   base.once('closed', () => {
+    deactivate()
     foregrounds.delete(base)
     // Unloading the controls and detaching WebContentsViews can enqueue
     // final layout IPC after the native window has already gone away.

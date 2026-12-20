@@ -175,6 +175,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   edge: boolean
   edgeFromKey?: boolean
   focused: boolean
+  focusRevision: number
   fullscreen: boolean
   mediaFullscreen?: ID
   find?: {
@@ -629,6 +630,7 @@ export function init(boot: Bootstrap) {
     multi: [],
     closedPins: [],
     focused: !boot.inactive,
+    focusRevision: 0,
     fullscreen: false,
     edge: false,
     intro: !data.onboarded && options.mode === 'browser',

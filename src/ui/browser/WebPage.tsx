@@ -380,7 +380,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   )
   const pinned = !!page?.home
   const active = useUI((s) => current(s).page?.id === id)
-  const focused = useUI((s) => s.focused)
+  const focused = useUI((s) => (s.focused ? s.focusRevision : undefined))
   const floating = useUI((s) => s.edge && visible)
   useEffect(() => {
     if (doc) void doc.view.send('floating-sidebar', floating).catch(() => {})
@@ -397,7 +397,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     // Reconcile both signals against the native window before reclaiming.
     const profileId = runtime?.profileId
     const url = page?.url
-    if (!visible || !focused || !elsewhere || !profileId || !url) return
+    if (!visible || focused === undefined || !elsewhere || !profileId || !url) return
     let stale = false
     // When cycling through windows the compositor can briefly give each
     // one focus. Leave its thumbnail in place until focus has settled.
@@ -408,7 +408,13 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
           update((s) => {
             const p = pageById(s, id)
             const status = s.awake[id]
-            if (!s.focused || !status?.elsewhere || status.profileId !== profileId || p?.url !== url)
+            if (
+              !s.focused ||
+              s.focusRevision !== focused ||
+              !status?.elsewhere ||
+              status.profileId !== profileId ||
+              p?.url !== url
+            )
               return
             s.awake[id] = { ...guestState(p, profileId), waitingForFrame: true }
           })
