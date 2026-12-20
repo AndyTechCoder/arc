@@ -57,6 +57,8 @@ test('archive restores go to the top but the undo-close shortcut keeps the previ
   await d.page.getByLabel('Library', { exact: true }).click()
   await d.page.locator('.library-row').hover()
   await d.page.getByRole('button', { name: 'Restore Tab' }).click()
+  await expect(d.page.locator('.library')).toHaveCount(1)
+  await d.page.getByRole('button', { name: 'Tab restored to Personal. Click to view.' }).click()
   await d.ready('Italian Gardens')
   await expect(rows.nth(0)).toHaveAttribute('data-item', original!)
 })

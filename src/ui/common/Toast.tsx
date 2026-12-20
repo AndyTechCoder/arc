@@ -84,7 +84,7 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
     >
       {standalone ? (
         <button className="toast-link" onClick={activate}>
-          {note.message}
+          <span>{note.message}</span>
         </button>
       ) : (
         <span>{note.message}</span>

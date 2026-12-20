@@ -916,21 +916,30 @@ body.grabbing * {
 .toast button:active {
   transform: scale(0.96);
 }
-.toast .toast-link {
-  font: inherit;
+/* A transform on a pressed button would pull its hit area away from
+   the pointer at the edges. Keep the target still and scale the label. */
+.toast:has(> .toast-link) {
   padding: 0;
+}
+.toast .toast-link {
+  flex: 1;
+  align-self: stretch;
+  font: inherit;
+  padding: 10px 12px;
   height: auto;
+  white-space: normal;
   background: none;
   box-shadow: none;
+  cursor: pointer;
 }
 .toast .toast-link:hover {
   filter: none;
 }
-.toast .toast-link::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  cursor: pointer;
+.toast .toast-link:active {
+  transform: none;
+}
+.toast .toast-link:active > span {
+  transform: scale(0.96);
 }
 .toast.leaving {
   animation: toast-out 82ms ease-in forwards;

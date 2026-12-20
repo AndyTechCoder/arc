@@ -235,3 +235,37 @@ test('internal links can select only a named Space from the first matching rule'
   }
   assert.equal(routedSpace(data, 'arc://settings/content'), undefined)
 })
+
+test('a background Library restore gets a new archive interval without displacing the active page', () => {
+  const data = createWorkspace()
+  const [personal, work] = data.spaces
+  const old = openTab(
+    data,
+    'https://museum.example/',
+    { spaceId: work.id, zone: 'today' },
+    'Museum',
+    false,
+  )
+  old.lastActive = Date.now() - 24 * HOUR
+  const id = personal.activeId
+  const current = openTab(
+    data,
+    'https://travel.example/',
+    { spaceId: work.id, zone: 'today' },
+    'Travel',
+    false,
+  )
+  assert.deepEqual(autoArchive(data, Date.now(), new Set()), [old.id])
+  const ticket = data.archive[0].id
+  const before = Date.now()
+  assert.equal(restore(data, ticket, undefined, 'library'), old.id)
+  assert.equal(data.lastSpaceId, personal.id)
+  assert.equal(personal.activeId, id)
+  assert.equal(work.activeId, null)
+  assert.deepEqual(work.today, [old.id, current.id])
+  assert.equal(old.restoredFrom, ticket)
+  assert.ok(old.receivedAt! >= before)
+  assert.deepEqual(autoArchive(data, old.receivedAt! + 12 * HOUR - 1, new Set([current.id])), [])
+  assert.deepEqual(autoArchive(data, old.receivedAt! + 12 * HOUR, new Set([current.id])), [old.id])
+  validateWorkspace(data)
+})

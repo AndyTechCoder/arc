@@ -476,6 +476,10 @@ The same local AppKit phase monitor used for moving between Spaces also reports 
 
 Tests simulate gesture boundaries around real Chromium wheel events inside a tab, over the browser settings scroll area and on the bar in Little Arc. They cover a hold, reversal, cancellation, inertia, page-owned scrolling and a change of address during a gesture. Physical trackpad response still needs checking on macOS.
 
+## Restoring archived tabs
+
+[The Arc Archive measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#archive-storablearchiveitemsjson) distinguish the Library's Restore button from ⇧⌘T. In the Library, restoring a Today tab places it at the top of its original Space without switching tabs or requesting the page. The Library stays open for the next restore. Clicking anywhere in the 4.85 second confirmation opens the restored tab. Pressing it scales the label while the hit area stays fixed. Reopen Last Closed Tab still selects the tab immediately at the previous position.
+
 ## History
 
 [View History](https://github.com/VictorKildahl/cra/issues/590) opens with ⌘Y in the current Space’s Profile. Archive is separate. For the Chromium content inside the Arc frame, I measured a local Chromium 156 session at pane widths on either side of 1024 px. The compact menu opens a 256 px drawer. On wider panes the same navigation stays on screen. The tabs sit directly under a 56 px header. The first row starts at y = 197 px, with a 36 px pitch and a 32 px checkbox target.

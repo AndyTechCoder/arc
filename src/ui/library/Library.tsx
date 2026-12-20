@@ -120,14 +120,11 @@ function ArchiveList({ query, choices }: Filter) {
   async function menu(entry: ArchiveEntry) {
     const answer = await request('menu', {
       items: [
-        { id: 'restore', label: 'Restore Tab' },
-        { id: 'copy', label: 'Copy URL' },
-        {},
-        { id: 'remove', label: 'Delete from Archive' },
+        { id: 'restore', label: 'Restore' },
+        { id: 'remove', label: 'Delete' },
       ],
     })
     if (answer === 'restore') restoreEntry(entry.id)
-    if (answer === 'copy') await request('clipboard', { text: activePage(entry.tab).url })
     if (answer === 'remove') remove(entry.id)
   }
   if (!items.length)

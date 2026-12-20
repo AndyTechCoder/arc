@@ -580,7 +580,12 @@ export function closeItem(
   for (const s of data.spaces) if (s.activeId === id) chooseNext(data, s)
 }
 
-export function restore(data: Workspace, entryId: ID, target?: ID, atIndex = true) {
+export function restore(
+  data: Workspace,
+  entryId: ID,
+  target?: ID,
+  source: 'reopen' | 'library' = 'reopen',
+) {
   const entryIndex = data.archive.findIndex((a) => a.id === entryId)
   if (entryIndex === -1) return
   const { tab, from, profileId } = data.archive[entryIndex]
@@ -590,14 +595,19 @@ export function restore(data: Workspace, entryId: ID, target?: ID, atIndex = tru
   if (!space) return
   const pos = { ...from, spaceId: space.id }
   if (pos.folderId && locate(data, pos.folderId)?.spaceId !== space.id) delete pos.folderId
-  if (!pos.folderId && (!atIndex || from.spaceId !== space.id || from.folderId)) {
+  if (!pos.folderId && (source === 'library' || from.spaceId !== space.id || from.folderId)) {
     delete pos.index
     delete pos.groupId
   }
   if (data.items[tab.id] || !insert(data, tab, pos)) return
-  if (pos.zone === 'today') tab.restoredFrom = entryId
+  if (pos.zone === 'today') {
+    tab.restoredFrom = entryId
+    // Library restores stay in the background. Give an old tab a full
+    // archive interval even if the user doesn't open it immediately.
+    if (source === 'library') tab.receivedAt = Date.now()
+  }
   data.archive.splice(entryIndex, 1)
-  selectTab(data, tab.id, space.id)
+  if (source === 'reopen') selectTab(data, tab.id, space.id)
   return tab.id
 }
 

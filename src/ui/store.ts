@@ -207,6 +207,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     action?: string | (() => void)
     label?: string
     shareURL?: string
+    restored?: ID
     retry?: { pageId: ID; stroke: string }
     sequence: number
     leaving?: boolean
@@ -418,6 +419,7 @@ function reconcile(s: BrowserState) {
   if (s.find && current(s).page?.id !== s.find.pageId) s.find = undefined
   if (s.peekClose && s.peekClose.id !== s.peek?.id) s.peekClose = undefined
   if (s.toast?.retry && current(s).page?.id !== s.toast.retry.pageId) s.toast = undefined
+  if (s.toast?.restored && !tabById(s.data, s.toast.restored)) s.toast = undefined
   const panel = s.panel
   if (panel?.kind === 'navigationMenu') {
     const active = current(s).page

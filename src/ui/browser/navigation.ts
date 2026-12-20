@@ -965,6 +965,7 @@ export async function restoreEntry(entryId?: ID) {
   )
     return
   const route = routeFor(activePage(entry.tab).url, state.data.settings.routes)
+  let restored: ID | undefined
   organize((s) => {
     hidePanel(s)
     if (restorePeek) {
@@ -986,12 +987,23 @@ export async function restoreEntry(entryId?: ID) {
         s.data,
         entry.id,
         route === 'current' ? s.spaceId : route === 'little' ? undefined : route,
-        !entryId,
+        entryId ? 'library' : 'reopen',
       )
-      if (id) selectInWindow(s, id, s.data.lastSpaceId)
+      if (entryId) restored = id
+      else if (id) selectInWindow(s, id, s.data.lastSpaceId)
     }
   })
-  focusContent()
+  if (!entryId) return focusContent()
+  const id = restored
+  const { data } = get()
+  const pos = id && locate(data, id, entry.from.spaceId)
+  if (!id || !pos) return toast('Unable to restore this tab.')
+  const space = spaceById(data, pos.spaceId)
+  showToast({
+    message: 'Tab restored to ' + space.name + '. Click to view.',
+    restored: id,
+    action: () => focusTab(id, undefined, pos.spaceId, 'command'),
+  })
 }
 
 export function revealItem(s: BrowserState, id: ID, preferred = s.spaceId) {
