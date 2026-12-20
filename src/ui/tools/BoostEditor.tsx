@@ -9,7 +9,6 @@ import {
   RotateCcw,
   SlidersHorizontal,
   X,
-  Zap,
 } from 'lucide-react'
 import { useBoostHistory } from './boostHistory'
 import { hostOf } from '../../shared/urls'
@@ -416,7 +415,9 @@ export function BoostEditor({ id }: { id: string }) {
                 <span className="boost-hidden-count">{b.hidden.length}</span>
               ) : (
                 <SystemSymbol name="boostZap">
-                  <Zap size={16} fill="currentColor" strokeWidth={1} />
+                  <svg width="10.5" height="16" viewBox="0 0 10.5 16" fill="currentColor" aria-hidden>
+                    <path d="M7.26.36C7.69-.17 8.43.1 8.2.86L5.45 7h4.39c.64 0 .84.47.43.99l-7.02 7.66c-.44.52-1.16.25-.94-.5L5.05 9H.66C.03 9-.18 8.54.23 8Z" />
+                  </svg>
                 </SystemSymbol>
               )}
             </button>

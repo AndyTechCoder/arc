@@ -1,6 +1,45 @@
 import { writeFile } from 'node:fs/promises'
-import { test, expect, mod } from './browser'
+import { test, expect, mod, type Desktop } from './browser'
 import { windowPixel } from './windowCapture'
+
+// Average 112 repetitions of the same 4 pt pattern. The backing store
+// may have one or two pixels per point. A screen-sized capture includes
+// the panel's offset, while the 2x diagnostic contains only the panel.
+async function checkWheelGrid(d: Desktop, file: string, whole = false) {
+  const result = await d.app.evaluate(
+    ({ nativeImage }, { file, whole }) => {
+      const image = nativeImage.createFromPath(file)
+      const { width } = image.getSize()
+      const pixels = image.toBitmap()
+      const scale = width / (whole ? 1024 : 183)
+      const x0 = (whole ? 831 : 0) + 40
+      const y0 = (whole ? 42 : 0) + 80
+      const pitch = scale * 4
+      const tile = Array(pitch * pitch).fill(0) as number[]
+      for (let y = 0; y < 32 * scale; y++) {
+        for (let x = 0; x < 56 * scale; x++) {
+          const i = 4 * (width * (y0 * scale + y) + x0 * scale + x)
+          tile[(y % pitch) * pitch + (x % pitch)] += pixels[i + 1] / 112
+        }
+      }
+      const paper = Math.max(...tile)
+      let sum = 0,
+        sx = 0,
+        sy = 0
+      tile.forEach((value, i) => {
+        const weight = Math.max(0, paper - value - 0.8)
+        sum += weight
+        sx += weight * ((i % pitch) + 0.5)
+        sy += weight * (Math.floor(i / pitch) + 0.5)
+      })
+      return { x: sx / sum / scale, y: sy / sum / scale, ink: sum / scale ** 2 }
+    },
+    { file, whole },
+  )
+  expect(Math.abs(result.x - 1.72)).toBeLessThan(0.3)
+  expect(Math.abs(result.y - 1.67)).toBeLessThan(0.3)
+  expect(Math.abs(result.ink / 25.65 - 1)).toBeLessThan(0.27)
+}
 
 test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', async ({
   desktop: d,
@@ -32,6 +71,15 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
   await expect(panel).toBeVisible()
   await d.snap(info.outputPath('boost.png'))
   expect(await panel.boundingBox()).toMatchObject({ width: 183, height: 588, x: 831 })
+  await checkWheelGrid(d, info.outputPath('boost.png'), true)
+  const glyphs = await panel.evaluate((editor) =>
+    [...editor.querySelectorAll('.boost-wide')].map((button) => {
+      const shape = button.lastElementChild!.getBoundingClientRect()
+      return shape.x + shape.width / 2 - editor.getBoundingClientRect().x
+    }),
+  )
+  expect(Math.abs(glyphs[0] - 145.8)).toBeLessThan(0.6)
+  expect(Math.abs(glyphs[1] - 144.2)).toBeLessThan(0.6)
   const fonts = panel.locator('.boost-fonts button')
   expect(
     await fonts.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label'))),
@@ -78,6 +126,7 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
       })
       const image = Buffer.from(data, 'base64')
       await writeFile(info.outputPath('boost-2x.png'), image)
+      await checkWheelGrid(d, info.outputPath('boost-2x.png'))
       expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([366, 1176])
     } finally {
       await session.send('Emulation.clearDeviceMetricsOverride')

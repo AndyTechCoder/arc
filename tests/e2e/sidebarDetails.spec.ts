@@ -274,6 +274,9 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
       [225, 258, 10, 39],
       [197, 219, 53, 75],
       [225, 247, 53, 75],
+      [12, 38, 250, 277],
+      [169, 197, 744, 777],
+      [223, 254, 744, 777],
     ].map(([left, right, top, bottom]) => {
       const samples: number[] = []
       const values: number[][] = []
@@ -310,12 +313,16 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     [240.42, 24.31, 36.33, 0.6],
     [208.08, 64.38, 33.83, 0.54],
     [236.35, 64.09, 45.12, 0.54],
+    [25.84, 262.57, 16.36, 0.46],
+    [183, 760, 24.6, 0.5],
+    [239, 760, 28.92, 0.6],
   ].entries()) {
     const icon = icons[index]
-    expect(Math.abs(icon.x - x)).toBeLessThan(0.45)
-    expect(Math.abs(icon.y - y)).toBeLessThan(0.45)
-    expect(Math.abs(icon.ink / ink - 1)).toBeLessThan(0.14)
-    expect(Math.abs(icon.peak - peak)).toBeLessThan(0.05)
+    const sample = 'Sidebar glyph ' + index + ' at ' + x + ', ' + y + ' ' + JSON.stringify(icon)
+    expect(Math.abs(icon.x - x), sample).toBeLessThan(0.45)
+    expect(Math.abs(icon.y - y), sample).toBeLessThan(0.45)
+    expect(Math.abs(icon.ink / ink - 1), sample).toBeLessThan(0.14)
+    expect(Math.abs(icon.peak - peak), sample).toBeLessThan(0.05)
   }
   expect(await rail.locator('.pinned .favicon-placeholder').boundingBox()).toEqual({
     x: 19,

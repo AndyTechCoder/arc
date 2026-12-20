@@ -819,7 +819,7 @@
 /* Keep a short gap after a resting title. When a trailing control
    appears its own spacing takes over, including the narrower Peek gap. */
 .side-row:not(:hover, :focus-within, :has(.peek-badge, .row-action.visible)) > .row-title {
-  padding-inline-end: min(2.75%, 6px);
+  padding-inline-end: clamp(3.5px, 5% - 2.5px, 8.5px);
 }
 .side-row.developer .row-title {
   font-family: ui-monospace, monospace;
@@ -992,11 +992,11 @@
   letter-spacing: -0.01em;
 }
 .mac .space-name {
-  font-weight: 635;
-  -webkit-text-stroke-width: 0.09px;
+  font-weight: 625;
+  -webkit-text-stroke-width: 0.07px;
 }
 .mac .side-row.new-tab {
-  font-weight: 475;
+  font-weight: 460;
 }
 .mac .side-row.tab:not(.developer) {
   font-weight: 400;
@@ -1033,6 +1033,9 @@
 }
 .new-tab .row-icon {
   color: inherit;
+}
+.mac .new-tab [data-system-symbol='newTab'] {
+  translate: -0.125px 0.5px;
 }
 .side-row.new-tab.current {
   color: var(--ink);
@@ -2346,7 +2349,7 @@
 }
 .mac .build-message {
   -webkit-font-smoothing: auto;
-  font-weight: 475;
+  font-weight: 450;
   letter-spacing: -0.009em;
 }
 .build-offer.open .build-message {

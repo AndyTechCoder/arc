@@ -196,8 +196,16 @@
   border-radius: var(--curve-12);
   corner-shape: var(--continuous);
   background:
-    radial-gradient(circle, #00000018 0.46px, transparent 0.78px) 0.5px 0.5px/4px 4px,
-    linear-gradient(#f5f5f5, #fff 64%, #fafafa);
+    radial-gradient(
+        ellipse 1.12px 1.02px at 1.72px 1.69px,
+        #00000013 12%,
+        #00000011 27%,
+        #0000000c 54%,
+        #00000005 77%,
+        transparent
+      ) -1px -1px/4px
+      4px,
+    linear-gradient(#f5f5f5 22%, #f8f8f8 36%, #fefefe 54%);
   box-shadow: 0 0 0 0.5px #0001;
   overflow: hidden;
 }
@@ -262,17 +270,26 @@
   font-size: 14px;
   font-weight: 535;
 }
+.boost-color-actions > .icon-btn {
+  width: calc((100% - 20px) / 3);
+}
+.mac .boost-color-actions .icon-btn:not(:disabled, .is-on) [data-system-symbol] {
+  opacity: 0.92;
+}
 .boost-color-actions > .icon-btn:disabled {
   opacity: 1;
   color: #b8b8ba;
 }
 .boost-text-controls > button {
-  width: 69px;
+  width: 69.5px;
 }
 .boost-wide {
   width: 147px;
   justify-content: space-between;
-  padding: 0 12px;
+  padding: 0 14px 0 12px;
+}
+.boost-wide:not(.boost-zap):has(> svg) {
+  padding-right: 12px;
 }
 .boost-color-actions > .icon-btn:hover,
 .boost-text-controls > button:hover,
@@ -311,16 +328,40 @@
   place-items: center;
 }
 .mac .boost-title {
-  font-weight: 500;
+  font-weight: 540;
+  letter-spacing: -0.008em;
 }
 .mac .boost-text-controls > button,
 .mac .boost-wide,
 .mac .boost-flyout.advanced-colors {
   font-weight: 500;
 }
-@media (max-resolution: 1.49dppx) {
-  .mac .boost-fonts button {
+.mac .boost-fonts button {
+  padding-top: 1px;
+}
+/* The sample grid uses the same faces at both backing scales. At
+   Retina size, thin curves lose more weight than the system label. */
+@media (min-resolution: 1.5dppx) {
+  .mac .boost-text-controls > button,
+  .mac .boost-wide {
     padding-top: 1px;
+    -webkit-text-stroke-width: 0.095px;
+  }
+  .mac .boost-fonts button:not(:first-child) {
+    -webkit-text-stroke-width: 0.14px;
+  }
+  .mac
+    .boost-fonts
+    button:is([aria-label='Baskerville'], [aria-label='Snell Roundhand'], [aria-label='Papyrus']) {
+    -webkit-text-stroke-width: 0.21px;
+  }
+}
+@media (max-resolution: 1.49dppx) {
+  .mac .boost-color-actions .icon-btn:not(:disabled, .is-on) [data-system-symbol] {
+    opacity: 0.84;
+  }
+  .mac .boost-fonts button:nth-child(n + 7) {
+    -webkit-text-stroke-width: 0.08px;
   }
 }
 .boost-fonts button:hover {
