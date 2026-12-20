@@ -14,6 +14,9 @@ import {
   parsePull,
   parseSearch,
   readChecks,
+  readDetails,
+  readReviews,
+  incompleteChecks,
   searches,
   syncPulls,
   uniquePulls,
@@ -130,4 +133,66 @@ test('refreshes protect live forms, renamed pins, and manual children, and rejec
   assert.equal(tabById(next, first)?.pull, undefined)
   assert.ok(next.items[manual.id])
   validateWorkspace(next)
+})
+
+test('pull previews preserve the latest decision through comments, new requests and dismissals', () => {
+  const base = {
+    state: 'open',
+    head: { sha: 'a'.repeat(40) },
+    comments: 2,
+    review_comments: 7,
+    mergeable: false,
+    requested_reviewers: [{ login: 'Ada' }, { login: 'bad/name' }],
+    requested_teams: [{ slug: 'maps' }],
+  }
+  const current = readDetails(base)!.details
+  assert.equal(current.comments, 9)
+  assert.equal(current.conflicts, true)
+  assert.deepEqual(current.reviews, [
+    { name: 'Ada', state: 'requested' },
+    { name: 'team/maps', state: 'requested' },
+  ])
+  const review = (login: string, state: string, id: number | string) => ({
+    user: { login },
+    state,
+    id,
+    body: 'not part of the summary',
+    html_url: 'https://example.com/',
+  })
+  const records = [
+    review('alex', 'COMMENTED', 1),
+    review('Ada', 'APPROVED', 2),
+    review('Alex', 'APPROVED', 3),
+    review('ALEX', 'COMMENTED', 4),
+    review('Sylvia', 'CHANGES_REQUESTED', 5),
+    review('Sylvia', 'DISMISSED', 6),
+    review('Mo', 'APPROVED', 7),
+    review('Mo', 'CHANGES_REQUESTED', 8),
+    review('rob[bot]', 'COMMENTED', '/other'),
+    review('unknown', 'PENDING', 9),
+    review('../', 'APPROVED', 10),
+  ]
+  assert.deepEqual(readReviews(records, current.reviews), [
+    { name: 'Mo', state: 'changes', id: 8 },
+    ...current.reviews,
+    { name: 'Alex', state: 'approved', id: 3 },
+    { name: 'rob[bot]', state: 'commented', id: undefined },
+  ])
+  assert.deepEqual(readReviews(undefined, current.reviews), current.reviews)
+  assert.deepEqual(readReviews(Array(101).fill(records[1])), [])
+  const merged = readDetails({ ...base, state: 'closed', merged: true })!.details
+  assert.equal(merged.state, 'merged')
+  assert.equal(merged.conflicts, false)
+  assert.deepEqual(merged.reviews, [])
+})
+
+test('a partial checks response cannot show an all-passed status', () => {
+  assert.equal(incompleteChecks({ check_runs: [], total_count: 1 }), true)
+  assert.equal(incompleteChecks({ check_runs: Array(100).fill({}), total_count: 106 }), true)
+  assert.equal(incompleteChecks({ check_runs: Array(101).fill({}) }), true)
+  assert.equal(incompleteChecks({ check_runs: [{}], total_count: 1 }), false)
+  assert.equal(incompleteChecks(undefined), false)
+  assert.deepEqual(readChecks({ check_runs: [{ status: 'queued' }] }), [
+    { name: 'Unnamed check', run: undefined, result: 'waiting' },
+  ])
 })

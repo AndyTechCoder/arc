@@ -1,9 +1,7 @@
-import { test, expect } from './browser'
+import { test, expect, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 
-test('an opt-in GitHub feed creates sleeping tabs, shows check details and can be disconnected without losing a pin', async ({
-  desktop: d,
-}, info) => {
+async function liveFolder(d: Desktop, capture?: string) {
   await d.skip()
   const p = d.page
   await d.app.evaluate(({ net }) => {
@@ -36,16 +34,38 @@ test('an opt-in GitHub feed creates sleeping tabs, shows check details and can b
           ],
         })
       }
+      if (url.pathname.endsWith('/51/reviews')) {
+        const partial = respond([{ user: { login: 'Marina' }, state: 'APPROVED', id: 402 }])
+        partial.headers.set('Link', '<https://api.github.com/other?page=2>; rel="next"')
+        return partial
+      }
+      if (url.pathname.endsWith('/' + 'f'.repeat(40) + '/check-runs'))
+        return respond({
+          total_count: 103,
+          check_runs: [{ name: 'Archive', id: 455, status: 'completed', conclusion: 'success' }],
+        })
+      if (url.pathname.endsWith('/reviews'))
+        return respond([
+          { user: { login: 'Marina' }, state: 'APPROVED', id: 448 },
+          { user: { login: 'JULES' }, state: 'CHANGES_REQUESTED', id: 449 },
+          { user: { login: 'marina' }, state: 'COMMENTED', id: 450 },
+        ])
       if (url.pathname.endsWith('/check-runs'))
         return respond({
-          check_runs: [{ name: 'Desktop tests', id: 633, status: 'completed', conclusion: 'failure' }],
+          check_runs: ['Desktop tests', 'Road closures', 'Elevation map', 'Print layout'].map(
+            (name, i) => ({ name, id: 633 + i, status: 'completed', conclusion: 'failure' }),
+          ),
         })
       return respond({
         state: 'open',
         changed_files: 9,
+        requested_reviewers: [{ login: 'ada' }],
+        mergeable: false,
+        comments: 3,
+        review_comments: 2,
         additions: 74,
         deletions: 8,
-        head: { sha: 'e'.repeat(40) },
+        head: { sha: (url.pathname.endsWith('/51') ? 'f' : 'e').repeat(40) },
       })
     }
   })
@@ -58,11 +78,18 @@ test('an opt-in GitHub feed creates sleeping tabs, shows check details and can b
   await panel.getByPlaceholder('owner/repository').fill('Rome-Travel/Maps')
   await expect(save).toBeEnabled()
   expect(await calls()).toEqual([])
-  await d.snap(info.outputPath('live-settings.png'))
+  if (capture) await d.snap(capture)
   await save.click()
   const folder = p.locator('.side-row.folder').filter({ hasText: 'Pull Requests' })
   const rows = p.locator('.side-row.pull-row')
   await expect(rows).toHaveCount(2)
+  return { p, rows, folder, panel, calls }
+}
+
+test('an opt-in GitHub feed creates sleeping tabs, shows check details and can be disconnected without losing a pin', async ({
+  desktop: d,
+}, info) => {
+  const { p, rows, folder, panel, calls } = await liveFolder(d, info.outputPath('live-settings.png'))
   const data = await d.snapshot()
   const pulled = Object.values(data.items).filter((i) => i.kind === 'tab' && i.pull)
   expect(pulled).toHaveLength(2)
@@ -74,8 +101,28 @@ test('an opt-in GitHub feed creates sleeping tabs, shows check details and can b
   await expect(card).toContainText('Review requested')
   await expect(card).toContainText('Desktop tests')
   await expect(card).toContainText('9 files')
-  expect(await calls()).toHaveLength(4)
+  expect(await calls()).toHaveLength(5)
+  await expect(card).toContainText('Resolve conflicts on GitHub')
+  await expect(card.getByRole('button', { name: 'Show comments, 5' })).toBeVisible()
+  await expect(card).toContainText('4 failed')
+  await expect(card.getByText('Print layout')).toHaveCount(0)
   await d.snap(info.outputPath('pull-preview.png'))
+  await card.getByRole('button', { name: /Changes requested.*3 reviewers/ }).click()
+  await expect(card.locator('.review-list button')).toHaveCount(3)
+  await expect(card.locator('.review-list button').last()).toHaveText('MarinaApproved')
+  await card.getByRole('button', { name: 'Show all 4 failures' }).click()
+  await expect(card.locator('.pull-failure')).toHaveCount(4)
+  await expect(card.getByText('Print layout')).toBeVisible()
+  expect(await card.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight - 8)).toBe(true)
+  await d.snap(info.outputPath('pull-expanded.png'))
+  await card.getByRole('button', { name: 'Show fewer failures' }).click()
+  await expect(card.locator('.pull-failure')).toHaveCount(2)
+  await p.mouse.move(103, 545)
+  await expect(card).toHaveCount(0)
+  await rows.filter({ hasText: 'james' }).hover()
+  await expect(card).toContainText('Desktop tests')
+  await expect(card.locator('.review-list')).toHaveCount(0)
+  expect(await calls()).toHaveLength(5)
   await p.mouse.move(103, 545)
   await expect(card).toHaveCount(0)
   await pick(d, folder, ['Delete'])
@@ -106,4 +153,129 @@ test('an opt-in GitHub feed creates sleeping tabs, shows check details and can b
   await d.restart()
   await expect(d.page.locator('.side-row').filter({ hasText: 'Villa Borghese' })).toHaveCount(1)
   await expect(d.page.locator('webview')).toHaveCount(0)
+})
+
+test('a pull card opens the selected public destination and does not promote partial results', async ({
+  desktop: d,
+}) => {
+  const { p, rows, calls } = await liveFolder(d)
+  await d.app.evaluate(
+    ({ session }, profileId) => {
+      session.fromPartition('persist:arc-' + profileId).protocol.handle('https', (req) => {
+        const url = new URL(req.url)
+        if (url.hostname !== 'github.com') return new Response('', { status: 404 })
+        return new Response('<!doctype html><title>Project page</title><h1>Public fixture</h1>', {
+          headers: { 'Content-Type': 'text/html' },
+        })
+      })
+    },
+    (await d.snapshot()).profiles[0].id,
+  )
+  const card = p.getByRole('dialog', { name: 'Pull request' })
+  await rows.filter({ hasText: 'New hotel guide' }).hover()
+  await expect(card).toContainText('View all reviews on GitHub')
+  await expect(card).toContainText('More checks')
+  await expect(card).not.toContainText(/Checks passed|Approved/)
+  expect(await calls()).toHaveLength(5)
+  const root = 'https://github.com/rome-travel/maps'
+  const url = root + '/pull/52'
+  const entry = rows.filter({ hasText: 'james' })
+  for (const [button, destination] of [
+    [/9 files/, url + '/files'],
+    [/Show comments/, url + '#discussion_bucket'],
+    [/4 failed.*View Checks/, url + '/checks'],
+    [/Print layout/, root + '/runs/636'],
+    [/Marina.*Approved/, url + '#pullrequestreview-448'],
+    [/Resolve conflicts/, url + '/conflicts'],
+  ] as const) {
+    await entry.hover()
+    await expect(card).toContainText('Desktop tests')
+    if (destination.includes('/runs/'))
+      await card.getByRole('button', { name: 'Show all 4 failures' }).click()
+    if (destination.includes('#pullrequestreview'))
+      await card.getByRole('button', { name: /3 reviewers/ }).click()
+    await card.getByRole('button', { name: button }).click()
+    await expect(card).toHaveCount(0)
+    await expect.poll(() => d.guest('location.href')).toBe(destination)
+  }
+  expect(await calls()).toHaveLength(8)
+})
+
+test('disconnecting a Live Folder while its preview loads cancels the remaining GitHub requests', async ({
+  desktop: d,
+}) => {
+  const { p, folder, rows, calls } = await liveFolder(d)
+  const row = rows.filter({ hasText: 'james' })
+  const id = (await row.getAttribute('data-item'))!
+  await d.app.evaluate(({ net }) => {
+    const start = net.fetch
+    net.fetch = async (resource, options) => {
+      const response = await start(resource, options)
+      if (String(resource).endsWith('/pulls/52'))
+        await new Promise<void>((done) => Reflect.set(globalThis, 'releasePreview', done))
+      return response
+    }
+  })
+  await row.hover()
+  await expect
+    .poll(() => d.app.evaluate(() => typeof Reflect.get(globalThis, 'releasePreview')))
+    .toBe('function')
+  // Join the in-flight lookup so the assertion below waits for the reply.
+  await p.evaluate((id) => {
+    Reflect.set(window, 'queuedCard', window.arc.request('pullDetails', id))
+  }, id)
+  await p.mouse.move(75, 553)
+  await expect(p.getByRole('dialog', { name: 'Pull request' })).toHaveCount(0)
+  await pick(d, folder, ['Edit Live Folder…'])
+  await p.getByText('Stop updates and keep tabs').click()
+  await expect(rows).toHaveCount(0)
+  await expect
+    .poll(async () => {
+      const item = (await d.snapshot()).items[id]
+      return item?.kind === 'tab' && !item.pull
+    })
+    .toBe(true)
+  await d.app.evaluate(() => Reflect.get(globalThis, 'releasePreview')())
+  expect(await p.evaluate(() => Reflect.get(window, 'queuedCard'))).toBeNull()
+  expect(await calls()).toEqual(['/search/issues', '/search/issues', '/repos/rome-travel/maps/pulls/52'])
+})
+
+test('changing a Live Folder stops unfinished searches for the previous team', async ({
+  desktop: d,
+}) => {
+  const { p, folder, rows, panel, calls } = await liveFolder(d)
+  const id = (await folder.getAttribute('data-item'))!
+  await d.app.evaluate(({ net }) => {
+    const start = net.fetch
+    net.fetch = async (resource, options) => {
+      const response = await start(resource, options)
+      if (new URL(String(resource)).searchParams.get('q')?.includes(' author:ada '))
+        await new Promise<void>((done) => Reflect.set(globalThis, 'releaseSearch', done))
+      return response
+    }
+  })
+  await pick(d, folder, ['Edit Live Folder…'])
+  await panel.getByPlaceholder('organization/team').fill('Rome-Travel/maps')
+  await panel.getByRole('button', { name: 'Save' }).click()
+  await expect
+    .poll(() => d.app.evaluate(() => typeof Reflect.get(globalThis, 'releaseSearch')))
+    .toBe('function')
+  await p.evaluate((id) => {
+    Reflect.set(window, 'queuedSearch', window.arc.request('pulls', { id }))
+  }, id)
+  await pick(d, folder, ['Edit Live Folder…'])
+  await panel.getByText('Stop updates and keep tabs').click()
+  await expect(rows).toHaveCount(0)
+  await expect
+    .poll(async () => {
+      const item = (await d.snapshot()).items[id]
+      return item?.kind === 'folder' && !item.github
+    })
+    .toBe(true)
+  await d.app.evaluate(() => Reflect.get(globalThis, 'releaseSearch')())
+  expect(await p.evaluate(() => Reflect.get(window, 'queuedSearch'))).toEqual({
+    pulls: [],
+    error: 'Live Folder settings changed.',
+  })
+  expect(await calls()).toEqual(['/search/issues', '/search/issues', '/search/issues'])
 })

@@ -174,7 +174,17 @@ export function syncPulls(data: Workspace, folderId: ID, config: string, rows: P
   return true
 }
 
+export interface PullReview {
+  name: string
+  state: 'approved' | 'changes' | 'commented' | 'requested'
+  id?: number
+}
+
 export interface PullDetails {
+  reviews: PullReview[]
+  moreChecks?: boolean
+  moreReviews?: boolean
+  comments?: number
   checks?: { name: string; result: 'success' | 'failure' | 'waiting'; run?: number }[]
   state: 'merged' | 'open' | 'closed' | 'draft'
   additions: number
@@ -201,9 +211,66 @@ export function readDetails(body: unknown) {
     additions: count(raw.additions),
     deletions: count(raw.deletions),
     files: count(raw.changed_files),
-    conflicts: raw.mergeable === false,
+    conflicts: raw.state === 'open' && raw.mergeable === false,
+    reviews: [],
+    comments:
+      typeof raw.comments === 'number' ? count(raw.comments) + count(raw.review_comments) : undefined,
+  }
+  if (details.state === 'open' || details.state === 'draft') {
+    for (const [field, team] of [
+      ['requested_reviewers', false],
+      ['requested_teams', true],
+    ] as const) {
+      const list = raw[field]
+      if (!Array.isArray(list)) continue
+      for (const v of list.slice(0, 100)) {
+        const name = text(record(v)[team ? 'slug' : 'login'])
+        if (team ? repoPattern.test(name) : userPattern.test(name))
+          details.reviews.push({ name: team ? 'team/' + name : name, state: 'requested' })
+      }
+    }
   }
   return { sha, details }
+}
+
+// GitHub returns submitted reviews in chronological order. A later comment
+// does not withdraw an approval or a request for changes. A new review request
+// supersedes the previous opinion. Keep no comments, profile data or API URLs.
+export function readReviews(body: unknown, requested: PullReview[] = []): PullReview[] {
+  const last = new Map<string, PullReview>()
+  if (Array.isArray(body) && body.length <= 100) {
+    for (const item of body) {
+      const raw = record(item)
+      const name = text(record(raw.user).login)
+      const login = name.toLowerCase()
+      if (!userPattern.test(login.replace(/\[bot\]$/, ''))) continue
+      const id = count(raw.id) || undefined
+      switch (raw.state) {
+        case 'APPROVED':
+          last.set(login, { name, state: 'approved', id })
+          break
+        case 'CHANGES_REQUESTED':
+          last.set(login, { name, state: 'changes', id })
+          break
+        case 'COMMENTED':
+          if (!last.has(login) || last.get(login)?.state === 'commented')
+            last.set(login, { name, state: 'commented', id })
+          break
+        case 'DISMISSED':
+          last.delete(login)
+          break
+      }
+    }
+  }
+  for (const entry of requested) last.set(entry.name.toLowerCase(), entry)
+  const order = { changes: 0, requested: 1, approved: 2, commented: 3 }
+  return [...last.values()].sort((a, b) => order[a.state] - order[b.state])
+}
+
+export function incompleteChecks(body: unknown) {
+  const data = record(body)
+  if (!Array.isArray(data.check_runs)) return false
+  return data.check_runs.length > 100 || count(data.total_count) > data.check_runs.length
 }
 export function readChecks(body: unknown): PullDetails['checks'] {
   const runs = record(body).check_runs
@@ -211,7 +278,7 @@ export function readChecks(body: unknown): PullDetails['checks'] {
   return runs.slice(0, 100).map((raw) => {
     const run = record(raw)
     return {
-      name: text(run.name),
+      name: text(run.name) || 'Unnamed check',
       run: count(run.id) || undefined,
       result:
         run.status !== 'completed'

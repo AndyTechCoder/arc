@@ -4,6 +4,8 @@ import {
   parsePull,
   readDetails,
   readChecks,
+  incompleteChecks,
+  readReviews,
   type PullDetails,
   feedKey,
   parseSearch,
@@ -17,11 +19,12 @@ import { locate, spaceById } from '../shared/workspace'
 type FeedResult = { pulls: PullRequest[]; error?: string }
 const cache = new Map<string, { time: number; result: Promise<FeedResult> }>()
 
-async function load(feed: GitHubFeed): Promise<FeedResult> {
+async function load(feed: GitHubFeed, stillEnabled: () => boolean): Promise<FeedResult> {
   const requests = searches(feed)
   const rows: PullRequest[] = []
   try {
     for (const { url, review } of requests) {
+      if (!stillEnabled()) return { pulls: [], error: 'Live Folder settings changed.' }
       const response = await net.fetch(url, {
         headers: { Accept: 'application/vnd.github+json' },
         credentials: 'omit',
@@ -46,28 +49,36 @@ async function load(feed: GitHubFeed): Promise<FeedResult> {
 
 // Look up the explicitly configured folder here. A renderer cannot name
 // arbitrary hosts, paths, or request parameters, or provide credentials.
-export async function pulls(
-  ctx: WindowContext,
-  { id, refresh }: { id: string; refresh?: boolean },
-): Promise<FeedResult> {
+function activeFeed(ctx: WindowContext, id: string) {
   const data = ctx.store.data
   const folder = data.items[id]
   const pos = locate(data, id)
   const feed = folder?.kind === 'folder' && folder.github
-  if (ctx.options.mode !== 'browser' || !pos || !feed || !validFeed(feed))
-    throw Error('Invalid live folder')
+  if (ctx.options.mode !== 'browser' || !pos || !feed || !validFeed(feed)) return null
   const key = spaceById(data, pos.spaceId).profileId + ':' + feedKey(feed)
+  return { feed, key }
+}
+export async function pulls(
+  ctx: WindowContext,
+  { id, refresh }: { id: string; refresh?: boolean },
+): Promise<FeedResult> {
+  const active = activeFeed(ctx, id)
+  if (!active) throw Error('Invalid live folder')
+  const { key, feed } = active
   const now = Date.now()
   for (const [name, slot] of cache) if (now - slot.time >= 240_000) cache.delete(name)
   const last = cache.get(key)
   if (last && (!refresh || now - last.time < 12_000)) return last.result
-  const result = load(feed)
+  const stillEnabled = () => activeFeed(ctx, id)?.key === key
+  const result = load(feed, stillEnabled)
   cache.set(key, { time: now, result })
-  return result
+  const reply = await result
+  if (!stillEnabled() && cache.get(key)?.result === result) cache.delete(key)
+  return reply
 }
 
 const snapshots = new Map<string, { at: number; result: Promise<PullDetails | null> }>()
-async function inspect(repo: string, num: number) {
+async function inspect(repo: string, num: number, stillEnabled: () => boolean) {
   const base = 'https://api.github.com/repos/' + repo
   async function read(path: string) {
     const response = await net.fetch(base + path, {
@@ -76,40 +87,68 @@ async function inspect(repo: string, num: number) {
       redirect: 'error',
       signal: AbortSignal.timeout(7000),
     })
-    return response.ok ? await response.json() : undefined
+    if (!response.ok) return
+    return {
+      body: (await response.json()) as unknown,
+      more: /rel="next"/.test(response.headers.get('Link') ?? ''),
+    }
   }
-  const data = readDetails(await read('/pulls/' + num))
-  if (!data) return null
+  const data = readDetails((await read('/pulls/' + num))?.body)
+  // A folder can have been disconnected between the initial hover and the
+  // reply. Recheck it before sending further requests for checks and reviews.
+  if (!data || !stillEnabled()) return null
   const { sha, details } = data
-  if (details.state === 'open' || details.state === 'draft')
-    details.checks = readChecks(
-      await read('/commits/' + sha + '/check-runs?per_page=100').catch(() => undefined),
-    )
+  if (details.state === 'open' || details.state === 'draft') {
+    const [checks, reviews] = await Promise.all([
+      read('/commits/' + sha + '/check-runs?per_page=100').catch(() => undefined),
+      read('/pulls/' + num + '/reviews?per_page=100').catch(() => undefined),
+    ])
+    details.checks = readChecks(checks?.body)
+    details.moreChecks = checks?.more || incompleteChecks(checks?.body)
+    // The first page of a long review history can be obsolete. Link to
+    // the full timeline in that case. Never follow API pagination URLs.
+    details.moreReviews = reviews?.more
+    details.reviews = readReviews(reviews?.more ? undefined : reviews?.body, details.reviews)
+  }
   return details
 }
 
-export async function pullDetails(ctx: WindowContext, id: string) {
+function activePull(ctx: WindowContext, id: string) {
   const data = ctx.store.data
   const item = data.items[id]
   const pull = item?.kind === 'tab' && item.pull
   const owner = pull && data.items[pull.managedBy]
   if (
     ctx.options.mode !== 'browser' ||
+    !data.settings.folderPreview ||
     !pull ||
     !owner ||
     owner.kind !== 'folder' ||
     !owner.github ||
+    !validFeed(owner.github) ||
     !owner.children.includes(id)
   )
     return null
   const link = parsePull(pull.url)
   if (!link || link.repo !== pull.repo || link.number !== pull.number) return null
-  const key = owner.id + ':' + link.url
+  if (owner.github.repo && link.repo.toLowerCase() !== owner.github.repo.toLowerCase()) return null
+  const key = [owner.id, feedKey(owner.github), link.url, pull.updated].join(':')
+  return { key, link }
+}
+export async function pullDetails(ctx: WindowContext, id: string) {
+  const active = activePull(ctx, id)
+  if (!active) return null
+  const { key, link } = active
   const now = Date.now()
   for (const [k, item] of snapshots) if (now - item.at >= 120_000) snapshots.delete(k)
   const cached = snapshots.get(key)
   if (cached) return cached.result
-  const result = inspect(link.repo, link.number).catch(() => null)
+  const result = inspect(link.repo, link.number, () => activePull(ctx, id)?.key === key).catch(
+    () => null,
+  )
   snapshots.set(key, { at: now, result })
-  return result
+  const reply = await result
+  if (!reply && snapshots.get(key)?.result === result && activePull(ctx, id)?.key !== key)
+    snapshots.delete(key)
+  return reply
 }
