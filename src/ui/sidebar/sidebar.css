@@ -260,6 +260,36 @@
 .sidebar .url-actions .icon-btn + .icon-btn {
   margin-left: -2px;
 }
+/* Preserve the 30 pt hit regions and their 28 pt pitch. Press the
+   drawing and its wash together, leaving the pointer target in place. */
+.sidebar .url-actions :is(.confirm-url, .site-trigger) {
+  background: none;
+  transform: none;
+}
+.sidebar .url-actions :is(.confirm-url, .site-trigger)::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 9px;
+  corner-shape: superellipse(1.28);
+  pointer-events: none;
+  transition:
+    background-color 150ms ease-in-out,
+    scale 130ms var(--spring);
+}
+.sidebar .url-actions :is(.confirm-url, .site-trigger) > :is(.copy-feedback, svg) {
+  transition: scale 130ms var(--spring);
+}
+.sidebar .url-actions :is(.confirm-url, .site-trigger):is(:hover, .active)::before {
+  background-color: rgb(var(--rgb) / 0.075);
+}
+.sidebar .url-actions :is(.confirm-url, .site-trigger):active::before {
+  background-color: rgb(var(--rgb) / 0.115);
+}
+.sidebar .url-actions :is(.confirm-url, .site-trigger):active::before,
+.sidebar .url-actions :is(.confirm-url, .site-trigger):active > :is(.copy-feedback, svg) {
+  scale: calc(13 / 14);
+}
 /* Return the width to the label at the start of fade-out. */
 .sidebar:not(:hover) .address:not(:has(:focus-visible, .site-trigger.active)) .url-actions {
   position: absolute;
@@ -393,6 +423,7 @@
 }
 .favorites.empty {
   margin-bottom: 12px;
+  container: favorites-intro / inline-size;
 }
 .favorite-slot {
   position: absolute;
@@ -751,9 +782,10 @@
   margin-left: 5px;
   margin-right: -2px;
   opacity: 0.6;
+  corner-shape: superellipse(1.28);
   transition:
-    opacity 0.12s,
-    background 0.12s;
+    opacity 100ms ease-out,
+    background-color 100ms ease-out;
 }
 .row-close:hover,
 .row-action:hover {
@@ -868,7 +900,9 @@
   height: 100%;
   flex: 1;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: 8px;
+  corner-shape: round;
+  container: tab-pane / inline-size;
   position: relative;
   min-width: 0;
   overflow: hidden;
@@ -888,9 +922,6 @@
 }
 .side-row.split-tab .pane-archive {
   margin: 0 -4px 0 -7px;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
 }
 .side-row.split-tab .row-close:not(.pane-archive) {
   margin-right: 2px;
@@ -906,9 +937,21 @@
   padding: 0 3px;
   gap: 2px;
 }
-.side-row.split-tab:has(.pane-chip:nth-of-type(4)):hover .pane-archive {
-  width: 19px;
-  margin: 0;
+.side-row.split-tab:where(:has(.pane-chip:nth-of-type(4))):hover .pane-archive {
+  margin: 0 -1px 0 0;
+}
+/* Even in a four-way split at minimum sidebar width, all 24 points
+   of the button remain usable. Let the favicon yield to the control. */
+@container tab-pane (width < 40px) {
+  .side-row.split-tab:hover .pane-chip:has(.pane-archive) > :not(.pane-archive) {
+    visibility: hidden;
+  }
+  .side-row.split-tab .pane-chip :is(.pane-archive.row-close) {
+    position: absolute;
+    top: calc(50% - 12px);
+    right: 2px;
+    margin: 0;
+  }
 }
 
 .pane-chip .truncate:empty {
@@ -1591,6 +1634,16 @@
   font-size: 11px;
   line-height: 15px;
   opacity: 0.7;
+}
+@container favorites-intro (width < 165px) {
+  .empty-favorites strong {
+    inset-inline: 4px;
+    font-size: 12px;
+  }
+  .empty-favorites .favorite-hint {
+    width: calc(100% - 12px);
+    font-size: 10.5px;
+  }
 }
 .empty-favorites button {
   display: grid;

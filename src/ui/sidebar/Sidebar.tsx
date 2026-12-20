@@ -672,7 +672,7 @@ function Row({
                   })
                 }}
               >
-                <Speaker muted={page.muted} width={17.5} />
+                <Speaker muted={page.muted} sidebar />
               </button>
             )}
             {editing ? (
@@ -733,7 +733,14 @@ function Row({
                         .catch(notifyError)
                     }}
                   >
-                    <svg width="18" height="16" viewBox="0 0 18 16" fill="currentColor" aria-hidden>
+                    <svg
+                      width="18"
+                      height="13"
+                      viewBox="0 0 18 16"
+                      preserveAspectRatio="none"
+                      fill="currentColor"
+                      aria-hidden
+                    >
                       <path
                         d="M4.7 8V3.6a2 2 0 0 1 2-2h8.2a2 2 0 0 1 2 2v7.3a2 2 0 0 1-2 2H10"
                         fill="none"

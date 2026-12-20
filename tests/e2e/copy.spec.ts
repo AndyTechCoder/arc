@@ -63,3 +63,41 @@ test('copy feedback follows the clicked glyph while the shortcut and developer c
   expect(await frame(top, 20)).toMatchObject({ size: 1, mark: 1, link: 0 })
   expect(await p.evaluate(() => window.arc.request('clipboard', {}))).toBe(d.url)
 })
+
+test('Copy URL and Site Control Center press a 28 pt wash without changing their hit regions', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const field = p.locator('.sidebar .address')
+  await field.hover()
+  for (const target of ['.confirm-url', '.site-trigger']) {
+    const item = field.locator(target)
+    await item.hover()
+    const resting = (await item.boundingBox())!
+    expect(resting).toMatchObject({ width: 30, height: 30 })
+    const sample = () =>
+      item.evaluate((el) => {
+        const wash = getComputedStyle(el, '::before')
+        const glyph = getComputedStyle(el.firstElementChild!)
+        return [
+          parseFloat(wash.width),
+          parseFloat(wash.height),
+          parseFloat(wash.scale) || 1,
+          parseFloat(glyph.scale) || 1,
+        ]
+      })
+    expect(await sample()).toEqual([28, 28, 1, 1])
+    await p.mouse.down()
+    await expect.poll(async () => Math.round(28 * (await sample())[2])).toBe(26)
+    await d.snap(info.outputPath(target.slice(1) + '-pressed.png'))
+    expect((await sample())[3]).toBeCloseTo(13 / 14, 4)
+    expect(await item.boundingBox()).toEqual(resting)
+    await p.mouse.move(20, 38)
+    await p.mouse.up()
+    await expect.poll(async () => (await sample())[2]).toBe(1)
+  }
+})

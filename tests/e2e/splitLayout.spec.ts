@@ -195,3 +195,45 @@ test('a split made from a Favorite and a pinned tab keeps their sidebar homes an
   await d.ready('Hotel de Russie')
   expect(await d.guest('document.querySelector("input").value')).toBe('first')
 })
+
+test('all four pane close buttons remain 24 pt at minimum sidebar width', async ({
+  desktop: d,
+}, info) => {
+  await normal(d)
+  const p = d.page
+  for (const [index, selector] of ['#link', '#new', '#link'].entries()) {
+    await d.guestClick(selector, ['alt'])
+    await expect(p.locator('.page-frame.split.visible')).toHaveCount(index + 2)
+    await d.ready(selector === '#new' ? 'Around Rome' : 'Italian Gardens')
+  }
+  const handle = p.getByRole('separator', { name: 'Resize Sidebar' })
+  for (let i = 0; i < 7; i++) await handle.press('Shift+ArrowLeft')
+  await expect(handle).toHaveAttribute('aria-valuenow', '164')
+  const split = p.locator('.today .split-tab.current')
+  await split.hover()
+  const buttons = split.locator('.pane-archive')
+  await expect(buttons).toHaveCount(4)
+  await buttons.last().hover()
+  await d.snap(info.outputPath('split-four-narrow.png'))
+  const heading = (await p.locator('.empty-favorites strong').boundingBox())!
+  const detail = (await p.locator('.favorite-hint').boundingBox())!
+  expect(heading.y + heading.height).toBeLessThanOrEqual(detail.y)
+  const card = (await p.locator('.empty-favorites').boundingBox())!
+  expect(detail.y + detail.height).toBeLessThan(card.y + card.height)
+  const targets = await buttons.evaluateAll((items) =>
+    items.map((item) => {
+      const { width, height, right, y, x } = item.getBoundingClientRect()
+      const pane = item.parentElement!.getBoundingClientRect()
+      return [
+        width,
+        height,
+        pane.right - right,
+        y - pane.y,
+        document.elementFromPoint(x + 2, y + 12)?.closest('.pane-archive') === item,
+      ]
+    }),
+  )
+  expect(targets).toEqual(Array(4).fill([24, 24, 2, 2, true]))
+  await buttons.last().click()
+  await expect(p.locator('.page-frame.split.visible')).toHaveCount(3)
+})

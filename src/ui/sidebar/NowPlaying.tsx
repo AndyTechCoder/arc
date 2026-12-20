@@ -12,18 +12,19 @@ import { focusTab, guestAction } from '../browser/navigation'
 export function Speaker({
   volume = 1,
   muted = false,
-  width = 19,
+  sidebar = false,
 }: {
   volume?: number
   muted?: boolean
-  width?: number
+  sidebar?: boolean
 }) {
+  const width = sidebar ? 17.5 : 19
   return (
     <svg width={width} height={(width * 13) / 19} viewBox="0 0 19 13" fill="currentColor" aria-hidden>
       <path d="M.3 4.9Q.3 3.9 1.3 3.9H3.25L6.7 1.04Q8.1-.08 8.1 1.69V11.31Q8.1 13.08 6.7 11.96L3.25 9.1H1.3Q.3 9.1.3 8.1Z" />
-      <g fill="none" stroke="currentColor" strokeWidth="1.47" strokeLinecap="round">
+      <g fill="none" stroke="currentColor" strokeWidth={sidebar ? 1.68 : 1.47} strokeLinecap="round">
         {muted ? (
-          <path d="M11 4L16 9M11 9L16 4" />
+          <path d={sidebar ? 'M11 3.6L16.8 9.4M11 9.4L16.8 3.6' : 'M11 4L16 9M11 9L16 4'} />
         ) : (
           volume > 0 && (
             <>
