@@ -184,7 +184,14 @@ export function usePaging() {
           document
             .elementsFromPoint(e.clientX, e.clientY)
             .find((el) => el.closest('.sidebar,.library')) ?? null
-      if (!target?.closest('.sidebar,.library') || e.ctrlKey || e.metaKey || e.altKey) return
+      if (
+        !target?.closest('.sidebar,.library') ||
+        target.closest('.media-layer') ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
+      )
+        return
       const rail = target.closest('.space-dots')
       if (rail && (rail.scrollWidth > rail.clientWidth || rail.matches('.dragging-space'))) return
       const s = get()

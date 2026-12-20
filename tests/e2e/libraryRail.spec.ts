@@ -122,3 +122,41 @@ test('Downloads message moves with the window center and rises in one piece', as
   await win.dispose()
   await expect.poll(() => glyph.boundingBox()).toMatchObject({ y: 332 })
 })
+
+test('a Library Boost switches in place and keeps its switch and title aligned', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await p.getByRole('button', { name: 'New Boost' }).click()
+  const editor = p.getByRole('dialog', { name: 'Boost Editor' })
+  await editor.getByLabel('Done', { exact: true }).click()
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.locator('.library-rail').getByRole('button', { name: 'Boosts' }).click()
+  const row = p.locator('.boost-row')
+  await row.hover()
+  const check = row.getByRole('switch')
+  await expect(check).toBeChecked()
+  await d.snap(info.outputPath('library-boost-enabled.png'))
+  expect(await row.boundingBox()).toMatchObject({ x: 120, y: 56, width: 288, height: 56 })
+  expect(await row.locator('.archive-image').boundingBox()).toMatchObject({
+    x: 126,
+    y: 62,
+    width: 44,
+    height: 44,
+  })
+  expect(await check.boundingBox()).toMatchObject({ x: 362, y: 72, width: 36, height: 24 })
+  const knob = check.locator('i')
+  expect(await knob.boundingBox()).toMatchObject({ x: 377, y: 75, width: 18, height: 18 })
+  await expect(knob).toHaveCSS('transition-duration', '0.15s')
+  await expect(check).toHaveCSS('transition-duration', '0.15s')
+  await check.click()
+  await expect(check).not.toBeChecked()
+  await d.snap(info.outputPath('library-boost-disabled.png'))
+  expect(await knob.boundingBox()).toMatchObject({ x: 365, y: 75, width: 18, height: 18 })
+  await check.click()
+  await expect(check).toBeChecked()
+})

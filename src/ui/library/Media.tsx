@@ -1,14 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
-  ArrowUpRight,
-  ChevronLeft,
-  ChevronRight,
-  Ellipsis,
-  Image,
-  LockKeyhole,
-  Play,
-  X,
-} from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, Ellipsis, Image, LockKeyhole, X } from 'lucide-react'
 import type { MediaItem } from '../../shared/types'
 import {
   localMediaURL,
@@ -20,6 +11,7 @@ import { trayClock } from '../../shared/downloads'
 import { IconButton } from '../common/Controls'
 import { current, get, notifyError, organize, request, useUI } from '../store'
 import { Empty } from './Library'
+import { animateMedia } from './mediaMotion'
 import { useComputerMedia, localMenu, libraryAction, sourceMenu } from './mediaSources'
 
 function mediaAction(item: MediaItem, op: 'copy' | 'show' | 'save' | 'drag' | 'open') {
@@ -142,53 +134,52 @@ export function Media({ query }: { query: string }) {
   const [selected, select] = useState<string>()
   const origin = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
+  const closing = useRef(false)
+  const stopEffect = useRef<(() => void) | undefined>(undefined)
   const index = items.findIndex((item) => item.id === selected)
   const picked = items[index]
   const open = !!picked
   function move(delta: number) {
-    select(items[index + delta]?.id ?? selected)
+    if (!closing.current) select(items[index + delta]?.id ?? selected)
   }
+  function close() {
+    if (closing.current || !panel.current) return
+    closing.current = true
+    panel.current.querySelector('video')?.pause()
+    stopEffect.current = animateMedia(panel.current, origin.current, true, () => select(undefined))
+  }
+  useLayoutEffect(() => {
+    if (open)
+      origin.current?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    else if (selected) select(undefined)
+  }, [selected, open])
   useLayoutEffect(() => {
     const node = panel.current
     if (!open || !node) return
-    const target = origin.current
     node.focus({ preventScroll: true })
-    if (
-      target &&
-      get().data.settings.animations &&
-      !matchMedia('(prefers-reduced-motion:reduce)').matches
-    ) {
-      const start = target.getBoundingClientRect()
-      const end = node.getBoundingClientRect()
-      const x = start.left + start.width / 2 - end.left - end.width / 2
-      const y = start.top + start.height / 2 - end.top - end.height / 2
-      node.animate(
-        [
-          {
-            opacity: 0.27,
-            transform:
-              'translate(' +
-              x +
-              'px,' +
-              y +
-              'px) scale(' +
-              start.width / end.width +
-              ',' +
-              start.height / end.height +
-              ')',
-          },
-          { opacity: 1, transform: 'none' },
-        ],
-        { duration: 210, easing: 'cubic-bezier(.2,.8,.23,1)' },
-      )
+    closing.current = false
+    stopEffect.current = animateMedia(node, origin.current, false)
+    return () => {
+      stopEffect.current?.()
+      closing.current = false
+      if (origin.current?.isConnected) origin.current.focus({ preventScroll: true })
     }
-    return () => target?.focus({ preventScroll: true })
   }, [open])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     function key(e: KeyboardEvent) {
-      if (e.key === 'Escape' || e.key === ' ') select(undefined)
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') move(e.key === 'ArrowLeft' ? -1 : 1)
+      if (e.key === 'Escape' || e.key === ' ') close()
+      else if (e.key === 'Tab') {
+        const controls = [
+          ...(panel.current?.querySelectorAll<HTMLElement>('button:enabled,video[controls]') ?? []),
+        ]
+        const first = controls[0],
+          last = controls.at(-1)
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current))
+          last?.focus()
+        else if (!e.shiftKey && document.activeElement === last) first?.focus()
+        else return
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') move(e.key === 'ArrowLeft' ? -1 : 1)
       else return
       e.preventDefault()
       e.stopImmediatePropagation()
@@ -222,10 +213,14 @@ export function Media({ query }: { query: string }) {
               title={item.name}
               aria-label={item.name}
               data-source={'source' in item ? item.source : 'captures'}
-              onClick={(e) => {
-                origin.current = e.currentTarget
-                select(item.id)
-              }}
+              ref={
+                item.id === selected
+                  ? (el) => {
+                      if (el) origin.current = el
+                    }
+                  : undefined
+              }
+              onClick={() => select(item.id)}
               onContextMenu={(e) => {
                 e.preventDefault()
                 menu(item)
@@ -237,7 +232,18 @@ export function Media({ query }: { query: string }) {
               }}
             >
               <Thumbnail item={item} />
-              {movie(item) && <Play className="movie-play" size={29} fill="white" strokeWidth={0} />}
+              {movie(item) && (
+                <svg
+                  className="movie-play"
+                  width="18"
+                  height="20"
+                  viewBox="0 0 18 20"
+                  fill="white"
+                  aria-hidden
+                >
+                  <path d="M0 2.5C0 .3 1.9-.6 3.8.5l12.7 7.4c2 1.2 2 3 0 4.2L3.8 19.5C1.9 20.6 0 19.7 0 17.5Z" />
+                </svg>
+              )}
             </button>
           ))}
         </div>
@@ -246,7 +252,7 @@ export function Media({ query }: { query: string }) {
         <div
           className="media-layer"
           onClick={(e) => {
-            if (e.target === e.currentTarget) select(undefined)
+            if (e.target === e.currentTarget) close()
           }}
         >
           <article
@@ -257,7 +263,7 @@ export function Media({ query }: { query: string }) {
             aria-label={movie(picked) ? 'Preview Video' : 'Preview Image'}
           >
             <header>
-              <IconButton label="Close Preview" onClick={() => select(undefined)}>
+              <IconButton label="Close Preview" onClick={close}>
                 <X size={16} />
               </IconButton>
               <IconButton label="Previous Image" disabled={index <= 0} onClick={() => move(-1)}>
