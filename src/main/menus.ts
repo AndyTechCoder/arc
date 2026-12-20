@@ -20,7 +20,7 @@ import { extensionKeys, namedExtensionCommands } from '../shared/extensionAction
 import { currentExtensions, refreshWhenChanged } from './extensionIndex'
 import { javascriptMenuItem } from './scripting/consent'
 import { extensionMenu } from './extensions'
-import { accelerator, commandsById, keyFor } from '../shared/commands'
+import { accelerator, commandsById, menuShortcut } from '../shared/commands'
 import { languageName, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
 import { MAX_PANES, profileFor, spaceById } from '../shared/workspace'
@@ -209,7 +209,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
   const cmd = (id: string, title?: string): MenuEntry => ({
     id,
     label: title ?? commandsById.get(id)?.title ?? id,
-    accelerator: accelerator(keyFor(id, keys, mac), mac),
+    accelerator: menuShortcut(id, keys, mac),
     click: () => invoke(id),
   })
   const windowItem = (id: string, title: string): MenuEntry => ({
@@ -419,7 +419,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
         { ...cmd('moveHere'), visible: false },
         cmd('newFolder'),
         ...actions('-', 'nextTab', 'previousTab'),
-        { ...cmd('reveal'), accelerator: keys.reveal ? accelerator(keys.reveal, mac) : undefined },
+        { ...cmd('reveal'), accelerator: keys.reveal ? menuShortcut('reveal', keys, mac) : undefined },
         divider,
         cmd('clearToday', 'Clear Today'),
         cmd('resetSpace', 'Reset all tabs in this Space'),

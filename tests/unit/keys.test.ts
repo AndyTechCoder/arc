@@ -2,6 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   bindingFor,
+  menuShortcut,
+  shortcutConflicts,
+  modifiers,
+  modifierParts,
+  defaultPriorityFor,
   commandForBinding,
   actionFor,
   keyFor,
@@ -90,6 +95,48 @@ test('search finds one matching chord with symbols, names, and either order of m
   assert.deepEqual(find('⌃⇧2'), ['pane:2'])
   assert.deepEqual(find('Control E', false), ['openExtensions'])
   assert.deepEqual(find('control shift 2', false), ['pane:2'])
+})
+
+test('records modifiers in Mac keycap order while preserving the primary key elsewhere', () => {
+  const input = { meta: true, shift: true, control: true, alt: true }
+  assert.deepEqual(modifierParts(modifiers(input, true), true), ['⌃', '⌥', '⇧', '⌘'])
+  assert.deepEqual(modifierParts(modifiers(input, false), false), ['Ctrl', 'Alt', 'Shift'])
+  assert.equal(defaultPriorityFor('space:2', true), 'web')
+  assert.equal(defaultPriorityFor('captureFull', true), 'web')
+  assert.equal(defaultPriorityFor('split', true), 'both')
+  assert.equal(defaultPriorityFor('close', true), 'browser')
+})
+
+test('duplicate keys retain the other bindings without registering duplicate menu accelerators', () => {
+  const keys = { captureFull: 'Ctrl+2', split: 'Ctrl+2' }
+  const conflicts = shortcutConflicts(keys, true)
+  assert.equal(conflicts.size, 3)
+  assert.deepEqual(conflicts.get('split'), ['captureFull', 'space:2'])
+  assert.deepEqual(conflicts.get('space:2'), ['split', 'captureFull'])
+  assert.equal(bindingFor('Ctrl+2', keys, true), 'captureFull')
+  assert.equal(menuShortcut('captureFull', keys, true), 'Ctrl+2')
+  assert.equal(menuShortcut('split', keys, true), undefined)
+  assert.equal(menuShortcut('space:2', keys, true), undefined)
+  assert.equal(bindingFor('Ctrl+2', { split: 'Ctrl+2' }, true), 'split')
+  assert.equal(bindingFor('Ctrl+2', {}, true), 'space:2')
+  assert.equal(bindingFor('Mod+Shift+M', { split: 'Shift+Ctrl+M' }, false), 'split')
+  assert.equal(bindingFor('Mod+Shift+M', { split: 'Shift+Ctrl+M' }, true), undefined)
+})
+test('Go to Space shortcuts sort by name and remain searchable by position', async () => {
+  const { shortcutCatalog, matches, conflictMessage } =
+    await import('../../src/ui/settings/shortcutCatalog')
+  const entries = shortcutCatalog([{ name: 'Personal' }, { name: 'Bookmarks' }])
+  const shown = entries.filter((c) => !c.more)
+  assert.deepEqual(
+    shown.slice(0, 5).map((c) => c.title),
+    ['Add Split View', 'Archive Tab', 'Blank Window', 'Go to “Bookmarks”', 'Capture Full Page'],
+  )
+  assert.equal(matches(shown[3], 'Ctrl+2', 'Go to Space 2', true), true)
+  assert.equal(
+    conflictMessage('⌃2', ['Capture Full Page', 'Bookmarks']),
+    '⌃2 is already in use by “Capture Full Page” and “Bookmarks”',
+  )
+  assert.equal(conflictMessage('⌃2', []), undefined)
 })
 
 test('alternate bindings have their own defaults and independent conflicts', () => {

@@ -1,26 +1,51 @@
-import { ShortcutSmile } from './ShortcutSmile'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Command as CommandIcon, Ellipsis, Search, X } from 'lucide-react'
 import {
-  shortcutActions,
+  shortcutConflicts,
   keyFor,
   defaultPriorityFor,
   keyStroke,
-  matchingShortcut,
+  modifierParts,
+  modifiers,
   shortcutText,
   shortcutParts,
   validShortcut,
-  type Command,
 } from '../../shared/commands'
 import { get, isMac, patchWorkspace, present, request, update, useUI } from '../store'
 import { IconButton, Toggle } from '../common/Controls'
 import { Choice, preference, Sheet } from './Fields'
-import { primaryActions, extraActions, description, matches } from './shortcutCatalog'
+import {
+  conflictMessage,
+  shortcutCatalog,
+  description,
+  matches,
+  type ShortcutAction,
+} from './shortcutCatalog'
+import { ShortcutSmile } from './ShortcutSmile'
 
 const label = (key: string) => (key ? shortcutText(key, isMac()) : '---')
+const outlines: Record<string, string> = {
+  '⌃': 'M6.5 16.5L16 7l9.5 9.5',
+  '⇧': 'M16 4L4 16h6v10h12V16h6Z',
+  '⌥': 'M4 6h6l11 20h7 M20 6h8',
+  '=': 'M7.8 12.4h16.4 M7.8 19.6h16.4',
+}
 function KeyPicture({ symbol }: { symbol: string }) {
   if (symbol === '⌘') return <CommandIcon size={27} strokeWidth={2.9} />
   if (symbol === 'smile') return <ShortcutSmile />
+  if (outlines[symbol])
+    return (
+      <svg width="32" height="32" viewBox="0 0 32 32">
+        <path
+          d={outlines[symbol]}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="4.15"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    )
   if (symbol === 'W')
     return (
       <svg width="30" height="25" viewBox="0 0 30 25">
@@ -36,74 +61,142 @@ function KeyPicture({ symbol }: { symbol: string }) {
     )
   return <span style={{ fontSize: symbol.length > 3 ? 13 : symbol.length > 1 ? 17 : 27 }}>{symbol}</span>
 }
-function keyPictures(key: string, recording: boolean, empty: boolean) {
+function keyPictures(key: string, held: string[], empty: boolean) {
   if (empty) return ['⌘', 'smile']
-  if (recording) return ['…', '']
+  if (held.length) return modifierParts(held, isMac())
   if (!key) return ['', '']
   return shortcutParts(key, isMac())
 }
 
+function strokeInput(event: KeyboardEvent) {
+  return {
+    code: event.code,
+    key: event.key,
+    meta: event.metaKey,
+    control: event.ctrlKey,
+    alt: event.altKey,
+    shift: event.shiftKey,
+  }
+}
+
+// Time and horizontal displacement of the first large key. The whole row
+// moves together, including the overshoot as the spring settles.
+const shake = [
+  [0, 0],
+  [12, 2],
+  [33, 10],
+  [56, 17],
+  [73, 18],
+  [102, 12],
+  [120, 4],
+  [142, -4],
+  [153, -10],
+  [178, -11],
+  [200, -7],
+  [222, 0],
+  [245, 4],
+  [274, 6],
+  [308, 4],
+  [331, 0],
+  [365, -2],
+  [434, 0],
+]
+
 export function Shortcuts() {
   const target = useUI((s) => s.settingsSection.split('/')[1])
-  const [selected, select] = useState<Command | undefined>(() =>
-    shortcutActions.find((c) => c.id === target),
-  )
-  const [filter, search] = useState('')
-  useEffect(() => {
-    const action = target && shortcutActions.find((c) => c.id === target)
-    if (action) {
-      select(action)
-      search(action.title)
-    }
-  }, [target])
-  const [warning, warn] = useState('')
-  const [replace, ask] = useState<{ conflict: Command; key: string; resetPriority: boolean }>()
-  const [reset, confirm] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
+  const spaces = useUI((s) => s.data.spaces)
   const prefs = useUI((s) => s.data.settings)
   const recording = useUI((s) => s.shortcutRecording)
+  const catalog = useMemo(() => shortcutCatalog(spaces), [spaces])
+  const byId = useMemo(() => new Map(catalog.map((c) => [c.id, c])), [catalog])
+  const conflicts = useMemo(() => shortcutConflicts(prefs.shortcuts, isMac()), [prefs.shortcuts])
+  const [selection, select] = useState<string | undefined>(target)
+  const selected = selection ? byId.get(selection) : undefined
+  const [filter, search] = useState('')
+  const [held, setHeld] = useState<string[]>([])
+  const [warning, warn] = useState('')
+  const [menuTarget, showMenu] = useState<string>()
+  const [reset, confirm] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const keyRow = useRef<HTMLDivElement>(null)
   const key = selected ? keyFor(selected.id, prefs.shortcuts, isMac()) : ''
   const hasChanges = Object.keys(prefs.shortcuts).length > 0 || Object.keys(prefs.priorities).length > 0
-  const hasOverride =
-    !!selected &&
-    (Object.hasOwn(prefs.shortcuts, selected.id) || Object.hasOwn(prefs.priorities, selected.id))
-  const keep = (c: Command) =>
-    (isMac() || (c.id !== 'hideArc' && c.id !== 'hideOthers')) &&
-    matches(c, keyFor(c.id, prefs.shortcuts, isMac()), filter, isMac())
-  const actions = primaryActions.filter(keep)
-  const others = extraActions.filter(keep)
-  const scroller = useRef<HTMLDivElement>(null)
+  const customized = (id: string) =>
+    Object.hasOwn(prefs.shortcuts, id) || Object.hasOwn(prefs.priorities, id)
+  const hasOverride = !!selected && customized(selected.id)
+  const hasConflict = !!selected && conflicts.has(selected.id)
+  const visible = catalog.filter(
+    (c) =>
+      (isMac() || (c.id !== 'hideArc' && c.id !== 'hideOthers')) &&
+      matches(c, keyFor(c.id, prefs.shortcuts, isMac()), filter, isMac()),
+  )
+  const changes = visible.filter((c) => customized(c.id))
+  const actions = visible.filter((c) => !c.more && !customized(c.id))
+  const others = visible.filter((c) => c.more && !customized(c.id))
+  useEffect(() => {
+    const action = target && byId.get(target)
+    if (action) {
+      select(action.id)
+      search(action.title)
+    }
+  }, [target, byId])
   useEffect(() => {
     scroller.current?.scrollTo(0, 0)
   }, [filter])
+  useLayoutEffect(() => {
+    const row = keyRow.current
+    if (
+      !row ||
+      !hasConflict ||
+      !prefs.animations ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return
+    const duration = shake.at(-1)![0]
+    const motion = row.animate(
+      shake.map(([time, x]) => ({
+        transform: 'translateX(' + x + 'px)',
+        offset: time / duration,
+      })),
+      duration,
+    )
+    motion.id = 'shortcut-conflict'
+    return () => motion.cancel()
+  }, [selection, key, hasConflict, prefs.animations])
   const priority = selected
     ? (prefs.priorities[selected.id] ?? defaultPriorityFor(selected.id, isMac()))
     : 'browser'
   function stop() {
+    setHeld([])
     update((s) => {
       s.shortcutRecording = undefined
     })
     void request('captureKeys', false)
   }
-  function apply(id: string, newKey: string, displace?: string, resetPriority = false) {
+  function assign(id: string, newKey: string, resetPriority = false) {
+    stop()
     patchWorkspace((d) => {
       const values = d.settings.shortcuts
       if (resetPriority) delete d.settings.priorities[id]
-      if (displace) values[displace] = ''
       if (newKey === keyFor(id, {}, isMac())) delete values[id]
       else values[id] = newKey
     })
     warn('')
-    ask(undefined)
   }
-  function assign(id: string, newKey: string, resetPriority = false) {
-    const clash = newKey && matchingShortcut(id, newKey, get().data.settings.shortcuts, isMac())
+  function clearConflicts(id: string) {
     stop()
-    if (clash) ask({ conflict: clash, key: newKey, resetPriority })
-    else apply(id, newKey, undefined, resetPriority)
+    patchWorkspace((d) => {
+      const values = d.settings.shortcuts
+      for (const other of shortcutConflicts(values, isMac()).get(id) ?? []) {
+        if (keyFor(other, {}, isMac())) values[other] = ''
+        else delete values[other]
+      }
+    })
   }
-  function record(cmd: Command) {
-    select(cmd)
+  function record(cmd: ShortcutAction) {
+    select(cmd.id)
+    setHeld([])
     warn('')
     update((s) => {
       s.shortcutRecording = cmd.id
@@ -116,18 +209,12 @@ export function Shortcuts() {
       event.stopPropagation()
       event.preventDefault()
       if (event.isComposing || event.repeat) return
-      const stroke = keyStroke(
-        {
-          code: event.code,
-          key: event.key,
-          meta: event.metaKey,
-          control: event.ctrlKey,
-          alt: event.altKey,
-          shift: event.shiftKey,
-        },
-        isMac(),
-      )
-      if (!stroke) return
+      const input = strokeInput(event)
+      const stroke = keyStroke(input, isMac())
+      if (!stroke || event.type === 'keyup') {
+        setHeld(modifiers(input, isMac()))
+        return
+      }
       if (stroke === 'Escape') {
         stop()
         warn('')
@@ -151,10 +238,12 @@ export function Shortcuts() {
       if (!(event.target as Element)?.closest?.('.record-key')) stop()
     }
     window.addEventListener('keydown', listen, true)
+    window.addEventListener('keyup', listen, true)
     window.addEventListener('pointerdown', cancel, true)
     window.addEventListener('blur', stop)
     return () => {
       window.removeEventListener('keydown', listen, true)
+      window.removeEventListener('keyup', listen, true)
       window.removeEventListener('pointerdown', cancel, true)
       window.removeEventListener('blur', stop)
       void request('captureKeys', false)
@@ -166,50 +255,108 @@ export function Shortcuts() {
     },
     [],
   )
-  async function menu() {
+  async function menu(context?: ShortcutAction) {
+    const action = context ?? selected
+    const id = action?.id
+    const key = id && keyFor(id, prefs.shortcuts, isMac())
+    const count = id && conflicts.get(id)?.length
+    if (context) showMenu(context.id)
     const result = await request('menu', {
       items: [
-        { id: 'remove', label: 'Remove Shortcut', disabled: !selected || !key },
-        {},
-        { id: 'reset', label: 'Reset All Shortcuts', disabled: !hasChanges },
-        { id: 'extensions', label: 'Extension Shortcuts…' },
+        { id: 'remove', label: 'Remove Shortcut', disabled: !key },
+        ...(count
+          ? [
+              {
+                id: 'conflict',
+                label: count === 1 ? 'Remove Conflicting Shortcut' : 'Remove Conflicting Shortcuts',
+              },
+            ]
+          : []),
+        ...(context
+          ? [{ id: 'restore', label: 'Reset Shortcut to Default', disabled: !customized(context.id) }]
+          : [
+              {},
+              { id: 'reset', label: 'Reset All Shortcuts', disabled: !hasChanges },
+              { id: 'extensions', label: 'Extension Shortcuts…' },
+            ]),
       ],
-    })
-    if (result === 'remove' && selected) assign(selected.id, '')
+    }).finally(() => showMenu(undefined))
+    if (result === 'remove' && id) assign(id, '')
+    if (result === 'conflict' && id) clearConflicts(id)
+    if (result === 'restore' && id) assign(id, keyFor(id, {}, isMac()), true)
     if (result === 'reset') confirm(true)
     if (result === 'extensions') void request('command', { id: 'extensionShortcuts' })
   }
-  function row(c: Command) {
+  function row(c: ShortcutAction) {
     const display = label(keyFor(c.id, prefs.shortcuts, isMac()))
     const capturing = recording === c.id
+    const selectedRow = selected?.id === c.id
+    const collision = conflictMessage(
+      display,
+      (conflicts.get(c.id) ?? []).map((id) => {
+        const other = byId.get(id)
+        return other?.detail ?? other?.title ?? id
+      }),
+    )
     return (
-      <div key={c.id} className={'shortcut-row' + (selected === c ? ' selected' : '')}>
+      <div
+        key={c.id}
+        className={
+          'shortcut-row' + (selectedRow ? ' selected' : '') + (menuTarget === c.id ? ' menu-open' : '')
+        }
+        onContextMenu={(e) => {
+          e.preventDefault()
+          void menu(c)
+        }}
+      >
         <button
           className="shortcut-name"
-          aria-pressed={selected === c}
+          aria-pressed={selectedRow}
           onClick={() => {
-            select(c)
+            select(c.id)
             warn('')
           }}
         >
           {c.title}
         </button>
+        {collision && (
+          <button
+            className="shortcut-conflict"
+            aria-label={collision}
+            data-tip={collision}
+            data-tip-conflict=""
+            onClick={() => void menu(c)}
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+              <path
+                fillRule="evenodd"
+                d="M7 .4a6.6 6.6 0 1 0 0 13.2A6.6 6.6 0 1 0 7 .4ZM6.04 3.9a.96.96 0 1 1 1.92 0L7.7 7.65a.7.7 0 0 1-1.4 0ZM7 9.25a.95.95 0 1 1 0 1.9.95.95 0 0 1 0-1.9Z"
+              />
+            </svg>
+          </button>
+        )}
         <button
           className={'keycap' + (capturing ? ' recording' : '')}
           data-length={display.length > 11 ? 'long' : display.length > 6 ? 'medium' : undefined}
           aria-label={'Record ' + c.title}
+          aria-pressed={capturing}
+          aria-description={
+            capturing ? 'Press your shortcut now. Escape cancels and Delete clears.' : collision
+          }
+          data-tip={capturing ? undefined : collision}
+          data-tip-conflict={collision ? '' : undefined}
           onClick={() => record(c)}
         >
-          {capturing ? '…' : display}
+          {display}
         </button>
       </div>
     )
   }
-  const pictures = keyPictures(key, !!recording, !selected)
+  const pictures = keyPictures(key, held, !selected)
   const isNumbered = selected?.id.startsWith('index:')
   const defaultPriority = defaultPriorityFor(selected?.id ?? '', isMac())
   const controls = (
-    <div className="shortcut-pictures" data-count={pictures.length} aria-hidden="true">
+    <div ref={keyRow} className="shortcut-pictures" data-count={pictures.length} aria-hidden="true">
       {pictures.map((symbol, i) => (
         <span className="big-key" key={i}>
           <KeyPicture symbol={symbol} />
@@ -245,7 +392,7 @@ export function Shortcuts() {
               value={filter}
               onChange={(e) => search(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'ArrowDown' && (actions.length || others.length)) {
+                if (e.key === 'ArrowDown' && visible.length) {
                   e.preventDefault()
                   scroller.current?.querySelector<HTMLButtonElement>('.shortcut-name')?.focus()
                 }
@@ -296,10 +443,16 @@ export function Shortcuts() {
                 .querySelector<HTMLButtonElement>(right ? '.keycap' : '.shortcut-name')
                 ?.focus({ preventScroll: true })
               item.scrollIntoView({ block: 'nearest' })
-              select([...actions, ...others][target])
+              select([...changes, ...actions, ...others][target].id)
               warn('')
             }}
           >
+            {changes.length > 0 && (
+              <>
+                <h3>Customized Shortcuts</h3>
+                {changes.map(row)}
+              </>
+            )}
             {actions.length > 0 && (
               <>
                 <h3>Default Shortcuts</h3>
@@ -312,7 +465,7 @@ export function Shortcuts() {
                 {others.map(row)}
               </>
             )}
-            {!actions.length && !others.length && <div className="pref-none">No matching shortcuts</div>}
+            {!visible.length && <div className="pref-none">No matching shortcuts</div>}
           </div>
         </section>
         <div className="shortcut-detail">
@@ -322,7 +475,7 @@ export function Shortcuts() {
                 className={
                   'record-key' +
                   (recording ? ' recording' : '') +
-                  (!key && !recording ? ' unassigned' : '')
+                  (!key && !held.length ? ' unassigned' : '')
                 }
                 onClick={() => (recording ? stop() : record(selected))}
                 aria-label="Record Shortcut"
@@ -332,13 +485,11 @@ export function Shortcuts() {
             ) : (
               controls
             )}
-            <h2>{selected?.title ?? 'Custom Shortcuts'}</h2>
+            <h2>{selected?.detail ?? selected?.title ?? 'Custom Shortcuts'}</h2>
             <p>
-              {recording
-                ? 'Press your shortcut now. Escape cancels and Delete clears.'
-                : selected
-                  ? description(selected.id, prefs)
-                  : 'Change shortcuts for your favorite actions, and even choose whether Arc or a website takes priority.'}
+              {selected
+                ? description(selected.id, prefs)
+                : 'Change shortcuts for your favorite actions, and even choose whether Arc or a website takes priority.'}
             </p>
             {warning && <small role="alert">{warning}</small>}
             {selected &&
@@ -423,25 +574,6 @@ export function Shortcuts() {
           </div>
         </div>
       </div>
-      {selected && replace && (
-        <Sheet title="Shortcut already in use" close={() => ask(undefined)}>
-          <p>
-            {label(replace.key)} is assigned to “{replace.conflict.title}”. Move it to “{selected.title}
-            ”?
-          </p>
-          <div className="actions">
-            <button className="secondary" onClick={() => ask(undefined)}>
-              Cancel
-            </button>
-            <button
-              className="primary"
-              onClick={() => apply(selected.id, replace.key, replace.conflict.id, replace.resetPriority)}
-            >
-              Replace
-            </button>
-          </div>
-        </Sheet>
-      )}
       {reset && (
         <Sheet title="Reset all shortcuts?" close={() => confirm(false)}>
           <p>Your custom shortcuts and priorities will be removed.</p>

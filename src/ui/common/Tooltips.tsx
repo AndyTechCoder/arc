@@ -8,7 +8,7 @@ type Tip = {
   text: string
   shortcut?: string
   profile?: string
-  anchor: 'space' | 'library' | 'cursor' | 'control' | 'profile-help' | 'little'
+  anchor: 'space' | 'library' | 'cursor' | 'control' | 'profile-help' | 'little' | 'conflict'
   x: number
   y: number
   fading?: boolean
@@ -45,6 +45,16 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
       y: centerY - 14,
     }
   if (!tip) return
+  if (element.hasAttribute('data-tip-conflict')) {
+    const row = element.closest('.shortcut-row')?.getBoundingClientRect()
+    return {
+      element,
+      text: tip,
+      anchor: 'conflict',
+      x: (row?.right ?? rect.right) - 52,
+      y: rect.top - 4,
+    }
+  }
   if (element.hasAttribute('data-tip-profile'))
     return { element, text: tip, anchor: 'profile-help', x: centerX + 12, y: centerY + 11 }
   const shortcut = tipAction
@@ -109,13 +119,15 @@ export function Tooltips() {
       if (displayed || el.hasAttribute('data-tip-profile')) return show()
       showing = window.setTimeout(
         show,
-        el.closest('.little-toolbar')
-          ? 400
-          : el.matches('.library-button')
-            ? 450
-            : el.matches('.space-dot,[data-dock]')
-              ? 610
-              : 1600,
+        el.hasAttribute('data-tip-conflict')
+          ? 500
+          : el.closest('.little-toolbar')
+            ? 400
+            : el.matches('.library-button')
+              ? 450
+              : el.matches('.space-dot,[data-dock]')
+                ? 610
+                : 1600,
       )
     }
     document.addEventListener('pointermove', move, true)
@@ -138,14 +150,16 @@ export function Tooltips() {
   useLayoutEffect(() => {
     const box = layer.current
     if (!tip || !box) return
-    const centered = tip.anchor === 'space' || tip.anchor === 'little'
+    const centered = tip.anchor === 'space' || tip.anchor === 'little' || tip.anchor === 'conflict'
     const x = centered ? tip.x - box.offsetWidth / 2 : tip.x
     const gap = tip.anchor === 'little' ? 7 : 3
     box.style.left = Math.max(gap, Math.min(x, innerWidth - box.offsetWidth - gap)) + 'px'
     box.style.top =
-      (tip.y + box.offsetHeight + 2 > innerHeight
-        ? Math.max(3, tip.y - box.offsetHeight - 21)
-        : Math.max(3, tip.y)) + 'px'
+      (tip.anchor === 'conflict'
+        ? Math.max(gap, tip.y - box.offsetHeight)
+        : tip.y + box.offsetHeight + 2 > innerHeight
+          ? Math.max(3, tip.y - box.offsetHeight - 21)
+          : Math.max(3, tip.y)) + 'px'
     if (!tip.element.isConnected) setTip(undefined)
   }, [tip])
   if (!tip) return null

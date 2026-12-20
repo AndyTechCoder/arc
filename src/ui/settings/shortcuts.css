@@ -88,8 +88,16 @@
   overflow: hidden;
   color: var(--sc-title);
   border-radius: 8px;
-  outline: 1px solid var(--sc-outer);
-  outline-offset: -0.5px;
+  position: relative;
+}
+.shortcuts-panel::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--sc-outer);
 }
 .shortcut-search {
   display: flex;
@@ -162,7 +170,9 @@
   color: #9998a3;
 }
 .shortcut-rows h3:not(:first-child) {
-  margin-top: 12px;
+  margin: 20px 0 0;
+  height: 28px;
+  box-shadow: none;
 }
 .shortcut-row {
   position: relative;
@@ -253,20 +263,69 @@
 }
 .dark-desktop.dark .shortcut-rows h3 {
   color: #999;
+}
+.dark-desktop.dark .shortcut-rows h3:first-child {
   box-shadow: inset 0 -1px var(--sc-rule);
 }
 .dark-desktop.dark .shortcut-search input::placeholder {
   color: #a2a2a2;
 }
-.dark-desktop.dark .shortcut-row .keycap:where(:not(:hover, .recording)) {
+.dark-desktop.dark .shortcut-row .keycap:where(:not(.recording)) {
   background: rgb(255 255 255 / 8%);
   color: #ddd;
   box-shadow: inset 0 0 0 0.75px #ffffff0c;
 }
-.shortcut-row .keycap:hover,
+.shortcut-row .keycap:hover {
+  outline: 1px solid color-mix(in srgb, var(--sc-accent) 48%, transparent);
+  outline-offset: -1px;
+}
 .shortcut-row .keycap.recording {
-  box-shadow: 0 0 0 2px var(--pref-blue);
-  color: var(--pref-blue);
+  background: #fff;
+  outline: 1px solid var(--sc-accent);
+  outline-offset: -1px;
+  box-shadow: 0 0 0 0.5px var(--sc-accent);
+  color: var(--sc-accent);
+}
+.dark .shortcut-row .keycap.recording {
+  background: #ccc;
+}
+.shortcut-row.menu-open::after {
+  inset: 0 -4px;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--sc-accent) 72%, transparent);
+}
+.shortcut-row .shortcut-conflict {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 24px;
+  color: #ff353c;
+  flex: none;
+}
+.shortcut-row:has(.shortcut-conflict).selected::after {
+  background: color-mix(in srgb, #ff353c 16%, var(--pref-bg));
+}
+.tip.tip-conflict {
+  height: auto;
+  min-height: 28px;
+  padding: 6px 10px;
+  max-width: 285px;
+  color: #262626;
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 0.5px #0001,
+    0 2px 8px #0002;
+  font-weight: 600;
+}
+.tip.tip-conflict .truncate {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dark .tip.tip-conflict {
+  background: #262626;
+  color: #eee;
+  box-shadow:
+    inset 0 0 0 0.75px #fff1,
+    0 2px 8px #0002;
 }
 .shortcut-detail {
   display: flex;
@@ -276,8 +335,8 @@
 }
 .shortcut-description {
   overflow-y: auto;
-  margin: -2px -2px 10px;
-  padding: 2px;
+  margin: -2px -24px 10px;
+  padding: 2px 24px;
   scrollbar-width: none;
   flex: 1;
 }
@@ -295,18 +354,7 @@
   max-width: 100%;
 }
 .record-key.unassigned {
-  opacity: 0.4;
-}
-.record-key.recording {
-  animation: wait-key 1s ease-in-out infinite alternate;
-}
-@keyframes wait-key {
-  from {
-    opacity: 0.48;
-  }
-  to {
-    opacity: 1;
-  }
+  opacity: 0.32;
 }
 .big-key {
   position: relative;

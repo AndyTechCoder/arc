@@ -118,7 +118,12 @@ export function description(id: string, prefs: Preferences) {
     )
   }
   if (id.startsWith('space:'))
-    return 'Jumps over to your ' + ordinal + ' Space without needing to swipe.'
+    return (
+      'Jumps over to your ' +
+      pos +
+      (['th', 'st', 'nd', 'rd'][pos] ?? 'th') +
+      ' Space without needing to swipe.'
+    )
   if (id.startsWith('pane:'))
     return 'Jumps to the ' + ordinal + ' Split View page in your current window.'
   return (
@@ -127,10 +132,31 @@ export function description(id: string, prefs: Preferences) {
     'Click the key above to change this shortcut.'
   )
 }
-const order = (c: Command) => c.title.replace(/…$/, 'zz')
-const sorted = shortcutActions.slice().sort((a, b) => order(a).localeCompare(order(b), 'en'))
-export const primaryActions = sorted.filter((c) => c.id.includes(':') || c.id in descriptions)
-export const extraActions = sorted.filter((c) => !primaryActions.includes(c))
+export interface ShortcutAction extends Command {
+  detail?: string
+  more?: boolean
+}
+const order = (c: ShortcutAction) => (c.detail ?? c.title).replace(/…$/, 'zz')
+export function shortcutCatalog(spaces: { name: string }[]): ShortcutAction[] {
+  return shortcutActions
+    .map((action) => {
+      const { id, title } = action
+      if (id.startsWith('space:')) {
+        const name = spaces[Number(id.slice(6)) - 1]?.name
+        if (name) return { ...action, title: 'Go to “' + name + '”', detail: name, aliases: title }
+        return { ...action, more: true }
+      }
+      return { ...action, more: !id.includes(':') && !(id in descriptions) }
+    })
+    .sort((a, b) => order(a).localeCompare(order(b), 'en'))
+}
+export function conflictMessage(key: string, names: string[]) {
+  if (!names.length) return
+  const labels = names.map((n) => '“' + n + '”')
+  const others =
+    labels.length <= 2 ? labels.join(' and ') : labels[0] + ' and ' + (labels.length - 1) + ' others'
+  return key + ' is already in use by ' + others
+}
 
 // Search in spoken names, physical keys, and the visible symbols, including
 // modifier orders that differ between a Mac menu and a key-down event.

@@ -170,6 +170,8 @@ export function commandForBinding(id: string) {
   return id.startsWith('alternate:') ? id.slice('alternate:'.length) : id
 }
 export function defaultPriorityFor(id: string, mac: boolean) {
+  if (id === 'split') return 'both'
+  if (id.startsWith('space:') || id === 'captureFull' || id === 'portrait') return 'web'
   return (mac && id === 'fullscreen') || id === 'alternate:back' || id === 'alternate:forward'
     ? 'web'
     : 'browser'
@@ -234,18 +236,19 @@ const symbols: Record<string, string> = {
   Backspace: '⌫',
   Escape: 'Esc',
 }
+export function modifierParts(parts: string[], mac: boolean) {
+  if (mac)
+    return ['Ctrl', 'Alt', 'Shift', 'Mod']
+      .filter((part) => parts.includes(part))
+      .map((part) => symbols[part])
+  return parts.map((part) => (part === 'Mod' ? 'Ctrl' : part))
+}
 export function shortcutParts(keys: string, mac: boolean) {
   if (!keys) return []
   const parts = keys.split('+')
-  if (mac) {
-    const order = ['Ctrl', 'Alt', 'Shift', 'Mod']
-    const key = parts.pop()!
-    return [...order.filter((token) => parts.includes(token)), key].map(
-      (token) => symbols[token] ?? token,
-    )
-  }
-  if (parts.includes('Ctrl') && parts.includes('Mod')) return []
-  return parts.map((token) => (token === 'Mod' ? 'Ctrl' : token))
+  if (!mac && parts.includes('Ctrl') && parts.includes('Mod')) return []
+  const key = parts.pop()!
+  return [...modifierParts(parts, mac), mac ? (symbols[key] ?? key) : key]
 }
 
 export function shortcutText(keys: string, mac: boolean) {
@@ -279,17 +282,23 @@ const punctuation: Record<string, string> = {
   Backslash: '\\',
   Space: ' ',
 }
+export function modifiers(input: Pick<Stroke, 'control' | 'meta' | 'alt' | 'shift'>, mac: boolean) {
+  return [
+    (mac ? input.meta : input.control) && 'Mod',
+    mac && input.control && 'Ctrl',
+    input.alt && 'Alt',
+    input.shift && 'Shift',
+  ].filter((v): v is string => !!v)
+}
+
 export function keyStroke(input: Stroke, mac: boolean) {
-  const { code, key, control, meta, alt, shift } = input
+  const { code, key } = input
   if (['Control', 'Meta', 'Shift', 'Alt', 'AltGraph'].includes(key)) return ''
   const plain =
     punctuation[code] ??
     (/^(?:Key[A-Z]|Digit\d|Arrow\w+)$/.test(code) ? code.replace(/^(Key|Digit|Arrow)/, '') : key)
   return [
-    (mac ? meta : control) && 'Mod',
-    mac && control && 'Ctrl',
-    alt && 'Alt',
-    shift && 'Shift',
+    ...modifiers(input, mac),
     plain === ' ' ? 'Space' : plain.length === 1 ? plain.toUpperCase() : plain,
   ]
     .filter(Boolean)
@@ -302,9 +311,11 @@ export function actionFor(stroke: string, custom: Record<string, string>, mac: b
 }
 export function bindingFor(stroke: string, custom: Record<string, string>, mac: boolean) {
   if (!stroke) return
-  const customId = Object.keys(custom).find((id) => custom[id] === stroke)
-  if (customId) return customId
   const normalized = normalizeStroke(stroke, mac)
+  // Preserve both rows while a conflict is visible. Dispatch one explicit
+  // assignment, in saved order, ahead of the built-in key.
+  for (const id of Object.keys(custom))
+    if (shortcutIndex.has(id) && normalizeStroke(custom[id], mac) === normalized) return id
   const defaultId = (mac ? macDefaults : desktopDefaults).get(normalized)
   if (defaultId && !Object.hasOwn(custom, defaultId)) return defaultId
   const fallback = (
@@ -353,6 +364,33 @@ function defaultKeys(mac: boolean) {
 }
 const macDefaults = defaultKeys(true)
 const desktopDefaults = defaultKeys(false)
+
+// A hidden menu accelerator can claim a key before the page sees it.
+export function menuShortcut(id: string, custom: Record<string, string>, mac: boolean) {
+  const key = keyFor(id, custom, mac)
+  return key && bindingFor(key, custom, mac) === id ? accelerator(key, mac) : undefined
+}
+
+export function shortcutConflicts(custom: Record<string, string>, mac: boolean) {
+  const rows = new Map<string, string[]>()
+  const result = new Map<string, string[]>()
+  for (const { id } of shortcutActions) {
+    const stroke = normalizeStroke(keyFor(id, custom, mac), mac)
+    if (!stroke) continue
+    const group = rows.get(stroke) ?? []
+    group.push(id)
+    rows.set(stroke, group)
+  }
+  for (const ids of rows.values()) {
+    if (ids.length < 2) continue
+    for (const id of ids)
+      result.set(
+        id,
+        ids.filter((other) => other !== id),
+      )
+  }
+  return result
+}
 
 export function matchingShortcut(
   id: string,
