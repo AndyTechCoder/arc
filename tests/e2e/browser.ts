@@ -9,6 +9,16 @@ import { dirname, join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type { Workspace } from '../../src/shared/types'
 
+// The same loopback-only launch policy applies to Playwright and to
+// independent Chromium timing probes on the hosted Linux runner.
+const isolatedLinux = process.platform === 'linux' && process.env.ARC_E2E_NO_SANDBOX === '1'
+export function fixtureArgs(entry: string) {
+  // Never use a physical camera or microphone. Keep CSS-to-canvas
+  // sampling independent of the test host's display profile.
+  const flags = isolatedLinux ? ['--no-sandbox', '--disable-gpu'] : []
+  return [entry, ...flags, '--force-color-profile=srgb', '--use-fake-device-for-media-stream']
+}
+
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 const webpage = (title: string) =>
   '<!doctype html><meta charset="utf-8"><title>' +
@@ -33,17 +43,10 @@ export class Desktop {
     readonly url: string,
   ) {}
   async launch(entry = '.') {
-    // Narrow fallback for isolated Linux test containers with no user namespaces.
-    const flags =
-      process.platform === 'linux' && process.env.ARC_E2E_NO_SANDBOX === '1'
-        ? ['--no-sandbox', '--disable-gpu']
-        : []
     this.app = await electron.launch({
       // Playwright otherwise silently disables Chromium's sandbox on every Linux launch.
-      chromiumSandbox: flags.length === 0,
-      // The fixture suite must never open a physical camera or microphone.
-      // Keep CSS-to-canvas samples independent of the test host's display profile.
-      args: [entry, ...flags, '--force-color-profile=srgb', '--use-fake-device-for-media-stream'],
+      chromiumSandbox: !isolatedLinux,
+      args: fixtureArgs(entry),
       // Let Electron change live sites’ color scheme with the Appearance menu.
       colorScheme: null,
       env: { ...process.env, ARC_TEST_PROFILE: this.profile },
