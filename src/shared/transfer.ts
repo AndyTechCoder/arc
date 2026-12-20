@@ -37,6 +37,7 @@ export type ImportItem =
       todayGroup?: { id: string; title: string }
       sourceIds?: string[]
       referrer?: string
+      unread?: boolean
       pages: (Bookmark & { muted?: boolean })[]
       name?: string
       icon?: string
@@ -294,6 +295,7 @@ function readSidebar(data: Dict) {
             icon: icon || undefined,
             sourceIds: [key],
             referrer: string(unwrap(source.referrerID ?? entry.referrerID)) || undefined,
+            unread: (entry.isUnread ?? source.isUnread) === true || undefined,
           })
         }
       } else if (payload.tabGroup) {
@@ -420,6 +422,7 @@ function readLocalSidebar(data: Dict) {
           sourceIds: [id],
           ...(groupName && groupId ? { todayGroup: { title: groupName, id: groupId } } : {}),
           referrer: string(item.referrerId) || undefined,
+          unread: item.unread === true || undefined,
           ...splitLayout(
             { itemWidthFactors: factors.flat(), axis: item.axis, focusItemID: item.activePage },
             ids,
@@ -542,6 +545,7 @@ export function importInto(
       return page
     })
     const tab = addTab(data, first, pos, false)
+    if (item.unread === true) tab.unread = true
     if (zone === 'today' && item.todayGroup) {
       const { id, title } = item.todayGroup
       if (!groups.has(id)) groups.set(id, uid())

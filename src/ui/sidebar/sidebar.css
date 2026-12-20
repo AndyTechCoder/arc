@@ -842,8 +842,30 @@
 }
 /* Keep a short gap after a resting title. When a trailing control
    appears its own spacing takes over, including the narrower Peek gap. */
-.side-row:not(:hover, :focus-within, :has(.peek-badge, .row-action.visible)) > .row-title {
+.side-row:not(:hover, :focus-within, :has(.peek-badge, .tab-unread, .row-action.visible)) > .row-title {
   padding-inline-end: clamp(3.5px, 5% - 2.5px, 8.5px);
+}
+/* Hover replaces the 6 pt mark with Archive. Give both a 24 pt slot
+   so neither the title nor the center of the target moves. */
+.tab-unread {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin: 0 -2px 0 5px;
+  pointer-events: none;
+}
+.tab-unread::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+}
+.side-row:is(:hover, :focus-within, :has(.peek-badge)) .tab-unread {
+  display: none;
 }
 .side-row.developer .row-title {
   font-family: ui-monospace, monospace;

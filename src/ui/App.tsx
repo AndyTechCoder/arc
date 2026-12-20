@@ -68,7 +68,18 @@ export function App() {
       cancelAnimationFrame(handle)
     }
   }, [root])
-  const { space, page, primary } = current(state)
+  const { space, page, primary, tab } = current(state)
+  // Most visits use selectTab. Selection can also come from a restored
+  // window or another window deleting the tab this one was showing.
+  const newlyShown =
+    !state.intro && state.options.mode !== 'settings' && tab?.unread ? tab.id : undefined
+  useEffect(() => {
+    if (newlyShown)
+      update((s) => {
+        const selected = current(s).tab
+        if (selected?.id === newlyShown && selected.unread) delete selected.unread
+      })
+  }, [newlyShown])
   const natural = state.data.settings.appearance
   const theme = state.themePreview ?? (state.panel?.kind === 'newSpace' ? emptyTheme : space.theme)
   const appearanceDark = natural === 'auto' ? state.dark : natural === 'dark'

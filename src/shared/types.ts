@@ -86,6 +86,8 @@ export interface Tab extends Item {
   pages: Page[]
   activePage: ID
   referrerId?: ID
+  // A link opened behind the current page that has never been shown.
+  unread?: boolean
   axis: Axis
   weights: number[]
   lastActive: number

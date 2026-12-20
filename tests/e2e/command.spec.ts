@@ -85,6 +85,8 @@ test('background Return duplicates a Switch to Tab while keeping the same tab an
     const { activeId, today } = data.spaces[0]
     expect(activeId).toBe(front)
     expect(data.items[today[0]]).toMatchObject({ kind: 'tab', pages: [{ url: d.url }] })
+    expect(data.items[today[0]]).not.toHaveProperty('unread')
+    await expect(p.locator('.tab-unread')).toHaveCount(0)
     await expect(p.locator('.side-row.current')).toContainText('New Tab')
     await expect(p.locator('.page-frame.active webview')).toBeVisible()
     await expect(p.getByText('New Tab Created')).toHaveCount(0)

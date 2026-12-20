@@ -10,6 +10,8 @@ import {
 import {
   createWorkspace,
   MAX_FAVORITES,
+  selectTab,
+  duplicate,
   tabById,
   tabsIn,
   validateWorkspace,
@@ -272,9 +274,9 @@ test('Arc tab referrers can point forward in the file but never into the existin
       spaces: [{ id: 'one', containerIDs: { unpinned: 'today' } }],
       items: [
         { id: 'today', childrenIDs: ['child', 'opener', 'other', 'loop'] },
-        tab('child', 'opener'),
+        { ...tab('child', 'opener'), isUnread: true },
         tab('opener'),
-        tab('other', existing),
+        { ...tab('other', existing), isUnread: 'true' },
         tab('loop', 'loop'),
       ],
     }),
@@ -282,8 +284,17 @@ test('Arc tab referrers can point forward in the file but never into the existin
   importPlan(model, plan, model.profiles[0].id, [0])
   const [child, opener, other, loop] = model.spaces[2].today
   assert.equal(tabById(model, child)!.referrerId, opener)
+  assert.equal(tabById(model, child)!.unread, true)
+  assert.equal(tabById(model, other)!.unread, undefined)
   assert.ok(opener && opener !== 'opener')
   assert.equal(tabById(model, other)!.referrerId, undefined)
   assert.equal(tabById(model, loop)!.referrerId, undefined)
+  const copy = duplicate(model, child)!
+  assert.equal(tabById(model, copy)?.unread, undefined)
+  assert.equal(tabById(model, child)?.unread, true)
+  selectTab(model, child, model.spaces[0].id)
+  assert.equal(tabById(model, child)?.unread, true)
+  selectTab(model, child, model.spaces[2].id)
+  assert.equal(tabById(model, child)?.unread, undefined)
   validateWorkspace(model)
 })

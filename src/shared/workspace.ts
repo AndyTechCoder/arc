@@ -375,6 +375,7 @@ export function selectTab(data: Workspace, id: ID, spaceId: ID, pageId?: ID, now
   const space = spaceById(data, spaceId)
   if (!tab || !tabsIn(data, space).includes(id)) return
   tab.lastActive = now
+  if (tab.unread) delete tab.unread
   if (tab.sleeping) delete tab.sleeping
   if (pageId && tab.pages.some((p) => p.id === pageId)) tab.activePage = pageId
   space.activeId = id
@@ -526,6 +527,7 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
     lastActive: Date.now(),
   }
   delete copy.referrerId
+  delete copy.unread
   delete copy.pull
   if (pos.zone !== 'today') copy.sleeping = true
   else delete copy.sleeping

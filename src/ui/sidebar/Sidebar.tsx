@@ -609,6 +609,7 @@ function Row({
   const live =
     pull && owner && owner.kind === 'folder' && owner.github && owner.children.includes(item.id) && pull
   const keep = !!(!today && (selected || away))
+  const unread = !folder && !selected && item.unread === true
   const paneClose = split && selected && today && !item.name && !item.icon
   const editing = s.editing?.id === item.id
   const renamePin = !folder && !today && !away && !split && !editing && s.pinRenames?.[item.id]
@@ -678,6 +679,7 @@ function Row({
         role="button"
         tabIndex={0}
         aria-label={title}
+        aria-description={unread ? 'Unread tab' : undefined}
         aria-pressed={s.multi.includes(item.id) || (folder ? undefined : selected)}
         aria-expanded={folder ? open : undefined}
         {...itemEvents(item.id)}
@@ -812,6 +814,7 @@ function Row({
                 {selected && page && developer(s.peekOwner === item.id && s.peek ? s.peek : page, s) && (
                   <DeveloperHighlight />
                 )}
+                {unread && <span className="tab-unread" aria-hidden />}
                 <PeekBadge id={item.id} />
                 {offer && page && status?.guestId && (
                   <button

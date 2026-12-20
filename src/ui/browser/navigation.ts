@@ -521,7 +521,12 @@ export function openURL(
           }
         : dest
     const added = addTab(s.data, created, position, !options.background)
-    if (opener) added.referrerId = opener
+    if (opener) {
+      added.referrerId = opener
+      // ⌘Return in the Command Bar, dropped links and separated Favorites
+      // also open behind the selection, but Arc saves those as read.
+      if (options.background) added.unread = true
+    }
     if (dest.zone === 'pinned') revealItem(s, added.id, dest.spaceId)
     addedId = added.id
     if (options.background) {
