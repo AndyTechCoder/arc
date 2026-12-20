@@ -535,9 +535,12 @@
    Let the system face keep its natural baseline and restore a little ink on
    the smaller text without changing the width of the input or its selection. */
 @media (min-resolution: 1.5dppx) {
+  .mac .centered .command-input {
+    box-shadow: inset 0 -0.5px var(--line);
+  }
   .mac .centered .command-input input {
     padding-bottom: 0;
-    -webkit-text-stroke-width: 0.12px;
+    -webkit-text-stroke-width: 0.14px;
   }
   .mac .centered .command-input input::placeholder {
     -webkit-text-stroke-width: 0;
@@ -547,19 +550,24 @@
     padding: 0 1px 2px 0;
   }
   .mac .centered .result:not(.selected) .result-main strong {
-    -webkit-text-stroke-width: 0.11px;
-    letter-spacing: -0.012em;
+    -webkit-text-stroke-width: 0.17px;
+    letter-spacing: -0.017em;
   }
   .mac .centered .result.selected .target-row strong {
     font-weight: 695;
     letter-spacing: -0.018em;
   }
   .mac .centered .target-row {
-    gap: 9px;
+    gap: 8.5px;
+  }
+  .mac .centered .move-target {
+    gap: 7.5px;
+    padding-right: 8.5px;
   }
   .mac .centered .target-glyph .symbol-mark {
     opacity: 0.36;
-    translate: 0 -0.5px;
+    translate: -0.5px -0.5px;
+    mask-size: 105.5%;
   }
 }
 .bar-dark .command-input {
