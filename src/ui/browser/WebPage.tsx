@@ -4,7 +4,7 @@ import { disposeTranslation, translateBatch } from './translate'
 import { HoverCard } from './HoverCard'
 import { PermissionCard } from './PermissionCard'
 import { BoostZap } from '../tools/BoostZap'
-import { FindBar, foundInPage } from './FindBar'
+import { FindBar, foundInPage, findInPage } from './FindBar'
 import { useToolbarSample } from './toolbarColor'
 import { swipeHistory } from './historySwipe'
 import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
@@ -119,6 +119,14 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       delete runtime.waitingForFrame
     })
     ready()
+    const search = get().find
+    if (
+      search?.pageId === id &&
+      search.pending &&
+      search.requestId === undefined &&
+      current().page?.id === id
+    )
+      findInPage(undefined, search.query)
   })
   function reveal() {
     if (connected() && !get().awake[id]?.painted)
@@ -151,7 +159,15 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
         })
       if (get().find?.pageId === id)
         update((s) => {
-          s.find = undefined
+          // Only a committed new address closes Find. A reload keeps the
+          // field mounted but invalidates the old document's result IDs.
+          if (pageById(s, id)?.url !== e.url) s.find = undefined
+          else if (s.find?.query) {
+            s.find.requestId = undefined
+            s.find.current = 0
+            s.find.matches = 0
+            s.find.pending = true
+          }
         })
       change(id, (r) => {
         delete r.language

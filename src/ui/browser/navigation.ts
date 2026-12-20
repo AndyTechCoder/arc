@@ -319,10 +319,10 @@ export async function replacePage(id: ID, url: string, title = '') {
     const page = pageById(s, id)
     if (!page) return
     hidePanel(s)
-    s.find = undefined
     // The current document can veto the new location. Let did-navigate
     // commit a live web destination and its per-host preferences together.
     if (!reload && (!live || !webURL(url) || changeSession)) {
+      if (s.find?.pageId === id) s.find = undefined
       if (changeSession) delete s.awake[id]
       page.url = url
       page.title = title || displayURL(url)
