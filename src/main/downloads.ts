@@ -20,11 +20,35 @@ import { downloadName, fileStamp, moveDownload, nameInput, type NameInput } from
 import type { BigIntStats } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { broadcast, fromGuest, send, windows, type WindowContext } from './windows'
+import { trayDragImage } from './trayDrag'
 import { listedScreenshots } from './libraryMedia'
 import { canOpenRecent, folderIdentity, RecentFolder } from './recentFolder'
 import { flightGeometry, type FolderRequest, type FolderResult } from '../shared/downloads'
 
-const running = new Map<ID, { item: DownloadItem; data: Download }>()
+const running = new Map<ID, { item: DownloadItem; data: Download; owner: WindowContext }>()
+const pointerDown = new WeakMap<WebContents, number>()
+
+// Keep navigation-initiated transfers out of the pointer animation. The
+// actual coordinates are sampled at launch, even if the pointer has moved.
+export function noteDownloadGesture(guest: WebContents) {
+  pointerDown.set(guest, Date.now())
+}
+
+function windowProgress(ctx: WindowContext) {
+  if (ctx.window.isDestroyed()) return
+  const items = Array.from(running.values()).filter(
+    (v) => v.owner === ctx && v.data.path && v.data.state === 'progressing',
+  )
+  if (!items.length) return ctx.window.setProgressBar(-1)
+  if (items.some(({ data }) => data.size <= 0)) return ctx.window.setProgressBar(2)
+  let received = 0,
+    total = 0
+  for (const { data } of items) {
+    received += data.bytes
+    total += data.size
+  }
+  ctx.window.setProgressBar(Math.min(1, received / total))
+}
 export const downloadsDirectory = (ctx: WindowContext, profileId?: ID) =>
   ctx.library.get(
     profileId ? 'directory-' + profileId : 'directory',
@@ -86,6 +110,9 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       pending &&
       pending.expires > Date.now() &&
       item.getURLChain().some((s) => s.split('#')[0] === pending.url)
+    const fromClick =
+      explicit || (item.hasUserGesture() && Date.now() - (pointerDown.get(guest) ?? 0) < 30_000)
+    pointerDown.delete(guest)
     if (explicit) prompted.delete(guest)
     const ask =
       explicit ||
@@ -112,19 +139,29 @@ export function listenForDownloads(ses: Session, profileId: ID) {
             hostOf(guest.getURL()) || hostOf(item.getURL()),
           )
         : undefined
-    running.set(data.id, { item, data })
-    const report = () => {
+    running.set(data.id, { item, data, owner: ctx })
+    let launched = false
+    const report = (confirmed = true) => {
       if (item.getSavePath()) {
         data.path = item.getSavePath()
         data.name = basename(data.path)
       }
       data.size = item.getTotalBytes()
       data.bytes = item.getReceivedBytes()
+      if (data.state === 'progressing') data.bytesPerSecond = item.getCurrentBytesPerSecond()
+      else delete data.bytesPerSecond
+      if (!confirmed || (!data.path && (ask || data.state === 'cancelled'))) return
       ctx.library.saveDownload(data)
       broadcast(ctx.store, 'download', data)
-      if (!ctx.window.isDestroyed()) {
-        const progress = data.state === 'progressing' ? (data.size ? data.bytes / data.size : 2) : -1
-        ctx.window.setProgressBar(progress)
+      windowProgress(ctx)
+      if (
+        !launched &&
+        data.path &&
+        !ctx.window.isDestroyed() &&
+        (data.state === 'progressing' || data.state === 'paused' || data.state === 'completed')
+      ) {
+        launched = true
+        send(ctx, 'downloadStarted', { id: data.id, profileId, point: fromClick ? point : undefined })
       }
     }
     let last = 0
@@ -139,8 +176,6 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       data.state = state
       report()
       running.delete(data.id)
-      if (state === 'completed' && !ctx.window.isDestroyed())
-        send(ctx, 'downloadComplete', { id: data.id, profileId, point })
       if (state === 'completed' && input && data.path === destination && !ctx.window.isDestroyed()) {
         pendingNames.add(data.id)
         // Chromium can spend time finalizing a file after all bytes arrive.
@@ -152,7 +187,7 @@ export function listenForDownloads(ses: Session, profileId: ID) {
           .finally(() => pendingNames.delete(data.id))
       }
     })
-    report()
+    report(!ask)
   })
 }
 
@@ -208,7 +243,12 @@ export async function revertDownloadName(ctx: WindowContext, id: ID) {
   return true
 }
 
-export async function controlDownload(ctx: WindowContext, id: ID, action: DownloadOp) {
+export async function controlDownload(
+  ctx: WindowContext,
+  id: ID,
+  action: DownloadOp,
+  trayOrder?: number,
+) {
   const data = ctx.library.download(id)
   if (!data) return
   if (['open', 'show', 'drag', 'remove'].includes(action)) pendingNames.delete(id)
@@ -250,8 +290,21 @@ export async function controlDownload(ctx: WindowContext, id: ID, action: Downlo
       if (await shell.openPath(data.path)) shell.showItemInFolder(data.path)
       break
     case 'drag':
-      if (data.state === 'completed' && existsSync(data.path))
-        ctx.window.webContents.startDrag({ file: data.path, icon: await app.getFileIcon(data.path) })
+      if (data.state !== 'completed' || !data.path) return
+      {
+        const stat = await lstat(data.path).catch(() => undefined)
+        if (!stat?.isFile()) return
+        const icon = (await trayDragImage(ctx, trayOrder)) ?? (await app.getFileIcon(data.path))
+        const current = await lstat(data.path).catch(() => undefined)
+        if (
+          !ctx.window.isDestroyed() &&
+          current?.isFile() &&
+          current.dev === stat.dev &&
+          current.ino === stat.ino &&
+          ctx.library.download(id)?.path === data.path
+        )
+          ctx.window.webContents.startDrag({ file: data.path, icon })
+      }
       break
   }
 }
@@ -304,7 +357,7 @@ export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[
   const files = ctx.library
     .downloads()
     .filter((d) => d.profileId === profileId && d.state === 'completed' && wanted.has(d.id) && d.path)
-  const result: { id: ID; image?: string; modified?: number }[] = []
+  const result: { id: ID; image?: string; thumbnail?: boolean; modified?: number }[] = []
   for (const file of files) {
     if (result.length >= 6) break
     const stat = await lstat(file.path).catch(() => undefined)
@@ -328,6 +381,7 @@ export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[
           )
           if (thumbnail && !thumbnail.isEmpty()) {
             item.image = thumbnail.toDataURL()
+            item.thumbnail = true
             return
           }
         }
@@ -437,9 +491,11 @@ export async function recentFolder(ctx: WindowContext, request: FolderRequest): 
     if (op === 'show' || !canOpenRecent(entry) || (await shell.openPath(entry.path)))
       shell.showItemInFolder(entry.path)
   } else if (op === 'drag' || op === 'icon') {
-    const icon = await withDeadline(
-      app.getFileIcon(entry.path, { size: op === 'drag' ? 'large' : 'normal' }),
-    ).catch(() => undefined)
+    const icon =
+      (op === 'drag' ? await trayDragImage(ctx, request.trayOrder) : undefined) ??
+      (await withDeadline(
+        app.getFileIcon(entry.path, { size: op === 'drag' ? 'large' : 'normal' }),
+      ).catch(() => undefined))
     if (!icon || icon.isEmpty() || ctx.window.isDestroyed() || trays.get(ctx) !== active) return state
     await active.folder.item(request.id)
     if (op === 'icon') state.icon = icon.toDataURL()

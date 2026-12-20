@@ -350,6 +350,7 @@ export interface Download {
   name: string
   source: string
   bytes: number
+  bytesPerSecond?: number
   size: number
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted' | 'paused'
   started: number

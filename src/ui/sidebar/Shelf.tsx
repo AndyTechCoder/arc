@@ -1,8 +1,7 @@
-import { ArrowDownToLine, Folder, Pause, Play, X } from 'lucide-react'
+import { Folder, Pause, Play, X } from 'lucide-react'
 import type { Download } from '../../shared/types'
-import { current, request, useUI } from '../store'
+import { request, useUI } from '../store'
 import { IconButton } from '../common/Controls'
-import { library } from '../browser/actions'
 import { NowPlaying, playersFor } from './NowPlaying'
 
 export function sizeText(n: number) {
@@ -55,28 +54,11 @@ export function DownloadControls({ download: d }: { download: Download }) {
 
 export function Shelf() {
   const s = useUI()
-  const { profile } = current(s)
-  const downloads = s.downloads.filter(
-    (d) => d.profileId === profile.id && ['progressing', 'paused'].includes(d.state),
-  )
   const players = playersFor(s)
-  if (!downloads.length && !players.length) return null
+  if (!players.length) return null
   return (
     <div className="shelf">
-      {downloads.slice(0, 2).map((d) => (
-        <div className="shelf-download" key={d.id}>
-          <button className="download-open" onClick={() => library('downloads')}>
-            <ArrowDownToLine size={16} />
-            <span className="truncate">
-              {d.name}
-              <small>{sizeText(d.bytes) + (d.size ? ' of ' + sizeText(d.size) : '')}</small>
-            </span>
-          </button>
-          <DownloadControls download={d} />
-          {d.size > 0 && <i style={{ width: Math.min(100, (d.bytes / d.size) * 100) + '%' }} />}
-        </div>
-      ))}
-      {!!players.length && <NowPlaying players={players} />}
+      <NowPlaying players={players} />
     </div>
   )
 }

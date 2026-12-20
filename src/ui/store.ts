@@ -217,7 +217,14 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     split?: SplitDrop
     easel?: ID
   }
-  downloadPopup?: { id: ID; profileId: ID; image?: string; fading?: boolean }
+  downloadPopup?: {
+    id: ID
+    profileId: ID
+    landing: number
+    image?: string
+    thumbnail?: boolean
+    fading?: boolean
+  }
   settingsSection: string
   shortcutRecording?: string
   editingZap?: boolean

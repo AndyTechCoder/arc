@@ -536,7 +536,7 @@ export function serveIPC(
       }
       return []
     },
-    download: (ctx, { id, op }) => controlDownload(ctx, id, op),
+    download: (ctx, { id, op, trayOrder }) => controlDownload(ctx, id, op, trayOrder),
     revertDownloadName: (ctx, id) => revertDownloadName(ctx, id),
     recentFolder,
     downloadIcon,

@@ -1,5 +1,6 @@
 import { app, clipboard, dialog, shell } from 'electron'
 import { basename, join } from 'node:path'
+import { trayDragImage } from './trayDrag'
 import { byteStream } from './byteStream'
 import type { MediaRequest, LibraryMedia } from '../shared/libraryMedia'
 import { appKit } from './appKit'
@@ -84,7 +85,8 @@ export async function libraryMedia(ctx: WindowContext, request: MediaRequest): P
       break
     case 'drag': {
       const path = await requireMedia(request.id)
-      const icon = await app.getFileIcon(path, { size: 'large' })
+      const icon =
+        (await trayDragImage(ctx, request.trayOrder)) ?? (await app.getFileIcon(path, { size: 'large' }))
       if (!ctx.window.isDestroyed())
         ctx.window.webContents.startDrag({ file: await requireMedia(request.id), icon })
       break

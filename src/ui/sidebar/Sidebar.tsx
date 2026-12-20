@@ -1068,9 +1068,9 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
         </div>
       )}
       <SpaceList journey={journey} extensions={pins.grid} />
-      {!drafting && <BuildBanner />}
       {!drafting && <JoinCard />}
       <Shelf />
+      {!drafting && <BuildBanner />}
       {drafting ? <div className="sidebar-footer" /> : <Dock journey={journey} />}
       {journey?.kind === 'end' && s.options.mode === 'browser' && <NewSpaceEdge />}
       <div

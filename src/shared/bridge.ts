@@ -304,13 +304,13 @@ export interface Requests {
     void,
   ]
   suggestion: [{ profileId: ID; query: string }, string[]]
-  download: [{ id: ID; op: DownloadOp }, void]
+  download: [{ id: ID; op: DownloadOp; trayOrder?: number }, void]
   revertDownloadName: [ID, boolean]
   recentFolder: [import('./downloads').FolderRequest, import('./downloads').FolderResult]
   downloadIcon: [ID, string | undefined]
   downloadImages: [
     { profileId: ID; ids: ID[]; namesOnly?: boolean },
-    { id: ID; image?: string; modified?: number }[],
+    { id: ID; image?: string; thumbnail?: boolean; modified?: number }[],
   ]
   permission: [{ id: ID; allow: boolean; save: boolean }, void]
   import: [undefined, ImportFile | null]
@@ -420,7 +420,7 @@ export interface Events {
   libraryMediaChanged: undefined
   download: Download
   downloadRenamed: { id: ID; profileId: ID; original: string; name: string }
-  downloadComplete: { id: ID; profileId: ID; point: MenuPosition }
+  downloadStarted: { id: ID; profileId: ID; point?: MenuPosition }
   removeDownload: string
   fullscreen: boolean
   appearance: boolean

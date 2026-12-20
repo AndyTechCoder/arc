@@ -220,6 +220,11 @@ export class LibraryDB {
         PRIMARY KEY(profile,page)
       );
     `)
+    // A transfer belongs to a live Chromium DownloadItem. Never restore
+    // nonfunctional pause buttons or a spinning badge after a restart.
+    this.db.exec(`UPDATE downloads SET payload = json_remove(
+        json_set(payload, '$.state', 'interrupted'), '$.bytesPerSecond')
+      WHERE json_valid(payload) AND json_extract(payload, '$.state') IN ('progressing', 'paused')`)
     prepareSearch(this.db)
     this.visits = new VisitLog(this.db)
     if (this.file && this.db.prepare('SELECT 1 FROM history LIMIT 1 OFFSET 4096').get()) {

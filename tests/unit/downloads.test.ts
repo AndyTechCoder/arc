@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { flightGeometry, trayClock } from '../../src/shared/downloads'
+import {
+  flightGeometry,
+  trayClock,
+  transferStatus,
+  transferSize,
+  downloadFraction,
+  runningDownload,
+} from '../../src/shared/downloads'
 
 function close(a: number, b: number) {
   assert.ok(Math.abs(a - b) < 0.01, a + ' ≠ ' + b)
@@ -40,4 +47,39 @@ test('the tray uses full units, floors elapsed time and tolerates a backward clo
   ] as const) {
     assert.equal(trayClock(0, sec * 1000, 'en-US'), label)
   }
+})
+
+test('the Library progress row uses a common decimal unit and clips the ring independently of rounding', () => {
+  assert.equal(transferSize(310, 1000), '0/1 KB')
+  assert.equal(transferSize(879, 1000), '1/1 KB')
+  assert.equal(transferSize(5_400_000, 8_500_000), '5.4/8.5 MB')
+  assert.equal(transferSize(174_112, 0), '174 KB')
+  assert.equal(downloadFraction({ bytes: 879, size: 1000 }), 0.879)
+  assert.equal(downloadFraction({ bytes: 3000, size: 1000 }), 1)
+  assert.equal(downloadFraction({ bytes: -1, size: 256 }), 0)
+  assert.equal(downloadFraction({ bytes: 1, size: 0 }), undefined)
+})
+
+test('the hover list keeps cancelled and interrupted labels free of URL paths and query parameters', () => {
+  const d = {
+    id: '1',
+    profileId: 'profile',
+    path: '',
+    name: 'Guide',
+    source: 'https://www.example.com/invoices?ref=private',
+    size: 1000,
+    bytes: 300,
+    started: 0,
+    bytesPerSecond: 100,
+    state: 'progressing' as const,
+  }
+  assert.equal(transferStatus(d, 5000), '0/1 KB · 7s')
+  assert.equal(transferStatus({ ...d, state: 'paused' }), '0/1 KB · Paused')
+  assert.equal(transferStatus({ ...d, state: 'cancelled' }), 'Cancelled · from example.com')
+  assert.equal(transferStatus({ ...d, state: 'interrupted', source: 'blob:opaque' }), 'Interrupted')
+  assert.equal(transferStatus({ ...d, bytes: 1000 }), '1/1 KB')
+  assert.equal(transferStatus({ ...d, bytesPerSecond: 0 }, 6000), '0/1 KB · 14s')
+  assert.ok(runningDownload(d))
+  assert.ok(runningDownload({ state: 'paused' }))
+  assert.ok(!runningDownload({ state: 'interrupted' }))
 })

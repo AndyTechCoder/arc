@@ -1,3 +1,4 @@
+import { noteDownloadGesture } from './downloads'
 import { developerTools } from './devTools'
 import { watchVideoPicture } from './videoPicture'
 import { nativeEnabled, nativeView } from './nativePage'
@@ -102,6 +103,7 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
   // compositor frame just as a popover opens. Never send that click through.
   guest.on('before-mouse-event', (event, input) => {
     if ((ctx.shieldPages || sheetActive(ctx)) && input.type !== 'mouseLeave') event.preventDefault()
+    else if (input.type === 'mouseDown' && input.button === 'left') noteDownloadGesture(guest)
   })
   guest.on('before-input-event', (event, input: Input) => {
     if (sheetActive(ctx)) {

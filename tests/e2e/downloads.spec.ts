@@ -28,8 +28,8 @@ test('the completed file travels to the Library and lands under the thumbnail', 
     })
     observer.observe(document.querySelector('.flight-layer')!, { childList: true })
   })
-  await download(d)
-  await expect(p.locator('.download-bin')).toHaveAttribute('data-file', 'Rome.txt')
+  await d.guestClick('#file')
+  await expect(p.locator('.download-bin')).toHaveAttribute('data-file', 'Rome.txt', { timeout: 25000 })
   const flight = p.locator('.download-flight')
   await expect(flight).toHaveCSS('opacity', '1')
   const frames = await flight.evaluate((el) =>
@@ -76,11 +76,15 @@ test('recent Downloads are ordered, draggable and scoped to regular files in the
     .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().toJSON()))
   expect(a).toMatchObject({ x: 8, width: 40, height: 40 })
   expect(b.y - a.y).toBe(56)
-  expect((await bin.boundingBox())!.y).toBeGreaterThan(b.y + b.height)
+  const expanded = (await bin.boundingBox())!
+  expect(expanded.x).toBeCloseTo(b.x)
+  expect(expanded.y).toBeCloseTo(b.y)
+  expect(expanded.width).toBe(40)
   expect((await labels.first().boundingBox())?.x).toBe(61)
   await expect(p.locator('.file-label').first()).toHaveAttribute('draggable', 'true')
   await p.mouse.move(110, 60)
   await expect(labels).toHaveCount(0)
+  await expect(bin).toHaveCount(0)
   const result = await p.evaluate(async () => {
     const { downloads } = await window.arc.request('bootstrap', undefined)
     return window.arc.request('downloadImages', {
@@ -95,8 +99,7 @@ test('recent Downloads are ordered, draggable and scoped to regular files in the
   await symlink(second, first)
   await library.hover()
   await expect(labels).toHaveText(['Rome (1).txt'])
-  await labels.first().hover()
-  await p.getByLabel('Remove from List', { exact: true }).click()
+  await pick(d, labels.first(), ['Remove from List'])
   await expect(labels).toHaveCount(0)
   await expect(bin).toHaveCount(0)
   expect(await readFile(second, 'utf8')).toBe('Travel journal')
@@ -117,8 +120,7 @@ test('the Library opens before a stalled system thumbnail arrives', async ({ des
   const file = p.locator('.recent-download')
   await expect(file.locator('strong')).toHaveText('Rome.txt', { timeout: 1200 })
   await expect(file.locator('.recent-thumbnail svg')).toBeVisible()
-  await file.locator('.file-label').hover()
-  await p.getByLabel('Remove from List', { exact: true }).click()
+  await pick(d, file.locator('.file-label'), ['Remove from List'])
   await expect(file).toHaveCount(0)
   expect(await readFile(join(d.profile, 'Rome.txt'), 'utf8')).toBe('Travel journal')
 })
@@ -165,8 +167,7 @@ test('optional Downloads folder joins the hover list only, tracks changes and fo
   await writeFile(join(root, 'New document.part'), 'new')
   await expect(labels).toHaveText(['Costs.txt', 'Tickets', 'Rome.txt', 'New document.part'])
   const costs = p.locator('.recent-download').filter({ hasText: 'Costs.txt' })
-  await costs.hover()
-  await costs.getByRole('button', { name: 'Remove from List' }).click()
+  await pick(d, costs, ['Remove from List'])
   await expect(labels).toHaveText(['Tickets', 'Rome.txt', 'New document.part'])
   expect(await readFile(join(root, 'Costs.txt'), 'utf8')).toBe('external')
   await trigger.click()
@@ -191,4 +192,122 @@ test('optional Downloads folder joins the hover list only, tracks changes and fo
   await expect(labels).toHaveCount(0)
   await trigger.hover()
   await expect(labels).toHaveText(['Rome.txt'])
+})
+
+test('dragging a recent file carries the complete highlighted row and its continuous corners', async ({
+  desktop: d,
+}, info) => {
+  await prepare(d)
+  const p = d.page
+  await download(d)
+  const bin = p.locator('.download-bin')
+  await expect(bin).toHaveAttribute('data-file', 'Rome.txt', { timeout: 25000 })
+  await p.getByRole('button', { name: 'Library', exact: true }).hover()
+  const row = p.locator('.recent-download')
+  await row.hover()
+  await d.snap(info.outputPath('download-drag-start.png'))
+  const win = await d.app.browserWindow(p)
+  type Capture = { file?: string; scale: number; pixels: number[]; png: string }
+  type Host = Electron.WebContents & { capture?: Capture }
+  try {
+    await win.evaluate((w) => {
+      const source = w.webContents as Host
+      source.startDrag = (options) => {
+        if (typeof options.icon === 'string') return
+        const icon = options.icon,
+          scale = icon.getScaleFactors().at(-1) ?? 1
+        const bgra = icon.toBitmap({ scaleFactor: scale })
+        source.capture = {
+          file: options.file,
+          scale,
+          pixels: [bgra[3], bgra[bgra.length - 1], bgra[Math.floor(bgra.length / 8) * 4 + 3]],
+          png: icon.toPNG({ scaleFactor: scale }).toString('base64'),
+        }
+      }
+    })
+    await row.locator('button.file-label').dispatchEvent('dragstart')
+    const capture = () => win.evaluate((w) => (w.webContents as Host).capture)
+    await expect.poll(async () => (await capture())?.file).toEqual(join(d.profile, 'Rome.txt'))
+    const preview = (await capture())!
+    const png = Buffer.from(preview.png, 'base64')
+    await writeFile(info.outputPath('download-drag-image.png'), png)
+    const bounds = (await row.boundingBox())!
+    expect(png.readUInt32BE(16)).toBeCloseTo(Math.floor(bounds.width - 16) * preview.scale, 0)
+    expect(png.readUInt32BE(20)).toBeCloseTo(48 * preview.scale, 0)
+    expect(preview.pixels).toEqual([0, 0, 255])
+  } finally {
+    await win.dispose()
+  }
+})
+
+test('the four most recent items stay up while crossing the footer and close promptly off the dock', async ({
+  desktop: d,
+}, info) => {
+  await prepare(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  for (let i = 0; i < 5; i++) {
+    await download(d)
+    await expect(p.locator('.download-bin')).toHaveAttribute(
+      'data-file',
+      i ? 'Rome (' + i + ').txt' : 'Rome.txt',
+      { timeout: 25000 },
+    )
+  }
+  const trigger = p.getByRole('button', { name: 'Library', exact: true })
+  await trigger.hover()
+  const names = p.locator('.recent-download strong')
+  await expect(names).toHaveText([1, 2, 3, 4].map((n) => 'Rome (' + n + ').txt'))
+  await d.snap(info.outputPath('recent-four.png'))
+  const start = new Date()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(new Date(start.getTime() + 2200))
+  const target = (await trigger.boundingBox())!
+  await p.mouse.move(83, target.y + 18)
+  await p.clock.fastForward(400)
+  await expect(p.locator('.recent-files:not(.closing)')).toHaveCount(1)
+  await names.last().hover()
+  await p.clock.fastForward(500)
+  await expect(p.locator('.recent-files:not(.closing)')).toHaveCount(1)
+  await p.mouse.move(380, 164)
+  await p.clock.fastForward(110)
+  await expect(p.locator('.recent-files.closing')).toHaveCount(1)
+  await p.clock.resume()
+  await expect(names).toHaveCount(0)
+  await expect(p.locator('.download-bin')).toHaveCount(0)
+})
+
+test('an unviewed completed file turns into the glyph after thirty seconds and the button rebounds', async ({
+  desktop: d,
+}) => {
+  await prepare(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const start = new Date()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(new Date(start.getTime() + 2000))
+  await download(d)
+  const bin = p.locator('.download-bin')
+  await expect(bin).toHaveAttribute('data-file', 'Rome.txt', { timeout: 25000 })
+  await bin.evaluate((el) =>
+    el
+      .querySelector('.bin-symbol')!
+      .getAnimations()
+      .forEach((a) => a.finish()),
+  )
+  await p.clock.fastForward(29999)
+  await expect(bin).not.toHaveClass(/fading/)
+  await p.clock.fastForward(1)
+  await expect(bin).toHaveClass(/fading/)
+  const glyph = p.locator('.library-trigger > svg')
+  const bounce = await glyph.evaluate((el) => {
+    const a = el
+      .getAnimations()
+      .find((a) => a instanceof CSSAnimation && a.animationName === 'library-receive')
+    return a?.effect?.getTiming()
+  })
+  expect(bounce).toMatchObject({ delay: 150, duration: 250 })
+  await p.clock.fastForward(400)
+  await expect(bin).toHaveCount(0)
+  await p.clock.resume()
 })

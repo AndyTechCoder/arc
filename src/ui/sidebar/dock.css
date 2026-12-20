@@ -130,17 +130,32 @@
   clip-path: polygon(42% 0, 58% 0, 58% 72%, 89% 43%, 100% 55%, 50% 100%, 0 55%, 11% 43%, 42% 72%);
 }
 .download-bin,
-.recent-thumbnail {
+.recent-thumbnail,
+.bin-symbol,
+.recent-picture {
   display: grid;
   place-items: center;
-  background: #fff;
-  color: #394075;
-  overflow: hidden;
+  color: #c8c8de;
   flex: none;
+}
+.bin-symbol,
+.recent-picture {
+  width: 100%;
+  height: 100%;
+}
+.bin-symbol.preview,
+.recent-picture.preview {
+  border-radius: inherit;
   corner-shape: var(--continuous);
+  overflow: hidden;
+  background: white;
   box-shadow:
     0 1px 2px #0002,
     0 4px 10px #0b071924;
+}
+.bin-symbol:not(.preview),
+.recent-picture:not(.preview) {
+  filter: drop-shadow(0 1px 1.5px #0002);
 }
 .download-bin {
   width: 32px;
@@ -148,24 +163,102 @@
   position: absolute;
   left: 9px;
   top: -12px;
+  z-index: 6;
   border-radius: var(--curve-8);
-  animation: bin-bounce 0.4s ease-in-out;
+  translate: 0 0;
+  transform: translateY(0) scale(1);
   transition:
-    opacity 0.15s,
-    background 0.15s;
+    translate 150ms linear(0, -0.39 34%, -0.2 49%, 0.54 72%, 0.88 87%, 1),
+    transform 150ms linear(0, 0.09 12%, 0.24 26%, 0.52 39%, 0.8 58%, 0.95 76%, 1),
+    opacity 150ms,
+    filter 150ms;
+}
+.download-bin.in-tray {
+  translate: -5px 0;
+  opacity: 0;
+  transition-duration: 150ms, 150ms, 0s, 150ms;
+  transition-delay: 0s, 0s, 150ms, 0s;
+  transform: translateY(var(--bin-rise)) scale(1.25);
+  transition-timing-function:
+    linear(0, -0.4 22%, -0.14 32%, 0.62 52%, 0.91 68%, 1),
+    linear(0, 0.04 9%, 0.38 22%, 0.64 32%, 0.87 52%, 0.97 75%, 1), ease, ease;
+  pointer-events: none;
+}
+.download-bin.retired {
+  opacity: 0;
+  transition: none;
+}
+.download-bin:not(.in-tray):not(.fading) {
+  transition-duration: 150ms, 150ms, 0s, 150ms;
+}
+.bin-symbol {
+  border-radius: inherit;
+  animation: bin-bounce 0.4s ease-in-out;
 }
 .inactive .download-bin {
+  filter: brightness(0.84);
   opacity: 0.71;
-  background: #eee;
 }
 .download-bin.fading {
   opacity: 0;
+  transform: translate(-9px, 12px) scale(0.5) rotate(-45deg);
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease-in-out;
+  pointer-events: none;
+}
+.library-trigger:has(.download-bin:not(.fading)) > svg {
+  animation: library-bounce 400ms ease-in-out;
+}
+.library-trigger:has(.download-bin.fading) > svg {
+  animation: library-receive 250ms 150ms ease-in-out;
+}
+@keyframes library-bounce {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  37% {
+    translate: 0 3px;
+  }
+  73% {
+    translate: 0 -0.75px;
+  }
+}
+@keyframes library-receive {
+  54% {
+    scale: 1.19;
+  }
+}
+.download-ring {
+  width: 24px;
+  height: 24px;
+  overflow: visible;
+}
+.bin-symbol .download-ring {
+  width: 20px;
+  height: 20px;
+}
+.transfer-fraction {
+  transition: stroke-dashoffset 130ms linear;
+}
+.download-ring.indefinite .transfer-fraction {
+  transform-origin: 12px 12px;
+  transform: rotate(-90deg);
+  animation: transfer-search 0.92s infinite linear;
+}
+@keyframes transfer-search {
+  to {
+    transform: rotate(270deg);
+  }
 }
 @keyframes bin-bounce {
   0% {
+    opacity: 0;
     transform: translateY(-6px);
   }
   37.5% {
+    opacity: 1;
     transform: translateY(12px);
   }
   72% {
@@ -195,7 +288,8 @@
 .recent-files {
   position: absolute;
   z-index: 5;
-  bottom: 39px;
+  /* Centre of the nearest row is 42 pt above the Library button. */
+  bottom: 30px;
   left: -8px;
   width: var(--width);
   app-region: no-drag;
@@ -203,24 +297,28 @@
 .recent-files::after {
   content: '';
   position: absolute;
-  bottom: -7px;
+  bottom: -1px;
   left: 0;
   right: 0;
-  height: 7px;
+  height: 1px;
 }
 .recent-download {
   display: flex;
   height: 56px;
-  padding: 0 8px;
+  padding: 0 24px 0 8px;
   position: relative;
   animation: download-row-enter 0.12s ease-out backwards;
-  animation-delay: calc(var(--order) * 25ms);
+  animation-delay: calc(25ms + var(--order) * 25ms);
+}
+.recent-download.transferring {
+  padding-right: 18px;
 }
 .recent-download::before {
   content: '';
   position: absolute;
-  inset: 3px 4px;
-  border-radius: 9px;
+  inset: 4px 12px 4px 4px;
+  border-radius: var(--curve-12);
+  corner-shape: var(--continuous);
   pointer-events: none;
 }
 .recent-download:hover::before,
@@ -263,6 +361,26 @@
   height: 40px;
   border-radius: var(--curve-6);
 }
+/* Hand the drawing to the real thumbnail when the motion finishes.
+   Its hit target and native drag image then include the complete row. */
+.recent-download.carried .recent-thumbnail {
+  animation: tray-handoff 150ms steps(1, end);
+}
+@keyframes tray-handoff {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+.recent-files.closing .recent-download.carried.transferring .recent-thumbnail {
+  animation: none;
+  visibility: hidden;
+}
+.recent-details {
+  flex: 1;
+}
 .file-label strong,
 .file-label small {
   display: block;
@@ -290,9 +408,13 @@
   height: 22px;
   border-radius: 5px;
 }
-.recent-actions button:hover {
+.recent-download:hover .recent-actions button {
+  background: rgb(var(--rgb) / 0.05);
+}
+.recent-download .recent-actions button:hover {
   background: rgb(var(--rgb) / 0.09);
 }
+.recent-download.transferring .recent-actions,
 .recent-download:is(:hover, :focus-within) .recent-actions {
   display: flex;
 }
@@ -308,10 +430,11 @@
     rgb(0 0 0 / var(--tray-alpha)) var(--tray-stop),
     black calc(var(--tray-stop) + var(--tray-mask))
   );
-  transition: --tray-alpha 0.13s ease;
+  transition: --tray-alpha 0.13s 48ms ease;
 }
 .sidebar.with-files .space-deck {
   --tray-alpha: 0;
+  transition-delay: 0s;
   transition-duration: 0.18s;
 }
 @starting-style {
@@ -319,10 +442,11 @@
     --tray-alpha: 1;
   }
 }
-.sidebar.display-files .shelf {
-  transition: opacity 0.13s;
+.sidebar.display-files > :is(.shelf, .build-banner, .meeting-card) {
+  transition: opacity 0.13s 50ms;
 }
-.sidebar.with-files .shelf {
+.sidebar.with-files > :is(.shelf, .build-banner, .meeting-card) {
+  transition: opacity 0.085s;
   opacity: 0;
   pointer-events: none;
 }
