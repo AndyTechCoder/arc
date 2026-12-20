@@ -128,6 +128,8 @@ jobs:
             'Site Control fits' 'Site Control grows' 'Site Control anchors' 'Boost wheel, fonts'
             'native Capture menus' 'copying an arrow' 'full-page and portrait captures' 'a pinned extension opens' 'chrome.action.openPopup'
             'Little Arc releases its system shortcut' 'skin tone choices follow' 'a typed new-tab address' 'a Peek crossing Profiles'
+            'the Space header changes' 'a sidebar split moves' 'holding Option on a half-row'
+            'a floating document' 'a site may hide Back' 'floating document requests'
             'window.open keeps its blank' 'a form targeted to a new tab' 'a child closing itself in Split View'
             'Settings uses a fixed frame' 'Settings retains point geometry' 'Settings opens with the keyboard' 'Preferences gives the site first use'
           )
@@ -135,7 +137,7 @@ jobs:
             appleEvents.spec.ts menuBar.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts peek.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
             extensionPins.spec.ts devTools.spec.ts captureText.spec.ts boosts.spec.ts site.spec.ts siteDetails.spec.ts settings.spec.ts shortcutChoice.spec.ts \
-            commandPaint.spec.ts commandScope.spec.ts commandEditing.spec.ts spaceMenu.spec.ts childTabs.spec.ts \
+            commandPaint.spec.ts commandScope.spec.ts commandEditing.spec.ts spaceMenu.spec.ts splitDrop.spec.ts childTabs.spec.ts documentPicture.spec.ts \
             pageMenu.spec.ts externalLinks.spec.ts essential.spec.ts scrollHistory.spec.ts icons.spec.ts routing.spec.ts \
             --grep "$(IFS='|'; echo "${native_checks[*]}")" --reporter=list --output=test-player
       - uses: actions/upload-artifact@v6
@@ -143,6 +145,7 @@ jobs:
         with:
           name: Mac-type-measurements
           path: |
+            test-player/documentPicture-*/**/*.png
             test-player/commandEditing-*/**/*.png
             test-player/commandPaint-*/**/focus-space*.png
             test-player/commandScope-*/**/scope-*.png

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Picture in Picture</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'" />
+    <link rel="stylesheet" href="./document-picture.css" />
+  </head>
+  <body>
+    <header>
+      <button type="button" id="back" aria-label="Back to Tab" title="Back to Tab">
+        <svg width="16" height="16" viewBox="0 0 16 16">
+          <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
+          <path d="M10.25 10.25 5.5 5.75M5.5 9.5V5.75h4" />
+        </svg>
+      </button>
+      <span id="host"></span>
+      <button type="button" id="close" aria-label="Close Picture in Picture" title="Close">
+        <svg width="16" height="16" viewBox="0 0 16 16">
+          <path d="m4 4 8 8M4 12l8-8" />
+        </svg>
+      </button>
+    </header>
+  </body>
+</html>

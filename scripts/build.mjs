@@ -59,6 +59,8 @@ const [, , main, ui] = await Promise.all([
       'tasks.html',
       'picture.html',
       'picture.css',
+      'document-picture.html',
+      'document-picture.css',
     ].map((file) => copyFile('src/ui/' + file, 'dist/' + file)),
   ),
   build({
@@ -68,6 +70,7 @@ const [, , main, ui] = await Promise.all([
       updates: 'src/preload/updates.ts',
       essential: 'src/preload/essential.ts',
       picture: 'src/preload/picture.ts',
+      'document-picture': 'src/preload/documentPicturePanel.ts',
       'saved-data': 'src/preload/savedData.ts',
       'task-panel': 'src/preload/taskPanel.ts',
       main: 'src/main/index.ts',

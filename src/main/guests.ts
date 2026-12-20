@@ -2,6 +2,7 @@ import { dismissExtensionPopup } from './extensionWindow'
 import { noteDownloadGesture } from './downloads'
 import { developerTools } from './devTools'
 import { watchVideoPicture } from './videoPicture'
+import { watchDocumentPicture } from './documentPicture'
 import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
 import { whenMoved } from './windows'
 import { hostOfGuest } from './windows'
@@ -161,7 +162,9 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
   whenMoved(guest, (next) => {
     ctx = next
   })
-  guest.setWindowOpenHandler(({ url, disposition, features, postBody }) => {
+  const picture = watchDocumentPicture(guest, () => !!guestPreferences.get(guest.id)?.visible)
+  guest.setWindowOpenHandler((details) => {
+    const { url, disposition, features, postBody } = details
     const source = launches.get(guest)
     if (url !== 'about:blank' && !webURL(url)) {
       if (source && !postBody) openAppLink(guest, source.profileId, url)
@@ -180,6 +183,8 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
       )
         return { action: 'deny' }
     }
+    const floating = picture(details)
+    if (floating) return floating
     if (nativeEnabled(ctx) && source && !popup && !peek && ctx.options.mode !== 'little') {
       const { profileId } = source
       const prefs = nativePreferences(ctx, false, guest.session)

@@ -684,6 +684,12 @@ The window starts with the video element’s displayed width constrained to thes
 
 `pictureControls.spec.ts` exercises the four reference widths plus the skip-button threshold, the origin clearance and the pointer and keyboard controls. `media.spec.ts` checks real video playback, the native widget relationship on macOS, returning to the source, and the player in the sidebar.
 
+## Interactive Picture in Picture
+
+Arc’s [2023 release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe a resizable Google Meet window with meeting controls. [Later updates](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) include chat. Sites can supply these controls using [Document Picture in Picture](https://developer.chrome.com/docs/web-platform/document-picture-in-picture).
+
+Electron 45 exposes this API but rejects the window disposition Chromium uses to open it. A compatibility layer uses a sandboxed, same-origin blank window for the site's real DOM and event listeners. The browser owns the 32 pt strip above it, the origin label, Back to Tab and Close. Only the active origin can request the child from the top frame with transient activation. The site's pop-up setting still applies. Back selects the original document even after switching tabs. Size and location are remembered in memory for that tab and origin. The `enter` event is synthetic. Geometry, site compatibility and gestures may differ from Arc. The tests exercise a local call interface without joining a live meeting.
+
 ## Hovering over Library
 
 The [close-up of the Library button](https://github.com/VictorKildahl/cra/issues/608) and [additional dark-sidebar recordings](https://github.com/VictorKildahl/cra/issues/1747) show separate motion in the five-point star, dot and triangle. We draw all three above an open box with a 4 × 2 pt slot. Inside the 32 pt hit area the star follows a sampled spring and the other shapes disappear, change size and come back. We approximate the glow, reversal and the temporary dimming after a brief hover. The 1× version snaps the lip and pieces independently. The browser test freezes the exchange at 160 ms, checks the slot at its edges and repeats with reduced motion.

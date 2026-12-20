@@ -1,0 +1,66 @@
+body {
+  margin: 0;
+  background: #222226;
+  color: #fff;
+  font:
+    500 12px/16px system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+header {
+  height: 32px;
+  align-items: center;
+  display: grid;
+  padding: 0 5px;
+  gap: 6px;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  -webkit-app-region: drag;
+}
+#host {
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  unicode-bidi: isolate;
+  color: #fffe;
+}
+button {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  color: #fffd;
+  border: 0;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border-radius: 7px;
+  transition: background 120ms ease;
+}
+button[hidden] {
+  display: grid;
+  visibility: hidden;
+}
+button:hover {
+  background: #fff2;
+  color: #fff;
+}
+button:active {
+  background: #fff4;
+}
+button:focus-visible {
+  outline: 2px solid #88bbff;
+}
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}
