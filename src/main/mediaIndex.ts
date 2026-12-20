@@ -263,6 +263,11 @@ export class MediaIndex {
       files: [...this.files.values()].map((file) => ({ ...file.item })),
     }
   }
+  screenshotPaths() {
+    return [...this.files.values()]
+      .filter((entry) => entry.item.source === 'screenshots')
+      .map((entry) => entry.path)
+  }
   current(id: string, path: string) {
     return this.prefs.enabled && this.files.get(id)?.path === path
   }

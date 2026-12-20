@@ -6,14 +6,18 @@ import {
   type LibraryMedia,
   type LocalMedia,
 } from '../../shared/libraryMedia'
-import { get, notifyError, request } from '../store'
+import { current, get, notifyError, request } from '../store'
 
 export function libraryAction(action: MediaRequest) {
   return request('libraryMedia', action).catch(notifyError)
 }
 export async function sourceMenu() {
   if (!['browser', 'blank'].includes(get().options.mode)) return
-  const state = await request('libraryMedia', { op: 'read' })
+  const profileId = current().profile.id
+  const [state, tray] = await Promise.all([
+    request('libraryMedia', { op: 'read' }),
+    request('recentFolder', { op: 'status', profileId }),
+  ])
   const result = await request('menu', {
     items: [
       { label: 'Show media from:', disabled: true },
@@ -27,8 +31,20 @@ export async function sourceMenu() {
       {},
       ...(state.hidden ? [{ id: 'resetHidden', label: 'Show Hidden Media' }] : []),
       { id: state.enabled ? 'stop' : 'show', label: state.enabled ? 'Hide Media' : 'Show Media' },
+      {},
+      { id: 'recent', label: 'Show Recent Items from Downloads on Hover', checked: tray.enabled },
+      ...(tray.enabled && tray.hidden
+        ? [{ id: 'resetRecent', label: 'Show Hidden Downloads on Hover' }]
+        : []),
     ],
   })
+  if (result === 'recent' || result === 'resetRecent') {
+    await request('recentFolder', {
+      op: result === 'resetRecent' ? 'reset' : tray.enabled ? 'disable' : 'enable',
+      profileId,
+    })
+    return
+  }
   if (result === 'stop' || result === 'show' || result === 'resetHidden')
     await libraryAction({ op: result })
   const source = sourceNames.find((s) => s === result)

@@ -304,8 +304,12 @@ export interface Requests {
   suggestion: [{ profileId: ID; query: string }, string[]]
   download: [{ id: ID; op: DownloadOp }, void]
   revertDownloadName: [ID, boolean]
+  recentFolder: [import('./downloads').FolderRequest, import('./downloads').FolderResult]
   downloadIcon: [ID, string | undefined]
-  downloadImages: [{ profileId: ID; ids: ID[]; namesOnly?: boolean }, { id: ID; image?: string }[]]
+  downloadImages: [
+    { profileId: ID; ids: ID[]; namesOnly?: boolean },
+    { id: ID; image?: string; modified?: number }[],
+  ]
   permission: [{ id: ID; allow: boolean; save: boolean }, void]
   import: [undefined, ImportFile | null]
   chooseHistory: [ID, import('./historyImport').HistorySelection]
@@ -408,6 +412,7 @@ export interface Events {
   link: LinkMessage
   permission: PermissionRequest
   permissionClosed: ID
+  recentFolderChanged: ID
   libraryMediaChanged: undefined
   download: Download
   downloadRenamed: { id: ID; profileId: ID; original: string; name: string }

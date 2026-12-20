@@ -39,6 +39,10 @@ function catalog() {
   return index
 }
 
+export function listedScreenshots() {
+  return index?.screenshotPaths() ?? []
+}
+
 async function requireMedia(id: string) {
   const { handle, path } = await catalog().file(id)
   await handle.close()

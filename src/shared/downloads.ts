@@ -48,3 +48,21 @@ export function trayClock(started: number, now = Date.now(), locale?: string) {
           : ([86400, 'day'] as const)
   return format.format(-Math.floor(elapsed / secs), unit)
 }
+
+export interface FolderItem {
+  id: string
+  directory: boolean
+  name: string
+  modified: number
+}
+export type FolderRequest = { profileId: string } & (
+  | { op: 'status' | 'watch' | 'leave' | 'enable' | 'disable' | 'reset' }
+  | { op: 'show' | 'open' | 'hide' | 'drag' | 'icon'; id: string }
+)
+export interface FolderResult {
+  enabled: boolean
+  hidden: number
+  blocked?: boolean
+  files: FolderItem[]
+  icon?: string
+}

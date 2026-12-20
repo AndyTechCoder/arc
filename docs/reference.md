@@ -470,6 +470,12 @@ The window starts with the video element’s displayed width constrained to thes
 
 `pictureControls.spec.ts` exercises the four reference widths plus the skip-button threshold, the origin clearance and the pointer and keyboard controls. `media.spec.ts` checks real video playback, the native widget relationship on macOS, returning to the source, and the player in the sidebar.
 
+## Hovering over Library
+
+[Arc 1.177 observations](https://github.com/VictorKildahl/cra/issues/1747) include recently changed files and folders from the top level of Downloads. A folder gets one row, Chromium’s unfinished files are omitted, and Safari’s .download and Firefox’s .part files appear. The implementation keeps the newest row nearest the pointer and measures age using modification time. A 12-hour-old file appeared in Arc. The 24-hour limit here is an estimate.
+
+The separate per-Profile opt-in, first-hover scan, temporary references and restricted Open action are local implementation choices. Browser downloads, recent screenshots and outside items share one hover list. The tests use disposable files to check ordering, revocation, duplicate suppression, replacement, removal and the distinction between the hover list and download history.
+
 ## Library Media
 
 The first visit uses the heading and explanatory text from Arc 1.177.0’s HomeButton module. Its asset catalog gives the light and dark card colors (#ffffff and #131418), text (#704067 and #e1cede), Display P3 gradient endpoints (#0047ff and #ff9999), and the translucent Preview toolbar fill (#f8f8f8 or black at 66%). The illustration is original. The folder controls and privacy copy explain the local implementation.

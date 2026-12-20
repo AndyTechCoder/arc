@@ -8,6 +8,7 @@ import {
   trayLeave,
   trayPitch,
   trayMask,
+  type FolderItem,
 } from '../../shared/downloads'
 import { localMediaURL, recentScreenshots, type LocalMedia } from '../../shared/libraryMedia'
 import { useComputerMedia, libraryAction, localMenu, sourceMenu } from '../library/mediaSources'
@@ -15,6 +16,7 @@ import type { Download, ID } from '../../shared/types'
 import { current, get, request, update, useUI, notifyError } from '../store'
 import { execute, library } from '../browser/actions'
 import { DownloadRename } from './DownloadRename'
+import { RecentIcon, useRecentItems } from './RecentItems'
 import { LibraryIcon } from '../common/Icons'
 
 function FileImage({ image }: { image?: string }) {
@@ -173,14 +175,29 @@ function FilePreview({ file }: { file: Download }) {
   }, [id, profileId])
   return <FileImage image={image} />
 }
-type TrayFile = Download | LocalMedia
-const dateOf = (d: TrayFile) => ('created' in d ? d.created : d.started)
+type TrayFile = (Download & { modified?: number }) | LocalMedia | FolderItem
+const dateOf = (d: TrayFile) =>
+  'created' in d ? d.created : 'directory' in d ? d.modified : (d.modified ?? d.started)
 function act(d: TrayFile, op: 'open' | 'drag' | 'show' | 'remove') {
-  if ('created' in d)
+  if ('directory' in d)
+    void request('recentFolder', {
+      op: op === 'remove' ? 'hide' : op,
+      id: d.id,
+      profileId: current().profile.id,
+    }).catch(notifyError)
+  else if ('created' in d)
     void libraryAction({ op: op === 'remove' ? 'hide' : op === 'show' ? 'showInFolder' : op, id: d.id })
   else void request('download', { op, id: d.id }).catch(notifyError)
 }
-function RecentFiles({ cards, closing }: { cards: TrayFile[]; closing: boolean }) {
+function RecentFiles({
+  cards,
+  closing,
+  hold,
+}: {
+  cards: TrayFile[]
+  closing: boolean
+  hold: (active: boolean) => void
+}) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -193,7 +210,7 @@ function RecentFiles({ cards, closing }: { cards: TrayFile[]; closing: boolean }
       void localMenu(file).catch(notifyError)
       return
     }
-    const id = file.id
+    hold(true)
     void request('menu', {
       items: [
         { label: 'Open', id: 'open' },
@@ -203,10 +220,10 @@ function RecentFiles({ cards, closing }: { cards: TrayFile[]; closing: boolean }
       ],
     })
       .then((op) => {
-        if (op === 'show' || op === 'open' || op === 'remove') return request('download', { id, op })
-        return undefined
+        if (op === 'show' || op === 'open' || op === 'remove') act(file, op)
       })
       .catch(notifyError)
+      .finally(() => hold(false))
   }
   return (
     <div className={'recent-files' + (closing ? ' closing' : '')} aria-label="Recent Downloads">
@@ -228,7 +245,13 @@ function RecentFiles({ cards, closing }: { cards: TrayFile[]; closing: boolean }
             }}
           >
             <div className="recent-thumbnail">
-              {'created' in d ? <FileImage image={localMediaURL(d, true)} /> : <FilePreview file={d} />}
+              {'created' in d ? (
+                <FileImage image={localMediaURL(d, true)} />
+              ) : 'directory' in d ? (
+                <RecentIcon file={d} profileId={current().profile.id} />
+              ) : (
+                <FilePreview file={d} />
+              )}
             </div>
             <span>
               <strong className="truncate">{d.name}</strong>
@@ -272,15 +295,25 @@ export function DownloadDock() {
   const shots = recentScreenshots(local?.files ?? [], Math.max(now, Date.now())).slice(0, 6)
   const shotIds = shots.map((d) => d.id).join(',')
   const [closing, close] = useState(false)
-  const eligible = hovered && s.focused && !s.panel && !s.drag && !s.intro && !s.library
+  const [menu, hold] = useState(false)
+  const eligible = (hovered || menu) && s.focused && !s.panel && !s.drag && !s.intro && !s.library
+  const entered = useRef(0)
+  useEffect(() => {
+    if (eligible) entered.current = performance.now()
+  }, [eligible])
+  const folder = useRecentItems(profileId, eligible || files.length > 0, shotIds).filter(
+    (file) => file.modified > now - 86_400_000,
+  )
+  const folderIds = folder.map((file) => file.id).join(',')
   const downloads = s.downloads
   // While a tray is open its thumbnails stay in place across a rename.
   const recent = files
-    .map((file) =>
-      'created' in file
-        ? shots.find((d) => d.id === file.id)
-        : downloads.find((d) => d.id === file.id && d.profileId === profileId),
-    )
+    .map((file): TrayFile | undefined => {
+      if ('created' in file) return shots.find((d) => d.id === file.id)
+      if ('directory' in file) return folder.find((d) => d.id === file.id)
+      const record = downloads.find((d) => d.id === file.id && d.profileId === profileId)
+      return record && { ...record, modified: file.modified }
+    })
     .filter((file): file is TrayFile => !!file)
   const ids = downloads
     .filter((d) => d.state === 'completed' && d.profileId === profileId)
@@ -323,7 +356,7 @@ export function DownloadDock() {
     }
   }, [height, closing])
   useEffect(() => {
-    if (!eligible || (!ids && !shotIds)) {
+    if (!eligible || (!ids && !shotIds && !folderIds)) {
       if (!files.length) return
       let timer = window.setTimeout(
         () => {
@@ -336,7 +369,12 @@ export function DownloadDock() {
     }
     close(false)
     let obsolete = false
-    const wait = new Promise<void>((resolve) => window.setTimeout(resolve, files.length ? 0 : trayWait))
+    const wait = new Promise<void>((resolve) =>
+      window.setTimeout(
+        resolve,
+        files.length ? 0 : Math.max(0, trayWait - (performance.now() - entered.current)),
+      ),
+    )
     void Promise.all([
       wait,
       ids
@@ -345,15 +383,17 @@ export function DownloadDock() {
     ])
       .then(([, images]) => {
         if (obsolete) return
-        const available = new Set(images.map((file) => file.id))
-        const rows = get().downloads.filter((d) => d.profileId === profileId && available.has(d.id))
-        setFiles([...rows, ...shots].sort((a, b) => dateOf(a) - dateOf(b)))
+        const available = new Map(images.map((file) => [file.id, file.modified]))
+        const rows = get()
+          .downloads.filter((d) => d.profileId === profileId && available.has(d.id))
+          .map((d) => ({ ...d, modified: available.get(d.id) }))
+        setFiles([...rows, ...shots, ...folder].sort((a, b) => dateOf(a) - dateOf(b)))
       })
       .catch(notifyError)
     return () => {
       obsolete = true
     }
-  }, [eligible, ids, profileId, shotIds])
+  }, [eligible, ids, profileId, shotIds, folderIds])
   return (
     <div
       className="download-dock"
@@ -403,7 +443,7 @@ export function DownloadDock() {
         <ScreenshotBadge shots={shots} enabled={!!local?.enabled} />
         <DownloadBin />
       </button>
-      {!!height && <RecentFiles cards={shown} closing={closing} />}
+      {!!height && <RecentFiles cards={shown} closing={closing} hold={hold} />}
     </div>
   )
 }

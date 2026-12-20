@@ -1,4 +1,5 @@
-import { readFile, symlink, unlink } from 'node:fs/promises'
+import { pick } from './nativeMenu'
+import { readFile, symlink, unlink, writeFile, mkdir, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, type Desktop } from './browser'
 
@@ -120,4 +121,74 @@ test('the Library opens before a stalled system thumbnail arrives', async ({ des
   await p.getByLabel('Remove from List', { exact: true }).click()
   await expect(file).toHaveCount(0)
   expect(await readFile(join(d.profile, 'Rome.txt'), 'utf8')).toBe('Travel journal')
+})
+
+test('optional Downloads folder joins the hover list only, tracks changes and forgets access when disabled', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Downloads')
+  await mkdir(join(root, 'Tickets'), { recursive: true })
+  await writeFile(join(root, 'Tickets', 'Private.pdf'), 'nested')
+  await writeFile(join(root, 'Costs.txt'), 'external')
+  await writeFile(join(root, '.secret'), 'private')
+  await writeFile(join(root, 'active.crdownload'), 'part')
+  const stamp = Date.now() / 1000
+  await utimes(join(root, 'Tickets'), stamp - 10, stamp - 10)
+  await utimes(join(root, 'Costs.txt'), stamp - 80, stamp - 80)
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  await d.app.evaluate(({ app }, root) => app.setPath('downloads', root), root)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await download(d)
+  await expect(p.locator('.download-bin')).toHaveAttribute('data-file', 'Rome.txt')
+  const trigger = p.getByRole('button', { name: 'Library', exact: true })
+  const labels = p.locator('.file-label strong')
+  const toggle = () => pick(d, trigger, ['Show Recent Items from Downloads on Hover'])
+  const list = () =>
+    p.evaluate((profileId) => window.arc.request('recentFolder', { op: 'watch', profileId }), profileId)
+  expect(await list()).toMatchObject({ enabled: false, files: [] })
+  await trigger.hover()
+  await expect(labels).toHaveText(['Rome.txt'])
+  await toggle()
+  await p.mouse.move(350, 160)
+  await expect(labels).toHaveCount(0)
+  await trigger.hover()
+  await expect(labels).toHaveText(['Costs.txt', 'Tickets', 'Rome.txt'])
+  if (process.platform === 'darwin') await expect(p.locator('.recent-thumbnail img')).toHaveCount(3)
+  await d.snap(info.outputPath('tray-other-items.png'))
+  const state = await list()
+  expect(state.files.map((i) => i.name)).toEqual(['Tickets', 'Costs.txt'])
+  expect(JSON.stringify(state)).not.toContain(root)
+  const first = state.files[1]
+  await writeFile(join(root, 'New document.part'), 'new')
+  await expect(labels).toHaveText(['Costs.txt', 'Tickets', 'Rome.txt', 'New document.part'])
+  const costs = p.locator('.recent-download').filter({ hasText: 'Costs.txt' })
+  await costs.hover()
+  await costs.getByRole('button', { name: 'Remove from List' }).click()
+  await expect(labels).toHaveText(['Tickets', 'Rome.txt', 'New document.part'])
+  expect(await readFile(join(root, 'Costs.txt'), 'utf8')).toBe('external')
+  await trigger.click()
+  await p.locator('.library-button').filter({ hasText: 'Downloads' }).click()
+  await expect(p.locator('.download-row')).toHaveCount(1)
+  await expect(p.locator('.download-row')).toContainText('Rome.txt')
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.library')).toHaveCount(0)
+  await pick(d, trigger, ['Show Hidden Downloads on Hover'])
+  await p.mouse.move(420, 160)
+  await trigger.hover()
+  await expect(labels).toHaveText(['Costs.txt', 'Tickets', 'Rome.txt', 'New document.part'])
+  await toggle()
+  await expect.poll(list).toMatchObject({ enabled: false, files: [] })
+  expect(
+    await p.evaluate(
+      ({ id, profileId }) => window.arc.request('recentFolder', { op: 'icon', id, profileId }),
+      { id: first.id, profileId },
+    ),
+  ).not.toHaveProperty('icon')
+  await p.mouse.move(350, 165)
+  await expect(labels).toHaveCount(0)
+  await trigger.hover()
+  await expect(labels).toHaveText(['Rome.txt'])
 })

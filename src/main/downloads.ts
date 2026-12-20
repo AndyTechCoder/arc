@@ -19,7 +19,10 @@ import { onDevice } from './localModel'
 import { downloadName, fileStamp, moveDownload, nameInput, type NameInput } from './downloadRename'
 import type { BigIntStats } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
-import { broadcast, fromGuest, send, type WindowContext } from './windows'
+import { broadcast, fromGuest, send, windows, type WindowContext } from './windows'
+import { listedScreenshots } from './libraryMedia'
+import { canOpenRecent, folderIdentity, RecentFolder } from './recentFolder'
+import type { FolderRequest, FolderResult } from '../shared/downloads'
 
 const running = new Map<ID, { item: DownloadItem; data: Download }>()
 export const downloadsDirectory = (ctx: WindowContext, profileId?: ID) =>
@@ -210,6 +213,11 @@ export async function controlDownload(ctx: WindowContext, id: ID, action: Downlo
   switch (action) {
     case 'remove':
       if (item) return
+      if (data.path && folderPreferences(ctx, data.profileId).enabled) {
+        const file = await lstat(data.path).catch(() => undefined)
+        if (ctx.window.isDestroyed()) return
+        if (file?.isFile()) hideRecent(ctx, data.profileId, folderIdentity(file))
+      }
       ctx.library.forgetDownload(id)
       broadcast(ctx.store, 'removeDownload', id)
       break
@@ -292,12 +300,12 @@ export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[
   const files = ctx.library
     .downloads()
     .filter((d) => d.profileId === profileId && d.state === 'completed' && wanted.has(d.id) && d.path)
-  const result: { id: ID; image?: string }[] = []
+  const result: { id: ID; image?: string; modified?: number }[] = []
   for (const file of files) {
     if (result.length >= 6) break
     const stat = await lstat(file.path).catch(() => undefined)
     if (!stat?.isFile()) continue
-    result.push({ id: file.id })
+    result.push({ id: file.id, modified: stat.mtimeMs })
   }
   if (namesOnly) return result
   await Promise.all(
@@ -331,4 +339,107 @@ export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[
     }),
   )
   return result
+}
+
+type FolderPreferences = { enabled: boolean; hidden: string[] }
+const trays = new WeakMap<WindowContext, { profileId: ID; folder: RecentFolder }>()
+const registered = new WeakSet<WindowContext>()
+function folderPreferences(ctx: WindowContext, id: ID): FolderPreferences {
+  const setting = ctx.library.get<FolderPreferences | undefined>('tray-' + id, undefined)
+  return {
+    enabled: setting?.enabled === true,
+    hidden: Array.isArray(setting?.hidden) ? setting.hidden : [],
+  }
+}
+function closeTray(ctx: WindowContext) {
+  trays.get(ctx)?.folder.close()
+  trays.delete(ctx)
+}
+function saveTray(ctx: WindowContext, profileId: ID, prefs: FolderPreferences) {
+  ctx.library.put('tray-' + profileId, prefs)
+  for (const frame of windows.values()) {
+    if (frame.library !== ctx.library) continue
+    if (trays.get(frame)?.profileId === profileId) closeTray(frame)
+    send(frame, 'recentFolderChanged', profileId)
+  }
+}
+function hideRecent(ctx: WindowContext, profileId: ID, identity: string) {
+  const prefs = folderPreferences(ctx, profileId)
+  if (prefs.enabled)
+    saveTray(ctx, profileId, {
+      ...prefs,
+      hidden: [...new Set([...prefs.hidden, identity])].slice(-1000),
+    })
+}
+function recentRoot() {
+  return !app.isPackaged && process.env.ARC_TEST_PROFILE
+    ? join(app.getPath('userData'), 'Downloads')
+    : app.getPath('downloads')
+}
+export async function recentFolder(ctx: WindowContext, request: FolderRequest): Promise<FolderResult> {
+  const { profileId, op } = request
+  const empty = { enabled: false, hidden: 0, files: [] }
+  if (
+    !['browser', 'blank'].includes(ctx.options.mode) ||
+    !ctx.store.data.profiles.some((p) => p.id === profileId)
+  )
+    return empty
+  const prefs = folderPreferences(ctx, profileId)
+  const state: FolderResult = { ...empty, enabled: prefs.enabled, hidden: prefs.hidden.length }
+  if (op === 'status') return state
+  if (op === 'enable' || op === 'disable' || op === 'reset') {
+    const next = op === 'reset' ? { ...prefs, hidden: [] } : { ...prefs, enabled: op === 'enable' }
+    saveTray(ctx, profileId, next)
+    return { ...state, enabled: next.enabled, hidden: next.hidden.length }
+  }
+  const active = trays.get(ctx)
+  if (op === 'leave') {
+    if (active?.profileId === profileId) closeTray(ctx)
+    return state
+  }
+  if (!prefs.enabled) return empty
+  if (op === 'watch') {
+    if (!active || active.profileId !== profileId || active.folder.root !== recentRoot()) {
+      closeTray(ctx)
+      const folder = new RecentFolder(recentRoot(), () => send(ctx, 'recentFolderChanged', profileId))
+      trays.set(ctx, { profileId, folder })
+      if (!registered.has(ctx)) {
+        registered.add(ctx)
+        ctx.window.once('closed', () => closeTray(ctx))
+      }
+    }
+    const folder = trays.get(ctx)!.folder
+    const known = new Set(ctx.library.downloads().map((item) => item.path))
+    for (const path of listedScreenshots()) known.add(path)
+    try {
+      const files = await folder.list(known, new Set(prefs.hidden))
+      return trays.get(ctx)?.folder === folder ? { ...state, files } : empty
+    } catch {
+      if (trays.get(ctx)?.folder === folder) closeTray(ctx)
+      return { ...state, blocked: true }
+    }
+  }
+  if (
+    !active ||
+    active.profileId !== profileId ||
+    active.folder.root !== recentRoot() ||
+    !('id' in request)
+  )
+    return state
+  const entry = await active.folder.item(request.id)
+  if (op === 'hide') {
+    hideRecent(ctx, profileId, entry.identity)
+  } else if (op === 'show' || op === 'open') {
+    if (op === 'show' || !canOpenRecent(entry) || (await shell.openPath(entry.path)))
+      shell.showItemInFolder(entry.path)
+  } else if (op === 'drag' || op === 'icon') {
+    const icon = await withDeadline(
+      app.getFileIcon(entry.path, { size: op === 'drag' ? 'large' : 'normal' }),
+    ).catch(() => undefined)
+    if (!icon || icon.isEmpty() || ctx.window.isDestroyed() || trays.get(ctx) !== active) return state
+    await active.folder.item(request.id)
+    if (op === 'icon') state.icon = icon.toDataURL()
+    else if (!ctx.window.isDestroyed()) ctx.window.webContents.startDrag({ file: entry.path, icon })
+  }
+  return state
 }

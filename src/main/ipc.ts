@@ -76,6 +76,7 @@ import {
   chooseDirectory,
   controlDownload,
   downloadImages,
+  recentFolder,
   downloadIcon,
   downloadsDirectory,
   revertDownloadName,
@@ -526,6 +527,7 @@ export function serveIPC(
     },
     download: (ctx, { id, op }) => controlDownload(ctx, id, op),
     revertDownloadName: (ctx, id) => revertDownloadName(ctx, id),
+    recentFolder,
     downloadIcon,
     downloadImages: (ctx, { profileId, ids, namesOnly }) =>
       downloadImages(ctx, profileId, ids, namesOnly),

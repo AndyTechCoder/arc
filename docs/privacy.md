@@ -161,6 +161,14 @@ Local files start off. **Library → Media → Show Media** lets the app list im
 
 The app stores switches and hashes for hidden file identities in `Media.json`. It keeps file locations in memory. Sync excludes these preferences and local files.
 
+## Other items in Downloads
+
+Right-click the Library icon and turn on **Show Recent Items from Downloads on Hover** to include items from other apps in this Profile’s hover list. This option starts off and works independently of Show Media. It uses the system Downloads folder, even if the browser saves to another location. macOS may ask for access. Incognito and Little Arc cannot use it.
+
+While the list is active the app watches the folder, reads names and modification dates, and requests system icons for visible rows. It skips hidden names, links, incomplete Chromium downloads and folder contents. Files downloaded by other apps or other users of the same system account can appear. **Library → Downloads** continues to show the browser’s records.
+
+**Remove from List** hides an outside item without changing it on disk. Right-click Library and choose **Show Hidden Downloads on Hover** to restore hidden items. The browser keeps this preference and hashes of hidden file identities locally. Switching off the option stops the watch and invalidates temporary references. Dragging an item into a website or another app gives that destination the item. For programs and unknown file types, clicking the name shows the item in the system file manager.
+
 ## Easels
 
 Adding or pasting a web address on the canvas, including dropping a tab, asks the destination for its page title, description and preview artwork. The request uses the address without its fragment. The site can see the request, your IP address and any query parameters in that address. This lookup omits cookies and the referring page, follows no redirects and only fetches artwork on the same origin. A blocked or unavailable page still makes a usable card. Reopening a saved card does not repeat the lookup.

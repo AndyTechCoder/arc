@@ -98,21 +98,19 @@ test('Shift-wheel uses signed lines, and the Spaces strip consumes them until it
   await d.skip()
   const p = d.page
   const send = (n: number, shift: boolean) =>
-    p
-      .locator('.sidebar')
-      .evaluate(
-        (el, { n, shift }) =>
-          el.dispatchEvent(
-            new WheelEvent('wheel', {
-              bubbles: true,
-              cancelable: true,
-              shiftKey: shift,
-              deltaY: n,
-              deltaMode: 1,
-            }),
-          ),
-        { n, shift },
-      )
+    p.locator('.sidebar').evaluate(
+      (el, { n, shift }) =>
+        el.dispatchEvent(
+          new WheelEvent('wheel', {
+            bubbles: true,
+            cancelable: true,
+            shiftKey: shift,
+            deltaY: n,
+            deltaMode: 1,
+          }),
+        ),
+      { n, shift },
+    )
   expect(await send(3, false)).toBe(true)
   await expect(p.locator('.space-name')).toHaveText('Personal')
   expect(await send(-2, true)).toBe(false)
