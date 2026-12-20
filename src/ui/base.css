@@ -782,6 +782,35 @@ body.grabbing * {
   font-weight: 600;
   letter-spacing: -0.017em;
 }
+.mac .preview-title {
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+@media (min-resolution: 1.5dppx) {
+  .mac .preview-title .truncate {
+    -webkit-text-stroke-width: 0.06px;
+  }
+  .dark .switcher {
+    box-shadow:
+      inset 0 0 0 0.5px #020202,
+      inset 0 0 0 1px #191818,
+      inset 0 0 0 2px #4d4d4e,
+      0 15px 54px #0007,
+      0 3px 16px #0004;
+  }
+  /* Blink rounds the leading padding before it rasterizes a button.
+     Retain the half-point inset as an offset on the backing surface. */
+  .switcher {
+    padding-inline: 16px 15px;
+  }
+  .preview-card {
+    translate: -0.5px 0;
+  }
+  .preview-title > :first-child,
+  .preview-icons > * {
+    translate: 0 -0.5px;
+  }
+}
 .preview-title > *:first-child {
   flex: none;
 }

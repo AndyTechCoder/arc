@@ -225,7 +225,7 @@ test('two Recent Tabs use the neutral Space palette and preserve the screenshot 
       expect(await image.boundingBox()).toMatchObject({ x: 341.5, y: 253, width: 158, height: 105 })
       expect(await cards.last().locator('.preview-icon').boundingBox()).toMatchObject({
         x: 525.5,
-        y: 370.5,
+        y: scale === 2 ? 370 : 370.5,
         width: 16,
         height: 16,
       })
@@ -259,8 +259,7 @@ test('two Recent Tabs use the neutral Space palette and preserve the screenshot 
         for (const value of sample.bottom) expect(Math.abs(value - 34)).toBeLessThan(5)
         for (const value of sample.fill) expect(Math.abs(value - 55)).toBeLessThanOrEqual(2)
       }).toPass({ timeout: 3000, intervals: [32, 64, 128, 256] })
-      if (scale === 2 && process.env.ARC_TYPE_SAMPLES === '1')
-        await sampleSwitcherLabels(p, session, info)
+      if (process.env.ARC_TYPE_SAMPLES === '1') await sampleSwitcherLabels(p, session, info, scale)
     }
   } finally {
     await session.send('Emulation.clearDeviceMetricsOverride')

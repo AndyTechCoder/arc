@@ -954,7 +954,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
                 <PlusIcon size={20} />
               </SystemSymbol>
             </span>
-            <span>New Tab</span>
+            <span className="new-tab-label">New Tab</span>
             <Keys action="newTab" />
           </button>
           {s.instant?.spaceId === space.id && (

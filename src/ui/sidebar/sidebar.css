@@ -681,12 +681,12 @@
 }
 .space-name {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 660;
   text-align: left;
   flex: 1;
-  padding: 0 5.5px;
+  padding: 0 6px 0 5px;
   height: 100%;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.021em;
 }
 .space-done,
 .space-edit {
@@ -757,9 +757,9 @@
   border-radius: 12px;
   line-height: 18px;
   text-align: left;
-  font-weight: 475;
+  font-weight: 480;
   font-size: 14px;
-  letter-spacing: -0.018em;
+  letter-spacing: -0.022em;
   outline-offset: -1px;
   transition:
     background 0.09s,
@@ -811,6 +811,11 @@
   flex: 1;
   text-align: start;
   line-height: 20px;
+}
+/* Keep a short gap after a resting title. When a trailing control
+   appears its own spacing takes over, including the narrower Peek gap. */
+.side-row:not(:hover, :focus-within, :has(.peek-badge, .row-action.visible)) > .row-title {
+  padding-inline-end: min(2.75%, 6px);
 }
 .side-row.developer .row-title {
   font-family: ui-monospace, monospace;
@@ -969,8 +974,33 @@
   color: var(--ink);
 }
 .side-row.new-tab {
-  font-weight: 460;
+  font-weight: 505;
+  letter-spacing: -0.03em;
   color: rgb(var(--rgb) / 0.335);
+}
+.mac .space-name {
+  font-weight: 565;
+  letter-spacing: normal;
+}
+.mac .side-row:is(.tab, .new-tab):not(.developer) {
+  font-weight: 470;
+  letter-spacing: -0.01em;
+}
+.app:not(.mac) .side-row.tab:not(.developer, .pull-row) .row-title {
+  word-spacing: 0.5px;
+  -webkit-text-stroke-width: 0.07px;
+}
+.app:not(.mac) .space-name {
+  -webkit-text-stroke-width: 0.1px;
+}
+.app:not(.mac) .new-tab-label {
+  -webkit-text-stroke-width: 0.03px;
+}
+@media (min-resolution: 1.5dppx) {
+  .mac .side-row.tab:not(.developer, .pull-row) .row-title,
+  .mac .new-tab-label {
+    -webkit-text-stroke-width: 0.15px;
+  }
 }
 .app.light-ink .space-heading,
 .light-ink .side-row.new-tab {
