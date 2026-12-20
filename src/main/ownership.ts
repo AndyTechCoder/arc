@@ -6,7 +6,7 @@ import type { PageKey } from '../shared/nativePage'
 import { webURL } from '../shared/urls'
 import { findPage, locate, spaceById } from '../shared/workspace'
 import { send, type WindowContext } from './windows'
-import { moveNativePage, nativeEnabled } from './nativePage'
+import { moveNativePage, nativeEnabled, prepareNativeMove } from './nativePage'
 import { confirmHandoff, resumeEdit } from './unload'
 import { documentLocation } from './localDocuments'
 import type { WorkspaceStore } from './storage'
@@ -104,7 +104,9 @@ export function canMovePage(ctx: WindowContext, page: Source) {
   const seat = owners.get(ctx.store)?.get(page.pageId)
   if (
     !seat ||
-    seat.context !== ctx ||
+    (seat.context !== ctx &&
+      !(ctx.options.mode === 'browser' && seat.context.options.mode === 'browser')) ||
+    seat.context.window.isDestroyed() ||
     seat.source.profileId !== page.profileId ||
     !nativeEnabled(ctx) ||
     ctx.window.isDestroyed()
@@ -118,18 +120,29 @@ export function canMovePage(ctx: WindowContext, page: Source) {
     (guest.getURL() === page.url || (!guest.getURL() && seat.source.url === page.url))
   )
 }
-export function stagePage(ctx: WindowContext, target: WindowContext, page: Source) {
+export function stagePages(ctx: WindowContext, target: WindowContext, pages: Source[]) {
+  if (!pages.length) return true
   const group = owners.get(ctx.store)
-  const seat = group?.get(page.pageId)
-  if (!group || !seat?.guest || !canMovePage(ctx, page) || !sameDocument(target, page)) return false
+  if (!group) return false
   const incoming = seats(target.store)
-  if (incoming !== group && incoming.has(page.pageId)) return false
-  const native = moveNativePage(seat.guest, target)
-  if (!native) return false
-  group.delete(page.pageId)
-  seat.context = target
-  seat.arriving = { native, url: page.url }
-  incoming.set(page.pageId, seat)
+  // Validate the entire group before removing even one split pane. The
+  // destination had to commit the new sidebar for sameDocument to check it.
+  const moves = new Map<string, () => void>()
+  for (const page of pages) {
+    const seat = group.get(page.pageId)
+    if (!seat?.guest || !canMovePage(ctx, page) || !sameDocument(target, page)) return false
+    if (incoming !== group && incoming.has(page.pageId)) return false
+    const attach = prepareNativeMove(seat.guest, target)
+    if (!attach || moves.has(page.pageId)) return false
+    moves.set(page.pageId, () => {
+      const native = attach()
+      group.delete(page.pageId)
+      seat.context = target
+      seat.arriving = { native, url: page.url }
+      incoming.set(page.pageId, seat)
+    })
+  }
+  for (const move of moves.values()) move()
   return true
 }
 function resumeNative(context: WindowContext, source: Source, guest: WebContents, native: PageKey) {

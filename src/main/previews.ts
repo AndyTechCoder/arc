@@ -116,6 +116,21 @@ export function watchPreview(
   const id = contents.id
   const entry: Entry = { context, contents, source, visible: false, epoch: 0 }
   whenMoved(contents, (next) => {
+    if (context.store !== next.store) {
+      entry.epoch++
+      entry.last = undefined
+      clearTimeout(entry.timer)
+      entry.timer = undefined
+      const previous = cache.get(context.store)
+      const saved = previous?.get(source.pageId)
+      previous?.delete(source.pageId)
+      if (saved && valid(next, source.pageId, saved.profileId, saved.url)) {
+        const target = cache.get(next.store) ?? new Map<string, Preview>()
+        cache.set(next.store, target)
+        target.set(source.pageId, saved)
+        while (target.size > 40) target.delete(target.keys().next().value!)
+      }
+    }
     context = next
     entry.context = next
   })

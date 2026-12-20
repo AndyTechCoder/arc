@@ -63,6 +63,7 @@ export function separateWorkspace(
 export function transferPlan(data: Workspace, spaceId: ID, ids: ID[]) {
   const space = spaceById(data, spaceId)
   const copies: { from: ID; to: ID }[] = []
+  const originals: ID[] = []
   const tabs: Tab[] = []
   const remove: ID[] = []
   for (const id of new Set(ids)) {
@@ -82,9 +83,10 @@ export function transferPlan(data: Workspace, spaceId: ID, ids: ID[]) {
         delete page.home
       }
     }
+    originals.push(id)
     tabs.push(copy)
   }
-  return { profileId: space.profileId, tabs, remove, copies }
+  return { profileId: space.profileId, originals, tabs, remove, copies }
 }
 
 export function receiveTabs(
@@ -98,7 +100,8 @@ export function receiveTabs(
   if (!tabs.length || tabs.some((t) => data.items[t.id])) return false
   for (const tab of tabs) data.items[tab.id] = tab
   space.today.unshift(...tabs.map((t) => t.id))
-  selectTab(data, tabs.find((t) => t.id === active)?.id ?? tabs[0].id, space.id)
+  const selected = active ? tabs[plan.originals.indexOf(active)] : undefined
+  selectTab(data, selected?.id ?? tabs[0].id, space.id)
   return true
 }
 export function finishTransfer(data: Workspace, spaceId: ID, ids: ID[]) {

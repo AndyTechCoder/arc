@@ -6,7 +6,7 @@ import { transferPlan, receiveTabs, finishTransfer, tearOffBounds } from '../sha
 import { addTab, findPage, moveItems, pageFor, selectTab, validateWorkspace } from '../shared/workspace'
 import { localFile } from '../shared/localFile'
 import { documentURL, internalURL } from '../shared/urls'
-import { canMovePage, stagePage } from './ownership'
+import { canMovePage, stagePages } from './ownership'
 import { broadcast, send, windows, type WindowContext } from './windows'
 
 type Open = (options: WindowOptions) => WindowContext
@@ -58,7 +58,7 @@ export async function promoteLittle(
     focus = addTab(d, entry, { spaceId, zone: 'today' }).id
   })
   if (store.commit(store.revision, patches)) return false
-  if (live && !stagePage(source, target, request)) {
+  if (live && !stagePages(source, target, [request])) {
     // A closing window cannot take a running document. Leave the original intact.
     store.commit(store.revision, undo)
     send(source, 'toast', 'Couldn’t move this page. Try again.')
@@ -84,60 +84,101 @@ export async function transferTabs(
   if (!space) return false
   const ids = options.ids ?? (mode === 'blank' ? space.today : [])
   let plan = transferPlan(from.data, space.id, ids)
-  if (!plan.tabs.length) return false
-  if (plan.remove.length) {
-    const moved = (p: typeof plan) =>
-      p.tabs.filter((t) => p.remove.includes(t.id)).flatMap((t) => t.pages.map((page) => page.id))
-    const leaving = moved(plan)
+  if (!plan.tabs.length || plan.tabs.length !== new Set(ids).size) return false
+  // Resolve the actual destination before asking to leave any page. A
+  // reparented page does not unload. A navigation into a different
+  // Profile does, and may still be cancelled by the page.
+  const point = options.point ?? screen.getCursorScreenPoint()
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false
+  const cursor = { x: Math.round(point.x), y: Math.round(point.y) }
+  const requested = options.spaceId
+  if (requested && mode !== 'blank') return false
+  const dropped = requested
+    ? undefined
+    : [...windows.values()]
+        .filter((other) => {
+          if (
+            other === source ||
+            other.shared !== source.shared ||
+            other.window.isDestroyed() ||
+            !other.window.isVisible() ||
+            other.window.isMinimized() ||
+            !['browser', 'blank'].includes(other.options.mode)
+          )
+            return false
+          const r = other.window.getBounds()
+          return (
+            cursor.x >= r.x && cursor.y >= r.y && cursor.x < r.x + r.width && cursor.y < r.y + r.height
+          )
+        })
+        .sort(
+          (a, b) =>
+            +b.window.isAlwaysOnTop() - +a.window.isAlwaysOnTop() ||
+            (b.lastFocus ?? 0) - (a.lastFocus ?? 0),
+        )[0]
+  const spaceAtDrop = requested ?? dropped?.state.spaceId
+  const receiver = requested ? source.shared : dropped?.store
+  const destination = () => receiver?.data.spaces.find((v) => v.id === spaceAtDrop)
+  const profileId = receiver ? destination()?.profileId : plan.profileId
+  if (!profileId) return false
+
+  const leaving = (proposal: typeof plan) =>
+    proposal.originals
+      .filter((id) => proposal.remove.includes(id) || (receiver === from && spaceAtDrop !== space.id))
+      .map((id) => from.data.items[id])
+      .filter((t) => t.kind === 'tab')
+      .flatMap((t) => t.pages.map((page) => ({ pageId: page.id, url: page.url, profileId })))
+  const movable = (page: Requests['prepareGuest'][0]) =>
+    profileId === plan.profileId && canMovePage(source, page)
+  const pages = leaving(plan)
+  if (profileId !== plan.profileId && plan.tabs.some((tab) => tab.pages.some((p) => localFile(p.url)))) {
+    send(source, 'toast', 'Open this file again in the destination Profile.')
+    return false
+  }
+  const closing = pages.filter((page) => !movable(page)).map((p) => p.pageId)
+  if (closing.length) {
     if (
-      !(await confirmPages(source, leaving)) ||
+      !(await confirmPages(source, closing)) ||
       source.window.isDestroyed() ||
-      source.state.spaceId !== space.id
+      source.state.spaceId !== space.id ||
+      (dropped && (dropped.window.isDestroyed() || dropped.state.spaceId !== spaceAtDrop)) ||
+      (receiver && destination()?.profileId !== profileId)
     )
       return false
-    // Keep metadata that arrived while waiting for the site, but never
-    // discard an additional pane that didn't take part in the decision.
-    plan = transferPlan(from.data, space.id, ids)
-    if (!plan.tabs.length || moved(plan).some((id) => !leaving.includes(id))) return false
+    // A dialog must not authorize the loss of a pane or URL which
+    // replaced the original while the decision was pending.
+    const fresh = transferPlan(from.data, space.id, ids)
+    const updated = leaving(fresh)
+    if (
+      fresh.tabs.length !== plan.tabs.length ||
+      fresh.originals.some((id, i) => id !== plan.originals[i]) ||
+      fresh.profileId !== plan.profileId ||
+      updated.length !== pages.length ||
+      updated.some((p, i) => p.pageId !== pages[i].pageId || p.url !== pages[i].url) ||
+      updated.some((p) => !closing.includes(p.pageId) && !movable(p))
+    )
+      return false
+    plan = fresh
   }
-  let target: WindowContext | undefined
-  let targetSpace = options.spaceId
-  if (targetSpace) {
-    if (mode !== 'blank' || !source.shared.data.spaces.some((s) => s.id === targetSpace)) return false
-    target = main(targetSpace)
-  } else {
-    const point = options.point ?? screen.getCursorScreenPoint()
-    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false
-    const cursor = { x: Math.round(point.x), y: Math.round(point.y) }
-    // A drop over a second window reuses it. Otherwise make a new
-    // standalone sidebar on the same Profile, centred on the pointer.
-    target = [...windows.values()].reverse().find((other) => {
-      if (
-        other === source ||
-        other.shared !== source.shared ||
-        other.window.isDestroyed() ||
-        !other.window.isVisible() ||
-        other.window.isMinimized() ||
-        !['browser', 'blank'].includes(other.options.mode)
-      )
-        return false
-      const r = other.window.getBounds()
-      return cursor.x >= r.x && cursor.y >= r.y && cursor.x < r.x + r.width && cursor.y < r.y + r.height
-    })
-    if (!target) {
-      const rect = tearOffBounds(
-        source.window.getBounds(),
-        cursor,
-        screen.getDisplayNearestPoint(cursor).workArea,
-      )
-      target = open({ mode: 'blank', profileId: plan.profileId })
-      target.window.setBounds(rect)
-    }
-    targetSpace = target.state.spaceId
+  let target = requested ? main(requested) : dropped
+  if (!target) {
+    const rect = tearOffBounds(
+      source.window.getBounds(),
+      cursor,
+      screen.getDisplayNearestPoint(cursor).workArea,
+    )
+    target = open({ mode: 'blank', profileId })
+    target.window.setBounds(rect)
   }
   const to = target.store
-  const targetId = targetSpace
-  if (!to.data.spaces.some((v) => v.id === targetId)) return false
+  const targetId = spaceAtDrop ?? target.state.spaceId
+  if (
+    target.window.isDestroyed() ||
+    target.shared !== source.shared ||
+    !to.data.spaces.some((v) => v.id === targetId && v.profileId === profileId)
+  )
+    return false
+  const live: string[] = []
   let focus = options.active && ids.includes(options.active) ? options.active : ids[0]
   if (to === from) {
     const [, changes] = produceWithPatches(to.data, (d) => {
@@ -149,7 +190,7 @@ export async function transferTabs(
       broadcast(to, 'patch', { revision: to.revision, patches: changes })
     }
   } else {
-    const [arrived, added] = produceWithPatches(to.data, (d) => {
+    const [arrived, added, undo] = produceWithPatches(to.data, (d) => {
       receiveTabs(d, targetId, plan, options.active)
     })
     if (!added.length) return false
@@ -161,13 +202,23 @@ export async function transferTabs(
     // Both trees have been checked. No asynchronous work or input can run
     // between the two commits. The destination always receives a tab first.
     if (to.commit(to.revision, added)) return false
-    for (const pair of plan.copies) source.library.copyNavigation(plan.profileId, pair.from, pair.to)
+    if (profileId === plan.profileId) {
+      const moving = pages.filter((p) => !closing.includes(p.pageId))
+      if (!stagePages(source, target, moving)) {
+        to.commit(to.revision, undo)
+        if (!dropped && !requested) target.window.close()
+        send(source, 'toast', 'Couldn’t move these tabs. Try again.')
+        return false
+      }
+      live.push(...moving.map((p) => p.pageId))
+      for (const pair of plan.copies) source.library.copyNavigation(plan.profileId, pair.from, pair.to)
+    }
     broadcast(to, 'patch', { revision: to.revision, patches: added })
     if (removed.length && !from.commit(from.revision, removed))
       broadcast(from, 'patch', { revision: from.revision, patches: removed })
     focus = arrived.spaces.find((v) => v.id === targetId)?.activeId ?? plan.tabs[0].id
   }
-  send(target, 'command', 'focus:' + focus)
+  send(target, 'arrivedTabs', { focus, live, profileId })
   if (target.ready) {
     target.window.show()
     target.window.focus()

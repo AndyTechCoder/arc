@@ -471,3 +471,9 @@ The destination menu opens at a 4 pt inset with a 244 pt width and 46 pt search 
 ### Little Arc Profiles
 
 [Little Arc Profile evidence](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#little-arcs-profile-arc-1171-4-nov-2026-issue-172-swift-metadata--strings--assets) and the 1.177.0 ProfilesUI strings inform the chooser and its disclosure. The incoming link's hostname, without `www.`, is the key even when that link redirects. A remembered Profile uses the most recently used Space when it matches or the first matching Space in sidebar order. The 22 pt indicator, confirmation title and reload choice on the initial history entry are estimates. Tests send a link through the native open-url event, follow a redirect between distinct local hosts, inspect the old and new sessions, and repeat after relaunch.
+
+### Blank Window transfers
+
+[The Arc 1.172 and 1.174.2 drag observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#blank-window-and-dragging-a-tab-out-arc-1172-6-nov-2026-219-220-offline-arc-on-a-fake-home-ax--2x-window-captures) distinguish moving a Today tab from copying a pin. The new standalone window uses the tab's Profile, centers on the release point, and stays 20 pt inside the display’s work area. With overlapping receiver windows, the implementation gives a floating window priority and then uses focus order. This is an estimate of native stacking order.
+
+Tests follow Chromium page identities through both moves, including a split and a live background tab. The same document keeps its JavaScript, edited fields and unload handler. The receiving window gets a new control token. A different Profile opens a fresh document after any unload prompt. A copied pin keeps its original page in the source window.

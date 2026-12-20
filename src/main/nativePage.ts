@@ -300,20 +300,26 @@ export function nativeView(
   page.begin = initialize(page.guest)
   return page.key
 }
-export function moveNativePage(guest: WebContents, owner: WindowContext) {
+export function prepareNativeMove(guest: WebContents, owner: WindowContext) {
   const page = pages.get(guest.id)
   if (
     !page ||
     guest.isDestroyed() ||
     owner.window.isDestroyed() ||
-    page.owner.store !== owner.store ||
+    page.owner.shared !== owner.shared ||
     page.owner.window.isDestroyed() ||
-    owner.options.mode !== 'browser'
+    page.owner.options.mode === 'incognito' ||
+    (owner.options.mode !== 'browser' && owner.options.mode !== 'blank')
   )
     return
-  page.owner.window.contentView.removeChildView(page.clip)
-  page.attach(owner)
-  return page.key
+  return () => {
+    page.owner.window.contentView.removeChildView(page.clip)
+    page.attach(owner)
+    return page.key
+  }
+}
+export function moveNativePage(guest: WebContents, owner: WindowContext) {
+  return prepareNativeMove(guest, owner)?.()
 }
 function target(ctx: WindowContext, key: PageKey) {
   const page = pages.get(key.id)

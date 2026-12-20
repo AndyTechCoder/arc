@@ -421,3 +421,69 @@ test('an explicit Little Arc destination raises the last of two matching windows
   await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(true)
   await win.dispose()
 })
+
+test('a Blank Window tear-off moves the selected split and a live background tab both ways', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Requires native page views')
+  await d.skip()
+  const main = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('window.marker="hotel"')
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  await d.guest('window.marker="garden"')
+  const split = (await d.snapshot()).spaces[0].activeId!
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await d.guest('window.marker="postcard"')
+  const [space] = (await d.snapshot()).spaces
+  const documents = () =>
+    d.page
+      .locator('.page-frame webview')
+      .evaluateAll(async (nodes) => {
+        const all = await Promise.all(
+          nodes.map(async (el) => {
+            const view = el as Electron.WebviewTag
+            return [view.getWebContentsId(), await view.executeJavaScript('window.marker')]
+          }),
+        )
+        return all.sort((a, b) => a[0] - b[0])
+      })
+      .catch(() => [])
+  const active = await documents()
+  expect(active.map(([_, marker]) => marker).sort()).toEqual(['garden', 'hotel', 'postcard'])
+  const next = d.app.waitForEvent('window')
+  expect(
+    await main.evaluate(
+      ({ ids, active }) =>
+        window.arc.request('transferTabs', { ids, active, point: { x: 410, y: 380 } }),
+      { ids: space.today, active: split },
+    ),
+  ).toBe(true)
+  const blank = await next
+  d.page = blank
+  await d.ready('Italian Gardens')
+  await expect(blank.locator('.page-frame.visible.split')).toHaveCount(2)
+  await expect.poll(documents).toEqual(active)
+  await expect(main.locator('.page-frame webview')).toHaveCount(0)
+  await blank.locator('.side-row.tab').filter({ hasText: 'A postcard from Rome' }).click()
+  await d.ready('A postcard from Rome')
+  const closed = blank.waitForEvent('close')
+  await blank
+    .evaluate(({ spaceId, active }) => window.arc.request('transferTabs', { spaceId, active }), {
+      spaceId: space.id,
+      active: space.activeId!,
+    })
+    .catch((error) => {
+      if (!blank.isClosed()) throw error
+    })
+  await closed
+  d.page = main
+  await d.ready('A postcard from Rome')
+  await expect.poll(documents).toEqual(active)
+  const after = await d.snapshot()
+  expect(after.spaces[0].today).toEqual(space.today)
+  expect(after.archive).toHaveLength(0)
+})

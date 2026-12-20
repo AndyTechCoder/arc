@@ -217,7 +217,9 @@ test('a declined Command Bar address keeps the original tab, its title, and its 
   expect(await questions(d)).toHaveLength(2)
 })
 
-test('a declined move into a blank window creates no additional window', async ({ desktop: d }) => {
+test('a native tear-off keeps a live draft, while declining a reload leaves the tab in place', async ({
+  desktop: d,
+}) => {
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
@@ -229,6 +231,45 @@ test('a declined move into a blank window creates no additional window', async (
       (id) => window.arc.request('transferTabs', { ids: [id], point: { x: 400, y: 300 } }),
       original,
     )
+  if (process.env.ARC_NATIVE_PAGES !== '0') {
+    const main = d.page
+    const [space] = (await d.snapshot()).spaces
+    const identity = () =>
+      d.page
+        .locator('.page-frame.active webview')
+        .evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+    const first = await identity()
+    const next = d.app.waitForEvent('window')
+    expect(await transfer()).toBe(true)
+    d.page = await next
+    await d.ready('Hotel de Russie')
+    expect(await identity()).toBe(first)
+    expect(await d.guest('[document.querySelector("input").value,window.askCount]')).toEqual([
+      'Unsent note',
+      0,
+    ])
+    expect(await questions(d)).toHaveLength(0)
+    const blank = d.page
+    const closed = blank.waitForEvent('close')
+    await blank
+      .evaluate((spaceId) => window.arc.request('transferTabs', { spaceId }), space.id)
+      .catch((error) => {
+        if (!blank.isClosed()) throw error
+      })
+    await closed
+    d.page = main
+    await d.ready('Hotel de Russie')
+    expect(await identity()).toBe(first)
+    expect(await d.guest('[document.querySelector("input").value,window.askCount]')).toEqual([
+      'Unsent note',
+      0,
+    ])
+    expect(await questions(d)).toHaveLength(0)
+    await d.guestKey('W', [primary])
+    await verify(d, 1)
+    await answer(d, [1])
+    return
+  }
   expect(await transfer()).toBe(false)
   await verify(d, 1)
   expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(1)
@@ -411,6 +452,45 @@ test('a Little Arc move to another Profile can be cancelled and never takes cook
   expect((await d.snapshot()).spaces[1].today).toHaveLength(0)
   const closed = little.waitForEvent('close')
   await work()
+  await closed
+  d.page = browser
+  await d.ready('Hotel de Russie')
+  await expect(browser.locator('.space-name')).toHaveText('Work')
+  expect(await questions(d)).toHaveLength(2)
+  expect(await d.guest('[document.cookie,document.querySelector("input").value]')).toEqual([
+    '',
+    'Testing',
+  ])
+  expect((await d.snapshot()).archive).toHaveLength(0)
+})
+
+test('a Blank Window asks before discarding a draft and keeps the new Profile independent', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const browser = d.page
+  const [, work] = (await d.snapshot()).spaces
+  const next = d.app.waitForEvent('window')
+  await browser.evaluate(() => window.arc.request('openWindow', { mode: 'blank' }))
+  const blank = await next
+  d.page = blank
+  await expect(blank.locator('.blank-header')).toBeVisible()
+  if (await blank.locator('.command').isVisible()) await blank.keyboard.press('Escape')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.cookie="signed=yes"')
+  await answer(d, [0, 1])
+  await draft(d)
+  const move = () =>
+    blank.evaluate((spaceId) => window.arc.request('transferTabs', { spaceId }), work.id)
+  expect(await move()).toBe(false)
+  await verify(d, 1)
+  expect(await d.guest('document.cookie')).toBe('signed=yes')
+  const closed = blank.waitForEvent('close')
+  await move().catch((error) => {
+    if (!blank.isClosed()) throw error
+  })
   await closed
   d.page = browser
   await d.ready('Hotel de Russie')
