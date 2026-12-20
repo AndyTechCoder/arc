@@ -28,7 +28,7 @@ import {
   uid,
 } from '../shared/workspace'
 import { cloneTheme } from '../shared/themes'
-import { documentURL } from '../shared/urls'
+import { documentURL, routedSpace } from '../shared/urls'
 import { localFile } from '../shared/localFile'
 
 enablePatches()
@@ -268,7 +268,12 @@ export function useUI<T>(select?: (data: BrowserState) => T) {
   return useSyncExternalStore(subscribe, () => (select ? select(state) : state))
 }
 export function promotionSpace(s = state) {
-  const target = s.options.mode === 'little' && s.data.spaces.find((v) => v.id === s.littleTarget)
+  const target =
+    s.options.mode === 'little'
+      ? s.data.spaces.find((v) => v.id === s.littleTarget)
+      : s.peek && s.options.mode === 'browser'
+        ? routedSpace(s.data, s.peek.url)
+        : undefined
   return target || spaceById(s.data, s.spaceId)
 }
 

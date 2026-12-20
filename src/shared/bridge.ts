@@ -39,6 +39,7 @@ export interface WindowState {
     switching?: boolean
     pinned: boolean
     peek: boolean
+    peekTarget?: ID
     loading: boolean
     back: boolean
     forward: boolean

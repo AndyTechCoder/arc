@@ -60,6 +60,8 @@ Drag a Today tab outside the window to move it into a Blank Window. Drop it over
 
 Press ⌥⌘N for Little Arc. A fresh Mac install also listens for this shortcut in other apps when the key is free. Change it in **Settings → Shortcuts → New Little Arc Window**. Turn off system-wide use under **Settings → Links**.
 
+Under **Settings → Links → Air Traffic Control…**, send matching addresses to a named Space. The first matching rule wins. A new address typed into ⌘T or a page expanded with ⌘O from Peek can follow a Space rule. The default destination is for links from other apps. A split stays with its original tab.
+
 Option–Command-click a sidebar tab, Favorite or split pane to open its address in Little Arc while keeping your place. Incognito asks before opening the address in a regular window. Its **Open in** button follows the last browser window you used. Press ⌘O to continue there or ⇧⌘O to search Spaces and pick one with Return. A move within the same Profile keeps the running page, including unsent forms. Another Profile opens the address in its own session. With more than one Profile, click the name in Little Arc’s address field to switch. The app remembers this choice for future links to that site on this computer.
 
 Open **Settings → Account** to customize your local membership card, then save it as a PNG, copy it or share it on a Mac. The tab takes your first name after you edit it. **Gift Arc to a Friend** shares a link to this project.

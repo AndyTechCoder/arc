@@ -19,6 +19,7 @@ import {
   notifyError,
   acceptPatch,
   current,
+  promotionSpace,
   get,
   init,
   request,
@@ -107,6 +108,9 @@ function trackWindow() {
       s.webUIHistory === previous.webUIHistory &&
       s.data.items === previous.data.items &&
       s.peek === previous.peek &&
+      (!s.peek ||
+        (s.data.settings.routes === previous.data.settings.routes &&
+          s.data.spaces === previous.data.spaces)) &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.data.onboarded === previous.data.onboarded &&
       s.selected === previous.selected &&
@@ -128,6 +132,7 @@ function trackWindow() {
       easel: !!page?.url.startsWith('arc://easel/'),
       pinned: !!page?.home,
       peek: !!s.peek,
+      peekTarget: s.peek ? promotionSpace(s).id : undefined,
       loading: !!status?.loading,
       back: !!status?.back || !!stack?.index || !!tab?.referrerId,
       forward: !!status?.forward || (!!stack && stack.index < stack.entries.length - 1),

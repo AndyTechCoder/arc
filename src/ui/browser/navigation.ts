@@ -488,14 +488,16 @@ export function openURL(
     state.options.mode === 'blank'
       ? { spaceId: space.id, zone: 'today' as const }
       : (options.destination ?? { spaceId: space.id, zone: 'today' })
-  // A promoted Peek comes out of a frozen window snapshot. A fresh value
-  // keeps its live page ID while allowing a pinned split to set a home URL.
-  const created = options.page ? { ...options.page } : pageFor(url, options.title)
+  // Within a Profile, a promoted Peek keeps its running page. A new
+  // Profile receives only the address and a fresh document identity.
+  const promoting = !!options.page && options.page.id === state.peek?.id
+  const changeProfile = promoting && spaceById(state.data, dest.spaceId).profileId !== space.profileId
+  const created = options.page && !changeProfile ? { ...options.page } : pageFor(url, options.title)
   let addedId = ''
   organize((s) => {
     if (!options.background || s.panel?.kind !== 'bar') hidePanel(s)
     const target = spaceById(s.data, dest.spaceId)
-    if (s.peek?.id === created.id) {
+    if (promoting) {
       s.peek = undefined
       s.peekOwner = undefined
       s.peekNew = undefined
@@ -614,14 +616,33 @@ export async function closePeek(source: 'control' | 'backdrop' = 'control') {
   focusContent()
 }
 
-export function promote(spaceId = promotionSpace().id, axis?: Axis) {
+export async function promote(destination?: ID, axis?: Axis) {
   const state = get()
+  const spaceId = destination ?? promotionSpace(state).id
   const page = state.peek ?? state.little
   if (!page) return
   if (state.options.mode === 'little') {
     present()
     void request('promoteLittle', { pageId: page.id, spaceId })
   } else {
+    const target = state.data.spaces.find((space) => space.id === spaceId)
+    if (!target) return
+    if (closing === page.id) return
+    if (current(state).profile.id !== target.profileId) {
+      closing = page.id
+      const approved = await canLeave([page.id])
+      if (closing === page.id) closing = undefined
+      const next = get()
+      if (
+        !approved ||
+        next.peek?.id !== page.id ||
+        next.peek.url !== page.url ||
+        next.awake[page.id]?.guestId !== state.awake[page.id]?.guestId ||
+        next.data.spaces.find((space) => space.id === spaceId)?.profileId !== target.profileId ||
+        (!destination && promotionSpace(next).id !== spaceId)
+      )
+        return
+    }
     openURL(page.url, {
       page,
       destination: { spaceId, zone: 'today' },

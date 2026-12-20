@@ -25,7 +25,15 @@ import {
   togglePin,
   validateWorkspace,
 } from '../../src/shared/workspace'
-import { asAddress, cleanURL, navigateTo, routeFor, sameSite, webURL } from '../../src/shared/urls'
+import {
+  asAddress,
+  cleanURL,
+  navigateTo,
+  routeFor,
+  routedSpace,
+  sameSite,
+  webURL,
+} from '../../src/shared/urls'
 
 test('Spaces share favorites by profile and do not share Today tabs', () => {
   const data = createWorkspace()
@@ -209,4 +217,21 @@ test('link placement keeps nested branches in order and starts over when the hea
   link('7', root)
   assert.equal(order(), '6 7 Z Y X 4 5 1a 1b 2 3 B')
   validateWorkspace(data)
+})
+
+test('internal links can select only a named Space from the first matching rule', () => {
+  const data = createWorkspace()
+  const [, work] = data.spaces
+  const url = 'https://example.org/path'
+  data.settings.littleArc = false
+  data.settings.defaultSpace = work.id
+  assert.equal(routedSpace(data, url), undefined)
+  data.settings.routes = [{ id: 'work', pattern: 'example.org/path', match: 'equals', target: work.id }]
+  assert.equal(routedSpace(data, url), work)
+  for (const target of ['little', 'current', 'removed']) {
+    data.settings.routes.unshift({ id: 'override', pattern: 'example.org', match: 'contains', target })
+    assert.equal(routedSpace(data, url), undefined)
+    data.settings.routes.shift()
+  }
+  assert.equal(routedSpace(data, 'arc://settings/content'), undefined)
 })

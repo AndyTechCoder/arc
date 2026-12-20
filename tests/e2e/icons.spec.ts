@@ -93,8 +93,11 @@ test('skin tone choices follow a tab through reopening, search, drag selection a
   const menu = picker.getByRole('menu', { name: 'Skin tone for waving hand' })
   const medium = menu.getByRole('menuitemradio', { name: 'Medium skin tone', exact: true })
   await pick(d, row, ['Change Icon…'])
-  await picker.getByRole('button',{ name: 'Activities',exact:true }).click()
-  await expect(picker.getByRole('button',{name:'Activities',exact:true})).toHaveAttribute('aria-pressed','true')
+  await picker.getByRole('button', { name: 'Activities', exact: true }).click()
+  await expect(picker.getByRole('button', { name: 'Activities', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await field.fill(':wave:')
   await expect(hand).toHaveAttribute('aria-haspopup', 'menu')
   await hand.click()
@@ -151,12 +154,12 @@ test('Space icons accept a modified character or a profession without losing its
     'aria-pressed',
     'true',
   )
-  const victory = picker.getByRole('button',{name:'victory hand',exact:true})
+  const victory = picker.getByRole('button', { name: 'victory hand', exact: true })
   await victory.hover()
   await p.mouse.down()
   await expect(picker.getByRole('menu')).toBeVisible()
   await p.mouse.up()
-  await expect(picker.getByRole('menuitemradio',{checked:true})).toHaveText('✌🏻')
+  await expect(picker.getByRole('menuitemradio', { checked: true })).toHaveText('✌🏻')
   await p.keyboard.press('Escape')
   await field.fill('woman_astronaut')
   await field.press('Alt+ArrowDown')

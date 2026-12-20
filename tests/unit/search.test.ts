@@ -299,3 +299,26 @@ test('a Space name leads title matches while addresses, remembered visits and ex
   target.name = 'History Circle'
   assert.equal(matches({ ...args, input: 'history' })[0].kind, 'command')
 })
+
+test('the Open in Space command names a routed Peek only while it is open', () => {
+  const data = createWorkspace()
+  const [space, work] = data.spaces
+  const input = {
+    data,
+    space,
+    input: 'Open in Work',
+    currentId: space.activeId ?? undefined,
+    mode: 'actions' as const,
+    history: [],
+    recent: [],
+    suggestions: [],
+    actionsOnly: true,
+  }
+  function title(promotionTarget?: string) {
+    return matches({ ...input, promotionTarget }).find(
+      (row) => row.kind === 'command' && row.action.id === 'moveHere',
+    )?.title
+  }
+  assert.equal(title(work.id), 'Open in Work')
+  assert.equal(title(), undefined)
+})

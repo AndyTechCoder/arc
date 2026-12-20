@@ -1,7 +1,7 @@
 import { fileHint, localFile } from './localFile'
 import { webUIEntry } from './webUI'
 import { getDomain } from 'tldts'
-import type { Bookmark, Profile, Route, SearchEngine, SiteSearch } from './types'
+import type { Bookmark, Profile, Route, SearchEngine, SiteSearch, Workspace } from './types'
 
 export const ENGINES: Record<SearchEngine, string> = {
   Google: 'https://www.google.com/search?q=%s',
@@ -181,4 +181,13 @@ export function routeFor(url: string, rules: Route[]): Route['target'] | undefin
         return href.includes(needle)
     }
   })?.target
+}
+
+// An internal open has an existing window. It can switch to a named
+// Space, but the external-link default must never pull it out of that
+// window. A matching Most Recent Space or Little Arc ends the search.
+export function routedSpace(data: Workspace, url: string) {
+  const id = routeFor(url, data.settings.routes)
+  if (!id || id === 'current' || id === 'little') return
+  return data.spaces.find((space) => space.id === id)
 }

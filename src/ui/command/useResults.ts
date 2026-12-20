@@ -5,7 +5,7 @@ import { matches } from '../../shared/ranking'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
 import { fileHint } from '../../shared/localFile'
 import { asAddress } from '../../shared/urls'
-import { current, request, useUI, type Panel } from '../store'
+import { current, promotionSpace, request, useUI, type Panel } from '../store'
 
 export type Bar = Extract<Panel, { kind: 'bar' }>
 interface LocalMatches {
@@ -108,7 +108,7 @@ export function useResults(
       recent: state.mru,
       layout: state.layout,
       windowMode: state.options.mode,
-      littleTarget: state.littleTarget,
+      promotionTarget: state.peek || state.little ? promotionSpace(state).id : undefined,
       littleProfile: state.options.profileId,
       suggestions:
         remoteEnabled && remote?.profileId === profile.id && remote.query === query ? remote.items : [],
@@ -131,6 +131,8 @@ export function useResults(
     state.layout,
     state.options.mode,
     state.littleTarget,
+    state.peek,
+    state.little,
     site,
     actions,
     tab?.id,

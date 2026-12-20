@@ -1,7 +1,7 @@
 import { fileHint, localFile } from '../../shared/localFile'
 import { runExtension } from '../browser/site'
 import { resultKey, type Result } from '../../shared/ranking'
-import { isShareURL, navigateTo } from '../../shared/urls'
+import { asAddress, isShareURL, navigateTo, routedSpace } from '../../shared/urls'
 import type { SiteSearch } from '../../shared/types'
 import { current, get, present, request, update } from '../store'
 import { copyText, execute } from '../browser/actions'
@@ -32,10 +32,32 @@ export function runResult(
   const axis = bar.mode === 'vertical' ? 'vertical' : 'horizontal'
   const shouldKeep =
     background && !split && state.options.mode !== 'little' && bar.mode !== 'move' && !actions
+  // Route an address committed to a fresh tab. Search requests, explicit
+  // destinations and editing the current document retain their own scope.
+  const typed =
+    state.options.mode === 'browser' &&
+    bar.mode === 'new' &&
+    !bar.destination &&
+    !site &&
+    !actions &&
+    !background
+      ? asAddress(text)
+      : null
+  const routed =
+    typed &&
+    (force ||
+      !result ||
+      ((result.kind === 'address' || result.kind === 'history') && result.url === typed))
+      ? routedSpace(state.data, typed)
+      : undefined
   const options = {
     background: shouldKeep,
     replace: bar.mode === 'location' && !shouldKeep,
-    destination: shouldKeep ? undefined : bar.destination,
+    destination: routed
+      ? { spaceId: routed.id, zone: 'today' as const }
+      : shouldKeep
+        ? undefined
+        : bar.destination,
     axis: split ? (axis as 'horizontal' | 'vertical') : undefined,
     before: bar.before,
   }
@@ -55,7 +77,14 @@ export function runResult(
     return
   }
   const choice = resultKey(result)
-  if (choice && !site && state.options.mode !== 'incognito' && !isShareURL(choice) && !localFile(choice))
+  if (
+    choice &&
+    (!routed || routed.profileId === profile.id) &&
+    !site &&
+    state.options.mode !== 'incognito' &&
+    !isShareURL(choice) &&
+    !localFile(choice)
+  )
     void request('recordPick', { profileId: profile.id, query: text.trim(), choice })
   switch (result.kind) {
     case 'answer':

@@ -1,0 +1,145 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, newProfile, uid } from '../../src/shared/workspace'
+import { test, expect, mod, primary, type Desktop } from './browser'
+
+async function routes(d: Desktop, separate = false) {
+  const data = createWorkspace()
+  data.onboarded = true
+  const [, work] = data.spaces
+  if (separate) {
+    const other = newProfile('Studio')
+    data.profiles.push(other)
+    work.profileId = other.id
+  }
+  data.settings.littleArc = false
+  data.settings.defaultSpace = work.id
+  data.settings.routes = [
+    { id: uid(), match: 'contains', pattern: '#here', target: 'current' },
+    { id: uid(), match: 'contains', pattern: '#little', target: 'little' },
+    { id: uid(), match: 'equals', pattern: d.url + 'NEXT/', target: work.id },
+  ]
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+}
+
+async function today(d: Desktop) {
+  const { spaces, items } = await d.snapshot()
+  return spaces.map((space) =>
+    space.today.map((id) => {
+      const tab = items[id]
+      return tab.kind === 'tab' ? tab.pages.map((p) => p.url.slice(d.url.length)).join(',') : ''
+    }),
+  )
+}
+
+const menuTitle = (d: Desktop) =>
+  d.app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('moveHere')?.label)
+
+test('a typed new-tab address follows the first named Space rule and ignores the external default', async ({
+  desktop: d,
+}) => {
+  await routes(d)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+  for (const suffix of ['#here', '#little']) {
+    await p.keyboard.press(mod + '+t')
+    await d.enter(d.url + 'next' + suffix)
+    await expect(p.locator('.space-name')).toHaveText('Personal')
+    await expect.poll(async () => (await today(d))[0][0]).toBe('next' + suffix)
+  }
+  await p.keyboard.press(mod + '+t')
+  await d.enter(d.url.slice(7) + 'next')
+  await d.ready('Italian Gardens')
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  await expect.poll(() => today(d)).toEqual([['next#little', 'next#here', ''], ['next']])
+})
+
+test('location edits and background addresses do not move a document to another Space', async ({
+  desktop: d,
+}) => {
+  await routes(d)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await d.guestKey('T', [primary])
+  const box = p.getByRole('combobox', { name: /Search or Enter URL/ })
+  await box.fill(d.url + 'next?later')
+  await box.press(mod + '+Enter')
+  await expect.poll(() => today(d)).toEqual([['next?later', ''], []])
+  await p.keyboard.press('Escape')
+  await expect(box).toHaveCount(0)
+  await d.guestKey('L', [primary])
+  const location = p.locator('.command').getByRole('combobox', { name: 'Developer URL' })
+  await location.fill(d.url + 'next')
+  await location.press('Enter')
+  await d.ready('Italian Gardens')
+  await expect.poll(() => today(d)).toEqual([['next?later', 'next'], []])
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+})
+
+test('expanding a routed Peek in the same Profile moves the live document, while a split stays with its owner', async ({
+  desktop: d,
+}, info) => {
+  await routes(d)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const p = d.page
+  await expect.poll(() => menuTitle(d)).toBe('Open in Work')
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+  const document = p.locator('.page-frame.active [data-page-id]')
+  const pageID = await document.getAttribute('data-page-id')
+  expect(pageID).toBeTruthy()
+  await d.guest('document.querySelector("input").value="Keep this draft"')
+  await d.guestKey('O', [primary])
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  await expect(document).toHaveAttribute('data-page-id', pageID!)
+  await expect.poll(() => today(d)).toEqual([[''], ['next']])
+  expect(await d.guest('document.querySelector("input").value')).toBe('Keep this draft')
+  await d.snap(info.outputPath('routed-peek.png'))
+  await d.guestKey('Left', [primary, 'alt'])
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  await p.locator('.peek-tools').getByLabel('Open in Split View').click()
+  await expect.poll(() => today(d)).toEqual([[',next'], ['next']])
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+})
+
+test('a Peek crossing Profiles honors an unload veto and opens only the address after approval', async ({
+  desktop: d,
+}) => {
+  await routes(d, true)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('localStorage.setItem("test-profile","personal")')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const p = d.page
+  const expand = p.getByLabel('Expand Peek', { exact: true })
+  await expect.poll(() => menuTitle(d)).toBe('Open in Work')
+  await d.app.evaluate(({ dialog }) => {
+    let decisions = [0, 1]
+    dialog.showMessageBoxSync = () => decisions.shift() ?? 1
+  })
+  await d.guestClick('input')
+  await d.guest(`window.questions=0
+  document.activeElement.value="In progress"
+  window.onbeforeunload=()=>{window.questions++;return 'stay'}
+  true`)
+  await expand.click()
+  await expect.poll(() => d.guest('window.questions')).toBe(1)
+  await expect(expand).toBeVisible()
+  expect(await d.guest('document.querySelector("input").value')).toBe('In progress')
+  await expand.click()
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  await d.ready('Italian Gardens')
+  await expect.poll(() => today(d)).toEqual([[''], ['next']])
+  expect(await d.guest('localStorage.getItem("test-profile")')).toBeNull()
+  expect(await d.guest('document.querySelector("input").value')).toBe('Testing')
+})

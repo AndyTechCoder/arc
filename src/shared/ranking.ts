@@ -112,7 +112,7 @@ interface Query {
   site?: SiteSearch
   actionsOnly: boolean
   windowMode?: Mode
-  littleTarget?: ID
+  promotionTarget?: ID
   littleProfile?: ID
   layout?: { sidebarHidden: boolean; toolbar: boolean }
   memory?: { choice?: string; usage: Record<string, number> }
@@ -223,8 +223,8 @@ function actionTitle(args: Query, action: Command) {
     return args.layout?.toolbar ? 'Hide Toolbar' : 'Show Toolbar'
   }
   if (id === 'moveHere') {
-    if (args.windowMode !== 'little') return
-    const target = args.data.spaces.find((v) => v.id === args.littleTarget) ?? args.space
+    if (args.windowMode !== 'little' && !args.promotionTarget) return
+    const target = args.data.spaces.find((v) => v.id === args.promotionTarget) ?? args.space
     return 'Open in ' + target.name
   }
   if (id === 'pin' && tab) return activePage(tab).home ? 'Unpin Tab' : 'Pin Tab'

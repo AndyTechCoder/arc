@@ -162,7 +162,15 @@ Arc's shortcut priority values and the two Peek confirmation states are describe
 
 The close control changes to a red confirmation when a Peek has a live microphone or camera. The reference gives a 10 second reset for a call and 1 second for Escape, with a 0.25 second spring response and 0.8 damping. Asking for confirmation when a site keeps Escape is an inference from those states. The original caller was unverified. At narrow widths the pill shifts left just enough to keep its label visible.
 
+## Air Traffic Control
+
+[Observed matching cases](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#air-traffic-control-arc-1170-26-oct-2026-live-via-ax--window-captures) and [the typed address comparison](https://github.com/VictorKildahl/cra/issues/421) distinguish the default destination from the first matched rule. Typing a complete address in ⌘T follows a matching named Space. Most Recent Space, an unavailable Space and a Little Arc rule leave the new tab in place. The last two are inferences. Search, ⌘L, ⌘Return and explicit pane and folder destinations keep their own behavior. A typed address that moves across Profiles skips the originating Profile’s Command Bar memory.
+
+[Arc’s January 2024 release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) also describe routing sites opened from Peek. This implementation applies the first matching Space rule to the address at expansion. Tabs → Open in and the Command Bar display that destination. A split stays beside the source. Moving within a Profile preserves the document. Moving to another Profile checks for unsaved work and opens only the URL in a fresh session. A redirect in an existing page never moves it to a different Space.
+
 ## Mac menus
+
+The [Services shortcut report](https://github.com/VictorKildahl/cra/issues/2205) prompted a check of the native menu. Electron constructs a Services submenu before it installs the new main menu. The AppKit module binds Services to the submenu on the installed tree. The fixture checks both the parent and the menu object’s identity without listing or running any user service.
 
 [The running app menu](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#default-browser-arc-menu-dia-1542-onboarding-25-oct-2026) shows Settings…, Share Arc and Set as Default Browser followed by a separator. The last of these displays ⌘♡ in the key column on Mac unless the user has assigned a real shortcut. The Shortcuts list uses the Preferences… label from the disk image. About and the sharing sheet identify this build as Arc Rebuilt.
 
