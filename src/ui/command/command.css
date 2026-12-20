@@ -89,6 +89,41 @@
   color: inherit;
   background-color: var(--scope-color, var(--field-selection));
 }
+.command-caret {
+  position: absolute;
+  top: 21px;
+  width: 2px;
+  height: 21px;
+  border-radius: 1px;
+  background: #007aff;
+  pointer-events: none;
+  translate: -0.5px;
+  animation: command-blink 1.06s linear infinite;
+}
+.bar-dark .command-caret {
+  background: #0a84ff;
+}
+@keyframes command-blink {
+  0%,
+  43%,
+  100% {
+    opacity: 1;
+  }
+  52%,
+  93% {
+    opacity: 0;
+  }
+}
+@media (forced-colors: none) {
+  .command-input:has(> .command-caret:not([hidden])) > input:focus {
+    caret-color: transparent;
+  }
+}
+@media (forced-colors: active) {
+  .command-caret {
+    display: none;
+  }
+}
 .command-input .bar-info {
   flex: none;
   display: grid;
@@ -179,6 +214,10 @@
   --icon-surface: white;
   background: #fff;
   color: var(--focus);
+}
+.result-icon.result-space {
+  border-radius: 5.5px;
+  corner-shape: var(--continuous);
 }
 .selected .result-icon.result-search {
   color: white;
@@ -569,6 +608,10 @@
     translate: -0.5px -0.5px;
     mask-size: 105.5%;
   }
+}
+.centered.bar-dark .result.selected .target-glyph .symbol-mark {
+  color: #b8b8b8;
+  opacity: 0.68;
 }
 .bar-dark .command-input {
   caret-color: #0583ff;

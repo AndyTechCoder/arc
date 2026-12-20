@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { createWorkspace, newSpace } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
 import { test, expect, mod } from './browser'
+import { nativeCaptureAvailable, windowPixel } from './windowCapture'
 
 test('Command Bar shadow falls further below the card and fades across the white page', async ({
   desktop: d,
@@ -265,4 +266,97 @@ test('Focus on a Space puts its name and symbol in one tile and keeps the typed 
   await expect(result.locator('.move-target')).toContainText('Finance and')
   await result.click()
   await expect(p.locator('.space-name').first()).toContainText('Finance and')
+})
+
+test('the Command Bar softens a striped page while leaving the live content outside its bounds sharp', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`(()=>{
+    document.body.replaceChildren()
+    document.body.style.background='transparent'
+    document.documentElement.style.background='repeating-linear-gradient(90deg, black 0 8px,white 8px 16px)'
+  })()`)
+  await p.keyboard.press(mod + '+t')
+  const panel = p.getByRole('dialog', { name: 'Command Bar' })
+  await expect(panel).toBeVisible()
+  await p.mouse.move(980, 90)
+  const shot = info.outputPath('striped.png')
+  await d.snap(shot)
+  const box = (await panel.boundingBox())!
+  const contrast = await d.app.evaluate(
+    ({ nativeImage }, { shot, box }) => {
+      const image = nativeImage.createFromPath(shot)
+      const { width } = image.getSize()
+      const scale = width / 1024,
+        data = image.toBitmap()
+      function sample(y: number) {
+        const values: number[] = []
+        for (let pt = 0; pt < 128; pt++) {
+          const i = 4 * (Math.floor(y * scale) * width + Math.floor((box.x + 442 + pt) * scale))
+          values.push(Math.round((data[i] + data[i + 1] + data[i + 2]) / 3))
+        }
+        return { min: Math.min(...values), max: Math.max(...values) }
+      }
+      return { inside: sample(box.y + 32), outside: sample(box.y - 52) }
+    },
+    { shot, box },
+  )
+  expect(contrast.outside.max - contrast.outside.min).toBeGreaterThan(190)
+  // A manual per-view composite cannot apply the GPU's backdrop filter.
+  // Check it in the window server and in the single-surface renderer.
+  if (nativeCaptureAvailable || !(await p.locator('webview[data-native-page]').count()))
+    expect(contrast.inside.max - contrast.inside.min).toBeLessThanOrEqual(3)
+  const balance = async () => {
+    const [red, , blue] = await windowPixel(d, box.x + 500, box.y + 32)
+    return red - blue
+  }
+  await d.guest("document.documentElement.style.background='#ff0000'")
+  await expect.poll(balance).toBeGreaterThan(10)
+  await d.guest("document.documentElement.style.background='#0000ff'")
+  await expect.poll(balance).toBeLessThan(-10)
+  await expect(panel.getByRole('combobox')).toBeFocused()
+})
+
+test('the Command Bar insertion point follows native character boundaries and yields to selections', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await p.keyboard.press(mod + '+t')
+  const field = p.getByRole('combobox')
+  const point = p.locator('.command-caret')
+  await field.fill('finan')
+  await expect(point).toBeVisible()
+  await expect(field).toHaveCSS('caret-color', 'rgba(0, 0, 0, 0)')
+  expect(await point.boundingBox()).toMatchObject({ width: 2, height: 21 })
+  const atCaret = () =>
+    field.evaluate((el: HTMLInputElement) => {
+      const marker = el.parentElement!.querySelector('.command-caret')!.getBoundingClientRect()
+      const hit = document.caretPositionFromPoint(marker.x + 0.5, marker.y + 10)
+      return hit?.offsetNode === el ? hit.offset : -1
+    })
+  await expect.poll(atCaret).toBe(5)
+  await d.snap(info.outputPath('command-caret.png'))
+  await field.press('ArrowLeft')
+  await expect.poll(atCaret).toBe(4)
+  await field.press('Shift+ArrowLeft')
+  await expect(point).toBeHidden()
+  await field.press('ArrowLeft')
+  await expect.poll(atCaret).toBe(3)
+  await field.press(mod + '+a')
+  await expect(point).toBeHidden()
+  await field.fill('wide words '.repeat(24))
+  await expect.poll(atCaret).toBe(264)
+  await field.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
+  await expect.poll(atCaret).toBe(0)
+  await p.emulateMedia({ forcedColors: 'active' })
+  await expect(point).toBeHidden()
+  await expect(field).not.toHaveCSS('caret-color', 'rgba(0, 0, 0, 0)')
 })

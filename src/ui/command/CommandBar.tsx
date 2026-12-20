@@ -30,6 +30,7 @@ import { startInstant } from './instant'
 import { runResult } from './run'
 import { useResultScroll } from './useResultScroll'
 import { useFieldHistory } from './useFieldHistory'
+import { useInsertionPoint } from './useInsertionPoint'
 import { usePlacement } from './placement'
 import { localFile } from '../../shared/localFile'
 import { useResults, type Bar } from './useResults'
@@ -214,6 +215,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
       field.setSelectionRange(tail ? text.length : preview.length, preview.length)
     } else if (suffix) field.setSelectionRange(text.length, text.length + suffix.length)
   }, [text, suffix, scope, preview])
+  const point = useInsertionPoint(input, value, scope)
   useLayoutEffect(() => {
     if (previousScope.current === scope) return
     previousScope.current = scope
@@ -455,6 +457,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
               }}
               onKeyDown={key}
             />
+            {!compact && !developer && <span hidden aria-hidden className="command-caret" ref={point} />}
             {siteHint && (
               <button className="site-hint" onClick={() => enterScope(siteHint)}>
                 {siteHint === chatSite ? 'Ask' : 'Search'} {siteHint.name}

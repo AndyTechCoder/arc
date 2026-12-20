@@ -126,7 +126,7 @@ jobs:
             'Dock activation' 'element full screen' 'window full screen' 'a locked library'
             'Delete Suggestion uses' 'native page menus' 'links insert after the clicked' 'mail links ask'
             'Essential Keyboard Shortcuts floats' 'closing the shortcut guide' 'Back and Forward remember separate'
-            'Command Bar shadow' 'Site Search dips' 'Focus on a Space' 'graphite and gold Spaces' 'a drop on a collapsed Space name' 'deactivation clears Space'
+            'Command Bar shadow' 'softens a striped page' 'insertion point follows' 'IME marked text' 'Site Search dips' 'Focus on a Space' 'graphite and gold Spaces' 'a drop on a collapsed Space name' 'deactivation clears Space'
             'blank Library header' 'downloads, Archive filters' '165 point dark draft'
             'stalled system thumbnail' 'optional Downloads folder' 'Library video streams'
             'AppKit video controls' 'Show Media is opt-in' 'undocked DevTools'
@@ -155,6 +155,8 @@ jobs:
             test-player/documentPicture-*/**/*.png
             test-player/commandEditing-*/**/*.png
             test-player/commandPaint-*/**/focus-space*.png
+            test-player/commandPaint-*/**/striped.png
+            test-player/commandPaint-*/**/command-caret.png
             test-player/commandScope-*/**/scope-*.png
             test-player/boosts-*/**/boost*.png
             test-player/boosts-*/**/site-*.png

@@ -13,7 +13,7 @@ const hostedMac =
   process.env.GITHUB_ACTIONS === 'true' &&
   process.env.RUNNER_ENVIRONMENT === 'github-hosted'
 
-let nativeCaptureAvailable = !!(virtualDisplay || hostedMac)
+export let nativeCaptureAvailable = !!(virtualDisplay || hostedMac)
 
 // BrowserWindow.capturePage contains the webview embedder but skips
 // sibling WebContentsViews. On the disposable test desktop, ask the
