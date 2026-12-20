@@ -36,6 +36,8 @@ export function separateWorkspace(
     profile.siteSearchSpace = parent.siteSearchSpace
     profile.askDownload = parent.askDownload
     profile.suggest = false
+    // Don't advertise saving Favorites in the temporary workspace.
+    profile.dismissedFavorites = true
     const s = main.settings
     Object.assign(data.settings, {
       appearance: s.appearance,

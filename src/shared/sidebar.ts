@@ -42,6 +42,14 @@ export function musicSite(hostname: string) {
   return music.some((domain) => domain === hostname || hostname.endsWith('.' + domain))
 }
 
+// Begin at the midpoint of the right edge so the two partial dashes
+// meet there, whatever the sidebar width. The line is outside the fill.
+export function emptyFavoritesEdge(width: number) {
+  const edge = width + 0.5,
+    corner = width - 12
+  return `M${edge} 46.75V81.5A12.5 12.5 0 0 1 ${corner} 94H12A12.5 12.5 0 0 1 -.5 81.5V12A12.5 12.5 0 0 1 12 -.5H${corner}A12.5 12.5 0 0 1 ${edge} 12Z`
+}
+
 // Arc keeps tiles at least 47 pt wide. After finding the minimum number
 // of rows, it balances them without stretching an incomplete last row.
 export function favoriteGrid(width: number, count: number) {

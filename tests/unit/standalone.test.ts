@@ -39,6 +39,8 @@ test('a private window copies the opening profile’s choices but no grants or s
   assert.equal(inc.profiles[0].askDownload, true)
   assert.deepEqual(inc.profiles[0].sites, {})
   assert.equal(inc.profiles[0].suggest, false)
+  assert.equal(inc.profiles[0].dismissedFavorites, true)
+  assert.equal(second.dismissedFavorites, undefined)
   assert.deepEqual(inc.items, {})
   assert.equal(separateWorkspace(root, 'blank').profiles[0].id, root.profiles[0].id)
   assert.equal(separateWorkspace(root, 'blank', second.id).profiles[0].id, second.id)

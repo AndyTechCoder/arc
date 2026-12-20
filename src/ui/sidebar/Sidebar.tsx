@@ -370,10 +370,12 @@ function Favorites() {
       {offer ? (
         <div className={'empty-favorites' + (slot !== undefined ? ' receiving' : '')}>
           <svg className="dashes" aria-hidden>
-            <rect x="0" y="0" width="100%" height="100%" rx="12.5" />
+            <path d={emptyFavoritesEdge(width - 16)} />
           </svg>
           <span className="empty-star">
-            <Star strokeWidth={0} size={12} fill="currentColor" />
+            <SystemSymbol name="emptyFavoriteStar">
+              <Star strokeWidth={0} size={12} fill="currentColor" />
+            </SystemSymbol>
           </span>
           <strong>Drag to add Favorites</strong>
           <span className="favorite-hint">Favorites keep your most used sites and apps close</span>
@@ -386,7 +388,9 @@ function Favorites() {
                 })
               }
             >
-              <X size={12} strokeWidth={2.35} />
+              <SystemSymbol name="emptyFavoriteDismiss">
+                <X size={12} strokeWidth={2.35} />
+              </SystemSymbol>
             </button>
           )}
         </div>
@@ -500,6 +504,7 @@ import { developer } from '../browser/site'
 import {
   favoriteGrid,
   favoriteDrop,
+  emptyFavoritesEdge,
   musicSite,
   MIN_WIDTH,
   MAX_WIDTH,
@@ -1223,8 +1228,10 @@ export function DragPreview() {
   const item = s.data.items[ids[0]]
   if (!item) return null
   const count = current(s).profile.favorites.length
-  const targetWidth =
-    s.drag.slot !== undefined && count
+  const firstFavorite = s.drag.slot !== undefined && count === 0 && item.kind === 'tab'
+  const targetWidth = firstFavorite
+    ? Math.max(47, item.pages.length * 20 + 4)
+    : s.drag.slot !== undefined && count
       ? favoriteGrid(
           Math.min(s.layout.sidebarWidth, innerWidth / 2),
           count + (s.drag.tileWidth ? 0 : 1),
@@ -1237,7 +1244,7 @@ export function DragPreview() {
   if (!pane && width && item.kind === 'tab')
     return (
       <div
-        className="drag-preview favorite-drag"
+        className={'drag-preview favorite-drag' + (firstFavorite ? ' first-favorite' : '')}
         style={{
           width,
           left: x - (s.drag.tileWidth ? dx : width / 2),

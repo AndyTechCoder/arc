@@ -450,3 +450,152 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     await expect(rail.locator('.window-header .close-light:focus-visible')).toHaveCount(1)
   }
 })
+
+test('the empty Favorites border wraps from the right and the first tile replaces the dragged title', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.animations = false
+  data.settings.sidebarWidth = 253
+  data.spaces[0].theme = {
+    ...emptyTheme,
+    appearance: 'dark',
+    intensity: 1,
+    colors: ['#19192a'],
+    palette: { shadedDark: '#1a1c64', shaded: '#32337e', midTone: '#7979ad', tintedLight: '#ecedff' },
+  }
+  data.spaces[1].theme = { ...emptyTheme, appearance: 'light', intensity: 1, colors: ['#e0e0e0'] }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const card = p.locator('.empty-favorites').first()
+  await expect(card).toBeVisible()
+  // A window restored from the previous launch keeps its own width.
+  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const width = Number(await grip.getAttribute('aria-valuenow'))
+  if (width !== 253) {
+    const rect = (await grip.boundingBox())!
+    const x = rect.x + rect.width / 2
+    await p.mouse.move(x, 190)
+    await p.mouse.down()
+    await p.mouse.move(x + 253 - width, 190, { steps: 4 })
+    await p.mouse.up()
+  }
+  await expect(grip).toHaveAttribute('aria-valuenow', '253')
+  await p.evaluate(() => document.fonts.ready.then(() => true))
+  if (process.platform === 'darwin') {
+    await expect(card.locator('[data-system-symbol="emptyFavoriteStar"]')).toBeVisible()
+    await expect(card.locator('[data-system-symbol="emptyFavoriteDismiss"]')).toBeVisible()
+  }
+  const session = await p.context().newCDPSession(p)
+  try {
+    for (const scale of [1, 2]) {
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        mobile: false,
+        width: 1024,
+        height: 640,
+        deviceScaleFactor: scale,
+      })
+      await expect.poll(() => p.evaluate(() => devicePixelRatio)).toBe(scale)
+      await p.mouse.move(750, 370)
+      for (const [i, name] of ['dark', 'light'].entries()) {
+        await p.locator('.sidebar .space-dot').nth(i).click()
+        await expect(p.locator('.space-name').first()).toHaveText(data.spaces[i].name)
+        await expect(card).toBeVisible()
+        const edge = card.locator('.dashes path')
+        await expect(edge).toHaveCSS('stroke-dasharray', '5.5px, 4.5px')
+        const geometry = await card.evaluate((el) => {
+          const shape = el.querySelector('path') as SVGPathElement
+          const pathStart = shape.getPointAtLength(0)
+          const { x, y, width, height } = el.getBoundingClientRect()
+          const heading = el.querySelector('strong')!.getBoundingClientRect()
+          const hint = el.querySelector('.favorite-hint')!.getBoundingClientRect()
+          return {
+            x,
+            y,
+            width,
+            height,
+            border: [pathStart.x, pathStart.y],
+            title: heading.height,
+            hint: [hint.width, hint.height, hint.y - y],
+          }
+        })
+        expect(geometry).toEqual({
+          x: 8,
+          y: 90,
+          width: 237,
+          height: 93.5,
+          border: [237.5, 46.75],
+          title: 16,
+          hint: [150, 30, 53],
+        })
+        const { data: shot } = await session.send('Page.captureScreenshot', {
+          format: 'png',
+          fromSurface: true,
+          captureBeyondViewport: true,
+          clip: { x: 0, y: 82, width: 253, height: 110, scale: 1 },
+        })
+        const file = info.outputPath('empty-card-' + name + '-' + scale + 'x.png')
+        await writeFile(file, Buffer.from(shot, 'base64'))
+        if (name === 'dark' && scale === 2) {
+          // A reference card 237 pt wide has the long join halfway
+          // down the right edge. Check the first whole dash on each side.
+          const centers = await d.app.evaluate(({ nativeImage }, file) => {
+            const image = nativeImage.createFromPath(file)
+            const bitmap = image.toBitmap()
+            const width = image.getSize().width
+            return [
+              [0, 14, 28],
+              [0, 203, 24],
+              [14, 0, 22],
+              [490, 0, 24],
+            ].map(([x, y, start]) => {
+              const values = Array.from({ length: 18 }, (_, i) => {
+                const t = 16 + i + start
+                const offset = 4 * ((x || t) + width * (y || t))
+                return bitmap[offset] + bitmap[offset + 1] + bitmap[offset + 2]
+              })
+              const base = Math.min(...values)
+              const ink = values.map((v) => v - base)
+              const mass = ink.reduce((s, k) => s + k, 0)
+              return (start + ink.reduce((s, k, i) => s + (i + 0.5) * k, 0) / mass) / 2
+            })
+          }, file)
+          for (const [i, target] of [18.75, 16.75, 15.75, 16.25].entries())
+            expect(Math.abs(centers[i] - target), JSON.stringify(centers)).toBeLessThan(0.24)
+        }
+      }
+      if (process.env.ARC_TYPE_SAMPLES === '1') {
+        const { sampleEmptyCard } = await import('./emptyCardLabels')
+        await sampleEmptyCard(p, session, info, scale)
+      }
+    }
+  } finally {
+    await session.send('Emulation.clearDeviceMetricsOverride')
+    await session.detach()
+  }
+  await p.locator('.sidebar .space-dot').first().click()
+  const from = p.locator('.side-row').filter({ hasText: 'Getting Started' }).first()
+  await from.hover()
+  await p.mouse.down()
+  await p.mouse.move(130, 141, { steps: 13 })
+  await expect(p.locator('.empty-favorites.receiving')).toBeVisible()
+  const preview = p.locator('.drag-preview')
+  await expect(preview).toHaveClass(/first-favorite/)
+  expect(await preview.boundingBox()).toEqual({ x: 106.5, y: 117.5, width: 47, height: 47 })
+  await expect(preview.locator('.row-title')).toHaveCount(0)
+  await expect(preview.locator('.welcome-icon')).toBeVisible()
+  await expect(card.locator('.dashes path')).toHaveCSS('stroke-dasharray', 'none')
+  await expect(card.getByRole('button')).toHaveCount(0)
+  await expect(card.locator('.favorite-hint')).toHaveCSS('opacity', '0.35')
+  await d.snap(info.outputPath('empty-card-drop.png'))
+  await p.mouse.move(120, 305, { steps: 7 })
+  await expect(preview.locator('.row-title')).toHaveText('Getting Started')
+  await p.mouse.move(130, 141, { steps: 7 })
+  await expect(preview).toHaveClass(/first-favorite/)
+  await p.mouse.up()
+  await expect(p.locator('.favorite')).toHaveCount(1)
+  await expect(card).toHaveCount(0)
+})
