@@ -1062,3 +1062,41 @@ body.grabbing * {
     opacity: 0;
   }
 }
+
+.launch-light,
+.launch-light div {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.launch-light {
+  z-index: 69;
+  contain: strict;
+  overflow: clip;
+}
+.launch-light > :first-child,
+.launch-edge > div {
+  background: linear-gradient(transparent, white 50%, transparent);
+}
+.launch-light > :first-child {
+  opacity: 0.37;
+}
+.launch-edge {
+  padding: 2px;
+  mask:
+    linear-gradient(white, white) content-box,
+    linear-gradient(white, white);
+  mask-composite: exclude;
+}
+.mac:not(.fullscreen) .launch-edge {
+  border-radius: calc(16px * var(--continuous-scale));
+  corner-shape: var(--continuous);
+}
+@media (prefers-reduced-motion: reduce) {
+  .launch-light {
+    display: none;
+  }
+}
+.reduce-motion .launch-light {
+  display: none;
+}

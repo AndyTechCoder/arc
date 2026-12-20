@@ -41,13 +41,24 @@ test('a folder moves the following row 41 pt per entry with different opening an
   expect(await position()).toBe(top + 82)
 })
 
-test('empty sidebar search uses a short label and a 13 pt field while the Command Bar keeps its prompt', async ({
+test('empty sidebar search shortens the 13 pt label at narrow widths while the Command Bar keeps its prompt', async ({
   desktop: d,
 }, info) => {
   await d.skip()
   const p = d.page
   await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
   const address = p.locator('.sidebar .address.empty')
+  await expect(address).toHaveText('Search or Enter URL...')
+  await d.snap(info.outputPath('search-wide.png'))
+  const divider = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const grip = (await divider.boundingBox())!
+  const width = Number(await divider.getAttribute('aria-valuenow'))
+  const x = grip.x + grip.width / 2
+  await p.mouse.move(x, 185)
+  await p.mouse.down()
+  await p.mouse.move(x + 164 - width, 185, { steps: 5 })
+  await p.mouse.up()
+  await p.mouse.move(560, 190)
   await expect(address).toHaveText('Search...')
   const text = address.locator('.address-body span')
   const svg = address.locator('svg')

@@ -1,6 +1,9 @@
 import { test, expect, primary, type Desktop } from './browser'
 import type { Page } from 'playwright'
 import { DatabaseSync } from 'node:sqlite'
+import { writeFile } from 'node:fs/promises'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { emptyTheme } from '../../src/shared/themes'
 import { join } from 'node:path'
 
 function shells(d: Desktop) {
@@ -159,4 +162,146 @@ test('a locked library defers a window snapshot until the other writer finishes'
     if (db.isTransaction) db.exec('ROLLBACK')
     db.close()
   }
+})
+
+test('a launch lights the window then its rim once, leaving the controls usable', async ({
+  desktop: d,
+}, info) => {
+  const count = (page: Page) =>
+    page.evaluate(() => performance.getEntriesByName('arc-launch-glow').length)
+  expect(await count(d.page)).toBe(0) // Setup has its own opening.
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.settings.sidebarWidth = 263
+  const space = data.spaces[1]
+  data.lastSpaceId = space.id
+  space.name = 'Temp'
+  space.icon = ''
+  space.theme = { ...emptyTheme, colors: ['#323232'], intensity: 1, appearance: 'dark' }
+  openTab(
+    data,
+    'https://github.com/',
+    { spaceId: space.id, zone: 'favorites' },
+    'GitHub',
+    false,
+  ).sleeping = true
+  openTab(
+    data,
+    'https://example.org/',
+    { spaceId: space.id, zone: 'pinned' },
+    'Example Domain',
+    false,
+  ).sleeping = true
+  openTab(
+    data,
+    'https://crabrowser.app/',
+    { spaceId: space.id, zone: 'today' },
+    'Cra - Free, open-source Arc alternative',
+    false,
+  ).sleeping = true
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  if (!(await p.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)))
+    await expect.poll(() => count(p)).toBe(1)
+  const glow = p.locator('.launch-light')
+  await expect(glow).toHaveCount(0)
+  await expect(p.locator('.empty-page')).toBeVisible()
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) => w.setContentSize(1183, 785))
+  await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([1183, 785])
+  const divider = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const start = (await divider.boundingBox())!
+  const width = Number(await divider.getAttribute('aria-valuenow'))
+  if (width !== 263) {
+    const x = start.x + start.width / 2
+    await p.mouse.move(x, 185)
+    await p.mouse.down()
+    await p.mouse.move(x + 263 - width, 185, { steps: 5 })
+    await p.mouse.up()
+  }
+  await expect(p.locator('.address.empty')).toHaveText('Search or Enter URL...')
+  await p.mouse.move(805, 350)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const base = info.outputPath('launch-window.png')
+  // The empty Space has no sibling document view. Capture its surface
+  // directly so the compositor includes the latest high-DPI resize.
+  const frame = async (path: string) => {
+    await p.screenshot({ path, animations: 'allow', scale: 'device' })
+  }
+  await frame(base)
+  await expect(p.locator('.window-header button:focus-visible')).toHaveCount(0)
+  // The real launch can be complete before a test connects. Deliver the
+  // same native notice, freezing both layers inside that event's task.
+  async function play() {
+    await p.evaluate(() => {
+      const stop = window.arc.on('launchGlow', () => {
+        stop()
+        const animations =
+          document.querySelector('.launch-light')?.getAnimations({ subtree: true }) ?? []
+        for (const a of animations) {
+          a.pause()
+          a.currentTime = 140
+        }
+        document.body.dataset.passes = String(animations.length)
+      })
+      delete document.body.dataset.passes
+    })
+    await win.evaluate((w) => w.webContents.send('arc:notice:launchGlow'))
+    await expect(p.locator('body')).toHaveAttribute('data-passes', /\d+/)
+    return p.locator('body').getAttribute('data-passes')
+  }
+  expect(await play()).toBe('2')
+  await expect(glow).toHaveAttribute('aria-hidden', 'true')
+  const setTime = async (ms: number) =>
+    glow.evaluate((el, time) => {
+      for (const a of el.getAnimations({ subtree: true })) a.currentTime = time
+      const at = (selector: string) => {
+        const rect = el.querySelector(selector)!.getBoundingClientRect()
+        return (rect.top + rect.height / 2) / innerHeight
+      }
+      return [at(':scope > div'), at('.launch-edge > div')]
+    }, ms)
+  const [body, rim] = await setTime(140)
+  expect(body).toBeCloseTo(0.481, 2)
+  expect(rim).toBeCloseTo(0.893, 2)
+  const middle = info.outputPath('launch-sweep.png')
+  await frame(middle)
+  // Read the window, including a pixel just inside the rim and the
+  // adjacent material. A misplaced mask can turn the whole page white.
+  const deltas = await d.app.evaluate(
+    ({ nativeImage }, { base, middle, body, rim }) => {
+      const images = [base, middle].map((file) => nativeImage.createFromPath(file))
+      const [before, after] = images.map((image) => image.toBitmap())
+      const { width, height } = images[0].getSize()
+      function opacity(x: number, y: number) {
+        const offset = 4 * (Math.floor(y * height) * width + Math.floor((x * width) / 1183)) + 1
+        return (after[offset] - before[offset]) / (255 - before[offset])
+      }
+      return [opacity(575, body), opacity(575, body + 0.25), opacity(1, rim), opacity(5, rim)]
+    },
+    { base, middle, body, rim },
+  )
+  expect(deltas[0]).toBeCloseTo(0.37, 1)
+  expect(deltas[1]).toBeCloseTo(0.185, 1)
+  expect(deltas[2]).toBeGreaterThan(0.9)
+  expect(deltas[3]).toBeLessThan(0.14)
+  const [leaving, edge] = await setTime(260)
+  expect(leaving).toBeCloseTo(-0.16, 2)
+  expect(edge).toBeCloseTo(0.333, 2)
+  await frame(info.outputPath('launch-rim.png'))
+  await p.locator('.new-tab').click()
+  await expect(p.locator('.command')).toBeVisible()
+  await p.keyboard.press('Escape')
+  await glow.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => a.play()))
+  await expect(glow).toHaveCount(0)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await play()).toBe('0')
+  await expect(glow).toHaveCount(0)
+  await win.dispose()
+  const another = await create(d, 'browser')
+  await expect(another.locator('.command')).toBeVisible()
+  expect(await count(another)).toBe(0)
 })

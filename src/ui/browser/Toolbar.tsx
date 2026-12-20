@@ -383,7 +383,9 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
   const status = page && s.awake[page.id]
   const internal = page?.url.startsWith('arc://')
   const label = !page
-    ? 'Search...'
+    ? s.layout.sidebarWidth < NARROW_WIDTH
+      ? 'Search...'
+      : 'Search or Enter URL...'
     : status?.loading && !status.hasDocument && page.title === displayURL(page.url)
       ? 'about:blank'
       : internal

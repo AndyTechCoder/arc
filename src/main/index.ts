@@ -230,7 +230,7 @@ function bounds(options: WindowOptions) {
   return saved
 }
 
-function open(options: WindowOptions, reopen?: Reopening): WindowContext {
+function open(options: WindowOptions, reopen?: Reopening, atLaunch = false): WindowContext {
   const { mode } = options
   const isPrivate = mode === 'incognito'
   const settings = mode === 'settings'
@@ -412,6 +412,9 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     else window.show()
     if (fullscreen) setBrowserFullScreen(ctx, true)
     else if (reopen?.minimized) window.minimize()
+    // The light travels across the first visible frame, even on a Mac
+    // where constructing and showing a restored window are far apart.
+    if (atLaunch && !reopen?.minimized && store.data.onboarded) send(ctx, 'launchGlow', undefined)
   }
   ctx.firstPaint = () => {
     painted = true
@@ -593,8 +596,8 @@ if (!testing && !app.requestSingleInstanceLock()) {
       const displays = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)]
       const previous = windowSession.previous(displays.map((d) => d.workArea))
       if (previous.length) {
-        for (const frame of previous) open({ mode: 'browser', spaceId: frame.spaceId }, frame)
-      } else if (!pending.length && !pendingFiles.length) open({ mode: 'browser' })
+        for (const frame of previous) open({ mode: 'browser', spaceId: frame.spaceId }, frame, true)
+      } else if (!pending.length && !pendingFiles.length) open({ mode: 'browser' }, undefined, true)
       pending.splice(0).forEach(external)
       pendingFiles.splice(0).forEach((path) => void externalFile(path))
       app.on('will-quit', () => {

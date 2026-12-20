@@ -122,6 +122,14 @@ The same pair and [this 263 pt sidebar](https://github.com/VictorKildahl/cra/iss
 
 A neutral dark Space has tab labels near RGB 224 in both captures. Colored dark Spaces can have lighter lettering. The transition between them is estimated from the channel spread of the first color stop. The foreground and background can vary with the display profile and desktop behind the window.
 
+The [narrow address field](https://github.com/VictorKildahl/cra/issues/1400) reads “Search...” in a 164 pt sidebar. The [wider recording](https://github.com/VictorKildahl/cra/issues/2207) reads “Search or Enter URL...” at 263 pt. The browser switches labels at the same 212 pt threshold as its navigation controls. The exact cutoff between the two measured widths is inferred. The Command Bar keeps its own prompt.
+
+### Light across the window at launch
+
+The [two launch recordings](https://github.com/VictorKildahl/cra/issues/2207) show an empty Space after quitting and reopening Arc. Subtracting the settled frame reveals a white band as tall as the window with its peak near 37% opacity. A second band peaks near white on just the outer two points. Both peaks move from below the window to above it. A fit to three openings gave about 386–406 ms for the broad pass and 545–572 ms for the rim, which starts around 25–40 ms later.
+
+The browser starts the passes after showing a launch window, using ease-out for 400 and 560 ms with a 30 ms offset. The layers ignore input. The effect skips initial setup, minimized windows, extra windows opened from the menu, and reduced motion. A restored website in its own foreground view can cover the band. The reference shows no selected website, so that layering is an estimate. The window session test freezes both passes, checks their positions and samples the rendered edge and center.
+
 ## Space colors in websites
 
 The [published page measurements](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Tests/CraCoreTests/ArcThemeDataTests.swift) give the twelve `--arc-palette-*` names, the numbered `--arc-background-gradient-color0` stops and eight-digit values for the default dark colors. The default values match those readings. Other palettes approximate the semantic colors from the four primary tones. The application leaves page markup intact. An enabled new tab requests its palette during preload. Tabs already open when sharing is enabled receive changes through the live page, so their scripts may have run before colors were available.
@@ -591,6 +599,8 @@ The [Use Both recording](https://github.com/user-attachments/assets/3f47f061-d8f
 ## Tab switcher
 
 Control-Tab crosses Spaces, opens on the previous tab and switches immediately on a short tap. The [1.177 recording and 2× screenshot](https://github.com/VictorKildahl/cra/issues/1526) show two cards on a dark Space. The panel spans about 395 × 190 pt, with 182 pt between cards. The highlight covers a full pitch. The thumbnail is 158 × 105 pt with its top 12 pt inside the tile. The 16 pt icon starts 129.5 pt down. The panel, inner rim and selection measure close to #191818, #4d4d4e and #373737. Imported Spaces keep their light and dark semantic hover colors when available. Otherwise the switcher estimates the selection from the Space’s tones. The light materials remain estimates.
+
+At 2×, a half-point of padding can disappear when the renderer rounds a button before painting. The browser retains this half point as a translation. The test checks the physical thumbnail crop at both scales, and the 2× capture includes the single dark outer pixel and the inset hairline.
 
 The [timing and Split View observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#tab-switcher-arc-1170-27-oct-2026-live-100-fps-region-recordings--1-stills) put the opening delay between 180 and 260 ms. This build uses 195 ms. Each split uses one card, a 4 pt gutter and one icon under each pane. The last 40 page thumbnails are kept in memory per workspace. They come from document surfaces. A tab that hasn't drawn a frame can have an empty thumbnail. The 1× and 2× test checks the position, selected fill and top-aligned crop after scaling.
 

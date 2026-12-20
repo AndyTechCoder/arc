@@ -210,7 +210,9 @@
   font-weight: 500;
 }
 .sidebar .address.empty .address-body span {
-  color: rgb(var(--rgb) / 0.3);
+  color: rgb(var(--rgb) / 0.28);
+  font-weight: 590;
+  letter-spacing: -0.012em;
 }
 .sidebar-search input {
   font: inherit;

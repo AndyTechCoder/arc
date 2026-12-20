@@ -106,7 +106,7 @@ jobs:
         run: |
           native_checks=(
             'Task Manager selects' 'ending one background task' 'Shift-Escape can be assigned'
-            'two Recent Tabs' 'the narrow sidebar holds' 'the last Space fills' 'expanding a Peek follows'
+            'two Recent Tabs' 'the narrow sidebar holds' 'the last Space fills' 'a launch lights' 'expanding a Peek follows'
             'a native Apple Event' 'native Edit submenus' 'spell check follows' 'Command-arrows'
             'Dock activation' 'element full screen' 'window full screen' 'a locked library'
             'Delete Suggestion uses' 'native page menus' 'links insert after the clicked' 'mail links ask'
@@ -135,6 +135,7 @@ jobs:
             test-player/commandEditing-*/**/*.png
             test-player/sidebarDetails-*/**/*.png
             test-player/peek-*/**/*.png
+            test-player/windowSession-*/**/launch-*.png
             test-player/switcher-*/**/*.png
             test-player/tasks-*/**/*.png
             test-player/essential-*/**/*.png

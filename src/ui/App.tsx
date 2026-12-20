@@ -4,6 +4,7 @@ import { libraryWidth } from '../shared/paging'
 import { edgeSpring } from '../shared/edge'
 import { PlayerControls } from './sidebar/PlayerControls'
 import { useEdge } from './sidebar/useEdge'
+import { illuminateWindow } from './browser/launchGlow'
 import { usePaging } from './sidebar/paging'
 import { useSidebarArea } from './sidebar/sidebarInput'
 import { emptyTheme, themeValues } from '../shared/themes'
@@ -27,13 +28,45 @@ export function App() {
   const { root, stage } = usePaging()
   const librarySlide = stage?.kind === 'library' ? stage : undefined
   useLayoutEffect(() => {
+    const stop = window.arc.on('launchGlow', () => {
+      if (root.current) illuminateWindow(root.current)
+    })
+    // A newly attached host can select its first button on either side
+    // of the native show event, even in a Space with no selected page.
+    // Ignore only that first automatic selection. Let Tab and pointer
+    // navigation take effect immediately, including during launch.
+    const initial = new AbortController()
+    const done = () => initial.abort()
+    const capture = { capture: true, signal: initial.signal }
+    window.addEventListener('keydown', done, capture)
+    window.addEventListener('pointerdown', done, capture)
+    window.addEventListener(
+      'focusin',
+      (event) => {
+        done()
+        const button = event.target
+        if (
+          !event.relatedTarget &&
+          button instanceof HTMLButtonElement &&
+          button.closest('.window-header')
+        )
+          button.blur()
+      },
+      capture,
+    )
     let handle = requestAnimationFrame(() => {
       handle = requestAnimationFrame(() => {
-        void request('firstPaint', undefined)
+        void request('firstPaint', undefined).then(() => {
+          if (!initial.signal.aborted) handle = requestAnimationFrame(done)
+        })
       })
     })
-    return () => cancelAnimationFrame(handle)
-  }, [])
+    return () => {
+      stop()
+      done()
+      cancelAnimationFrame(handle)
+    }
+  }, [root])
   const { space, page, primary } = current(state)
   const natural = state.data.settings.appearance
   const theme = state.themePreview ?? (state.panel?.kind === 'newSpace' ? emptyTheme : space.theme)

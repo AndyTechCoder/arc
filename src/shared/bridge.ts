@@ -389,6 +389,7 @@ export interface Requests {
 export interface Events {
   sidebarSync: import('./sidebarSync').SyncStatus
   buildNotice: BuildNotice | undefined
+  launchGlow: undefined
   resolverChanged: import('./dns').ResolverChoice
   sheet: SheetRequest
   sheetClosed: string
