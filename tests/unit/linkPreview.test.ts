@@ -36,5 +36,22 @@ test('modified click decisions are shared by the preview and page, including a s
   assert.equal(modifiedClick(option, normal), 'split')
   assert.equal(modifiedClick({ ...command, option: true }, normal), 'little')
   assert.equal(modifiedClick({ ...command, shift: true }, normal), 'foreground')
-  assert.equal(modifiedClick(shift, { ...normal, little: true }), 'current')
+})
+
+test('Little Arc follows 1.178 for shift, command, option and middle clicks', () => {
+  const little = { ...normal, little: true }
+  for (const keys of [shift, { ...shift, option: true }]) {
+    assert.equal(modifiedClick(keys, little), 'window')
+    assert.deepEqual(previewText(new URL('https://example.com/page'), keys, little), {
+      address: 'https://example.com/page',
+      suffix: 'in a new window',
+    })
+  }
+  for (const keys of [command, option]) assert.equal(modifiedClick(keys, little), 'current')
+  assert.equal(modifiedClick(noKeys, little, true), 'current')
+  assert.equal(modifiedClick({ ...command, option: true }, little), 'little')
+  assert.equal(
+    modifiedClick({ ...command, option: true }, { ...little, optionLittle: false }),
+    'current',
+  )
 })

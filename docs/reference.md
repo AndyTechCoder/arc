@@ -152,6 +152,8 @@ The public class, property and command identifiers come from the reference bundl
 
 [The 2× captures and recording](https://github.com/VictorKildahl/cra/issues/689) show a fade of about 0.2 seconds with immediate changes to the words while modifiers are held. The 50 ms grace period on exit is an estimate to keep the capsule visible across small gaps. [Space colors and combined modifiers](https://github.com/VictorKildahl/cra/issues/1771) informed the fill and wording. A separate [Mac comparison](https://github.com/VictorKildahl/cra/pull/1837) shows a preview at the lower left of each hovered surface, including a Peek, Little Arc or inactive split. That comparison used 1.178. The first reference disk image here was 1.177.
 
+The [Arc 1.178 click measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#little-arc-copy-url-and-shift-click-arc-1171-3-nov-2026-x-dm-offline-arc) supersede the earlier behavior in 1.171. Inside Little Arc, ⇧ and ⌥⇧ open a regular window. ⌘, ⌥ and middle-click navigate in place. With the Little Arc modifier enabled, ⌥⌘ opens another Little Arc.
+
 The URL comes from Chromium. When an embedded frame disappears without clearing it, the browser discards the preview. Chromium does not always identify which frame the pointer is over. In that case an unrelated frame unloading can also clear the preview.
 
 ## Permission requests

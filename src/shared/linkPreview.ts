@@ -17,8 +17,10 @@ export function modifiedClick(keys: LinkKeys, behavior: LinkBehavior, middle = f
   const { primary, option, shift } = keys
   if (primary && option && behavior.optionLittle) return 'little'
   if (behavior.little) {
-    if (primary || middle) return 'little'
-    if (shift || option) return 'current'
+    // Arc 1.178 changed Shift-click in Little Arc to open a regular
+    // browser window. Other modifiers stay in the current window.
+    if (shift) return 'window'
+    if (primary || middle || option) return 'current'
     return
   }
   if (primary || middle) return shift ? 'foreground' : 'background'

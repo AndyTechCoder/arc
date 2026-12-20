@@ -98,7 +98,7 @@ test('the preview stays inside the hovered split or Peek without activating the 
   await expect(d.page.locator('.status-pill')).toHaveCount(0)
 })
 
-test('a subframe can show its destination, then a Little Arc keeps a Shift-click in the same window', async ({
+test('a subframe shows its destination and Little Arc sends a Shift-click to a regular window', async ({
   desktop: d,
 }, info) => {
   await d.skip()
@@ -156,8 +156,22 @@ test('a subframe can show its destination, then a Little Arc keeps a Shift-click
   await pointer(d, '#new')
   await expect(d.page.locator('.status-pill')).toHaveText(address + '/elsewhere')
   await d.snap(info.outputPath('link-little.png'))
+  const little = d.page
+  const next = d.app.waitForEvent('window')
   await d.guestClick('#new', ['shift'])
+  d.page = await next
   await d.ready('Around Rome')
-  await expect(d.page.locator('.page-frame.peek')).toHaveCount(0)
-  expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(2)
+  await expect(d.page.locator('.sidebar')).toBeVisible()
+  await expect(d.page.locator('.page-frame.peek,.little-toolbar')).toHaveCount(0)
+  expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(3)
+  d.page = little
+  await d.ready('Italian Gardens')
+  await d.guestClick('#new', [primary])
+  await d.ready('Around Rome')
+  await d.guestClick('#link', [], undefined, 'middle')
+  await d.ready('Italian Gardens')
+  await d.guestClick('#new', ['alt'])
+  await d.ready('Around Rome')
+  await expect(d.page.locator('.little-toolbar')).toBeVisible()
+  expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(3)
 })
