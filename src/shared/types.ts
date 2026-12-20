@@ -75,6 +75,10 @@ export interface Tab extends Item {
   axis: Axis
   weights: number[]
   lastActive: number
+  // Local only. Updating an idle copy starts a fresh archive interval
+  // without moving it to the top of the recent-tab switcher.
+  receivedAt?: number
+  restoredFrom?: ID
   sleeping?: boolean
 }
 

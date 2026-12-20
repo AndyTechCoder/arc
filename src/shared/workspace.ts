@@ -587,6 +587,7 @@ export function restore(data: Workspace, entryId: ID, target?: ID, atIndex = tru
     delete pos.groupId
   }
   if (data.items[tab.id] || !insert(data, tab, pos)) return
+  if (pos.zone === 'today') tab.restoredFrom = entryId
   data.archive.splice(entryIndex, 1)
   selectTab(data, tab.id, space.id)
   return tab.id
@@ -604,7 +605,7 @@ export function autoArchive(data: Workspace, now: number, protectedTabs: Set<ID>
         !tab ||
         protectedTabs.has(id) ||
         space.activeId === id ||
-        now - tab.lastActive < archiveHours * HOUR
+        now - Math.max(tab.lastActive, tab.receivedAt ?? 0) < archiveHours * HOUR
       )
         continue
       closeItem(data, id, space.id, 'auto')

@@ -150,9 +150,14 @@ export function readBaseline(input: unknown): Baseline {
 export function row(body: Body, order: Order): Row {
   return { body: content(body), order: position(order) }
 }
-export function footprint(rows: Sidebar): Baseline {
+export function footprint(rows: Sidebar, restored?: (id: ID) => ID | undefined): Baseline {
   const out: Baseline = {}
-  for (const [id, item] of Object.entries(rows)) out[checkedId(id)] = [hash(item.body), hash(item.order)]
+  for (const [id, item] of Object.entries(rows)) {
+    // An archive and restore can both happen between syncs and leave an
+    // identical row. Only the local checkpoint needs the archive entry ID.
+    const entry = item.order.zone === 'today' ? restored?.(id) : undefined
+    out[checkedId(id)] = [hash(entry ? [item.body, entry] : item.body), hash(item.order)]
+  }
   return out
 }
 function latest<T>(a: Change<T>, b: Change<T>): Change<T> {
@@ -173,9 +178,14 @@ export function merge(a: Replica, b: Replica) {
   if (Object.keys(next).length > maxRows) throw Error('There are too many sidebar items to sync.')
   return next
 }
-export function edited(prior: Replica, before: Baseline, now: Sidebar, writer: string) {
+export function edited(
+  prior: Replica,
+  before: Baseline,
+  now: Sidebar,
+  writer: string,
+  after = footprint(now),
+) {
   if (!validDevice(writer)) throw Error('Invalid sync identity.')
-  const after = footprint(now)
   let tick = 1
   for (const entry of Object.values(prior))
     tick = Math.max(tick, entry.body.tick + 1, entry.order.tick + 1)

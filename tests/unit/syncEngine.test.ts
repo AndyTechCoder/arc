@@ -9,7 +9,14 @@ import { SyncEngine, localFile, type Hooks } from '../../src/main/sync/engine'
 import { newSecret } from '../../src/main/sync/seal'
 import { inspectFolder } from '../../src/main/sync/folder'
 import { project } from '../../src/main/sync/sidebar'
-import { closeItem, openTab, tabById, validateWorkspace } from '../../src/shared/workspace'
+import {
+  autoArchive,
+  closeItem,
+  openTab,
+  restore,
+  tabById,
+  validateWorkspace,
+} from '../../src/shared/workspace'
 import type { Workspace } from '../../src/shared/types'
 
 function device(root: string, name: string) {
@@ -183,3 +190,71 @@ test('a stale preview cannot authorize an unreviewed join or a write to the fold
   assert.equal(first.stats()?.devices, 2)
   attempt.close()
 })
+
+for (const publishClose of [true, false])
+  test(
+    'restored Today tabs keep a full archive interval on an idle computer ' +
+      (publishClose ? 'after a missed close' : 'between syncs'),
+    async (t) => {
+      const { a, b, first, second } = await pair(t)
+      const spaceId = a.store.data.spaces[0].id
+      const active = a.store.data.spaces[0].today[0]
+      const stale = Date.now() - 8 * 86_400_000
+      a.edit((d) => {
+        for (let i = 0; i < 12; i++)
+          openTab(d, 'https://example.org/travel/' + i, { spaceId, zone: 'today' }, 'Journey ' + i)
+      })
+      await first.run()
+      await second.run()
+      for (const device of [a, b])
+        device.edit((d) => {
+          d.profiles[0].archiveHours = 168
+          d.spaces[0].activeId = active
+          for (const id of d.spaces[0].today) if (id !== active) tabById(d, id)!.lastActive = stale
+        })
+      const before = b.store.data.spaces[0].today.filter((id) => id !== active)
+      const documents = before.map((id) => tabById(b.store.data, id)!.activePage)
+      a.edit((d) => {
+        assert.equal(autoArchive(d, Date.now(), new Set()).length, before.length)
+      })
+      if (publishClose) await first.run()
+      const localArchiveIds = a.store.data.archive.map((t) => t.id)
+      a.edit((d) => {
+        for (const entry of [...d.archive]) {
+          assert.ok(restore(d, entry.id))
+        }
+        d.spaces[0].activeId = active
+      })
+      await first.run()
+      const transfer = JSON.stringify(project(a.store.data))
+      for (const id of localArchiveIds) assert.equal(transfer.includes(id), false)
+      assert.deepEqual(project(a.store.data), project(b.store.data))
+      // B was idle throughout. The IDs, URLs, names and order are exactly
+      // the same, but these rows represent newer editions of those tabs.
+      await second.run()
+      assert.deepEqual(
+        before.map((id) => tabById(b.store.data, id)?.activePage),
+        documents,
+      )
+      const receipt = tabById(b.store.data, before[0])!.receivedAt!
+      assert.ok(Number.isFinite(receipt))
+      assert.equal(tabById(b.store.data, before[0])!.lastActive, stale)
+      assert.equal(tabById(b.store.data, active)!.receivedAt, undefined)
+      assert.ok(!JSON.stringify(project(b.store.data)).includes('receivedAt'))
+      b.edit((d) => {
+        assert.deepEqual(autoArchive(d, receipt + 7 * 86_400_000 - 1, new Set()), [])
+      })
+      await second.run()
+      await first.run()
+      assert.deepEqual(a.store.data.spaces[0].today, b.store.data.spaces[0].today)
+      assert.equal(a.store.data.spaces[0].today.length, 13)
+      assert.equal(a.store.data.archive.length, 0)
+      assert.equal(b.store.data.archive.length, 0)
+      assert.equal((await first.run(true)).changed, false)
+      assert.equal((await second.run(true)).changed, false)
+      assert.equal(tabById(b.store.data, before[0])!.receivedAt, receipt)
+      b.edit((d) => {
+        assert.equal(autoArchive(d, receipt + 7 * 86_400_000, new Set()).length, before.length)
+      })
+    },
+  )

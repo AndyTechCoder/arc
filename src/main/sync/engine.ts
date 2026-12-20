@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
+import type { Workspace } from '../../shared/types'
 import type { SyncReview } from '../../shared/sidebarSync'
 import type { Patch } from 'immer'
 import { dict } from '../../shared/arcFormat'
@@ -45,6 +46,40 @@ interface Checkpoint {
   devices: number
   time: number
 }
+function localBaseline(data: Workspace, rows = project(data)) {
+  return footprint(rows, (id) => {
+    const tab = data.items[id]
+    return tab?.kind === 'tab' ? tab.restoredFrom : undefined
+  })
+}
+
+// A device may miss the deletion between two identical live rows. Start a
+// new local archive interval only for a new remote content revision. Clock
+// values and local selection history never enter the shared document.
+function receiveUpdates(data: Workspace, prior: Replica | undefined, document: Replica, writer: string) {
+  if (!prior) return data
+  const now = Date.now()
+  let items: Workspace['items'] | undefined
+  for (const space of data.spaces) {
+    for (const id of space.today) {
+      const before = prior[id]?.body
+      const after = document[id]?.body
+      const tab = data.items[id]
+      if (
+        !before ||
+        !after ||
+        after.writer === writer ||
+        tab?.kind !== 'tab' ||
+        (before.tick === after.tick && before.writer === after.writer)
+      )
+        continue
+      items ??= { ...data.items }
+      items[id] = { ...tab, receivedAt: now }
+    }
+  }
+  return items ? { ...data, items } : data
+}
+
 function equal(a: Replica, b: Replica) {
   const ids = Object.keys(a)
   return ids.length === Object.keys(b).length && ids.every((id) => same(a[id], b[id]))
@@ -78,7 +113,12 @@ export class SyncEngine {
     if (!hooks.store.flush()) throw Error('Save the current sidebar before starting sync.')
     const dest = await createFolder(folder, key, writer, document)
     const engine = new SyncEngine(hooks, { ...dest, writer }, Buffer.from(key))
-    const checkpoint: Checkpoint = { document, baseline: footprint(rows), devices: 1, time: Date.now() }
+    const checkpoint: Checkpoint = {
+      document,
+      baseline: localBaseline(hooks.store.data, rows),
+      devices: 1,
+      time: Date.now(),
+    }
     engine.save(checkpoint, seal(key, purpose(engine.identity), checkpoint))
     return engine
   }
@@ -149,7 +189,7 @@ export class SyncEngine {
     // Never infer a deletion from a device's first connection. Its
     // unsynced rows join the existing sidebar at their own positions.
     const outgoing = prior
-      ? edited(prior.document, prior.baseline, local, dest.writer)
+      ? edited(prior.document, prior.baseline, local, dest.writer, localBaseline(initial, local))
       : edited(
           {},
           {},
@@ -158,7 +198,12 @@ export class SyncEngine {
         )
     const document = merge(combined, outgoing)
     const publish = !remote.own || !equal(document, remote.own)
-    const next = materialize(initial, live(document))
+    const next = receiveUpdates(
+      materialize(initial, live(document)),
+      prior?.document,
+      document,
+      dest.writer,
+    )
     const { patches, removed } = changes(current, next)
     const ids = this.hooks.loaded(removed).sort()
     const waiting = ids.length
@@ -176,7 +221,7 @@ export class SyncEngine {
     }
     const checkpoint: Checkpoint = {
       document,
-      baseline: footprint(project(next)),
+      baseline: localBaseline(next),
       time: Date.now(),
       devices: remote.devices + (remote.own ? 0 : 1),
     }
