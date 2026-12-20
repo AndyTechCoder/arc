@@ -10,7 +10,7 @@ import { HistoryReader } from './historyReader'
 import { atomicWrite } from './atomic'
 import { SidebarBackups } from './backups'
 import { join } from 'node:path'
-import { createHash } from 'node:crypto'
+import { commandLimit, queryHash, type CommandChoice } from './commandChoices'
 import { commandsById } from '../shared/commands'
 import { DatabaseSync } from 'node:sqlite'
 import { applyPatches, enablePatches, type Patch } from 'immer'
@@ -191,10 +191,6 @@ export class WorkspaceStore {
   }
 }
 
-function queryHash(query: string) {
-  return createHash('sha256').update(query.toLowerCase().trim()).digest('hex')
-}
-
 export class LibraryDB {
   private db: DatabaseSync
   private reader?: HistoryReader
@@ -283,10 +279,39 @@ export class LibraryDB {
     this.db
       .prepare(
         `DELETE FROM picks WHERE rowid IN
-       (SELECT rowid FROM picks WHERE profile=? ORDER BY touched DESC LIMIT -1 OFFSET 2048)`,
+       (SELECT rowid FROM picks WHERE profile=? ORDER BY touched DESC LIMIT -1 OFFSET ?)`,
       )
-      .run(profile)
+      .run(profile, commandLimit)
   }
+
+  // Keep local picks ahead of imported ones even when an Arc clock is
+  // newer. Duplicate mappings and repeats must not evict a local entry.
+  importChoices(groups: Map<ID, CommandChoice[]>) {
+    const count = this.db.prepare('SELECT COUNT(*) AS n FROM picks WHERE profile=?')
+    const insert = this.db.prepare(
+      'INSERT OR IGNORE INTO picks(profile,queryHash,choice,touched) VALUES(?,?,?,?)',
+    )
+    let added = 0
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const [profile, choices] of groups) {
+        let left = commandLimit - Number(count.get(profile)?.n)
+        for (const pick of choices.toSorted((a, b) => b.touched - a.touched)) {
+          if (left <= 0) break
+          if (insert.run(profile, pick.hash, pick.url, pick.touched).changes) {
+            added++
+            left--
+          }
+        }
+      }
+      this.db.exec('COMMIT')
+      return added
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   commandMemory(profile: ID, query: string) {
     const match =
       query.trim() && query.length <= 128

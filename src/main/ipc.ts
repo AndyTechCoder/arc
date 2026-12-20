@@ -9,6 +9,7 @@ import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
 import { extensionMenu } from './extensionMenu'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
+import { importChoices, cancelChoiceImport } from './commandImport'
 import { importSettings, cancelSettings } from './preferenceImport'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
@@ -599,6 +600,8 @@ export function serveIPC(
     import: importFile,
     importSettings: (ctx, data) => importSettings(ctx, data, registerLittle),
     cancelSettingsImport: cancelSettings,
+    importChoices,
+    cancelChoiceImport,
     chooseHistory,
     importHistory,
     cancelHistoryImport,

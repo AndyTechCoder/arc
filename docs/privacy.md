@@ -92,6 +92,12 @@ Only the file you select is read. The preview does not navigate to any site. URL
 
 The reader supports version 1 files with up to 1,000 rules and 2,048 characters per pattern. Each rule must contain a single **Contains** or **Is equal to** condition. Supported destinations are **Most Recent Space**, **Little Arc** and individual Spaces. The preview counts unsupported entries, including destinations tied directly to a Profile. Accepted rules are editable in **Settings → Links → Air Traffic Control**.
 
+### Command Bar choices
+
+In a regular browser window, **Import → Choose File…** accepts Arc’s `StorableCommandBarAdditionalRanking.json` file. A worker reads only the selected file. The preview shows source Profile names and counts. An exact, unambiguous Profile name match preselects a destination. Check the destinations before continuing. Choosing the same destination twice combines choices from those Profiles. Cancel leaves all saved choices alone. A preview expires after ten minutes.
+
+Each saved choice pairs a digest of the typed text with a web address and a time. The address can include a private path or query. As with choices learned here, the address is readable in the local database. The import skips searches, commands, files, embedded credentials and unsupported entries. It never visits a page. Only matching results that would already appear can move up the list. An existing local choice wins. Among imported choices the most recent wins. Each destination holds up to 2,048 choices. Use **Clear Browsing Data → Browsing history → All time** in the destination Profile to remove them along with the rest of its history.
+
 ### History import
 
 Only a regular browser window can import a History file. Quit the source browser first so its recent visits have been written to disk. A background worker opens the selected SQLite file read-only and closes it before confirmation. It keeps a temporary in-memory copy of eligible HTTP and HTTPS addresses, page titles and visit times. It does not open the pages, fetch icons or read stored cookies and passwords. Addresses may contain sensitive query strings and titles may contain personal information. These will be visible in the destination Profile’s History and Command Bar.

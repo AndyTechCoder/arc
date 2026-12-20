@@ -183,7 +183,14 @@ export interface MediaStatus {
     canCamera: boolean
   }
 }
+export interface ChoicePreview {
+  ticket: ID
+  skipped: number
+  sources: { name: string; count: number }[]
+}
+
 export interface ImportFile {
+  choices?: ChoicePreview
   preferences?: ArcSettingsPreview
   text: string
   name: string
@@ -321,6 +328,8 @@ export interface Requests {
   import: [undefined, ImportFile | null]
   importSettings: [{ ticket: string; selected: ArcSwitch[] }, number]
   cancelSettingsImport: [string, void]
+  importChoices: [{ ticket: ID; targets: (ID | null)[] }, number]
+  cancelChoiceImport: [ID, void]
   chooseHistory: [ID, import('./historyImport').HistorySelection]
   importHistory: [{ ticket: ID; profileId: ID }, import('./historyImport').HistoryImported]
   cancelHistoryImport: [ID, void]

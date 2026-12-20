@@ -26,6 +26,7 @@ import { CheckBox, Modal } from '../common/Controls'
 import { SymbolMark } from '../common/SymbolMark'
 import { themeValues, themeList } from '../../shared/themes'
 import type { ImportSpace } from '../../shared/transfer'
+import { ChoiceImport } from './ChoiceImport'
 import { HistoryImport } from './HistoryImport'
 import { SettingsImport } from './SettingsImport'
 import type { RoutePlan } from '../../shared/arcRoutes'
@@ -53,6 +54,7 @@ export async function chooseImport(setup?: boolean) {
         file: selected.name,
         text: selected.text,
         preferences: selected.preferences,
+        choices: selected.choices,
         setup,
       })
   } catch (e) {
@@ -78,8 +80,8 @@ export function ImportStart({ setup }: { setup?: boolean }) {
           Choose <b>StorableSidebar.json</b> for Spaces, Favorites, folders and splits.{' '}
           {regular && (
             <>
-              For Air Traffic Control, choose <b>StorableLinkRouting.json</b> after importing
-              Spaces.{' '}
+              Choose <b>StorableLinkRouting.json</b> for Air Traffic Control or{' '}
+              <b>StorableCommandBarAdditionalRanking.json</b> for Command Bar choices.{' '}
             </>
           )}
           In the file picker, press ⇧⌘G and enter
@@ -146,9 +148,18 @@ function SpaceLabel({ source, index }: { source: ImportSpace; index: number }) {
 export function ImportPreview({ panel }: { panel: Extract<Panel, { kind: 'importPreview' }> }) {
   const regular = useUI((s) => s.options.mode === 'browser')
   const plan = useMemo(
-    () => (panel.preferences ? null : preview(panel.text, regular)),
-    [panel.text, panel.preferences, regular],
+    () => (panel.preferences || panel.choices ? null : preview(panel.text, regular)),
+    [panel.text, panel.preferences, panel.choices, regular],
   )
+  if (panel.choices)
+    return (
+      <ChoiceImport
+        key={panel.choices.ticket}
+        file={panel.file}
+        preview={panel.choices}
+        choose={() => void chooseImport(panel.setup)}
+      />
+    )
   if (panel.preferences)
     return (
       <SettingsImport

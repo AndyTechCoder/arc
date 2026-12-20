@@ -3,6 +3,7 @@ import { readFile, stat, writeFile, unlink, mkdir } from 'node:fs/promises'
 import { unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Requests, ImportFile } from '../shared/bridge'
+import { previewChoices, cancelChoiceImport } from './commandImport'
 import { previewSettings, cancelSettings } from './preferenceImport'
 import { maxPreferencesSize } from './preferenceReader'
 import { localPreview } from './libraryMedia'
@@ -58,6 +59,7 @@ export async function importFile(ctx: WindowContext): Promise<ImportFile | null>
   if (canceled || !filePaths.length) return null
   const filename = filePaths[0]
   cancelSettings(ctx)
+  cancelChoiceImport(ctx)
   const name = basename(filename)
   const plist = /\.plist$/i.test(name)
   const info = await stat(filename)
@@ -68,6 +70,11 @@ export async function importFile(ctx: WindowContext): Promise<ImportFile | null>
   const header = data.toString('utf8', 0, 1024)
   if (plist || header.startsWith('bplist') || /<plist[\s>]/i.test(header))
     return { name, text: '', preferences: previewSettings(ctx, data) }
+  if (
+    /^StorableCommandBarAdditionalRanking(?:[.\s_-]|$)/i.test(name) ||
+    /"dataByProfile"\s*:/.test(header)
+  )
+    return { name, text: '', choices: await previewChoices(ctx, data) }
   return { name, text: data.toString('utf8') }
 }
 
