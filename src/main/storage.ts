@@ -7,7 +7,8 @@ import { localDay } from '../shared/membership'
 import { VisitLog } from './visits'
 import { historySearch, prepareSearch, type SearchQuery } from './historySearch'
 import { HistoryReader } from './historyReader'
-import { atomicWrite } from './atomic'
+import { atomicWrite, atomicWriteInParts } from './atomic'
+import { SidebarChunks } from './sidebarChunks'
 import { SidebarBackups } from './backups'
 import { join } from 'node:path'
 import { commandLimit, queryHash, type CommandChoice } from './commandChoices'
@@ -33,6 +34,8 @@ export class WorkspaceStore {
   private removedProfiles = new Set<ID>()
   private timer?: NodeJS.Timeout
   private dirty = false
+  private chunks = new SidebarChunks()
+  private saving?: AbortController
   private backedUp = false
   private warned = false
   onWriteError?: (error: unknown) => void
@@ -121,9 +124,7 @@ export class WorkspaceStore {
     )
       this.onSidebarChange()
     this.dirty = true
-    if (this.file && !this.timer) {
-      this.timer = setTimeout(this.scheduledFlush, 425)
-    }
+    this.schedule()
     return null
   }
 
@@ -145,12 +146,33 @@ export class WorkspaceStore {
     return this.snapshot()
   }
 
-  // Release the handle before writing. The caller of flush() can cancel a
-  // pending save (notably during quit), but a running callback must never
-  // remove its own timer list or cancel a retry installed by the write.
+  private schedule() {
+    if (this.file && !this.timer && !this.saving) this.timer = setTimeout(this.scheduledFlush, 425)
+  }
+
   private scheduledFlush = () => {
     this.timer = undefined
-    this.flush()
+    if (this.file && this.data.archive.length >= 512) void this.saveInParts(this.file)
+    else this.flush()
+  }
+
+  private async saveInParts(file: string) {
+    const controller = (this.saving = new AbortController())
+    const snapshot = this.data
+    try {
+      validateWorkspace(snapshot)
+      await atomicWriteInParts(file, this.chunks.encode(snapshot), controller.signal)
+      // A newer edit can arrive between chunks. Only a save of the current
+      // revision may clear dirty state or purge removed Profiles' backups.
+      if (!controller.signal.aborted && snapshot === this.data) this.saved()
+    } catch (error) {
+      if (!controller.signal.aborted) this.failed(error)
+    } finally {
+      if (this.saving === controller) {
+        this.saving = undefined
+        if (this.dirty) this.schedule()
+      }
+    }
   }
 
   flush() {
@@ -159,36 +181,48 @@ export class WorkspaceStore {
       clearTimeout(this.timer)
       this.timer = undefined
     }
+    // Quit, Sync and Restore require the latest tree to be durable before
+    // returning. A suspended writer must never replace this final revision.
+    this.saving?.abort()
+    this.saving = undefined
+    this.chunks.clear()
     if (!this.dirty && existsSync(this.file)) return true
     try {
       validateWorkspace(this.data)
       atomicWrite(this.file, JSON.stringify(this.data))
-      if (!this.backedUp || this.removedProfiles.size) this.backup()
-      if (this.removedProfiles.size) {
-        this.backups?.removeProfiles(this.removedProfiles)
-        this.removedProfiles.clear()
-      }
-      try {
-        this.backups?.save(this.data, 'automatic')
-      } catch (error) {
-        // A problem with a secondary copy should never block a normal save.
-        console.warn('Could not save a dated sidebar backup', error)
-      }
-      this.dirty = false
-      this.warned = false
+      this.saved()
       return true
     } catch (error) {
-      // A failed write leaves the prior file in place. Keep the dirty snapshot
-      // in memory for the next retry instead of crashing every open window.
-      this.dirty = true
-      if (!this.warned) {
-        this.warned = true
-        this.onWriteError?.(error)
-      }
-      this.timer = setTimeout(this.scheduledFlush, 5000)
-      this.timer.unref()
+      this.failed(error)
       return false
     }
+  }
+
+  private saved() {
+    if (!this.backedUp || this.removedProfiles.size) this.backup()
+    if (this.removedProfiles.size) {
+      this.backups?.removeProfiles(this.removedProfiles)
+      this.removedProfiles.clear()
+    }
+    try {
+      this.backups?.save(this.data, 'automatic')
+    } catch (error) {
+      // A problem with a secondary copy should never block a normal save.
+      console.warn('Could not save a dated sidebar backup', error)
+    }
+    this.dirty = false
+    this.warned = false
+  }
+
+  private failed(error: unknown) {
+    // Keep the dirty snapshot for retry after a transient write failure.
+    this.dirty = true
+    if (!this.warned) {
+      this.warned = true
+      this.onWriteError?.(error)
+    }
+    this.timer = setTimeout(this.scheduledFlush, 5000)
+    this.timer.unref()
   }
 }
 
