@@ -232,10 +232,33 @@ async function videoAction(action: PictureAction, url: string) {
   if (action === 'eligible') return true
   await item.requestPictureInPicture()
   if (action === 'leave') {
-    Reflect.set(globalThis, key, new WeakRef(item))
-    item.addEventListener('leavepictureinpicture', () => Reflect.deleteProperty(globalThis, key), {
-      once: true,
-    })
+    const automatic = new WeakRef(item)
+    Reflect.set(globalThis, key, automatic)
+    // The last episode can leave a stale PiP element without delivering
+    // leavepictureinpicture. Release only our own discarded player. A
+    // detached video that is still playing and a source swap in a live
+    // element both remain valid.
+    const discarded = () => {
+      if (
+        Reflect.get(globalThis, key) !== automatic ||
+        document.pictureInPictureElement !== item ||
+        item.isConnected
+      )
+        return
+      if (!item.ended && (item.readyState || item.srcObject || item.currentSrc)) return
+      void document.exitPictureInPicture().catch(() => {})
+    }
+    item.addEventListener('emptied', discarded)
+    item.addEventListener('ended', discarded)
+    item.addEventListener(
+      'leavepictureinpicture',
+      () => {
+        item.removeEventListener('emptied', discarded)
+        item.removeEventListener('ended', discarded)
+        if (Reflect.get(globalThis, key) === automatic) Reflect.deleteProperty(globalThis, key)
+      },
+      { once: true },
+    )
   }
   return true
 }

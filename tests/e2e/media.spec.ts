@@ -284,6 +284,61 @@ test('automatic picture in picture follows the visible video tab and comes back 
   await expect.poll(() => d.guest('!!document.pictureInPictureElement')).toBe(false)
 })
 
+for (const how of ['exits Picture in Picture', 'discards the player']) {
+  test(
+    'automatic picture in picture follows a replacement video when the site ' + how,
+    async ({ desktop: d }) => {
+      await film(d)
+      const here = d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
+      const visible = () => d.guest('!!document.pictureInPictureElement')
+      await start(d)
+      await expect.poll(() => inPicture(d)).toBe(true)
+      // A player may replace the element, source and URL while still in
+      // the same document. Do not grant transient activation for autoplay.
+      const exit = how === 'exits Picture in Picture'
+      await background(d).evaluate(
+        (view: Electron.WebviewTag, exit) =>
+          view.executeJavaScript(
+            `(async () => {
+      const old = document.querySelector('video')
+      const next = document.createElement('video')
+      next.id='next-episode'
+      next.muted = true
+      next.srcObject=old.srcObject.clone()
+      if(${exit}) await document.exitPictureInPicture()
+      old.replaceWith(next)
+      old.srcObject.getTracks().forEach(track=>track.stop())
+      old.srcObject=null
+      old.load()
+      history.replaceState({}, '', '?episode=2')
+      await next.play()
+      return true
+    })()`,
+            false,
+          ),
+        exit,
+      )
+      await expect.poll(() => inPicture(d)).toBe(false)
+      await here.click()
+      await d.ready('Hotel de Russie')
+      await expect.poll(() => d.guest('document.querySelector("video").videoWidth')).toBe(300)
+      for (let visit = 0; visit < 2; visit++) {
+        await start(d)
+        await expect
+          .poll(() =>
+            background(d).evaluate((view: Electron.WebviewTag) =>
+              view.executeJavaScript('document.pictureInPictureElement?.id', false),
+            ),
+          )
+          .toBe('next-episode')
+        await here.click()
+        await expect.poll(visible).toBe(false)
+        expect(await d.guest('document.querySelector("video").paused')).toBe(false)
+      }
+    },
+  )
+}
+
 test('the recording marker follows the capturing pane and clears on navigation', async ({
   desktop: d,
 }, info) => {
