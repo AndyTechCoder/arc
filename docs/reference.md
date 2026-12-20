@@ -274,6 +274,8 @@ The [toolbar measurements with a ten percent stripe](https://github.com/VictorKi
 
 A new page has a white toolbar until the first sample. The initial page surface follows View → Appearance until a paint notification, then the document's own color scheme. [The recordings before first paint](https://github.com/VictorKildahl/cra/issues/46) also show a restored tab keeping its old toolbar color while the page loads again. The browser tests hold a stylesheet and an image separately, measure the composed pixels, navigate, scroll, switch tabs and relaunch.
 
+For [a light-to-dark link in the same tab](https://github.com/VictorKildahl/cra/issues/2070), a stalled stylesheet exposed the outgoing document at 3.9 s and a white Chromium surface at 5.4 s in a Linux test. The browser gives a committed replacement 100 ms to swap frames, a project choice to avoid blanking fast links. A slower document uses the appearance canvas until its first paint. An earlier page's fallback, a same-document link and a request canceled before commit cannot cover a newer page. This doesn't alter the page's own styles or stop it from deliberately painting white.
+
 ## Peek placement and gestures
 
 [The sidebar comparison](https://github.com/VictorKildahl/cra/issues/648) shows one destination at a time. With the address in the sidebar, it follows the Peek. With the toolbar on, the card has its own 32 pt strip. The card keeps the same live web page when expanded, parked behind another tab or joined to a split. If a page warns about unsaved work, cancelling the warning keeps the draft.

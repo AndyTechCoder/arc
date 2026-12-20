@@ -22,10 +22,14 @@ async function fixtures(
       return
     }
     const hold = req.url === '/held'
-    if (req.url === '/early') {
+    if (req.url === '/early' || req.url === '/early-dark') {
+      const background =
+        req.url === '/early-dark' ? '<style>body{background:#181818;color:white}</style>' : ''
       res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' })
       res.write(
-        '<!doctype html><title>Starting</title><link href="/blocking.css" rel="stylesheet"><main>Read me</main><img src="/wait">',
+        '<!doctype html><title>Starting</title>' +
+          background +
+          '<link href="/blocking.css" rel="stylesheet"><main>Read me</main><img src="/wait">',
       )
       res.end()
       return
@@ -45,7 +49,8 @@ async function fixtures(
       <header></header><main><h1>Along the coast</h1>
       <a id="night" href="/dark">Night</a>
       <a id="day" href="/day">Day</a>
-      <a id="held" href="/held">Waiting</a>${hold ? '<img src="/wait">' : ''}</main>`)
+      <a id="held" href="/held">Waiting</a>
+      <a id="early-dark" href="/early-dark">Read after dark</a>${hold ? '<img src="/wait">' : ''}</main>`)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
@@ -209,5 +214,31 @@ test('website appearance supplies the first canvas and an unstyled body paints b
       'rgb(18, 18, 18)',
     )
     await expect.poll(async () => Math.max(...(await canvasPixel(d)))).toBeLessThan(48)
+  })
+})
+
+test('a slow replacement in the same tab covers the stale page until the new document paints', async ({
+  desktop: d,
+}, info) => {
+  await fixtures(d, async (base, release, reveal) => {
+    const p = d.page
+    await applicationAction(d, 'dark')
+    await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('dark')
+    await d.open(base + '/day')
+    await d.ready('Day')
+    await expect.poll(() => canvasPixel(d)).toEqual([245, 231, 213])
+    await d.guestClick('#early-dark')
+    await expect(p.locator('.side-row.current')).toContainText('Starting')
+    const canvas = p.locator('.page-frame.active .page-canvas')
+    await expect(canvas).toBeVisible()
+    await expect.poll(() => canvasPixel(d)).toEqual([0, 0, 0])
+    await d.snap(info.outputPath('replacement-before-paint.png'))
+    await reveal()
+    await expect(canvas).toHaveCount(0)
+    await expect.poll(() => canvasPixel(d)).toEqual([24, 24, 24])
+    await expect(p.getByRole('progressbar', { name: 'Loading page' })).toBeVisible()
+    await release()
+    await d.ready('Starting')
+    await expect(canvas).toHaveCount(0)
   })
 })

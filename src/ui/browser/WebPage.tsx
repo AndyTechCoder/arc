@@ -128,8 +128,22 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     )
       findInPage(undefined, search.query)
   })
-  function reveal() {
-    if (connected() && !get().awake[id]?.painted)
+  let paintRevision = 0
+  function waitForPaint() {
+    const revision = ++paintRevision
+    // A replacement can keep the previous document's last frame until
+    // Chromium clears it to white. Leave a fast frame swap uninterrupted.
+    // For a slow replacement use the same canvas as a newly opened tab.
+    if (!get().awake[id]?.painted) return
+    window.setTimeout(() => {
+      if (revision !== paintRevision || !connected()) return
+      change(id, (runtime) => {
+        runtime.painted = false
+      })
+    }, 100)
+  }
+  function reveal(revision: number) {
+    if (revision === paintRevision && connected() && !get().awake[id]?.painted)
       change(id, (r) => {
         r.painted = true
       })
@@ -143,7 +157,9 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     })
     if (get().awake[id]?.hasDocument) logVisit(id, false)
     // PDF viewers and empty documents can finish without a paint entry.
-    if (!get().awake[id]?.painted) requestAnimationFrame(() => requestAnimationFrame(reveal))
+    const revision = ++paintRevision
+    if (!get().awake[id]?.painted)
+      requestAnimationFrame(() => requestAnimationFrame(() => reveal(revision)))
   }
   view.addEventListener('did-finish-load', complete)
   // An aborted load may never emit did-finish-load.
@@ -151,6 +167,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   view.addEventListener('did-navigate', (e) => {
     faviconURL = ''
     if (connected()) {
+      waitForPaint()
       disposeTranslation(id)
       if (get().peekClose?.id === id || get().toast?.retry?.pageId === id)
         update((s) => {
@@ -278,6 +295,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     switch (channel) {
       case 'first-paint':
       case 'canvas-ink':
+        if (channel === 'first-paint') paintRevision++
         change(id, (r) => {
           if (channel === 'first-paint') r.painted = true
           r.darkCanvas = value === true
