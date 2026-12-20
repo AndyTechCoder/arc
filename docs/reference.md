@@ -290,6 +290,10 @@ A neutral #606062 tab on the isolated Linux desktop rendered the divider at gray
 
 In [the color comparison](https://github.com/VictorKildahl/cra/issues/669), the empty dark page follows the Space gradient. [Measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#the-empty-card-and-the-gradients-direction-arc-1174-21-nov-2026-issue-669-offline-arc) show a 17–22 level increase per channel on Dark and a 69–80 percent white layer on Light. The browser adds 20 before the window material is composited, keeping its transmission unchanged. The light opacity is interpolated from the theme's brightness. The desktop test samples four heights on dark and pastel themes and compares the pixels with the material alone.
 
+## Moving Arc settings
+
+The [saved settings inventory](https://github.com/VictorKildahl/cra/issues/1726) and the matching [field notes](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) inform the nine mappings in `src/shared/arcPreferences.ts`. The bundle identifier was checked against Arc 1.178.2. The direct Shift-click key takes precedence. The inverse interpretation of `disableShiftClickToOpenLinksInModal` is an inference and needs explicit confirmation. The selective review screen is an independent migration tool. These switches enable the corresponding local implementations and cannot restore retired services.
+
 ## Browser settings
 
 Arc’s [Advanced pane](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) links to a second destination at `arc://settings`. The [resolver observations](https://github.com/VictorKildahl/cra/issues/110) put Secure DNS in the Security section with automatic mode and no chosen endpoint. The provider templates follow [Chromium’s public list](https://github.com/chromium/chromium/blob/main/net/dns/public/doh_provider_entry.cc). Electron exposes [configureHostResolver](https://www.electronjs.org/docs/latest/api/app#appconfigurehostresolveroptions) for the process.

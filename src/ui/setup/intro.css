@@ -651,3 +651,20 @@
   font-size: 13px;
   color: light-dark(#a0223c, #ffa6a6);
 }
+
+.dialog .import-help .preferences-hint {
+  margin-top: 12px;
+  margin-bottom: 4px;
+}
+.import-help code {
+  overflow-wrap: anywhere;
+}
+.preferences-import .source-label + p {
+  margin: 12px 0;
+}
+.preferences-import .import-name {
+  line-height: 1.35;
+}
+.preferences-import .import-summary-row > small b {
+  color: var(--text, currentColor);
+}

@@ -2,7 +2,9 @@ import { app, clipboard, ShareMenu, ClipboardItem, dialog, nativeImage, protocol
 import { readFile, stat, writeFile, unlink, mkdir } from 'node:fs/promises'
 import { unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import type { Requests } from '../shared/bridge'
+import type { Requests, ImportFile } from '../shared/bridge'
+import { previewSettings, cancelSettings } from './preferenceImport'
+import { maxPreferencesSize } from './preferenceReader'
 import { localPreview } from './libraryMedia'
 import { appKit } from './appKit'
 import { uid } from '../shared/workspace'
@@ -40,19 +42,33 @@ export async function saveFile(ctx: WindowContext, { name, data }: Requests['sav
   return true
 }
 
-export async function importFile(ctx: WindowContext) {
+export async function importFile(ctx: WindowContext): Promise<ImportFile | null> {
+  const regular = ctx.options.mode === 'browser'
   const { filePaths, canceled } = await dialog.showOpenDialog(ctx.window, {
-    title: 'Import Spaces or Bookmarks',
+    title: regular ? 'Import Spaces, Bookmarks or Settings' : 'Import Spaces or Bookmarks',
     filters: [
-      { name: 'Arc Export, Bookmarks or Sidebar', extensions: ['md', 'html', 'htm', 'json', 'bak'] },
+      {
+        name: regular ? 'Arc Data and Bookmarks' : 'Arc Export, Bookmarks or Sidebar',
+        extensions: ['md', 'html', 'htm', 'json', 'bak', ...(regular ? ['plist'] : [])],
+      },
       { name: 'All Files', extensions: ['*'] },
     ],
     properties: ['openFile'],
   })
   if (canceled || !filePaths.length) return null
   const filename = filePaths[0]
-  if ((await stat(filename)).size > 40_000_000) throw Error('This file is larger than 40 MB.')
-  return { name: basename(filename), text: await readFile(filename, 'utf8') }
+  cancelSettings(ctx)
+  const name = basename(filename)
+  const plist = /\.plist$/i.test(name)
+  const info = await stat(filename)
+  if (!info.isFile()) throw Error('Choose a regular file.')
+  if (plist && info.size > maxPreferencesSize) throw Error('Choose a preferences file up to 8 MB.')
+  if (info.size > 40_000_000) throw Error('This file is larger than 40 MB.')
+  const data = await readFile(filename)
+  const header = data.toString('utf8', 0, 1024)
+  if (plist || header.startsWith('bplist') || /<plist[\s>]/i.test(header))
+    return { name, text: '', preferences: previewSettings(ctx, data) }
+  return { name, text: data.toString('utf8') }
 }
 
 export async function capture(ctx: WindowContext, { image, copy, store }: Requests['capture'][0]) {

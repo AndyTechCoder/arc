@@ -1,0 +1,36 @@
+import type { Preferences } from './types'
+
+export const arcSwitches = [
+  ['peek', 'modalEnabled'],
+  ['shiftPeek', 'shiftClickModalEntryPointEnabled'],
+  ['optionLittle', 'optionCommandClickLittleArcEntryPointEnabled'],
+  ['globalLittle', 'globalLittleBrowserHotkeyEnabled'],
+  ['tidyTabs', 'tidyTabsEnabled'],
+  ['tidyTitles', 'renamePinnedTabsEnabled'],
+  ['tidyDownloads', 'renameDownloadsEnabled'],
+  ['hoverCards', 'hoverCardsEnabled'],
+  ['instantLinks', 'instantLinksEnabled'],
+] as const satisfies readonly [keyof Preferences, string][]
+
+export type ArcSwitch = (typeof arcSwitches)[number][0]
+export type ArcSwitches = Partial<Pick<Preferences, ArcSwitch>>
+export type ArcSettingsPreview = {
+  ticket: string
+  values: ArcSwitches
+  inferredShift: boolean
+}
+
+export function switchChanges(current: Preferences, values: ArcSwitches): ArcSwitch[] {
+  return arcSwitches.flatMap(([name]) =>
+    typeof values[name] === 'boolean' && current[name] !== values[name] ? [name] : [],
+  )
+}
+
+export function suggestedSwitches(current: Preferences, preview: ArcSettingsPreview) {
+  return switchChanges(current, preview.values).filter((key) => {
+    // Don't opt people into network requests, automatic renaming or a
+    // system-wide shortcut based on an old file. Always ask about guesses.
+    if (key === 'shiftPeek' && preview.inferredShift) return false
+    return !preview.values[key] || ['peek', 'shiftPeek', 'optionLittle', 'tidyTabs'].includes(key)
+  })
+}

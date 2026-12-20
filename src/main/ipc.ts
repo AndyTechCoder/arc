@@ -7,6 +7,7 @@ import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
 import { extensionMenu } from './extensionMenu'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
+import { importSettings, cancelSettings } from './preferenceImport'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
 import { openManager, closeManager } from './savedDataWindow'
@@ -533,6 +534,8 @@ export function serveIPC(
       downloadImages(ctx, profileId, ids, namesOnly),
     permission: answerPermission,
     import: importFile,
+    importSettings: (ctx, data) => importSettings(ctx, data, registerLittle),
+    cancelSettingsImport: cancelSettings,
     chooseHistory,
     importHistory,
     cancelHistoryImport,

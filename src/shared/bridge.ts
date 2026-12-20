@@ -1,3 +1,4 @@
+import type { ArcSettingsPreview, ArcSwitch } from './arcPreferences'
 import type { ScreenQuestion, Presentation, ShareSource, SurfaceKind } from './display'
 import type { BuildNotice } from './updates'
 import type { Patch } from 'immer'
@@ -185,6 +186,7 @@ export interface MediaStatus {
   }
 }
 export interface ImportFile {
+  preferences?: ArcSettingsPreview
   text: string
   name: string
 }
@@ -312,6 +314,8 @@ export interface Requests {
   ]
   permission: [{ id: ID; allow: boolean; save: boolean }, void]
   import: [undefined, ImportFile | null]
+  importSettings: [{ ticket: string; selected: ArcSwitch[] }, number]
+  cancelSettingsImport: [string, void]
   chooseHistory: [ID, import('./historyImport').HistorySelection]
   importHistory: [{ ticket: ID; profileId: ID }, import('./historyImport').HistoryImported]
   cancelHistoryImport: [ID, void]

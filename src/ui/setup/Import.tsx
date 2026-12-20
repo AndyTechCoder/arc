@@ -27,6 +27,7 @@ import { SymbolMark } from '../common/SymbolMark'
 import { themeValues, themeList } from '../../shared/themes'
 import type { ImportSpace } from '../../shared/transfer'
 import { HistoryImport } from './HistoryImport'
+import { SettingsImport } from './SettingsImport'
 
 export async function exportFile(kind: 'markdown' | 'html') {
   const markdown = kind === 'markdown'
@@ -44,7 +45,14 @@ export async function exportFile(kind: 'markdown' | 'html') {
 export async function chooseImport(setup?: boolean) {
   try {
     const selected = await request('import', undefined)
-    if (selected) present({ kind: 'importPreview', file: selected.name, text: selected.text, setup })
+    if (selected)
+      present({
+        kind: 'importPreview',
+        file: selected.name,
+        text: selected.text,
+        preferences: selected.preferences,
+        setup,
+      })
   } catch (e) {
     notifyError(e)
   }
@@ -69,6 +77,12 @@ export function ImportStart({ setup }: { setup?: boolean }) {
           Arc’s Application Support folder. In the file picker, press ⇧⌘G and enter the path below.
         </p>
         <code>~/Library/Application Support/Arc/</code>
+        {regular && (
+          <>
+            <p className="preferences-hint">To review saved Peek, Little Arc and Max settings, choose</p>
+            <code>~/Library/Preferences/company.thebrowser.Browser.plist</code>
+          </>
+        )}
       </div>
       {regular && (
         <button className="history-choice" onClick={() => showHistory(true)}>
@@ -122,6 +136,19 @@ function SpaceLabel({ source, index }: { source: ImportSpace; index: number }) {
 }
 
 export function ImportPreview({ panel }: { panel: Extract<Panel, { kind: 'importPreview' }> }) {
+  if (panel.preferences)
+    return (
+      <SettingsImport
+        key={panel.preferences.ticket}
+        file={panel.file}
+        preview={panel.preferences}
+        choose={() => void chooseImport(panel.setup)}
+      />
+    )
+  return <SpaceImport panel={panel} />
+}
+
+function SpaceImport({ panel }: { panel: Extract<Panel, { kind: 'importPreview' }> }) {
   const plan = useMemo(() => preview(panel.text), [panel.text])
   const options = useMemo(() => (plan instanceof Error ? [] : plan.spaces.map(counts)), [plan])
   const [selection, select] = useState(() =>

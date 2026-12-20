@@ -74,6 +74,14 @@ When a top-level page reports an input edit, Arc Rebuilt keeps a flag in memory 
 - **View Archive** lets you remove archived tabs. **View Downloads** manages download records and files. Exports, copies and backups you keep are separate.
 - Incognito uses a separate in-memory session and disables extensions and online suggestions. Downloaded files, anything you copy or share, and records held by sites, networks and your operating system may remain after the window closes.
 
+### Settings import
+
+Arc Rebuilt reads the preferences file you choose, up to 8 MB. The main process checks the top-level dictionary for Boolean switches in a binary or XML property list. The preview receives the filename, matching switches and a one-use reference that expires in ten minutes. Closing it leaves your settings unchanged. Choosing a new file invalidates the previous review. The original file stays untouched.
+
+The supported switches control Peek for external links and Shift-clicks, Little Arc on Option-Command-click and its global shortcut, Tidy Tabs, Tidy Tab Titles, Tidy Downloads, 5-Second Previews and Instant Links. Only settings that differ appear for selection. Changes apply across Profiles. Turning on the global shortcut, automatic renaming, link previews or instant search results requires a separate checkmark. Hovering can contact a site before you click. Instant Links can send searches to Bing. Automatic download renaming changes filenames on disk.
+
+Missing values keep their current settings. The importer ignores account data, sign-ins, shortcuts other than the Little Arc switch, sync settings and automatic enrollment in future Max features. An older Shift-click preference has an inferred meaning. The preview labels that choice and leaves it unchecked.
+
 ### History import
 
 Only a regular browser window can import a History file. Quit the source browser first so its recent visits have been written to disk. A background worker opens the selected SQLite file read-only and closes it before confirmation. It keeps a temporary in-memory copy of eligible HTTP and HTTPS addresses, page titles and visit times. It does not open the pages, fetch icons or read stored cookies and passwords. Addresses may contain sensitive query strings and titles may contain personal information. These will be visible in the destination Profile’s History and Command Bar.

@@ -10,6 +10,7 @@ import {
   type Patch,
 } from 'immer'
 import type { Bootstrap, Events, MediaStatus, PermissionRequest, PageHistory } from '../shared/bridge'
+import type { ArcSettingsPreview } from '../shared/arcPreferences'
 import type { RecentService } from '../shared/preview'
 import type { SplitDrop } from '../shared/splitDrop'
 import type { ID, Page, Position, Theme, Workspace } from '../shared/types'
@@ -103,7 +104,13 @@ export type Panel =
   | { kind: 'openIn' }
   | { kind: 'shortcuts' }
   | { kind: 'import'; setup?: boolean }
-  | { kind: 'importPreview'; file: string; text: string; setup?: boolean }
+  | {
+      kind: 'importPreview'
+      file: string
+      text: string
+      preferences?: ArcSettingsPreview
+      setup?: boolean
+    }
   | { kind: 'clearData'; profileId?: ID }
   | { kind: 'extensions' }
   | { kind: 'developer' }
