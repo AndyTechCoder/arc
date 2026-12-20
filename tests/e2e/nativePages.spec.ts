@@ -249,6 +249,18 @@ test('the scaled page behind Peek stays live, then drops its temporary frames', 
       return green - blue
     })
   await expect.poll(channels).toBeGreaterThan(70)
+  // Losing the video track must not leave a scaled page frozen for the
+  // lifetime of the Peek. Simulate the stream ending at its source.
+  await video.evaluate((v: HTMLVideoElement) => {
+    const [track] = (v.srcObject as MediaStream).getVideoTracks()
+    v.dataset.beforeLoss = 'true'
+    track.stop()
+    track.dispatchEvent(new Event('ended'))
+  })
+  await expect(owner.locator('video.page-layer.painted:not([data-before-loss])')).toBeVisible()
+  await expect(owner.locator('iframe')).toHaveCount(1)
+  await expect(owner.locator('video')).toHaveCount(1)
+  await expect.poll(channels).toBeGreaterThan(70)
   await owner.evaluate((v: Electron.WebviewTag) =>
     v.executeJavaScript('document.body.style.background="#3155ff"'),
   )

@@ -57,7 +57,7 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     } else if (optional) return
     present(signal)
   }
-  async function stream(signal: AbortSignal) {
+  async function stream(signal: AbortSignal, ready: () => void, lost: () => void) {
     const host = document.createElement('iframe')
     host.name = 'page-' + crypto.randomUUID()
     host.allow = "display-capture 'self'"
@@ -65,7 +65,11 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     host.tabIndex = -1
     host.setAttribute('aria-hidden', 'true')
     view.append(host)
-    const discard = () => host.remove()
+    const discard = () => {
+      const child = host.contentWindow as (Window & { layerClosed?: boolean }) | null
+      if (child) child.layerClosed = true
+      host.remove()
+    }
     signal.addEventListener('abort', discard)
     const granted = await send({ op: 'underlay', frame: host.name })
     if (signal.aborted) return
@@ -91,24 +95,45 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       video.remove()
       discard()
     })
-    media.getVideoTracks()[0]?.addEventListener(
-      'ended',
-      () => {
-        if (signal.aborted) return
-        video.remove()
-        painted = false
-        void fallback(signal)
-      },
-      { once: true, signal },
-    )
+    media.getVideoTracks()[0]?.addEventListener('ended', lost, { once: true, signal })
+    video.addEventListener('error', lost, { once: true, signal })
     view.append(video)
     video.requestVideoFrameCallback(() => {
       if (signal.aborted) return
+      ready()
       video.classList.add('painted')
       view.querySelector('.page-layer.still')?.remove()
       present(signal)
     })
     await video.play()
+  }
+  // A temporary compositor frame can disappear during a focus change or
+  // end before the video element presents its first frame. Keep the still
+  // until its replacement paints and limit retries to this one overlay.
+  function connect(signal: AbortSignal, attempt = 0) {
+    if (signal.aborted) return
+    const controller = new AbortController()
+    const active = AbortSignal.any([signal, controller.signal])
+    let started = false
+    const timeout = setTimeout(recover, 1800)
+    active.addEventListener('abort', () => clearTimeout(timeout), { once: true })
+    function recover() {
+      if (active.aborted) return
+      controller.abort()
+      if (started) painted = false
+      void fallback(signal)
+      if (attempt >= 2) return
+      const retry = setTimeout(() => connect(signal, attempt + 1), attempt ? 360 : 80)
+      signal.addEventListener('abort', () => clearTimeout(retry), { once: true })
+    }
+    void stream(
+      active,
+      () => {
+        started = true
+        clearTimeout(timeout)
+      },
+      recover,
+    ).catch(recover)
   }
   function cover(value: boolean, motion = false) {
     if (stopped) return
@@ -126,10 +151,7 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     const { signal } = current
     const timer = setTimeout(() => void fallback(signal), 260)
     signal.addEventListener('abort', () => clearTimeout(timer))
-    void stream(signal).catch((e) => {
-      if (!signal.aborted) console.warn('Page layer unavailable', e.name, e.message)
-      void fallback(signal)
-    })
+    connect(signal)
     if (motion) void fallback(signal, true)
   }
   function release() {
