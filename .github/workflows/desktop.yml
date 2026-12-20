@@ -162,6 +162,12 @@ jobs:
             test-player/settings-*/**/*2x.png
             test-player/settings-*/**/settings-types-*.png
           retention-days: 3
+      - name: Compare Services registration with a plain AppKit menu after a failed Mac check
+        if: failure() && github.event_name == 'push' && contains(github.event.head_commit.message, '[type-samples]')
+        timeout-minutes: 1
+        run: |
+          xcrun clang -fobjc-arc -framework AppKit tests/mac/services.m -o "$RUNNER_TEMP/check-services"
+          "$RUNNER_TEMP/check-services"
       - name: Measure window materials on the hosted desktop
         continue-on-error: true
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[sample-material]')
