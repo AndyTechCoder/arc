@@ -30,9 +30,17 @@ static void fontTrait(NSMenu *menu, NSString *title, NSFontTraitMask mask) {
 @end
 @implementation ArcEditMenu
 + (void)install:(id)sender {
+  NSMenu *application = NSApp.mainMenu.itemArray.firstObject.submenu;
+  // Electron builds the Services submenu before replacing the main
+  // menu. A second application menu can leave the registered one on
+  // the detached tree. Bind the submenu that actually got installed.
+  NSMenuItem *services = [application itemWithTitle:@"Services"];
+  if (services) {
+    if (!services.submenu) services.submenu = [[NSMenu alloc] initWithTitle:services.title];
+    if (NSApp.servicesMenu != services.submenu) NSApp.servicesMenu = services.submenu;
+  }
   // The original app menu shows a decorative Command-heart in the key
   // equivalent column. Never replace a user-assigned shortcut.
-  NSMenu *application = NSApp.mainMenu.itemArray.firstObject.submenu;
   NSMenuItem *makeDefault = [application itemWithTitle:@"Set as Default Browser"];
   if (makeDefault && !makeDefault.keyEquivalent.length) {
     makeDefault.keyEquivalent = @"♡";

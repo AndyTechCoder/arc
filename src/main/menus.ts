@@ -291,7 +291,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
         divider,
         ...(mac
           ? [
-              { role: 'services' as const },
+              { role: 'services' as const, label: 'Services' },
               divider,
               windowItem('hideArc', 'Hide Arc'),
               windowItem('hideOthers', 'Hide Other Windows'),
