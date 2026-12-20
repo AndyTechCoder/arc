@@ -77,6 +77,13 @@ export function newSpaceTravel(points: number, width: number) {
   return width * (1 - 1 / (1 + (0.075 * Math.max(0, points)) / width))
 }
 
+// Resume from the current presentation of a rebounding column. Input
+// distance is nonlinear, so reusing the display offset would jump inward.
+export function newSpaceInput(offset: number, width: number) {
+  if (offset <= 0 || width <= 0) return 0
+  return (offset * width) / (0.075 * Math.max(width - offset, 0.001))
+}
+
 // Response 0.4 s, damping fraction 0.8. Use the absolute lift time, not
 // the number of animation frames, so a missed frame cannot stretch the ring.
 export function edgeReturn(elapsedMs: number) {

@@ -10,6 +10,7 @@ import {
   trackpadTravel,
   NewSpacePull,
   newSpaceTravel,
+  newSpaceInput,
   pageProgress,
   recedingSidebar,
   settledProgress,
@@ -202,6 +203,19 @@ export function usePaging() {
       }
       animation = requestAnimationFrame(draw)
     }
+    function resumeEdge(now: number) {
+      if (!drag || !animation || drag.route.kind !== 'end') return
+      cancelAnimationFrame(animation)
+      animation = 0
+      const offset = Number(style.getPropertyValue('--swipe-progress')) * drag.width
+      drag.travel = newSpaceInput(offset, drag.width)
+      drag.last = now - 42
+      drag.speed = 0
+      // The new gesture owns its own hold interval. Resuming a visible
+      // ring is not a fresh threshold crossing for haptic feedback.
+      drag.pull = new NewSpacePull()
+      drag.pull.update(offset, now)
+    }
     function wheel(e: WheelEvent) {
       let target = e.target instanceof Element ? e.target : null
       if (target?.matches('.theme-layer') && get().panel?.kind === 'theme')
@@ -253,6 +267,7 @@ export function usePaging() {
       priorDelta = dx
       lastScroll = now
       if (fresh) {
+        resumeEdge(now)
         momentum = false
         scrollingCards = false
       }
@@ -311,6 +326,7 @@ export function usePaging() {
       if (phase === 'begin') {
         touching = true
         coasting = momentum = scrollingCards = false
+        resumeEdge(performance.now())
         if (!animation && drag) {
           clearTimeout(idle)
           idle = window.setTimeout(() => settle(), 10000)

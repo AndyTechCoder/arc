@@ -15,6 +15,7 @@ import {
   SidebarWheel,
   NewSpacePull,
   newSpaceTravel,
+  newSpaceInput,
 } from '../../src/shared/paging'
 
 test('the Library and Spaces keep a fixed page footprint, and only the edge travel stretches', () => {
@@ -146,4 +147,19 @@ test('a notched wheel subtracts reversals and ignores the entire 250 ms cooldown
   assert.equal(wheel.add(0.25, 895), 0)
   assert.equal(wheel.add(0.75, 905), 0)
   assert.equal(wheel.add(0.01, 908), 1)
+})
+
+test('a second pull can catch the returning edge without a position jump', () => {
+  for (const width of [164, 228, 263, 404]) {
+    for (const delta of [1, 26, 151, 400, 1120]) {
+      const travel = newSpaceTravel(delta, width)
+      assert.ok(Math.abs(newSpaceInput(travel, width) - delta) < 1e-9)
+      for (const elapsed of [0, 16, 60, 120, 220]) {
+        const current = travel * edgeReturn(elapsed)
+        const input = newSpaceInput(current, width)
+        assert.ok(Math.abs(newSpaceTravel(input, width) - current) < 1e-9)
+        assert.ok(newSpaceTravel(input + 2, width) > current)
+      }
+    }
+  }
 })

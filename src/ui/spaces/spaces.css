@@ -1237,21 +1237,23 @@
   filter: drop-shadow(0 1.5px 3px #0003);
 }
 .space-disc {
-  display: block;
+  display: grid;
+  place-items: center;
   width: 30px;
   height: 30px;
   position: relative;
+  border-radius: 50%;
   --progress: color(display-p3 0.153 0.008 0.761);
   --plus: color(display-p3 0.153 0.008 0.761 / 0.85);
   --center: #ffffff70;
   --activated: white;
-  transform-style: preserve-3d;
-  transition: transform 0.2s ease-in-out;
+  background: var(--progress);
+  color: var(--activated);
 }
 .space-disc.night {
   --progress: rgb(255 255 255 / 93%);
   --plus: rgb(255 255 255 / 80%);
-  --center: rgb(0 0 0 / 22%);
+  --center: rgb(0 0 0 / 39%);
   --activated: rgb(0 0 0 / 68%);
 }
 .light-ink .new-space-edge .space-disc:not(.night) {
@@ -1260,61 +1262,67 @@
   --progress: white;
   --activated: #1e29ff;
 }
-.disc-face,
-.disc-back {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  backface-visibility: hidden;
-}
-.disc-face {
-  background: var(--center);
-  color: var(--plus);
-}
-.disc-back {
-  background: var(--progress);
-  color: var(--activated);
-}
-.disc-face::before,
-.disc-face::after,
-.disc-back::before,
-.disc-back::after {
+.space-disc::before,
+.space-disc::after {
   content: '';
   position: absolute;
+  z-index: 1;
   width: 12px;
   height: 2px;
   border-radius: 1px;
   background: currentColor;
 }
-.disc-face::after,
-.disc-back::after {
+.space-disc::after {
   transform: rotate(90deg);
 }
-.disc-face path {
-  stroke: var(--progress);
-  stroke-width: 2.5;
-  stroke-dasharray: var(--ring, 0) 1;
-}
-.new-space-edge .disc-back {
-  transform: rotateY(180deg);
+.new-space-edge .space-disc {
+  background: var(--center);
+  color: var(--plus);
 }
 .new-space-edge.full .space-disc {
-  transform: rotateY(180deg);
+  color: var(--activated);
 }
-.new-space-edge.full .edge-progress {
-  animation: edge-tick 0.2s ease-in-out;
+/* Keep the dark plus the same shade as the open center. The cross
+   disappears on the first frame, then emerges as the ring closes. */
+.new-space-edge.full .space-disc.night {
+  color: rgb(44 44 44);
+}
+/* The drag drives the arc directly. Only the thickness animates.
+   Radius + half the stroke stays at 15 pt throughout both springs. */
+.space-disc circle {
+  stroke: var(--progress);
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  stroke-dasharray: var(--ring, 0) 1;
+  transition:
+    r var(--disc-clear),
+    stroke-width var(--disc-clear);
+}
+.new-space-edge.full circle {
+  r: 7.5px;
+  stroke-width: 15px;
+  transition:
+    r var(--disc-fill),
+    stroke-width var(--disc-fill);
+}
+@starting-style {
+  .new-space-edge.full:not(.exiting) circle {
+    r: 13.75px;
+    stroke-width: 2.5px;
+  }
+}
+.new-space-edge.full .space-disc {
+  animation: edge-tick 190ms ease-in-out;
 }
 .new-space-edge.exiting {
   --shown: 1;
   --ring: 1;
   animation: edge-depart 100ms ease-out both;
 }
-.new-space-edge.exiting .edge-progress {
+.new-space-edge.exiting .space-disc {
   animation: none;
 }
-.new-space-edge.exiting .space-disc {
+.new-space-edge.exiting circle {
   transition: none;
 }
 @keyframes edge-depart {
@@ -1328,8 +1336,14 @@
   }
 }
 @keyframes edge-tick {
-  50% {
-    scale: 1.14;
+  14% {
+    scale: 1;
+  }
+  57% {
+    scale: 1.15;
+  }
+  100% {
+    scale: 1;
   }
 }
 

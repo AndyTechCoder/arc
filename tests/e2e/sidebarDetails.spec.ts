@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { createWorkspace, newSpace, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
 import { expect, test } from './browser'
 
@@ -187,4 +187,158 @@ test('Favorite artwork honors the chosen page, custom icons and exact site names
   await expect(tiles.locator('.favicon-placeholder')).toHaveCount(2)
   await d.page.mouse.move(600, 300)
   await d.snap(info.outputPath('favorite-artwork.png'))
+})
+
+test('the last Space fills the plus from the rim on the same pull and clears it on reversal', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  const profile = data.profiles[0].id
+  data.spaces[0].icon = 'symbol:planet'
+  data.spaces[1].icon = 'symbol:bookmark'
+  const temp = newSpace('Temp', profile, {
+    ...emptyTheme,
+    appearance: 'dark',
+    angle: 180,
+    intensity: 1,
+    colors: ['#454545', '#45434d'],
+  })
+  data.spaces.push(newSpace('Cloud', profile, undefined, 'symbol:cloud'), temp)
+  const spaceId = (data.lastSpaceId = temp.id)
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  data.settings.appearance = 'dark'
+  data.settings.sidebarWidth = 263
+  openTab(data, 'https://github.com/', { spaceId, zone: 'favorites' }, 'GitHub', false).sleeping = true
+  openTab(data, 'https://example.com/', { spaceId, zone: 'pinned' }, 'Example Domain', false).sleeping =
+    true
+  const page = openTab(data, d.url, { spaceId, zone: 'today' })
+  page.name = 'Cra - Free, open-source Arc alternative'
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) => {
+    w.setContentSize(1183, 785)
+    w.webContents.send('arc:notice:buildNotice', { number: 888888, kind: 'available' })
+  })
+  await win.dispose()
+  await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([1183, 785])
+  const rail = p.locator('.sidebar')
+  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const width = Number(await grip.getAttribute('aria-valuenow'))
+  if (width !== 263) {
+    const start = (await grip.boundingBox())!
+    const x = start.x + start.width / 2
+    await p.mouse.move(x, 185)
+    await p.mouse.down()
+    await p.mouse.move(x + 263 - width, 185, { steps: 4 })
+    await p.mouse.up()
+  }
+  await p.mouse.move(650, 300)
+  await expect(rail).toHaveCSS('width', '263px')
+  await expect(rail.locator('.space-name')).toHaveText('Temp')
+  await expect(rail.locator('.build-offer')).toBeVisible()
+  await d.snap(info.outputPath('sidebar-last.png'))
+  expect(await rail.locator('.pinned .favicon-placeholder').boundingBox()).toEqual({
+    x: 19,
+    y: 197,
+    width: 14,
+    height: 14,
+  })
+  expect(await rail.locator('.side-row.current').boundingBox()).toEqual({
+    x: 8,
+    y: 285,
+    width: 247,
+    height: 36,
+  })
+  await d.scrollPhase('begin')
+  // Pause in the input task so that even a slow compositor samples the
+  // same point in the pulse. The translation stays outside that pulse.
+  const pull = (dx: number, ms: number) =>
+    rail.evaluate(
+      (node, { dx, ms }) => {
+        node.dispatchEvent(new WheelEvent('wheel', { deltaX: dx, bubbles: true, cancelable: true }))
+        const disc = node.querySelector<HTMLElement>('.space-disc')!
+        const circle = disc.querySelector('circle')!
+        const animations = disc.getAnimations({ subtree: true })
+        for (const a of animations) {
+          a.pause()
+          a.currentTime = ms
+        }
+        const style = getComputedStyle(circle)
+        const radius = parseFloat(style.r)
+        const half = parseFloat(style.strokeWidth) / 2
+        const box = disc.getBoundingClientRect()
+        return {
+          full: !!disc.closest('.full'),
+          inner: radius - half,
+          outer: radius + half,
+          diameter: box.width,
+          height: box.height,
+          cx: box.x + box.width / 2,
+          cy: box.y + box.height / 2,
+          fraction: Number(
+            disc.closest<HTMLElement>('.new-space-edge')!.style.getPropertyValue('--ring'),
+          ),
+        }
+      },
+      { dx, ms },
+    )
+  const partial = await pull(216, 0)
+  expect(partial.full).toBe(false)
+  expect(partial.fraction).toBeCloseTo(0.678, 2)
+  expect(partial.cx).toBeCloseTo(236, 1)
+  expect(partial.inner).toBeCloseTo(12.5, 1)
+  await d.snap(info.outputPath('sidebar-partial.png'))
+  const peak = await pull(156, 108)
+  expect(peak.full).toBe(true)
+  expect(peak.cx).toBeCloseTo(236, 1)
+  expect(peak.cy).toBeCloseTo(392.5, 1)
+  expect(peak.diameter).toBeCloseTo(34.5, 1)
+  expect(peak.height).toBeCloseTo(peak.diameter, 1)
+  expect(peak.outer).toBeCloseTo(15, 2)
+  expect(peak.inner).toBeCloseTo(3, 0)
+  await d.snap(info.outputPath('sidebar-pulse.png'))
+  await rail.evaluate((el) =>
+    el
+      .querySelector('.space-disc')!
+      .getAnimations({ subtree: true })
+      .forEach((a) => a.finish()),
+  )
+  await d.snap(info.outputPath('sidebar-full.png'))
+  const back = await pull(-156, 100)
+  expect(back.full).toBe(false)
+  expect(back.cx).toBeCloseTo(236, 1)
+  expect(back.diameter).toBe(30)
+  expect(back.outer).toBeCloseTo(15, 2)
+  expect(back.inner).toBeCloseTo(8.25, 0)
+  await d.snap(info.outputPath('sidebar-reversal.png'))
+  // Deliver two consecutive phases before the first return finishes.
+  // A new gesture can grab the moving column on its first wheel event.
+  await p.evaluate(() => {
+    const off = window.arc.on('scrollPhase', (phase) => {
+      if (phase === 'begin') {
+        document.body.dataset.resumed = 'true'
+        off()
+      }
+    })
+  })
+  const handle = await d.app.browserWindow(p)
+  await handle.evaluate((w) => {
+    w.webContents.send('arc:notice:scrollPhase', 'end')
+    w.webContents.send('arc:notice:scrollPhase', 'begin')
+  })
+  await handle.dispose()
+  await expect(p.locator('body')).toHaveAttribute('data-resumed', 'true')
+  const again = await pull(448, 0)
+  expect(again.full).toBe(true)
+  await pull(-448, 0)
+  await d.scrollPhase('end')
+  await expect(rail.locator('.new-space-edge')).toHaveCount(0)
+  await expect(rail.locator('.space-name')).toHaveText('Temp')
+  expect((await d.snapshot()).spaces).toHaveLength(4)
 })

@@ -1,23 +1,11 @@
 // Hand-lettered display title. Each character moves separately during the
 // reveal. The accessible heading remains one uninterrupted sentence.
 import type { CSSProperties } from 'react'
-import { spring } from '../../shared/spring'
-
-// Sample the underdamped step response once. CSS can then advance every
-// letter and the arrow on the same timeline without a JavaScript frame loop.
-function rise(period: number, damping: number, duration: number) {
-  const count = Math.ceil(duration * 60)
-  const sample = spring(period, damping)
-  const values = Array.from({ length: count }, (_, i) =>
-    Number(sample((i * duration * 1000) / count)[0].toFixed(5)),
-  )
-  values.push(1)
-  return duration + 's linear(' + values.join(',') + ')'
-}
+import { springTiming } from '../../shared/spring'
 
 export const welcomeMotion = {
-  '--letter-rise': rise(1.2, 0.93, 1.4),
-  '--arrow-rise': rise(1.53, 0.87, 1.3),
+  '--letter-rise': springTiming(1.2, 0.93, 1.4),
+  '--arrow-rise': springTiming(1.53, 0.87, 1.3),
 } as CSSProperties
 
 const round =

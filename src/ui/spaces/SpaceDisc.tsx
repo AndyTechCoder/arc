@@ -1,4 +1,11 @@
+import type { CSSProperties } from 'react'
+import { springTiming } from '../../shared/spring'
 import { useUI } from '../store'
+
+const feedback = {
+  '--disc-fill': springTiming(0.245, 1, 0.32),
+  '--disc-clear': springTiming(0.32, 0.81, 0.26),
+} as CSSProperties
 
 export function SpaceDisc({ edge = false }: { edge?: boolean }) {
   const dark = useUI((s) =>
@@ -7,20 +14,23 @@ export function SpaceDisc({ edge = false }: { edge?: boolean }) {
   return (
     <span aria-hidden className={'space-disc' + (dark ? ' night' : '')}>
       {edge && (
-        <span className="disc-face">
-          <svg viewBox="0 0 30 30" width="30" height="30" fill="none">
-            <path pathLength="1" d="M15 1.25a13.75 13.75 0 1 0 0 27.5a13.75 13.75 0 1 0 0-27.5" />
-          </svg>
-        </span>
+        <svg viewBox="0 0 30 30" width="30" height="30" fill="none">
+          <circle
+            cx="15"
+            cy="15"
+            r="13.75"
+            pathLength="1"
+            transform="rotate(-90 15 15) translate(0 30) scale(1 -1)"
+          />
+        </svg>
       )}
-      <span className="disc-back" />
     </span>
   )
 }
 
 export function NewSpaceEdge({ exiting = false }: { exiting?: boolean }) {
   return (
-    <div className={'new-space-edge' + (exiting ? ' full exiting' : '')} aria-hidden>
+    <div className={'new-space-edge' + (exiting ? ' full exiting' : '')} style={feedback} aria-hidden>
       <div className="edge-glow" />
       <div className="edge-progress">
         <SpaceDisc edge />

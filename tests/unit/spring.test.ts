@@ -39,3 +39,21 @@ test('the link fades on its own spring, delayed by 35% of the response on close'
   assert.equal(peekProgress(78.75, true).image, 0)
   assert.ok(Math.abs(peekProgress(118.75, true).image - 0.528) < 0.001)
 })
+
+test('the last Space ring closes inward without overshoot and releases with a separate response', () => {
+  const fill = spring(0.245, 1, 12.5, 0)
+  const release = spring(0.32, 0.81, 0, 12.5)
+  assert.deepEqual(fill(0), [12.5, 0])
+  for (let ms = 0; ms <= 300; ms += 5) {
+    const [hole, rate] = fill(ms)
+    assert.ok(hole >= 0 && rate <= 0)
+    assert.ok(hole >= fill(ms + 5)[0])
+  }
+  assert.ok(Math.abs(fill(50)[0] - 7.9) < 0.1)
+  assert.ok(Math.abs(fill(100)[0] - 3.43) < 0.1)
+  assert.ok(Math.abs(release(100)[0] - 8.25) < 0.15)
+  const [radius, velocity] = release(80)
+  const reverse = spring(0.245, 1, radius, 0, velocity)
+  assert.deepEqual(reverse(0), [radius, velocity])
+  assert.ok(Math.abs((reverse(0.01)[0] - radius) * 100000 - velocity) < 0.1)
+})
