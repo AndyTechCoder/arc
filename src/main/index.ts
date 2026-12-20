@@ -472,7 +472,18 @@ if (!testing && !app.requestSingleInstanceLock()) {
     if (!mac || testing) app.quit()
   })
   app.on('activate', () => {
-    if (!recentBrowser() && workspace) mainBrowser()
+    if (!workspace) return
+    const recent = recentBrowser()
+    // A minimized NSWindow stays in the window list. A Dock click should
+    // restore that session when nothing else is frontmost, without raising
+    // a background browser over a visible window in a different Space.
+    if (
+      !recent ||
+      ![...windows.values()].some(
+        ({ window }) => !window.isDestroyed() && window.isVisible() && !window.isMinimized(),
+      )
+    )
+      mainBrowser()
   })
   app
     .whenReady()

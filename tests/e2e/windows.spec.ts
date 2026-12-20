@@ -444,3 +444,47 @@ test('the empty card holds the undocked sidebar through blur then releases it wh
   await p.mouse.move(618, 282)
   await expect(root).not.toHaveClass(/edge/)
 })
+
+test('Dock activation brings back the last browser with its draft when no window remains visible', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.querySelector('input').value='Unsent message'")
+  const win = await d.app.browserWindow(d.page)
+  const activate = () =>
+    d.app.evaluate(({ app }) => {
+      app.emit('activate', { preventDefault() {} }, false)
+    })
+  const shown = () => win.evaluate((w) => w.isVisible() && !w.isMinimized())
+  const minimize = process.platform === 'darwin' || process.env.ARC_TEST_WINDOW_MANAGER === '1'
+  try {
+    // Xvfb without a window manager cannot iconify a client. Exercise the
+    // same Dock handler with an explicitly hidden window on that host.
+    await win.evaluate((w, minimize) => (minimize ? w.minimize() : w.hide()), minimize)
+    await expect.poll(shown).toBe(false)
+    if (minimize) await expect.poll(() => win.evaluate((w) => w.isMinimized())).toBe(true)
+    const before = d.app.windows().length
+    await activate()
+    await expect.poll(shown).toBe(true)
+    expect(d.app.windows()).toHaveLength(before)
+    expect(await d.guest("document.querySelector('input').value")).toBe('Unsent message')
+    const next = d.app.waitForEvent('window')
+    await d.page.evaluate(() => window.arc.request('openWindow', { mode: 'settings' }))
+    const settings = await next
+    await expect(settings.getByRole('tab', { name: 'General' })).toBeVisible()
+    const preferences = await d.app.browserWindow(settings)
+    await expect.poll(() => preferences.evaluate((w) => w.isVisible())).toBe(true)
+    await win.evaluate((w) => w.hide())
+    await activate()
+    expect(await shown()).toBe(false)
+    await preferences.dispose()
+    await closeNative(d, settings)
+    await activate()
+    await expect.poll(shown).toBe(true)
+    expect(await d.guest("document.querySelector('input').value")).toBe('Unsent message')
+  } finally {
+    await win.dispose()
+  }
+})
