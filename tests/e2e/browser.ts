@@ -381,6 +381,13 @@ export const test = base.extend<Fixtures>({
             (uri === '/ding' ? '/ding.wav' : '/long.wav?' + uri.slice(1)) +
             '"></audio>',
         )
+      } else if (uri === '/feed' || uri === '/manual-feed') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(`<!doctype html><title>Reading list</title><body><input value="Testing">
+        <script>
+        if(location.pathname === '/manual-feed') history.scrollRestoration='manual'
+        window.expandList = () => document.body.style.height = '3000px'
+        </script>`)
       } else if (uri === '/cached') {
         res.writeHead(200, { 'Cache-Control': 'max-age=7200, immutable', 'Content-Type': 'text/plain' })
         res.end(String(++hits))

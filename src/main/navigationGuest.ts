@@ -4,21 +4,25 @@ import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { forgetTransfers, ownsPage, type Handoff } from './ownership'
 import { fromGuest, type WindowContext } from './windows'
-import type { SavedNavigation } from './navigation'
+import { ReadingPositions, type ScrollOffset } from './navigation'
 
 type Launch = Requests['prepareGuest'][0]
-const live = new WeakMap<WebContents, Launch>()
+const live = new WeakMap<WebContents, { profileId: string; positions: ReadingPositions }>()
 
 export function clearNavigation(ctx: WindowContext, profileId: string, urls?: Set<string>) {
   forgetTransfers(ctx, profileId)
   for (const guest of webContents.getAllWebContents()) {
-    if (live.get(guest)?.profileId !== profileId || fromGuest(guest)?.library !== ctx.library) continue
+    const tracked = live.get(guest)
+    if (tracked?.profileId !== profileId || fromGuest(guest)?.library !== ctx.library) continue
     const history = guest.navigationHistory
-    if (!urls) history.clear()
-    else
+    if (!urls) {
+      tracked.positions.forget()
+      history.clear()
+    } else
       for (let i = history.length() - 1; i >= 0; i--) {
-        if (i !== history.getActiveIndex() && urls.has(history.getEntryAtIndex(i)?.url ?? ''))
-          history.removeEntryAtIndex(i)
+        if (!urls.has(history.getEntryAtIndex(i)?.url ?? '')) continue
+        if (i === history.getActiveIndex()) tracked.positions.clearCurrent()
+        else if (history.removeEntryAtIndex(i)) tracked.positions.forget(i)
       }
   }
 }
@@ -33,47 +37,46 @@ export function startNavigation(
   whenMoved(guest, (next) => {
     ctx = next
   })
-  live.set(guest, launch)
   const { library } = ctx
   const { pageId, profileId, url } = launch
   const saved = !adopted && webURL(url) ? library.navigation(profileId, pageId, url) : undefined
   const history = guest.navigationHistory
-  let scroll = saved?.scroll
+  const positions = new ReadingPositions(saved)
+  live.set(guest, { profileId, positions })
   let restoring = !adopted
   // Only a settled, top-level web document can update its own record.
-  function record() {
+  function record(position?: ScrollOffset) {
     if (guest.isDestroyed() || ctx.window.isDestroyed() || !ownsPage(ctx, launch)) return
     const current = guest.getURL()
     if (!webURL(current)) return
     const index = history.getActiveIndex()
     const entries = history.getAllEntries()
     if (entries[index]?.url !== current) return
+    const offsets = positions.update(entries, index, position)
     try {
-      library.saveNavigation(profileId, pageId, current, { index, entries, scroll })
+      library.saveNavigation(profileId, pageId, current, { index, entries, ...offsets })
     } catch {
       // Running out of disk space must not interrupt navigation.
       console.warn('Could not save tab history')
     }
+    return current
   }
-  guest.on('did-navigate', (_, current) => {
-    if (current !== url || !restoring) scroll = undefined
-    record()
-  })
-  guest.on('did-navigate-in-page', (_, current, main) => {
-    if (!main) return
-    if (current !== url || !restoring) scroll = undefined
-    record()
+  guest.on('did-navigate', () => record())
+  guest.on('did-navigate-in-page', (_, _url, main) => {
+    if (main) record()
   })
   guest.on('did-finish-load', () => {
-    if (restoring && scroll && guest.getURL() === url) guest.send('resume-scroll', scroll)
+    const current = record()
+    const point = current && positions.resume()
+    if (point && (!restoring || current === url))
+      guest.send('resume-scroll', { url: current, point, traversal: !restoring })
     restoring = false
-    record()
   })
-  guest.ipc.on('arc:position', (event, position: SavedNavigation['scroll']) => {
+  guest.ipc.on('arc:position', (event, position: ScrollOffset, address: string) => {
     if (guest.isDestroyed() || event.senderFrame !== guest.mainFrame || restoring || !position) return
-    if (!Number.isFinite(position.left) || !Number.isFinite(position.top)) return
-    scroll = position
-    record()
+    if (address !== guest.getURL() || !Number.isFinite(position.left) || !Number.isFinite(position.top))
+      return
+    record(position)
   })
   // Loading a child's request again would lose the original opener,
   // resubmit a form or replace a document written by its parent.
