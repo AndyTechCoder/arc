@@ -1,4 +1,5 @@
 import { pulse } from '../common/haptics'
+import { observeSidebarInput } from './sidebarInput'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -63,6 +64,7 @@ export function usePaging() {
     const app = root.current
     if (!app) return
     let drag: Tracking | undefined
+    const input = observeSidebarInput(app, () => !!drag)
     let idle: number | undefined
     let animation = 0
     let lastScroll = 0
@@ -232,6 +234,11 @@ export function usePaging() {
         (shift ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 10 : e.deltaMode === 2 ? libraryTravel : 1)
       if (!dx || (!shift && Math.abs(e.deltaY) > Math.abs(dx))) return
       const now = performance.now()
+      if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+        e.preventDefault()
+        input.lines(target, dx / 10, now)
+        return
+      }
       if (coasting) {
         e.preventDefault()
         return
@@ -298,8 +305,8 @@ export function usePaging() {
       clearTimeout(idle)
       idle = window.setTimeout(() => settle(), touching ? 10000 : 82)
     }
-    // The shell receives phase boundaries, without cursor coordinates or
-    // scroll deltas. DOM wheel events retain normal hit testing.
+    // Continuous input uses AppKit phase boundaries only. Chromium
+    // retains hit testing and the wheel deltas for each gesture.
     const stop = window.arc.on('scrollPhase', (phase) => {
       if (phase === 'begin') {
         touching = true
@@ -330,6 +337,7 @@ export function usePaging() {
     window.addEventListener('resize', cancel)
     return () => {
       stop()
+      input.stop()
       clean()
       app.removeEventListener('wheel', wheel)
       window.removeEventListener('pointerdown', cancel, true)

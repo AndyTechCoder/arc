@@ -2,6 +2,8 @@
 #include <node_api.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
+#include <math.h>
 
 bool arcVideoControl(NSWindow *window);
 typedef struct {
@@ -9,11 +11,21 @@ typedef struct {
   double x;
   double y;
   double time;
-} VideoWheel;
+  double amount;
+  uint32_t owner;
+} WheelSample;
 
-// Chromium's WheelEvent has deltas, but no finger-up boundary. Observe only
-// the phases of precise scroll events delivered to this app's key window.
-// No coordinates, keys, scroll distances or events from other apps are read.
+@interface ArcSidebarTarget : NSObject
+@property(nonatomic) NSRect area;
+@property(nonatomic) uint32_t owner;
+@end
+@implementation ArcSidebarTarget
+@end
+
+// Chromium's WheelEvent has deltas, but no finger-up boundary. Observe
+// phases in this app only. Line deltas and button releases are read only
+// inside the sidebar of the key window. Page events stay with Chromium.
+static NSMapTable<NSWindow *, ArcSidebarTarget *> *columns = nil;
 static id monitor = nil;
 static napi_threadsafe_function sink = NULL;
 static bool touching = false;
@@ -24,16 +36,18 @@ bool arcHasLiveScroll(void) {
 
 static void emitPhase(napi_env env, napi_value callback, void *context, void *data) {
   if ((uintptr_t)data > 5) {
-    VideoWheel wheel = *(VideoWheel *)data;
+    WheelSample wheel = *(WheelSample *)data;
     free(data);
     if (!env || !callback) return;
-    napi_value args[4], target;
+    napi_value args[6], target;
     if (napi_create_uint32(env,wheel.phase,&args[0]) == napi_ok &&
         napi_create_double(env,wheel.x,&args[1]) == napi_ok &&
         napi_create_double(env,wheel.y,&args[2]) == napi_ok &&
         napi_create_double(env,wheel.time,&args[3]) == napi_ok &&
+        napi_create_double(env,wheel.amount,&args[4]) == napi_ok &&
+        napi_create_uint32(env,wheel.owner,&args[5]) == napi_ok &&
         napi_get_undefined(env,&target) == napi_ok)
-      napi_call_function(env,target,callback,4,args,NULL);
+      napi_call_function(env,target,callback,6,args,NULL);
     return;
   }
   if (!env || !callback) return;
@@ -46,9 +60,72 @@ static void emitPhase(napi_env env, napi_value callback, void *context, void *da
 static void stopPhases(void *unused) {
   if (monitor) [NSEvent removeMonitor:monitor];
   monitor = nil;
+  columns = nil;
   touching = false;
   if (sink) napi_release_threadsafe_function(sink, napi_tsfn_abort);
   sink = NULL;
+}
+
+// The handle comes from the main process. Keep a weak key so closing
+// a window never retains its NSView or leaks its input area to a new one.
+static napi_value sidebarArea(napi_env env, napi_callback_info info) {
+  napi_value args[6], result;
+  size_t argc = 6, length = 0;
+  void *bytes = NULL, *pointer = NULL;
+  uint32_t owner = 0;
+  double rect[4];
+  napi_get_boolean(env, false, &result);
+  if (!NSThread.isMainThread || !columns ||
+      napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok || argc != 6 ||
+      napi_get_buffer_info(env,args[0],&bytes,&length) != napi_ok ||
+      !bytes || length != sizeof(void *) ||
+      napi_get_value_uint32(env,args[1],&owner) != napi_ok) return result;
+  for (int i = 0; i < 4; i++) {
+    if (napi_get_value_double(env,args[2+i],&rect[i]) != napi_ok || !isfinite(rect[i])) return result;
+  }
+  memcpy(&pointer,bytes,length);
+  NSView *view = (__bridge NSView *)pointer;
+  if (!view.window) return result;
+  if (rect[2] <= 0 || rect[3] <= 0) {
+    [columns removeObjectForKey:view.window];
+  } else {
+    ArcSidebarTarget *target = [ArcSidebarTarget new];
+    target.owner = owner;
+    target.area = NSMakeRect(rect[0],rect[1],rect[2],rect[3]);
+    [columns setObject:target forKey:view.window];
+  }
+  napi_get_boolean(env, true, &result);
+  return result;
+}
+
+static bool sidebarEvent(NSEvent *event) {
+  if (!sink || !event.window.isKeyWindow) return false;
+  ArcSidebarTarget *column = [columns objectForKey:event.window];
+  NSView *view = event.window.contentView;
+  if (!column || !view) return false;
+  NSPoint p = [view convertPoint:event.locationInWindow fromView:nil];
+  if (!view.isFlipped) p.y = NSHeight(view.bounds) - p.y;
+  if (!NSPointInRect(p,column.area)) return false;
+  BOOL wheel = event.type == NSEventTypeScrollWheel;
+  double amount = 0;
+  if (wheel) {
+    NSEventModifierFlags flags = event.modifierFlags;
+    if (flags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption)) return false;
+    amount = event.scrollingDeltaX;
+    if (!amount && (flags & NSEventModifierFlagShift)) amount = event.scrollingDeltaY;
+    if (!amount) return false;
+    if (!event.isDirectionInvertedFromDevice) amount = -amount;
+  } else {
+    if (event.buttonNumber != 3 && event.buttonNumber != 4) return false;
+    if (event.type == NSEventTypeOtherMouseDown) return true;
+    amount = event.buttonNumber == 3 ? -1 : 1;
+  }
+  WheelSample *sample = malloc(sizeof(WheelSample));
+  if (!sample) return false;
+  *sample = (WheelSample){wheel ? 11u : 12u,p.x,p.y,event.timestamp*1000,amount,column.owner};
+  if (napi_call_threadsafe_function(sink,sample,napi_tsfn_nonblocking) == napi_ok) return true;
+  free(sample);
+  return false;
 }
 
 static napi_value startPhases(napi_env env, napi_callback_info info) {
@@ -61,9 +138,12 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
       napi_create_threadsafe_function(env, callback, NULL, name, 32, 1, NULL, NULL,
                                      NULL, emitPhase, &sink) != napi_ok) return result;
   napi_unref_threadsafe_function(env, sink);
-  monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel
+  columns = [NSMapTable weakToStrongObjectsMapTable];
+  NSEventMask events = NSEventMaskScrollWheel | NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp;
+  monitor = [NSEvent addLocalMonitorForEventsMatchingMask:events
     handler:^NSEvent *(NSEvent *event) {
-      if (!event.hasPreciseScrollingDeltas) return event;
+      if (event.type != NSEventTypeScrollWheel || !event.hasPreciseScrollingDeltas)
+        return sidebarEvent(event) ? nil : event;
       // Only a gesture over our own video controls can move the floating
       // player. Carry its precise deltas, without observing a global pointer.
       if (arcVideoControl(event.window)) {
@@ -74,10 +154,10 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
         else if (event.momentumPhase & NSEventPhaseBegan) phase=9;
         else if (event.phase & NSEventPhaseCancelled) phase=10;
         if (phase && sink) {
-          VideoWheel *wheel = malloc(sizeof(VideoWheel));
+          WheelSample *wheel = malloc(sizeof(WheelSample));
           if (wheel) {
             double direction = event.isDirectionInvertedFromDevice ? 1.0 : -1.0;
-            *wheel = (VideoWheel){phase,direction*event.scrollingDeltaX,
+            *wheel = (WheelSample){phase,direction*event.scrollingDeltaX,
                                 direction*event.scrollingDeltaY, event.timestamp*1000};
             if (napi_call_threadsafe_function(sink,wheel,napi_tsfn_nonblocking)!=napi_ok) free(wheel);
           }
@@ -108,5 +188,7 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
 bool registerScrollPhases(napi_env env, napi_value exports) {
   napi_value handler;
   return napi_create_function(env, "scrollPhases", NAPI_AUTO_LENGTH, startPhases, NULL, &handler) == napi_ok &&
-      napi_set_named_property(env, exports, "scrollPhases", handler) == napi_ok;
+      napi_set_named_property(env, exports, "scrollPhases", handler) == napi_ok &&
+      napi_create_function(env, "sidebarArea", NAPI_AUTO_LENGTH, sidebarArea, NULL, &handler) == napi_ok &&
+      napi_set_named_property(env, exports, "sidebarArea", handler) == napi_ok;
 }

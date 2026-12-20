@@ -102,7 +102,8 @@ export function moveSpace(delta: number, wrap = true) {
   } = get()
   const next = spaces.findIndex((s) => s.id === spaceId) + delta
   if (!wrap && next < 0) {
-    showLibrary(get().lastLibrary)
+    const section = get().lastLibrary
+    showLibrary(section === 'boosts' ? 'media' : section)
     return
   }
   // A discrete system swipe has no overscroll or hold. Creation at this

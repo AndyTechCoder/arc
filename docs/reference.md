@@ -306,6 +306,12 @@ Arc’s [July 2022 notes](https://resources.arc.net/hc/en-us/articles/2049841780
 
 The drawing, stamps, color choices and nickname are original, and the printed date belongs to the local library. No account service or invitation code is involved. The desktop tests compare the saved PNG and clipboard pixels to the flat 3× drawing and check that the gift sheet only exposes the repository URL. These checks do not compare the artwork with an authenticated Arc account.
 
+## Wheel and side buttons
+
+[Arc’s line wheel behavior](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#shift--wheel-switches-spaces-arc-1171-2-nov-2026-issue-93-live-arc-hid-wheel-events) sums signed lines, switches after more than one line, clears the sum after a 50 ms gap and ignores input for 250 ms after switching. The native monitor handles horizontal and Shift-wheel lines only inside the active window’s visible sidebar. A scrollable Spaces strip takes 10 pt per line until its right edge. The mouse’s Back and Forward buttons act on release in the sidebar and use the page’s history in web content. Wheel and mouse changes stop at the ends with Library before the first Space. Keyboard changes wrap.
+
+The automated tests send the normalized AppKit messages and DOM events, check the native area registration on macOS, exercise the card strip and test browser history separately. A physical mouse’s driver mapping and natural scroll setting have not been verified.
+
 ## Page swipes
 
 The same local AppKit phase monitor used for moving between Spaces also reports to the isolated preload in each visible pane of the key window. Chromium supplies the trusted wheel events, including the target and distance. A pause while fingers are down keeps the current progress. Releasing settles it once. Cancelling, switching pages or moving vertically cannot commit a later horizontal delta. Momentum never starts another trip. The fallback for hardware without phases still waits for 86 ms of inactivity.

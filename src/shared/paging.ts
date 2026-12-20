@@ -103,3 +103,23 @@ export class NewSpacePull {
     return this.full !== before
   }
 }
+
+// Non-precise mouse wheels deliver signed lines, without a finger-up
+// boundary. A reversal subtracts from the same sum. Ignore all samples
+// during the cooldown, including their timestamps.
+export class SidebarWheel {
+  private last = -Infinity
+  private fired = -Infinity
+  private distance = 0
+  add(lines: number, now: number) {
+    if (!Number.isFinite(lines) || !Number.isFinite(now) || now - this.fired < 250) return 0
+    if (now - this.last > 50) this.distance = 0
+    this.last = now
+    this.distance += lines
+    if (Math.abs(this.distance) <= 1) return 0
+    const direction = Math.sign(this.distance)
+    this.distance = 0
+    this.fired = now
+    return direction
+  }
+}

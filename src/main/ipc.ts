@@ -317,6 +317,24 @@ export function serveIPC(
     command: (_ctx, { id }) => send(main(), 'command', id),
     menu: (ctx, { items, point }) => nativeMenu(ctx, items, point),
     pointer,
+    sidebarArea: (ctx, box) => {
+      if (
+        !appKit ||
+        ctx.window.isDestroyed() ||
+        !['browser', 'blank', 'incognito'].includes(ctx.options.mode)
+      )
+        return false
+      const { x, y, width, height } = box ?? { x: 0, y: 0, width: 0, height: 0 }
+      if (![x, y, width, height].every(Number.isFinite)) return false
+      return appKit.sidebarArea(
+        ctx.window.getNativeWindowHandle(),
+        ctx.window.webContents.id,
+        x,
+        y,
+        width,
+        height,
+      )
+    },
     trackEdge,
     share: (ctx, { url, point }) => {
       if (process.platform === 'darwin' && webURL(url))

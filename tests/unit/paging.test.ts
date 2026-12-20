@@ -12,6 +12,7 @@ import {
   libraryProgress,
   bandTravel,
   edgeReturn,
+  SidebarWheel,
   NewSpacePull,
   newSpaceTravel,
 } from '../../src/shared/paging'
@@ -129,4 +130,20 @@ test('Library rail stretches by the same distance on the lists and the full-widt
   assert.ok(Math.abs(recedingSidebar(0.35).opacity - 0.43) < 1e-8)
   assert.equal(recedingSidebar(0.5).opacity, 0)
   assert.equal(recedingSidebar(0.5, true).opacity, 0)
+})
+
+test('a notched wheel subtracts reversals and ignores the entire 250 ms cooldown', () => {
+  const wheel = new SidebarWheel()
+  assert.equal(wheel.add(1, 0), 0)
+  assert.equal(wheel.add(1, 51), 0)
+  assert.equal(wheel.add(-1, 53), 0)
+  assert.equal(wheel.add(-1, 60), 0)
+  assert.equal(wheel.add(-1, 110), -1)
+  for (let t = 111; t < 360; t += 2) assert.equal(wheel.add(3, t), 0)
+  assert.equal(wheel.add(1, 360), 0)
+  assert.equal(wheel.add(1, 395), 1)
+  assert.equal(wheel.add(-3, 645), -1)
+  assert.equal(wheel.add(0.25, 895), 0)
+  assert.equal(wheel.add(0.75, 905), 0)
+  assert.equal(wheel.add(0.01, 908), 1)
 })

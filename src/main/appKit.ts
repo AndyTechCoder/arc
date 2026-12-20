@@ -15,7 +15,24 @@ type WindowAddon = {
   imagePreview: (fd: number, side: number) => Promise<Buffer | undefined> | undefined
   begin: (view: Buffer) => boolean
   feedback: (pattern: number) => boolean
-  scrollPhases: (phase: (code: number, x?: number, y?: number, time?: number) => void) => boolean
+  sidebarArea: (
+    view: Buffer,
+    owner: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ) => boolean
+  scrollPhases: (
+    phase: (
+      code: number,
+      x?: number,
+      y?: number,
+      time?: number,
+      amount?: number,
+      owner?: number,
+    ) => void,
+  ) => boolean
   pictureWindow: (
     op: 0 | 1 | 2 | 3,
     id: number,

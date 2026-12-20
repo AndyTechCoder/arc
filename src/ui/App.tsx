@@ -4,6 +4,7 @@ import { edgeSpring } from '../shared/edge'
 import { PlayerControls } from './sidebar/PlayerControls'
 import { useEdge } from './sidebar/useEdge'
 import { usePaging } from './sidebar/paging'
+import { useSidebarArea } from './sidebar/sidebarInput'
 import { emptyTheme, themeValues } from '../shared/themes'
 import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
@@ -84,6 +85,24 @@ export function App() {
   }, [held, state.edge, hidden])
   const player = !!state.mediaFullscreen && !little && !settings && !state.intro
   const playerPanel = player && (edge || !!state.panel || !!state.permissions.length)
+  useSidebarArea(
+    root,
+    !mac ||
+      settings ||
+      little ||
+      state.intro ||
+      player ||
+      state.sheet ||
+      !state.focused ||
+      (state.panel && state.panel.kind !== 'theme') ||
+      (hidden && !edge)
+      ? undefined
+      : showingLibrary
+        ? 'library'
+        : edge
+          ? 'floating'
+          : 'sidebar',
+  )
   useEdge(hidden && !sliding && !held && state.focused && !state.intro)
   const spring = useMemo(() => edgeSpring(state.layout.sidebarWidth), [state.layout.sidebarWidth])
   const shield =

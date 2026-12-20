@@ -506,7 +506,23 @@ if (!testing && !app.requestSingleInstanceLock()) {
       guardQuit(confirmQuit, () => windowSession.finish())
       updateMenu()
       installAppleEvents(open, !!testing)
-      appKit?.scrollPhases((code, x, y, time) => {
+      appKit?.scrollPhases((code, x, y, time, amount, id) => {
+        if (code === 11 || code === 12) {
+          const owner = id && windows.get(id)
+          if (
+            owner &&
+            owner.ready &&
+            !owner.window.isDestroyed() &&
+            owner.window.isFocused() &&
+            x !== undefined &&
+            y !== undefined &&
+            time !== undefined &&
+            amount
+          ) {
+            send(owner, 'sidebarInput', { type: code === 11 ? 'wheel' : 'button', x, y, time, amount })
+          }
+          return
+        }
         if (code >= 6) {
           videoScroll(code, x, y, time)
           return

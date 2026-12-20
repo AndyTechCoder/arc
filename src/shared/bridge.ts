@@ -241,6 +241,7 @@ export interface Requests {
   littleProfile: [{ pageId: ID; guestId: number; profileId: ID }, { url: string; spaceId: ID } | null]
   menu: [{ items: NativeMenuItem[]; point?: MenuPosition }, string | null]
   pointer: [undefined, { x: number; y: number }]
+  sidebarArea: [{ x: number; y: number; width: number; height: number } | undefined, boolean]
   trackEdge: [boolean, { x: number; y: number } | undefined]
   share: [{ url: string; point: MenuPosition }, void]
   shareCapture: [{ image: string; point: MenuPosition; message?: boolean }, void]
@@ -385,6 +386,7 @@ export interface Events {
   displayDismiss: string
   sharing: Presentation[]
   script: { ticket: string; action: ScriptAction }
+  sidebarInput: { type: 'wheel' | 'button'; x: number; y: number; time: number; amount: number }
   edgePoint: { x: number; y: number }
   extensionAction: ID
   extensionsChanged: ID
