@@ -1,8 +1,13 @@
-import { webContents, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
+
+type Inspectors = Pick<
+  typeof import('electron').webContents,
+  'getFocusedWebContents' | 'getAllWebContents'
+>
 
 // A detached Chromium inspector is a native widget, not a BrowserWindow.
 // With no focused application frame, route Close to its inspected contents.
-export function closeFocusedInspector() {
+export function closeFocusedInspector(webContents: Inspectors) {
   const focused = webContents.getFocusedWebContents()
   for (const page of webContents.getAllWebContents()) {
     if (page.isDestroyed() || !page.isDevToolsOpened()) continue

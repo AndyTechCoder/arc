@@ -207,7 +207,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     if (id === 'close' || id === 'closeWindow') {
       // Never activate a background browser to close one of its tabs.
       if (!ctx) {
-        if (!closeFocusedInspector()) win?.close()
+        if (!closeFocusedInspector(webContents)) win?.close()
         return
       }
       if (ctx.options.mode === 'settings') return ctx.window.close()

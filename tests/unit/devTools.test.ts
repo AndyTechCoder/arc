@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
-import { developerTools } from '../../src/main/devTools'
+import { closeFocusedInspector, developerTools } from '../../src/main/devTools'
 
 function opening() {
   const guest = Object.assign(new EventEmitter(), {
@@ -45,4 +45,34 @@ test('closing while the frontend starts never toggles an inspector opened later'
     assert.equal(guest.closes, 0)
     assert.deepEqual(guest.eventNames(), [])
   }
+})
+
+test('Close uses the focused native inspector even when no BrowserWindow is active', () => {
+  const first = opening()
+  const second = opening()
+  first.ready()
+  second.ready()
+  let focused: WebContents | null = null
+  let nativeFocus = false
+  const list = {
+    getAllWebContents: () =>
+      [
+        Object.assign(first.guest, { isDevToolsFocused: () => false }),
+        Object.assign(second.guest, { isDevToolsFocused: () => nativeFocus }),
+      ] as unknown as WebContents[],
+    getFocusedWebContents: () => focused,
+  }
+  assert.equal(closeFocusedInspector(list), false)
+  assert.equal(first.guest.closes, 0)
+  assert.equal(second.guest.closes, 0)
+  nativeFocus = true
+  assert.equal(closeFocusedInspector(list), true)
+  assert.equal(first.guest.closes, 0)
+  assert.equal(second.guest.closes, 1)
+
+  nativeFocus = false
+  focused = first.guest.devToolsWebContents!
+  assert.equal(closeFocusedInspector(list), true)
+  assert.equal(first.guest.closes, 1)
+  assert.equal(second.guest.closes, 1)
 })
