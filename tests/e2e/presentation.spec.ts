@@ -181,17 +181,24 @@ test('the source list excludes a separate private session and an abandoned reque
   await expect(picker).toHaveCount(0)
   await expect.poll(() => d.guest('window.failure')).toContain('NotAllowedError')
   const win = await d.app.browserWindow(main)
-  await win.evaluate((w) => {
-    w.show()
-    w.focus()
-  })
-  // X11 activation is asynchronous. A synthetic guest script can run
-  // before a real click on this window would be delivered. The picker
-  // must continue rejecting requests from a background browser.
-  await expect.poll(() => win.evaluate((w) => w.isFocused() && w.isVisible())).toBe(true)
+  // With X11, both windows can briefly report focus. Let the Incognito
+  // frame leave the foreground before driving a synthetic page click.
+  const incognito = await d.app.browserWindow(d.page)
+  await win.evaluate((w) => w.show())
+  await expect
+    .poll(async () => {
+      const active = await win.evaluate((w) => w.isFocused() && w.isVisible())
+      const previous = await incognito.evaluate((w) => w.isFocused())
+      if (!active || previous) {
+        await win.evaluate((w) => w.focus())
+        return false
+      }
+      return main.locator('.app:not(.inactive)').isVisible()
+    })
+    .toBe(true)
+  await incognito.dispose()
   await win.dispose()
   d.page = main
-  await expect(d.page.locator('.app:not(.inactive)')).toBeVisible()
   await d.guestClick('h1')
   const regular = await ask(d)
   await expect(regular.locator('.source-list button')).toHaveCount(2)
