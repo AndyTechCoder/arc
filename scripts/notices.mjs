@@ -64,6 +64,8 @@ export async function writeNotices(results) {
         'Pixabay, Upholstered Bed Near Cabinet, https://www.pexels.com/photo/262048/\n' +
         'Tobias Bjørkli, Brown Wooden House Near Trees, https://www.pexels.com/photo/2360673/\n' +
         'Ella Olsson, Close-Up Photo Of Stacked Brownies, https://www.pexels.com/photo/3026804/',
+      'Gemoji emoji catalogue\nhttps://github.com/github/gemoji/tree/fadaeaf1f1a9be82b321316a6c5502e43138b2f6\n' +
+        (await readFile('assets/emoji/LICENSE', 'utf8')),
       await readFile('assets/filters/NOTICE.txt', 'utf8'),
       'Open Screen Cast, Eureka and Cast CRL public root certificates\nhttps://chromium.googlesource.com/openscreen/+/refs/heads/main/cast/common/certificate/\n' +
         (await readFile('assets/cast/LICENSE', 'utf8')),

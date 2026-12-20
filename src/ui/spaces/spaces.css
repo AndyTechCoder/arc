@@ -1130,6 +1130,68 @@
 .symbol-grid > button:active {
   transform: scale(0.93);
 }
+.symbol-grid > button[aria-haspopup='menu']:is(:hover, [data-highlight])::after {
+  content: '';
+  position: absolute;
+  right: 1.5px;
+  bottom: 1.5px;
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+  opacity: 0.58;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+.tone-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.emoji-tones {
+  position: absolute;
+  display: flex;
+  padding: 5px;
+  background: var(--glaze);
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 0.5px #0004,
+    0 5px 16px #0003;
+  transform-origin: var(--tip) 100%;
+  animation: icon-spring 145ms var(--spring);
+}
+.emoji-tones::before {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: var(--tip);
+  width: 11px;
+  height: 11px;
+  background: inherit;
+  box-shadow: 0.5px 0.5px 0 #0003;
+  border-radius: 0 0 2px;
+  transform: translateX(-50%) rotate(45deg);
+}
+.emoji-tones button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: normal;
+  border-radius: 7px;
+}
+.emoji-tones button[aria-checked='true'] {
+  background: rgb(var(--rgb) / 0.09);
+}
+.emoji-tones button:focus {
+  background: rgb(var(--rgb) / 0.14);
+  outline: none;
+}
+.emoji-tones button:focus-visible {
+  outline: 2px solid var(--system-accent, #007aff);
+  outline-offset: -1px;
+}
 .emoji-categories {
   height: 34px;
   padding: 4px 0 5px;

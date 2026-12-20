@@ -19,36 +19,31 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import emoji from 'emojibase-data/en/compact.json'
+import { catalog, emojiGroups, sameEmoji, searchEmoji, type EmojiEntry, type IconEntry } from './emoji'
+import { useEmojiTones } from './EmojiTones'
 import { folderSymbols, spaceSymbols, symbolName, symbolTitle } from '../../shared/symbols'
 import { SymbolMark } from '../common/SymbolMark'
 import { dismiss, hidePanel, organize, useUI, type Anchor } from '../store'
 
-const groups = [
-  { glyph: Smile, name: 'Smileys & People', index: 0 },
-  { glyph: PawPrint, name: 'Animals & Nature', index: 3 },
-  { glyph: Apple, name: 'Food & Drink', index: 4 },
-  { glyph: CarFront, name: 'Travel & Places', index: 5 },
-  { glyph: Trophy, name: 'Activities', index: 6 },
-  { glyph: Lightbulb, name: 'Objects', index: 7 },
-  { glyph: Hash, name: 'Symbols', index: 8 },
-  { glyph: Flag, name: 'Flags', index: 9 },
-]
+const groups = [Smile, PawPrint, Apple, Trophy, CarFront, Lightbulb, Hash, Flag].map((glyph, index) => ({
+  glyph,
+  name: emojiGroups[index],
+  index,
+}))
 // The Unicode data can be newer than the installed emoji font. Do this
 // once when the picker is first used. Reject split sequences and fallback
 // boxes without shipping a competing, platform-independent emoji font.
-let supported: typeof emoji | undefined
+let supported: EmojiEntry[] | undefined
 function supportedEmoji() {
   if (supported) return supported
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 32
   const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) return emoji
+  if (!context) return catalog()
   context.font = '22px "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",system-ui'
   const width = context.measureText('😀').width
-  if (width < 12) return emoji
-  supported = emoji.filter(({ unicode, group }) => {
-    if (group === undefined || group === 2) return false
+  if (width < 12) return catalog()
+  supported = catalog((unicode) => {
     const code = unicode.codePointAt(0) ?? 0
     if (unicode.includes('\u200d') && context.measureText(unicode).width > width * 1.3) return false
     if (code < 0x1fa70) return true
@@ -67,16 +62,6 @@ function supportedEmoji() {
     return false
   })
   return supported
-}
-function emojiItems() {
-  return supportedEmoji()
-    .filter((e) => e.group !== undefined && e.group !== 2)
-    .map(({ label, unicode, group, tags }) => ({
-      name: label,
-      value: unicode,
-      group: group ?? 0,
-      index: (label + ' ' + (tags ?? []).join(' ')).toLowerCase(),
-    }))
 }
 const cols = 8,
   pitch = 31
@@ -104,22 +89,17 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
   const list = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLDivElement>(null)
-  const all = useMemo(() => (symbols ? [] : emojiItems()), [symbols])
-  const items = useMemo(() => {
-    if (symbols) return glyphs(folder)
-    const q = query.trim().toLowerCase()
-    if (!q) return all
-    return all
-      .filter((e) => e.index.includes(q) || e.value === q)
-      .sort(
-        (a, b) =>
-          Number(b.name === q) - Number(a.name === q) ||
-          Number(b.name.startsWith(q)) - Number(a.name.startsWith(q)),
-      )
-  }, [query, symbols, folder, all])
-  const chosen = items.findIndex((e) => e.value === value)
+  const tones = useEmojiTones(onPick, () => field.current?.focus())
+  const all = useMemo(() => (symbols ? [] : supportedEmoji()), [symbols])
+  const items = useMemo<IconEntry[]>(
+    () => (symbols ? glyphs(folder) : searchEmoji(all, query)),
+    [query, symbols, folder, all],
+  )
+  const chosen = items.findIndex((e) => e.value === value || (e.tones && sameEmoji(e.value, value)))
+  const shown = (item: IconEntry, i: number) => item.typed ?? (i === chosen ? value : item.value)
   const index = hot >= 0 ? hot : chosen >= 0 ? chosen : 0
-  const category = groups.findLastIndex((g) => g.index <= (items[row * cols]?.group ?? 0))
+  // A category can begin halfway across the first visible row.
+  const category = items[Math.min(items.length - 1, (row + 1) * cols - 1)]?.group ?? 0
   const height = folder ? 144 : 272
   const w = 272
   const cx = anchor ? anchor.x + anchor.width / 2 : 50
@@ -140,7 +120,17 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
     select(-1)
   }, [symbols, query, chosen])
   function key(e: KeyboardEvent) {
-    if (e.nativeEvent.isComposing) return
+    if (e.nativeEvent.isComposing || tones.panel) return
+    if ((e.altKey && e.key === 'ArrowDown') || e.key === 'ContextMenu') {
+      const i = hot >= 0 ? hot : query ? 0 : index
+      const tile = list.current?.querySelector<HTMLButtonElement>('[data-cell="' + i + '"]')
+      if (tile && items[i]?.tones) {
+        e.preventDefault()
+        e.stopPropagation()
+        tones.show(tile, items[i], shown(items[i], i))
+      }
+      return
+    }
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
@@ -152,7 +142,8 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
     }
     if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault()
-      if (items.length) onPick(items[hot >= 0 ? hot : query ? 0 : index]?.value)
+      const i = hot >= 0 ? hot : query ? 0 : index
+      if (items[i]) onPick(shown(items[i], i))
       return
     }
     if (!items.length || e.shiftKey || e.metaKey || e.altKey || e.ctrlKey) return
@@ -233,6 +224,7 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
               value={query}
               aria-label="Search emoji"
               placeholder="Search"
+              maxLength={128}
               onChange={(e) => search(e.target.value)}
             />
             {query && (
@@ -255,12 +247,16 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
           onScroll={(e) => move(Math.floor(e.currentTarget.scrollTop / pitch))}
         >
           <div className="symbol-grid" style={{ height: Math.ceil(items.length / cols) * pitch }}>
-            {items.slice(start, last).map(({ name, value: mark }, i) => {
+            {items.slice(start, last).map((item, i) => {
               const idx = start + i
+              const name = item.name
+              const mark = shown(item, idx)
               return (
                 <button
                   type="button"
-                  key={mark}
+                  key={item.value}
+                  data-cell={idx}
+                  {...tones.props(item, mark)}
                   tabIndex={-1}
                   title={name}
                   aria-label={name}
@@ -269,7 +265,11 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
                   onMouseMove={() => {
                     if (hot >= 0) select(-1)
                   }}
-                  onClick={() => onPick(mark)}
+                  onClick={(e) => {
+                    if (tones.panel) return
+                    if (e.altKey && item.tones) tones.show(e.currentTarget, item, mark)
+                    else onPick(mark)
+                  }}
                   style={{ left: (idx % cols) * pitch, top: topRow(idx) * pitch }}
                 >
                   <SymbolMark icon={mark} size={18} />
@@ -306,6 +306,7 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
             ))}
           </div>
         )}
+        {tones.panel}
       </div>
     </div>
   )

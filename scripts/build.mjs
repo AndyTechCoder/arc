@@ -96,17 +96,15 @@ const [, , main, ui] = await Promise.all([
       'portrait-worker': 'src/ui/tools/portraitWorker.ts',
     },
     platform: 'browser',
-    // Only bundle searchable labels and emoji. Tone and variation tables can
-    // otherwise double the size of the renderer process's startup script.
+    // The upstream catalogue is unmodified on disk. Its platform
+    // version strings are not needed in the browser.
     plugins: [
       {
         name: 'emoji-index',
         setup(builder) {
-          builder.onLoad({ filter: /emojibase-data.*compact\.json$/ }, async ({ path }) => {
+          builder.onLoad({ filter: /[/\\]emoji[/\\]emoji\.json$/ }, async ({ path }) => {
             const data = JSON.parse(await readFile(path, 'utf8'))
-            const entries = data
-              .filter((item) => item.group !== undefined && item.group !== 2)
-              .map(({ label, unicode, group, tags }) => ({ label, unicode, group, tags }))
+            const entries = data.map(({ unicode_version, ios_version, ...item }) => item)
             return { loader: 'json', contents: JSON.stringify(entries) }
           })
         },

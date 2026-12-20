@@ -520,6 +520,12 @@ The [Mac release notes](https://resources.arc.net/hc/en-us/articles/204982933248
 
 The original categorization service is no longer available. The replacement keeps existing headings, joins matching names and leaves the sidebar in place when all loose pages are unrelated. The Mac helper sees a list sorted by title and host, plus the Space’s existing headings. It returns labels in that order and has no access to tab identifiers. The browser maps those labels to the original sidebar order. These choices address [order sensitivity and repeated Tidy](https://github.com/VictorKildahl/cra/issues/2167) in an on-device replacement. A change to the page, label or group during sorting cancels the arrangement. Existing Arc `tabGroup` entries import even with Tidy disabled.
 
+## Emoji and icon picker
+
+The [public Gemoji catalogue](https://github.com/github/gemoji/blob/fadaeaf1f1a9be82b321316a6c5502e43138b2f6/db/emoji.json) matches all 1,870 entries of the emoji index in the 1.178.2 disk image, including the order, aliases, descriptions and 305 skin-tone flags. The catalogue and its MIT permission notice are in `assets/emoji`. The browser uses the system emoji font and filters glyphs it detects as unsupported. The [picker measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) give the 31 pt pitch, the 27.5 pt selection, the two tabs and the eight category buttons. A selected emoji opens on its own row, with the modifier retained.
+
+[Arc 1.28.0's February 1 release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) describe skin tones for both Space and tab icons. The popover's six cells, 360 ms hold threshold and keyboard and secondary-click alternatives are reconstruction choices. Tests exercise all 1,525 modified sequences and drag selection, keyboard changes, Escape and persistence. The same tone is used for both people in a pair.
+
 ## Moving between Spaces
 
 In the [December drag recording](https://github.com/VictorKildahl/cra/issues/1125) a copy of the entire row follows an arrow cursor, with the close control in the copy and the original still selected. Holding in the central half changes an insertion line into a split proposal. This takes priority over the older movement in the disk image's pinning film, which shifts neighboring rows during the drag.

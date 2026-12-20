@@ -70,6 +70,8 @@ In **New Boost**, move the large handle to tint light colors. Drag the small one
 
 Choose **Zap** and click part of the page. Move across **Zap all related elements** to preview larger groups, or use the arrow keys. Click to hide the highlighted items. Restore them with the buttons on the shelf, then choose **Done**.
 
+Choose **Change Icon…** on a tab or **Change Space Icon…** on a Space. Type a name or paste an emoji. For a skin tone, hold the emoji and slide to a choice, or right-click it. You can also press Option–Down Arrow on a search result, use the arrow keys and press Return.
+
 Right-click a Space name, its bottom icon, or the empty sidebar for Space actions. **Export into Folder** moves pinned and Today tabs into another Space and removes the original Space. Favorites stay with the original Profile. **Live Folders → GitHub** can follow public pull requests from a specified account. Hover over a pull request to inspect its reviews and checks. Select a reviewer to see their review on GitHub, or a failed check to open the run. See [what it sends](docs/privacy.md#github-live-folders).
 
 To open a local document, press ⌘T, type **Open File** and choose a file. You can also drop files onto the sidebar or use **Open With** in Finder. Typing a path or file URL starts the file picker at that location. Try a PDF, image, text file, supported audio or video, or self-contained HTML. [Local documents](docs/privacy.md#local-documents) open in their own sessions. Click the site controls for zoom and **Show in Finder**.
