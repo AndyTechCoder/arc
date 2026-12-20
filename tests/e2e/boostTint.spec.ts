@@ -1,0 +1,233 @@
+import { expect, test, type Desktop } from './browser'
+
+async function openEditor(d: Desktop, fixture: string) {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('(()=>{' + fixture + '})()')
+  const p = d.page
+  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await p.getByRole('button', { name: 'New Boost' }).click()
+  const panel = p.getByRole('dialog', { name: 'Boost Editor' })
+  await expect(panel).toBeVisible()
+  return panel
+}
+
+test('Boost tints wide-gamut colors, gradient stops, shadows and open web components without changing images', async ({
+  desktop: d,
+}, info) => {
+  const panel = await openEditor(
+    d,
+    `
+  document.body.innerHTML='<main id="swatches"><section id="modern">CSS Color 4</section><aside id="legacy">sRGB</aside><div id="target"></div><img id="photo" width="80" height="80"></main>'
+  const style=document.createElement('style')
+  style.textContent=[
+    '#swatches { width: 380px; padding: 24px; background: white; }',
+    '#modern,#legacy { width: 260px; padding: 12px; margin-bottom:16px; border:2px solid red; }',
+    '#legacy { color: black; background:white; }',
+    '#modern { color:oklab(0 0 0);background-color:oklch(100% 0 0);',
+    'border-color:color(display-p3 1 0 0);',
+    'box-shadow:0 4px 8px color(srgb 0 0 0 / 0.5);',
+    'background-image:linear-gradient(180deg, oklch(100% 0 0), rgb(255,0,0)); }',
+    '#modern::after { content:" ✳";color:lab(0% 0 0); }',
+    '#modern:focus { background-color:black; color:white; }'
+  ].join(' ')
+  document.head.append(style)
+  document.querySelector('#modern').tabIndex=0
+  const shadow=document.querySelector('#target').attachShadow({mode:'open'})
+  const own=new CSSStyleSheet()
+  own.replaceSync('p { background-color: white; color:black; }')
+  shadow.adoptedStyleSheets=[own]
+  shadow.innerHTML='<p>Open shadow tree</p>'
+  const img=document.querySelector('#photo')
+  img.src='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="red"/></svg>'
+  img.style.backgroundImage='url("'+img.src.replaceAll('"','%22')+'")'
+  `,
+  )
+  const state = () =>
+    d.guest<{
+      plain: string
+      dark: string
+      red: string
+      bg: string
+      text: string
+      border: string
+      gradient: string
+      after: string
+      shadow: string
+      component: string
+      styles: number
+      image: string
+      filter: string
+      tags: number
+    }>(`(()=>{
+    const el=document.querySelector('#modern')
+    const a=getComputedStyle(el)
+    const b=getComputedStyle(document.querySelector('#legacy'))
+    const root=document.querySelector('#target').shadowRoot
+    const image=getComputedStyle(document.querySelector('#photo'))
+    return {
+      plain:b.backgroundColor, dark:b.color, red:b.borderTopColor, bg:a.backgroundColor, text:a.color, border:a.borderTopColor, gradient:a.backgroundImage, after:getComputedStyle(el,'::after').color, shadow:a.boxShadow,
+      component:getComputedStyle(root.querySelector('p')).backgroundColor,styles:root.adoptedStyleSheets.length,
+      image:image.backgroundImage,filter:image.filter,tags:[...document.querySelectorAll('*')].filter(x=>x.getAttributeNames().some(n=>n.startsWith('data-arc-color-'))).length
+    }
+  })()`)
+  const before = await state()
+  expect(before.styles).toBe(1)
+  expect(before.image).toMatch(/^url\(/)
+  expect(before.bg).toContain('oklch')
+  const highlight = panel.getByLabel('Highlight color')
+  await highlight.press('ArrowUp')
+  await expect.poll(async () => (await state()).plain).not.toBe(before.plain)
+  const after = await state()
+  expect(after.bg).toBe(after.plain)
+  expect(after.text).toBe(after.dark)
+  expect(after.border).toBe(after.red)
+  expect(after.after).toBe(after.dark)
+  expect(after.component).toBe(after.plain)
+  expect(after.gradient).toContain(after.plain)
+  expect(after.gradient).toContain(after.red)
+  expect(after.shadow).toContain(after.dark.replace('rgb(', 'rgba(').replace(')', ', 0.5)'))
+  expect(after.image).toBe(before.image)
+  expect(after.filter).toBe('none')
+  await d.snap(info.outputPath('boost-color.png'))
+  await d.guest("document.querySelector('#modern').focus()")
+  await expect.poll(async () => (await state()).bg).toBe(after.dark)
+  await d.guest("document.querySelector('#modern').blur()")
+  await expect.poll(async () => (await state()).bg).toBe(after.plain)
+  await panel.getByLabel('Reset to original colors').click()
+  await expect.poll(state).toEqual(before)
+})
+
+test('Boost follows a long feed past 16,000 elements and scrubs the palette without rewriting each card', async ({
+  desktop: d,
+}) => {
+  const panel = await openEditor(
+    d,
+    `
+    const feed=document.createElement('main')
+    feed.style.cssText='display:block;width:325px;height:220px;overflow:auto'
+    const list=document.createDocumentFragment()
+    for(let i=0;i<16600;i++){
+      const card=document.createElement('div')
+      card.style.cssText='height:24px;background-color:white;color:black'
+      card.textContent='Card '+i
+      list.append(card)
+    }
+    feed.id='longfeed'
+    feed.append(list)
+    document.body.replaceChildren(feed)
+  `,
+  )
+  const read = (edge: string) =>
+    d.guest<string>(
+      "getComputedStyle(document.querySelector('#longfeed')." + edge + 'ElementChild).backgroundColor',
+    )
+  const handle = panel.getByLabel('Highlight color')
+  await handle.press('ArrowUp')
+  await expect.poll(() => read('first')).not.toBe('rgb(255, 255, 255)')
+  const tinted = await read('first')
+  await d.guest("document.querySelector('#longfeed').lastElementChild.scrollIntoView({block:'center'})")
+  await expect.poll(() => read('last')).toBe(tinted)
+  await d.guest(`(()=>{
+    window.tagWrites=0
+    const feed=document.querySelector('#longfeed')
+    const observer=new MutationObserver(rs=>{window.tagWrites+=rs.filter(r=>r.attributeName?.startsWith('data-arc-color-')).length})
+    observer.observe(feed,{subtree:true,attributes:true})
+  })()`)
+  await handle.press('ArrowRight')
+  await expect.poll(() => read('last')).not.toBe(tinted)
+  expect(await d.guest('window.tagWrites')).toBe(0)
+  await d.guest(`(()=>{
+    const feed=document.querySelector('#longfeed')
+    const item=feed.lastElementChild.cloneNode(true)
+    item.style.backgroundColor='black'
+    feed.append(item)
+    item.scrollIntoView()
+  })()`)
+  await expect
+    .poll(() => read('last'))
+    .toBe(await d.guest("getComputedStyle(document.querySelector('#longfeed').firstElementChild).color"))
+  await panel.getByLabel('Reset to original colors').click()
+  await expect.poll(() => read('last')).toBe('rgb(0, 0, 0)')
+  await expect.poll(() => read('first')).toBe('rgb(255, 255, 255)')
+})
+
+test('transitions and focus do not retint an existing Boost and new Code CSS is picked up without pointer motion', async ({
+  desktop: d,
+}) => {
+  const panel = await openEditor(
+    d,
+    `
+    const style=document.createElement('style')
+    style.textContent=[
+      '#source,#motion,#editor { background-color: white; color:black; }',
+      '#motion { transition: background-color 85ms ease, color 90ms linear; }',
+      '#motion:focus { background-color: black; color:white; }'
+    ].join(' ')
+    document.head.append(style)
+    document.body.innerHTML='<section id="source">Plain</section><section id="motion" tabindex="0">Dynamic</section><section id="editor">Code</section>'
+  `,
+  )
+  const colors = (id: string) =>
+    d.guest<string[]>(`(()=>{
+    const style=getComputedStyle(document.querySelector('#${id}'))
+    return [style.backgroundColor,style.color]
+  })()`)
+  await panel.getByLabel('Highlight color').press('ArrowUp')
+  await expect.poll(() => colors('source')).not.toEqual(['rgb(255, 255, 255)', 'rgb(0, 0, 0)'])
+  const expected = await colors('source')
+  await expect.poll(() => colors('motion')).toEqual(expected)
+  // The startup transition has finished. Each style refresh must sample
+  // the underlying page, even when reading it would itself start a fade.
+  await d.guest(`new Promise(done=>{
+    let count=0
+    const step=()=>{window.dispatchEvent(new Event('resize'))
+      if(++count<4)requestAnimationFrame(step)
+      else done(true)}
+    step()
+  })`)
+  await d.guest('new Promise(done=>setTimeout(()=>done(true),200))')
+  expect(await colors('motion')).toEqual(expected)
+  await d.guest("document.querySelector('#motion').focus()")
+  await expect.poll(() => colors('motion')).toEqual([...expected].reverse())
+  await d.guest("document.querySelector('#motion').blur()")
+  await expect.poll(() => colors('motion')).toEqual(expected)
+  await panel.getByRole('button', { name: 'Code', exact: true }).click()
+  const css = panel.getByLabel('Boost CSS')
+  await css.fill('body #editor { background-color:black; color:white;letter-spacing:7px; }')
+  await expect
+    .poll(() => d.guest("getComputedStyle(document.querySelector('#editor')).letterSpacing"))
+    .toBe('7px')
+  await expect.poll(() => colors('editor')).toEqual([...expected].reverse())
+  await css.fill('')
+  await expect.poll(() => colors('editor')).toEqual(expected)
+})
+
+test('a transparent page tints the canvas chosen by the site and gives it back on Reset', async ({
+  desktop: d,
+}) => {
+  const panel = await openEditor(
+    d,
+    `
+    const html=document.documentElement
+    html.style.cssText='color-scheme:dark;background:transparent;'
+    document.body.style.cssText='background:transparent;'
+    document.body.innerHTML='<div id="black" style="background:#121212">Dark canvas</div><div id="white" style="background:#fff">Light canvas</div>'
+  `,
+  )
+  const bg = (key: string) =>
+    d.guest<string>("getComputedStyle(document.querySelector('" + key + "')).backgroundColor")
+  expect(await bg('html')).toBe('rgba(0, 0, 0, 0)')
+  await panel.getByLabel('Highlight color').press('ArrowUp')
+  await expect.poll(() => bg('#black')).not.toBe('rgb(18, 18, 18)')
+  await expect.poll(() => bg('html')).toBe(await bg('#black'))
+  await d.guest("document.documentElement.style.colorScheme='light'")
+  await expect.poll(() => bg('html')).toBe(await bg('#white'))
+  await d.guest("document.body.style.backgroundColor='white'")
+  await expect.poll(() => bg('html')).toBe('rgba(0, 0, 0, 0)')
+  expect(await bg('body')).toBe(await bg('#white'))
+  await panel.getByLabel('Reset to original colors').click()
+  await expect.poll(() => bg('body')).toBe('rgb(255, 255, 255)')
+  expect(await bg('html')).toBe('rgba(0, 0, 0, 0)')
+})

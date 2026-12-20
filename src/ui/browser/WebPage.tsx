@@ -671,20 +671,30 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     if (!view || doc?.view !== view) return
     const origin = webURL(view.getURL())?.origin
     if (!origin) return
+    const refreshPaint = () => {
+      if (liveViews.get(id) === view) void view.send('boost-style-applied').catch(() => {})
+    }
     const style = nativeBoost(view, 'boostStyle', css, origin)
     if (style) {
-      void style.catch(() => {})
+      if (css) void style.then(refreshPaint).catch(() => {})
+      else void style.catch(() => {})
       return
     }
     let disposed = false
-    if (styleKey.current) void view.removeInsertedCSS(styleKey.current).catch(() => {})
+    if (styleKey.current)
+      void view
+        .removeInsertedCSS(styleKey.current)
+        .then(refreshPaint)
+        .catch(() => {})
     styleKey.current = ''
     if (css)
       void view
         .insertCSS(css)
         .then((key) => {
-          if (!disposed) styleKey.current = key
-          else if (view.isConnected && liveViews.get(id) === view)
+          if (!disposed) {
+            styleKey.current = key
+            refreshPaint()
+          } else if (view.isConnected && liveViews.get(id) === view)
             void view.removeInsertedCSS(key).catch(() => {})
         })
         .catch(() => {})

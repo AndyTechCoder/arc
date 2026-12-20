@@ -1,125 +1,219 @@
 import { ipcRenderer } from 'electron'
-import { tintColor, type Tint } from '../shared/boost'
+import type { Tint } from '../shared/boost'
+import { darkCanvas, desktopScheme } from './canvasAppearance'
+import { naturalPaint, tintRules } from './tintColors'
 
-// Apply a palette to text, surfaces and borders. A filter on <html> would
-// also change photographs, canvas drawings, videos and embedded pages.
+// Group elements by their natural paint. Moving the two handles only
+// recompiles the palette. The page keeps its classes and inline styles.
 const key = 'data-arc-color-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(16)
 const painted = new Set<Element>()
-let stylesheet: CSSStyleSheet | undefined
+const visible = new Set<Element>()
+let persistent: Element[] = []
+let watched = new Set<Element>()
+let scopes = new Set<Document | ShadowRoot>()
+let sheet: CSSStyleSheet | undefined
 let palette: Tint | undefined
-let pending = 0
+let natural = ''
+let active = ''
+let frame = 0
+let needsTree = false
+let needsStyles = false
 let observer: MutationObserver | undefined
+let intersections: IntersectionObserver | undefined
+
+function release(scope: Document | ShadowRoot) {
+  if (sheet && scope.adoptedStyleSheets.includes(sheet)) {
+    scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((s) => s !== sheet)
+  }
+}
 
 function clear() {
+  if (frame) cancelAnimationFrame(frame)
+  frame = 0
   observer?.disconnect()
-  if (stylesheet) {
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== stylesheet)
-    stylesheet = undefined
-  }
+  intersections?.disconnect()
+  for (const scope of scopes) release(scope)
+  scopes.clear()
   for (const el of painted) el.removeAttribute(key)
   painted.clear()
+  watched.clear()
+  visible.clear()
+  persistent = []
+  sheet = undefined
+  natural = active = ''
 }
-function refresh() {
-  if (pending || !palette) return
-  pending = requestAnimationFrame(() => {
-    pending = 0
-    if (palette) paint(palette)
-  })
+
+function enqueue(tree = false, styles = true) {
+  if (!palette) return
+  needsTree ||= tree
+  needsStyles ||= styles
+  if (!frame) frame = requestAnimationFrame(draw)
 }
-function paint(tint: Tint) {
-  clear()
-  const sheet = new CSSStyleSheet()
-  const groups = new Map<string, number>()
-  const colors = new Map<string, string>()
-  const set: (readonly [Element, number])[] = []
-  const color = (value: string) => {
-    const found = colors.get(value)
-    if (found) return found
-    const next = tintColor(value, tint)
-    colors.set(value, next)
-    return next
-  }
-  const root = document.documentElement
-  if (!root) return
-  const body = getComputedStyle(document.body ?? root)
-  const bodyPaintsCanvas = body.backgroundColor !== 'rgba(0, 0, 0, 0)' || body.backgroundImage !== 'none'
-  const tree = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
-    acceptNode(node) {
-      const element = node as Element
-      if (
-        /^(HEAD|SCRIPT|STYLE|NOSCRIPT|LINK|IMG|VIDEO|AUDIO|CANVAS|PICTURE|IFRAME|OBJECT|svg)$/.test(
+
+function collect() {
+  const nodes: Element[] = []
+  const roots = new Set<Document | ShadowRoot>([document])
+  // Iterating this Set includes open components nested in earlier roots.
+  for (const root of roots) {
+    const tree = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
+      acceptNode(node) {
+        const element = node as Element
+        return /^(HEAD|SCRIPT|STYLE|NOSCRIPT|LINK|IMG|VIDEO|AUDIO|CANVAS|PICTURE|IFRAME|OBJECT|svg)$/.test(
           element.tagName,
         )
-      )
-        return NodeFilter.FILTER_REJECT
-      return NodeFilter.FILTER_ACCEPT
-    },
-  })
-  // Read the natural styles before changing any element. Limit a pass on
-  // extremely large documents, prioritizing the current visible region.
-  const transparent = 'rgba(0, 0, 0, 0)'
-  let count = 0
-  for (let el: Element | null = root; el && count < 16000; el = tree.nextNode() as Element | null) {
-    count++
-    if (count > 2800) {
-      const rect = el.getBoundingClientRect()
-      if (rect.top > innerHeight * 2 || rect.bottom < -innerHeight) continue
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT
+      },
+    })
+    for (let el = tree.nextNode() as Element | null; el; el = tree.nextNode() as Element | null) {
+      nodes.push(el)
+      if (el.shadowRoot) roots.add(el.shadowRoot)
     }
-    const style = getComputedStyle(el)
-    if (style.display === 'none') continue
-    const rules = []
-    const bg =
-      style.backgroundColor === transparent && el === root && !bodyPaintsCanvas
-        ? 'rgb(255, 255, 255)'
-        : style.backgroundColor
-    if (bg !== transparent) rules.push('background-color:' + color(bg) + '!important')
-    if (style.color !== transparent) rules.push('color:' + color(style.color) + '!important')
-    if (
-      style.borderTopWidth !== '0px' ||
-      style.borderBottomWidth !== '0px' ||
-      style.borderLeftWidth !== '0px' ||
-      style.borderRightWidth !== '0px'
-    ) {
-      const values = [
-        style.borderTopColor,
-        style.borderRightColor,
-        style.borderBottomColor,
-        style.borderLeftColor,
-      ]
-      rules.push('border-color:' + values.map(color).join(' ') + '!important')
+  }
+
+  observer ??= new MutationObserver((records) => {
+    let styles = false
+    for (const change of records) {
+      if (change.type === 'childList') return enqueue(true)
+      if (change.attributeName !== key) styles = true
     }
-    if (!rules.length) continue
-    const body = rules.join(';')
-    if (!groups.has(body)) groups.set(body, groups.size)
-    set.push([el, groups.get(body)!])
-  }
-  const css = Array.from(groups, ([rules, id]) => '[' + key + '="' + id + '"]{' + rules + '}').join('\n')
-  sheet.replaceSync(css)
-  for (const [element, id] of set) {
-    element.setAttribute(key, String(id))
-    painted.add(element)
-  }
-  stylesheet = sheet
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
-  observer ??= new MutationObserver(refresh)
-  observer.observe(root, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ['class', 'style', 'aria-selected', 'data-theme'],
+    if (styles) enqueue()
   })
+  observer.disconnect()
+  for (const root of scopes) if (!roots.has(root)) release(root)
+  scopes = roots
+  for (const root of scopes) observer.observe(root, { childList: true, subtree: true, attributes: true })
+
+  // Keep ordinary pages and the start of a feed painted immediately.
+  // Let the compositor tell us which remaining cards are near the viewport,
+  // including scrollable containers and content far down a document.
+  const split = nodes.length > 1600 ? 384 : nodes.length
+  persistent = nodes.slice(0, split)
+  const next = new Set(nodes.slice(split))
+  for (const el of watched)
+    if (!next.has(el)) {
+      intersections?.unobserve(el)
+      visible.delete(el)
+    }
+  if (next.size) {
+    intersections ??= new IntersectionObserver(
+      (entries) => {
+        let changed = false
+        for (const { target, isIntersecting } of entries) {
+          if (!watched.has(target) || visible.has(target) === isIntersecting) continue
+          if (isIntersecting) visible.add(target)
+          else visible.delete(target)
+          changed = true
+        }
+        if (changed) enqueue()
+      },
+      { rootMargin: '100% 50%', scrollMargin: '100% 50%' },
+    )
+    for (const el of next) if (!watched.has(el)) intersections.observe(el)
+  }
+  watched = next
 }
-for (const event of ['focusin', 'focusout', 'pointerover', 'pointerout', 'resize'])
-  window.addEventListener(event, refresh, { passive: true })
+
+function readPaint() {
+  const root = document.documentElement
+  if (!root) return ''
+  const body = getComputedStyle(document.body ?? root)
+  const opaque = body.backgroundColor !== 'rgba(0, 0, 0, 0)' || body.backgroundImage !== 'none'
+  const canvas = opaque ? undefined : darkCanvas() ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)'
+  const rows = new Map<Element, string>()
+  const groups = new Map<string, string>()
+  const read = (el: Element) => {
+    if (!el.isConnected) return
+    const style = naturalPaint(el, el === root ? canvas : undefined)
+    if (!style) return
+    let id = groups.get(style)
+    if (id === undefined) {
+      id = String(groups.size)
+      groups.set(style, id)
+    }
+    rows.set(el, id)
+  }
+  persistent.forEach(read)
+  visible.forEach(read)
+  // Finish every style read before changing the DOM. Keep the same
+  // attribute when the page repaints but its grouping hasn't changed.
+  for (const el of painted) {
+    if (!rows.has(el)) {
+      el.removeAttribute(key)
+      painted.delete(el)
+    }
+  }
+  for (const [el, id] of rows) {
+    if (el.getAttribute(key) !== id) el.setAttribute(key, id)
+    painted.add(el)
+  }
+  const css: string[] = []
+  for (const [declarations, id] of groups) {
+    const selector = '[' + key + '="' + id + '"]'
+    const parts = declarations.split('\n')
+    for (const [i, pseudo] of ['', '::before', '::after'].entries()) {
+      if (parts[i]) css.push(selector + pseudo + '{' + parts[i] + '}')
+    }
+  }
+  return css.join('\n')
+}
+
+function draw() {
+  frame = 0
+  if (!palette) return
+  if (needsTree) collect()
+  sheet ??= new CSSStyleSheet()
+  try {
+    if (needsStyles) {
+      sheet.disabled = true
+      natural = readPaint()
+    }
+    needsTree = needsStyles = false
+    const css = tintRules(natural, palette)
+    if (active !== css) {
+      sheet.replaceSync(css)
+      active = css
+    }
+    for (const scope of scopes) {
+      if (!scope.adoptedStyleSheets.includes(sheet)) {
+        scope.adoptedStyleSheets = [...scope.adoptedStyleSheets, sheet]
+      }
+    }
+  } finally {
+    sheet.disabled = false
+  }
+}
+
+function refresh() {
+  enqueue()
+}
+for (const event of [
+  'focusin',
+  'focusout',
+  'pointerover',
+  'pointerout',
+  'pointerdown',
+  'pointerup',
+  'change',
+  'toggle',
+  'resize',
+  'pageshow',
+]) {
+  window.addEventListener(event, refresh, { passive: true, capture: true })
+}
 window.addEventListener(
-  'scroll',
-  () => {
-    if (painted.size >= 2800) refresh()
+  'load',
+  (e) => {
+    if (e.target === document || e.target instanceof HTMLLinkElement) enqueue(true)
   },
-  { passive: true },
+  true,
 )
+desktopScheme.addEventListener('change', refresh)
+// insertCSS and webFrame styles don't create a DOM mutation.
+ipcRenderer.on('site-palette', refresh)
+ipcRenderer.on('boost-style-applied', refresh)
 ipcRenderer.on('tint', (_event, value: Tint | undefined) => {
   palette = value
-  if (value) refresh()
+  if (value) enqueue(!sheet, !sheet)
   else clear()
 })

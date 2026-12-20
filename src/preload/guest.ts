@@ -9,6 +9,7 @@ import './formFields'
 import './pageFilters'
 import './shortcutChoice'
 import './videoPicture'
+import { darkCanvas, desktopScheme } from './canvasAppearance'
 import './tint'
 import './zap'
 import { isAppScheme } from '../shared/appLinks'
@@ -39,24 +40,13 @@ const post = (type: string, value?: unknown) => sendGuestMessage(type, value)
 // A first paint can precede DOMContentLoaded by several seconds. Let the
 // first frame through even while images, scripts or slow subframes load.
 if (/^(?:https?|arc-file):$/.test(location.protocol)) {
-  // When Chromium embeds a transparent surface, its own black or white
-  // default text must have the corresponding canvas behind it. A document
-  // must opt into dark text controls using CSS or a color-scheme meta tag.
-  const preference = matchMedia('(prefers-color-scheme: dark)')
-  function darkCanvas() {
-    if (!document.documentElement) return false
-    const scheme = getComputedStyle(document.documentElement).colorScheme
-    const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme" i]')?.content
-    const tokens = (scheme === 'normal' ? (meta ?? '') : scheme).toLowerCase().split(/\s+/)
-    return tokens.includes('dark') && (!tokens.includes('light') || preference.matches)
-  }
   const paint = new PerformanceObserver(() => {
     paint.disconnect()
     post('first-paint', darkCanvas())
   })
   paint.observe({ type: 'paint', buffered: true })
   const updateCanvas = () => post('canvas-ink', darkCanvas())
-  preference.addEventListener('change', updateCanvas)
+  desktopScheme.addEventListener('change', updateCanvas)
   window.addEventListener('load', updateCanvas, { once: true })
 }
 
