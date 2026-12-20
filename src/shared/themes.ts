@@ -161,6 +161,11 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const lightInk = preset ? darkKey(inkBase) : mode === 'dark'
   const tones = theme.palette ?? primaryPalette(theme.colors[0])
   const accent = lightInk ? mix(theme.accent, '#ffffff', 0.56) : theme.accent
+  // Neutral dark Spaces use a fixed gray title even when their window
+  // loses focus. Preserve the lighter titles on colored backgrounds.
+  const channels = rgb(raw[0])
+  const spread = Math.max(...channels) - Math.min(...channels)
+  const title = lightInk ? mix('#e0e0e0', '#fcfcff', Math.min(1, spread / 18)) : 'var(--ink)'
   return {
     dark,
     lightInk,
@@ -179,6 +184,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--tone-light': tones.tintedLight,
       '--accent': accent,
       '--tint': theme.accent,
+      '--tab-ink': title,
       '--ink': lightInk ? '#fcfcff' : mix('#070611', theme.accent, 0.08),
       '--rgb': lightInk ? '255 255 255' : '0 0 0',
     },

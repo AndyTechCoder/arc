@@ -193,6 +193,9 @@ class NativePage {
       )
         this.notify('focus', {}, false)
     })
+    // This can arrive after a focus request has already returned. Keep it
+    // separate from the mouse-down signal that selects a pane in split view.
+    g.on('focus', () => this.notify('native-focus', {}, false))
     g.on('blur', () => this.notify('blur', {}, false))
     g.ipc.on('arc:page-message', (event, channel: string, value: unknown) => {
       if (event.senderFrame !== g.mainFrame || typeof channel !== 'string') return

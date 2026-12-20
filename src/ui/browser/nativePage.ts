@@ -61,6 +61,14 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
   let suspended = false
   const stop = window.arc.on('nativePage', (event) => {
     if (event.id !== key.id || event.token !== key.token || disposed) return
+    if (event.name === 'native-focus') {
+      // On a fresh window Chromium can select the first toolbar button
+      // after the page requested focus. Clear its stale ring only once the
+      // sibling native view actually receives keyboard focus.
+      const button = document.activeElement
+      if (button instanceof HTMLButtonElement && button.closest('.window-header')) button.blur()
+      return
+    }
     if (event.state) state = event.state
     view.dispatchEvent(Object.assign(new Event(event.name), event.data))
   })

@@ -3,6 +3,14 @@ import { existsSync } from 'node:fs'
 import type { WindowContext } from './windows'
 import type { Requests } from '../shared/bridge'
 
+// The sidebar aligns to button centers. AppKit measures the inset to
+// the edge of a 14 pt button on Tahoe and a 12 pt button on older systems.
+export function browserLightPosition(floating = false) {
+  const radius = process.platform === 'darwin' && parseInt(process.getSystemVersion(), 10) >= 26 ? 7 : 6
+  const inset = floating ? 6 : 0
+  return { x: 20 - radius + inset, y: 24 - radius + inset }
+}
+
 type WindowAddon = {
   editMenu: () => void
   hasSpaces: () => boolean

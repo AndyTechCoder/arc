@@ -25,7 +25,7 @@ import { easelLink } from './easelLink'
 import { copyAnnotation, copyEaselItem, pasteAnnotation, pasteEaselItem } from './easelClipboard'
 import { answerSheet } from './sheets'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
-import { feedback, appKit } from './appKit'
+import { feedback, appKit, browserLightPosition } from './appKit'
 import { systemMasks } from './systemSymbols'
 import { setGrip } from './windowDrag'
 import { pointer, trackEdge } from './edge'
@@ -309,7 +309,7 @@ export function serveIPC(
       if (process.platform === 'darwin') {
         const { window: win, options } = ctx
         if (options.mode === 'browser' || options.mode === 'incognito')
-          win.setWindowButtonPosition(floating ? { x: 20, y: 24 } : { x: 14, y: 18 })
+          win.setWindowButtonPosition(browserLightPosition(floating))
         if (options.mode === 'browser' && intro && ctx.store.data.settings.animations) showWelcome(win)
         else hideWelcome(win)
         win.setWindowButtonVisibility(visible && !intro)

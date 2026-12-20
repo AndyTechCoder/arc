@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import type { Bookmark } from '../../shared/types'
 import { hostOf, webURL } from '../../shared/urls'
-import { Favicon } from '../common/Icons'
+import { Favicon, GithubMark } from '../common/Icons'
 
 // Favorites have a small set of service-specific drawings. A pinned tab,
 // the address field and the library continue to show the site's favicon.
@@ -16,6 +16,12 @@ export function FavoriteIcon({ home, icon }: { home: Bookmark; icon?: string }) 
 
 function TrayMark({ home, host }: { home: Bookmark; host: string }) {
   switch (host) {
+    case 'github.com':
+      return (
+        <span data-tray-icon="github">
+          <GithubMark size={16} />
+        </span>
+      )
     case 'mail.google.com':
       return (
         <svg data-tray-icon="gmail" width="14.5" height="11" viewBox="0 0 32 24">

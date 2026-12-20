@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { existsSync, mkdirSync } from 'node:fs'
 import { startExtensionIcons } from './extensions'
-import { appKit } from './appKit'
+import { appKit, browserLightPosition } from './appKit'
 import { browserFullScreen, observeFullScreen, setBrowserFullScreen } from './fullscreen'
 import { allowGuests, scrollPhase } from './guests'
 import { askSheet } from './sheets'
@@ -306,7 +306,11 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
       frame: mac,
       titleBarStyle: mac ? 'hidden' : undefined,
       trafficLightPosition: mac
-        ? { x: settings ? 8 : 14, y: settings ? 8 : little ? 15 : 18 }
+        ? settings
+          ? { x: 8, y: 8 }
+          : little
+            ? { x: 14, y: 15 }
+            : browserLightPosition()
         : undefined,
       fullscreenable: !settings && !(mac && little && appKit),
       autoHideMenuBar: true,

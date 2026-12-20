@@ -951,7 +951,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
           >
             <span className="row-icon">
               <SystemSymbol name="newTab">
-                <PlusIcon size={15} />
+                <PlusIcon size={20} />
               </SystemSymbol>
             </span>
             <span>New Tab</span>

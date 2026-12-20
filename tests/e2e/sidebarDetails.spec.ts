@@ -242,7 +242,71 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
   await expect(rail).toHaveCSS('width', '263px')
   await expect(rail.locator('.space-name')).toHaveText('Temp')
   await expect(rail.locator('.build-offer')).toBeVisible()
-  await d.snap(info.outputPath('sidebar-last.png'))
+  const file = info.outputPath('sidebar-last.png')
+  await d.snap(file)
+  if (process.env.ARC_NATIVE_PAGES !== '0')
+    await expect(rail.locator('.window-header button:focus-visible')).toHaveCount(0)
+  await expect(rail.locator('.pinned .side-row.tab')).toHaveCSS('color', 'rgb(224, 224, 224)')
+  const retina = await p.evaluate(() => matchMedia('(min-resolution: 1.5dppx)').matches)
+  expect(await rail.locator('[data-tray-icon="github"]').boundingBox()).toEqual({
+    x: retina ? 123.5 : 124,
+    y: retina ? 105.5 : 105,
+    width: 16,
+    height: 16,
+  })
+  // Compare the rendered shapes with the measured 263 pt rail. A CSS
+  // box alone won't catch a shifted viewBox or overlapping half-tones.
+  const icons = await d.app.evaluate(({ nativeImage }, file) => {
+    const image = nativeImage.createFromPath(file)
+    const { width } = image.getSize()
+    const pixels = image.toBitmap()
+    const scale = width / 1183
+    return [
+      [77, 111],
+      [157, 190],
+      [191, 222],
+      [225, 258],
+    ].map(([left, right]) => {
+      const samples: number[] = []
+      const values: number[][] = []
+      for (let y = Math.round(10 * scale); y < 39 * scale; y++) {
+        for (let x = Math.round(left * scale); x < right * scale; x++) {
+          const i = 4 * (width * y + x)
+          const value = (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3
+          samples.push(value)
+          values.push([(x + 0.5) / scale, (y + 0.5) / scale, value])
+        }
+      }
+      const bg = samples.sort((a, b) => a - b)[Math.floor(samples.length / 2)]
+      let area = 0,
+        sx = 0,
+        sy = 0
+      for (const [x, y, value] of values) {
+        const w = Math.max(0, value - bg - 2) / (253 - bg)
+        area += w
+        sx += x * w
+        sy += y * w
+      }
+      return {
+        x: sx / area,
+        y: sy / area,
+        ink: area / (scale * scale),
+        peak: (samples.at(-1)! - bg) / (255 - bg),
+      }
+    })
+  }, file)
+  for (const [index, [x, y, ink, peak]] of [
+    [92.59, 23.6, 63.49, 0.6],
+    [171.76, 23.96, 10.86, 0.25],
+    [209.01, 23.96, 10.93, 0.25],
+    [240.42, 24.31, 36.33, 0.6],
+  ].entries()) {
+    const icon = icons[index]
+    expect(Math.abs(icon.x - x)).toBeLessThan(0.45)
+    expect(Math.abs(icon.y - y)).toBeLessThan(0.45)
+    expect(Math.abs(icon.ink / ink - 1)).toBeLessThan(0.14)
+    expect(Math.abs(icon.peak - peak)).toBeLessThan(0.05)
+  }
   expect(await rail.locator('.pinned .favicon-placeholder').boundingBox()).toEqual({
     x: 19,
     y: 197,
@@ -341,4 +405,13 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
   await expect(rail.locator('.new-space-edge')).toHaveCount(0)
   await expect(rail.locator('.space-name')).toHaveText('Temp')
   expect((await d.snapshot()).spaces).toHaveLength(4)
+  // A real keyboard move between the controls still gets a focus ring.
+  if (process.platform !== 'darwin') {
+    const close = rail.locator('.window-header .close-light')
+    await close.focus()
+    await p.keyboard.press('Tab')
+    await expect(rail.locator('.window-header .min-light:focus-visible')).toHaveCount(1)
+    await p.keyboard.press('Shift+Tab')
+    await expect(rail.locator('.window-header .close-light:focus-visible')).toHaveCount(1)
+  }
 })

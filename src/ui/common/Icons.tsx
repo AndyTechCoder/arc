@@ -26,24 +26,26 @@ function Symbol({ children, size = 18, ...props }: Shape) {
 }
 
 export const SidebarIcon = (props: Shape) => (
-  <Symbol {...props}>
-    <rect x="1.1" y="3.1" width="17.8" height="13.8" rx="2.1" />
-    <path d="M7.1 3.5v13M3.8 6.1h.65M3.8 8.3h.65M3.8 10.5h.65" strokeWidth="1.35" />
+  <Symbol className="nav-glyph" {...props}>
+    <rect x="1.76" y="3.14" width="17" height="12.99" rx="2.54" strokeWidth="1.5" />
+    <path d="M7.93 3.54v12.19" strokeWidth="1.45" />
+    <path d="M4.35 6.27H5.4m-1.05 2.1H5.4m-1.05 2.1H5.4" strokeWidth="1.19" />
   </Symbol>
 )
 export const BackIcon = (props: Shape) => (
-  <Symbol {...props}>
-    <path d="M16.6 10H3.25m5.55-5.7L3.1 10l5.7 5.7" />
+  <Symbol className="nav-glyph" {...props}>
+    <path d="M4.43 9.94H16.66M8.93 4.85 3.78 9.94l5.15 5.09" strokeWidth="1.67" />
   </Symbol>
 )
 export const ForwardIcon = (props: Shape) => (
-  <Symbol {...props}>
-    <path d="M3.4 10h13.35M11.2 4.3l5.7 5.7-5.7 5.7" />
+  <Symbol className="nav-glyph" {...props}>
+    <path d="M4.02 9.94H16.37M11.77 4.84 17.02 9.94l-5.25 5.1" strokeWidth="1.65" />
   </Symbol>
 )
 export const ReloadIcon = (props: Shape) => (
-  <Symbol {...props}>
-    <path d="M13.3 4.1a6.95 6.95 0 1 0 3.65 6.1M10.4 1l3.1 3.1-3.1 3.1" />
+  <Symbol className="nav-glyph" {...props}>
+    <path d="M16.26 11.32A6.26 6.26 0 1 1 12.25 5.18" strokeWidth="1.51" />
+    <path d="M9.91 1.92l3.02 3.16-3.02 3.16" strokeWidth="1.57" />
   </Symbol>
 )
 export const IgnoreCacheIcon = (props: Shape) => (
@@ -218,7 +220,7 @@ export function ArchiveIcon() {
 }
 export const PlusIcon = (props: Shape) => (
   <Symbol {...props}>
-    <path d="M10 3v14M3 10h14" strokeWidth="1.95" />
+    <path d="M9.8 5.43v10.28M4.76 10.57H14.84" strokeWidth="1.79" />
   </Symbol>
 )
 export const AddSpaceIcon = (props: Shape) => (

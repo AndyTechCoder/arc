@@ -469,13 +469,24 @@
 .favorite:hover {
   background: var(--tile-hover);
 }
+.favorite-icon [data-tray-icon='github'] {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: rgb(var(--rgb));
+}
+.favorite-icon [data-tray-icon='github'] .symbol-mark {
+  /* The GitHub glyph leaves 1/16 of its view box clear on each side. */
+  mask-size: 114.286%;
+}
 .favorite-icon {
   position: absolute;
   display: grid;
   place-items: center;
   width: 42px;
   height: 42px;
-  left: round(down, 50%, 1px);
+  left: round(nearest, 50%, 1px);
   top: round(down, 50%, 1px);
   translate: -50% -50%;
   pointer-events: none;
@@ -768,6 +779,7 @@
   box-shadow: var(--active-shadow);
 }
 .side-row.tab {
+  color: var(--tab-ink, var(--ink));
   animation: arrive 0.19s var(--spring);
 }
 .side-row.multi:not(.current):not(.editing) {
@@ -778,6 +790,7 @@
   background: rgb(255 255 255 / 10%);
 }
 .side-row.folder {
+  color: var(--tab-ink, var(--ink));
   font-weight: 645;
 }
 .folder .row-icon {
@@ -1302,6 +1315,10 @@
   background: currentColor;
   opacity: 0.25;
 }
+.light-ink .row-icon .favicon-placeholder {
+  background: white;
+  opacity: 0.26;
+}
 .peek-badge {
   display: grid;
   place-items: center;
@@ -1402,6 +1419,32 @@
 }
 .window-header .lights {
   width: clamp(64px, calc(var(--width) - 148px), 69px);
+  padding-left: 5px;
+  gap: 9px;
+}
+.window-header .lights button {
+  width: 14px;
+  height: 14px;
+}
+.window-header .lights button:focus-visible {
+  outline-offset: 1px;
+}
+.window-header .nav-glyph {
+  color: rgb(var(--rgb));
+  opacity: 0.6;
+}
+.window-header:not(.narrow) .nav-glyph {
+  width: 20px;
+  height: 20px;
+}
+/* Composite the complete drawing once. Otherwise overlapping strokes
+   on the divider and reload arrowhead are too bright at small sizes. */
+.window-header .icon-btn:disabled:has(.nav-glyph) {
+  opacity: 1;
+}
+.window-header .icon-btn:disabled .nav-glyph,
+.inactive .window-header .nav-glyph {
+  opacity: 0.25;
 }
 .window-header .nav-controls {
   gap: 2px;
