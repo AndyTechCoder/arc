@@ -142,7 +142,7 @@ export function Intro() {
           <BrowserDemo />
           <div className="setup">
             <div className="setup-content" key={step}>
-              <WelcomeMark className="setup-mark" />
+              <WelcomeMark compact />
               {step === 1 ? (
                 <>
                   <SignupNotice />

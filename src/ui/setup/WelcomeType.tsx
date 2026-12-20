@@ -66,10 +66,15 @@ export function WelcomeType() {
   )
 }
 
-export function WelcomeMark({ className = 'welcome-mark' }: { className?: string }) {
+// The small drawing needs slightly larger counters at 36 × 30.
+// Keep the 120-point launch drawing independent of its optical size.
+const compactMark =
+  'M17.1 69L10.7 82.5C9.1 87.7 12.5 93.9 18.1 96.7C23.5 99 30.2 96.9 33.4 92L38.5 81.4M84.1 44.1C87.4 41 90.9 35.7 93 28.9C94.7 22.7 101.2 18.6 107.3 20C113.8 21.8 117.9 28 116.5 34.3C113.4 47.2 105.1 59.5 95.3 67.1M28.5 45.6L45.8 10.3C50.4 2.5 63.2 2.6 68.2 10.8L102.7 81.8C105 86.6 101.7 93.7 95.8 96.5C90.3 99.3 82.8 96.5 79.8 91.5L56.6 42.9L50.1 58.7M64 57.5C48.7 60.6 33.1 54.2 25.1 39C21.6 33.7 14.5 31.3 9.1 34.5C3.3 38 0.9 45 3.9 50.6C17 75.8 46 88.6 74.8 79.4'
+
+export function WelcomeMark({ compact = false }: { compact?: boolean }) {
   return (
     <svg
-      className={className}
+      className={compact ? 'setup-mark' : 'welcome-mark'}
       width={120}
       height={102}
       viewBox="0 0 120 102"
@@ -80,9 +85,15 @@ export function WelcomeMark({ className = 'welcome-mark' }: { className?: string
       strokeLinecap="round"
       aria-hidden="true"
     >
-      <path d="M18.3 69.3 12.2 82.9A11.6 11.6 0 0 0 33.2 92.6L38 81.8M85.6 45.9C89 42.6 92 36.8 93.8 29.5A11.9 11.9 0 0 1 117.1 34.6C114.2 48 106.4 60.6 96.4 68.1" />
-      <path d="M29 46.8 46.6 10.1C50.7 1.1 63.4 1.1 67.9 10.2L102.1 82.8A11.8 11.8 0 1 1 80.9 92.9L57.3 43 49.9 59.3" />
-      <path d="M65.4 60.1C49.5 63.1 33.3 55.9 24.7 40.3A11.6 11.6 0 1 0 4.1 51.1C17.4 76.3 46.9 89.8 75.8 82.2" />
+      {compact ? (
+        <path d={compactMark} />
+      ) : (
+        <>
+          <path d="M18.3 69.3 12.2 82.9A11.6 11.6 0 0 0 33.2 92.6L38 81.8M85.6 45.9C89 42.6 92 36.8 93.8 29.5A11.9 11.9 0 0 1 117.1 34.6C114.2 48 106.4 60.6 96.4 68.1" />
+          <path d="M29 46.8 46.6 10.1C50.7 1.1 63.4 1.1 67.9 10.2L102.1 82.8A11.8 11.8 0 1 1 80.9 92.9L57.3 43 49.9 59.3" />
+          <path d="M65.4 60.1C49.5 63.1 33.3 55.9 24.7 40.3A11.6 11.6 0 1 0 4.1 51.1C17.4 76.3 46.9 89.8 75.8 82.2" />
+        </>
+      )}
     </svg>
   )
 }

@@ -353,9 +353,8 @@
   width: 36px;
   height: 30px;
   margin-bottom: 26px;
-  stroke-width: 5.83;
-  translate: -0.125px -0.3px;
-  scale: 1 0.988;
+  stroke-width: 6.25;
+  translate: 0 -0.0625px;
 }
 .setup h1 {
   max-width: 100%;
