@@ -9,8 +9,10 @@ https://github.com/AndyTechCoder/arc.
 
 EasyList and EasyPrivacy
 The EasyList authors (https://easylist.to/)
-Version 202612031505, December 3, 2026
-Upstream revision 89b06edd3143fdd7a1642a7895d4909ce64b08e0
+EasyList version 202612101506, December 10, 2026
+Upstream revision 202302a57117e0cd3ec3b843fa0523d7319b2719
+EasyPrivacy version 202612101501, December 10, 2026
+Upstream revision e766cc7faa8adc392267628f664da0c40c388781
 https://easylist.to/easylist/easylist.txt
 https://easylist.to/easylist/easyprivacy.txt
 License statement at https://easylist.to/pages/licence.html

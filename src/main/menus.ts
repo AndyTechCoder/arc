@@ -270,7 +270,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
       submenu: [
         ...actions('about', '-', 'settings'),
         cmd('shareArc', 'Gift Arc to a Friend'),
-        ...actions('defaultBrowser', 'import', 'checkUpdates', '-'),
+        ...actions('defaultBrowser', 'import', 'export', 'checkUpdates', '-'),
         cmd('privacy', 'Privacy Policy'),
         divider,
         ...(mac

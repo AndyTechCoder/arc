@@ -1,5 +1,6 @@
 import { pageZoom, zoomLabel } from '../../shared/pageZoom'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
+import { exportFile } from '../setup/Import'
 import { importEasels } from '../tools/importEasels'
 import { exportNotes } from '../tools/exportNotes'
 import { joinMeeting } from '../sidebar/liveCalendar'
@@ -955,7 +956,8 @@ export function execute(binding: string) {
       void exportNotes()
       break
     case 'export':
-      settings('Advanced')
+      if (state.options.mode === 'browser') void exportFile('markdown')
+      else void request('command', { id })
       break
     default:
       if (tab) runForTab(id, tab)

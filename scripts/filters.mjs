@@ -4,8 +4,8 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
 
 const versions = {
-  EasyList: '2984bb72d41a1f3fd6531ad5ca79075e82bd3ffa6b9c30318666fdee80445f10',
-  EasyPrivacy: 'a1f7f7149282f452f835f36230d93c56b25fa9ad942ea4da5256a09b4143cdf9',
+  EasyList: 'e417af29dee453235429fe5291c4822d88dc7b6a527741471b1ca537ce82e854',
+  EasyPrivacy: '78d643776cc3097b13647468893c51a7e30fe77e5e8a08044f683ec76357394b',
   CookieMonster: 'f99cb0d0416de78f63a17ef6348bd3e43381206fd5a7795208097c955007600e',
   AdGuardCookies: 'e7f588cf7b5f69f7eb641bdc34f1ef8d1b4a9fae13d739ef29da4bdd51de1a60',
 }

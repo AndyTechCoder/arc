@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { applicationAction as menu } from './nativeMenu'
 
@@ -157,4 +159,32 @@ test('troubleshooting opens only the app data location and copies version info w
   expect((await read()).text).not.toContain(d.url)
   await menu(d, 'taskManager')
   await expect(d.page.locator('.side-row.current')).toContainText('Task Manager')
+})
+
+test('the Arc menu exports every Space in one Markdown file directly after Import', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const names = await d.app.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu()!.items[0].submenu!.items.map((item) => item.id),
+  )
+  const start = names.indexOf('import')
+  expect(start).toBeGreaterThan(-1)
+  expect(names.slice(start, start + 3)).toEqual(['import', 'export', 'checkUpdates'])
+  expect((await item(d, 'export')).label).toBe('Export Data…')
+  const file = join(d.profile, 'Arc Data Export.md')
+  await d.app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async (_win, options?: Electron.SaveDialogOptions) =>
+      options?.defaultPath === 'Arc Data Export.md'
+        ? { canceled: false, filePath: file }
+        : { canceled: true, filePath: '' }
+  }, file)
+  await menu(d, 'export')
+  const snapshot = await d.snapshot()
+  const saved = () => readFile(file, 'utf8').catch(() => '')
+  await expect.poll(saved).toContain(d.url)
+  for (const space of snapshot.spaces) expect(await saved()).toContain('# ' + space.name)
+  expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(1)
 })

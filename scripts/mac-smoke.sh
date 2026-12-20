@@ -21,8 +21,8 @@ if [[ "$kind" = reference ]]; then
   app=Arc
   image="$stage/Arc.dmg"
   curl --fail --location --silent --show-error --retry 2 \
-    'https://releases.arc.net/release/Arc-1.177.0-92859.dmg' -o "$image"
-  echo "02ec223dea91c36d30c72399ed1abb32478b4ec3c20ddd18f89cd347803a7a69  $image" | shasum -a 256 -c -
+    'https://releases.arc.net/release/Arc-1.178.2-93916.dmg' -o "$image"
+  echo "4fc4d200b4d82759a9fb6dff550ba59260648d80104e117d391de9ee96f131a4  $image" | shasum -a 256 -c -
 else
   app="Arc Rebuilt"
   images=(release/*-mac-"$arch".dmg)

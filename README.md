@@ -118,7 +118,7 @@ Open **Developer Tools** with ⌥⌘I. Choose a dock side in the tools’ own me
 
 ## Move a workspace
 
-**Settings → Advanced → Export Data** saves `Arc Data Export.md` with the links in every Space. To export bookmarks instead, use **More Settings → Your profile → Export bookmarks as HTML**.
+**Arc → Export Data…** or **Settings → Advanced → Export Data** saves `Arc Data Export.md` with the links in every Space. To export bookmarks instead, use **More Settings → Your profile → Export bookmarks as HTML**.
 
 Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. A saved sidebar can restore Profile groupings, shared Favorites, nested folders, links to the originating tab, split proportions and focus, mute settings, and supported Space colors. A Markdown export contains less information about how tabs were arranged.
 
