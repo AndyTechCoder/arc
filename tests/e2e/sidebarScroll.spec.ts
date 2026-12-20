@@ -72,28 +72,28 @@ test('the sidebar keeps the measured address, tile and tab frames before and aft
     [8, 90, 102, 47],
     [118, 90, 102, 47],
     [8, 145, 212, 36],
-    [8, 182, 212, 36],
-    [8, 223, 212, 36],
-    [8, 264, 212, 36],
-    [18, 310.5, 192, 1],
-    [8, 322, 212, 36],
-    [8, 363, 212, 36],
-    [8, 404, 212, 36],
+    [8, 186, 212, 36],
+    [8, 227, 212, 36],
+    [8, 268, 212, 36],
+    [18, 314.5, 192, 1],
+    [8, 326, 212, 36],
+    [8, 367, 212, 36],
+    [8, 408, 212, 36],
     [8, 590, 212, 50],
   ])
   const web = p.locator('.page-frame.visible webview')
   expect(await web.boundingBox()).toEqual({ x: 228, y: 10, width: 786, height: 620 })
-  await p.mouse.move(98, 422)
+  await p.mouse.move(98, 426)
   await p.mouse.down()
-  await p.mouse.move(104, 282, { steps: 12 })
+  await p.mouse.move(104, 286, { steps: 12 })
   await expect(p.locator('.drag-preview')).toBeVisible()
   await p.mouse.up()
   const nested = rows.filter({ hasText: 'Top 10 Hotels' })
   await expect(p.locator('.pinned .current')).toContainText('Top 10 Hotels')
   await p.mouse.move(700, 355)
   await d.snap(info.outputPath('pinning-end.png'))
-  expect(await nested.boundingBox()).toEqual({ x: 24, y: 305, width: 196, height: 36 })
-  expect((await p.locator('.new-tab').boundingBox())?.y).toBe(363)
+  expect(await nested.boundingBox()).toEqual({ x: 24, y: 309, width: 196, height: 36 })
+  expect((await p.locator('.new-tab').boundingBox())?.y).toBe(367)
   expect(await web.boundingBox()).toEqual({ x: 228, y: 10, width: 786, height: 620 })
 })
 
@@ -348,7 +348,7 @@ test('a held tab opens on the plain press and bounces to 99.2 percent while modi
   await expect(first).toHaveCSS('scale', 'none')
   const mod = primary === 'meta' ? 'Meta' : 'Control'
   await p.keyboard.down(mod)
-  await p.mouse.move(98, 422)
+  await p.mouse.move(98, 426)
   await p.mouse.down()
   await expect(last).toHaveAttribute('aria-pressed', 'false')
   await expect(first).toHaveAttribute('aria-pressed', 'true')

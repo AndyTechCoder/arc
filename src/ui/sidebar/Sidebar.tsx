@@ -359,14 +359,16 @@ function SpaceHeader({ space }: { space: Space }) {
   const s = useUI()
   const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
   const editing = s.editing?.space && s.editing.id === space.id
+  const choosing = s.panel?.kind === 'icon' && s.panel.space && s.panel.id === space.id
+  const hasPins = space.pinned.length > 0
   function menu(e: MouseEvent) {
     e.preventDefault()
     e.stopPropagation()
     if (!editing) void openSpaceMenu(space.id, 'header', e.currentTarget, { x: e.clientX, y: e.clientY })
   }
-  function toggle() {
-    if (editing) return
-    if (!space.pinned.length) return editItem(space.id, true)
+  function toggle(e: MouseEvent) {
+    if (editing || e.detail > 1) return
+    if (!hasPins) return editItem(space.id, true)
     execute(collapsed ? 'expandPins' : 'collapsePins')
   }
   function save(name: string) {
@@ -377,20 +379,39 @@ function SpaceHeader({ space }: { space: Space }) {
   }
   return (
     <div
-      className={'space-heading' + (collapsed ? ' collapsed' : '')}
+      className={[
+        'space-heading',
+        collapsed && hasPins && 'collapsed',
+        !hasPins && 'unpinned',
+        !space.icon && 'no-icon',
+        choosing && 'choosing-icon',
+        editing && 'renaming',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       onContextMenu={menu}
       onClick={(e) => {
-        if (e.target === e.currentTarget) toggle()
+        if (e.target === e.currentTarget) toggle(e)
       }}
       onDoubleClick={(e) => e.stopPropagation()}
     >
       <button
         className="collapse-space"
-        aria-label={collapsed ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'}
+        aria-label={
+          !hasPins ? 'Rename Space' : collapsed ? 'Expand Pinned Tabs' : 'Collapse Pinned Tabs'
+        }
+        disabled={editing}
+        tabIndex={hasPins ? 0 : -1}
         onClick={toggle}
       >
-        <span className="space-icon">{space.icon ? <SymbolMark icon={space.icon} /> : <i />}</span>
-        <ChevronDown size={17} strokeWidth={3} />
+        <span className="space-icon">
+          {space.icon ? (
+            <SymbolMark icon={space.icon} />
+          ) : choosing ? (
+            <span className="icon-slot" />
+          ) : null}
+        </span>
+        {hasPins && <ChevronDown size={17} strokeWidth={3} />}
       </button>
       {editing ? (
         <LineEdit label="Space name" value={space.name} save={save} />

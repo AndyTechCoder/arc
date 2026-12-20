@@ -355,6 +355,12 @@
   flex-direction: column;
   padding: 1px 8px 0;
 }
+.space-heading + .tab-viewport .tab-stack {
+  padding-top: 5px;
+}
+.space-heading + .tab-viewport .tab-stack:has(> .pinned:empty + .rule) {
+  padding-top: 0;
+}
 .space-scroll.overflowing::after {
   display: block;
   content: '';
@@ -547,10 +553,19 @@
   color: rgb(var(--rgb) / 0.46);
   --space-symbol: rgb(var(--rgb) / 0.59);
 }
-.space-heading:is(:hover, .showing-menu, :has(:focus-visible)) {
+.space-heading:not(.unpinned, .renaming, .choosing-icon):is(
+    :hover,
+    .showing-menu,
+    :has(:focus-visible)
+  ) {
   background: var(--hover-fill);
 }
-.app.light-ink .space-heading:is(:hover, .showing-menu, :has(:focus-visible)) {
+.app.light-ink
+  .space-heading:not(.unpinned, .renaming, .choosing-icon):is(
+    :hover,
+    .showing-menu,
+    :has(:focus-visible)
+  ) {
   background: rgb(255 255 255 / 0.1);
 }
 .collapse-space {
@@ -567,10 +582,23 @@
   opacity: 0;
   transition: transform 0.12s ease;
 }
-.space-heading:is(:hover, .showing-menu, .collapsed, :focus-within) .space-icon {
+.space-heading:not(.unpinned, .renaming, .choosing-icon):is(
+    :hover,
+    .showing-menu,
+    .collapsed,
+    :has(:focus-visible)
+  )
+  .space-icon {
   opacity: 0;
 }
-.space-heading:is(:hover, .showing-menu, .collapsed, :focus-within) .collapse-space > svg {
+.space-heading:not(.unpinned, .renaming, .choosing-icon):is(
+    :hover,
+    .showing-menu,
+    .collapsed,
+    :has(:focus-visible)
+  )
+  .collapse-space
+  > svg {
   opacity: 1;
 }
 .space-heading.collapsed .collapse-space > svg {
@@ -583,7 +611,30 @@
   width: 26px;
   height: 26px;
 }
-.space-icon i,
+.space-icon .icon-slot {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1px dashed var(--space-symbol);
+}
+/* Keep the picker anchor measurable when the slot isn't painted. */
+.space-heading.no-icon:not(.choosing-icon):is(
+    .unpinned,
+    .renaming,
+    :not(:hover, .showing-menu, .collapsed, :has(:focus-visible))
+  )
+  .collapse-space {
+  pointer-events: none;
+  opacity: 0;
+}
+.space-heading.no-icon:not(.choosing-icon):is(
+    .unpinned,
+    .renaming,
+    :not(:hover, .showing-menu, .collapsed, :has(:focus-visible))
+  )
+  :is(.space-name, .line-edit) {
+  margin-left: -28px;
+}
 .space-dot i {
   display: inline-block;
   height: 8px;

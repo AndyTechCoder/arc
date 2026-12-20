@@ -6,7 +6,7 @@ import type { Position, Space } from '../../shared/types'
 import { activePage, moveItems, titleOf } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
 import { execute } from '../browser/actions'
-import { focusSpace, focusTab } from '../browser/navigation'
+import { focusTab } from '../browser/navigation'
 import { get, organize, present, toast, update, useUI } from '../store'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { IconButton, LineEdit } from '../common/Controls'
@@ -117,6 +117,8 @@ function Card({ space }: { space: Space }) {
       <header>
         <button
           className="manager-emoji"
+          data-tip="Edit Space icon"
+          aria-expanded={s.panel?.kind === 'icon' && s.panel.id === space.id}
           aria-label={'Change icon for ' + space.name}
           onClick={(e) => present({ kind: 'icon', id: space.id, space: true }, e.currentTarget)}
         >
@@ -138,7 +140,7 @@ function Card({ space }: { space: Space }) {
         ) : (
           <button
             className="manager-name truncate"
-            onClick={() => focusSpace(space.id)}
+            onClick={() => rename(true)}
             onContextMenu={(e) => {
               e.preventDefault()
               rename(true)

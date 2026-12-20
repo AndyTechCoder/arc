@@ -102,3 +102,99 @@ test('Space export preserves live fields, moves nested items and can be undone',
   expect(restored.spaces[0].pinned).toEqual(current.pinned)
   expect(await d.guest('document.querySelector("input").value')).toBe('Keep me')
 })
+
+test('iconless Space names move only for a pin disclosure or picker, and one double-click folds once', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const heading = p.locator('.space-heading')
+  const name = heading.locator('.space-name')
+  const icon = heading.locator('.space-icon')
+  const tabs = p.locator('.pinned .side-row')
+  const empty = async () => {
+    await pick(d, heading, ['Change Space Icon…'])
+    await p.getByRole('button', { name: 'Remove Icon' }).click()
+    await p.mouse.move(720, 400)
+    await expect(heading).toHaveClass(/no-icon/)
+  }
+  const titleX = () =>
+    name.evaluate((el) => {
+      const r = document.createRange()
+      r.selectNodeContents(el)
+      return r.getBoundingClientRect().left
+    })
+  await empty()
+  await expect.poll(titleX).toBe(16.5)
+  await name.hover()
+  await expect.poll(titleX).toBe(44.5)
+  await name.dblclick()
+  await expect(tabs).toHaveCount(1)
+  await expect(heading.locator('input')).toHaveCount(0)
+  await p.mouse.move(720, 400)
+  await expect.poll(titleX).toBe(44.5)
+  await name.click()
+  await expect(tabs).toHaveCount(2)
+  await pick(d, heading, ['Change Space Icon…'])
+  await expect(icon.locator('.icon-slot')).toBeVisible()
+  await expect.poll(titleX).toBe(44.5)
+  await d.snap(info.outputPath('empty-icon.png'))
+  await p.keyboard.press('Escape')
+  await p.getByLabel('Switch to Work', { exact: true }).click()
+  await expect(name).toHaveText('Work')
+  await empty()
+  await name.hover()
+  await expect.poll(titleX).toBe(16.5)
+  await expect(heading).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(heading.locator('.collapse-space > svg')).toHaveCount(0)
+  await expect(heading.locator('.space-edit')).toHaveCSS('width', '26px')
+  await d.snap(info.outputPath('space-empty-header.png'))
+  await name.click()
+  const input = heading.getByRole('textbox')
+  await expect(input).toBeFocused()
+  expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([
+    0, 4,
+  ])
+  await input.fill('Research')
+  await heading.getByRole('button', { name: 'Done' }).click()
+  await expect(name).toHaveText('Research')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const divider = p.locator('.rule i')
+  const top = (await heading.boundingBox())!
+  const first = (await divider.boundingBox())!.y
+  expect(first - top.y).toBe(46.5)
+  await p.keyboard.press(mod + '+d')
+  await expect.poll(async () => (await tabs.first().boundingBox())?.y).toBe(top.y + 41)
+  // Pinning the only Today tab hides the divider. Opening another
+  // makes the one-row difference observable at the same scroll offset.
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expect.poll(async () => (await divider.boundingBox())?.y).toBe(first + 41)
+})
+
+test('Library edits the Space name in place with a single click and marks the icon under the pointer', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Spaces', exact: true }).click()
+  const card = p.locator('.manager-card').first()
+  const icon = card.locator('.manager-emoji')
+  await icon.hover()
+  await expect(icon).toHaveAttribute('data-tip', 'Edit Space icon')
+  expect(await icon.evaluate((el) => getComputedStyle(el, '::after').borderStyle)).toBe('dashed')
+  await d.snap(info.outputPath('library-space-icon.png'))
+  await card.locator('.manager-name').click()
+  const name = card.getByRole('textbox', { name: 'Space name' })
+  await expect(name).toBeFocused()
+  await name.fill('Expeditions')
+  await name.press('Enter')
+  await expect(card.locator('.manager-name')).toHaveText('Expeditions')
+  await card.locator('.manager-name').click()
+  await name.fill('Trial')
+  await name.press('Escape')
+  await expect(card.locator('.manager-name')).toHaveText('Expeditions')
+  await expect(p.locator('.library')).toBeVisible()
+})

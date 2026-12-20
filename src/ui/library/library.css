@@ -726,7 +726,24 @@
   font-weight: 650;
 }
 .manager-emoji {
-  min-width: 19px;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.manager-emoji:is(:hover, :focus-visible, [aria-expanded='true'])::after {
+  position: absolute;
+  content: '';
+  inset: 0;
+  border: 1px dashed rgb(var(--rgb) / 0.46);
+  border-radius: 6px;
+}
+.manager-card header .line-edit {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 650;
 }
 .manager-emoji i {
   display: block;
