@@ -171,7 +171,7 @@ test('a Peek uses the sidebar address, navigates independently, and returns cont
   await d.ready('Hotel de Russie')
   const p = d.page
   // Use the ordinary layout for this local page.
-  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await p.locator('.page-frame.visible .dev-toolbar').getByLabel('Site Settings').click()
   await p.getByRole('switch', { name: 'Developer Mode' }).click()
   await p.keyboard.press('Escape')
   await d.guest('window.ownerState="kept";true')
@@ -184,7 +184,11 @@ test('a Peek uses the sidebar address, navigates independently, and returns cont
   const field = side.getByLabel('Edit URL')
   await expect(field).toHaveAttribute('data-tip', 'Italian Gardens')
   await expect(peek.locator('.page-toolbar')).toHaveCount(0)
-  await expect(side.locator('.side-row.current .peek-outline')).toBeVisible()
+  await expect(side.locator('.side-row.current .developer-outline')).toHaveCount(0)
+  await expect(side.locator('.side-row.current .peek-badge')).toBeVisible()
+  expect(
+    await side.locator('.side-row.current .row-icon .favicon-placeholder').boundingBox(),
+  ).toMatchObject({ x: 19, width: 14, height: 14 })
   await p.mouse.move(610, 380)
   await d.snap(info.outputPath('peek-sidebar.png'))
   const owner = await host.boundingBox()
@@ -193,7 +197,7 @@ test('a Peek uses the sidebar address, navigates independently, and returns cont
   expect(owner!.width).toBeCloseTo(parent!.width - 18, 1)
   expect(await d.guest('innerWidth', '.page-frame.visible:not(.peek) webview')).toBe(parent!.width)
   const badge = await side.locator('.side-row.current .peek-badge').boundingBox()
-  expect(badge!.x + badge!.width / 2).toBe(202)
+  expect(badge).toMatchObject({ x: 190, width: 24, height: 24 })
   await field.hover()
   await side.getByRole('button', { name: 'Copy URL', exact: true }).click()
   await expect.poll(() => p.evaluate(() => window.arc.request('clipboard', {}))).toBe(d.url + 'next')
@@ -214,7 +218,7 @@ test('a Peek uses the sidebar address, navigates independently, and returns cont
   await d.ready('Around Rome')
   await p.getByLabel('Close Peek', { exact: true }).click()
   await expect(peek).toHaveCount(0)
-  await expect(side.locator('.peek-badge,.peek-outline')).toHaveCount(0)
+  await expect(side.locator('.peek-badge,.developer-outline')).toHaveCount(0)
   await expect(field).toHaveAttribute('data-tip', 'Hotel de Russie')
   expect(await d.guest('window.ownerState')).toBe('kept')
   await expect.poll(() => host.boundingBox()).toEqual(parent)
@@ -368,4 +372,110 @@ test('Peek follows the measured springs and returns to the exact link in the uns
   await finish()
   await expect(p.locator('.page-frame.peek,.peek-picture,.peek-motion-shadow')).toHaveCount(0)
   await expect.poll(() => owner.boundingBox()).toEqual(original)
+})
+
+test('expanding a Peek follows the same Today insertion point as a Command-click, even after closing that child', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const row = p.locator('.side-row.current')
+  const dash = row.locator('.developer-outline rect').last()
+  const order = async () => {
+    const { items, spaces } = await d.snapshot()
+    return spaces[0].today.map((id) => {
+      const tab = items[id]
+      return tab.kind === 'tab' ? tab.pages[0].url.slice(d.url.length) : ''
+    })
+  }
+  await expect(dash).toHaveAttribute('pathLength', '80')
+  const handle = (await p.getByLabel('Resize Sidebar').boundingBox())!
+  const x = handle.x + handle.width / 2
+  await p.mouse.move(x, 180)
+  await p.mouse.down()
+  await p.mouse.move(x - 66, 180, { steps: 7 })
+  await p.mouse.up()
+  await expect(dash).toHaveAttribute('pathLength', '60')
+  await p.locator('.page-frame.visible .dev-toolbar').getByLabel('Site Settings').click()
+  await p.getByRole('switch', { name: 'Developer Mode' }).click()
+  await p.keyboard.press('Escape')
+  await expect(dash).toHaveCount(0)
+  await d.guestClick('#link', [primary])
+  await expect.poll(order).toEqual(['', 'next', 'postcard'])
+  const child = p.locator('.side-row.tab').filter({ hasText: 'Italian Gardens' })
+  await child.hover()
+  await child.locator('.row-close').click()
+  await expect.poll(order).toEqual(['', 'postcard'])
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  await p.mouse.move(590, 300)
+  await expect(dash).toHaveCount(0)
+  const badge = row.locator('.peek-badge')
+  await expect(badge).toBeVisible()
+  await expect.poll(() => badge.boundingBox()).toMatchObject({ x: 126, width: 24, height: 24 })
+  expect(await row.boundingBox()).toMatchObject({ x: 8, width: 148, height: 36 })
+  await d.snap(info.outputPath('peek-narrow.png'))
+  await d.guest("document.querySelector('input').value='An unfinished letter'")
+  await p.getByLabel('Expand Peek', { exact: true }).click()
+  await expect.poll(order).toEqual(['', 'next', 'postcard'])
+  await expect(row).toContainText('Italian Gardens')
+  expect(await d.guest("document.querySelector('input').value")).toBe('An unfinished letter')
+  await d.guestClick('#new', ['shift'])
+  await d.ready('Around Rome')
+  await p.getByLabel('Expand Peek', { exact: true }).click()
+  await expect.poll(order).toEqual(['', 'next', 'elsewhere', 'postcard'])
+  await expect(row).toContainText('Around Rome')
+  await child.click()
+  await d.ready('Italian Gardens')
+  expect(await d.guest("document.querySelector('input').value")).toBe('An unfinished letter')
+})
+
+test('a Favorite retains the Peek icon above the corner, including when parked, and springs it away on dismissal', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.evaluate(() => window.arc.request('command', { id: 'favorite' }))
+  const tile = p.locator('.favorite')
+  await expect(tile).toBeVisible()
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const badge = tile.locator('.peek-badge')
+  const box = (await tile.boundingBox())!
+  await expect(badge).toBeVisible()
+  await expect
+    .poll(() => badge.boundingBox())
+    .toMatchObject({ x: box.x + box.width - 16, y: box.y - 4, width: 20, height: 20 })
+  await expect(tile.locator('.developer-outline rect').last()).toHaveAttribute('pathLength', '80')
+  await d.snap(info.outputPath('peek-favorite.png'))
+  await d.guestClick('#new')
+  await d.ready('Around Rome')
+  await expect(badge).toBeVisible()
+  await expect(tile.locator('.developer-outline')).toHaveCount(0)
+  await tile.click()
+  await d.ready('Italian Gardens')
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.evaluate(() => {
+    document.addEventListener('animationstart', (event) => {
+      if (event.animationName === 'badge-depart') {
+        const fx = (event.target as HTMLElement).getAnimations()[0]
+        fx.pause()
+        fx.currentTime = 100
+      }
+    })
+  })
+  await p.getByLabel('Close Peek', { exact: true }).click()
+  await d.ready('Hotel de Russie')
+  await expect(badge).toHaveClass(/leaving/)
+  await expect.poll(async () => Math.round((await badge.boundingBox())?.width || 0)).toBe(9)
+  await badge.evaluate((el) => el.getAnimations()[0].finish())
+  await expect(badge).toHaveCount(0)
+  await expect(tile.locator('.developer-outline')).toBeVisible()
 })

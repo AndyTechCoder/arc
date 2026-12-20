@@ -322,11 +322,13 @@ export function AppMark({ size = 20 }: { size?: number }) {
 }
 
 export function Favicon({
+  placeholder,
   url,
   favicon,
   icon,
   size = 16,
 }: {
+  placeholder?: boolean
   url: string
   favicon?: string
   icon?: string
@@ -399,5 +401,9 @@ export function Favicon({
       </svg>
     )
   if (host === 'music.youtube.com') return <SquarePlay color="#f00" size={size} />
+  if (placeholder) {
+    const edge = size * 0.875
+    return <span aria-hidden className="favicon-placeholder" style={{ width: edge, height: edge }} />
+  }
   return <Globe size={size} strokeWidth={1.7} opacity={0.74} />
 }

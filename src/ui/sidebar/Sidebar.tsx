@@ -171,21 +171,69 @@ function itemEvents(id: ID) {
   }
 }
 
+// Arc lays a continuous yellow stroke underneath equally long black dashes.
+// Normalize the SVG path so that resizing a row cannot leave a partial dash
+// where the ends meet. The highlight follows Developer Mode, independently
+// of whether the active document is in a Peek.
+function DeveloperHighlight() {
+  const path = useRef<SVGRectElement>(null)
+  useLayoutEffect(() => {
+    const outline = path.current!
+    const svg = outline.ownerSVGElement!
+    function measure(width: number) {
+      outline.setAttribute('pathLength', String(width < 210 ? 60 : width < 346 ? 80 : 100))
+    }
+    measure(svg.clientWidth)
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.width))
+    observer.observe(svg)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <svg aria-hidden className="developer-outline">
+      <rect x={1} y={1} rx={11} />
+      <rect x={1} y={1} rx={11} ref={path} stroke="#000" strokeOpacity={0.8} strokeDasharray="1 1" />
+    </svg>
+  )
+}
+
 function PeekBadge({ id }: { id: ID }) {
   const peek = useUI((s) => peekOn(s, id))
-  const open = useUI((s) => s.peekOwner === id)
-  if (!peek) return null
+  // Keep only the image while it springs away. In particular a tab
+  // promoted to Today can already be navigating during this transition.
+  const [prior, retain] = useState<Pick<Page, 'url' | 'title' | 'favicon'>>()
+  const badge = peek || prior
+  const element = useRef<HTMLSpanElement>(null)
+  const url = peek?.url,
+    title = peek?.title,
+    favicon = peek?.favicon
+  useLayoutEffect(() => {
+    if (url !== undefined && title !== undefined) {
+      retain({ url, title, favicon })
+      return
+    }
+    const el = element.current
+    if (!el) return
+    let disposed = false
+    const finish = () => {
+      if (!disposed) retain(undefined)
+    }
+    const animation = el.getAnimations()[0]
+    if (animation) void animation.finished.then(finish, finish)
+    else finish()
+    return () => {
+      disposed = true
+    }
+  }, [url, title, favicon])
+  if (!badge) return null
   return (
-    <>
-      {open && (
-        <svg aria-hidden className="peek-outline">
-          <rect x={1} y={1} rx={11} />
-        </svg>
-      )}
-      <span className="peek-badge" title={'Peek: ' + peek.title}>
-        <Favicon {...peek} size={16} />
-      </span>
-    </>
+    <span
+      ref={element}
+      aria-hidden={!peek}
+      className={'peek-badge' + (peek ? '' : ' leaving')}
+      title={'Peek: ' + badge.title}
+    >
+      <Favicon placeholder {...badge} size={16} />
+    </span>
   )
 }
 
@@ -261,12 +309,13 @@ function Favorite({ item }: { item: Tab }) {
               onClick={(event) => select(event, item.id, part.id)}
             >
               {recording(part) && <RecordingDot />}
-              <Favicon {...(part.home ?? part)} size={item.pages.length > 2 ? 12 : 16} />
+              <Favicon placeholder {...(part.home ?? part)} size={item.pages.length > 2 ? 12 : 16} />
             </button>
           ))}
         </div>
       ) : (
         <Favicon
+          placeholder
           {...home}
           favicon={special ? undefined : home.favicon}
           icon={item.icon}
@@ -284,6 +333,9 @@ function Favorite({ item }: { item: Tab }) {
         </span>
       )}
       {(!split || item.icon) && item.pages.some(recording) && <RecordingDot />}
+      {selected && page && developer(s.peekOwner === item.id && s.peek ? s.peek : page, s) && (
+        <DeveloperHighlight />
+      )}
       <PeekBadge id={item.id} />
       {status?.loading && <span className="mini-progress" />}
       {status?.audible && !music && <Volume2 className="fav-sound" size={11} />}
@@ -490,7 +542,11 @@ function PinIcon({ id, page, icon }: { id: ID; page: Page; icon?: string }) {
       onMouseLeave={() => setHover(undefined)}
       onClick={reset}
     >
-      {hover === 'reset' ? <Favicon {...(page.home ?? page)} icon={icon} /> : <Favicon {...page} />}
+      {hover === 'reset' ? (
+        <Favicon placeholder {...(page.home ?? page)} icon={icon} />
+      ) : (
+        <Favicon placeholder {...page} />
+      )}
       <span className="pin-slash" aria-hidden>
         /
       </span>
@@ -642,7 +698,7 @@ function Row({
               data-tip-cursor
             >
               {recording(p) && <RecordingDot />}
-              <Favicon {...p} />
+              <Favicon placeholder {...p} />
               <span className="truncate">{pageLabel(p)}</span>
               {paneClose && (
                 <span
@@ -686,7 +742,11 @@ function Row({
                 ) : live && !icon ? (
                   <GithubMark />
                 ) : (
-                  <Favicon {...((page && (page.home ?? page)) || activePage(item))} icon={icon} />
+                  <Favicon
+                    placeholder
+                    {...((page && (page.home ?? page)) || activePage(item))}
+                    icon={icon}
+                  />
                 )}
                 {status?.loading && <span className="loader" />}
               </span>
@@ -742,6 +802,9 @@ function Row({
               </button>
             ) : (
               <>
+                {selected && page && developer(s.peekOwner === item.id && s.peek ? s.peek : page, s) && (
+                  <DeveloperHighlight />
+                )}
                 <PeekBadge id={item.id} />
                 {offer && page && status?.guestId && (
                   <button
@@ -1172,7 +1235,7 @@ export function DragPreview() {
         }}
       >
         {item.pages.map((p) => (
-          <Favicon key={p.id} {...(p.home ?? p)} icon={item.icon} />
+          <Favicon placeholder key={p.id} {...(p.home ?? p)} icon={item.icon} />
         ))}
       </div>
     )
@@ -1184,7 +1247,11 @@ export function DragPreview() {
       }
     >
       <div className="row-icon">
-        {page ? <Favicon {...page} icon={item.icon} size={pane ? 32 : 16} /> : <FolderIcon />}
+        {page ? (
+          <Favicon placeholder {...page} icon={item.icon} size={pane ? 32 : 16} />
+        ) : (
+          <FolderIcon />
+        )}
       </div>
       <span className="row-title truncate">
         {titleOf(item)}
