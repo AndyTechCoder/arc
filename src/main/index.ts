@@ -15,6 +15,8 @@ import { askSheet } from './sheets'
 import { guardWindow, guardQuit } from './unload'
 import { WindowSession, type Reopening } from './windowSession'
 import { welcomeBounds } from './welcome'
+import { littleBounds, observeLittle, openLittle } from './littleWindow'
+import { littleMinimum } from '../shared/littleFrame'
 import { startMediaProtocol } from './files'
 import { syncUpdateChecks } from './updateNotices'
 import { applyIcon, serveIPC } from './ipc'
@@ -176,11 +178,10 @@ function external(url: string) {
 
 function bounds(options: WindowOptions) {
   const area = screen.getPrimaryDisplay().workArea
-  const small = options.mode === 'little'
   const settings = options.mode === 'settings'
   const size = {
-    width: Math.min(area.width, settings ? 684 : small ? 790 : 1280),
-    height: Math.min(area.height, settings ? 650 : small ? 610 : 832),
+    width: Math.min(area.width, settings ? 684 : 1280),
+    height: Math.min(area.height, settings ? 650 : 832),
   }
   if (settings)
     return {
@@ -188,7 +189,7 @@ function bounds(options: WindowOptions) {
       x: area.x + Math.round((area.width - size.width) / 2),
       y: area.y + Math.round((area.height - size.height) * 0.2),
     }
-  if (small || options.mode === 'incognito') return size
+  if (options.mode === 'incognito') return size
   const saved = library.get<Rectangle | null>('bounds', null)
   if (
     !saved ||
@@ -215,6 +216,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   const isPrivate = mode === 'incognito'
   const settings = mode === 'settings'
   const little = mode === 'little'
+  const cursor = little ? screen.getCursorScreenPoint() : undefined
   if (settings) {
     const existing = [...windows.values()].find((w) => w.options.mode === 'settings')
     if (existing) {
@@ -264,10 +266,19 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   const welcome = mac && mode === 'browser' && !store.data.onboarded
   const window = desktopFrame(
     {
-      ...(welcome ? welcomeBounds() : (reopen?.frame ?? bounds(options))),
+      ...(cursor
+        ? littleBounds(db, cursor)
+        : welcome
+          ? welcomeBounds()
+          : (reopen?.frame ?? bounds(options))),
+      type: mac && little && appKit ? 'panel' : undefined,
       enableLargerThanScreen: welcome,
-      minWidth: settings ? Math.min(684, screen.getPrimaryDisplay().workArea.width) : little ? 408 : 590,
-      minHeight: settings ? 490 : little ? 280 : 360,
+      minWidth: settings
+        ? Math.min(684, screen.getPrimaryDisplay().workArea.width)
+        : little
+          ? littleMinimum.width
+          : 590,
+      minHeight: settings ? 490 : little ? littleMinimum.height : 360,
       resizable: !settings,
       minimizable: !settings,
       maximizable: !settings,
@@ -278,7 +289,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
       trafficLightPosition: mac
         ? { x: settings ? 8 : 14, y: settings ? 8 : little ? 15 : 18 }
         : undefined,
-      fullscreenable: !settings,
+      fullscreenable: !settings && !(mac && little && appKit),
       autoHideMenuBar: true,
       hasShadow: true,
       roundedCorners: true,
@@ -322,6 +333,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   }
   windows.set(id, ctx)
   windowSession.track(ctx)
+  if (little) observeLittle(ctx)
   if (isPrivate) {
     const owner = recentBrowser()
     if (owner)
@@ -373,6 +385,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
     clearTimeout(fallback)
     if (reopen?.maximized && !fullscreen) window.maximize()
     if (reopen?.inactive) window.showInactive()
+    else if (cursor) openLittle(ctx, cursor)
     else window.show()
     if (fullscreen) setBrowserFullScreen(ctx, true)
     else if (reopen?.minimized) window.minimize()

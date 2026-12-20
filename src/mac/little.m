@@ -1,0 +1,112 @@
+// Little Arc is a non-activating panel at normal window level. Its page
+// and controls are sibling native views under the same animated root.
+#import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
+#include <node_api.h>
+#include <string.h>
+#include <math.h>
+
+static NSWindow *littleWindow(napi_env env, napi_value handle) {
+  if (!NSThread.isMainThread) return nil;
+  size_t length = 0;
+  void *bytes = NULL;
+  if (napi_get_buffer_info(env, handle, &bytes, &length) != napi_ok ||
+      length != sizeof(void *) || !bytes) return nil;
+  void *pointer = NULL;
+  memcpy(&pointer, bytes, sizeof(pointer));
+  if (!pointer) return nil;
+  for (NSWindow *window in NSApp.windows) {
+    if ((__bridge void *)window.contentView == pointer &&
+        (window.styleMask & NSWindowStyleMaskNonactivatingPanel)) return window;
+  }
+  return nil;
+}
+
+static napi_value flag(napi_env env, BOOL value) {
+  napi_value result;
+  return napi_get_boolean(env, value, &result) == napi_ok ? result : NULL;
+}
+
+static napi_value littlePanel(napi_env env, napi_callback_info info) {
+  size_t count = 1;
+  napi_value arg;
+  if (napi_get_cb_info(env, info, &count, &arg, NULL, NULL) != napi_ok || count != 1)
+    return flag(env, NO);
+  NSWindow *win = littleWindow(env, arg);
+  if (!win) return flag(env, NO);
+
+  win.animationBehavior = NSWindowAnimationBehaviorNone;
+  // ElectronNSPanel's override adds CanJoinAllSpaces on every assignment,
+  // including when setVisibleOnAllWorkspaces(false) is called. Apply the
+  // public NSWindow setter to just this panel. Do not replace methods on
+  // the class or affect the PiP controls, which should follow the user.
+  SEL setter = @selector(setCollectionBehavior:);
+  typedef void (*BehaviorSetter)(id, SEL, NSWindowCollectionBehavior);
+  BehaviorSetter setBehavior = (BehaviorSetter)[NSWindow instanceMethodForSelector:setter];
+  if (!setBehavior) return flag(env, NO);
+  NSWindowCollectionBehavior style = win.collectionBehavior;
+  style &= ~(NSWindowCollectionBehaviorCanJoinAllSpaces |
+             NSWindowCollectionBehaviorMoveToActiveSpace |
+             NSWindowCollectionBehaviorFullScreenPrimary |
+             NSWindowCollectionBehaviorFullScreenNone);
+  setBehavior(win, setter, style | NSWindowCollectionBehaviorFullScreenAuxiliary);
+  return flag(env, YES);
+}
+
+static napi_value littleEntrance(napi_env env, napi_callback_info info) {
+  napi_value args[4];
+  size_t count = 4;
+  double x, y, scale;
+  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 4 ||
+      napi_get_value_double(env, args[1], &x) != napi_ok ||
+      napi_get_value_double(env, args[2], &y) != napi_ok ||
+      napi_get_value_double(env, args[3], &scale) != napi_ok ||
+      !isfinite(x) || !isfinite(y) || !isfinite(scale) || scale <= 0 || scale >= 1)
+    return flag(env, NO);
+  NSWindow *window = littleWindow(env, args[0]);
+  CALayer *root = window.contentView.layer;
+  if (!root || window.isVisible || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion)
+    return flag(env, NO);
+  CGFloat width = root.bounds.size.width, height = root.bounds.size.height;
+  if (x < 0 || y < 0 || x > width || y > height) return flag(env, NO);
+  if (!root.superlayer.geometryFlipped) y = height - y;
+  // AppKit often places a view layer's anchor at a corner. In either
+  // case, the middle of the small, scaled layer belongs at the link.
+  CGFloat dx = x - width * (scale / 2 + root.anchorPoint.x * (1 - scale));
+  CGFloat dy = y - height * (scale / 2 + root.anchorPoint.y * (1 - scale));
+  CATransform3D start = CATransform3DMakeTranslation(dx, dy, 0);
+  start = CATransform3DScale(start, scale, scale, 1);
+  CABasicAnimation *grow = [CABasicAnimation animationWithKeyPath:@"transform"];
+  grow.fromValue = [NSValue valueWithCATransform3D:start];
+  grow.toValue = [NSValue valueWithCATransform3D:root.transform];
+  grow.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.20 :0.78 :0.34 :1.00];
+  grow.duration = 0.12;
+  BOOL shadow = window.hasShadow;
+  BOOL opaque = window.opaque;
+  NSColor *color = window.backgroundColor;
+  window.opaque = NO;
+  window.backgroundColor = NSColor.clearColor;
+  window.hasShadow = NO;
+  __weak NSWindow *weakWindow = window;
+  [CATransaction begin];
+  [CATransaction setCompletionBlock:^{
+    NSWindow *panel = weakWindow;
+    if (panel && panel.contentView.layer == root) {
+      panel.backgroundColor = color;
+      panel.opaque = opaque;
+      panel.hasShadow = shadow;
+      [panel invalidateShadow];
+    }
+  }];
+  [root addAnimation:grow forKey:@"ArcLittleEntrance"];
+  [CATransaction commit];
+  return flag(env, YES);
+}
+
+bool registerLittle(napi_env env, napi_value exports) {
+  napi_property_descriptor props[] = {
+    {"littlePanel", NULL, littlePanel, NULL, NULL, NULL, napi_default, NULL},
+    {"littleEntrance", NULL, littleEntrance, NULL, NULL, NULL, napi_default, NULL}
+  };
+  return napi_define_properties(env, exports, sizeof(props)/sizeof(props[0]), props) == napi_ok;
+}

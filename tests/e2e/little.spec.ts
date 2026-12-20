@@ -213,3 +213,61 @@ test('a Profile pick in Little Arc remembers the incoming host across redirects 
   await d.ready('Italian Gardens')
   expect(await d.guest('document.cookie')).toBe('name=two')
 })
+
+test('Little Arc remembers the latest resize, survives a full-screen round trip and forgets position', async ({
+  desktop: d,
+}) => {
+  const main = await launch(d)
+  const first = d.page
+  const original = await d.app.browserWindow(first)
+  const expectPanel = async () => {
+    const w = await d.app.browserWindow(d.page)
+    try {
+      await expect
+        .poll(() =>
+          w.evaluate((win) => [win.isFocused(), win.isAlwaysOnTop(), win.isVisibleOnAllWorkspaces()]),
+        )
+        .toEqual([true, false, false])
+      if (process.platform === 'darwin')
+        expect(await w.evaluate((win) => win.isFullScreenable())).toBe(false)
+    } finally {
+      await w.dispose()
+    }
+  }
+  await expectPanel()
+  await original.evaluate((win) => win.setBounds({ x: 50, y: 66, width: 612, height: 433 }))
+  await expect.poll(() => first.evaluate(() => [innerWidth, innerHeight])).toEqual([612, 433])
+  await external(d, d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expectPanel()
+  const second = d.page
+  await expect.poll(() => second.evaluate(() => [innerWidth, innerHeight])).toEqual([612, 433])
+  const other = await d.app.browserWindow(second)
+  await other.evaluate((win) => win.setBounds({ x: 45, y: 86, width: 655, height: 494 }))
+  await expect.poll(() => second.evaluate(() => [innerWidth, innerHeight])).toEqual([655, 494])
+  await d.guest('window.kept=true')
+  await d.setWindowFullScreen(true)
+  await d.setWindowFullScreen(false)
+  await expect.poll(() => second.evaluate(() => [innerWidth, innerHeight])).toEqual([655, 494])
+  expect(await d.guest('window.kept')).toBe(true)
+  await expectPanel()
+  await other.dispose()
+  await closeLittle(d)
+  d.page = first
+  await original.dispose()
+  await closeLittle(d)
+  d.page = main
+  await d.restart()
+  const work = await d.app.evaluate(
+    ({ screen }) => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
+  )
+  await external(d, d.url)
+  await d.ready('Hotel de Russie')
+  await expectPanel()
+  const last = await d.app.browserWindow(d.page)
+  const result = await last.evaluate((win) => win.getBounds())
+  expect([result.width, result.height]).toEqual([655, 494])
+  expect(Math.abs(result.x + result.width / 2 - work.x - work.width / 2)).toBeLessThanOrEqual(1)
+  expect(Math.abs(result.y + result.height / 2 - work.y - work.height / 2)).toBeLessThanOrEqual(1)
+  await last.dispose()
+})

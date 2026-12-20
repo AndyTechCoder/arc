@@ -24,6 +24,10 @@ export function observeFullScreen(ctx: WindowContext, menuChanged: () => void) {
     clearTimeout(timer)
     if (win.isDestroyed() || !!ctx.nativeFullscreen === on) return
     ctx.nativeFullscreen = on
+    if (!on && mac && ctx.options.mode === 'little' && appKit) {
+      win.setFullScreenable(false)
+      appKit.littlePanel(win.getNativeWindowHandle())
+    }
     menuChanged()
     ctx.windowChanged?.()
     send(ctx, 'fullscreen', on)
@@ -64,5 +68,6 @@ export function setBrowserFullScreen(ctx: WindowContext, on: boolean) {
     update.get(ctx)?.(browserFullScreen(ctx))
     return
   }
+  if (on && mac && ctx.options.mode === 'little' && !win.isFullScreenable()) win.setFullScreenable(true)
   win.setFullScreen(on)
 }

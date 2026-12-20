@@ -5,6 +5,8 @@ import type { Requests } from '../shared/bridge'
 
 type WindowAddon = {
   hasSpaces: () => boolean
+  littlePanel: (view: Buffer) => boolean
+  littleEntrance: (view: Buffer, x: number, y: number, scale: number) => boolean
   isScreenshot: (path: string) => boolean
   screenshotFolder: () => string | undefined
   copyFile: (path: string) => boolean
