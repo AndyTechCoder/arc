@@ -382,7 +382,7 @@ export interface Requests {
   translationPack: [{ from: string; to: string }, import('./languages').TranslationPack]
   filterStorage: [{ op: 'list' } | { op: 'install' | 'remove'; id: string }, Record<string, number>]
   translationStorage: [{ clear?: boolean }, number]
-  firstPaint: [undefined, void]
+  firstPaint: ['mounted' | 'painted', void]
   endDim: [undefined, void]
   trafficLights: [{ visible: boolean; floating: boolean; intro: boolean }, void]
   setTitle: [string, void]

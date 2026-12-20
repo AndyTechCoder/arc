@@ -6,8 +6,8 @@ import type { WebContents, Rectangle } from 'electron'
 // capturer is attached (e.g. sharing), that preference survives after
 // the one-shot capture resolves. Keep small crops local in that case.
 export async function pageRegion(guest: WebContents, rect: Rectangle) {
-  if (!guest.isBeingCaptured()) return guest.capturePage(rect)
-  const frame = await guest.capturePage()
+  if (!guest.isBeingCaptured()) return guest.capturePage(rect, { stayHidden: true })
+  const frame = await guest.capturePage(undefined, { stayHidden: true })
   const { width, height } = frame.getSize()
   if (
     frame.isEmpty() ||
@@ -44,13 +44,18 @@ export async function paintedFrame(
     if (delay) await wait(delay)
     verify()
     try {
-      const image = transition
-        ? await guest.capturePage(undefined, { stayHidden: true, stayAwake: true })
-        : await guest.capturePage()
+      // The outgoing tab may already be hidden when we refresh its
+      // switcher thumbnail. A regular capture can briefly reactivate it,
+      // delivering a spurious visibilitychange pair to the document.
+      const image = await guest.capturePage(undefined, { stayHidden: true, stayAwake: transition })
       verify()
       if (!image.isEmpty()) return image
     } catch (error) {
-      if (!/UnknownVizError|EmptyBitmap|SurfaceUnavailable|NoSurface|EmptyResult/i.test(String(error)))
+      if (
+        !/UnknownVizError|EmptyBitmap|SurfaceUnavailable|NoSurface|EmptyResult|display surface not available for capture/i.test(
+          String(error),
+        )
+      )
         throw error
     }
     verify()

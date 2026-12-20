@@ -405,6 +405,7 @@ function open(options: WindowOptions, reopen?: Reopening, atLaunch = false): Win
   // A hidden webContents can submit its first (empty) document before the
   // workspace IPC reply reaches React. Wait for both compositor and chrome.
   let canShow = false
+  let mounted = false
   let painted = false
   let fallback: NodeJS.Timeout | undefined
   const present = () => {
@@ -421,15 +422,29 @@ function open(options: WindowOptions, reopen?: Reopening, atLaunch = false): Win
     // where constructing and showing a restored window are far apart.
     if (atLaunch && !reopen?.minimized && store.data.onboarded) send(ctx, 'launchGlow', undefined)
   }
-  ctx.firstPaint = () => {
-    painted = true
-    present()
+  // Linux can suspend the frame clock of a WebContentsView until
+  // its BaseWindow is on screen. Give the compositor two normal frames
+  // plus headroom once React has actually mounted. Keep the long
+  // watchdog for a renderer which never reaches that point.
+  const waitForFrame = () => {
+    if (!canShow || !ctx.firstPaint || painted) return
+    clearTimeout(fallback)
+    fallback = setTimeout(() => ctx.firstPaint?.('painted'), mounted ? 80 : 4000)
+    fallback.unref()
+  }
+  ctx.firstPaint = (stage) => {
+    if (stage === 'mounted') {
+      if (mounted) return
+      mounted = true
+      waitForFrame()
+    } else {
+      painted = true
+      present()
+    }
   }
   onFrameLoad(window, () => {
     canShow = true
-    // Do not strand a hidden window if the renderer misses a frame callback.
-    fallback = setTimeout(() => ctx.firstPaint?.(), 4000)
-    fallback.unref()
+    waitForFrame()
     present()
   })
   window.once('closed', () => clearTimeout(fallback))

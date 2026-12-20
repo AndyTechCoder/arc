@@ -21,7 +21,7 @@ export interface WindowContext {
   littleAffinity?: boolean
   lastFocus?: number
   ready: boolean
-  firstPaint?: () => void
+  firstPaint?: (stage: 'mounted' | 'painted') => void
   queue: (() => void)[]
 }
 

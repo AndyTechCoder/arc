@@ -54,9 +54,10 @@ export function App() {
       },
       capture,
     )
+    void request('firstPaint', 'mounted')
     let handle = requestAnimationFrame(() => {
       handle = requestAnimationFrame(() => {
-        void request('firstPaint', undefined).then(() => {
+        void request('firstPaint', 'painted').then(() => {
           if (!initial.signal.aborted) handle = requestAnimationFrame(done)
         })
       })
