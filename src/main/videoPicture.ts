@@ -75,7 +75,16 @@ class FloatingVideo {
     if (!this.attached || !wc || wc.isDestroyed() || this.guest.isDestroyed()) return
     const { paused, time, rate, duration } = this.state
     const site = webURL(this.guest.getURL())?.host ?? ''
-    wc.send('arc:picture-state', { site, paused, time, rate, duration } satisfies VideoPanel)
+    // The native overlay owns its security label. Do not put a second
+    // host or our Back to Tab hit target over that row.
+    wc.send('arc:picture-state', {
+      site,
+      chromiumOrigin: true,
+      paused,
+      time,
+      rate,
+      duration,
+    } satisfies VideoPanel)
   }
   update(next: VideoStatus) {
     const prior = this.aspect

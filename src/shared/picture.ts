@@ -10,7 +10,10 @@ export type VideoStatus = {
   duration: number
   rate: number
 }
-export type VideoPanel = Pick<VideoStatus, 'paused' | 'time' | 'duration' | 'rate'> & { site: string }
+export type VideoPanel = Pick<VideoStatus, 'paused' | 'time' | 'duration' | 'rate'> & {
+  site: string
+  chromiumOrigin?: boolean
+}
 export type VideoOperation =
   'back' | 'minimize' | 'close' | 'toggle' | 'pause' | 'play' | 'earlier' | 'later'
 export type VideoAction = VideoOperation | { seek: number }

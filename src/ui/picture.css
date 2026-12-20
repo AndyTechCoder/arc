@@ -37,7 +37,7 @@ main {
 }
 body:hover main,
 body.held main,
-main:has(:focus-visible) {
+body.keyboard main:has(:focus-visible) {
   opacity: 1;
 }
 header {
@@ -67,8 +67,12 @@ button {
 button:active {
   scale: 0.95;
 }
-button:focus-visible,
-#seek:focus-visible {
+button:focus,
+#seek:focus {
+  outline: none;
+}
+body.keyboard button:focus-visible,
+body.keyboard #seek:focus-visible {
   outline: 2px solid white;
   outline-offset: 2px;
 }
@@ -283,4 +287,46 @@ body.seeking section {
 #site {
   direction: rtl;
   text-align: left;
+}
+
+/* Chromium uses a 24 pt title and favicon at y=5. Keep that entire
+   strip readable and leave the host available to assistive software. */
+.native-origin main {
+  background: linear-gradient(transparent 29px, rgb(0 0 0 / 0.33) 60px);
+}
+.native-origin header {
+  top: 30px;
+}
+.native-origin #site {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.native-origin header button:first-child {
+  margin-right: auto;
+}
+@media (max-height: 170px) {
+  .native-origin section {
+    top: 85px;
+  }
+}
+@media (max-height: 142px) {
+  .native-origin section {
+    top: 72px;
+  }
+  .native-origin section button {
+    height: 44px;
+  }
+  .native-origin header {
+    gap: 5px;
+  }
+  .native-origin header button {
+    min-width: 26px;
+    height: 26px;
+  }
+  .native-origin .skip {
+    display: none;
+  }
 }

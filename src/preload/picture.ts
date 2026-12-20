@@ -79,6 +79,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   ipcRenderer.on('arc:picture-state', (_, value: VideoPanel) => {
     state = value
+    document.body.classList.toggle('native-origin', !!state.chromiumOrigin)
     at = performance.now()
     if (site.title !== state.site) {
       updateLabel()
@@ -97,7 +98,11 @@ window.addEventListener('DOMContentLoaded', () => {
       const action = button.dataset.action
       if (validVideoAction(action)) send(action)
     })
+  // A newly attached NSPanel can focus the first DOM button without a
+  // keyboard gesture. Reveal the focus ring when the user takes control.
+  document.addEventListener('pointerdown', () => document.body.classList.remove('keyboard'), true)
   document.addEventListener('keydown', (event) => {
+    document.body.classList.add('keyboard')
     if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
     if (event.key === 'Enter' && event.target instanceof HTMLButtonElement) return
     const action: VideoAction | undefined =

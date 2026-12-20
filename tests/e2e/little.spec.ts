@@ -310,14 +310,12 @@ test('the Tabs menu follows a Space symbol and Command-W leaves the page behind 
   await main.evaluate(() => window.arc.request('command', { id: 'nextSpace' }))
   await expect(main.locator('.space-name')).toHaveText('Work')
   await activate(little)
-  await expect
-    .poll(read)
-    .toEqual({
-      label: 'Open in Work',
-      visible: true,
-      size: { width: 16, height: 16 },
-      template: process.platform === 'darwin',
-    })
+  await expect.poll(read).toEqual({
+    label: 'Open in Work',
+    visible: true,
+    size: { width: 16, height: 16 },
+    template: process.platform === 'darwin',
+  })
   await d.guest('window.kept="hello"')
   await little.getByLabel('Choose Space').click()
   await expect(little.getByLabel('Search Spaces')).toBeFocused()

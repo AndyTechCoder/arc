@@ -346,6 +346,7 @@ if (process.platform === 'darwin') {
         await expect.poll(() => !!control()).toBe(true)
         const win = control()!
         await expect(win.locator('#site')).toContainText('127.0.0.1')
+        await expect(win.locator('body')).toHaveClass(/native-origin/)
         await expect(win.getByRole('button', { name: 'Pause' })).toBeVisible()
         return win
       } catch (e) {
@@ -382,6 +383,15 @@ if (process.platform === 'darwin') {
     await toggle.hover()
     await expect(controls.locator('main')).toHaveCSS('opacity', '1')
     await controls.screenshot({ path: info.outputPath('pip-mac-controls.png'), animations: 'disabled' })
+    if (hosted) {
+      execFileSync('screencapture', [
+        '-x',
+        '-o',
+        '-l',
+        String(parent.id),
+        info.outputPath('pip-hover.png'),
+      ])
+    }
     await toggle.click()
     await expect(controls.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
     await controls.getByRole('button', { name: 'Play', exact: true }).click()

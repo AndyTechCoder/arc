@@ -121,3 +121,60 @@ test('player keys, mouse drag, double click and precision scrub dispatch only th
     await win.dispose()
   }
 })
+
+test('native picture controls leave the entire Chromium origin clear, with focus rings only after a key', async ({
+  desktop: d,
+}, info) => {
+  const { page, win } = await controls(d)
+  try {
+    for (const [width, height] of [
+      [224, 126],
+      [277, 156],
+      [280, 158],
+      [300, 166],
+      [396, 223],
+      [801, 452],
+    ]) {
+      await win.evaluate((w, { width, height }) => w.setContentSize(width, height), { width, height })
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height])
+      await win.evaluate((w) =>
+        w.webContents.send('arc:picture-state', {
+          site: 'www.youtube.com',
+          chromiumOrigin: true,
+          time: 10,
+          duration: 40,
+          rate: 0,
+          paused: false,
+        } satisfies VideoPanel),
+      )
+      await expect(page.locator('body')).toHaveClass(/native-origin/)
+      await page.mouse.move(90, 78)
+      await expect(page.locator('main')).toHaveCSS('opacity', '1')
+      await expect(page.locator('#site')).toHaveCSS('clip-path', 'inset(50%)')
+      const areas = await page
+        .locator('header button, section button:visible, #seek')
+        .evaluateAll((items) => items.map((el) => el.getBoundingClientRect().toJSON()))
+      for (const [i, a] of areas.entries()) {
+        expect(a.y).toBeGreaterThanOrEqual(30)
+        expect(a.bottom).toBeLessThanOrEqual(height)
+        for (const b of areas.slice(i + 1))
+          expect(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y).toBe(true)
+      }
+      const back = page.getByRole('button', { name: 'Back to Tab' })
+      await back.focus()
+      await expect(back).toHaveCSS('outline-style', 'none')
+      await page.keyboard.press('Tab')
+      await expect(page.locator('button:focus-visible')).toHaveCSS('outline-style', 'solid')
+      await page.mouse.down()
+      await page.mouse.up()
+      await expect(page.locator('body')).not.toHaveClass(/keyboard/)
+      await page.screenshot({
+        path: info.outputPath('pip-native-' + width + '.png'),
+        animations: 'disabled',
+      })
+    }
+  } finally {
+    await win.evaluate((w) => w.destroy())
+    await win.dispose()
+  }
+})
