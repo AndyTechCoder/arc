@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 
 // Real, locally generated PCM for Chromium's decoder. No remote streams,
 // permission prompts, third-party codecs or downloaded recordings.
-function wave(seconds: number) {
+export function wave(seconds: number) {
   const rate = 8000
   const samples = seconds * rate
   const data = Buffer.alloc(44 + samples * 2)

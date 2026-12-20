@@ -400,7 +400,14 @@ export function Favicon({
         />
       </svg>
     )
-  if (host === 'music.youtube.com') return <SquarePlay color="#f00" size={size} />
+  if (host === 'music.youtube.com')
+    return (
+      <svg aria-hidden width={size} height={size} viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="8" fill="#f03" />
+        <circle cx="8" cy="8" r="5.15" fill="none" stroke="white" strokeWidth=".7" />
+        <path d="M6.55 5.4v5.2l4.42-2.6Z" fill="white" />
+      </svg>
+    )
   if (placeholder) {
     const edge = size * 0.875
     return <span aria-hidden className="favicon-placeholder" style={{ width: edge, height: edge }} />

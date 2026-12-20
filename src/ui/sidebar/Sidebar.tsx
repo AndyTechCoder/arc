@@ -1,6 +1,8 @@
 import { clickFolder, listedChildren } from '../../shared/folderListing'
 import { webURL } from '../../shared/urls'
 import { selectRow } from '../../shared/sidebarSelection'
+import { savingPower } from '../../shared/battery'
+import { MusicNotes } from './MusicNotes'
 import { FavoriteIcon } from './FavoriteIcon'
 import { BuildBanner } from './BuildBanner'
 import { InstantRow } from './InstantRow'
@@ -270,8 +272,11 @@ function Favorite({ item }: { item: Tab }) {
   const status = s.awake[page.id]
   const title = titleOf(item)
   const home = page.home ?? page
-  const host = hostOf(home.url)
-  const music = status?.audible && musicSite(host)
+  const music = item.pages.some((part) => {
+    const sound = s.awake[part.id]
+    return sound?.audible && sound.media?.playing !== false && musicSite(hostOf(part.url))
+  })
+  const showNotes = music && s.data.settings.animations && !savingPower(s)
   const recording = recordingIn(s, item)
   const split = item.pages.length > 1
   return (
@@ -317,22 +322,16 @@ function Favorite({ item }: { item: Tab }) {
         <FavoriteIcon home={home} icon={item.icon} />
       )}
       {!split && <CalendarTime item={item} />}
-      {music && (
-        <span className="music-particles" aria-hidden>
-          <i>♪</i>
-          <i>♫</i>
-          <i>♪</i>
-          <i>♫</i>
-          <i>♪</i>
-        </span>
-      )}
+      {showNotes && <MusicNotes />}
       {(!split || item.icon) && item.pages.some(recording) && <RecordingDot />}
       {selected && page && developer(s.peekOwner === item.id && s.peek ? s.peek : page, s) && (
         <DeveloperHighlight />
       )}
       <PeekBadge id={item.id} />
       {status?.loading && <span className="mini-progress" />}
-      {status?.audible && !music && <Volume2 className="fav-sound" size={11} />}
+      {!showNotes && item.pages.some((part) => s.awake[part.id]?.audible) && (
+        <Volume2 className="fav-sound" size={11} />
+      )}
     </div>
   )
 }
