@@ -175,3 +175,55 @@ test('fullscreen keeps the loading indicator three points below the top over its
     await d.setWindowFullScreen(false)
   }
 })
+
+test('Developer Mode follows a same-tab link at commit, before the document finishes, in both directions', async ({
+  desktop: d,
+}) => {
+  const server = await controlled()
+  const p = d.page
+  const local = server.url.replace('127.0.0.1', 'localhost')
+  const developer = p.locator('.page-frame.active .dev-toolbar')
+  const headers = { 'Content-Type': 'text/html' }
+  try {
+    await d.skip()
+    await d.open(server.url + '/published')
+    const start = await server.response('/published')
+    start.writeHead(200, headers)
+    start.end('<!doctype html><title>Published</title><a href="' + local + '/draft">Edit</a>')
+    await d.ready('Published')
+    const frame = p.locator('.page-frame.active')
+    const pageId = await frame.getAttribute('data-page')
+    await developer.getByLabel('Site Settings').click()
+    await p.getByRole('switch', { name: 'Developer Mode' }).click()
+    await p.keyboard.press('Escape')
+    await expect(developer).toHaveCount(0)
+
+    await d.guestClick('a')
+    const draft = await server.response('/draft')
+    // While the new site is pending the old site still owns the document.
+    await expect(developer).toHaveCount(0)
+    draft.writeHead(200, headers)
+    draft.write('<!doctype html><title>Draft</title><a href="/publish">Publish</a>')
+    await expect(developer.getByRole('combobox')).toHaveValue(local + '/draft')
+    await expect(p.getByRole('progressbar', { name: 'Loading page' })).toBeVisible()
+    await expect(frame).toHaveAttribute('data-page', pageId!)
+    draft.end()
+    await d.ready('Draft')
+
+    await d.guestClick('a')
+    const redirect = await server.response('/publish')
+    redirect.writeHead(302, { Location: server.url + '/result' })
+    redirect.end()
+    const result = await server.response('/result')
+    await expect(developer).toBeVisible()
+    result.writeHead(200, headers)
+    result.write('<!doctype html><title>New edition</title><body>Online')
+    await expect(developer).toHaveCount(0)
+    await expect(p.getByRole('progressbar', { name: 'Loading page' })).toBeVisible()
+    await expect(frame).toHaveAttribute('data-page', pageId!)
+    result.end()
+    await d.ready('New edition')
+  } finally {
+    server.close()
+  }
+})
