@@ -352,8 +352,16 @@ test('the Command Bar insertion point follows native character boundaries and yi
   await expect.poll(atCaret).toBe(3)
   await field.press(mod + '+a')
   await expect(point).toBeHidden()
-  await field.fill('wide words '.repeat(24))
+  const long = 'wide words '.repeat(24)
+  await field.fill(long)
+  await expect(field).toHaveValue(long)
   await expect.poll(atCaret).toBe(264)
+  // A narrow final glyph leaves less than one point of tolerance
+  // once the inner text control rounds its scroll offset.
+  for (const suffix of ['\u2009', '\u202f', 'i', ' .']) {
+    await field.fill(long + suffix)
+    await expect.poll(atCaret).toBe(long.length + suffix.length)
+  }
   await field.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
   await expect.poll(atCaret).toBe(0)
   await p.emulateMedia({ forcedColors: 'active' })

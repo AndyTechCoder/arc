@@ -9,7 +9,10 @@ function insertionX(field: HTMLInputElement) {
   const box = field.getBoundingClientRect()
   if (box.width < 3 || !box.height) return
   let lo = box.left + 0.5
-  let hi = box.right - 0.5
+  // Hit just inside the clipped line. The last half point can span
+  // two offsets for narrow no-break spaces at a rounded scroll offset.
+  const end = box.right - 1 / 16
+  let hi = end
   let x = offset === field.value.length && offset > 0 ? hi : lo
   for (let i = 0; i < 13 && lo <= hi; i++) {
     const hit = document.caretPositionFromPoint(x, box.top + box.height / 2)
@@ -17,11 +20,16 @@ function insertionX(field: HTMLInputElement) {
     if (hit.offset === offset) {
       const rect = hit.getClientRect()
       if (!rect || !rect.height) return
-      // Undo the scope animation's scale. Horizontal scrolling is rounded
-      // to pixels, but the last glyph can still end a fraction past the edge.
-      const left = ((rect.x - box.left) * field.offsetWidth) / box.width
-      if (left < -1 || left > field.offsetWidth + 1) return
-      return field.offsetLeft + Math.max(0.5, Math.min(field.offsetWidth - 1.5, left))
+      // The text control rounds scrollLeft, so the final insertion point
+      // can be a fraction beyond its right edge. Keep the same hit-tested
+      // position and let the stroke overhang into the field's gutter. An
+      // inset of even 1.5 pt can select the previous character for a space.
+      const parent = field.offsetParent
+      if (!parent || rect.x < box.left - 1 || rect.x > box.right + 1) return
+      const scale = box.width / parseFloat(getComputedStyle(field).width)
+      const origin = parent.getBoundingClientRect().left + parent.clientLeft * scale
+      const anchor = Math.max(box.left + 0.5, Math.min(end, rect.x + 0.5 * scale))
+      return (anchor - origin) / scale
     }
     if (hit.offset < offset) lo = x + 0.25
     else hi = x - 0.25
