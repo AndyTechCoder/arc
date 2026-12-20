@@ -302,7 +302,7 @@ Explicitly sized popups still open in separate windows. Little Arc and pinned ta
 
 ## Peek placement and gestures
 
-The live background keeps a still frame until video appears. A stalled first frame, ended track or video error triggers up to two reconnections while the overlay remains open. The 1.8 second timeout and retry delays of 80 and 360 ms are local recovery settings.
+The live background keeps a still frame until video appears. A dropped surface or empty image gets two quick retries, after 16 and 32 ms. A move or committed navigation, including a reload to the same URL, invalidates the pending still. A stalled first frame, ended track or video error triggers up to two reconnections while the overlay remains open. The 1.8 second timeout and retry delays of 80 and 360 ms are local recovery settings.
 
 [The sidebar comparison](https://github.com/VictorKildahl/cra/issues/648) shows one destination at a time. With the address in the sidebar, it follows the Peek. With the toolbar on, the card has its own 32 pt strip. The card keeps the same live web page when expanded, parked behind another tab or joined to a split. If a page warns about unsaved work, cancelling the warning keeps the draft.
 

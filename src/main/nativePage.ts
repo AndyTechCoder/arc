@@ -15,6 +15,7 @@ import type {
   PageLocation,
 } from '../shared/nativePage'
 import type { WindowOptions } from '../shared/bridge'
+import { paintedFrame } from './paint'
 import { canFocusChild, foreground } from './desktopFrame'
 import { webURL } from '../shared/urls'
 import { moveGuest, send, type WindowContext } from './windows'
@@ -38,6 +39,7 @@ class NativePage {
   readonly guest: WebContents
   key: PageKey
   ready = false
+  documentVersion = 0
   mounted = false
   begin?: () => void
   private claimTimer?: NodeJS.Timeout
@@ -151,6 +153,7 @@ class NativePage {
       })
     })
     g.on('did-navigate', (_, url) => {
+      this.documentVersion++
       this.ready = false
       this.info.clear()
       this.style = undefined
@@ -380,17 +383,13 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
       return await pageUnderlay(ctx, action)
     case 'still': {
       if (!page.last?.visible) return
-      const frame = g.mainFrame,
-        url = g.getURL()
-      const image = await g.capturePage(undefined, { stayHidden: true, stayAwake: true })
-      if (
-        target(ctx, action) &&
-        page.last?.visible &&
-        g.mainFrame === frame &&
-        g.getURL() === url &&
-        !image.isEmpty()
-      )
-        return 'data:image/jpeg;base64,' + image.toJPEG(94).toString('base64')
+      const version = page.documentVersion
+      const eligible = () =>
+        target(ctx, action) === page && !!page.last?.visible && page.documentVersion === version
+      // WebContents and even its main frame can outlive a reload at the
+      // same URL. Never carry a still across a document change or a move.
+      const image = await paintedFrame(g, eligible, 'transition').catch(() => undefined)
+      if (image && eligible()) return 'data:image/jpeg;base64,' + image.toJPEG(94).toString('base64')
       break
     }
     case 'present':

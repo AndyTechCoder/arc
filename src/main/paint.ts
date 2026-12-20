@@ -26,18 +26,27 @@ export async function pageRegion(guest: WebContents, rect: Rectangle) {
 // surface. Ask for another paint without activating any other guest.
 // Revalidate the frame and the caller's ownership on both sides of
 // every asynchronous operation.
-export async function paintedFrame(guest: WebContents, allowed: () => boolean = () => true) {
+export async function paintedFrame(
+  guest: WebContents,
+  allowed: () => boolean = () => true,
+  purpose: 'preview' | 'transition' = 'preview',
+) {
   const frame = guest.mainFrame
   const url = guest.getURL()
   function verify() {
     if (guest.isDestroyed() || guest.mainFrame !== frame || guest.getURL() !== url || !allowed())
       throw Error('The tab changed during the capture.')
   }
-  for (const delay of [0, 32, 64, 128, 256, 512]) {
+  // A transition needs the first available pixels before the live surface
+  // starts. Keep its retries to a few frames, even with a hidden guest.
+  const transition = purpose === 'transition'
+  for (const delay of transition ? [0, 16, 32] : [0, 32, 64, 128, 256, 512]) {
     if (delay) await wait(delay)
     verify()
     try {
-      const image = await guest.capturePage()
+      const image = transition
+        ? await guest.capturePage(undefined, { stayHidden: true, stayAwake: true })
+        : await guest.capturePage()
       verify()
       if (!image.isEmpty()) return image
     } catch (error) {

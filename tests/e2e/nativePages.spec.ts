@@ -271,3 +271,69 @@ test('the scaled page behind Peek stays live, then drops its temporary frames', 
   await expect(owner.locator('video,iframe,img.still')).toHaveCount(0)
   expect(await d.guest('document.body.style.backgroundColor')).toBe('rgb(49, 85, 255)')
 })
+
+test('a transient compositor loss and an empty frame recover before the live Peek background paints', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const owner = p.locator('.page-frame.visible:not(.peek) webview')
+  const id = await owner.evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+  await d.guest('document.body.style.background="#19b74a"')
+  // Keep the first callback pending. Otherwise a fast video frame can hide
+  // an absent or broken transition image before the assertion sees it.
+  await p.evaluate(() => {
+    const video = HTMLVideoElement.prototype
+    const request = video.requestVideoFrameCallback
+    video.requestVideoFrameCallback = function (callback) {
+      if (!this.classList.contains('page-layer')) return request.call(this, callback)
+      this.dataset.held = 'true'
+      this.addEventListener(
+        'resume-layer',
+        () => {
+          video.requestVideoFrameCallback = request
+          request.call(this, callback)
+        },
+        { once: true },
+      )
+      return 0
+    }
+  })
+  const attempts = await d.app.evaluateHandle(({ webContents, nativeImage }, id) => {
+    const guest = webContents.fromId(id)!
+    const capture = guest.capturePage.bind(guest)
+    const progress = { count: 0 }
+    guest.capturePage = async (rect, options) => {
+      if (!options?.stayAwake || !options.stayHidden) return capture(rect, options)
+      progress.count++
+      if (progress.count === 1) throw Error('UnknownVizError')
+      if (progress.count === 2) return nativeImage.createEmpty()
+      return capture(rect, options)
+    }
+    return progress
+  }, id)
+  try {
+    await d.guestClick('#link', ['shift'])
+    await d.ready('Italian Gardens')
+    const still = owner.locator('img.still')
+    await expect(still).toBeVisible()
+    expect(await attempts.evaluate((v) => v.count)).toBe(3)
+    const diff = await still.evaluate((img: HTMLImageElement) => {
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.drawImage(img, 0, 0)
+      const [, g, b] = ctx.getImageData(0, 0, 1, 1).data
+      return g - b
+    })
+    expect(diff).toBeGreaterThan(70)
+    await owner.locator('video[data-held]').dispatchEvent('resume-layer')
+    await expect(owner.locator('video.page-layer.painted')).toBeVisible()
+    await expect(still).toHaveCount(0)
+    await p.getByLabel('Close Peek').click()
+    await d.ready('Hotel de Russie')
+    await expect(owner.locator('img.still,iframe,video')).toHaveCount(0)
+  } finally {
+    await attempts.dispose()
+  }
+})
