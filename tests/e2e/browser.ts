@@ -126,7 +126,16 @@ export class Desktop {
       }, 12_000)
     })
     try {
-      await Promise.race([Promise.all([this.app.close(), exited]), deadline])
+      // ElectronApplication.close() invokes app.quit() from a V8 inspector
+      // interrupt. That can dismantle the focused view in its own callback
+      // or clear a timer between Node checking and calling _onTimeout.
+      // Deliver the normal quit request as an event-loop task, and still
+      // require the child process to exit successfully within the deadline.
+      const close = this.app.waitForEvent('close')
+      const quit = this.app.evaluate(({ app }) => {
+        setImmediate(() => app.quit())
+      })
+      await Promise.race([Promise.all([quit, close, exited]), deadline])
       if (child.exitCode !== 0)
         throw new Error(
           'Electron exited with ' +
