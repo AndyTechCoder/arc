@@ -22,7 +22,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { broadcast, fromGuest, send, windows, type WindowContext } from './windows'
 import { listedScreenshots } from './libraryMedia'
 import { canOpenRecent, folderIdentity, RecentFolder } from './recentFolder'
-import type { FolderRequest, FolderResult } from '../shared/downloads'
+import { flightGeometry, type FolderRequest, type FolderResult } from '../shared/downloads'
 
 const running = new Map<ID, { item: DownloadItem; data: Download }>()
 export const downloadsDirectory = (ctx: WindowContext, profileId?: ID) =>
@@ -143,7 +143,11 @@ export function listenForDownloads(ses: Session, profileId: ID) {
         send(ctx, 'downloadComplete', { id: data.id, profileId, point })
       if (state === 'completed' && input && data.path === destination && !ctx.window.isDestroyed()) {
         pendingNames.add(data.id)
-        void tidyDownload(ctx, data, input)
+        // Chromium can spend time finalizing a file after all bytes arrive.
+        // Even a slow download should land in the bin under its original name.
+        const [width, height] = ctx.window.getContentSize()
+        const landing = Date.now() + flightGeometry(point, width, height).duration
+        void tidyDownload(ctx, data, input, landing)
           .catch(() => {})
           .finally(() => pendingNames.delete(data.id))
       }
@@ -164,7 +168,7 @@ function record(ctx: WindowContext, data: Download, path: string) {
   broadcast(ctx.store, 'download', updated)
 }
 
-async function tidyDownload(ctx: WindowContext, data: Download, input: NameInput) {
+async function tidyDownload(ctx: WindowContext, data: Download, input: NameInput, landing: number) {
   const { id, path, profileId } = data
   const valid = () =>
     pendingNames.has(id) &&
@@ -176,7 +180,7 @@ async function tidyDownload(ctx: WindowContext, data: Download, input: NameInput
   if (!stamp || !valid()) return
   const filename = downloadName(input, await onDevice('filename', input, valid))
   if (!filename || !valid()) return
-  const delay = data.started + 2600 - Date.now()
+  const delay = Math.max(data.started + 2600, landing) - Date.now()
   if (delay > 0) await wait(delay)
   if (!valid()) return
   const result = await moveDownload(path, stamp, filename, valid, inUse)

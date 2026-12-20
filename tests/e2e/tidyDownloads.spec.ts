@@ -15,7 +15,16 @@ async function start(d: Desktop) {
 async function save(d: Desktop) {
   await d.guest('const a=document.querySelector("#file"); a.href="/download-tidy"; a.click()')
   const bin = d.page.locator('.download-bin:visible')
-  await expect(bin).toHaveAttribute('data-file', original)
+  // On Macs a download can stay at 100% while Chromium finalizes the
+  // file. Observe the first bin frame even after a long transfer.
+  await d.page.waitForFunction(
+    (name) =>
+      Array.from(document.querySelectorAll<HTMLElement>('.download-bin')).some(
+        (el) => el.dataset.file === name && el.checkVisibility(),
+      ),
+    original,
+    { timeout: 25_000 },
+  )
   return bin
 }
 
