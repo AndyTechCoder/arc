@@ -8,6 +8,7 @@ import {
 import type { Box } from '../shared/capture'
 import { send, type WindowContext } from './windows'
 import { saveFile } from './files'
+import { menuFrame } from './menuFrame'
 
 type Operation =
   | 'capture'
@@ -47,8 +48,12 @@ export function watchMenuTarget(guest: WebContents) {
   })
 }
 
-async function operateAt(op: Operation, x: number, y: number) {
-  const hit = Reflect.get(globalThis, 'arcMenuTarget') as
+async function operateAt(op: Operation, x: number, y: number, embedded = false) {
+  if (embedded) {
+    x *= innerWidth
+    y *= innerHeight
+  }
+  const hit = (embedded ? undefined : Reflect.get(globalThis, 'arcMenuTarget')) as
     { node: WeakRef<Element>; x: number; y: number } | undefined
   if (op === 'copyFrame' || op === 'inspect') return { point: { x: hit?.x ?? x, y: hit?.y ?? y } }
   let element = hit ? hit.node.deref() : document.elementFromPoint(x, y)
@@ -95,7 +100,7 @@ async function operateAt(op: Operation, x: number, y: number) {
     height: (Math.min(innerHeight, rect.bottom) - top) / innerHeight,
   }
   if (box.width <= 0 || box.height <= 0) return
-  if (op === 'capture') return { box }
+  if (op === 'capture' || embedded) return { box }
   // Preserve the original frame at its decoded resolution when possible.
   const width =
     element instanceof HTMLVideoElement
@@ -128,13 +133,27 @@ async function operateAt(op: Operation, x: number, y: number) {
 
 export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMenuParams) {
   const documentURL = guest.getURL()
+  const top = guest.mainFrame
+  const frame = p.frame
+  const embedded = frame !== top
+  const frameURL = frame?.url
   return (op: Operation) => async () => {
     const valid = () =>
-      !guest.isDestroyed() && !ctx.window.isDestroyed() && guest.getURL() === documentURL
-    if (!valid()) return
+      !guest.isDestroyed() &&
+      !ctx.window.isDestroyed() &&
+      guest.mainFrame === top &&
+      guest.getURL() === documentURL &&
+      frame &&
+      !frame.isDestroyed() &&
+      !frame.detached &&
+      frame.top === top &&
+      p.frame === frame &&
+      frame.url === frameURL
+    if (!frame || !valid()) return
     try {
-      // Chromium reports the point in the embedding window's coordinates.
-      // Resolve the current pane, including the toolbar and split offsets.
+      // Use the frame Chromium identified at menu time. A right click in
+      // an iframe doesn't update the isolated main-document hit target.
+      if (embedded && op === 'inspect') return guest.inspectElement(p.x, p.y)
       const selector = 'webview[data-guest-id="' + guest.id + '"]'
       const bounds: Box | undefined = await ctx.window.webContents.executeJavaScriptInIsolatedWorld(
         218,
@@ -148,23 +167,27 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
         ],
       )
       if (!bounds || !valid()) return
-      const x = Math.round(p.x - bounds.x),
-        y = Math.round(p.y - bounds.y)
       const zoom = guest.getZoomFactor()
-      const point = [op, x / zoom, y / zoom]
+      const target = embedded ? await menuFrame(guest, frame, p, bounds) : undefined
+      if (!valid()) return
+      const point = target ? [op, target.point.x, target.point.y, true] : [op, p.x / zoom, p.y / zoom]
       const code = '(' + operateAt.toString() + ')(...' + JSON.stringify(point) + ')'
-      const result:
-        { box: Box; data?: string } | { point: { x: number; y: number } } | true | undefined =
-        await guest.executeJavaScriptInIsolatedWorld(218, [{ code }], true)
+      const result = target
+        ? await frame.executeJavaScript(code, op === 'pip')
+        : await guest.executeJavaScriptInIsolatedWorld(218, [{ code }], true)
       if (!valid() || result === true) return
-      if (!result) throw Error('Media is no longer visible.')
-      if ('point' in result) {
-        const a = Math.round(result.point.x * zoom),
-          b = Math.round(result.point.y * zoom)
-        if (op === 'copyFrame') return guest.copyVideoFrameAt(a, b)
+      if (!result || typeof result !== 'object') throw Error('Media is no longer visible.')
+      if ('point' in result && (op === 'copyFrame' || op === 'inspect')) {
+        const { x, y } = result.point
+        if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return
+        const a = Math.round(x * zoom),
+          b = Math.round(y * zoom)
+        if (op === 'copyFrame') return frame.copyVideoFrameAt(a, b)
         return guest.inspectElement(a, b)
       }
-      const { box, data } = result
+      if (!['capture', 'copyImage', 'saveFrame', 'saveImage'].includes(op)) return
+      const box: Box = target ? target.mediaBox(result.box) : result.box
+      const data: string | undefined = target ? undefined : result.data
       if (op === 'capture') {
         send(ctx, 'context', { action: 'captureImage', id: guest.id, link: documentURL, box })
         return
@@ -172,7 +195,7 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
       const image = data ? nativeImage.createFromDataURL(data) : await guest.capturePage()
       if (!valid() || image.isEmpty()) return
       const size = image.getSize()
-      const frame = data
+      const raster = data
         ? image
         : image.crop({
             x: Math.round(box.x * size.width),
@@ -183,13 +206,13 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
       if (op === 'copyImage')
         await clipboard.write([
           new ClipboardItem({
-            'image/png': new Blob([new Uint8Array(frame.toPNG())], { type: 'image/png' }),
+            'image/png': new Blob([new Uint8Array(raster.toPNG())], { type: 'image/png' }),
           }),
         ])
       else
         await saveFile(ctx, {
           name: op === 'saveFrame' ? 'Video Frame.png' : 'Image.png',
-          data: frame.toPNG(),
+          data: raster.toPNG(),
         })
     } catch {
       if (valid()) send(ctx, 'toast', 'This action isn’t available for that element.')

@@ -60,6 +60,8 @@ The browser samples a 2 × 12 point strip in the top-right of a visible page aft
 
 Tab previews are small images of the web page, including anything visible in it. The app keeps up to 40 in memory per workspace.
 
+A command chosen from a page’s context menu can act inside an embedded frame, including one from a different site. Chromium identifies the frame. For embedded media and text controls, the browser asks each enclosing document for its frame geometry and runs the requested control action in the clicked frame. Site scripts may observe those operations. The browser does not grant the frame a privileged bridge. Embedded image captures use the visible pixels inside the frame, cropped by the browser.
+
 ### Moving a tab between windows
 
 A shared tab can be active in only one regular window at a time. Selecting it in another window of the same workspace moves the running page and its history, form controls and scripts. The old window shows a placeholder. An unanswered permission request is canceled. An approved screen share stays active while both windows are open. Moving the sender stops a Cast session. Each move invalidates the old window’s control over the tab.
