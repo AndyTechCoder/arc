@@ -252,13 +252,19 @@ if (process.platform === 'darwin') {
     const field = await d.guest<{ x: number; y: number }>(
       'document.querySelector("input").getBoundingClientRect().toJSON()',
     )
-    await editorArrows(d, { x: field.x + 12, y: field.y + 12 })
+    const arrow = await editorArrows(d, { x: field.x + 12, y: field.y + 12 })
     const path = buildFixture(d)
     const probe = (perform = false, row = 0) =>
       d.app.evaluate(
         (_electron, { path, perform, row }) => {
           const req = process.getBuiltinModule('node:module')!.createRequire(path)
-          return req(path).editProbe(perform, row) as number
+          return JSON.parse(req(path).editProbe(perform, row)) as {
+            state: number
+            start: number
+            length: number
+            responder: string
+            target: string
+          }
         },
         { path, perform, row },
       )
@@ -267,13 +273,29 @@ if (process.platform === 'darwin') {
       .toBe('INPUT')
     const read = () => d.guest('document.querySelector("input").value')
     async function transform(row: number, expected: string) {
-      await d.guest('document.activeElement.setSelectionRange(0,4); true')
+      await arrow(false)
+      await expect
+        .poll(() =>
+          d.guest(
+            'document.activeElement.selectionStart===0 && document.activeElement.selectionEnd===0',
+          ),
+        )
+        .toBe(true)
+      await d.app.evaluate((_electron, path) => {
+        const req = process.getBuiltinModule('node:module')!.createRequire(path)
+        for (let i = 0; i < 4; i++) req(path).editorArrow(true, true)
+      }, path)
+      await expect
+        .poll(() =>
+          d.guest('[document.activeElement.selectionStart, document.activeElement.selectionEnd]'),
+        )
+        .toEqual([0, 4])
       await expect
         .poll(() => probe(false, row), {
           message: 'AppKit sees the selected range in the key window before dispatch',
         })
-        .toBe(1)
-      expect(await probe(true, row)).toBe(1)
+        .toMatchObject({ state: 1, length: 4 })
+      expect(await probe(true, row)).toMatchObject({ state: 1, length: 4 })
       await expect.poll(read).toBe(expected)
     }
     await transform(0, 'TESTing')
@@ -289,8 +311,8 @@ if (process.platform === 'darwin') {
       field.select()
       return true
     })()`)
-    await expect.poll(() => probe()).toBe(0)
-    expect(await probe(true)).toBe(0)
+    await expect.poll(() => probe()).toMatchObject({ state: 0 })
+    expect(await probe(true)).toMatchObject({ state: 0 })
     expect(await read()).toBe('Testing')
   })
 }

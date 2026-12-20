@@ -108,19 +108,20 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
 // Electron's synthetic input route creates a WebKeyboardEvent without
 // Cocoa editing selectors. Send to this app's own first responder instead.
 static napi_value editorArrow(napi_env env, napi_callback_info info) {
-  napi_value arg, result;
-  size_t argc = 1;
-  bool forward = false;
+  napi_value args[2], result;
+  size_t argc = 2;
+  bool forward = false, character = false;
   NSWindow *window = NSApp.keyWindow;
   if (!window || !NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &argc, &arg, NULL, NULL) != napi_ok || argc != 1 ||
-      napi_get_value_bool(env, arg, &forward) != napi_ok) {
+      napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok || argc < 1 ||
+      napi_get_value_bool(env, args[0], &forward) != napi_ok) {
     napi_get_boolean(env, false, &result);
     return result;
   }
+  if (argc == 2) napi_get_value_bool(env, args[1], &character);
   unichar glyph = forward ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey;
   NSString *key = [NSString stringWithCharacters:&glyph length:1];
-  NSEventModifierFlags flags = NSEventModifierFlagCommand | NSEventModifierFlagFunction |
+  NSEventModifierFlags flags = (character ? 0 : NSEventModifierFlagCommand) | NSEventModifierFlagFunction |
                                NSEventModifierFlagNumericPad | (forward ? NSEventModifierFlagShift : 0);
   for (int i=0; i<2; i++) {
     NSEvent *event = [NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown
@@ -174,6 +175,8 @@ static napi_value editProbe(napi_env env, napi_callback_info info) {
     bold.tag == NSBoldFontMask && italic.tag == NSItalicFontMask &&
     bold.target == NSFontManager.sharedFontManager && italic.target == NSFontManager.sharedFontManager;
   int32_t state = -1;
+  NSRange range = NSMakeRange(NSNotFound, 0);
+  id target = nil;
   if (connected && row >= 0 && row < 3 && row < cases.numberOfItems) {
     [cases update];
     NSMenuItem *item = [cases itemAtIndex:row];
@@ -182,19 +185,28 @@ static napi_value editProbe(napi_env env, napi_callback_info info) {
       // Chromium 156 validates these commands as soon as it knows the
       // field type. The selected range arrives in a second renderer
       // update. Dispatching on "enabled" alone can transform an empty range.
-      id target = [NSApp targetForAction:item.action to:item.target from:item];
+      target = [NSApp targetForAction:item.action to:item.target from:item];
       if (!target) state = -2;
       else if (![target respondsToSelector:@selector(selectedRange)]) state = -3;
       else {
-        NSRange range = [(id<NSTextInputClient>)target selectedRange];
-        if (NSEqualRanges(range, NSMakeRange(0, 4))) {
+        range = [(id<NSTextInputClient>)target selectedRange];
+        if (range.location != NSNotFound && range.length == 4) {
           state = 1;
           if (perform) [cases performActionForItemAtIndex:row];
         } else state = -4;
       }
     }
   }
-  napi_create_int32(env, state, &value);
+  // Only the synthetic fixture's range and responder class, never content.
+  NSDictionary *sample = @{
+    @"state": @(state),
+    @"start": @(range.location == NSNotFound ? -1 : (NSInteger)range.location),
+    @"length": @(range.length),
+    @"responder": NSStringFromClass(NSApp.keyWindow.firstResponder.class) ?: @"",
+    @"target": NSStringFromClass([target class]) ?: @"",
+  };
+  NSData *encoded = [NSJSONSerialization dataWithJSONObject:sample options:0 error:NULL];
+  napi_create_string_utf8(env, (const char *)encoded.bytes, encoded.length, &value);
   return value;
 }
 
