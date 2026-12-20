@@ -28,7 +28,7 @@ The browser extracts a limited amount of text without executing scripts. The on-
 
 ## Tidy features
 
-**Tidy Tabs** starts off. Clicking Tidy in a regular window uses the titles and host names of loose Today tabs in that Space. The browser asks the on-device model for one short topic per tab. When that service is unavailable, the list has more than 40 loose tabs, or the answer is incomplete, local rules look for shared phrases and common topics. Group membership is stored with your tabs.
+**Tidy Tabs** starts off. Clicking Tidy in a regular window uses Today tabs in that Space. Local rules check for exact heading names and distinctive words repeated by pages under the same heading. When further sorting is needed, the browser can pass the titles and host names of loose tabs, plus up to 24 existing heading names, to the on-device model. Grouped page titles and tab identifiers stay out of that request. When that service is unavailable, the list has more than 40 loose tabs, or the answer is incomplete, local rules look for shared phrases and common topics. Group membership is stored with your tabs.
 
 **Tidy Tab Titles** starts off. Pinning a tab in a regular window gives the local naming helper its title and host name. It does not need the address path or page contents. On Apple Silicon with macOS 26 or later the helper checks for the on-device [Foundation Models](https://developer.apple.com/documentation/foundationmodels) service. It runs without tools or conversation history. If the model cannot answer, local rules supply the name. The new name is stored with the pin.
 

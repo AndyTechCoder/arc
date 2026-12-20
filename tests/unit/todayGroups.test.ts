@@ -8,6 +8,7 @@ import {
   looseToday,
   pinGroup,
   removeHeader,
+  topicRequest,
 } from '../../src/shared/todayGroups'
 import {
   createWorkspace,
@@ -219,4 +220,99 @@ test('Arc tabGroup metadata survives imports, local round trips and bookmark exp
   assert.match(exportBookmarks(copy), /<H3>Planets &amp; moons<\/H3>/)
   validateWorkspace(data)
   validateWorkspace(copy)
+})
+
+test('reordering the sidebar leaves model input identical, and answers map back to the original pages', () => {
+  const { data, space, ids } = fixture()
+  const first = topicRequest(data, space)
+  const input = first.input!
+  assert.equal(input.pages.length, 6)
+  assert.deepEqual(input.groups, [])
+  assert.equal(JSON.stringify(input).includes(ids[0]), false)
+  assert.deepEqual(
+    input.pages.map((p) => p.title),
+    [...subjects].sort(),
+  )
+  const output = input.pages.map((p) => 'Subject ' + p.title)
+  for (const order of [ids, [...ids].reverse(), [ids[2], ids[1], ids[5], ids[4], ids[0], ids[3]]]) {
+    space.today = order
+    const plan = topicRequest(data, space)
+    assert.deepEqual(plan.input, input)
+    assert.deepEqual(
+      plan.resolve(output),
+      order.map((id) => ({ id, title: 'Subject ' + subjects[ids.indexOf(id)] })),
+    )
+    assert.deepEqual(plan.resolve(output.slice(1)), assignments(looseToday(data, space)))
+    assert.deepEqual(
+      plan.resolve(['Other', null, ...output.slice(2)]),
+      assignments(looseToday(data, space)),
+    )
+  }
+})
+
+test('a later Tidy joins an existing project by its repeated title evidence without sharing those pages', () => {
+  const { data, space, ids, rows } = fixture()
+  const original = ['Astronomy', 'Notebook', 'Astronomy', 'Movies', 'Astronomy', 'Notebook']
+  tabById(data, ids[1])!.name = 'Kyoto flights'
+  tabById(data, ids[5])!.name = 'Kyoto guesthouse'
+  assert.ok(arrangeToday(data, space, assignments(rows, original)))
+  const prior = tabById(data, ids[1])!.todayGroup!
+  const fresh = (title: string) =>
+    openTab(
+      data,
+      'https://www.google.com/search?q=unshared',
+      { spaceId: space.id, zone: 'today' },
+      title,
+    )
+  const travel = fresh('Kyoto museums')
+  const stars = fresh('Astronomy lecture')
+  assert.equal(topicRequest(data, space).input, undefined)
+  const food = fresh('Sourdough recipe')
+  const plan = topicRequest(data, space)
+  const input = plan.input!
+  assert.deepEqual(input.groups, ['Astronomy', 'Movies', 'Notebook'])
+  assert.deepEqual(
+    input.pages.map((p) => p.title),
+    ['Astronomy lecture', 'Kyoto museums', 'Sourdough recipe'],
+  )
+  assert.ok(!/flights|guesthouse|unshared|Mars|Venus/.test(JSON.stringify(input)))
+  for (const answer of [undefined, ['Space', 'Travel', 'Cooking']]) {
+    const result = plan.resolve(answer)
+    assert.deepEqual(result, [
+      { id: food.id, title: 'Cooking' },
+      { id: stars.id, title: 'Astronomy' },
+      { id: travel.id, title: 'Notebook' },
+    ])
+  }
+  assert.ok(arrangeToday(data, space, plan.resolve()))
+  assert.deepEqual(travel.todayGroup, prior)
+  assert.equal(stars.todayGroup?.id, tabById(data, ids[0])?.todayGroup?.id)
+  assert.equal(groupMembers(data, space, travel.id).length, 3)
+  validateWorkspace(data)
+})
+
+test('a shared search site or an ambiguous word cannot pick a group for unrelated searches', () => {
+  const { data, space, ids, rows } = fixture()
+  for (const [i, title] of ['Falcon North', 'Falcon South', 'Falcon weekly', 'Falcon release'].entries())
+    tabById(data, ids[i])!.name = title
+  assert.ok(
+    arrangeToday(
+      data,
+      space,
+      assignments(rows, ['Reports', 'Reports', 'Trips', 'Trips', 'Planets', 'Travel']),
+    ),
+  )
+  for (const title of ['Falcon animal', 'Watercolour pigment', 'Dawn and dusk'])
+    openTab(
+      data,
+      'https://www.google.com/search',
+      { spaceId: space.id, zone: 'today' },
+      title + ' - Google Search',
+    )
+  const plan = topicRequest(data, space)
+  assert.deepEqual(plan.resolve(), [])
+  assert.deepEqual(
+    plan.resolve(['Sky', 'Animals', 'Art']).map((p) => p.title),
+    ['Sky', 'Art', 'Animals'],
+  )
 })

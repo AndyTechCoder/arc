@@ -8,7 +8,7 @@ import {
   removeHeader,
   tidyMinimum,
 } from '../../shared/todayGroups'
-import { tabById } from '../../shared/workspace'
+import { tabById, titleOf } from '../../shared/workspace'
 import { closeTabs, revealItem } from '../browser/navigation'
 import { execute } from '../browser/actions'
 import { get, organize, request, update, useUI, toast, notifyError } from '../store'
@@ -17,6 +17,17 @@ import './today.css'
 
 function snapshot(data: Workspace, space: Space) {
   return JSON.stringify(space.today.map((id) => [id, tabById(data, id)?.todayGroup?.id]))
+}
+
+// Only hold detailed page values while a request is pending. Replacing
+// a page in place must also invalidate a plan based on the previous title.
+function contents(data: Workspace, space: Space) {
+  return JSON.stringify(
+    space.today.map((id) => {
+      const tab = tabById(data, id)
+      return tab && [tab.activePage, titleOf(tab), tab.pages.map((p) => p.url), tab.todayGroup?.title]
+    }),
+  )
 }
 
 async function tidy(id: ID) {
@@ -32,6 +43,7 @@ async function tidy(id: ID) {
     return
   const key = snapshot(start.data, original)
   if (previous?.key === key) return
+  const initial = contents(start.data, original)
   update((s) => {
     s.tidyToday ??= {}
     s.tidyToday[id] = { key, phase: 'working' }
@@ -48,7 +60,13 @@ async function tidy(id: ID) {
     changed = false
     const space = s.data.spaces.find((x) => x.id === id)
     if (!s.tidyToday?.[id]) return
-    if (!space || !plan || !s.data.settings.tidyTabs || snapshot(s.data, space) !== key) {
+    if (
+      !space ||
+      !plan ||
+      !s.data.settings.tidyTabs ||
+      snapshot(s.data, space) !== key ||
+      contents(s.data, space) !== initial
+    ) {
       delete s.tidyToday[id]
       return
     }

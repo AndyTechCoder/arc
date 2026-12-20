@@ -1,4 +1,4 @@
-import type { ID, Space, TodayGroup, Workspace } from './types'
+import type { ID, Space, Tab, TodayGroup, Workspace } from './types'
 import { activePage, makeFolder, tabById, titleOf, uid } from './workspace'
 import { hostOf } from './urls'
 import { plainLabel, pinNames } from './tidy'
@@ -40,14 +40,18 @@ export interface Assignment {
   title: string
 }
 
+function details(tab: Tab): TopicInput {
+  const host = hostOf(activePage(tab).url)
+  const title = plainLabel(titleOf(tab).slice(0, 180), 180) || host || 'Untitled'
+  return { id: tab.id, title, host }
+}
+
 export function looseToday(data: Workspace, space: Space) {
   const rows: TopicInput[] = []
   for (const id of space.today) {
     const tab = tabById(data, id)
     if (!tab || tab.todayGroup) continue
-    const host = hostOf(activePage(tab).url)
-    const title = plainLabel(titleOf(tab).slice(0, 180), 180) || host || 'Untitled'
-    rows.push({ id, title, host })
+    rows.push(details(tab))
   }
   return rows
 }
@@ -139,6 +143,13 @@ function terms(row: TopicInput) {
   return found
 }
 
+// A shared search or social platform is weak evidence of a common task.
+const generalHost =
+  /(^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|brave\.com|reddit\.com|x\.com|youtube\.com|wikipedia\.org)$/i
+const broad = new Set(['News', 'Video', 'Research', 'Work', 'Development', 'Social'])
+const category = (row: TopicInput) =>
+  topics.find(([, pattern]) => pattern.test(row.title + ' ' + row.host))?.[0]
+
 export function localTopics(rows: TopicInput[]) {
   const vocabulary = rows.map(terms)
   const frequency = new Map<string, number>()
@@ -149,7 +160,7 @@ export function localTopics(rows: TopicInput[]) {
     if (host) hosts.set(host, (hosts.get(host) ?? 0) + 1)
   }
   const names = rows.map((row, i) => {
-    const tag = topics.find(([, pattern]) => pattern.test(row.title + ' ' + row.host))?.[0]
+    const tag = category(row)
     let best = '',
       score = 0
     for (const [word, shown] of vocabulary[i]) {
@@ -163,23 +174,114 @@ export function localTopics(rows: TopicInput[]) {
     }
     if (tag === 'Shopping' && best && !/shopping|shop|order|amazon/i.test(best))
       return best + ' Shopping'
-    if (tag && !(best && ['News', 'Video', 'Research', 'Work', 'Development'].includes(tag))) return tag
+    if (tag && !(best && broad.has(tag))) return tag
     if (best) return best
-    if ((hosts.get(row.host) ?? 0) > 1) return capitalize(row.host.split('.')[0].slice(0, 32))
+    if (!generalHost.test(row.host) && (hosts.get(row.host) ?? 0) > 1)
+      return capitalize(row.host.split('.')[0].slice(0, 32))
     return tag ?? 'Miscellaneous'
   })
   return names
 }
 
-export function assignments(rows: TopicInput[], proposed?: unknown): Assignment[] {
+export function assignments(
+  rows: TopicInput[],
+  proposed?: unknown,
+  matches?: ReadonlyMap<ID, string>,
+): Assignment[] {
   if (!rows.length) return []
   const generated =
     Array.isArray(proposed) && proposed.length === rows.length
       ? proposed.map((s) => plainLabel(s, 48))
       : []
-  const names = generated.length && generated.every(Boolean) ? generated : localTopics(rows)
+  const labels = generated.length && generated.every(Boolean) ? generated : localTopics(rows)
+  const names = rows.map(({ id }, i) => matches?.get(id) ?? labels[i])
   if (names.every((name) => name === 'Miscellaneous')) return []
   return rows.map(({ id }, i) => ({ id, title: names[i] }))
+}
+
+// Reuse the exact heading when a loose title names it or repeats a
+// distinctive word from at least two of its members. Ambiguous evidence
+// never chooses between headings. Grouped page titles stay in this index.
+const generic = new Set(
+  'project projects work workspaces team docs documents help support forum account login status issues blog notes latest update updates settings guides manual search opensource install release releases software download windows macos youtube reddit twitter news post posts part github'.split(
+    ' ',
+  ),
+)
+function groupIndex(data: Workspace, space: Space) {
+  const labels = new Map<string, string>()
+  type Match = { id: ID; title: string; count: number }
+  const index = new Map<string, Match | null>()
+  for (const id of space.today) {
+    const tab = tabById(data, id)
+    const group = tab?.todayGroup
+    if (!group || !tab) continue
+    const label = plainLabel(group.title, 48)
+    if (!label || key(label) === 'miscellaneous') continue
+    labels.set(key(label), label)
+    for (const word of terms(details(tab)).keys()) {
+      if (word.length < 4 || generic.has(word)) continue
+      const previous = index.get(word)
+      if (previous === undefined) index.set(word, { id: group.id, title: label, count: 1 })
+      else if (previous?.id === group.id) previous.count++
+      else index.set(word, null)
+    }
+  }
+  function match(row: TopicInput) {
+    let choice: string | undefined,
+      score = 0
+    for (const word of terms(row).keys()) {
+      const label = labels.get(word)
+      const evidence = index.get(word)
+      const name = label ?? (evidence && evidence.count >= 2 ? evidence.title : undefined)
+      if (!name) continue
+      const rank = (label ? 3 : 1) + Number(word.includes(' '))
+      if (rank > score) {
+        score = rank
+        choice = name
+      } else if (rank === score && name !== choice) choice = undefined
+    }
+    return choice
+  }
+  return { groups: [...labels.values()].sort(), match }
+}
+
+// Stable page order for the OS model. Keep identifiers and the permutation
+// here so the helper can only supply labels, never select or move a tab.
+export function topicRequest(data: Workspace, space: Space) {
+  const rows = looseToday(data, space)
+  const known = groupIndex(data, space)
+  const matches = new Map<ID, string>()
+  if (known.groups.length)
+    for (const row of rows) {
+      const match = known.match(row)
+      if (match) matches.set(row.id, match)
+    }
+  const ask = rows.length > matches.size && rows.length <= 40
+  const order = Array.from(rows.keys())
+  if (ask)
+    order.sort((a, b) => {
+      const left = rows[a],
+        right = rows[b]
+      for (const field of ['title', 'host', 'id'] as const) {
+        if (left[field] !== right[field]) return left[field] < right[field] ? -1 : 1
+      }
+      return 0
+    })
+  const input = ask
+    ? {
+        groups: known.groups.slice(0, 24),
+        pages: order.map((i) => ({ title: rows[i].title.slice(0, 112), host: rows[i].host })),
+      }
+    : undefined
+  function resolve(answer?: unknown) {
+    const proposed: unknown[] = []
+    if (input && Array.isArray(answer) && answer.length === rows.length)
+      order.forEach((original, i) => {
+        proposed[original] = answer[i]
+      })
+    return assignments(rows, proposed, matches)
+  }
+  return { input, resolve }
 }
 
 // Model output never selects a page ID. It can only supply one name per

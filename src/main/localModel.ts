@@ -5,7 +5,7 @@ import type { WindowContext } from './windows'
 import { locate, tabById } from '../shared/workspace'
 import { pinInput, pinNames } from '../shared/tidy'
 
-import { assignments, looseToday, tidyMinimum } from '../shared/todayGroups'
+import { tidyMinimum, topicRequest } from '../shared/todayGroups'
 
 type Task = 'pin' | 'topics' | 'filename' | 'preview' | 'searches'
 type Output = Record<string, unknown>
@@ -85,14 +85,7 @@ export async function suggestTopics(ctx: WindowContext, spaceId: string) {
   const data = ctx.store.data
   const space = data.spaces.find((s) => s.id === spaceId)
   if (!valid() || !space || space.today.length < tidyMinimum) return []
-  const rows = looseToday(data, space)
-  const model =
-    rows.length && rows.length <= 40
-      ? await onDevice(
-          'topics',
-          rows.map(({ title, host }) => ({ title: title.slice(0, 112), host })),
-          valid,
-        )
-      : undefined
-  return assignments(rows, model?.titles)
+  const { input, resolve } = topicRequest(data, space)
+  const model = input ? await onDevice('topics', input, valid) : undefined
+  return valid() ? resolve(model?.titles) : []
 }

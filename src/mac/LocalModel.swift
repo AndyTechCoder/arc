@@ -123,10 +123,11 @@ private func answer(_ task: String, _ input: String) async throws -> [String: An
         let session = LanguageModelSession {
             instructions
             """
-            Assign the open pages to a few useful topics. Describe the person's task rather than
-            the web site. Use the same short, specific name for related pages. Return one entry
-            for every input, in order. Repeat a name for every member of that topic. A related pair
-            may be on different sites. Keep unrelated topics separate.
+            The JSON field groups contains the existing headings. For every entry in pages,
+            return one short topic name, in page order. Reuse a heading exactly when it fits.
+            Otherwise name the specific subject or task. Repeat a name for every related page
+            across sites. Separate different subjects even when they share a search engine,
+            social network or website. Use Miscellaneous for unrelated pages.
             """
         }
         let result = try await session.respond(to: Prompt(input), generating: TopicNames.self,
