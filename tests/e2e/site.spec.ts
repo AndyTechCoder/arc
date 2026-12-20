@@ -242,14 +242,32 @@ test('full-page and portrait captures use real Chromium pixels', async ({ deskto
       .locator('.portrait')
       .evaluate((el) => el.scrollHeight === el.clientHeight && el.scrollWidth === el.clientWidth),
   ).toBe(true)
+  const file = join(d.profile, 'portrait-output.png')
+  await d.app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+  }, file)
   await p.getByRole('button', { name: 'Capture in Portrait Mode' }).click()
   await expect(p.locator('.portrait')).toHaveCount(0, { timeout: 15000 })
-  const width = await d.app.evaluate(async ({ clipboard, nativeImage }) => {
+  await p.locator('.toast').getByRole('button', { name: 'Save', exact: true }).click()
+  await expect
+    .poll(async () => {
+      const png = await readFile(file).catch(() => undefined)
+      return png?.subarray(-8, -4).toString()
+    })
+    .toBe('IEND')
+  const portraitResult = await d.app.evaluate(async ({ clipboard, nativeImage }, path) => {
     const [item] = await clipboard.read()
     const blob = await item.getType('image/png')
-    return nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer())).getSize().width
-  })
-  expect(width).toBe(5088)
+    const photo = nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer()))
+    const fileImage = nativeImage.createFromPath(path)
+    const a = photo.resize({ width: 64 }).toBitmap()
+    const b = fileImage.resize({ width: 64 }).toBitmap()
+    const error = a.reduce((sum, byte, i) => sum + Math.abs(byte - b[i]), 0)
+    return { copied: photo.getSize(), saved: fileImage.getSize(), error: error / a.length }
+  }, file)
+  expect(portraitResult.copied.width).toBe(5088)
+  expect(portraitResult.copied).toEqual(portraitResult.saved)
+  expect(portraitResult.error).toBeLessThan(2)
   expect((await d.snapshot()).settings.portrait).toMatchObject({
     watermark: false,
     mode: process.platform === 'darwin' ? 'color' : 'theme',

@@ -1,13 +1,6 @@
-import {
-  portraitGeometry,
-  portraitTint,
-  sliderTint,
-  coverCrop,
-  scaleBox,
-  type Box,
-} from '../../shared/capture'
+import { portraitTint, sliderTint, scaleBox, type Box } from '../../shared/capture'
 import type { Preferences } from '../../shared/types'
-import { loadImage } from './easelDrawing'
+import type { PortraitInput } from './portraitWorker'
 
 export function canvas(size: { width: number; height: number }) {
   const canvas = document.createElement('canvas')
@@ -79,52 +72,44 @@ export function portraitColors(background: string, colors: string[], settings: P
   return portraitTint(color)
 }
 
+// Render and encode the full-scale portrait (up to 32 million pixels)
+// outside the shell. Transfer only the two input bitmaps and the PNG.
 export async function portraitImage(
-  image: string,
+  image: HTMLImageElement,
   colors: string[],
   mark: boolean,
-  wallpaper?: HTMLImageElement,
+  background: HTMLImageElement | undefined,
+  signal: AbortSignal,
 ) {
-  const source = await loadImage(image)
-  const { w, h, ratio, margin, totalWidth, totalHeight } = portraitGeometry(
-    source.naturalWidth,
-    source.naturalHeight,
-  )
-  const output = canvas({ width: totalWidth, height: totalHeight })
-  const ctx = output.getContext('2d')!
-  ctx.scale(ratio, ratio)
-  const width = totalWidth / ratio,
-    height = totalHeight / ratio
-  if (wallpaper) {
-    const crop = coverCrop(wallpaper.naturalWidth, wallpaper.naturalHeight, width, height)
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(wallpaper, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height)
-  } else {
-    const background = ctx.createLinearGradient(0, 0, width, width * 0.08749)
-    colors.forEach((color, i) => background.addColorStop(i / Math.max(1, colors.length - 1), color))
-    ctx.fillStyle = background
-    ctx.fillRect(0, 0, width, height)
+  const [source, wallpaper] = await Promise.all([
+    createImageBitmap(image),
+    background ? createImageBitmap(background) : undefined,
+  ])
+  let worker: Worker | undefined
+  let timer = 0
+  let cancel: (() => void) | undefined
+  try {
+    signal.throwIfAborted()
+    return await new Promise<Blob>((resolve, reject) => {
+      cancel = () => reject(signal.reason)
+      signal.addEventListener('abort', cancel, { once: true })
+      timer = window.setTimeout(() => reject(Error('The portrait took too long to render.')), 30_000)
+      worker = new Worker('./portrait-worker.js', { type: 'module' })
+      const fail = () => reject(Error('Could not render the portrait.'))
+      worker.onerror = fail
+      worker.onmessageerror = fail
+      worker.onmessage = (event: MessageEvent<Blob | null>) =>
+        event.data ? resolve(event.data) : fail()
+      worker.postMessage(
+        { source, wallpaper, colors, mark } satisfies PortraitInput,
+        wallpaper ? [source, wallpaper] : [source],
+      )
+    })
+  } finally {
+    clearTimeout(timer)
+    if (cancel) signal.removeEventListener('abort', cancel)
+    worker?.terminate()
+    source.close()
+    wallpaper?.close()
   }
-  ctx.save()
-  ctx.beginPath()
-  ctx.roundRect(margin - 17, margin - 17, w + 34, h + 34, 18)
-  ctx.fillStyle = '#ffffff80'
-  ctx.fill()
-  ctx.lineWidth = 2
-  ctx.strokeStyle = '#ffffffe0'
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.roundRect(margin, margin, w, h, 10)
-  ctx.clip()
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(source, margin, margin, w, h)
-  ctx.restore()
-  if (mark) {
-    ctx.textAlign = 'center'
-    ctx.fillStyle = '#ffffffcf'
-    ctx.textBaseline = 'middle'
-    ctx.font = '600 80px -apple-system, Inter, sans-serif'
-    ctx.fillText('Captured with Arc Rebuilt', margin + w / 2, h + 1.5 * margin)
-  }
-  return output.toDataURL('image/png')
 }

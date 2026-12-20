@@ -85,7 +85,7 @@ export function Capture({ panel }: { panel: CaptureMode }) {
       </div>
     )
   const { image, frame } = source
-  if (panel.mode === 'portrait') return <Portrait source={image.src} page={source.page} frame={frame} />
+  if (panel.mode === 'portrait') return <Portrait source={image} page={source.page} frame={frame} />
   return (
     <Region
       source={source}

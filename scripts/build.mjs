@@ -82,6 +82,7 @@ const [, , main, ui] = await Promise.all([
       app: 'src/ui/index.tsx',
       manager: 'src/ui/saved/Manager.tsx',
       'easel-worker': 'src/ui/tools/easelWorker.ts',
+      'portrait-worker': 'src/ui/tools/portraitWorker.ts',
     },
     platform: 'browser',
     // Only bundle searchable labels and emoji. Tone and variation tables can

@@ -71,6 +71,28 @@ export async function importFile(ctx: WindowContext): Promise<ImportFile | null>
   return { name, text: data.toString('utf8') }
 }
 
+export async function copyPortrait(_ctx: WindowContext, bytes: Uint8Array) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 45 || bytes.byteLength > 128 * 1024 * 1024)
+    throw Error('Invalid portrait size.')
+  const png = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const width = png.readUInt32BE(16),
+    height = png.readUInt32BE(20)
+  if (
+    png.toString('hex', 0, 16) !== '89504e470d0a1a0a0000000d49484452' ||
+    png.toString('hex', png.length - 12) !== '0000000049454e44ae426082' ||
+    !width ||
+    !height ||
+    width > 5088 ||
+    height > 16000 ||
+    width * height > 32_020_000
+  )
+    throw Error('Invalid portrait image.')
+  if (appKit?.copyPortrait(png)) return
+  await clipboard.write([
+    new ClipboardItem({ 'image/png': new Blob([new Uint8Array(bytes)], { type: 'image/png' }) }),
+  ])
+}
+
 export async function capture(ctx: WindowContext, { image, copy, store }: Requests['capture'][0]) {
   const shot = nativeImage.createFromDataURL(image)
   if (shot.isEmpty()) throw Error('Empty capture')

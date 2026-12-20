@@ -61,6 +61,7 @@ import { openEasels } from './easelFiles'
 import {
   easelPicture,
   capture,
+  copyPortrait,
   importFile,
   mediaAction,
   saveFile,
@@ -566,6 +567,7 @@ export function serveIPC(
     easelPicture,
     saveFile,
     capture,
+    copyPortrait,
     shareCapture,
     media: mediaAction,
     libraryMedia,

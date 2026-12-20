@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Box } from '../../shared/capture'
 import type { Page, Preferences } from '../../shared/types'
 import { current, dismiss, isMac, notifyError, request, useUI } from '../store'
@@ -6,7 +6,7 @@ import { preference } from '../settings/Fields'
 import { AppMark } from '../common/Icons'
 import { IconButton, Popover } from '../common/Controls'
 import { portraitColors, portraitImage, renderColor, stops } from './captureImage'
-import { copiedScreenshot, saveCapture } from './captureActions'
+import { copiedScreenshot } from './captureActions'
 import { shutter } from '../common/sound'
 import { loadImage } from './easelDrawing'
 
@@ -38,10 +38,18 @@ function useDesktopPicture(enabled: boolean) {
   return enabled ? picture : undefined
 }
 
-export function Portrait({ source, frame, page }: { source: string; frame: Box; page: Page }) {
+export function Portrait({ source, frame, page }: { source: HTMLImageElement; frame: Box; page: Page }) {
   const s = useUI()
   const { space, status } = current(s)
   const [busy, wait] = useState(false)
+  const running = useRef<AbortController | undefined>(undefined)
+  useEffect(() => {
+    wait(false)
+    return () => {
+      running.current?.abort()
+      running.current = undefined
+    }
+  }, [source])
   const settings = s.data.settings.portrait
   const change = (val: Partial<Preferences['portrait']>) =>
     preference('portrait', { ...settings, ...val })
@@ -62,17 +70,32 @@ export function Portrait({ source, frame, page }: { source: string; frame: Box; 
         y: frame.y + (frame.height - 220) / 2,
       }
   async function capture() {
+    if (running.current) return
+    const job = new AbortController()
+    running.current = job
     wait(true)
     try {
-      const result = await portraitImage(source, colors, settings.watermark, picture || undefined)
-      await saveCapture(result, page, { copy: true })
+      const result = await portraitImage(
+        source,
+        colors,
+        settings.watermark,
+        picture || undefined,
+        job.signal,
+      )
+      const bytes = new Uint8Array(await result.arrayBuffer())
+      if (job.signal.aborted) return
+      await request('copyPortrait', bytes)
+      if (job.signal.aborted) return
       shutter()
       dismiss()
       copiedScreenshot(result, page)
     } catch (e) {
-      notifyError(e)
+      if (!job.signal.aborted) notifyError(e)
     } finally {
-      wait(false)
+      if (running.current === job) {
+        running.current = undefined
+        wait(false)
+      }
     }
   }
   return (
@@ -82,7 +105,7 @@ export function Portrait({ source, frame, page }: { source: string; frame: Box; 
         {busy ? 'Copying…' : 'Capture in Portrait Mode'}
       </button>
       <div className="portrait-sample" style={{ background: paper || gradient }}>
-        <img alt="Preview" width={140} src={source} />
+        <img alt="Preview" width={140} src={source.src} />
         <IconButton
           label="Watermark"
           aria-pressed={settings.watermark}

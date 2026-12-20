@@ -41,6 +41,7 @@ type WindowAddon = {
   ) => [number, number, number, number, number] | undefined
   desktopPicture: () => Promise<Buffer | undefined> | undefined
   copyCard: (bytes: Buffer, picture: boolean) => boolean
+  copyPortrait: (image: Buffer) => boolean
   composeImage: (image: Buffer) => boolean
   listen: (handler: (message: string) => void) => boolean
   reply: (token: number, result: string) => void

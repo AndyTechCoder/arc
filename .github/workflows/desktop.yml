@@ -98,7 +98,7 @@ jobs:
         run: |
           npm run build
           pgrep -x Dock >/dev/null && echo "Dock available for desktop Spaces" || echo "No Dock process"
-          node -e "const binding = require('./dist/window.node'); if (binding.begin(Buffer.alloc(0)) || binding.feedback(3)) process.exit(1)"
+          node -e "const binding = require('./dist/window.node'); if (binding.begin(Buffer.alloc(0)) || binding.feedback(3) || binding.copyPortrait(Buffer.alloc(68))) process.exit(1)"
       - name: Check Apple Events, native imagery, layout and video before packaging
         run: |
           native_checks=(
@@ -107,13 +107,13 @@ jobs:
             'blank Library header' 'downloads, Archive filters' '165 point dark draft'
             'stalled system thumbnail' 'optional Downloads folder' 'Library video streams'
             'AppKit video controls' 'Show Media is opt-in' 'undocked DevTools'
-            'native Capture menus' 'copying an arrow' 'a pinned extension opens' 'chrome.action.openPopup'
+            'native Capture menus' 'copying an arrow' 'full-page and portrait captures' 'a pinned extension opens' 'chrome.action.openPopup'
             'Settings uses a fixed frame' 'Settings opens with the keyboard' 'Preferences gives the site first use'
           )
           node_modules/.bin/playwright test \
             appleEvents.spec.ts menuBar.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
-            extensionPins.spec.ts devTools.spec.ts captureText.spec.ts settings.spec.ts shortcutChoice.spec.ts \
+            extensionPins.spec.ts devTools.spec.ts captureText.spec.ts site.spec.ts settings.spec.ts shortcutChoice.spec.ts \
             --grep "$(IFS='|'; echo "${native_checks[*]}")" --reporter=list --output=test-player
       - name: Measure window materials on the hosted desktop
         continue-on-error: true

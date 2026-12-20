@@ -1,6 +1,7 @@
 // The drag must belong to the current AppKit event and to our own NSView.
 // The drag helper uses the original mouse event and never synthesizes input.
 #import <AppKit/AppKit.h>
+#import <ImageIO/ImageIO.h>
 #include <node_api.h>
 #include <string.h>
 
@@ -97,6 +98,40 @@ static napi_value composeImage(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Keep the original encoded pixels on the pasteboard. Inspect the image
+// container without rasterizing a second 32 MP canvas on AppKit's thread.
+static napi_value copyPortrait(napi_env env, napi_callback_info info) {
+  size_t argc = 1, length = 0;
+  napi_value input, result;
+  void *bytes = NULL;
+  BOOL copied = NO;
+  if (napi_get_cb_info(env, info, &argc, &input, NULL, NULL) == napi_ok &&
+      argc == 1 && NSThread.isMainThread &&
+      napi_get_buffer_info(env, input, &bytes, &length) == napi_ok &&
+      bytes && length >= 45 && length <= 134217728) {
+    @autoreleasepool {
+      NSData *data = [NSData dataWithBytes:bytes length:length];
+      CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+      if (source) {
+        CFStringRef type = CGImageSourceGetType(source);
+        if (type && CFEqual(type, CFSTR("public.png")) &&
+            CGImageSourceGetCount(source) == 1 &&
+            CGImageSourceGetStatus(source) == kCGImageStatusComplete) {
+          NSPasteboardItem *item = [NSPasteboardItem new];
+          if ([item setData:data forType:NSPasteboardTypePNG]) {
+            NSPasteboard *board = NSPasteboard.generalPasteboard;
+            [board clearContents];
+            copied = [board writeObjects:@[item]];
+          }
+        }
+        CFRelease(source);
+      }
+    }
+  }
+  if (napi_get_boolean(env, copied, &result) != napi_ok) return NULL;
+  return result;
+}
+
 // Preserve the three-pixels-per-point size in native paste destinations.
 // Plain UTF-8 and PNG are also offered for editors without rich paste.
 static napi_value copyCard(napi_env env, napi_callback_info info) {
@@ -168,6 +203,8 @@ static napi_value init(napi_env env, napi_value exports) {
       napi_set_named_property(env, exports, "feedback", handler) != napi_ok) return NULL;
   if (napi_create_function(env, "composeImage", NAPI_AUTO_LENGTH, composeImage, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "composeImage", handler) != napi_ok) return NULL;
+  if (napi_create_function(env, "copyPortrait", NAPI_AUTO_LENGTH, copyPortrait, NULL, &handler) != napi_ok ||
+      napi_set_named_property(env, exports, "copyPortrait", handler) != napi_ok) return NULL;
   if (napi_create_function(env, "copyCard", NAPI_AUTO_LENGTH, copyCard, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "copyCard", handler) != napi_ok) return NULL;
   return exports;
