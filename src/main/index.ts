@@ -20,6 +20,7 @@ import { littleMinimum } from '../shared/littleFrame'
 import { startMediaProtocol } from './files'
 import { syncUpdateChecks } from './updateNotices'
 import { applyIcon, serveIPC } from './ipc'
+import { observeAppearance } from './appearance'
 import { installMenu, syncViewMenu } from './menus'
 import { LibraryDB, WorkspaceStore } from './storage'
 import { startResolver } from './resolver'
@@ -532,8 +533,8 @@ if (!testing && !app.requestSingleInstanceLock()) {
         const owner = active && windows.get(active.webContents.id)
         if (phase && owner?.ready) scrollPhase(owner, phase)
       })
-      nativeTheme.on('updated', () => {
-        for (const ctx of windows.values()) send(ctx, 'appearance', nativeTheme.shouldUseDarkColors)
+      observeAppearance((value) => {
+        for (const ctx of windows.values()) send(ctx, 'appearance', value)
       })
       app.setAboutPanelOptions({
         applicationName: 'Arc Rebuilt',

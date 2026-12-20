@@ -1,3 +1,4 @@
+import { appearance } from './appearance'
 import { closingControls } from './desktopFrame'
 import { libraryMedia } from './libraryMedia'
 import { syncRequest } from './sync/service'
@@ -36,7 +37,6 @@ import {
   nativeImage,
   dialog,
   ipcMain,
-  nativeTheme,
   ShareMenu,
   shell,
   type IpcMainEvent,
@@ -204,7 +204,7 @@ export function serveIPC(
         version: app.getVersion(),
         chromium: process.versions.chrome,
         systemMasks: systemMasks(),
-        dark: nativeTheme.shouldUseDarkColors,
+        ...appearance(),
         recovered: ctx.store.recovered,
         downloads: ctx.library.downloads(),
         firstDay: ctx.options.mode === 'settings' ? ctx.library.firstDay : undefined,

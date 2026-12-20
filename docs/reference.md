@@ -106,6 +106,12 @@ When a split includes a pin or Favorite, its live document moves to Today. The s
 
 A pane drop on an existing split's edge inserts a pane. The reference shows a ring when the pointer is over the center of a pane, but does not show the result of releasing there. This implementation exchanges the pane with the dragged row, preserving both live documents and making no new archive entry. The seam and edge hit regions are estimates.
 
+## Active and inactive sidebar
+
+In the [paired Arc captures](https://github.com/VictorKildahl/cra/issues/2132), the left background reads 57 and the current dark row reads 96 in front. The same patches read 123 and 136 when another window takes focus. The favorite and address areas read 76 and 136. These correspond to 20% white for a current row and 10% for the other fills, including a current row in a background window. Across the straight edges there is no measurable rim. The browser check moves focus between two native windows and reads the settled fill, shadow and opacity.
+
+The [inactive material measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#an-inactive-windows-sidebar-on-macos-dark-arc-11743-27-nov-2026-876-offline-arc-on-a-fake-home) differ by Mac appearance and theme. On macOS, the system appearance is read independently of the web content color preference. Inactive windows use an opaque base, including the illustrated presets. Compositing an individual preset over that base is an approximation. Actual foreground contrast depends on the wallpaper and system transparency.
+
 ## Space colors in websites
 
 The [published page measurements](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Tests/CraCoreTests/ArcThemeDataTests.swift) give the twelve `--arc-palette-*` names, the numbered `--arc-background-gradient-color0` stops and eight-digit values for the default dark colors. The default values match those readings. Other palettes approximate the semantic colors from the four primary tones. The application leaves page markup intact. An enabled new tab requests its palette during preload. Tabs already open when sharing is enabled receive changes through the live page, so their scripts may have run before colors were available.

@@ -444,7 +444,9 @@ async function start() {
   )
   on('appearance', (value) =>
     update((s) => {
-      s.dark = value
+      s.dark = value.dark
+      s.systemDark = value.systemDark
+      s.accent = value.accent
     }),
   )
   on('focus', (value) =>

@@ -1,5 +1,5 @@
 import { test, expect } from './browser'
-import { pick } from './nativeMenu'
+import { pick, applicationAction } from './nativeMenu'
 test('the pad centers its controls, commits on dismissal and opens empty after removing the final swatch', async ({
   desktop: d,
 }, info) => {
@@ -79,4 +79,36 @@ test('grabbing the rim preserves its offset, and swiping commits that Space’s 
   expect(next.spaces[0].theme.colors).toHaveLength(1)
   expect(next.spaces[0].theme.colors[0]).not.toBe('#f25e6b')
   await expect(p.locator('.theme-transition')).toHaveCount(0)
+})
+
+test('the selected dark row loses its highlight and desktop translucency on blur, then regains them on focus', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await applicationAction(d, 'dark')
+  const page = d.page
+  const row = page.locator('.side-row.current.tab')
+  await expect(page.locator('.app')).toHaveClass(/light-ink/)
+  const read = () =>
+    row.evaluate((node) => {
+      const css = getComputedStyle(node)
+      return {
+        fill: css.backgroundColor,
+        shadow: css.boxShadow,
+        opacity: Number(css.getPropertyValue('--window-opacity')),
+      }
+    })
+  const active = { fill: 'rgba(255, 255, 255, 0.2)', shadow: 'none', opacity: 0.89 }
+  await expect.poll(read).toEqual(active)
+  const next = d.app.waitForEvent('window')
+  await applicationAction(d, 'newWindow')
+  const background = await next
+  await expect(background.locator('.command')).toBeVisible()
+  await expect.poll(read).toEqual({ fill: 'rgba(255, 255, 255, 0.1)', shadow: 'none', opacity: 1 })
+  const main = await d.app.browserWindow(page)
+  await main.evaluate((w) => w.focus())
+  await main.dispose()
+  await expect.poll(read).toEqual(active)
 })

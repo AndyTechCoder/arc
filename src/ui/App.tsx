@@ -37,7 +37,7 @@ export function App() {
   const natural = state.data.settings.appearance
   const theme = state.themePreview ?? (state.panel?.kind === 'newSpace' ? emptyTheme : space.theme)
   const appearanceDark = natural === 'auto' ? state.dark : natural === 'dark'
-  const environment = { systemDark: state.dark, focused: state.focused }
+  const environment = { systemDark: state.systemDark, focused: state.focused }
   const colors = themeValues(theme, appearanceDark, environment)
   const target = stage?.kind === 'space' ? state.data.spaces.find((sp) => sp.id === stage.id) : undefined
   const destination = target && themeValues(target.theme, appearanceDark, environment)
@@ -197,6 +197,7 @@ export function App() {
         {
           ...colors.style,
           '--edge-spring': spring,
+          '--system-accent': state.accent,
           '--page-canvas': appearanceDark ? '#000' : '#fff',
           '--sidebar-width': state.layout.sidebarWidth + 'px',
           '--library-width': libraryWidth(state.data.spaces.length, libraryPage === 'spaces'),

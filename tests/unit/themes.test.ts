@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { arrange, paints, displayP3, toastColors } from '../../src/shared/colors'
 import {
   themeGround,
+  THEMES,
   materialColor,
   solidAlpha,
   themeValues,
@@ -78,4 +79,19 @@ test('notifications use unblended colors from the active half including the two 
   assert.deepEqual(fill(halves, false), { dark: true, rgb: '13 13 13' })
   assert.deepEqual(fill(halves, true), { dark: true, rgb: '28 31 120' })
   assert.deepEqual(fill({ ...halves, appearance: 'light' }, true), fill(halves, false))
+})
+
+test('a preset flattens over the actual desktop ground even with a different page appearance', () => {
+  const read = (focused: boolean, systemDark: boolean) =>
+    themeValues(THEMES.Lilac, true, { focused, systemDark }).style
+  const front = read(true, true)
+  const inactive = read(false, true)
+  const lightDesktop = read(false, false)
+  assert.equal(front['--window-opacity'], 0.89)
+  for (const style of [inactive, lightDesktop]) {
+    assert.equal(style['--window-opacity'], 1)
+    assert.equal(style['--window-fill'], style['--gradient'])
+    assert.equal(style['--key'], front['--key'])
+  }
+  assert.notEqual(inactive['--base'], lightDesktop['--base'])
 })

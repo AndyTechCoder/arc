@@ -68,6 +68,8 @@ export interface Bootstrap extends Snapshot {
   chromium: string
   systemMasks?: import('./systemSymbols').SystemMasks
   dark: boolean
+  systemDark: boolean
+  accent?: string
   recovered: boolean
   downloads: Download[]
   defaultBrowser: boolean
@@ -428,7 +430,7 @@ export interface Events {
   downloadStarted: { id: ID; profileId: ID; point?: MenuPosition }
   removeDownload: string
   fullscreen: boolean
-  appearance: boolean
+  appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent'>
   toast: string
   scrollPhase: 'begin' | 'end' | 'cancel' | 'momentum' | 'stop'
   swipe: { direction: 'left' | 'right'; x: number; y: number }

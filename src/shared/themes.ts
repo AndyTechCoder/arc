@@ -135,7 +135,16 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
         return mix(dark ? '#5e5e5e' : '#ededef', c, theme.intensity)
       })
     : raw.map((c) => materialColor(c, alpha, base, 127.5))
-  const opacity = preset ? 0.89 : 1 - (1 - alpha) * base.transmission
+  // A background window loses the live wallpaper. Preserve the illustrated
+  // palette by flattening its 11% of visible desktop over the inactive base.
+  const inactivePreset = preset && env.focused === false
+  if (inactivePreset) {
+    const visibleMode = inferred(colors)
+    const { floor } = themeGround(visibleMode, raw.length === 1, dark, env)
+    const neutral = hex([floor, floor, floor])
+    for (let i = 0; i < colors.length; i++) colors[i] = mix(colors[i], neutral, 0.11)
+  }
+  const opacity = preset ? (inactivePreset ? 1 : 0.89) : 1 - (1 - alpha) * base.transmission
   const native = preset
     ? colors
     : raw.map((c) =>
