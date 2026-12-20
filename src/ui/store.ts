@@ -1,4 +1,5 @@
 import { applyWorkspacePatches, archivePatches } from '../shared/archivePatches'
+import { canReopenFolder, type ClosedFolder } from '../shared/closedFolders'
 import { pruneListings } from '../shared/folderListing'
 import { useSyncExternalStore } from 'react'
 import { livePages } from '../shared/pageRetention'
@@ -161,6 +162,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   pinRenames?: Record<ID, { was: string; name: string; token: string }>
   sidebarReveal?: { spaceId: ID; id: ID }
   sidebarRing?: { spaceId: ID; id: ID | null }
+  closedFolders: ClosedFolder[]
   closedPins: { profileId: ID; spaceId: ID; id: ID; activePage: ID; pages: Page[]; when: number }[]
   peek?: Page
   peekOwner?: ID
@@ -203,6 +205,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     label?: string
     shareURL?: string
     restored?: ID
+    deletedFolder?: ID
     retry?: { pageId: ID; stroke: string }
     sequence: number
     leaving?: boolean
@@ -249,6 +252,8 @@ let revision = 0
 const listeners = new Set<() => void>()
 type Edit = (state: BrowserState) => void
 interface Change {
+  // A delete, Undo, Redo should also rearm the folder-first shortcut.
+  folders?: { before: ClosedFolder[]; after: ClosedFolder[] }
   undo: Patch[]
   redo: Patch[]
 }
@@ -431,6 +436,11 @@ function reconcile(s: BrowserState) {
       panel.ids = remaining
     }
   }
+  if (s.toast?.deletedFolder && s.data.items[s.toast.deletedFolder]) s.toast = undefined
+  if (s.closedFolders.length) {
+    const remaining = s.closedFolders.filter((record) => canReopenFolder(s.data, record))
+    if (remaining.length !== s.closedFolders.length) s.closedFolders = remaining
+  }
   if (s.closedPins.length) {
     const remaining = s.closedPins.filter((entry) => {
       const item = tabById(s.data, entry.id)
@@ -538,7 +548,15 @@ function commit(edit: Edit, record = false) {
       }
       revision++
       if (record) {
-        past.push({ undo: archivePatches(next.data, state.data, dataOnly(inverse)), redo: changes })
+        const folders =
+          state.closedFolders !== next.closedFolders
+            ? { before: state.closedFolders, after: next.closedFolders }
+            : undefined
+        past.push({
+          undo: archivePatches(next.data, state.data, dataOnly(inverse)),
+          redo: changes,
+          folders,
+        })
         if (past.length > 30) past.shift()
         future.length = 0
       }
@@ -582,6 +600,16 @@ export function undo(redo = false) {
   try {
     update((s) => {
       s.data = applyWorkspacePatches(s.data, redo ? change.redo : change.undo)
+      if (change.folders) {
+        // A removed folder loses its per-window disclosure overrides.
+        // Reinstate them only for folders actually reappearing this step.
+        for (const tree of redo ? change.folders.before : change.folders.after) {
+          const id = tree.folders[0].id
+          if (!state.data.items[id] && s.data.items[id]?.kind === 'folder')
+            Object.assign(s.layout.folders, tree.expanded)
+        }
+        s.closedFolders = redo ? change.folders.after : change.folders.before
+      }
       s.spaceId = s.data.lastSpaceId
       s.selected = {}
       s.multi = []
@@ -617,6 +645,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       s.previousTabs = []
       s.multi = []
       s.closedPins = []
+      s.closedFolders = []
       s.peek = undefined
       s.peekOwner = undefined
       s.peekNew = undefined
@@ -686,6 +715,7 @@ export function init(boot: Bootstrap) {
     peekOrigins: {},
     multi: [],
     closedPins: [],
+    closedFolders: [],
     focused: !boot.inactive,
     focusRevision: 0,
     fullscreen: false,

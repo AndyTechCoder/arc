@@ -1,3 +1,5 @@
+import { rememberFolder, reopenFolder } from '../../shared/closedFolders'
+import { shortcutText } from '../../shared/commands'
 import { readArchive } from '../../shared/archivePatches'
 import { listCommandTab } from '../../shared/folderListing'
 import { TabHistory } from '../../shared/tabHistory'
@@ -792,6 +794,7 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
   if (!(await canCloseTabs(ids)) || get().spaceId !== spaceId) return false
   const active = current().tab?.id
   const affected = new Set(selectionContents(get().data, ids))
+  const singleFolder = ids.length === 1 && get().data.items[ids[0]]?.kind === 'folder'
   organize((s) => {
     const { tab, space, profile } = current(s)
     if (tab && ids.includes(tab.id) && !remove && !clearing && activePage(tab).home) {
@@ -821,6 +824,7 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
           )))
     for (const id of ids.slice().reverse()) {
       const item = s.data.items[id]
+      const tree = item?.kind === 'folder' && rememberFolder(s.data, id, spaceId, s.layout)
       if (remove && item?.kind === 'folder' && item.github) {
         const owner = s.data.spaces.find((sp) => sp.id === locate(s.data, id, spaceId)?.spaceId)
         if (owner)
@@ -831,6 +835,13 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
           }
       }
       closeItem(s.data, id, spaceId, remove ? 'removed' : clearing ? 'cleared' : 'closed')
+      if (tree && !s.data.items[id]) {
+        // A large tree can take several milliseconds to close. Give the
+        // structure priority over every child that was just archived.
+        tree.when = Date.now()
+        s.closedFolders.unshift(tree)
+        if (s.closedFolders.length > 50) s.closedFolders.length = 50
+      }
     }
     s.multi = []
     s.editing = undefined
@@ -843,7 +854,15 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
     }
     s.mru = s.mru.filter((id) => !affected.has(id))
   })
-  if (clearing) toast(ids.length + ' tab' + (ids.length === 1 ? '' : 's') + ' archived', 'Undo', 'undo')
+  if (singleFolder && !get().data.items[ids[0]]) {
+    const key = shortcutText('Mod+Z', get().platform === 'darwin')
+    showToast({
+      message: 'Folder deleted! Use ' + key + ' to undo.',
+      deletedFolder: ids[0],
+      click: 'dismiss',
+    })
+  } else if (clearing)
+    toast(ids.length + ' tab' + (ids.length === 1 ? '' : 's') + ' archived', 'Undo', 'undo')
   focusContent()
   return true
 }
@@ -940,6 +959,24 @@ export async function restoreEntry(entryId?: ID) {
     ? state.data.archive.find((a) => a.id === entryId)
     : state.data.archive.find((a) => a.profileId === profile)
   const pin = !entryId && state.closedPins.find((row) => row.profileId === profile)
+  const folder = !entryId && state.closedFolders.find((tree) => tree.profileId === profile)
+  if (folder && (!entry || folder.when >= entry.when) && (!pin || folder.when >= pin.when)) {
+    organize((s) => {
+      const id = reopenFolder(s.data, folder)
+      if (!id) return
+      s.closedFolders = s.closedFolders.filter((tree) => tree.folders[0].id !== id)
+      Object.assign(s.layout.folders, folder.expanded)
+      const spaceId = folder.from.spaceId
+      const active =
+        s.selected[spaceId] === undefined ? spaceById(s.data, spaceId).activeId : s.selected[spaceId]
+      hidePanel(s)
+      s.data.lastSpaceId = spaceId
+      selectInWindow(s, active, spaceId)
+      revealItem(s, id, spaceId)
+    })
+    focusContent()
+    return
+  }
   if (pin && (!entry || pin.when >= entry.when)) {
     organize((s) => {
       const tab = tabById(s.data, pin.id)

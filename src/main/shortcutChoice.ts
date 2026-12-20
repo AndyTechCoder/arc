@@ -52,14 +52,16 @@ export function pageShortcuts(
     // Command-arrows double as Cocoa cursor and selection movement.
     // Give the focused field or page a chance to consume them first.
     const arrows = /^Mod\+Shift\+(?:Left|Right)$/.test(stroke)
-    const priority = arrows
-      ? 'web'
-      : escape && options?.peekPage
-        ? 'both'
-        : cmd === 'fullscreen' && process.platform === 'darwin' && browserFullScreen(ctx)
-          ? 'browser'
-          : (ctx.store.data.settings.priorities[cmd] ??
-            defaultPriorityFor(cmd, process.platform === 'darwin'))
+    const editing = cmd === 'undo' || cmd === 'redo'
+    const priority =
+      arrows || editing
+        ? 'web'
+        : escape && options?.peekPage
+          ? 'both'
+          : cmd === 'fullscreen' && process.platform === 'darwin' && browserFullScreen(ctx)
+            ? 'browser'
+            : (ctx.store.data.settings.priorities[cmd] ??
+              defaultPriorityFor(cmd, process.platform === 'darwin'))
     const held = input.isAutoRepeat && !repeatable.has(cmd)
     if (!force && (priority === 'web' || priority === 'both')) {
       guest.setIgnoreMenuShortcuts(true)
@@ -75,7 +77,7 @@ export function pageShortcuts(
         send(ctx, 'pageKey', { guestId: guest.id, cmd, stroke, handled })
       }
       pending.set(id, { timer: setTimeout(() => finish(true), 500), finish })
-      guest.send('arc:page-key', { token: id, code: input.code })
+      guest.send('arc:page-key', { token: id, code: input.code, editing })
       return
     }
     if (!escape || force) event.preventDefault()

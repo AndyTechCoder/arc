@@ -25,6 +25,20 @@ import {
 } from '../browser/navigation'
 import { confirm, copyPages, createFolder, duplicateItems, editBoost, execute } from '../browser/actions'
 
+export function confirmDeleteFolder(id: ID) {
+  const folder = get().data.items[id]
+  if (folder?.kind !== 'folder') return
+  confirm(
+    folder.github ? 'Delete your GitHub Live Folder?' : 'Delete your “' + folder.name + '” folder?',
+    folder.github
+      ? 'You can restore this folder at any time by right-clicking the sidebar.'
+      : 'Deleting this folder will archive the tabs inside it.',
+    'Delete Folder',
+    'folder',
+    id,
+  )
+}
+
 function toggleMute(pages: Page[]) {
   const mute = !pages.some((p) => p.muted)
   const ids = new Set(pages.map((p) => p.id))
@@ -204,16 +218,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
       closeTabs(archiveRange(current().space.today, ids, result), false, true)
       break
     case 'remove':
-      if (folder && ids.length === 1)
-        confirm(
-          selected.github ? 'Delete your GitHub Live Folder?' : 'Delete “' + selected.name + '”?',
-          selected.github
-            ? 'You can restore this folder at any time by right-clicking the sidebar.'
-            : 'Tabs inside this folder will be moved to the Archive.',
-          'Delete Folder',
-          'folder',
-          id,
-        )
+      if (folder && ids.length === 1) confirmDeleteFolder(id)
       else closeTabs(ids, true)
       break
   }

@@ -65,7 +65,7 @@ import {
   separate,
 } from '../browser/navigation'
 import { duplicateTab, execute } from '../browser/actions'
-import { itemMenu } from './context'
+import { confirmDeleteFolder, itemMenu } from './context'
 import { openedOnPress, press, stopSprings } from './press'
 import { beginDrag, indicator } from './drag'
 import { Speaker } from './NowPlaying'
@@ -166,8 +166,9 @@ function itemEvents(id: ID) {
       if (e.key === 'Backspace' || e.key === 'Delete') {
         e.preventDefault()
         const { multi } = get()
-        if (multi.includes(id)) void closeTabs(multi, true)
-        else void closeTabs([id])
+        if (multi.length > 1 && multi.includes(id)) void closeTabs(multi, true)
+        else if (get().data.items[id]?.kind === 'folder') confirmDeleteFolder(id)
+        else void closeTabs([id], multi.includes(id))
       }
       if (e.key === 'F2') editItem(id)
     },

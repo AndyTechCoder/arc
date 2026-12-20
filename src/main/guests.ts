@@ -155,6 +155,10 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       handleExtensionKey(ctx, event, input, key)
     )
       return
+    // Unclaimed Undo and Redo go to this window's sidebar history. Native
+    // editors and web apps get first refusal inside the focused document.
+    if (key === 'Mod+Z' || key === 'Mod+Shift+Z')
+      return dispatch(event, input, key, input.shift ? 'redo' : 'undo')
     if (mac && !input.isAutoRepeat && key === 'Mod+Q') {
       event.preventDefault()
       app.quit()
@@ -391,7 +395,7 @@ export function allowGuests(ctx: WindowContext) {
         input.control ||
         input.alt ||
         !input.meta ||
-        (input.code !== 'ArrowLeft' && input.code !== 'ArrowRight') ||
+        (input.code !== 'ArrowLeft' && input.code !== 'ArrowRight' && input.code !== 'KeyZ') ||
         (input.type !== 'keyDown' && input.type !== 'keyUp')
       )
         return
@@ -405,7 +409,7 @@ export function allowGuests(ctx: WindowContext) {
       if (input.isAutoRepeat) modifiers.push('isautorepeat')
       target.sendInputEvent({
         type: input.type,
-        keyCode: input.code === 'ArrowLeft' ? 'Left' : 'Right',
+        keyCode: input.code === 'KeyZ' ? 'Z' : input.code === 'ArrowLeft' ? 'Left' : 'Right',
         modifiers,
       })
     })
