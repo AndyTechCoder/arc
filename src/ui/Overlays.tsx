@@ -1,3 +1,4 @@
+import { readArchive } from '../shared/archivePatches'
 import { DialogSheet } from './common/DialogSheet'
 import { CastDialog } from './browser/CastDialog'
 import { ScreenPicker, SharingStatus } from './browser/ScreenPicker'
@@ -39,7 +40,7 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
     organize((s) => {
       const profileId = current(s).profile.id
       if (p.action === 'archive')
-        s.data.archive = s.data.archive.filter((a) => a.profileId !== profileId)
+        s.data.archive = readArchive(s.data).filter((a) => a.profileId !== profileId)
       if (p.action === 'document' && p.target) removeDocument(s.data, p.target)
       if (p.action === 'boost' && p.target)
         s.data.boosts = s.data.boosts.filter((b) => b.id !== p.target)

@@ -1,5 +1,6 @@
+import { readArchive } from '../../shared/archivePatches'
 import { textIcon } from '../../shared/symbols'
-import { useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft, File, Gift, Ellipsis, PackageOpen, Undo2, Trash2, X } from 'lucide-react'
 import type { ArchiveEntry, Download, ID } from '../../shared/types'
 import { activePage, titleOf } from '../../shared/workspace'
@@ -20,6 +21,7 @@ import { Favicon } from '../common/Icons'
 import { DownloadControls, sizeText } from '../sidebar/Shelf'
 import { execute } from '../browser/actions'
 import { focusContent, restoreEntry } from '../browser/navigation'
+import { ArchiveRows } from './ArchiveRows'
 import { LibrarySpaces } from './LibrarySpaces'
 import { BoostList, Documents } from './Collections'
 import { Media } from './Media'
@@ -97,24 +99,27 @@ function Grouped<T extends { id: ID }>({
 
 type Filter = { query: string; choices: string[] }
 
-function ArchiveList({ query, choices }: Filter) {
-  const s = useUI()
-  const { profile } = current(s)
-  const auto = choices.includes('auto')
-  const manual = choices.includes('manual')
-  const spaces = choices.filter((v) => v !== 'auto' && v !== 'manual')
-  const items = s.data.archive.filter((entry) => {
-    if (entry.profileId !== profile.id) return false
-    if (auto !== manual && auto !== (entry.reason === 'auto')) return false
-    const place = entry.reason === 'little' ? 'little' : entry.from.spaceId
-    if (spaces.length && !spaces.includes(place)) return false
-    return (titleOf(entry.tab) + ' ' + entry.tab.pages.map((p) => p.url).join(' '))
-      .toLowerCase()
-      .includes(query)
-  })
+const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
+  const archive = useUI((s) => s.data.archive)
+  const profile = useUI((s) => current(s).profile.id)
+  const items = useMemo(() => {
+    const auto = choices.includes('auto')
+    const manual = choices.includes('manual')
+    const spaces = choices.filter((v) => v !== 'auto' && v !== 'manual')
+    return archive.filter((entry) => {
+      if (entry.profileId !== profile) return false
+      if (auto !== manual && auto !== (entry.reason === 'auto')) return false
+      const place = entry.reason === 'little' ? 'little' : entry.from.spaceId
+      if (spaces.length && !spaces.includes(place)) return false
+      if (!query) return true
+      return (titleOf(entry.tab) + ' ' + entry.tab.pages.map((p) => p.url).join(' '))
+        .toLowerCase()
+        .includes(query)
+    })
+  }, [archive, profile, query, choices])
   function remove(id: string) {
     organize((d) => {
-      d.data.archive = d.data.archive.filter((entry) => entry.id !== id)
+      d.data.archive = readArchive(d.data).filter((entry) => entry.id !== id)
     })
   }
   async function menu(entry: ArchiveEntry) {
@@ -139,7 +144,7 @@ function ArchiveList({ query, choices }: Filter) {
       </Empty>
     )
   return (
-    <Grouped items={items} date={(item) => item.when}>
+    <ArchiveRows key={JSON.stringify([profile, query, choices])} items={items} day={day}>
       {(item) => {
         const page = activePage(item.tab)
         const title = titleOf(item.tab)
@@ -175,9 +180,9 @@ function ArchiveList({ query, choices }: Filter) {
           </div>
         )
       }}
-    </Grouped>
+    </ArchiveRows>
   )
-}
+})
 
 function LibraryFileIcon({ item }: { item: Download }) {
   const holder = useRef<HTMLElement>(null)

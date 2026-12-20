@@ -480,6 +480,8 @@ Tests simulate gesture boundaries around real Chromium wheel events inside a tab
 
 [The Arc Archive measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#archive-storablearchiveitemsjson) distinguish the Library's Restore button from ⇧⌘T. In the Library, restoring a Today tab places it at the top of its original Space without switching tabs or requesting the page. The Library stays open for the next restore. Clicking anywhere in the 4.85 second confirmation opens the restored tab. Pressing it scales the label while the hit area stays fixed. Reopen Last Closed Tab still selects the tab immediately at the previous position.
 
+The limit here is 10,000 entries, a local storage decision. I couldn't establish a cutoff in Arc. The archive stays newest first in the sidebar file. The Library uses 27 pt day headers and 56 pt rows, rendering a screen above and below the visible region plus keyboard focus. A test jumps from a focused button to the last day, searches unmounted rows, then checks that the same row stays at the same y position when a second window closes a tab, deletes it and uses undo and redo.
+
 ## History
 
 [View History](https://github.com/VictorKildahl/cra/issues/590) opens with ⌘Y in the current Space’s Profile. Archive is separate. For the Chromium content inside the Arc frame, I measured a local Chromium 156 session at pane widths on either side of 1024 px. The compact menu opens a 256 px drawer. On wider panes the same navigation stays on screen. The tabs sit directly under a 56 px header. The first row starts at y = 197 px, with a 36 px pitch and a 32 px checkbox target.

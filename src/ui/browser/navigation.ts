@@ -1,3 +1,4 @@
+import { readArchive } from '../../shared/archivePatches'
 import { listCommandTab } from '../../shared/folderListing'
 import { TabHistory } from '../../shared/tabHistory'
 import { settingsURL, type SettingsRoute } from '../../shared/browserSettings'
@@ -969,7 +970,7 @@ export async function restoreEntry(entryId?: ID) {
   organize((s) => {
     hidePanel(s)
     if (restorePeek) {
-      s.data.archive = s.data.archive.filter((a) => a.id !== entry.id)
+      s.data.archive = readArchive(s.data).filter((a) => a.id !== entry.id)
       s.peek = activePage(entry.tab)
       s.peekOwner = current(s).tab?.id
       s.peekNew = s.peek.id

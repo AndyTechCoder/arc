@@ -13,7 +13,8 @@ import { join } from 'node:path'
 import { commandLimit, queryHash, type CommandChoice } from './commandChoices'
 import { commandsById } from '../shared/commands'
 import { DatabaseSync } from 'node:sqlite'
-import { applyPatches, enablePatches, type Patch } from 'immer'
+import { enablePatches, type Patch } from 'immer'
+import { applyWorkspacePatches } from '../shared/archivePatches'
 import { createWorkspace, defaults, validateWorkspace } from '../shared/workspace'
 import type { Bookmark, Download, HistoryEntry, ID, Workspace } from '../shared/types'
 import { upgradeSearches } from '../shared/search'
@@ -91,7 +92,7 @@ export class WorkspaceStore {
   commit(revision: number, patches: Patch[]) {
     if (revision !== this.revision) return this.snapshot()
     try {
-      const next = applyPatches(this.data, patches)
+      const next = applyWorkspacePatches(this.data, patches)
       // Reject a malformed transaction before broadcasting to other windows or
       // replacing the durable tree. Text edits and drawing points cannot affect
       // the sidebar's references, and can arrive many times per animation frame.

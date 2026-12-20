@@ -7,6 +7,7 @@ import { beginFrameClose, focusedHost, desktopFrame, onFrameLoad } from './deskt
 import { app, dialog, globalShortcut, nativeTheme, protocol, screen, type Rectangle } from 'electron'
 import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
+import { archivePatches } from '../shared/archivePatches'
 import { existsSync, mkdirSync } from 'node:fs'
 import { startExtensionIcons } from './extensions'
 import { appKit, browserLightPosition } from './appKit'
@@ -467,11 +468,12 @@ function open(options: WindowOptions, reopen?: Reopening, atLaunch = false): Win
     // timeouts alike. A page promoted to a regular window is still open.
     if (little && ctx.state.little && !ctx.promoted && documentURL(ctx.state.little.url)) {
       const page = ctx.state.little
-      const [, patches] = produceWithPatches(store.data, (data) => {
+      const [next, edits] = produceWithPatches(store.data, (data) => {
         const space = littleSpace(data, ctx.state.spaceId, options.profileId)
         archiveTab(data, tabFor(page), { spaceId: space.id, zone: 'today' }, 'little')
         data.archive[0].profileId = profileFor(data, space, options).id
       })
+      const patches = archivePatches(store.data, next, edits)
       if (!store.commit(store.revision, patches)) {
         broadcast(store, 'patch', { revision: store.revision, patches })
         store.flush()

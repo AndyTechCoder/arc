@@ -357,6 +357,15 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 56px;
 }
+.archive-rows {
+  position: relative;
+  overflow-anchor: none;
+}
+.archive-rows .day-item {
+  position: absolute;
+  inset-inline: 8px;
+  content-visibility: visible;
+}
 .day-item h4 {
   padding: 8px 4px 4px;
   color: rgb(var(--rgb) / 0.64);

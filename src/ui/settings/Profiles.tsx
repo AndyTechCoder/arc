@@ -1,3 +1,4 @@
+import { readArchive } from '../../shared/archivePatches'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ChevronRight, Minus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { DataRow, FolderMark, ProfileRename } from './ProfileSymbols'
@@ -277,7 +278,7 @@ export function Profiles() {
           delete d.items[id]
         })
         for (const doc of Object.values(d.docs)) if (doc.profileId === p.id) removeDocument(d, doc.id)
-        d.archive = d.archive.filter((entry) => entry.profileId !== p.id)
+        d.archive = readArchive(d).filter((entry) => entry.profileId !== p.id)
         d.boosts = d.boosts.filter((b) => b.profileId !== p.id)
         s.downloads = s.downloads.filter((item) => item.profileId !== p.id)
         d.media = d.media.filter((item) => item.profileId !== p.id)

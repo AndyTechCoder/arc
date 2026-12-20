@@ -15,6 +15,7 @@ import type {
   Theme,
   Workspace,
 } from './types'
+import { editArchive, readArchive } from './archivePatches'
 import { maxDefaults } from './max'
 import { pageLabel } from './tabTitles'
 import { siteSearches } from './search'
@@ -26,7 +27,7 @@ export const uid = () => crypto.randomUUID() as ID
 export const MAX_FAVORITES = 12
 export const MAX_PANES = 4
 export const DEFAULT_WIDTH = 228
-export const MAX_ARCHIVE = 1500
+export const MAX_ARCHIVE = 10_000
 export const HOUR = 3_600_000
 
 export function newProfile(name = 'Default'): Profile {
@@ -545,8 +546,9 @@ export function archiveTab(
   when = Date.now(),
 ) {
   const profileId = spaceById(data, from.spaceId).profileId
-  data.archive.unshift({ id: uid(), when, profileId, from, tab, reason })
-  if (data.archive.length > MAX_ARCHIVE) data.archive.length = MAX_ARCHIVE
+  const archive = editArchive(data)
+  archive.unshift({ id: uid(), when, profileId, from, tab, reason })
+  if (archive.length > MAX_ARCHIVE) archive.length = MAX_ARCHIVE
 }
 
 export function resetPage(page: Page) {
@@ -580,15 +582,20 @@ export function closeItem(
   for (const s of data.spaces) if (s.activeId === id) chooseNext(data, s)
 }
 
+function reopenedTab(saved: Tab): Tab {
+  return { ...saved, weights: [...saved.weights], pages: saved.pages.map((page) => ({ ...page })) }
+}
+
 export function restore(
   data: Workspace,
   entryId: ID,
   target?: ID,
   source: 'reopen' | 'library' = 'reopen',
 ) {
-  const entryIndex = data.archive.findIndex((a) => a.id === entryId)
+  const archive = readArchive(data)
+  const entryIndex = archive.findIndex((a) => a.id === entryId)
   if (entryIndex === -1) return
-  const { tab, from, profileId } = data.archive[entryIndex]
+  const { tab: saved, from, profileId } = archive[entryIndex]
   const space =
     data.spaces.find((s) => s.id === (target ?? from.spaceId) && s.profileId === profileId) ??
     data.spaces.find((s) => s.profileId === profileId)
@@ -599,6 +606,9 @@ export function restore(
     delete pos.index
     delete pos.groupId
   }
+  // A second restore in one transaction can select an immutable row from
+  // the original array. Only the restored tab and its pages need a copy.
+  const tab = reopenedTab(saved)
   if (data.items[tab.id] || !insert(data, tab, pos)) return
   if (pos.zone === 'today') {
     tab.restoredFrom = entryId
@@ -606,7 +616,7 @@ export function restore(
     // archive interval even if the user doesn't open it immediately.
     if (source === 'library') tab.receivedAt = Date.now()
   }
-  data.archive.splice(entryIndex, 1)
+  data.archive = archive.toSpliced(entryIndex, 1)
   if (source === 'reopen') selectTab(data, tab.id, space.id)
   return tab.id
 }
@@ -910,6 +920,10 @@ export function removeDocument(data: Workspace, id: ID) {
       if (pos) closeItem(data, item.id, pos.spaceId, 'removed')
     }
   }
-  data.archive = data.archive.filter((entry) => keep(entry.tab))
+  data.archive = readArchive(data).flatMap((entry) => {
+    if (!entry.tab.pages.some((p) => p.url === url || p.home?.url === url)) return [entry]
+    const tab = reopenedTab(entry.tab)
+    return keep(tab) ? [{ ...entry, tab }] : []
+  })
   delete data.docs[id]
 }

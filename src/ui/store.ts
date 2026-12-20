@@ -1,15 +1,8 @@
+import { applyWorkspacePatches, archivePatches } from '../shared/archivePatches'
 import { pruneListings } from '../shared/folderListing'
 import { useSyncExternalStore } from 'react'
 import { livePages } from '../shared/pageRetention'
-import {
-  isDraft,
-  original,
-  applyPatches,
-  enablePatches,
-  produce,
-  produceWithPatches,
-  type Patch,
-} from 'immer'
+import { isDraft, original, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
 import type {
   Bootstrap,
   ChoicePreview,
@@ -526,7 +519,7 @@ function commit(edit: Edit, record = false) {
         draft.sidebarRing = undefined
     })
     if (!patches.length) return
-    const changes = dataOnly(patches)
+    const changes = archivePatches(state.data, next.data, dataOnly(patches))
     if (changes.length) {
       const conflict = window.arc.commit(revision, changes)
       if (conflict) {
@@ -543,7 +536,7 @@ function commit(edit: Edit, record = false) {
       }
       revision++
       if (record) {
-        past.push({ undo: dataOnly(inverse), redo: changes })
+        past.push({ undo: archivePatches(next.data, state.data, dataOnly(inverse)), redo: changes })
         if (past.length > 30) past.shift()
         future.length = 0
       }
@@ -586,7 +579,7 @@ export function undo(redo = false) {
   if (!change) return false
   try {
     update((s) => {
-      s.data = applyPatches(s.data, redo ? change.redo : change.undo)
+      s.data = applyWorkspacePatches(s.data, redo ? change.redo : change.undo)
       s.spaceId = s.data.lastSpaceId
       s.selected = {}
       s.multi = []
@@ -649,7 +642,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
 
 export function acceptPatch({ revision: next, patches }: Events['patch']) {
   if (next <= revision) return
-  state = reconciled({ ...state, data: applyPatches(state.data, patches) })
+  state = reconciled({ ...state, data: applyWorkspacePatches(state.data, patches) })
   revision = next
   past.length = future.length = 0
   for (const notify of listeners) notify()
