@@ -190,6 +190,7 @@ test('native Capture menus move layers in either direction, delete and duplicate
   expect(await d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Half past twelve')
   await p.keyboard.press(mod + '+v')
   await expect(frame).toBeVisible()
+  await expect(canvas).toBeFocused()
   await p.keyboard.press('Enter')
   await expect(note).toHaveValue('Half past twelve')
   await note.press('Enter')

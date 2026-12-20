@@ -298,7 +298,9 @@ export function CaptureEdit({
     else if (action === 'delete') remove(item)
     else if (action === 'duplicate') save(locate(duplicate(item)))
   }
-  useEffect(() => {
+  // An asynchronous paste can paint the selection before passive effects
+  // run. Return must edit the layer whose handles are already on screen.
+  useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (leaving.current) {
         e.preventDefault()

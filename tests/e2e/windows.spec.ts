@@ -445,6 +445,31 @@ test('the empty card holds the undocked sidebar through blur then releases it wh
   await expect(root).not.toHaveClass(/edge/)
 })
 
+async function desktopSupportsMinimize(d: Desktop) {
+  if (process.platform !== 'darwin') return process.env.ARC_TEST_WINDOW_MANAGER === '1'
+  if (!process.env.GITHUB_ACTIONS) return true
+  // A Dock process can be running on a hosted Mac without a working
+  // miniaturization service. Check a plain native control independently.
+  const supported = await d.app.evaluate(async ({ BaseWindow }) => {
+    const control = new BaseWindow({ width: 240, height: 140, show: false, minimizable: true })
+    try {
+      control.show()
+      return await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(control.isMinimized()), 3000)
+        control.once('minimize', () => {
+          clearTimeout(timer)
+          resolve(true)
+        })
+        control.minimize()
+      })
+    } finally {
+      control.destroy()
+    }
+  })
+  console.log('Hosted Mac miniaturizes an independent BaseWindow:', supported)
+  return supported
+}
+
 test('Dock activation brings back the last browser with its draft when no window remains visible', async ({
   desktop: d,
 }) => {
@@ -458,10 +483,13 @@ test('Dock activation brings back the last browser with its draft when no window
       app.emit('activate', { preventDefault() {} }, false)
     })
   const shown = () => win.evaluate((w) => w.isVisible() && !w.isMinimized())
-  const minimize = process.platform === 'darwin' || process.env.ARC_TEST_WINDOW_MANAGER === '1'
+  const minimize = await desktopSupportsMinimize(d)
   try {
-    // Xvfb without a window manager cannot iconify a client. Exercise the
-    // same Dock handler with an explicitly hidden window on that host.
+    await win.evaluate((w) => w.focus())
+    await expect.poll(shown).toBe(true)
+    if (process.platform === 'darwin') expect(await win.evaluate((w) => w.isMinimizable())).toBe(true)
+    // On desktops without a working minimize service, exercise the same
+    // handler with an explicitly hidden window.
     await win.evaluate((w, minimize) => (minimize ? w.minimize() : w.hide()), minimize)
     await expect.poll(shown).toBe(false)
     if (minimize) await expect.poll(() => win.evaluate((w) => w.isMinimized())).toBe(true)

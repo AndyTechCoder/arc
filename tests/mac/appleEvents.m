@@ -222,7 +222,7 @@ static napi_value editProbe(napi_env env, napi_callback_info info) {
   NSMenuItem *makeDefault = [application itemWithTitle:@"Set as Default Browser"];
   NSDictionary *sample = @{
     @"heart": makeDefault.keyEquivalent ?: @"",
-    @"command": @((makeDefault.keyEquivalentModifierMask & NSEventModifierFlagCommand) != 0),
+    @"command": (makeDefault.keyEquivalentModifierMask & NSEventModifierFlagCommand) ? @YES : @NO,
     @"state": @(state),
     @"start": @(range.location == NSNotFound ? -1 : (NSInteger)range.location),
     @"length": @(range.length),
