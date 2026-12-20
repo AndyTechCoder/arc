@@ -526,6 +526,10 @@ export function execute(binding: string) {
     return
   }
   if (id === 'close') {
+    if (state.options.mode === 'little' && (panel?.kind === 'openIn' || panel?.kind === 'bar')) {
+      closePanel()
+      return
+    }
     if (panel?.kind === 'switcher') {
       closeSwitcherCard()
       return

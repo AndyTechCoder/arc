@@ -5,6 +5,7 @@ import type { Requests } from '../shared/bridge'
 
 type WindowAddon = {
   hasSpaces: () => boolean
+  menuEmoji: (glyph: string) => Buffer | undefined
   littlePanel: (view: Buffer) => boolean
   littleEntrance: (view: Buffer, x: number, y: number, scale: number) => boolean
   isScreenshot: (path: string) => boolean

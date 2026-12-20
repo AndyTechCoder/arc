@@ -1,3 +1,4 @@
+import { tsImport } from 'tsx/esm/api'
 import { Resvg } from '@resvg/resvg-js'
 import { PNG } from 'pngjs'
 import { writeFile } from 'node:fs/promises'
@@ -178,11 +179,28 @@ function record(code, bytes) {
   buffer.writeUInt32BE(bytes.length + 8, 4)
   return Buffer.concat([buffer, bytes])
 }
+// The same mask used in a Space tile, rasterized at 2x for native menus.
+// All artwork comes from the renderer's finite set of known symbols.
+async function menuSymbols() {
+  const { glyphImage } = await tsImport('../src/ui/common/SymbolMark.tsx', import.meta.url)
+  const { spaceSymbols } = await tsImport('../src/shared/symbols.ts', import.meta.url)
+  const images = {}
+  for (const name of spaceSymbols) {
+    const svg = decodeURIComponent(glyphImage(name).split(',')[1])
+    images[name] = new Resvg(svg, { fitTo: { mode: 'width', value: 32 } })
+      .render()
+      .asPng()
+      .toString('base64')
+  }
+  await writeFile('dist/menu-symbols.json', JSON.stringify(images))
+}
+
 export async function buildIcons() {
   const sizes = { ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512 }
   const cache = new Map(Object.values(sizes).map((size) => [size, image(0, size)]))
   const chunks = Object.entries(sizes).map(([code, size]) => record(code, cache.get(size)))
   await Promise.all([
+    menuSymbols(),
     writeFile('dist/icon.icns', record('icns', Buffer.concat(chunks))),
     writeFile('dist/icon.png', cache.get(512)),
     writeFile('dist/icon-sheet.png', image(0, 256, 'dim')),

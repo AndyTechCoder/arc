@@ -26,7 +26,7 @@ export const COMMANDS = [
   action('blank', 'Blank Window', 'Mod+Ctrl+N', 'this window standalone new'),
   action('incognito', 'New Incognito Window', 'Mod+Shift+N', 'private window'),
   action('little', 'New Little Arc Window', 'Mod+Alt+N', 'mini quick lookup'),
-  action('moveHere', 'Open Little Arc or Peek in Current Space', 'Mod+O', 'expand'),
+  action('moveHere', 'Open Little Arc or Peek in…', 'Mod+O', 'expand'),
   action('moveTo', 'Open in Another Space…', 'Mod+Shift+O'),
   action('closeWindow', 'Close Window', 'Mod+Shift+W'),
   action('stayOnTop', 'Stay On Top', undefined, 'floating window'),

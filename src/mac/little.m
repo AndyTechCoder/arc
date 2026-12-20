@@ -103,8 +103,47 @@ static napi_value littleEntrance(napi_env env, napi_callback_info info) {
   return flag(env, YES);
 }
 
+// Draw one composed character with the Mac's emoji font in a transparent
+// 16 pt menu image. Names are kept out of the drawing and stay searchable.
+static napi_value menuEmoji(napi_env env, napi_callback_info info) {
+  napi_value arg, result;
+  napi_get_undefined(env, &result);
+  size_t count = 1, length = 0;
+  char text[256];
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, &arg, NULL, NULL) != napi_ok || count != 1 ||
+      napi_get_value_string_utf8(env, arg, NULL, 0, &length) != napi_ok ||
+      !length || length >= sizeof(text) ||
+      napi_get_value_string_utf8(env, arg, text, sizeof(text), NULL) != napi_ok) return result;
+  @autoreleasepool {
+    NSString *glyph = [[NSString alloc] initWithBytes:text length:length encoding:NSUTF8StringEncoding];
+    if (!glyph.length || [glyph rangeOfComposedCharacterSequenceAtIndex:0].length != glyph.length)
+      return result;
+    NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+        pixelsWide:32 pixelsHigh:32 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+        colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    if (!bitmap) return result;
+    NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
+    if (!context) return result;
+    NSFont *font = [NSFont fontWithName:@"AppleColorEmoji" size:27] ?: [NSFont systemFontOfSize:27];
+    NSDictionary *attrs = @{NSFontAttributeName:font};
+    NSSize size = [glyph sizeWithAttributes:attrs];
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = context;
+    [[NSColor clearColor] setFill];
+    NSRectFillUsingOperation(NSMakeRect(0, 0, 32, 32), NSCompositingOperationCopy);
+    [glyph drawAtPoint:NSMakePoint(round(16 - size.width/2), round(16 - size.height/2))
+        withAttributes:attrs];
+    [NSGraphicsContext restoreGraphicsState];
+    NSData *png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    if (png.length) napi_create_buffer_copy(env, png.length, png.bytes, NULL, &result);
+  }
+  return result;
+}
+
 bool registerLittle(napi_env env, napi_value exports) {
   napi_property_descriptor props[] = {
+    {"menuEmoji", NULL, menuEmoji, NULL, NULL, NULL, napi_default, NULL},
     {"littlePanel", NULL, littlePanel, NULL, NULL, NULL, napi_default, NULL},
     {"littleEntrance", NULL, littleEntrance, NULL, NULL, NULL, napi_default, NULL}
   };

@@ -1,3 +1,4 @@
+import { showSpaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
 import { hostOfGuest } from './windows'
 import { browserFullScreen } from './fullscreen'
@@ -103,6 +104,7 @@ export function syncViewMenu(ctx: WindowContext) {
   command('pin', browser && page && !peek, active?.pinned ? 'Unpin Tab' : 'Pin Tab')
   const target = little && ctx.store.data.spaces.find((s) => s.id === ctx.littleTarget)
   command('moveHere', !!(little || peek), 'Open in ' + (target || space).name, !!(little || peek))
+  showSpaceImage(menu.getMenuItemById('moveHere'), little || peek ? (target || space).icon : undefined)
   command('reveal', main && page)
   command('newFolder', browser)
   command('clearToday', main && space.today.length > 0)

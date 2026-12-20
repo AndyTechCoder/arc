@@ -271,3 +271,62 @@ test('Little Arc remembers the latest resize, survives a full-screen round trip 
   expect(Math.abs(result.y + result.height / 2 - work.y - work.height / 2)).toBeLessThanOrEqual(1)
   await last.dispose()
 })
+
+test('the Tabs menu follows a Space symbol and Command-W leaves the page behind the picker in place', async ({
+  desktop: d,
+}) => {
+  const main = await launch(d)
+  const little = d.page
+  const read = () =>
+    d.app.evaluate(({ Menu }) => {
+      const entry = Menu.getApplicationMenu()!.getMenuItemById('moveHere')!
+      const image = entry.icon
+      return {
+        label: entry.label,
+        visible: entry.visible,
+        size: typeof image === 'object' && image ? image.getSize() : null,
+        template: typeof image === 'object' && image ? image.isTemplateImage() : false,
+      }
+    })
+  const activate = async (page: typeof main) => {
+    const window = await d.app.browserWindow(page)
+    await window.evaluate((w) => w.focus())
+    await expect.poll(() => window.evaluate((w) => w.isFocused())).toBe(true)
+    await window.dispose()
+  }
+  if (process.platform === 'darwin')
+    await expect.poll(read).toEqual({
+      label: 'Open in Personal',
+      visible: true,
+      size: { width: 16, height: 16 },
+      template: false,
+    })
+  await activate(main)
+  await expect.poll(read).toMatchObject({ visible: false, size: null })
+  await main.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [{ op: 'replace', path: ['spaces', 1, 'icon'], value: 'symbol:heart' }])
+  })
+  await main.evaluate(() => window.arc.request('command', { id: 'nextSpace' }))
+  await expect(main.locator('.space-name')).toHaveText('Work')
+  await activate(little)
+  await expect
+    .poll(read)
+    .toEqual({
+      label: 'Open in Work',
+      visible: true,
+      size: { width: 16, height: 16 },
+      template: process.platform === 'darwin',
+    })
+  await d.guest('window.kept="hello"')
+  await little.getByLabel('Choose Space').click()
+  await expect(little.getByLabel('Search Spaces')).toBeFocused()
+  await applicationAction(d, 'close')
+  await expect(little.locator('.open-in-menu')).toHaveCount(0)
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('window.kept')).toBe('hello')
+  await closeLittle(d)
+  d.page = main
+  await activate(main)
+  await expect.poll(read).toMatchObject({ visible: false, size: null })
+})
