@@ -15,6 +15,7 @@ import {
   openTab,
   restore,
   tabById,
+  togglePin,
   validateWorkspace,
 } from '../../src/shared/workspace'
 import type { Workspace } from '../../src/shared/types'
@@ -255,6 +256,72 @@ for (const publishClose of [true, false])
       assert.equal(tabById(b.store.data, before[0])!.receivedAt, receipt)
       b.edit((d) => {
         assert.equal(autoArchive(d, receipt + 7 * 86_400_000, new Set()).length, before.length)
+      })
+    },
+  )
+
+for (const mode of ['auto', 'closed', 'auto-first'] as const)
+  test(
+    'an offline Today tab competes with a restore, edit and pin on another computer (' + mode + ')',
+    async (t) => {
+      const { a, b, first, second } = await pair(t)
+      const spaceId = a.store.data.spaces[0].id
+      const active = a.store.data.spaces[0].today[0]
+      a.edit((d) => {
+        for (const key of ['restored', 'renamed', 'pinned', 'idle'])
+          openTab(d, 'https://example.org/' + key, { spaceId, zone: 'today' }, key)
+        d.spaces[0].activeId = active
+      })
+      await first.run()
+      await second.run()
+      const originalPins = b.store.data.spaces[0].pinned
+      const [idle, pinned, renamed, restored] = a.store.data.spaces[0].today
+      // An unrelated edit on B puts its clock ahead. A has not seen it.
+      b.edit((d) => {
+        d.spaces[0].name = 'New name'
+        d.spaces[0].activeId = active
+        for (const id of [idle, pinned, renamed, restored]) tabById(d, id)!.lastActive = 1
+      })
+      await second.run()
+      b.edit((d) => {
+        if (mode === 'closed') {
+          for (const id of [idle, pinned, renamed, restored]) closeItem(d, id, spaceId)
+        } else assert.equal(autoArchive(d, Date.now(), new Set()).length, 4)
+      })
+      const entry = b.store.data.archive.find((e) => e.tab.id === renamed)!
+      if (mode === 'auto-first') await second.run()
+      a.edit((d) => {
+        closeItem(d, restored, spaceId)
+        assert.equal(restore(d, d.archive[0].id), restored)
+        tabById(d, renamed)!.name = 'Design'
+        assert.ok(togglePin(d, pinned, spaceId))
+        d.spaces[0].activeId = active
+      })
+      await first.run()
+      await second.run()
+      await first.run()
+      assert.deepEqual(project(b.store.data), project(a.store.data))
+      assert.equal((await second.run(true)).changed, false)
+      assert.equal((await first.run(true)).changed, false)
+      assert.equal(b.store.data.spaces[0].name, 'New name')
+      assert.equal(b.store.data.archive.length, 4)
+      assert.equal(tabById(b.store.data, idle), undefined)
+      if (mode === 'closed') {
+        for (const id of [pinned, renamed, restored]) assert.equal(tabById(b.store.data, id), undefined)
+        return
+      }
+      assert.ok(tabById(b.store.data, restored))
+      assert.equal(tabById(b.store.data, renamed)?.name, 'Design')
+      assert.deepEqual(b.store.data.spaces[0].pinned, [...originalPins, pinned])
+      b.edit((d) => {
+        const copy = restore(d, entry.id)
+        assert.ok(copy && copy !== renamed)
+        const tab = tabById(d, copy)!
+        assert.equal(tab.activePage, entry.tab.activePage)
+        assert.notEqual(tab.activePage, tabById(d, renamed)?.activePage)
+        assert.equal(tab.pages[0].title, 'renamed')
+        assert.equal(tabById(d, renamed)?.name, 'Design')
+        validateWorkspace(d)
       })
     },
   )

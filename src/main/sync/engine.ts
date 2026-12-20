@@ -53,6 +53,10 @@ function localBaseline(data: Workspace, rows = project(data)) {
   })
 }
 
+function expiredTabs(data: Workspace) {
+  return new Set(data.archive.filter((entry) => entry.reason === 'auto').map((entry) => entry.tab.id))
+}
+
 // A device may miss the deletion between two identical live rows. Start a
 // new local archive interval only for a new remote content revision. Clock
 // values and local selection history never enter the shared document.
@@ -189,7 +193,14 @@ export class SyncEngine {
     // Never infer a deletion from a device's first connection. Its
     // unsynced rows join the existing sidebar at their own positions.
     const outgoing = prior
-      ? edited(prior.document, prior.baseline, local, dest.writer, localBaseline(initial, local))
+      ? edited(
+          prior.document,
+          prior.baseline,
+          local,
+          dest.writer,
+          localBaseline(initial, local),
+          expiredTabs(initial),
+        )
       : edited(
           {},
           {},

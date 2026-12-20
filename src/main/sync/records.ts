@@ -184,26 +184,37 @@ export function edited(
   now: Sidebar,
   writer: string,
   after = footprint(now),
+  expired?: ReadonlySet<ID>,
 ) {
   if (!validDevice(writer)) throw Error('Invalid sync identity.')
+  // Reserve the immediate successor of each content revision for its own
+  // Auto-Archive timer. A concurrent edit from that same revision always
+  // wins, regardless of unrelated edits on the computer running the timer.
   let tick = 1
   for (const entry of Object.values(prior))
-    tick = Math.max(tick, entry.body.tick + 1, entry.order.tick + 1)
+    tick = Math.max(tick, entry.body.tick + 2, entry.order.tick + 2)
   const update = <T>(value: T): Change<T> => ({ tick, writer, value })
   const next = { ...prior }
   for (const [id, item] of Object.entries(now)) {
     const start = before[id]
     const priorRow = prior[id]
     const initial = !start || !priorRow
+    // Pinning saves the current destination even if it happens to match
+    // the last Today URL. Preserve that choice against a concurrent expiry.
+    const pinned = priorRow?.order.value.zone === 'today' && item.order.zone !== 'today'
     next[id] = {
-      body: initial || start[0] !== after[id][0] ? update(item.body) : priorRow.body,
+      body: initial || pinned || start[0] !== after[id][0] ? update(item.body) : priorRow.body,
       order: initial || start[1] !== after[id][1] ? update(item.order) : priorRow.order,
     }
   }
   // Retain the deletion itself, without retaining the URL. A stale device
   // returning later cannot bring a deleted tab back simply by reconnecting.
   for (const id of Object.keys(before)) {
-    if (!now[id] && prior[id]?.body.value) next[id] = { body: update(null), order: prior[id].order }
+    if (now[id] || !prior[id]?.body.value) continue
+    const { body, order } = prior[id]
+    const deletion = update(null)
+    if (expired?.has(id) && order.value.zone === 'today') deletion.tick = body.tick + 1
+    next[id] = { body: deletion, order }
   }
   return next
 }

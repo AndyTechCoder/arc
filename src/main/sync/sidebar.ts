@@ -1,7 +1,7 @@
 import type { Patch } from 'immer'
 import type { ID, SidebarItem, Space, Tab, Workspace } from '../../shared/types'
 import { webURL } from '../../shared/urls'
-import { newSpace, pageFor, tabsIn, validateWorkspace } from '../../shared/workspace'
+import { newSpace, pageFor, tabsIn, uid, validateWorkspace } from '../../shared/workspace'
 import { checkedId, row, same, type Order, type Sidebar, type TabInfo } from './records'
 
 type Zone = Exclude<Order['zone'], 'spaces'>
@@ -278,8 +278,17 @@ export function materialize(current: Workspace, rows: Sidebar, now = Date.now())
   keepPrivate(current, before, spaces, items)
   const valid = new Set(spaces.map((s) => s.id))
   const { defaultSpace, routes } = current.settings
+  // A remote restore or edit can return a tab that is still in this
+  // computer's Archive. Keep that local snapshot independently restorable,
+  // including its page identities and original navigation history.
+  const archive = current.archive.some((entry) => items[entry.tab.id])
+    ? current.archive.map((entry) =>
+        items[entry.tab.id] ? { ...entry, tab: { ...entry.tab, id: uid() } } : entry,
+      )
+    : current.archive
   const next: Workspace = {
     ...current,
+    archive,
     items,
     spaces,
     lastSpaceId: valid.has(current.lastSpaceId) ? current.lastSpaceId : spaces[0].id,
@@ -305,8 +314,9 @@ function pagesIn(data: Workspace) {
 }
 export function changes(current: Workspace, next: Workspace) {
   const patches: Patch[] = []
-  for (const key of ['items', 'spaces', 'lastSpaceId', 'settings'] as const) {
-    if (!same(current[key], next[key])) patches.push({ op: 'replace', path: [key], value: next[key] })
+  for (const key of ['items', 'spaces', 'lastSpaceId', 'settings', 'archive'] as const) {
+    if (current[key] !== next[key] && !same(current[key], next[key]))
+      patches.push({ op: 'replace', path: [key], value: next[key] })
   }
   const after = pagesIn(next)
   const removed = [...pagesIn(current)].filter(([id, p]) => after.get(id) !== p).map(([id]) => id)
