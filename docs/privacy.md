@@ -92,6 +92,14 @@ Only the file you select is read. The preview does not navigate to any site. URL
 
 The reader supports version 1 files with up to 1,000 rules and 2,048 characters per pattern. Each rule must contain a single **Contains** or **Is equal to** condition. Supported destinations are **Most Recent Space**, **Little Arc** and individual Spaces. The preview counts unsupported entries, including destinations tied directly to a Profile. Accepted rules are editable in **Settings → Links → Air Traffic Control**.
 
+### Archived tabs import
+
+In a regular window, choose **Import → Choose File…** and select a copy of `~/Library/Application Support/Arc/StorableArchiveItems.json`. The preview shows the source, one example title, the date range and counts. A saved Space identifier from a sidebar import can suggest a unique destination. Other groups start on Skip. Choosing a Space puts those tabs in its Profile. The preview belongs to the window where you chose the file and expires after ten minutes.
+
+Only the HTTP and HTTPS tabs that you select are added to the local Archive. They keep their closure times, automatic or manual close information, saved titles, custom names, supported symbols and mute settings. Imported pages have fresh local IDs. Importing does not contact the sites, record visits, transfer sessions, load saved icons from remote servers or run scripts. You can restore a tab from **Library → Archived Tabs**. The page loads when you open the restored tab.
+
+The Archive holds up to 10,000 entries across Profiles. During import existing entries take priority. Free places go to the newest selected tabs. A matching address, destination Space and closure time counts as a duplicate. Local files, browser pages, folders and incomplete entries are skipped. Each later close at capacity replaces the oldest entry.
+
 ### Command Bar choices
 
 In a regular browser window, **Import → Choose File…** accepts Arc’s `StorableCommandBarAdditionalRanking.json` file. A worker reads only the selected file. The preview shows source Profile names and counts. An exact, unambiguous Profile name match preselects a destination. Check the destinations before continuing. Choosing the same destination twice combines choices from those Profiles. Cancel leaves all saved choices alone. A preview expires after ten minutes.

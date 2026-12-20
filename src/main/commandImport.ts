@@ -1,69 +1,28 @@
-import { Worker } from 'node:worker_threads'
-import { join } from 'node:path'
 import type { CommandChoice, CommandPlan } from './commandChoices'
 import type { ChoicePreview, Requests } from '../shared/bridge'
 import type { ID } from '../shared/types'
-import { uid } from '../shared/workspace'
+import { importPreview } from './importPreview'
 import { broadcast, type WindowContext } from './windows'
 
-interface Preview {
-  ticket: ID
-  plan?: CommandPlan
-  dispose: () => void
-}
-const previews = new WeakMap<WindowContext, Preview>()
+const previews = importPreview<CommandPlan>(
+  'command-import',
+  'Choose an Arc Command Bar ranking file with saved web addresses.',
+)
+export const cancelChoiceImport = previews.cancel
 
-export function cancelChoiceImport(ctx: WindowContext, ticket?: ID) {
-  const prior = previews.get(ctx)
-  if (prior && (ticket === undefined || prior.ticket === ticket)) prior.dispose()
-}
-
-// The file can contain raw searches and addresses from other Profiles.
-// Parse it outside the UI. The preview contains only names and counts.
 export async function previewChoices(ctx: WindowContext, data: Buffer): Promise<ChoicePreview> {
   if (ctx.options.mode !== 'browser') throw Error('Use a regular window to import Command Bar choices.')
-  cancelChoiceImport(ctx)
-  const ticket = uid()
-  const worker = new Worker(join(__dirname, 'command-import.cjs'), {
-    name: 'command-import',
-    workerData: data,
-  })
-  const dispose = () => {
-    if (previews.get(ctx) !== pending) return
-    previews.delete(ctx)
-    clearTimeout(timer)
-    if (!ctx.window.isDestroyed()) ctx.window.off('closed', dispose)
-    if (!pending.plan) void worker.terminate()
-  }
-  const pending: Preview = { ticket, dispose }
-  const timer = setTimeout(dispose, 10 * 60_000)
-  timer.unref()
-  previews.set(ctx, pending)
-  ctx.window.once('closed', dispose)
-  try {
-    const plan = await new Promise<CommandPlan | null>((resolve) => {
-      worker.once('message', resolve)
-      worker.once('error', () => resolve(null))
-      worker.once('exit', () => resolve(null))
-    })
-    if (!plan || previews.get(ctx) !== pending)
-      throw Error('Choose an Arc Command Bar ranking file with saved web addresses.')
-    pending.plan = plan
-    return {
-      ticket,
-      skipped: plan.skipped,
-      sources: plan.sources.map(({ name, choices }) => ({ name, count: choices.length })),
-    }
-  } catch (error) {
-    dispose()
-    throw error
+  const { ticket, plan } = await previews.read(ctx, data)
+  return {
+    ticket,
+    skipped: plan.skipped,
+    sources: plan.sources.map(({ name, choices }) => ({ name, count: choices.length })),
   }
 }
 
 export function importChoices(ctx: WindowContext, { ticket, targets }: Requests['importChoices'][0]) {
-  const pending = previews.get(ctx)
-  if (ctx.options.mode !== 'browser' || !pending?.plan || pending.ticket !== ticket)
-    throw Error('This preview expired. Choose the Command Bar file again.')
+  const pending = previews.find(ctx, ticket)
+  if (!pending?.plan) throw Error('This preview expired. Choose the Command Bar file again.')
   const { sources } = pending.plan
   if (!Array.isArray(targets) || targets.length !== sources.length)
     throw Error('Choose a Profile for each group or skip it.')

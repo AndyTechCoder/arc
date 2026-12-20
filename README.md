@@ -148,6 +148,8 @@ Open **Developer Tools** with ⌥⌘I. Choose a dock side in the tools’ own me
 
 Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. A saved sidebar can restore Profile groupings, shared Favorites, nested folders, links to the originating tab, split proportions and focus, mute settings, and supported Space colors. A Markdown export contains less information about how tabs were arranged.
 
+To bring over [archived tabs](docs/privacy.md#archived-tabs-import), choose `StorableArchiveItems.json` from the same folder in a regular window. If you already imported your sidebar, matching Spaces are selected for you. Review the destinations and choose **Import**. Find those tabs under **Library → Archived Tabs** in the destination Profile. Importing keeps the pages closed.
+
 To bring over Air Traffic Control routes, import `StorableSidebar.json` first. In **Import → Choose File…** select `StorableLinkRouting.json` from the same folder. Review the destination of each rule and the default. Choose **Skip** for any you want to leave out. Imported rules go above existing ones. [How Spaces are matched](docs/privacy.md#air-traffic-control-import)
 
 To bring over Arc’s saved behavior, use **Import → Choose File…** in a regular window. On Mac, press ⇧⌘G and enter `~/Library/Preferences/company.thebrowser.Browser.plist`. You can also choose a copy on another computer. Review the Peek, Little Arc and Max switches, then confirm the changes you want. [What transfers](docs/privacy.md#settings-import)

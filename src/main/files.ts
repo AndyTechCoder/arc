@@ -3,6 +3,7 @@ import { readFile, stat, writeFile, unlink, mkdir } from 'node:fs/promises'
 import { unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Requests, ImportFile } from '../shared/bridge'
+import { cancelArchiveImport, previewArchive } from './archiveImport'
 import { previewChoices, cancelChoiceImport } from './commandImport'
 import { previewSettings, cancelSettings } from './preferenceImport'
 import { maxPreferencesSize } from './preferenceReader'
@@ -60,6 +61,7 @@ export async function importFile(ctx: WindowContext): Promise<ImportFile | null>
   const filename = filePaths[0]
   cancelSettings(ctx)
   cancelChoiceImport(ctx)
+  cancelArchiveImport(ctx)
   const name = basename(filename)
   const plist = /\.plist$/i.test(name)
   const info = await stat(filename)
@@ -75,6 +77,13 @@ export async function importFile(ctx: WindowContext): Promise<ImportFile | null>
     /"dataByProfile"\s*:/.test(header)
   )
     return { name, text: '', choices: await previewChoices(ctx, data) }
+  if (
+    /^StorableArchiveItems(?:[.\s_-]|$)/i.test(name) ||
+    (/"items"\s*:\s*\[/.test(header) &&
+      /"(?:sidebarItem|archivedAt)"\s*:/.test(header) &&
+      !/"containers"\s*:/.test(header))
+  )
+    return { name, text: '', archive: await previewArchive(ctx, data) }
   return { name, text: data.toString('utf8') }
 }
 

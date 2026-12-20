@@ -6,6 +6,7 @@ import { isDraft, original, enablePatches, produce, produceWithPatches, type Pat
 import type {
   Bootstrap,
   ChoicePreview,
+  ArchivePreview,
   Events,
   MediaStatus,
   PermissionRequest,
@@ -110,6 +111,7 @@ export type Panel =
       file: string
       text: string
       choices?: ChoicePreview
+      archive?: ArchivePreview
       preferences?: ArcSettingsPreview
       setup?: boolean
     }

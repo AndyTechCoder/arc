@@ -26,6 +26,7 @@ import { CheckBox, Modal } from '../common/Controls'
 import { SymbolMark } from '../common/SymbolMark'
 import { themeValues, themeList } from '../../shared/themes'
 import type { ImportSpace } from '../../shared/transfer'
+import { ArchiveImport } from './ArchiveImport'
 import { ChoiceImport } from './ChoiceImport'
 import { HistoryImport } from './HistoryImport'
 import { SettingsImport } from './SettingsImport'
@@ -55,6 +56,7 @@ export async function chooseImport(setup?: boolean) {
         text: selected.text,
         preferences: selected.preferences,
         choices: selected.choices,
+        archive: selected.archive,
         setup,
       })
   } catch (e) {
@@ -70,26 +72,28 @@ export function ImportStart({ setup }: { setup?: boolean }) {
     <Modal label="Import" className="import">
       <FolderInput size={34} />
       <h2>Bring your tabs to Arc</h2>
-      <p>
-        Choose an Arc Data Export.md file or a bookmarks file from another browser. You can review your
-        Spaces before you import.
-      </p>
+      <p>Choose an Arc export or a bookmarks file. You’ll get a preview before importing.</p>
       <div className="import-help">
         <h4>Coming from Arc on Mac?</h4>
-        <p>
-          Choose <b>StorableSidebar.json</b> for Spaces, Favorites, folders and splits.{' '}
+        <p>In the file picker, press ⇧⌘G and enter</p>
+        <code>~/Library/Application Support/Arc/</code>
+        <dl className="arc-import-files">
+          <dt>Spaces and tabs</dt>
+          <dd>StorableSidebar.json</dd>
           {regular && (
             <>
-              Choose <b>StorableLinkRouting.json</b> for Air Traffic Control or{' '}
-              <b>StorableCommandBarAdditionalRanking.json</b> for Command Bar choices.{' '}
+              <dt>Archive</dt>
+              <dd>StorableArchiveItems.json</dd>
+              <dt>Air Traffic Control</dt>
+              <dd>StorableLinkRouting.json</dd>
+              <dt>Command Bar</dt>
+              <dd>StorableCommandBarAdditionalRanking.json</dd>
             </>
           )}
-          In the file picker, press ⇧⌘G and enter
-        </p>
-        <code>~/Library/Application Support/Arc/</code>
+        </dl>
         {regular && (
           <>
-            <p className="preferences-hint">To review saved Peek, Little Arc and Max settings, choose</p>
+            <p className="preferences-hint">For Peek, Little Arc and Max settings, choose</p>
             <code>~/Library/Preferences/company.thebrowser.Browser.plist</code>
           </>
         )}
@@ -148,9 +152,18 @@ function SpaceLabel({ source, index }: { source: ImportSpace; index: number }) {
 export function ImportPreview({ panel }: { panel: Extract<Panel, { kind: 'importPreview' }> }) {
   const regular = useUI((s) => s.options.mode === 'browser')
   const plan = useMemo(
-    () => (panel.preferences || panel.choices ? null : preview(panel.text, regular)),
-    [panel.text, panel.preferences, panel.choices, regular],
+    () => (panel.preferences || panel.choices || panel.archive ? null : preview(panel.text, regular)),
+    [panel.text, panel.preferences, panel.choices, panel.archive, regular],
   )
+  if (panel.archive)
+    return (
+      <ArchiveImport
+        key={panel.archive.ticket}
+        file={panel.file}
+        preview={panel.archive}
+        choose={() => void chooseImport(panel.setup)}
+      />
+    )
   if (panel.choices)
     return (
       <ChoiceImport

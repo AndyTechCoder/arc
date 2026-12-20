@@ -482,6 +482,8 @@ Tests simulate gesture boundaries around real Chromium wheel events inside a tab
 
 The limit here is 10,000 entries, a local storage decision. I couldn't establish a cutoff in Arc. The archive stays newest first in the sidebar file. The Library uses 27 pt day headers and 56 pt rows, rendering a screen above and below the visible region plus keyboard focus. A test jumps from a focused button to the last day, searches unmounted rows, then checks that the same row stays at the same y position when a second window closes a tab, deletes it and uses undo and redo.
 
+The [synthetic archive sample](https://github.com/VictorKildahl/cra/blob/main/Tests/Fixtures/Arc/StorableArchiveItems.json) puts records in an `items` array. Its two web pages group by Space. The other two addresses are a blank page and a temporary blob URL. The importer interprets `archivedAt` as a Foundation date in seconds since 1 January 2001 UTC. The importer and its Space selection sheet are additions for migration. Importing a folder tree or reconstructing a split from archive records remains unsupported.
+
 ## History
 
 [View History](https://github.com/VictorKildahl/cra/issues/590) opens with ⌘Y in the current Space’s Profile. Archive is separate. For the Chromium content inside the Arc frame, I measured a local Chromium 156 session at pane widths on either side of 1024 px. The compact menu opens a 256 px drawer. On wider panes the same navigation stays on screen. The tabs sit directly under a 56 px header. The first row starts at y = 197 px, with a 36 px pitch and a 32 px checkbox target.

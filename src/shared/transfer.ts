@@ -1,5 +1,6 @@
 import {
   dict,
+  iconFor,
   list,
   records,
   string,
@@ -11,7 +12,6 @@ import {
   type Dict,
 } from './arcFormat'
 import { originalSpace, readArcRoutes, type RoutePlan } from './arcRoutes'
-import { symbolName } from './symbols'
 import { Parser } from 'htmlparser2'
 import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme } from './types'
 import { displayURL, webURL } from './urls'
@@ -78,22 +78,6 @@ const blank = (name: string, profile = ''): ImportSpace => ({
   pinned: [],
   today: [],
 })
-
-function iconFor(record: Dict) {
-  const icon = dict(dict(record.customInfo).iconType)
-  const rawName = string(unwrap(icon.icon)) || string(unwrap(icon.symbol))
-  if (symbolName('symbol:' + rawName)) return 'symbol:' + rawName
-  const newer = string(unwrap(icon.emoji_v2)) || string(unwrap(icon.emoji))
-  if (newer) return newer.slice(0, 32)
-  if (
-    typeof icon.emoji === 'number' &&
-    Number.isInteger(icon.emoji) &&
-    icon.emoji > 0 &&
-    icon.emoji <= 0x10ffff
-  )
-    return String.fromCodePoint(icon.emoji)
-  return ''
-}
 
 // Read only bookmark-shaped fields into a fresh, inert tree. No imported
 // scripts, saved permissions or extension paths survive. An Arc Space

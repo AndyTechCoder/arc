@@ -1,3 +1,4 @@
+import { symbolName } from './symbols'
 import type { Theme, ThemeFill } from './types'
 import { normalise } from './splitLayout'
 import { clamp, paletteAccent } from './colors'
@@ -200,4 +201,20 @@ export function readLocalTheme(raw: unknown): Theme | undefined {
           }
         : undefined,
   }
+}
+
+export function iconFor(record: Dict) {
+  const icon = dict(dict(record.customInfo).iconType)
+  const rawName = string(unwrap(icon.icon)) || string(unwrap(icon.symbol))
+  if (symbolName('symbol:' + rawName)) return 'symbol:' + rawName
+  const newer = string(unwrap(icon.emoji_v2)) || string(unwrap(icon.emoji))
+  if (newer) return newer.slice(0, 32)
+  if (
+    typeof icon.emoji === 'number' &&
+    Number.isInteger(icon.emoji) &&
+    icon.emoji > 0 &&
+    icon.emoji <= 0x10ffff
+  )
+    return String.fromCodePoint(icon.emoji)
+  return ''
 }

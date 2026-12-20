@@ -681,3 +681,35 @@
   margin-bottom: 0;
   max-height: min(216px, 34vh);
 }
+
+.arc-import-files {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 12px;
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+.arc-import-files dt {
+  font-weight: 600;
+}
+.arc-import-files dd {
+  user-select: text;
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.archive-import .import-summary-row {
+  padding-block: 7px;
+}
+.archive-import .import-name {
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 14px;
+  gap: 1px;
+}
+.archive-import .import-name small {
+  line-height: 13px;
+}
+.archive-import .source-label span {
+  flex: none;
+}

@@ -189,7 +189,22 @@ export interface ChoicePreview {
   sources: { name: string; count: number }[]
 }
 
+export interface ArchivePreview {
+  ticket: ID
+  skipped: number
+  sources: {
+    name: string
+    original?: string
+    example: string
+    count: number
+    auto: number
+    oldest: number
+    newest: number
+  }[]
+}
+
 export interface ImportFile {
+  archive?: ArchivePreview
   choices?: ChoicePreview
   preferences?: ArcSettingsPreview
   text: string
@@ -330,6 +345,11 @@ export interface Requests {
   cancelSettingsImport: [string, void]
   importChoices: [{ ticket: ID; targets: (ID | null)[] }, number]
   cancelChoiceImport: [ID, void]
+  importArchive: [
+    { ticket: ID; targets: (ID | null)[] },
+    { added: number; duplicate: number; overflow: number },
+  ]
+  cancelArchiveImport: [ID, void]
   chooseHistory: [ID, import('./historyImport').HistorySelection]
   importHistory: [{ ticket: ID; profileId: ID }, import('./historyImport').HistoryImported]
   cancelHistoryImport: [ID, void]
