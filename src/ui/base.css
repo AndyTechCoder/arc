@@ -53,6 +53,11 @@ body,
   overflow: hidden;
   background: transparent;
 }
+/* The page extends past the window when Library slides in. Focus and
+   scrollIntoView must never pan the whole browser to expose that overflow. */
+#root {
+  overflow: clip;
+}
 body {
   user-select: none;
   cursor: default;

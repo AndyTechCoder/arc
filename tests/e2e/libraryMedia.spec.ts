@@ -67,6 +67,9 @@ test('Show Media is opt-in, watches direct files, opens a scaled preview, hides 
   await picture(d, 'Downloads', 'Seaside.png')
   await expect(items).toHaveCount(3)
   await p.mouse.move(525, 365)
+  // The displaced web page makes the app wider than the window. Browser
+  // scrolling (including Chromium's focus reveal) must not move the rail.
+  await p.locator('#root').evaluate((root) => root.scrollBy(8, 0))
   await d.snap(info.outputPath('media-grid.png'))
   expect(await items.first().boundingBox()).toMatchObject({ x: 124, y: 60, width: 132, height: 132 })
   expect(await items.nth(1).boundingBox()).toMatchObject({ x: 272, y: 60 })
