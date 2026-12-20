@@ -1,4 +1,4 @@
-import { test, expect, primary, type Desktop } from './browser'
+import { test, expect, primary, mod, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { addStudioProfile } from './studio'
 
@@ -327,4 +327,105 @@ test('the Tabs menu follows a Space symbol and Command-W leaves the page behind 
   d.page = main
   await activate(main)
   await expect.poll(read).toMatchObject({ visible: false, size: null })
+})
+
+test('Option-Command-click leaves Today, pinned, Favorite and split selections in place in their Profile', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const main = d.page
+  await main.keyboard.press(mod + '+Alt+ArrowRight')
+  await expect(main.locator('.space-name')).toHaveText('Work')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await main.evaluate(() => window.arc.request('command', { id: 'favorite' }))
+  const favorite = main.locator('.favorite')
+  await expect(favorite).toHaveCount(1)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await applicationAction(d, 'pin')
+  const pinned = main.locator('.side-row.tab[aria-label="Italian Gardens"]')
+  await expect(pinned).toHaveCount(1)
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await d.guest('document.cookie="profile=studio";document.querySelector("input").value="draft"')
+  const today = main.locator('.today .side-row.tab.current')
+  const snapshot = () =>
+    main
+      .locator('[data-item]')
+      .evaluateAll((rows) =>
+        rows.map((row) => [row.getAttribute('data-item'), row.classList.contains('current')]),
+      )
+  const open = async (row: typeof today, title: string) => {
+    const before = await snapshot()
+    const opened = d.app.waitForEvent('window')
+    await row.click({ modifiers: [mod, 'Alt'] })
+    d.page = await opened
+    await d.ready(title)
+    await expect(d.page.locator('.little-profile')).toHaveText('Studio')
+    await expect(d.page.locator('.open-in')).toHaveText('Open in Work')
+    expect(await d.guest('document.cookie')).toBe('profile=studio')
+    expect(await d.guest('document.querySelector("input").value')).toBe('Testing')
+    await closeLittle(d)
+    d.page = main
+    await main.bringToFront()
+    expect(await snapshot()).toEqual(before)
+    await expect(main.locator('.side-row.multi')).toHaveCount(0)
+  }
+  await open(pinned, 'Italian Gardens')
+  await open(favorite, 'Hotel de Russie')
+  await open(today, 'A postcard from Rome')
+  expect(await d.guest('document.querySelector("input").value')).toBe('draft')
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  const panes = main.locator('.side-row.split-tab .pane-chip')
+  await expect(panes).toHaveCount(2)
+  await open(panes.first(), 'A postcard from Rome')
+  await expect(panes.last()).toHaveClass(/active/)
+})
+
+test('leaving Incognito for Little Arc confirms the transfer of just the selected address', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.cookie="regular=home"')
+  const created = d.app.waitForEvent('window')
+  await applicationAction(d, 'incognito')
+  const privatePage = (d.page = await created)
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.guest('document.cookie="private=temporary";document.querySelector("input").value="unsent"')
+  await d.app.evaluate(({ dialog }) => {
+    const log: Electron.MessageBoxOptions[] = []
+    ;(globalThis as ProfileDialogs).profileAnswers = log
+    dialog.showMessageBox = async (...args: unknown[]) => {
+      log.push(args.at(-1) as Electron.MessageBoxOptions)
+      return { response: log.length === 1 ? 1 : 0, checkboxChecked: false }
+    }
+  })
+  const select = () => privatePage.locator('.side-row.tab.current').click({ modifiers: [mod, 'Alt'] })
+  await select()
+  await expect.poll(() => answers(d)).toHaveLength(1)
+  expect((await answers(d))[0]).toMatchObject({
+    message: 'Open this page outside Incognito?',
+    cancelId: 1,
+    defaultId: 1,
+  })
+  expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(2)
+  const opened = d.app.waitForEvent('window')
+  await select()
+  d.page = await opened
+  await d.ready('Italian Gardens')
+  await expect(d.page.locator('.little-toolbar')).toBeVisible()
+  expect(await d.guest('document.cookie')).toBe('regular=home')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Testing')
+  await closeLittle(d)
+  d.page = privatePage
+  expect(await d.guest('document.cookie')).toBe('private=temporary')
+  expect(await d.guest('document.querySelector("input").value')).toBe('unsent')
+  d.page = main
 })

@@ -238,6 +238,7 @@ export interface Requests {
   pulls: [{ id: ID; refresh?: boolean }, { pulls: PullRequest[]; error?: string }]
   previews: [{ ids: ID[]; refreshVisible?: boolean }, Record<ID, string>]
   openWindow: [WindowOptions, void]
+  sidebarLittle: [ID, void]
   transferTabs: [{ ids?: ID[]; spaceId?: ID; point?: { x: number; y: number }; active?: ID }, boolean]
   mainSpaces: [undefined, { id: ID; name: string; icon: string }[]]
   command: [{ id: string }, void]

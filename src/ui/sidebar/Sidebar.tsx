@@ -1,4 +1,5 @@
 import { clickFolder, listedChildren } from '../../shared/folderListing'
+import { webURL } from '../../shared/urls'
 import { selectRow } from '../../shared/sidebarSelection'
 import { BuildBanner } from './BuildBanner'
 import { InstantRow } from './InstantRow'
@@ -89,6 +90,19 @@ function select(event: MouseEvent, id: ID, pageId?: ID) {
   const { data } = state
   const { tab, space, profile } = current()
   const target = data.items[id]
+  if (
+    target?.kind === 'tab' &&
+    event.altKey &&
+    !event.shiftKey &&
+    (state.platform === 'darwin' ? event.metaKey : event.ctrlKey) &&
+    data.settings.optionLittle
+  ) {
+    const page = pageId ? target.pages.find((p) => p.id === pageId) : activePage(target)
+    if (page && webURL(page.url)) {
+      void request('sidebarLittle', page.id).catch(notifyError)
+      return
+    }
+  }
   if (
     (event.metaKey || event.ctrlKey) &&
     !event.shiftKey &&

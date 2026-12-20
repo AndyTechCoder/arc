@@ -50,6 +50,7 @@ export function separateWorkspace(
       askDownload: s.askDownload,
       peek: s.peek,
       shiftPeek: s.shiftPeek,
+      optionLittle: s.optionLittle,
       pictureInPicture: s.pictureInPicture,
       spellcheck: s.spellcheck,
       sharedQuotes: s.sharedQuotes,

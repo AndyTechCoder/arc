@@ -58,7 +58,7 @@ Use ⌘N for another window with its own selected tab, sidebar width, toolbar an
 
 Drag a Today tab outside the window to move it into a Blank Window. Drop it over an existing browser window to use that window. A pin makes a separate copy in a Blank Window. Use **Move to…** beside **This Window** to return the tabs to a Space. A transfer within a Profile keeps running pages, including background tabs and splits.
 
-Press ⌥⌘N for Little Arc. Its **Open in** button follows the last browser window you used. Press ⌘O to continue there or ⇧⌘O to search Spaces and pick one with Return. A move within the same Profile keeps the running page, including unsent forms. Another Profile opens the address in its own session. With more than one Profile, click the name in Little Arc’s address field to switch. The app remembers this choice for future links to that site on this computer.
+Press ⌥⌘N for Little Arc. Option–Command-click a sidebar tab, Favorite or split pane to open its address in Little Arc while keeping your place. Incognito asks before opening the address in a regular window. Its **Open in** button follows the last browser window you used. Press ⌘O to continue there or ⇧⌘O to search Spaces and pick one with Return. A move within the same Profile keeps the running page, including unsent forms. Another Profile opens the address in its own session. With more than one Profile, click the name in Little Arc’s address field to switch. The app remembers this choice for future links to that site on this computer.
 
 Open **Settings → Account** to customize your local membership card, then save it as a PNG, copy it or share it on a Mac. The tab takes your first name after you edit it. **Gift Arc to a Friend** shares a link to this project.
 

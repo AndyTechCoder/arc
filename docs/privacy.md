@@ -72,7 +72,7 @@ When a top-level page reports an input edit, Arc Rebuilt keeps a flag in memory 
 
 - **Clear Browsing Data** in Settings or the Command Bar lets you clear history, cookies and site data, or cache for the selected Profile. Clearing history also removes saved navigation records and learned Command Bar selections in the chosen period. It leaves the sidebar, pinned destinations, archived tabs and downloaded files in place.
 - **View Archive** lets you remove archived tabs. **View Downloads** manages download records and files. Exports, copies and backups you keep are separate.
-- Incognito uses a separate in-memory session and disables extensions and online suggestions. Downloaded files, anything you copy or share, and records held by sites, networks and your operating system may remain after the window closes.
+- Incognito uses a separate in-memory session and disables extensions and online suggestions. Option–Command-clicking a sidebar page offers to open its address in a regular Little Arc. Choosing **Open in Little Arc** can put that address in your regular history. Cookies and unsent form edits stay in Incognito. Downloaded files, anything you copy or share, and records held by sites, networks and your operating system may remain after the window closes.
 
 ### Settings import
 

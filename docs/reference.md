@@ -560,6 +560,8 @@ Browser, Little Arc, Blank and Incognito windows put the page and inspector insi
 
 ### Little Arc destinations
 
+[Option–Command-clicking a sidebar tab](https://github.com/VictorKildahl/cra/issues/2161) opens its current address in a separate Little Arc. The original selection, draft and page stay in place. This also applies to a clicked split pane, which is an inference from the single-page behavior. The Option–Command link preference controls the gesture. In Incognito, the app asks before sending the address to a regular window because it can enter regular browsing history. This additional confirmation is a privacy choice.
+
 [The three-window test on Arc 1.171](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#sending-a-little-arcs-page-to-a-space-arc-1171-2-nov-2026-issue-92) separates a link's browsing Profile from the Space named by Open in. The latter refreshes when Little Arc becomes key. The most recently focused window showing that Space wins, including one that needs to be restored. The last regular window switches Spaces if necessary. Control-number shortcuts leave the Little Arc alone.
 
 For same-Profile moves we retain Chromium's running page, form, navigation and JS state across the change of native parent. This is an implementation choice. A cross-Profile destination gets a fresh navigation after a possible leave-site check. Local documents stay with the Profile that chose them. Tests use real window focus, inspect the Tabs menu and compare the original and receiving Chromium identifiers. A second test sets a cookie and an unsent note, cancels a move across Profiles, then verifies neither value arrived after accepting the retry.
