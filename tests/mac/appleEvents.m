@@ -221,6 +221,8 @@ static napi_value editProbe(napi_env env, napi_callback_info info) {
   NSMenu *application = NSApp.mainMenu.itemArray.firstObject.submenu;
   NSMenuItem *makeDefault = [application itemWithTitle:@"Set as Default Browser"];
   NSDictionary *sample = @{
+    // Only check registration. Do not enumerate or launch user Services.
+    @"services": @(application != nil && NSApp.servicesMenu.supermenu == application),
     @"heart": makeDefault.keyEquivalent ?: @"",
     @"command": (makeDefault.keyEquivalentModifierMask & NSEventModifierFlagCommand) ? @YES : @NO,
     @"state": @(state),

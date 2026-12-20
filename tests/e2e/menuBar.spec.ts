@@ -273,6 +273,7 @@ if (process.platform === 'darwin') {
             length: number
             responder: string
             target: string
+            services: boolean
             heart: string
             command: boolean
           }
@@ -282,7 +283,7 @@ if (process.platform === 'darwin') {
     await expect
       .poll(() => d.guest('document.hasFocus() && document.activeElement.tagName'))
       .toBe('INPUT')
-    await expect.poll(() => probe()).toMatchObject({ heart: '♡', command: true })
+    await expect.poll(() => probe()).toMatchObject({ services: true, heart: '♡', command: true })
     const read = () => d.guest('document.querySelector("input").value')
     async function transform(row: number, expected: string) {
       await arrow(false)
