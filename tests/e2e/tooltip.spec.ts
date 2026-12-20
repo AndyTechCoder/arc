@@ -150,5 +150,38 @@ test('a neutral developer bar uses the Space palette and separates the two captu
   expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThanOrEqual(1)
   expect(rgb[0]).toBeGreaterThan(58)
   expect(rgb[0]).toBeLessThan(78)
-  await d.snap(info.outputPath('developer-graphite.png'))
+  const file = info.outputPath('developer-graphite.png')
+  const frame = (await bar.boundingBox())!
+  const width = await p.evaluate(() => innerWidth)
+  await d.snap(file)
+  // Inspect the top and bottom of the actual bar, where the text and
+  // icons don't cover the two-percent white bands. Exclude transition pixels.
+  const deltas = await d.app.evaluate(
+    ({ nativeImage }, { file, frame, width }) => {
+      const img = nativeImage.createFromPath(file)
+      const size = img.getSize()
+      const scale = size.width / width
+      const bitmap = img.toBitmap()
+      return [3, 34].map((y) => {
+        const light: number[] = [],
+          dark: number[] = []
+        for (let x = 46; x < 405; x++) {
+          const phase = (x - y) % 45
+          if (Math.abs(phase - 14.5) < 3 || Math.abs(phase - 35.5) < 3) continue
+          const pixel =
+            Math.floor((frame.y + y) * scale) * size.width + Math.floor((frame.x + x) * scale)
+          const value = bitmap[4 * pixel + 1]
+          if (phase >= 14.5 && phase < 35.5) light.push(value)
+          else dark.push(value)
+        }
+        const mean = (a: number[]) => a.reduce((sum, v) => sum + v, 0) / a.length
+        return mean(light) - mean(dark)
+      })
+    },
+    { file, frame, width },
+  )
+  for (const difference of deltas) {
+    expect(difference).toBeGreaterThan(1.5)
+    expect(difference).toBeLessThan(6.5)
+  }
 })
