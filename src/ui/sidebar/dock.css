@@ -24,6 +24,44 @@
     1
   );
 }
+.sidebar .icon-btn.library-trigger:is(:hover, :focus-visible):not(:active) {
+  background: rgb(var(--rgb) / 0.08);
+}
+.library-light-gradient,
+.library-pieces {
+  color: rgb(var(--rgb));
+}
+.library-pieces {
+  pointer-events: none;
+}
+.library-figures {
+  opacity: 0.565;
+  transition:
+    opacity 220ms ease-out,
+    filter 220ms ease-out;
+}
+.light-ink .library-box {
+  color: rgb(var(--rgb) / 0.5);
+  transition: color 0.15s ease-in-out;
+}
+.light-ink .library-trigger:is(:hover, :focus-visible) .library-box {
+  color: rgb(var(--rgb) / 0.57);
+}
+.library-light {
+  opacity: 0;
+  filter: blur(1.4px);
+  transition: opacity 215ms ease-out;
+}
+.library-trigger:is(:hover, :focus-visible) .library-figures {
+  opacity: 0.69;
+}
+.light-ink .library-trigger:is(:hover, :focus-visible) .library-figures {
+  opacity: 0.86;
+  filter: drop-shadow(0 0 1.2px rgb(var(--rgb) / 0.42));
+}
+.light-ink .library-trigger:is(:hover, :focus-visible) .library-light {
+  opacity: 1;
+}
 .library-star,
 .library-dot,
 .library-triangle {
@@ -46,6 +84,20 @@
 }
 .library-trigger:is(:hover, :focus-visible) .library-triangle {
   transform: translate(22.17px, 10.97px) rotate(-121deg);
+}
+/* On a 1x display the box snaps to the row above the button centre.
+   The shapes and the illumination stay aligned with the button. */
+@media (resolution: 1dppx) {
+  .library-trigger clipPath rect {
+    height: 14px;
+  }
+  .library-figures {
+    translate: 0 1px;
+    filter: blur(0.34px);
+  }
+  .light-ink .library-trigger:is(:hover, :focus-visible) .library-figures {
+    filter: blur(0.34px) drop-shadow(0 0 1.25px rgb(var(--rgb) / 0.52));
+  }
 }
 .flight-layer {
   position: absolute;

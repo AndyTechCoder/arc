@@ -16,6 +16,7 @@ import type { Download, ID } from '../../shared/types'
 import { current, get, request, update, useUI, notifyError } from '../store'
 import { execute, library } from '../browser/actions'
 import { DownloadRename } from './DownloadRename'
+import { playLibraryGlyph } from './libraryGlyph'
 import { RecentIcon, useRecentItems } from './RecentItems'
 import { LibraryIcon } from '../common/Icons'
 
@@ -411,29 +412,7 @@ export function DownloadDock() {
           hover(false)
           void sourceMenu().catch(notifyError)
         }}
-        onTransitionRun={(e) => {
-          if (!(e.target as Element).matches('.library-star') || e.propertyName !== 'transform') return
-          if (!get().data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches)
-            return
-          const dot = e.currentTarget.querySelector('.library-dot circle')
-          const triangle = e.currentTarget.querySelector('.library-triangle path')
-          dot?.getAnimations().forEach((a) => a.cancel())
-          triangle?.getAnimations().forEach((a) => a.cancel())
-          dot?.animate(
-            [{ opacity: 1 }, { opacity: 0, offset: 0.3 }, { opacity: 0, offset: 0.65 }, { opacity: 1 }],
-            440,
-          )
-          triangle?.animate(
-            [
-              { scale: 1, opacity: 1 },
-              { scale: 0.5, opacity: 0, offset: 0.29 },
-              { scale: 1.4, opacity: 0, offset: 0.32 },
-              { scale: 1.19, opacity: 1, offset: 0.49 },
-              { scale: 1, opacity: 1 },
-            ],
-            440,
-          )
-        }}
+        onTransitionRun={playLibraryGlyph}
         onClick={() => {
           hover(false)
           execute('library')

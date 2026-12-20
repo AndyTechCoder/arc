@@ -484,6 +484,8 @@ The window starts with the video element’s displayed width constrained to thes
 
 ## Hovering over Library
 
+The [close-up of the Library button](https://github.com/VictorKildahl/cra/issues/608) and [additional dark-sidebar recordings](https://github.com/VictorKildahl/cra/issues/1747) show separate motion in the five-point star, dot and triangle. We draw all three above an open box with a 4 × 2 pt slot. Inside the 32 pt hit area the star follows a sampled spring and the other shapes disappear, change size and come back. We approximate the glow, reversal and the temporary dimming after a brief hover. The 1× version snaps the lip and pieces independently. The browser test freezes the exchange at 160 ms, checks the slot at its edges and repeats with reduced motion.
+
 [Arc 1.177 observations](https://github.com/VictorKildahl/cra/issues/1747) include recently changed files and folders from the top level of Downloads. A folder gets one row, Chromium’s unfinished files are omitted, and Safari’s .download and Firefox’s .part files appear. The implementation keeps the newest row nearest the pointer and measures age using modification time. A 12-hour-old file appeared in Arc. The 24-hour limit here is an estimate.
 
 The separate per-Profile opt-in, first-hover scan, temporary references and restricted Open action are local implementation choices. Browser downloads, recent screenshots and outside items share one hover list. The tests use disposable files to check ordering, revocation, duplicate suppression, replacement, removal and the distinction between the hover list and download history.

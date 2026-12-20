@@ -67,30 +67,48 @@ export function LibraryIcon({ size = 32, ...props }: Shape) {
         <clipPath id={clip}>
           <rect width="32" height="14.5" />
         </clipPath>
+        <linearGradient
+          className="library-light-gradient"
+          id={clip + '-light'}
+          x1="0"
+          x2="0"
+          y1="0"
+          y2="1"
+        >
+          <stop offset="0" stopColor="currentColor" stopOpacity="0" />
+          <stop offset=".22" stopColor="currentColor" stopOpacity=".10" />
+          <stop offset=".63" stopColor="currentColor" stopOpacity=".34" />
+          <stop offset=".74" stopColor="currentColor" stopOpacity=".29" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
       </defs>
-      <g clipPath={'url(#' + clip + ')'}>
-        <path
-          className="library-star"
-          stroke="currentColor"
-          strokeWidth=".65"
-          strokeLinejoin="round"
-          d="M0-4.4 1.48-2.03 4.19-1.36 2.39.78 2.59 3.57 0 2.5-2.59 3.57-2.39.78-4.19-1.36-1.48-2.03Z"
-        />
-        <g className="library-dot">
-          <circle r=".95" />
-        </g>
-        <g className="library-triangle">
+      <g className="library-pieces">
+        <path className="library-light" fill={'url(#' + clip + '-light)'} d="M5 3h22l-5.55 17h-10.9Z" />
+        <g className="library-figures" clipPath={'url(#' + clip + ')'}>
           <path
-            d="M0-1.93 1.68.97H-1.68Z"
+            className="library-star"
             stroke="currentColor"
-            strokeWidth=".52"
+            strokeWidth=".65"
             strokeLinejoin="round"
+            d="M0-4.4 1.48-2.03 4.19-1.36 2.39.78 2.59 3.57 0 2.5-2.59 3.57-2.39.78-4.19-1.36-1.48-2.03Z"
           />
+          <g className="library-dot">
+            <circle r=".95" />
+          </g>
+          <g className="library-triangle">
+            <path
+              d="M0-1.93 1.68.97H-1.68Z"
+              stroke="currentColor"
+              strokeWidth=".52"
+              strokeLinejoin="round"
+            />
+          </g>
         </g>
       </g>
       <path
+        className="library-box"
         fillRule="evenodd"
-        d="M10 16.5q0-.5.5-.5h11q.5 0 .5.5v6a2.5 2.5 0 0 1-2.5 2.5h-7a2.5 2.5 0 0 1-2.5-2.5zM15.25 17a1 1 0 0 0 0 2h1.5a1 1 0 0 0 0-2z"
+        d="M10 16.5q0-.5.5-.5h11q.5 0 .5.5v6a2.5 2.5 0 0 1-2.5 2.5h-7a2.5 2.5 0 0 1-2.5-2.5zM15 17a1 1 0 0 0 0 2h2a1 1 0 0 0 0-2z"
       />
     </svg>
   )
