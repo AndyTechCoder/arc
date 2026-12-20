@@ -17,7 +17,9 @@ const directory = 'test-results/' + kind + '-timing'
 mkdirSync(directory, { recursive: true })
 const start = performance.now()
 const samples = follow
-  ? [0, 145, 290, 435, 580, 725, 890, 1100, 1400, 1800, 2250, 2700]
+  ? // A cold reference launch can take several seconds to initialize
+    // the gallery. Keep the settled PNG outside the transition.
+    [0, 145, 290, 435, 580, 725, 890, 1100, 1400, 1800, 2250, 2700, 3400, 4200, 5400, 7000, 9000]
   : [
       ...Array.from({ length: 53 }, (_, i) => i * 160),
       9000,

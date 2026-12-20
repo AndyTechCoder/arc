@@ -625,3 +625,31 @@ test('the floating sidebar retreats over the Library without fading, and full sc
     await d.setWindowFullScreen(false)
   }
 })
+
+test('a wide floating sidebar clears its shadow before the Library button slide finishes', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const grip = p.getByLabel('Resize Sidebar')
+  for (let i = 0; i < 7; i++) await grip.press('Shift+ArrowRight')
+  await expect(grip).toHaveAttribute('aria-valuenow', '298')
+  await p.keyboard.press(mod + '+s')
+  await expect.poll(() => p.locator('.panes').boundingBox()).toMatchObject({ x: 10, width: 1004 })
+  await p.mouse.move(2, 230)
+  const side = p.locator('.sidebar')
+  await expect.poll(() => side.boundingBox()).toMatchObject({ x: 5.5, width: 298 })
+  await holdSlide(p, 289)
+  await p.locator('.library-trigger').click()
+  await expect(p.locator('.app')).toHaveClass(/library-floating-origin/)
+  const frame = (await side.boundingBox())!
+  expect(frame.x + frame.width).toBeLessThan(-35)
+  await expect(side).toHaveCSS('opacity', '1')
+  await d.snap(info.outputPath('library-wide-retreat.png'))
+  await p.evaluate(() => {
+    for (const a of document.getAnimations()) if (a.id === 'library-slide') a.finish()
+  })
+  await expect(side).toHaveCount(0)
+  await expect.poll(() => p.locator('.panes').boundingBox()).toMatchObject({ x: 417, width: 1004 })
+})

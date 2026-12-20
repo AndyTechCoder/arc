@@ -35,7 +35,7 @@ function slide(root: HTMLElement, from: number, to: number, done: () => void): S
       return {
         opacity: floating ? 1 : opacity,
         transform: floating
-          ? 'translateX(calc((var(--home-start, 10px) - var(--library-width)) * ' + (2 * p) / 3 + '))'
+          ? 'translateX(calc(var(--library-retreat) * ' + p + '))'
           : 'scale(' + scale + ')',
       }
     })

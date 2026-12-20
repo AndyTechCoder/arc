@@ -1716,14 +1716,14 @@
   opacity: var(--sidebar-alpha, 1);
 }
 .library-sliding.library-from-hidden .sidebar {
+  /* A wide floating sidebar must clear the window with its shadow. */
+  --library-retreat: min(calc((var(--home-start) - var(--library-width)) * 2 / 3), calc(-100% - 41.5px));
   visibility: hidden;
   transition: none;
 }
 .library-sliding.library-from-hidden.library-floating-origin .sidebar {
   visibility: visible;
-  transform: translateX(
-    calc((var(--home-start) - var(--library-width)) * var(--library-fraction, 0) * 2 / 3)
-  );
+  transform: translateX(calc(var(--library-retreat) * var(--library-fraction, 0)));
 }
 .library-sliding .library {
   position: absolute;
