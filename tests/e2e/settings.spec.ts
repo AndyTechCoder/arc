@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, mod, primary, type Desktop } from './browser'
 import { pick } from './nativeMenu'
@@ -740,4 +740,63 @@ test('Settings opens with the keyboard from a focused webpage and closes without
   await expect(page.getByRole('tab', { name: 'Account' })).toHaveAttribute('aria-selected', 'true')
   await closeWith(page, mod + '+w')
   await expect.poll(() => d.guest("document.querySelector('input').value")).toBe('My draft')
+})
+
+test('Settings retains point geometry at double backing scale in both desktop appearances', async ({
+  desktop: d,
+}, info) => {
+  const p = await open(d)
+  const win = await d.app.browserWindow(p)
+  const session = await p.context().newCDPSession(p)
+  try {
+    // Exercise the renderer at Retina density even on a 1× hosted display.
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      mobile: false,
+      width: 684,
+      height: 650,
+      deviceScaleFactor: 2,
+    })
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await expect
+      .poll(() => p.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+      .toEqual([684, 650, 2])
+    for (const dark of [false, true]) {
+      await win.evaluate(
+        (w, dark) =>
+          w.webContents.send('arc:notice:appearance', {
+            dark,
+            systemDark: dark,
+            accent: dark ? '#0a84ff' : '#007aff',
+          }),
+        dark,
+      )
+      await expect(p.locator('.app.settings')).toHaveCSS(
+        'background-color',
+        dark ? 'rgb(27, 27, 27)' : 'rgb(255, 255, 255)',
+      )
+      for (const name of ['Profiles', 'General', 'Shortcuts', 'Advanced']) {
+        const tab = p.getByRole('tab', { name })
+        await tab.click()
+        await expect(tab).toHaveAttribute('aria-selected', 'true')
+        await p.mouse.move(50, 112)
+        expect(await tab.boundingBox()).toMatchObject({ y: 32, height: 48 })
+        const { data } = await session.send('Page.captureScreenshot', {
+          format: 'png',
+          fromSurface: true,
+          captureBeyondViewport: true,
+          clip: { x: 0, y: 0, width: 684, height: 650, scale: 1 },
+        })
+        const bytes = Buffer.from(data, 'base64')
+        await writeFile(
+          info.outputPath([name.toLowerCase(), dark ? 'dark' : 'light', '2x.png'].join('-')),
+          bytes,
+        )
+        expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1368, 1300])
+      }
+    }
+  } finally {
+    await session.send('Emulation.clearDeviceMetricsOverride')
+    await session.detach()
+    await win.dispose()
+  }
 })

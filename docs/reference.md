@@ -470,6 +470,8 @@ The introduction, status note and help sheets describe the actual local processi
 
 ### Settings toolbar and Links
 
+The Settings backing-scale test keeps the original 684 × 650 point window and requests a 2× Chromium surface. It saves the light and dark Profiles, General, Shortcuts and Advanced panes at 1368 × 1300. This checks web content layout and system symbol masks on a hosted display. It cannot reproduce a physical Retina display’s native window frame or font rasterizer.
+
 The [light Links pane](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settings-window/arc-light-links.png) and [scrolled dark pane](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settings-window/arc-links-bottom.png) show the 563 pt illustration at (60, 135), a 143 pt scroll to the bottom and content blurring under the toolbar. The lower edge of the 684 × 135 pt artwork in the disk image has a measured 16.912 pt period. Rounding the period at each wave displaces the last crest. The toolbar symbols use different optical widths within their 24 pt cells. Arrow keys, Home and End move tab selection and keyboard focus together.
 
 For visual checks, an isolated Linux window rendered at 2× was compared with the reference PNGs after display-profile conversion and averaging 2 × 2 samples per point. Mean absolute difference per RGB channel was about 2.2/255 across the Max banner and 2.7/255 across the light Links illustration. These are crop measurements. The fonts, account name, shortcut labels, new privacy text and initial switches differ elsewhere. Recheck on Mac after changing text metrics.
