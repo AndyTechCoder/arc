@@ -220,11 +220,17 @@ test('Focus on a Space puts its name and symbol in one tile and keeps the typed 
         mobile: false,
         deviceScaleFactor: 2,
       })
-      await p.screenshot({
-        path: info.outputPath('focus-space-2x.png'),
-        scale: 'device',
-        animations: 'allow',
+      // Page.screenshot can reset emulated density to the host display's
+      // scale. Capture the backing surface and check its physical size.
+      const { data } = await session.send('Page.captureScreenshot', {
+        format: 'png',
+        fromSurface: true,
+        captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width: 1024, height: 640, scale: 1 },
       })
+      const bytes = Buffer.from(data, 'base64')
+      await writeFile(info.outputPath('focus-space-2x.png'), bytes)
+      expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([2048, 1280])
     } finally {
       await session.send('Emulation.clearDeviceMetricsOverride')
       await session.detach()

@@ -805,11 +805,11 @@ body.grabbing * {
 }
 .mac .preview-title {
   font-weight: 650;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.017em;
 }
 @media (min-resolution: 1.5dppx) {
   .mac .preview-title .truncate {
-    -webkit-text-stroke-width: 0.06px;
+    -webkit-text-stroke-width: 0.08px;
   }
   .dark .switcher {
     box-shadow:

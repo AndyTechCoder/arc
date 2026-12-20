@@ -182,8 +182,7 @@
 }
 #pref-Max .settings-glyph {
   position: relative;
-  top: -0.5px;
-  filter: blur(0.29px);
+  filter: blur(0.36px);
 }
 #pref-Profiles .settings-glyph,
 #pref-Shortcuts .settings-glyph {
@@ -205,6 +204,11 @@
   padding: 0 2px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+@media (min-resolution: 1.5dppx) {
+  .mac.dark .settings-window > [role='tablist'] button > span {
+    -webkit-font-smoothing: auto;
+  }
 }
 .settings-window > [role='tablist'] button[aria-selected='false']:not(:hover) .settings-glyph {
   color: var(--pref-symbol);

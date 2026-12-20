@@ -6,7 +6,7 @@ const rotations = [0, 90, 180, 270]
 export function MaxGlyph() {
   return (
     <svg width="23" height="23" viewBox="-11.5 -11.5 23 23" aria-hidden>
-      <g stroke="currentColor" fill="none" strokeWidth="1.51" strokeLinecap="round">
+      <g stroke="currentColor" fill="none" strokeWidth="1.37" strokeLinecap="round">
         <path d="M0-3.51 3.51 0 0 3.51-3.51 0Z" strokeLinejoin="round" />
         {rotations.map((a) => (
           <path

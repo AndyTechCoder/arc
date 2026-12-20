@@ -762,21 +762,21 @@ test('Settings retains point geometry at double backing scale in both desktop ap
     await expect
       .poll(() => p.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
       .toEqual([684, 650, 2])
-    for (const dark of [false, true]) {
-      await win.evaluate(
-        (w, dark) =>
-          w.webContents.send('arc:notice:appearance', {
-            dark,
-            systemDark: dark,
-            accent: dark ? '#0a84ff' : '#007aff',
-          }),
+    // A dark app over a light desktop uses a different material and rim.
+    for (const appearance of ['light', 'dark', 'mixed']) {
+      const dark = appearance !== 'light'
+      const mixed = appearance === 'mixed'
+      await win.evaluate((w, style) => w.webContents.send('arc:notice:appearance', style), {
         dark,
-      )
+        systemDark: dark && !mixed,
+        accent: dark ? '#0a84ff' : '#007aff',
+      })
       await expect(p.locator('.app.settings')).toHaveCSS(
         'background-color',
-        dark ? 'rgb(27, 27, 27)' : 'rgb(255, 255, 255)',
+        mixed ? 'rgb(31, 30, 53)' : dark ? 'rgb(27, 27, 27)' : 'rgb(255, 255, 255)',
       )
-      for (const name of ['Profiles', 'General', 'Shortcuts', 'Advanced']) {
+      const panes = mixed ? ['Profiles'] : ['Profiles', 'General', 'Shortcuts', 'Advanced']
+      for (const name of panes) {
         const tab = p.getByRole('tab', { name })
         await tab.click()
         await expect(tab).toHaveAttribute('aria-selected', 'true')
@@ -789,10 +789,7 @@ test('Settings retains point geometry at double backing scale in both desktop ap
           clip: { x: 0, y: 0, width: 684, height: 650, scale: 1 },
         })
         const bytes = Buffer.from(data, 'base64')
-        await writeFile(
-          info.outputPath([name.toLowerCase(), dark ? 'dark' : 'light', '2x.png'].join('-')),
-          bytes,
-        )
+        await writeFile(info.outputPath([name.toLowerCase(), appearance, '2x.png'].join('-')), bytes)
         expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1368, 1300])
         if (process.env.ARC_TYPE_SAMPLES === '1' && name === 'Profiles' && !dark) {
           await sampleSettingsLabels(p, session, info)
