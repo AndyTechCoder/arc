@@ -15,6 +15,8 @@ import {
   combine,
   findPage,
   descendants,
+  selectionContents,
+  selectionRoots,
   locate,
   MAX_PANES,
   nextLinkIndex,
@@ -688,7 +690,7 @@ async function canLeave(ids: ID[]) {
 
 export function canCloseTabs(ids: ID[]) {
   const s = get()
-  const pages = descendants(s.data, ids).flatMap((id) => {
+  const pages = selectionContents(s.data, ids).flatMap((id) => {
     const tab = tabById(s.data, id)
     if (!tab) return []
     const peek = s.peekOwner === id ? s.peek : s.parked[id]
@@ -698,10 +700,12 @@ export function canCloseTabs(ids: ID[]) {
 }
 
 export async function closeTabs(ids: ID[], remove = false, clearing = false, returnTo?: ID) {
+  ids = selectionRoots(get().data, ids)
   if (!ids.length) return false
   const { spaceId } = get()
   if (!(await canCloseTabs(ids)) || get().spaceId !== spaceId) return false
   const active = current().tab?.id
+  const affected = new Set(selectionContents(get().data, ids))
   organize((s) => {
     const { tab, space, profile } = current(s)
     if (tab && ids.includes(tab.id) && !remove && !clearing && activePage(tab).home) {
@@ -724,7 +728,7 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
       adjacent ??
       s.mru.find(
         (id) =>
-          !ids.includes(id) &&
+          !affected.has(id) &&
           tabsIn(s.data, current(s).space).includes(id) &&
           !tabById(s.data, id)?.sleeping,
       )
@@ -749,7 +753,7 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
       selectInWindow(s, next)
       if (next) selectTab(s.data, next, spaceId)
     }
-    s.mru = s.mru.filter((id) => !ids.includes(id))
+    s.mru = s.mru.filter((id) => !affected.has(id))
   })
   if (clearing) toast(ids.length + ' tab' + (ids.length === 1 ? '' : 's') + ' archived', 'Undo', 'undo')
   focusContent()
@@ -780,8 +784,20 @@ export function closeCurrent() {
   }
   const { tab, profile } = current()
   if (state.multi.length) {
-    const includesToday = state.multi.some((id) => current().space.today.includes(id))
-    closeTabs(state.multi, includesToday)
+    // Close a folder's pages without deleting the folder. Only an
+    // explicit Delete should remove the hierarchy.
+    const mixed = state.multi.some((id) => state.data.items[id]?.kind === 'folder')
+    if (mixed) {
+      const tabs = selectionContents(state.data, state.multi).filter((id) => tabById(state.data, id))
+      if (tabs.length) void closeTabs(tabs)
+      else
+        update((s) => {
+          s.multi = []
+        })
+    } else {
+      const includesToday = state.multi.some((id) => current().space.today.includes(id))
+      closeTabs(state.multi, includesToday)
+    }
   } else if (
     tab &&
     profile.favorites.includes(tab.id) &&

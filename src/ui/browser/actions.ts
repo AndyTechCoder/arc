@@ -18,6 +18,7 @@ import {
   makeFolder,
   MAX_PANES,
   tabById,
+  selectionContents,
   tabsIn,
   uid,
 } from '../../shared/workspace'
@@ -347,7 +348,6 @@ export function escape() {
   }
   if (s.multi.length || s.drag || s.editing || s.edge || s.downloadPopup) {
     update((d) => {
-      d.multi = []
       d.drag = undefined
       d.editing = undefined
       d.edge = false
@@ -791,7 +791,9 @@ export function execute(binding: string) {
     case 'quote':
       if (state.multi.length)
         void copyPages(
-          state.multi.flatMap((item) => tabById(state.data, item)?.pages ?? []),
+          selectionContents(state.data, state.multi).flatMap(
+            (item) => tabById(state.data, item)?.pages ?? [],
+          ),
           id,
         )
       else if (page) void copyPages([page], id)

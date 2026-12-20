@@ -1,7 +1,7 @@
 import type { Bookmark, ID, Workspace } from './types'
 import type { ImportItem } from './transfer'
 import { cleanURL, displayURL, isShareURL, SHARE_PREFIX, webURL } from './urls'
-import { MAX_PANES } from './workspace'
+import { MAX_PANES, selectionRoots } from './workspace'
 
 export type Collection = {
   kind: 'Folder' | 'Split View' | 'Space' | 'Tabs'
@@ -58,7 +58,7 @@ export function collectLinks(data: Workspace, ids: ID[], spaceId?: ID): Collecti
     const pinned = sp.pinned.flatMap(walk)
     return { kind, name, items: [...pinned, ...sp.today.flatMap(walk)], pinnedCount: pinned.length }
   }
-  return { kind, name, items: ids.flatMap(walk) }
+  return { kind, name, items: selectionRoots(data, ids).flatMap(walk) }
 }
 
 export function linksIn(items: ImportItem[]): Bookmark[] {

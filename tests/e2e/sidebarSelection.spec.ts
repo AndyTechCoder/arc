@@ -1,0 +1,150 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
+import { test, expect, mod, type Desktop } from './browser'
+import { pick } from './nativeMenu'
+
+async function itinerary(d: Desktop) {
+  const data = createWorkspace()
+  const space = data.spaces[0],
+    spaceId = space.id
+  space.pinned = []
+  data.items = {}
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  data.settings.animations = false
+  const hotel = openTab(data, d.url, { spaceId, zone: 'pinned' }, 'Hotel de Russie')
+  const folder = (name: string) => {
+    const f = newFolder(name)
+    f.open = false
+    data.items[f.id] = f
+    space.pinned.push(f.id)
+    return f.id
+  }
+  const trip = folder('Trip')
+  const sites = ['Gardens', 'Postcard'].map((name, i) => {
+    const tab = openTab(
+      data,
+      d.url + (i ? 'postcard' : 'next'),
+      { spaceId, zone: 'pinned', folderId: trip },
+      name,
+      false,
+    )
+    tab.sleeping = true
+    return tab.id
+  })
+  const end = folder('Research')
+  const target = folder('Places')
+  const today = openTab(data, d.url + 'notes', { spaceId, zone: 'today' }, 'Notes', false)
+  today.sleeping = true
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await p.mouse.move(680, 320)
+  const row = (id: string) => p.locator('.side-row[data-item="' + id + '"]')
+  const selected = () =>
+    p
+      .locator('.side-row.multi')
+      .evaluateAll((rows) => rows.map((el) => (el as HTMLElement).dataset.item))
+  return { p, row, selected, hotel: hotel.id, trip, sites, end, target, today: today.id }
+}
+
+test('Command selects a folder without opening it and Shift follows visible rows in one section', async ({
+  desktop: d,
+}, info) => {
+  const { p, row, selected, hotel, trip, sites, end, target, today } = await itinerary(d)
+  const primary = { modifiers: [mod] as (typeof mod)[] }
+  const shift = { modifiers: ['Shift'] as 'Shift'[] }
+  await row(trip).click(primary)
+  await expect(row(trip)).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(selected).toEqual([hotel, trip])
+  await expect(row(trip)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.1)')
+  await expect(row(trip)).toHaveCSS('box-shadow', 'none')
+  await expect(row(hotel)).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.68)')
+  await row(trip).click()
+  await expect(row(sites[0])).toBeVisible()
+  await expect.poll(selected).toEqual([hotel, trip])
+  await row(target).click(shift)
+  // The old run at the anchor releases the neighboring open tab, whose
+  // active fill stays visible independently of the additional selection.
+  await expect.poll(selected).toEqual([trip, ...sites, end, target])
+  await row(sites[0]).click(shift)
+  await expect.poll(selected).toEqual([trip, sites[0]])
+  await row(today).click(shift)
+  await expect.poll(selected).toEqual([trip, sites[0]])
+  await p.keyboard.press('Escape')
+  await expect.poll(selected).toEqual([trip, sites[0]])
+  await row(end).click(shift)
+  await expect.poll(selected).toEqual([trip, ...sites, end])
+  await d.snap(info.outputPath('picked-folders.png'))
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await expect(p.locator('.app')).toHaveClass(/light-ink/)
+  await row(trip).hover()
+  await expect(row(trip)).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.1)')
+  await d.snap(info.outputPath('picked-folders-dark.png'))
+  await row(hotel).click()
+  await expect.poll(selected).toEqual([])
+  await row(today).click(shift)
+  await expect.poll(selected).toEqual([])
+})
+
+test('a mixed range copies and shares each contained site once and one Undo restores the hierarchy', async ({
+  desktop: d,
+}) => {
+  const { p, row, selected, hotel, trip, sites, end } = await itinerary(d)
+  await row(trip).click()
+  await row(end).click({ modifiers: ['Shift'] })
+  await expect.poll(selected).toEqual([hotel, trip, ...sites, end])
+  await pick(d, row(sites[1]), ['Copy Links'])
+  const links = await p.evaluate(() => window.arc.request('clipboard', {}))
+  expect(links.split('\n')).toEqual([d.url, d.url + 'next', d.url + 'postcard'])
+  await pick(d, row(trip), ['Share 5 Items…'])
+  const sheet = p.locator('.share-group')
+  await expect(sheet.locator('summary')).toHaveText('3 links included')
+  await sheet.getByRole('button', { name: 'Cancel' }).click()
+  await pick(d, row(end), ['Delete'])
+  await expect(row(trip)).toHaveCount(0)
+  const data = await d.snapshot()
+  expect(data.archive.map((entry) => entry.tab.id).sort()).toEqual([hotel, ...sites].sort())
+  expect(data.items[end]).toBeUndefined()
+  await p.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await expect(row(trip)).toBeVisible()
+  const restored = await d.snapshot()
+  expect(restored.items[trip]).toMatchObject({ kind: 'folder', children: sites })
+  expect(restored.archive).toHaveLength(0)
+})
+
+test('dragging either selected row moves both and keeps nested tabs in their own folder', async ({
+  desktop: d,
+}) => {
+  const { p, row, selected, hotel, trip, sites, target, today } = await itinerary(d)
+  await row(trip).click({ modifiers: [mod] })
+  await expect.poll(selected).toEqual([hotel, trip])
+  const center = async (id: string) => {
+    const r = (await row(id).boundingBox())!
+    return { x: r.x + 64, y: r.y + r.height / 2 }
+  }
+  const a = await center(trip),
+    b = await center(target),
+    c = await center(today)
+  await p.mouse.move(a.x, a.y)
+  await p.mouse.down()
+  await p.mouse.move(a.x + 9, a.y)
+  await expect(p.locator('.drag-preview b')).toHaveText('2')
+  await p.mouse.move(c.x, c.y, { steps: 5 })
+  await expect(row(today)).not.toHaveClass(/drop-/)
+  await p.mouse.move(b.x, b.y, { steps: 4 })
+  await expect(row(target)).toHaveClass(/drop-into/)
+  await p.mouse.up()
+  await expect
+    .poll(async () => (await d.snapshot()).items[target])
+    .toMatchObject({ children: [hotel, trip] })
+  expect((await d.snapshot()).items[trip]).toMatchObject({ children: sites })
+  await expect.poll(selected).toEqual([])
+  await d.ready('Hotel de Russie')
+})

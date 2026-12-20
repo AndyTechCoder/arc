@@ -1,3 +1,4 @@
+import { selectRow } from '../../shared/sidebarSelection'
 import { BuildBanner } from './BuildBanner'
 import { InstantRow } from './InstantRow'
 import { GroupHeading, TodayDivider } from './Today'
@@ -24,15 +25,7 @@ import {
 } from 'react'
 import { ChevronDown, Ellipsis, Minus, Search, Volume2, Star, X } from 'lucide-react'
 import type { ID, Page, SidebarItem, Space, Tab } from '../../shared/types'
-import {
-  activePage,
-  DEFAULT_WIDTH,
-  descendants,
-  locate,
-  tabById,
-  tabsIn,
-  titleOf,
-} from '../../shared/workspace'
+import { activePage, DEFAULT_WIDTH, descendants, locate, tabById, titleOf } from '../../shared/workspace'
 import {
   current,
   get,
@@ -91,7 +84,8 @@ function useListSelection() {
 
 function select(event: MouseEvent, id: ID, pageId?: ID) {
   event.stopPropagation()
-  const { data, multi } = get()
+  const state = get()
+  const { data } = state
   const { tab, space, profile } = current()
   const target = data.items[id]
   if (
@@ -104,17 +98,10 @@ function select(event: MouseEvent, id: ID, pageId?: ID) {
     return
   }
   if (event.shiftKey || event.metaKey || event.ctrlKey) {
-    const origin = multi[0] ?? tab?.id
-    const order = [...tabsIn(data, space, true, true, get().layout)]
-    const i = origin ? order.indexOf(origin) : -1
-    const j = order.indexOf(id)
+    const next = selectRow(data, space, state.layout, tab?.id, state, id, event.shiftKey)
     update((s) => {
-      if (event.shiftKey && i >= 0 && j >= 0) s.multi = order.slice(Math.min(i, j), Math.max(i, j) + 1)
-      else if (s.multi.includes(id)) s.multi = s.multi.filter((item) => item !== id)
-      else {
-        if (!s.multi.length && tab && tab.id !== id) s.multi.push(tab.id)
-        s.multi.push(id)
-      }
+      s.multi = next.multi
+      s.multiAnchor = next.multiAnchor
     })
     return
   }
@@ -158,7 +145,12 @@ function itemEvents(id: ID) {
         e.preventDefault()
         ;(e.currentTarget as HTMLElement).click()
       }
-      if (e.key === 'Backspace') closeTabs([id])
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault()
+        const { multi } = get()
+        if (multi.includes(id)) void closeTabs(multi, true)
+        else void closeTabs([id])
+      }
       if (e.key === 'F2') editItem(id)
     },
   }
@@ -588,11 +580,12 @@ function Row({
         role="button"
         tabIndex={0}
         aria-label={title}
-        aria-pressed={folder ? undefined : selected}
+        aria-pressed={s.multi.includes(item.id) || (folder ? undefined : selected)}
         aria-expanded={folder ? open : undefined}
         {...itemEvents(item.id)}
         onDoubleClick={(e) => {
           e.stopPropagation()
+          if (e.metaKey || e.ctrlKey || e.shiftKey) return
           if ((e.target as Element).closest('.row-close,.row-action,.tab-speaker,.return-pin,input'))
             return
           editItem(item.id)

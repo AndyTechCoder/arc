@@ -4,7 +4,7 @@ import type { ID, Page, Space, Workspace } from './types'
 import { cleanURL, displayURL, webURL } from './urls'
 import {
   activePage,
-  descendants,
+  selectionContents,
   locate,
   MAX_FAVORITES,
   MAX_PANES,
@@ -66,7 +66,7 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
   const favorite = pos.zone === 'favorites'
   const selected = current === id
   const many = ids.length > 1
-  const nested = descendants(data, ids)
+  const nested = selectionContents(data, ids)
   const pages = nested.flatMap((i) => tabById(data, i)?.pages ?? [])
   const canShare = pages.some((p) => webURL(p.url))
   const spaces = mainSpaces ?? data.spaces
@@ -122,7 +122,7 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
   }
   if (many) {
     const tabsOnly = ids.every((key) => data.items[key]?.kind === 'tab')
-    const sameZone = ids.every((key) => locate(data, key, spaceId)?.zone === pos.zone)
+    const sameZone = tabsOnly && ids.every((key) => locate(data, key, spaceId)?.zone === pos.zone)
     return [
       action('copy', 'Copy Links', !pages.length),
       action('share', 'Share ' + ids.length + ' Items…', !canShare),
@@ -133,7 +133,7 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
       move,
       ...(mainSpaces ? [] : [action('group', 'New Folder with ' + ids.length + ' Items')]),
       divider,
-      ...archive(today ? 'Archive Tabs' : 'Archive Items'),
+      ...(tabsOnly ? archive(today ? 'Archive Tabs' : 'Archive Items') : [action('remove', 'Delete')]),
     ]
   }
   if (item.kind === 'folder')

@@ -4,7 +4,7 @@ import { archiveRange, sidebarMenu } from '../../shared/sidebarMenu'
 import {
   changeFavoriteProfile,
   combine,
-  descendants,
+  selectionContents,
   locate,
   tabById,
   tabsIn,
@@ -70,7 +70,9 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     ids.some((key) => !state.data.items[key] || locate(state.data, key, spaceId)?.spaceId !== spaceId)
   )
     return
-  const targets = descendants(state.data, ids).flatMap((key) => tabById(state.data, key)?.pages ?? [])
+  const targets = selectionContents(state.data, ids).flatMap(
+    (key) => tabById(state.data, key)?.pages ?? [],
+  )
   const folder = selected.kind === 'folder'
   if (result.startsWith('calendar:')) return chooseCalendar(id, result)
   if (result.startsWith('main:')) {

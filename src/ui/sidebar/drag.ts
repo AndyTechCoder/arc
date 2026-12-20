@@ -13,6 +13,8 @@ import {
 import { rowDrop, rowSplitDelay, paneDrop } from '../../shared/splitDrop'
 import {
   descendants,
+  selectionContents,
+  selectionRoots,
   duplicate,
   locate,
   MAX_FAVORITES,
@@ -33,7 +35,7 @@ import {
 import { joinTabs, moveTo, copyNavigation, revealItem, focusSpace } from '../browser/navigation'
 
 type Drag = NonNullable<BrowserState['drag']>
-function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
+function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: ID): Partial<Drag> {
   const el = document.elementFromPoint(x, y)
   const state = get()
   const { tab, space, profile } = current(state)
@@ -66,7 +68,7 @@ function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
     const { index } = favoriteDrop(favorites, source, slot)
     return { slot, target: { spaceId, zone: 'favorites', index } }
   }
-  if (node && id && drag.ids.includes(id)) return {}
+  if (node && id && excluded.has(id)) return {}
   const origin = tabById(state.data, source)
   if (node && id && state.data.items[id]) {
     const item = state.data.items[id]
@@ -75,7 +77,7 @@ function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
     const box = node.getBoundingClientRect()
     const fx = (x - box.left) / box.width
     const fy = (y - box.top) / box.height
-    if (pos.zone === 'favorites') return {}
+    if (pos.zone === 'favorites' || (folder && pos.zone === 'today')) return {}
     if (fy > 0.24 && fy < 0.76) {
       if (item.kind === 'folder')
         return { over: id, target: { spaceId, zone: 'pinned', folderId: id, index: 0 } }
@@ -89,6 +91,7 @@ function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
     }
     return { over: id, target: { ...pos, index: pos.index! + (fy > 0.5 ? 1 : 0) } }
   }
+  if (folder && el?.closest('.today,.new-tab,.today-group')) return {}
   const heading = el?.closest<HTMLElement>('.today-group')
   if (heading?.dataset.first) {
     const over = heading.dataset.first
@@ -97,7 +100,7 @@ function targetAt(drag: Drag, x: number, y: number, ready?: ID): Partial<Drag> {
   }
   if (el?.closest('.favorites,.url-wrap')) return {}
   if (el?.closest('.space-heading,.pinned,.rule')) return { target: { spaceId, zone: 'pinned' } }
-  if (el?.closest('.today,.space-scroll,.new-tab,.space-list'))
+  if (!folder && el?.closest('.today,.space-scroll,.new-tab,.space-list'))
     return {
       target: { spaceId, zone: 'today', index: el?.closest('.new-tab') ? 0 : space.today.length },
     }
@@ -152,6 +155,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     startY = e.clientY
   const state = get()
   const ids = state.multi.includes(id) ? [...state.multi] : [id]
+  const excluded = new Set(selectionContents(state.data, ids))
   const original = current(state).tab?.id
   const pickUp =
     ids.length === 1 &&
@@ -271,7 +275,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
       scrollFrame = 0
     }
     const drag: Drag = { ...base, x, y }
-    Object.assign(drag, targetAt(drag, x, y, scrolling ? undefined : ready))
+    Object.assign(drag, targetAt(drag, x, y, excluded, scrolling ? undefined : ready))
     edge(drag, scrolling)
     const next = offeredSlot(drag)
     if (next && next !== offered) pulse('reorder')
@@ -390,7 +394,9 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
         const copies = new Map<ID, ID>()
         organize((s) => {
           copies.clear()
-          for (const item of ids) {
+          const roots = selectionRoots(s.data, ids)
+          if (target.index !== undefined || target.zone === 'today') roots.reverse()
+          for (const item of roots) {
             const child = target.folderId
             if (child && descendants(s.data, [item]).includes(child)) continue
             const copy = duplicate(s.data, item, target)

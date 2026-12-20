@@ -23,6 +23,7 @@ import {
   spaceById,
   tabById,
   tabsIn,
+  descendants,
   uid,
 } from '../shared/workspace'
 import { cloneTheme } from '../shared/themes'
@@ -150,6 +151,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   awake: Record<ID, GuestState>
   webUIHistory: Record<ID, PageHistory & { reload?: number }>
   multi: ID[]
+  multiAnchor?: ID
   instant?: { ticket: ID; spaceId: ID; profileId: ID; query: string; active: boolean; failed?: boolean }
   tidyToday?: Record<ID, { key: string; phase: 'working' | 'settling' | 'done' }>
   pinRenames?: Record<ID, { was: string; name: string; token: string }>
@@ -364,6 +366,11 @@ function reconcile(s: BrowserState) {
       !s.data.spaces.some((sp) => sp.id === s.instant?.spaceId && sp.profileId === s.instant.profileId))
   )
     s.instant = undefined
+  if (s.multi.length) {
+    const members = new Set([...profile.favorites, ...descendants(s.data, space.pinned), ...space.today])
+    if (s.multi.some((id) => !members.has(id))) s.multi = s.multi.filter((id) => members.has(id))
+  }
+  if (s.multiAnchor && !s.multi.includes(s.multiAnchor)) s.multiAnchor = undefined
   const selectedId = s.selected[space.id]
   if (
     selectedId &&

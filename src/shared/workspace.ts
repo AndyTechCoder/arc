@@ -421,10 +421,9 @@ export function repairSelections(data: Workspace) {
   }
 }
 
-export function moveItems(data: Workspace, selection: ID[], dest: Position, reveal = true): boolean {
-  const target = listAt(data, dest)
-  if (!target || !selection.length) return false
-  if (dest.folderId && locate(data, dest.folderId)?.spaceId !== dest.spaceId) return false
+// Range selections can contain both a folder and some of its children.
+// Act on the highest selected ancestor exactly once, preserving display order.
+function selectedTree(data: Workspace, selection: ID[]) {
   const all = [...new Set(selection)].filter((id) => data.items[id])
   const nested = new Set(
     all.flatMap((id) => {
@@ -432,7 +431,20 @@ export function moveItems(data: Workspace, selection: ID[], dest: Position, reve
       return item.kind === 'folder' ? descendants(data, item.children) : []
     }),
   )
-  const ids = all.filter((id) => !nested.has(id))
+  return { ids: all.filter((id) => !nested.has(id)), nested }
+}
+export function selectionRoots(data: Workspace, selection: ID[]) {
+  return selectedTree(data, selection).ids
+}
+export function selectionContents(data: Workspace, selection: ID[]) {
+  return descendants(data, selectionRoots(data, selection))
+}
+
+export function moveItems(data: Workspace, selection: ID[], dest: Position, reveal = true): boolean {
+  const target = listAt(data, dest)
+  if (!target || !selection.length) return false
+  if (dest.folderId && locate(data, dest.folderId)?.spaceId !== dest.spaceId) return false
+  const { ids, nested } = selectedTree(data, selection)
   if (!ids.length || (dest.folderId && (ids.includes(dest.folderId) || nested.has(dest.folderId))))
     return false
   if (dest.zone !== 'pinned' && ids.some((id) => data.items[id].kind === 'folder')) return false

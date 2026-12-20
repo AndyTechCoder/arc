@@ -44,6 +44,8 @@ In the Command Bar, use ↑ and ↓ to preview up to fifteen matches. To delete 
 
 Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and addresses, or choose **Actions → More from this site** on a row. Shift-click a second checkbox to select a range. Open the selected pages together or delete their visits for the dates shown. **By group** organizes visits by site. Archived tabs remain in Library.
 
+Command-click a folder to select it alongside the current tab. Shift-click to extend that selection within Pinned or Today. Drag the highlighted rows together or right-click one to copy, share, move or group them. Click an empty part of the sidebar to clear the selection.
+
 Open **Extensions → Manage Extensions…** to search, disable, pin or remove extensions for the current Profile. Right-click an icon in the toolbar or Site Control Center to see its own commands and requested site access. Hold ⌘ and tap E to cycle through extensions, then release ⌘ to open the selected one. You can also find extensions by name with ⌘T.
 
 In the manager, choose **Keyboard shortcuts** to assign keys to an extension or one of its commands. Turn on **Developer mode** to load an unpacked folder, pack an extension or check for updates. See [extension access and compatibility](docs/privacy.md#extensions) before loading code or sharing a package.

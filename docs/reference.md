@@ -392,6 +392,12 @@ In the [December drag recording](https://github.com/VictorKildahl/cra/issues/112
 
 [The edge gesture](https://github.com/VictorKildahl/cra/issues/499) pages the sidebar while holding a row. The timing and distances are estimates. Hold for half a second from 6 pt inside to 24 pt outside either edge. Re-enter the list before paging again. A pane proposal, a Favorite placement or vertical scrolling takes priority. Escape cancels and returns to the starting Space. A test keeps a draft in the live page across a successful move and a canceled one.
 
+## Selecting sidebar rows
+
+The [Arc 1.178.1 multi-selection observations](https://github.com/VictorKildahl/cra/issues/1972) include Command-click on a closed folder, Shift from the last Command-clicked row and a second Shift click to move the end of a range. The range follows listed children and stops at the boundary between Pinned and Today. A plain click on a folder retains the selection. The open tab keeps its usual fill. Other selected rows use 10% black or white, including under the pointer.
+
+A selection containing a folder offers Copy Links, Share, a dimmed Open in Split View, Move to, New Folder and Delete. Its item count includes the selected rows. Moving, sharing and deleting act on the outermost selected items, so a child listed under a selected folder travels with it exactly once. The choice to have Close Tab unload a folder's pages without removing the folder is a precaution here. The observed Delete action removes the folder and archives its tabs.
+
 ## Sidebar row motion
 
 [Arc 1.175’s rapid archive recording](https://github.com/VictorKildahl/cra/issues/1347) left one page after eight presses on the first of nine rows, with 166–185 ms between clicks. A Playwright test holds the pointer still and repeats those eight clicks through the web contents lifecycle. It also hit-tests the next close target at frame zero of each slide. During an archive the next Today close button immediately occupies its final position while the title and favicon move up. Outgoing titles fade in a layer that ignores pointer input and accessibility. Pins move from the last displayed position in 120 ms, matching the pinning footage. The easing, 220 ms exit fade and 225 ms regrouping interval are estimates. Reduced motion skips these effects.
