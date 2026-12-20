@@ -12,6 +12,9 @@ import {
   Search,
   X,
 } from 'lucide-react'
+import { primaryPalette } from '../../shared/colors'
+import { siteColors } from '../../shared/siteTheme'
+import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
 import { resultKey, resultPreview, type Result } from '../../shared/ranking'
 import { chatSite, completeAddress, matchSite, siteColor } from '../../shared/search'
@@ -321,22 +324,28 @@ export function CommandBar({ bar }: { bar: Bar }) {
     forget(url)
     input.current?.focus()
   }
-  const { accent, colors } = space.theme
-  const focus =
-    !colors.length || accent === '#1f2aff'
-      ? state.dark
-        ? '#464ddb'
-        : '#8989fb'
-      : accent === '#6341cb'
-        ? state.dark
-          ? '#464ddb'
-          : '#b29de2'
-        : undefined
-  const color = chat && state.dark ? '#64ab9c' : site && siteColor(site)
+  // The bar follows the browser appearance, including in a Space with
+  // a fixed light or dark sidebar. Arc uses separate palette entries for
+  // the field selection and the highlighted row.
+  const appearance = state.data.settings.appearance
+  const dark = appearance === 'auto' ? state.dark : appearance === 'dark'
+  const { theme } = themeStops(space.theme, dark)
+  const tones = siteColors(theme.palette ?? primaryPalette(theme.colors[0]), dark)
+  const standard = !theme.colors.length || (theme.accent === '#1f2aff' && !theme.palette)
+  const lilac = !theme.palette && theme.accent === '#6341cb'
+  const focus = standard || lilac ? (dark ? '#464ddb' : lilac ? '#b29de2' : '#8989fb') : tones.focus
+  const color = chat && dark ? '#64ab9c' : site && siteColor(site)
   return (
     <div
-      className={'command-layer ' + (bar.placement ?? 'centered')}
-      style={{ '--scope-color': color, '--focus': focus } as CSSProperties}
+      className={'command-layer ' + (bar.placement ?? 'centered') + (dark ? ' bar-dark' : '')}
+      style={
+        {
+          '--scope-color': color,
+          '--focus': focus,
+          '--field-selection': tones.subtitle,
+          '--info-fill': tones.backgroundExtra,
+        } as CSSProperties
+      }
     >
       <div className="command-position" style={placement}>
         {site && <div className="site-haze" />}

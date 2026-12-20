@@ -31,6 +31,9 @@ test('search scopes, completion ranges, Escape restoration, calculator, action o
   await field.fill('test repo')
   const row = p.locator('.result.selected')
   await expect(row).toHaveCSS('background-color', 'rgb(116, 63, 199)')
+  expect(await field.evaluate((el) => getComputedStyle(el, '::selection').backgroundColor)).toBe(
+    'rgb(116, 63, 199)',
+  )
   await expect(p.locator('.scope')).toHaveText('GitHub')
   await expect(p.locator('.result')).toHaveCount(1)
   await d.snap(info.outputPath('search-github.png'))
