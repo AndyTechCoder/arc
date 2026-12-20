@@ -232,6 +232,7 @@ export interface Requests {
   pullDetails: [ID, import('./pulls').PullDetails | null]
   pulls: [{ id: ID; refresh?: boolean }, { pulls: PullRequest[]; error?: string }]
   previews: [{ ids: ID[]; refreshVisible?: boolean }, Record<ID, string>]
+  essentialShortcuts: [undefined, void]
   openWindow: [WindowOptions, void]
   sidebarLittle: [ID, void]
   transferTabs: [{ ids?: ID[]; spaceId?: ID; point?: { x: number; y: number }; active?: ID }, boolean]

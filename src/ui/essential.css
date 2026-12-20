@@ -1,0 +1,198 @@
+@font-face {
+  font-family: Inter;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+body {
+  margin: 0;
+  color: white;
+  background: #161c2f;
+  font:
+    15px/18px -apple-system,
+    BlinkMacSystemFont,
+    Inter,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+  app-region: drag;
+}
+main {
+  padding: 37.5px 30px 0;
+}
+header,
+dl > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+h1 {
+  font-size: 20.5px;
+  line-height: 26px;
+  letter-spacing: -0.025em;
+  font-weight: 810;
+  margin: 0;
+  white-space: nowrap;
+}
+button {
+  flex: none;
+  font: inherit;
+  color: inherit;
+  border: none;
+  padding: 0;
+  app-region: no-drag;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 2px solid #80afff;
+  outline-offset: 2px;
+}
+#all {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  width: 96px;
+  height: 28px;
+  font-size: 14px;
+  background: #282d3f;
+  border-radius: 8.17px;
+  corner-shape: superellipse(1.545);
+  box-shadow: inset 0 0 0 1px #ffffff1a;
+  transition: background-color 0.12s;
+}
+#all:hover {
+  background: #282d3fcc;
+}
+#all:active {
+  opacity: 0.65;
+}
+svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+dl {
+  margin: 3px 0 0;
+}
+dl > div {
+  height: 73px;
+  border-bottom: 1px solid #212739;
+}
+dl > div:last-child {
+  border: 0;
+  height: 72px;
+}
+dt {
+  letter-spacing: -0.012em;
+}
+small {
+  margin-top: 2.5px;
+  display: block;
+  color: rgb(255 255 255 / 0.62);
+  font-size: 12px;
+  line-height: 15px;
+  letter-spacing: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+dd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  color: #ffffff9e;
+  font-size: 12px;
+}
+kbd {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  width: 28px;
+  height: 29px;
+  padding-bottom: 3px;
+  border-radius: 8.17px;
+  background: #2b60c4;
+  font:
+    700 15px/1 ui-rounded,
+    -apple-system,
+    BlinkMacSystemFont,
+    Inter,
+    sans-serif;
+  color: #2f6fe8;
+}
+kbd,
+kbd::before,
+kbd::after {
+  corner-shape: superellipse(1.545);
+}
+kbd::before,
+kbd::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 3px;
+  border-radius: inherit;
+  z-index: -1;
+  background: #2f6fe8;
+}
+kbd::after {
+  inset: 1.5px 1.5px 4.5px;
+  border-radius: 6.13px;
+  background: linear-gradient(#eef3fb, #cfddf5);
+  box-shadow: inset 0 0 0 0.75px #ffffffb3;
+}
+kbd.wide,
+kbd.long {
+  width: 34px;
+  font-size: 10.5px;
+}
+kbd.long {
+  width: auto;
+  min-width: 40px;
+  padding-inline: 6px;
+}
+#traffic {
+  display: flex;
+  position: absolute;
+  gap: 8px;
+  left: 13px;
+  top: 12px;
+}
+#traffic > * {
+  display: grid;
+  width: 12px;
+  height: 12px;
+  place-items: center;
+  border-radius: 50%;
+  background: #ffffff38;
+}
+#traffic #close {
+  background: #ff5f57;
+  color: #690b06;
+}
+#traffic:not(:hover) svg {
+  visibility: hidden;
+}
+@media (max-width: 468px) {
+  main {
+    padding-inline: 16px;
+  }
+  header {
+    flex-wrap: wrap;
+  }
+  small {
+    white-space: normal;
+  }
+}

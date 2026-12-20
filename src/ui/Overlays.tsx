@@ -29,7 +29,6 @@ import { AppMark } from './common/Icons'
 import { CommandBar } from './command/CommandBar'
 import { closeTabs } from './browser/navigation'
 import { ExtensionMenu, ClearData } from './browser/Utility'
-import { Shortcuts } from './browser/InternalPage'
 
 function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
   function accept() {
@@ -122,12 +121,6 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
       return <SidebarMenu />
     case 'switcher':
       return <Switcher panel={p} />
-    case 'shortcuts':
-      return (
-        <Modal label="Essential Keyboard Shortcuts" className="shortcut-modal">
-          <Shortcuts />
-        </Modal>
-      )
     case 'about':
       return (
         <Modal label="About Arc Rebuilt" className="about">

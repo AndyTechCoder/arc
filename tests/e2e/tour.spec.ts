@@ -45,8 +45,12 @@ test('the four offline lessons pause, resume from the same frame and offer repla
   await expect(controls).toHaveAccessibleName(/^Pause/)
   await expect(p.locator('webview')).toHaveCount(0)
   expect((await d.snapshot()).spaces[0].today).toHaveLength(0)
+  const popup = d.app.waitForEvent('window')
   await tour.getByRole('button', { name: 'Learn Essential Shortcuts' }).click()
-  await expect(p.getByRole('dialog', { name: 'Essential Keyboard Shortcuts' })).toBeVisible()
+  const guide = await popup
+  await expect(guide.getByRole('heading', { name: 'Essential Keyboard Shortcuts' })).toBeVisible()
+  await expect(guide.locator('dd')).toHaveCount(5)
+  await expect(p.getByRole('dialog')).toHaveCount(0)
 })
 
 test('the tour honors reduced motion, preserves readable labels and fits the smallest sidebar layout', async ({
@@ -152,6 +156,10 @@ test('the narrow tutorial pane still exposes every lesson and its controls in a 
     )
     .toBe(true)
   await d.snap(info.outputPath('tour-narrow-split.png'))
+  const popup = d.app.waitForEvent('window')
   await tour.getByRole('button', { name: 'Learn Essential Shortcuts' }).click()
-  await expect(p.getByRole('dialog', { name: 'Essential Keyboard Shortcuts' })).toBeVisible()
+  const guide = await popup
+  await expect(guide.getByRole('heading', { name: 'Essential Keyboard Shortcuts' })).toBeVisible()
+  await expect(guide.locator('dd')).toHaveCount(5)
+  await expect(p.getByRole('dialog')).toHaveCount(0)
 })

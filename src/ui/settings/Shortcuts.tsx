@@ -11,7 +11,7 @@ import {
   shortcutParts,
   validShortcut,
 } from '../../shared/commands'
-import { get, isMac, patchWorkspace, present, request, update, useUI } from '../store'
+import { get, isMac, patchWorkspace, request, update, useUI } from '../store'
 import { IconButton, Toggle } from '../common/Controls'
 import { Choice, preference, Sheet } from './Fields'
 import {
@@ -369,7 +369,7 @@ export function Shortcuts() {
     <>
       <div className="shortcut-basics">
         Start with the basics
-        <button onClick={() => present({ kind: 'shortcuts' })}>
+        <button onClick={() => void request('essentialShortcuts', undefined)}>
           <span aria-hidden="true">
             <CommandIcon size={8.5} strokeWidth={2.2} />
           </span>

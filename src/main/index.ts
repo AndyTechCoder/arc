@@ -22,6 +22,7 @@ import { startMediaProtocol } from './files'
 import { syncUpdateChecks } from './updateNotices'
 import { applyIcon, serveIPC } from './ipc'
 import { observeAppearance } from './appearance'
+import { refreshEssential } from './essential'
 import { installMenu, syncViewMenu } from './menus'
 import { LibraryDB, WorkspaceStore } from './storage'
 import { startResolver } from './resolver'
@@ -532,7 +533,11 @@ if (!testing && !app.requestSingleInstanceLock()) {
       startExtensionIcons()
       applyIcon(workspace.data.settings.icon)
       applyAppearance(workspace.data.settings.appearance)
-      const updateMenu = () => installMenu(mainBrowser, workspace.data.settings.shortcuts)
+      const updateMenu = () => {
+        const keys = workspace.data.settings.shortcuts
+        installMenu(mainBrowser, keys)
+        refreshEssential(keys)
+      }
       startSidebarSync(home, workspace)
       serveIPC(open, mainBrowser, updateMenu, registerLittle, syncLittleShortcut, applyAppearance)
       syncLittleShortcut()

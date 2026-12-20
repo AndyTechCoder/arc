@@ -946,7 +946,8 @@ export function execute(binding: string) {
       break
     }
     case 'shortcuts':
-      present({ kind: 'shortcuts' })
+      dismiss()
+      void request('essentialShortcuts', undefined)
       break
     case 'share':
       if (page) void shareLink(page.url)

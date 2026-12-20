@@ -104,7 +104,6 @@ export type Panel =
     }
   | { kind: 'switcher'; ids: ID[]; index: number; started: number; modifier: string }
   | { kind: 'openIn' }
-  | { kind: 'shortcuts' }
   | { kind: 'import'; setup?: boolean }
   | {
       kind: 'importPreview'

@@ -50,15 +50,22 @@ await Promise.all(
 const [, , main, ui] = await Promise.all([
   buildIcons(),
   Promise.all(
-    ['index.html', 'updates.html', 'updates.css', 'manager.html', 'picture.html', 'picture.css'].map(
-      (file) => copyFile('src/ui/' + file, 'dist/' + file),
-    ),
+    [
+      'index.html',
+      'updates.html',
+      'updates.css',
+      'essential.html',
+      'manager.html',
+      'picture.html',
+      'picture.css',
+    ].map((file) => copyFile('src/ui/' + file, 'dist/' + file)),
   ),
   build({
     ...common,
     define: { ...common.define, ARC_BUILD: JSON.stringify(stamp) },
     entryPoints: {
       updates: 'src/preload/updates.ts',
+      essential: 'src/preload/essential.ts',
       picture: 'src/preload/picture.ts',
       'saved-data': 'src/preload/savedData.ts',
       main: 'src/main/index.ts',
@@ -80,6 +87,7 @@ const [, , main, ui] = await Promise.all([
     ...common,
     entryPoints: {
       app: 'src/ui/index.tsx',
+      essential: 'src/ui/essential.css',
       manager: 'src/ui/saved/Manager.tsx',
       'easel-worker': 'src/ui/tools/easelWorker.ts',
       'portrait-worker': 'src/ui/tools/portraitWorker.ts',

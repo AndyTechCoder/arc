@@ -232,6 +232,10 @@ The offscreen browser uses the CSS viewport and crop from the original guest. Te
 
 The [2× Developer Mode strip](https://github.com/VictorKildahl/cra/issues/88) measures 112 physical pixels from Copy Link to Capture Window and another 56 to Capture. The Console, Network and Inspect icons land 257, 313 and 369 physical pixels from Copy Link. The last divider brings the next center to 458. The 28 pt hit areas contain independent vector drawings, including the small flower on a checkerboard for Portrait. The striped background uses the Space’s dark focus swatch over black, which also preserves achromatic Spaces. Exact symbol contours and out-of-gamut colors remain approximate.
 
+### Essential Keyboard Shortcuts
+
+[Arc’s September 28, 2023 update](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) added the Help menu entry. The five descriptions are in the disk image’s KeyboardShortcutsEducationFeature. The [475 × 462 pt measurement from Arc 1.172.1](https://github.com/VictorKildahl/cra/blob/main/Sources/Cra/UI/Windows/EssentialShortcutsWindow.swift) gives a dark floating window, a title inset 30 pt from the left and five rows at a 73 pt pitch. This app renders the guide in its own window. View All closes it and opens the Shortcuts pane. The five key combinations follow your saved bindings. The guide receives no page or tab data.
+
 ### Shortcut tooltips
 
 The [recording of Capture and Copy URL](https://github.com/VictorKildahl/cra/issues/2154) shows individual keys reacting as they are held and released. The cap keeps its 19 pt frame while the glyph moves down 1 pt and its 2 pt lower edge flattens in about 80 ms. In the 1× clip the camera is centered at (178, 104) in the crop. Both the initial 44 pt bubble and the 28 pt bubble reached from the next button start at x 196, centered at y 128.5. The dark popover uses grey caps on a #262626 background. The Sidebar uses lighter, Space-colored keys. The two layouts use separate anchors. The initial width limit and the 140 ms hold before fading a completed command are inferred from the clip.

@@ -12,6 +12,7 @@ import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } 
 import { importSettings, cancelSettings } from './preferenceImport'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
+import { showEssential } from './essential'
 import { openManager, closeManager } from './savedDataWindow'
 import { actOnBuild, noticeFor, syncUpdateChecks } from './updateNotices'
 import { checkForUpdates, buildVersion } from './updates'
@@ -319,6 +320,8 @@ export function serveIPC(
         ? ctx.shared.data.spaces.map(({ name, id, icon }) => ({ name, id, icon }))
         : [],
     transferTabs: (ctx, options) => transferTabs(ctx, options, open, main),
+    essentialShortcuts: (ctx) =>
+      showEssential(ctx, () => open({ mode: 'settings', section: 'Shortcuts' })),
     openWindow: (ctx, options) => {
       if (options.url && !webURL(options.url)) throw Error('Invalid address')
       if (ctx.options.mode === 'incognito' && options.mode !== 'settings') options.mode = 'incognito'

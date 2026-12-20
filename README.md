@@ -82,6 +82,8 @@ Open a new **Easel** with ⌃⇧E. Name it, pick a drawing tool or paste an imag
 
 The packaged Mac app has an [AppleScript dictionary](docs/applescript.md) for windows, Spaces and tabs. JavaScript from Apple Events starts disabled.
 
+Use **Help → Essential Keyboard Shortcuts** to keep a small guide above your browser. It shows five commands with your current keys. Choose **View All** for the full list.
+
 In **Settings → Shortcuts**, search for a command by name or keys, such as `command e`. Click the white keycap to record a shortcut. Escape cancels and Delete clears it. Selecting **Go to Sidebar Item 9** lets you switch between the last and ninth items and choose whether to include Favorites. Select **Capture…** to change the modifier-drag shortcut. The **…** menu also opens Extension Shortcuts.
 
 On Linux most Command shortcuts use Control. Alt plus a number switches Spaces. Ctrl+Shift+1 through 4 choose split panes, and Ctrl+Alt+Shift+2 starts Capture. In **Settings → Shortcuts**, **Use Both** gives the site first use of a shortcut. This is the default for Show/Hide Sidebar and Add Split View. If the site handles the shortcut, press it again while the prompt is visible to use the browser action, or click **Edit the shortcut** to change its priority. **Prefer Websites** skips that prompt and is the default for Preferences. **Prefer Arc** runs the browser action first. Under **Advanced**, turn on **Allow window dragging from the top of webpages** to move the browser from the page itself. Text fields, links with hand cursors and the scrollbar remain available. On a Mac with a supported trackpad, the **Haptic feedback when reordering tabs** switch controls the ticks at drop positions and sidebar snap points.
