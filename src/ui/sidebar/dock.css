@@ -88,6 +88,12 @@
 /* On a 1x display the box snaps to the row above the button centre.
    The shapes and the illumination stay aligned with the button. */
 @media (resolution: 1dppx) {
+  .library-trigger > svg {
+    translate: 0 -1px;
+  }
+  .light-ink .library-box {
+    color: rgb(var(--rgb) / 0.54);
+  }
   .library-trigger clipPath rect {
     height: 14px;
   }

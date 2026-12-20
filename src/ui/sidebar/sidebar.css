@@ -1034,9 +1034,6 @@
 .new-tab .row-icon {
   color: inherit;
 }
-.mac .new-tab [data-system-symbol='newTab'] {
-  translate: -0.125px 0.5px;
-}
 .side-row.new-tab.current {
   color: var(--ink);
 }

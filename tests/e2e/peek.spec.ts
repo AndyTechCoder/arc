@@ -425,6 +425,11 @@ test('expanding a Peek follows the same Today insertion point as a Command-click
   await expect.poll(order).toEqual(['', 'next', 'postcard'])
   await expect(row).toContainText('Italian Gardens')
   expect(await d.guest("document.querySelector('input').value")).toBe('An unfinished letter')
+  // The link's block margin depends on viewport width. Verify expansion
+  // has reached the live document before sampling its click coordinates.
+  const expanded = p.locator('.page-frame.active:not(.peek) webview')
+  const width = await expanded.evaluate((view) => view.clientWidth)
+  await expect.poll(() => d.guest('innerWidth')).toBe(width)
   await d.guestClick('#new', ['shift'])
   await d.ready('Around Rome')
   await p.getByLabel('Expand Peek', { exact: true }).click()

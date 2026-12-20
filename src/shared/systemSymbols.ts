@@ -15,7 +15,6 @@ export const systemSymbols = {
   commandRemove: ['xmark', 11, 'medium', 10, 10],
   spaceDisclosure: ['chevron.down', 12.5, 'bold', 11.5, 6.5],
   spaceMore: ['ellipsis', 13, 'semibold', 12.5, 3],
-  newTab: ['plus', 14.5, 'medium', 12.5, 12.5],
   jumpUp: ['arrow.up', 13, 'semibold', 10, 12],
   jumpDown: ['arrow.down', 13, 'semibold', 10, 12],
   previewSearch: ['magnifyingglass', 12, 'regular', 11.5, 11.5],

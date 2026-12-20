@@ -277,6 +277,7 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
       [12, 38, 250, 277],
       [169, 197, 744, 777],
       [223, 254, 744, 777],
+      [9, 44, 744, 777],
     ].map(([left, right, top, bottom]) => {
       const samples: number[] = []
       const values: number[][] = []
@@ -314,8 +315,11 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     [208.08, 64.38, 33.83, 0.54],
     [236.35, 64.09, 45.12, 0.54],
     [25.84, 262.57, 16.36, 0.46],
-    [183, 760, 24.6, 0.5],
+    // Four 34 pt cells center on a 263 pt sidebar. The final dot is
+    // exactly 51 pt past the midpoint before whole-pixel snapping.
+    [retina ? 182.5 : 183, 760, 24.6, 0.5],
     [239, 760, 28.92, 0.6],
+    ...(retina ? [] : [[23.84, 761.45, 71.11, 0.59]]),
   ].entries()) {
     const icon = icons[index]
     const sample = 'Sidebar glyph ' + index + ' at ' + x + ', ' + y + ' ' + JSON.stringify(icon)
