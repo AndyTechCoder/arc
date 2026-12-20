@@ -281,6 +281,8 @@
 }
 .sidebar .url-actions :is(.confirm-url, .site-trigger) > :is(.copy-feedback, svg) {
   transition: scale 130ms var(--spring);
+  color: rgb(var(--rgb));
+  opacity: 0.54;
 }
 .sidebar .url-actions :is(.confirm-url, .site-trigger):is(:hover, .active)::before {
   background-color: rgb(var(--rgb) / 0.075);
@@ -907,8 +909,10 @@
   background: rgb(var(--rgb) / 0.09);
   opacity: 1;
 }
-.side-row:hover .row-close,
-.side-row:hover .row-action,
+/* During a Tab handoff the row has already lost :focus-visible, but its
+   child has not received it. Keep the target mounted through that gap. */
+.side-row:is(:hover, :focus-within) .row-close,
+.side-row:is(:hover, :focus-within) .row-action,
 .side-row .row-action.visible,
 .row-close:focus-visible,
 .row-action:focus-visible {

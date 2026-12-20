@@ -5,7 +5,6 @@ import {
   Columns2,
   Ellipsis,
   RefreshCw,
-  Link,
   LockKeyhole,
   LockKeyholeOpen,
   X,
@@ -46,6 +45,7 @@ import {
   PortraitIcon,
   TerminalIcon,
   InspectIcon,
+  LinkIcon,
   NetworkIcon,
   ExtensionsIcon,
   ReloadIcon,
@@ -435,7 +435,7 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
               present({ kind: 'site' }, e.currentTarget)
             }}
           >
-            <SiteIcon size={17} />
+            <SiteIcon size={20} />
           </IconButton>
         </div>
       )}
@@ -640,7 +640,7 @@ export function PageToolbar({
           <QuoteButton page={page} />
         )}
         <IconButton label="Copy Link" action="copy" onClick={() => void copyPages([page])}>
-          <Link size={16} strokeWidth={1.7} />
+          <LinkIcon size={18} />
         </IconButton>
         <i className="dev-rule capture-tools" />
         <IconButton

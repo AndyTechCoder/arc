@@ -1,7 +1,7 @@
-import { Link } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { Page } from '../../shared/types'
 import { IconButton } from '../common/Controls'
+import { LinkIcon } from '../common/Icons'
 import { get } from '../store'
 import { copyPages } from './actions'
 
@@ -73,7 +73,7 @@ export function CopyButton({ page, sidebar = false }: { page: Page; sidebar?: bo
       }}
     >
       <span ref={root} className="copy-feedback" aria-hidden>
-        <Link size={size} strokeWidth={sidebar ? 2.25 : 2.55} />
+        <LinkIcon size={sidebar ? 20 : 16} />
         <svg width={size} height={size} viewBox="0 0 12 12" fill="none" stroke="currentColor">
           <path
             className="check-stroke"

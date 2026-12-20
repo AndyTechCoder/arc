@@ -15,6 +15,7 @@ type Tip = {
     | 'space'
     | 'library'
     | 'cursor'
+    | 'row'
     | 'control'
     | 'profile-help'
     | 'little'
@@ -79,6 +80,8 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
     return { element, text: tip, shortcut, anchor: 'site', x: centerX + 18, y: centerY + 24.5 }
   if (element.closest('.url-actions'))
     return { element, text: tip, shortcut, anchor: 'address', x: centerX + 8, y: centerY + 8 }
+  if (tipCursor !== undefined && element.closest('.side-row'))
+    return { element, text: tip, shortcut, anchor: 'row', x: x + 13, y: y + 14 }
   if (tipCursor !== undefined)
     return {
       element,
@@ -135,7 +138,9 @@ export function Tooltips() {
     const held = new Set<string>()
     let showing = 0
     let hiding = 0
+    let rowExit: { row: Element; until: number } | undefined
     function hide() {
+      rowExit = undefined
       clearTimeout(completed)
       completed = 0
       clearTimeout(showing)
@@ -213,6 +218,19 @@ export function Tooltips() {
       if (suppressed.current && suppressed.current !== el) suppressed.current = null
       if (el && suppressed.current === el) return
       hovering = el ?? undefined
+      // The title and the trailing button are separated by five points.
+      // Crossing that gap should not start a second 1.6 s idle timer.
+      const row = displayed?.element.closest('.side-row') ?? rowExit?.row
+      const sameRow = !event.buttons && row && row.contains(event.target as Node)
+      if (!el && sameRow) {
+        if (displayed) {
+          hide()
+          rowExit = { row, until: performance.now() + 150 }
+        }
+        return
+      }
+      const transfer = sameRow && rowExit && performance.now() < rowExit.until
+      rowExit = undefined
       const s = get()
       if (
         !el ||
@@ -243,7 +261,7 @@ export function Tooltips() {
         displayed = next
         setTip({ ...next, pressed: [...held] })
       }
-      if (displayed || el.hasAttribute('data-tip-profile')) return show()
+      if (displayed || transfer || el.hasAttribute('data-tip-profile')) return show()
       showing = window.setTimeout(
         show,
         el.hasAttribute('data-tip-conflict')

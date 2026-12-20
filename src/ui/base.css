@@ -285,6 +285,9 @@ a {
     inset 0 0 0 0.5px #fff2,
     0 3px 16px #0003;
 }
+.tip-row {
+  border-top-left-radius: 4px;
+}
 .tip-cursor.light-bar {
   color: color-mix(in srgb, var(--hint-ink) 30%, black);
   background: color-mix(in srgb, var(--hint-ink) 10%, white);

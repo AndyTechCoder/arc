@@ -185,3 +185,50 @@ test('a neutral developer bar uses the Space palette and separates the two captu
     expect(difference).toBeLessThan(6.5)
   }
 })
+
+test('a tab title tip follows the pointer, then moves immediately to the Archive button across its gap', async ({
+  desktop: d,
+}, info) => {
+  await open(d)
+  const p = d.page
+  const row = p.locator('.today .side-row.tab.current')
+  const title = row.locator('.row-title')
+  const bounds = (await title.boundingBox())!
+  const tip = p.getByRole('tooltip')
+  const x = Math.floor(bounds.x + 31)
+  const y = Math.floor(bounds.y + bounds.height / 2)
+  await p.mouse.move(x, y)
+  await expect(tip).toHaveCount(0)
+  await expect(tip).toHaveText('Hotel de Russie')
+  expect.soft(await tip.boundingBox()).toMatchObject({ x: x + 13, y: y + 14, height: 28 })
+  await p.mouse.move(x + 9, y + 3)
+  await expect.poll(async () => (await tip.boundingBox())?.x).toBe(x + 22)
+  await d.snap(info.outputPath('tab-title-tip.png'))
+  const close = row.locator('button.row-close')
+  const button = (await close.boundingBox())!
+  await p.mouse.move(button.x - 2, y)
+  await p.mouse.move(button.x + 6, y)
+  await expect(tip).toContainText('Archive this tab', { timeout: 500 })
+  expect(await tip.boundingBox()).toMatchObject({
+    x: button.x + button.width / 2 + 8,
+    y: button.y + button.height / 2 + 7,
+  })
+  await p.keyboard.press('Escape')
+  await expect(tip).toHaveCount(0)
+})
+
+test('Tab exposes the close action of a keyboard-focused row away from the pointer', async ({
+  desktop: d,
+}) => {
+  await open(d)
+  const p = d.page
+  const row = p.locator('.today .side-row.tab.current')
+  const close = row.locator('button.row-close')
+  await row.focus()
+  await p.keyboard.press('Tab')
+  await expect(close).toBeFocused({ timeout: 1500 })
+  await expect(close).toBeVisible()
+  await p.keyboard.press('Shift+Tab')
+  await expect(row).toBeFocused()
+  await expect(close).toBeVisible()
+})

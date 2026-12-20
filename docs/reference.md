@@ -260,6 +260,10 @@ The [recording of Capture and Copy URL](https://github.com/VictorKildahl/cra/iss
 
 The four measured stops over the address and Site Control Center put first appearance about 600 ms after the pointer settles. Moving directly to a neighbor switches immediately. Sidebar rows keep the [longer 1.6 s delay](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md). A shortcut suppresses its own hint until the pointer leaves. Both shell and page focus are covered in `tests/e2e/tooltip.spec.ts`. The page only reports modifier changes and browser commands for this interaction.
 
+The two URL actions in [the sidebar recording](https://github.com/VictorKildahl/cra/issues/2206) have centers at (208, 64) and (236, 64) for a 263 pt sidebar. The controls are 30 pt square, 28 pt apart. Their 28 pt hover fills compress to 26 pt on press. Separate outlines for the two links and the slider controls are drawn as single opacity groups. The sidebar test checks the distribution of light in the rendered icons and the placement of each hint.
+
+[Arc’s row tooltip measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) put the title 13 pt right and 14 pt down from the pointer. The close button uses a fixed point near its lower right corner. The 150 ms allowance for crossing the 5 pt gap between them is inferred. Leaving the row, clicking or pressing Escape ends the handoff.
+
 ### Capture
 
 The [Capture observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#capture-arc-1171-4-nov-2026-x-request-swift-metadata--strings--offline-arc-at-2x-120-fps-recordings) describe a 75% Rec. 601 background, a 4 pt ring and 2 pt of clearance for an element. The transition samples a damped spring at 8 ms intervals. The [menu measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#capture-menu-measured-arc-11731-17-nov-2026) give the 273 pt width, 30 pt search field and 40 pt row pitch. Search filtering and the up/down selection model are inferred. The Mac Messages row opens a system composer or the available Share services. Other platforms omit that row.

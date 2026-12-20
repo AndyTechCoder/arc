@@ -254,6 +254,12 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     width: 16,
     height: 16,
   })
+  // The two URL actions share their centers with Arc's 263 pt rail even
+  // when there are no pinned extensions to the left.
+  await p.mouse.move(78, 157)
+  await expect(rail.locator('.url-actions')).toHaveCSS('opacity', '1')
+  const actions = info.outputPath('sidebar-actions.png')
+  await d.snap(actions)
   // Compare the rendered shapes with the measured 263 pt rail. A CSS
   // box alone won't catch a shifted viewBox or overlapping half-tones.
   const icons = await d.app.evaluate(({ nativeImage }, file) => {
@@ -262,14 +268,16 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     const pixels = image.toBitmap()
     const scale = width / 1183
     return [
-      [77, 111],
-      [157, 190],
-      [191, 222],
-      [225, 258],
-    ].map(([left, right]) => {
+      [77, 111, 10, 39],
+      [157, 190, 10, 39],
+      [191, 222, 10, 39],
+      [225, 258, 10, 39],
+      [197, 219, 53, 75],
+      [225, 247, 53, 75],
+    ].map(([left, right, top, bottom]) => {
       const samples: number[] = []
       const values: number[][] = []
-      for (let y = Math.round(10 * scale); y < 39 * scale; y++) {
+      for (let y = Math.round(top * scale); y < bottom * scale; y++) {
         for (let x = Math.round(left * scale); x < right * scale; x++) {
           const i = 4 * (width * y + x)
           const value = (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3
@@ -294,12 +302,14 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
         peak: (samples.at(-1)! - bg) / (255 - bg),
       }
     })
-  }, file)
+  }, actions)
   for (const [index, [x, y, ink, peak]] of [
     [92.59, 23.6, 63.49, 0.6],
     [171.76, 23.96, 10.86, 0.25],
     [209.01, 23.96, 10.93, 0.25],
     [240.42, 24.31, 36.33, 0.6],
+    [208.08, 64.38, 33.83, 0.54],
+    [236.35, 64.09, 45.12, 0.54],
   ].entries()) {
     const icon = icons[index]
     expect(Math.abs(icon.x - x)).toBeLessThan(0.45)
@@ -319,6 +329,20 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     width: 247,
     height: 36,
   })
+  const hint = p.getByRole('tooltip')
+  for (const [label, center] of [
+    ['Site Control Center', 236],
+    ['Copy URL', 208],
+  ] as const) {
+    const target = rail.getByRole('button', { name: label, exact: true })
+    expect(await target.boundingBox()).toEqual({ x: center - 15, y: 49, width: 30, height: 30 })
+    await target.hover()
+    await expect(hint).toContainText(label)
+    expect(await hint.boundingBox()).toMatchObject({ x: center + 8, y: 72, height: 28 })
+    await d.snap(info.outputPath(label === 'Copy URL' ? 'sidebar-copy.png' : 'sidebar-site.png'))
+  }
+  await p.mouse.move(650, 300)
+  await expect(hint).toHaveCount(0)
   await d.scrollPhase('begin')
   // Pause in the input task so that even a slow compositor samples the
   // same point in the pulse. The translation stays outside that pulse.

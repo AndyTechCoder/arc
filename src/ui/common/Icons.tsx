@@ -53,12 +53,27 @@ export const IgnoreCacheIcon = (props: Shape) => (
     <path d="M11.15 4.1a6.35 6.35 0 1 0 5.73 6.32M8.2 1.1l3 3-3 3m4.2-6 3 3-3 3" />
   </Symbol>
 )
+export const LinkIcon = (props: Shape) => {
+  // Two open ends cross the space inside the opposing link. The visual
+  // center sits just below the grid line shared by the toolbar buttons.
+  const link = 'M4.3.48 5.66-.88A3.38 3.38 0 0 0 .88-5.66L-1.56-3.22A3.38 3.38 0 0 0-.31 2.35'
+  return (
+    <Symbol strokeWidth={1.4} {...props}>
+      <g transform="translate(10.07 10.35)">
+        <path d={link} />
+        <path d={link} transform="rotate(180)" />
+      </g>
+    </Symbol>
+  )
+}
 export const SiteIcon = (props: Shape) => (
-  <Symbol {...props}>
-    <rect x="2.1" y="2.1" width="15.8" height="15.8" rx="4.1" />
-    <path d="M5.2 7.6h4m2.7 0h2.9M5.2 12.5h2m2.7 0h4.9" strokeWidth="1.4" />
-    <circle cx="10.8" cy="7.6" r="1.46" strokeWidth="1.25" />
-    <circle cx="8.7" cy="12.5" r="1.46" strokeWidth="1.25" />
+  <Symbol strokeWidth={1.27} {...props}>
+    <g transform="translate(10.3 10.13)">
+      <rect x="-7.34" y="-7.34" width="14.68" height="14.68" rx="3.91" />
+      <path d="M-3.65-2.1H.2m2.4 0h1.05M-3.65 2.1h1.05m2.4 0h3.85" strokeWidth="1.16" />
+      <circle cx="1.4" cy="-2.1" r="1.2" strokeWidth="1.04" />
+      <circle cx="-1.4" cy="2.1" r="1.2" strokeWidth="1.04" />
+    </g>
   </Symbol>
 )
 export function LibraryIcon({ size = 32, ...props }: Shape) {
