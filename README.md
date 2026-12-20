@@ -114,6 +114,8 @@ Enable **Settings → Max → ChatGPT in the Command Bar** for ⌥⌘G, or type 
 
 Open **Settings → Advanced → More Settings…** or type `arc://settings` in the Command Bar. Search for DNS, downloads, memory, site search or permissions. Under **Search engine → Manage search engines and site search** choose **Tab** or **Space or Tab** for site shortcuts. Try typing `youtube.com` in the Command Bar, then press the shortcut and type a query. **Site settings** applies to the current Profile. You can block requests for a permission by default and make exceptions for specific sites. **Use secure DNS** applies to all windows and starts with the system provider.
 
+When a site asks to open mail, phone or music links, choose **Open** for this request or **Always open** to remember the receiving app. You can [change your choice](docs/privacy.md#links-to-other-apps) under the site lock.
+
 To connect a device to a site, choose it in the [device chooser](docs/privacy.md#site-access). Review or block USB, serial, HID and Bluetooth requests under **More Settings → Privacy and security → Site settings**. The lock in Site Control Center includes **Reset Permissions**.
 
 **Settings → General** has separate controls for ads, trackers and cookie banners. Use **Ad Block Settings…** to choose among four [bundled lists](assets/filters/NOTICE.txt) or download optional regional and privacy lists. To allow ads and trackers on one site, open **Site Control Center → Block Ads & Trackers**. See [filtering and downloads](docs/privacy.md) for what stays on your device.

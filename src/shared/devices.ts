@@ -1,5 +1,5 @@
 import type { ID } from './types'
-import { webURL } from './urls'
+export { secureWebOrigin as deviceOrigin } from './urls'
 
 export const deviceTypes = {
   usb: 'USB devices',
@@ -18,20 +18,6 @@ export type DeviceAnswer = { id: ID } & (
 
 export function isDeviceType(value: string): value is DeviceType {
   return Object.hasOwn(deviceTypes, value)
-}
-
-export function deviceOrigin(address: string) {
-  const url = webURL(address)
-  if (!url) return
-  if (
-    url.protocol === 'https:' ||
-    url.hostname === 'localhost' ||
-    url.hostname.endsWith('.localhost') ||
-    url.hostname === '[::1]' ||
-    /^127(?:\.\d{1,3}){3}$/.test(url.hostname)
-  )
-    return url.origin
-  return undefined
 }
 
 // Hardware names are supplied by the device itself. Keep them on a single

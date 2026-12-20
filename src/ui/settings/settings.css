@@ -690,7 +690,13 @@
   min-height: 32px;
   gap: 5px;
 }
+.permission-choice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .permission-choice .pref-popup {
+  flex-shrink: 0;
   width: 82px;
 }
 .site-list > section > .pref-action {

@@ -623,10 +623,6 @@ export function promote(spaceId = promotionSpace().id, axis?: Axis) {
 }
 
 export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { where: 'check' })) {
-  if (msg.where === 'external') {
-    void request('openExternal', msg.url)
-    return
-  }
   if (
     !webURL(msg.url) &&
     !(msg.childPageId && msg.url === 'about:blank') &&

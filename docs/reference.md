@@ -178,6 +178,12 @@ The [Little Arc permission measurements](https://github.com/VictorKildahl/cra/bl
 
 The question uses the actual requesting host and port to help identify the website even when its page title is misleading. The temporary refusal and extra options under the information badge are implementation choices.
 
+### Links that open other apps
+
+The [mail-link test in Arc 1.175.0](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#tabs-a-page-opens-a-cancelled-quit-mail-links-arc-11750-offline-3-dec-2026-1106-1090-1103) showed the requesting host and the Mac’s default app, with Open, Always open and Cancel. It passed the link to macOS even with a web handler in the profile. The button labels here use that observation. The badge and 232 pt card are estimates based on the other permission prompts. The site name includes any nonstandard port.
+
+[Spotify](https://github.com/VictorKildahl/cra/issues/207) and [Apple Music](https://github.com/VictorKildahl/cra/issues/1228) are examples of desktop app links that can use a new window or a temporary frame. Browser tests use local links and a stand-in for the operating system’s application lookup and launch. They do not contact a music service, place a call or send mail.
+
 ### Hardware requests
 
 The 1.178.2 Mac bundle declares `NSBluetoothAlwaysUsageDescription` for websites. The chooser follows [Electron’s device selection events](https://www.electronjs.org/docs/latest/tutorial/devices) and [session permissions](https://www.electronjs.org/docs/latest/api/session). It uses the permission card’s position, color and controls. Its 328 pt width and list layout are estimates. I could not verify the chooser against a signed-in copy of Arc.

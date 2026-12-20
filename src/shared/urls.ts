@@ -46,6 +46,20 @@ export function hostOf(url: string): string {
   return webURL(url)?.hostname.replace(/^www\./i, '') ?? ''
 }
 
+export function secureWebOrigin(address: string) {
+  const url = webURL(address)
+  if (!url) return
+  if (
+    url.protocol === 'https:' ||
+    url.hostname === 'localhost' ||
+    url.hostname.endsWith('.localhost') ||
+    url.hostname === '[::1]' ||
+    /^127(?:\.\d{1,3}){3}$/.test(url.hostname)
+  )
+    return url.origin
+  return undefined
+}
+
 export function isLocal(url: string) {
   const host = webURL(url)?.hostname ?? ''
   return /^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1\])$/.test(host) || host.endsWith('.localhost')

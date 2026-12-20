@@ -130,6 +130,14 @@ Arc Rebuilt is a development build. It has no automatic security update channel.
 
 Closing an active pin stores its last page in a window-local list of up to 50 recently closed pins. ⇧⌘T restores it in sequence with closed Today tabs and Peeks. The list is discarded on window close or when that Profile’s history is cleared. Normal navigation history uses the same on-disk policy as other tabs.
 
+### Links to other apps
+
+A click can open email, phone, text message, FaceTime, Spotify, Apple Music or iTunes Store links. **Open** passes the complete address to the default app once. The address can include recipients, a draft and other private details. The other app may handle the request immediately. **Cancel** or Escape keeps the link in the browser.
+
+**Always open** is available for a direct link from HTTPS or a local development site. The Profile remembers the site's origin, link type and receiving app's display name. It does not save the message in the permission. The browser asks again if the handler name changes. A button or a link rewritten by a page requires a separate confirmation. An Incognito choice ends with its window.
+
+To revoke a choice, open **Site Control Center**, click the connection status, and change the app’s entry to **Ask** or **Block**. Switching tabs or leaving the page cancels a pending app request.
+
 ## Playback and calls
 
 The mini player uses audio and video elements and the website’s Media Session handlers. On web pages, the app observes handler registration and whether a site’s successful camera or microphone request still has live tracks. The app does not initiate those requests. No stream, recording or device identifier goes to the sidebar. It receives player text, playback status and which controls the page supports. Click the site icon to go back to the tab. Closing the player for a call hides the controls without hanging up or turning off the camera or microphone. Manage access in Site Control Center.

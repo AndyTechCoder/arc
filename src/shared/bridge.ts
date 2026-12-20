@@ -150,16 +150,7 @@ export interface LinkMessage {
   childPageId?: ID
   url: string
   rect?: { x: number; y: number; width: number; height: number }
-  where:
-    | 'current'
-    | 'foreground'
-    | 'background'
-    | 'little'
-    | 'peek'
-    | 'split'
-    | 'window'
-    | 'private'
-    | 'external'
+  where: 'current' | 'foreground' | 'background' | 'little' | 'peek' | 'split' | 'window' | 'private'
   spaceId?: string
 }
 export interface PermissionRequest {
@@ -169,6 +160,7 @@ export interface PermissionRequest {
   permission: string
   label: string
   device?: import('./devices').DeviceQuestion
+  application?: { scheme: import('./appLinks').AppScheme; remember: boolean }
 }
 export interface MediaStatus {
   playing: boolean

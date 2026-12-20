@@ -1,4 +1,5 @@
 import { type Grant, type Profile, type SitePreferences } from '../../shared/types'
+import { appGrantLabel } from '../../shared/appLinks'
 import { isDeviceType } from '../../shared/devices'
 import { setGrant, siteGrant } from '../../shared/permissions'
 import { patchWorkspace } from '../store'
@@ -44,7 +45,7 @@ export function SitePermissions({
     ...permissions,
     ...Object.keys(active ?? {})
       .filter((key) => key !== 'media' && !permissions.some(([k]) => k === key))
-      .map((key) => [key, key === 'media' ? 'Camera and microphone' : key] as const),
+      .map((key) => [key, appGrantLabel(key) ?? key] as const),
   ]
   return (
     <div className="site-permissions">

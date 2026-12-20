@@ -179,3 +179,10 @@
   outline: 2px solid #9ea3ff;
   outline-offset: 1px;
 }
+
+.app-link .permission-actions {
+  margin-top: 14px;
+}
+.app-link .permission-actions button:nth-child(3) {
+  grid-column: 1 / -1;
+}

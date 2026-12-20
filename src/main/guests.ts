@@ -31,6 +31,7 @@ import { trackField } from './formFields'
 import { handleExtensionKey, pageMenu, windowAction } from './menus'
 import { watchMenuTarget, picture } from './pageMedia'
 import { watchPlayer, exitPlayer } from './player'
+import { appLinkFocus, openAppLink, watchAppLinks } from './appLinks'
 import { profileSession } from './sessions'
 import { applyPageFilters } from './filters'
 import { pageShortcuts } from './shortcutChoice'
@@ -92,6 +93,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   sheetFocus(ctx, guest, settings.active && settings.visible)
   displayFocus(guest, settings.active && settings.visible)
   deviceFocus(guest, settings.active && settings.visible)
+  appLinkFocus(guest, settings.active && settings.visible)
   setPreviewVisible(settings.id, settings.visible)
   guestPreferences.set(settings.id, settings)
 }
@@ -159,10 +161,13 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     ctx = next
   })
   guest.setWindowOpenHandler(({ url, disposition, features, postBody }) => {
-    if (url !== 'about:blank' && !webURL(url)) return { action: 'deny' }
+    const source = launches.get(guest)
+    if (url !== 'about:blank' && !webURL(url)) {
+      if (source && !postBody) openAppLink(guest, source.profileId, url)
+      return { action: 'deny' }
+    }
     const pref = guestPreferences.get(guest.id)
     const peek = pref?.pinned && pref.peek
-    const source = launches.get(guest)
     const popup = features && disposition === 'new-window'
     if (nativeEnabled(ctx) && source && !popup && !peek && ctx.options.mode !== 'little') {
       const { profileId } = source
@@ -474,7 +479,10 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   watchBluetooth(guest)
   bindInput(ctx, guest)
   if (file) guest.setWindowOpenHandler(() => ({ action: 'deny' }))
-  else handleNewWindow(ctx, guest)
+  else {
+    watchAppLinks(guest, launch.profileId)
+    handleNewWindow(ctx, guest)
+  }
   watchMenuTarget(guest)
   watchPlayer(ctx, guest)
   watchVideoPicture(guest)
@@ -485,7 +493,8 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
     }
     if (webURL(url)) return
     event.preventDefault()
-    if (/^(?:mailto|tel|sms):/i.test(url)) send(ctx, 'link', { url, where: 'external', id })
+    if (!event.initiator || event.initiator === guest.mainFrame)
+      openAppLink(guest, launch.profileId, url)
   })
   guest.on('will-redirect', (event, url, _inPlace, main) => {
     if (main && (file || !webURL(url))) event.preventDefault()

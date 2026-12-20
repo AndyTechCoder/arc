@@ -1,0 +1,92 @@
+import { app, shell, type WebContents } from 'electron'
+import { appGrant, appLink, isAppScheme, type AppScheme } from '../shared/appLinks'
+import { secureWebOrigin, webURL } from '../shared/urls'
+import { canFocusChild } from './desktopFrame'
+import { cancelAppLink, requestSitePermission } from './sessions'
+import { fromGuest, send, whenMoved } from './windows'
+
+const active = new WeakSet<WebContents>()
+const clicks = new WeakMap<WebContents, { at: number; origin: string; href?: string }>()
+
+export function appLinkFocus(guest: WebContents, selected: boolean) {
+  if (selected) active.add(guest)
+  else {
+    active.delete(guest)
+    clicks.delete(guest)
+    cancelAppLink(guest)
+  }
+}
+
+function handler(scheme: AppScheme) {
+  // Ask Launch Services about the scheme alone. The destination and
+  // message are never part of the grant or forwarded to the shell UI.
+  try {
+    const raw = app.getApplicationNameForProtocol(scheme).trim()
+    if (raw && raw.length <= 100 && !/[\p{Cc}\p{Cf}]/u.test(raw)) return raw
+  } catch {
+    // The OS may have no registered application for this scheme.
+  }
+  return undefined
+}
+
+export function watchAppLinks(guest: WebContents, profileId: string) {
+  // Some music players navigate a temporary frame from a button click.
+  // An embedded page cannot start this on the main document's behalf.
+  guest.on('will-frame-navigate', (event) => {
+    if (event.isMainFrame || !isAppScheme(event.url.slice(0, event.url.indexOf(':') + 1))) return
+    event.preventDefault()
+    if (event.initiator === guest.mainFrame) openAppLink(guest, profileId, event.url, true)
+  })
+  guest.ipc.on('arc:app-click', (e, text: string) => {
+    if (e.senderFrame !== guest.mainFrame || !active.has(guest)) return
+    const origin = webURL(guest.getURL())?.origin
+    if (!origin) return
+    const click = { at: performance.now(), origin, href: appLink(text)?.href }
+    clicks.set(guest, click)
+    // A page may cancel the click and keep the original document alive.
+    if (click.href)
+      setTimeout(() => {
+        if (clicks.get(guest) === click) clicks.delete(guest)
+      }, 1500).unref()
+  })
+  guest.on('did-navigate', () => clicks.delete(guest))
+  whenMoved(guest, () => appLinkFocus(guest, false))
+}
+
+export function openAppLink(guest: WebContents, profileId: string, text: string, frame = false) {
+  const target = appLink(text)
+  if (!target) return
+  const click = clicks.get(guest)
+  clicks.delete(guest)
+  const owner = fromGuest(guest)
+  if (!click || !owner || owner.shieldPages || performance.now() - click.at > 1500) return
+  const { origin } = click
+  const { scheme, href } = target
+  const selected = () =>
+    active.has(guest) &&
+    canFocusChild(owner.window) &&
+    fromGuest(guest) === owner &&
+    webURL(guest.getURL())?.origin === origin
+  if (!selected()) return
+  const name = handler(scheme)
+  if (!name) {
+    send(owner, 'toast', 'No app is set to open ' + scheme.slice(0, -1) + ' links.')
+    return
+  }
+  cancelAppLink(guest)
+  // Buttons and rewritten URLs must be explicitly approved each time.
+  // Only a direct click from a trustworthy site can use Always open.
+  const remember = !frame && click.href === href && !!secureWebOrigin(origin)
+  requestSitePermission(
+    owner,
+    profileId,
+    guest,
+    origin,
+    [appGrant(scheme, name)],
+    (allow) => {
+      if (!allow) return
+      void shell.openExternal(href).catch(() => send(owner, 'toast', 'Couldn’t open ' + name + '.'))
+    },
+    { name, scheme, remember, valid: () => selected() && handler(scheme) === name },
+  )
+}

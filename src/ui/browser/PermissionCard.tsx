@@ -1,4 +1,4 @@
-import { LockKeyhole } from 'lucide-react'
+import { ExternalLink, LockKeyhole } from 'lucide-react'
 import { type MouseEvent } from 'react'
 import { current, get, request, update, useUI, present } from '../store'
 import { webURL } from '../../shared/urls'
@@ -21,7 +21,10 @@ export function PermissionCard({ pageId }: { pageId: ID }) {
   const { origin, label, id, guestId } = permission
   const host = webURL(origin)?.host
   // Use the security origin, never a site's mutable title, in a grant.
-  const question = 'Allow ' + host + ' to ' + label + '?'
+  const { application } = permission
+  const question = application
+    ? '“' + host + '” wants to open “' + label + '”'
+    : 'Allow ' + host + ' to ' + label + '?'
   function answer(allow: boolean, save: boolean) {
     if (current().status?.guestId !== guestId || !get().permissions.some((p) => p.id === id)) return
     update((s) => {
@@ -29,6 +32,35 @@ export function PermissionCard({ pageId }: { pageId: ID }) {
     })
     void request('permission', { id, allow, save })
   }
+  if (application)
+    return (
+      <section className="permission app-link" role="dialog" aria-label={question}>
+        <div className="permission-question">
+          <span className="permission-badge">
+            <ExternalLink aria-hidden size={15} />
+          </span>
+          <h3>
+            <bdi>“{host}”</bdi> wants to open <bdi>“{label}”</bdi>
+          </h3>
+        </div>
+        <div className="permission-actions">
+          <button className="grant" onClick={() => answer(true, false)}>
+            Open
+          </button>
+          {application.remember && (
+            <button
+              onClick={() => answer(true, true)}
+              data-tip="Allow this site to open these links in this app"
+            >
+              Always open
+            </button>
+          )}
+          <button aria-keyshortcuts="Escape" onClick={() => answer(false, false)}>
+            Cancel
+          </button>
+        </div>
+      </section>
+    )
   async function options(e: MouseEvent) {
     e.preventDefault()
     const box = e.currentTarget.getBoundingClientRect()

@@ -303,6 +303,10 @@ export function escape() {
     const question = s.permissions.find(
       (p) => p.guestId === status?.guestId && p.origin === webURL(page?.url ?? '')?.origin,
     )
+    if (question?.application) {
+      void request('permission', { id: question.id, allow: false, save: false })
+      return
+    }
     if (question?.device) {
       void request('deviceChoice', { id: question.id, action: 'cancel' })
       return

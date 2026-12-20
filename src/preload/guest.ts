@@ -10,6 +10,7 @@ import './shortcutChoice'
 import './videoPicture'
 import './tint'
 import './zap'
+import { isAppScheme } from '../shared/appLinks'
 import { modifiedClick } from '../shared/linkPreview'
 import './translation'
 import { permitsQuote, quoteSelection } from '../shared/quotes'
@@ -174,7 +175,13 @@ function linkIn(event: MouseEvent) {
 function handleLink(event: MouseEvent) {
   if (!event.isTrusted || event.defaultPrevented || event.button > 1) return
   const link = linkIn(event)
-  if (!link || !['https:', 'http:'].includes(link.protocol)) return
+  if (!link || !['https:', 'http:'].includes(link.protocol)) {
+    // Let page handlers cancel the default navigation. A direct app link
+    // must still match the final address if a site has a saved grant.
+    if (window === top && config.visible && /^https?:$/.test(location.protocol))
+      ipcRenderer.send('arc:app-click', link && isAppScheme(link.protocol) ? link.href : '')
+    return
+  }
   const where =
     modifiedClick(
       {
