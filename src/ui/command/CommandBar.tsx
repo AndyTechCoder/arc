@@ -137,6 +137,31 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const showInfo =
     !developer && !siteHint && !scope && !notice && !state.data.settings.suggestionsNoticeDismissed
   useLayoutEffect(() => {
+    // A newly shown WebContentsView can advance to the first window
+    // button *after* React has focused the field. Keep initial native
+    // focus in the open dialog, without resetting a URL selection.
+    const restore = () => {
+      const field = input.current
+      const dialog = panel.current
+      if (
+        !field ||
+        !dialog ||
+        dialog.contains(document.activeElement) ||
+        document.querySelector('dialog:modal') ||
+        !document.hasFocus()
+      )
+        return
+      field.focus({ preventScroll: true })
+    }
+    const check = () => queueMicrotask(restore)
+    window.addEventListener('focus', check)
+    document.addEventListener('focusin', check)
+    return () => {
+      window.removeEventListener('focus', check)
+      document.removeEventListener('focusin', check)
+    }
+  }, [])
+  useLayoutEffect(() => {
     const field = input.current!
     field.focus()
     if (selectAll.current) {

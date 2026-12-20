@@ -16,6 +16,25 @@ async function show(guest: WebContents, action: Action) {
   await tools.executeJavaScript(command).catch(() => {})
 }
 
+// A docking request can resize the page before Electron publishes the
+// inspector's WebContents. Preserve the user's toggle until that same
+// inspector is ready, and give it up if it closed in the meantime.
+function openingFrontend(guest: WebContents) {
+  return new Promise<WebContents | undefined>((resolve) => {
+    const opened = () => finish(true)
+    const cancel = () => finish(false)
+    function finish(ready: boolean) {
+      guest.off('devtools-opened', opened)
+      guest.off('devtools-closed', cancel)
+      guest.off('destroyed', cancel)
+      resolve(ready && !guest.isDestroyed() ? (guest.devToolsWebContents ?? undefined) : undefined)
+    }
+    guest.once('devtools-opened', opened)
+    guest.once('devtools-closed', cancel)
+    guest.once('destroyed', cancel)
+  })
+}
+
 export async function developerTools(guest: WebContents, action: Action, native: boolean) {
   if (!guest.isDevToolsOpened()) {
     guest.once('devtools-opened', () => void show(guest, action))
@@ -26,8 +45,8 @@ export async function developerTools(guest: WebContents, action: Action, native:
     else guest.openDevTools({ mode: 'detach' })
     return
   }
-  const tools = guest.devToolsWebContents
-  if (!tools || tools.isDestroyed()) return
+  const tools = guest.devToolsWebContents ?? (await openingFrontend(guest))
+  if (!tools || tools.isDestroyed() || guest.isDestroyed() || guest.devToolsWebContents !== tools) return
   // Chromium's DevToolsWindow::ToggleDevToolsWindow closes a docked
   // inspector and activates a floating one. Inspect forces it open.
   if (action !== 'inspect') {
