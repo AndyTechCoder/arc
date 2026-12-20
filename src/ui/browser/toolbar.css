@@ -348,14 +348,14 @@
 .site-extensions {
   margin-bottom: 15px;
 }
-.site-extensions h3 button {
+.site-card :is(.site-extensions, .site-preferences) h3 button {
+  transition: opacity 0.16s ease-out;
   color: var(--site-sub);
   opacity: 0;
   font-weight: 500;
   font-size: 12px;
 }
-.site-extensions:hover h3 button,
-.site-extensions:focus-within h3 button {
+.site-card :is(.site-extensions, .site-preferences):is(:hover, :focus-within) h3 button {
   opacity: 1;
 }
 .site-ext {

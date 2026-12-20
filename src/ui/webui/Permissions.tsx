@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react'
 import {
   Bell,
+  Activity,
+  CodeXml,
+  Image as ImageIcon,
+  AppWindow,
+  RefreshCcw,
+  Volume2,
+  Monitor,
+  HardDrive,
   Gamepad2,
   Usb,
   Bluetooth,
@@ -20,7 +28,7 @@ import {
 } from 'lucide-react'
 import { settingsPages, type SettingsRoute } from '../../shared/browserSettings'
 import { isDeviceType } from '../../shared/devices'
-import { setGrant, siteGrant } from '../../shared/permissions'
+import { setGrant, siteGrant, permissionDefault } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
 import { asAddress, webURL } from '../../shared/urls'
 import { notifyError, request, toast, useUI } from '../store'
@@ -37,11 +45,39 @@ const categories: Permission[] = [
   { route: 'content/location', key: 'geolocation', description: 'see your location', icon: MapPin },
   { route: 'content/camera', key: 'media:video', description: 'use your camera', icon: Camera },
   { route: 'content/microphone', key: 'media:audio', description: 'use your microphone', icon: Mic },
+  { route: 'content/sensors', key: 'sensors', description: 'use motion sensors', icon: Activity },
   {
     route: 'content/notifications',
     key: 'notifications',
     description: 'send notifications',
     icon: Bell,
+  },
+  { route: 'content/javascript', key: 'javascript', description: 'use JavaScript', icon: CodeXml },
+  { route: 'content/images', key: 'images', description: 'show images', icon: ImageIcon },
+  {
+    route: 'content/popups',
+    key: 'popups',
+    description: 'open separate pop-up windows',
+    icon: AppWindow,
+  },
+  {
+    route: 'content/backgroundSync',
+    key: 'background-sync',
+    description: 'sync in the background',
+    icon: RefreshCcw,
+  },
+  { route: 'content/sound', key: 'sound', description: 'play sound', icon: Volume2 },
+  {
+    route: 'content/screenWakeLock',
+    key: 'screen-wake-lock',
+    description: 'keep the screen awake',
+    icon: Monitor,
+  },
+  {
+    route: 'content/persistentStorage',
+    key: 'persistent-storage',
+    description: 'store persistent data',
+    icon: HardDrive,
   },
   {
     route: 'content/clipboard',
@@ -79,7 +115,10 @@ const categories: Permission[] = [
   },
 ]
 function description(item: Permission, blocked?: boolean) {
-  return (blocked ? 'Don’t allow sites to ' : 'Sites can ask to ') + item.description
+  const direct = permissionDefault(item.key) === 'allow'
+  return (
+    (blocked ? 'Don’t allow sites to ' : direct ? 'Sites can ' : 'Sites can ask to ') + item.description
+  )
 }
 
 function exceptions(p: Profile, key: string) {
@@ -209,6 +248,39 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
   )
 }
 
+export function SitePermissionRows({ profile: p, origin }: { profile: Profile; origin: string }) {
+  const grants = p.sites[origin]?.permissions
+  return categories.map((item) => (
+    <Row key={item.key} label={settingsPages[item.route]} icon={item.icon}>
+      <select
+        aria-label={settingsPages[item.route]}
+        value={siteGrant(grants, item.key) ?? 'default'}
+        onChange={(e) => {
+          const value = e.target.value
+          siteEdit(p.id, origin, (s) =>
+            setGrant(
+              (s.permissions ??= {}),
+              item.key,
+              value === 'default' ? undefined : (value as Grant),
+            ),
+          )
+        }}
+      >
+        <option value="default">
+          {p.blockedPermissions?.includes(item.key)
+            ? 'Block'
+            : permissionDefault(item.key) === 'allow'
+              ? 'Allow'
+              : 'Ask'}{' '}
+          (default)
+        </option>
+        <option value="allow">{isDeviceType(item.key) ? 'Can ask' : 'Allow'}</option>
+        <option value="deny">Block</option>
+      </select>
+    </Row>
+  ))
+}
+
 // List actual cookie domains alongside saved permission origins. Never infer
 // how much site storage exists from the number of cookies.
 function AllSites({ profile: p }: SectionProps) {
@@ -268,7 +340,6 @@ function AllSites({ profile: p }: SectionProps) {
       {sites.map((site) => {
         const count = map.get(site)!
         const saved = p.sites[site]
-        const grants = saved?.permissions
         return (
           <section key={site} className="ws-site-list">
             <Jump
@@ -287,30 +358,7 @@ function AllSites({ profile: p }: SectionProps) {
             />
             {active === site && (
               <div className="ws-expanded">
-                {categories.map((item) => (
-                  <Row key={item.key} label={settingsPages[item.route]} icon={item.icon}>
-                    <select
-                      aria-label={settingsPages[item.route]}
-                      value={siteGrant(grants, item.key) ?? 'default'}
-                      onChange={(e) => {
-                        const value = e.target.value
-                        siteEdit(p.id, site, (s) =>
-                          setGrant(
-                            (s.permissions ??= {}),
-                            item.key,
-                            value === 'default' ? undefined : (value as Grant),
-                          ),
-                        )
-                      }}
-                    >
-                      <option value="default">
-                        {p.blockedPermissions?.includes(item.key) ? 'Block' : 'Ask'} (default)
-                      </option>
-                      <option value="allow">{isDeviceType(item.key) ? 'Can ask' : 'Allow'}</option>
-                      <option value="deny">Block</option>
-                    </select>
-                  </Row>
-                ))}
+                <SitePermissionRows profile={p} origin={site} />
                 {confirm ? (
                   <>
                     <Row

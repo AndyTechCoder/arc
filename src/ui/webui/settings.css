@@ -560,3 +560,88 @@
   padding-inline-start: 60px;
   gap: 20px;
 }
+
+/* Chromium's site page has a 48 pt row pitch. The first-line label
+   starts 96 pt into a desktop card. */
+.web-settings[data-route='content/siteDetails'] .ws-toprow {
+  margin-bottom: 14px;
+}
+.web-settings[data-route='content/siteDetails'] .ws-toprow h2 {
+  font-size: 14px;
+  color: var(--ws-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-site-details h3 {
+  font-size: 13px;
+  font-weight: 500;
+  margin: 0;
+  color: var(--ws-second);
+}
+.ws-site-details {
+  padding-inline: 20px;
+}
+.ws-site-details .site-grants {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 24px;
+}
+.ws-site-details .ws-row {
+  padding: 6px 0 6px 40px;
+}
+.ws-site-details .ws-row select {
+  width: 200px;
+  color: var(--ws-fg);
+  background-color: transparent;
+  border: 1px solid var(--ws-line-button);
+  padding-inline: 10px;
+  border-radius: 6px;
+}
+.ws-site-details .ws-row select option {
+  color: var(--ws-fg);
+  background: var(--ws-card);
+}
+.ws-site-details .ws-row select:hover {
+  background-color: var(--ws-hover);
+}
+.ws-site-details dialog {
+  margin: auto;
+  border: 0;
+  width: min(404px, calc(100vw - 48px));
+  border-radius: 16px;
+  padding: 20px 24px 16px;
+  background: var(--ws-card);
+  color: var(--ws-fg);
+  box-shadow: 0 10px 32px #0004;
+  overflow-wrap: anywhere;
+}
+.ws-site-details dialog::backdrop {
+  background: #0007;
+}
+.ws-site-details dialog p {
+  color: var(--ws-second);
+  margin-top: 14px;
+}
+.ws-site-details .ws-actions {
+  padding: 20px 0 0;
+}
+@container web-settings (max-width: 630px) {
+  .ws-site-details .ws-row {
+    padding-left: 0;
+    gap: 10px;
+  }
+  .ws-site-details .ws-row select {
+    max-width: 48%;
+    padding-inline: 6px;
+  }
+}
+
+.ws-site-details .site-reload-notice {
+  background: var(--ws-select);
+  color: var(--ws-fg);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-block: 10px;
+}

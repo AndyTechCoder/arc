@@ -124,6 +124,8 @@ Under **More Settings → Performance**, Energy Saver turns on at 20% battery wh
 
 When a site asks to open mail, phone or music links, choose **Open** for this request or **Always open** to remember the receiving app. You can [change your choice](docs/privacy.md#links-to-other-apps) under the site lock.
 
+Open **Site Control Center** beside the URL. Hover over **Settings** and click **More**, or choose **… → All Site Settings…**, to manage the current site in a Peek. The permissions and data controls work separately. Changes to JavaScript and images take effect on reload. Use **More Settings → Privacy and security → Site settings** to set defaults and exceptions for the Profile.
+
 To connect a device to a site, choose it in the [device chooser](docs/privacy.md#site-access). Review or block USB, serial, HID and Bluetooth requests under **More Settings → Privacy and security → Site settings**. The lock in Site Control Center includes **Reset Permissions**.
 
 **Settings → General** has separate controls for ads, trackers and cookie banners. Use **Ad Block Settings…** to choose among four [bundled lists](assets/filters/NOTICE.txt) or download optional regional and privacy lists. To allow ads and trackers on one site, open **Site Control Center → Block Ads & Trackers**. See [filtering and downloads](docs/privacy.md) for what stays on your device.

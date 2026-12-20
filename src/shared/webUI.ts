@@ -1,5 +1,5 @@
 import type { PageHistory } from './bridge'
-import { settingsEntry, settingsRoute } from './browserSettings'
+import { settingsEntry, settingsRoute, siteSettingsEntry, siteSettingsOrigin } from './browserSettings'
 
 export type HistoryView = 'date' | 'grouped' | 'syncedTabs'
 export function historyView(url: string): HistoryView | undefined {
@@ -26,6 +26,8 @@ export function extensionsURL(view: string = 'list') {
 
 type Entry = PageHistory['entries'][number]
 export function webUIEntry(url: string): Entry | undefined {
+  const origin = siteSettingsOrigin(url)
+  if (origin) return siteSettingsEntry(origin)
   const settings = settingsRoute(url)
   if (settings !== undefined) return settingsEntry(settings)
   const view = historyView(url)

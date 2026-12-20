@@ -439,6 +439,40 @@ export function serveIPC(
       ctx.library.removeHistory(arg.profileId, arg.url)
       broadcast(ctx.store, 'historyChanged', arg.profileId)
     },
+    siteUsage: async (ctx, { profileId, origin, guestId }) => {
+      const site = webURL(origin)
+      if (ctx.options.mode !== 'browser' || !site || site.origin !== origin)
+        throw Error('Invalid site origin')
+      const ses = profileSession(ctx, profileId)
+      // Query only a matching document in this window. A detached Settings
+      // tab or an open debugger gets just the count. Don't disturb DevTools.
+      const guest = guestId ? guestIfOwned(ctx, guestId) : undefined
+      let bytes: number | undefined
+      if (
+        guest &&
+        guest.session === ses &&
+        webURL(guest.getURL())?.origin === origin &&
+        !guest.debugger.isAttached() &&
+        !guest.isDevToolsOpened()
+      ) {
+        try {
+          const dbg = guest.debugger
+          dbg.attach()
+          try {
+            const { usage } = await dbg.sendCommand('Storage.getUsageAndQuota', { origin })
+            if (Number.isSafeInteger(usage) && usage >= 0) bytes = usage
+          } finally {
+            if (!guest.isDestroyed() && dbg.isAttached()) dbg.detach()
+          }
+        } catch {
+          // Closing the site or opening DevTools can end the query early.
+        }
+      }
+      const cookies = (await ses.cookies.get({ domain: site.hostname })).filter(
+        (c) => c.domain?.replace(/^\./, '') === site.hostname,
+      ).length
+      return { cookies, bytes }
+    },
     siteCounts: async (ctx, profileId) => {
       if (ctx.options.mode !== 'browser') throw Error('Open Settings in a regular window.')
       // Only counts by host cross the process boundary. Never return cookie

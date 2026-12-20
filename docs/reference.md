@@ -456,6 +456,10 @@ The [pinned icon capture](https://github.com/VictorKildahl/cra/issues/695) docum
 
 Electron implements a subset of the Chrome extension APIs. Requested host patterns are read-only. The manual updater checks signatures, asks about additional access and restores the previously loaded version when Chromium rejects an update. Tests use local, signed fixtures and controlled responses. The CRX3 reader was also checked with a public Google Translate package without running that extension.
 
+## Site Control Center
+
+In the [one-minute recording](https://github.com/VictorKildahl/cra/issues/1815), the Settings header shows More near 28 seconds. That command and the final item in the menu at 39 seconds open a site detail page in Peek. The settings page has a 56 pt header, a 680 pt column when there is space, and a 48 pt permission row with a 200 × 36 pt selector. The reconstructed page uses Electron's available permissions and Chromium's storage usage API. The count omits storage outside Chromium's quota system. An existing Peek is preserved by opening a settings tab in that case. Private and standalone windows stay in their local site panel.
+
 ## Command Bar details
 
 The [shadow samples over white](https://github.com/VictorKildahl/cra/issues/1049) show about 12% darkening above the bar, 20% at the sides and 29% below it. The falloff fits a 44 pt standard deviation with a 24 pt vertical offset. The browser test samples 19 locations across three edges of the composed window.

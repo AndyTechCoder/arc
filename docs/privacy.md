@@ -102,7 +102,11 @@ The choice affects every Profile and window, including Incognito. Only a regular
 
 The **All sites** list combines saved site settings with cookie counts grouped by domain. The main process reads cookies from the current Profile. The settings tab receives domain names and counts only. A site using only local storage may be absent. Deleting data for one site may sign you out of related subdomains.
 
+The **All Site Settings** Peek can also show Chromium’s count of bytes in quota-managed storage for the current origin. This figure can exclude local storage and cache files. If a matching page is available in this window and its developer tools are closed, the browser briefly attaches Chromium’s debugger to that page and requests the aggregate usage. It skips this step when another debugger is connected. The origin in the settings address excludes the page path and query. The settings tab receives no cookie names or contents.
+
 ## Site access
+
+The **JavaScript** and **Images** controls add restrictive content policies to HTTP and HTTPS page responses. Reload for changes to take effect. These policies preserve any restrictions already set by the site. They do not stop a running script, remove installed workers or change extension permissions. Responses provided by a service worker can bypass network filters. Pop-up controls apply to separate windows with features requested by the site. Links that open tabs continue to use normal Arc navigation. Muting a tab overrides a site's Sound setting.
 
 A permission request shows the website's host and any nonstandard port. **Not Now** declines this request. **Allow** remembers the choice for this origin in the Profile. Click the information badge or right-click the request for **Allow Once** and **Block**. Using the lock on the card or **Site Control Center** lets you review or change permissions. A site setting changed there also resolves its pending request.
 

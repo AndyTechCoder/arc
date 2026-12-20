@@ -1,5 +1,13 @@
 import type { Grant } from './types'
 
+// Chromium content switches allow ordinary page behavior until blocked.
+// Access to devices, private data and sensors still needs a permission.
+const enabledByDefault = new Set(['javascript', 'images', 'sound', 'popups', 'background-sync'])
+export function permissionDefault(name: string, blocked?: string[]): Grant | undefined {
+  if (blocked?.includes(name)) return 'deny'
+  return enabledByDefault.has(name) ? 'allow' : undefined
+}
+
 export function permissionKeys(name: string, mediaTypes?: string[]) {
   if (name === 'media') {
     const types = mediaTypes?.filter((t) => t === 'audio' || t === 'video')
@@ -21,8 +29,7 @@ export function checkGrants(
 ) {
   // Older settings may contain a joint camera/microphone permission.
   // An explicit decision for a device always takes precedence over it.
-  const allowed = (key: string) =>
-    siteGrant(grants, key) ?? (blocked?.includes(key) ? 'deny' : undefined)
+  const allowed = (key: string) => siteGrant(grants, key) ?? permissionDefault(key, blocked)
   const denied = keys.some((k) => allowed(k) === 'deny')
   const unanswered = keys.filter((k) => !allowed(k))
   return { denied, unanswered, allowed: !denied && keys.length > 0 && !unanswered.length }

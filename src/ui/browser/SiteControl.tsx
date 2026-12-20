@@ -1,3 +1,4 @@
+import { siteSettingsEntry } from '../../shared/browserSettings'
 import { localFile } from '../../shared/localFile'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -39,7 +40,7 @@ import { SitePermissions, siteEdit } from '../settings/Permissions'
 import { hostOf, webURL } from '../../shared/urls'
 import { MAX_PANES } from '../../shared/workspace'
 import { editBoost, execute, zoom } from './actions'
-import { guestAction } from './navigation'
+import { guestAction, peek, openURL } from './navigation'
 import { useActionIcons } from './ExtensionIcon'
 import { developer, orderedExtensions, pinExtension, runExtension, toggleDeveloper } from './site'
 import { extensionMenu } from './extensionMenu'
@@ -176,6 +177,16 @@ function WebControls({ panel }: SiteProps) {
     })
     if (action) execute(action)
   }
+  function allSettings() {
+    if (s.options.mode !== 'browser') {
+      show(true)
+      return
+    }
+    const entry = siteSettingsEntry(origin)
+    // Keep an existing Peek, including unsent edits, in its parent tab.
+    if (s.peek) openURL(entry.url)
+    else peek(entry.url, entry.title)
+  }
   async function more() {
     const result = await request('menu', {
       items: [
@@ -187,8 +198,11 @@ function WebControls({ panel }: SiteProps) {
         {},
         { id: 'extensions', label: 'Manage Extensions…', disabled: incognito },
         { id: 'addExtension', label: 'Add Extension…', disabled: incognito },
+        {},
+        { id: 'siteSettings', label: 'All Site Settings…' },
       ],
     })
+    if (result === 'siteSettings') return allSettings()
     if (result === 'cookies' || result === 'cache') {
       await request('clear', {
         profileId: profile.id,
@@ -317,49 +331,56 @@ function WebControls({ panel }: SiteProps) {
                 ))}
               </div>
             )}
-            <h3>Settings</h3>
-            <div className="site-settings">
-              <Setting
-                title="Developer Mode"
-                enabled={dev}
-                subtitle={dev ? 'On' : 'Off'}
-                onClick={() => toggleDeveloper(page)}
-              >
-                <CodeXml size={19} />
-              </Setting>
-              <Setting
-                title="Block Ads & Trackers"
-                enabled={blocked}
-                subtitle={blocked ? 'On' : 'Off'}
-                onClick={() => {
-                  if (!blocking) {
-                    toast('The built-in ad blocker is off. You can change this in Settings.')
-                    return
-                  }
-                  siteEdit(profile.id, origin, (v) => {
-                    v.blockAds = !blocked
-                  })
-                  void guestAction('reload', page)
-                }}
-              >
-                <ShieldCheck size={19} />
-              </Setting>
-              <Setting
-                title="Automatic Picture-In-Picture"
-                enabled={pip}
-                subtitle={pip ? 'Allowed' : 'Blocked'}
-                onClick={() => {
-                  if (!prefs.pictureInPicture) {
-                    toast('Turn on Picture in Picture in Advanced Settings.')
-                    return
-                  }
-                  siteEdit(profile.id, origin, (v) => {
-                    v.pictureInPicture = !pip
-                  })
-                }}
-              >
-                <PictureInPicture2 size={18} />
-              </Setting>
+            <div className="site-preferences">
+              <h3>
+                Settings
+                <button aria-label="All Site Settings" onClick={allSettings}>
+                  More
+                </button>
+              </h3>
+              <div className="site-settings">
+                <Setting
+                  title="Developer Mode"
+                  enabled={dev}
+                  subtitle={dev ? 'On' : 'Off'}
+                  onClick={() => toggleDeveloper(page)}
+                >
+                  <CodeXml size={19} />
+                </Setting>
+                <Setting
+                  title="Block Ads & Trackers"
+                  enabled={blocked}
+                  subtitle={blocked ? 'On' : 'Off'}
+                  onClick={() => {
+                    if (!blocking) {
+                      toast('The built-in ad blocker is off. You can change this in Settings.')
+                      return
+                    }
+                    siteEdit(profile.id, origin, (v) => {
+                      v.blockAds = !blocked
+                    })
+                    void guestAction('reload', page)
+                  }}
+                >
+                  <ShieldCheck size={19} />
+                </Setting>
+                <Setting
+                  title="Automatic Picture-In-Picture"
+                  enabled={pip}
+                  subtitle={pip ? 'Allowed' : 'Blocked'}
+                  onClick={() => {
+                    if (!prefs.pictureInPicture) {
+                      toast('Turn on Picture in Picture in Advanced Settings.')
+                      return
+                    }
+                    siteEdit(profile.id, origin, (v) => {
+                      v.pictureInPicture = !pip
+                    })
+                  }}
+                >
+                  <PictureInPicture2 size={18} />
+                </Setting>
+              </div>
             </div>
             <footer>
               <button onClick={() => show(true)}>

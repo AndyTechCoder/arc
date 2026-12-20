@@ -1,7 +1,7 @@
 import { type Grant, type Profile, type SitePreferences } from '../../shared/types'
 import { appGrantLabel } from '../../shared/appLinks'
 import { isDeviceType } from '../../shared/devices'
-import { setGrant, siteGrant } from '../../shared/permissions'
+import { setGrant, siteGrant, permissionDefault } from '../../shared/permissions'
 import { patchWorkspace } from '../store'
 import { Choice } from './Fields'
 
@@ -19,6 +19,14 @@ export const permissions = [
   ['serial', 'Serial ports'],
   ['bluetooth', 'Bluetooth devices'],
   ['local-network', 'Local network'],
+  ['sensors', 'Motion sensors'],
+  ['javascript', 'JavaScript'],
+  ['images', 'Images'],
+  ['sound', 'Sound'],
+  ['popups', 'Pop-ups'],
+  ['screen-wake-lock', 'Screen wake lock'],
+  ['persistent-storage', 'Persistent storage'],
+  ['background-sync', 'Background sync'],
 ] as const
 
 export function siteEdit(profileId: string, origin: string, edit: (site: SitePreferences) => void) {
@@ -66,7 +74,11 @@ export function SitePermissions({
               }
             >
               <option value="ask">
-                {profile.blockedPermissions?.includes(key) ? 'Block (default)' : 'Ask'}
+                {profile.blockedPermissions?.includes(key)
+                  ? 'Block (default)'
+                  : permissionDefault(key) === 'allow'
+                    ? 'Allow (default)'
+                    : 'Ask'}
               </option>
               <option value="allow">{isDeviceType(key) ? 'Can ask' : 'Allow'}</option>
               <option value="deny">Block</option>

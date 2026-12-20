@@ -21,6 +21,7 @@ import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
 import { quoteSelection } from '../shared/quotes'
 import { documentURL, webURL } from '../shared/urls'
+import { permissionDefault } from '../shared/permissions'
 import { filePartition, localFile } from '../shared/localFile'
 import { documentSession, documentLocation } from './localDocuments'
 import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
@@ -169,6 +170,16 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     const pref = guestPreferences.get(guest.id)
     const peek = pref?.pinned && pref.peek
     const popup = features && disposition === 'new-window'
+    if (popup && source) {
+      const profile = ctx.shared.data.profiles.find((p) => p.id === source.profileId)
+      const site = webURL(guest.getURL())?.origin
+      if (
+        site &&
+        (profile?.sites[site]?.permissions?.popups ??
+          permissionDefault('popups', profile?.blockedPermissions)) === 'deny'
+      )
+        return { action: 'deny' }
+    }
     if (nativeEnabled(ctx) && source && !popup && !peek && ctx.options.mode !== 'little') {
       const { profileId } = source
       const prefs = nativePreferences(ctx, false, guest.session)

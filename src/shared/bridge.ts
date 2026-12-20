@@ -270,6 +270,7 @@ export interface Requests {
   commandMemory: [{ profileId: ID; query: string }, { choice?: string; usage: Record<string, number> }]
   recordPick: [{ profileId: ID; query: string; choice: string }, void]
   forget: [{ profileId: ID; url: string }, void]
+  siteUsage: [{ profileId: ID; origin: string; guestId?: number }, { cookies: number; bytes?: number }]
   siteCounts: [ID, { domain: string; count: number }[]]
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
   favicon: [{ id: number; url: string }, string | null]

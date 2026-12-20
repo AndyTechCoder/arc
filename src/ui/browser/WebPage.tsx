@@ -1,3 +1,4 @@
+import { permissionDefault } from '../../shared/permissions'
 import { mountPage, nativeBoost } from './nativePage'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { disposeTranslation, translateBatch } from './translate'
@@ -474,7 +475,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     }
   }, [visible, focused, elsewhere, id, runtime?.profileId, page?.url])
   const autoPip = settings.pictureInPicture && site?.pictureInPicture !== false
-  const muted = !!(page?.muted || site?.muted)
+  const blockSound = site?.permissions?.sound ?? permissionDefault('sound', profile?.blockedPermissions)
+  const muted = !!(page?.muted || site?.muted || blockSound === 'deny')
   const zoom = site?.zoom ?? page?.zoom ?? 1
 
   // Keep one guest per page ID. Reordering pins and splitting a tab changes

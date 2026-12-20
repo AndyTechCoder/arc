@@ -18,7 +18,12 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
-import { settingsPages, settingsURL, type SettingsRoute } from '../../shared/browserSettings'
+import {
+  settingsPages,
+  settingsURL,
+  siteSettingsOrigin,
+  type SettingsRoute,
+} from '../../shared/browserSettings'
 import type { Page } from '../../shared/types'
 import { current, get, useUI } from '../store'
 import { execute } from '../browser/actions'
@@ -28,6 +33,7 @@ import { Group, Jump, type SectionProps } from './Rows'
 import { Other } from './Other'
 import { SearchEngineSection } from './Search'
 import { Privacy } from './Privacy'
+import { SiteDetails } from './SiteDetails'
 
 const sections: [SettingsRoute | 'extensions', LucideIcon][] = [
   ['', UserRound],
@@ -111,8 +117,9 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
   const { dark, root, input, reload, narrow, search, reset, query, drawer, expanded } = frame
   const content = useRef<HTMLElement>(null)
   const [scrolled, scroll] = useState(false)
-  const up = parent(route)
-  const active = up ? (parent(up) ?? up) : route
+  const origin = siteSettingsOrigin(page.url)
+  const up = origin ? 'content/all' : parent(route)
+  const active = origin ? 'privacy' : up ? (parent(up) ?? up) : route
   function go(next: SettingsRoute) {
     reset()
     openSettingsRoute(page, next)
@@ -129,7 +136,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
     if (current().page?.id !== page.id || get().panel || !get().focused) return
     if (up) content.current?.querySelector<HTMLButtonElement>('.ws-up')?.focus({ preventScroll: true })
     else if ((root.current?.clientWidth ?? 0) > 980) input.current?.focus({ preventScroll: true })
-  }, [route, page.id, reload])
+  }, [route, page.id, origin, reload])
   useLayoutEffect(() => {
     content.current?.scrollTo(0, 0)
   }, [query])
@@ -178,7 +185,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
       className="web-settings"
       ref={root}
       data-dark={dark}
-      data-route={route}
+      data-route={origin ? 'content/siteDetails' : route}
       data-compact={narrow}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && (drawer || expanded || query)) {
@@ -208,12 +215,18 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
                   >
                     <ArrowLeft size={20} />
                   </button>
-                  <h2>{settingsPages[route]}</h2>
-                  <button className="ws-round" aria-label="Help" onClick={() => execute('helpCenter')}>
-                    <CircleHelp size={18} />
-                  </button>
+                  <h2 title={origin}>{origin ? new URL(origin).host : settingsPages[route]}</h2>
+                  {!origin && (
+                    <button className="ws-round" aria-label="Help" onClick={() => execute('helpCenter')}>
+                      <CircleHelp size={18} />
+                    </button>
+                  )}
                 </div>
-                <Section key={route + profile.id + reload} route={route} profile={profile} go={go} />
+                {origin ? (
+                  <SiteDetails key={origin + profile.id + reload} profile={profile} origin={origin} />
+                ) : (
+                  <Section key={route + profile.id + reload} route={route} profile={profile} go={go} />
+                )}
               </article>
             ) : (
               <Section key={route + profile.id + reload} route={route} profile={profile} go={go} />

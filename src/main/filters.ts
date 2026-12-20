@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { compileOffThread, downloadRules } from './filterDownload'
 import type { WindowContext } from './windows'
+import { permissionDefault } from '../shared/permissions'
 import { applies } from '../shared/contentBlocking'
 import { availableSources, filterSources } from '../shared/filterSources'
 import type { Preferences } from '../shared/types'
@@ -115,6 +116,37 @@ function active(store: WorkspaceStore, profileId: string, origin?: string) {
 }
 
 export function installBlocker(ses: Session, store: WorkspaceStore, profileId: string) {
+  // Add a separate, restrictive policy to page responses. Keep the
+  // server's own directives and policy reports intact. An image or
+  // script preference takes effect at the next document navigation.
+  ses.webRequest.onHeadersReceived(
+    { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame', 'subFrame'] },
+    (request, callback) => {
+      const profile = store.data.profiles.find((p) => p.id === profileId)
+      if (!profile || !request.responseHeaders) return callback({})
+      const guest = request.webContents
+      const top =
+        request.resourceType === 'subFrame' && guest && !guest.isDestroyed()
+          ? webURL(guest.getURL())?.origin
+          : undefined
+      const origin = top ?? webURL(request.url)?.origin
+      if (!origin) return callback({})
+      const rules = profile.sites[origin]?.permissions
+      const blocked = (key: string) =>
+        (rules?.[key] ?? permissionDefault(key, profile.blockedPermissions)) === 'deny'
+      const policy = []
+      if (blocked('javascript')) policy.push("script-src 'none'", "worker-src 'none'")
+      if (blocked('images')) policy.push("img-src 'none'")
+      if (!policy.length) return callback({})
+      const headers = request.responseHeaders
+      const name =
+        Object.keys(headers).find((k) => k.toLowerCase() === 'content-security-policy') ??
+        'Content-Security-Policy'
+      callback({
+        responseHeaders: { ...headers, [name]: [...(headers[name] ?? []), policy.join('; ')] },
+      })
+    },
+  )
   ses.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     (request, callback) => {

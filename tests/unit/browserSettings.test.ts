@@ -6,9 +6,11 @@ import {
   settingsRoute,
   settingsURL,
   settingsEntry,
+  siteSettingsOrigin,
+  siteSettingsEntry,
   type SettingsRoute,
 } from '../../src/shared/browserSettings'
-import { visitWebUI } from '../../src/shared/webUI'
+import { visitWebUI, webUIEntry } from '../../src/shared/webUI'
 import { dnsEndpoint, dnsProviders, resolverChoice, resolverOptions } from '../../src/shared/dns'
 
 test('Settings only accepts named routes and preserves the canonical subpage spelling', () => {
@@ -103,4 +105,41 @@ test('Secure DNS defaults to Chromium automatic with no seeded provider', () => 
     assert.equal(resolverChoice({ mode: 'secure', endpoint }), undefined, String(endpoint))
   }
   assert.equal(resolverChoice({ mode: 'anything' }), undefined)
+})
+
+test('site settings identify one web origin in every navigation entry and never encode a page path', () => {
+  const path = 'arc://settings/content/siteDetails?site='
+  for (const site of ['https://news.example', 'http://127.0.0.1:8567', 'http://[::1]']) {
+    const entry = siteSettingsEntry(site)
+    assert.equal(siteSettingsOrigin(entry.url), site)
+    assert.equal(asAddress('chrome' + entry.url.slice(3)), entry.url)
+    assert.equal(internalURL(entry.url), true)
+    assert.deepEqual(webUIEntry(entry.url), entry)
+    assert.equal(settingsRoute(entry.url), 'content/all')
+    assert.equal(asAddress(path + site), entry.url)
+  }
+  for (const value of [
+    'file:///',
+    'arc://settings',
+    'javascript:void(0)',
+    'https://bad@news.example',
+    'https://news.example/page',
+    'https://news.example?key=2',
+    'https://news.example#id',
+    'https://news.example\\other',
+    'https://news.example:443',
+    'https:////news.example',
+    'https://news.example\n',
+    '',
+  ]) {
+    assert.throws(() => siteSettingsEntry(value))
+    assert.equal(internalURL(path + encodeURIComponent(value)), false)
+  }
+  for (const value of [
+    '%a0%',
+    'https://news.example&allow=1',
+    'https://news.example#redirect',
+    'https://news.example?site=https://other.example',
+  ])
+    assert.equal(webUIEntry(path + value), undefined)
 })

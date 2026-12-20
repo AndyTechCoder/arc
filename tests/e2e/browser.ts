@@ -358,6 +358,21 @@ export const test = base.extend<Fixtures>({
       } else if (uri === '/redirect') {
         res.writeHead(302, { Location: '/next' })
         res.end()
+      } else if (uri === '/content-sample') {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': "style-src 'none'",
+          'Cache-Control': 'no-store',
+        })
+        res.end(`<!doctype html><title>Document rules</title>
+          <style>body{color:rgb(244,55,66)}</style>
+          <script>window.loads=['inline']</script><script src="/ordinary.js"></script>
+          <img id="picture" src="/content-pixel" alt="Pixel">
+          <img id="embedded" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E" alt="Inline">
+          <p>Content sample</p>`)
+      } else if (uri === '/content-pixel') {
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' })
+        res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
       } else if (uri === '/filters' || uri === '/filters-peek') {
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',

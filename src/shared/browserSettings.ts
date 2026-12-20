@@ -9,7 +9,15 @@ export const settingsPages = {
   'content/location': 'Location',
   'content/camera': 'Camera',
   'content/microphone': 'Microphone',
+  'content/sensors': 'Motion sensors',
   'content/notifications': 'Notifications',
+  'content/javascript': 'JavaScript',
+  'content/images': 'Images',
+  'content/popups': 'Pop-ups',
+  'content/backgroundSync': 'Background sync',
+  'content/sound': 'Sound',
+  'content/screenWakeLock': 'Screen wake lock',
+  'content/persistentStorage': 'Persistent storage',
   'content/clipboard': 'Clipboard',
   'content/pointerLock': 'Mouse lock',
   'content/localFonts': 'Fonts on this device',
@@ -37,7 +45,32 @@ const paths = new Map(
   (Object.keys(settingsPages) as SettingsRoute[]).map((route) => [route.toLowerCase(), route]),
 )
 
+// A site detail page is a child of All sites. Its only argument is a
+// canonical web origin. It cannot set preferences by navigation.
+export function siteSettingsOrigin(url: string) {
+  if (url.length > 4096) return
+  const match = /^arc:\/\/settings\/content\/siteDetails\?site=([^&#?\s]+)$/i.exec(url)
+  if (!match) return
+  let value: string
+  try {
+    value = decodeURIComponent(match[1])
+  } catch {
+    return
+  }
+  const parsed = URL.parse(value)
+  if (parsed && (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.origin === value)
+    return parsed.origin
+  return undefined
+}
+
+export function siteSettingsEntry(origin: string) {
+  const url = 'arc://settings/content/siteDetails?site=' + encodeURIComponent(origin)
+  if (siteSettingsOrigin(url) !== origin) throw new Error('Invalid settings origin')
+  return { url, title: 'Settings – ' + new URL(origin).host }
+}
+
 export function settingsRoute(url: string) {
+  if (siteSettingsOrigin(url)) return 'content/all' as const
   const match = /^arc:\/\/settings(?:\/([a-z]+(?:\/[a-z]+)*))?\/?$/i.exec(url)
   if (!match) return
   return paths.get(match[1]?.toLowerCase() ?? '')

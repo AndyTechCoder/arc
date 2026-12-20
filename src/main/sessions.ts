@@ -38,6 +38,8 @@ const pending = new Map<
   }
 >()
 const permissionNames: Record<string, string> = {
+  sensors: 'use motion sensors',
+  'background-sync': 'sync in the background',
   notifications: 'send notifications',
   geolocation: 'know your location',
   'geolocation-approximate': 'know your approximate location',
@@ -54,12 +56,7 @@ const permissionNames: Record<string, string> = {
   'screen-wake-lock': 'keep the screen awake',
   midi: 'access your MIDI devices',
 }
-const implicit = new Set([
-  'fullscreen',
-  'clipboard-sanitized-write',
-  'mediaKeySystem',
-  'background-sync',
-])
+const implicit = new Set(['fullscreen', 'clipboard-sanitized-write', 'mediaKeySystem'])
 
 export function refreshPermissions(ctx: WindowContext) {
   refreshDevices(ctx)

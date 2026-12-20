@@ -40,3 +40,24 @@ test('profile defaults suppress prompts while keeping explicit site exceptions a
   assert.equal(checkGrants(undefined, ['media:video'], blocked).denied, false)
   assert.equal(checkGrants(undefined, ['media:audio', 'media:video'], blocked).denied, true)
 })
+
+test('default content rules never grant a device request and a site can override a Profile block', () => {
+  for (const key of ['javascript', 'images', 'background-sync', 'popups', 'sound']) {
+    assert.equal(checkGrants(undefined, [key]).allowed, true)
+    assert.equal(checkGrants(undefined, [key], [key]).denied, true)
+    assert.equal(checkGrants({ [key]: 'allow' }, [key], [key]).allowed, true)
+    assert.equal(checkGrants({ [key]: 'deny' }, [key]).denied, true)
+  }
+  for (const key of [
+    'sensors',
+    'geolocation',
+    'usb',
+    'media:video',
+    'screen-wake-lock',
+    'persistent-storage',
+  ]) {
+    const prompt = checkGrants(undefined, [key])
+    assert.equal(prompt.allowed, false)
+    assert.deepEqual(prompt.unanswered, [key])
+  }
+})
