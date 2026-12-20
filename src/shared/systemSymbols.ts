@@ -1,6 +1,8 @@
 // Point size and weight select the system drawing. The last two values
 // are the ink box in logical points, independent of AppKit's side bearings.
 export const systemSymbols = {
+  jumpUp: ['arrow.up', 13, 'semibold', 10, 12],
+  jumpDown: ['arrow.down', 13, 'semibold', 10, 12],
   previewSearch: ['magnifyingglass', 12, 'regular', 11.5, 11.5],
   librarySearch: ['magnifyingglass', 15, 'regular', 15, 14.5],
   libraryFilter: ['line.3.horizontal.decrease.circle', 15, 'regular', 15, 15],

@@ -494,6 +494,10 @@ A click starts the flight once the save path is available. Direct navigation get
 
 The separate per-Profile opt-in, first-hover scan, temporary references and restricted Open action are local implementation choices. Browser downloads, recent screenshots and outside items share one hover list. The tests use disposable files to check ordering, revocation, duplicate suppression, replacement, removal and the distinction between the hover list and download history.
 
+### Returning to a tab outside the viewport
+
+The [offscreen tab recording](https://github.com/VictorKildahl/cra/issues/1747) shows the 28 pt pale disc, 5 pt between its edge and the divider, and a dark arrow with a 10 × 12 pt ink box. Its three measured diameters are about 28, 30 and 26 pt. The tooltip follows the tab title, including late title changes. On release the control disappears immediately. The 200 ms scroll can be interrupted. AppKit supplies the arrow where available, with a vector fallback elsewhere.
+
 ## Library Media
 
 The first visit uses the heading and explanatory text from Arc 1.177.0’s HomeButton module. Its asset catalog gives the light and dark card colors (#ffffff and #131418), text (#704067 and #e1cede), Display P3 gradient endpoints (#0047ff and #ff9999), and the translucent Preview toolbar fill (#f8f8f8 or black at 66%). The illustration is original. The folder controls and privacy copy explain the local implementation.

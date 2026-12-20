@@ -391,27 +391,42 @@
   display: grid;
   place-items: center;
   z-index: 2;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: var(--active-fill);
-  box-shadow: var(--active-shadow);
-  backdrop-filter: blur(12px);
-  left: calc(50% - 13px);
-  color: var(--ink);
-  animation: arrive 0.15s var(--spring);
+  left: calc(50% - 14px);
+  background: #eeedf2;
+  color: #101015;
+  box-shadow:
+    0 1px 4px #0002,
+    0 0 0 0.5px #11101914;
+  animation: jump-arrive 120ms ease-out;
+  transition: scale 120ms ease-in-out;
+  app-region: no-drag;
 }
 .jump-to-tab.up {
-  top: 8px;
+  top: 5px;
 }
 .jump-to-tab.down {
-  bottom: 8px;
+  bottom: 5px;
+}
+.jump-to-tab > * {
+  pointer-events: none;
+}
+.jump-to-tab.down > * {
+  translate: 0 0.5px;
 }
 .jump-to-tab:hover {
-  scale: 1.05;
+  scale: 1.07;
 }
 .jump-to-tab:active {
-  scale: 0.94;
+  scale: 0.93;
+}
+@keyframes jump-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
 }
 .favorites {
   margin-bottom: 8px;

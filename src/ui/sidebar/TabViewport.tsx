@@ -1,6 +1,6 @@
 import { RowMotion } from './RowMotion'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import { SystemSymbol } from '../common/SystemSymbol'
 import type { ID, Space } from '../../shared/types'
 import { get, useUI } from '../store'
 
@@ -25,7 +25,7 @@ function frameOf(view: HTMLElement, row: HTMLElement) {
   return { top, bottom: top + row.offsetHeight }
 }
 
-export function showSidebarRow(row: HTMLElement, instant = false) {
+export function showSidebarRow(row: HTMLElement, instant = false, duration = 220) {
   const view = row.closest<HTMLElement>('.space-scroll')
   if (!view) return
   cancel(view)
@@ -43,7 +43,7 @@ export function showSidebarRow(row: HTMLElement, instant = false) {
   }
   const begin = performance.now()
   const draw = (time: number) => {
-    const fraction = Math.max(0, Math.min(1, (time - begin) / 220))
+    const fraction = Math.max(0, Math.min(1, (time - begin) / duration))
     view.scrollTop = end + (start - end) * (1 - fraction) ** 4
     if (fraction < 1) animations.set(view, requestAnimationFrame(draw))
     else animations.delete(view)
@@ -68,7 +68,8 @@ export function TabViewport({ space, active, adding, positions, children }: Prop
   const motion = useUI((s) => s.data.settings.animations)
   const view = useRef<HTMLDivElement>(null)
   const stack = useRef<HTMLDivElement>(null)
-  const [jump, setJump] = useState<'up' | 'down'>()
+  const [jump, setJump] = useState<{ direction: 'up' | 'down'; title: string }>()
+  const returning = useRef(false)
   const reveal = useUI((s) => s.sidebarReveal)
   const previous = useRef<{ spaceId?: ID; request?: typeof reveal }>({})
   const shown = useRef<HTMLElement | null>(null)
@@ -86,12 +87,27 @@ export function TabViewport({ space, active, adding, positions, children }: Prop
       side.classList.toggle('above', y > 0.5)
       side.classList.toggle('below', content.offsetHeight > y + height + 0.5)
       const active = shown.current
+      if (returning.current && animations.has(box)) return
+      returning.current = false
       if (!active || !box.contains(active)) return setJump(undefined)
       const { top, bottom } = frameOf(box, active)
-      setJump(bottom <= y ? 'up' : top >= y + height ? 'down' : undefined)
+      const direction = bottom <= y ? 'up' : top >= y + height ? 'down' : undefined
+      if (!direction) return setJump(undefined)
+      const title = active.getAttribute('aria-label') ?? ''
+      setJump((previous) =>
+        previous?.direction === direction && previous.title === title ? previous : { direction, title },
+      )
     }
     refresh.current = measure
-    const interrupt = () => cancel(box)
+    const interrupt = () => {
+      cancel(box)
+      if (returning.current) measure()
+    }
+    // Page titles can finish loading while the row is outside the viewport.
+    const labels = new MutationObserver((records) => {
+      if (records.some((record) => record.target === shown.current)) measure()
+    })
+    labels.observe(content, { subtree: true, attributes: true, attributeFilter: ['aria-label'] })
     const observer = new ResizeObserver(measure)
     observer.observe(box)
     observer.observe(content)
@@ -102,6 +118,7 @@ export function TabViewport({ space, active, adding, positions, children }: Prop
     return () => {
       cancel(box)
       observer.disconnect()
+      labels.disconnect()
       box.removeEventListener('scroll', measure)
       box.removeEventListener('wheel', interrupt)
       box.removeEventListener('pointerdown', interrupt)
@@ -162,16 +179,32 @@ export function TabViewport({ space, active, adding, positions, children }: Prop
         <button
           type="button"
           aria-label="Scroll to Current Tab"
-          className={'jump-to-tab ' + jump}
+          className={'jump-to-tab ' + jump.direction}
+          data-tip={jump.title}
+          data-tip-cursor
+          onPointerDown={(event) => {
+            if (event.isPrimary && event.button === 0)
+              event.currentTarget.setPointerCapture(event.pointerId)
+          }}
           onClick={() => {
-            if (shown.current) showSidebarRow(shown.current)
+            returning.current = true
+            setJump(undefined)
+            if (shown.current) showSidebarRow(shown.current, false, 200)
           }}
         >
-          {jump === 'up' ? (
-            <ArrowUp size={15} strokeWidth={2.4} />
-          ) : (
-            <ArrowDown size={15} strokeWidth={2.4} />
-          )}
+          <SystemSymbol name={jump.direction === 'up' ? 'jumpUp' : 'jumpDown'}>
+            <svg aria-hidden width="10" height="12" viewBox="0 0 10 12">
+              <path
+                transform={jump.direction === 'up' ? 'rotate(180 5 6)' : undefined}
+                d="M5 1v10m-4-4 4 4 4-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.95"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </SystemSymbol>
         </button>
       )}
     </div>
