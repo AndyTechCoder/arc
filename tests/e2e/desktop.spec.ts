@@ -109,7 +109,10 @@ test('Space creation, Profile isolation, icon search and theme editing', async (
   await p.locator('#new-space-profile').selectOption('new')
   await p.getByLabel('New profile name').fill('Study')
   await d.snap(info.outputPath('new-space.png'))
-  expect((await p.locator('.draft-name').boundingBox())?.y).toBe(231)
+  const nameField = (await p.locator('.draft-name').boundingBox())!
+  expect(nameField.y).toBe(231)
+  expect(nameField.x + nameField.width / 2).toBeCloseTo(114, 1)
+  expect(await p.locator('.draft-form').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
   await p.getByRole('button', { name: 'Create Space' }).click()
   await expect(p.locator('.space-name')).toHaveText('Research')
   expect((await d.snapshot()).profiles).toHaveLength(2)

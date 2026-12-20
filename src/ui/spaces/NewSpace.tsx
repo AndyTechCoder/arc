@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { ChevronDown, CircleUserRound, Info, Palette, Plus } from 'lucide-react'
+import { Info, Plus } from 'lucide-react'
 import { closeItem, moveItems, newProfile, newSpace, selectTab, tabsIn } from '../../shared/workspace'
 import { emptyTheme as startTheme } from '../../shared/themes'
 import type { ID, Theme } from '../../shared/types'
@@ -18,12 +18,13 @@ function CreationArt({ icon, name, creating }: { icon: string; name: string; cre
     const el = ref.current
     if (!el || !creating) return
     const frame = el.parentElement!.getBoundingClientRect()
-    const dy = innerHeight / 2 + 8.5 - frame.top - frame.height / 2
+    // Match the card's centre to the window even if the draft is scrolled.
+    const dy = innerHeight / 2 + 10.5 - frame.top - frame.height / 2
     const frames = Array.from({ length: 169 }, (_, i) => {
       const t = i / 120
       const a = (2 * Math.PI * t) / 0.8
       const progress = 1 - (1 + a) * Math.exp(-a)
-      const height = progress < 0.5 ? 41 + 2 * progress * 68 : 79 + (1 - progress) * 60
+      const height = progress < 0.5 ? 41 + 2 * progress * 68 : 80 + (1 - progress) * 58
       return {
         transform:
           'translateY(' +
@@ -31,27 +32,30 @@ function CreationArt({ icon, name, creating }: { icon: string; name: string; cre
           'px) perspective(150px) rotateX(' +
           180 * progress +
           'deg) scaleY(' +
-          height / 79 +
+          height / 80 +
           ')',
       }
     })
-    const turn = el.animate(frames, { duration: 1400, delay: 300, fill: 'both', easing: 'linear' })
+    // The first motion starts a frame after the 300 ms pause. The same
+    // sample drives distance and angle so the card is edge-on at 530 ms.
+    const turn = el.animate(frames, { duration: 1400, delay: 316, fill: 'both', easing: 'linear' })
     turn.id = 'turn-space-card'
     return () => turn.cancel()
   }, [creating])
+  const mark = icon ? <SymbolMark icon={icon} size={36} /> : Array.from(name.trim())[0]?.toUpperCase()
   return (
-    <div className="draft-art">
+    <div className="draft-art" aria-hidden>
       <div className="turning-card" ref={ref}>
         <div className="art-front">
-          <div />
-          <div />
-          <div />
+          <i className="art-leaf">🌴</i>
+          <i className="art-books">📚</i>
         </div>
-        <div className="art-sheet" />
+        <div className="art-laptop">
+          <span>💻</span>
+          <b>{mark}</b>
+        </div>
         <div className="art-back">
-          <b>
-            {icon ? <SymbolMark icon={icon} size={36} /> : Array.from(name.trim())[0]?.toUpperCase()}
-          </b>
+          <b>{mark}</b>
         </div>
       </div>
     </div>
@@ -134,7 +138,7 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
       return
     }
     setCreating(true)
-    finishTimer.current = window.setTimeout(finish, 2470)
+    finishTimer.current = window.setTimeout(finish, 2370)
   }
   const width = Math.min(innerWidth / 2, s.layout.sidebarWidth)
   return (
@@ -177,7 +181,24 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
               />
             </div>
             <div className="draft-profile">
-              <CircleUserRound size={16} className="draft-label-icon" />
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                className="draft-label-icon"
+                aria-hidden
+                fill="currentColor"
+              >
+                <ellipse cx="5" cy="5.4" rx="1.05" ry="1.85" />
+                <ellipse cx="11" cy="5.4" rx="1.05" ry="1.85" />
+                <path
+                  d="M3.2 9.3c1.6 4.7 8 4.7 9.6 0"
+                  stroke="currentColor"
+                  strokeWidth="1.65"
+                  fill="none"
+                  strokeLinecap="round"
+                />
+              </svg>
               <label htmlFor="new-space-profile">Profile</label>
               <IconButton
                 data-tip-profile=""
@@ -198,7 +219,16 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
                   ))}
                   <option value="new">New Profile…</option>
                 </select>
-                <ChevronDown size={12} />
+                <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden>
+                  <path
+                    d="m1 1 4 4 4-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </div>
             </div>
             {newAccount && (
@@ -218,7 +248,16 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
               className="draft-theme"
               onClick={() => setDrawer('theme')}
             >
-              <Palette className="draft-label-icon" size={16} />
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                className="draft-label-icon"
+                aria-hidden
+                fill="currentColor"
+              >
+                <path d="M6.8 6.8C10.1 3.7 14 .5 15 .8c.9.6-2.2 4.7-5.7 8.4zM6.1 7.5l2.5 2.4-1.4 1.4-2.5-2.5zM.5 14.5c1.2-.6 1.6-1.6 1.8-2.8.1-1 .8-1.8 1.7-2.1L6.4 12c-.4 2.1-2.9 3.3-5.9 2.5Z" />
+              </svg>
               Choose a Theme
               <i className="spacer" />
               <span />
