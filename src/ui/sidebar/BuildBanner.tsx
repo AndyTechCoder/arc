@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react'
+import { type CSSProperties, useEffect, useState } from 'react'
+import { springTiming } from '../../shared/spring'
 import { Check, Heart, X } from 'lucide-react'
 import type { BuildNotice } from '../../shared/updates'
 import { request, useUI, notifyError, patchWorkspace } from '../store'
+
+const motion = {
+  '--offer-open': springTiming(0.352, 0.716, 0.44),
+  '--offer-close': springTiming(0.226, 0.897, 0.22),
+} as CSSProperties
 
 export function BuildBanner() {
   const notice = useUI((s) => s.buildNotice)
@@ -52,6 +58,7 @@ function BuildOffer({ notice }: { notice: BuildNotice }) {
     <div
       className={'build-banner build-offer' + (open ? ' open' : '')}
       role="status"
+      style={motion}
       onMouseEnter={() => point(true)}
       onMouseLeave={() => point(false)}
       onFocus={(e) => {

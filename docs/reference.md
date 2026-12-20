@@ -656,7 +656,9 @@ The [offscreen tab recording](https://github.com/VictorKildahl/cra/issues/1747) 
 
 ### Update notice in the sidebar
 
-[The recording above](https://github.com/VictorKildahl/cra/issues/1747) has a 24 pt update pill below Now Playing. After a 300 ms hover, the panel grows upward to 88 pt. At full size it has a 24 pt header, 32 pt checkbox area and 24 pt action inside 8 pt insets. The light passed across the action at roughly 25.3, 29.3, 33.3 and 37.3 seconds. We approximate it with rotating gradients tinted by the current Space. The panel and player sit behind the same shade when recent files appear.
+[The recording above](https://github.com/VictorKildahl/cra/issues/1747) has a 24 pt update pill below Now Playing. At full size it has a 24 pt header, a 32 pt checkbox area and a 24 pt action inside 8 pt insets. The light passed across the action at roughly 25.3, 29.3, 33.3 and 37.3 seconds. Its offset along opposite edges puts the center of rotation at the top of the button. We approximate it with a soft band and a dimmer center, tinted by the current Space. Its hue and starting angle vary between recordings. The panel and player sit behind the same shade when recent files appear.
+
+In [the 263 pt sidebar recording](https://github.com/VictorKildahl/cra/issues/2206), hover began at 16.835 s and the title started moving at about 17.15 s. Fitting the title’s path gives a 352 ms spring period with 0.716 damping and an overshoot of 2.6 pt. The return uses 226 ms and 0.897 damping. The center of the remaining space tracks the checkbox and button as the panel grows from 24 to 88 pt, keeping the bottom 58 pt from the window’s lower edge. The test checks the intermediate positions on both paths, and the keyboard path with reduced motion.
 
 The control here reads **Automatic Checks**. It only controls the optional daily query to GitHub. The action shows the build number and opens the manual update window. These builds have no signing identity for unattended updates.
 

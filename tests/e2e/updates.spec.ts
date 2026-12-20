@@ -252,25 +252,61 @@ test('the update pill expands above the dock, and the Library shades the player 
   await win.dispose()
   const notice = p.locator('.build-offer')
   await expect(notice).toBeVisible()
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  // Observe the actual height transition and both sets of controls on its
+  // timeline. The toolbar, hit areas and header must move with the artwork.
+  await notice.evaluate((el) => {
+    el.addEventListener('transitionrun', (e) => {
+      if (e.target !== el || !(e instanceof TransitionEvent) || e.propertyName !== 'height') return
+      const anim = el
+        .getAnimations()
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'height')!
+      const time = anim.currentTime
+      const opening = el.classList.contains('open')
+      const points = (opening ? [0, 125, 250, 440] : [0, 70, 125, 220]).map((ms) => {
+        anim.currentTime = ms
+        const { bottom, height } = el.getBoundingClientRect()
+        const title = el.querySelector('.build-message')!.getBoundingClientRect()
+        const action = el.querySelector('.build-view')!.getBoundingClientRect()
+        return { bottom, height, title: title.y, action: action.y }
+      })
+      anim.currentTime = time
+      el.setAttribute(opening ? 'data-grow' : 'data-collapse', JSON.stringify(points))
+    })
+  })
+  async function checkPositions(kind: 'grow' | 'collapse', heights: number[]) {
+    const name = 'data-' + kind
+    await expect(notice).toHaveAttribute(name, /bottom/)
+    const points = JSON.parse((await notice.getAttribute(name))!)
+    for (const [i, height] of heights.entries()) {
+      const r = points[i]
+      expect(r.bottom).toBe(582)
+      expect(Math.abs(r.height - height)).toBeLessThan(1)
+      expect(r.title).toBeCloseTo(582 - r.height, 1)
+      expect(r.action).toBeCloseTo(594 - r.height / 2, 1)
+    }
+  }
   await d.snap(info.outputPath('build-compact.png'))
   const compact = (await notice.boundingBox())!
-  expect(compact).toEqual({ x: 8, y: 557, width: 212, height: 24 })
-  expect((await player.boundingBox())?.y).toBe(516)
+  expect(compact).toEqual({ x: 8, y: 558, width: 212, height: 24 })
+  expect((await player.boundingBox())?.y).toBe(517)
   await notice.hover()
   await expect(notice.locator('.build-message')).toHaveAttribute('aria-expanded', 'true')
   await expect(notice.getByRole('checkbox', { name: 'Automatic Checks' })).toBeVisible()
   await d.snap(info.outputPath('build-expanded.png'))
+  await checkPositions('grow', [24, 74.5, 90.6, 88])
   const expanded = (await notice.boundingBox())!
-  expect(expanded).toEqual({ ...compact, y: 493, height: 88 })
-  expect((await player.boundingBox())!.y).toBe(452)
+  expect(expanded).toEqual({ ...compact, y: 494, height: 88 })
+  expect((await player.boundingBox())!.y).toBe(453)
   expect(await notice.locator('.build-view').boundingBox()).toMatchObject({
     x: 16,
-    y: 549,
+    y: 550,
     width: 196,
     height: 24,
   })
   await p.mouse.move(389, 227)
   await expect.poll(async () => await notice.boundingBox()).toEqual(compact)
+  await checkPositions('collapse', [88, 48.5, 29.9, 24])
   await p.getByRole('button', { name: 'Library', exact: true }).hover()
   await expect(p.locator('.recent-files')).toContainText('Rome.txt')
   await expect(p.locator('.shelf')).toHaveCSS('opacity', '0')
@@ -299,4 +335,31 @@ test('the update pill expands above the dock, and the Library shades the player 
   })
   expect(pulse).toBe(4000)
   await d.snap(info.outputPath('build-dark.png'))
+  await p.mouse.move(400, 228)
+  await expect.poll(async () => await notice.boundingBox()).toEqual(compact)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  // Enter from the keyboard, with the pointer outside the panel. Escape
+  // returns to the message without opening a window or discarding the offer.
+  await p.getByRole('button', { name: 'Library', exact: true }).focus()
+  await p.keyboard.press('Shift+Tab')
+  await expect(notice.locator('.build-close')).toBeFocused()
+  await p.keyboard.press('Shift+Tab')
+  await expect(notice.locator('.build-view')).toBeFocused()
+  await p.keyboard.press('Shift+Tab')
+  await expect(notice.getByRole('checkbox')).toBeFocused()
+  await p.keyboard.press('Shift+Tab')
+  const title = notice.locator('.build-message')
+  await expect(title).toBeFocused()
+  await expect(title).toHaveAttribute('aria-expanded', 'true')
+  expect(await notice.boundingBox()).toEqual(expanded)
+  await p.keyboard.press('Tab')
+  await expect(notice.getByRole('checkbox')).toBeFocused()
+  await p.keyboard.press('Tab')
+  await expect(notice.locator('.build-view')).toBeFocused()
+  await p.keyboard.press('Escape')
+  await expect(title).toBeFocused()
+  await expect(title).toHaveAttribute('aria-expanded', 'false')
+  expect(await notice.boundingBox()).toEqual(compact)
+  await p.keyboard.press('Tab')
+  await expect(notice.locator('.build-close')).toBeFocused()
 })

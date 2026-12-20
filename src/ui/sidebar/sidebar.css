@@ -2263,21 +2263,21 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  margin-block: 8px 9px;
+  margin-block: 8px;
   overflow: clip;
   position: relative;
   app-region: no-drag;
   border-radius: 12px;
   color: var(--ink);
-  background: rgb(var(--rgb) / 0.08);
+  background: rgb(var(--rgb) / 0.1);
   box-shadow:
-    inset 0 0 0 1px rgb(var(--rgb) / 0.1),
-    0 0 0 0.5px rgb(var(--rgb) / 0.08);
+    inset 0 0 0 1px rgb(var(--rgb) / 0.075),
+    0 0 0 0.5px rgb(var(--rgb) / 0.17);
   font-size: 12px;
   line-height: 15px;
   transition:
-    height 175ms cubic-bezier(0.25, 0.68, 0.35, 1),
-    background-color 75ms ease,
+    height var(--offer-close),
+    background-color 120ms ease,
     box-shadow 90ms ease,
     color 100ms ease;
 }
@@ -2289,7 +2289,8 @@
   color: white;
 }
 .build-offer:hover {
-  background: rgb(var(--rgb) / 0.17);
+  background: rgb(var(--rgb) / 0.18);
+  transition-duration: 220ms, 0s, 90ms, 100ms;
 }
 .build-offer.open {
   height: 88px;
@@ -2299,13 +2300,14 @@
     0 0 0 0.75px rgb(var(--rgb) / 0.08),
     0 2px 6px #0001;
   transition:
-    height 175ms cubic-bezier(0.25, 0.68, 0.35, 1),
+    height var(--offer-open),
     background-color 150ms ease,
     box-shadow 160ms ease,
     color 100ms ease;
 }
 .build-message {
   position: relative;
+  z-index: 1;
   flex: none;
   width: 100%;
   display: grid;
@@ -2316,11 +2318,21 @@
   font-weight: 520;
   color: inherit;
 }
+.app:not(.mac) .build-message {
+  -webkit-text-stroke: 0.065px;
+}
+.mac .build-message {
+  font-weight: 470;
+  letter-spacing: 0.005em;
+}
 .build-offer.open .build-message {
   box-shadow: inset 0 -1px rgb(var(--rgb) / 0.14);
 }
 .build-offer-options {
-  flex: none;
+  /* Center both controls in the space below the 24 pt header. As the
+     panel grows, they travel half the distance of its top edge. */
+  position: absolute;
+  inset: calc(50% - 20px) 0 auto;
   padding: 0 8px 8px;
   display: grid;
   grid-template-rows: 32px 24px;
@@ -2329,7 +2341,7 @@
 }
 .build-offer.open .build-offer-options {
   opacity: 1;
-  transition-delay: 40ms;
+  transition: opacity 155ms linear;
 }
 .build-offer-options label {
   position: relative;
@@ -2384,26 +2396,27 @@
   width: 128%;
   aspect-ratio: 1;
   left: 50%;
-  top: 50%;
+  top: 0;
   translate: -50% -50%;
-  background:
-    radial-gradient(
-      circle at center,
-      color-mix(in srgb, var(--offer-peak) 38%, var(--offer-low)),
-      transparent 12%
+  /* A soft band rotating about the top edge, with a fixed dip at
+     its pivot. At 231 pt the two falloffs measure 27 and 24 pt. */
+  background: var(--offer-peak);
+  mask-image:
+    linear-gradient(
+      transparent 19%,
+      #0002 31.6%,
+      #0005 36.2%,
+      #000a 40.8%,
+      #000e 45.4%,
+      #000 50%,
+      #000e 54.6%,
+      #000a 59.2%,
+      #0005 63.8%,
+      #0002 68.4%,
+      transparent 81%
     ),
-    radial-gradient(
-      ellipse 13% 41% at 50% 17%,
-      var(--offer-peak) 12%,
-      color-mix(in srgb, var(--offer-peak) 90%, transparent) 44%,
-      transparent
-    ),
-    radial-gradient(
-      ellipse 13% 41% at 50% 83%,
-      var(--offer-peak) 12%,
-      color-mix(in srgb, var(--offer-peak) 90%, transparent) 44%,
-      transparent
-    );
+    radial-gradient(circle closest-side, #0005, #0006 8%, #0009 16%, #000d 25%, #000f 43%);
+  mask-composite: intersect;
 }
 .build-offer.open .build-view::before {
   animation: update-shine 4s linear infinite;
@@ -2413,10 +2426,10 @@
 }
 @keyframes update-shine {
   from {
-    transform: rotate(-65deg);
+    transform: rotate(16deg);
   }
   to {
-    transform: rotate(115deg);
+    transform: rotate(196deg);
   }
 }
 .build-view::after {
@@ -2439,6 +2452,7 @@
   text-shadow: 0 0.5px 2px #10102170;
 }
 .build-offer .build-close {
+  z-index: 2;
   opacity: 0;
   top: 12px;
   right: 2px;
