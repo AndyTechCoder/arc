@@ -266,7 +266,7 @@ export function ArchiveIcon() {
 }
 export const PlusIcon = (props: Shape) => (
   <Symbol {...props}>
-    <path d="M9.8 5.43v10.28M4.76 10.57H14.84" strokeWidth="1.79" />
+    <path d="M9.81 5.41v10.3M4.73 10.56h10.16" strokeWidth="var(--new-tab-stroke, 1.81)" />
   </Symbol>
 )
 export const AddSpaceIcon = (props: Shape) => (
