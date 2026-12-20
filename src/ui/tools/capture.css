@@ -309,6 +309,46 @@
   max-width: none;
   border-radius: 7px;
 }
+.capture-edit-card .easel-bar .icon-btn {
+  border-radius: 6px;
+  color: #f2f2f5;
+}
+.capture-edit-card .easel-bar .icon-btn[data-key]::after {
+  bottom: 3px;
+  right: 2.5px;
+}
+.capture-edit-card .easel-colors {
+  width: 182px;
+  height: 71px;
+  border-radius: 8px;
+  z-index: 6;
+}
+.capture-edit-card .easel-colors .color-tip {
+  position: absolute;
+  bottom: -4px;
+  width: 10px;
+  height: 10px;
+  background: #000;
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+.capture-edit-card .easel-colors.below .color-tip {
+  top: -4px;
+  bottom: auto;
+}
+.capture-edit-card .easel-colors button {
+  box-shadow: inset 0 0 0 1px #ffffff35;
+}
+.capture-edit-card .easel-colors button:nth-of-type(n + 7) {
+  translate: 13px 0;
+}
+.capture-edit-card .easel-colors button:not(:first-of-type) svg {
+  color: #040509;
+  stroke-width: 2.65;
+}
+.capture-edit-card .easel-frame.ellipse {
+  border-radius: 50%;
+}
 .capture-edit-card .easel-bar .icon-btn:hover:not(.chosen) {
   background: #393a58;
 }
@@ -324,7 +364,7 @@
   background: #5cbfe715;
   box-shadow: none;
 }
-.capture-edit-card .easel-frame.text .corner::before {
+.capture-edit-card .easel-frame[data-object] .corner::before {
   width: 4px;
   height: 4px;
   background: #10151a;

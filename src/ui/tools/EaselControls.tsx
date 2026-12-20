@@ -1,15 +1,8 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import {
-  ArrowUpRight,
   Check,
-  Circle,
-  Image,
   Minus,
-  MousePointer2,
-  Pencil,
   Plus,
-  Square,
-  Type,
   UserRoundPlus,
   Copy,
   Undo2,
@@ -39,13 +32,13 @@ import { reflow } from './easelDrawing'
 
 export type Tool = EaselObject['kind'] | 'select' | 'hand'
 const tools = [
-  ['select', MousePointer2, 'Pointer'],
-  ['image', Image, 'Image'],
-  ['text', Type, 'Text'],
-  ['ellipse', Circle, 'Ellipse'],
-  ['rectangle', Square, 'Rectangle'],
-  ['arrow', ArrowUpRight, 'Arrow'],
-  ['pen', Pencil, 'Freehand'],
+  ['select', 'Pointer'],
+  ['image', 'Image'],
+  ['text', 'Text'],
+  ['ellipse', 'Ellipse'],
+  ['rectangle', 'Rectangle'],
+  ['arrow', 'Arrow'],
+  ['pen', 'Freehand'],
 ] as const
 export type DrawingTool = (typeof tools)[number][0]
 const letters: Record<DrawingTool, string> = {
@@ -66,10 +59,56 @@ interface DrawingProps {
   duplicate?: () => void
   captures?: { open: boolean; toggle: () => void; canInsert: boolean }
 }
+const marks = {
+  select: <path d="M5.6 1.85v15.2l3.14-3.2 3.86 6.56 3.23-1.85-3.86-6.43 4.18-.1Z" />,
+  image: (
+    <>
+      <rect x="3.25" y="2.86" width="15.1" height="15.1" rx="1.85" />
+      <circle cx="8.1" cy="7.65" r="1.25" />
+      <path d="m6.1 17.8 7.36-8.15a1.16 1.16 0 0 1 1.72.02l3.1 3.5" />
+    </>
+  ),
+  text: (
+    <path
+      strokeWidth="1.74"
+      d="M2.84 15.9 8.25 4.02a3 3 0 0 1 5.49 0l5.44 11.89c1.18 2.9-2.57 4.95-4.1 2.2l-1.16-2.7H8.04l-1.18 2.7c-1.46 2.71-5.25.74-4.02-2.21ZM9.85 10.8h2.36l-1.2-3Z"
+    />
+  ),
+  ellipse: <circle cx="11" cy="11" r="7.12" />,
+  rectangle: <rect x="3.97" y="3.97" width="14.06" height="14.06" strokeLinejoin="miter" />,
+  arrow: (
+    <>
+      <path d="M3.52 18.95 14.7 7.85" />
+      <path d="M10 6.2 19.32 3.55 16.63 12.85Z" stroke="none" fill="currentColor" />
+    </>
+  ),
+  pen: (
+    <path d="m11.12 16.9-6.1-6.46c-2.25-2.63-.57-3.38 1.64-2.07l5.28 3.09c1.65.95 2.76.4 1.53-1.21l-2.21-2.82c-1.13-1.43-.39-2.19 1.11-1.46l4.06 2.1c1.14.61 1.7.13.9-1.08l-1.55-2.2" />
+  ),
+}
+
+function DrawingIcon({ tool }: { tool: DrawingTool }) {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 22 22"
+      stroke="currentColor"
+      fill="none"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      aria-hidden
+    >
+      {marks[tool]}
+    </svg>
+  )
+}
+
 export function DrawingButtons({ tool, choose, duplicate, captures }: DrawingProps) {
   return (
     <>
-      {tools.map(([key, Icon, label]) => {
+      {tools.map(([key, label]) => {
         const extra = key === 'image' && captures
         return (
           <IconButton
@@ -92,7 +131,7 @@ export function DrawingButtons({ tool, choose, duplicate, captures }: DrawingPro
             }
             onClick={() => choose(key)}
           >
-            <Icon size={19} strokeWidth={1.9} fill={key === 'select' ? 'currentColor' : 'none'} />
+            <DrawingIcon tool={key} />
           </IconButton>
         )
       })}
@@ -185,9 +224,12 @@ export function SelectionFrame({
   // In the image editor controls can float over the surrounding scrim.
   const dx = floating ? (innerWidth - view.width) / 2 : 0
   const dy = floating ? (innerHeight - view.height) / 2 : 0
-  const colorsLeft = Math.min(view.width + dx - 188, Math.max(8 - dx, x + w / 2 - 90))
-  const colorsTop =
-    y + dy < 88 ? Math.min(view.height + dy - 130, y + h + 13) : Math.min(view.height + dy - 84, y - 82)
+  const radius = floating ? 91 : 90
+  const colorsLeft = Math.min(view.width + dx - 2 * radius - 8, Math.max(8 - dx, x + w / 2 - radius))
+  const below = y + dy < 88
+  const colorsTop = below
+    ? Math.min(view.height + dy - 130, y + h + 13)
+    : Math.min(view.height + dy - 84, y - (floating ? 85 : 82))
   const chosen = item.style ?? 'body'
   const step = textStyles.indexOf(chosen)
   const next = (dir: 1 | -1) =>
@@ -240,11 +282,17 @@ export function SelectionFrame({
       {colorPicker && (
         <div
           role="group"
-          className="easel-colors"
+          className={'easel-colors' + (below ? ' below' : '')}
           aria-label="Drawing Color"
           style={{ left: colorsLeft, top: Math.max(6 - dy, colorsTop) }}
           onPointerDown={(e) => e.preventDefault()}
         >
+          {floating && (
+            <span
+              className="color-tip"
+              style={{ left: Math.max(13, Math.min(169, x + w / 2 - colorsLeft)) }}
+            />
+          )}
           {shades.map((name) => {
             const label =
               labels[dark && name === 'black' ? 'white' : dark && name === 'white' ? 'black' : name]

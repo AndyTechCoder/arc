@@ -139,7 +139,7 @@ test('dragging defines a text wrap width, blank labels vanish, and Escape stays 
 
 test('native Capture menus move layers in either direction, delete and duplicate without flattening captions', async ({
   desktop: d,
-}) => {
+}, info) => {
   const { p, editor, canvas, frame, note } = await editorOnBlue(d)
   const menu = (x: number, y: number, action: string) =>
     pick(d, () => canvas.click({ position: { x, y }, button: 'right' }), [action])
@@ -157,6 +157,16 @@ test('native Capture menus move layers in either direction, delete and duplicate
   await editor.getByLabel('Ellipse', { exact: true }).click()
   await canvas.click({ position: { x: 317, y: 142 } })
   await expect.poll(tone).toBe('red')
+  const colors = editor.getByRole('group', { name: 'Drawing Color' })
+  const discs = colors.getByRole('button')
+  await expect(discs).toHaveCount(11)
+  await expect(discs.nth(3)).toHaveAttribute('aria-pressed', 'true')
+  await p.mouse.move(20, 20)
+  await d.snap(info.outputPath('capture-tools.png'))
+  await expect.poll(async () => await colors.boundingBox()).toMatchObject({ width: 182, height: 71 })
+  const first = (await discs.first().boundingBox())!
+  const seventh = (await discs.nth(6).boundingBox())!
+  expect([seventh.x - first.x, seventh.y - first.y]).toEqual([13, 26])
   await menu(331, 141, 'Send to Back')
   await expect.poll(tone).toBe('green')
   await menu(370, 150, 'Bring to Front')
