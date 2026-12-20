@@ -1,3 +1,4 @@
+import { listCommandTab } from '../../shared/folderListing'
 import { TabHistory } from '../../shared/tabHistory'
 import { settingsURL, type SettingsRoute } from '../../shared/browserSettings'
 import { webUIEntry, visitWebUI } from '../../shared/webUI'
@@ -67,7 +68,7 @@ export function focusContent() {
   })
 }
 
-export function focusTab(id: ID, pageId?: ID, spaceId?: ID) {
+export function focusTab(id: ID, pageId?: ID, spaceId?: ID, source?: 'command') {
   const state = get()
   const pos = locate(state.data, id, spaceId ?? state.spaceId)
   if (!pos || !tabById(state.data, id)) return
@@ -75,6 +76,7 @@ export function focusTab(id: ID, pageId?: ID, spaceId?: ID) {
     hidePanel(s)
     s.editing = undefined
     selectTab(s.data, id, pos.spaceId, pageId)
+    if (source === 'command' && pos.folderId) listCommandTab(s.data, s.layout, id, pos.spaceId)
     selectInWindow(s, id, pos.spaceId)
     const tab = tabById(s.data, id)!
     for (const page of tab.pages) if (s.awake[page.id]) s.awake[page.id].lastUsed = Date.now()

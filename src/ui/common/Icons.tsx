@@ -125,13 +125,21 @@ export function GithubMark({ size = 16 }: { size?: number }) {
   )
 }
 interface FolderProps {
+  peeked?: boolean
   github?: boolean
   icon?: string
   open?: boolean
   preview?: boolean
   size?: number
 }
-export function FolderIcon({ open = false, preview = false, size = 16, icon, github }: FolderProps) {
+export function FolderIcon({
+  open = false,
+  preview = false,
+  size = 16,
+  icon,
+  github,
+  peeked,
+}: FolderProps) {
   const fill = useId()
   const symbol = symbolName(icon)
   return (
@@ -176,6 +184,13 @@ export function FolderIcon({ open = false, preview = false, size = 16, icon, git
           fill={'url(#' + fill + 'f)'}
           stroke="none"
         />
+        {peeked && !symbol && !github && (
+          <g className="folder-dots" fill="currentColor" stroke="none">
+            <circle cx="4" cy="10" r="1" />
+            <circle cx="8" cy="10" r="1" />
+            <circle cx="12" cy="10" r="1" />
+          </g>
+        )}
       </svg>
       {(symbol || github) && (
         <span className="folder-front folder-symbol">

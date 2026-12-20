@@ -15,6 +15,7 @@ export interface WindowLayout {
   sidebarHidden: boolean
   toolbar: boolean
   folders: Record<ID, boolean>
+  peeked?: Record<ID, ID[]>
   collapsed: Record<ID, boolean>
 }
 

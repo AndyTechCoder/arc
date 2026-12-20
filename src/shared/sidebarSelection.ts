@@ -1,19 +1,19 @@
 import type { ID, Space, Workspace } from './types'
+import { listedChildren, type FolderLayout } from './folderListing'
 import { descendants, profileFor } from './workspace'
 
 export type RowSelection = { multi: ID[]; multiAnchor?: ID }
-type Expansion = { folders: Record<ID, boolean>; collapsed: Record<ID, boolean> }
 
 // Match the order in SpaceRows and Row. Closing a folder leaves the open
 // tab visible underneath it, even when that tab is several levels deep.
-function visiblePins(data: Workspace, space: Space, layout: Expansion, active?: ID) {
+function visiblePins(data: Workspace, space: Space, layout: FolderLayout, active?: ID) {
   function rows(ids: ID[], closed = false): ID[] {
     if (closed) return active && descendants(data, ids).includes(active) ? [active] : []
     return ids.flatMap((id) => {
       const item = data.items[id]
       if (!item) return []
       if (item.kind === 'tab') return [id]
-      return [id, ...rows(item.children, !(layout.folders[id] ?? item.open))]
+      return [id, ...rows(listedChildren(data, item, layout, active))]
     })
   }
   return rows(space.pinned, layout.collapsed[space.id] ?? space.collapsed)
@@ -22,7 +22,7 @@ function visiblePins(data: Workspace, space: Space, layout: Expansion, active?: 
 export function selectRow(
   data: Workspace,
   space: Space,
-  layout: Expansion,
+  layout: FolderLayout,
   active: ID | undefined,
   previous: RowSelection,
   clicked: ID,

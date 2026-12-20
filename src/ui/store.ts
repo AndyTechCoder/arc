@@ -1,3 +1,4 @@
+import { pruneListings } from '../shared/folderListing'
 import { useSyncExternalStore } from 'react'
 import { livePages } from '../shared/pageRetention'
 import {
@@ -354,6 +355,7 @@ export function wake(s: BrowserState, page: Page, profileId: ID) {
 
 function reconcile(s: BrowserState) {
   if (s.options.mode === 'settings') return
+  pruneListings(s.data, s.layout)
   for (const id of Object.keys(s.layout.folders))
     if (s.data.items[id]?.kind !== 'folder') delete s.layout.folders[id]
   for (const id of Object.keys(s.layout.collapsed))
@@ -508,6 +510,7 @@ function commit(edit: Edit, record = false) {
       next.spaceId !== state.spaceId ||
       next.peek !== state.peek ||
       next.little !== state.little ||
+      (next.layout.folders !== state.layout.folders && !!next.layout.peeked) ||
       next.intro !== state.intro ||
       next.selected !== state.selected
         ? produce(next, reconcile)
@@ -588,6 +591,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       s.drag = undefined
       s.find = undefined
       s.layout.folders = {}
+      delete s.layout.peeked
       s.layout.collapsed = {}
       s.permissions = []
       s.status = undefined

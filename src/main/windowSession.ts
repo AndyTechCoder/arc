@@ -1,4 +1,5 @@
 import type { Rectangle } from 'electron'
+import { pruneListings } from '../shared/folderListing'
 import { browserGeometry } from './player'
 import { MIN_WIDTH, MAX_WIDTH } from '../shared/sidebar'
 import { tabById, tabsIn, DEFAULT_WIDTH } from '../shared/workspace'
@@ -81,7 +82,13 @@ export function restoreWindows(raw: unknown, data: Workspace, displays: Rectangl
         selected[id] = value
     }
     const active = selected[space.id] === undefined ? space.activeId : selected[space.id]
-    const { sidebarWidth, toolbar, sidebarHidden, folders, collapsed } = item.layout
+    const { sidebarWidth, toolbar, sidebarHidden, folders, collapsed, peeked } = item.layout
+    const rowState = {
+      folders: flags(folders, (id) => data.items[id]?.kind === 'folder'),
+      collapsed: flags(collapsed, (id) => tabs.has(id)),
+      ...(object(peeked) ? { peeked: { ...peeked } as Record<ID, ID[]> } : {}),
+    }
+    pruneListings(data, rowState)
     out.push({
       frame,
       spaceId: space.id,
@@ -98,8 +105,7 @@ export function restoreWindows(raw: unknown, data: Workspace, displays: Rectangl
           : DEFAULT_WIDTH,
         toolbar: toolbar === true,
         sidebarHidden: sidebarHidden === true,
-        folders: flags(folders, (id) => data.items[id]?.kind === 'folder'),
-        collapsed: flags(collapsed, (id) => tabs.has(id)),
+        ...rowState,
       },
     })
     if (active) activeTabs.add(active)

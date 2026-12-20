@@ -237,7 +237,7 @@ export function listAt(data: Workspace, pos: Position): ID[] | undefined {
   return pos.zone === 'favorites' ? profileFor(data, space).favorites : space[pos.zone]
 }
 
-type Expansion = { folders: Record<ID, boolean>; collapsed: Record<ID, boolean> }
+type Expansion = import('./folderListing').FolderLayout
 
 export function descendants(data: Workspace, ids: ID[], visibleOnly = false, layout?: Expansion): ID[] {
   const result: ID[] = []
@@ -247,6 +247,8 @@ export function descendants(data: Workspace, ids: ID[], visibleOnly = false, lay
     result.push(id)
     if (item.kind === 'folder' && ((layout?.folders[id] ?? item.open) || !visibleOnly)) {
       result.push(...descendants(data, item.children, visibleOnly, layout))
+    } else if (item.kind === 'folder' && layout?.peeked?.[id]) {
+      result.push(...layout.peeked[id])
     }
   }
   return result

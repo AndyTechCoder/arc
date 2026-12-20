@@ -105,7 +105,7 @@ export function runResult(
       else if (split && tab) joinTabs(tab.id, result.id, axis, bar.before)
       else if (bar.destination || state.little)
         openURL(result.page.url, { destination: bar.destination, title: result.title })
-      else focusTab(result.id, undefined, result.spaceId)
+      else focusTab(result.id, undefined, result.spaceId, 'command')
       break
     case 'address':
     case 'history':

@@ -1,0 +1,114 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
+import { test, expect, mod, type Desktop } from './browser'
+
+async function nested(d: Desktop) {
+  const data = createWorkspace()
+  const space = data.spaces[0],
+    spaceId = space.id
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  const trip = newFolder('Italy'),
+    inner = newFolder('Addresses')
+  trip.open = inner.open = false
+  trip.children.push(inner.id)
+  data.items[trip.id] = trip
+  data.items[inner.id] = inner
+  space.pinned.push(trip.id)
+  const pinned = { spaceId, zone: 'pinned' as const, folderId: inner.id }
+  const page = openTab(data, d.url, pinned, 'Hotel de Russie', false)
+  const other = openTab(data, d.url + 'next', pinned, 'Italian Gardens', false)
+  page.sleeping = true
+  other.sleeping = true
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const row = (id: string) => d.page.locator('.side-row[data-item="' + id + '"]')
+  const monitor = async () =>
+    d.page.evaluate(() => {
+      const times: number[] = []
+      Reflect.set(window, 'folderDurations', times)
+      const animate = Element.prototype.animate
+      Element.prototype.animate = function (frames, timing) {
+        const a = animate.call(this, frames, timing)
+        if (this.classList.contains('folder-contents'))
+          times.push(Number(a.effect?.getTiming().duration))
+        return a
+      }
+    })
+  const durations = () => d.page.evaluate(() => Reflect.get(window, 'folderDurations') as number[])
+  return {
+    trip: row(trip.id),
+    inner: row(inner.id),
+    hotel: row(page.id),
+    gardens: row(other.id),
+    home: row(space.pinned[0]),
+    monitor,
+    durations,
+  }
+}
+
+test('Switch to Tab shows three dots on the first folded ancestor and remembers the extra row after a restart', async ({
+  desktop: d,
+}, info) => {
+  const { trip, inner, hotel, home, gardens, monitor, durations } = await nested(d)
+  const p = d.page
+  await monitor()
+  await p.keyboard.press(mod + '+t')
+  await p.locator('.command input').fill('Hotel de Russ')
+  await expect(p.locator('.result.selected')).toContainText('Switch to Tab')
+  await p.keyboard.press('Enter')
+  await d.ready('Hotel de Russie')
+  await expect(trip).toHaveAttribute('aria-expanded', 'false')
+  await expect(inner).toHaveCount(0)
+  await expect(gardens).toHaveCount(0)
+  await expect(hotel).toHaveClass(/current/)
+  await expect(trip.locator('.folder-dots circle')).toHaveCount(3)
+  await expect.poll(durations).toContain(150)
+  await d.snap(info.outputPath('folder-kept.png'))
+  const a = (await trip.boundingBox())!,
+    b = (await hotel.boundingBox())!
+  expect(b.x - a.x).toBe(16)
+  expect(b.y - a.y).toBe(41)
+  await trip.click()
+  await expect(trip).toHaveAttribute('aria-expanded', 'false')
+  await home.click()
+  await expect(hotel).toBeVisible()
+  await d.restart()
+  const folder = d.page.getByRole('button', { name: 'Italy', exact: true })
+  await expect(folder.locator('.folder-dots circle')).toHaveCount(3)
+  await expect(d.page.locator('.side-row.current')).toHaveText(/Getting Started/)
+  const kept = d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
+  await expect(kept).toBeVisible()
+  await folder.click()
+  await expect(kept).toHaveCount(0)
+  await expect(folder).toHaveAttribute('aria-expanded', 'false')
+  await expect(folder.locator('.folder-dots')).toHaveCount(0)
+  await folder.click()
+  await expect(d.page.locator('.side-row.folder').filter({ hasText: 'Addresses' })).toBeVisible()
+})
+
+test('folding a branch keeps only its active page and reduced motion adds no slide', async ({
+  desktop: d,
+}) => {
+  const { trip, inner, hotel, gardens, home, monitor, durations } = await nested(d)
+  await d.page.emulateMedia({ reducedMotion: 'reduce' })
+  await monitor()
+  await trip.click()
+  await inner.click()
+  await hotel.click()
+  await d.ready('Hotel de Russie')
+  await gardens.click()
+  await d.ready('Italian Gardens')
+  await trip.click()
+  await expect(trip.locator('.folder-dots')).toHaveCount(1)
+  await expect(hotel).toHaveCount(0)
+  await expect(inner).toHaveCount(0)
+  await expect(gardens).toBeVisible()
+  await home.click()
+  await expect(gardens).toBeVisible()
+  await trip.click()
+  await expect(gardens).toHaveCount(0)
+  expect(await durations()).toEqual([])
+})

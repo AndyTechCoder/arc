@@ -288,6 +288,12 @@ On a Mac, the app asks AppKit for available symbols at the measured point size a
 
 [The floating sidebar](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#library-from-a-hidden-sidebar-measured-arc-11731-18-nov-2026) moves two thirds of the page’s travel toward the left without fading. In full screen the card stays flush to the window. During the slide the renderer draws moving versions of the window buttons, then restores the AppKit controls. The desktop checks sample intermediate positions, reverse direction with Escape, verify the rail stretch, monitor the live page for resize events and check both arrangements in a window and the hidden case in full screen. Trackpad distances use AppKit phase boundaries and Chromium wheel deltas. Physical momentum and the switch to native controls still need checking on Mac hardware.
 
+## Rows under closed folders
+
+[Command Bar navigation in Arc](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) can list a matching tab below its outermost folded ancestor without expanding any folders. Its three dots measure 2 pt across on a 4 pt pitch. The extra row arrives over 150 ms. Closing a folder keeps just its current page listed. If that page is current, clicking again keeps the row. After switching away the first click clears the retained rows and the next opens the folder.
+
+The list lives in each window’s layout. Restoring a window validates entries against the current folder tree. The temporary active row shown by a [drop into a closed folder](https://github.com/VictorKildahl/cra/issues/266) or by the preview card disappears after a switch here. The recording of the drop ends before another page is chosen.
+
 ## Folder preview
 
 [Arc 1.177’s December 18 recordings](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#folder-previews-arc-1171-31-oct-2026-swift-metadata--offline-arc-120-fps-recordings) supersede the earlier estimate for the hover animation. At 430 ms the preview begins a 100 ms ease-in-out reveal. Moving out of both the card and folder for 125 ms reverses it. Scale is 0.8 plus 0.2 times opacity, anchored at the midpoint of the left side. Each row exposes the complete name as a tooltip.

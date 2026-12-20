@@ -1,3 +1,4 @@
+import { setFolderOpen } from '../../shared/folderListing'
 import { pageZoom, zoomLabel } from '../../shared/pageZoom'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
 import { exportFile } from '../setup/Import'
@@ -706,7 +707,7 @@ export function execute(binding: string) {
       organize((s) => {
         for (const item of Object.values(s.data.items))
           if (item.kind === 'folder' && locate(s.data, item.id)?.spaceId === s.spaceId)
-            s.layout.folders[item.id] = id === 'expandFolders'
+            setFolderOpen(s.data, item, s.layout, id === 'expandFolders', tab?.id)
       })
       break
     case 'expandPins':

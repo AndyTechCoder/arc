@@ -1,3 +1,4 @@
+import { clickFolder, listedChildren } from '../../shared/folderListing'
 import { selectRow } from '../../shared/sidebarSelection'
 import { BuildBanner } from './BuildBanner'
 import { InstantRow } from './InstantRow'
@@ -25,7 +26,7 @@ import {
 } from 'react'
 import { ChevronDown, Ellipsis, Minus, Search, Volume2, Star, X } from 'lucide-react'
 import type { ID, Page, SidebarItem, Space, Tab } from '../../shared/types'
-import { activePage, DEFAULT_WIDTH, descendants, locate, tabById, titleOf } from '../../shared/workspace'
+import { activePage, DEFAULT_WIDTH, locate, tabById, titleOf } from '../../shared/workspace'
 import {
   current,
   get,
@@ -108,7 +109,7 @@ function select(event: MouseEvent, id: ID, pageId?: ID) {
   if (target.kind === 'folder') {
     update((s) => {
       const folder = s.data.items[id]
-      if (folder?.kind === 'folder') s.layout.folders[id] = !(s.layout.folders[id] ?? folder.open)
+      if (folder?.kind === 'folder') clickFolder(s.data, folder, s.layout, tab?.id)
     })
     return
   }
@@ -557,8 +558,7 @@ function Row({
     dev ? 'developer' : '',
   ].join(' ')
   const offset = Math.min(depth * 16, 80)
-  const nested = folder ? descendants(s.data, item.children) : []
-  const children = folder ? (open ? item.children : tab && nested.includes(tab.id) ? [tab.id] : []) : []
+  const children = folder ? listedChildren(s.data, item, s.layout, tab?.id) : []
   function rename(name: string) {
     organize((d) => {
       const target = d.data.items[item.id]
@@ -640,6 +640,7 @@ function Row({
                       icon={icon}
                       github={!!item.github}
                       open={open}
+                      peeked={!open && children.length > 0}
                       preview={
                         (s.panel?.kind === 'folder' && s.panel.id === item.id) ||
                         s.drag?.target?.folderId === item.id
@@ -774,7 +775,7 @@ function Row({
         )}
       </div>
       {folder && (
-        <FolderContents open={open} visible={children.length > 0} motion={s.data.settings.animations}>
+        <FolderContents open={open} count={children.length} motion={s.data.settings.animations}>
           {children.map((id) => (
             <Row key={id} item={s.data.items[id]} depth={depth + 1} />
           ))}
