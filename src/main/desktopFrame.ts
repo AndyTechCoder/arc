@@ -15,11 +15,23 @@ const foregrounds = new WeakMap<BaseWindow, WebContentsView>()
 // before FocusOut on the previous one. Both isFocused() checks can succeed.
 // Only the last activated desktop frame may give keyboard focus to a child.
 let activeFrame: BaseWindow | undefined
-export function canFocusChild(win: BaseWindow) {
-  return !win.isDestroyed() && win.isFocused() && (!foregrounds.has(win) || activeFrame === win)
+const closing = new WeakSet<Electron.WebContents>()
+export const closingControls = (sender: Electron.WebContents) => closing.has(sender)
+
+// The window can still report focused while its native focus controller
+// is being torn down. A tab change in flight must stop at the accepted
+// close, before the OS sends 'closed'. A cancelled prompt stays interactive.
+export function beginFrameClose(win: DesktopFrame) {
+  if (!foregrounds.has(win)) return
+  closing.add(win.webContents)
+  if (activeFrame === win) activeFrame = undefined
 }
-const closed = new WeakSet<Electron.WebContents>()
-export const closingControls = (sender: Electron.WebContents) => closed.has(sender)
+export function canFocusChild(win: BaseWindow) {
+  if (win.isDestroyed()) return false
+  const controls = foregrounds.get(win)
+  if (controls && (activeFrame !== win || closingControls(controls.webContents))) return false
+  return win.isFocused()
+}
 export const foreground = (win: BaseWindow) => foregrounds.get(win)
 export function desktopFrame(options: BrowserWindowConstructorOptions, move: boolean): DesktopFrame {
   if (!move) return new BrowserWindow(options)
@@ -36,7 +48,7 @@ export function desktopFrame(options: BrowserWindowConstructorOptions, move: boo
   foregrounds.set(base, controls)
   base.contentView.addChildView(controls)
   const layout = () => {
-    if (base.isDestroyed() || wc.isDestroyed()) return
+    if (closingControls(wc) || base.isDestroyed() || wc.isDestroyed()) return
     const [width, height] = base.getContentSize()
     controls.setBounds({ x: 0, y: 0, width, height })
   }
@@ -58,6 +70,7 @@ export function desktopFrame(options: BrowserWindowConstructorOptions, move: boo
   }
   base.on('blur', deactivate)
   base.on('focus', () => {
+    if (closingControls(wc)) return
     activeFrame = base
     cancelRefocus()
     refocus = setImmediate(() => {
@@ -71,7 +84,7 @@ export function desktopFrame(options: BrowserWindowConstructorOptions, move: boo
     foregrounds.delete(base)
     // Unloading the controls and detaching WebContentsViews can enqueue
     // final layout IPC after the native window has already gone away.
-    closed.add(wc)
+    closing.add(wc)
     if (!wc.isDestroyed()) wc.close()
   })
   return host

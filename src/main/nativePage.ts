@@ -16,7 +16,7 @@ import type {
 } from '../shared/nativePage'
 import type { WindowOptions } from '../shared/bridge'
 import { paintedFrame } from './paint'
-import { canFocusChild, foreground } from './desktopFrame'
+import { canFocusChild, closingControls, foreground } from './desktopFrame'
 import { webURL } from '../shared/urls'
 import { moveGuest, send, type WindowContext } from './windows'
 
@@ -252,6 +252,7 @@ class NativePage {
     if (!bounds) return
     const { x, y, width, height, radius, visible, chrome, flatTop, inset } = bounds
     const win = this.owner.window
+    if (win.isDestroyed() || closingControls(win.webContents)) return
     const root = win.contentView
     const elements = root.children
     const index = elements.indexOf(this.clip)

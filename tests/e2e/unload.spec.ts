@@ -121,6 +121,13 @@ test('Cancel on a window close and repeated Quit neither loses the page nor skip
   for (const count of [2, 3]) {
     await d.app.evaluate(({ app }) => app.quit())
     await verify(d, count)
+    // A veto must leave both directions of keyboard focus available.
+    await d.guestKey('L', [primary])
+    const address = d.page.locator('.command').getByRole('combobox', { name: 'Developer URL' })
+    await expect(address).toBeFocused()
+    await address.press('Escape')
+    await expect(address).toBeHidden()
+    await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
   }
   const closed = d.app.waitForEvent('close')
   await d.app.evaluate(({ app }) => app.quit()).catch(() => {})

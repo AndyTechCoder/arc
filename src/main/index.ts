@@ -2,7 +2,7 @@ import { grantFile } from './localDocuments'
 import { videoScroll } from './videoPicture'
 import { startSidebarSync } from './sync/service'
 import { nativeMode } from './nativePage'
-import { focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
+import { beginFrameClose, focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
 import { app, dialog, globalShortcut, nativeTheme, protocol, screen, type Rectangle } from 'electron'
 import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
@@ -424,6 +424,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   guardWindow(ctx)
   window.on('close', (event) => {
     if (event.defaultPrevented) return
+    beginFrameClose(window)
     if (mode === 'browser' && !browserFullScreen(ctx) && !window.isMinimized())
       library.put('bounds', window.getNormalBounds())
     if (mode === 'browser') library.put('window-layout', ctx.state.layout)
@@ -541,7 +542,10 @@ if (!testing && !app.requestSingleInstanceLock()) {
       startSidebarSync(home, workspace)
       serveIPC(open, mainBrowser, updateMenu, registerLittle, syncLittleShortcut, applyAppearance)
       syncLittleShortcut()
-      guardQuit(confirmQuit, () => windowSession.finish())
+      guardQuit(confirmQuit, () => {
+        for (const ctx of windows.values()) beginFrameClose(ctx.window)
+        windowSession.finish()
+      })
       updateMenu()
       installAppleEvents(open, !!testing)
       appKit?.scrollPhases((code, x, y, time, amount, id) => {
