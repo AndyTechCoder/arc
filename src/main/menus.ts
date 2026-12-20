@@ -294,7 +294,12 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
         divider,
         ...(mac
           ? [
-              { role: 'services' as const, label: 'Services' },
+              // Let the native module register a single Services menu after
+              // AppKit has installed this tree. Keep Electron's role fallback
+              // on machines that cannot build or load the module.
+              appKit?.editMenu
+                ? { id: 'appServices', label: 'Services', submenu: [] }
+                : { role: 'services' as const, label: 'Services' },
               divider,
               windowItem('hideArc', 'Hide Arc'),
               windowItem('hideOthers', 'Hide Other Windows'),

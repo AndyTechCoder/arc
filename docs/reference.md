@@ -178,7 +178,7 @@ The version 1 route importer uses the observed Codable layout for the source com
 
 ## Mac menus
 
-The [Services shortcut report](https://github.com/VictorKildahl/cra/issues/2205) prompted a check of the native menu. Electron constructs a Services submenu before it installs the new main menu. The AppKit module binds Services to the submenu on the installed tree. The fixture checks both the parent and the menu object’s identity without listing or running any user service.
+The [Services shortcut report](https://github.com/VictorKildahl/cra/issues/2205) prompted a check of the native menu. Electron normally constructs a Services submenu before installing a new main menu. This build attaches an AppKit menu after installation and [registers plain text](<https://developer.apple.com/documentation/appkit/nsapplication/registerservicesmenusendtypes(_:returntypes:)>) as a supported type. Builds without the native module use Electron’s Services role. The fixture checks both the parent and the menu object’s identity without listing or running any user service.
 
 [The running app menu](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#default-browser-arc-menu-dia-1542-onboarding-25-oct-2026) shows Settings…, Share Arc and Set as Default Browser followed by a separator. The last of these displays ⌘♡ in the key column on Mac unless the user has assigned a real shortcut. The Shortcuts list uses the Preferences… label from the disk image. About and the sharing sheet identify this build as Arc Rebuilt.
 

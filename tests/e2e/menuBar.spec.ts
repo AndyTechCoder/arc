@@ -273,6 +273,10 @@ if (process.platform === 'darwin') {
             length: number
             responder: string
             target: string
+            hasServicesItem: boolean
+            hasServicesChild: boolean
+            attached: boolean
+            hasRegisteredMenu: boolean
             services: boolean
             registered: boolean
             heart: string
@@ -284,9 +288,20 @@ if (process.platform === 'darwin') {
     await expect
       .poll(() => d.guest('document.hasFocus() && document.activeElement.tagName'))
       .toBe('INPUT')
+    const installed = await probe()
+    console.log('AppKit menu state', installed)
     await expect
       .poll(() => probe())
-      .toMatchObject({ services: true, registered: true, heart: '♡', command: true })
+      .toMatchObject({
+        hasServicesItem: true,
+        hasServicesChild: true,
+        attached: true,
+        hasRegisteredMenu: true,
+        services: true,
+        registered: true,
+        heart: '♡',
+        command: true,
+      })
     const read = () => d.guest('document.querySelector("input").value')
     async function transform(row: number, expected: string) {
       await arrow(false)
