@@ -448,18 +448,29 @@
   background: #ffffff0d;
   color: #bdbdbd;
 }
-.mac .result-main strong,
+/* The system face changes weight nonlinearly at 1×. Separate tracking
+   keeps the 13 pt title and its secondary address on the same line. */
+.mac .result-main strong {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
 .mac .result-trailing {
   font-weight: 500;
   letter-spacing: 0;
 }
 .mac .result.selected .result-main strong {
-  font-weight: 535;
-  letter-spacing: 0;
+  font-weight: 685;
+  letter-spacing: -0.021em;
 }
 .mac .result-main span {
-  font-weight: 500;
-  letter-spacing: 0;
+  font-weight: 610;
+  letter-spacing: -0.0125em;
+}
+.mac .result:not(.selected) .result-main span {
+  opacity: .405;
+}
+.mac .centered .command-leading.command-symbol {
+  padding-bottom: 5px;
 }
 .mac .command-input input::placeholder {
   font-weight: 550;
@@ -469,8 +480,8 @@
   padding-bottom: 2px;
 }
 .mac .centered .command-input input {
-  font-weight: 455;
-  letter-spacing: -0.003em;
+  font-weight: 560;
+  letter-spacing: -0.011em;
 }
 .bar-dark .command-input {
   caret-color: #0583ff;
