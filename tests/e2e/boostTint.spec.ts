@@ -231,3 +231,57 @@ test('a transparent page tints the canvas chosen by the site and gives it back o
   await expect.poll(() => bg('body')).toBe('rgb(255, 255, 255)')
   expect(await bg('html')).toBe('rgba(0, 0, 0, 0)')
 })
+
+test('Boost Size scales fixed, relative, generated and newly inserted type exactly once and leaves images alone', async ({
+  desktop: d,
+}, info) => {
+  const panel = await openEditor(
+    d,
+    `
+    const rules = document.createElement('style')
+    rules.textContent = 'html{font-size:20px}body{font-size:18px}#px{font-size:25px}#px::after{content:"!";font-size:16px}#em{font-size:1.2em}#rem{font-size:1rem}img{width:4rem;height:3rem}'
+    document.head.append(rules)
+    document.body.innerHTML = '<div id="px">pixel<span id="em">relative</span></div><span id="rem">root</span><span id="live"></span><div id="host"></div><img>'
+    document.querySelector('#host').attachShadow({mode:'open'}).innerHTML='<b style="font-size:15px">shadow</b>'
+  `,
+  )
+  const sizes = () =>
+    d.guest<number[]>(`(()=>{
+    const font = (el,pseudo) => parseFloat(getComputedStyle(el,pseudo).fontSize)
+    const get = s => document.querySelector(s)
+    return [font(document.body), font(get('#px')), font(get('#px'),'::after'),
+      font(get('#em')), font(get('#rem')), font(get('#host').shadowRoot.firstChild),
+      get('img').width, get('img').height]
+  })()`)
+  const original = [18, 25, 16, 30, 20, 15, 80, 60]
+  expect(await sizes()).toEqual(original)
+  await panel.getByRole('button', { name: 'Size', exact: true }).click()
+  const increase = panel.getByLabel('Increase text size')
+  await increase.click()
+  await expect.poll(sizes).toEqual([19.8, 27.5, 17.6, 33, 22, 16.5, 80, 60])
+  await increase.click()
+  const enlarged = [21.6, 30, 19.2, 36, 24, 18, 80, 60]
+  await expect.poll(sizes).toEqual(enlarged)
+  await d.snap(info.outputPath('boost-size.png'))
+  await d.guest(
+    `document.querySelector('#live').innerHTML='<strong style="font-size:10px">added</strong>'`,
+  )
+  const liveSize = () =>
+    d.guest<string>("getComputedStyle(document.querySelector('#live strong')).fontSize")
+  await expect.poll(liveSize).toBe('12px')
+  await d.guest("document.querySelector('#live strong').style.fontSize='15px'")
+  await expect.poll(liveSize).toBe('18px')
+  await panel.getByRole('button', { name: 'Case', exact: true }).click()
+  await panel.locator('.boost-case').getByRole('button', { name: 'UPPERCASE', exact: true }).click()
+  await expect
+    .poll(() => d.guest("getComputedStyle(document.querySelector('#em')).textTransform"))
+    .toBe('uppercase')
+  await panel.getByLabel('Highlight color').press('ArrowUp')
+  await expect.poll(sizes).toEqual(enlarged)
+  await panel.getByLabel('Reset to original colors').click()
+  await expect.poll(sizes).toEqual(enlarged)
+  await panel.locator('.boost-text-controls > button').first().click()
+  await panel.locator('.boost-size').getByRole('button', { name: '120%', exact: true }).click()
+  await expect.poll(sizes).toEqual(original)
+  await expect.poll(liveSize).toBe('15px')
+})

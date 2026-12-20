@@ -131,7 +131,7 @@ jobs:
             'stalled system thumbnail' 'optional Downloads folder' 'Library video streams'
             'AppKit video controls' 'Show Media is opt-in' 'undocked DevTools'
             'Site Control fits' 'Site Control grows' 'Site Control anchors' 'Boost wheel, fonts'
-            'Zap inspects without following' 'owns clicks even over a link'
+            'Zap inspects without following' 'owns clicks even over a link' 'Boost Size scales'
             'native Capture menus' 'copying an arrow' 'full-page and portrait captures' 'a pinned extension opens' 'chrome.action.openPopup'
             'Little Arc releases its system shortcut' 'skin tone choices follow' 'a typed new-tab address' 'a Peek crossing Profiles'
             'the Space header changes' 'a sidebar split moves' 'holding Option on a half-row'
@@ -143,7 +143,7 @@ jobs:
           node_modules/.bin/playwright test \
             appleEvents.spec.ts menuBar.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts peek.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
-            extensionPins.spec.ts devTools.spec.ts captureText.spec.ts boosts.spec.ts boostFrames.spec.ts site.spec.ts siteDetails.spec.ts settings.spec.ts shortcutChoice.spec.ts \
+            extensionPins.spec.ts devTools.spec.ts captureText.spec.ts boosts.spec.ts boostFrames.spec.ts boostTint.spec.ts site.spec.ts siteDetails.spec.ts settings.spec.ts shortcutChoice.spec.ts \
             commandPaint.spec.ts commandScope.spec.ts commandEditing.spec.ts spaceMenu.spec.ts splitDrop.spec.ts childTabs.spec.ts documentPicture.spec.ts \
             pageMenu.spec.ts externalLinks.spec.ts essential.spec.ts scrollHistory.spec.ts icons.spec.ts routing.spec.ts \
             --grep "$(IFS='|'; echo "${native_checks[*]}")" --reporter=list --output=test-player

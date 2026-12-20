@@ -42,8 +42,7 @@ function boostStyle(boost?: Boost) {
         boost.font +
         ' !important;}',
     )
-  if (boost.size !== 100) rules.push('html {font-size:' + boost.size + '% !important;}')
-  if (boost.case !== 'none') rules.push('body * {text-transform:' + boost.case + ' !important;}')
+  if (boost.case !== 'none') rules.push('body, body * {text-transform:' + boost.case + ' !important;}')
   for (const selector of boost.hidden) rules.push(selector + ' {display:none !important;}')
   return rules.join('\n') + '\n' + boost.css
 }
@@ -655,9 +654,10 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   }, [doc, id, sheet])
 
   const tint = tintFor(boost)
+  const textSize = boost?.size ?? 100
   useEffect(() => {
     const view = liveViews.get(id)
-    if (view && doc?.view === view) void view.send('tint', tint).catch(() => {})
+    if (view && doc?.view === view) void view.send('tint', tint, textSize).catch(() => {})
   }, [
     doc,
     id,
@@ -668,6 +668,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     tint?.contrast,
     tint?.saturation,
     tint?.invert,
+    textSize,
   ])
   const css = boostStyle(boost)
   useEffect(() => {
