@@ -333,6 +333,12 @@ test('the Command Bar insertion point follows native character boundaries and yi
   const field = p.getByRole('combobox')
   const point = p.locator('.command-caret')
   await field.fill('finan')
+  // A local address initially selects its suggested suffix. Dismiss
+  // only that range before measuring the insertion point at character 5.
+  await expect(field).toHaveValue('finance.yahoo.com')
+  await expect(point).toBeHidden()
+  await field.press('Backspace')
+  await expect(field).toHaveValue('finan')
   await expect(point).toBeVisible()
   await expect(field).toHaveCSS('caret-color', 'rgba(0, 0, 0, 0)')
   expect(await point.boundingBox()).toMatchObject({ width: 2, height: 21 })

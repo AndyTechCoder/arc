@@ -451,8 +451,10 @@ export function matches(args: Query): Result[] {
   const answer = calculate(q)
   if (answer) add(180, { kind: 'answer', value: answer, title: answer, subtitle: q, trailing: 'Copy' })
   const domain = args.complete === false ? undefined : popularAddress(q)
-  if (domain && !used.has(domain.url))
-    add(94, { kind: 'address', url: domain.url, title: domain.host, trailing: 'Go to URL' })
+  // Root visits and live tabs win over a generic host. Keep the original
+  // URL intact, even when the root was visited on the www subdomain.
+  if (domain && !used.has(domain.url) && !used.has('https://www.' + domain.host + '/'))
+    add(87, { kind: 'address', url: domain.url, title: domain.host, trailing: 'Go to URL' })
   if (typed && address === typed && (!used.has(typed) || split || mode === 'location'))
     add(150, { kind: 'address', url: typed, title: q, trailing: 'Go to URL' })
   else if (typed && !address) {

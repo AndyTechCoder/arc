@@ -354,3 +354,73 @@ test('only the available pinned-section action appears for the current Space and
   assert.deepEqual(list(space, { [space.id]: false }), ['collapsePins'])
   assert.deepEqual(list(empty, {}), [])
 })
+
+test('local domain completion covers longer prefixes and leaves full URLs, text and exact hosts alone', () => {
+  for (const [input, expected] of Object.entries({
+    twit: 'twitch.tv',
+    twitt: 'twitter.com',
+    arxiv: 'arxiv.org',
+    Bandca: 'bandcamp.com',
+    nasa: 'nasa.gov',
+    'amazon.co.u': 'amazon.co.uk',
+    steamco: 'steamcommunity.com',
+    'weather.g': 'weather.gov',
+    wikim: 'wikimedia.org',
+    lemon: 'lemonde.fr',
+    disneyp: 'disneyplus.com',
+    pyth: 'python.org',
+    '9to5': '9to5mac.com',
+  }))
+    assert.deepEqual(popularAddress(input), { host: expected, url: 'https://' + expected + '/' }, input)
+  for (const s of [
+    'y',
+    'A',
+    ' ',
+    'nasa.gov',
+    'nasa.gov/',
+    'NASA climate',
+    'nasa..g',
+    'nasa@',
+    'https://nasa',
+    'github.com?x',
+    'nasa#hash',
+    'goo\\gle',
+    'twi t',
+    'album title',
+  ]) {
+    assert.equal(popularAddress(s), undefined, s)
+  }
+})
+
+test('a visited root wins as a single result and the literal search stays second', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const args = {
+    data,
+    space,
+    input: 'you',
+    mode: 'new' as const,
+    recent: [],
+    actionsOnly: false,
+    history: [],
+    suggestions: [],
+  }
+  const root = { url: 'https://www.youtube.com/', title: 'YouTube', visits: 1, lastVisit: 42 }
+  const results = matches({ ...args, history: [root] })
+  assert.equal(results[0].kind, 'history')
+  assert.equal(results[1].kind, 'search')
+  assert.ok(!results.some((r) => r.kind === 'address'))
+  const unrelated = matches({ ...args, history: [{ ...root, url: 'https://you.example/video' }] })
+  assert.equal(unrelated[0].kind, 'history')
+  assert.ok(unrelated.some((r) => r.kind === 'address' && r.url === 'https://youtube.com/'))
+  const fresh = matches({ ...args, input: 'bandca' })
+  assert.equal(fresh[0].kind, 'address')
+  assert.equal(fresh[1].kind, 'search')
+  assert.equal(matches({ ...args, input: 'bandca', complete: false })[0].kind, 'search')
+  assert.equal(resultPreview(matches({ ...args, input: 'amazon.co' })[0]), 'amazon.co')
+  assert.ok(!matches({ ...args, input: 'bandca', actionsOnly: true }).some((r) => r.kind === 'address'))
+  openTab(data, root.url, { spaceId: space.id, zone: 'today' }, root.title)
+  const opened = matches(args)
+  assert.equal(opened[0].kind, 'tab')
+  assert.ok(!opened.some((r) => r.kind === 'address'))
+})

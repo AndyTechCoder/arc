@@ -252,7 +252,55 @@ test('a visited root completes from one letter, and an unrelated letter falls ba
   await expect(field).toHaveValue('youtube.com')
   await expect(p.locator('.result.selected')).toHaveText('YouTube — youtube.com')
   await expect(p.locator('.result').nth(1)).toHaveText('y')
+  await field.pressSequentially('ou')
+  await expect(field).toHaveValue('youtube.com')
+  await expect(p.locator('.result.selected')).toHaveText('YouTube — youtube.com')
+  await expect(p.locator('.result').filter({ hasText: /youtube\.com/i })).toHaveCount(1)
+  await expect(p.locator('.result').nth(1)).toHaveText('you')
   await field.pressSequentially('zzq')
-  await expect(field).toHaveValue('yzzq')
-  await expect(p.locator('.result.selected')).toHaveText('yzzq')
+  await expect(field).toHaveValue('youzzq')
+  await expect(p.locator('.result.selected')).toHaveText('youzzq')
+})
+
+test('offline host suggestions send no requests before Return and leave the typed text available', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  await d.app.evaluate(({ session }, profile) => {
+    const ses = session.fromPartition('persist:arc-' + profile)
+    const hits: string[] = []
+    Object.assign(ses, { completionRequests: hits })
+    ses.protocol.handle('https', (req) => {
+      hits.push(req.url)
+      return new Response('<!doctype html><title>Music fixture</title><h1>Listen</h1>', {
+        headers: { 'Content-Type': 'text/html' },
+      })
+    })
+  }, profile)
+  const requests = () =>
+    d.app.evaluate(
+      ({ session }, profile) =>
+        Reflect.get(session.fromPartition('persist:arc-' + profile), 'completionRequests') as string[],
+      profile,
+    )
+  const p = d.page
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.pressSequentially('bandca')
+  await expect(field).toHaveValue('bandcamp.com')
+  await expect(p.locator('.result').nth(1)).toHaveText('bandca')
+  expect(await field.evaluate((e: HTMLInputElement) => [e.selectionStart, e.selectionEnd])).toEqual([
+    6, 12,
+  ])
+  await field.press('Backspace')
+  await expect(field).toHaveValue('bandca')
+  await expect(p.locator('.result.selected')).toHaveText('bandca')
+  await field.press('m')
+  await expect(field).toHaveValue('bandcamp.com')
+  await d.snap(info.outputPath('local-completion.png'))
+  expect(await requests()).toEqual([])
+  await field.press('Enter')
+  await d.ready('Music fixture')
+  expect((await requests())[0]).toBe('https://bandcamp.com/')
 })
