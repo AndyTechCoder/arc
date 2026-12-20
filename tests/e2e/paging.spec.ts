@@ -1,4 +1,4 @@
-import { test, expect, primary } from './browser'
+import { test, expect, primary, mod } from './browser'
 import type { Page } from 'playwright'
 import type { Desktop } from './browser'
 
@@ -80,7 +80,7 @@ test('the Library translates the page during a swipe and keeps its layout when s
   expect(mid.width).toBe(786)
   expect(mid.library).toBeCloseTo(150, 0)
   expect(mid.panes).toBeCloseTo(228 + 189 * (150 / 417), 0)
-  expect(mid.alpha).toBeCloseTo(1 - 1.9 * (150 / 417 - 0.05), 2)
+  expect(mid.alpha).toBeCloseTo((0.43 * (0.5 - 150 / 417)) / 0.15, 2)
   await expect(p.locator('.app')).toHaveClass(/with-library/)
   await expect.poll(() => frame.boundingBox()).toMatchObject({ x: 417, width: 786 })
   await expect(p.getByLabel('Search Archive')).toBeFocused()
@@ -471,4 +471,157 @@ test('the 165 point dark draft stacks Profile, wraps its subtitle and keeps ever
   await draft.getByRole('button', { name: 'Cancel' }).click()
   await expect(draft).toHaveCount(0)
   expect((await d.snapshot()).profiles).toHaveLength(1)
+})
+
+// Freeze the first compositor sample even on a busy CI machine. The
+// input and the exit still go through the real click and Escape paths.
+async function holdSlide(p: Page, time: number) {
+  await p.evaluate((time) => {
+    const observer = new MutationObserver(() => {
+      const animations = document.getAnimations().filter((a) => a.id === 'library-slide')
+      if (!animations.length) return
+      observer.disconnect()
+      for (const a of animations) {
+        a.pause()
+        a.currentTime = time
+      }
+    })
+    observer.observe(document.querySelector('.app')!, { attributes: true, attributeFilter: ['class'] })
+  }, time)
+}
+
+test('button reveal keeps the old Space behind the Library, and Escape can reverse it in place', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await holdSlide(p, 40)
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await expect(p.getByLabel('Search Archive')).toBeFocused()
+  const sample = () =>
+    p.evaluate(() => {
+      const side = document.querySelector('.sidebar')!
+      const lib = document.querySelector('.library')!.getBoundingClientRect()
+      const card = document.querySelector('.panes')!.getBoundingClientRect()
+      return {
+        fraction: lib.right / lib.width,
+        scale: side.getBoundingClientRect().width / 228,
+        opacity: +getComputedStyle(side).opacity,
+        page: card.x,
+        width: card.width,
+      }
+    })
+  const mid = await sample()
+  expect(mid.fraction).toBeCloseTo(1 - (1 + 1.224) * Math.exp(-1.224), 2)
+  expect(mid.opacity).toBeCloseTo(1 - 2 * mid.fraction, 2)
+  expect(mid.scale).toBeCloseTo(1 - 0.1 * mid.fraction, 3)
+  expect(mid.page).toBeCloseTo(228 + 189 * mid.fraction, 1)
+  expect(mid.width).toBe(786)
+  await expect(p.getByRole('complementary', { name: 'Sidebar' })).toHaveCount(0)
+  await expect(p.locator('.library-titlebar .lights button')).toHaveCount(3)
+  await expect(p.locator('.window-header .lights button')).toHaveCount(3)
+  await d.snap(info.outputPath('library-reveal.png'))
+  await holdSlide(p, 0)
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.app')).not.toHaveClass(/with-library/)
+  const back = await sample()
+  expect(back.fraction).toBeCloseTo(mid.fraction, 3)
+  expect(back.page).toBeCloseTo(mid.page, 0)
+  await expect(p.getByRole('complementary', { name: 'Library' })).toHaveCount(0)
+  await p.evaluate(() => {
+    for (const anim of document.getAnimations().filter((a) => a.id === 'library-slide')) anim.play()
+  })
+  await expect(p.locator('.library')).toHaveCount(0)
+  await expect.poll(() => p.locator('.panes').boundingBox()).toMatchObject({ x: 228, width: 786 })
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await expect(p.locator('.app')).not.toHaveClass(/library-sliding/)
+  expect(await p.locator('.panes').boundingBox()).toMatchObject({ x: 417, width: 786 })
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.library')).toHaveCount(0)
+})
+
+test('trackpad reveal follows 836 points on both pages and stretches only the outer edge of the rail', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.scrollPhase('begin')
+  const quarter = await wheel(p, '.sidebar', -209)
+  expect(quarter.library).toBeCloseTo(104.25, 1)
+  expect(quarter.alpha).toBeCloseTo(0.62, 2)
+  expect(quarter.panes).toBeCloseTo(228 + 189 * 0.25, 1)
+  const mid = await wheel(p, '.sidebar', -209)
+  expect(mid.alpha).toBe(0)
+  const beyond = await wheel(p, '.sidebar', -718)
+  expect(beyond.library).toBeCloseTo(438.24, 1)
+  expect(beyond.panes).toBeCloseTo(438.24, 1)
+  const rail = (await p.locator('.library-rail').boundingBox())!
+  expect(rail.x).toBeCloseTo(0, 1)
+  expect(rail.width).toBeCloseTo(134.24, 1)
+  await d.snap(info.outputPath('library-overrun.png'))
+  await d.scrollPhase('end')
+  await expect(p.locator('.app')).toHaveClass(/with-library/)
+  await expect(p.locator('.library-sliding')).toHaveCount(0)
+  await p.locator('.library-button').filter({ hasText: 'Spaces' }).click()
+  await expect.poll(() => p.locator('.panes').boundingBox()).toMatchObject({ x: 736 })
+  await d.scrollPhase('begin')
+  const half = await wheel(p, '.manager', 418)
+  expect(half.library).toBeCloseTo(368, 1)
+  expect(half.panes).toBeCloseTo(482, 1)
+  const reversed = await wheel(p, '.manager', -209)
+  expect(reversed.library).toBeCloseTo(552, 1)
+  await d.scrollPhase('end')
+  await expect(p.locator('.library-sliding')).toHaveCount(0)
+  await expect.poll(() => p.locator('.panes').boundingBox()).toMatchObject({ x: 736 })
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.library')).toHaveCount(0)
+})
+
+test('the floating sidebar retreats over the Library without fading, and full screen stays flush at both edges', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const app = p.locator('.app')
+  const card = p.locator('.page-frame.active.visible')
+  await d.guestKey('S', [primary])
+  await expect.poll(() => card.boundingBox()).toMatchObject({ x: 10, width: 1004 })
+  await p.mouse.move(2, 190)
+  const sidebar = p.locator('.sidebar')
+  await expect.poll(() => sidebar.boundingBox()).toMatchObject({ x: 5.5 })
+  await d.scrollPhase('begin')
+  const mid = await wheel(p, '.sidebar', -418)
+  expect(mid.alpha).toBe(1)
+  expect(mid.panes).toBeCloseTo(213.5, 1)
+  expect((await sidebar.boundingBox())!.x).toBeCloseTo(5.5 - 407 / 3, 1)
+  await d.snap(info.outputPath('library-from-edge.png'))
+  await d.scrollPhase('cancel')
+  await expect.poll(() => sidebar.boundingBox()).toMatchObject({ x: 5.5 })
+  await d.scrollPhase('begin')
+  await wheel(p, '.sidebar', -675)
+  await d.scrollPhase('end')
+  await expect(app).toHaveClass(/with-library/)
+  await expect.poll(() => card.boundingBox()).toMatchObject({ x: 417, width: 1004 })
+  await p.keyboard.press(mod + '+s')
+  await expect(p.locator('.library')).toHaveCount(0)
+  await expect.poll(() => card.boundingBox()).toMatchObject({ x: 228, width: 786 })
+  try {
+    await d.setWindowFullScreen(true)
+    await expect(app).toHaveClass(/fullscreen/)
+    await p.locator('.sidebar-button').first().click()
+    const screen = await p.evaluate(() => ({ x: 0, y: 0, width: innerWidth, height: innerHeight }))
+    await expect.poll(() => card.boundingBox()).toEqual(screen)
+    await d.guestKey('L', [primary, 'shift'])
+    await expect.poll(() => card.boundingBox()).toEqual({ ...screen, x: 417 })
+    await expect(card).toHaveCSS('border-radius', '0px')
+    await d.snap(info.outputPath('library-full.png'))
+    await p.keyboard.press('Escape')
+    await expect.poll(() => card.boundingBox()).toEqual(screen)
+  } finally {
+    await d.setWindowFullScreen(false)
+  }
 })

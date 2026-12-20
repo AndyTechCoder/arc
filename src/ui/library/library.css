@@ -4,14 +4,7 @@
   display: flex;
   position: relative;
   z-index: 9;
-  animation: library-enter 68ms ease-out;
   flex: none;
-}
-@keyframes library-enter {
-  from {
-    opacity: 0.3;
-    transform: translateX(-32px);
-  }
 }
 .library-rail {
   width: 113px;

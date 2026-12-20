@@ -8,6 +8,8 @@ import {
   settledProgress,
   recedingSidebar,
   libraryWidth,
+  libraryRelease,
+  libraryProgress,
   bandTravel,
   edgeReturn,
   NewSpacePull,
@@ -107,4 +109,24 @@ test('flick velocity expires during a hold and never outweighs a reversal', () =
   assert.ok(reverse < 0)
   assert.equal(settleTarget(25 / 228, reverse), 0)
   assert.equal(swipeSpeed(start, -1, 8, 228), swipeSpeed(0, -1, 8, 228))
+})
+
+test('Library rail stretches by the same distance on the lists and the full-width strip', () => {
+  for (const width of [417, 736, 1440]) {
+    assert.equal(libraryProgress(418, 836, true, width), 0.5)
+    const x = libraryProgress(1136, 836, true, width)
+    const y = libraryProgress(-300, 836, false, width)
+    assert.ok(Math.abs((x - 1) * width - 21.244) < 0.01)
+    assert.ok(Math.abs(x - 1 + y) < 1e-8)
+    assert.equal(libraryRelease(412 / 836, 0, width), 0)
+    assert.equal(libraryRelease(424 / 836, 0, width), 1)
+  }
+  assert.equal(libraryRelease(30 / 836, 1250 / 836, 417), 1)
+  assert.equal(libraryRelease(80 / 836, 200 / 836, 417), 1)
+  assert.equal(libraryRelease(300 / 836, 3750 / 836, 1044), 0)
+  assert.ok(Math.abs(recedingSidebar(0.38, true).opacity - 0.24) < 1e-8)
+  assert.ok(Math.abs(recedingSidebar(0.34).opacity - 0.449) < 1e-8)
+  assert.ok(Math.abs(recedingSidebar(0.35).opacity - 0.43) < 1e-8)
+  assert.equal(recedingSidebar(0.5).opacity, 0)
+  assert.equal(recedingSidebar(0.5, true).opacity, 0)
 })

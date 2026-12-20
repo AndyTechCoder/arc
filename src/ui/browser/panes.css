@@ -303,11 +303,7 @@ webview {
   --peek-left: calc(10% + 1px);
   --peek-width: calc(80% + 8px);
 }
-.sidebar-hidden /* Leave the Mac frame's two/three-point resize band out of dismissal. */
-.mac .peek-backdrop {
-  inset: -8px -7px -7px -10px;
-}
-.panes {
+.sidebar-hidden .panes {
   --peek-left: calc(10% - 8px);
   --peek-width: calc(80% + 16px);
 }
@@ -762,15 +758,31 @@ webview {
 /* Slide the existing browser surface under the right edge. Keep its layout
    width stable so sites don't enter a tablet or phone layout in Library. */
 .app.with-library :is(.panes, .empty-lift) {
-  transition: transform 55ms var(--ease);
+  transition: none;
 }
 .app:is(.with-library, .library-sliding) :is(.panes, .empty-lift) {
   --home-start: var(--width);
   left: var(--home-start);
-  transform: translateX(calc((var(--library-width) - var(--home-start)) * var(--library-fraction, 1)));
+  transform: translateX(
+    calc(
+      (var(--library-width) - var(--home-start)) * min(1, var(--library-fraction, 1)) +
+        var(--library-overrun, 0px)
+    )
+  );
+}
+.app.library-from-hidden {
+  --home-start: 10px;
+}
+.app.fullscreen.library-from-hidden {
+  --home-start: 0px;
 }
 .app.library-from-hidden :is(.panes, .empty-lift) {
-  --home-start: 10px;
+  --home-start: inherit;
+}
+.app.fullscreen.library-from-hidden :is(.panes, .empty-lift) {
+  inset: 0;
+  --frame-radius: 0px;
+  --frame-shadow: none;
 }
 .app:is(.library-sliding, [data-finished-swipe]) :is(.panes, .empty-lift) {
   transition: none;

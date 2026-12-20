@@ -1020,7 +1020,7 @@ function resize(e: PointerEvent) {
   window.addEventListener('blur', up)
 }
 
-export function Sidebar({ journey }: { journey?: PageJourney }) {
+export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movingLights?: boolean }) {
   usePreviewHover()
   useLiveCalendars()
   const s = useUI()
@@ -1051,13 +1051,13 @@ export function Sidebar({ journey }: { journey?: PageJourney }) {
     <aside
       ref={sidebar}
       className={'sidebar' + (drafting ? ' draft-origin' : '')}
-      inert={drafting}
+      inert={drafting || !!s.library}
       aria-label="Sidebar"
-      aria-hidden={drafting || undefined}
+      aria-hidden={drafting || !!s.library || undefined}
       onKeyDown={key}
       style={origin ? (origin.style as CSSProperties) : undefined}
     >
-      {drafting ? <div className="window-header" /> : <WindowHeader />}
+      {drafting ? <div className="window-header" /> : <WindowHeader movingLights={movingLights} />}
       {!usesToolbar(s) && (
         <div className="url-wrap">
           {s.sidebarRing ? (

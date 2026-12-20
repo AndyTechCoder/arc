@@ -293,12 +293,12 @@ export function SidebarMenu() {
   )
 }
 
-export function WindowHeader() {
+export function WindowHeader({ movingLights }: { movingLights?: boolean }) {
   const s = useUI()
   const { page } = current(s)
   return (
     <div className={'window-header' + (s.layout.sidebarWidth < NARROW_WIDTH ? ' narrow' : '')}>
-      {!s.fullscreen && !s.mediaFullscreen && <Lights custom={s.edge} />}
+      {!s.fullscreen && !s.mediaFullscreen && <Lights custom={s.edge || movingLights} />}
       {(s.layout.sidebarWidth >= NARROW_WIDTH || (usesToolbar(s) && !(page && developer(page, s)))) && (
         <IconButton
           action="sidebar"

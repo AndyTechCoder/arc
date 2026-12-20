@@ -1,6 +1,27 @@
 // Translation is expressed in logical points. The Library takes the same
 // travel to open on its narrow and wide pages.
 export const libraryTravel = 417
+export const trackpadTravel = 836
+
+// The pull beyond a fully open Library is measured in points of movement,
+// independent of whether the narrow list or a wide strip of Spaces is visible.
+export function libraryProgress(travel: number, fullTravel: number, opening: boolean, width: number) {
+  const extra = opening ? travel - fullTravel : -travel
+  if (extra <= 0) return pageProgress(travel, fullTravel)
+  const points = (extra * trackpadTravel) / fullTravel
+  const offset = 185 * (1 - 1 / (1 + (0.08 * points) / 185))
+  return opening ? 1 + offset / width : -offset / width
+}
+
+export function libraryRelease(progress: number, speed: number, width: number) {
+  // A short flick commits the lists. A wide strip of Space cards still
+  // needs to cross halfway, even at a high release velocity.
+  if (width <= libraryTravel) {
+    if (speed > 0.2 && progress >= 0.03) return 1
+    if (speed < -0.2 && progress <= 0.97) return 0
+  }
+  return progress > 0.5 ? 1 : 0
+}
 export function libraryWidth(spaces: number, manage: boolean) {
   const ideal = manage ? 112 + 24 + spaces * (240 + 24) + 48 + 24 : 417
   return 'min(calc(100vw - 56px), ' + ideal + 'px)'
@@ -45,9 +66,10 @@ export function settledProgress(from: number, to: number, speed: number, elapsed
   const v = Math.sign(to - from) * Math.max(0, Math.min(bound, Math.sign(to - from) * speed))
   return to + (distance + (v + omega * distance) * t) * Math.exp(-omega * t)
 }
-export function recedingSidebar(fraction: number) {
+export function recedingSidebar(fraction: number, button = false) {
   const p = Math.max(0, Math.min(1, fraction))
-  return { opacity: Math.min(1, Math.max(0, 1 - 1.9 * (p - 0.05))), scale: 1 - 0.1 * p }
+  const opacity = button ? 1 - 2 * p : p <= 0.35 ? 1 - 1.9 * (p - 0.05) : (0.43 * (0.5 - p)) / 0.15
+  return { opacity: Math.min(1, Math.max(0, opacity)), scale: 1 - 0.1 * p }
 }
 
 // The last column and the ring follow the rubber band under the fingers.

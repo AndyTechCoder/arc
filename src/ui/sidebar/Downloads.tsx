@@ -272,7 +272,7 @@ export function DownloadDock() {
   const shots = recentScreenshots(local?.files ?? [], Math.max(now, Date.now())).slice(0, 6)
   const shotIds = shots.map((d) => d.id).join(',')
   const [closing, close] = useState(false)
-  const eligible = hovered && s.focused && !s.panel && !s.drag && !s.intro
+  const eligible = hovered && s.focused && !s.panel && !s.drag && !s.intro && !s.library
   const downloads = s.downloads
   // While a tray is open its thumbnails stay in place across a rename.
   const recent = files
@@ -365,7 +365,7 @@ export function DownloadDock() {
         type="button"
         className="icon-btn library-trigger"
         data-dock="library"
-        aria-label="Library"
+        aria-label={s.library ? undefined : 'Library'}
         onContextMenu={(e) => {
           e.preventDefault()
           hover(false)

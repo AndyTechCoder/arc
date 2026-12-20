@@ -4,6 +4,9 @@ import { flushSync } from 'react-dom'
 import {
   edgeReturn,
   libraryTravel,
+  libraryProgress,
+  libraryRelease,
+  trackpadTravel,
   NewSpacePull,
   newSpaceTravel,
   pageProgress,
@@ -29,6 +32,8 @@ interface Tracking {
   last: number
   travel: number
   width: number
+  rail: number
+  precise: boolean
   speed: number
   pull?: NewSpacePull
 }
@@ -80,7 +85,21 @@ export function usePaging() {
     const progressFor = (t: Tracking) =>
       t.route.kind === 'end'
         ? newSpaceTravel(t.travel, t.width) / t.width
-        : pageProgress(t.travel, t.width)
+        : t.route.kind === 'library'
+          ? libraryProgress(t.travel, t.width, t.route.opening, t.rail)
+          : pageProgress(t.travel, t.width)
+    function begin(route: Route, track: Tracking) {
+      flushSync(() => setStage(route))
+      // Native phases identify continuous trackpad travel. Discrete
+      // wheels and Shift-scroll still address the strip in CSS points.
+      if (route.kind === 'library') {
+        track.width = track.precise ? trackpadTravel : libraryTravel
+        track.rail = app!.querySelector<HTMLElement>('.library')?.offsetWidth || libraryTravel
+      } else {
+        const width = Math.min(innerWidth / 2, get().layout.sidebarWidth)
+        track.width = route.kind === 'space' && track.precise ? width * 2 : width
+      }
+    }
     const style = app.style
     function paint(route: Route, progress: number) {
       if (route.kind === 'library') {
@@ -155,7 +174,11 @@ export function usePaging() {
       const from = progressFor(track)
       const end = track.route.kind === 'end'
       const speed = end ? 0 : releaseSpeed(track.speed, (released ?? track.last) - track.last)
-      const to = end ? 0 : settleTarget(from, speed)
+      const to = end
+        ? 0
+        : track.route.kind === 'library' && track.precise
+          ? libraryRelease(from, speed, track.rail)
+          : settleTarget(from, speed)
       const start = performance.now()
       momentum = true
       markSidebarSwipe()
@@ -242,29 +265,27 @@ export function usePaging() {
       markSidebarSwipe()
       if (!drag) {
         const route = destination(dx)
-        const width =
-          route.kind === 'library' ? libraryTravel : Math.min(innerWidth / 2, s.layout.sidebarWidth)
         drag = {
           route,
-          width,
+          width: 0,
+          rail: 0,
+          precise: touching && e.deltaMode === 0 && !shift,
           space: s.spaceId,
           library: s.library,
           last: now - 42,
           travel: 0,
           speed: 0,
         }
-        flushSync(() => setStage(route))
+        begin(route, drag)
       }
       if (!s.library && drag.travel + dx * drag.route.direction < 0) {
         const route = destination(dx)
         if (drag.pull?.full && e.isTrusted && touching) pulse('createSpace')
         drag.pull = undefined
         drag.route = route
-        drag.width =
-          route.kind === 'library' ? libraryTravel : Math.min(innerWidth / 2, s.layout.sidebarWidth)
         drag.travel *= -1
         drag.speed = 0
-        flushSync(() => setStage(route))
+        begin(route, drag)
       }
       const distance = dx * drag.route.direction
       drag.speed = swipeSpeed(drag.speed, distance, now - drag.last, drag.width)

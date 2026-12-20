@@ -733,7 +733,9 @@ export function execute(binding: string) {
       update((s) => {
         s.edge = false
         s.layout.sidebarHidden = !s.layout.sidebarHidden
+        s.library = undefined
       })
+      if (state.library) focusContent()
       break
     case 'toolbar':
       if ((tab && tab.pages.length > 1) || (state.fullscreen && state.layout.sidebarHidden)) return

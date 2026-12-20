@@ -474,7 +474,7 @@ function Collection({ section }: { section: LibrarySection }) {
   )
 }
 
-export function Library({ section }: { section: LibrarySection }) {
+export function Library({ section, movingLights }: { section: LibrarySection; movingLights?: boolean }) {
   const s = useUI()
   useEffect(() => {
     if (!s.library) return
@@ -517,10 +517,15 @@ export function Library({ section }: { section: LibrarySection }) {
     }
   }
   return (
-    <aside className={'library library-' + section} aria-label="Library" inert={!s.library}>
+    <aside
+      className={'library library-' + section}
+      aria-label={s.library ? 'Library' : undefined}
+      inert={!s.library}
+      aria-hidden={!s.library || undefined}
+    >
       <div className="library-rail">
         <div className="library-titlebar">
-          <Lights />
+          <Lights custom={movingLights} />
         </div>
         <div
           className={'rail-controls' + (compact ? ' rail-compact' : '')}

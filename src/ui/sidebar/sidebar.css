@@ -1706,23 +1706,37 @@
   pointer-events: none;
   opacity: var(--swipe-progress);
 }
-.library-sliding .sidebar {
+.library-sliding {
+  --library-overrun: max(0px, calc((var(--library-fraction, 1) - 1) * var(--library-width)));
+}
+.library-sliding:not(.library-from-hidden) .sidebar {
   transform-origin: var(--library-width) center;
-  transform: scale(var(--sidebar-scale));
+  transform: scale(var(--sidebar-scale, 1));
   transition: none;
-  opacity: var(--sidebar-alpha);
+  opacity: var(--sidebar-alpha, 1);
+}
+.library-sliding.library-from-hidden .sidebar {
+  visibility: hidden;
+  transition: none;
+}
+.library-sliding.library-from-hidden.library-floating-origin .sidebar {
+  visibility: visible;
+  transform: translateX(
+    calc((var(--home-start) - var(--library-width)) * var(--library-fraction, 0) * 2 / 3)
+  );
 }
 .library-sliding .library {
   position: absolute;
   z-index: 12;
-  animation: none;
   top: 0;
   left: 0;
-  transform: translateX(calc((var(--library-fraction) - 1) * 100%));
-  clip-path: inset(0);
+  transform: translateX(calc((var(--library-fraction, 1) - 1) * 100%));
+  clip-path: inset(0 0 0 calc(-1 * var(--library-overrun)));
 }
-[data-finished-swipe] .library {
-  animation: none;
+.library-sliding .library-rail {
+  width: calc(113px + var(--library-overrun));
+  margin-left: calc(-1 * var(--library-overrun));
+  padding-left: calc(8px + var(--library-overrun));
 }
 
 .dialog.edit-pin {

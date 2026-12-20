@@ -14,6 +14,7 @@ import { Tooltips } from './common/Tooltips'
 import { BrowserSheet } from './common/DialogSheet'
 import { Overlays } from './Overlays'
 import { Library } from './library/Library'
+import { useLibraryTransition } from './library/transition'
 import { Intro } from './setup/Intro'
 import { useLiveFolders } from './spaces/GitHubFolder'
 import { Settings } from './settings/Settings'
@@ -23,7 +24,6 @@ export function App() {
   const state = useUI()
   const { root, stage } = usePaging()
   const librarySlide = stage?.kind === 'library' ? stage : undefined
-  const libraryPage = state.library ?? librarySlide?.section
   useLayoutEffect(() => {
     let handle = requestAnimationFrame(() => {
       handle = requestAnimationFrame(() => {
@@ -54,6 +54,19 @@ export function App() {
   const mac = state.platform === 'darwin'
   const held = hidden && !page && !state.intro
   const edge = (state.edge || held) && hidden
+  const transition = useLibraryTransition(
+    root,
+    state.library,
+    !!stage,
+    !!state.data.settings.animations &&
+      !state.intro &&
+      !state.panel &&
+      !state.mediaFullscreen &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    edge,
+  )
+  const libraryPage = transition.page ?? librarySlide?.section
+  const sliding = transition.moving || !!librarySlide
   const previouslyEmpty = useRef(held)
   useLayoutEffect(() => {
     // A window with no selection must leave navigation available, even
@@ -71,7 +84,7 @@ export function App() {
   }, [held, state.edge, hidden])
   const player = !!state.mediaFullscreen && !little && !settings && !state.intro
   const playerPanel = player && (edge || !!state.panel || !!state.permissions.length)
-  useEdge(hidden && !held && state.focused && !state.intro)
+  useEdge(hidden && !sliding && !held && state.focused && !state.intro)
   const spring = useMemo(() => edgeSpring(state.layout.sidebarWidth), [state.layout.sidebarWidth])
   const shield =
     !!state.sheet ||
@@ -90,14 +103,15 @@ export function App() {
     drafting && state.layout.sidebarHidden ? 'draft-from-hidden' : '',
     showingLibrary ? 'with-library' : '',
     state.layout.sidebarHidden && (libraryPage || showingLibrary) ? 'library-from-hidden' : '',
-    librarySlide ? 'library-sliding' : '',
+    sliding ? 'library-sliding' : '',
+    transition.floatingOrigin || (edge && librarySlide?.opening) ? 'library-floating-origin' : '',
     stage?.kind === 'space' || stage?.kind === 'end' ? 'space-sliding' : '',
     mac ? 'mac' : '',
     (settings ? state.dark : little ? appearanceDark : colors.dark) ? 'dark' : '',
     colors.lightInk ? 'light-ink' : '',
     !state.data.settings.animations ? 'reduce-motion' : '',
-    hidden ? 'sidebar-hidden' : '',
-    edge ? 'edge' : '',
+    hidden || (sliding && state.layout.sidebarHidden) ? 'sidebar-hidden' : '',
+    edge || transition.floatingOrigin ? 'edge' : '',
     held ? 'hold-sidebar' : '',
     state.focused ? '' : 'inactive',
     little ? 'little' : '',
@@ -112,11 +126,11 @@ export function App() {
   useEffect(() => {
     if (mac)
       void request('trafficLights', {
-        visible: !little && !full && (!hidden || state.intro),
+        visible: !little && !full && !sliding && (!hidden || state.intro),
         floating: edge,
         intro: state.intro,
       })
-  }, [hidden, edge, mac, full, little, state.intro])
+  }, [hidden, edge, mac, full, little, state.intro, sliding])
   const previousSpace = useRef(space.id)
   const gradient = colors.style['--gradient']
   useLayoutEffect(() => {
@@ -145,7 +159,10 @@ export function App() {
     }
   }, [space.id, gradient])
   const sidebar = (
-    <Sidebar journey={stage?.kind === 'space' || stage?.kind === 'end' ? stage : undefined} />
+    <Sidebar
+      movingLights={sliding}
+      journey={stage?.kind === 'space' || stage?.kind === 'end' ? stage : undefined}
+    />
   )
   const overlays = (
     <>
@@ -187,9 +204,9 @@ export function App() {
               {overlays}
             </PlayerControls>
           ) : (
-            (!showingLibrary || !!librarySlide) && sidebar
+            (!showingLibrary || sliding) && sidebar
           )}
-          {libraryPage && <Library section={libraryPage} />}
+          {libraryPage && <Library section={libraryPage} movingLights={sliding} />}
           {drafting && (
             <div
               aria-hidden
