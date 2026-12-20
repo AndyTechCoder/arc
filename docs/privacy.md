@@ -106,6 +106,10 @@ The **All sites** list combines saved site settings with cookie counts grouped b
 
 A permission request shows the website's host and any nonstandard port. **Not Now** declines this request. **Allow** remembers the choice for this origin in the Profile. Click the information badge or right-click the request for **Allow Once** and **Block**. Using the lock on the card or **Site Control Center** lets you review or change permissions. A site setting changed there also resolves its pending request.
 
+For USB, serial, HID and Bluetooth, **Can ask** only enables a chooser. The site still needs you to choose a device. Check the host, port and device name before you click **Connect** or **Pair**. If several devices have the same label, unplug the others first. A connected site can exchange data with the device.
+
+USB, serial and HID selections are scoped to the site and Profile for the session. The browser keeps its device handles in memory. **Reset Permissions** under the site lock, blocking the device category or clearing that site's data discards the browser’s choices. Switching away from the tab, moving it into another window or leaving the document cancels a pending request. Close the tab to stop an existing connection. To unpair a Bluetooth device from the computer, use the operating system’s Bluetooth settings.
+
 Extensions and custom Boost scripts you enable may see and change page contents. Install only extensions you trust. A page capture may include names, account details or other private information. Review the image or document before sharing it.
 
 **Block common ads and trackers** in More Settings → Privacy and security → Security starts on. Use **Block Ads & Trackers** in Site Control Center to make an exception for one origin in this Profile. **Block cookie banners** in More Settings → Privacy and security starts off. It uses separate rules. Hiding a notice leaves the consent decision to you. If the page becomes unusable, turn the setting off and reload.

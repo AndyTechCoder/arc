@@ -190,11 +190,12 @@ function Privacy({
                     <div className="row pref-delete">
                       <button
                         className="pref-button"
-                        onClick={() =>
+                        onClick={() => {
                           change(p.id, (profile) => {
                             delete profile.sites[origin]
                           })
-                        }
+                          void request('forgetDevices', { profileId: p.id, origin }).catch(notifyError)
+                        }}
                       >
                         Reset Site Settings
                       </button>

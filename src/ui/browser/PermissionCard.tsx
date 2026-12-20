@@ -3,6 +3,7 @@ import { type MouseEvent } from 'react'
 import { current, get, request, update, useUI, present } from '../store'
 import { webURL } from '../../shared/urls'
 import type { ID } from '../../shared/types'
+import { DevicePicker } from './DevicePicker'
 import './permission.css'
 
 export function PermissionCard({ pageId }: { pageId: ID }) {
@@ -15,6 +16,8 @@ export function PermissionCard({ pageId }: { pageId: ID }) {
     )
   })
   if (!permission) return null
+  if (permission.device)
+    return <DevicePicker key={permission.id} permission={permission} device={permission.device} />
   const { origin, label, id, guestId } = permission
   const host = webURL(origin)?.host
   // Use the security origin, never a site's mutable title, in a grant.

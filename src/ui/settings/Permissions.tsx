@@ -1,4 +1,5 @@
 import { type Grant, type Profile, type SitePreferences } from '../../shared/types'
+import { isDeviceType } from '../../shared/devices'
 import { setGrant, siteGrant } from '../../shared/permissions'
 import { patchWorkspace } from '../store'
 import { Choice } from './Fields'
@@ -12,6 +13,10 @@ export const permissions = [
   ['pointerLock', 'Mouse lock'],
   ['local-fonts', 'Fonts on this device'],
   ['midi', 'MIDI devices'],
+  ['usb', 'USB devices'],
+  ['hid', 'HID devices'],
+  ['serial', 'Serial ports'],
+  ['bluetooth', 'Bluetooth devices'],
   ['local-network', 'Local network'],
 ] as const
 
@@ -62,7 +67,7 @@ export function SitePermissions({
               <option value="ask">
                 {profile.blockedPermissions?.includes(key) ? 'Block (default)' : 'Ask'}
               </option>
-              <option value="allow">Allow</option>
+              <option value="allow">{isDeviceType(key) ? 'Can ask' : 'Allow'}</option>
               <option value="deny">Block</option>
             </Choice>
           </div>

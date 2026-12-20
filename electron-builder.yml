@@ -54,6 +54,7 @@ mac:
           - public.mpeg-4
           - public.mp3
     OSAScriptingDefinition: ArcRebuilt.sdef
+    NSBluetoothAlwaysUsageDescription: Choose nearby Bluetooth devices when a website asks to connect.
     NSCameraUsageDescription: Allow access when a site you approve uses your camera.
     NSMicrophoneUsageDescription: Allow access when a site you approve uses your microphone.
     NSLocationUsageDescription: Share your location with sites you approve.

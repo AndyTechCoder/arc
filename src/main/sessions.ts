@@ -1,3 +1,5 @@
+import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
+import { isDeviceType } from '../shared/devices'
 import { updateStore } from './extensionUpdate'
 import { extensionWindow } from './extensionWindow'
 import { dialog, session, shell, type Session, type WebContents } from 'electron'
@@ -58,6 +60,7 @@ const implicit = new Set([
 ])
 
 export function refreshPermissions(ctx: WindowContext) {
+  refreshDevices(ctx)
   for (const entry of pending.values()) {
     if (fromGuest(entry.guest)?.shared === ctx.shared) entry.refresh()
   }
@@ -76,9 +79,11 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
     const p = ctx.shared.data.profiles.find((p) => p.id === profileId)
     return checkGrants(p?.sites[origin]?.permissions, keys, p?.blockedPermissions)
   }
+  setupDevices(ses, ctx, profileId)
   ses.setPermissionCheckHandler((guest, permission, requestingOrigin, details) => {
     const origin = webURL(requestingOrigin)?.origin
     if (!origin || (guest && origin !== webURL(guest.getURL())?.origin)) return false
+    if (isDeviceType(permission)) return canRequestDevice(guest, origin, permission, details)
     if (permission === 'display-capture') return false
     if (implicit.has(permission)) return true
     return policy(
@@ -90,6 +95,7 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
     const owner = fromGuest(guest)
     const origin = webURL(details.requestingUrl)?.origin
     if (!owner || !origin || origin !== webURL(guest.getURL())?.origin) return callback(false)
+    if (isDeviceType(permission)) return callback(canRequestDevice(guest, origin, permission, details))
     if (permission === 'display-capture') return callback(false)
     if (implicit.has(permission)) return callback(true)
     const keys = permissionKeys(permission, 'mediaTypes' in details ? details.mediaTypes : undefined)

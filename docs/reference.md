@@ -164,6 +164,12 @@ The [Little Arc permission measurements](https://github.com/VictorKildahl/cra/bl
 
 The question uses the actual requesting host and port to help identify the website even when its page title is misleading. The temporary refusal and extra options under the information badge are implementation choices.
 
+### Hardware requests
+
+The 1.178.2 Mac bundle declares `NSBluetoothAlwaysUsageDescription` for websites. The chooser follows [Electron’s device selection events](https://www.electronjs.org/docs/latest/tutorial/devices) and [session permissions](https://www.electronjs.org/docs/latest/api/session). It uses the permission card’s position, color and controls. Its 328 pt width and list layout are estimates. I could not verify the chooser against a signed-in copy of Arc.
+
+Browser tests inject synthetic hotplug, scan, selection and cancellation events into the app. They never request physical devices. They do not validate radio discovery, platform pairing, device drivers or transfers on hardware. Chromium’s protected USB interface classes stay in place.
+
 ## Recording indicators
 
 The [Arc call observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md) place a 7 pt red dot at the usual favicon position and move the favicon 14 pt. Each half of the pulse lasts 750 ms. A split shows it on the individual pane. A Favorite uses the tile corner and a Peek uses its owner. The amount of white in the pulse and those two placements are estimates.

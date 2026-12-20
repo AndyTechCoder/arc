@@ -226,6 +226,7 @@ function WebControls({ panel }: SiteProps) {
                 siteEdit(profile.id, origin, (v) => {
                   delete v.permissions
                 })
+                void request('forgetDevices', { profileId: profile.id, origin }).catch(notifyError)
                 toast('Permissions reset')
               }}
             >

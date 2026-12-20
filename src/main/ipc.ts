@@ -47,6 +47,8 @@ import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL } from '../shared/urls'
 import { grantFile, chooseDocument, documentLocation, revealDocument } from './localDocuments'
+import { answerDevice, forgetDevices } from './deviceChooser'
+import { deviceOrigin } from '../shared/devices'
 import {
   answerPermission,
   extensionSize,
@@ -450,11 +452,13 @@ export function serveIPC(
         ctx.library.removeHistory(profileId, undefined, since)
         broadcast(ctx.store, 'historyChanged', profileId)
       }
-      if (kinds.includes('cookies'))
+      if (kinds.includes('cookies')) {
+        forgetDevices(ses, origin)
         await ses.clearStorageData({
           origin,
           storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage'],
         })
+      }
       // A developer's Clear Cookies action should leave other web data,
       // including locally saved drafts and service workers, intact.
       if (origin && kinds.includes('cookiesOnly'))
@@ -543,6 +547,11 @@ export function serveIPC(
     downloadImages: (ctx, { profileId, ids, namesOnly }) =>
       downloadImages(ctx, profileId, ids, namesOnly),
     permission: answerPermission,
+    deviceChoice: answerDevice,
+    forgetDevices: (ctx, { origin, profileId }) => {
+      if (origin && deviceOrigin(origin) === origin)
+        forgetDevices(profileSession(ctx, profileId), origin)
+    },
     import: importFile,
     importSettings: (ctx, data) => importSettings(ctx, data, registerLittle),
     cancelSettingsImport: cancelSettings,
@@ -589,6 +598,7 @@ export function serveIPC(
       if (!available()) return false
       const all = await extensions(ctx, { profileId: id, op: 'list', manager: true })
       for (const ext of all) await extensions(ctx, { profileId: id, op: 'remove', id: ext.id })
+      forgetDevices(ses)
       await ses.clearData()
       await ses.clearCache()
       stopHistoryWrites(ctx, id)

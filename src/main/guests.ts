@@ -33,6 +33,7 @@ import { watchPlayer, exitPlayer } from './player'
 import { profileSession } from './sessions'
 import { applyPageFilters } from './filters'
 import { pageShortcuts } from './shortcutChoice'
+import { deviceFocus, watchBluetooth } from './deviceChooser'
 import { watchDisplay, displayFocus } from './display'
 import { sheetFocus, sheetActive, cancelSheet } from './sheets'
 import { watchDocument } from './unload'
@@ -89,6 +90,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   }
   sheetFocus(ctx, guest, settings.active && settings.visible)
   displayFocus(guest, settings.active && settings.visible)
+  deviceFocus(guest, settings.active && settings.visible)
   setPreviewVisible(settings.id, settings.visible)
   guestPreferences.set(settings.id, settings)
 }
@@ -426,6 +428,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch) {
   const file = localFile(launch.url)
   if (!file) trackGuest(ctx, guest)
   observeKeys(ctx, guest)
+  watchBluetooth(guest)
   bindInput(ctx, guest)
   if (file) guest.setWindowOpenHandler(() => ({ action: 'deny' }))
   else handleNewWindow(ctx, guest)

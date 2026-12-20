@@ -387,7 +387,9 @@ async function start() {
   })
   on('permission', (p) =>
     update((s) => {
-      s.permissions.push(p)
+      const index = s.permissions.findIndex((item) => item.id === p.id)
+      if (index < 0) s.permissions.push(p)
+      else s.permissions[index] = p
     }),
   )
   on('permissionClosed', (id) =>

@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import {
   Bell,
+  Gamepad2,
+  Usb,
+  Bluetooth,
+  Cable,
   Camera,
   Clipboard,
   Database,
@@ -15,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { settingsPages, type SettingsRoute } from '../../shared/browserSettings'
+import { isDeviceType } from '../../shared/devices'
 import { setGrant, siteGrant } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
 import { asAddress, webURL } from '../../shared/urls'
@@ -56,6 +61,15 @@ const categories: Permission[] = [
     description: 'use fonts installed on your device',
     icon: Type,
   },
+  { route: 'content/usbDevices', key: 'usb', description: 'connect to USB devices', icon: Usb },
+  { route: 'content/hidDevices', key: 'hid', description: 'connect to HID devices', icon: Gamepad2 },
+  { route: 'content/serialPorts', key: 'serial', description: 'connect to serial ports', icon: Cable },
+  {
+    route: 'content/bluetoothDevices',
+    key: 'bluetooth',
+    description: 'connect to Bluetooth devices',
+    icon: Bluetooth,
+  },
   { route: 'content/midiDevices', key: 'midi', description: 'connect to MIDI devices', icon: Piano },
   {
     route: 'content/localNetwork',
@@ -87,7 +101,9 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
     <>
       <h3>Default behavior</h3>
       <span className="ws-explanation">
-        Sites automatically follow this setting when you visit them.
+        {isDeviceType(item.key)
+          ? 'You choose which devices to share with each site. Sites can never pick one for you.'
+          : 'Sites automatically follow this setting when you visit them.'}
       </span>
       <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
         {[false, true].map((value) => (
@@ -114,7 +130,12 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
         Sites listed below follow a custom setting instead of the default.
       </span>
       {(['deny', 'allow'] as const).map((grant) => {
-        const label = (grant === 'allow' ? 'Allowed to ' : 'Not allowed to ') + item.description
+        const label =
+          (grant === 'allow'
+            ? isDeviceType(item.key)
+              ? 'Allowed to ask to '
+              : 'Allowed to '
+            : 'Not allowed to ') + item.description
         const list = sites.filter((site) => siteGrant(p.sites[site]?.permissions, item.key) === grant)
         return (
           <section className="ws-site-list" key={grant}>
@@ -173,7 +194,7 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
                   value={grant}
                   onChange={(e) => change(site, e.target.value as Grant)}
                 >
-                  <option value="allow">Allow</option>
+                  <option value="allow">{isDeviceType(item.key) ? 'Can ask' : 'Allow'}</option>
                   <option value="deny">Block</option>
                 </select>
                 <button className="ws-round" aria-label={'Remove ' + site} onClick={() => change(site)}>
@@ -285,7 +306,7 @@ function AllSites({ profile: p }: SectionProps) {
                       <option value="default">
                         {p.blockedPermissions?.includes(item.key) ? 'Block' : 'Ask'} (default)
                       </option>
-                      <option value="allow">Allow</option>
+                      <option value="allow">{isDeviceType(item.key) ? 'Can ask' : 'Allow'}</option>
                       <option value="deny">Block</option>
                     </select>
                   </Row>
@@ -318,11 +339,14 @@ function AllSites({ profile: p }: SectionProps) {
                     <button
                       className="ws-button"
                       disabled={!saved}
-                      onClick={() =>
+                      onClick={() => {
                         editProfile(p.id, (q) => {
                           delete q.sites[site]
                         })
-                      }
+                        void request('forgetDevices', { profileId: p.id, origin: site }).catch(
+                          notifyError,
+                        )
+                      }}
                     >
                       Reset site settings
                     </button>

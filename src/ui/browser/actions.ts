@@ -296,6 +296,16 @@ export function closePanel() {
 }
 export function escape() {
   const s = get()
+  if (s.permissions.length && !s.panel && !s.library) {
+    const { page, status } = current(s)
+    const question = s.permissions.find(
+      (p) => p.guestId === status?.guestId && p.origin === webURL(page?.url ?? '')?.origin,
+    )
+    if (question?.device) {
+      void request('deviceChoice', { id: question.id, action: 'cancel' })
+      return
+    }
+  }
   if (s.sidebarRing) {
     update((d) => {
       d.sidebarRing = undefined

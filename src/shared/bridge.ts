@@ -164,6 +164,7 @@ export interface PermissionRequest {
   origin: string
   permission: string
   label: string
+  device?: import('./devices').DeviceQuestion
 }
 export interface MediaStatus {
   playing: boolean
@@ -313,6 +314,8 @@ export interface Requests {
     { id: ID; image?: string; thumbnail?: boolean; modified?: number }[],
   ]
   permission: [{ id: ID; allow: boolean; save: boolean }, void]
+  deviceChoice: [import('./devices').DeviceAnswer, void]
+  forgetDevices: [{ profileId: ID; origin: string }, void]
   import: [undefined, ImportFile | null]
   importSettings: [{ ticket: string; selected: ArcSwitch[] }, number]
   cancelSettingsImport: [string, void]
