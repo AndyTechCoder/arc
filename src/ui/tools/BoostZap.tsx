@@ -11,6 +11,7 @@ import {
   type ZapRequest,
 } from '../../shared/zap'
 import type { Boost } from '../../shared/types'
+import { setBoostEnabled } from '../../shared/boost'
 import { hostOf } from '../../shared/urls'
 import { toolbarStyle } from '../browser/toolbarColor'
 import { current, update, useUI } from '../store'
@@ -30,7 +31,7 @@ function changeHidden(boost: Boost, path: string, restore = false) {
     const at = item.hidden.indexOf(path)
     if (restore && at !== -1) item.hidden.splice(at, 1)
     else if (!restore && at === -1) {
-      item.enabled = true
+      setBoostEnabled(d.data, item.id, true)
       item.hidden.push(path)
     }
   })

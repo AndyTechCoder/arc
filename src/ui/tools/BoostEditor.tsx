@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
+import { boostFonts as fonts, boostSizes as sizes } from '../../shared/boost'
 import { useBoostHistory } from './boostHistory'
 import { hostOf } from '../../shared/urls'
 import { clamp } from '../../shared/colors'
@@ -20,30 +21,6 @@ import { confirm, execute } from '../browser/actions'
 import { BoostWheel } from './BoostWheel'
 import { BoostCode } from './BoostCode'
 
-// Arc 1.178.2 uses the system face, then nineteen specific Mac families.
-// Keep a CSS fallback for each, without copying any platform fonts.
-const fonts = [
-  ['System', '-apple-system, BlinkMacSystemFont, Arial, sans-serif'],
-  ['Helvetica Neue', '"Helvetica Neue", Arial, sans-serif'],
-  ['Avenir', 'Avenir, "Avenir Next", "Inter", sans-serif'],
-  ['Futura', 'Futura, "Century Gothic", "Inter", sans-serif'],
-  ['DIN Alternate', '"DIN Alternate", "Arial Narrow", "Inter Tight", sans-serif'],
-  ['Arial Rounded MT Bold', '"Arial Rounded MT Bold", ui-rounded, sans-serif'],
-  ['PT Mono', '"PT Mono", Menlo, monospace'],
-  ['Courier', 'Courier, "Courier New", monospace'],
-  ['Times New Roman', '"Times New Roman", serif'],
-  ['Charter', 'Charter, Georgia, serif'],
-  ['Baskerville', 'Baskerville, "Times New Roman", serif'],
-  ['Hoefler Text', '"Hoefler Text", Georgia, serif'],
-  ['Palatino', 'Palatino, "Palatino Linotype", serif'],
-  ['Chalkboard', 'Chalkboard, "Chalkboard SE", cursive'],
-  ['SignPainter', 'SignPainter, "SignPainter-HouseScript", cursive'],
-  ['Snell Roundhand', '"Snell Roundhand", cursive'],
-  ['Papyrus', 'Papyrus, fantasy'],
-  ['Apple Chancery', '"Apple Chancery", cursive'],
-  ['Luminari', 'Luminari, fantasy'],
-  ['Wingdings', 'Wingdings, "Zapf Dingbats", fantasy'],
-] as const
 const neutral = {
   hue: 0,
   darkOffset: undefined,
@@ -54,7 +31,6 @@ const neutral = {
   invert: false,
 }
 type Control = 'advanced' | 'size' | 'case'
-const sizes = [60, 70, 80, 90, 100, 110, 120, 130, 150, 175, 200]
 
 export function BoostEditor({ id }: { id: string }) {
   const s = useUI()

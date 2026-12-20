@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Download, FileText, PenLine, Plus } from 'lucide-react'
 import type { Boost, Easel, Note } from '../../shared/types'
 import { tabsIn } from '../../shared/workspace'
+import { setBoostEnabled } from '../../shared/boost'
 import { hostOf } from '../../shared/urls'
 import { confirm, editBoost, execute } from '../browser/actions'
 import { focusTab, openURL, peek } from '../browser/navigation'
@@ -177,7 +178,9 @@ export function BoostList({ query }: { query: string }) {
   function change(id: string, attrs: Partial<Boost>) {
     patchWorkspace((data) => {
       const found = data.boosts.find((b) => b.id === id)
-      if (found) Object.assign(found, attrs)
+      if (!found) return
+      if (attrs.enabled !== undefined) setBoostEnabled(data, id, attrs.enabled)
+      if (attrs.name !== undefined) found.name = attrs.name
     })
   }
   async function menu(item: Boost) {

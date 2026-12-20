@@ -34,6 +34,7 @@ import { SiteBadge, SitePanel } from './SiteMaterial'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { BoostBrushIcon, Favicon, PortionIcon } from '../common/Icons'
 import { SitePermissions, siteEdit } from '../settings/Permissions'
+import { setBoostEnabled } from '../../shared/boost'
 import { hostOf, secureWebOrigin, webURL } from '../../shared/urls'
 import { MAX_PANES } from '../../shared/workspace'
 import { editBoost, execute, zoom } from './actions'
@@ -338,7 +339,7 @@ function WebControls({ panel }: SiteProps) {
                       onClick={() =>
                         patchWorkspace((data) => {
                           const b = data.boosts.find((v) => v.id === item.id)
-                          if (b) b.enabled = !b.enabled
+                          if (b) setBoostEnabled(data, b.id, !b.enabled)
                         })
                       }
                     >

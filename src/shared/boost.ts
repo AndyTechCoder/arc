@@ -50,3 +50,52 @@ export function tintColor(css: string, tint: Tint) {
   l = clamp(((((l - 0.5) * tint.contrast) / 100 + 0.5) * tint.brightness) / 100)
   return 'hsl(' + h + ' ' + s * 100 + '% ' + l * 100 + '% / ' + a + ')'
 }
+
+// Arc 1.178.2 uses the system face, then nineteen specific Mac families.
+// Keep a CSS fallback for each, without copying any platform fonts.
+export const boostFonts = [
+  ['System', '-apple-system, BlinkMacSystemFont, Arial, sans-serif'],
+  ['Helvetica Neue', '"Helvetica Neue", Arial, sans-serif'],
+  ['Avenir', 'Avenir, "Avenir Next", "Inter", sans-serif'],
+  ['Futura', 'Futura, "Century Gothic", "Inter", sans-serif'],
+  ['DIN Alternate', '"DIN Alternate", "Arial Narrow", "Inter Tight", sans-serif'],
+  ['Arial Rounded MT Bold', '"Arial Rounded MT Bold", ui-rounded, sans-serif'],
+  ['PT Mono', '"PT Mono", Menlo, monospace'],
+  ['Courier', 'Courier, "Courier New", monospace'],
+  ['Times New Roman', '"Times New Roman", serif'],
+  ['Charter', 'Charter, Georgia, serif'],
+  ['Baskerville', 'Baskerville, "Times New Roman", serif'],
+  ['Hoefler Text', '"Hoefler Text", Georgia, serif'],
+  ['Palatino', 'Palatino, "Palatino Linotype", serif'],
+  ['Chalkboard', 'Chalkboard, "Chalkboard SE", cursive'],
+  ['SignPainter', 'SignPainter, "SignPainter-HouseScript", cursive'],
+  ['Snell Roundhand', '"Snell Roundhand", cursive'],
+  ['Papyrus', 'Papyrus, fantasy'],
+  ['Apple Chancery', '"Apple Chancery", cursive'],
+  ['Luminari', 'Luminari, fantasy'],
+  ['Wingdings', 'Wingdings, "Zapf Dingbats", fantasy'],
+] as const
+export const boostSizes = [60, 70, 80, 90, 100, 110, 120, 130, 150, 175, 200]
+
+// A Profile can keep more than one design for a site. The paint pipeline
+// renders one design, so all activation paths must agree on which one.
+export function setBoostEnabled(data: Workspace, id: string, enabled: boolean) {
+  const target = data.boosts.find((b) => b.id === id)
+  if (!target) return
+  target.enabled = enabled
+  if (!enabled) return
+  for (const other of data.boosts) {
+    if (
+      other.id !== target.id &&
+      other.profileId === target.profileId &&
+      other.host === target.host &&
+      other.enabled
+    )
+      other.enabled = false
+  }
+}
+export function editableBoost(data: Workspace, profileId: string, host: string, id?: string) {
+  const designs = data.boosts.filter((b) => b.profileId === profileId && b.host === host)
+  if (id) return designs.find((b) => b.id === id)
+  return designs.find((b) => b.enabled) ?? designs[0]
+}

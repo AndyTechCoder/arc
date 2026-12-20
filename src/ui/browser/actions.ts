@@ -1,3 +1,4 @@
+import { editableBoost } from '../../shared/boost'
 import { setFolderOpen } from '../../shared/folderListing'
 import { pageZoom, zoomLabel } from '../../shared/pageZoom'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
@@ -238,9 +239,11 @@ export function editBoost(id?: ID) {
     return
   }
   const host = hostOf(page.url)
-  const existing = get().data.boosts.find(
-    (b) => b.profileId === profile.id && b.host === host && (!id || b.id === id),
-  )
+  const existing = editableBoost(get().data, profile.id, host, id)
+  if (id && !existing) {
+    toast('That Boost is no longer available on this page.')
+    return
+  }
   const boostId = existing?.id ?? uid()
   if (!existing)
     patchWorkspace((data) => {
