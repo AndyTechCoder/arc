@@ -93,7 +93,7 @@ export function trackField(
       })
     const action: FillTarget = { destination, send, live }
     return {
-      label: 'Fill ' + fieldNames[field] + '…',
+      label: field === 'password' ? 'Select password' : 'Fill ' + fieldNames[field] + '…',
       click: () => {
         if (live() && ctx.window.isFocused())
           openManager(ctx, { profileId, section: isCard(field) ? 'cards' : 'passwords' }, action)

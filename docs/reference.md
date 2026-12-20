@@ -284,6 +284,12 @@ A new page has a white toolbar until the first sample. The initial page surface 
 
 For [a light-to-dark link in the same tab](https://github.com/VictorKildahl/cra/issues/2070), a stalled stylesheet exposed the outgoing document at 3.9 s and a white Chromium surface at 5.4 s in a Linux test. The browser gives a committed replacement 100 ms to swap frames, a project choice to avoid blanking fast links. A slower document uses the appearance canvas until its first paint. An earlier page's fallback, a same-document link and a request canceled before commit cannot cover a newer page. This doesn't alter the page's own styles or stop it from deliberately painting white.
 
+## Page menus
+
+The [Mac accessibility menus](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#page-context-menus-arc-1172-6-nov-2026-victors-arc-little-arc-at-2x-ax-menu-dumps) list the link, text, image, video and editable groups in order. [A second capture](https://github.com/VictorKildahl/cra/issues/276) puts Open Link in Split View between New Window and Little Arc. New Tab opens in the background. The app uses Chromium's link text for Copy, Search and Copy link to highlight when a secondary click leaves the selection empty. A linked image keeps the image actions.
+
+[Arc's 2021 notes](https://resources.arc.net/hc/en-us/articles/20498463803799-Arc-for-macOS-2021-Release-Notes) record Option-click for links. When adding a link to a split, the app keeps the axis, inserts immediately after the clicked pane and focuses the new one. The precise insertion rule and hiding that link action in a Peek are choices informed by [this related implementation](https://github.com/VictorKildahl/cra/issues/257). The regular Add Split View command keeps appending at the end. The tests preserve the original documents and a draft through four panes and a rejected fifth link.
+
 ## Tabs opened by pages
 
 [These tests in Arc 1.175.0](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#tabs-a-page-opens-a-cancelled-quit-mail-links-arc-11750-offline-3-dec-2026-1106-1090-1103) recorded a blank, selected tab with a live opener and successive children below the parent in opening order. A regular new tab takes over the original Chromium document. A targeted form submits once, a named target can be reused, and Chromium controls access to the opener. A child that closes itself in Split View leaves the other panes open. The form body stays in Chromium.

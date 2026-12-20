@@ -509,7 +509,14 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       : undefined
   guest.on('context-menu', (_, params) => {
     const parent = backToReferrer(ctx.store.data, launch.pageId, ctx.state.spaceId)
-    pageMenu(ctx, guest, params, !!parent || ctx.options.mode === 'little', fill?.(params))
+    pageMenu(
+      ctx,
+      guest,
+      params,
+      !!parent || ctx.options.mode === 'little',
+      fill?.(params),
+      guestPreferences.get(id)?.peekPage,
+    )
   })
   watchDocument(ctx, guest, launch.pageId)
   if (!file) {

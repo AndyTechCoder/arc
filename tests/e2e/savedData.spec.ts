@@ -159,7 +159,7 @@ async function mockForms(d: Desktop) {
     )
   }, id)
 }
-async function chooseField(d: Desktop, id = 'secret', label = 'Fill Password…') {
+async function chooseField(d: Desktop, id = 'secret', label = 'Select password') {
   const wait = d.app.waitForEvent('window', { timeout: 6500 })
   void wait.catch(() => {})
   await pick(d, () => d.guestClick('#' + id, [], undefined, 'right'), [label])

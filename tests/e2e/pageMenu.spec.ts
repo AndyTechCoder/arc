@@ -114,3 +114,139 @@ test('Capture Image lifts a 160 by 100 image, keeping its rendered resolution an
   await expect(menu).toHaveCount(0)
   await expect(p.locator('.cap-instructions')).toBeVisible()
 })
+
+async function splitState(d: Desktop) {
+  const { spaces, items } = await d.snapshot()
+  const tab = items[spaces[0].activeId!]
+  if (tab?.kind !== 'tab') throw Error('No active tab')
+  return {
+    urls: tab.pages.map((p) => p.url.slice(d.url.length)),
+    axis: tab.axis,
+    focus: tab.pages.findIndex((p) => p.id === tab.activePage),
+    ids: tab.pages.map((p) => p.id),
+  }
+}
+
+test('links insert after the clicked split pane, preserve its orientation and stop at four', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`document.querySelector('input').value='Keep this note'
+  document.getElementById('new').style='position:fixed;top:0;left:12px;z-index:3'`)
+  const [pageID] = (await splitState(d)).ids
+  const left = '[data-page-id="' + pageID + '"] webview'
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  const initial = await splitState(d)
+  expect(initial).toMatchObject({ urls: ['', 'next'], axis: 'horizontal', focus: 1 })
+  await pick(d, () => d.guestClick('#new', [], left, 'right'), ['Open Link in Split View'])
+  await d.ready('Around Rome')
+  const three = await splitState(d)
+  expect(three).toMatchObject({ urls: ['', 'elsewhere', 'next'], axis: 'horizontal', focus: 1 })
+  expect(three.ids[2]).toBe(initial.ids[1])
+  const p = d.page
+  await p.locator('.page-frame.active').getByLabel('Split View Menu').click()
+  await p.getByText('Convert to Vertical Split View').click()
+  await expect.poll(async () => (await splitState(d)).axis).toBe('vertical')
+  await d.guest("document.getElementById('new').href='/postcard'", left)
+  await d.guestClick('#new', ['alt'], left)
+  await d.ready('A postcard from Rome')
+  const four = await splitState(d)
+  expect(four).toMatchObject({ urls: ['', 'postcard', 'elsewhere', 'next'], axis: 'vertical', focus: 1 })
+  expect(four.ids.slice(2)).toEqual(three.ids.slice(1))
+  await d.snap(info.outputPath('links-in-stacked-panes.png'))
+  await pick(d, () => d.guestClick('#new', [], left, 'right'), ['Open Link in Split View'])
+  await expect(p.locator('.toast')).toContainText('Cannot Add New Pane')
+  expect((await splitState(d)).ids).toEqual(four.ids)
+  expect(await d.guest("document.querySelector('input').value", left)).toBe('Keep this note')
+})
+
+async function labels(d: Desktop, selector: string) {
+  await d.app.evaluate(({ Menu }) => {
+    const native = Menu as typeof Menu & { labels?: string[] }
+    delete native.labels
+    const show = Menu.prototype.popup
+    Menu.prototype.popup = function (options) {
+      Menu.prototype.popup = show
+      native.labels = this.items
+        .filter((i) => i.visible)
+        .map((i) => (i.type === 'separator' ? '|' : i.label))
+      options?.callback?.()
+    }
+  })
+  await d.guestClick(selector, [], undefined, 'right')
+  const read = () => d.app.evaluate(({ Menu }) => (Menu as typeof Menu & { labels?: string[] }).labels)
+  await expect.poll(read).toBeDefined()
+  return (await read())!
+}
+
+test('native page menus put selected text and link actions in their own order', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const plain = await labels(d, 'h1')
+  expect(plain.slice(0, 7)).toEqual(['Back', 'Forward', 'Reload', '|', 'Save As…', 'Print…', 'Cast…'])
+  expect(plain[7]).toMatch(/^Translate to /)
+  expect(plain.slice(-3)).toEqual(['|', 'View Page Source', 'Inspect'])
+  const link = await labels(d, '#link')
+  expect(link.slice(0, 12)).toEqual([
+    'Open Link in New Tab',
+    'Open Link in New Window',
+    'Open Link in Split View',
+    'Open Link in Little Arc',
+    'Open Link in Incognito Window',
+    '|',
+    'Save Link As…',
+    'Copy Link Address',
+    '|',
+    'Copy',
+    'Copy link to highlight',
+    'Search Google for "Explore the gardens"',
+  ])
+  expect(link.slice(-3)).toEqual(['Print…', '|', 'Inspect'])
+  await choose(d, '#link', 'Copy')
+  await expect
+    .poll(() => d.page.evaluate(() => window.arc.request('clipboard', {})))
+    .toBe('Explore the gardens')
+  await choose(d, '#link', 'Copy link to highlight')
+  await expect
+    .poll(() => d.page.evaluate(() => window.arc.request('clipboard', {})))
+    .toBe(d.url + '#:~:text=Explore%20the%20gardens')
+  await d.guest('document.getSelection().selectAllChildren(document.querySelector("h1"))')
+  const text = await labels(d, 'h1')
+  expect(
+    text.slice(
+      text.indexOf('Search Google for "Hotel de Russie"'),
+      text.indexOf('Copy link to highlight') + 1,
+    ),
+  ).toEqual(['Search Google for "Hotel de Russie"', 'Copy', 'Copy link to highlight'])
+})
+
+test('a page in a Peek or Little Arc keeps its own menu without adding a pane to the underlying tab', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const expected = [
+    'Open Link in New Tab',
+    'Open Link in New Window',
+    'Open Link in Little Arc',
+    'Open Link in Incognito Window',
+    '|',
+  ]
+  expect((await labels(d, '#new')).slice(0, 5)).toEqual(expected)
+  await d.guestKey('Escape')
+  await d.ready('Hotel de Russie')
+  const next = d.app.waitForEvent('window')
+  await d.page.evaluate((url) => window.arc.request('openWindow', { mode: 'little', url }), d.url)
+  d.page = await next
+  await d.ready('Hotel de Russie')
+  expect((await labels(d, '#link')).slice(0, 5)).toEqual(expected)
+})

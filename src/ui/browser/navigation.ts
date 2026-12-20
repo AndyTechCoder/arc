@@ -405,6 +405,7 @@ export function openURL(
     page?: Page
     axis?: Axis
     before?: boolean
+    insertAt?: number
   } = {},
 ) {
   const state = get()
@@ -527,7 +528,15 @@ export function openURL(
     if (
       split &&
       options.axis &&
-      combine(s.data, tab.id, added.id, options.axis, !!options.before, space.id)
+      combine(
+        s.data,
+        tab.id,
+        added.id,
+        options.axis,
+        !!options.before,
+        space.id,
+        options.insertAt === undefined ? undefined : { kind: 'insert', index: options.insertAt },
+      )
     ) {
       selectInWindow(s, spaceById(s.data, space.id).activeId, space.id)
     } else selectInWindow(s, added.id, target.id)
@@ -664,9 +673,18 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
     case 'foreground':
       openURL(msg.url, { destination, referrerId, page: child })
       break
-    case 'split':
-      openURL(msg.url, { axis: 'horizontal' })
+    case 'split': {
+      // A context click may belong to an unfocused pane. Keep its stack
+      // direction and leave the order and weights of its siblings intact.
+      const { tab } = current(state)
+      if (sourceId && pos && pos.tab.id !== tab?.id) return
+      const index = tab?.pages.findIndex((p) => p.id === sourceId) ?? -1
+      openURL(msg.url, {
+        axis: tab && tab.pages.length > 1 ? tab.axis : 'horizontal',
+        insertAt: index < 0 ? undefined : index + 1,
+      })
       break
+    }
     case 'peek':
       if (state.options.mode === 'little') openURL(msg.url)
       else peek(msg.url, undefined, sourceId, msg.rect)

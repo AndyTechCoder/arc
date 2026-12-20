@@ -521,6 +521,7 @@ export function pageMenu(
   p: ContextMenuParams,
   referrer = false,
   fill?: MenuEntry,
+  peek = false,
 ) {
   const items: MenuEntry[] = []
   const action = (id: string) => () => send(ctx, 'command', id)
@@ -542,7 +543,11 @@ export function pageMenu(
     spaceById(ctx.store.data, ctx.state.spaceId),
     ctx.options,
   ).engine
-  const selected = p.selectionText.trim()
+  const selection = p.selectionText.trim()
+  // Some platforms leave the link outside the DOM selection on a
+  // secondary click. Use Chromium's hit-tested text for the link actions.
+  const linkedText = link && p.mediaType === 'none' ? p.linkText.trim() : ''
+  const selected = selection || linkedText
   const short =
     selected.replace(/\s+/g, ' ').slice(0, 42).toWellFormed() + (selected.length > 42 ? '…' : '')
   const label = short.replaceAll('&', '&&')
@@ -558,7 +563,9 @@ export function pageMenu(
     items.push(
       { label: 'Open Link in New Tab', click: open('background') },
       { label: 'Open Link in New Window', click: open('window') },
-      { label: 'Open Link in Split View', click: open('split') },
+      ...(ctx.options.mode !== 'little' && !peek
+        ? [{ label: 'Open Link in Split View', click: open('split') }]
+        : []),
       { label: 'Open Link in Little Arc', click: open('little') },
       { label: 'Open Link in Incognito Window', click: open('private') },
       divider,
@@ -656,6 +663,7 @@ export function pageMenu(
     if ((mac || process.platform === 'win32') && app.isEmojiPanelSupported())
       items.push({ label: 'Emoji and symbols', click: () => app.showEmojiPanel() }, divider)
     items.push(
+      ...(fill ? [fill, divider] : []),
       { label: 'Undo', enabled: p.editFlags.canUndo, click: () => guest.undo() },
       { label: 'Redo', enabled: p.editFlags.canRedo, click: () => guest.redo() },
       divider,
@@ -669,7 +677,6 @@ export function pageMenu(
       },
       { label: 'Select All', enabled: p.editFlags.canSelectAll, click: () => guest.selectAll() },
       divider,
-      ...(fill ? [fill, divider] : []),
       command('Language Settings', 'settings:Advanced/Languages'),
       {
         label: 'Writing direction',
@@ -690,11 +697,14 @@ export function pageMenu(
         )
       items.push(search)
     }
-    items.push({ label: 'Copy', click: () => guest.copy() })
+    items.push({
+      label: 'Copy',
+      click: () => (selection ? guest.copy() : clipboard.writeText(linkedText)),
+    })
     const target = quoteURL(url, selected)
     if (target) items.push({ label: 'Copy link to highlight', click: () => clipboard.writeText(target) })
     if (link) items.push(search)
-    if (ctx.store.data.settings.sharedQuotes && permitsQuote(url))
+    if (selection && ctx.store.data.settings.sharedQuotes && permitsQuote(url))
       items.push({
         label: 'Share Quote',
         click: () => {
@@ -725,7 +735,12 @@ export function pageMenu(
       divider,
     )
   }
+  // buildFromTemplate discards a trailing separator. The extension and
+  // developer groups are appended as native MenuItems after this point.
+  const separate = items.at(-1)?.type === 'separator'
+  if (separate) items.pop()
   const menu = Menu.buildFromTemplate(items)
+  if (separate) menu.append(new MenuItem(divider))
   const extensions = extensionMenu(guest, p)
   for (const entry of extensions) menu.append(entry)
   if (extensions.length) menu.append(new MenuItem(divider))
