@@ -118,3 +118,25 @@ export function dragSpaceDirection(
   if (index + 1 < total && x >= right - 6 && x <= right + 24) return 1
   return 0
 }
+
+// The 32 pt buttons and the window gutters stay fixed as the strip
+// fills. Snap DOWN to half points, so spare space stays at the ends.
+export function spaceDock(width: number, count: number) {
+  const room = Math.max(22, width - 83)
+  const half = (v: number) => Math.floor(2 * v) / 2
+  const wide = Math.min(34, Math.max(22, half(room / Math.max(count, 1))))
+  const squeezed = count * 22 > room
+  // Avoid merging the 4 pt dots for extreme imports. At that point the
+  // strip can scroll, with the wide cell kept visible.
+  const small = squeezed ? Math.max(6, half((room - wide) / (count - 1))) : wide
+  function left(index: number, expanded: number) {
+    return small * index + (index > expanded ? wide - small : 0)
+  }
+  function hit(x: number, expanded: number) {
+    const start = expanded * small
+    if (x < start) return Math.max(0, Math.floor(x / small))
+    if (x < start + wide) return expanded
+    return Math.min(count - 1, expanded + 1 + Math.floor((x - start - wide) / small))
+  }
+  return { small, wide, squeezed, left, hit }
+}

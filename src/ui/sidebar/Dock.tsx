@@ -1,6 +1,14 @@
 import { pulse } from '../common/haptics'
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import { createPortal } from 'react-dom'
+import { spaceDock } from '../../shared/sidebar'
 import type { ID, Space } from '../../shared/types'
 import { focusSpace } from '../browser/navigation'
 import { SymbolMark } from '../common/SymbolMark'
@@ -24,7 +32,6 @@ interface Press {
   dragging: boolean
   target: number
 }
-const pitch = 34
 
 function Glyph({ space }: { space: Space }) {
   return space.icon ? <SymbolMark icon={space.icon} /> : <i />
@@ -40,6 +47,22 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
   const incoming = journey?.kind === 'space' ? journey.id : undefined
   const grabbed = drag && spaces.find((space) => space.id === drag.id)
   const held = grabbed?.id
+  const [windowWidth, resize] = useState(innerWidth)
+  const [pointed, point] = useState<ID>()
+  useEffect(() => {
+    const resized = () => resize(innerWidth)
+    window.addEventListener('resize', resized)
+    return () => window.removeEventListener('resize', resized)
+  }, [])
+  const dock = spaceDock(Math.min(windowWidth / 2, s.layout.sidebarWidth), spaces.length)
+  const preview = held ?? s.drag?.target?.spaceId ?? pointed
+  const expanded =
+    !incoming && preview && spaces.some((space) => space.id === preview) ? preview : s.spaceId
+  const layout = {
+    '--cell-wide': dock.wide + 'px',
+    '--cell-rest': dock.small + 'px',
+    width: dock.left(spaces.length, 0),
+  } as CSSProperties
   function begin(event: PointerEvent<HTMLButtonElement>, space: Space, index: number) {
     if (event.button !== 0 || !event.isPrimary || get().drag) return
     suppressClick.current = false
@@ -65,8 +88,9 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
     const rail = root.current
     if (!rail) return
     const left = rail.getBoundingClientRect().left - rail.scrollLeft
-    const count = rail.children.length
-    const proposed = Math.min(count - 1, Math.max(0, Math.floor((p.x - left) / pitch)))
+    // Hit the original slots throughout a drag. The translated neighbours
+    // leave one wide opening, but must not move the drop boundaries.
+    const proposed = dock.hit(p.x - left, p.index)
     if (p.target !== proposed) pulse('reorder')
     p.target = proposed
     setDrag({ ...p })
@@ -88,6 +112,7 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
     suppressClick.current = true
     if (p.element.hasPointerCapture(p.pointer)) p.element.releasePointerCapture(p.pointer)
     setDrag(undefined)
+    point(undefined)
   }
   function end(event: PointerEvent) {
     const p = press.current
@@ -109,7 +134,7 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
       event.clientX >= rail.left - 12 &&
       event.clientX <= rail.right + 12
     const target = inside ? p.target : p.index
-    const dx = event.clientX - p.originX + p.left - over.left - (target - p.index) * pitch
+    const dx = event.clientX - p.originX + p.left - over.left - (target - p.index) * dock.small
     const dy = event.clientY - p.originY + p.top - over.top
     cancel()
     if (target !== p.index) moveSpaceAt(p.id, target)
@@ -123,7 +148,7 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
   useLayoutEffect(() => {
     const rail = root.current
     const selected = rail?.querySelector<HTMLElement>('.space-dot.current')
-    if (!rail || !selected || held) return
+    if (!rail || !selected || held || rail.scrollWidth <= rail.clientWidth) return
     function scrollIntoView() {
       const rect = selected!.getBoundingClientRect()
       const frame = rail!.getBoundingClientRect()
@@ -134,7 +159,7 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
     observer.observe(rail)
     scrollIntoView()
     return () => observer.disconnect()
-  }, [s.spaceId, spaces.length, held])
+  }, [s.spaceId, spaces.length, held, dock.small, s.layout.sidebarWidth, windowWidth])
   useEffect(() => {
     if (!held) return
     const rail = root.current!
@@ -157,7 +182,7 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
       if (offset !== rail.scrollLeft) propose(p)
       frame = requestAnimationFrame(scroll)
     }
-    scroll()
+    if (rail.scrollWidth > rail.clientWidth) scroll()
     window.addEventListener('keydown', esc, true)
     window.addEventListener('blur', cancel)
     return () => {
@@ -168,15 +193,22 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
   }, [held])
   function shift(i: number) {
     if (!drag || i === drag.index) return 0
-    if (i >= drag.target && i < drag.index) return pitch
-    if (i <= drag.target && i > drag.index) return -pitch
+    if (i >= drag.target && i < drag.index) return dock.wide
+    if (i <= drag.target && i > drag.index) return -dock.wide
     return 0
   }
   return (
     <>
       <div
         ref={root}
-        className={'space-dots' + (drag ? ' dragging-space' : '') + (incoming ? ' switching' : '')}
+        className={
+          'space-dots' +
+          (dock.squeezed ? ' squeezed' : '') +
+          (drag ? ' dragging-space' : '') +
+          (incoming ? ' switching' : '')
+        }
+        style={layout}
+        onPointerLeave={() => point(undefined)}
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={cancel}
@@ -192,10 +224,16 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
               'space-dot',
               space.id === s.spaceId ? 'current' : '',
               incoming === space.id ? 'incoming' : '',
+              expanded === space.id ? 'expanded' : '',
               held === space.id ? 'lifted' : '',
               s.drag?.target?.spaceId === space.id && s.spaceId !== space.id ? 'drag-over' : '',
             ].join(' ')}
             style={drag ? { translate: shift(i) + 'px 0' } : undefined}
+            onPointerEnter={() => point(space.id)}
+            onFocus={(e) => {
+              if (e.currentTarget.matches(':focus-visible')) point(space.id)
+            }}
+            onBlur={() => point(undefined)}
             onPointerDown={(e) => begin(e, space, i)}
             onClick={(e) => {
               if (!suppressClick.current || e.detail === 0) focusSpace(space.id)
@@ -214,7 +252,18 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
               void openSpaceMenu(space.id, 'dock', e.currentTarget)
             }}
           >
-            <Glyph space={space} />
+            {dock.squeezed ? (
+              <>
+                {space.icon && (
+                  <span className="dock-glyph" aria-hidden>
+                    <SymbolMark icon={space.icon} />
+                  </span>
+                )}
+                <i aria-hidden />
+              </>
+            ) : (
+              <Glyph space={space} />
+            )}
           </button>
         ))}
       </div>
@@ -224,7 +273,11 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
           <div
             className="space-dot floating-space"
             aria-hidden
-            style={{ left: drag.left + drag.x - drag.originX, top: drag.top + drag.y - drag.originY }}
+            style={{
+              width: dock.wide,
+              left: drag.left + drag.x - drag.originX,
+              top: drag.top + drag.y - drag.originY,
+            }}
           >
             <Glyph space={grabbed} />
           </div>,

@@ -1,4 +1,7 @@
-import { test, expect } from './browser'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, newSpace } from '../../src/shared/workspace'
+import { test, expect, type Desktop } from './browser'
 
 test('the dock has continuous 34pt targets and themed tips with Profile and keycaps', async ({
   desktop: d,
@@ -135,4 +138,149 @@ test('the creation menu opens at the dock, aligns all six rows and skips disable
   await p.keyboard.press('ArrowDown')
   await p.keyboard.press('Enter')
   await expect(p.getByLabel('Folder name')).toBeFocused()
+})
+
+async function crowded(d: Desktop, count = 12) {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.sidebarWidth = 300
+  while (data.spaces.length < count) {
+    const i = data.spaces.length + 1
+    data.spaces.push(newSpace('Space ' + i, data.profiles[0].id, undefined, i % 2 ? '🌊' : ''))
+  }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  // A restored window can carry the initial width from the setup run.
+  const grip = d.page.getByRole('separator', { name: 'Resize Sidebar' })
+  const initial = Number(await grip.getAttribute('aria-valuenow'))
+  if (initial !== 300) {
+    const rect = (await grip.boundingBox())!
+    const x = rect.x + rect.width / 2
+    await d.page.mouse.move(x, 185)
+    await d.page.mouse.down()
+    await d.page.mouse.move(x + 300 - initial, 185, { steps: 4 })
+    await d.page.mouse.up()
+    await expect(grip).toHaveAttribute('aria-valuenow', '300')
+  }
+  await d.page.mouse.move(570, 300)
+  const dock = d.page.locator('.space-dots.squeezed')
+  await expect(dock).toBeVisible()
+  return dock
+}
+
+test('a crowded dock lends the wide cell to the hovered dot and gives it back on exit', async ({
+  desktop: d,
+}, info) => {
+  const dock = await crowded(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const cells = dock.locator('.space-dot')
+  const personal = cells.first()
+  const third = cells.nth(2)
+  const fourth = cells.nth(3)
+  const width = async (i: number) => (await cells.nth(i).boundingBox())!.width
+  await expect.poll(() => width(0)).toBe(22)
+  expect(await width(2)).toBe(17.5)
+  expect(await dock.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  const narrow = (await third.boundingBox())!
+  const dot = (await third.locator('i').boundingBox())!
+  expect(dot.width).toBe(4)
+  expect(dot.x + 2).toBeCloseTo(narrow.x + 8.75, 1)
+  await expect(third.locator('.dock-glyph')).toHaveCSS('opacity', '0')
+  await d.snap(info.outputPath('space-dots.png'))
+  await third.hover()
+  await expect.poll(() => width(2)).toBe(22)
+  expect(await width(0)).toBe(17.5)
+  await expect(personal.locator('.dock-glyph')).toHaveCSS('opacity', '0')
+  await expect(third.locator('.dock-glyph')).toHaveCSS('opacity', '1')
+  await expect(third).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(p.getByRole('tooltip')).toContainText('Space 3Default')
+  await d.snap(info.outputPath('space-dots-emoji.png'))
+  await fourth.hover()
+  await expect.poll(() => width(3)).toBe(22)
+  await expect.poll(async () => (await fourth.locator('i').boundingBox())!.width).toBe(8)
+  await expect(personal).toHaveAttribute('aria-pressed', 'true')
+  await p.mouse.move(390, 400)
+  await expect.poll(() => width(0)).toBe(22)
+  await expect(personal.locator('.dock-glyph')).toHaveCSS('opacity', '1')
+  await fourth.click()
+  await p.mouse.move(390, 400)
+  await expect(fourth).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => width(3)).toBe(22)
+  await fourth.press('ArrowLeft')
+  await expect(third).toBeFocused()
+  await expect.poll(() => width(2)).toBe(22)
+  await p.keyboard.press('Enter')
+  await expect(third).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a drag in a compressed dock can reach the last cell and cancel a return trip', async ({
+  desktop: d,
+}, info) => {
+  const dock = await crowded(d, 22)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const work = p.getByLabel('Switch to Work', { exact: true })
+  const first = dock.locator('.space-dot').first()
+  const last = dock.locator('.space-dot').last()
+  const names = async () => (await d.snapshot()).spaces.map((s) => s.name)
+  await work.hover()
+  await expect(work).toHaveCSS('flex-basis', '22px')
+  expect((await last.boundingBox())!.width).toBe(9)
+  const end = (await last.boundingBox())!
+  await p.mouse.down()
+  await p.mouse.move(end.x + 4, end.y + 16, { steps: 8 })
+  await expect(last).toHaveCSS('translate', '-22px')
+  await d.snap(info.outputPath('space-dots-move.png'))
+  await p.mouse.up()
+  await expect.poll(async () => (await names()).at(-1)).toBe('Work')
+  await expect(last).toHaveAccessibleName('Switch to Work')
+  const start = (await first.boundingBox())!
+  await work.hover()
+  await p.mouse.down()
+  await p.mouse.move(start.x + 4, start.y + 16, { steps: 8 })
+  await expect(first).toHaveCSS('translate', '22px')
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await expect(p.locator('.floating-space')).toHaveCount(0)
+  expect((await names()).at(-1)).toBe('Work')
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a crowded dock slides its opening continuously with a Space swipe', async ({ desktop: d }) => {
+  const dock = await crowded(d)
+  const p = d.page
+  const mid = await dock.evaluate((rail) => {
+    const event = new WheelEvent('wheel', { deltaX: 150, bubbles: true, cancelable: true })
+    rail.dispatchEvent(event)
+    return {
+      taken: event.defaultPrevented,
+      cells: [...rail.querySelectorAll('.space-dot')].slice(0, 3).map((slot) => {
+        const glyph = getComputedStyle(slot.querySelector('.dock-glyph')!)
+        return [slot.getBoundingClientRect().width, Number(glyph.opacity)]
+      }),
+    }
+  })
+  expect(mid.taken).toBe(true)
+  expect(mid.cells).toEqual([
+    [19.75, 0.5],
+    [19.75, 0.5],
+    [17.5, 0],
+  ])
+  await expect(p.getByLabel('Switch to Work', { exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dock.locator('.space-dot').nth(1)).toHaveCSS('flex-basis', '22px')
+  // Widen the sidebar until all twelve individual icons fit again.
+  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const rect = (await grip.boundingBox())!
+  const x = rect.x + rect.width / 2
+  await p.mouse.move(x, 170)
+  await p.mouse.down()
+  await p.mouse.move(x + 95, 170, { steps: 5 })
+  await p.mouse.up()
+  await expect(dock).toHaveCount(0)
+  const regular = p.locator('.space-dots')
+  await expect(regular.locator('.space-dot')).toHaveCount(12)
+  await expect(regular.locator('.space-dot.current')).toHaveCSS('width', '26px')
+  expect((await regular.locator('i').first().boundingBox())!.width).toBe(8)
 })

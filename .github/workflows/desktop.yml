@@ -121,7 +121,7 @@ jobs:
         run: |
           native_checks=(
             'Task Manager selects' 'ending one background task' 'Shift-Escape can be assigned'
-            'two Recent Tabs' 'the narrow sidebar holds' 'the last Space fills' 'a launch lights' 'expanding a Peek follows'
+            'two Recent Tabs' 'the narrow sidebar holds' 'the last Space fills' 'a crowded dock' 'a drag in a compressed dock' 'a launch lights' 'expanding a Peek follows'
             'a native Apple Event' 'native Edit submenus' 'spell check follows' 'Command-arrows'
             'Dock activation' 'element full screen' 'window full screen' 'a locked library'
             'Delete Suggestion uses' 'native page menus' 'a frame menu acts on' 'links insert after the clicked' 'mail links ask'
@@ -141,7 +141,7 @@ jobs:
             'Settings uses a fixed frame' 'Settings retains point geometry' 'Settings opens with the keyboard' 'Preferences gives the site first use'
           )
           node_modules/.bin/playwright test \
-            appleEvents.spec.ts menuBar.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts peek.spec.ts \
+            appleEvents.spec.ts menuBar.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts dock.spec.ts peek.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
             extensionPins.spec.ts devTools.spec.ts captureText.spec.ts boosts.spec.ts boostFrames.spec.ts boostTint.spec.ts site.spec.ts siteDetails.spec.ts settings.spec.ts shortcutChoice.spec.ts \
             commandPaint.spec.ts commandScope.spec.ts commandEditing.spec.ts spaceMenu.spec.ts splitDrop.spec.ts childTabs.spec.ts documentPicture.spec.ts \
@@ -165,6 +165,7 @@ jobs:
             test-player/siteDetails-*/**/site-*.png
             test-player/extensionPins-Site-Control-*/**/*.png
             test-player/sidebarDetails-*/**/*.png
+            test-player/dock-*/**/space-dots*.png
             test-player/peek-*/**/*.png
             test-player/windowSession-*/**/launch-*.png
             test-player/switcher-*/**/*.png

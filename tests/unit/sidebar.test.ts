@@ -135,3 +135,45 @@ test('cross-Space drag uses the visible edges, stops at either end and yields to
   assert.equal(direction(263), 0)
   assert.equal(direction(238, 2), 0)
 })
+
+import { spaceDock } from '../../src/shared/sidebar'
+
+test('the dock fits the side controls and rounds each shared pitch down to half a point', () => {
+  for (const [count, small, wide] of [
+    [1, 34, 34],
+    [5, 34, 34],
+    [7, 31, 31],
+    [8, 27, 27],
+    [9, 24, 24],
+    [12, 17.5, 22],
+    [16, 13, 22],
+    [22, 9, 22],
+  ]) {
+    const dock = spaceDock(300, count)
+    assert.deepEqual([dock.small, dock.wide], [small, wide])
+    assert.equal(dock.squeezed, small !== wide)
+    assert.ok(dock.left(count, 0) <= 217)
+  }
+  assert.equal(spaceDock(303, 10).squeezed, false)
+  assert.equal(spaceDock(302, 10).squeezed, true)
+  assert.equal(spaceDock(164, 40).small, 6)
+})
+
+test('a crowded dock keeps the pointer in the enlarged cell and hits all reorder slots', () => {
+  for (const count of [1, 4, 7, 12, 16, 22, 40]) {
+    const dock = spaceDock(300, count)
+    for (let active = 0; active < count; active++) {
+      assert.equal(dock.hit(-1, active), 0)
+      assert.equal(dock.hit(1000, active), count - 1)
+      for (let i = 0; i < count; i++) {
+        const left = dock.left(i, active)
+        const right = dock.left(i + 1, active)
+        assert.equal(right - left, active === i ? dock.wide : dock.small)
+        for (const x of [left, right - 0.01]) {
+          assert.equal(dock.hit(x, active), i)
+          assert.equal(dock.hit(x, i), i)
+        }
+      }
+    }
+  }
+})

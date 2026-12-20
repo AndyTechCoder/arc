@@ -459,6 +459,9 @@
   color: rgb(var(--rgb) / 0.54);
   app-region: drag;
 }
+.light-ink .sidebar-footer > .plus-btn {
+  color: rgb(var(--rgb) / 0.6);
+}
 .sidebar-footer > .icon-btn {
   width: 32px;
   height: 32px;
@@ -477,8 +480,9 @@
 .space-dot {
   display: grid;
   place-items: center;
-  flex: 0 0 34px;
-  width: 34px;
+  flex: 0 0 var(--cell-rest, 34px);
+  width: var(--cell-rest, 34px);
+  min-width: 0;
   height: 32px;
   border-radius: var(--curve-6);
   font-size: 14px;
@@ -530,6 +534,71 @@
   filter: grayscale(calc(1 - var(--swipe-progress)));
   opacity: calc(0.48 + var(--swipe-progress) * 0.52);
 }
+/* With room, an iconless Space always has an 8 pt mark. */
+.space-dots:not(.squeezed) > .space-dot:has(> i):not(.current, :hover, .drag-over, .incoming, .lifted) {
+  opacity: 0.5;
+}
+.light-ink
+  .space-dots:not(.squeezed)
+  > .space-dot:has(> i):not(.current, :hover, .drag-over, .incoming, .lifted) {
+  opacity: 0.36;
+}
+/* Crowded docks give one cell a 22 pt opening. Anchor the icon and
+   the dot independently so neither sets a minimum width on its cell. */
+.space-dots.squeezed {
+  --dot-rest: 0.5;
+  max-width: calc(100% - 67px);
+}
+.light-ink .space-dots.squeezed {
+  --dot-rest: 0.36;
+}
+.squeezed > .space-dot {
+  --open: 0;
+  position: relative;
+  flex-basis: calc(var(--cell-rest) + var(--open) * (var(--cell-wide) - var(--cell-rest)));
+  transition: flex-basis 200ms ease-in-out;
+}
+.squeezed > .space-dot:not(.lifted) {
+  background: transparent;
+  opacity: 1;
+  filter: none;
+}
+.squeezed > .space-dot.expanded {
+  --open: 1;
+}
+.squeezed > .space-dot > :is(i, .dock-glyph) {
+  position: absolute;
+  pointer-events: none;
+  transition:
+    opacity 200ms ease-in-out,
+    scale 200ms ease-in-out;
+}
+.squeezed > .space-dot > .dock-glyph {
+  display: grid;
+  place-items: center;
+  opacity: var(--open);
+  scale: calc(0.35 + 0.65 * var(--open));
+}
+.squeezed > .space-dot > i {
+  scale: calc(0.5 + var(--open) * 0.5);
+  opacity: calc(var(--dot-rest) + (1 - var(--dot-rest)) * var(--open));
+}
+.squeezed > .space-dot .dock-glyph + i {
+  scale: 0.5;
+  opacity: calc(var(--dot-rest) * (1 - var(--open)));
+}
+.squeezed.switching > .space-dot.current {
+  --open: calc(1 - var(--swipe-progress, 0));
+}
+.squeezed.switching > .space-dot.incoming {
+  --open: var(--swipe-progress, 0);
+}
+.squeezed.dragging-space > .space-dot {
+  transition: translate 0.17s var(--ease);
+}
+.squeezed.switching > .space-dot,
+.squeezed.switching > .space-dot > *,
+[data-finished-swipe] .squeezed > .space-dot > *,
 [data-finished-swipe] .space-dot {
   transition: none;
 }
