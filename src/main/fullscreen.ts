@@ -17,6 +17,20 @@ export function browserFullScreen(ctx: WindowContext) {
   return presentations.has(ctx) || ctx.window.isFullScreen()
 }
 
+// While activating a window, native focus can come back from a closing
+// panel after the OS has released the frame but before "closed" reaches
+// Electron. Read everything before changing any application menu item.
+export function focusedFrameState(ctx: WindowContext) {
+  const win = ctx.window
+  try {
+    if (win.isDestroyed() || win.webContents.isDestroyed() || !win.isFocused()) return
+    return { fullscreen: browserFullScreen(ctx), floating: win.isAlwaysOnTop() }
+  } catch (error) {
+    if (error instanceof TypeError && error.message === 'Object has been destroyed') return
+    throw error
+  }
+}
+
 export function observeFullScreen(ctx: WindowContext, menuChanged: () => void) {
   const win = ctx.window
   let timer: NodeJS.Timeout | undefined

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
+import { buildFixture, editorArrows } from './macFixture'
 import { applicationAction as menu } from './nativeMenu'
 
 const item = (d: Desktop, id: string) =>
@@ -188,3 +189,99 @@ test('the Arc menu exports every Space in one Markdown file directly after Impor
   for (const space of snapshot.spaces) expect(await saved()).toContain('# ' + space.name)
   expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(1)
 })
+
+test('spell check follows More Settings and re-enables a live page opened while disabled', async ({
+  desktop: d,
+}) => {
+  const spell = () =>
+    d.app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((wc) => wc.getURL() === url)
+          ?.session.isSpellCheckerEnabled(),
+      d.url,
+    )
+  const settings = async () => {
+    await d.open('arc://settings/languages')
+    return d.page.getByRole('switch', { name: /Check for spelling errors/ })
+  }
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await expect.poll(spell).toBe(true)
+  const before = await settings()
+  await expect(before).toBeChecked()
+  await before.click()
+  await expect.poll(spell).toBe(false)
+  if (process.platform === 'darwin')
+    await expect.poll(() => item(d, 'spellcheck')).toMatchObject({ checked: false })
+  await menu(d, 'close')
+  await d.ready('Hotel de Russie')
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  await expect.poll(spell).toBe(false)
+  if (process.platform === 'darwin') {
+    await menu(d, 'spellcheck')
+    await expect.poll(() => item(d, 'spellcheck')).toMatchObject({ checked: true })
+    await expect(await settings()).toBeChecked()
+  } else {
+    const after = await settings()
+    await expect(after).not.toBeChecked()
+    await after.click()
+  }
+  await expect.poll(spell).toBe(true)
+  await expect.poll(async () => (await d.snapshot()).settings.spellcheck).toBe(true)
+})
+
+if (process.platform === 'darwin') {
+  test('native Edit submenus honor the focused field, selection, undo and password exclusion', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    expect((await labels(d, 'Edit')).slice(-6)).toEqual([
+      'Find',
+      'Spelling and Grammar',
+      'Substitutions',
+      'Transformations',
+      'Speech',
+      'Format',
+    ])
+    const field = await d.guest<{ x: number; y: number }>(
+      'document.querySelector("input").getBoundingClientRect().toJSON()',
+    )
+    await editorArrows(d, { x: field.x + 12, y: field.y + 12 })
+    const path = buildFixture(d)
+    const probe = (perform = false) =>
+      d.app.evaluate(
+        (_electron, { path, perform }) => {
+          const req = process.getBuiltinModule('node:module')!.createRequire(path)
+          return req(path).editProbe(perform) as number
+        },
+        { path, perform },
+      )
+    await expect
+      .poll(() => d.guest('document.hasFocus() && document.activeElement.tagName'))
+      .toBe('INPUT')
+    await d.guest('document.activeElement.setSelectionRange(0,4); true')
+    await expect.poll(() => probe()).toBe(1)
+    const read = () => d.guest('document.querySelector("input").value')
+    expect(await probe(true)).toBe(1)
+    await expect.poll(read).toBe('TESTing')
+    await d.guest('document.execCommand("undo")')
+    await expect.poll(read).toBe('Testing')
+    await d.guest(`(() => {
+      const field = document.querySelector("input")
+      field.blur()
+      field.type = "password"
+      field.focus()
+      field.select()
+      return true
+    })()`)
+    await expect.poll(() => probe()).toBe(0)
+    expect(await probe(true)).toBe(0)
+    expect(await read()).toBe('Testing')
+  })
+}

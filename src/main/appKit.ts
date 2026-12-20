@@ -4,6 +4,7 @@ import type { WindowContext } from './windows'
 import type { Requests } from '../shared/bridge'
 
 type WindowAddon = {
+  editMenu: () => void
   hasSpaces: () => boolean
   symbolImage: (name: string, points: number, weight: number) => Buffer | undefined
   menuEmoji: (glyph: string) => Buffer | undefined

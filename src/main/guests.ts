@@ -409,7 +409,9 @@ function pagePreferences(ctx: WindowContext, file: boolean): Electron.WebPrefere
     // AppKit transition. player.ts owns the temporary window change.
     disableHtmlFullscreenWindowResize: mac,
     safeDialogs: true,
-    spellcheck: !file && ctx.store.data.settings.spellcheck,
+    // The session preference can change while this page is open. A
+    // per-view veto here would survive turning spell check back on.
+    spellcheck: !file,
     preload: join(__dirname, 'guest.cjs'),
     // No blocking request at page start for visitors who have left
     // theme sharing off. Never put an actual color in process arguments.

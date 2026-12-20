@@ -674,6 +674,7 @@ export function serveIPC(
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'spellcheck')) {
         for (const p of ctx.store.data.profiles)
           profileSession(ctx, p.id).setSpellCheckerEnabled(ctx.store.data.settings.spellcheck)
+        syncViewMenu(ctx)
       }
     }
   })

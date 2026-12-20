@@ -1,7 +1,9 @@
+import { appKit } from './appKit'
+import { macEditing } from './editMenu'
 import { showSpaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
 import { hostOfGuest } from './windows'
-import { browserFullScreen } from './fullscreen'
+import { focusedFrameState } from './fullscreen'
 import {
   app,
   Menu,
@@ -63,7 +65,9 @@ function focusedBrowser() {
 }
 export function syncViewMenu(ctx: WindowContext) {
   const menu = Menu.getApplicationMenu()
-  if (!menu || ctx.window.isDestroyed() || !ctx.window.isFocused()) return
+  const frame = menu && focusedFrameState(ctx)
+  if (!menu || !frame) return
+  const { fullscreen, floating } = frame
   if (rebind && currentExtensions(ctx) !== bound && focusedBrowser() === ctx) return rebind()
   const { layout, paneCount = 0, menu: active, little } = ctx.state
   const { mode } = ctx.options
@@ -85,10 +89,6 @@ export function syncViewMenu(ctx: WindowContext) {
     const item = menu.getMenuItemById(id)
     if (item && item.checked !== value) item.checked = value
   }
-  // Native menu setters can re-enter AppKit or GTK during a focus event,
-  // including while the window is closing. Read the frame state up front.
-  const fullscreen = browserFullScreen(ctx)
-  const floating = ctx.window.isAlwaysOnTop()
   const fixedToolbar = fullscreen && layout.sidebarHidden
   command(
     'toolbar',
@@ -181,6 +181,10 @@ export function syncViewMenu(ctx: WindowContext) {
   command('fullscreen', mode !== 'settings', fullscreen ? 'Exit Full Screen' : 'Enter Full Screen')
   command('stayOnTop', mode !== 'settings')
   check('stayOnTop', floating)
+  if (mac) {
+    check('spellcheck', ctx.store.data.settings.spellcheck)
+    command('spellcheck', ctx.store.data.onboarded)
+  }
 }
 export function windowAction(ctx: WindowContext, action: string) {
   const win = ctx.window
@@ -335,14 +339,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
             ...actions('findNext', 'findPrev', 'findSelection', 'jumpSelection'),
           ],
         },
-        ...(mac
-          ? [
-              {
-                label: 'Speech',
-                submenu: [{ role: 'startSpeaking' as const }, { role: 'stopSpeaking' as const }],
-              },
-            ]
-          : []),
+        ...(mac ? macEditing(() => invoke('edit:spellcheck')) : []),
       ],
     },
     {
@@ -473,6 +470,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  appKit?.editMenu()
   const win = focusedHost()
   const focused = win && windows.get(win.webContents.id)
   if (focused) syncViewMenu(focused)

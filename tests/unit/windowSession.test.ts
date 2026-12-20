@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { WindowContext } from '../../src/main/windows'
 import { EventEmitter } from 'node:events'
+import { focusedFrameState } from '../../src/main/fullscreen'
 import { WindowSession, restoreFrame, restoreWindows } from '../../src/main/windowSession'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
 
@@ -118,4 +119,29 @@ test('a native window disappearing during the bounds read never loses its live s
       selected: {},
     },
   ])
+})
+
+test('menu focus reads ignore an already released native frame without swallowing unrelated errors', () => {
+  let failing = ''
+  const get = (name: string) => () => {
+    if (failing === name) throw new TypeError('Object has been destroyed')
+    return name !== 'fullscreen'
+  }
+  const win = {
+    isDestroyed: () => false,
+    webContents: { isDestroyed: () => false },
+    isFocused: get('focus'),
+    isFullScreen: get('fullscreen'),
+    isAlwaysOnTop: get('floating'),
+  }
+  const ctx = { window: win } as unknown as WindowContext
+  for (failing of ['focus', 'fullscreen', 'floating']) {
+    assert.equal(focusedFrameState(ctx), undefined)
+  }
+  failing = ''
+  assert.deepEqual(focusedFrameState(ctx), { fullscreen: false, floating: true })
+  win.isFullScreen = () => {
+    throw new TypeError('Unexpected read failure')
+  }
+  assert.throws(() => focusedFrameState(ctx), /Unexpected read failure/)
 })

@@ -150,8 +150,40 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
   return value;
 }
 
+// Inspect the actual installed items and dispatch only the test's fixed
+// case transformation, to the fixture's own key window.
+static napi_value editProbe(napi_env env, napi_callback_info info) {
+  size_t count = 1;
+  napi_value arg, value;
+  bool perform = false;
+  if (napi_get_cb_info(env, info, &count, &arg, NULL, NULL) == napi_ok && count == 1)
+    napi_get_value_bool(env, arg, &perform);
+  NSMenu *edit = [NSApp.mainMenu itemWithTitle:@"Edit"].submenu;
+  NSMenu *cases = [edit itemWithTitle:@"Transformations"].submenu;
+  NSMenu *font = [[edit itemWithTitle:@"Format"].submenu itemWithTitle:@"Font"].submenu;
+  NSMenu *spell = [edit itemWithTitle:@"Spelling and Grammar"].submenu;
+  NSMenuItem *upper = [cases itemWithTitle:@"Make Upper Case"];
+  NSMenuItem *bold = [font itemWithTitle:@"Bold"];
+  NSMenuItem *italic = [font itemWithTitle:@"Italic"];
+  BOOL connected = NSApp.keyWindow != nil && cases.autoenablesItems &&
+    [NSStringFromSelector(upper.action) isEqualToString:@"uppercaseWord:"] &&
+    [[spell itemWithTitle:@"Show Spelling and Grammar"].keyEquivalent isEqualToString:@":"] &&
+    bold.tag == NSBoldFontMask && italic.tag == NSItalicFontMask &&
+    bold.target == NSFontManager.sharedFontManager && italic.target == NSFontManager.sharedFontManager;
+  BOOL enabled = NO;
+  if (connected) {
+    [cases update];
+    enabled = upper.enabled;
+    if (perform && enabled) [cases performActionForItemAtIndex:[cases indexOfItem:upper]];
+  }
+  napi_create_int32(env, !connected ? -1 : enabled ? 1 : 0, &value);
+  return value;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
+  napi_create_function(env, "editProbe", NAPI_AUTO_LENGTH, editProbe, NULL, &fn);
+  napi_set_named_property(env, exports, "editProbe", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);
   napi_set_named_property(env, exports, "videoFrames", fn);
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);

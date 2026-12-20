@@ -495,6 +495,12 @@ export function execute(binding: string) {
     void request('window', id)
     return
   }
+  if (id === 'edit:spellcheck') {
+    patchWorkspace((data) => {
+      data.settings.spellcheck = !data.settings.spellcheck
+    })
+    return
+  }
   if (id === 'findReplace') return
   if (state.options.mode === 'blank') {
     if (

@@ -142,6 +142,8 @@ The close control changes to a red confirmation when a Peek has a live microphon
 
 The [File](https://github.com/VictorKildahl/cra/issues/279) and [Tabs](https://github.com/VictorKildahl/cra/issues/622) captures distinguish hidden keyboard commands from the items drawn in the menus. File keeps the Note shortcuts without showing those rows. Share opens the system picker at the top center of a web page and has no effect in an empty Space. Tabs shows the destination of an open Peek or Little Arc. The menu checkmarks track the active window for Stay On Top and the app for Appearance.
 
+Edit follows the 1.178.2 MainMenu file down to the ordering, separator locations, font traits, key equivalents and first-responder actions. On Mac, native editors and [Chromium's view](https://github.com/chromium/chromium/blob/main/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm) decide which spelling, substitution, transformation, speech and formatting commands are available. Some Cocoa actions are disabled in web forms. Check Spelling While Typing follows the browser's **More Settings → Languages** preference. The browser does not read selected text for case changes.
+
 Release Notes opens this project's commit history. Contact the Team opens the project's issues page. No report is filed automatically. The Help Center links to The Browser Company’s documentation for the original browser. Reveal Arc Data opens this app's data folder and Copy Arc Info copies only version and platform details.
 
 ## Mac scripting
