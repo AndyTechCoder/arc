@@ -31,6 +31,14 @@ test('Mac shortcuts resolve layout-sensitive keys and custom overrides', () => {
   assert.equal(actionFor('Alt+Left', {}, false), 'back')
   assert.equal(actionFor('Alt+Left', { nextTab: 'Alt+Left' }, true), 'nextTab')
   assert.equal(actionFor('Mod+S', {}, true), 'sidebar')
+  for (const key of ['ы', 'ד', 'س']) {
+    const stroke = keyStroke(
+      { key, code: 'KeyS', alt: false, meta: true, shift: false, control: false },
+      true,
+    )
+    assert.equal(stroke, 'Mod+S')
+    assert.equal(bindingFor(stroke, {}, true), 'sidebar')
+  }
   assert.equal(actionFor('Mod+S', { sidebar: 'Mod+B' }, true), undefined)
   assert.equal(actionFor('Mod+B', { sidebar: 'Mod+B' }, true), 'sidebar')
   assert.equal(actionFor('Ctrl+Tab', {}, true), 'switcher')
@@ -104,6 +112,8 @@ test('records modifiers in Mac keycap order while preserving the primary key els
   assert.equal(defaultPriorityFor('space:2', true), 'web')
   assert.equal(defaultPriorityFor('captureFull', true), 'web')
   assert.equal(defaultPriorityFor('split', true), 'both')
+  assert.equal(defaultPriorityFor('sidebar', true), 'both')
+  assert.equal(defaultPriorityFor('settings', true), 'web')
   assert.equal(defaultPriorityFor('close', true), 'browser')
 })
 

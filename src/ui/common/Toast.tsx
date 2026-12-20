@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from 'react'
-import { Share } from 'lucide-react'
+import { ArrowUpRight, Share } from 'lucide-react'
+import { shortcutText } from '../../shared/commands'
 import { themeStops } from '../../shared/themes'
 import { toastColors } from '../../shared/colors'
 import { webURL } from '../../shared/urls'
@@ -53,6 +54,24 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
     if (typeof note.action === 'function') note.action()
     else execute(note.action)
   }
+  if (note.retry)
+    return (
+      <div
+        ref={ref}
+        role="status"
+        className={
+          'toast shortcut-hint' + (systemDark ? ' deep' : '') + (note.leaving ? ' leaving' : '')
+        }
+        style={{ top }}
+      >
+        <kbd>{shortcutText(note.retry.stroke, state.platform === 'darwin')}</kbd>
+        <span>{note.message}</span>
+        <button onClick={activate}>
+          {note.label}
+          <ArrowUpRight size={12} strokeWidth={2.25} aria-hidden />
+        </button>
+      </div>
+    )
   const standalone = (!!note.action || note.click === 'dismiss') && !note.label
   return (
     <div

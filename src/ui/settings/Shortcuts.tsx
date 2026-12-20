@@ -135,12 +135,13 @@ export function Shortcuts() {
   const actions = visible.filter((c) => !c.more && !customized(c.id))
   const others = visible.filter((c) => c.more && !customized(c.id))
   useEffect(() => {
-    const action = target && byId.get(target)
-    if (action) {
-      select(action.id)
-      search(action.title)
+    // Enter from a conflict hint with the detail pane selected, but keep
+    // the unfiltered list at the top. A later Space rename must not erase a search.
+    if (target) {
+      select(target)
+      search('')
     }
-  }, [target, byId])
+  }, [target])
   useEffect(() => {
     scroller.current?.scrollTo(0, 0)
   }, [filter])

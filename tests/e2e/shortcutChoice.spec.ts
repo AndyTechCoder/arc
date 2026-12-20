@@ -9,9 +9,11 @@ async function start(d: Desktop, priority: 'both' | 'web' | 'browser') {
   const prefs = await ready
   await prefs.getByRole('searchbox').fill('Show/Hide Sidebar')
   await prefs.getByRole('button', { name: 'Show/Hide Sidebar', exact: true }).click()
-  await prefs.getByLabel('Shortcut priority').selectOption(priority)
-  if (priority !== 'browser')
+  await expect(prefs.getByLabel('Shortcut priority')).toHaveValue('both')
+  if (priority !== 'both') {
+    await prefs.getByLabel('Shortcut priority').selectOption(priority)
     await expect.poll(async () => (await d.snapshot()).settings.priorities.sidebar).toBe(priority)
+  }
   const handle = await d.app.browserWindow(prefs)
   const closed = prefs.waitForEvent('close')
   await handle.evaluate((w) => w.close())
@@ -40,10 +42,23 @@ test('Use Both waits for a page and offers a second press, intercepted before th
   const p = d.page
   const app = p.locator('.app')
   await d.guestKey('S', [primary])
-  const prompt = p.getByRole('status').filter({ hasText: 'again to Show/Hide Sidebar' })
+  const prompt = p.getByRole('status').filter({ hasText: 'again to Hide Sidebar' })
   await expect(prompt).toBeVisible()
   await expect(app).not.toHaveClass(/sidebar-hidden/)
   expect(await d.guest('window.presses')).toBe(1)
+  await expect(prompt.locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌘S' : 'Ctrl+S')
+  const edit = prompt.getByRole('button', { name: 'Edit the shortcut' })
+  await expect(edit).toBeVisible()
+  const frame = (await prompt.boundingBox())!
+  const right = await p.evaluate(() => innerWidth)
+  expect(frame.height).toBeCloseTo(46, 0)
+  expect(right - frame.x - frame.width).toBeCloseTo(19, 0)
+  expect(await edit.boundingBox()).toMatchObject({
+    x: right - 142,
+    y: frame.y + 47,
+    width: 111,
+    height: 19,
+  })
   await d.snap(info.outputPath('shortcut-choice.png'))
   await d.guestKey('S', [primary])
   await expect(app).toHaveClass(/sidebar-hidden/)
@@ -58,7 +73,7 @@ test('Use Both waits for a page and offers a second press, intercepted before th
   await expect(prompt).toBeVisible()
   await expect.poll(() => p.locator('.page-frame.active').boundingBox()).toMatchObject({ x: 228 })
   const ready = d.app.waitForEvent('window')
-  await prompt.getByRole('button', { name: 'Edit the Shortcut' }).click()
+  await edit.click()
   const settings = await ready
   await expect(settings.getByRole('tab', { name: 'Shortcuts' })).toHaveAttribute('aria-selected', 'true')
   await expect(settings.getByRole('button', { name: 'Show/Hide Sidebar', exact: true })).toHaveAttribute(
@@ -66,6 +81,8 @@ test('Use Both waits for a page and offers a second press, intercepted before th
     'true',
   )
   await expect(settings.getByLabel('Shortcut priority')).toHaveValue('both')
+  await expect(settings.getByRole('searchbox')).toHaveValue('')
+  await expect(settings.locator('.shortcut-name').first()).toHaveText('Add Split View')
 })
 
 test('Prefer Websites respects a consumed command and returns an unused one to the browser', async ({
@@ -77,7 +94,7 @@ test('Prefer Websites respects a consumed command and returns an unused one to t
   await d.guestKey('S', [primary])
   await expect.poll(() => d.guest('window.presses')).toBe(2)
   await expect(app).not.toHaveClass(/sidebar-hidden/)
-  await expect(d.page.getByText('Edit the Shortcut')).toHaveCount(0)
+  await expect(d.page.getByText('Edit the shortcut')).toHaveCount(0)
   await d.guest('window.canceled=false')
   await d.guestKey('S', [primary])
   await expect(app).toHaveClass(/sidebar-hidden/)
@@ -89,4 +106,55 @@ test('Prefer Arc keeps the shortcut out of the page', async ({ desktop: d }) => 
   await d.guestKey('S', [primary])
   await expect(d.page.locator('.app')).toHaveClass(/sidebar-hidden/)
   expect(await d.guest('window.presses')).toBe(0)
+})
+
+test('Preferences gives the site first use, and Use Both changes its prompt when the Sidebar is hidden', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.page.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await d.page.getByRole('switch', { name: 'Developer Mode' }).click()
+  await d.page.keyboard.press('Escape')
+  await expect(d.page.locator('.page-toolbar')).toHaveCount(0)
+  const win = await d.app.browserWindow(d.page)
+  await win.evaluate((w) =>
+    w.webContents.send('arc:notice:appearance', { dark: true, systemDark: true }),
+  )
+  await win.dispose()
+  await d.guest(`
+    window.shortcutsSeen = []
+    addEventListener('keydown', e => {
+      if (!(e.metaKey || e.ctrlKey)) return
+      if (e.code === 'Comma' || e.key === ',') window.shortcutsSeen.push('settings')
+      else if (e.code === 'KeyS') window.shortcutsSeen.push('sidebar')
+      else return
+      e.preventDefault()
+    })
+    true`)
+  const p = d.page
+  const app = p.locator('.app')
+  const preferences = p.getByRole('status').filter({ hasText: 'Preferences' })
+  const windows = d.app.windows().length
+  await d.guestKey(',', [primary])
+  await expect.poll(() => d.guest('window.shortcutsSeen')).toEqual(['settings'])
+  await d.guestKey('S', [primary])
+  await expect(p.getByText('again to Hide Sidebar')).toBeVisible()
+  await expect(preferences).toHaveCount(0)
+  expect(d.app.windows()).toHaveLength(windows)
+  await d.guestKey('S', [primary])
+  await expect(app).toHaveClass(/sidebar-hidden/)
+  await expect(p.locator('.shortcut-hint')).toHaveCount(0)
+  await d.guestKey('S', [primary])
+  const hint = p.locator('.shortcut-hint')
+  await expect(hint).toContainText('again to Show Sidebar')
+  await expect(hint.getByRole('button', { name: 'Edit the shortcut' })).toBeVisible()
+  await expect(hint).toHaveClass(/deep/)
+  expect(await hint.boundingBox()).toMatchObject({ y: 18, height: 46 })
+  await d.snap(info.outputPath('shortcut-show.png'))
+  expect(await d.guest('window.shortcutsSeen')).toEqual(['settings', 'sidebar', 'sidebar'])
+  await d.guestKey('S', [primary])
+  await expect(app).not.toHaveClass(/sidebar-hidden/)
+  await expect(hint).toHaveCount(0)
 })

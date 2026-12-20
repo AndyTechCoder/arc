@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { webUIEntry } from '../shared/webUI'
 import { localFile } from '../shared/localFile'
 import { webURL } from '../shared/urls'
-import { shortcutIndex, shortcutText } from '../shared/commands'
+import { shortcutIndex } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
 import { pagesToSleep, tabsForPages } from '../shared/pageRetention'
 import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
@@ -294,11 +294,14 @@ async function start() {
       else if (s.mediaFullscreen || s.find || s.panel || s.edge) execute('escape')
       return
     }
-    const title = shortcutIndex.get(cmd)?.title
+    let title = shortcutIndex.get(cmd)?.title
     if (!title) return
+    if (cmd === 'sidebar') title = s.layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'
+    if (cmd === 'toolbar') title = s.layout.toolbar ? 'Hide Toolbar' : 'Show Toolbar'
+    if (cmd === 'fullscreen') title = s.fullscreen ? 'Exit Full Screen' : 'Enter Full Screen'
     toast(
-      'Press ' + shortcutText(stroke, s.platform === 'darwin') + ' again to ' + title.replace(/…$/, ''),
-      'Edit the Shortcut',
+      'again to ' + title.replace(/…$/, ''),
+      'Edit the shortcut',
       'settings:Shortcuts/' + cmd,
       undefined,
       { pageId: page.id, stroke },

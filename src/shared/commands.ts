@@ -15,7 +15,7 @@ export const COMMANDS = [
   action('newTab', 'New Tab', 'Mod+T'),
   action('gptMessage', 'New ChatGPT Message…', 'Mod+Alt+G', 'ask gpt'),
   action('location', 'Open Command Bar', 'Mod+L', 'address url location'),
-  action('settings', 'Settings…', 'Mod+,', 'preferences'),
+  action('settings', 'Preferences…', 'Mod+,', 'settings'),
   action(
     'browserSettings',
     'More Settings…',
@@ -170,7 +170,8 @@ export function commandForBinding(id: string) {
   return id.startsWith('alternate:') ? id.slice('alternate:'.length) : id
 }
 export function defaultPriorityFor(id: string, mac: boolean) {
-  if (id === 'split') return 'both'
+  if (id === 'split' || id === 'sidebar') return 'both'
+  if (id === 'settings') return 'web'
   if (id.startsWith('space:') || id === 'captureFull' || id === 'portrait') return 'web'
   return (mac && id === 'fullscreen') || id === 'alternate:back' || id === 'alternate:forward'
     ? 'web'
