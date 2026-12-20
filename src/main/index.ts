@@ -16,6 +16,7 @@ import { guardWindow, guardQuit } from './unload'
 import { WindowSession, type Reopening } from './windowSession'
 import { welcomeBounds } from './welcome'
 import { littleBounds, observeLittle, openLittle } from './littleWindow'
+import { LittleShortcut } from './littleShortcut'
 import { littleMinimum } from '../shared/littleFrame'
 import { startMediaProtocol } from './files'
 import { syncUpdateChecks } from './updateNotices'
@@ -28,7 +29,15 @@ import { windows, send, broadcast, type WindowContext } from './windows'
 import { cancelPrivateDownloads, downloadsDirectory } from './downloads'
 import { installAppleEvents } from './scripting/service'
 import { separateWorkspace } from '../shared/standalone'
-import { archiveTab, littleSpace, pageFor, profileFor, tabFor, uid } from '../shared/workspace'
+import {
+  archiveTab,
+  createWorkspace,
+  littleSpace,
+  pageFor,
+  profileFor,
+  tabFor,
+  uid,
+} from '../shared/workspace'
 import { documentURL, routeFor, webURL } from '../shared/urls'
 import type { WindowOptions, WindowLayout } from '../shared/bridge'
 import type { Appearance } from '../shared/types'
@@ -120,16 +129,24 @@ function confirmQuit() {
   })
 }
 
+const littleKey = new LittleShortcut(globalShortcut, mac, () => open({ mode: 'little' }))
 function registerLittle(value: boolean) {
-  const accelerator = 'CommandOrControl+Alt+N'
-  if (!value) {
-    if (globalShortcut.isRegistered(accelerator)) globalShortcut.unregister(accelerator)
-    return true
-  }
-  return (
-    globalShortcut.isRegistered(accelerator) ||
-    globalShortcut.register(accelerator, () => open({ mode: 'little' }))
-  )
+  return littleKey.set(value, workspace.data.settings.shortcuts)
+}
+
+function syncLittleShortcut() {
+  // A key recorder needs the key even when it is currently global.
+  const recording = [...windows.values()].some((ctx) => ctx.captureKeys)
+  if (registerLittle(!recording && workspace.data.settings.globalLittle)) return
+  // Keep the new local shortcut, but never show a failed or stale
+  // registration as active. All windows must agree on the switch.
+  const [, patches] = produceWithPatches(workspace.data, (data) => {
+    data.settings.globalLittle = false
+  })
+  if (!patches.length || workspace.commit(workspace.revision, patches)) return
+  broadcast(workspace, 'patch', { revision: workspace.revision, patches })
+  const owner = [...windows.values()].find((ctx) => ctx.options.mode === 'settings')
+  if (owner) send(owner, 'toast', 'Little Arc’s shortcut is unavailable in other apps.')
 }
 
 async function externalFile(path: string) {
@@ -414,6 +431,7 @@ function open(options: WindowOptions, reopen?: Reopening): WindowContext {
   })
   window.on('closed', () => {
     windows.delete(id)
+    if (ctx.captureKeys) syncLittleShortcut()
     if (mode === 'browser') syncUpdateChecks()
     // This fires for the native traffic light, menu command, app quit and
     // timeouts alike. A page promoted to a regular window is still open.
@@ -488,7 +506,11 @@ if (!testing && !app.requestSingleInstanceLock()) {
   app
     .whenReady()
     .then(() => {
-      workspace = new WorkspaceStore(home)
+      const fresh = createWorkspace()
+      // Match the Links pane on a new installed Mac. Development builds
+      // must not claim a running copy's system shortcut.
+      fresh.settings.globalLittle = mac && app.isPackaged
+      workspace = new WorkspaceStore(home, fresh)
       workspace.onWriteError = (error) => {
         console.error('Failed to save the sidebar', error)
         broadcast(
@@ -512,9 +534,8 @@ if (!testing && !app.requestSingleInstanceLock()) {
       applyAppearance(workspace.data.settings.appearance)
       const updateMenu = () => installMenu(mainBrowser, workspace.data.settings.shortcuts)
       startSidebarSync(home, workspace)
-      serveIPC(open, mainBrowser, updateMenu, registerLittle, applyAppearance)
-      if (workspace.data.settings.globalLittle && !registerLittle(true))
-        workspace.data.settings.globalLittle = false
+      serveIPC(open, mainBrowser, updateMenu, registerLittle, syncLittleShortcut, applyAppearance)
+      syncLittleShortcut()
       guardQuit(confirmQuit, () => windowSession.finish())
       updateMenu()
       installAppleEvents(open, !!testing)

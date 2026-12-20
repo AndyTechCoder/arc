@@ -604,6 +604,12 @@ The [Arc field study on DevTools docking](https://github.com/VictorKildahl/cra/b
 
 Browser, Little Arc, Blank and Incognito windows put the page and inspector inside one rounded native view. The Chromium frontend chooses the side and remembers the split. In a 786 × 580 test pane, a fresh profile left 231 × 580 for the document on right or left docking and 786 × 280 on bottom docking. These vary with the user's preferences and window size. The fallback webview host uses detached tools.
 
+### Little Arc keyboard shortcut
+
+The first switch in the [Links capture](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settings-window/arc-light-links.png) enables ⌥⌘N from any app. Fresh installed Mac copies request this key. Existing settings are preserved and development copies start with the switch off. Editing the shortcut releases the current key before recording. The menu and desktop use the same winning binding. A conflict with another application leaves the local binding intact and turns off global registration.
+
+[The Mac listener in the bundled Chromium version](https://github.com/chromium/chromium/blob/156.0.8078.159/ui/base/accelerators/global_accelerator_listener/global_accelerator_listener_mac.mm) observes keyboard layout changes and uses a fixed physical key when the character is absent. That fallback may differ from the user's preferred Latin layout. The test uses a disposable display to check registration, editing, restart and removal. On Xvfb a separate test routes the chord to the test desktop while the browser is hidden. It checks that only a new, empty Little Arc opens. The tests do not switch a user's input sources.
+
 ### Little Arc destinations
 
 [Option–Command-clicking a sidebar tab](https://github.com/VictorKildahl/cra/issues/2161) opens its current address in a separate Little Arc. The original selection, draft and page stay in place. This also applies to a clicked split pane, which is an inference from the single-page behavior. The Option–Command link preference controls the gesture. In Incognito, the app asks before sending the address to a regular window because it can enter regular browsing history. This additional confirmation is a privacy choice.

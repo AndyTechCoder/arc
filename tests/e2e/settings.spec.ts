@@ -800,3 +800,59 @@ test('Settings retains point geometry at double backing scale in both desktop ap
     await win.dispose()
   }
 })
+
+test('Little Arc releases its system shortcut for recording and follows the active binding across restart', async ({
+  desktop: d,
+}, info) => {
+  // Do not claim keyboard shortcuts from a developer's ordinary desktop.
+  test.skip(!process.env.ARC_TEST_VIRTUAL_SCREEN && process.env.RUNNER_ENVIRONMENT !== 'github-hosted')
+  const p = await open(d)
+  const tab = (name: string) => p.getByRole('tab', { name, exact: true })
+  const toggle = p.getByRole('switch', { name: 'Enable global Little Arc shortcut' })
+  const set = async (key: string) => {
+    await tab('Shortcuts').click()
+    await p.getByRole('searchbox').fill('New Little Arc Window')
+    const record = p.getByRole('button', { name: 'Record New Little Arc Window' })
+    await record.click()
+    await expect.poll(registered).toEqual([false, false])
+    await p.keyboard.press(mod + '+Alt+Shift+' + key)
+    await expect(record).toHaveText(label(key))
+  }
+  const label = (key: string) => (mod === 'Meta' ? '⌥⇧⌘' : 'Ctrl+Alt+Shift+') + key.toUpperCase()
+  const registered = () =>
+    d.app.evaluate(({ globalShortcut }) =>
+      ['Y', 'U'].map((key) => globalShortcut.isRegistered('CommandOrControl+Alt+Shift+' + key)),
+    )
+  await set('y')
+  await tab('Links').click()
+  await expect(p.getByText('Open Little Arc when I press ' + label('y') + ' in any app')).toBeVisible()
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await expect.poll(registered).toEqual([true, false])
+  await set('u')
+  await expect.poll(registered).toEqual([false, true])
+  await tab('Links').click()
+  await expect(p.getByText('Open Little Arc when I press ' + label('u') + ' in any app')).toBeVisible()
+  await expect(toggle).toBeChecked()
+  await p.screenshot({ path: info.outputPath('links-global-shortcut.png') })
+  await closeWith(p, mod + '+w')
+  await d.restart()
+  await expect.poll(registered).toEqual([false, true])
+  const opened = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const restored = await opened
+  await restored.getByRole('tab', { name: 'Shortcuts' }).click()
+  await restored.getByRole('searchbox').fill('New Little Arc Window')
+  const record = restored.getByRole('button', { name: 'Record New Little Arc Window' })
+  await record.click()
+  await expect.poll(registered).toEqual([false, false])
+  await restored.keyboard.press('Backspace')
+  await expect(record).toHaveText('---')
+  await restored.getByRole('tab', { name: 'Links' }).click()
+  await expect(
+    restored.getByRole('switch', { name: 'Enable global Little Arc shortcut' }),
+  ).toBeDisabled()
+  await expect.poll(() => d.snapshot().then((data) => data.settings.globalLittle)).toBe(false)
+  await expect.poll(registered).toEqual([false, false])
+})

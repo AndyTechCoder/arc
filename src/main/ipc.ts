@@ -152,6 +152,7 @@ export function serveIPC(
   main: (spaceId?: string) => WindowContext,
   updateMenu: () => void,
   registerLittle: (value: boolean) => boolean,
+  syncLittleShortcut: () => void,
   applyAppearance: (value: import('../shared/types').Appearance) => void,
 ) {
   allowDisplayRequests()
@@ -589,6 +590,7 @@ export function serveIPC(
       if (ctx.options.mode === 'settings' || ctx.options.mode === 'browser') {
         ctx.captureKeys = capture
         ctx.window.webContents.setIgnoreMenuShortcuts(capture)
+        syncLittleShortcut()
       }
     },
     globalLittle: (ctx, value) => ctx.options.mode === 'settings' && registerLittle(value),
@@ -664,6 +666,14 @@ export function serveIPC(
         patches.some((p) => p.path[0] === 'settings' && (!p.path[1] || p.path[1] === 'autoCheckUpdates'))
       )
         syncUpdateChecks()
+      if (
+        patches.some(
+          (p) =>
+            p.path[0] === 'settings' &&
+            (!p.path[1] || p.path[1] === 'shortcuts' || p.path[1] === 'globalLittle'),
+        )
+      )
+        syncLittleShortcut()
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'appearance'))
         applyAppearance(ctx.store.data.settings.appearance)
       if (

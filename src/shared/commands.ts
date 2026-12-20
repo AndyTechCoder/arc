@@ -372,6 +372,21 @@ export function menuShortcut(id: string, custom: Record<string, string>, mac: bo
   return key && bindingFor(key, custom, mac) === id ? accelerator(key, mac) : undefined
 }
 
+// A global Little Arc shortcut must also be the winning in-browser
+// assignment. A bare function key can still be used inside the browser.
+export function littleShortcut(custom: Record<string, string>, mac: boolean) {
+  const key = keyFor('little', custom, mac)
+  if (
+    !key ||
+    !validShortcut(key) ||
+    !/^(Mod|Ctrl|Alt)\+/.test(key) ||
+    (mac && key === 'Mod+Q') ||
+    !menuShortcut('little', custom, mac)
+  )
+    return
+  return key
+}
+
 export function shortcutConflicts(custom: Record<string, string>, mac: boolean) {
   const rows = new Map<string, string[]>()
   const result = new Map<string, string[]>()

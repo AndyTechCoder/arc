@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Settings } from 'lucide-react'
+import { littleShortcut, shortcutText } from '../../shared/commands'
 import {
   suggestedSwitches,
   switchChanges,
@@ -19,6 +20,7 @@ export function SettingsImport({
   choose: () => void
 }) {
   const current = useUI((s) => s.data.settings)
+  const key = littleShortcut(current.shortcuts, isMac())
   const changes = switchChanges(current, preview.values)
   const [selection, select] = useState(() => suggestedSwitches(current, preview))
   const [pending, wait] = useState(false)
@@ -34,7 +36,9 @@ export function SettingsImport({
     globalLittle: [
       'Little Arc shortcut',
       preview.values.globalLittle
-        ? 'Use ' + (isMac() ? '⌥⌘N' : 'Ctrl-Alt-N') + ' in any app.'
+        ? key
+          ? 'Use ' + shortcutText(key, isMac()) + ' in any app.'
+          : 'Assign a shortcut in Settings first.'
         : undefined,
     ],
     tidyTabs: ['Tidy Tabs', 'Organize Today Tabs on this device.'],

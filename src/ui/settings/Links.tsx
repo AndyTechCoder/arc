@@ -1,3 +1,4 @@
+import { littleShortcut, shortcutText } from '../../shared/commands'
 import { textIcon } from '../../shared/symbols'
 import { useState } from 'react'
 import {
@@ -171,7 +172,7 @@ export function Links() {
   const prefs = useUI((s) => s.data.settings)
   const section = useUI((s) => s.settingsSection)
   const [pending, setPending] = useState(false)
-  const shortcut = isMac() ? '⌥⌘N' : 'Ctrl+Alt+N'
+  const shortcut = littleShortcut(prefs.shortcuts, isMac())
   const global = async (v: boolean) => {
     setPending(true)
     try {
@@ -211,11 +212,18 @@ export function Links() {
         tweets your friends send you.
       </p>
       <Card>
-        <Row short label={'Open Little Arc when I press ' + shortcut + ' in any app'}>
+        <Row
+          short
+          label={
+            shortcut
+              ? 'Open Little Arc when I press ' + shortcutText(shortcut, isMac()) + ' in any app'
+              : 'Assign a Little Arc shortcut with a modifier key to use it in any app'
+          }
+        >
           <Toggle
             label="Enable global Little Arc shortcut"
-            disabled={pending}
-            checked={prefs.globalLittle}
+            disabled={pending || !shortcut}
+            checked={!!shortcut && prefs.globalLittle}
             onChange={(v) => void global(v)}
           />
         </Row>

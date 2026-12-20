@@ -2,6 +2,7 @@ import { produceWithPatches } from 'immer'
 import { switchChanges, type ArcSettingsPreview } from '../shared/arcPreferences'
 import type { Requests } from '../shared/bridge'
 import { uid } from '../shared/workspace'
+import { littleShortcut } from '../shared/commands'
 import { readArcPreferences } from './preferenceReader'
 import { broadcast, type WindowContext } from './windows'
 
@@ -40,6 +41,12 @@ export function importSettings(
     for (const name of changes) draft.settings[name] = values[name]!
   })
   const shortcut = changes.includes('globalLittle')
+  if (
+    shortcut &&
+    values.globalLittle &&
+    !littleShortcut(store.data.settings.shortcuts, process.platform === 'darwin')
+  )
+    throw Error('Assign a Little Arc shortcut with a modifier in Settings first.')
   if (shortcut && !register(values.globalLittle!))
     throw Error(
       'Another app is using the Little Arc shortcut. Deselect it to import the other settings.',

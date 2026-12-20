@@ -109,6 +109,7 @@ jobs:
             'stalled system thumbnail' 'optional Downloads folder' 'Library video streams'
             'AppKit video controls' 'Show Media is opt-in' 'undocked DevTools'
             'native Capture menus' 'copying an arrow' 'full-page and portrait captures' 'a pinned extension opens' 'chrome.action.openPopup'
+            'Little Arc releases its system shortcut'
             'Settings uses a fixed frame' 'Settings retains point geometry' 'Settings opens with the keyboard' 'Preferences gives the site first use'
           )
           node_modules/.bin/playwright test \
