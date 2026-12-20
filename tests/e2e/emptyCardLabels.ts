@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 
 // Full-window samples for comparing antialiasing, the optical size of the
 // typeface and letter spacing to a capture at the same scale. Each column
-// raises size by a quarter point. Each row raises weight by 20.
+// adds .02 pt tracking. Five stroke widths are tested with each rasterizer.
 export async function sampleEmptyCard(p: Page, session: CDPSession, info: TestInfo, scale: number) {
   for (const dark of [false, true]) {
     await p.evaluate((dark) => {
@@ -16,22 +16,25 @@ export async function sampleEmptyCard(p: Page, session: CDPSession, info: TestIn
       for (let r = 0; r < 10; r++)
         for (let col = 0; col < 6; col++) {
           const el = document.createElement('section')
+          const stem =
+            ';-webkit-text-stroke-width:' +
+            (r % 5) * 0.05 +
+            'px;-webkit-font-smoothing:' +
+            (r < 5 ? 'antialiased' : 'auto')
           const title = document.createElement('div')
           title.textContent = 'Drag to add Favorites'
           title.style.cssText =
-            'height:24px;line-height:24px;letter-spacing:-.1px;font-weight:' +
-            (540 + r * 20) +
-            ';font-size:' +
-            (12.25 + col * 0.25) +
-            'px'
+            'height:24px;line-height:24px;font-size:13px;font-weight:600;letter-spacing:' +
+            (-0.16 + col * 0.02) +
+            'px' +
+            stem
           const detail = document.createElement('div')
           detail.textContent = 'Favorites keep your most\nused sites and apps close'
           detail.style.cssText =
-            'height:36px;white-space:pre;line-height:18px;opacity:.7;letter-spacing:-.25px;font-weight:' +
-            (400 + r * 20) +
-            ';font-size:' +
-            (11.25 + col * 0.25) +
-            'px'
+            'height:36px;white-space:pre;line-height:18px;opacity:.7;font-size:12px;font-weight:500;letter-spacing:' +
+            (-0.365 + col * 0.02) +
+            'px' +
+            stem
           el.append(title, detail)
           grid.appendChild(el)
         }

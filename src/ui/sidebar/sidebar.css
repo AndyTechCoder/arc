@@ -1919,11 +1919,34 @@
 .light-ink .favorite-hint {
   font-weight: 535;
 }
+/* On macOS the 12 pt system face jumps to a synthetic bold just above
+   medium. Keep the advances of the lighter face on both backgrounds. */
+.mac .empty-favorites strong {
+  font-weight: 600;
+  letter-spacing: -0.1px;
+}
+.mac .favorite-hint {
+  font-weight: 500;
+  letter-spacing: -0.305px;
+}
+.mac.light-ink .empty-favorites :is(strong, .favorite-hint) {
+  -webkit-text-stroke-width: 0.12px;
+}
 @media (min-resolution: 1.5dppx) {
+  .mac .empty-star {
+    top: 11.5px;
+    left: calc(50% - 8px);
+    width: 16.5px;
+    height: 16.5px;
+  }
+  .mac .empty-favorites button {
+    top: 4.25px;
+    right: 3.75px;
+  }
   .empty-favorites strong {
     transform: translateY(-0.5px);
   }
-  .app:not(.mac) .favorite-hint {
+  .favorite-hint {
     height: 30px;
     padding-top: 0.5px;
   }

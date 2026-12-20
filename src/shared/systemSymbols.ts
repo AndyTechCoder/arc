@@ -25,7 +25,7 @@ export const systemSymbols = {
   libraryRestore: ['arrow.uturn.backward', 14, 'medium', 14, 12],
   libraryTrash: ['trash', 14, 'medium', 12.5, 14.5],
   libraryMore: ['ellipsis', 14, 'medium', 13.5, 3],
-  emptyFavoriteStar: ['star.circle.fill', 16, 'regular', 16.2, 16.2],
+  emptyFavoriteStar: ['star.circle.fill', 16, 'regular', 16.5, 16.5],
   emptyFavoriteDismiss: ['xmark', 10, 'semibold', 7.5, 7.5],
   emptyDownloads: ['arrow.down.circle', 48, 'regular', 48, 48],
   boostClose: ['xmark.circle.fill', 14, 'medium', 15.5, 15.5],
