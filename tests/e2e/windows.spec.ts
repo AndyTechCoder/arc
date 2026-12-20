@@ -445,9 +445,9 @@ test('the empty card holds the undocked sidebar through blur then releases it wh
   await expect(root).not.toHaveClass(/edge/)
 })
 
-async function desktopSupportsMinimize(d: Desktop) {
-  if (process.platform !== 'darwin') return process.env.ARC_TEST_WINDOW_MANAGER === '1'
-  if (!process.env.GITHUB_ACTIONS) return true
+async function dockService(d: Desktop) {
+  if (process.platform !== 'darwin') return { minimize: process.env.ARC_TEST_WINDOW_MANAGER === '1' }
+  if (!process.env.GITHUB_ACTIONS) return { minimize: true }
   // A Dock process can be running on a hosted Mac without a working
   // miniaturization service. Check a plain native control independently.
   const supported = await d.app.evaluate(async ({ BaseWindow }) => {
@@ -474,7 +474,11 @@ async function desktopSupportsMinimize(d: Desktop) {
     }
   })
   console.log('Hosted Mac miniaturizes an independent BaseWindow:', supported)
-  return supported.minimized
+  // With a stalled Dock the window server still commits the change, but
+  // only after an ~8 s native timeout. The JS request can return before
+  // or after that wait. Use the independent notification as the signal.
+  const stalled = supported.minimized && !supported.sequence.includes('minimize')
+  return { minimize: supported.minimized, timeout: stalled ? 16000 : undefined }
 }
 
 test('Dock activation brings back the last browser with its draft when no window remains visible', async ({
@@ -490,7 +494,8 @@ test('Dock activation brings back the last browser with its draft when no window
       app.emit('activate', { preventDefault() {} }, false)
     })
   const shown = () => win.evaluate((w) => w.isVisible() && !w.isMinimized())
-  const minimize = await desktopSupportsMinimize(d)
+  const { minimize, timeout } = await dockService(d)
+  if (timeout) test.slow()
   const trace = await win.evaluateHandle((w) => {
     const records: string[] = []
     const started = performance.now()
@@ -518,11 +523,11 @@ test('Dock activation brings back the last browser with its draft when no window
     await trace.evaluate((t) => t.record('before'))
     await win.evaluate((w, minimize) => (minimize ? w.minimize() : w.hide()), minimize)
     await trace.evaluate((t) => t.record('requested'))
-    await expect.poll(shown).toBe(false)
-    if (minimize) await expect.poll(() => win.evaluate((w) => w.isMinimized())).toBe(true)
+    await expect.poll(shown, { timeout }).toBe(false)
+    if (minimize) await expect.poll(() => win.evaluate((w) => w.isMinimized()), { timeout }).toBe(true)
     const before = d.app.windows().length
     await activate()
-    await expect.poll(shown).toBe(true)
+    await expect.poll(shown, { timeout }).toBe(true)
     expect(d.app.windows()).toHaveLength(before)
     expect(await d.guest("document.querySelector('input').value")).toBe('Unsent message')
     const next = d.app.waitForEvent('window')
@@ -537,7 +542,7 @@ test('Dock activation brings back the last browser with its draft when no window
     await preferences.dispose()
     await closeNative(d, settings)
     await activate()
-    await expect.poll(shown).toBe(true)
+    await expect.poll(shown, { timeout }).toBe(true)
     expect(await d.guest("document.querySelector('input').value")).toBe('Unsent message')
   } finally {
     const events = await trace.evaluate(({ record, records, detach }) => {
