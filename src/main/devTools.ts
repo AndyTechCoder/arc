@@ -1,4 +1,19 @@
-import type { WebContents } from 'electron'
+import { webContents, type WebContents } from 'electron'
+
+// A detached Chromium inspector is a native widget, not a BrowserWindow.
+// With no focused application frame, route Close to its inspected contents.
+export function closeFocusedInspector() {
+  const focused = webContents.getFocusedWebContents()
+  for (const page of webContents.getAllWebContents()) {
+    if (page.isDestroyed() || !page.isDevToolsOpened()) continue
+    const frontend = page.devToolsWebContents
+    if (page.isDevToolsFocused() || (focused && focused === frontend)) {
+      page.closeDevTools()
+      return true
+    }
+  }
+  return false
+}
 
 type Action = 'devtools' | 'console' | 'network' | 'inspect'
 
@@ -61,6 +76,10 @@ export async function developerTools(guest: WebContents, action: Action, native:
       return
     }
   }
-  tools.focus()
+  // Focusing the RenderWidget alone can leave the detached window behind
+  // the page. Let Chromium ask its native host to activate the widget.
+  await tools.executeJavaScript('InspectorFrontendHost.bringToFront()').catch(() => {
+    if (!tools.isDestroyed()) tools.focus()
+  })
   await show(guest, action)
 }

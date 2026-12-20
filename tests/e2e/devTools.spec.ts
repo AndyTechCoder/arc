@@ -92,3 +92,35 @@ if (process.env.ARC_NATIVE_PAGES !== '0') {
     await expect.poll(() => viewport(d)).toEqual(size)
   })
 }
+
+test('undocked DevTools consumes Close and leaves the inspected page open', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const id = await guestId(d)
+  await d.guest('window.unsent="running"')
+  await d.app.evaluate(
+    ({ webContents }, id) => webContents.fromId(id)!.openDevTools({ mode: 'detach', activate: true }),
+    id,
+  )
+  await expect.poll(() => open(d, id), { timeout: 15000 }).toBe(true)
+  const focus = () =>
+    d.app.evaluate(async ({ webContents, BaseWindow }, id) => {
+      const guest = webContents.fromId(id)!
+      const tools = guest.devToolsWebContents
+      if (!tools) return false
+      if (!guest.isDevToolsFocused())
+        await tools.executeJavaScript('InspectorFrontendHost.bringToFront()')
+      return (
+        !BaseWindow.getFocusedWindow() &&
+        guest.isDevToolsFocused() &&
+        webContents.getFocusedWebContents() === tools
+      )
+    }, id)
+  await expect.poll(focus, { timeout: 15000 }).toBe(true)
+  await applicationAction(d, 'close')
+  await expect.poll(() => open(d, id)).toBe(false)
+  await expect(d.page.locator('.side-row.current')).toContainText('Hotel de Russie')
+  expect(await guestId(d)).toBe(id)
+  expect(await d.guest('window.unsent')).toBe('running')
+})

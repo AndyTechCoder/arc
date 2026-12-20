@@ -1,3 +1,4 @@
+import { closeFocusedInspector } from './devTools'
 import { appKit } from './appKit'
 import { macEditing } from './editMenu'
 import { showSpaceImage } from './spaceIcon'
@@ -203,7 +204,14 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
   const invoke = (id: string) => {
     const win = focusedHost()
     const ctx = win && windows.get(win.webContents.id)
-    if (ctx?.options.mode === 'settings' && (id === 'close' || id === 'closeWindow')) return win?.close()
+    if (id === 'close' || id === 'closeWindow') {
+      // Never activate a background browser to close one of its tabs.
+      if (!ctx) {
+        if (!closeFocusedInspector()) win?.close()
+        return
+      }
+      if (ctx.options.mode === 'settings') return ctx.window.close()
+    }
     send(ctx ?? show(), 'command', id)
   }
   const cmd = (id: string, title?: string): MenuEntry => ({
