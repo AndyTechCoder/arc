@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useState } from 'react'
 import {
   Check,
   ChevronDown,
@@ -66,23 +66,6 @@ export function PullPreview({ id }: { id: string }) {
   const pull = tabById(s.data, id)?.pull
   const [info, result] = useState<PullDetails | null>()
   const [allFailures, showAll] = useState(false)
-  const panel = useRef<HTMLDivElement>(null)
-  const anchor = s.anchor
-  useLayoutEffect(() => {
-    const el = panel.current
-    if (!anchor || !el) return
-    // Move up only as the expanded card approaches the window edge.
-    function place() {
-      if (el && anchor)
-        el.style.top =
-          Math.max(8, Math.min(anchor.y + anchor.height / 2 - 85, innerHeight - el.offsetHeight - 8)) +
-          'px'
-    }
-    place()
-    const ro = new ResizeObserver(place)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [anchor])
   useEffect(() => {
     if (!pull) {
       if (get().panel?.kind === 'pull') dismiss()
@@ -113,14 +96,16 @@ export function PullPreview({ id }: { id: string }) {
   const width = Math.min(308, innerWidth - 16)
   return (
     <div
-      ref={panel}
       className="tab-preview pull-preview"
       role="dialog"
       aria-label="Pull request"
-      style={{
-        width,
-        left: Math.min(innerWidth - width - 8, sidebar + 3),
-      }}
+      style={
+        {
+          width,
+          left: Math.min(innerWidth - width - 8, sidebar + 3),
+          '--anchor-top': s.anchor.y + s.anchor.height / 2 - 85 + 'px',
+        } as CSSProperties
+      }
     >
       <div className="pull-content">
         <div className="pull-heading">

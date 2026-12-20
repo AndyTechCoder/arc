@@ -110,9 +110,20 @@ test('an opt-in GitHub feed creates sleeping tabs, shows check details and can b
   await card.getByRole('button', { name: /Changes requested.*3 reviewers/ }).click()
   await expect(card.locator('.review-list button')).toHaveCount(3)
   await expect(card.locator('.review-list button').last()).toHaveText('MarinaApproved')
+  // Measure during the DOM commit, before ResizeObserver's first chance
+  // to repair a card that would otherwise run past the window edge.
+  await card.evaluate((el) => {
+    const observer = new MutationObserver(() => {
+      if (el.querySelectorAll('.pull-failure').length !== 4) return
+      observer.disconnect()
+      el.dataset.bottomInset = String(innerHeight - el.getBoundingClientRect().bottom)
+    })
+    observer.observe(el, { childList: true, subtree: true })
+  })
   await card.getByRole('button', { name: 'Show all 4 failures' }).click()
   await expect(card.locator('.pull-failure')).toHaveCount(4)
   await expect(card.getByText('Print layout')).toBeVisible()
+  expect(Number(await card.getAttribute('data-bottom-inset'))).toBeGreaterThanOrEqual(8)
   expect(await card.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight - 8)).toBe(true)
   await d.snap(info.outputPath('pull-expanded.png'))
   await card.getByRole('button', { name: 'Show fewer failures' }).click()

@@ -176,6 +176,10 @@
   opacity: 0.62;
 }
 .pull-preview {
+  /* Resolve the panel's own height in the same layout as each review
+     disclosure. Keep the launch scale independent of this translation. */
+  top: 0;
+  translate: 0 clamp(8px, var(--anchor-top), 100vh - 100% - 8px);
   padding: 6px;
   background: rgb(34 34 38 / 92%);
   max-height: calc(100vh - 16px);
