@@ -19,7 +19,8 @@ import { drawingKey, DrawingButtons, SelectionFrame, type DrawingTool } from './
 import { draw, loadImage } from './easelDrawing'
 import { captionStyle, drawCaption, reflow, restyleCaption, sampleCaption } from './captureText'
 import { canvas } from './captureImage'
-import { notifyError } from '../store'
+import { notifyError, request } from '../store'
+import { drawingMenu, drawingPNG, duplicate } from './drawingClipboard'
 
 function put(items: EaselObject[], item: EaselObject) {
   const index = items.findIndex((o) => o.id === item.id)
@@ -27,13 +28,14 @@ function put(items: EaselObject[], item: EaselObject) {
 }
 
 // Annotation objects and imported pictures are transient even in a regular
-// window. Only the flattened result of an explicit save leaves this editor.
+// window. Only explicit user actions write the clipboard or save the result.
 export type CaptureLayers = {
   original: string
   items: EaselObject[]
   images: Map<string, HTMLImageElement>
   undo: EaselObject[][]
   redo: EaselObject[][]
+  copied?: { marker: string; item: EaselObject }
 }
 export function CaptureEdit({
   src,
@@ -59,6 +61,8 @@ export function CaptureEdit({
   const motion = useRef<ReturnType<typeof captureMotion>>(undefined)
   const leaving = useRef(false)
   const picker = useRef<HTMLInputElement>(null)
+  const copied = useRef(layers?.copied)
+  const copying = useRef<Promise<void>>(undefined)
   const images = useRef(layers?.images ?? new Map<string, HTMLImageElement>())
   const moving = useRef<DrawingGesture | undefined>(undefined)
   const latest = useRef(items)
@@ -174,17 +178,27 @@ export function CaptureEdit({
         images: images.current,
         undo: undo.current,
         redo: redo.current,
+        copied: copied.current,
       })
     if (motion.current) motion.current.leave(complete)
     else complete()
   }
-  async function insert(file?: File) {
+  function locate(item: EaselObject, at?: Point) {
+    const x = at ? at.x - item.width / 2 : item.x
+    const y = at ? at.y - item.height / 2 : item.y
+    return {
+      ...item,
+      x: Math.max(0, Math.min(x, size.width - item.width)),
+      y: Math.max(0, Math.min(y, size.height - item.height)),
+    }
+  }
+  async function insert(file?: File, at?: Point) {
     if (!file || !file.type.startsWith('image/')) return
     if (file.size > 32_000_000) throw new Error('Choose an image smaller than 32 MB.')
     const url = URL.createObjectURL(file)
     try {
       const img = await loadImage(url)
-      if (!ref.current) return
+      if (!ref.current || leaving.current) return
       if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > 40_000_000)
         throw new Error('Choose a smaller image.')
       const ratio = Math.min(
@@ -196,20 +210,93 @@ export function CaptureEdit({
         height = img.naturalHeight * ratio
       const id = uid()
       images.current.set(id, img)
-      save({
-        id,
-        href: id,
-        kind: 'image',
-        color: '#fff',
-        width,
-        height,
-        x: (size.width - width) / 2,
-        y: (size.height - height) / 2,
-      })
+      save(
+        locate(
+          {
+            id,
+            href: id,
+            kind: 'image',
+            color: '#fff',
+            width,
+            height,
+            x: (size.width - width) / 2,
+            y: (size.height - height) / 2,
+          },
+          at,
+        ),
+      )
       focus()
     } finally {
       URL.revokeObjectURL(url)
     }
+  }
+  function remove(item: EaselObject) {
+    if (!latest.current.includes(item)) return
+    commit(latest.current.filter((o) => o !== item))
+    choose('select')
+  }
+  function copy(item: EaselObject, cut = false) {
+    const write = async () => {
+      const data =
+        item.kind === 'text'
+          ? { text: item.text }
+          : { image: drawingPNG(item, { images: images.current }) }
+      const marker = await request('copyAnnotation', data)
+      if (!ref.current || leaving.current) return
+      copied.current = { marker, item }
+      if (cut) remove(item)
+    }
+    copying.current = write().catch(notifyError)
+  }
+  async function paste(at?: Point) {
+    await copying.current
+    if (!ref.current || leaving.current) return
+    const last = copied.current
+    const clip = await request('pasteAnnotation', last?.marker)
+    if (!ref.current || leaving.current || moving.current) return
+    if (clip.match && last) save(locate(duplicate(last.item), at))
+    else if (clip.image) {
+      const file = new File([new Uint8Array(clip.image)], 'Pasted image.png', { type: 'image/png' })
+      return insert(file, at)
+    } else if (clip.text?.trim()) {
+      const width = Math.min(286, size.width)
+      const item = caption(clip.text.replaceAll(/\r\n?/g, '\n').slice(0, 10000), width)
+      save(locate(item, at ?? { x: size.width / 2, y: size.height / 2 }))
+    }
+    focus()
+  }
+  function caption(text: string, width: number) {
+    return reflow({
+      id: uid(),
+      kind: 'text',
+      text,
+      style: 'h2',
+      shade: 'black',
+      color: '#000000',
+      x: 0,
+      y: 0,
+      width,
+      height: 18,
+    })
+  }
+  async function menu(p: Point) {
+    focus()
+    const item = hit(p)
+    setTool('select')
+    select(item?.id)
+    const action = await request('menu', {
+      items: item ? drawingMenu(true, false) : [{ id: 'paste', label: 'Paste' }],
+    })
+    if (!ref.current || leaving.current || !action) return
+    if (action === 'paste') return paste(p)
+    if (!item || !latest.current.includes(item)) return
+    if (action === 'front' || action === 'back') {
+      const others = latest.current.filter((o) => o !== item)
+      if (action === 'front' ? latest.current.at(-1) !== item : latest.current[0] !== item)
+        commit(action === 'front' ? [...others, item] : [item, ...others])
+    } else if (action === 'cut' || action === 'copy') copy(item, action === 'cut')
+    else if (action === 'delete') remove(item)
+    else if (action === 'duplicate') save(locate(duplicate(item)))
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -228,11 +315,12 @@ export function CaptureEdit({
       } else if (primary && k === 'enter') finish()
       else if (writing || moving.current) return
       else if (primary && k === 'z') revert(e.shiftKey)
+      else if (primary && k === 'v') void paste().catch(notifyError)
+      else if (primary && picked && (k === 'x' || k === 'c')) copy(picked, k === 'x')
+      else if (primary && picked && k === 'd') save(locate(duplicate(picked)))
       else if (mode) choose(mode)
-      else if (picked && (k === 'delete' || k === 'backspace')) {
-        commit(latest.current.filter((o) => o.id !== picked.id))
-        choose('select')
-      } else if (picked?.kind === 'text' && k === 'enter') write(picked)
+      else if (picked && (k === 'delete' || k === 'backspace')) remove(picked)
+      else if (picked?.kind === 'text' && k === 'enter') write(picked)
       else if (picked && k.startsWith('arrow')) {
         const step = e.shiftKey ? 10 : 1
         save({
@@ -256,18 +344,11 @@ export function CaptureEdit({
     if (tool === 'text') {
       setTool('select')
       const width = Math.max(42, Math.min(286, size.width - p.x + 5))
-      const item = reflow({
-        id: uid(),
-        kind: 'text',
-        text: sampleCaption,
-        style: 'h2',
-        shade: 'black',
-        color: '#000000',
+      const item = {
+        ...caption(sampleCaption, width),
         x: Math.max(0, Math.min(size.width - width, p.x - 5)),
         y: Math.max(0, p.y - 17),
-        width,
-        height: 18,
-      })
+      }
       placeholder.current = item.id
       placing.current = { point: p, item }
       ref.current!.setPointerCapture(e.pointerId)
@@ -368,12 +449,26 @@ export function CaptureEdit({
               const item = hit(point(e))
               if (item?.kind === 'text') write(item)
             }}
-            onPaste={(e) => {
-              const file = e.clipboardData.files[0]
-              if (file) {
+            onContextMenu={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              void menu(point(e)).catch(notifyError)
+            }}
+            onCopy={(e) => {
+              if (picked) {
                 e.preventDefault()
-                void insert(file).catch(notifyError)
+                copy(picked)
               }
+            }}
+            onCut={(e) => {
+              if (picked) {
+                e.preventDefault()
+                copy(picked, true)
+              }
+            }}
+            onPaste={(e) => {
+              e.preventDefault()
+              void paste().catch(notifyError)
             }}
           />
           {writing && (

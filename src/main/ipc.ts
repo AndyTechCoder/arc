@@ -21,7 +21,7 @@ import { sampleToolbar } from './toolbarSample'
 import { calendarPreview, mailPreview } from './appPreview'
 import { liveCapture, captureViewport } from './liveCapture'
 import { easelLink } from './easelLink'
-import { copyEaselItem, pasteEaselItem } from './easelClipboard'
+import { copyAnnotation, copyEaselItem, pasteAnnotation, pasteEaselItem } from './easelClipboard'
 import { answerSheet } from './sheets'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback, appKit } from './appKit'
@@ -396,6 +396,8 @@ export function serveIPC(
     captureViewport: (ctx, id) => captureViewport(ownedGuest(ctx, id)),
     liveCapture,
     easelLink,
+    copyAnnotation,
+    pasteAnnotation,
     copyEaselItem,
     pasteEaselItem,
     clipboard: async (_, { text }) => {

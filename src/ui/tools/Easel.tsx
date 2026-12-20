@@ -37,7 +37,8 @@ import { useEaselCamera } from './easelCamera'
 import { validLayout } from '../../shared/capture'
 import { useLiveCards } from './liveCards'
 import { useStage } from './easelStage'
-import { draw, illustrations, reflow, textStyle } from './easelDrawing'
+import { drawingMenu, drawingPNG, duplicate } from './drawingClipboard'
+import { illustrations, reflow, textStyle } from './easelDrawing'
 import { exportEasel, imageInfo, importImage, useEaselHistory } from './easelDocument'
 import { drawingKey, EaselTools, screenFrame, SelectionFrame, type Tool } from './EaselControls'
 import './easel.css'
@@ -51,10 +52,6 @@ const keepPositive = (n: number) => Math.max(0, n)
 function bounded(item: EaselObject) {
   return { ...item, x: keepPositive(item.x), y: keepPositive(item.y) }
 }
-function duplicate(item: EaselObject) {
-  return { ...item, id: uid(), x: item.x + 24, y: item.y + 24 }
-}
-
 function easelMenu(doc: Easel, item?: EaselObject, live = false, canLive = false): NativeMenuItem[] {
   if (!item)
     return [
@@ -95,19 +92,7 @@ function easelMenu(doc: Easel, item?: EaselObject, live = false, canLive = false
           {},
         ]
       : []),
-    ...(item.id === headingId
-      ? []
-      : [
-          { id: 'front', label: 'Bring to Front' },
-          { id: 'back', label: 'Send to Back' },
-        ]),
-    { id: 'delete', label: 'Delete' },
-    {},
-    { id: 'cut', label: 'Cut', key: 'Mod+X' },
-    { id: 'copy', label: 'Copy', key: 'Mod+C' },
-    { id: 'paste', label: 'Paste', key: 'Mod+V' },
-    {},
-    { id: 'duplicate', label: 'Duplicate', key: 'Mod+D' },
+    ...drawingMenu(item.id !== headingId),
   ]
 }
 export function EaselEditor({ doc }: { doc: Easel }) {
@@ -259,15 +244,8 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     const drawing = item.kind !== 'text' && item.kind !== 'link'
     let image
     if (drawing) {
-      const data = document.createElement('canvas')
-      const ratio = Math.min(2, 2800 / Math.max(item.width + 8, item.height + 8))
-      data.width = Math.ceil((item.width + 8) * ratio)
-      data.height = Math.ceil((item.height + 8) * ratio)
-      const ctx = data.getContext('2d')!
-      ctx.scale(ratio, ratio)
       const images = await illustrations({ ...doc, objects: [item] })
-      draw(ctx, { ...item, x: 4, y: 4 }, { palette: doc.palette, images, dark })
-      image = data.toDataURL()
+      image = drawingPNG(item, { palette: doc.palette, images, dark })
     }
     await request('copyEaselItem', { doc: doc.id, id: item.id, image })
     if (cut && history.latest()?.updated === doc.updated) remove(item)

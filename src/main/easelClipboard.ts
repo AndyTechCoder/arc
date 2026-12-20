@@ -27,18 +27,36 @@ export async function copyEaselItem(
       : item.kind === 'text' || item.kind === 'sticky'
         ? item.text
         : item.alt
+  await writeDrawing('easel', marker, text, image)
+  copied.set(ctx.shared, { marker, profile: source.profileId, item })
+}
+
+// Only the still-open Capture can associate this marker with an editable
+// object. We never keep Capture layers in the Profile or process-wide cache.
+export async function copyAnnotation(_: WindowContext, { text, image }: Requests['copyAnnotation'][0]) {
+  const marker = uid()
+  await writeDrawing('annotation', marker, text?.slice(0, 10_000), image)
+  return marker
+}
+
+async function writeDrawing(
+  group: 'easel' | 'annotation',
+  marker: string,
+  text?: string,
+  image?: string,
+) {
   const safe = (text || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-  const html = '<span data-arc-easel="' + marker + '">' + safe + '</span>'
+  const html = '<span data-arc-' + group + '="' + marker + '">' + safe + '</span>'
   const data: Record<string, Blob> = { 'text/html': new Blob([html], { type: 'text/html' }) }
   if (text) data['text/plain'] = new Blob([text], { type: 'text/plain' })
   if (image) {
     const picture = nativeImage.createFromDataURL(image)
-    if (!picture.isEmpty())
-      data['image/png'] = new Blob([new Uint8Array(picture.toPNG())], { type: 'image/png' })
+    if (picture.isEmpty()) throw Error('The selected image could not be copied.')
+    data['image/png'] = new Blob([new Uint8Array(picture.toPNG())], { type: 'image/png' })
   }
   await clipboard.write([new ClipboardItem(data)])
-  copied.set(ctx.shared, { marker, profile: source.profileId, item })
 }
+
 export async function pasteEaselItem(
   ctx: WindowContext,
   id: string,
@@ -46,13 +64,31 @@ export async function pasteEaselItem(
   const doc = ctx.store.data.docs[id]
   if (doc?.type !== 'easel') return {}
   const last = copied.get(ctx.shared)
+  const local = last?.profile === doc.profileId ? last : undefined
+  const result = await readDrawing('easel', local?.marker, ctx.options.mode !== 'incognito')
+  if (result.match && local) return { item: local.item }
+  return result
+}
+
+export async function pasteAnnotation(_: WindowContext, marker?: string) {
+  return readDrawing('annotation', marker, true)
+}
+
+async function readDrawing(
+  group: 'easel' | 'annotation',
+  marker: string | undefined,
+  images: boolean,
+): Promise<Requests['pasteAnnotation'][1]> {
   for (const entry of await clipboard.read()) {
-    if (last && last.profile === doc.profileId && entry.types.includes('text/html')) {
+    if (marker && entry.types.includes('text/html')) {
       const html = await entry.getType('text/html')
-      if (html.size < 1_000_000 && (await html.text()).includes('data-arc-easel="' + last.marker + '"'))
-        return { item: last.item }
+      if (
+        html.size < 1_000_000 &&
+        (await html.text()).includes('data-arc-' + group + '="' + marker + '"')
+      )
+        return { match: true }
     }
-    if (entry.types.includes('image/png') && ctx.options.mode !== 'incognito') {
+    if (images && entry.types.includes('image/png')) {
       const image = await entry.getType('image/png')
       if (image.size > 20_000_000) throw Error('Choose an image under 20 MB.')
       return { image: new Uint8Array(await image.arrayBuffer()) }

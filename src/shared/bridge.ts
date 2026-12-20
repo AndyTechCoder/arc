@@ -260,6 +260,8 @@ export interface Requests {
   captureViewport: [number, import('./capture').CapturedViewport | undefined]
   liveCapture: [import('./capture').LiveRequest, string | undefined]
   easelLink: [{ doc: ID; id: ID }, import('./linkMetadata').CardPreview]
+  copyAnnotation: [{ text?: string; image?: string }, string]
+  pasteAnnotation: [string | undefined, { match?: boolean; text?: string; image?: Uint8Array }]
   copyEaselItem: [{ doc: ID; id: ID; image?: string }, void]
   pasteEaselItem: [ID, { item?: import('./types').EaselObject; text?: string; image?: Uint8Array }]
   copyQuote: [{ address: string; title: string; text: string; image: string }, string]

@@ -1,3 +1,4 @@
+import { pick } from './nativeMenu'
 import { test, expect, mod, type Desktop } from './browser'
 
 async function editorOnBlue(d: Desktop) {
@@ -134,4 +135,100 @@ test('dragging defines a text wrap width, blank labels vanish, and Escape stays 
   await expect(editor).toBeVisible()
   await p.keyboard.press(mod + '+Enter')
   await expect(editor).toHaveCount(0)
+})
+
+test('native Capture menus move layers in either direction, delete and duplicate without flattening captions', async ({
+  desktop: d,
+}) => {
+  const { p, editor, canvas, frame, note } = await editorOnBlue(d)
+  const menu = (x: number, y: number, action: string) =>
+    pick(d, () => canvas.click({ position: { x, y }, button: 'right' }), [action])
+  await editor.getByLabel('Rectangle', { exact: true }).click()
+  await canvas.click({ position: { x: 224, y: 142 } })
+  const tone = () =>
+    canvas.evaluate((c: HTMLCanvasElement) => {
+      const scale = c.width / c.getBoundingClientRect().width
+      const [red, green] = c
+        .getContext('2d')!
+        .getImageData(Math.floor(250 * scale), Math.floor(139 * scale), 1, 1).data
+      return green > red ? 'green' : 'red'
+    })
+  await expect.poll(tone).toBe('green')
+  await editor.getByLabel('Ellipse', { exact: true }).click()
+  await canvas.click({ position: { x: 317, y: 142 } })
+  await expect.poll(tone).toBe('red')
+  await menu(331, 141, 'Send to Back')
+  await expect.poll(tone).toBe('green')
+  await menu(370, 150, 'Bring to Front')
+  await expect.poll(tone).toBe('red')
+  await menu(320, 153, 'Delete')
+  await expect.poll(tone).toBe('green')
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(tone).toBe('red')
+  await d.app.evaluate(async ({ clipboard }) => clipboard.writeText('Meet me at noon'))
+  await menu(502, 60, 'Paste')
+  await expect(frame).toBeVisible()
+  const start = (await frame.boundingBox())!
+  await menu(500, 58, 'Duplicate')
+  await expect.poll(async () => (await frame.boundingBox())?.x).toBe(start.x + 24)
+  await p.keyboard.press('Enter')
+  await expect(note).toHaveValue('Meet me at noon')
+  await note.fill('Half past twelve')
+  await note.press('Enter')
+  await p.keyboard.press(mod + '+x')
+  await expect(frame).toHaveCount(0)
+  expect(await d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Half past twelve')
+  await p.keyboard.press(mod + '+v')
+  await expect(frame).toBeVisible()
+  await p.keyboard.press('Enter')
+  await expect(note).toHaveValue('Half past twelve')
+  await note.press('Enter')
+  await p.keyboard.press(mod + '+d')
+  await expect.poll(async () => (await frame.boundingBox())?.y).toBe(start.y + 72)
+  await p.keyboard.press('Backspace')
+  await expect(frame).toHaveCount(0)
+})
+
+test('copying an arrow puts the full wings on the clipboard while this Capture alone retains editable points', async ({
+  desktop: d,
+}) => {
+  const { p, editor, canvas } = await editorOnBlue(d)
+  const frame = editor.locator('.easel-frame.arrow')
+  const { x, y } = (await canvas.boundingBox())!
+  await p.keyboard.press('a')
+  await p.mouse.move(x + 90, y + 92)
+  await p.mouse.down()
+  await p.mouse.move(x + 280, y + 92, { steps: 6 })
+  await p.mouse.up()
+  await expect(frame).toBeVisible()
+  await d.app.evaluate(({ clipboard }) => clipboard.writeText('Previous content'))
+  await p.keyboard.press(mod + '+c')
+  const read = () =>
+    d.app.evaluate(async ({ clipboard, nativeImage }) => {
+      const item = (await clipboard.read())[0]
+      if (!item?.types.includes('image/png')) return 0
+      const png = await item.getType('image/png')
+      const out = nativeImage.createFromBuffer(Buffer.from(await png.arrayBuffer()))
+      return out.getSize().height
+    })
+  await expect.poll(read).toBeGreaterThan(90)
+  const old = (await frame.boundingBox())!
+  await p.keyboard.press(mod + '+v')
+  await expect.poll(async () => (await frame.boundingBox())?.y).toBe(old.y + 24)
+  await pick(d, () => canvas.click({ position: { x: 180, y: 116 }, button: 'right' }), ['Cut'])
+  await expect(frame).toHaveCount(0)
+  await p.keyboard.press(mod + '+Enter')
+  await expect(editor).toHaveCount(0)
+  await p.getByRole('menu', { name: 'Capture actions' }).getByText('Edit', { exact: true }).click()
+  await expect(canvas).toBeFocused()
+  await p.keyboard.press(mod + '+v')
+  await expect(frame).toBeVisible()
+  await expect(editor.locator('.easel-frame.image')).toHaveCount(0)
+  // A regular PNG with the same pixels is an image, not a drawing.
+  await d.app.evaluate(async ({ clipboard, ClipboardItem }) => {
+    const file = await (await clipboard.read())[0].getType('image/png')
+    await clipboard.write([new ClipboardItem({ 'image/png': file })])
+  })
+  await p.keyboard.press(mod + '+v')
+  await expect(editor.locator('.easel-frame.image')).toBeVisible()
 })

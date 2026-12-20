@@ -240,6 +240,8 @@ The [Edit behavior](https://github.com/VictorKildahl/cra/issues/851) uses a 272 
 
 At 48–64 s in the same clip the initial “Start typing to enter text” prompt is selected. Its 287 × 34 pt frame has blue corner handles and a 36 × 80 pt size and typeface control. The black background follows the width of each line and curves inward where a shorter line meets a longer one. Each click of Aa advances to the next face. We estimate font sizes from the frame heights and use the system face with Inter Tight, EB Garamond and Inter as substitutes. Dragging sets the wrap width. Shift–Return starts a new line.
 
+The frame at 98 s shows Bring to Front, Send to Back, Delete, Cut, Copy, Paste and Duplicate. We let macOS supply any system additions to the menu. Text copies as plain text. A shape copies as a transparent PNG that includes arrowheads beyond the handles. A random clipboard marker lets that same Capture reuse the original object after Paste. Dismissing the entire Capture drops this association. Outside images are imported as pixels.
+
 The [Portrait measurements](https://github.com/VictorKildahl/cra/issues/1295) describe 260 × 220 pt of content inside a 286 × 246 pt native window. The preview keeps the desktop page layout. The output frames a 4320 px page with 384 px margins, a 17 px glass ring and a 2 px rim. An aspect-filled Mac desktop picture or a gradient fills the remaining area. The gradient's saturation, the interpolated slider colors and the independently typeset watermark are approximations. Tall images are reduced to keep the canvas within 32 megapixels and 16,000 px on its longest edge. Clipboard output is PNG.
 
 ### Swiping beyond the last Space
