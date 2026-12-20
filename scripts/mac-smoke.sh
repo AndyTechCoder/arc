@@ -45,7 +45,7 @@ if [[ "$kind" = reference || "${COMPARE_LAUNCH:-}" = true ]]; then
 else
   # Allow the last staggered letters and arrow to settle even when the
   # runner has animations enabled.
-  sleep 9
+  sleep 10
 fi
 kill -0 "$pid"
 if [[ "$kind" = packaged ]]; then

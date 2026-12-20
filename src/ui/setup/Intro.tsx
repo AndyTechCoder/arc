@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Volume2, VolumeX } from 'lucide-react'
 import { WelcomeMesh } from './WelcomeMesh'
-import { SignupNotice, WelcomeMark, WelcomeType } from './WelcomeType'
+import { SignupNotice, WelcomeMark, WelcomeType, welcomeMotion } from './WelcomeType'
 import { BrowserDemo } from './preview/BrowserDemo'
 import { Favicon, AppMark } from '../common/Icons'
 import { Lights } from '../common/Controls'
@@ -118,7 +118,7 @@ export function Intro() {
       {!step ? (
         <>
           <WelcomeMark />
-          <div className="meet-title">
+          <div className="meet-title" style={welcomeMotion}>
             <WelcomeType />
             <button className="welcome-next" aria-label="Continue" onClick={() => setStep(1)}>
               <svg

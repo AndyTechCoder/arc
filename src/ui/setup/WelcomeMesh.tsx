@@ -47,6 +47,11 @@ function sample(palette: typeof compact, x: number, y: number, channel: number) 
   }
   return curve(row(Math.max(0, j - 1)), row(j), row(j + 1), row(Math.min(j + 2, 6)), y - j)
 }
+// Compensate for the grain layer so the control points describe the
+// colors the user sees after compositing.
+const grainAlpha = 20 / 255
+const grainMean = 164
+
 function paint(canvas: HTMLCanvasElement, f: number) {
   const palette = compact.map((row, j) =>
     row.map((rgb, i) => rgb.map((c, k) => c + (wide[j][i][k] - c) * f)),
@@ -59,61 +64,147 @@ function paint(canvas: HTMLCanvasElement, f: number) {
   for (let y = 0, p = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       for (let c = 0; c < 3; c++)
-        img.data[p++] = (sample(palette, ((x + 0.5) * 8) / w, ((y + 0.5) * 6) / h, c) - 4.59) / 0.964
+        img.data[p++] =
+          (sample(palette, ((x + 0.5) * 8) / w, ((y + 0.5) * 6) / h, c) - grainMean * grainAlpha) /
+          (1 - grainAlpha)
       img.data[p++] = 255
     }
   ctx.putImageData(img, 0, 0)
 }
-function grain(element: HTMLDivElement) {
+// The wide frame has a little more vertical texture than the compact one.
+// Work in physical pixels. Keep the same specks in place as the view grows.
+function grain(f: number) {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  const n = (canvas.width = canvas.height = 152)
+  const n = (canvas.width = canvas.height = 256)
   const img = ctx.createImageData(n, n)
+  const stride = 3 * n
+  const raw = new Float32Array((n + 2) * stride)
+  const x1 = 0.16 - 0.03 * f
+  const x2 = -0.035 - 0.035 * f
+  const y1 = 0.16 + 0.29 * f
+  const y2 = -0.04 * (1 - f)
+  const weight = Math.sqrt((1 + x1 * x1 + x2 * x2) * (1 + y1 * y1 + y2 * y2))
   let seed = 113842
-  for (let i = 0; i < img.data.length;) {
+  // The sum of four uniform bytes has a mean of 510 and a deviation of 148.
+  // Apply a short filter first across each color channel, then down the rows.
+  const previous = [0, 0, 0]
+  const before = [0, 0, 0]
+  for (let i = 0; i < raw.length; i++) {
     seed ^= seed << 13
     seed ^= seed >>> 17
     seed ^= seed << 5
-    img.data[i++] = seed & 255
-    img.data[i++] = (seed >>> 9) & 255
-    img.data[i++] = (seed >>> 19) & 255
-    img.data[i++] = 255
+    const sum = (seed & 255) + ((seed >>> 8) & 255) + ((seed >>> 16) & 255) + (seed >>> 24)
+    const value = (sum - 510) / 148
+    const c = i % 3
+    raw[i] = value + x1 * previous[c] + x2 * before[c]
+    before[c] = previous[c]
+    previous[c] = value
+  }
+  for (let i = 2 * stride, p = 0; i < raw.length;) {
+    for (let c = 0; c < 3; c++, i++) {
+      const z = (raw[i] + y1 * raw[i - stride] + y2 * raw[i - 2 * stride]) / weight
+      // The dark tail extends further from the base color than the highlights.
+      img.data[p++] = grainMean + 37.8 * (z - 0.076 * (z * z - 1))
+    }
+    img.data[p++] = 255
   }
   ctx.putImageData(img, 0, 0)
-  element.style.backgroundImage = 'url(' + canvas.toDataURL() + ')'
-  element.style.backgroundSize = n / window.devicePixelRatio + 'px'
+  return canvas
+}
+
+// Drawing different portions of the same swatch avoids a visible grid when
+// repeating the texture. Start each row with its own seed so adding columns
+// during a resize leaves the existing portion of the frame unchanged.
+function textureLayer(canvas: HTMLCanvasElement, swatch: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d', { alpha: false })
+  if (!ctx) return
+  const scale = Math.min(
+    window.devicePixelRatio,
+    4096 / Math.max(1, canvas.clientHeight, canvas.clientWidth),
+  )
+  const width = Math.round(canvas.clientWidth * scale)
+  const height = Math.round(canvas.clientHeight * scale)
+  if (width !== canvas.width) canvas.width = width
+  if (height !== canvas.height) canvas.height = height
+  for (let y = 0; y < height; y += 128) {
+    let seed = 3727 + y
+    for (let x = 0; x < width; x += 128) {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+      ctx.drawImage(swatch, seed >>> 25, (seed >>> 16) & 127, 128, 128, x, y, 128, 128)
+    }
+  }
+}
+
+// Paint the soft asymmetric outline only once. Rotating the finished
+// surface keeps its edge and texture stable without a live blur per frame.
+function paintGlow(canvas: HTMLCanvasElement, swatch: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  const side = 640
+  const scale = Math.min(2, window.devicePixelRatio)
+  canvas.width = canvas.height = Math.round(side * scale)
+  ctx.save()
+  ctx.scale(scale, scale)
+  ctx.translate(104, 104)
+  ctx.fillStyle = '#2d64ff'
+  ctx.filter = 'blur(' + scale * 47 + 'px)'
+  ctx.fill(
+    new Path2D(
+      'M396.9 216C399.8 247.6 407.6 284.4 397.1 320.6 386.7 356.7 348.3 379.7 309.7 378.3 271.2 377 242.2 366 216 366 189.8 366 161.6 365.5 136.8 353.1 112.1 340.7 88.9 324 67.4 301.8 45.9 279.6 32.9 246.8 39.8 216 46.6 185.2 66.8 160.6 83.8 139.7 100.9 118.8 117.3 99.7 137.8 80.5 158.2 61.3 184.4 40.8 216 35.1 247.6 29.3 280.1 42.9 304.8 62.1 329.6 81.3 352.2 101.5 370 127.1 387.8 152.7 394 184.4 396.9 216Z',
+    ),
+  )
+  ctx.restore()
+  const pattern = ctx.createPattern(swatch, 'repeat')
+  if (!pattern) return
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.globalAlpha = 0.066
+  ctx.fillStyle = pattern
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
 }
 
 export function WelcomeMesh() {
+  const light = useRef<HTMLCanvasElement>(null)
   const mesh = useRef<HTMLCanvasElement>(null)
-  const texture = useRef<HTMLDivElement>(null)
+  const texture = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     const canvas = mesh.current
     if (!canvas) return
+    let glowReady = false
     let current = -1
+    let grainStep = -1
+    let swatch: HTMLCanvasElement | undefined
     const redraw = () => {
       const ratio = canvas.clientWidth / Math.max(1, canvas.clientHeight)
       const position = Math.min(1, Math.max(0, (ratio - 952 / 696) / (1280 / 800 - 952 / 696)))
       const quantized = Math.round(position * 24)
+      const step = Math.round(position * 4)
+      if (grainStep !== step) {
+        grainStep = step
+        swatch = grain(step / 4)
+      }
+      if (!glowReady && swatch && light.current?.closest('.starting')) {
+        paintGlow(light.current, swatch)
+        glowReady = true
+      }
+      if (texture.current && swatch) textureLayer(texture.current, swatch)
       if (quantized === current) return
       current = quantized
       paint(canvas, current / 24)
     }
-    redraw()
-    if (texture.current) grain(texture.current)
     const observer = new ResizeObserver(redraw)
-    observer.observe(canvas)
+    observer.observe(canvas, { box: 'device-pixel-content-box' })
     return () => observer.disconnect()
   }, [])
   return (
     <>
       <div className="opening-glow">
-        <div />
+        <canvas ref={light} aria-hidden="true" />
       </div>
       <div className="intro-mesh">
         <canvas ref={mesh} />
-        <div className="intro-grain" ref={texture} />
+        <canvas ref={texture} style={{ opacity: grainAlpha }} />
       </div>
     </>
   )

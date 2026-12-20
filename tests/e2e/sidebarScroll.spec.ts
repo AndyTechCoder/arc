@@ -370,7 +370,18 @@ test('a held tab opens on the plain press and bounces to 99.2 percent while modi
   expect(favorite.end).toBeCloseTo(0.99, 4)
   // Cancel the lift without navigating to an external site.
   await p.mouse.move(50, 130)
+  await expect(p.locator('.drag-preview')).toBeVisible()
   await p.keyboard.press('Escape')
+  await expect(p.locator('.drag-preview')).toHaveCount(0)
+  // Hold the button down until the tile has sprung back. The click
+  // synthesized on release still belongs to the cancelled lift.
+  await p
+    .locator('.favorite')
+    .first()
+    .evaluate(async (el) => {
+      const press = el.getAnimations().find((a) => a.id === 'sidebar-press')
+      if (press) await press.finished.catch(() => {})
+    })
   await p.mouse.up()
   await expect(first).toHaveAttribute('aria-pressed', 'true')
   await p.mouse.move(111, 200)

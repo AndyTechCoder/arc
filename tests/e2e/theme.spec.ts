@@ -84,7 +84,10 @@ test('grabbing the rim preserves its offset, and swiping commits that Space’s 
 test('the selected dark row loses its highlight and desktop translucency on blur, then regains them on focus', async ({
   desktop: d,
 }) => {
-  await d.skip()
+  await d.page.emulateMedia({ reducedMotion: 'reduce' })
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Start Browsing' }).click()
+  await expect(d.page.locator('.favorite')).toHaveCount(2)
   await d.open()
   await d.ready('Hotel de Russie')
   await applicationAction(d, 'dark')
@@ -101,14 +104,23 @@ test('the selected dark row loses its highlight and desktop translucency on blur
       }
     })
   const active = { fill: 'rgba(255, 255, 255, 0.2)', shadow: 'none', opacity: 0.89 }
+  const favorite = page.locator('.favorite').first()
+  await page.mouse.move(540, 300)
   await expect.poll(read).toEqual(active)
+  await expect(favorite).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.094)')
   const next = d.app.waitForEvent('window')
   await applicationAction(d, 'newWindow')
   const background = await next
   await expect(background.locator('.command')).toBeVisible()
   await expect.poll(read).toEqual({ fill: 'rgba(255, 255, 255, 0.1)', shadow: 'none', opacity: 1 })
+  await expect(favorite).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.1)')
+  await expect(page.locator('.address').first()).toHaveCSS(
+    'background-color',
+    'rgba(255, 255, 255, 0.1)',
+  )
   const main = await d.app.browserWindow(page)
   await main.evaluate((w) => w.focus())
   await main.dispose()
   await expect.poll(read).toEqual(active)
+  await expect(favorite).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.094)')
 })

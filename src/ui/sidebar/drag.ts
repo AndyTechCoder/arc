@@ -159,6 +159,26 @@ function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: I
   return {}
 }
 
+// Escape ends the drag while the button may still be down. Chromium can
+// dispatch a click on the original row much later, when the user releases.
+// Match that press only. A new press or a keyboard activation is independent.
+function suppressDragClick(pointerId: number) {
+  const guard = new AbortController()
+  const capture = { capture: true, signal: guard.signal }
+  window.addEventListener('pointerdown', () => guard.abort(), capture)
+  window.addEventListener('pointercancel', () => guard.abort(), capture)
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (!event.detail || (event instanceof PointerEvent && event.pointerId !== pointerId)) return
+      guard.abort()
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    },
+    capture,
+  )
+}
+
 export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   if (
     e.button !== 0 ||
@@ -356,12 +376,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     window.removeEventListener('pointercancel', done)
     if (!started) return
     document.body.classList.remove('grabbing')
-    const prevent = (click: MouseEvent) => {
-      click.preventDefault()
-      click.stopImmediatePropagation()
-    }
-    window.addEventListener('click', prevent, { capture: true, once: true })
-    window.setTimeout(() => window.removeEventListener('click', prevent, true), 30)
+    if (ev?.type !== 'pointercancel') suppressDragClick(pointerId)
     const drag = get().drag
     update((s) => {
       s.drag = undefined

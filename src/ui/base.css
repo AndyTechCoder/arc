@@ -193,6 +193,9 @@ a {
   --tile-hover: rgb(255 255 255 / 0.145);
 }
 .app.light-ink.inactive {
+  /* The inactive row and the address share a 10% wash over the opaque
+     window material. Focused Favorites have a slightly quieter fill. */
+  --tile-fill: rgb(255 255 255 / 0.1);
   --active-fill: var(--tile-fill);
 }
 .app.light-ink::after {

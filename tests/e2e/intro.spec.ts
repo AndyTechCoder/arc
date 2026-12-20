@@ -1,5 +1,9 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { writeFile } from 'node:fs/promises'
 import { test, expect } from './browser'
+
+const run = promisify(execFile)
 
 test('launch motion has separate glow, mark, title and reduced-motion states', async ({
   desktop: d,
@@ -39,12 +43,41 @@ test('launch motion has separate glow, mark, title and reduced-motion states', a
   for (const [time, key, values] of [
     [1200, 'glow', [1, 0, 0, 0, 0]],
     [4920, 'mark', [0, 1, 1, 0, 0]],
-    [8010, 'title', [0, 1, 0, 1, 1]],
   ] as const) {
     const states = await freeze(time)
     expect(states).toEqual(values)
     await d.snap(info.outputPath('launch-' + key + '.png'))
   }
+  // The title rises on a wave. The spaces count as beats and punctuation
+  // trails the last word. The button has a separate, slower entrance.
+  await freeze(7120)
+  const letters = await p.locator('.meet-title h1 path').evaluateAll((paths) =>
+    paths.map((path) => {
+      const style = getComputedStyle(path)
+      return {
+        rise: new DOMMatrixReadOnly(style.transform).m42,
+        opacity: Number(style.opacity),
+        blur: parseFloat(style.filter.slice(5)),
+      }
+    }),
+  )
+  expect(letters).toHaveLength(15)
+  expect(letters[0].rise).toBeCloseTo(7, 0)
+  expect(letters[1].rise).toBeGreaterThan(9)
+  expect(Math.abs(letters[8].rise - 32.5)).toBeLessThan(1)
+  expect(letters[11].rise).toBeGreaterThan(52)
+  expect(letters[14].rise).toBeGreaterThan(114)
+  for (const { rise, opacity, blur } of letters) {
+    expect(blur).toBeCloseTo(rise / 5, 2)
+    expect(opacity).toBeCloseTo(1 - rise / 140, 3)
+  }
+  await expect(p.locator('.welcome-next')).toHaveCSS('opacity', '0')
+  await d.snap(info.outputPath('launch-wave.png'))
+  const arrow = await freeze(8400)
+  expect(arrow[4]).toBeCloseTo(0.66, 2)
+  await d.snap(info.outputPath('launch-arrow.png'))
+  expect(await freeze(9320)).toEqual([0, 1, 0, 1, 1])
+  await d.snap(info.outputPath('launch-title.png'))
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await expect(p.locator('.intro.settled')).toBeVisible()
   await expect(p.locator('.welcome-mark')).toBeHidden()
@@ -58,6 +91,34 @@ test('the local setup keeps Arc’s two-column frame, supports reduced motion an
   const win = await d.app.browserWindow(p)
   await win.evaluate((w) => w.setContentSize(1280, 800))
   await p.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(p.locator('.intro.settled')).toBeVisible()
+  // On a high-density display the window server can still have the glow
+  // frame after the renderer has switched to reduced motion. Verify the
+  // captured pixels, including the new backing size after a resize.
+  async function captureSetup(name: string) {
+    const file = info.outputPath(name + '.png')
+    const [width, height] = await win.evaluate((w) => w.getContentSize())
+    await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height])
+    const scale = await p.evaluate(() => devicePixelRatio)
+    const gallery = name === 'setup-gallery'
+    // Other display scales and desktops that cap the size of the window
+    // still run the layout checks below.
+    if (![1, 2].includes(scale) || (gallery && (width !== 1280 || height !== 800))) {
+      await d.snap(file)
+      return
+    }
+    await expect(async () => {
+      await d.snap(file)
+      const args = gallery
+        ? ['scripts/verify-setup.mjs', file]
+        : ['scripts/verify-welcome.mjs', file, '', String(width), String(height)]
+      await run(process.execPath, args)
+    }).toPass({ timeout: 8500, intervals: [70, 180] })
+  }
+  await captureSetup('welcome-settled')
+  await win.evaluate((w) => w.setContentSize(952, 696))
+  await captureSetup('welcome-compact')
+  await win.evaluate((w) => w.setContentSize(1280, 800))
   await p.getByLabel('Continue', { exact: true }).click()
   const title = p.getByRole('heading', { name: 'Arc is no longer accepting new signups' })
   await expect(title).toBeVisible()
@@ -86,7 +147,7 @@ test('the local setup keeps Arc’s two-column frame, supports reduced motion an
   expect(demo!.x).toBeCloseTo(width * 0.5755, 1)
   expect(demo!.height).toBeCloseTo(height * 0.794, 1)
   const still = await pixel()
-  await d.snap(info.outputPath('setup-gallery.png'))
+  await captureSetup('setup-gallery')
   await p.getByRole('button', { name: 'Pick a theme and Favorites' }).click()
   await p.locator('.setup-swatches button').nth(2).click()
   await p.locator('.setup-favorites button').first().click()

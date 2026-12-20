@@ -16,7 +16,6 @@
   overflow: hidden;
 }
 .intro-mesh,
-.intro-grain,
 .intro-mesh canvas {
   position: absolute;
   inset: 0;
@@ -29,78 +28,54 @@
   background: #4255f4;
   transition: opacity 0.44s;
 }
-.intro-grain {
-  opacity: 0.036;
-}
 .opening-glow {
   pointer-events: none;
   position: absolute;
-  width: min(45vw, 432px);
+  width: min(100vw, 640px);
   aspect-ratio: 1;
   z-index: -2;
-  filter: blur(32px);
 }
-.opening-glow div {
-  position: absolute;
-  inset: 0;
-  background: #386bfc;
-  clip-path: polygon(
-    50% 0,
-    59% 5%,
-    78% 24%,
-    97% 62%,
-    98% 76%,
-    93% 85%,
-    75% 94%,
-    38% 95%,
-    17% 91%,
-    5% 80%,
-    4% 61%,
-    13% 37%,
-    32% 9%
-  );
+.opening-glow canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .intro.starting .opening-glow {
   animation: ignite 3810ms linear both;
 }
-.intro.starting .opening-glow div {
-  animation: turn-light 3610ms linear both;
+.intro.starting .opening-glow canvas {
+  animation: turn-light 3810ms linear both;
 }
 @keyframes turn-light {
-  0% {
-    transform: rotate(0deg);
+  from {
+    transform: rotate(-142deg);
   }
-  88% {
-    transform: rotate(337deg);
-  }
-  100% {
-    transform: rotate(419deg);
+  to {
+    transform: rotate(86.6deg);
   }
 }
 @keyframes ignite {
   0% {
-    transform: scale(0.32);
+    transform: scale(0.35);
     opacity: 0;
   }
   10% {
-    transform: scale(0.88);
+    transform: scale(0.94);
     opacity: 1;
   }
-  25% {
-    transform: scale(0.93);
-  }
-  70% {
-    transform: scale(0.89);
-  }
+  20%,
   82% {
-    transform: scale(1.02);
+    transform: scale(1);
   }
-  94% {
-    transform: scale(3.1);
+  90% {
+    transform: scale(1.34);
+  }
+  96% {
+    transform: scale(3.2);
     opacity: 1;
   }
   100% {
-    transform: scale(3.25);
+    transform: scale(3.5);
     opacity: 0;
     visibility: hidden;
   }
@@ -246,21 +221,19 @@
   max-width: 100%;
   height: auto;
 }
+.intro.starting .meet-title {
+  --title-start: 6320ms;
+}
 .intro.starting .meet-title h1 path {
-  animation: letter-in 720ms calc(6.39s + var(--letter) * 25ms) cubic-bezier(0.22, 0.79, 0.35, 1) both;
+  animation: letter-in var(--letter-rise) calc(var(--title-start) + var(--letter) * 30ms) both;
 }
 @keyframes letter-in {
-  0% {
+  from {
     opacity: 0;
-    filter: blur(16px);
-    transform: translateY(98px);
+    filter: blur(28px);
+    transform: translateY(140px);
   }
-  55% {
-    opacity: 0.88;
-    filter: blur(2.5px);
-    transform: translateY(11px);
-  }
-  100% {
+  to {
     opacity: 1;
     filter: blur(0);
     transform: translateY(0);
@@ -280,18 +253,14 @@
     background 0.16s;
 }
 .intro.starting .welcome-next {
-  animation: arrow-in 0.78s 7.21s cubic-bezier(0.17, 0.77, 0.35, 1) backwards;
+  /* The arrow travels less far, and takes longer to reach full contrast. */
+  animation: arrow-in var(--arrow-rise) calc(var(--title-start) + 1580ms) backwards;
 }
 @keyframes arrow-in {
   from {
     opacity: 0;
-    filter: blur(10px);
-    translate: 0 58px;
-  }
-  55% {
-    opacity: 0.9;
-    filter: blur(1.5px);
-    translate: 0 11px;
+    filter: blur(27px);
+    translate: 0 120px;
   }
   to {
     opacity: 1;
@@ -353,8 +322,7 @@
   width: 36px;
   height: 30px;
   margin-bottom: 26px;
-  stroke-width: 6.25;
-  translate: 0 -0.0625px;
+  stroke-width: 6.1;
 }
 .setup h1 {
   max-width: 100%;

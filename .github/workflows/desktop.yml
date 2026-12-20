@@ -92,6 +92,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+        timeout-minutes: 8
       - run: npm test
       - run: npm run setup:electron
       - name: Verify the AppKit integration loads and ignores invalid input
