@@ -155,10 +155,21 @@ interface Controls {
   dark: boolean
   moving: boolean
   floating?: boolean
+  captionAction?: (action: 'face' | 'larger' | 'smaller') => EaselObject
   change: (item: EaselObject) => void
   start: (e: PointerEvent, handle: Handle) => void
 }
-export function SelectionFrame({ view, doc, item, dark, moving, floating, change, start }: Controls) {
+export function SelectionFrame({
+  view,
+  doc,
+  item,
+  dark,
+  moving,
+  floating,
+  captionAction,
+  change,
+  start,
+}: Controls) {
   const { x, y, width: w, height: h } = screenFrame(item, view)
   if (x + w < 0 || y + h < 0 || x > view.width || y > view.height) return null
   const arrow = item.kind === 'arrow',
@@ -180,8 +191,13 @@ export function SelectionFrame({ view, doc, item, dark, moving, floating, change
   const chosen = item.style ?? 'body'
   const step = textStyles.indexOf(chosen)
   const next = (dir: 1 | -1) =>
-    change(reflow({ ...item, style: textStyles[step + dir], fontSize: undefined }))
+    change(
+      captionAction
+        ? captionAction(dir > 0 ? 'larger' : 'smaller')
+        : reflow({ ...item, style: textStyles[step + dir], fontSize: undefined }),
+    )
   async function chooseFace() {
+    if (captionAction) return change(captionAction('face'))
     const value = await request('menu', {
       items: textFaces.map((face) => ({
         id: face,
@@ -269,8 +285,8 @@ export function SelectionFrame({ view, doc, item, dark, moving, floating, change
           role="group"
           aria-label={item.id === headingId ? 'Title style' : 'Text style'}
           style={{
-            left: Math.max(4 - dx, x - 41),
-            top: Math.max(7 - dy, Math.min(view.height + dy - 98, y + h / 2 - 43)),
+            left: Math.max(4 - dx, x - (floating ? 48 : 41)),
+            top: Math.max(7 - dy, Math.min(view.height + dy - 98, y + h / 2 - (floating ? 40 : 43))),
           }}
           onPointerDown={(e) => e.preventDefault()}
         >

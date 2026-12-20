@@ -147,7 +147,11 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
   }, [from])
   const selected = !!target
   useEffect(() => {
-    if (selected) shutter()
+    if (selected) {
+      shutter()
+      for (const face of ['750 24px "Inter Tight"', '520 24px "EB Garamond"', '900 21px Inter'])
+        void document.fonts.load(face).catch(() => {})
+    }
   }, [selected])
   const [hover, setHover] = useState<Box>()
   const [drag, setDrag] = useState<Box>()

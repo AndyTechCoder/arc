@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { wrapRows } from '../../src/ui/tools/easelDrawing'
 import type { Easel, EaselObject } from '../../src/shared/types'
 import {
   arrowHead,
@@ -125,4 +126,10 @@ test('alignment uses the nearest edge or centre in viewport space and never stic
   assert.equal(result.guides.length, 2)
   assert.deepEqual(snapped(item, [item, other], 2).guides, [])
   assert.deepEqual(snapped(item, [item], 1), { item, guides: [] })
+})
+
+test('narrow captions wrap between whole characters and preserve deliberate empty lines', () => {
+  const ctx = { measureText: (text: string) => ({ width: text.length }) } as CanvasRenderingContext2D
+  assert.deepEqual(wrapRows(ctx, 'e\u0301👨‍👧🇬🇧\n\na b', 1), ['e\u0301', '👨‍👧', '🇬🇧', '', 'a', 'b'])
+  assert.deepEqual(wrapRows(ctx, 'Hello  again\nnow', 5), ['Hello', 'again', 'now'])
 })

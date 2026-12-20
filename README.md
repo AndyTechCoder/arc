@@ -72,7 +72,7 @@ To open a local document, press ⌘T, type **Open File** and choose a file. You 
 
 Open **Library → Media** and choose **Show Media** to include local pictures and videos. Right-click Media to choose sources. Click a tile to preview it, use ← or → to move between items, and press Space or Escape to go back. Drag an item onto a webpage or into another app. With **Screenshots** selected on macOS, the Library button also lists screen captures from the last 24 hours alongside downloads. [How Media uses local files](docs/privacy.md#media-in-the-library)
 
-To keep part of a website, take a Capture with ⇧⌘2. Drag a rectangle or click an element. Choose **Edit** to add text, arrows, shapes or images. Click outside the editor to keep the changes. Press ⌘C to copy or ⌘S to save. The menu stays open so you can keep the same image in **Library**, type in **Send To** to find an Easel, or choose **Retake**. Click the dimmed page to finish.
+To keep part of a website, take a Capture with ⇧⌘2. Drag a rectangle or click an element. Choose **Edit** to add text, arrows, shapes or images. To add a caption, click or drag out a text box. Shift–Return starts a new line. Use **Aa** to cycle through typefaces. Click outside the editor to keep the changes. Press ⌘C to copy or ⌘S to save. The menu stays open so you can keep the same image in **Library**, type in **Send To** to find an Easel, or choose **Retake**. Click the dimmed page to finish.
 
 Select **New Easel** or an existing board to keep a Capture with its source. Right-click the saved picture and choose **Show Live Website** to [load its current contents](docs/privacy.md#live-captures). Choose **Show Screenshot** to return to the original.
 

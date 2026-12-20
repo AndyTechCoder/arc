@@ -300,16 +300,67 @@
   position: relative;
   transform-origin: 0 0;
   --bar-shadow: 0 1px 2px #0c111522, 0 4px 14px #17112930;
-  --tools-color: #080913;
+  --tools-color: #070709;
   --tools-ink: #f9f9ff;
-  --tools-active: #4e4f7f;
-  --selection: #247cf5;
+  --tools-active: #414143;
+  --selection: #81c9e2;
 }
 .capture-edit-card .easel-bar {
   max-width: none;
+  border-radius: 7px;
 }
 .capture-edit-card .easel-bar .icon-btn:hover:not(.chosen) {
   background: #393a58;
+}
+.capture-edit-card .canvas-text {
+  z-index: 1;
+  caret-color: white;
+}
+.capture-edit-card .canvas-text::selection {
+  background: color-mix(in srgb, var(--system-accent, #e66167) 39%, transparent);
+}
+.capture-edit-card .easel-frame.text {
+  z-index: 2;
+  background: #5cbfe715;
+  box-shadow: none;
+}
+.capture-edit-card .easel-frame.text .corner::before {
+  width: 4px;
+  height: 4px;
+  background: #10151a;
+  box-shadow:
+    0 0 0 2px #81c9e2,
+    0 0 0 3px #ffffff70;
+}
+.capture-edit-card .easel-font {
+  width: 36px;
+  height: 80px;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 0;
+  border-radius: 7px;
+  z-index: 6;
+}
+.capture-edit-card .easel-font::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: 35px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: black;
+  pointer-events: none;
+}
+.capture-edit-card .easel-font .icon-btn {
+  height: 24px;
+  border-radius: 6px;
+}
+.capture-edit-card .easel-font .icon-btn:nth-child(2) {
+  font:
+    600 15px 'EB Garamond',
+    Georgia,
+    serif;
 }
 .capture-edit canvas {
   border-radius: 10.5px;

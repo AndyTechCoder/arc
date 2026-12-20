@@ -16,7 +16,8 @@ import {
   type Point,
 } from '../../shared/easel'
 import { drawingKey, DrawingButtons, SelectionFrame, type DrawingTool } from './EaselControls'
-import { draw, loadImage, reflow, textStyle } from './easelDrawing'
+import { draw, loadImage } from './easelDrawing'
+import { captionStyle, drawCaption, reflow, restyleCaption, sampleCaption } from './captureText'
 import { canvas } from './captureImage'
 import { notifyError } from '../store'
 
@@ -49,6 +50,8 @@ export function CaptureEdit({
   const [items, apply] = useState<EaselObject[]>(layers?.items ?? [])
   const [draft, preview] = useState<EaselObject>()
   const [writing, write] = useState<EaselObject>()
+  const placeholder = useRef<string>(undefined)
+  const placing = useRef<{ point: Point; item: EaselObject }>(undefined)
   const [selected, select] = useState<string>()
   const [tool, setTool] = useState<DrawingTool>('text')
   const ref = useRef<HTMLCanvasElement>(null)
@@ -82,7 +85,10 @@ export function CaptureEdit({
     ctx.drawImage(base, 0, 0, ctx.canvas.width, ctx.canvas.height)
     ctx.save()
     ctx.scale(ctx.canvas.width / size.width, ctx.canvas.height / size.height)
-    for (const item of objects) draw(ctx, item, { images: images.current, editing: item.id === editing })
+    for (const item of objects) {
+      if (item.kind === 'text') drawCaption(ctx, item, item.id === editing)
+      else draw(ctx, item, { images: images.current })
+    }
     ctx.restore()
   }
   useEffect(() => {
@@ -91,7 +97,8 @@ export function CaptureEdit({
   useLayoutEffect(() => {
     const ctx = ref.current?.getContext('2d')
     if (!ctx || !base) return
-    render(ctx, draft ? put(items, draft) : items, writing?.id)
+    const overlay = draft ?? writing
+    render(ctx, overlay ? put(items, overlay) : items, writing?.id)
   }, [items, draft, base, writing])
   useLayoutEffect(() => {
     if (!base || !card.current) return
@@ -116,6 +123,7 @@ export function CaptureEdit({
   }
   function clear() {
     moving.current = undefined
+    placing.current = undefined
     preview(undefined)
   }
   function choose(mode: DrawingTool) {
@@ -138,9 +146,13 @@ export function CaptureEdit({
   function confirmText() {
     if (!writing) return
     const existing = latest.current.find((o) => o.id === writing.id)
-    if (writing.text?.trim()) {
+    if (placeholder.current === writing.id) {
+      placeholder.current = undefined
+      select(undefined)
+    } else if (writing.text?.trim()) {
       if (existing !== writing) save(writing)
     } else if (existing) commit(latest.current.filter((o) => o !== existing))
+    placing.current = undefined
     write(undefined)
   }
   function finish() {
@@ -243,19 +255,22 @@ export function CaptureEdit({
     const p = point(e)
     if (tool === 'text') {
       setTool('select')
-      const width = Math.max(42, Math.min(283, size.width - p.x + 5))
+      const width = Math.max(42, Math.min(286, size.width - p.x + 5))
       const item = reflow({
         id: uid(),
         kind: 'text',
-        text: '',
-        style: 'body',
+        text: sampleCaption,
+        style: 'h2',
         shade: 'black',
         color: '#000000',
         x: Math.max(0, Math.min(size.width - width, p.x - 5)),
-        y: Math.max(0, p.y - 9),
+        y: Math.max(0, p.y - 17),
         width,
         height: 18,
       })
+      placeholder.current = item.id
+      placing.current = { point: p, item }
+      ref.current!.setPointerCapture(e.pointerId)
       select(item.id)
       write(item)
       return
@@ -286,6 +301,15 @@ export function CaptureEdit({
   function move(e: PointerEvent<HTMLCanvasElement>) {
     const g = moving.current,
       p = point(e)
+    const sizing = placing.current
+    if (sizing) {
+      const dx = p.x - sizing.point.x
+      if (Math.abs(dx) < 4) return
+      const width = Math.min(size.width, Math.max(42, Math.abs(dx)))
+      const x = Math.max(0, Math.min(sizing.point.x, p.x, size.width - width))
+      write(reflow({ ...sizing.item, x, width }))
+      return
+    }
     if (!g) {
       if (tool === 'select') {
         const handle = picked && cornerAt(picked, p, 1)
@@ -359,9 +383,15 @@ export function CaptureEdit({
               value={writing.text}
               aria-label="Annotation"
               maxLength={10000}
-              style={textStyle(writing, 1, false)}
+              style={captionStyle(writing)}
+              onFocus={(e) => {
+                if (writing.id === placeholder.current) e.currentTarget.select()
+              }}
               onBlur={confirmText}
-              onChange={(e) => write(reflow({ ...writing, text: e.target.value }))}
+              onChange={(e) => {
+                placeholder.current = undefined
+                write(reflow({ ...writing, text: e.target.value }))
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
@@ -375,6 +405,7 @@ export function CaptureEdit({
               item={picked}
               view={{ ...size, scale: 1, offset: { x: 0, y: 0 } }}
               floating
+              captionAction={(action) => restyleCaption(picked, action, size.width)}
               doc={{ palette: 'vibrant' }}
               dark={false}
               moving={!!draft}

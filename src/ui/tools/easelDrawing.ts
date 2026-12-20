@@ -151,8 +151,12 @@ export function textRows(ctx: CanvasRenderingContext2D, item: EaselObject) {
   const inset = item.kind === 'sticky' || item.fontSize ? 10 : 5
   const width = item.width - inset * 2
   ctx.font = metrics.css
+  return { rows: wrapRows(ctx, item.text ?? '', width), inset, metrics }
+}
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+export function wrapRows(ctx: CanvasRenderingContext2D, text: string, width: number) {
   const rows: string[] = []
-  for (const paragraph of (item.text ?? '').split('\n')) {
+  for (const paragraph of text.split('\n')) {
     let row = ''
     for (const word of paragraph.match(/\S+|\s+/gu) ?? []) {
       if (row && word.trim() && ctx.measureText(row + word).width > width) {
@@ -161,7 +165,7 @@ export function textRows(ctx: CanvasRenderingContext2D, item: EaselObject) {
       }
       if (!word.trim() || ctx.measureText(word).width <= width) row += word
       else {
-        for (const glyph of word) {
+        for (const { segment: glyph } of graphemes.segment(word)) {
           if (row && ctx.measureText(row + glyph).width > width) {
             rows.push(row)
             row = ''
@@ -172,7 +176,7 @@ export function textRows(ctx: CanvasRenderingContext2D, item: EaselObject) {
     }
     rows.push(row.trimEnd())
   }
-  return { rows, inset, metrics }
+  return rows
 }
 let measurement: CanvasRenderingContext2D | undefined
 export function reflow(item: EaselObject) {
