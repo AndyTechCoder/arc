@@ -13,6 +13,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
+import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
 import { siteColors } from '../../shared/siteTheme'
 import { themeStops } from '../../shared/themes'
@@ -32,6 +33,11 @@ import { useFieldHistory } from './useFieldHistory'
 import { usePlacement } from './placement'
 import { localFile } from '../../shared/localFile'
 import { useResults, type Bar } from './useResults'
+
+// Scope changes play only the first tenth of a second of the spring
+// and reverse it from there. The animation never reaches its 0.95 goal.
+const scopeStep = spring(0.7, 0.9, 1, 0.95)
+const scopeDip = Array.from({ length: 13 }, (_, i) => ({ scale: scopeStep((100 * i) / 12)[0] }))
 
 function ResultIcon({
   result: r,
@@ -53,7 +59,13 @@ function ResultIcon({
   if (r.kind === 'history' || r.kind === 'address')
     return <Favicon url={r.url} favicon={r.favicon} size={size} />
   if (r.kind === 'tab') return <Favicon {...r.page} icon={r.icon} size={size} />
-  if (r.kind === 'space' || r.kind === 'move')
+  if (r.kind === 'space')
+    return (
+      <SystemSymbol name="commandFocus">
+        <ArrowRight size={16} strokeWidth={2.25} />
+      </SystemSymbol>
+    )
+  if (r.kind === 'move')
     return r.icon ? (
       <span>
         <SymbolMark icon={r.icon} size={size} />
@@ -206,9 +218,10 @@ export function CommandBar({ bar }: { bar: Bar }) {
     if (previousScope.current === scope) return
     previousScope.current = scope
     if (!state.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const dip = panel.current?.animate([{ scale: 1 }, { scale: 0.99, offset: 0.46 }, { scale: 1 }], {
-      duration: 200,
-      easing: 'ease-in-out',
+    const dip = panel.current?.animate(scopeDip, {
+      duration: 100,
+      direction: 'alternate',
+      iterations: 2,
     })
     return () => dip?.cancel()
   }, [scope, state.data.settings.animations])
@@ -488,12 +501,24 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 <div className={'result-icon result-' + result.kind}>
                   <ResultIcon result={result} />
                 </div>
-                <div className="result-main truncate">
+                <div
+                  className={
+                    'result-main truncate' +
+                    (result.kind === 'space' || (result.kind === 'move' && !moving) ? ' target-row' : '')
+                  }
+                >
                   <strong>{result.title}</strong>
-                  {result.subtitle && !compact && <span> — {result.subtitle}</span>}
-                  {result.kind === 'move' && !moving && (
+                  {result.subtitle && !compact && (
+                    <span className="result-detail"> — {result.subtitle}</span>
+                  )}
+                  {(result.kind === 'space' || (result.kind === 'move' && !moving)) && (
                     <span className="move-target">
-                      <SymbolMark icon={result.icon} size={12} /> {result.trailing}
+                      {result.icon && (
+                        <span className="target-glyph" aria-hidden>
+                          <SymbolMark icon={result.icon} size={13} />
+                        </span>
+                      )}
+                      <strong className="truncate">{result.trailing}</strong>
                     </span>
                   )}
                 </div>
@@ -504,6 +529,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 ) : (
                   result.trailing &&
                   (result.kind !== 'search' || result.chat) &&
+                  result.kind !== 'space' &&
                   (result.kind !== 'move' || moving) && (
                     <span className="result-trailing">{result.trailing}</span>
                   )

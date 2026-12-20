@@ -121,7 +121,7 @@ jobs:
             'Dock activation' 'element full screen' 'window full screen' 'a locked library'
             'Delete Suggestion uses' 'native page menus' 'links insert after the clicked' 'mail links ask'
             'Essential Keyboard Shortcuts floats' 'closing the shortcut guide' 'Back and Forward remember separate'
-            'Command Bar shadow' 'graphite and gold Spaces' 'a drop on a collapsed Space name' 'deactivation clears Space'
+            'Command Bar shadow' 'Site Search dips' 'Focus on a Space' 'graphite and gold Spaces' 'a drop on a collapsed Space name' 'deactivation clears Space'
             'blank Library header' 'downloads, Archive filters' '165 point dark draft'
             'stalled system thumbnail' 'optional Downloads folder' 'Library video streams'
             'AppKit video controls' 'Show Media is opt-in' 'undocked DevTools'
@@ -134,7 +134,7 @@ jobs:
             appleEvents.spec.ts menuBar.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts peek.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
             extensionPins.spec.ts devTools.spec.ts captureText.spec.ts site.spec.ts settings.spec.ts shortcutChoice.spec.ts \
-            commandPaint.spec.ts commandEditing.spec.ts spaceMenu.spec.ts childTabs.spec.ts \
+            commandPaint.spec.ts commandScope.spec.ts commandEditing.spec.ts spaceMenu.spec.ts childTabs.spec.ts \
             pageMenu.spec.ts externalLinks.spec.ts essential.spec.ts scrollHistory.spec.ts \
             --grep "$(IFS='|'; echo "${native_checks[*]}")" --reporter=list --output=test-player
       - uses: actions/upload-artifact@v6
@@ -143,6 +143,8 @@ jobs:
           name: Mac-type-measurements
           path: |
             test-player/commandEditing-*/**/*.png
+            test-player/commandPaint-*/**/focus-space*.png
+            test-player/commandScope-*/**/scope-*.png
             test-player/sidebarDetails-*/**/*.png
             test-player/peek-*/**/*.png
             test-player/windowSession-*/**/launch-*.png

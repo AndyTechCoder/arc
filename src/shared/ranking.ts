@@ -2,7 +2,7 @@ import type { ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
 import { commandsById, COMMANDS, type Command } from './commands'
 import { calculate } from './calculator'
-import { chatSite, popularAddress } from './search'
+import { chatSite, completeAddress, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import { asAddress, displayURL, hostOf, isShareURL, navigateTo } from './urls'
 import { activePage, MAX_PANES, profileFor, tabById, tabsIn, titleOf } from './workspace'
@@ -38,7 +38,8 @@ export function suggestionAddress(url: string, short = false) {
 export function resultPreview(row: Result) {
   if (row.kind === 'tab') return suggestionAddress(row.page.url)
   if (row.kind === 'history' || row.kind === 'address') return suggestionAddress(row.url)
-  if (row.kind === 'move' && row.trailing && row.title.endsWith(' ')) return row.title + row.trailing
+  if ((row.kind === 'space' || row.kind === 'move') && row.trailing && row.title.endsWith(' '))
+    return row.title + row.trailing
   return row.title
 }
 export function matchScore(needle: string, haystack: string) {
@@ -288,12 +289,16 @@ export function matches(args: Query): Result[] {
           trailing: 'Move to Space',
         })
       } else if (target.id !== space.id && args.windowMode !== 'little') {
-        add(matchScore(q, target.name), {
+        const focusTitle = 'Focus on '
+        const byName = matchScore(q, target.name)
+        const byAction = /^focus\b/i.test(q) ? matchScore(q, focusTitle + target.name) : 0
+        const focusScore = Math.max(byName, byAction)
+        add(!actionsOnly && q.length < 2 ? Math.min(58, focusScore) : focusScore, {
           kind: 'space',
           id: target.id,
           icon: target.icon,
-          title: target.name,
-          trailing: 'Focus Space',
+          title: focusTitle,
+          trailing: target.name,
         })
         if (active) {
           const moveTitle = 'Move to ' + (pinned ? 'Pinned' : 'Today') + ' in '
@@ -455,6 +460,27 @@ export function matches(args: Query): Result[] {
     }
   }
   const result = distinctPages(ranked(), memory?.choice)
+  // A Space prefix can outrank a page title. Preserve explicit picks,
+  // inline addresses, and actions the user named directly.
+  const first = result[0]
+  if (
+    first &&
+    q.length >= 2 &&
+    !address &&
+    memory?.choice !== resultKey(first) &&
+    (first.kind === 'history' ||
+      first.kind === 'tab' ||
+      first.kind === 'search' ||
+      first.kind === 'folder')
+  ) {
+    const url = first.kind === 'tab' ? first.page.url : first.kind === 'history' ? first.url : undefined
+    if (args.complete === false || !completeAddress(q, url)) {
+      const focus = result.findIndex(
+        (r) => r.kind === 'space' && r.trailing?.toLowerCase().startsWith(q.toLowerCase()),
+      )
+      if (focus > 0) result.unshift(...result.splice(focus, 1))
+    }
+  }
   const whatYouTyped = result.findIndex((r) => r.kind === 'search' && r.title === q)
   if (whatYouTyped > 1) result.splice(1, 0, ...result.splice(whatYouTyped, 1))
   // Include a local Ask row after the query and first suggestion. Never

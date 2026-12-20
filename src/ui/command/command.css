@@ -143,7 +143,7 @@
   font-weight: 575;
   letter-spacing: -0.006em;
 }
-.result-main span {
+.result-detail {
   font-weight: 550;
   letter-spacing: -0.014em;
   opacity: 0.43;
@@ -152,7 +152,7 @@
   font-weight: 650;
   letter-spacing: -0.013em;
 }
-.result.selected .result-main span {
+.result.selected .result-detail {
   opacity: 0.57;
 }
 .result-icon,
@@ -169,6 +169,7 @@
   color: rgb(var(--panel-rgb) / 0.71);
 }
 .result-icon.result-command,
+.result-icon.result-space,
 .result-arrow {
   background: rgb(var(--panel-rgb) / 0.055);
   color: rgb(var(--panel-rgb) / 0.55);
@@ -203,10 +204,11 @@
   font-weight: 600;
   letter-spacing: 0.045em;
   min-width: 34px;
+  margin: 0 -3px 1px 0;
 }
 .mac .result kbd {
-  padding: 0 5px 0 7px;
-  letter-spacing: 2px;
+  padding: 0 4px 0 7px;
+  letter-spacing: 1.75px;
 }
 .result.selected kbd {
   background: white;
@@ -304,10 +306,24 @@
   opacity: 0;
   animation: site-color 1s ease-out;
 }
+/* The external haze is already visible under the translucent bar at the
+   start. Compensate as it diffuses to hold the interior tint for 170 ms. */
 @keyframes site-color {
-  0%,
-  17% {
-    opacity: 0.084;
+  0% {
+    opacity: 0;
+  }
+  5% {
+    opacity: 0.018;
+  }
+  10% {
+    opacity: 0.033;
+  }
+  17%,
+  27% {
+    opacity: 0.05;
+  }
+  100% {
+    opacity: 0;
   }
 }
 @keyframes site-haze-out {
@@ -320,14 +336,45 @@
     opacity: 0;
   }
 }
-.move-target {
-  border-radius: 5px;
-  padding: 4px 7px;
-  margin-left: 3px;
-  background: rgb(var(--panel-rgb) / 0.09);
+.target-row {
+  display: flex;
+  align-items: center;
+  gap: 8.5px;
 }
-.result.selected .move-target {
-  background: #ffffff30;
+.target-row > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+  max-width: 62%;
+}
+.move-target {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 24px;
+  gap: 7px;
+  padding: 0 9px 0 5.5px;
+  border-radius: 4px;
+  background: rgb(var(--panel-rgb) / 0.09);
+  opacity: 1;
+}
+.target-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  opacity: 1;
+}
+.target-glyph .symbol-mark {
+  opacity: 0.44;
+  mask-size: 108%;
+  filter: drop-shadow(0 0.5px 0.25px #0004);
+}
+.move-target:not(:has(.target-glyph)) {
+  padding-left: 9px;
+}
+.selected .move-target {
+  background: rgb(255 255 255 / 0.13);
 }
 .show-notice .results {
   max-height: 196px;
@@ -459,15 +506,16 @@
   letter-spacing: 0;
 }
 .mac .result.selected .result-main strong {
-  font-weight: 685;
-  letter-spacing: -0.021em;
+  font-weight: 725;
+  letter-spacing: -0.027em;
 }
-.mac .result-main span {
+.mac .result-detail {
   font-weight: 610;
   letter-spacing: -0.0125em;
 }
-.mac .result:not(.selected) .result-main span {
-  opacity: 0.405;
+.mac .result:not(.selected) .result-detail {
+  opacity: 0.4;
+  margin-left: 1px;
 }
 .mac .centered .command-leading.command-symbol {
   padding-bottom: 5px;
@@ -480,8 +528,8 @@
   padding-bottom: 2px;
 }
 .mac .centered .command-input input {
-  font-weight: 560;
-  letter-spacing: -0.011em;
+  font-weight: 570;
+  letter-spacing: -0.014em;
 }
 .bar-dark .command-input {
   caret-color: #0583ff;

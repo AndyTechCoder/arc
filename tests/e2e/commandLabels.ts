@@ -2,7 +2,7 @@ import type { TestInfo } from '@playwright/test'
 import type { Desktop } from './browser'
 
 // Optional visual calibration on the actual desktop running the app. The
-// weights in each column go from 360 through 690 in steps of 15. Use the
+// weights in each column go from 450 through 780 in steps of 15. Use the
 // same Chromium font selection, antialiasing and compositor as the live bar.
 export async function sampleCommandLabels(d: Desktop, info: TestInfo) {
   const p = d.page
@@ -18,7 +18,7 @@ export async function sampleCommandLabels(d: Desktop, info: TestInfo) {
     await remove.hover()
     await p.getByRole('tooltip').filter({ hasText: 'Delete Suggestion' }).waitFor()
     await d.snap(info.outputPath('wide-history.png'))
-    for (const tracking of [-0.02, -0.01, 0]) {
+    for (const tracking of [-0.03, -0.02, -0.01, 0]) {
       await p.evaluate((spacing) => {
         const field = document.createElement('section')
         field.id = 'command-types'
@@ -53,7 +53,7 @@ export async function sampleCommandLabels(d: Desktop, info: TestInfo) {
         }
         const url = document.querySelector('.result.hovered .result-main span')?.textContent?.trim()
         if (!url) throw Error('Need a hovered visit')
-        for (let w = 360; w <= 690; w += 15) {
+        for (let w = 450; w <= 780; w += 15) {
           add(w + ' / ' + Math.abs(spacing * 100), 11, 500, '#eee', '#333')
           add('history', 18, w, '#f2f7fb', '#393939', spacing, 'input')
           add('View History', 13, w, '#7599c9', '#fff')

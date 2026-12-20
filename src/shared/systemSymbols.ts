@@ -10,6 +10,7 @@ export const systemSymbols = {
   commandFieldBook: ['book', 11, 'regular', 12, 10],
   commandClock: ['clock', 13, 'medium', 13.5, 13.5],
   commandGlass: ['magnifyingglass', 12, 'medium', 12, 12],
+  commandFocus: ['arrow.right', 12.5, 'medium', 12, 10],
   commandSwitch: ['arrow.right', 14, 'semibold', 13, 13],
   commandRemove: ['xmark', 11, 'medium', 10, 10],
   newTab: ['plus', 14.5, 'medium', 12, 12],

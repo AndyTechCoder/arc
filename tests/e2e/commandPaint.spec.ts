@@ -156,3 +156,91 @@ test('black, graphite and gold Spaces use a separate selection color even over a
     await expect(field).toHaveCount(0)
   }
 })
+
+test('Focus on a Space puts its name and symbol in one tile and keeps the typed search second', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.settings.animations = false
+  const [first, second] = data.spaces
+  first.theme = {
+    ...emptyTheme,
+    colors: ['#671646', '#af5980'],
+    accent: '#a03e83',
+    palette: { shadedDark: '#aa327f', shaded: '#bc4c90', midTone: '#c167a4', tintedLight: '#ffd9e8' },
+  }
+  second.name = 'FINANCE'
+  second.icon = 'symbol:heart'
+  const third = newSpace('Finance and planning across ' + 'departments '.repeat(5), first.profileId)
+  data.spaces.push(third)
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.keyboard.press(mod + '+t')
+  const field = p.getByRole('combobox')
+  await field.pressSequentially('finan')
+  await expect(field).toHaveValue('finan')
+  const result = p.locator('.result.selected')
+  await expect(result).toHaveText(/Focus on\s*FINANCE/)
+  await expect(p.locator('.result').nth(1).locator('strong')).toHaveText('finan')
+  await expect(result.locator('.result-trailing')).toHaveCount(0)
+  await expect(result.locator('.target-glyph [data-symbol="heart"]')).toBeVisible()
+  const boxes = await result.evaluate((el) => {
+    const { x, y } = el.getBoundingClientRect()
+    return [
+      '.result-icon',
+      '.target-row > strong',
+      '.move-target',
+      '.target-glyph',
+      '.move-target strong',
+    ].map((sel) => {
+      const r = el.querySelector(sel)!.getBoundingClientRect()
+      return { x: r.x - x, y: r.y - y, width: r.width, height: r.height }
+    })
+  })
+  const [arrow, label, pill, icon, name] = boxes
+  expect(arrow).toEqual({ x: 10, y: 11, width: 24, height: 24 })
+  expect(label.x).toBe(42)
+  expect(pill.y).toBe(11)
+  expect(pill.height).toBe(24)
+  expect(Math.abs(pill.x - 106.5)).toBeLessThan(5)
+  expect(Math.abs(pill.width - 91)).toBeLessThan(6)
+  expect(icon.x - pill.x).toBe(5.5)
+  expect(name.x - icon.x).toBe(20)
+  await d.snap(info.outputPath('focus-space.png'))
+  if (process.env.ARC_TYPE_SAMPLES === '1') {
+    const session = await p.context().newCDPSession(p)
+    try {
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        width: 1024,
+        height: 640,
+        mobile: false,
+        deviceScaleFactor: 2,
+      })
+      await p.screenshot({
+        path: info.outputPath('focus-space-2x.png'),
+        scale: 'device',
+        animations: 'allow',
+      })
+    } finally {
+      await session.send('Emulation.clearDeviceMetricsOverride')
+      await session.detach()
+    }
+  }
+  await field.press('ArrowDown')
+  await expect(result).toHaveText('finan')
+  await field.press('ArrowUp')
+  await expect(field).toHaveValue('Focus on FINANCE')
+  await field.press('Enter')
+  await expect(p.locator('.command')).toHaveCount(0)
+  await expect(p.locator('.space-name').first()).toHaveText(second.name)
+  await p.keyboard.press(mod + '+t')
+  await field.fill('Finance and')
+  await expect(result.locator('.target-glyph')).toHaveCount(0)
+  await expect(result.locator('.move-target')).toContainText('Finance and')
+  await result.click()
+  await expect(p.locator('.space-name').first()).toContainText('Finance and')
+})

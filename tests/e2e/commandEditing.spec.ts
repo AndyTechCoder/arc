@@ -31,6 +31,11 @@ test('Delete Suggestion uses the hovered visit, keeps keyboard focus and forgets
   await expect(selected).toContainText('View History')
   await expect(selected.locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌘Y' : 'Ctrl+Y')
   await expect(selected.locator('kbd')).toHaveCSS('height', '23px')
+  const keyBox = (await selected.locator('kbd').boundingBox())!
+  const rowBox = (await selected.boundingBox())!
+  expect(keyBox.y - rowBox.y).toBe(11)
+  expect(rowBox.x + rowBox.width - keyBox.x - keyBox.width).toBeCloseTo(10, 1)
+  if (process.platform === 'darwin') expect(Math.abs(keyBox.width - 34)).toBeLessThan(2)
   await expect(selected.locator('.result-arrow')).toHaveCount(0)
   const remove = visit.getByRole('button', { name: 'Delete Suggestion' })
   await expect(remove).toBeHidden()

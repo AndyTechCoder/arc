@@ -254,3 +254,48 @@ test('ChatGPT is a separate opt-in destination and never replaces the primary se
   const custom = { id: 'own', name: 'Custom', keyword: 'gpt', template: 'https://search.example/?q=%s' }
   assert.equal(matchSite([custom], 'gpt', true), custom)
 })
+
+test('a Space name leads title matches while addresses, remembered visits and explicit commands keep priority', () => {
+  const data = createWorkspace()
+  const [space, target] = data.spaces
+  target.name = 'FINANCE'
+  const page = {
+    title: 'Finance for travelers',
+    url: 'https://travel.example/finance',
+    lastVisit: 2,
+    visits: 8,
+  }
+  const args = {
+    data,
+    space,
+    mode: 'new' as const,
+    actionsOnly: false,
+    input: 'finan',
+    recent: [],
+    history: [page],
+    suggestions: [],
+  }
+  const ranked = matches(args)
+  assert.deepEqual(
+    ranked.slice(0, 3).map((r) => r.kind),
+    ['space', 'search', 'history'],
+  )
+  assert.equal(resultPreview(ranked[0]), 'Focus on FINANCE')
+  assert.equal(matches({ ...args, input: 'Focus on finan' })[0].kind, 'space')
+  assert.equal(matches({ ...args, input: 'f', history: [] })[0].kind, 'search')
+  assert.equal(
+    matches({ ...args, history: [{ ...page, url: 'https://finance.example/' }] })[0].kind,
+    'history',
+  )
+  assert.equal(matches({ ...args, memory: { choice: page.url, usage: {} } })[0].kind, 'history')
+  assert.equal(
+    matches({ ...args, windowMode: 'little' }).some((r) => r.kind === 'space'),
+    false,
+  )
+  target.name = 'Side Projects'
+  assert.equal(matches({ ...args, input: 'proj' })[0].kind, 'search')
+  target.name = 'localhost'
+  assert.equal(matches({ ...args, input: 'localhost' })[0].kind, 'address')
+  target.name = 'History Circle'
+  assert.equal(matches({ ...args, input: 'history' })[0].kind, 'command')
+})
