@@ -153,11 +153,14 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
 // Inspect the actual installed items and dispatch only the test's fixed
 // case transformation, to the fixture's own key window.
 static napi_value editProbe(napi_env env, napi_callback_info info) {
-  size_t count = 1;
-  napi_value arg, value;
+  size_t count = 2;
+  napi_value args[2], value;
   bool perform = false;
-  if (napi_get_cb_info(env, info, &count, &arg, NULL, NULL) == napi_ok && count == 1)
-    napi_get_value_bool(env, arg, &perform);
+  int32_t row = 0;
+  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) == napi_ok) {
+    if (count > 0) napi_get_value_bool(env, args[0], &perform);
+    if (count > 1) napi_get_value_int32(env, args[1], &row);
+  }
   NSMenu *edit = [NSApp.mainMenu itemWithTitle:@"Edit"].submenu;
   NSMenu *cases = [edit itemWithTitle:@"Transformations"].submenu;
   NSMenu *font = [[edit itemWithTitle:@"Format"].submenu itemWithTitle:@"Font"].submenu;
@@ -170,13 +173,28 @@ static napi_value editProbe(napi_env env, napi_callback_info info) {
     [[spell itemWithTitle:@"Show Spelling and Grammar"].keyEquivalent isEqualToString:@":"] &&
     bold.tag == NSBoldFontMask && italic.tag == NSItalicFontMask &&
     bold.target == NSFontManager.sharedFontManager && italic.target == NSFontManager.sharedFontManager;
-  BOOL enabled = NO;
-  if (connected) {
+  int32_t state = -1;
+  if (connected && row >= 0 && row < 3 && row < cases.numberOfItems) {
     [cases update];
-    enabled = upper.enabled;
-    if (perform && enabled) [cases performActionForItemAtIndex:[cases indexOfItem:upper]];
+    NSMenuItem *item = [cases itemAtIndex:row];
+    state = 0;
+    if (item.enabled) {
+      // Chromium 156 validates these commands as soon as it knows the
+      // field type. The selected range arrives in a second renderer
+      // update. Dispatching on "enabled" alone can transform an empty range.
+      id target = [NSApp targetForAction:item.action to:item.target from:item];
+      if (!target) state = -2;
+      else if (![target respondsToSelector:@selector(selectedRange)]) state = -3;
+      else {
+        NSRange range = [(id<NSTextInputClient>)target selectedRange];
+        if (NSEqualRanges(range, NSMakeRange(0, 4))) {
+          state = 1;
+          if (perform) [cases performActionForItemAtIndex:row];
+        } else state = -4;
+      }
+    }
   }
-  napi_create_int32(env, !connected ? -1 : enabled ? 1 : 0, &value);
+  napi_create_int32(env, state, &value);
   return value;
 }
 

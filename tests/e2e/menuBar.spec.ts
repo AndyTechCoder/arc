@@ -254,24 +254,33 @@ if (process.platform === 'darwin') {
     )
     await editorArrows(d, { x: field.x + 12, y: field.y + 12 })
     const path = buildFixture(d)
-    const probe = (perform = false) =>
+    const probe = (perform = false, row = 0) =>
       d.app.evaluate(
-        (_electron, { path, perform }) => {
+        (_electron, { path, perform, row }) => {
           const req = process.getBuiltinModule('node:module')!.createRequire(path)
-          return req(path).editProbe(perform) as number
+          return req(path).editProbe(perform, row) as number
         },
-        { path, perform },
+        { path, perform, row },
       )
     await expect
       .poll(() => d.guest('document.hasFocus() && document.activeElement.tagName'))
       .toBe('INPUT')
-    await d.guest('document.activeElement.setSelectionRange(0,4); true')
-    await expect.poll(() => probe()).toBe(1)
     const read = () => d.guest('document.querySelector("input").value')
-    expect(await probe(true)).toBe(1)
-    await expect.poll(read).toBe('TESTing')
+    async function transform(row: number, expected: string) {
+      await d.guest('document.activeElement.setSelectionRange(0,4); true')
+      await expect
+        .poll(() => probe(false, row), {
+          message: 'AppKit sees the selected range in the key window before dispatch',
+        })
+        .toBe(1)
+      expect(await probe(true, row)).toBe(1)
+      await expect.poll(read).toBe(expected)
+    }
+    await transform(0, 'TESTing')
     await d.guest('document.execCommand("undo")')
     await expect.poll(read).toBe('Testing')
+    await transform(1, 'testing')
+    await transform(2, 'Testing')
     await d.guest(`(() => {
       const field = document.querySelector("input")
       field.blur()
