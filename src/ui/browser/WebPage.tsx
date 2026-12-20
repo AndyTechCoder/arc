@@ -12,7 +12,7 @@ import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
 import { bookmark, findPage } from '../../shared/workspace'
 import { filePartition, localFile } from '../../shared/localFile'
 import { displayURL, documentURL, hostOf, webURL } from '../../shared/urls'
-import { tintFor } from '../../shared/boost'
+import { activeBoost, tintFor } from '../../shared/boost'
 import { pageTheme, siteThemeCSS } from '../../shared/siteTheme'
 import type { Boost, ID } from '../../shared/types'
 import {
@@ -377,13 +377,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const page = useUI((s) => pageById(s, id))
   const settings = useUI((s) => s.data.settings)
   const profile = useUI((s) => s.data.profiles.find((p) => p.id === s.awake[id]?.profileId))
-  const boost = useUI((s) =>
-    s.data.settings.boosts && page
-      ? s.data.boosts.find(
-          (b) => b.profileId === profile?.id && b.host === hostOf(page.url) && b.enabled,
-        )
-      : undefined,
-  )
+  const boost = useUI((s) => page && activeBoost(s.data, profile?.id, page.url))
   // A tab can return to this window with a new WebContents before it has
   // committed a document. Keep DOM readiness tied to the actual element.
   const [doc, setDoc] = useState<{ view: Electron.WebviewTag }>()

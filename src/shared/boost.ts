@@ -1,4 +1,12 @@
-import type { Boost } from './types'
+import type { Boost, Workspace } from './types'
+import { hostOf } from './urls'
+
+export function activeBoost(data: Workspace, profileId: string | undefined, url: string) {
+  if (!profileId || !data.settings.boosts || !data.boosts.length) return
+  const host = hostOf(url)
+  return data.boosts.find((b) => b.profileId === profileId && b.host === host && b.enabled)
+}
+
 export type Tint = Pick<
   Boost,
   'hue' | 'darkOffset' | 'brightness' | 'saturation' | 'contrast' | 'strength' | 'invert'

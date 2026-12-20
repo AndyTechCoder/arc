@@ -86,12 +86,47 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
   await expect.poll(() => d.guest('document.body.dataset.note')).toBe('ok')
   await panel.getByRole('button', { name: 'Back' }).click()
   await panel.getByLabel('Done').click()
+  const filled = p.locator('.sidebar .site-trigger svg.boosted-site')
+  await expect(filled).toBeAttached()
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.mouse.move(75, 151)
+  const sparks = filled.locator('.boost-glint')
+  await expect(sparks).toHaveCount(3)
+  await expect
+    .poll(() =>
+      sparks.evaluateAll((els) =>
+        els.map((el) => {
+          const timing = el.getAnimations()[0]?.effect?.getTiming()
+          return [Math.round(Number(timing?.duration)), timing?.delay]
+        }),
+      ),
+    )
+    .toEqual([
+      [4060, 210],
+      [4060, 380],
+      [4060, 550],
+    ])
+  await sparks.evaluateAll((els) =>
+    els.forEach((el) => {
+      const animation = el.getAnimations()[0]
+      animation.pause()
+      animation.currentTime = 742
+    }),
+  )
+  await d.snap(info.outputPath('site-sparks.png'))
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(sparks.first()).toHaveCSS('animation-name', 'none')
+  await expect(sparks.first()).toHaveCSS('opacity', '0')
+  await expect(filled).toHaveCSS('opacity', '0.895')
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
   await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
   await p.getByRole('switch', { name: 'My Boost' }).click()
+  await expect(filled).toHaveCount(0)
   await expect
     .poll(() => d.guest('getComputedStyle(document.querySelector("header")).letterSpacing'))
     .toBe('3px')
   await p.getByRole('switch', { name: 'My Boost' }).click()
+  await expect(filled).toBeAttached()
   await p.getByRole('button', { name: 'New Boost' }).click()
   expect((await d.snapshot()).boosts.length).toBe(1)
   await d.restart()

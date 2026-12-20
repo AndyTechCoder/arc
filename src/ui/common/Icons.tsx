@@ -66,16 +66,47 @@ export const LinkIcon = (props: Shape) => {
     </Symbol>
   )
 }
-export const SiteIcon = (props: Shape) => (
-  <Symbol strokeWidth={1.27} {...props}>
-    <g transform="translate(10.3 10.13)">
-      <rect x="-7.34" y="-7.34" width="14.68" height="14.68" rx="3.91" />
+export function SiteIcon({ boosted, ...props }: Shape & { boosted?: boolean }) {
+  const id = useId()
+  const sliders = (
+    <g transform="translate(10.3 10.13)" stroke={boosted ? 'black' : undefined}>
       <path d="M-3.65-2.1H.2m2.4 0h1.05M-3.65 2.1h1.05m2.4 0h3.85" strokeWidth="1.16" />
       <circle cx="1.4" cy="-2.1" r="1.2" strokeWidth="1.04" />
       <circle cx="-1.4" cy="2.1" r="1.2" strokeWidth="1.04" />
     </g>
-  </Symbol>
-)
+  )
+  if (!boosted)
+    return (
+      <Symbol strokeWidth={1.27} {...props}>
+        <rect x="2.96" y="2.79" width="14.68" height="14.68" rx="3.91" />
+        {sliders}
+      </Symbol>
+    )
+  return (
+    <Symbol className="boosted-site" {...props}>
+      <mask id={id}>
+        <rect width="20" height="20" fill="white" stroke="none" />
+        {sliders}
+      </mask>
+      <g fill="currentColor" stroke="none">
+        <rect x="2.325" y="2.155" width="15.95" height="15.95" rx="4.545" mask={`url(#${id})`} />
+        {[
+          [0.3, 2],
+          [20.3, 18],
+          [20.3, 2],
+        ].map(([x, y], i) => (
+          <g key={i} transform={`translate(${x} ${y})`}>
+            <path
+              className="boost-glint"
+              style={{ animationDelay: `${210 + i * 170}ms` }}
+              d="M0-2.5C.42-.6.6-.42 2.5 0 .6.42.42.6 0 2.5-.42.6-.6.42-2.5 0-.6-.42-.42-.6 0-2.5Z"
+            />
+          </g>
+        ))}
+      </g>
+    </Symbol>
+  )
+}
 export function LibraryIcon({ size = 32, ...props }: Shape) {
   const clip = useId()
   return (

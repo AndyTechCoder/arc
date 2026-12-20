@@ -17,6 +17,7 @@ import { TranslationButton } from './Translation'
 import { translationAvailable } from './translate'
 import { shareQuote } from './quote'
 import { permitsQuote } from '../../shared/quotes'
+import { activeBoost } from '../../shared/boost'
 import { cleanURL, displayURL, navigateTo, webURL, documentURL } from '../../shared/urls'
 import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
 import {
@@ -378,6 +379,11 @@ export function QuoteButton({ page }: { page: Page }) {
   )
 }
 
+function PageSiteIcon({ page, size }: { page: Page; size: number }) {
+  const boosted = useUI((s) => !!activeBoost(s.data, s.awake[page.id]?.profileId, page.url))
+  return <SiteIcon size={size} boosted={boosted} />
+}
+
 export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNode; count?: number }) {
   const s = useUI()
   const status = page && s.awake[page.id]
@@ -435,7 +441,7 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
               present({ kind: 'site' }, e.currentTarget)
             }}
           >
-            <SiteIcon size={20} />
+            <PageSiteIcon page={page} size={20} />
           </IconButton>
         </div>
       )}
@@ -711,7 +717,7 @@ export function PageToolbar({
         <TranslationButton page={page} activate={() => activate(page)} />
         {documentURL(page.url) && (
           <IconButton label="Site Control Center" className="site-trigger" onClick={site}>
-            <SiteIcon size={18} />
+            <PageSiteIcon page={page} size={18} />
           </IconButton>
         )}
         {options}

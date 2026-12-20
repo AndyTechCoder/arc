@@ -707,3 +707,47 @@
 .history-options span {
   max-width: 160px;
 }
+
+/* The filled control stays visible between bursts. Keep the sparks out of the
+   hit target and center each turn on its own four-point shape. */
+.site-trigger .boosted-site {
+  overflow: visible;
+  pointer-events: none;
+}
+.sidebar .url-actions .site-trigger > svg.boosted-site {
+  opacity: 0.895;
+}
+.boost-glint {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion)
+    :is(.sidebar:hover .site-trigger, .site-trigger:is(:focus-visible, :hover, .active))
+    .boost-glint {
+    animation-name: boost-glint;
+    animation-duration: 4060ms;
+    animation-iteration-count: infinite;
+    animation-timing-function: ease-in-out;
+  }
+}
+@keyframes boost-glint {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  8% {
+    opacity: 1;
+    transform: scale(1) rotate(60deg);
+  }
+  11% {
+    opacity: 1;
+    transform: scale(1) rotate(95deg);
+  }
+  19% {
+    opacity: 0;
+    transform: scale(0) rotate(160deg);
+  }
+}
