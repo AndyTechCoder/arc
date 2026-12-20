@@ -327,3 +327,60 @@ test('collapsed Space drop beats an empty Favorites hit area, respects Escape an
     }
   }
 })
+
+test('deactivation clears Space and Clear hover while the pointer is stationary', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const windowHandle = await d.app.browserWindow(p)
+  const focus = async (active: boolean) => {
+    await windowHandle.evaluate(
+      (win, active) => win.webContents.send('arc:notice:focus', active),
+      active,
+    )
+    await expect.poll(() => p.locator('.app.inactive').count()).toBe(active ? 0 : 1)
+  }
+  try {
+    const header = p.locator('.space-heading')
+    const more = header.locator('.space-edit')
+    const icon = header.locator('.space-icon')
+    const clear = p.locator('.rule .clear-button')
+    await header.hover()
+    await expect(more).toHaveCSS('opacity', '1')
+    await expect(icon).toHaveCSS('opacity', '0')
+    await focus(false)
+    await expect(more).toHaveCSS('opacity', '0')
+    await expect(icon).toHaveCSS('opacity', '1')
+    await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(clear).toBeHidden()
+    await p.mouse.move(660, 340)
+    await focus(true)
+    await expect(more).toHaveCSS('opacity', '0')
+    await expect(clear).toBeHidden()
+    await p.locator('.rule i').hover()
+    await clear.hover()
+    await expect(clear).toBeVisible()
+    await focus(false)
+    await expect(clear).toBeHidden()
+    await p.mouse.move(653, 325)
+    await focus(true)
+    await expect(clear).toBeHidden()
+    await header.hover()
+    await expect(more).toHaveCSS('opacity', '1')
+    await p.keyboard.press(mod + '+s')
+    await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
+    await p.mouse.move(663, 315)
+    await p.keyboard.press(mod + '+s')
+    await expect(p.locator('.app')).not.toHaveClass(/sidebar-hidden/)
+    await expect(more).toHaveCSS('opacity', '0')
+    await expect(clear).toBeHidden()
+    await p.evaluate(() => window.arc.request('command', { id: 'nextSpace' }))
+    await expect(header.locator('.space-name')).toHaveText('Work')
+    await expect(more).toHaveCSS('opacity', '0')
+  } finally {
+    await windowHandle.dispose()
+  }
+})

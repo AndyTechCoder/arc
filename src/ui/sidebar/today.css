@@ -5,7 +5,7 @@
 .tidy-divider {
   display: none;
 }
-.sidebar .rule.with-tidy:is(:hover, :focus-within, .busy) button {
+.sidebar .rule.with-tidy:is(:hover:not(.inactive *), :focus-within, .busy) button {
   display: flex;
   font-weight: 600;
   gap: 3px;
@@ -13,7 +13,7 @@
   flex: none;
   letter-spacing: -0.018em;
 }
-.sidebar .rule.with-tidy:is(:hover, :focus-within, .busy) .tidy-divider {
+.sidebar .rule.with-tidy:is(:hover:not(.inactive *), :focus-within, .busy) .tidy-divider {
   height: 12.5px;
   width: 1px;
   display: block;

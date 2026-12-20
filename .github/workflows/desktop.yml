@@ -104,6 +104,7 @@ jobs:
           native_checks=(
             'a native Apple Event' 'native Edit submenus' 'spell check follows' 'Command-arrows'
             'Dock activation' 'element full screen' 'window full screen' 'a locked library'
+            'Command Bar shadow' 'graphite and gold Spaces' 'a drop on a collapsed Space name' 'deactivation clears Space'
             'blank Library header' 'downloads, Archive filters' '165 point dark draft'
             'stalled system thumbnail' 'optional Downloads folder' 'Library video streams'
             'AppKit video controls' 'Show Media is opt-in' 'undocked DevTools'
@@ -114,6 +115,7 @@ jobs:
             appleEvents.spec.ts menuBar.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
             extensionPins.spec.ts devTools.spec.ts captureText.spec.ts site.spec.ts settings.spec.ts shortcutChoice.spec.ts \
+            commandPaint.spec.ts spaceMenu.spec.ts \
             --grep "$(IFS='|'; echo "${native_checks[*]}")" --reporter=list --output=test-player
       - name: Measure window materials on the hosted desktop
         continue-on-error: true

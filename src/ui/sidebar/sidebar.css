@@ -563,7 +563,7 @@
   background: rgb(255 255 255 / 0.09);
 }
 .space-heading:not(.unpinned, .renaming, .choosing-icon, .pin-drop):is(
-    :hover,
+    :hover:not(.inactive *),
     .showing-menu,
     :has(:focus-visible)
   ) {
@@ -571,7 +571,7 @@
 }
 .app.light-ink
   .space-heading:not(.unpinned, .renaming, .choosing-icon, .pin-drop):is(
-    :hover,
+    :hover:not(.inactive *),
     .showing-menu,
     :has(:focus-visible)
   ) {
@@ -592,7 +592,7 @@
   transition: transform 0.12s ease;
 }
 .space-heading:not(.unpinned, .renaming, .choosing-icon):is(
-    :hover,
+    :hover:not(.inactive *),
     .showing-menu,
     .collapsed,
     :has(:focus-visible)
@@ -601,7 +601,7 @@
   opacity: 0;
 }
 .space-heading:not(.unpinned, .renaming, .choosing-icon):is(
-    :hover,
+    :hover:not(.inactive *),
     .showing-menu,
     .collapsed,
     :has(:focus-visible)
@@ -630,7 +630,7 @@
 .space-heading.no-icon:not(.choosing-icon):is(
     .unpinned,
     .renaming,
-    :not(:hover, .showing-menu, .collapsed, :has(:focus-visible))
+    :not(:hover:not(.inactive *), .showing-menu, .collapsed, :has(:focus-visible))
   )
   .collapse-space {
   pointer-events: none;
@@ -639,7 +639,7 @@
 .space-heading.no-icon:not(.choosing-icon):is(
     .unpinned,
     .renaming,
-    :not(:hover, .showing-menu, .collapsed, :has(:focus-visible))
+    :not(:hover:not(.inactive *), .showing-menu, .collapsed, :has(:focus-visible))
   )
   :is(.space-name, .line-edit) {
   margin-left: -28px;
@@ -684,12 +684,12 @@
   font-size: 10px;
   font-weight: 600;
 }
-.space-heading:not(.pin-drop):is(:hover, .showing-menu, :has(:focus-visible)) .space-edit {
+.space-heading:not(.pin-drop):is(:hover:not(.inactive *), .showing-menu, :has(:focus-visible))
+  .space-edit {
   opacity: 1;
   width: 26px;
 }
-.space-edit:hover::before,
-.space-done:hover::before {
+.app:not(.inactive) :is(.space-edit, .space-done):hover::before {
   position: absolute;
   inset: 1px;
   background: var(--hover-fill);
@@ -928,13 +928,13 @@
 .light-ink .rule .icon-btn {
   color: rgb(255 255 255 / 0.29);
 }
-.sidebar:hover .rule button {
+.app:not(.inactive) .sidebar:hover .rule:not(.with-tidy) button {
   display: flex;
 }
-.sidebar .rule .icon-btn:hover {
+.app:not(.inactive) .sidebar .rule .icon-btn:hover {
   color: var(--ink);
 }
-.rule button:hover {
+.app:not(.inactive) .rule button:hover {
   background: var(--hover-fill);
   color: var(--ink);
 }
