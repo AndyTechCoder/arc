@@ -205,6 +205,8 @@ jobs:
           mkdir -p test-results
           swift scripts/corner-samples.swift test-results/reference-corners.png
       - name: Install only the image checker from the project lockfile
+        if: ${{ !cancelled() }}
+        id: reference-tools
         run: |
           node --input-type=module <<'JS'
           import { readFileSync, writeFileSync } from 'node:fs'
@@ -217,6 +219,7 @@ jobs:
           JS
           npm ci --prefix scripts --ignore-scripts --no-audit --no-fund --fetch-retries=2 --fetch-timeout=30000
       - name: Inspect the signed reference application's initial window
+        if: ${{ !cancelled() && steps.reference-tools.outcome == 'success' }}
         run: bash scripts/mac-smoke.sh reference
       - uses: actions/upload-artifact@v6
         if: always()

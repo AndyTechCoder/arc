@@ -22,14 +22,14 @@ CATransaction.begin()
 CATransaction.setDisableActions(true)
 var offset: CGFloat = 0
 for scale: CGFloat in [1, 2, 3] {
-    for curve: CACornerCurve in [.continuous, .circular] {
+    for continuous in [true, false] {
         var left: CGFloat = 4
         for (width, height, radius) in samples {
             let layer = CALayer()
             layer.frame = CGRect(x: left * scale, y: bounds.height - offset - (height + 2) * scale,
                                  width: width * scale, height: height * scale)
             layer.cornerRadius = radius * scale
-            layer.cornerCurve = curve
+            layer.cornerCurve = continuous ? .continuous : .circular
             layer.backgroundColor = NSColor.white.cgColor
             canvas.layer!.addSublayer(layer)
             left += width + 4
