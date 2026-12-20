@@ -181,9 +181,14 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     const bottom = state.status?.pageId === frame.getAttribute('data-page') ? 46 : 0
     const covered = visible && !blank && !!(modal || top || bottom || left)
     const remaining = covered && !modal ? { top, left, bottom } : undefined
+    // Zap uses a multiply blend. A transparent web surface on top of a
+    // native sibling would instead paint a solid rectangle over the site.
+    // Composite this pane in the shell for the lifetime of the inspector.
+    const inspector = !!(state.editingZap && frame.querySelector('.zap-veil'))
     const underneath = !!(
       covered &&
       modal &&
+      !inspector &&
       !moving &&
       !scaled &&
       !state.peek &&
@@ -212,7 +217,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     last = next
     backdrop(view, value)
     void send({ op: 'move', value })
-    layer.cover(value.covered, moving || scaled || !!state.peek)
+    layer.cover(value.covered, moving || scaled || !!state.peek || inspector)
   }
   let pending = 0
   const queue = () => {

@@ -144,7 +144,8 @@ export function App() {
     (!!state.panel &&
       !['folder', 'pull', 'appPreview', 'recentPages', 'boost', 'bar', 'switcher'].includes(
         state.panel.kind,
-      ))
+      )) ||
+    (state.panel?.kind === 'boost' && state.editingZap && !state.mediaFullscreen ? 'zap' : false)
   useLayoutEffect(() => {
     void request('shieldPages', shield)
   }, [shield])

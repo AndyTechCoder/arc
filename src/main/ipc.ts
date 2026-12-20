@@ -225,7 +225,7 @@ export function serveIPC(
       ctx.windowChanged?.()
     },
     shieldPages: (ctx, active) => {
-      ctx.shieldPages = active === true
+      ctx.shieldPages = active === 'zap' ? active : active === true
     },
     confirmPages,
     protectedTabs: (ctx) =>

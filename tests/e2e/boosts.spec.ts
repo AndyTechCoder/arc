@@ -1,4 +1,5 @@
 import { test, expect, mod } from './browser'
+import { windowPixel } from './windowCapture'
 
 test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', async ({
   desktop: d,
@@ -193,6 +194,15 @@ test('Zap inspects without following a link, steps through related groups, and r
   await choices.hover()
   await expect(prompt.locator('footer')).toHaveText('2.story')
   await expect(inspect.locator('i')).toHaveCount(2)
+  // On a separate native surface a yellow rectangle can cover the
+  // element completely even though the computed blend mode is correct.
+  // Arc multiplies a 36/36/36 link background into 35/29/10.
+  await expect
+    .poll(async () => {
+      const rgb = await windowPixel(d, screen.x + target.x + 345, screen.y + target.y + 9)
+      return Math.max(...[35, 29, 10].map((v, i) => Math.abs(v - rgb[i])))
+    })
+    .toBeLessThan(7)
   await d.snap(info.outputPath('zap-group-two.png'))
   await choices.hover({ position: { x: 196, y: 17 } })
   await expect(prompt.locator('footer')).toHaveText('3a')

@@ -10,7 +10,7 @@ export interface WindowContext {
   library: LibraryDB
   options: WindowOptions
   state: WindowState
-  shieldPages?: boolean
+  shieldPages?: boolean | 'zap'
   captureKeys?: boolean
   windowChanged?: () => void
   nativeFullscreen?: boolean

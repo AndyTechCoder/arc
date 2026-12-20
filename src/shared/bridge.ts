@@ -228,7 +228,7 @@ export interface Requests {
   buildAction: [BuildNotice & { action: 'dismiss' | 'open' }, void]
   window: [WindowOp, void]
   windowState: [WindowState, void]
-  shieldPages: [boolean, void]
+  shieldPages: [boolean | 'zap', void]
   protectedTabs: [undefined, ID[]]
   pullDetails: [ID, import('./pulls').PullDetails | null]
   pulls: [{ id: ID; refresh?: boolean }, { pulls: PullRequest[]; error?: string }]

@@ -483,10 +483,14 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
     case 'send':
       g.send(action.channel, ...action.value)
       break
-    case 'input':
-      if (page.last?.visible && canFocusChild(ctx.window) && !ctx.shieldPages)
+    case 'input': {
+      // The inspector accepts wheel input and sends it to the underlying
+      // document, even while it is protecting embedded links from clicks.
+      const scrolling = ctx.shieldPages === 'zap' && action.value.type === 'mouseWheel'
+      if (page.last?.visible && canFocusChild(ctx.window) && (!ctx.shieldPages || scrolling))
         g.sendInputEvent(action.value)
       break
+    }
   }
   return undefined
 }
