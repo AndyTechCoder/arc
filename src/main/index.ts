@@ -1,4 +1,5 @@
 import { grantFile } from './localDocuments'
+import { moveDocumentPanel } from './documentMotion'
 import { videoScroll } from './videoPicture'
 import { startSidebarSync } from './sync/service'
 import { nativeMode } from './nativePage'
@@ -556,6 +557,10 @@ if (!testing && !app.requestSingleInstanceLock()) {
       updateMenu()
       installAppleEvents(open, !!testing)
       appKit?.scrollPhases((code, x, y, time, amount, id) => {
+        if (code === 13 || code === 14 || code === 15) {
+          if (id) moveDocumentPanel(id, code, x ?? 0, y ?? 0, amount ?? 0)
+          return
+        }
         if (code === 11 || code === 12) {
           const owner = id && windows.get(id)
           if (

@@ -1,4 +1,6 @@
 import { test, expect, type Desktop } from './browser'
+import { DatabaseSync } from 'node:sqlite'
+import { join } from 'node:path'
 
 const panel = (d: Desktop) => d.app.windows().find((p) => p.url().includes('/document-picture.html?'))
 
@@ -248,4 +250,75 @@ test('the close shortcut in the floating call closes that window without archivi
   await expect.poll(() => d.guest('panel.closed')).toBe(true)
   expect((await d.snapshot()).spaces[0].activeId).toBe(first)
   await expect(d.page.locator('.today .tab')).toHaveCount(1)
+})
+
+test('a document slides straight in, restores its regular position and keeps private drags out of the library', async ({
+  desktop: d,
+}) => {
+  await begin(d)
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+  const saved = () => {
+    const row = db.prepare("SELECT value FROM prefs WHERE key='LastDocumentPIPPosition'").get()
+    return row && JSON.parse(String(row.value))
+  }
+  const area = await d.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+  const place = async (y: number) => {
+    await d.guest('documentPictureInPicture.requestWindow({width:400,height:240}).then(()=>true)')
+    const header = await floating(d)
+    const handle = await d.app.browserWindow(header)
+    try {
+      await expect.poll(() => handle.evaluate((w) => w.isVisible())).toBe(true)
+      // Supply the native drag boundary and move a real window. A programmatic
+      // move on its own must not be interpreted as a user dragging the title.
+      await handle.evaluate(
+        (win, point) => {
+          win.setPosition(point.x + 190, point.y)
+        },
+        { x: area.x, y: area.y + y },
+      )
+      await expect
+        .poll(() => handle.evaluate((w) => w.getPosition()))
+        .toEqual([area.x + 190, area.y + y])
+      await handle.evaluate(
+        (win, pos) => {
+          win.emit('will-move', {} as Electron.Event, { ...win.getBounds(), ...pos })
+          win.setPosition(pos.x, pos.y)
+          win.emit('moved')
+        },
+        { x: area.x - 200, y: area.y + y },
+      )
+      await expect.poll(() => handle.evaluate((w) => w.getPosition())).toEqual([area.x + 10, area.y + y])
+    } finally {
+      await handle.dispose()
+    }
+    await exitVia(header, 'Close Picture in Picture')
+  }
+  try {
+    await place(153)
+    await expect.poll(saved).toMatchObject({ x: 10, y: 153 })
+    const remembered = saved()
+    expect(Object.keys(remembered).sort()).toEqual(['display', 'x', 'y'])
+    const main = d.page
+    const next = d.app.waitForEvent('window')
+    await main.evaluate(() => window.arc.request('openWindow', { mode: 'incognito' }))
+    d.page = await next
+    await d.enter(d.url)
+    await d.ready('Hotel de Russie')
+    await place(216)
+    expect(saved()).toEqual(remembered)
+    d.page = main
+    await d.page.bringToFront()
+    await d.open(d.url + 'next')
+    await d.ready('Italian Gardens')
+    await d.guest('documentPictureInPicture.requestWindow({width:362,height:205}).then(()=>true)')
+    const header = await floating(d)
+    const handle = await d.app.browserWindow(header)
+    await expect
+      .poll(() => handle.evaluate((w) => w.getBounds()))
+      .toEqual({ x: area.x + 10, y: area.y + 153, width: 362, height: 237 })
+    await handle.dispose()
+    await exitVia(header, 'Close Picture in Picture')
+  } finally {
+    db.close()
+  }
 })

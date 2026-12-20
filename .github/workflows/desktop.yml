@@ -130,7 +130,7 @@ jobs:
             'Little Arc releases its system shortcut' 'skin tone choices follow' 'a typed new-tab address' 'a Peek crossing Profiles'
             'the Space header changes' 'a sidebar split moves' 'holding Option on a half-row'
             'a floating document' 'a site may hide Back' 'floating document requests'
-            'an active call can show' 'an automatic call respects' 'the close shortcut in the floating call'
+            'an active call can show' 'an automatic call respects' 'the close shortcut in the floating call' 'a document slides straight in'
             'window.open keeps its blank' 'a form targeted to a new tab' 'a child closing itself in Split View'
             'Settings uses a fixed frame' 'Settings retains point geometry' 'Settings opens with the keyboard' 'Preferences gives the site first use'
           )

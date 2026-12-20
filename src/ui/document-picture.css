@@ -64,3 +64,8 @@ svg {
     transition: none;
   }
 }
+
+header.manual-drag {
+  -webkit-app-region: no-drag;
+  touch-action: none;
+}

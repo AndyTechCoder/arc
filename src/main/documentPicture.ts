@@ -1,22 +1,16 @@
 import {
   BrowserWindow,
-  screen,
   WebContentsView,
   type WebContents,
   type WebPreferences,
   type HandlerDetails,
   type WindowOpenHandlerResponse,
-  type Rectangle,
 } from 'electron'
 import { join } from 'node:path'
-import {
-  documentFrame,
-  headerHeight,
-  validDocumentPicture,
-  type DocumentPicture,
-} from '../shared/documentPicture'
+import { headerHeight, validDocumentPicture, type DocumentPicture } from '../shared/documentPicture'
 import { webURL } from '../shared/urls'
 import { fromGuest, send } from './windows'
+import { placeDocument, followDocument } from './documentMotion'
 
 type Ticket = DocumentPicture & { name: string; origin: string; expires: number; automatic: boolean }
 type Panel = { guest: WebContents; close: () => void; automatic: boolean }
@@ -28,7 +22,6 @@ type Call = {
 }
 const calls = new WeakMap<WebContents, Call>()
 let active: Panel | undefined
-const remembered = new WeakMap<WebContents, { origin: string; bounds: Rectangle }>()
 
 // Permission alone is insufficient. A tab also needs a live microphone or
 // camera and an installed Media Session handler. Never synthesize transient
@@ -66,11 +59,8 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
   }
   active?.close()
   const host = new URL(ticket.origin).host
-  const cached = remembered.get(guest)
-  const last = cached?.origin === ticket.origin ? cached.bounds : undefined
-  const display = screen.getDisplayMatching((!ticket.initial && last) || ctx.window.getBounds())
   const win = new BrowserWindow({
-    ...documentFrame(display.workArea, ticket, last),
+    ...placeDocument(ctx, guest, ticket),
     frame: false,
     show: false,
     skipTaskbar: true,
@@ -95,6 +85,7 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
   win.setAlwaysOnTop(true, 'floating')
   if (process.platform === 'darwin')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+  const stopMotion = followDocument(win, guest, ticket.origin)
   const header = win.webContents
   header.session.setPermissionRequestHandler((_wc, _permission, done) => done(false))
   header.session.setPermissionCheckHandler(() => false)
@@ -113,9 +104,9 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
   function close() {
     if (closed) return
     closed = true
+    stopMotion()
     if (active?.close === close) active = undefined
     if (!win.isDestroyed()) {
-      if (!guest.isDestroyed()) remembered.set(guest, { origin: ticket.origin, bounds: win.getBounds() })
       if (!child.isDestroyed()) win.contentView.removeChildView(view)
       win.destroy()
     }
@@ -128,6 +119,8 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
   })
   win.once('closed', close)
   child.once('destroyed', close)
+  // A script in the site cannot move, resize or obscure the trusted header.
+  child.on('content-bounds-updated', (e) => e.preventDefault())
   child.on('will-navigate', (e) => e.preventDefault())
   child.on('will-redirect', (e) => e.preventDefault())
   child.setWindowOpenHandler(() => ({ action: 'deny' }))

@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { documentFrame, validDocumentPicture, headerHeight } from '../../src/shared/documentPicture'
+import {
+  documentFrame,
+  validDocumentPicture,
+  headerHeight,
+  documentLanding,
+  slideDocument,
+  magnifyDocument,
+} from '../../src/shared/documentPicture'
 
 const area = { x: -1200, y: 45, width: 1200, height: 800 }
 const request = { width: 375, height: 270, back: true, initial: false }
@@ -39,4 +46,39 @@ test('document requests must supply both dimensions or neither and real boolean 
     assert.equal(validDocumentPicture({ ...request, width }), false)
   assert.equal(validDocumentPicture({ ...request, height: 0 }), false)
   assert.equal(validDocumentPicture({ ...request, back: 1 as unknown as boolean }), false)
+})
+
+test('a document released off the side keeps its height and slides only through the crossed edge', () => {
+  const area = { x: 0, y: 33, width: 1728, height: 1084 }
+  const box = { x: -200, y: 186, width: 400, height: 272 }
+  const landing = (x: number, y: number) => documentLanding({ ...box, x, y }, area)
+  const left = landing(-200, 186)
+  assert.deepEqual(left, { ...box, x: 10 })
+  assert.deepEqual(landing(1528, 186), { ...box, x: 1318 })
+  assert.deepEqual(landing(381, 981), { ...box, x: 381, y: 835 })
+  assert.deepEqual(landing(-210, 2), { ...box, x: 10, y: 43 })
+  assert.deepEqual(landing(2, 845), { ...box, x: 2, y: 845 })
+  assert.deepEqual(slideDocument(box, left, 0), box)
+  assert.deepEqual(slideDocument(box, left, 400), left)
+  let x = box.x
+  for (let t = 0; t < 400; t++) {
+    const frame = slideDocument(box, left, t)
+    assert.equal(Object.is(frame.x, -0), false)
+    assert.ok(frame.x >= x && frame.x <= 10)
+    assert.equal(frame.y, 186)
+    x = frame.x
+  }
+})
+
+test('document magnification keeps the point below the fingers and a usable header on the monitor', () => {
+  const box = { x: -900, y: 210, width: 400, height: 272 }
+  assert.deepEqual(magnifyDocument(box, area, 200, 152, 0.25), {
+    x: -950,
+    y: 180,
+    width: 500,
+    height: 332,
+  })
+  assert.deepEqual(magnifyDocument(box, area, 20, 25, 0), box)
+  const hit = magnifyDocument({ ...box, x: -515, y: 60 }, area, 200, 152, 1)
+  assert.deepEqual(hit, { x: -810, y: 55, width: 800, height: 512 })
 })

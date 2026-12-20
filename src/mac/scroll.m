@@ -6,6 +6,7 @@
 #include <math.h>
 
 bool arcVideoControl(NSWindow *window);
+uint32_t arcDocumentTarget(NSWindow *window, NSPoint point, bool magnify);
 typedef struct {
   uint32_t phase;
   double x;
@@ -139,11 +140,31 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
                                      NULL, emitPhase, &sink) != napi_ok) return result;
   napi_unref_threadsafe_function(env, sink);
   columns = [NSMapTable weakToStrongObjectsMapTable];
-  NSEventMask events = NSEventMaskScrollWheel | NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp;
+  NSEventMask events = NSEventMaskScrollWheel | NSEventMaskOtherMouseDown |
+    NSEventMaskOtherMouseUp | NSEventMaskMagnify;
   monitor = [NSEvent addLocalMonitorForEventsMatchingMask:events
     handler:^NSEvent *(NSEvent *event) {
-      if (event.type != NSEventTypeScrollWheel || !event.hasPreciseScrollingDeltas)
+      const bool zoom = event.type == NSEventTypeMagnify;
+      if (!zoom && (event.type != NSEventTypeScrollWheel || !event.hasPreciseScrollingDeltas))
         return sidebarEvent(event) ? nil : event;
+      NSPoint p = event.locationInWindow;
+      uint32_t panel = arcDocumentTarget(event.window,p,zoom);
+      if (panel && sink) {
+        if (!zoom && event.momentumPhase != NSEventPhaseNone) return nil;
+        bool end = event.phase & (NSEventPhaseEnded | NSEventPhaseCancelled);
+        double direction = zoom || event.isDirectionInvertedFromDevice ? 1.0 : -1.0;
+        WheelSample *input = malloc(sizeof(WheelSample));
+        if (input) {
+          *input = (WheelSample){
+            zoom ? 14u : end ? 15u : 13u,
+            zoom ? p.x : direction*event.scrollingDeltaX,
+            zoom ? event.window.frame.size.height - p.y : direction*event.scrollingDeltaY,
+            event.timestamp*1000, zoom ? event.magnification : 0, panel};
+          if (napi_call_threadsafe_function(sink,input,napi_tsfn_nonblocking) != napi_ok) free(input);
+        }
+        return nil;
+      }
+      if (zoom) return event;
       // Only a gesture over our own video controls can move the floating
       // player. Carry its precise deltas, without observing a global pointer.
       if (arcVideoControl(event.window)) {

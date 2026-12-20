@@ -9,6 +9,9 @@
 static __weak NSWindow *video;
 static __weak NSWindow *controls;
 static id closeObserver;
+static __weak NSWindow *documentPanel;
+static uint32_t panelOwner;
+static CGFloat panelHeader;
 
 bool arcVideoControl(NSWindow *window) {
   return window && window == controls && controls.parentWindow == video;
@@ -22,7 +25,11 @@ static void detach(void) {
   video = nil;
   controls = nil;
 }
-static void cleanup(void *context) { detach(); }
+static void cleanup(void *context) {
+  documentPanel = nil;
+  panelOwner = 0;
+  detach();
+}
 
 // Called only during a trusted enterpictureinpicture event. Never match
 // an ordinary application window, menu, sheet or another application.
@@ -56,6 +63,54 @@ static NSWindow *overlay(napi_env env, napi_value value) {
     if (containsHandle(window.contentView,pointer)) return window;
   }
   return nil;
+}
+
+// Document PiP owns its own AppKit window, independent of the video
+// widget. Never claim gestures in the page's scrollable call transcript.
+uint32_t arcDocumentTarget(NSWindow *window, NSPoint point, bool magnify) {
+  if (!window || window != documentPanel || !window.isVisible) return 0;
+  const NSSize size = window.frame.size;
+  if (point.x < 0 || point.x >= size.width || point.y < 0 || point.y >= size.height) return 0;
+  return magnify || point.y >= size.height - panelHeader ? panelOwner : 0;
+}
+
+static napi_value watchDocument(napi_env env, napi_callback_info info) {
+  size_t argc = 3;
+  napi_value args[3], result;
+  uint32_t owner = 0;
+  double height;
+  napi_get_boolean(env,false,&result);
+  if (!NSThread.isMainThread || !NSApp ||
+      napi_get_cb_info(env,info,&argc,args,NULL,NULL) != napi_ok || argc != 3 ||
+      napi_get_value_uint32(env,args[1],&owner) != napi_ok || !owner ||
+      napi_get_value_double(env,args[2],&height) != napi_ok ||
+      !isfinite(height) || height < 16 || height > 80) return result;
+  NSWindow *window = overlay(env,args[0]);
+  if (!window || window == video || window == controls) return result;
+  documentPanel = window;
+  panelOwner = owner;
+  panelHeader = height;
+  window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
+    NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
+  if (window.contentView.layer) {
+    window.contentView.layer.cornerCurve = kCACornerCurveContinuous;
+    window.contentView.layer.cornerRadius = 6;
+    window.contentView.layer.masksToBounds = YES;
+  }
+  napi_get_boolean(env,true,&result);
+  return result;
+}
+
+static napi_value holdingDocument(napi_env env, napi_callback_info info) {
+  size_t argc = 1;
+  napi_value arg, result;
+  uint32_t owner = 0;
+  BOOL held = NSThread.isMainThread && documentPanel.isVisible &&
+    napi_get_cb_info(env,info,&argc,&arg,NULL,NULL) == napi_ok && argc == 1 &&
+    napi_get_value_uint32(env,arg,&owner) == napi_ok && owner == panelOwner &&
+    (NSEvent.pressedMouseButtons & 1);
+  napi_get_boolean(env,held,&result);
+  return result;
 }
 
 static napi_value pictureWindow(napi_env env, napi_callback_info info) {
@@ -135,5 +190,9 @@ bool registerVideoPicture(napi_env env, napi_value exports) {
   napi_value handler;
   return napi_create_function(env,"pictureWindow",NAPI_AUTO_LENGTH,pictureWindow,NULL,&handler) == napi_ok &&
          napi_set_named_property(env,exports,"pictureWindow",handler) == napi_ok &&
+         napi_create_function(env,"watchDocument",NAPI_AUTO_LENGTH,watchDocument,NULL,&handler) == napi_ok &&
+         napi_set_named_property(env,exports,"watchDocument",handler) == napi_ok &&
+         napi_create_function(env,"holdingDocument",NAPI_AUTO_LENGTH,holdingDocument,NULL,&handler) == napi_ok &&
+         napi_set_named_property(env,exports,"holdingDocument",handler) == napi_ok &&
          napi_add_env_cleanup_hook(env,cleanup,NULL) == napi_ok;
 }
