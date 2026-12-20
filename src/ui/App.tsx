@@ -136,6 +136,7 @@ export function App() {
     little ? 'little' : '',
     state.options.mode === 'blank' ? 'standalone' : '',
     settings ? 'settings' : '',
+    settings && state.systemDark ? 'dark-desktop' : '',
     state.panel?.kind === 'bar' ? 'bar-open' : '',
   ].join(' ')
   useEffect(() => {

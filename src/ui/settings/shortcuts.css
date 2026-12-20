@@ -4,7 +4,8 @@
   --sc-search: #f0f0f0;
   --sc-rule: #e8e8e8;
   --sc-outer: #dedede;
-  --sc-active: #e7f1ff;
+  --sc-accent: var(--system-accent, #007aff);
+  --sc-active: color-mix(in srgb, var(--sc-accent) 9.5%, var(--pref-bg));
   padding-bottom: 27px;
   display: flex;
   flex-direction: column;
@@ -16,6 +17,13 @@
   --sc-rule: #353449;
   --sc-outer: #3e3e3e;
   --sc-active: #1f2749;
+}
+.dark.dark-desktop .shortcuts-settings {
+  --sc-title: #ddd;
+  --sc-search: #2d2d2d;
+  --sc-rule: #303030;
+  --sc-outer: #333;
+  --sc-active: var(--pref-current);
 }
 .shortcut-basics {
   display: flex;
@@ -47,7 +55,7 @@
   font-size: 13px;
   font-weight: 540;
   border-radius: 5.75px;
-  background: #007aff;
+  background: var(--sc-accent);
   color: #f3f5ff;
   letter-spacing: -0.012em;
 }
@@ -64,7 +72,7 @@
   height: 13px;
   width: 13px;
   background: white;
-  color: #007aff;
+  color: var(--sc-accent);
 }
 .shortcut-grid {
   display: grid;
@@ -101,7 +109,7 @@
   font-weight: 510;
   letter-spacing: -0.008em;
   color: var(--sc-title);
-  caret-color: #007aff;
+  caret-color: var(--sc-accent);
   border: 0;
   border-radius: 0;
   background: none;
@@ -191,6 +199,12 @@
   position: relative;
   z-index: 1;
 }
+.mac .shortcut-name,
+.mac .shortcut-basics,
+.mac .shortcut-basics button,
+.mac .shortcut-search input {
+  font-weight: 475;
+}
 .app:not(.mac) .shortcut-name,
 .app:not(.mac) .shortcut-basics,
 .app:not(.mac) .shortcut-basics button {
@@ -236,6 +250,18 @@
 }
 .app:not(.mac) .shortcut-row .keycap[data-length='long'] {
   font-size: 9px;
+}
+.dark-desktop.dark .shortcut-rows h3 {
+  color: #999;
+  box-shadow: inset 0 -1px var(--sc-rule);
+}
+.dark-desktop.dark .shortcut-search input::placeholder {
+  color: #a2a2a2;
+}
+.dark-desktop.dark .shortcut-row .keycap:where(:not(:hover, .recording)) {
+  background: rgb(255 255 255 / 8%);
+  color: #ddd;
+  box-shadow: inset 0 0 0 0.75px #ffffff0c;
 }
 .shortcut-row .keycap:hover,
 .shortcut-row .keycap.recording {
@@ -290,9 +316,12 @@
   min-width: 0;
   height: 64px;
   border-radius: 12.5px;
-  box-shadow: 0 0 0 0.75px #007aff;
-  background: linear-gradient(#006bf1, #0d63c9);
-  color: #007aff;
+  box-shadow: 0 0 0 0.75px var(--sc-accent);
+  background: linear-gradient(
+    color-mix(in srgb, var(--sc-accent) 93%, #002450),
+    color-mix(in srgb, var(--sc-accent) 76%, #363a41)
+  );
+  color: var(--sc-accent);
   padding: 0 0 5px;
   transition: transform 0.11s var(--ease);
 }
@@ -302,7 +331,30 @@
   inset: 4px 4px 9px;
   border-radius: 8px;
   box-shadow: inset 0 0 0 0.75px #f5faff;
-  background: linear-gradient(#d3e1f9, #bdd1f2);
+  background: linear-gradient(
+    color-mix(in srgb, var(--sc-accent) 16%, #fbfbfb),
+    color-mix(in srgb, var(--sc-accent) 24%, #f9f9f9)
+  );
+}
+.dark.dark-desktop .big-key {
+  background: linear-gradient(
+    color-mix(in srgb, var(--sc-accent) 88%, #222),
+    color-mix(in srgb, var(--sc-accent) 60%, #443e3b)
+  );
+}
+.dark.dark-desktop .big-key::before {
+  box-shadow: inset 0 0 0 0.75px #fffc;
+  background: linear-gradient(
+    color-mix(in srgb, var(--sc-accent) 33%, #efefef),
+    color-mix(in srgb, var(--sc-accent) 40%, #d0d0d0)
+  );
+}
+.shortcut-smile {
+  overflow: visible;
+}
+.shortcut-smile path {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 .big-key > * {
   position: relative;

@@ -1,3 +1,4 @@
+import { ShortcutSmile } from './ShortcutSmile'
 import { useEffect, useRef, useState } from 'react'
 import { Command as CommandIcon, Ellipsis, Search, X } from 'lucide-react'
 import {
@@ -19,20 +20,7 @@ import { primaryActions, extraActions, description, matches } from './shortcutCa
 const label = (key: string) => (key ? shortcutText(key, isMac()) : '---')
 function KeyPicture({ symbol }: { symbol: string }) {
   if (symbol === '⌘') return <CommandIcon size={27} strokeWidth={2.9} />
-  if (symbol === 'smile')
-    return (
-      <svg
-        width="26"
-        height="26"
-        viewBox="0 0 26 26"
-        stroke="currentColor"
-        strokeWidth="4"
-        fill="none"
-        strokeLinecap="round"
-      >
-        <path d="M7.7 3v8.5M18.3 3v8.5M3 21q3 2.8 10 2.8t10-2.8" />
-      </svg>
-    )
+  if (symbol === 'smile') return <ShortcutSmile />
   if (symbol === 'W')
     return (
       <svg width="30" height="25" viewBox="0 0 30 25">

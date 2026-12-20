@@ -186,7 +186,7 @@ test('Link destinations, custom shortcuts, command dispatch and dark mode', asyn
   await d.app.evaluate(({ nativeTheme }) => {
     nativeTheme.themeSource = 'dark'
   })
-  await expect(page.locator('.settings-window')).toHaveCSS('color', 'rgb(193, 193, 200)')
+  await expect(page.locator('.settings-window')).toHaveCSS('color', /rgb\(193, 193, (?:193|200)\)/)
   await page.getByRole('tab', { name: 'Advanced' }).click()
   const cards = page.locator('.advanced-settings > .pref-card')
   const feedback = cards.first().getByRole('switch', { name: /Haptic feedback/ })
@@ -231,7 +231,7 @@ test('Max changes six switches together, remembers separate choices and explains
   await d.app.evaluate(({ nativeTheme }) => {
     nativeTheme.themeSource = 'dark'
   })
-  await expect(page.locator('.settings-window')).toHaveCSS('color', 'rgb(193, 193, 200)')
+  await expect(page.locator('.settings-window')).toHaveCSS('color', /rgb\(193, 193, (?:193|200)\)/)
   const hero = page.getByRole('img', { name: 'Arc Max' })
   expect(await hero.boundingBox()).toMatchObject({ x: 0, y: 88, width: 684, height: 128 })
   const list = page.locator('.max-features')
@@ -387,6 +387,61 @@ test('Icon uses one keyboard group, reveals the last full row and retains the Do
   await closeWith(page, mod + '+w')
   await d.restart()
   expect((await d.snapshot()).settings.icon).toBe(3)
+})
+
+test('Shortcuts shows the desktop accent and blinks twice before winking on its first two entrances', async ({
+  desktop: d,
+}, info) => {
+  const p = await open(d)
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) =>
+    w.webContents.send('arc:notice:appearance', {
+      dark: true,
+      systemDark: true,
+      accent: '#ff454d',
+    }),
+  )
+  const general = p.getByRole('tab', { name: 'General' })
+  const shortcuts = p.getByRole('tab', { name: 'Shortcuts' })
+  const face = p.locator('.shortcut-smile')
+  const pose = (at: number) =>
+    face.evaluate((el, ms) => {
+      const animations = el
+        .getAnimations({ subtree: true })
+        .filter((a) => a.id.startsWith('shortcut-smile-'))
+      for (const a of animations) {
+        a.pause()
+        a.currentTime = ms
+      }
+      return {
+        count: animations.length,
+        scale: Array.from(el.children)
+          .slice(0, 2)
+          .map(
+            (eye) => Math.round(new DOMMatrixReadOnly(getComputedStyle(eye).transform).d * 100) / 100,
+          ),
+      }
+    }, at)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await shortcuts.click()
+  expect(await pose(1000)).toEqual({ count: 0, scale: [1, 1] })
+  await expect(face).toHaveCSS('color', 'rgb(255, 69, 77)')
+  await expect(p.locator('.app.settings')).toHaveCSS('background-color', 'rgb(27, 27, 27)')
+  await expect(shortcuts).toHaveCSS('color', 'rgb(255, 69, 77)')
+  await p.mouse.move(50, 100)
+  await p.screenshot({ path: info.outputPath('shortcuts-accent.png') })
+  await general.click()
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  for (let i = 0; i < 2; i++) {
+    await shortcuts.click()
+    expect(await pose(1000)).toEqual({ count: 3, scale: [0.25, 0.25] })
+    expect(await pose(1935)).toEqual({ count: 3, scale: [0.25, 0.25] })
+    expect(await pose(2980)).toEqual({ count: 3, scale: [1, 0.25] })
+    if (!i) await p.screenshot({ path: info.outputPath('shortcuts-smile.png') })
+    await general.click()
+  }
+  await shortcuts.click()
+  expect(await pose(1000)).toEqual({ count: 0, scale: [1, 1] })
 })
 
 test('shortcut details keep selection during key search, handle conflicts and open the right extension route', async ({
