@@ -108,7 +108,7 @@ On Linux most Command shortcuts use Control. Alt plus a number switches Spaces. 
 | ----------------------------------------------------------- | -------------------------------------------------------------------------- |
 | ![Peek over a local sample page](docs/screenshots/peek.png) | ![Five recent tabs in the Tab Switcher](docs/screenshots/tab-switcher.png) |
 
-The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/screenshots/folder-preview.png) show two more states. Screenshots are from [the macOS test run](https://github.com/AndyTechCoder/arc/actions/runs/49909874512). The first is a native window capture. The in-app snapshots omit macOS window buttons.
+The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/screenshots/folder-preview.png) show two more states. These screenshots come from [the Intel Mac run of 77e39bf](https://github.com/AndyTechCoder/arc/actions/runs/50681357233). The launch image shows the packaged app running from its disk image. The other six show the app during browser tests with a local sample site and a new workspace.
 
 Open **Settings → Max** to enable the six features individually or together. Everything starts off. The independent “Automatically enable future Arc Max features” switch applies only to new features after an update. [Review what the browser sends](docs/privacy.md#instant-links) before enabling them.
 
