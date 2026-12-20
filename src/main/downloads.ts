@@ -264,6 +264,26 @@ async function withDeadline<T>(job: Promise<T>) {
   }
 }
 
+// The Library uses a small native file icon. The tray can use Quick
+// Look, but invokes it only for the handful of recent files on display.
+export async function downloadIcon(ctx: WindowContext, id: ID) {
+  const item = ctx.library.download(id)
+  if (
+    !item?.path ||
+    item.state !== 'completed' ||
+    !ctx.store.data.profiles.some((p) => p.id === item.profileId)
+  )
+    return
+  try {
+    if (!(await lstat(item.path)).isFile()) return
+    const image = await withDeadline(app.getFileIcon(item.path, { size: 'normal' }))
+    if (image && !image.isEmpty()) return image.toDataURL()
+  } catch {
+    // Removed files and unavailable providers keep the generic document glyph.
+  }
+  return undefined
+}
+
 // Resolve IDs only through this window's own download store. Never
 // generate a preview from a caller-provided filesystem path.
 export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[], namesOnly = false) {

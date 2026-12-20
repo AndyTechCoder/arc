@@ -85,7 +85,7 @@
   color: #394075;
   overflow: hidden;
   flex: none;
-  corner-shape: superellipse(1.28);
+  corner-shape: var(--continuous);
   box-shadow:
     0 1px 2px #0002,
     0 4px 10px #0b071924;
@@ -96,7 +96,7 @@
   position: absolute;
   left: 9px;
   top: -12px;
-  border-radius: 8px;
+  border-radius: var(--curve-8);
   animation: bin-bounce 0.4s ease-in-out;
   transition:
     opacity 0.15s,
@@ -209,7 +209,7 @@
 .recent-thumbnail {
   width: 40px;
   height: 40px;
-  border-radius: 6px;
+  border-radius: var(--curve-6);
 }
 .file-label strong,
 .file-label small {
@@ -286,7 +286,7 @@
 .sidebar-footer > .icon-btn {
   width: 32px;
   height: 32px;
-  border-radius: 6px;
+  border-radius: var(--curve-6);
 }
 .space-dots {
   display: flex;
@@ -304,7 +304,7 @@
   flex: 0 0 34px;
   width: 34px;
   height: 32px;
-  border-radius: 6px;
+  border-radius: var(--curve-6);
   font-size: 14px;
   line-height: 20px;
   filter: grayscale(1);

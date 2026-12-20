@@ -64,6 +64,7 @@ export interface Bootstrap extends Snapshot {
   platform: NodeJS.Platform
   version: string
   chromium: string
+  systemMasks?: import('./systemSymbols').SystemMasks
   dark: boolean
   recovered: boolean
   downloads: Download[]
@@ -302,6 +303,7 @@ export interface Requests {
   suggestion: [{ profileId: ID; query: string }, string[]]
   download: [{ id: ID; op: DownloadOp }, void]
   revertDownloadName: [ID, boolean]
+  downloadIcon: [ID, string | undefined]
   downloadImages: [{ profileId: ID; ids: ID[]; namesOnly?: boolean }, { id: ID; image?: string }[]]
   permission: [{ id: ID; allow: boolean; save: boolean }, void]
   import: [undefined, ImportFile | null]

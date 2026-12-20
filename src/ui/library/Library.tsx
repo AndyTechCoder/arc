@@ -1,17 +1,6 @@
 import { textIcon } from '../../shared/symbols'
-import { useEffect, useState, useLayoutEffect, type ReactNode } from 'react'
-import {
-  ArrowLeft,
-  Download as DownloadIcon,
-  File,
-  Gift,
-  ListFilter,
-  PackageOpen,
-  RotateCcw,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { ArrowLeft, File, Gift, Ellipsis, PackageOpen, Undo2, Trash2, X } from 'lucide-react'
 import type { ArchiveEntry, Download, ID } from '../../shared/types'
 import { activePage, titleOf } from '../../shared/workspace'
 import { displayURL } from '../../shared/urls'
@@ -25,6 +14,7 @@ import {
   type LibrarySection,
 } from '../store'
 import { IconButton, Lights } from '../common/Controls'
+import { SystemSymbol } from '../common/SystemSymbol'
 import { RailIcon } from './RailIcon'
 import { Favicon } from '../common/Icons'
 import { DownloadControls, sizeText } from '../sidebar/Shelf'
@@ -175,16 +165,52 @@ function ArchiveList({ query, choices }: Filter) {
             </button>
             <div className="row-actions">
               <IconButton label="Delete from Archive" onClick={() => remove(item.id)}>
-                <Trash2 size={15} />
+                <SystemSymbol name="libraryTrash">
+                  <Trash2 size={16} />
+                </SystemSymbol>
               </IconButton>
               <IconButton label="Restore Tab" onClick={() => restoreEntry(item.id)}>
-                <RotateCcw size={16} />
+                <SystemSymbol name="libraryRestore">
+                  <Undo2 size={17} />
+                </SystemSymbol>
               </IconButton>
             </div>
           </div>
         )
       }}
     </Grouped>
+  )
+}
+
+function LibraryFileIcon({ item }: { item: Download }) {
+  const holder = useRef<HTMLElement>(null)
+  const [image, setImage] = useState<string>()
+  useEffect(() => {
+    let active = true
+    const el = holder.current!
+    if (item.state !== 'completed') return
+    const seen = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return
+        seen.disconnect()
+        void request('downloadIcon', item.id)
+          .then((url) => {
+            if (active) setImage(url)
+          })
+          .catch(() => {})
+      },
+      { root: el.closest('.library-scroll'), rootMargin: '56px' },
+    )
+    seen.observe(el)
+    return () => {
+      active = false
+      seen.disconnect()
+    }
+  }, [item.id, item.state, item.path])
+  return (
+    <i className="archive-image" ref={holder}>
+      {image ? <img width="24" height="24" draggable={false} alt="" src={image} /> : <File size={19} />}
+    </i>
   )
 }
 
@@ -223,7 +249,25 @@ function Downloads({ query, choices }: Filter) {
   if (!items.length)
     return (
       <Empty
-        icon={<DownloadIcon size={40} />}
+        icon={
+          <span className="library-empty-glyph">
+            <SystemSymbol name="emptyDownloads">
+              <svg
+                width={48}
+                height={48}
+                viewBox="0 0 48 48"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <circle cx="24" cy="24" r="22" strokeWidth="3.8" />
+                <path d="M24 13v21m-9-9 9 9 9-9" strokeWidth="3.35" />
+              </svg>
+            </SystemSymbol>
+          </span>
+        }
         title={query ? 'No matching downloads' : 'Nothing here yet!'}
       >
         {query ? 'Try another search.' : 'Come back after you’ve found some cool stuff to save.'}
@@ -249,9 +293,7 @@ function Downloads({ query, choices }: Filter) {
             }}
             onClick={() => run(d, 'open')}
           >
-            <i className="archive-image">
-              <File size={16} />
-            </i>
+            <LibraryFileIcon item={d} />
             <span className="truncate">
               {d.name}
               <small className="truncate">
@@ -264,7 +306,15 @@ function Downloads({ query, choices }: Filter) {
             </span>
           </button>
           <div className="row-actions">
-            <DownloadControls download={d} />
+            {d.state === 'paused' || d.state === 'progressing' ? (
+              <DownloadControls download={d} />
+            ) : (
+              <IconButton label="More" aria-haspopup="menu" onClick={() => void menu(d)}>
+                <SystemSymbol name="libraryMore">
+                  <Ellipsis size={17} strokeWidth={3} />
+                </SystemSymbol>
+              </IconButton>
+            )}
           </div>
           {(d.state === 'progressing' || d.state === 'paused') && d.size > 0 && (
             <i
@@ -361,7 +411,21 @@ function Collection({ section }: { section: LibrarySection }) {
       ) : (
         <div className="library-tools">
           <label>
-            <Search size={15} />
+            <SystemSymbol name="librarySearch">
+              <svg
+                aria-hidden
+                width="15"
+                height="15"
+                viewBox="0 0 15 15"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+              >
+                <circle cx="6.35" cy="6.35" r="5.5" />
+                <path d="M10.4 10.4 14.1 14.1" />
+              </svg>
+            </SystemSymbol>
             <input
               placeholder={'Search ' + name + '…'}
               aria-label={'Search ' + name}
@@ -379,7 +443,21 @@ function Collection({ section }: { section: LibrarySection }) {
               className={'filter-button' + (choices.length ? ' filtering' : '')}
               onClick={() => toggle(true)}
             >
-              <ListFilter size={14} />
+              <SystemSymbol name="libraryFilter">
+                <svg
+                  aria-hidden
+                  width="15"
+                  height="15"
+                  viewBox="0 0 15 15"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.22"
+                  strokeLinecap="round"
+                >
+                  <circle cx="7.5" cy="7.5" r="6.85" />
+                  <path d="M3.8 5.15h7.4M5.15 7.5h4.7M6.6 9.85h1.8" />
+                </svg>
+              </SystemSymbol>
               Filter
             </button>
           )}
@@ -468,10 +546,14 @@ export function Library({ section }: { section: LibrarySection }) {
         </div>
         <div className="rail-bottom">
           <IconButton label="Back to Sidebar" className="library-back" action="library" onClick={close}>
-            <ArrowLeft size={19} />
+            <SystemSymbol name="libraryBack">
+              <ArrowLeft size={19} strokeWidth={2.35} />
+            </SystemSymbol>
           </IconButton>
           <IconButton label="Share Arc Rebuilt" onClick={() => execute('shareArc')}>
-            <Gift size={17} />
+            <SystemSymbol name="libraryGift">
+              <Gift size={18} strokeWidth={2.25} />
+            </SystemSymbol>
           </IconButton>
         </div>
       </div>

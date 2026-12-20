@@ -254,8 +254,8 @@
   height: 30px;
   width: 30px;
   flex: none;
-  border-radius: 6px;
-  corner-shape: superellipse(1.28);
+  border-radius: var(--curve-6);
+  corner-shape: var(--continuous);
 }
 .sidebar .url-actions .icon-btn + .icon-btn {
   margin-left: -2px;
@@ -270,8 +270,8 @@
   content: '';
   position: absolute;
   inset: 1px;
-  border-radius: 9px;
-  corner-shape: superellipse(1.28);
+  border-radius: var(--curve-9);
+  corner-shape: var(--continuous);
   pointer-events: none;
   transition:
     background-color 150ms ease-in-out,
@@ -309,8 +309,8 @@
   height: 28px;
   width: 100%;
   background: var(--tile-fill);
-  border-radius: 8px;
-  corner-shape: superellipse(1.28);
+  border-radius: var(--curve-8);
+  corner-shape: var(--continuous);
 }
 .sidebar .extension-grid .icon-btn:hover {
   background: var(--tile-hover);
@@ -713,7 +713,7 @@
   width: 36px;
   height: 36px;
   margin: 0 -8px;
-  border-radius: 12px;
+  border-radius: var(--curve-12);
   corner-shape: inherit;
   position: relative;
   z-index: 1;
@@ -765,7 +765,7 @@
 }
 .current .return-pin:hover {
   background: rgb(var(--rgb) / 0.048);
-  border-radius: 12px 0 0 12px;
+  border-radius: var(--curve-12) 0 0 var(--curve-12);
 }
 .side-row:has(.return-pin:hover) :is(.row-close, .row-action) {
   display: none;
@@ -778,11 +778,11 @@
   flex: none;
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: var(--curve-6);
   margin-left: 5px;
   margin-right: -2px;
   opacity: 0.6;
-  corner-shape: superellipse(1.28);
+  corner-shape: var(--continuous);
   transition:
     opacity 100ms ease-out,
     background-color 100ms ease-out;
@@ -1185,10 +1185,17 @@
 .address,
 .favorite,
 .side-row,
+.space-heading,
+.drag-preview,
+.drag-preview.favorite-drag {
+  border-radius: var(--curve-12);
+  corner-shape: var(--continuous);
+}
 .window-header .icon-btn,
 .sidebar-footer .icon-btn,
 .space-dot {
-  corner-shape: superellipse(1.28);
+  border-radius: var(--curve-6);
+  corner-shape: var(--continuous);
 }
 .address,
 .url-actions .icon-btn,

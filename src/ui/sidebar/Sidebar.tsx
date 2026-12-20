@@ -4,6 +4,7 @@ import { GroupHeading, TodayDivider } from './Today'
 import { PinTitle } from './PinTitle'
 import { pageLabel } from '../../shared/tabTitles'
 import { pulse } from '../common/haptics'
+import { SystemSymbol } from '../common/SystemSymbol'
 import { NewSpaceEdge } from '../spaces/SpaceDisc'
 import { openSpaceMenu } from '../spaces/menu'
 import { textIcon } from '../../shared/symbols'
@@ -733,24 +734,26 @@ function Row({
                         .catch(notifyError)
                     }}
                   >
-                    <svg
-                      width="18"
-                      height="13"
-                      viewBox="0 0 18 16"
-                      preserveAspectRatio="none"
-                      fill="currentColor"
-                      aria-hidden
-                    >
-                      <path
-                        d="M4.7 8V3.6a2 2 0 0 1 2-2h8.2a2 2 0 0 1 2 2v7.3a2 2 0 0 1-2 2H10"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.35"
-                      />
-                      <rect x="7" y="3.9" width="7.6" height="6.7" rx=".8" />
-                      <circle cx="4.1" cy="8.5" r="2.2" stroke="none" />
-                      <path d="M.2 14.2c0-1.7 1.7-2.8 3.9-2.8s3.9 1 3.9 2.8c0 .6-.5.9-1.2.9H1.4c-.7 0-1.2-.3-1.2-.9Z" />
-                    </svg>
+                    <SystemSymbol name="shareTab">
+                      <svg
+                        width="18"
+                        height="13"
+                        viewBox="0 0 18 16"
+                        preserveAspectRatio="none"
+                        fill="currentColor"
+                        aria-hidden
+                      >
+                        <path
+                          d="M4.7 8V3.6a2 2 0 0 1 2-2h8.2a2 2 0 0 1 2 2v7.3a2 2 0 0 1-2 2H10"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.35"
+                        />
+                        <rect x="7" y="3.9" width="7.6" height="6.7" rx=".8" />
+                        <circle cx="4.1" cy="8.5" r="2.2" stroke="none" />
+                        <path d="M.2 14.2c0-1.7 1.7-2.8 3.9-2.8s3.9 1 3.9 2.8c0 .6-.5.9-1.2.9H1.4c-.7 0-1.2-.3-1.2-.9Z" />
+                      </svg>
+                    </SystemSymbol>
                   </button>
                 )}
                 {!paneClose && (

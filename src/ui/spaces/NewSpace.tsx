@@ -5,6 +5,7 @@ import { emptyTheme as startTheme } from '../../shared/themes'
 import type { ID, Theme } from '../../shared/types'
 import { current, hidePanel, organize, selectInWindow, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
+import { SystemSymbol } from '../common/SystemSymbol'
 import { WindowHeader } from '../browser/Toolbar'
 import { canCloseTabs, focusSpace } from '../browser/navigation'
 import { IconPicker } from './IconPicker'
@@ -250,16 +251,13 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
               className="draft-theme"
               onClick={() => setDrawer('theme')}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                className="draft-label-icon"
-                aria-hidden
-                fill="currentColor"
-              >
-                <path d="M6.8 6.8C10.1 3.7 14 .5 15 .8c.9.6-2.2 4.7-5.7 8.4zM6.1 7.5l2.5 2.4-1.4 1.4-2.5-2.5zM.5 14.5c1.2-.6 1.6-1.6 1.8-2.8.1-1 .8-1.8 1.7-2.1L6.4 12c-.4 2.1-2.9 3.3-5.9 2.5Z" />
-              </svg>
+              <i className="draft-label-icon">
+                <SystemSymbol name="brush">
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="currentColor">
+                    <path d="M6.8 6.8C10.1 3.7 14 .5 15 .8c.9.6-2.2 4.7-5.7 8.4zM6.1 7.5l2.5 2.4-1.4 1.4-2.5-2.5zM.5 14.5c1.2-.6 1.6-1.6 1.8-2.8.1-1 .8-1.8 1.7-2.1L6.4 12c-.4 2.1-2.9 3.3-5.9 2.5Z" />
+                  </svg>
+                </SystemSymbol>
+              </i>
               Choose a Theme
               <i className="spacer" />
               <span />

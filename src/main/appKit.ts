@@ -5,6 +5,7 @@ import type { Requests } from '../shared/bridge'
 
 type WindowAddon = {
   hasSpaces: () => boolean
+  symbolImage: (name: string, points: number, weight: number) => Buffer | undefined
   menuEmoji: (glyph: string) => Buffer | undefined
   littlePanel: (view: Buffer) => boolean
   littleEntrance: (view: Buffer, x: number, y: number, scale: number) => boolean

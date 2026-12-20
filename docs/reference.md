@@ -254,11 +254,23 @@ Arc’s [2022](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-fo
 
 The browser uses [Gmail’s Atom feed](https://developers.google.com/workspace/gmail/gmail_inbox_feed) or reads the rendered rows in an already open mail or calendar tab. The account slot comes from the pin. The tests use synthetic service documents in a temporary session with all HTTPS requests handled locally. Live account flows, site markup and localization can differ. There is no Microsoft Graph OAuth registration or Google API client. Notion Calendar reads the visible Notion view. Events lacking parseable times, a day or visible meeting URLs may be missing or have no Join action. English time labels and machine-readable timestamps are supported.
 
+## Continuous corners
+
+[Measured sidebar controls](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#tab-row-button-hover-17-dec-2026) use continuous 6, 9 and 12 pt corners. A CSS superellipse with the same nominal radius cuts off too little of the corner. The project uses a common exponent parameter of 1.545 and extends the radius along each edge to 1.362 times the Core Animation radius. Split View's circular pane chips retain their 8 pt radius.
+
+The fit compares Chromium on Linux and the hosted Intel Mac's actual Core Animation layers. Each row in [the reference capture script](../scripts/corner-samples.swift) contains 62 × 36, 47 × 47, 28 × 28, 36 × 36 and 24 × 24 pt controls. The circular row is a control for alignment. Each pair is rendered at one, two and three times size. For each tile the sum of the absolute gray differences is divided by 255, four corners, nominal radius and scale squared. Across all 15 continuous samples the mean went from 0.623 to 0.119 in a two-stage grid search. This measures silhouette coverage on black. Color, shadows, fractional coordinates and device antialiasing are separate factors.
+
+Run `npm run test:e2e -- corners.spec.ts` to capture the browser masks. A hosted Mac run with `[compare-mac]` in the commit subject produces `reference-corners.png` in Reference-window. Compare the two with `node scripts/verify-corners.mjs path/to/browser-corners.png path/to/reference-corners.png`. The script reports one normalized error per tile and separate means for the two shapes.
+
 ## Library rail
 
 The [Library measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#library-rail-tiles-and-their-icons-arc-11740-20-nov-2026-arm64-disassembly-of-homebuttonpagesidebaritemswift-and-homepageview-and-a-2x-capture) put the rail divider at x 112, the tiles at x 8 and the icon center 31.5 pt below the top of a full-height tile. Pressing a tile insets its background by 2 pt. At 64 pt or less per slot, the icons keep their size and the labels give way to tooltips.
 
 The six reference clips in `ARC_HomeButton.bundle` were examined locally at frames 1, 11, 19, 24 and 30. The markers in 1.177.0 put selection at frames 1–35, or 1–45 for Boosts, at 60 fps. `RailIcon.tsx` draws new vector shapes, with approximate deformations for the brush, arrow and archive slot. `libraryMotion.ts` describes the measured offsets, rotation and timing. Transforms are applied in SVG coordinates on every repaint to keep the ink sharp on 1× and 2× displays. No Lottie files or player are bundled.
+
+[The latest Library measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#library-arc-1170-27-oct-2026-ax-tree--window-captures--60-fps-app-only-recording--swift-metadata) put the Search text at x 164 and the first day header at y 56. A 27 pt header precedes a 56 pt row, with the trailing 32 pt action inset by 12 pt. A completed download offers More. Downloads use the system file icon on demand, and the archive draws the favicon directly on the row. The empty message uses a 360 ms rise with a 1.4 pt overshoot. The Boost switch and its knob move together over 150 ms.
+
+On a Mac, the app asks AppKit for available symbols at the measured point size and weight. A per-process mask drops the side bearings and lets the control tint the drawing. The installed OS supplies the art. A missing symbol or another platform uses a vector fallback.
 
 ## Empty tab area
 

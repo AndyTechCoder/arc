@@ -22,6 +22,7 @@ import { copyEaselItem, pasteEaselItem } from './easelClipboard'
 import { answerSheet } from './sheets'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback, appKit } from './appKit'
+import { systemMasks } from './systemSymbols'
 import { setGrip } from './windowDrag'
 import { pointer, trackEdge } from './edge'
 import { translationPack, translationStorage } from './translation'
@@ -75,6 +76,7 @@ import {
   chooseDirectory,
   controlDownload,
   downloadImages,
+  downloadIcon,
   downloadsDirectory,
   revertDownloadName,
 } from './downloads'
@@ -190,6 +192,7 @@ export function serveIPC(
         platform: process.platform,
         version: app.getVersion(),
         chromium: process.versions.chrome,
+        systemMasks: systemMasks(),
         dark: nativeTheme.shouldUseDarkColors,
         recovered: ctx.store.recovered,
         downloads: ctx.library.downloads(),
@@ -505,6 +508,7 @@ export function serveIPC(
     },
     download: (ctx, { id, op }) => controlDownload(ctx, id, op),
     revertDownloadName: (ctx, id) => revertDownloadName(ctx, id),
+    downloadIcon,
     downloadImages: (ctx, { profileId, ids, namesOnly }) =>
       downloadImages(ctx, profileId, ids, namesOnly),
     permission: answerPermission,

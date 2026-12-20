@@ -19,6 +19,14 @@
   line-height: 1.27;
   letter-spacing: -0.015em;
   -webkit-font-smoothing: antialiased;
+  /* Fit to CALayer's continuous masks at five sizes and three scales.
+     The CSS radius is the extent of the curve along the edge. */
+  --continuous: superellipse(1.545);
+  --continuous-scale: 1.362;
+  --curve-6: calc(6px * var(--continuous-scale));
+  --curve-8: calc(8px * var(--continuous-scale));
+  --curve-9: calc(9px * var(--continuous-scale));
+  --curve-12: calc(12px * var(--continuous-scale));
   --spring: cubic-bezier(0.18, 0.83, 0.25, 1.12);
   --ease: cubic-bezier(0.19, 0.81, 0.21, 1);
   --out: cubic-bezier(0.16, 1, 0.33, 1);
@@ -759,8 +767,8 @@ body.grabbing * {
     0 1px 4px #0000001a,
     0 6px 22px #00000014,
     inset 0 0 0 1px #0000004d;
-  border-radius: 12px;
-  corner-shape: superellipse(1.29);
+  border-radius: var(--curve-12);
+  corner-shape: var(--continuous);
   transform-origin: center top;
   font-size: 14px;
   letter-spacing: -0.02em;

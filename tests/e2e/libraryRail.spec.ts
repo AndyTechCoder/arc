@@ -80,3 +80,45 @@ test('Library tile background compresses independently, selections play once and
   await p.keyboard.press('Escape')
   await expect(rail).toHaveCount(0)
 })
+
+test('Downloads message moves with the window center and rises in one piece', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  const rail = p.locator('.library-rail')
+  await rail.getByRole('button', { name: 'Easels', exact: true }).click()
+  await rail.getByRole('button', { name: 'Downloads', exact: true }).click()
+  const empty = p.locator('.library-downloads .empty-library')
+  await d.snap(info.outputPath('downloads-empty.png'))
+  if (process.platform === 'darwin') {
+    await expect(p.locator('[data-system-symbol="librarySearch"]')).toHaveCount(1)
+    await expect(p.locator('[data-system-symbol="emptyDownloads"]')).toHaveCount(1)
+  }
+  const glyph = empty.locator('.library-empty-glyph')
+  expect(await glyph.boundingBox()).toMatchObject({ height: 48, y: 285 })
+  expect(await empty.locator('strong').boundingBox()).toMatchObject({ y: 349, height: 18 })
+  expect(await empty.locator('p').boundingBox()).toMatchObject({ y: 376, height: 34 })
+  const first = (await glyph.boundingBox())!
+  await empty.evaluate((node) => {
+    const [rise, fade] = node.getAnimations()
+    for (const a of [rise, fade]) {
+      a.pause()
+      a.currentTime = 100
+    }
+  })
+  expect((await glyph.boundingBox())!.y - first.y).toBeCloseTo(5, 0)
+  await empty.evaluate((node) =>
+    node.getAnimations().forEach((a) => {
+      a.currentTime = 220
+    }),
+  )
+  expect((await glyph.boundingBox())!.y - first.y).toBeCloseTo(-1.4, 1)
+  await empty.evaluate((node) => node.getAnimations().forEach((a) => a.finish()))
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) => w.setContentSize(1024, 734))
+  await win.dispose()
+  await expect.poll(() => glyph.boundingBox()).toMatchObject({ y: 332 })
+})

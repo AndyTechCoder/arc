@@ -21,6 +21,22 @@ test('downloads, Archive filters and restoring a tab', async ({ desktop: d }, in
   await p.getByLabel('Library', { exact: true }).click()
   await expect(p.locator('.library-row')).toHaveCount(1)
   await d.snap(info.outputPath('archive.png'))
+  const archive = p.locator('.library-row')
+  expect(await archive.boundingBox()).toMatchObject({ x: 120, y: 83, width: 288, height: 56 })
+  expect(await p.getByLabel('Search Archive').boundingBox()).toMatchObject({ x: 164 })
+  expect(await p.locator('.day-item h4').boundingBox()).toMatchObject({ y: 56, height: 27 })
+  expect(await archive.locator('.archive-image').boundingBox()).toMatchObject({
+    x: 130,
+    y: 99,
+    width: 24,
+    height: 24,
+  })
+  expect(await archive.locator('.row-info > span').boundingBox()).toMatchObject({ x: 164 })
+  await archive.hover()
+  const restore = archive.getByRole('button', { name: 'Restore Tab' })
+  await restore.hover()
+  expect(await restore.boundingBox()).toMatchObject({ x: 364, y: 95, width: 32, height: 32 })
+  await d.snap(info.outputPath('archive-hover.png'))
   expect(await p.getByLabel('Library', { exact: true }).boundingBox()).toMatchObject({
     width: 417,
     x: 0,
@@ -33,6 +49,13 @@ test('downloads, Archive filters and restoring a tab', async ({ desktop: d }, in
   await p.getByText('Done', { exact: true }).click()
   await p.getByRole('button', { name: 'Downloads', exact: true }).click()
   await expect(p.locator('.download-row')).toContainText('Rome.txt')
+  const download = p.locator('.download-row')
+  await download.hover()
+  const more = download.getByRole('button', { name: 'More' })
+  await more.hover()
+  expect(await more.boundingBox()).toMatchObject({ x: 364, y: 95, width: 32, height: 32 })
+  if (process.platform === 'darwin') await expect(download.locator('.archive-image img')).toBeVisible()
+  await d.snap(info.outputPath('downloads-more.png'))
   await p.getByText('Spaces', { exact: true }).click()
   await expect(p.locator('.manager-card')).toHaveCount(2)
   await d.snap(info.outputPath('spaces.png'))

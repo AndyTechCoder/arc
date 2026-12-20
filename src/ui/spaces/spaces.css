@@ -396,6 +396,11 @@
   color: var(--ui);
   background: var(--paper);
 }
+.draft-theme .draft-label-icon {
+  flex: none;
+  line-height: 0;
+  width: 16px;
+}
 .draft-theme {
   margin-top: 1px;
 }
@@ -934,8 +939,8 @@
   font-size: 13px;
   letter-spacing: -0.1px;
   background: var(--glaze);
-  border-radius: 14px;
-  corner-shape: superellipse(1.25);
+  border-radius: calc(14px * var(--continuous-scale));
+  corner-shape: var(--continuous);
   box-shadow:
     inset 0 1px 0 #fff3,
     0 0 0 0.5px #0004,

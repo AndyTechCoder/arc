@@ -149,11 +149,12 @@ bool registerAppleEvents(napi_env env, napi_value exports);
 bool registerScrollPhases(napi_env env, napi_value exports);
 bool registerDesktopPicture(napi_env env, napi_value exports);
 bool registerMedia(napi_env env, napi_value exports);
+bool registerSymbols(napi_env env, napi_value exports);
 bool registerLittle(napi_env env, napi_value exports);
 bool registerVideoPicture(napi_env env, napi_value exports);
 
 static napi_value init(napi_env env, napi_value exports) {
-  if (!registerLittle(env, exports) || !registerAppleEvents(env, exports) || !registerDesktopPicture(env, exports) ||
+  if (!registerSymbols(env, exports) || !registerLittle(env, exports) || !registerAppleEvents(env, exports) || !registerDesktopPicture(env, exports) ||
       !registerMedia(env, exports) || !registerVideoPicture(env, exports) || !registerScrollPhases(env, exports)) return NULL;
   napi_value handler;
   if (napi_create_function(env, "hasSpaces", NAPI_AUTO_LENGTH, hasSpaces, NULL, &handler) != napi_ok ||
