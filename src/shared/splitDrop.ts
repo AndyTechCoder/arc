@@ -3,7 +3,12 @@ import { insertionWeights, layoutWeights, paneGap } from './splitLayout'
 import { MAX_PANES } from './workspace'
 
 export const rowSplitDelay = (1000 * 13) / 60
-export type Placement = { kind: 'insert' | 'replace'; index: number }
+export type Placement = {
+  kind: 'insert' | 'replace'
+  index: number
+  surface?: 'row' | 'pane'
+  copy?: boolean
+}
 export type SplitDrop = Placement & {
   axis: Axis
   tabId: ID

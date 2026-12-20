@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createWorkspace, openTab, combine, validateWorkspace } from '../../src/shared/workspace'
+import {
+  createWorkspace,
+  openTab,
+  combine,
+  makeFolder,
+  moveItems,
+  validateWorkspace,
+} from '../../src/shared/workspace'
 import { paneDrop, previewWeights, rowDrop, rowSplitDelay } from '../../src/shared/splitDrop'
 
 const area = { width: 810, height: 610 }
@@ -70,4 +77,79 @@ test('a center exchange preserves both live page IDs and pinned homes, even with
   assert.equal(a.activePage, nextId)
   assert.equal(data.archive.length, 0)
   validateWorkspace(data)
+})
+
+test('a Today tab on the left half of a pinned row moves into its slot inside a folder', () => {
+  const { data, spaceId, a, b, c, d } = setup()
+  const folderId = makeFolder(data, { spaceId, zone: 'pinned' }, 'Project', [b.id, d.id, c.id])!
+  const folder = data.items[folderId]
+  if (folder.kind !== 'folder') throw Error('Missing folder')
+  const oldHome = d.pages[0].home!.url
+  d.pages[0].url = 'https://other.example/'
+  a.todayGroup = { id: 'writing', title: 'Writing' }
+  const incoming = a.activePage
+  const drop = rowDrop(d, 1, true)!
+  assert.ok(combine(data, d.id, a.id, drop.axis, true, spaceId, drop))
+  assert.deepEqual(folder.children, [b.id, d.id, c.id])
+  assert.deepEqual(data.spaces[0].today, [])
+  assert.equal(data.items[a.id], undefined)
+  assert.equal(data.spaces[0].activeId, d.id)
+  assert.equal(d.activePage, incoming)
+  assert.deepEqual(
+    d.pages.map((p) => p.home?.url),
+    [a.pages[0].url, oldHome],
+  )
+  assert.equal(d.todayGroup, undefined)
+  assert.deepEqual(data.archive, [])
+  validateWorkspace(data)
+})
+
+test('a pin dropped on Today is unpinned and takes the target group, while a pane drop leaves the pin in place', () => {
+  for (const row of [true, false]) {
+    const { data, spaceId, b, d } = setup()
+    const before = [...data.spaces[0].today]
+    const pins = [...data.spaces[0].pinned]
+    const incoming = d.activePage
+    b.todayGroup = { id: 'theme', title: 'Theme' }
+    const drop = row ? rowDrop(b, 1, false)! : paneDrop(b, 1, area, 803, 300)!
+    assert.ok(combine(data, b.id, d.id, drop.axis, false, spaceId, drop))
+    assert.deepEqual(data.spaces[0].today, before)
+    assert.equal(b.todayGroup?.title, 'Theme')
+    assert.equal(b.pages[1].id, incoming)
+    assert.equal(b.activePage, incoming)
+    assert.equal(b.pages[1].home, undefined)
+    assert.deepEqual(data.spaces[0].pinned, row ? pins.filter((id) => id !== d.id) : pins)
+    if (!row) {
+      assert.equal(d.sleeping, true)
+      assert.notEqual(d.activePage, incoming)
+    }
+    validateWorkspace(data)
+  }
+})
+
+test('a row drop within Pinned moves the live panes together, and Option keeps the originals', () => {
+  for (const copy of [false, true]) {
+    const { data, spaceId, a, b, c, d } = setup()
+    const drop = rowDrop(b, 1, false)!
+    assert.ok(combine(data, b.id, a.id, drop.axis, false, spaceId, drop))
+    assert.ok(moveItems(data, [b.id, c.id], { spaceId, zone: 'pinned', index: 0 }))
+    const pins = [...data.spaces[0].pinned]
+    const source = b.pages.map((p) => p.id)
+    const placement = { ...rowDrop(d, 2, false)!, copy }
+    assert.ok(combine(data, d.id, b.id, placement.axis, false, spaceId, placement))
+    assert.deepEqual(data.spaces[0].pinned, copy ? pins : pins.filter((id) => id !== b.id))
+    assert.deepEqual(data.spaces[0].today, [])
+    assert.ok(d.pages.every((p) => !!p.home))
+    assert.deepEqual(
+      d.pages.slice(1).map((p) => p.url),
+      b.pages.map((p) => p.url),
+    )
+    assert.equal(
+      d.pages.slice(1).some((p) => source.includes(p.id)),
+      !copy,
+    )
+    assert.equal(d.activePage, d.pages[2].id)
+    assert.deepEqual(data.archive, [])
+    validateWorkspace(data)
+  }
 })

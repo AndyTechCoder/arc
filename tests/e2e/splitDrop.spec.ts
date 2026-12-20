@@ -1,4 +1,4 @@
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 import type { Locator } from 'playwright'
 
 async function two(d: Desktop) {
@@ -14,9 +14,10 @@ async function two(d: Desktop) {
 }
 async function lift(d: Desktop, row: Locator) {
   const p = d.page
-  await expect(row).toBeVisible()
+  // A just-pinned row can still be travelling up from Today. Hover
+  // waits for the row to settle before computing the lift coordinates.
+  await row.hover({ position: { x: 44, y: 18 } })
   const box = (await row.boundingBox())!
-  await p.mouse.move(box.x + 44, box.y + 18)
   await p.mouse.down()
   await p.mouse.move(box.x + 52, box.y + 18)
   await expect(p.locator('.drag-preview')).toBeVisible()
@@ -183,4 +184,74 @@ test('picking up a Today tab selects it, dropping onto a closed folder inserts f
   await expect(first).toHaveCount(0)
   await folder.click()
   await expect(first).toHaveCount(1)
+})
+
+for (const dest of ['pinned', 'today'] as const) {
+  test(
+    'a sidebar split moves the dragged tab into the ' + dest + ' row, with both documents intact',
+    async ({ desktop: d }, info) => {
+      const p = d.page
+      const { first, second } = await two(d)
+      await d.guestKey('D', [primary])
+      await expect(p.locator('.pinned .side-row.current')).toContainText('Italian Gardens')
+      const pin = dest === 'pinned'
+      const [source, target] = pin ? [first, second] : [second, first]
+      const before = await d.snapshot()
+      const sourceId = (await source.getAttribute('data-item'))!
+      const targetId = (await target.getAttribute('data-item'))!
+      const dragged = before.items[sourceId]
+      if (dragged.kind !== 'tab') throw Error('Expected tab')
+      await lift(d, source)
+      const box = (await target.boundingBox())!
+      await p.mouse.move(box.x + (pin ? 49 : box.width - 49), box.y + 18)
+      await expect(target).toHaveClass(pin ? /drop-left/ : /drop-right/)
+      await p.mouse.up()
+      const split = p.locator('.' + dest + ' .split-tab.current')
+      await expect(split).toHaveCount(1)
+      await expect(split).toHaveAttribute('data-item', targetId)
+      await expect(p.locator('.page-frame.visible')).toHaveCount(2)
+      await expect(split.locator('.pane-chip.active')).toHaveAttribute('data-page', dragged.activePage)
+      const after = await d.snapshot()
+      const row = after.items[targetId]
+      if (row.kind !== 'tab') throw Error('Missing split')
+      expect(row.pages.map((page) => page.title)).toEqual(['Hotel de Russie', 'Italian Gardens'])
+      expect(row.pages.every((page) => !!page.home === pin)).toBe(true)
+      expect(after.items[sourceId]).toBeUndefined()
+      expect(after.spaces[0][dest]).toEqual(before.spaces[0][dest])
+      expect(after.archive).toEqual(before.archive)
+      await d.snap(info.outputPath('split-in-' + dest + '.png'))
+      for (const [i, title, note] of [
+        [0, 'Hotel de Russie', 'Morning note'],
+        [1, 'Italian Gardens', 'Evening note'],
+      ] as const) {
+        await split.locator('.pane-chip').nth(i).click()
+        await d.ready(title)
+        expect(await d.guest('document.querySelector("input").value')).toBe(note)
+      }
+    },
+  )
+}
+
+test('holding Option on a half-row drop makes a copy and leaves the dragged pin live', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  const { first, second } = await two(d)
+  await d.guestKey('D', [primary])
+  await expect(p.locator('.pinned .side-row.current')).toContainText('Italian Gardens')
+  const before = await d.snapshot()
+  await lift(d, second)
+  const box = (await first.boundingBox())!
+  await p.mouse.move(box.x + 158, box.y + 18)
+  await expect(first).toHaveClass(/drop-right/)
+  await p.keyboard.down('Alt')
+  await p.mouse.up()
+  await p.keyboard.up('Alt')
+  await expect(p.locator('.today .split-tab.current')).toHaveCount(1)
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Testing')
+  expect((await d.snapshot()).spaces[0].pinned).toEqual(before.spaces[0].pinned)
+  await p.locator('.pinned .side-row.tab').filter({ hasText: 'Italian Gardens' }).click()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Evening note')
 })

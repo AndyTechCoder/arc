@@ -419,7 +419,9 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
           }),
         )
     } else if (drag.split) {
-      joinTabs(drag.split.tabId, ids[0], drag.split.axis, drag.split.index === 0, drag.split)
+      const placement =
+        drag.split.surface === 'row' && ev.altKey ? { ...drag.split, copy: true } : drag.split
+      joinTabs(drag.split.tabId, ids[0], drag.split.axis, drag.split.index === 0, placement)
     } else if (drag.target) {
       if (ev.altKey) {
         const target = drag.target

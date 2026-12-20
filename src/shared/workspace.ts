@@ -495,6 +495,12 @@ export function makeFolder(data: Workspace, pos: Position, name = 'Untitled', ch
   return folder.id
 }
 
+function copyPages(item: Tab) {
+  const pages = item.pages.map((p) => ({ ...p, id: uid(), home: p.home ? { ...p.home } : undefined }))
+  const activePage = pages[item.pages.findIndex((p) => p.id === item.activePage)]?.id ?? pages[0].id
+  return { pages, activePage }
+}
+
 export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefined {
   const item = data.items[id]
   const source = locate(data, id)
@@ -508,7 +514,7 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
       duplicate(data, child, { spaceId: pos.spaceId, zone: 'pinned', folderId: copy.id })
     return copy.id
   }
-  const pages = item.pages.map((p) => ({ ...p, id: uid(), home: p.home ? { ...p.home } : undefined }))
+  const { pages } = copyPages(item)
   const active = pages[0]
   const copy = {
     ...item,
@@ -738,17 +744,27 @@ export function combine(
     return true
   }
   if (target.pages.length + source.pages.length > MAX_PANES) return false
-  const incoming = src.zone === 'today' ? source : borrowPin(data, source, src.spaceId)
-  if (src.zone === 'today') {
+  // The two drop targets have different semantics in Arc. A sidebar
+  // drop combines rows in the target's slot, even in a pinned folder.
+  // The edge of a page borrows running documents into a Today split.
+  const inRow = placement?.surface === 'row' && dest.zone !== 'favorites'
+  const copy = inRow && placement?.copy
+  const move = !copy && (src.zone === 'today' || (inRow && src.zone === 'pinned'))
+  const incoming = copy ? copyPages(source) : move ? source : borrowPin(data, source, src.spaceId)
+  if (move) {
     listAt(data, src)!.splice(src.index!, 1)
     delete data.items[source.id]
   }
-  const split = dest.zone === 'today' ? target : borrowPin(data, target, dest.spaceId)
+  const inPlace = inRow || dest.zone === 'today'
+  const split = inPlace ? target : borrowPin(data, target, dest.spaceId)
   split.weights = insertionWeights(split.weights, index, incoming.pages.length)
   split.pages.splice(index, 0, ...incoming.pages)
   split.axis = axis
-  if (dest.zone !== 'today') insert(data, split, { spaceId: dest.spaceId, zone: 'today' })
-  else setZone(split, false)
+  if (inPlace) {
+    setZone(split, dest.zone === 'pinned')
+    if (split.pull) delete split.pull
+    if (move && split.referrerId === sourceId) delete split.referrerId
+  } else insert(data, split, { spaceId: dest.spaceId, zone: 'today' })
   repairSelections(data)
   selectTab(data, split.id, dest.spaceId, incoming.activePage)
   return true
