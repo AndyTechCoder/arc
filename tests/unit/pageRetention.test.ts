@@ -9,6 +9,7 @@ import {
   pageFor,
   autoArchive,
 } from '../../src/shared/workspace'
+import { batteryState, savingPower } from '../../src/shared/battery'
 import { keepAlive, livePages, pagesToSleep, tabsForPages } from '../../src/shared/pageRetention'
 
 test('the keepalive families distinguish product paths, host names and explicit Notion variants', () => {
@@ -98,4 +99,37 @@ test('Memory Saver uses both page and tab recency and leaves older Today items e
     new Set(autoArchive(data, now + 12 * HOUR, protectedIds)),
     new Set([today[0].id, today[2].id, today[3].id]),
   )
+})
+
+test('Energy Saver respects charging, thresholds, disabled sleep and the current protected set', () => {
+  const data = createWorkspace()
+  const saving = (charge: number, charging = false) =>
+    savingPower({ data, battery: batteryState(charging, charge) })
+  for (const level of [-1, 0.201, 0.75, 1, 1.1, NaN, Infinity]) assert.equal(saving(level), false)
+  for (const level of [0, 0.085, 0.199, 0.2]) {
+    assert.equal(saving(level), true)
+    assert.equal(saving(level, true), false)
+  }
+  data.settings.saveWhenUnplugged = true
+  assert.equal(saving(0.95), true)
+  assert.equal(saving(0.95, true), false)
+  data.settings.energySaver = false
+  assert.equal(saving(0.05), false)
+  data.settings.energySaver = true
+  const pos = { spaceId: data.lastSpaceId, zone: 'today' } as const
+  const background = openTab(data, 'https://example.org/idle', pos)
+  const active = openTab(data, 'https://example.org/background', pos)
+  const chat = openTab(data, 'https://app.slack.com/client/T', pos)
+  const now = Date.now()
+  const awake = Object.fromEntries(
+    [background, active, chat].map((tab) => {
+      tab.lastActive = now - 6 * 60000
+      return [tab.pages[0].id, { lastUsed: tab.lastActive, profileId: data.profiles[0].id }]
+    }),
+  )
+  const check = (power: boolean) => pagesToSleep(data, awake, new Set([active.id]), now, power)
+  assert.deepEqual(check(false), [])
+  assert.deepEqual(check(true), [background.pages[0].id])
+  data.settings.sleepMinutes = 0
+  assert.deepEqual(check(true), [])
 })

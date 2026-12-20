@@ -96,9 +96,10 @@ export function pagesToSleep(
   awake: Awake,
   protectedTabs: ReadonlySet<ID>,
   now: number,
+  savingPower = false,
 ) {
   const ids: ID[] = []
-  const minutes = data.settings.sleepMinutes
+  const minutes = savingPower ? Math.min(5, data.settings.sleepMinutes) : data.settings.sleepMinutes
   if (!(minutes > 0) || !Object.keys(awake).length) return ids
   const before = now - minutes * 60000
   walk(data, (tab, owner) => {

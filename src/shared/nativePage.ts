@@ -35,7 +35,7 @@ export type PageRequest = PageKey &
           | 'present'
           | 'still'
       }
-    | { op: 'underlay'; frame: string }
+    | { op: 'underlay'; frame: string; saver: boolean }
     | { op: 'zoom'; value: number }
     | { op: 'move'; value: PageLocation }
     | { op: 'load' | 'style' | 'clearStyle'; value: string }

@@ -57,7 +57,8 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   appearance: 'theme mode device dark light toolbar show full url customize space app icon',
   defaultBrowser: 'set default',
   onStartup: 'restore windows previous session warn before quitting',
-  performance: 'sleep inactive tabs memory saver task manager',
+  performance:
+    'sleep inactive tabs memory saver task manager energy battery saver mode power charging unplugged',
   languages: 'translate translation spell check spelling language packs',
   downloads: 'folder ask save location files',
   accessibility:

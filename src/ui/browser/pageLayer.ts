@@ -1,3 +1,5 @@
+import { get, subscribe } from '../store'
+import { savingPower } from '../../shared/battery'
 import type { PageKey, PageRequest } from '../../shared/nativePage'
 
 type WithoutKey<T> = T extends PageKey ? Omit<T, keyof PageKey> : never
@@ -71,7 +73,8 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       host.remove()
     }
     signal.addEventListener('abort', discard)
-    const granted = await send({ op: 'underlay', frame: host.name })
+    let saver = savingPower(get())
+    const granted = await send({ op: 'underlay', frame: host.name, saver })
     if (signal.aborted) return
     const media = (host.contentWindow as (Window & { feed?: MediaStream }) | null)?.feed
     if (!granted || !media || media.getAudioTracks().length || media.getVideoTracks().length !== 1) {
@@ -80,6 +83,17 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     }
     const end = () => media.getTracks().forEach((track) => track.stop())
     if (signal.aborted) return end()
+    const track = media.getVideoTracks()[0]
+    const tune = () => {
+      const next = savingPower(get())
+      if (saver === next || signal.aborted) return
+      saver = next
+      void track.applyConstraints({ frameRate: { max: saver ? 15 : 30 } }).catch(() => {})
+    }
+    // Only this video-only overlay surface is ours. Never constrain
+    // camera, Cast or presentation streams owned by a website.
+    const unwatch = subscribe(tune)
+    tune()
     const video = document.createElement('video')
     video.muted = true
     video.playsInline = true
@@ -90,12 +104,13 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     video.srcObject = media
     signal.removeEventListener('abort', discard)
     signal.addEventListener('abort', () => {
+      unwatch()
       end()
       video.srcObject = null
       video.remove()
       discard()
     })
-    media.getVideoTracks()[0]?.addEventListener('ended', lost, { once: true, signal })
+    track.addEventListener('ended', lost, { once: true, signal })
     video.addEventListener('error', lost, { once: true, signal })
     view.append(video)
     video.requestVideoFrameCallback(() => {

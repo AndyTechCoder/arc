@@ -536,6 +536,12 @@ Arc 1.177’s web content configuration lists 21 keepalive patterns and a separa
 
 The browser scans each Space and its Profile’s Favorites to identify live pages. A local synthetic case with 5,000 Today tabs and the last 240 open took about 343 ms to find each open page separately. A single walk took about 0.9 ms including the inactivity check on the same machine. This measures a lookup on in-memory data. Rendering thousands of sidebar rows or opening hundreds of Chromium guests has separate costs.
 
+### Battery Saver
+
+The [September 28, 2023 release](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describes the low battery notice. The Mac bundle still contains “Battery Saver Mode Activated”, “Battery Saver Mode Deactivated” and “Edit this setting”. The Performance pane uses Chromium’s two choices. On a discharging laptop with a reported charge of 20% or less, the default setting pauses automatic lesson playback, stops decorative music and update effects, and reduces the temporary video layer behind an overlay from 30 to 15 fps. With Memory Saver enabled it caps the idle interval at five minutes. These limits are implementation choices. They do not control Chrome’s internal CPU scheduler.
+
+All power information stays in the local window. Only the two preferences are saved. Tests simulate the browser battery event source, an edited form, playing audio and a live call. They check that the Peek background can change rate in either direction without pausing the call or changing camera settings. They do not measure power use on a battery.
+
 ### Icon choices
 
 The [Icon pane at 2×](https://github.com/kKr1Xx/cra/blob/pr-images/settings-window/arc-icon.png) shows the block starting at (64, 108), 81 pt rows, a 22 pt radio and a 64 pt drawing. The seven appearances use new paths, gradients, crossing masks and an optical distortion in the build script. The design credit in the list identifies the Candy Arc reference. The source application’s preview and Dock bitmaps are not included. Choosing a row updates the running app’s Dock or window icon and saves the choice locally. The Finder bundle retains the standard icon. With new Arc accounts unavailable, all seven choices are accessible without referrals.

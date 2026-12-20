@@ -177,6 +177,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   edge: boolean
   edgeFromKey?: boolean
   focused: boolean
+  battery?: import('../shared/battery').BatteryState
   focusRevision: number
   fullscreen: boolean
   mediaFullscreen?: ID

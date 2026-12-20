@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CircleUserRound, ExternalLink, FolderOpen, X } from 'lucide-react'
+import { savingPower } from '../../shared/battery'
 import { languageName, languages, targetLanguage } from '../../shared/languages'
 import type { Appearance } from '../../shared/types'
 import { exportFile } from '../setup/Import'
@@ -154,6 +155,7 @@ export function Other(props: SectionProps) {
   const prefs = useUI((s) => s.data.settings)
   const version = useUI((s) => s.version)
   const chromium = useUI((s) => s.chromium)
+  const saving = useUI(savingPower)
   switch (route) {
     case '':
       return (
@@ -228,6 +230,36 @@ export function Other(props: SectionProps) {
               </Row>
             )}
             <Jump label="Task manager" action={() => execute('taskManager')} />
+          </Group>
+          <Group title="Power">
+            <Setting
+              label="Energy Saver"
+              name="energySaver"
+              detail={
+                (saving ? 'Battery Saver Mode is active. ' : '') +
+                'Reduce background activity and some visual effects to extend battery life.' +
+                (prefs.sleepMinutes > 5
+                  ? ' With Memory Saver on, eligible tabs sleep after 5 minutes.'
+                  : '')
+              }
+            />
+            {prefs.energySaver && (
+              <div className="ws-shortcut-keys" role="radiogroup" aria-label="Energy Saver">
+                {[false, true].map((unplugged) => (
+                  <label className="ws-row" key={String(unplugged)}>
+                    <input
+                      type="radio"
+                      name="battery"
+                      checked={!!prefs.saveWhenUnplugged === unplugged}
+                      onChange={() => preference('saveWhenUnplugged', unplugged)}
+                    />
+                    {unplugged
+                      ? 'Turn on when my computer is unplugged'
+                      : 'Turn on only when my battery is at 20% or lower'}
+                  </label>
+                ))}
+              </div>
+            )}
           </Group>
         </>
       )

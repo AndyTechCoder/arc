@@ -549,7 +549,7 @@ async function pageUnderlay(ctx: WindowContext, action: Extract<PageRequest, { o
   try {
     await frame.executeJavaScript(
       `navigator.mediaDevices.getDisplayMedia({
-      video:{frameRate:{max:30}},audio:false
+      video:{frameRate:{max:${action.saver ? 15 : 30}}},audio:false
     }).then(stream=>{
       if(window.layerClosed)stream.getTracks().forEach(t=>t.stop())
       else window.feed=stream

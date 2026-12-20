@@ -64,6 +64,8 @@ import './tools/zap.css'
 import './webui/settings.css'
 import './webui/history.css'
 import './webui/extensions.css'
+import { observeBattery } from './browser/battery'
+import { savingPower } from '../shared/battery'
 
 function protectedHere(state = get()) {
   const protectedIds = new Set<string>()
@@ -168,7 +170,8 @@ async function maintain() {
   const protectedIds = new Set(await request('protectedTabs', undefined))
   for (const id of protectedHere()) protectedIds.add(id)
   const now = Date.now()
-  const idle = pagesToSleep(get().data, get().awake, protectedIds, now)
+  const state = get()
+  const idle = pagesToSleep(state.data, state.awake, protectedIds, now, savingPower(state))
   update((s) => {
     autoArchive(s.data, now, protectedIds)
     for (const id of idle) delete s.awake[id]
@@ -180,6 +183,7 @@ async function start() {
   init(boot)
   if (boot.options.mode === 'browser') watchPins()
   if (boot.options.mode !== 'settings') {
+    observeBattery()
     if (boot.options.mode !== 'little') watchTabVisits()
     trackWindow()
   }

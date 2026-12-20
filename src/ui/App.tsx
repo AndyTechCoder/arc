@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { savingPower } from '../shared/battery'
 import { libraryWidth } from '../shared/paging'
 import { edgeSpring } from '../shared/edge'
 import { PlayerControls } from './sidebar/PlayerControls'
@@ -129,6 +130,7 @@ export function App() {
     (settings ? state.dark : little ? appearanceDark : colors.dark) ? 'dark' : '',
     colors.lightInk ? 'light-ink' : '',
     !state.data.settings.animations ? 'reduce-motion' : '',
+    savingPower(state) ? 'saving-power' : '',
     hidden || (sliding && state.layout.sidebarHidden) ? 'sidebar-hidden' : '',
     edge || transition.floatingOrigin ? 'edge' : '',
     held ? 'hold-sidebar' : '',

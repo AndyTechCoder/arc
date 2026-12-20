@@ -234,6 +234,8 @@ export interface Preferences {
   devLocalhost: boolean
   spellcheck: boolean
   sleepMinutes: number
+  energySaver: boolean
+  saveWhenUnplugged: boolean
 }
 
 export type Note = {

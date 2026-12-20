@@ -129,6 +129,8 @@ export function defaults(): Preferences {
     devLocalhost: true,
     spellcheck: true,
     sleepMinutes: 30,
+    energySaver: true,
+    saveWhenUnplugged: false,
   }
 }
 

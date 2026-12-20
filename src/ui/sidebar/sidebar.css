@@ -2289,6 +2289,10 @@
 .build-offer.open .build-view::before {
   animation: update-shine 4s linear infinite;
 }
+.saving-power .music-particles i,
+.saving-power .build-offer.open .build-view::before {
+  animation: none;
+}
 @keyframes update-shine {
   from {
     transform: rotate(-65deg);

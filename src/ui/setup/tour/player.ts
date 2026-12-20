@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { savingPower } from '../../../shared/battery'
 import { useUI } from '../../store'
 import { pictures, Stage, type Photos } from './stage'
 import { draw } from './draw'
@@ -25,7 +26,7 @@ const checkpoints = new Map<string, Checkpoint>()
 export function usePlayer(pageId: string, visible: boolean) {
   const [saved] = useState(() => checkpoints.get(pageId))
   const system = useSystemMotion()
-  const auto = useUI((s) => s.data.settings.animations) && system
+  const auto = useUI((s) => s.data.settings.animations && !savingPower(s)) && system
   const focused = useUI((s) => s.focused && !s.panel && !s.library && !s.peek)
   const [shown, show] = useState(!document.hidden)
   const [paused, pause] = useState(!auto || !!saved?.paused)
