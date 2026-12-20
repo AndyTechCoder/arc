@@ -535,6 +535,30 @@
   }
 }
 
+.favorite-unread {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ea4335;
+  opacity: 0;
+  pointer-events: none;
+}
+.favorite-unread[data-visible] {
+  opacity: 1;
+}
+.favorite-unread[data-app='x'] {
+  background: #444444;
+}
+.dark .favorite-unread[data-app='x'] {
+  background: white;
+}
+.favorite-unread[data-visible] ~ .fav-sound {
+  right: auto;
+  left: 4px;
+}
 .fav-sound {
   position: absolute;
   right: 4px;

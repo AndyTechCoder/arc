@@ -1,3 +1,4 @@
+import { badgeSite } from './favoriteBadge'
 import { textIcon } from './symbols'
 import type { NativeMenuItem as Entry } from './bridge'
 import type { ID, Page, Space, Workspace } from './types'
@@ -102,6 +103,17 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
       targets.some((p) => p.muted) ? 'Unmute' : 'Mute',
       !targets.some((p) => p.muted || playing.has(p.id)),
     )
+  function badge(page: Page): Entry[] {
+    const site = favorite && !many && badgeSite(page)
+    if (!site) return []
+    const profile = data.profiles.find((p) => p.id === space.profileId)
+    return [
+      {
+        ...action('badge:' + page.id, 'Show Unread Badge'),
+        checked: !profile?.badgingDisabledHosts?.includes(site.host),
+      },
+    ]
+  }
   function archive(label: string): Entry[] {
     if (!today) return [action('remove', label)]
     const other = action(
@@ -169,6 +181,7 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
         divider,
         share(page, prefix),
         audio([page], prefix),
+        ...badge(page),
         action(prefix + 'copy', 'Copy Link'),
         action(prefix + 'markdown', 'Copy Link as Markdown'),
         divider,
@@ -210,6 +223,7 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
     icon,
     rename,
     audio([page]),
+    ...badge(page),
     ...(selected && webURL(page.url) ? [action('boost', 'Customize Page…')] : []),
     ...(!today
       ? [

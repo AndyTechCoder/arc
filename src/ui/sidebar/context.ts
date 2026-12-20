@@ -1,4 +1,5 @@
 import { chooseCalendar, liveMenu } from './liveCalendar'
+import { badgeSite, setBadging } from '../../shared/favoriteBadge'
 import { refreshPulls } from '../spaces/GitHubFolder'
 import { archiveRange, sidebarMenu } from '../../shared/sidebarMenu'
 import {
@@ -89,6 +90,20 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
   )
   const folder = selected.kind === 'folder'
   if (result.startsWith('calendar:')) return chooseCalendar(id, result)
+  if (result.startsWith('badge:')) {
+    const pageId = result.slice(6)
+    const original = tabById(data, id)?.pages.find((p) => p.id === pageId)
+    const site = original && badgeSite(original)
+    if (!site || pos.zone !== 'favorites') return
+    const enabled = !!current(s).profile.badgingDisabledHosts?.includes(site.host)
+    organize((draft) => {
+      const { profile } = current(draft)
+      if (profile.id !== space.profileId || !profile.favorites.includes(id)) return
+      const page = tabById(draft.data, id)?.pages.find((p) => p.id === pageId)
+      if (page && badgeSite(page)?.host === site.host) setBadging(profile, site.host, enabled)
+    })
+    return
+  }
   if (result.startsWith('main:')) {
     await request('transferTabs', { ids, active: id, spaceId: result.slice(5) })
     return

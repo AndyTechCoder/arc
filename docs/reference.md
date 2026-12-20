@@ -394,6 +394,12 @@ Along [the Mac resize band](https://github.com/VictorKildahl/cra/blob/main/docs/
 
 The first visible frame includes notes already rising. Muting at the tab level leaves the motion running. Pausing stops it. A split checks all panes even when the playing pane loses focus. The system's Reduce Motion preference leaves this playback indicator in place, as in the recording. The app's own animation switch and active Energy Saver use the still speaker. A local PCM fixture checks start, mute, pause, resume and switching to a silent pane.
 
+## Unread badges on Favorites
+
+Arc's 1.178.2 bundle names `GMailBadgeRed`, `WhatsAppBadgeRed`, `TwitterBadgeGray` and `badgingDisabledHosts`. The [1.176.1 measurements](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Sources/CraCore/FavoriteBadge.swift) and [follow-up discussion](https://github.com/VictorKildahl/cra/issues/1715) put a 5 pt circle 10.5 pt from both edges at bottom right. Gmail and WhatsApp use #EA4335. X uses #444444 in light mode and white in dark mode. A 300 ms ease-out starts at the current opacity when the count changes during the fade. Reduced motion skips the fade.
+
+We recognize counts in the current page title and keep the enabled state per host in each Profile. A Favorite navigated to an unrelated site cannot badge the original site. This works independently of mail Previews. The browser tests use local responses under the service origins and check geometry, both appearances, mid-fade reversal, background title updates, menu state and persistence across a restart. Real mailbox formats can change.
+
 ## Mail and Calendar Previews
 
 Arc’s [2022](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes), [2023](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) and [2024–26](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) release notes describe unread mail, short and recurring meetings, RSVP filtering, the tile countdown and ⌃⌘J. The [November 8 measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#previews-measured-arc-11721-victors-signed-in-arc-8-nov-2026) document the 238 pt card, 84 pt messages, 270 pt cap, 255 pt calendar and 42 pt hour. The seven settings and empty mail copy also appear in the reference material. The original calendar returned an error during the reported measurements. The event blocks and Join treatment here are estimates.

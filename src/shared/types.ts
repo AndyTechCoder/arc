@@ -153,6 +153,7 @@ export interface Profile {
   icon: string
   favorites: ID[]
   dismissedFavorites?: boolean
+  badgingDisabledHosts?: string[]
   archiveHours: number
   engine: SearchEngine
   sites: Record<string, SitePreferences>

@@ -2,6 +2,8 @@ import { clickFolder, listedChildren } from '../../shared/folderListing'
 import { webURL } from '../../shared/urls'
 import { selectRow } from '../../shared/sidebarSelection'
 import { savingPower } from '../../shared/battery'
+import { unreadBadge } from '../../shared/favoriteBadge'
+import { UnreadDot } from './UnreadDot'
 import { MusicNotes } from './MusicNotes'
 import { FavoriteIcon } from './FavoriteIcon'
 import { BuildBanner } from './BuildBanner'
@@ -263,7 +265,8 @@ function RecordingDot() {
 function Favorite({ item }: { item: Tab }) {
   const s = useUI()
   const page = activePage(item)
-  const { tab, space } = useListSelection()
+  const { tab, space, profile } = useListSelection()
+  const unread = unreadBadge(item, profile)
   const selected =
     tab?.id === item.id &&
     !(
@@ -297,6 +300,7 @@ function Favorite({ item }: { item: Tab }) {
       role="button"
       aria-pressed={selected}
       aria-label={title}
+      aria-description={unread ? 'Unread messages' : undefined}
       data-tip={split ? undefined : title}
       data-tip-cursor
       onClick={(e) => select(e, item.id)}
@@ -322,6 +326,7 @@ function Favorite({ item }: { item: Tab }) {
       ) : (
         <FavoriteIcon home={home} icon={item.icon} />
       )}
+      <UnreadDot app={unread} animate={s.data.settings.animations && !savingPower(s)} />
       {!split && <CalendarTime item={item} />}
       {showNotes && <MusicNotes />}
       {(!split || item.icon) && item.pages.some(recording) && <RecordingDot />}

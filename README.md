@@ -70,6 +70,8 @@ Option–Command-click a sidebar tab, Favorite or split pane to open its address
 
 Open **Settings → Account** to customize your local membership card, then save it as a PNG, copy it or share it on a Mac. The tab takes your first name after you edit it. **Gift Arc to a Friend** shares a link to this project.
 
+A Gmail, WhatsApp Web or X Favorite gets a small dot when its page title reports unread items. Right-click it and toggle **Show Unread Badge** to change that setting for the site in this Profile. The dot works with Previews off and sends no extra requests.
+
 Under **Settings → General → Previews Settings**, choose which mail and calendar sites can show details in your sidebar. Pin a signed-in inbox or calendar, switch tabs and hover the pin. Right-click a Calendar Favorite to adjust the countdown and Join button. ⌃⌘J opens an active video call or the next one today. [Previews](docs/privacy.md) depend on the service's current page layout and show only events and meeting links the open page exposes. Gmail can also use its unread feed.
 
 In **New Boost**, move the large handle to tint light colors. Drag the small one to change the hue of the shadows. Use **Advanced color controls** to adjust contrast, brightness and how much of the original saturation to keep. **Reset to original colors** keeps your other edits.
