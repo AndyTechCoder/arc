@@ -404,7 +404,7 @@
 .draft-theme {
   margin-top: 1px;
 }
-.draft-theme > span {
+.draft-theme > .draft-swatch {
   display: inline-block;
   flex: none;
   width: 18px;

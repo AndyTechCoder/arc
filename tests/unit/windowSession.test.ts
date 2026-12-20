@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { restoreFrame, restoreWindows } from '../../src/main/windowSession'
+import type { WindowContext } from '../../src/main/windows'
+import { EventEmitter } from 'node:events'
+import { WindowSession, restoreFrame, restoreWindows } from '../../src/main/windowSession'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
 
 const screen = { x: 0, y: 33, width: 1440, height: 810 }
@@ -67,4 +69,53 @@ test('only valid selections survive a moved tab and at most one reopened window 
   data.settings.restoreTabs = true
   data.onboarded = false
   assert.deepEqual(restoreWindows(list, data, [screen]), [])
+})
+
+test('a native window disappearing during the bounds read never loses its live sibling', () => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.restoreTabs = true
+  const ctx = (id: number) =>
+    ({
+      options: { mode: 'browser' },
+      state: { spaceId: data.spaces[0].id, layout: {} },
+      window: Object.assign(new EventEmitter(), {
+        webContents: { id, isDestroyed: () => false },
+        isDestroyed: () => false,
+        isMaximized: () => false,
+        isFullScreen: () => false,
+        isMinimized: () => false,
+        getNormalBounds() {
+          if (id === 1) throw new TypeError('Object has been destroyed')
+          return frame
+        },
+      }),
+    }) as unknown as WindowContext
+  const live = ctx(2),
+    closing = ctx(1)
+  let snapshot: unknown
+  const session = new WindowSession(
+    {
+      put: (_: string, value: unknown) => {
+        snapshot = value
+      },
+    } as ConstructorParameters<typeof WindowSession>[0],
+    { data } as ConstructorParameters<typeof WindowSession>[1],
+    () => [closing, live],
+    () => 1,
+  )
+  session.track(closing)
+  session.track(live)
+  session.finish()
+  assert.deepEqual(snapshot, [
+    {
+      frame,
+      maximized: false,
+      fullscreen: false,
+      minimized: false,
+      spaceId: data.spaces[0].id,
+      layout: {},
+      selected: {},
+    },
+  ])
 })

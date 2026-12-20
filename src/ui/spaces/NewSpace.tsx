@@ -260,7 +260,7 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
               </i>
               Choose a Theme
               <i className="spacer" />
-              <span />
+              <span aria-hidden className="draft-swatch" />
             </button>
           </div>
           <div className="draft-submit">

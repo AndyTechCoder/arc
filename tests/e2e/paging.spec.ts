@@ -459,7 +459,9 @@ test('the 165 point dark draft stacks Profile, wraps its subtitle and keeps ever
   const theme = draft.locator('.draft-theme')
   expect(
     await theme.evaluate(
-      (el) => el.getBoundingClientRect().right - el.querySelector('span')!.getBoundingClientRect().right,
+      (el) =>
+        el.getBoundingClientRect().right -
+        el.querySelector(':scope > .draft-swatch')!.getBoundingClientRect().right,
     ),
   ).toBeCloseTo(8, 1)
   const submit = (await draft.locator('.create-space').boundingBox())!

@@ -10,7 +10,8 @@ import {
 } from 'electron'
 import { lstat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { basename, join, parse } from 'node:path'
+import { basename, extname, join, parse } from 'node:path'
+import { appKit } from './appKit'
 import type { DownloadOp } from '../shared/bridge'
 import type { Download, ID } from '../shared/types'
 import { uid } from '../shared/workspace'
@@ -329,6 +330,33 @@ async function withDeadline<T>(job: Promise<T>) {
   }
 }
 
+// Resolve by type on macOS. This supplies Finder's actual icon without
+// sending an arbitrary Downloads path to a provider, even during a cold
+// desktop login when Electron's icon service might never call back.
+const typeIcons = new Map<string, Promise<string | undefined>>()
+async function fileIconURL(path: string, directory = false) {
+  if (appKit?.typeIcon) {
+    const ext = directory ? '' : extname(path).slice(1).toLowerCase()
+    const key = directory ? '/' : ext
+    let job = typeIcons.get(key)
+    if (!job) {
+      const request = appKit.typeIcon(ext, directory)
+      if (request) {
+        job = withDeadline(request)
+          .then((png) => (png?.length ? 'data:image/png;base64,' + png.toString('base64') : undefined))
+          .catch(() => undefined)
+        if (typeIcons.size >= 64) typeIcons.delete(typeIcons.keys().next().value!)
+        typeIcons.set(key, job)
+      }
+    }
+    const url = await job
+    if (url) return url
+    if (typeIcons.get(key) === job) typeIcons.delete(key)
+  }
+  const icon = await withDeadline(app.getFileIcon(path, { size: 'normal' }))
+  return icon && !icon.isEmpty() ? icon.toDataURL() : undefined
+}
+
 // The Library uses a small native file icon. The tray can use Quick
 // Look, but invokes it only for the handful of recent files on display.
 export async function downloadIcon(ctx: WindowContext, id: ID) {
@@ -341,8 +369,7 @@ export async function downloadIcon(ctx: WindowContext, id: ID) {
     return
   try {
     if (!(await lstat(item.path)).isFile()) return
-    const image = await withDeadline(app.getFileIcon(item.path, { size: 'normal' }))
-    if (image && !image.isEmpty()) return image.toDataURL()
+    return await fileIconURL(item.path)
   } catch {
     // Removed files and unavailable providers keep the generic document glyph.
   }
@@ -389,8 +416,7 @@ export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[
         /* A thumbnail provider is optional. Use the OS file icon below. */
       }
       try {
-        const image = await withDeadline(app.getFileIcon(file.path, { size: 'normal' }))
-        if (image && !image.isEmpty()) item.image = image.toDataURL()
+        item.image = await fileIconURL(file.path)
       } catch {
         /* The file name and a generic document glyph still work. */
       }
@@ -490,16 +516,19 @@ export async function recentFolder(ctx: WindowContext, request: FolderRequest): 
   } else if (op === 'show' || op === 'open') {
     if (op === 'show' || !canOpenRecent(entry) || (await shell.openPath(entry.path)))
       shell.showItemInFolder(entry.path)
-  } else if (op === 'drag' || op === 'icon') {
+  } else if (op === 'icon') {
+    const url = await fileIconURL(entry.path, entry.file.directory).catch(() => undefined)
+    if (!url || ctx.window.isDestroyed() || trays.get(ctx) !== active) return state
+    await active.folder.item(request.id)
+    if (trays.get(ctx) === active) state.icon = url
+  } else if (op === 'drag') {
     const icon =
-      (op === 'drag' ? await trayDragImage(ctx, request.trayOrder) : undefined) ??
-      (await withDeadline(
-        app.getFileIcon(entry.path, { size: op === 'drag' ? 'large' : 'normal' }),
-      ).catch(() => undefined))
+      (await trayDragImage(ctx, request.trayOrder)) ??
+      (await withDeadline(app.getFileIcon(entry.path, { size: 'large' })).catch(() => undefined))
     if (!icon || icon.isEmpty() || ctx.window.isDestroyed() || trays.get(ctx) !== active) return state
     await active.folder.item(request.id)
-    if (op === 'icon') state.icon = icon.toDataURL()
-    else if (!ctx.window.isDestroyed()) ctx.window.webContents.startDrag({ file: entry.path, icon })
+    if (!ctx.window.isDestroyed() && trays.get(ctx) === active)
+      ctx.window.webContents.startDrag({ file: entry.path, icon })
   }
   return state
 }

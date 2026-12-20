@@ -159,17 +159,26 @@ export class WindowSession {
     if (this.store.data.onboarded && this.store.data.settings.restoreTabs) {
       for (const ctx of this.contexts()) {
         const win = ctx.window
-        if (ctx.options.mode !== 'browser' || win.isDestroyed()) continue
-        const { spaceId, layout, selected } = ctx.state
-        const entry: SavedWindow = {
-          ...browserGeometry(ctx),
-          minimized: win.isMinimized(),
-          spaceId,
-          layout,
-          selected: selected ?? {},
+        if (ctx.options.mode !== 'browser') continue
+        // During a Mac close, AppKit can release the backing window before
+        // Electron dispatches "closed" or isDestroyed() changes. One disappearing
+        // window must not interrupt the snapshot of other live windows.
+        try {
+          if (win.isDestroyed() || win.webContents.isDestroyed()) continue
+          const { spaceId, layout, selected } = ctx.state
+          const entry: SavedWindow = {
+            ...browserGeometry(ctx),
+            minimized: win.isMinimized(),
+            spaceId,
+            layout,
+            selected: selected ?? {},
+          }
+          if (win.webContents.id === recent) list.unshift(entry)
+          else list.push(entry)
+        } catch (error) {
+          if (!(error instanceof Error && error.message === 'Object has been destroyed'))
+            console.warn('Unable to read a window layout', error)
         }
-        if (win.webContents.id === recent) list.unshift(entry)
-        else list.push(entry)
       }
     }
     const firstOpen = list.findIndex((item) => !item.minimized)
