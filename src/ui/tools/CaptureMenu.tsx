@@ -1,34 +1,24 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  Check,
+  CircleCheck,
   Circle,
   Copy,
   Download,
-  Library,
   MessageCircle,
-  Pencil,
+  PencilLine,
   Plus,
   RotateCcw,
 } from 'lucide-react'
 import type { Page, MediaItem } from '../../shared/types'
 import type { Box, CaptureLayout } from '../../shared/capture'
-import {
-  current,
-  dismiss,
-  get,
-  isMac,
-  notifyError,
-  patchWorkspace,
-  request,
-  toast,
-  useUI,
-} from '../store'
-import { copiedScreenshot, exportScreenshot, saveCapture, sendToEasel } from './captureActions'
+import { current, get, isMac, notifyError, patchWorkspace, request, toast, useUI } from '../store'
+import { exportScreenshot, saveCapture, sendToEasel } from './captureActions'
 import { EaselIcon } from '../common/Icons'
 
 export function CaptureMenu({
   page,
   frame,
+  viewport,
   image,
   centered,
   layout,
@@ -38,6 +28,7 @@ export function CaptureMenu({
 }: {
   page: Page
   frame: Box
+  viewport: Box
   image: string
   centered?: boolean
   layout?: CaptureLayout
@@ -50,6 +41,12 @@ export function CaptureMenu({
   const [busy, wait] = useState(false)
   const [stored, remember] = useState<MediaItem>()
   const saved = !!stored && s.data.media.some((m) => m.id === stored.id)
+  const [copied, markCopied] = useState(0)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => markCopied(0), 4900)
+    return () => clearTimeout(timer)
+  }, [copied])
   const [selected, select] = useState(-1)
   const list = useRef<HTMLElement>(null)
   const incognito = s.options.mode === 'incognito'
@@ -61,7 +58,11 @@ export function CaptureMenu({
         .filter((d) => d.type === 'easel' && d.profileId === current(s).profile.id && matches(d.title))
         .sort((a, b) => b.updated - a.updated)
         .slice(0, 8)
-  const left = x + 282 < innerWidth ? x : frame.x > 290 ? frame.x - 281.5 : innerWidth - 284
+  // A nearly full-width selection puts the menu over the page's leading
+  // edge, never over the Sidebar if the page itself can hold the menu.
+  const min = Math.min(viewport.x + 10, innerWidth - 283)
+  const max = Math.min(innerWidth - 283, viewport.x + viewport.width - 283)
+  const left = Math.max(10, x <= max ? x : Math.max(min, frame.x - 281.5))
   async function perform(action: string, id?: string) {
     if (busy) return
     if (action === 'edit') {
@@ -74,12 +75,7 @@ export function CaptureMenu({
     }
     wait(true)
     try {
-      if (action === 'save') {
-        if (await exportScreenshot(image, page)) {
-          dismiss()
-          toast('Capture saved')
-        }
-      }
+      if (action === 'save' && (await exportScreenshot(image, page))) toast('Capture saved')
       if (action === 'share')
         await request('shareCapture', { image, message: true, point: { x: left + 25, y: top + 195 } })
       if (action === 'library') {
@@ -97,8 +93,7 @@ export function CaptureMenu({
       }
       if (action === 'copy') {
         await saveCapture(image, page, { copy: true })
-        dismiss()
-        copiedScreenshot(image, page)
+        markCopied((sequence) => sequence + 1)
       }
       if (action === 'easel') await sendToEasel(image, page, id, layout)
     } catch (e) {
@@ -128,11 +123,11 @@ export function CaptureMenu({
     return () => window.removeEventListener('keydown', shortcut, true)
   })
   const actions = [
-    ...(!incognito ? [['library', 'Save to Library', Library] as const] : []),
+    ...(!incognito ? [['library', 'Save to Library', saved ? CircleCheck : Circle] as const] : []),
     ['copy', 'Copy', Copy],
     ['save', 'Save…', Download],
     ...(isMac() ? [['share', 'Send via iMessage…', MessageCircle] as const] : []),
-    ['edit', 'Edit', Pencil],
+    ['edit', 'Edit', PencilLine],
     ['retake', 'Retake', RotateCcw],
     ...(!incognito ? [['easel', 'New Easel', Plus] as const] : []),
   ] as const
@@ -165,69 +160,81 @@ export function CaptureMenu({
     list.current?.querySelector<HTMLElement>('.cap-option.chosen')?.scrollIntoView({ block: 'nearest' })
   }, [active])
   return (
-    <aside
-      ref={list}
-      role="menu"
-      inert={editing}
-      aria-label="Capture actions"
-      className="capture-menu"
-      style={{ left, top, height }}
-    >
-      <input
-        type="search"
-        autoFocus
-        value={query}
-        placeholder="Send To…"
-        aria-label="Send To"
-        aria-activedescendant={active >= 0 ? 'capture-option-' + active : undefined}
-        onChange={(e) => {
-          search(e.target.value)
-          select(-1)
-          if (list.current) list.current.scrollTop = 0
-        }}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || !rows.length) return
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            const row = rows[Math.max(active, 0)]
-            void perform(row.action, row.id)
-          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault()
-            const direction = e.key === 'ArrowDown' ? 1 : -1
-            select(
-              active < 0
-                ? direction === 1
-                  ? 0
-                  : rows.length - 1
-                : (active + direction + rows.length) % rows.length,
-            )
-          } else return
-          e.stopPropagation()
-        }}
-      />
-      {rows.map(({ key, action, title, id, Icon }, index) => (
-        <button
-          id={'capture-option-' + index}
-          className={
-            'cap-option ' +
-            action +
-            (breaks(index) ? ' section' : '') +
-            (active === index ? ' chosen' : '')
-          }
-          role="menuitem"
-          key={key}
-          disabled={busy}
-          aria-pressed={action === 'library' ? saved : undefined}
-          onPointerMove={() => select(index)}
-          onPointerLeave={() => select(-1)}
-          onClick={() => void perform(action, id)}
-        >
-          <Icon size={17} />
-          <span className="truncate">{title}</span>
-          {action === 'library' && (saved ? <Check size={14} /> : <Circle size={13} />)}
-        </button>
-      ))}
-      {!rows.length && <small>No results</small>}
-    </aside>
+    <>
+      <aside
+        ref={list}
+        role="menu"
+        inert={editing}
+        aria-label="Capture actions"
+        className="capture-menu"
+        style={{ left, top, height }}
+      >
+        <input
+          type="search"
+          autoFocus
+          value={query}
+          placeholder="Send To…"
+          aria-label="Send To"
+          aria-activedescendant={active >= 0 ? 'capture-option-' + active : undefined}
+          onChange={(e) => {
+            search(e.target.value)
+            select(-1)
+            if (list.current) list.current.scrollTop = 0
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || !rows.length) return
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              const row = rows[Math.max(active, 0)]
+              void perform(row.action, row.id)
+            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              const direction = e.key === 'ArrowDown' ? 1 : -1
+              select(
+                active < 0
+                  ? direction === 1
+                    ? 0
+                    : rows.length - 1
+                  : (active + direction + rows.length) % rows.length,
+              )
+            } else return
+            e.stopPropagation()
+          }}
+        />
+        {rows.map(({ key, action, title, id, Icon }, index) => (
+          <button
+            id={'capture-option-' + index}
+            className={
+              'cap-option ' +
+              action +
+              (breaks(index) ? ' section' : '') +
+              (active === index ? ' chosen' : '')
+            }
+            role="menuitem"
+            key={key}
+            disabled={busy}
+            aria-pressed={action === 'library' ? saved : undefined}
+            onMouseDown={(event) => {
+              if (event.button === 0) event.preventDefault()
+            }}
+            onPointerMove={() => select(index)}
+            onPointerLeave={() => select(-1)}
+            onClick={() => void perform(action, id)}
+          >
+            <Icon
+              size={action === 'library' ? 16 : 17}
+              strokeWidth={action === 'library' ? 1.8 : 2.05}
+            />
+            <span className="truncate">{title}</span>
+          </button>
+        ))}
+        {!rows.length && <small>No results</small>}
+      </aside>
+      {!!copied && !editing && (
+        <div role="status" className="capture-copied" key={copied}>
+          Copied Image
+        </div>
+      )}
+    </>
   )
 }

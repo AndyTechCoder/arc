@@ -200,7 +200,13 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
     }
   }
   function down(e: PointerEvent<HTMLDivElement>) {
-    if (e.button !== 0 || target) return
+    if (e.button !== 0) return
+    if (target) {
+      const { x, y } = point(e)
+      const b = target.box
+      if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) dismiss()
+      return
+    }
     e.preventDefault()
     start.current = point(e)
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -319,6 +325,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
           key={target.revision}
           image={target.image}
           centered={!!target.from}
+          viewport={frame}
           editing={editing}
           layout={captureLayout(source.metrics, frame, whole ? undefined : (target.from ?? target.box))}
           frame={{ ...target.box, x: target.box.x + frame.x, y: target.box.y + frame.y }}

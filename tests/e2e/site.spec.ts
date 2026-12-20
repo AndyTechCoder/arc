@@ -200,7 +200,14 @@ test('full-page and portrait captures use real Chromium pixels', async ({ deskto
     1900,
   )
   await p.getByRole('menuitem', { name: 'Copy' }).click()
-  await expect(p.getByText('Screenshot Copied to Clipboard')).toBeVisible()
+  await expect(p.getByText('Copied Image', { exact: true })).toBeVisible()
+  await expect(selected).toBeVisible()
+  const fullMenu = p.getByRole('menu', { name: 'Capture actions' })
+  await expect(fullMenu).toBeVisible()
+  await expect(fullMenu.getByLabel('Send To')).toBeFocused()
+  const viewport = (await p.locator('.capture-field').boundingBox())!
+  await p.mouse.click(viewport.x + viewport.width - 12, viewport.y + viewport.height - 10)
+  await expect(fullMenu).toHaveCount(0)
   await p.getByLabel('Capture Window').click()
   await expect(p.locator('.portrait-sample')).toBeVisible()
   await expect(p.locator('.toast')).toHaveCount(0)
@@ -403,8 +410,9 @@ test('Capture tracks page elements, the edited bitmap survives copying and Save 
   const edited = (await p.getByAltText('Selected area').getAttribute('src'))!
   await expect(menu.getByLabel('Send To')).toBeFocused()
   await p.keyboard.press(mod + '+c')
-  await expect(menu).toHaveCount(0)
-  const save = p.locator('.toast').getByRole('button', { name: 'Save' })
+  await expect(p.getByText('Copied Image', { exact: true })).toBeVisible()
+  await expect(menu).toBeVisible()
+  const save = menu.getByRole('menuitem', { name: 'Save…', exact: true })
   await expect(save).toBeVisible()
   const file = join(d.profile, 'saved-copy.png')
   const matches = await d.app.evaluate(
@@ -421,21 +429,7 @@ test('Capture tracks page elements, the edited bitmap survives copying and Save 
     },
     { out: file, url: edited },
   )
-  // The button moves as its parent springs from 41% to full scale.
-  // Wait for that motion and distinguish a missed click from a bad file.
-  await save.evaluate(async (button) => {
-    await Promise.allSettled(
-      button
-        .closest('.toast')!
-        .getAnimations()
-        .map((a) => a.finished),
-    )
-    button.addEventListener('click', () => (document.body.dataset.captureSave = 'clicked'), {
-      once: true,
-    })
-  })
   await save.click()
-  await expect(p.locator('body')).toHaveAttribute('data-capture-save', 'clicked')
   await expect
     .poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'captureSaveRequested')), {
       message: 'The copied Capture opened its Save dialog',
@@ -449,4 +443,58 @@ test('Capture tracks page elements, the edited bitmap survives copying and Save 
     .toEqual(bytes.length)
   expect((await readFile(file)).equals(bytes)).toBe(true)
   expect(matches).toBe(true)
+  await expect(menu).toBeVisible()
+  await expect(menu.getByLabel('Send To')).toBeFocused()
+  await expect(p.getByAltText('Selected area')).toHaveAttribute('src', edited)
+})
+
+test('a wide capture places the menu over the page, keeps its search field and offers repeated actions', async ({
+  desktop: d,
+}, info) => {
+  await start(d)
+  const p = d.page
+  await p.locator('.dev-toolbar').getByLabel('Capture', { exact: true }).click()
+  const frame = (await p.locator('.capture-field').boundingBox())!
+  await p.mouse.move(frame.x + 30, frame.y + 67)
+  await p.mouse.down()
+  await p.mouse.move(frame.x + frame.width - 31, frame.y + 329, { steps: 7 })
+  await p.mouse.up()
+  const menu = p.getByRole('menu', { name: 'Capture actions' })
+  const copy = menu.getByRole('menuitem', { name: 'Copy', exact: true })
+  await copy.hover()
+  const rect = (await menu.boundingBox())!
+  expect(rect.x).toBeCloseTo(frame.x + 10, 1)
+  expect(rect.y).toBeCloseTo(frame.y + 63, 1)
+  const photo = p.getByAltText('Selected area')
+  const original = await photo.getAttribute('src')
+  await copy.click()
+  const notice = p.getByText('Copied Image', { exact: true })
+  await expect(notice).toBeVisible()
+  await expect(menu.getByLabel('Send To')).toBeFocused()
+  await d.snap(info.outputPath('capture-copied.png'))
+  const tip = (await notice.boundingBox())!
+  expect(tip.height).toBe(42)
+  expect(tip.y).toBe(19)
+  expect(tip.x + tip.width).toBe(await p.evaluate(() => innerWidth - 19))
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showSaveDialog = async () => {
+      Object.assign(globalThis, { cancelledSave: true })
+      return { canceled: true, filePath: '' }
+    }
+  })
+  await menu.getByRole('menuitem', { name: 'Save…', exact: true }).click()
+  await expect.poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'cancelledSave'))).toBe(true)
+  await expect(photo).toHaveAttribute('src', original!)
+  await menu.getByText('Save to Library', { exact: true }).click()
+  await expect(menu.getByRole('menuitem', { name: 'Save to Library' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect.poll(async () => (await d.snapshot()).media.length).toBe(1)
+  await copy.click()
+  await expect(notice).toHaveCount(1)
+  await menu.getByText('Retake').click()
+  await expect(menu).toHaveCount(0)
+  await expect(notice).toHaveCount(0)
+  await expect(p.locator('.cap-instructions')).toBeVisible()
 })
