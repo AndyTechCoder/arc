@@ -1,4 +1,5 @@
 import { get, liveViews, request, type Anchor } from '../store'
+import { peekClose, peekOpen, peekProgress } from '../../shared/peekMotion'
 import type { ID } from '../../shared/types'
 
 type Source = { rect: Anchor; image?: Promise<string | null> }
@@ -11,7 +12,17 @@ function origin(id: ID, area: DOMRect): Source {
   if (target && !target.sourceId) return { rect: target.rect }
   const source = target?.sourceId ? liveViews.get(target.sourceId) : undefined
   if (source?.isConnected && target) {
+    // The link belongs to the unscaled viewport. Invert the presentation
+    // transform around the common center, even for the second pane of a
+    // split or when Escape reverses a half-open card.
     const box = source.getBoundingClientRect()
+    const centerX = area.left + area.width / 2
+    const centerY = area.top + area.height / 2
+    const frame = source.closest('.page-frame')
+    const transform = frame && getComputedStyle(frame).transform
+    const matrix = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform) : undefined
+    const x = centerX + (box.left - centerX) / (matrix?.a || 1)
+    const y = centerY + (box.top - centerY) / (matrix?.d || 1)
     const zoom = source.getZoomFactor()
     const rect = {
       x: Math.max(0, Math.round(target.rect.x * zoom)),
@@ -19,11 +30,16 @@ function origin(id: ID, area: DOMRect): Source {
       width: Math.round(target.rect.width * zoom),
       height: Math.round(target.rect.height * zoom),
     }
-    if (rect.width > 1 && rect.height > 1 && rect.x < box.width && rect.y < box.height) {
-      rect.width = Math.min(rect.width, Math.floor(box.width - rect.x))
-      rect.height = Math.min(rect.height, Math.floor(box.height - rect.y))
+    if (
+      rect.width > 1 &&
+      rect.height > 1 &&
+      rect.x < source.clientWidth &&
+      rect.y < source.clientHeight
+    ) {
+      rect.width = Math.min(rect.width, source.clientWidth - rect.x)
+      rect.height = Math.min(rect.height, source.clientHeight - rect.y)
       return {
-        rect: { ...rect, x: box.x + rect.x, y: box.y + rect.y },
+        rect: { ...rect, x: x + rect.x, y: y + rect.y },
         image: request('linkImage', { id: source.getWebContentsId(), rect }).catch(() => null),
       }
     }
@@ -78,8 +94,21 @@ export function expandPeek(area: HTMLElement, id: ID) {
   )
 }
 
-const easeOut = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(t, 0)), 3)
 const lerp = (a: number, b: number, value: number) => a + (b - a) * value
+const clamp = (v: number) => Math.max(0, Math.min(1, v))
+function interpolate(a: Anchor, b: Anchor, value: number) {
+  return {
+    x: lerp(a.x, b.x, value),
+    y: lerp(a.y, b.y, value),
+    width: Math.max(1, lerp(a.width, b.width, value)),
+    height: Math.max(1, lerp(a.height, b.height, value)),
+  }
+}
+
+const active = new WeakMap<HTMLElement, { stop: () => void; visible: () => Anchor }>()
+export function stopPeekMotion(area: HTMLElement) {
+  active.get(area)?.stop()
+}
 
 export async function animatePeek(id: ID, closing = false) {
   if (!motionEnabled()) return
@@ -87,35 +116,46 @@ export async function animatePeek(id: ID, closing = false) {
   const buttons = document.querySelector<HTMLElement>('.peek-tools')
   if (!card || !buttons || card.dataset.page !== id || !card.parentElement) return
   const area = card.parentElement
-  // If a swipe commits, take the visible frame as the start of the close.
-  const from = closing ? card.getBoundingClientRect() : undefined
+  const { rect: link, image } = origin(id, area.getBoundingClientRect())
+  const timing = closing ? peekClose : peekOpen
+
+  // A close may begin mid-open or during a swipe. The DOM rect includes
+  // the clipped part of a scaled page, so remember the actual aperture.
+  const previous = active.get(area)
+  const from = closing ? (previous?.visible() ?? card.getBoundingClientRect()) : undefined
   const columnFrom = closing ? buttons.getBoundingClientRect() : undefined
+  const columnAlpha = closing ? Number(getComputedStyle(buttons).opacity) : 0
+  const owners = [...area.querySelectorAll<HTMLElement>('.page-frame.visible:not(.peek)')].map((el) => {
+    const style = getComputedStyle(el)
+    const m =
+      style.transform === 'none' ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(style.transform)
+    return { el, x: m.a, y: m.d, opacity: Number(style.opacity) }
+  })
+  previous?.stop()
   for (const el of [card, buttons]) {
-    for (const run of el.getAnimations()) run.cancel()
+    for (const run of el.getAnimations()) if (run.id === 'peek-settle') run.cancel()
     el.style.removeProperty('transform')
   }
   const columnRest = buttons.getBoundingClientRect()
   const box = card.getBoundingClientRect()
   if (!box.width || !box.height) return
-  const { rect: link, image } = origin(id, area.getBoundingClientRect())
-  const time = closing ? 160 : 222
+  const start = from ?? box
+  const rect = (progress: number) => interpolate(link, start, closing ? 1 - progress : progress)
   const frames: Keyframe[] = []
   const controls: Keyframe[] = []
   const pictures: Keyframe[] = []
-  for (let step = 0; step <= 28; step++) {
-    const t = step / 28
-    const ms = t * time
-    const u = closing ? (1 - t) ** 1.45 : easeOut(ms / 205)
-    const v = closing ? u : easeOut((ms - 12) / 210)
-    const cardStart = from ?? box
-    const w = lerp(link.width, cardStart.width, u)
-    const h = lerp(link.height, cardStart.height, v)
-    const dx = lerp(link.x + link.width / 2, cardStart.x + cardStart.width / 2, u) - w / 2 - box.x
-    const dy = lerp(link.y + link.height / 2, cardStart.y + cardStart.height / 2, u) - h / 2 - box.y
+  const shadows: Keyframe[] = []
+  for (const { offset, card: progress, tools, image: picture } of timing.frames) {
+    const { x, y, width: w, height: h } = rect(progress)
+    const dx = x - box.x,
+      dy = y - box.y
     const scale = Math.max(w / box.width, h / box.height, 0.001)
     const translate = 'translate3d(' + dx + 'px,' + dy + 'px,0)'
-    const picture = closing ? Math.max(0, 1 - (time - ms) / 90) ** 1.5 : 1 - easeOut(ms / 75)
+    const open = clamp(closing ? 1 - progress : progress)
+    const stretch = ' scale(' + w / box.width + ',' + h / box.height + ')'
+    const rounding = 8 / scale + 'px'
     frames.push({
+      offset,
       transform: translate + ' scale(' + scale + ')',
       clipPath:
         'inset(0 ' +
@@ -123,11 +163,13 @@ export async function animatePeek(id: ID, closing = false) {
         'px ' +
         Math.max(0, box.height - h / scale) +
         'px 0 round ' +
-        8 / scale +
-        'px)',
-      opacity: closing ? 1 - picture : 0.2 + 0.8 * (1 - picture),
+        rounding +
+        ')',
+      // Keep the website opaque beneath the returning link photograph.
+      opacity: image ? (closing ? clamp(4 * (1 - picture)) : 1) : open,
     })
     controls.push({
+      offset,
       transform:
         'translate3d(' +
         (columnFrom ? columnFrom.x - columnRest.x : dx + w - box.width + 13 * (scale - 1)) +
@@ -136,66 +178,79 @@ export async function animatePeek(id: ID, closing = false) {
         'px,0) scale(' +
         (columnFrom ? columnFrom.height / columnRest.height : scale) +
         ')',
-      opacity: closing ? Math.max(0, 1 - ms / 50) : Math.min(1, Math.max(0, (ms - 60) / 70)),
+      opacity: closing ? columnAlpha * tools : tools,
     })
-    pictures.push({
-      transform: translate + ' scale(' + w / box.width + ',' + h / box.height + ')',
-      opacity: picture,
-    })
+    const borderRadius = (8 * box.width) / w + 'px / ' + (8 * box.height) / h + 'px'
+    pictures.push({ offset, borderRadius, transform: translate + stretch, opacity: picture })
+    shadows.push({ offset, borderRadius, transform: translate + stretch, opacity: open * 0.3 })
   }
   const options: KeyframeAnimationOptions = {
     id: closing ? 'peek-close' : 'peek-open',
-    duration: time,
+    duration: timing.duration,
     fill: closing ? 'forwards' : 'none',
   }
   const motion = card.animate(frames, options)
-  const column = buttons.animate(controls, options)
-  const fade = closing
-    ? [...area.querySelectorAll('.page-frame.visible:not(.peek)')].map((el) =>
-        el.animate(
-          [
-            { opacity: 0.28, transform: getComputedStyle(el).transform },
-            { opacity: 1, transform: 'none' },
-          ],
-          {
-            duration: 160,
-            fill: 'forwards',
-            easing: 'cubic-bezier(.33,1,.67,1)',
-          },
-        ),
-      )
-    : []
+  const runs = [motion, buttons.animate(controls, options)]
+  // The clip on the website also clips its box shadow. Draw the moving
+  // shadow just underneath, in the exact bounds of the visible aperture.
+  const shadow = document.createElement('div')
+  shadow.className = 'peek-motion-shadow'
+  shadow.setAttribute('aria-hidden', 'true')
+  card.before(shadow)
+  runs.push(shadow.animate(shadows, { ...options, id: 'peek-shadow' }))
+  for (const { el, x, y, opacity } of owners) {
+    runs.push(
+      el.animate(
+        timing.frames.map(({ offset, backdrop }) => {
+          const u = closing ? 1 - backdrop : backdrop
+          return {
+            offset,
+            opacity: clamp(lerp(1, opacity, u)),
+            transform: 'scale(' + lerp(1, x, u) + ',' + lerp(1, y, u) + ')',
+          }
+        }),
+        { ...options, id: closing ? 'peek-return' : 'peek-retreat' },
+      ),
+    )
+  }
+
   let overlay: HTMLImageElement | undefined
-  let finished = false
+  const stop = () => {
+    if (active.get(area)?.stop !== stop) return
+    active.delete(area)
+    overlay?.remove()
+    shadow.remove()
+    for (const run of runs) run.cancel()
+  }
+  active.set(area, {
+    stop,
+    visible: () => rect(peekProgress(Number(motion.currentTime), closing).card),
+  })
   void image?.then((url) => {
-    if (!url || finished || get().peek?.id !== id || (!closing && Number(motion.currentTime) > 72))
+    if (
+      !url ||
+      active.get(area)?.stop !== stop ||
+      get().peek?.id !== id ||
+      (!closing && Number(motion.currentTime) > 115)
+    )
       return
     const pic = document.createElement('img')
     pic.setAttribute('aria-hidden', 'true')
     pic.src = url
     pic.className = 'peek-picture'
-    pic.style.cssText =
-      'width:' +
-      box.width +
-      'px;height:' +
-      box.height +
-      'px;top:' +
-      box.top +
-      'px;left:' +
-      box.left +
-      'px'
+    Object.assign(pic.style, {
+      width: box.width + 'px',
+      height: box.height + 'px',
+      top: box.top + 'px',
+      left: box.left + 'px',
+    })
     document.body.appendChild(pic)
     overlay = pic
-    const fx = pic.animate(pictures, options)
+    const fx = pic.animate(pictures, { ...options, id: 'peek-link' })
     fx.currentTime = motion.currentTime
+    runs.push(fx)
   })
   await motion.finished.catch(() => {})
-  finished = true
-  overlay?.remove()
-  if (closing)
-    requestAnimationFrame(() => {
-      motion.cancel()
-      column.cancel()
-      for (const animation of fade) animation.cancel()
-    })
+  if (closing) requestAnimationFrame(stop)
+  else stop()
 }

@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react'
+import { spring as oscillator } from '../../shared/spring'
 import type { ID } from '../../shared/types'
 import { selectTab } from '../../shared/workspace'
 import { current, get, selectInWindow, update } from '../store'
@@ -6,9 +7,6 @@ import { current, get, selectInWindow, update } from '../store'
 // The same 200 ms response, damping ratio 0.5, on both sides of the
 // press. Start a reversal at the presented scale and velocity.
 const duration = 450
-const frequency = (2 * Math.PI) / 0.2
-const decay = frequency * 0.5
-const damped = Math.sqrt(frequency * frequency - decay * decay)
 type Spring = { animation: Animation; at: (ms: number) => [number, number] }
 const running = new Map<HTMLElement, Spring>()
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -26,16 +24,9 @@ function spring(node: HTMLElement, target: number) {
   const previous = running.get(node)
   const [scale, velocity] = previous ? previous.at(Number(previous.animation.currentTime)) : [1, 0]
   previous?.animation.cancel()
-  const a = scale - target
-  const b = (velocity + decay * a) / damped
+  const sample = oscillator(0.2, 0.5, scale, target, velocity)
   function at(ms: number): [number, number] {
-    if (ms >= duration) return [target, 0]
-    const t = ms / 1000
-    const cos = Math.cos(damped * t)
-    const sin = Math.sin(damped * t)
-    const envelope = Math.exp(-decay * t)
-    const offset = (a * cos + b * sin) * envelope
-    return [target + offset, damped * (b * cos - a * sin) * envelope - decay * offset]
+    return ms >= duration ? [target, 0] : sample(ms)
   }
   const frames = Array.from({ length: 55 }, (_, i) => ({ scale: String(at((duration * i) / 54)[0]) }))
   const animation = node.animate(frames, { duration, fill: target === 1 ? 'none' : 'forwards' })

@@ -14,7 +14,7 @@ import { closePeek, promote, changeActivePage, openBar, leavePlayer } from './na
 import { LoadingBar } from './LoadingBar'
 import { watchPeekSwipe } from './peekSwipe'
 import { WebPage } from './WebPage'
-import { animatePeek, expandPeek, measureBackdrop } from './peekMotion'
+import { animatePeek, expandPeek, measureBackdrop, stopPeekMotion } from './peekMotion'
 import { NavControls, PageToolbar, PeekToolbar } from './Toolbar'
 import { InternalPage } from './InternalPage'
 
@@ -264,13 +264,17 @@ export function Panes() {
     const old = priorPeek.current
     priorPeek.current = peekId
     const area = surface.current
-    if (!area || s.mediaFullscreen) return
+    if (!area) return
+    if (s.mediaFullscreen) return stopPeekMotion(area)
     if (peekId) return measureBackdrop(area)
     if (old && old === page?.id && !split) expandPeek(area, old)
     return
   }, [peekId, page?.id, split, s.mediaFullscreen])
   useLayoutEffect(() => {
-    if (peekId && s.peekNew === peekId) void animatePeek(peekId)
+    const area = surface.current
+    if (!area || !peekId || s.mediaFullscreen) return
+    if (s.peekNew === peekId) void animatePeek(peekId)
+    return () => stopPeekMotion(area)
   }, [peekId, s.peekNew])
   return (
     <main

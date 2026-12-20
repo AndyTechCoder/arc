@@ -295,24 +295,31 @@ webview {
   z-index: 12;
   cursor: default;
 }
+/* Leave the Mac frame's two/three-point resize band out of dismissal. */
+.mac .peek-backdrop {
+  inset: -8px -7px -7px -10px;
+}
 .panes {
   --peek-left: calc(10% + 1px);
   --peek-width: calc(80% + 8px);
 }
-.sidebar-hidden .panes {
+.sidebar-hidden /* Leave the Mac frame's two/three-point resize band out of dismissal. */
+.mac .peek-backdrop {
+  inset: -8px -7px -7px -10px;
+}
+.panes {
   --peek-left: calc(10% - 8px);
   --peek-width: calc(80% + 16px);
 }
 .panes.has-peek:not(.media-fullscreen) > .page-frame.visible:not(.peek) {
-  opacity: 0.28;
+  opacity: 0.3;
   pointer-events: none;
   transform: scale(var(--peek-back-scale, 1));
   transform-origin: var(--peek-back-origin, center);
-  transition:
-    opacity 180ms cubic-bezier(0.33, 1, 0.67, 1),
-    transform 180ms cubic-bezier(0.33, 1, 0.67, 1);
 }
+.peek-motion-shadow,
 .page-frame.peek {
+  position: absolute;
   z-index: 13;
   top: 2px;
   left: var(--peek-left);
@@ -320,12 +327,18 @@ webview {
   height: calc(100% - 4px);
   transform-origin: top left;
   --frame-radius: 8px;
-  box-shadow:
-    0 12px 36px #0003,
-    0 1px 5px #0001;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 30%);
+}
+.peek-motion-shadow {
+  background: transparent;
+  pointer-events: none;
+  border-radius: var(--frame-radius);
+  box-shadow: 0 12px 36px black;
+  opacity: 0;
 }
 .peek-picture {
   position: fixed;
+  object-fit: fill;
   z-index: 80;
   transform-origin: top left;
   pointer-events: none;

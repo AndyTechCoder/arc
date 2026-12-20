@@ -276,3 +276,96 @@ test('a swipe on the area beside Peek can reverse, settle, or commit without cha
   await d.ready('Hotel de Russie')
   expect((await d.snapshot()).archive[0].reason).toBe('peek')
 })
+
+test('Peek follows the measured springs and returns to the exact link in the unscaled page', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await d.guest(
+    `document.querySelector('#link').style.cssText='position:fixed;bottom:54px;right:28px;width:124px;height:31px;margin:0;background:#e04828;color:white'; true`,
+  )
+  const source = (await p.locator('.page-frame.active webview').boundingBox())!
+  const link = { x: source.x + source.width - 152, y: source.y + source.height - 85 }
+  const owner = p.locator('.page-frame.visible:not(.peek)')
+  const original = (await owner.boundingBox())!
+  await p.evaluate(() => {
+    const original = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const effect = original.apply(this, args)
+      if (effect.id.startsWith('peek-')) {
+        effect.pause()
+        effect.currentTime = 0
+      }
+      return effect
+    }
+  })
+  const sample = (ms: number) =>
+    p.evaluate((ms) => {
+      for (const motion of document.getAnimations()) {
+        if (motion.id.startsWith('peek-')) motion.currentTime = ms
+      }
+      const read = (s: string) => {
+        const el = document.querySelector(s)!
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return { x, y, width, height, opacity: Number(getComputedStyle(el).opacity) }
+      }
+      return {
+        link: read('.peek-picture'),
+        page: read('.page-frame.visible:not(.peek)'),
+        card: read('.page-frame.visible.peek'),
+        tools: read('.peek-tools'),
+        shadow: read('.peek-motion-shadow'),
+      }
+    }, ms)
+  const finish = () =>
+    p.evaluate(() => {
+      for (const motion of document.getAnimations()) if (motion.id.startsWith('peek-')) motion.finish()
+    })
+  await d.guestClick('#link', ['shift'])
+  const picture = p.locator('.peek-picture')
+  await expect(picture).toBeAttached()
+  await expect(picture).toHaveCSS('object-fit', 'fill')
+  const start = await sample(0)
+  expect(start.link.x).toBeCloseTo(link.x, 1)
+  expect(start.link.y).toBeCloseTo(link.y, 1)
+  expect(start.link.width).toBeCloseTo(124, 1)
+  expect(start.link.height).toBeCloseTo(31, 1)
+  expect(start.page.opacity).toEqual(1)
+  expect(start.page.x).toBeCloseTo(original.x, 1)
+  const early = await sample(40)
+  expect(early.link.opacity).toBeCloseTo(0.373, 2)
+  expect(early.tools.opacity).toBe(0)
+  expect(early.shadow.opacity).toBeCloseTo(0.3 * 0.292, 2)
+  await d.snap(info.outputPath('peek-open-40.png'))
+  const near = await sample(147)
+  const rest = await sample(409)
+  expect((near.card.x - link.x) / (rest.card.x - link.x)).toBeCloseTo(0.949, 2)
+  expect((near.page.x - original.x) / 9).toBeCloseTo(0.957, 2)
+  expect(near.tools.opacity).toBe(1)
+  expect(rest.page.opacity).toBeCloseTo(0.3, 3)
+  const over = await sample(245)
+  expect((over.card.x - link.x) / (rest.card.x - link.x)).toBeCloseTo(1.0044, 3)
+  await finish()
+  await expect(picture).toHaveCount(0)
+  await d.ready('Italian Gardens')
+  await d.guestKey('Escape')
+  await expect(picture).toBeAttached()
+  const mid = await sample(76)
+  expect(mid.link.opacity).toBe(0)
+  expect(mid.tools.opacity).toBe(0)
+  const closing = await sample(119)
+  expect(closing.link.opacity).toBeCloseTo(0.531, 2)
+  await d.snap(info.outputPath('peek-close-119.png'))
+  const end = await sample(260)
+  expect(end.link.x).toBeCloseTo(link.x, 1)
+  expect(end.link.y).toBeCloseTo(link.y, 1)
+  expect(end.link.opacity).toBe(1)
+  expect(end.page.opacity).toBe(1)
+  await finish()
+  await expect(p.locator('.page-frame.peek,.peek-picture,.peek-motion-shadow')).toHaveCount(0)
+  await expect.poll(() => owner.boundingBox()).toEqual(original)
+})
