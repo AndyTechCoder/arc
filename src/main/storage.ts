@@ -47,7 +47,13 @@ export class WorkspaceStore {
       if (!existsSync(filename)) continue
       try {
         const data = validateWorkspace(JSON.parse(readFileSync(filename, 'utf8')))
-        data.settings = { ...defaults(), ...data.settings, ...maxDefaults(data.settings) }
+        // The first builds used one switch for both EasyList and EasyPrivacy.
+        data.settings = {
+          ...defaults(),
+          ...data.settings,
+          blockTrackers: data.settings.blockTrackers ?? data.settings.blockAds ?? true,
+          ...maxDefaults(data.settings),
+        }
         for (const profile of data.profiles) upgradeSearches(profile)
         this.data = data
         this.dirty = filename !== this.file

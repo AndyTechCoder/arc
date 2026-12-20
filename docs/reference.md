@@ -136,7 +136,7 @@ Arc 1.178.2 ships [EasyList](https://github.com/easylist/easylist/commit/202302a
 
 [Measurements on Arc 1.177](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#what-little-arcs-page-gets-boosts-blocking-theme-data-arc-11770-15-dec-2026-pauls-arc) used a named host, an IP address, an EasyList ad slot and a OneTrust notice. The same checks run on loopback in `tests/e2e/filters.spec.ts`. They also cover dynamic content, independent per-site exceptions, script requests and a second notice unique to the AdGuard list.
 
-The bundled lists are fixed snapshots. The current implementation matches subresource requests and injects ordinary CSS into top-level web pages. It omits scriptlets, extended selectors, automatic updates, regional subscriptions, and proprietary lists. Results differ on some sites.
+The bundled lists are fixed snapshots. Settings also lists 41 public subscriptions from the 1.178.2 block-list manifest. Optional downloads use the upstream hosts, avoiding dependence on the original mirror. All 41 produced readable indexes in a local check on December 20. Some publishers distribute multiple rule files. The app uses a fixed file list and ignores further includes. It matches subresource requests and injects ordinary CSS into top-level web pages. It omits scriptlets, extended selectors, automatic updates and proprietary lists. The advanced dialog layout, per-Profile chooser and download prompts are reconstructions. Results differ on some sites.
 
 ## Site shortcuts and Peek
 
@@ -459,6 +459,8 @@ The [light](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settings-wind
 ### General, Previews and updates
 
 The [General pane](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settings-window/arc-light-general.png) has 73 and 90 pt cards. The [Previews sheet](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settings-window/arc-general-previews-sheet.png) is 422 pt across with a 28.5 pt checkbox pitch, a 16 pt checkmark field and a 91.5 pt Done button. The sheet uses the document top layer. The controls are keyboard accessible and return focus to their opener. Learn more explains how this browser obtains mail and calendar information.
+
+In the [later General recording](https://github.com/user-attachments/assets/24060e49-13e3-429f-9a15-1f1f63d6e2e2), the blocker card starts at (64, 287) in the 684 × 650 pt window. Its switches start at x 574 and y 342, 379 and 416. A 45 pt prompt to manage overlapping blockers brings the total height to 245 pt. The desktop build identifies common blockers by extension ID or an exact known name. Disabling the built-in blocker affects advertising and tracking rules independently of the cookie switch.
 
 The [update observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) include the installed and available states, a heart and an action opening release notes. The reference banner itself wasn’t captured. Our banner’s dimensions and animation are estimates. Because builds have no trusted automatic installer, the opt-in switch checks for published builds and the notice opens a manual review window. A newer numbered installation can show a GitHub comparison with the earlier installed commit. Source checkouts show the latest successful build without making claims about which version is newer.
 

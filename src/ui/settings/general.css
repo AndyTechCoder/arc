@@ -154,3 +154,144 @@
   background: #ffffff13;
   box-shadow: inset 0 0 0 0.75px #ffffff39;
 }
+
+.general-settings .blocker-card .pref-field {
+  min-height: 43px;
+  padding-block: 9px 10px;
+}
+.general-settings .blocker-card .pref-field:not(:first-child) {
+  min-height: 45px;
+  padding-block: 10px;
+  border-image: none;
+}
+.general-settings .blocker-card .pref-field.short {
+  min-height: 37px;
+  padding-block: 10px;
+}
+.general-settings .blocker-card .pref-field:first-child .pref-name {
+  font-weight: 690;
+}
+.general-settings .blocker-card .pref-field:nth-child(5) .pref-name {
+  max-width: none;
+  margin-right: 0;
+}
+.general-settings .blocker-card .pref-field .pref-button {
+  padding-inline: 12px;
+  width: auto;
+}
+.general-settings .blocker-card .pref-field:first-child .pref-button {
+  width: 93px;
+}
+.general-settings .blocker-card .pref-field:nth-child(5) .pref-button {
+  width: 142px;
+}
+.general-settings .blocker-card .pref-field:nth-child(6) {
+  background: rgb(var(--panel-rgb) / 0.055);
+  border-radius: 0 0 5px 5px;
+}
+.general-settings .blocker-card .pref-field:nth-child(6) .pref-button {
+  width: 106px;
+  background: rgb(var(--panel-rgb) / 0.07);
+}
+.general-settings .blocker-card .pref-field:nth-child(6) .pref-name {
+  max-width: none;
+}
+.dark.dark-desktop .general-settings {
+  --pref-line: #303030;
+  --pref-card: #1e1e1e;
+  --pref-button: #292929;
+}
+.settings .source-lists {
+  max-height: min(373px, calc(100vh - 310px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 4px 6px;
+  margin-inline: -4px;
+  scrollbar-width: thin;
+  scroll-padding-top: 32px;
+  border-block: 1px solid var(--pref-line);
+  gap: 4px;
+}
+.settings .source-lists h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-size: 11px;
+  color: var(--sheet-subtle);
+  background: #fafbff;
+  padding: 9px 0 7px;
+  margin: 0;
+}
+.night .source-lists h3 {
+  background: #161d30;
+}
+.dark.dark-desktop .settings-window .dialog-sheet.info.night,
+.dark.dark-desktop .settings-window .dialog-sheet.previews.night,
+.dark.dark-desktop .source-lists h3 {
+  background: #252525;
+}
+.filter-item {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 31px;
+}
+.filter-item .checkbox {
+  flex: 1;
+  text-align: left;
+  padding-block: 5px;
+}
+.filter-item .checkbox i {
+  flex: none;
+}
+.filter-item .source-icon {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  color: var(--sheet-subtle);
+  border-radius: 6px;
+}
+.filter-item .source-icon:hover {
+  background: var(--sheet-tint);
+  color: var(--pref-blue);
+}
+.settings .dialog-sheet .source-detail .preview-more,
+.settings .dialog-sheet .blocker-options + .preview-more {
+  margin-top: 10px;
+}
+.settings .dialog-sheet p[role='alert'] {
+  color: #db4841;
+}
+.settings .dialog-sheet .blocker-options {
+  margin-block: 13px;
+  max-height: 282px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.blocker-options fieldset {
+  border: 1px solid var(--pref-line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  margin: 0 0 10px;
+  min-width: 0;
+}
+.blocker-options legend {
+  font-weight: 630;
+  padding: 0 4px;
+}
+.blocker-options label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 30px;
+}
+.blocker-options input[type='radio'] {
+  accent-color: var(--pref-blue);
+  margin: 0;
+}
+
+.general-settings .blocker-card .pref-field:nth-child(5) {
+  min-height: 44px;
+  padding-block: 9px 10px;
+}

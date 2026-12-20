@@ -46,6 +46,8 @@ export function separateWorkspace(
       animations: s.animations,
       sounds: s.sounds,
       blockAds: s.blockAds,
+      blockTrackers: s.blockTrackers,
+      filterLists: { ...s.filterLists },
       blockCookieBanners: s.blockCookieBanners,
       askDownload: s.askDownload,
       peek: s.peek,

@@ -18,7 +18,8 @@ https://easylist.to/easylist/easyprivacy.txt
 License statement at https://easylist.to/pages/licence.html
 Distributed under Creative Commons Attribution-ShareAlike 3.0 Unported
 https://creativecommons.org/licenses/by-sa/3.0/
-The ads.bin index combines EasyList with EasyPrivacy under those terms.
+EasyList.txt and ads.bin
+EasyPrivacy.txt and trackers.bin
 
 Easylist Cookie List (CookieMonster by Fanboy)
 Fanboy and The EasyList authors (https://easylist.to/)

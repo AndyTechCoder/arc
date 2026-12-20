@@ -154,7 +154,8 @@ function WebControls({ panel }: SiteProps) {
   const site = profile.sites[origin]
   const boosts = s.data.boosts.filter((b) => b.profileId === profile.id && b.host === hostOf(page.url))
   const dev = developer(page, s)
-  const blocked = prefs.blockAds && site?.blockAds !== false
+  const blocking = (prefs.blockAds || prefs.blockTrackers) && !profile.useExtensionBlocker
+  const blocked = blocking && site?.blockAds !== false
   const pip = prefs.pictureInPicture && site?.pictureInPicture !== false
   const secure = url.protocol === 'https:' && !status?.error
   const incognito = s.options.mode === 'incognito'
@@ -333,8 +334,8 @@ function WebControls({ panel }: SiteProps) {
                 enabled={blocked}
                 subtitle={blocked ? 'On' : 'Off'}
                 onClick={() => {
-                  if (!prefs.blockAds) {
-                    toast('Turn on ad blocking in More Settings → Security.')
+                  if (!blocking) {
+                    toast('The built-in ad blocker is off. You can change this in Settings.')
                     return
                   }
                   siteEdit(profile.id, origin, (v) => {

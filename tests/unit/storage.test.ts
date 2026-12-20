@@ -243,3 +243,23 @@ test('a restarted Library marks orphaned transfers interrupted and never replays
     rmSync(folder, { recursive: true, force: true })
   }
 })
+
+test('splitting ad and tracker switches preserves the old value and later independent choices', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'content-filter-'))
+  try {
+    const data = new WorkspaceStore().data
+    const { blockTrackers: _, ...old } = data.settings
+    const path = join(dir, 'Sidebar.json')
+    for (const blockAds of [false, true]) {
+      writeFileSync(path, JSON.stringify({ ...data, settings: { ...old, blockAds } }))
+      assert.equal(new WorkspaceStore(dir).data.settings.blockTrackers, blockAds)
+      writeFileSync(
+        path,
+        JSON.stringify({ ...data, settings: { ...old, blockAds, blockTrackers: !blockAds } }),
+      )
+      assert.equal(new WorkspaceStore(dir).data.settings.blockTrackers, !blockAds)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

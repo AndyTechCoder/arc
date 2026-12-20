@@ -1,3 +1,4 @@
+import { BlockerSettings } from './BlockerSettings'
 import { useRef, useState } from 'react'
 import { CheckBox, Toggle } from '../common/Controls'
 import { DialogSheet } from '../common/DialogSheet'
@@ -112,6 +113,7 @@ export function General() {
           </button>
         </Row>
       </Card>
+      <BlockerSettings />
       {sheet && <GeneralHelp previews={sheet === 'previews'} close={() => show(undefined)} />}
     </>
   )

@@ -142,6 +142,7 @@ export interface Profile {
   siteSearchSpace?: boolean
   pinnedExtensions?: ID[]
   extensionDeveloperMode?: boolean
+  useExtensionBlocker?: string
   pinNewExtensions?: boolean
   extensionShortcuts?: Record<string, string>
   suggest?: boolean
@@ -204,7 +205,10 @@ export interface Preferences {
   routes: Route[]
   pictureInPicture: boolean
   blockAds: boolean
+  blockTrackers: boolean
   blockCookieBanners: boolean
+  filterLists?: Record<string, boolean>
+  filterRevision?: number
   boosts: boolean
   animations: boolean
   sounds: boolean

@@ -10,7 +10,8 @@ const versions = {
   AdGuardCookies: 'e7f588cf7b5f69f7eb641bdc34f1ef8d1b4a9fae13d739ef29da4bdd51de1a60',
 }
 const groups = {
-  ads: ['EasyList', 'EasyPrivacy'],
+  ads: ['EasyList'],
+  trackers: ['EasyPrivacy'],
   fanboy: ['CookieMonster'],
   adguard: ['AdGuardCookies'],
 }

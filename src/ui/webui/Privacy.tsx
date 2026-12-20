@@ -3,10 +3,23 @@ import { Cookie, LockKeyhole, ShieldCheck, SlidersHorizontal, Trash2 } from 'luc
 import { HOUR } from '../../shared/workspace'
 import type { ClearKind } from '../../shared/bridge'
 import { execute } from '../browser/actions'
-import { notifyError, request, toast } from '../store'
-import { Group, Jump, Row, Setting, type SectionProps } from './Rows'
+import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
+import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
+import { Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
 import { SecureDNS } from './SecureDNS'
 import { Permissions } from './Permissions'
+
+function Protection({ name, label, detail }: { name: BlockingSwitch; label: string; detail: string }) {
+  const value = useUI((s) => s.data.settings[name])
+  return (
+    <Switch
+      label={label}
+      detail={detail}
+      value={value}
+      change={(next) => patchWorkspace((d) => setBlocking(d.settings, name, next))}
+    />
+  )
+}
 
 function DeleteData({ profile, go }: SectionProps) {
   const [items, change] = useState<ClearKind[]>(['history', 'cache'])
@@ -122,7 +135,7 @@ export function Privacy(props: SectionProps) {
           />
         </Group>
         <Group>
-          <Setting
+          <Protection
             label="Block cookie banners"
             name="blockCookieBanners"
             detail="Hide common cookie requests using local filter lists."
@@ -136,10 +149,15 @@ export function Privacy(props: SectionProps) {
     return (
       <>
         <h3>Protection</h3>
-        <Setting
-          label="Block common ads and trackers"
+        <Protection
+          label="Block common ads"
           name="blockAds"
-          detail="Use local filter lists. To allow ads on a site, open its Site Control Center."
+          detail="To allow ads and trackers on a site, open its Site Control Center."
+        />
+        <Protection
+          label="Block trackers"
+          name="blockTrackers"
+          detail="Block known tracking requests using local filter lists."
         />
         <Setting
           label="Enable Boosts on websites you visit"

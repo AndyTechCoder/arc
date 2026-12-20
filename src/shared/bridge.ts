@@ -337,6 +337,7 @@ export interface Requests {
       profileId: ID
       op:
         | 'list'
+        | 'activeBlockers'
         | 'add'
         | 'remove'
         | 'open'
@@ -380,6 +381,7 @@ export interface Requests {
   suggestTopics: [ID, import('./todayGroups').Assignment[]]
   suggestPin: [ID, import('./tidy').PinNames | undefined]
   translationPack: [{ from: string; to: string }, import('./languages').TranslationPack]
+  filterStorage: [{ op: 'list' } | { op: 'install' | 'remove'; id: string }, Record<string, number>]
   translationStorage: [{ clear?: boolean }, number]
   firstPaint: [undefined, void]
   endDim: [undefined, void]

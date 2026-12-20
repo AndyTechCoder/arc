@@ -367,7 +367,16 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const styleKey = useRef<string>('')
   const site = profile?.sites[webURL(page?.url ?? '')?.origin ?? '']
   const lastFilters = useRef<{ view: Electron.WebviewTag; revision: string } | undefined>(undefined)
-  const revision = [settings.blockAds, site?.blockAds, settings.blockCookieBanners, page?.url].join('|')
+  const revision = [
+    settings.blockAds,
+    settings.blockTrackers,
+    profile?.useExtensionBlocker,
+    site?.blockAds,
+    settings.blockCookieBanners,
+    settings.filterRevision,
+    JSON.stringify(settings.filterLists),
+    page?.url,
+  ].join('|')
   useEffect(() => {
     if (!doc || doc.view !== liveViews.get(id)) return
     const prior = lastFilters.current

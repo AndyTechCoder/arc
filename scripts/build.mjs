@@ -63,6 +63,7 @@ const [, , main, ui] = await Promise.all([
       'saved-data': 'src/preload/savedData.ts',
       main: 'src/main/index.ts',
       'history-worker': 'src/main/historyWorker.ts',
+      'filter-worker': 'src/main/filterWorker.ts',
       'history-import': 'src/main/historyImportWorker.ts',
       shell: 'src/preload/shell.ts',
       guest: 'src/preload/guest.ts',

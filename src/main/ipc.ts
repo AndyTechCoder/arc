@@ -1,3 +1,4 @@
+import { filterStorage } from './filters'
 import { appearance } from './appearance'
 import { closingControls } from './desktopFrame'
 import { libraryMedia } from './libraryMedia'
@@ -566,6 +567,7 @@ export function serveIPC(
     shareCapture,
     media: mediaAction,
     libraryMedia,
+    filterStorage,
     extensions,
     extensionSize,
     extensionMenu,

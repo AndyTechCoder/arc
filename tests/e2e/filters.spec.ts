@@ -27,7 +27,7 @@ async function preference(d: Desktop, cookies: boolean, enabled: boolean) {
   await d.open('arc://settings/' + (cookies ? 'privacy' : 'security'))
   const settings = d.page.locator('.web-settings')
   const option = settings.getByRole('switch', {
-    name: cookies ? 'Block cookie banners' : 'Block common ads and trackers',
+    name: cookies ? 'Block cookie banners' : 'Block common ads',
     exact: true,
   })
   await expect(option).toHaveAttribute('aria-checked', String(!enabled))
@@ -116,4 +116,161 @@ test('bare IP addresses skip element hiding', async ({ desktop: d }) => {
   await d.open(d.url + 'filters')
   await d.ready('Filter test')
   await expect.poll(() => status(d)).toEqual({ ...regular, ad: true })
+})
+
+async function general(d: Desktop) {
+  const next = d.app.waitForEvent('window')
+  await d.page.evaluate(() => window.arc.request('openWindow', { mode: 'settings', section: 'General' }))
+  const p = await next
+  await expect(p.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true')
+  await p.evaluate(async () => {
+    await document.fonts.ready
+    await Promise.allSettled(document.getAnimations().map((a) => a.finished))
+  })
+  return p
+}
+
+test('General keeps advertising, tracking and cookie filters independent without discarding an edit', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open(example(d))
+  await d.ready('Filter test')
+  await expect.poll(() => status(d)).toEqual(regular)
+  await d.guest("document.querySelector('#draft').value='keep my work'")
+  const p = await general(d)
+  const card = p.locator('.blocker-card')
+  expect(await card.boundingBox()).toEqual({ x: 64, y: 287, width: 556, height: 200 })
+  const ads = card.getByRole('switch', { name: 'Block Ads' })
+  const trackers = card.getByRole('switch', { name: 'Block Trackers' })
+  const cookies = card.getByRole('switch', { name: 'Block Cookie Banners' })
+  expect(await ads.boundingBox()).toEqual({ x: 574, y: 342, width: 36, height: 16 })
+  expect(await trackers.boundingBox()).toMatchObject({ y: 379 })
+  expect(await cookies.boundingBox()).toMatchObject({ y: 416 })
+  await expect(ads).toBeChecked()
+  await expect(trackers).toBeChecked()
+  await expect(cookies).not.toBeChecked()
+  await card.getByRole('button', { name: 'About blocking cookie banners' }).click()
+  await expect(p.getByRole('dialog')).toContainText('may cause pages to load incorrectly')
+  await p.keyboard.press('Escape')
+  await ads.click()
+  await expect.poll(() => status(d)).toEqual({ ...regular, ad: true, draft: 'keep my work' })
+  const resources = async () =>
+    d.guest(`(async()=>{
+    const requests = ['/ads/cbr.js','/_lib/ga.js','/cookie-notice-demo.js','/ordinary.js']
+    return Promise.all(requests.map(async path=>{
+      const script=document.createElement('script')
+      return new Promise(resolve=>{
+        script.onload=()=>resolve(true)
+        script.onerror=()=>resolve(false)
+        script.src=path
+        document.body.appendChild(script)
+      })
+    }))
+  })()`)
+  expect(await resources()).toEqual([true, false, true, true])
+  await ads.click()
+  await trackers.click()
+  await cookies.click()
+  await expect
+    .poll(() => status(d))
+    .toMatchObject({ ad: false, cookie: false, draft: 'keep my work', consent: false })
+  expect(await resources()).toEqual([false, true, false, true])
+  await card.getByRole('button', { name: 'Turn Off All' }).click()
+  await expect.poll(() => status(d)).toMatchObject({ ad: true, cookie: true, draft: 'keep my work' })
+  expect(await resources()).toEqual([true, true, true, true])
+  await card.getByRole('button', { name: 'Turn On All' }).click()
+  await expect.poll(() => status(d)).toMatchObject({ ad: false, cookie: false, draft: 'keep my work' })
+  expect(await resources()).toEqual([false, false, false, true])
+  await p.screenshot({ path: info.outputPath('all-filters.png') })
+  await p.getByRole('button', { name: 'Ad Block Settings…' }).click()
+  const dialog = p.getByRole('dialog', { name: 'Advanced Ad Block Settings' })
+  await expect(dialog.getByRole('checkbox')).toHaveCount(45)
+  await p.screenshot({ path: info.outputPath('ad-block-settings.png'), animations: 'disabled' })
+  await dialog.getByRole('checkbox', { name: 'AdGuard – Cookie Notices', exact: true }).click()
+  await dialog.getByRole('checkbox', { name: 'CookieMonster by Fanboy' }).click()
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(cookies).not.toBeChecked()
+  await expect.poll(() => status(d)).toMatchObject({ ad: false, cookie: true, draft: 'keep my work' })
+  await cookies.click()
+  await expect.poll(() => status(d)).toMatchObject({ ad: false, cookie: false, draft: 'keep my work' })
+  await p.close()
+  await d.restart()
+  await d.open(example(d))
+  await d.ready('Filter test')
+  await expect.poll(() => status(d)).toEqual({ ...regular, cookie: false, loaded: ['/ordinary.js'] })
+})
+
+test('downloaded rules require a choice, survive failed updates and restart, and can be removed locally', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open(example(d))
+  await d.ready('Filter test')
+  const marker = "document.querySelector('.postcard-sponsor')?.offsetHeight"
+  const addSponsor = () =>
+    d.guest(
+      `document.body.insertAdjacentHTML('beforeend','<aside class="postcard-sponsor">Offer</aside>')`,
+    )
+  await addSponsor()
+  await expect.poll(() => d.guest<number>(marker)).toBeGreaterThan(0)
+  await d.app.evaluate(({ net }) => {
+    const calls: { url: string; credentials?: string; redirect?: string }[] = []
+    Object.assign(net, { filterCalls: calls })
+    const list =
+      '[Adblock Plus 2.0]\n##.postcard-sponsor\n/ordinary.js$script\nnews.localhost##+js(set, bad, true)'
+    const handler: typeof fetch = async (url, init) => {
+      calls.push({ url: String(url), credentials: init?.credentials, redirect: init?.redirect })
+      return calls.length === 1
+        ? new Response(list)
+        : new Response('<html>Publisher unavailable</html>', { status: 503 })
+    }
+    Object.assign(net, { fetch: handler })
+    globalThis.fetch = handler
+  })
+  const calls = () => d.app.evaluate(({ net }) => Reflect.get(net, 'filterCalls'))
+  const p = await general(d)
+  await p.getByRole('button', { name: 'Ad Block Settings…' }).click()
+  const dialog = p.getByRole('dialog', { name: 'Advanced Ad Block Settings' })
+  const check = dialog.getByRole('checkbox', { name: 'EasyList Germany', exact: true })
+  await check.click()
+  await expect(dialog).toContainText('easylist.to')
+  await p.screenshot({ path: info.outputPath('list-consent.png'), animations: 'disabled' })
+  expect(await calls()).toEqual([])
+  await dialog.getByRole('button', { name: 'Back to lists' }).click()
+  await expect(check).not.toBeChecked()
+  await check.click()
+  await dialog.getByRole('button', { name: 'Download', exact: true }).click()
+  await expect(check).toBeChecked({ timeout: 12000 })
+  expect(await calls()).toEqual([
+    {
+      url: 'https://easylist.to/easylistgermany/easylistgermany.txt',
+      credentials: 'omit',
+      redirect: 'error',
+    },
+  ])
+  await expect.poll(() => d.guest(marker)).toBe(0)
+  await dialog.getByRole('button', { name: 'Update EasyList Germany' }).click()
+  await dialog.getByRole('button', { name: 'Download', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('existing rules')
+  expect(await d.guest(marker)).toBe(0)
+  await p.close()
+  await d.restart()
+  await d.open(example(d))
+  await d.ready('Filter test')
+  await addSponsor()
+  await expect.poll(() => d.guest(marker)).toBe(0)
+  await expect.poll(() => status(d)).toEqual({ ...regular, loaded: ['/cookie-notice-demo.js'] })
+  expect(await d.guest('!!window.bad')).toBe(false)
+  const next = await general(d)
+  await next.getByRole('button', { name: 'Ad Block Settings…' }).click()
+  const saved = next.getByRole('checkbox', { name: 'EasyList Germany', exact: true })
+  await expect(saved).toBeChecked()
+  await saved.click()
+  await expect.poll(() => d.guest<number>(marker)).toBeGreaterThan(0)
+  await next.getByRole('button', { name: 'Remove download for EasyList Germany' }).click()
+  await expect(next.getByRole('button', { name: 'Download EasyList Germany' })).toBeVisible()
+  await expect
+    .poll(() => next.evaluate(() => window.arc.request('filterStorage', { op: 'list' })))
+    .toEqual({})
 })

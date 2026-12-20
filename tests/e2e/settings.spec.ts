@@ -36,9 +36,9 @@ test('Settings uses a fixed frame, precise cards, independent Profiles and immed
   const card = page.locator('.pref-card').first()
   await expect(card).toBeVisible()
   await page.screenshot({ path: info.outputPath('general.png') })
-  await expect(page.locator('.general-settings > .pref-card')).toHaveCount(2)
+  await expect(page.locator('.general-settings > .pref-card')).toHaveCount(3)
   expect(await card.boundingBox()).toEqual({ x: 64, y: 108, width: 556, height: 73 })
-  expect(await page.locator('.general-settings > .pref-card').last().boundingBox()).toEqual({
+  expect(await page.locator('.general-settings > .pref-card').nth(1).boundingBox()).toEqual({
     x: 64,
     y: 189,
     width: 556,

@@ -1,3 +1,4 @@
+import { knownBlocker } from '../shared/contentBlocking'
 import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
 import { isDeviceType } from '../shared/devices'
 import { updateStore } from './extensionUpdate'
@@ -5,7 +6,7 @@ import { extensionWindow } from './extensionWindow'
 import { dialog, session, shell, type Session, type WebContents } from 'electron'
 import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
-import { changeExtensionPin } from './extensionPreferences'
+import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkGrants, permissionKeys, setGrant } from '../shared/permissions'
@@ -188,6 +189,9 @@ export function profileForSession(ctx: WindowContext, ses: Session) {
 export async function extensions(ctx: WindowContext, args: Requests['extensions'][0]) {
   const { profileId, op, id } = args
   if (ctx.options.mode === 'incognito') return []
+  // Visiting General shouldn't launch extension workers for dormant Profiles.
+  if (op === 'activeBlockers' && !initialized.has(session.fromPartition(partition(profileId, false))))
+    return []
   const ses = profileSession(ctx, profileId)
   await installed(ses)
   const api = ses.extensions
@@ -276,6 +280,12 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     if (!api.getExtension(id)) changeExtensionPin(ctx, profileId, id, false)
   }
   const all = await enabledExtensions(ses)
+  if (op === 'activeBlockers') return all.filter(knownBlocker)
+  restoreContentBlocker(
+    ctx,
+    profileId,
+    all.map((ext) => ext.id),
+  )
   if (op === 'add' || op === 'remove' || op === 'enable' || op === 'disable')
     ctx.library.put(
       'extensions-' + profileId,

@@ -449,3 +449,61 @@ test('named shortcut with only a content script receives the active tab without 
   )
   await options.close()
 })
+
+test('General can keep one blocker per Profile, restore built-in protection, and leave unrelated extensions alone', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const { profileId, loaded } = await add(d, ['Adblock Plus', 'Travel', 'uBlock Origin'])
+  const ubo = loaded.find((x) => x.name === 'uBlock Origin')!
+  const other = loaded.find((x) => x.name === 'Adblock Plus')!
+  const list = () =>
+    d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list', manager: true }),
+      profileId,
+    )
+  const next = d.app.waitForEvent('window')
+  await d.page.evaluate(() => window.arc.request('openWindow', { mode: 'settings', section: 'General' }))
+  const p = await next
+  await expect(p.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true')
+  await p.evaluate(async () => {
+    await document.fonts.ready
+    await Promise.allSettled(document.getAnimations().map((a) => a.finished))
+  })
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) =>
+    w.webContents.send('arc:notice:appearance', { dark: true, systemDark: true, accent: '#ff454d' }),
+  )
+  await expect(p.locator('.settings.dark-desktop.dark')).toBeVisible()
+  const speed = p.getByRole('button', { name: 'Speed up Arc' })
+  await expect(speed).toBeVisible()
+  expect(await p.locator('.blocker-card').boundingBox()).toMatchObject({
+    x: 64,
+    y: 287,
+    width: 556,
+    height: 245,
+  })
+  await p.screenshot({ path: info.outputPath('blocker-card-dark.png'), animations: 'disabled' })
+  await speed.click()
+  const dialog = p.getByRole('dialog', { name: 'Speed up Arc by choosing one ad blocker' })
+  await expect(dialog.getByRole('radio')).toHaveCount(3)
+  await dialog.getByRole('radio', { name: 'uBlock Origin' }).check()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect((await list()).filter((x) => x.disabled)).toHaveLength(0)
+  await speed.click()
+  await dialog.getByRole('radio', { name: 'uBlock Origin' }).check()
+  await dialog.getByRole('button', { name: 'Confirm' }).click()
+  await expect.poll(async () => (await d.snapshot()).profiles[0].useExtensionBlocker).toBe(ubo.id)
+  await expect
+    .poll(async () => (await list()).filter((x) => x.disabled).map((x) => x.id))
+    .toEqual([other.id])
+  await expect(speed).toHaveCount(0)
+  await expect(p.getByRole('button', { name: 'Manage…', exact: true })).toBeVisible()
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { profileId, op: 'disable', id }),
+    { profileId, id: ubo.id },
+  )
+  await expect.poll(async () => (await d.snapshot()).profiles[0].useExtensionBlocker).toBeUndefined()
+  await expect(p.getByRole('button', { name: 'Manage…', exact: true })).toHaveCount(0)
+  expect((await list()).filter((x) => !x.disabled).map((x) => x.name)).toEqual(['Travel'])
+})

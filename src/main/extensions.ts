@@ -2,7 +2,7 @@ import { hostOfGuest, whenMoved } from './windows'
 import { moveExtensionTab } from './extensionMenu'
 import { type BaseWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
 import { askSheet } from './sheets'
-import { changeExtensionPin } from './extensionPreferences'
+import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { refreshExtensions } from './extensionIndex'
 import { join, sep, isAbsolute } from 'node:path'
 import { readdir, readFile } from 'node:fs/promises'
@@ -242,7 +242,14 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     )
   ready.set(
     ses,
-    Promise.all([task, ...local]).then(() => {}),
+    Promise.all([task, ...local]).then(() => {
+      if (ctx.shared.data.profiles.some((p) => p.id === profileId && p.useExtensionBlocker))
+        restoreContentBlocker(
+          ctx,
+          profileId,
+          ses.extensions.getAllExtensions().map((ext) => ext.id),
+        )
+    }),
   )
 }
 

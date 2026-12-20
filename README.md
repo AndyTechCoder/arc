@@ -114,7 +114,7 @@ Open **Settings → Advanced → More Settings…** or type `arc://settings` in 
 
 To connect a device to a site, choose it in the [device chooser](docs/privacy.md#site-access). Review or block USB, serial, HID and Bluetooth requests under **More Settings → Privacy and security → Site settings**. The lock in Site Control Center includes **Reset Permissions**.
 
-To allow ads on one site, open **Site Control Center → Block Ads & Trackers**. Turn on **More Settings → Privacy and security → Block cookie banners** to hide supported banners. Both features use [local filter lists](assets/filters/NOTICE.txt).
+**Settings → General** has separate controls for ads, trackers and cookie banners. Use **Ad Block Settings…** to choose among four [bundled lists](assets/filters/NOTICE.txt) or download optional regional and privacy lists. To allow ads and trackers on one site, open **Site Control Center → Block Ads & Trackers**. See [filtering and downloads](docs/privacy.md) for what stays on your device.
 
 To let sites adapt to your Space, enable **Settings → Advanced → Allow websites to get your theme data**. Sites can use properties such as `var(--arc-palette-background)` and `var(--arc-palette-title)`. See [site access](docs/privacy.md#site-access) for the privacy implications.
 

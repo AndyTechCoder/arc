@@ -1,0 +1,107 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { FiltersEngine, Request as NetworkRequest } from '@ghostery/adblocker'
+import { defaults } from '../../src/shared/workspace'
+import { filterSources, optionalSources, availableSources } from '../../src/shared/filterSources'
+import { applies, setBlocking, setList, chosen } from '../../src/shared/contentBlocking'
+import { compileFilters } from '../../src/main/filterCompiler'
+import { downloadRules } from '../../src/main/filterDownload'
+
+test('the catalog has distinct file names, fixed HTTPS hosts and no vendor proxy', () => {
+  assert.equal(new Set(filterSources.map((f) => f.id.toLowerCase())).size, filterSources.length)
+  assert.equal(availableSources.size, 41)
+  for (const { id, urls } of optionalSources) {
+    assert.match(id, /^[a-z0-9]+$/i)
+    assert.ok(urls.length > 0)
+    assert.equal(new Set(urls.map((url) => new URL(url).host)).size, 1)
+    for (const url of urls) {
+      const parsed = new URL(url)
+      assert.equal(parsed.protocol, 'https:')
+      assert.equal(parsed.username + parsed.password, '')
+      assert.doesNotMatch(parsed.host, /diabrowser|arc\.net$/)
+    }
+  }
+})
+
+test('pausing a group keeps its selected rules and per-site exceptions never affect cookie notices', () => {
+  const p = defaults()
+  const active = (allowed = true) =>
+    filterSources.filter((source) => applies(p, source, allowed)).map((x) => x.id)
+  assert.deepEqual(active(), ['ads', 'trackers'])
+  const germany = availableSources.get('de')!
+  setList(p, germany, true)
+  setBlocking(p, 'blockCookieBanners', true)
+  assert.deepEqual(active(), ['ads', 'trackers', 'fanboy', 'adguard', 'de'])
+  assert.deepEqual(active(false), ['fanboy', 'adguard'])
+  setBlocking(p, 'blockAds', false)
+  assert.equal(chosen(p, germany), true)
+  assert.deepEqual(active(), ['trackers', 'fanboy', 'adguard'])
+  setBlocking(p, 'blockAds', true)
+  assert.ok(active().includes('de'))
+  setList(p, filterSources[0], false)
+  setList(p, germany, false)
+  assert.equal(p.blockAds, false)
+  setBlocking(p, 'blockAds', true)
+  assert.ok(active().includes('ads'))
+  assert.ok(!active().includes('de'))
+})
+
+test('downloaded rules ignore scriptlets, remote includes and response rewrites', () => {
+  const engine = FiltersEngine.deserialize(
+    compileFilters([
+      [
+        '!#include elsewhere.txt',
+        '||tracking.example^',
+        '##.ordinary-sponsor',
+        'example.org##+js(set, bad, 1)',
+        '##.other:style(color:blue)',
+        '||site.example^$redirect=dummy',
+      ].join('\n'),
+    ]),
+  )
+  const rules = engine.getFilters()
+  assert.equal(rules.cosmeticFilters.length, 1)
+  assert.equal(rules.networkFilters.length, 1)
+  const request = NetworkRequest.fromRawDetails({
+    url: 'https://tracking.example/collect',
+    sourceUrl: 'https://site.example',
+    type: 'script',
+  })
+  assert.equal(engine.match(request).match, true)
+  for (const bad of [
+    '',
+    '! No compatible rules',
+    '<html>Not a list</html>',
+    '\0invalid',
+    '##+js(pause)',
+  ])
+    assert.throws(() => compileFilters([bad]))
+})
+
+test('storage never fetches an arbitrary address or follows a redirect from a publisher', async () => {
+  let contacted = 0
+  await assert.rejects(
+    downloadRules('https://lists.example', async () => {
+      contacted++
+      return new Response('no')
+    }),
+  )
+  assert.equal(contacted, 0)
+  await assert.rejects(
+    downloadRules('de', async (url, init) => {
+      assert.equal(url, 'https://easylist.to/easylistgermany/easylistgermany.txt')
+      assert.equal(init.redirect, 'error')
+      assert.equal(init.credentials, 'omit')
+      return new Response('No list', { status: 302 })
+    }),
+  )
+  await assert.rejects(
+    downloadRules('de', async () => new Response('oops', { headers: { 'Content-Type': 'text/html' } })),
+  )
+  await assert.rejects(
+    downloadRules(
+      'de',
+      async () => new Response('oversize', { headers: { 'Content-Length': String(33 * 1024 * 1024) } }),
+    ),
+  )
+})

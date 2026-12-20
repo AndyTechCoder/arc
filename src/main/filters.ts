@@ -1,35 +1,116 @@
 import { FiltersEngine, Request } from '@ghostery/adblocker'
 import type { FeaturesUpdate } from '@ghostery/adblocker-content'
-import type { Session, WebContents } from 'electron'
-import { readFileSync } from 'node:fs'
+import { app, net, type Session, type WebContents } from 'electron'
+import { readFileSync, lstatSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { lstat, mkdir, rename, unlink, writeFile } from 'node:fs/promises'
+import { compileOffThread, downloadRules } from './filterDownload'
+import type { WindowContext } from './windows'
+import { applies } from '../shared/contentBlocking'
+import { availableSources, filterSources } from '../shared/filterSources'
+import type { Preferences } from '../shared/types'
+import type { Requests } from '../shared/bridge'
 import { isIP } from 'node:net'
 import { join } from 'node:path'
 import { webURL } from '../shared/urls'
 import type { WorkspaceStore } from './storage'
 
-type List = 'ads' | 'fanboy' | 'adguard'
-const indexes = new Map<List, FiltersEngine>()
-function index(name: List) {
-  let engine = indexes.get(name)
-  if (!engine) {
-    const file = readFileSync(join(__dirname, 'filters', name + '.bin'))
-    engine = FiltersEngine.deserialize(new Uint8Array(file))
-    indexes.set(name, engine)
+const indexes = new Map<string, FiltersEngine | null>()
+const directory = () => join(app.getPath('userData'), 'Content Filters')
+const path = (name: string) => join(directory(), name + '.bin')
+const maxIndex = 64 * 1024 * 1024
+function index(name: string) {
+  if (indexes.has(name)) return indexes.get(name)
+  let engine: FiltersEngine | null = null
+  try {
+    const file = availableSources.has(name) ? path(name) : join(__dirname, 'filters', name + '.bin')
+    const stat = lstatSync(file)
+    if (!stat.isFile() || stat.size > maxIndex) throw Error('Invalid filter index')
+    engine = FiltersEngine.deserialize(new Uint8Array(readFileSync(file)))
+  } catch {
+    // A new copy of an optional list can be installed through Settings.
+    // One bad or missing file must not disable the other subscriptions.
+    console.warn('Unable to open the content filter', name)
   }
+  indexes.set(name, engine)
   return engine
 }
 
-// Keep the cookie lists independent of both the advertising preference and
-// a site's exception. Incognito sessions pass their own in-memory store.
+let updating = false
+async function install(id: string) {
+  const load =
+    process.env.NODE_USE_ENV_PROXY === '1' && process.env.HTTPS_PROXY
+      ? globalThis.fetch
+      : net.fetch.bind(net)
+  const bytes = await compileOffThread(await downloadRules(id, load))
+  if (bytes.length > maxIndex) throw Error('List index is too large')
+  const engine = FiltersEngine.deserialize(bytes)
+  await mkdir(directory(), { recursive: true })
+  const temporary = path(id) + '.' + randomUUID() + '.writing'
+  try {
+    await writeFile(temporary, bytes, { flag: 'wx', mode: 0o600, flush: true })
+    await rename(temporary, path(id))
+    indexes.set(id, engine)
+  } catch (error) {
+    await unlink(temporary).catch(() => {})
+    throw error
+  }
+}
+
+export async function filterStorage(ctx: WindowContext, input: Requests['filterStorage'][0]) {
+  if (ctx.options.mode !== 'settings') throw Error('Open Settings to manage content filters.')
+  if (input.op !== 'list') {
+    const { id, op } = input
+    if (!availableSources.has(id)) throw Error('Unknown list')
+    if (updating) throw Error('Another list is being updated')
+    updating = true
+    try {
+      if (op === 'install') await install(id)
+      else if (op === 'remove') {
+        if (ctx.store.data.settings.filterLists?.[id])
+          throw Error('Turn off this list before removing it.')
+        await unlink(path(id)).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error
+        })
+        indexes.delete(id)
+      }
+    } finally {
+      updating = false
+    }
+  }
+  const dates: Record<string, number> = {}
+  await Promise.all(
+    Array.from(availableSources.keys(), async (id) => {
+      if (indexes.get(id) === null) return
+      const stat = await lstat(path(id)).catch(() => undefined)
+      if (stat?.isFile() && stat.size && stat.size <= maxIndex) dates[id] = stat.mtimeMs
+    }),
+  )
+  return dates
+}
+
+// Requests share the same preferences object until an edit is committed.
+// Keep exceptions per Profile and cache only the selected list identifiers.
+const enabled = new WeakMap<Preferences, { all: string[]; cookies: string[] }>()
 function active(store: WorkspaceStore, profileId: string, origin?: string) {
   const { profiles, settings } = store.data
+  let names = enabled.get(settings)
+  if (!names) {
+    const selected = filterSources.filter((s) => applies(settings, s, true))
+    names = {
+      all: selected.map((s) => s.id),
+      cookies: selected.filter((s) => s.category === 'cookies').map((s) => s.id),
+    }
+    enabled.set(settings, names)
+  }
+  const profile = profiles.find((p) => p.id === profileId)
+  const exception =
+    profile?.useExtensionBlocker || (origin && profile?.sites[origin]?.blockAds === false)
   const lists: FiltersEngine[] = []
-  if (
-    settings.blockAds &&
-    (!origin || profiles.find((p) => p.id === profileId)?.sites[origin]?.blockAds !== false)
-  )
-    lists.push(index('ads'))
-  if (settings.blockCookieBanners) lists.push(index('fanboy'), index('adguard'))
+  for (const name of exception ? names.cookies : names.all) {
+    const engine = index(name)
+    if (engine) lists.push(engine)
+  }
   return lists
 }
 
