@@ -143,10 +143,37 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
   )
   return (
     <>
+      <Row label="You can use shortcuts in the address bar to quickly search a specific site or to use a different search engine" />
+      <Row
+        label="Keyboard shortcut"
+        detail="In the address bar, use this keyboard shortcut with shortcuts for search engines and site search"
+      />
+      <div className="ws-shortcut-keys" role="radiogroup" aria-label="Keyboard shortcut">
+        {[true, false].map((space) => (
+          <label className="ws-row" key={String(space)}>
+            <input
+              type="radio"
+              name={'search-trigger-' + p.id}
+              checked={!!p.siteSearchSpace === space}
+              onChange={() =>
+                editProfile(p.id, (profile) => {
+                  profile.siteSearchSpace = space
+                })
+              }
+            />
+            {space ? 'Space or Tab' : 'Tab'}
+          </label>
+        ))}
+      </div>
       <h3>Search engines</h3>
       {current}
       <h3>Site search</h3>
-      <Row label="To search a specific site, type its shortcut in the Command Bar, then press Tab.">
+      <Row
+        label={
+          'To search a specific site, type its shortcut in the Command Bar, then press ' +
+          (p.siteSearchSpace ? 'Space or Tab.' : 'Tab.')
+        }
+      >
         <button
           className="ws-button"
           onClick={() => {

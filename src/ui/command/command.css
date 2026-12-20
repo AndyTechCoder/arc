@@ -232,15 +232,21 @@
 }
 .site-hint {
   color: rgb(var(--panel-rgb) / 0.33);
+  gap: 8px;
 }
 .site-hint kbd {
   display: grid;
   place-items: center;
   height: 23px;
-  padding-inline: 7px;
-  border-radius: 5px;
+  width: 31px;
+  border-radius: 4px;
+  color: rgb(var(--panel-rgb) / 0.66);
   background: rgb(var(--panel-rgb) / 0.055);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.site-hint span + kbd {
+  width: 47px;
 }
 .scope {
   --pill: var(--scope-color, var(--focus));

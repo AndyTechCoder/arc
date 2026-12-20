@@ -33,6 +33,7 @@ export function separateWorkspace(
     profile.engine = parent.engine
     if (parent.blockedPermissions) profile.blockedPermissions = [...parent.blockedPermissions]
     profile.searches = structuredClone(parent.searches)
+    profile.siteSearchSpace = parent.siteSearchSpace
     profile.askDownload = parent.askDownload
     profile.suggest = false
     const s = main.settings

@@ -556,3 +556,7 @@
     flex: 1;
   }
 }
+.ws-shortcut-keys .ws-row {
+  padding-inline-start: 60px;
+  gap: 20px;
+}

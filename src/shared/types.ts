@@ -139,6 +139,7 @@ export interface Profile {
   blockedPermissions?: string[]
   ignoreCacheHosts?: string[]
   searches: SiteSearch[]
+  siteSearchSpace?: boolean
   pinnedExtensions?: ID[]
   extensionDeveloperMode?: boolean
   pinNewExtensions?: boolean

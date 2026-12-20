@@ -133,6 +133,17 @@ export function CommandBar({ bar }: { bar: Bar }) {
         )
       : ''
   const value = preview ?? text + suffix
+  // A partial keyword still offers Tab. Only let Space take a whole
+  // shortcut or its inline completion so a word like “a” can start a query.
+  const spaceHint = !!(
+    profile.siteSearchSpace &&
+    siteHint &&
+    siteHint !== chatSite &&
+    [text, value].some(
+      (v) =>
+        v.toLowerCase().replace(/^www\./, '') === siteHint.keyword.toLowerCase().replace(/^www\./, ''),
+    )
+  )
   const list = useResultScroll(selected, results.length, notice, text, state.data.settings.animations)
   const showInfo =
     !developer && !siteHint && !scope && !notice && !state.data.settings.suggestionsNoticeDismissed
@@ -251,6 +262,19 @@ export function CommandBar({ bar }: { bar: Bar }) {
         return
       }
       run(top, e.metaKey || e.ctrlKey, e.shiftKey)
+    } else if (
+      e.key === ' ' &&
+      spaceHint &&
+      siteHint &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !e.shiftKey &&
+      e.currentTarget.selectionStart === text.length &&
+      e.currentTarget.selectionEnd === value.length
+    ) {
+      e.preventDefault()
+      enterScope(siteHint)
     } else if (e.key === 'Tab') {
       e.preventDefault()
       if (siteHint && !e.shiftKey) enterScope(siteHint)
@@ -392,6 +416,12 @@ export function CommandBar({ bar }: { bar: Bar }) {
               <button className="site-hint" onClick={() => enterScope(siteHint)}>
                 {siteHint === chatSite ? 'Ask' : 'Search'} {siteHint.name}
                 <kbd>Tab</kbd>
+                {spaceHint && (
+                  <>
+                    <span>or</span>
+                    <kbd>Space</kbd>
+                  </>
+                )}
               </button>
             )}
             {showInfo && (

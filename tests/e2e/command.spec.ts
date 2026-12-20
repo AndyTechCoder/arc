@@ -174,3 +174,39 @@ test('folder commands reveal and pin, Move follows the current page, and Add Lef
     pages: [{ url: d.url + 'next' }, { url: d.url }],
   })
 })
+
+test('Space takes an inline site shortcut without swallowing ordinary spaces or replacements', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/searchEngines')
+  await p.getByRole('radio', { name: 'Space or Tab' }).check()
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('a')
+  await field.press('Space')
+  await expect(field).toHaveValue('a ')
+  await field.fill('')
+  await field.pressSequentially('youtube')
+  await expect(field).toHaveValue('youtube.com')
+  const hint = p.locator('.site-hint')
+  await expect(hint).toHaveText('Search YouTubeTaborSpace')
+  expect(await hint.locator('kbd').first().boundingBox()).toMatchObject({ width: 31, height: 23 })
+  expect(await hint.locator('kbd').last().boundingBox()).toMatchObject({ width: 47, height: 23 })
+  const gap = await hint.evaluate((el) => {
+    const [tab, or, space] = [...el.children].map((k) => k.getBoundingClientRect())
+    return [or.x - tab.right, space.x - or.right]
+  })
+  expect(gap).toEqual([8, 8])
+  await d.snap(info.outputPath('site-space-tab.png'))
+  await field.press('Space')
+  await expect(p.locator('.scope')).toContainText('YouTube')
+  await field.press('Backspace')
+  await expect(field).toHaveValue('youtube')
+  await field.fill('youtube.com')
+  await field.press('Home')
+  await field.press('Space')
+  await expect(field).toHaveValue(' youtube.com')
+  await expect(p.locator('.scope')).toHaveCount(0)
+})
