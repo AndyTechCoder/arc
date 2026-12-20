@@ -11,6 +11,8 @@ import type { Easel, EaselObject, ID } from '../../shared/types'
 import type { NativeMenuItem } from '../../shared/bridge'
 import { uid } from '../../shared/workspace'
 import { asAddress, webURL } from '../../shared/urls'
+import { semanticColor } from '../../shared/gamut'
+import { themeStops } from '../../shared/themes'
 import { siteColors } from '../../shared/siteTheme'
 import { primaryPalette } from '../../shared/colors'
 import {
@@ -112,7 +114,8 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   const { space } = current(state)
   const dark =
     state.data.settings.appearance === 'auto' ? state.dark : state.data.settings.appearance === 'dark'
-  const palette = space.theme.palette ?? primaryPalette(space.theme.colors[0])
+  const { theme } = themeStops(space.theme, dark)
+  const palette = theme.palette ?? primaryPalette(theme.colors[0], theme.extended?.[0])
   const tones = siteColors(palette, dark)
   const usable = state.options.mode !== 'incognito'
   const history = useEaselHistory(doc.id)
@@ -569,12 +572,13 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       }
       style={
         {
-          '--page-color': tones.background,
-          '--tools-color': tones.backgroundExtra,
-          '--tools-ink': tones.foregroundPrimary,
+          '--page-color': semanticColor(theme, dark, 'background') ?? tones.background,
+          '--tools-color': semanticColor(theme, dark, 'backgroundExtra') ?? tones.backgroundExtra,
+          '--tools-ink': semanticColor(theme, dark, 'foregroundPrimary') ?? tones.foregroundPrimary,
           '--tools-active': dark
-            ? 'color-mix(in srgb, ' + tones.focus.slice(0, 7) + ' 81%, ' + tones.backgroundExtra + ')'
-            : tones.foregroundTertiary,
+            ? (semanticColor(theme, dark, 'focus') ??
+              'color-mix(in srgb, ' + tones.focus.slice(0, 7) + ' 81%, ' + tones.backgroundExtra + ')')
+            : (semanticColor(theme, dark, 'foregroundTertiary') ?? tones.foregroundTertiary),
         } as CSSProperties
       }
       onDrop={(e) => {

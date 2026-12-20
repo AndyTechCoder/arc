@@ -140,6 +140,14 @@ The browser starts the passes after showing a launch window, using ease-out for 
 
 One launch test runs the browser without Playwright attached. In a hidden window, Chromium may hold the first animation frame until the window is shown. The browser now lets the native window appear once both the window and interface are ready, allowing up to 80 ms for two frames first. On the Linux test desktop four launches took 193–226 ms from the interface's load event to the window appearing. One launch with the previous frame requirement took 4,021 ms and reached the fallback timer. These times measure this build on that desktop, excluding process startup.
 
+## Display P3 and Space colors
+
+Arc stores extended sRGB. The [palette measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#the-spaces-primary-palette-arc-11722-17-nov-2026-issue-490-offline-arc) and the [olive folder example](https://github.com/VictorKildahl/cra/issues/2235) show why a negative channel matters. An olive background of (0.1326, 0.1354, −0.0207) gives a folder outline near (0.9554, 0.9760, −0.3356). The renderer keeps the channels through the Display P3 color wheel, palette calculation, translucent background and CSS gradient. Older readers can still use the six-digit colors.
+
+In a [reference Display P3 context](https://github.com/VictorKildahl/cra/pull/2195), (1.08, −0.23, 0.50) paints RGB (252, 0, 127). Clipping to sRGB first paints (234, 51, 127). The browser test samples both in Chromium’s Display P3 canvas. It also checks the computed SVG fill and stroke across a relaunch and the handle position after adding two colors near the center of the picker. The test does not measure the physical display or the macOS wallpaper behind the window.
+
+Imports keep the saved gradient stops, the four primary tones, and numeric light and dark semantic colors when present. These include the Command Bar selection, text highlight and Tab Switcher hover fill. Choosing new colors discards the imported palette. The fallback palette is an estimate from the first stop. Website data stays in the eight-digit hex format.
+
 ## Space colors in websites
 
 The [published page measurements](https://github.com/VictorKildahl/cra/blob/main/Packages/CraCore/Tests/CraCoreTests/ArcThemeDataTests.swift) give the twelve `--arc-palette-*` names, the numbered `--arc-background-gradient-color0` stops and eight-digit values for the default dark colors. The default values match those readings. Other palettes approximate the semantic colors from the four primary tones. The application leaves page markup intact. An enabled new tab requests its palette during preload. Tabs already open when sharing is enabled receive changes through the live page, so their scripts may have run before colors were available.

@@ -74,6 +74,7 @@ export function Switcher({ panel }: { panel: Selection }) {
   const highlight = switcherHighlight(
     space.theme,
     appearance === 'auto' ? state.dark : appearance === 'dark',
+    'css',
   )
   const pages = panel.ids.flatMap((id) => tabById(state.data, id)?.pages.map((p) => p.id) ?? [])
   const pageKey = pages.join(',')

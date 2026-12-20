@@ -1,0 +1,143 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace } from '../../src/shared/workspace'
+import { readArcTheme } from '../../src/shared/arcFormat'
+import { test, expect, mod } from './browser'
+import { pick } from './nativeMenu'
+
+test('an olive Space paints the extended folder tones in Display P3 before and after restart', async ({
+  desktop: d,
+}, info) => {
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  const key = { red: 0.1326, green: 0.1354, blue: -0.0207, colorSpace: 'extendedSRGB', alpha: 1 }
+  data.spaces[0].theme = readArcTheme({
+    blendedSingleColor: { color: key, translucencyStyle: 'dark', modifiers: { intensityFactor: 1 } },
+  })!
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const painted = async () =>
+    d.page
+      .getByRole('button', { name: 'Arc Basics', exact: true })
+      .locator('.folder-front rect')
+      .first()
+      .evaluate((rect) => {
+        const css = getComputedStyle(rect)
+        const canvas = document.createElement('canvas')
+        const ctx = canvas.getContext('2d', { colorSpace: 'display-p3', willReadFrequently: true })!
+        function sample(color: string) {
+          ctx.fillStyle = color
+          ctx.fillRect(0, 0, 2, 2)
+          return Array.from(ctx.getImageData(0, 0, 1, 1, { colorSpace: 'display-p3' }).data)
+        }
+        return {
+          fill: css.fill,
+          stroke: css.stroke,
+          edge: sample(css.stroke),
+          front: sample(css.fill),
+          vivid: sample('color(srgb 1.08 -0.23 0.5)'),
+          clipped: sample('#ff0080'),
+          gradient: css.getPropertyValue('--window-fill').trim(),
+          space: ctx.getContextAttributes().colorSpace,
+        }
+      })
+  const first = await painted()
+  console.log('Folder P3', JSON.stringify(first))
+  expect(first.space).toBe('display-p3')
+  expect(first.gradient).toContain('color(srgb')
+  expect(first.stroke).toMatch(/color\(srgb .* -0\.335/)
+  expect(first.fill).toContain('-0.0207')
+  for (const [actual, target] of [
+    [first.front, [34, 35, 0]],
+    [first.edge, [245, 249, 0]],
+    [first.vivid, [252, 0, 127]],
+    [first.clipped, [234, 51, 127]],
+  ]) {
+    for (let i = 0; i < 3; i++) expect(Math.abs(actual[i] - target[i])).toBeLessThanOrEqual(2)
+  }
+  await d.snap(info.outputPath('olive-space.png'))
+  await d.restart()
+  expect(await painted()).toEqual(first)
+  expect((await d.snapshot()).spaces[0].theme.extended).toEqual([[0.1326, 0.1354, -0.0207]])
+})
+
+test('the first knob stays under the pointer in the saturated middle of the P3 wheel', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await p.locator('.space-heading').hover()
+  await pick(d, p.getByLabel('Edit Space', { exact: true }), ['Edit Theme Color…'], false, 'left')
+  await p.getByRole('button', { name: 'Preset 8' }).click()
+  const pad = p.locator('.dot-sheet')
+  const knob = p.getByLabel('Adjust color 1')
+  const bounds = (await pad.boundingBox())!
+  const point = { x: Math.round(bounds.x + 170), y: Math.round(bounds.y + 150) }
+  await p.mouse.click(point.x, point.y)
+  const coordinate = async () => {
+    const r = (await knob.boundingBox())!
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  }
+  const a = await coordinate()
+  expect(Math.abs(a.x - point.x)).toBeLessThan(1)
+  expect(Math.abs(a.y - point.y)).toBeLessThan(1)
+  await expect(knob).toHaveCSS('background-color', /color\(srgb .* -/)
+  await p.getByLabel('Add color').click()
+  await p.getByLabel('Add color').click()
+  await expect(p.locator('.pad-knob')).toHaveCount(3)
+  const b = await coordinate()
+  expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(0.04)
+  await d.snap(info.outputPath('saturated-picker.png'))
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.theme-editor')).toHaveCount(0)
+  const original = (await d.snapshot()).spaces[0].theme
+  expect(original.extended).toHaveLength(3)
+  expect(original.extended![0][1]).toBeLessThan(-0.05)
+  await d.restart()
+  expect((await d.snapshot()).spaces[0].theme).toEqual(original)
+})
+
+test('a Space uses separate Command Bar selection and focus colors until its palette is replaced', async ({
+  desktop: d,
+}, info) => {
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  const color = (red: number, green: number, blue: number, alpha = 1) => ({ red, green, blue, alpha })
+  data.spaces[0].theme = readArcTheme({
+    blendedSingleColor: { color: color(0.26, 0.18, 0.03), translucencyStyle: 'dark' },
+    semanticColorPalette: {
+      appearanceBased: {
+        light: { focus: color(0.42, 0.31, 0.05), subtitle: color(0.97, 0.91, 0.83) },
+        dark: { focus: color(0.475, 0.441, 0.381, 0.81), subtitle: color(0.49, 0.467, 0.38) },
+      },
+    },
+  })!
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const bar = p.locator('.command-layer')
+  await p.keyboard.press(mod + '+t')
+  await expect(bar).toBeVisible()
+  const paint = () =>
+    bar.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return ['--focus', '--field-selection'].map((k) => style.getPropertyValue(k).trim())
+    })
+  expect(await paint()).toEqual(['color(srgb 0.475 0.441 0.381 / 0.81)', 'color(srgb 0.49 0.467 0.38)'])
+  await d.snap(info.outputPath('semantic-command.png'))
+  await p.keyboard.press('Escape')
+  await p.locator('.space-heading').hover()
+  await pick(d, p.getByLabel('Edit Space', { exact: true }), ['Edit Theme Color…'], false, 'left')
+  await p.getByRole('button', { name: 'Preset 5' }).click()
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.theme-editor')).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].theme.semantic).toBeUndefined()
+  await p.keyboard.press(mod + '+t')
+  await expect(bar).toBeVisible()
+  expect((await paint())[0]).not.toContain('0.475')
+})

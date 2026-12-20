@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
+import { semanticColor } from '../../shared/gamut'
 import { siteColors } from '../../shared/siteTheme'
 import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
@@ -361,7 +362,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const appearance = state.data.settings.appearance
   const dark = appearance === 'auto' ? state.dark : appearance === 'dark'
   const { theme } = themeStops(space.theme, dark)
-  const tones = siteColors(theme.palette ?? primaryPalette(theme.colors[0]), dark)
+  const tones = siteColors(theme.palette ?? primaryPalette(theme.colors[0], theme.extended?.[0]), dark)
   const standard = !theme.colors.length || (theme.accent === '#1f2aff' && !theme.palette)
   const lilac = !theme.palette && theme.accent === '#6341cb'
   const focus = standard || lilac ? (dark ? '#464ddb' : lilac ? '#b29de2' : '#8989fb') : tones.focus
@@ -372,9 +373,9 @@ export function CommandBar({ bar }: { bar: Bar }) {
       style={
         {
           '--scope-color': color,
-          '--focus': focus,
-          '--field-selection': tones.subtitle,
-          '--info-fill': tones.backgroundExtra,
+          '--focus': semanticColor(theme, dark, 'focus') ?? focus,
+          '--field-selection': semanticColor(theme, dark, 'subtitle') ?? tones.subtitle,
+          '--info-fill': semanticColor(theme, dark, 'backgroundExtra') ?? tones.backgroundExtra,
         } as CSSProperties
       }
     >

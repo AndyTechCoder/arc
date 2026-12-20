@@ -17,8 +17,8 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
   const shareURL = note.shareURL && webURL(note.shareURL)?.href
   const appearance = state.data.settings.appearance
   const systemDark = appearance === 'auto' ? state.dark : appearance === 'dark'
-  const { raw } = themeStops(state.themePreview ?? space.theme, systemDark)
-  const { dark, rgb } = toastColors(raw)
+  const { raw, theme } = themeStops(state.themePreview ?? space.theme, systemDark)
+  const { dark, rgb } = toastColors(raw, theme.extended)
   const bar = !little && page && !state.peek && developer(page, state) ? 40 : usesToolbar(state) ? 32 : 0
   const top = little ? 8 : 18 + bar
   useLayoutEffect(() => {

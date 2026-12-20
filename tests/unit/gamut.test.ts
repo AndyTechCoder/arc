@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { readArcTheme, readLocalTheme } from '../../src/shared/arcFormat'
+import {
+  arrangeFill,
+  fromHex,
+  padColor,
+  padPoint,
+  paints,
+  primaryPalette,
+} from '../../src/shared/colors'
+import {
+  linear,
+  gamma,
+  channels,
+  displayColor,
+  fromLinearP3,
+  hexColor,
+  toDisplayP3,
+} from '../../src/shared/gamut'
+import { siteThemeCSS } from '../../src/shared/siteTheme'
+import { cloneTheme, themeValues } from '../../src/shared/themes'
+import type { RGB } from '../../src/shared/types'
+
+function match(samples: number[], expected: number[], delta = 1e-7) {
+  assert.equal(samples.length, expected.length)
+  samples.forEach((v, i) => assert.ok(Math.abs(v - expected[i]) < delta, samples + ' vs ' + expected))
+}
+
+const rgb = ([red, green, blue]: RGB) => ({ red, green, blue, alpha: 1, colorSpace: 'extendedSRGB' })
+const single = (c: RGB) => ({
+  blendedSingleColor: { color: rgb(c), translucencyStyle: 'dark', modifiers: { intensityFactor: 1 } },
+})
+
+test('extended sRGB keeps its sign, Display P3 primaries and the unquantized inverse', () => {
+  for (const v of [-0.9, -0.34, -0.04, 0, 0.03, 0.5, 1.08]) {
+    assert.ok(Math.abs(gamma(linear(v)) - v) < 1e-8)
+    assert.equal(linear(-v), -linear(v))
+  }
+  const vivid: RGB = [1.08, -0.23, 0.5]
+  assert.equal(hexColor(vivid), '#ff0080')
+  match(
+    toDisplayP3(vivid).map((c) => Math.max(0, c) * 255),
+    [252, 0, 127],
+    1,
+  )
+  match(
+    toDisplayP3(channels('#ff0080')).map((c) => c * 255),
+    [234, 51, 127],
+    1.5,
+  )
+  for (const c of [vivid, [1, 0, 0], [0, 1, 0], [0, 0, 1], [-0.18, 0.45, 0.77]] as RGB[])
+    match(fromLinearP3(toDisplayP3(c).map(linear)), c)
+})
+
+test('a single dark olive key retains its bright P3 folder outline after save and load', () => {
+  const olive: RGB = [0.1326, 0.1354, -0.0207]
+  const theme = readArcTheme(single(olive))!
+  assert.deepEqual(theme.colors, ['#222300'])
+  const plain = primaryPalette('#222300')
+  const real = primaryPalette('#222300', olive)
+  assert.notDeepEqual(real.extended, plain.extended)
+  match(real.extended!.tintedLight!, [0.9554, 0.976, -0.3356], 0.001)
+  assert.deepEqual(real.extended!.shadedDark, olive)
+  const copied = cloneTheme(theme)
+  assert.deepEqual(copied.extended, [olive])
+  assert.notEqual(copied.extended![0], theme.extended![0])
+  const reloaded = readLocalTheme(JSON.parse(JSON.stringify(copied)))!
+  assert.deepEqual(themeValues(reloaded, true), themeValues(theme, true))
+  const style = themeValues(reloaded, true).style
+  assert.equal(style['--tone-deep'], 'color(srgb 0.1326 0.1354 -0.0207)')
+  assert.match(style['--tone-light'], / -0\.335/)
+  assert.match(style['--gradient'], /color\(srgb/)
+  assert.match(style['--window-fill'], /color\(srgb/)
+  assert.equal(primaryPalette('#222300'), plain)
+})
+
+test('an imported gradient and its palette stay numeric and opt-in page CSS keeps Arc hex notation', () => {
+  const red: RGB = [1.018991947, 0.458895862, 0.402591884]
+  const gold: RGB = [0.913607657, 0.703232825, -0.231447995]
+  const theme = readArcTheme({
+    background: {
+      single: {
+        blendedGradient: {
+          baseColors: [
+            rgb([0.97253412, 0.834938824, 0.345750153]),
+            rgb([0.64194721, 0.95835561, 0.3305983]),
+          ],
+          overlayColors: [{ alpha: 0 }, rgb(red)],
+        },
+      },
+    },
+    primaryColorPalette: {
+      shadedDark: rgb([0.436925769, 0.336244047, -0.08024805]),
+      shaded: rgb(gold),
+      midTone: rgb(gold),
+      tintedLight: rgb([0.98897487, 0.930583596, 0.737779677]),
+    },
+  })!
+  assert.deepEqual(theme.extended?.[2], red)
+  assert.deepEqual(theme.palette?.extended?.midTone, gold)
+  const restored = readLocalTheme(JSON.parse(JSON.stringify(theme)))!
+  assert.deepEqual(restored.extended, theme.extended)
+  assert.deepEqual(restored.palette, theme.palette)
+  const copy = cloneTheme(theme)
+  assert.notEqual(copy.palette!.extended!.shaded, theme.palette!.extended!.shaded)
+  assert.equal(
+    themeValues(restored, false).style['--tone-mid'],
+    'color(srgb 0.91360766 0.70323282 -0.23144799)',
+  )
+  const css = siteThemeCSS(restored, 'auto', false)
+  assert.match(css, /--arc-background-gradient-color2: #FF7567FF;/)
+  assert.doesNotMatch(css, /color\(/)
+})
+
+test('wide color additions to local files cannot override legacy keys or inject CSS', () => {
+  const valid = readArcTheme(single([1.08, -0.23, 0.5]))!
+  for (const c of [
+    [1, 0],
+    [1, 0, 0, 0],
+    [1, 0, -Infinity],
+    [1, NaN, 0],
+    ['url(x)', 0, 0],
+    [1, 0, 1000],
+    [-0.1, 1, 0.5],
+    new Array(3),
+  ]) {
+    const fill = readLocalTheme({ ...valid, extended: [c] })!
+    assert.deepEqual(fill.colors, ['#ff0080'])
+    assert.equal(fill.extended, undefined)
+    assert.equal(displayColor('#ff0080', c as RGB), '#ff0080')
+  }
+  assert.equal(readArcTheme(single([0.2, NaN, 1])), undefined)
+})
+
+test('picker rotations retain a saturated handle and a trip through the add/remove buttons', () => {
+  const color = padColor(170, 150, '#6cbad9', 0)
+  assert.ok(color.srgb[1] < 0)
+  const point = padPoint(color.hex, color.srgb)
+  match([point.x, point.y], [170, 150], 1e-4)
+  const fill = arrangeFill(color.hex, 3, 'opposite', color.srgb)
+  assert.ok(fill.extended)
+  const first = fromHex(fill.colors[0], fill.extended[0])
+  for (const [i, hue] of [0, 150, 210].entries()) {
+    const { h, s, b } = fromHex(fill.colors[i], fill.extended[i])
+    match([h > 359 ? 0 : h, s, b], [hue, first.s, first.b], 1e-4)
+  }
+  for (const base of paints[1]) {
+    const three = arrangeFill(base, 3)
+    const two = arrangeFill(base, 2, 'analogous', three.extended?.[0])
+    const again = arrangeFill(base, 3, 'analogous', two.extended?.[0])
+    assert.deepEqual(again, three)
+  }
+})
+
+test('saved semantic colors keep their own alpha and appearance while site data stays strictly hex', () => {
+  const theme = readArcTheme({
+    ...single([0.21, 0.43, 0.19]),
+    semanticColorPalette: {
+      appearanceBased: {
+        _0: {
+          light: {
+            _0: { focus: { ...rgb([0.25, 0.5, 0.75]), alpha: 0.6 }, backgroundExtra: rgb([1, 1, 1]) },
+          },
+          dark: {
+            focus: { ...rgb([0.9, 0.55, -0.2]), alpha: 0.81 },
+            subtitle: rgb([0.31, 0.22, 0.08]),
+            extra: 'url(bad)',
+          },
+        },
+      },
+    },
+  })!
+  const edited = cloneTheme(theme)
+  assert.notEqual(edited.semantic!.light!.focus, theme.semantic!.light!.focus)
+  const saved = readLocalTheme(JSON.parse(JSON.stringify(edited)))!
+  assert.deepEqual(saved.semantic, theme.semantic)
+  const light = siteThemeCSS(saved, 'auto', false)
+  const dark = siteThemeCSS(saved, 'auto', true)
+  assert.match(light, /--arc-palette-focus: #4080BF99;/)
+  assert.match(dark, /--arc-palette-focus: #E68C00CF;/)
+  assert.match(dark, /--arc-palette-subtitle: #4F3814FF;/)
+  assert.equal((dark.match(/--arc-palette-/g) ?? []).length, 12)
+  assert.doesNotMatch(dark, /url\(|--arc-palette-extra:/)
+  const invalid = readLocalTheme({
+    ...saved,
+    semantic: { single: { foregroundPrimary: [0.8, 1, 0, 'url(x)'], focus: [2, 0, 0.75, Infinity] } },
+  })!
+  assert.equal(invalid.semantic, undefined)
+})

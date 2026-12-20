@@ -1,6 +1,7 @@
 import type { Appearance, ID, Theme, Workspace } from './types'
 import { findPage, locate } from './workspace'
 import { primaryPalette } from './colors'
+import { semanticColor, semanticNames } from './gamut'
 
 type Tones = NonNullable<Theme['palette']>
 
@@ -74,12 +75,13 @@ export function siteThemeCSS(theme: Theme, appearance: Appearance, systemDark: b
   if (!stops.every(valid)) return ''
   const tones = /^#(?:01021f|010220|c8caff)$/i.test(stops[0])
     ? webBlue
-    : (theme.palette ?? primaryPalette(stops[0]))
+    : (theme.palette ?? primaryPalette(stops[0], pick.extended?.[0]))
   if (![tones.shadedDark, tones.shaded, tones.midTone, tones.tintedLight].every(valid)) return ''
   const property = (name: string, value: string) =>
     '--arc-' + name + ': ' + value.toUpperCase().padEnd(9, 'F') + ';'
-  const palette = Object.entries(siteColors(tones, dark)).map(([key, value]) =>
-    property('palette-' + key, value),
+  const values = siteColors(tones, dark)
+  const palette = semanticNames.map((name) =>
+    property('palette-' + name, semanticColor(theme, dark, name, 'hex') ?? values[name]),
   )
   const gradient = stops.map((value, index) => property('background-gradient-color' + index, value))
   return ':root { ' + [...palette, ...gradient].join(' ') + ' }'

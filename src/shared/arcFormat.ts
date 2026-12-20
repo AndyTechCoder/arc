@@ -1,5 +1,15 @@
 import { symbolName } from './symbols'
-import type { Theme, ThemeFill } from './types'
+import type { RGB, Theme, ThemeFill, ThemeTone } from './types'
+import {
+  fromLinearP3,
+  hexColor,
+  linear,
+  matchingRGB,
+  readRGB,
+  readRGBA,
+  semanticNames,
+  type SemanticPalette,
+} from './gamut'
 import { normalise } from './splitLayout'
 import { clamp, paletteAccent } from './colors'
 
@@ -36,22 +46,26 @@ export function records(raw: unknown) {
 function unit(value: unknown, fallback: number) {
   return typeof value === 'number' && Number.isFinite(value) ? clamp(value) : fallback
 }
-function color(raw: unknown) {
+function components(raw: unknown) {
   const value = dict(unwrap(raw))
-  const channels = [value.red, value.green, value.blue]
-  if (unit(value.alpha, 1) === 0 || channels.some((v) => !Number.isFinite(v))) return
-  // Extended-sRGB channels can lie outside the screen gamut. Bound the
-  // rendered color to sRGB before admitting it into a CSS custom property.
-  return (
-    '#' +
-    channels
-      .map((v) =>
-        Math.round(unit(v, 0) * 255)
-          .toString(16)
-          .padStart(2, '0'),
-      )
-      .join('')
-  )
+  if (unit(value.alpha, 1) === 0) return
+  const c = readRGB([value.red, value.green, value.blue])
+  if (c && value.colorSpace === 'displayP3') return readRGB(fromLinearP3(c.map(linear)))
+  return c
+}
+function color(raw: unknown) {
+  const c = components(raw)
+  return c && hexColor(c)
+}
+
+const slots: ThemeTone[] = ['shadedDark', 'shaded', 'midTone', 'tintedLight', 'darkHover', 'lightHover']
+function palettePrecision(raw: Dict, expected?: Dict) {
+  const extended: Partial<Record<ThemeTone, RGB>> = {}
+  for (const name of slots) {
+    const value = expected ? matchingRGB(string(expected[name]), raw[name]) : components(raw[name])
+    if (value) extended[name] = value
+  }
+  return Object.keys(extended).length ? { extended } : {}
 }
 function hoverTone(raw: unknown) {
   const hover = dict(unwrap(raw)).hover
@@ -71,39 +85,69 @@ function readFill(raw: unknown): ThemeFill | undefined {
   const gradient = style.blendedGradient ?? root.blendedGradient
   const single = style.blendedSingleColor ?? root.blendedSingleColor
   const value = dict(unwrap(gradient ?? single))
-  const colors = (gradient ? [...list(value.baseColors), ...list(value.overlayColors)] : [value.color])
-    .map(color)
-    .filter((v): v is string => !!v)
+  const extended = (gradient ? [...list(value.baseColors), ...list(value.overlayColors)] : [value.color])
+    .map(components)
+    .filter((v): v is RGB => !!v)
     .slice(0, 3)
+  const colors = extended.map(hexColor)
   if (!colors.length) return
   const wheel = string(value.wheel) || Object.keys(dict(value.wheel))[0]
   const modifiers = dict(value.modifiers)
   const material = value.translucencyStyle ?? root.contentOverBackgroundAppearance
   return {
     colors,
+    extended,
     wheel: wheel === 'complimentary' || wheel === 'complementary' ? 'opposite' : 'analogous',
     angle: 135,
     intensity: unit(modifiers.intensityFactor, 0.8),
     grain: unit(modifiers.noiseFactor, 0),
     material: material === 'dark' || material === 'light' ? material : undefined,
     vibrant: typeof root.isVibrant === 'boolean' ? root.isVibrant : undefined,
-    accent: paletteAccent(colors[0]),
+    accent: paletteAccent(colors[0], extended[0]),
   }
+}
+
+function semanticPair(raw: unknown, local = false): Theme['semantic'] {
+  const root = dict(unwrap(raw))
+  const pair = dict(unwrap(root.appearanceBased ?? root))
+  const result: NonNullable<Theme['semantic']> = {}
+  for (const appearance of ['dark', 'light'] as const) {
+    const fields = dict(unwrap(pair[appearance] ?? root.single))
+    const tones: SemanticPalette = {}
+    for (const key of semanticNames) {
+      const value = fields[key]
+      if (value === undefined) continue
+      if (local) {
+        const contents = readRGBA(value)
+        if (contents) tones[key] = contents
+      } else {
+        const c = components(value)
+        if (c) tones[key] = [...c, unit(dict(unwrap(value)).alpha, 1)]
+      }
+    }
+    if (Object.keys(tones).length) result[appearance] = tones
+  }
+  return Object.keys(result).length ? result : undefined
 }
 
 export function readArcTheme(raw: unknown): Theme | undefined {
   const window = dict(raw)
   const background = dict(window.background)
-  const auto = dict(background.appearanceBased)
+  const auto = dict(unwrap(background.appearanceBased))
   const light = readFill(auto.light)
   const darkFill = readFill(auto.dark)
   const fill = readFill(background.single) ?? light ?? darkFill ?? readFill(window)
   if (!fill) return
-  const palette = dict(window.primaryColorPalette)
+  const palette = dict(unwrap(window.primaryColorPalette))
   const semantic = dict(unwrap(window.semanticColorPalette))
   const pair = dict(unwrap(semantic.appearanceBased ?? semantic))
   const darkHover = hoverTone(pair.dark ?? semantic.single)
   const lightHover = hoverTone(pair.light ?? semantic.single)
+  const precision = palettePrecision({
+    ...palette,
+    darkHover: dict(unwrap(pair.dark ?? semantic.single)).hover,
+    lightHover: dict(unwrap(pair.light ?? semantic.single)).hover,
+  })
   const shadedDark = color(palette.shadedDark)
   const shaded = color(palette.shaded)
   const midTone = color(palette.midTone)
@@ -112,6 +156,7 @@ export function readArcTheme(raw: unknown): Theme | undefined {
     ...fill,
     appearance: 'auto',
     darkFill: light ? darkFill : undefined,
+    semantic: semanticPair(semantic),
     palette:
       shadedDark && shaded && midTone && tintedLight
         ? {
@@ -119,6 +164,7 @@ export function readArcTheme(raw: unknown): Theme | undefined {
             shaded,
             midTone,
             tintedLight,
+            ...precision,
             ...(darkHover && { darkHover }),
             ...(lightHover && { lightHover }),
           }
@@ -160,10 +206,16 @@ function localFill(raw: unknown): ThemeFill | undefined {
     if (!color) return
     colors.push(color)
   }
+  const rawChannels = list(root.extended)
+  const extended =
+    rawChannels.length === colors.length && colors.length
+      ? colors.map((color, i) => matchingRGB(color, rawChannels[i]))
+      : undefined
   const { angle, wheel, material, vibrant } = root
   return {
     colors,
-    accent: hex(root.accent) ?? paletteAccent(colors[0] ?? '#1f2aff'),
+    ...(extended?.every((c): c is RGB => !!c) && { extended }),
+    accent: hex(root.accent) ?? paletteAccent(colors[0] ?? '#1f2aff', extended?.[0]),
     angle: typeof angle === 'number' && Number.isFinite(angle) ? angle % 360 : 135,
     intensity: unit(root.intensity, 0.8),
     grain: unit(root.grain, 0),
@@ -177,6 +229,7 @@ export function readLocalTheme(raw: unknown): Theme | undefined {
   const fill = localFill(raw)
   if (!fill) return
   const palette = dict(root.palette)
+  const precision = palettePrecision(dict(palette.extended), palette)
   const shadedDark = hex(palette.shadedDark)
   const shaded = hex(palette.shaded)
   const midTone = hex(palette.midTone)
@@ -189,6 +242,7 @@ export function readLocalTheme(raw: unknown): Theme | undefined {
     ...fill,
     appearance: root.appearance === 'light' || root.appearance === 'dark' ? root.appearance : 'auto',
     darkFill: localFill(root.darkFill),
+    semantic: semanticPair(root.semantic, true),
     palette:
       shadedDark && shaded && midTone && tintedLight
         ? {
@@ -196,6 +250,7 @@ export function readLocalTheme(raw: unknown): Theme | undefined {
             shaded,
             midTone,
             tintedLight,
+            ...precision,
             ...(darkHover && { darkHover }),
             ...(lightHover && { lightHover }),
           }

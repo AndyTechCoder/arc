@@ -4,9 +4,14 @@ export type ID = string
 export type Appearance = 'auto' | 'light' | 'dark'
 export type Mode = 'browser' | 'blank' | 'incognito' | 'little' | 'settings'
 export type Axis = 'horizontal' | 'vertical'
+// Components of an extended-sRGB color. Display P3 can use negative
+// components and components greater than one in this coordinate system.
+export type RGB = [number, number, number]
+export type ThemeTone = 'shadedDark' | 'shaded' | 'midTone' | 'tintedLight' | 'darkHover' | 'lightHover'
 export type ThemeFill = {
   wheel?: 'opposite' | 'analogous'
   colors: string[]
+  extended?: RGB[]
   angle: number
   intensity: number
   grain: number
@@ -17,6 +22,7 @@ export type ThemeFill = {
 export type Theme = ThemeFill & {
   appearance: Appearance
   darkFill?: ThemeFill
+  semantic?: Partial<Record<'light' | 'dark', import('./gamut').SemanticPalette>>
   palette?: {
     shadedDark: string
     shaded: string
@@ -24,6 +30,7 @@ export type Theme = ThemeFill & {
     tintedLight: string
     darkHover?: string
     lightHover?: string
+    extended?: Partial<Record<ThemeTone, RGB>>
   }
 }
 

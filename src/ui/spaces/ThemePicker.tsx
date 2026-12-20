@@ -8,10 +8,11 @@ import {
 } from 'react'
 import { ChevronLeft, ChevronRight, Minus, Moon, Plus, Sparkles, Sun } from 'lucide-react'
 import { THEMES, cloneTheme } from '../../shared/themes'
-import type { Theme } from '../../shared/types'
+import type { Theme, RGB } from '../../shared/types'
+import { displayColor } from '../../shared/gamut'
 import {
   angles,
-  arrange,
+  arrangeFill,
   clamp,
   fromHex,
   padColor,
@@ -162,12 +163,15 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
   const stack = useRef<Theme[]>([])
   const ref = useRef<HTMLDivElement>(null)
   const closing = useRef(false)
-  const dragging = useRef<{ index: number; dx: number; dy: number; base: string } | undefined>(undefined)
+  const dragging = useRef<
+    { index: number; dx: number; dy: number; base: string; precise?: RGB } | undefined
+  >(undefined)
   const colors = value.colors
   const count = colors.length
   const chosen = colors[0] || '#6cbad9'
   const wheel = value.wheel ?? 'analogous'
-  const points = colors.map(padPoint)
+  const primaryRGB = value.extended?.[0]
+  const points = colors.map((c, i) => padPoint(c, value.extended?.[i]))
   const left = clamp(x + 14, 8, innerWidth - 363)
   const top = clamp(y - 249, 14, Math.max(8, innerHeight - 522))
   const mark = clamp(y - top, 18, 477)
@@ -192,17 +196,22 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
     )
     anim.onfinish = onClose
   }
-  function colorsWith(list: string[], arrangement = wheel) {
+  function colorsWith(
+    { colors: list, extended }: Pick<Theme, 'colors' | 'extended'>,
+    arrangement = wheel,
+  ) {
     change({
       ...value,
       colors: list,
+      extended,
       darkFill: undefined,
       palette: undefined,
+      semantic: undefined,
       material: undefined,
       vibrant: !!list.length,
       angle: 135,
       wheel: arrangement,
-      accent: paletteAccent(list[0] ?? '#8389ff'),
+      accent: paletteAccent(list[0] ?? '#8389ff', extended?.[0]),
     })
   }
   useLayoutEffect(() => {
@@ -213,8 +222,8 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
     if (!drag) return
     const { x, y } = coordinates(e)
     const turn = angles(count, wheel)[drag.index] ?? 0
-    const primary = padColor(x + drag.dx, y + drag.dy, drag.base, turn)
-    colorsWith(arrange(primary, Math.max(1, count), wheel))
+    const primary = padColor(x + drag.dx, y + drag.dy, drag.base, turn, drag.precise)
+    colorsWith(arrangeFill(primary.hex, Math.max(1, count), wheel, primary.srgb))
   }
   useLayoutEffect(() => {
     const el = ref.current
@@ -280,7 +289,13 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
                 const pt = coordinates(e)
                 const n = index === undefined ? 0 : Number(index)
                 const anchor = index === undefined ? pt : points[n]
-                dragging.current = { index: n, dx: anchor.x - pt.x, dy: anchor.y - pt.y, base: chosen }
+                dragging.current = {
+                  index: n,
+                  dx: anchor.x - pt.x,
+                  dy: anchor.y - pt.y,
+                  base: chosen,
+                  precise: primaryRGB,
+                }
                 e.currentTarget.setPointerCapture(e.pointerId)
                 if (index === undefined) move(e)
               }}
@@ -324,7 +339,7 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
                   key={i}
                   data-handle={i}
                   className="pad-knob"
-                  style={{ left: x, top: y, background: colors[i] }}
+                  style={{ left: x, top: y, background: displayColor(colors[i], value.extended?.[i]) }}
                   aria-label={'Adjust color ' + (i + 1)}
                   onKeyDown={(e) => {
                     if (!e.key.startsWith('Arrow')) return
@@ -338,8 +353,9 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
                       y + dy * step,
                       chosen,
                       angles(count, wheel)[i],
+                      primaryRGB,
                     )
-                    colorsWith(arrange(primary, count, wheel))
+                    colorsWith(arrangeFill(primary.hex, count, wheel, primary.srgb))
                   }}
                 />
               ))}
@@ -375,16 +391,16 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
               <IconButton
                 label="Remove color"
                 disabled={!count}
-                onClick={() => colorsWith(arrange(chosen, count - 1, wheel))}
+                onClick={() => colorsWith(arrangeFill(chosen, count - 1, wheel, primaryRGB))}
               >
                 <Minus size={17} strokeWidth={3} />
               </IconButton>
               <IconButton
                 label="Add color"
-                disabled={count >= 3 || (count === 1 && fromHex(chosen).s < 0.001)}
+                disabled={count >= 3 || (count === 1 && fromHex(chosen, primaryRGB).s < 0.001)}
                 onClick={() => {
                   const next = count <= 1 ? 'opposite' : wheel
-                  colorsWith(arrange(chosen, count + 1, next), next)
+                  colorsWith(arrangeFill(chosen, count + 1, next, primaryRGB), next)
                 }}
               >
                 <Plus size={17} strokeWidth={3} />
@@ -397,7 +413,8 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
             </IconButton>
             <div className="paint-swatches" key={page}>
               {paints[page].map((color, index) => {
-                const list = arrange(color, page === 1 ? 3 : 1)
+                const fill = arrangeFill(color, page === 1 ? 3 : 1)
+                const list = fill.colors.map((c, i) => displayColor(c, fill.extended?.[i]))
                 return (
                   <button
                     key={color}
@@ -411,7 +428,7 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
                           ? 'linear-gradient(135deg in oklab,' + list.slice(0, 2).join(',') + ')'
                           : color,
                     }}
-                    onClick={() => colorsWith(list, 'analogous')}
+                    onClick={() => colorsWith(fill, 'analogous')}
                   />
                 )
               })}

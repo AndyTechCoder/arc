@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { ChevronDown, ChevronUp, Search } from 'lucide-react'
 import { watchHistorySwipe } from '../../shared/historySwipe'
 import { keyFor, shortcutText } from '../../shared/commands'
+import { displayColor, toneColor } from '../../shared/gamut'
 import { primaryPalette } from '../../shared/colors'
 import { documentURL, webURL } from '../../shared/urls'
 import { permitsQuote } from '../../shared/quotes'
@@ -28,11 +29,11 @@ import { closePanel, copyPages } from './actions'
 import { openControl } from './site'
 
 function spaceColors({ theme }: Space) {
-  const tone = theme.palette ?? primaryPalette(theme.colors[0])
+  const tone = theme.palette ?? primaryPalette(theme.colors[0], theme.extended?.[0])
   return {
-    '--space-name-day': tone.shadedDark,
-    '--space-name-night': tone.tintedLight,
-    '--space-fill': theme.colors[0] ?? '#6d71ff',
+    '--space-name-day': toneColor(tone, 'shadedDark'),
+    '--space-name-night': toneColor(tone, 'tintedLight'),
+    '--space-fill': displayColor(theme.colors[0] ?? '#6d71ff', theme.extended?.[0]),
   } as CSSProperties
 }
 

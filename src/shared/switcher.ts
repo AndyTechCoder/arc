@@ -1,11 +1,18 @@
 import type { ID, Tab, Theme, Workspace } from './types'
 import { primaryPalette } from './colors'
 import { hoverColor } from './siteTheme'
+import { semanticColor, displayColor } from './gamut'
 
-export function switcherHighlight(theme: Theme, dark: boolean) {
+export function switcherHighlight(theme: Theme, dark: boolean, format: 'css' | 'hex' = 'hex') {
   const appearance = theme.appearance === 'auto' ? dark : theme.appearance === 'dark'
   const fill = appearance && theme.darkFill ? theme.darkFill : theme
-  return hoverColor(theme.palette ?? primaryPalette(fill.colors[0]), appearance)
+  const specified = semanticColor(theme, appearance, 'hover', format)
+  if (specified) return specified
+  const tones = theme.palette ?? primaryPalette(fill.colors[0], fill.extended?.[0])
+  const hover = hoverColor(tones, appearance)
+  return format === 'hex'
+    ? hover
+    : displayColor(hover, tones.extended?.[appearance ? 'darkHover' : 'lightHover'])
 }
 
 export function recentTabs(data: Workspace, active: ID | undefined, mru: ID[]) {

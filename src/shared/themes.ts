@@ -1,4 +1,14 @@
-import type { Theme } from './types'
+import type { RGB, Theme, ThemeFill } from './types'
+import {
+  semanticNames,
+  type SemanticPalette,
+  channels as components,
+  cssRGB,
+  displayColor,
+  hexColor,
+  matchingRGB,
+  toneColor,
+} from './gamut'
 import { primaryPalette } from './colors'
 
 function preset(colors: string[], accent: string, angle = 145, grain = 0.15, intensity = 0.85): Theme {
@@ -21,12 +31,43 @@ export const THEMES = {
 } satisfies Record<string, Theme>
 
 export const themeList = Object.values(THEMES)
-export const cloneTheme = (theme: Theme): Theme => ({
-  ...theme,
-  colors: [...theme.colors],
-  ...(theme.darkFill ? { darkFill: { ...theme.darkFill, colors: [...theme.darkFill.colors] } } : {}),
-  ...(theme.palette ? { palette: { ...theme.palette } } : {}),
-})
+function copiedFill(theme: ThemeFill) {
+  return {
+    ...theme,
+    colors: [...theme.colors],
+    ...(theme.extended && { extended: theme.extended.map((rgb): RGB => [...rgb]) }),
+  }
+}
+export function cloneTheme(theme: Theme): Theme {
+  const palette = theme.palette
+  const semantic: Theme['semantic'] = {}
+  for (const mode of ['light', 'dark'] as const) {
+    const source = theme.semantic?.[mode]
+    if (!source) continue
+    const copy: SemanticPalette = {}
+    for (const name of semanticNames) {
+      const c = source[name]
+      if (c) copy[name] = [...c]
+    }
+    semantic[mode] = copy
+  }
+  return {
+    ...theme,
+    ...copiedFill(theme),
+    ...(theme.semantic && { semantic }),
+    ...(theme.darkFill && { darkFill: copiedFill(theme.darkFill) }),
+    ...(palette && {
+      palette: {
+        ...palette,
+        ...(palette.extended && {
+          extended: Object.fromEntries(
+            Object.entries(palette.extended).map(([name, channels]) => [name, [...channels]]),
+          ),
+        }),
+      },
+    }),
+  }
+}
 
 function hex(rgb: number[]) {
   return (
@@ -91,8 +132,17 @@ const inferred = (colors: string[]) => (darkKey(colors[0]) ? 'dark' : 'light')
 // Express the ground as an intercept and slope so native glass, flat
 // previews and the inactive state can use the same picked color.
 export function materialColor(key: string, alpha: number, material: Material, backdrop: number) {
-  const grey = material.floor + material.transmission * backdrop
-  return hex(rgb(key).map((channel) => alpha * channel + (1 - alpha) * grey))
+  return hexColor(materialChannels(components(key), alpha, material, backdrop))
+}
+function materialChannels(
+  c: RGB,
+  alpha: number,
+  material: Material,
+  backdrop: number,
+  opacity = 1,
+): RGB {
+  const grey = (material.floor + material.transmission * backdrop) / 255
+  return c.map((channel) => (alpha * channel + (1 - alpha) * grey) / opacity) as RGB
 }
 
 function gradient(colors: string[], angle: number, overlay: boolean) {
@@ -115,13 +165,18 @@ function gradient(colors: string[], angle: number, overlay: boolean) {
 }
 export function themeStops(source: Theme, isDark: boolean) {
   const dark = source.appearance === 'auto' ? isDark : source.appearance === 'dark'
-  const theme = dark && source.darkFill ? { ...source, ...source.darkFill } : source
+  const theme =
+    dark && source.darkFill
+      ? { ...source, ...source.darkFill, extended: source.darkFill.extended }
+      : source
   const empty = !theme.colors.length
   const raw = empty ? (dark ? ['#01021f', '#1a001f'] : ['#c8caff', '#ffe5e5']) : theme.colors
   return { dark, theme, empty, raw }
 }
 export function themeValues(source: Theme, isDark: boolean, env: Environment = {}) {
   const { dark, theme, empty, raw } = themeStops(source, isDark)
+  const precision = raw.map((hex, i) => matchingRGB(hex, theme.extended?.[i]))
+  const keys = raw.map((hex, i) => precision[i] ?? components(hex))
   const mode = theme.material ?? inferred(raw)
   const preset = !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
   const glass = themeGround(mode, raw.length === 1, dark, env)
@@ -129,12 +184,13 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const alpha = solidAlpha(empty && !dark ? 0.5 : theme.intensity)
   // Keep the launch palettes' illustrated stops. Custom picks, including
   // pale colors on Dark, retain their own hue in either appearance.
+  const samples = keys.map((c) => materialChannels(c, alpha, base, 127.5))
   const colors = preset
     ? raw.map((c) => {
         if (dark && theme.appearance === 'auto') return mix('#1e1d21', c, theme.intensity * 0.34)
         return mix(dark ? '#5e5e5e' : '#ededef', c, theme.intensity)
       })
-    : raw.map((c) => materialColor(c, alpha, base, 127.5))
+    : samples.map(hexColor)
   // A background window loses the live wallpaper. Preserve the illustrated
   // palette by flattening its 11% of visible desktop over the inactive base.
   const inactivePreset = preset && env.focused === false
@@ -145,11 +201,15 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
     for (let i = 0; i < colors.length; i++) colors[i] = mix(colors[i], neutral, 0.11)
   }
   const opacity = preset ? (inactivePreset ? 1 : 0.89) : 1 - (1 - alpha) * base.transmission
+  // Composite before clipping to display gamut. The window uses the same
+  // stops as previews with the desktop contribution supplied by the OS.
+  const painted = preset ? colors : samples.map((c, i) => (precision[i] ? cssRGB(c) : colors[i]))
   const native = preset
     ? colors
-    : raw.map((c) =>
-        hex(rgb(c).map((channel) => (channel * alpha + base.floor * (1 - alpha)) / opacity)),
-      )
+    : keys.map((c, i) => {
+        const stop = materialChannels(c, alpha, base, 0, opacity)
+        return precision[i] ? cssRGB(stop) : hexColor(stop)
+      })
   // On Light, the white material gets denser over pastel gradients.
   const lightness =
     colors.reduce((sum, value) => {
@@ -159,7 +219,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const veil = Math.max(0.69, Math.min(0.8, 0.645 + 0.18 * lightness))
   const inkBase = colors[0]
   const lightInk = preset ? darkKey(inkBase) : mode === 'dark'
-  const tones = theme.palette ?? primaryPalette(theme.colors[0])
+  const tones = theme.palette ?? primaryPalette(theme.colors[0], precision[0])
   const accent = lightInk ? mix(theme.accent, '#ffffff', 0.56) : theme.accent
   // Neutral dark Spaces use a fixed gray title even when their window
   // loses focus. Preserve the lighter titles on colored backgrounds.
@@ -170,18 +230,18 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
     dark,
     lightInk,
     style: {
-      '--gradient': gradient(colors, theme.angle, !preset),
+      '--gradient': gradient(painted, theme.angle, !preset),
       '--window-fill': gradient(native, theme.angle, !preset),
       '--window-opacity': opacity,
       '--empty-veil': Math.round(veil * 1000) / 1000,
-      '--base': colors[0],
-      '--key': raw[0],
+      '--base': painted[0],
+      '--key': displayColor(raw[0], precision[0]),
       '--link-fill': empty ? '#121212' : 'hsl(from var(--key) h s 6.5%)',
       '--grain': theme.grain * 0.35,
-      '--tone-deep': tones.shadedDark,
-      '--tone-dim': tones.shaded,
-      '--tone-mid': tones.midTone,
-      '--tone-light': tones.tintedLight,
+      '--tone-deep': toneColor(tones, 'shadedDark'),
+      '--tone-dim': toneColor(tones, 'shaded'),
+      '--tone-mid': toneColor(tones, 'midTone'),
+      '--tone-light': toneColor(tones, 'tintedLight'),
       '--accent': accent,
       '--tint': theme.accent,
       '--tab-ink': title,
