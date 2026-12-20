@@ -1,4 +1,5 @@
-import { app, dialog, safeStorage } from 'electron'
+import { app, dialog, powerMonitor, safeStorage } from 'electron'
+import { ForegroundChecks } from './foreground'
 import { existsSync, lstatSync, readFileSync, unlinkSync, watch, type FSWatcher } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
@@ -71,7 +72,12 @@ class SidebarSync {
   private task = Promise.resolve()
   private state: SyncStatus = { phase: 'off' }
   private timer?: NodeJS.Timeout
-  private periodic?: NodeJS.Timeout
+  private readonly fallback = new ForegroundChecks(
+    () => powerMonitor.getSystemIdleTime(),
+    () => this.schedule(0),
+  )
+  private suspended = false
+  private locked = false
   private watch?: FSWatcher
   private running = false
   private pending = false
@@ -105,8 +111,32 @@ class SidebarSync {
       },
     }
     store.onSidebarChange = () => this.schedule(430)
+    const sleep = () => {
+      this.suspended = true
+      this.focusChanged()
+    }
+    const wake = () => {
+      this.suspended = false
+      this.focusChanged()
+    }
+    const lock = () => {
+      this.locked = true
+      this.focusChanged()
+    }
+    const unlock = () => {
+      this.locked = false
+      this.focusChanged()
+    }
+    powerMonitor.on('suspend', sleep)
+    powerMonitor.on('resume', wake)
+    powerMonitor.on('lock-screen', lock)
+    powerMonitor.on('unlock-screen', unlock)
     app.once('will-quit', () => {
       this.quit = true
+      powerMonitor.off('suspend', sleep)
+      powerMonitor.off('resume', wake)
+      powerMonitor.off('lock-screen', lock)
+      powerMonitor.off('unlock-screen', unlock)
       this.stopWatch()
       this.clearDraft()
       this.engine?.close()
@@ -188,8 +218,22 @@ class SidebarSync {
     }, after)
     this.timer.unref()
   }
+  focusChanged() {
+    const foreground =
+      this.running &&
+      !this.suspended &&
+      !this.locked &&
+      [...windows.values()].some(
+        (ctx) =>
+          ctx.store === this.store &&
+          (ctx.options.mode === 'browser' || ctx.options.mode === 'settings') &&
+          !ctx.window.isDestroyed() &&
+          ctx.window.isFocused(),
+      )
+    this.fallback.foreground(foreground)
+  }
   private stopWatch() {
-    clearInterval(this.periodic)
+    this.fallback.foreground(false)
     clearTimeout(this.timer)
     this.watch?.close()
     this.watch = undefined
@@ -210,12 +254,13 @@ class SidebarSync {
     } catch {
       /* Polling also handles offline and file-provider directories. */
     }
-    this.periodic = setInterval(() => this.schedule(0), 12000)
-    this.periodic.unref()
+    this.fallback.inspected()
+    this.focusChanged()
     this.schedule(150)
   }
   private async refresh(force = false, approval?: string) {
     if (!this.running || this.quit || !this.engine || this.config?.paused) return
+    this.fallback.inspected()
     try {
       const { review } = await this.engine.run(force, approval)
       if (!this.quit) this.show(review ? 'waiting' : 'on', undefined, review)
@@ -448,6 +493,9 @@ class SidebarSync {
 let service: SidebarSync | undefined
 export function startSidebarSync(home: string, store: WorkspaceStore) {
   service = new SidebarSync(home, store)
+}
+export function syncFocusChanged() {
+  service?.focusChanged()
 }
 export function syncRequest(ctx: WindowContext, action: SyncRequest) {
   if (!service) throw Error('Sync is not ready.')

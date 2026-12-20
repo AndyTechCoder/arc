@@ -674,6 +674,8 @@ The [macOS release notes](https://resources.arc.net/hc/en-us/articles/2049829332
 
 Arc Rebuilt uses an independent opt-in folder protocol, an original printable card and a per-device encrypted checkpoint. It has no access to the service, account credentials or key material used by Arc. The merge dialog, incoming change review, offline conflict behavior and retention rules are design choices for this implementation. See [Sidebar sync](privacy.md#sidebar-sync).
 
+A [report about file-provider wakeups](https://github.com/VictorKildahl/cra/issues/2224) prompted a check of the folder fallback in this build. Only a focused regular window or Settings starts the timer. Folder change notifications and edits can still reach a background window. The foreground timer tests simulate one hour away, switches between windows, idle time and a missed notification. The two-app browser test verifies background updates and review when a remote deletion would affect a live document.
+
 ## Video Picture in Picture
 
 The [four Retina crops in issue 246](https://github.com/VictorKildahl/cra/issues/246) show Arc at 224, 277, 396 and 801 points wide. [Measurements on Arc for Mac](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#picture-in-picture-24-oct-late-evening) include the window limits, 10-point inset, 33% shade and its 200 ms fade, plus a 5-point progress bar with 15-point drag area. Moving the pointer 60 points above the scrubber halves the sensitivity, down to one sixteenth. The [gesture report](https://github.com/VictorKildahl/cra/issues/886) distinguishes lifting the fingers from a flick that begins momentum.

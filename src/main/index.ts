@@ -1,7 +1,7 @@
 import { grantFile } from './localDocuments'
 import { moveDocumentPanel } from './documentMotion'
 import { videoScroll } from './videoPicture'
-import { startSidebarSync } from './sync/service'
+import { startSidebarSync, syncFocusChanged } from './sync/service'
 import { nativeMode } from './nativePage'
 import { beginFrameClose, focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
 import { app, dialog, globalShortcut, nativeTheme, protocol, screen, type Rectangle } from 'electron'
@@ -377,6 +377,7 @@ function open(options: WindowOptions, reopen?: Reopening, atLaunch = false): Win
   })
   window.on('always-on-top-changed', () => syncViewMenu(ctx))
   window.on('focus', () => {
+    syncFocusChanged()
     ctx.lastFocus = performance.now()
     if (little) {
       // "Open in" follows the last regular window, without switching the
@@ -397,7 +398,10 @@ function open(options: WindowOptions, reopen?: Reopening, atLaunch = false): Win
     }
     send(ctx, 'focus', true)
   })
-  window.on('blur', () => send(ctx, 'focus', false))
+  window.on('blur', () => {
+    syncFocusChanged()
+    send(ctx, 'focus', false)
+  })
   // A hidden webContents can submit its first (empty) document before the
   // workspace IPC reply reaches React. Wait for both compositor and chrome.
   let canShow = false
@@ -441,6 +445,7 @@ function open(options: WindowOptions, reopen?: Reopening, atLaunch = false): Win
   })
   window.on('closed', () => {
     windows.delete(id)
+    syncFocusChanged()
     if (ctx.captureKeys) syncLittleShortcut()
     if (mode === 'browser') syncUpdateChecks()
     // This fires for the native traffic light, menu command, app quit and
