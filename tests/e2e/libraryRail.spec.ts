@@ -1,4 +1,5 @@
 import { test, expect } from './browser'
+import { buildFixture } from './macFixture'
 
 test('Library tile background compresses independently, selections play once and short slots drop their labels', async ({
   desktop: d,
@@ -159,4 +160,54 @@ test('a Library Boost switches in place and keeps its switch and title aligned',
   expect(await knob.boundingBox()).toMatchObject({ x: 365, y: 75, width: 18, height: 18 })
   await check.click()
   await expect(check).toBeChecked()
+})
+
+test('blank Library header space delegates title-bar actions while search, filters and the rail stay interactive', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  const grip = p.locator('.library-window-grip')
+  const field = p.locator('.library-tools input')
+  const filter = p.getByRole('button', { name: 'Filter', exact: true })
+  await expect(grip).toHaveCSS('app-region', 'drag')
+  await expect(grip).toHaveCSS('height', '46px')
+  await expect(p.locator('.library-tools label')).toHaveCSS('app-region', 'no-drag')
+  await expect(filter).toHaveCSS('app-region', 'no-drag')
+  await expect.poll(async () => (await grip.boundingBox())?.x).toBe(0)
+  const right = (await filter.boundingBox())!
+  const left = (await field.boundingBox())!
+  const rail = (await p.locator('.library-button').first().boundingBox())!
+  if (process.platform === 'darwin') {
+    const path = buildFixture(d)
+    const points = [
+      [102, 24],
+      [left.x + 30, 6],
+      [right.x - 2, 24],
+      [left.x + 30, 24],
+      [right.x + 20, 24],
+      [rail.x + 20, rail.y + 30],
+    ]
+    const hits = () =>
+      d.app.evaluate(
+        (_electron, { path, points }) => {
+          const req = process.getBuiltinModule('node:module')!.createRequire(path)
+          return points.map(([x, y]) => req(path).titleHit(x, y))
+        },
+        { path, points },
+      )
+    await expect.poll(hits).toEqual([true, true, true, false, false, false])
+  }
+  await field.fill('one two')
+  await field.dblclick({ position: { x: 8, y: 14 } })
+  expect(
+    await field.evaluate((el: HTMLInputElement) =>
+      el.value.slice(el.selectionStart!, el.selectionEnd!).trim(),
+    ),
+  ).toBe('one')
+  await filter.click()
+  await expect(p.locator('.library-filters')).toHaveCSS('app-region', 'no-drag')
+  await p.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(field).toHaveValue('one two')
 })

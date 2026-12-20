@@ -82,6 +82,26 @@ static napi_value readPage(napi_env env, napi_callback_info info) {
   napi_queue_async_work(env, sample->work);
   return value;
 }
+// A nil hit in Chromium's BridgedContentView delegates window dragging and
+// double clicks to AppKit. This probe does not change the runner's desktop.
+static napi_value titleHit(napi_env env, napi_callback_info info) {
+  napi_value args[2], result;
+  size_t count = 2;
+  double x, y;
+  NSView *view = NSApp.keyWindow.contentView;
+  if (!view || !NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
+      napi_get_value_double(env, args[0], &x) != napi_ok ||
+      napi_get_value_double(env, args[1], &y) != napi_ok) {
+    napi_get_undefined(env, &result);
+    return result;
+  }
+  NSPoint local = NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds) - y);
+  NSPoint point = [view convertPoint:local toView:view.superview];
+  napi_get_boolean(env, NSPointInRect(local, view.bounds) && [view hitTest:point] == nil, &result);
+  return result;
+}
+
 static napi_value editorClick(napi_env env, napi_callback_info info) {
   napi_value args[2], result;
   size_t argc = 2;
@@ -218,6 +238,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "videoFrames", fn);
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);
   napi_set_named_property(env, exports, "readPage", fn);
+  napi_create_function(env, "titleHit", NAPI_AUTO_LENGTH, titleHit, NULL, &fn);
+  napi_set_named_property(env, exports, "titleHit", fn);
   napi_create_function(env, "editorClick", NAPI_AUTO_LENGTH, editorClick, NULL, &fn);
   napi_set_named_property(env, exports, "editorClick", fn);
   napi_create_function(env, "editorArrow", NAPI_AUTO_LENGTH, editorArrow, NULL, &fn);

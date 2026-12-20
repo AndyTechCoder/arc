@@ -308,6 +308,8 @@ The six reference clips in `ARC_HomeButton.bundle` were examined locally at fram
 
 On a Mac, the app asks AppKit for available symbols at the measured point size and weight. A per-process mask drops the side bearings and lets the control tint the drawing. The installed OS supplies the art. A missing symbol or another platform uses a vector fallback.
 
+The [Library window recording](https://github.com/VictorKildahl/cra/issues/2114) shows zoom and restore by double-clicking the empty space near the Search and Filter controls and next to the traffic lights. The top 46 pt now participate in native window hit testing. The search label, input and buttons opt out. AppKit applies the user's configured title-bar action.
+
 ### Entering and leaving Library
 
 [Frame measurements from Arc 1.177](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) place the page edge between its normal origin and the Library’s width throughout a drag. At 418 points of continuous input the 417 pt collection and wide Spaces strip are each halfway in. At 300 points past the end the rail stretches by about 21.24 pt. The page never changes layout width. A docked Space scales toward the far edge of the rail and fades by halfway. The button and shortcut use a linear fade against the reveal distance and a 30.6 rad/s critically damped slide. The button’s exact timing and the flick velocity thresholds are estimates.

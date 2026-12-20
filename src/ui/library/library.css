@@ -17,13 +17,26 @@
   background: linear-gradient(90deg, transparent, #ffffff12);
   border-right: 1px solid rgb(var(--rgb) / 0.065);
 }
+/* Include the rail margins, the strip above Search, and the four points
+   between Search and Filter in the native title bar. The editable controls
+   below subtract their own rectangles from this region. */
+.library:not([inert]) .library-window-grip {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 46px;
+  app-region: drag;
+  pointer-events: none;
+}
+.library-tools label,
+.library-filters {
+  app-region: no-drag;
+}
 .library-titlebar {
   height: 48px;
   width: 100%;
   display: flex;
   align-items: center;
   flex: none;
-  app-region: drag;
 }
 .rail-controls {
   display: grid;

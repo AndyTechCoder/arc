@@ -523,6 +523,7 @@ export function Library({ section, movingLights }: { section: LibrarySection; mo
       inert={!s.library}
       aria-hidden={!s.library || undefined}
     >
+      <div className="library-window-grip" aria-hidden />
       <div className="library-rail">
         <div className="library-titlebar">
           <Lights custom={movingLights} />
