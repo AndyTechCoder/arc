@@ -16,7 +16,7 @@ import type {
 } from '../shared/nativePage'
 import type { WindowOptions } from '../shared/bridge'
 import { paintedFrame } from './paint'
-import { canFocusChild, closingControls, foreground } from './desktopFrame'
+import { canFocusChild, closingControls, focusChild, foreground } from './desktopFrame'
 import { webURL } from '../shared/urls'
 import { moveGuest, send, type WindowContext } from './windows'
 
@@ -263,9 +263,9 @@ class NativePage {
       if (bounds.underneath) root.addChildView(this.clip, 0)
       else root.addChildView(this.clip)
     }
-    if (visible && chrome && canFocusChild(win) && !win.webContents.isFocused()) win.webContents.focus()
+    if (visible && chrome) focusChild(win, win.webContents)
     if (!visible) {
-      if (canFocusChild(win) && this.guest.isFocused()) win.webContents.focus()
+      if (this.guest.isFocused()) focusChild(win, win.webContents)
       this.clip.setVisible(false)
       return
     }
@@ -319,7 +319,7 @@ class NativePage {
     if (!this.guest.isDestroyed()) {
       const win = this.owner.window
       if (!win.isDestroyed()) {
-        if (canFocusChild(win) && this.guest.isFocused()) win.webContents.focus()
+        if (this.guest.isFocused()) focusChild(win, win.webContents)
         win.contentView.removeChildView(this.clip)
       }
       this.guest.close()
@@ -400,12 +400,10 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
       }
       break
     case 'chrome':
-      if (canFocusChild(ctx.window) && page.last?.visible && !ctx.window.webContents.isFocused())
-        ctx.window.webContents.focus()
+      if (page.last?.visible) focusChild(ctx.window, ctx.window.webContents)
       break
     case 'focus':
-      if (canFocusChild(ctx.window) && page.last?.visible && !ctx.shieldPages && !g.isFocused())
-        g.focus()
+      if (page.last?.visible && !ctx.shieldPages) focusChild(ctx.window, g)
       break
     case 'dispose':
       page.dispose()

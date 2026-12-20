@@ -32,6 +32,23 @@ export function canFocusChild(win: BaseWindow) {
   if (controls && (activeFrame !== win || closingControls(controls.webContents))) return false
   return win.isFocused()
 }
+// Focusing a WebContents enters the native focus controller and can
+// synchronously run JS again (e.g. an activation callback or inspector
+// request). Never let a nested close destroy the controller on its stack.
+let focusDepth = 0
+export function focusChild(win: BaseWindow, target: Electron.WebContents) {
+  focusDepth++
+  try {
+    if (canFocusChild(win) && !target.isDestroyed() && !target.isFocused()) target.focus()
+  } finally {
+    focusDepth--
+  }
+}
+export function deferDuringFocus(close: () => void) {
+  if (!focusDepth) return false
+  setImmediate(close)
+  return true
+}
 export const foreground = (win: BaseWindow) => foregrounds.get(win)
 export function desktopFrame(options: BrowserWindowConstructorOptions, move: boolean): DesktopFrame {
   if (!move) return new BrowserWindow(options)
@@ -76,7 +93,7 @@ export function desktopFrame(options: BrowserWindowConstructorOptions, move: boo
     refocus = setImmediate(() => {
       refocus = undefined
       if (!canFocusChild(base) || wc.isDestroyed() || wc.isFocused()) return
-      if (!base.contentView.children.some((v) => v !== controls && v.getVisible())) wc.focus()
+      if (!base.contentView.children.some((v) => v !== controls && v.getVisible())) focusChild(base, wc)
     })
   })
   base.once('closed', () => {

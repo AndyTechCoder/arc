@@ -1,3 +1,4 @@
+import { focusChild } from './desktopFrame'
 import { hostOfGuest } from './windows'
 import { type WebContents } from 'electron'
 import { type Requests, type SheetChoice, type SheetRequest, installDelay } from '../shared/bridge'
@@ -99,7 +100,7 @@ export function askSheet(ctx: WindowContext, sheet: SheetRequest, guest?: WebCon
     guest?.once('destroyed', cancel)
     guest?.once('render-process-gone', cancel)
     guest?.on('did-start-navigation', navigate)
-    chrome.focus()
+    focusChild(win, chrome)
     send(ctx, 'sheet', sheet)
   })
 }

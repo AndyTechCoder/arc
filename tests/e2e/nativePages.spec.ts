@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect, primary } from './browser'
 
 import { windowPixel } from './windowCapture'
@@ -46,6 +47,53 @@ test('the Command Bar gets real keyboard focus above a live webpage and releases
   await expect.poll(inFront).toBe(false)
   await expect.poll(focused).toBe(id)
   await win.dispose()
+})
+
+test('a quit delivered inside a native focus transfer waits for the view to return', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const view = d.page.locator('.page-frame.active webview')
+  const id = await view.evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+  // Keep the website untouched. Otherwise its unload check would
+  // independently defer quit and obscure the native focus transition.
+  await d.page.locator('.side-row.new-tab').first().click()
+  await expect(d.page.locator('.command input')).toBeFocused()
+  const file = info.outputPath('focus-order.txt')
+  await d.app.evaluate(
+    ({ app, webContents }, { id, file }) => {
+      const fs = process.getBuiltinModule('node:fs')!
+      const page = webContents.fromId(id)!
+      const focus = page.focus.bind(page)
+      let transferring = false
+      // Ask for quit from inside the exact native call made on Escape.
+      // A veto here also keeps a regression safe on the test machine.
+      app.on('before-quit', (event) => {
+        fs.appendFileSync(file, event.defaultPrevented ? 'deferred ' : 'accepted ')
+        if (transferring) event.preventDefault()
+      })
+      page.focus = () => {
+        page.focus = focus
+        transferring = true
+        app.quit()
+        focus()
+        fs.appendFileSync(file, 'focused ')
+        transferring = false
+      }
+    },
+    { id, file },
+  )
+  const child = d.app.process()
+  const closed = d.app.waitForEvent('close')
+  await d.page.keyboard.press('Escape').catch((error) => {
+    if (!String(error).includes('closed')) throw error
+  })
+  await closed
+  expect(await readFile(file, 'utf8')).toBe('deferred focused accepted ')
+  await expect.poll(() => child.exitCode).toBe(0)
+  expect(child.signalCode).toBeNull()
 })
 
 test('a click through a passive link label reaches precisely one target', async ({ desktop: d }) => {

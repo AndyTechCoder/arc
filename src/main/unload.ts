@@ -1,3 +1,4 @@
+import { deferDuringFocus } from './desktopFrame'
 import { whenMoved } from './windows'
 import { app, dialog, type WebContents } from 'electron'
 import { cancelSheet, sheetActive } from './sheets'
@@ -184,6 +185,14 @@ export function guardWindow(context: WindowContext) {
   let confirmed = false
   win.on('close', (event) => {
     if (confirmed || quitting || context.promoted || event.defaultPrevented) return
+    if (
+      deferDuringFocus(() => {
+        if (!win.isDestroyed()) win.close()
+      })
+    ) {
+      event.preventDefault()
+      return
+    }
     if (sheetActive(context)) {
       event.preventDefault()
       cancelSheet(context)
@@ -215,7 +224,7 @@ export function guardQuit(warn: () => boolean | Promise<boolean>, save: () => vo
       save()
       return
     }
-    if (checking || asking) {
+    if (checking || asking || deferDuringFocus(() => app.quit())) {
       event.preventDefault()
       return
     }
