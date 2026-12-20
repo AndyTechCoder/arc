@@ -5,19 +5,21 @@
 // Render a monochrome AppKit symbol on this Mac. Alpha masks live in the
 // running browser only. The package contains no copies of platform fonts.
 static napi_value symbolImage(napi_env env, napi_callback_info info) {
-  napi_value args[3], result;
+  napi_value args[4], result;
   napi_get_undefined(env, &result);
-  size_t count = 3, length = 0;
+  size_t count = 4, length = 0;
   char symbol[128];
   double size = 0;
-  int32_t weight = 0;
+  int32_t weight = 0, scale = 2;
   if (!NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 3 ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count < 3 ||
       napi_get_value_string_utf8(env, args[0], NULL, 0, &length) != napi_ok ||
       !length || length >= sizeof(symbol) ||
       napi_get_value_string_utf8(env, args[0], symbol, sizeof(symbol), NULL) != napi_ok ||
       napi_get_value_double(env, args[1], &size) != napi_ok || !(size > 0 && size <= 64) ||
-      napi_get_value_int32(env, args[2], &weight) != napi_ok) return result;
+      napi_get_value_int32(env, args[2], &weight) != napi_ok ||
+      (count == 4 && napi_get_value_int32(env, args[3], &scale) != napi_ok) ||
+      (scale != 2 && scale != 4)) return result;
   @autoreleasepool {
     NSString *name = [[NSString alloc] initWithBytes:symbol length:length encoding:NSUTF8StringEncoding];
     if (!name.length) return result;
@@ -30,8 +32,8 @@ static napi_value symbolImage(napi_env env, napi_callback_info info) {
     NSImage *image = [source imageWithSymbolConfiguration:config];
     NSSize points = image.size;
     if (points.width <= 0 || points.height <= 0 || points.width > 192 || points.height > 192) return result;
-    NSInteger width = (NSInteger)ceil(2 * points.width);
-    NSInteger height = (NSInteger)ceil(2 * points.height);
+    NSInteger width = (NSInteger)ceil(scale * points.width);
+    NSInteger height = (NSInteger)ceil(scale * points.height);
     NSBitmapImageRep *map = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
         pixelsWide:width pixelsHigh:height bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
         colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];

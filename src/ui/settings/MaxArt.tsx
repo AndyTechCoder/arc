@@ -5,8 +5,8 @@ import type { MaxFeature } from '../../shared/max'
 const rotations = [0, 90, 180, 270]
 export function MaxGlyph() {
   return (
-    <svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden>
-      <g stroke="currentColor" fill="none" strokeWidth="1.55" strokeLinecap="round">
+    <svg width="23" height="23" viewBox="-12 -12 24 24" aria-hidden>
+      <g stroke="currentColor" fill="none" strokeWidth="1.49" strokeLinecap="round">
         {rotations.map((a) => (
           <path
             key={a}
