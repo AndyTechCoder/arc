@@ -36,7 +36,17 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      - run: npm run setup:electron
+      # The prebuilt browser is fetched separately from npm and verified
+      # against Electron's bundled checksums on each new download.
+      - &install-electron
+        name: Fetch Electron
+        timeout-minutes: 7
+        run: |
+          for delay in 0 5 20; do
+            if [ "$delay" != 0 ]; then sleep "$delay"; fi
+            if npm run setup:electron; then exit 0; fi
+          done
+          exit 1
       - name: Install the X11 window capture tool
         run: |
           if ! command -v import >/dev/null; then
@@ -94,7 +104,7 @@ jobs:
       - run: npm run check
         timeout-minutes: 8
       - run: npm test
-      - run: npm run setup:electron
+      - *install-electron
       - name: Verify the AppKit integration loads and ignores invalid input
         run: |
           npm run build
