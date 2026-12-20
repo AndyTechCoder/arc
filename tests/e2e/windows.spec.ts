@@ -454,20 +454,27 @@ async function desktopSupportsMinimize(d: Desktop) {
     const control = new BaseWindow({ width: 240, height: 140, show: false, minimizable: true })
     try {
       control.show()
-      return await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => resolve(control.isMinimized()), 3000)
-        control.once('minimize', () => {
-          clearTimeout(timer)
-          resolve(true)
-        })
-        control.minimize()
-      })
+      // The notification can arrive before the window server finishes
+      // handing the frame to the Dock. Match the state the browser uses.
+      const sequence: string[] = []
+      control.on('minimize', () => sequence.push('minimize'))
+      control.on('restore', () => sequence.push('restore'))
+      control.minimize()
+      const began = performance.now()
+      let since = 0
+      while (performance.now() - began < 3000) {
+        if (!control.isMinimized()) since = 0
+        else if (!since) since = performance.now()
+        else if (performance.now() - since >= 500) break
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      return { sequence, minimized: control.isMinimized(), visible: control.isVisible() }
     } finally {
       control.destroy()
     }
   })
   console.log('Hosted Mac miniaturizes an independent BaseWindow:', supported)
-  return supported
+  return supported.minimized
 }
 
 test('Dock activation brings back the last browser with its draft when no window remains visible', async ({
@@ -484,13 +491,28 @@ test('Dock activation brings back the last browser with its draft when no window
     })
   const shown = () => win.evaluate((w) => w.isVisible() && !w.isMinimized())
   const minimize = await desktopSupportsMinimize(d)
+  const trace = await win.evaluateHandle((w) => {
+    const records: string[] = []
+    const started = performance.now()
+    const record = (name: string) => {
+      const flags = [w.isVisible(), w.isMinimized(), w.isFocused(), w.isFullScreen()]
+      records.push([Math.round(performance.now() - started), name, ...flags].join(' '))
+    }
+    for (const name of ['show', 'hide', 'focus', 'blur', 'minimize', 'restore'] as const)
+      w.on(name as 'focus', () => record(name))
+    record('ready')
+    return { records, record }
+  })
   try {
     await win.evaluate((w) => w.focus())
     await expect.poll(shown).toBe(true)
+    if (minimize) await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(true)
     if (process.platform === 'darwin') expect(await win.evaluate((w) => w.isMinimizable())).toBe(true)
     // On desktops without a working minimize service, exercise the same
     // handler with an explicitly hidden window.
+    await trace.evaluate((t) => t.record('before'))
     await win.evaluate((w, minimize) => (minimize ? w.minimize() : w.hide()), minimize)
+    await trace.evaluate((t) => t.record('requested'))
     await expect.poll(shown).toBe(false)
     if (minimize) await expect.poll(() => win.evaluate((w) => w.isMinimized())).toBe(true)
     const before = d.app.windows().length
@@ -513,6 +535,12 @@ test('Dock activation brings back the last browser with its draft when no window
     await expect.poll(shown).toBe(true)
     expect(await d.guest("document.querySelector('input').value")).toBe('Unsent message')
   } finally {
+    const events = await trace.evaluate(({ record, records }) => {
+      record('end')
+      return records
+    })
+    console.log('Dock timeline (ms event visible minimized focused fullscreen)', events)
+    await trace.dispose()
     await win.dispose()
   }
 })
