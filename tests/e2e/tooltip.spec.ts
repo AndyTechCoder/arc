@@ -1,0 +1,154 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { THEMES } from '../../src/shared/themes'
+import { expect, test, mod, primary, type Desktop } from './browser'
+
+async function open(d: Desktop, dark = false) {
+  if (dark) {
+    const data = createWorkspace()
+    data.onboarded = true
+    data.settings.appearance = 'dark'
+    data.spaces[0].theme = {
+      ...THEMES.Graphite,
+      appearance: 'dark',
+      material: 'dark',
+      colors: ['#313131'],
+    }
+    openTab(data, d.url, { spaceId: data.spaces[0].id, zone: 'today', index: 0 })
+    await d.shutdown()
+    await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+    await d.launch()
+  } else {
+    await d.skip()
+    await d.open()
+  }
+  await d.ready('Hotel de Russie')
+  await d.page.emulateMedia({ reducedMotion: 'no-preference' })
+  await d.page.locator('.sidebar .address').hover()
+}
+
+test('Capture shows a two-line hint on entry and depresses each held key without shifting its cap', async ({
+  desktop: d,
+}, info) => {
+  await open(d, true)
+  const p = d.page
+  await p.locator('.sidebar .site-trigger').click()
+  const capture = p.getByLabel('Capture a portion of this page', { exact: true })
+  const tip = p.getByRole('tooltip')
+  await capture.hover()
+  await expect(tip).toHaveCount(0)
+  await expect(tip).toContainText('Capture a portion of this page')
+  const rect = (await capture.boundingBox())!
+  const box = (await tip.boundingBox())!
+  expect(box.x).toBeCloseTo(rect.x + rect.width / 2 + 18, 1)
+  expect(box.y + box.height / 2).toBeCloseTo(rect.y + rect.height / 2 + 24.5, 1)
+  expect(box.height).toBe(44)
+  await expect(tip).toHaveCSS('background-color', 'rgb(38, 38, 38)')
+  const shift = tip.locator('kbd').filter({ hasText: mod === 'Meta' ? '⇧' : 'Shift' })
+  const cap = (await shift.boundingBox())!
+  const glyph = (await shift.locator('span').boundingBox())!
+  await p.keyboard.down('Shift')
+  await expect(shift).toHaveAttribute('data-pressed', 'true')
+  await expect.poll(async () => (await shift.locator('span').boundingBox())!.y).toBe(glyph.y + 1)
+  expect(await shift.boundingBox()).toEqual(cap)
+  await p.keyboard.down(mod)
+  await expect(tip.locator('[data-pressed]')).toHaveCount(2)
+  await p.keyboard.up('Shift')
+  await expect(tip.locator('[data-pressed]')).toHaveCount(1)
+  await p.keyboard.up(mod)
+  await expect(tip.locator('[data-pressed]')).toHaveCount(0)
+  await expect.poll(async () => (await shift.locator('span').boundingBox())!.y).toBe(glyph.y)
+  await d.snap(info.outputPath('capture-tip.png'))
+  await p.getByLabel('Capture the full page', { exact: true }).hover()
+  await expect(tip).toHaveText('Capture the full page', { timeout: 450 })
+  await capture.hover()
+  await expect(tip).toContainText('Capture a portion of this page', { timeout: 450 })
+  expect((await tip.boundingBox())!.height).toBe(28)
+  await d.snap(info.outputPath('capture-tip-wide.png'))
+  await p.keyboard.press('Escape')
+  await expect(tip).toHaveCount(0)
+  await p.locator('.dev-toolbar').getByLabel('Capture', { exact: true }).hover()
+  await expect(tip).toContainText('Capture a portion of this page')
+  await expect(tip.locator('kbd').last()).toHaveText('2')
+})
+
+test('Copy URL follows modifiers in a focused page, then waits for a new hover after the shortcut', async ({
+  desktop: d,
+}, info) => {
+  await open(d)
+  const p = d.page
+  const id = await p
+    .locator('.page-frame.active webview')
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  const shift = (down: boolean) =>
+    d.app.evaluate(
+      ({ webContents }, { id, down }) => {
+        const page = webContents.fromId(id)!
+        page.focus()
+        page.sendInputEvent({
+          type: down ? 'keyDown' : 'keyUp',
+          keyCode: 'Shift',
+          modifiers: down ? ['shift'] : [],
+        })
+      },
+      { id, down },
+    )
+  const copy = p.locator('.sidebar .confirm-url')
+  await copy.hover()
+  const tip = p.getByRole('tooltip')
+  await expect(tip).toContainText('Copy URL')
+  await shift(true)
+  await expect(tip.locator('kbd[data-pressed]')).toHaveText(mod === 'Meta' ? '⇧' : 'Shift')
+  await d.snap(info.outputPath('copy-tip-held.png'))
+  await shift(false)
+  await expect(tip.locator('kbd[data-pressed]')).toHaveCount(0)
+  await d.guestKey('C', [primary, 'shift'])
+  await expect(p.locator('.toast')).toHaveText('Copied Current URL')
+  await expect(tip).toHaveCount(0)
+  await copy.hover({ position: { x: 11, y: 13 } })
+  // Wait through the entire 600 ms idle period while still on the button.
+  await p.waitForTimeout(800)
+  await expect(tip).toHaveCount(0)
+  await p.locator('.sidebar .site-trigger').hover()
+  await expect(tip).toHaveText('Site Control Center')
+  await copy.hover()
+  await expect(tip).toContainText('Copy URL', { timeout: 450 })
+})
+
+test('a neutral developer bar uses the Space palette and separates the two capture controls by 28 points', async ({
+  desktop: d,
+}, info) => {
+  await open(d, true)
+  const p = d.page
+  const bar = p.locator('.dev-toolbar')
+  const keys = [
+    'Copy Link',
+    'Capture Window',
+    'Capture',
+    'Toggle Console',
+    'Toggle Network Panel',
+    'Inspect Element',
+    'Extensions Menu',
+  ]
+  const centers: number[] = []
+  for (const label of keys) {
+    const box = (await bar.getByLabel(label, { exact: true }).boundingBox())!
+    expect(box).toMatchObject({ width: 28, height: 28 })
+    centers.push(box.x + box.width / 2)
+  }
+  expect(centers.map((x) => x - centers[0])).toEqual([0, 56, 84, 128.5, 156.5, 184.5, 229])
+  const button = bar.getByLabel('Capture Window', { exact: true })
+  await expect(button.locator('svg rect')).toBeVisible()
+  await expect(bar.locator('.dev-rule')).toHaveCount(3)
+  const rgb = await bar.evaluate((el) => {
+    const ctx = document.createElement('canvas').getContext('2d')!
+    ctx.fillStyle = getComputedStyle(el).backgroundColor
+    ctx.fillRect(0, 0, 1, 1)
+    return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  })
+  expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThanOrEqual(1)
+  expect(rgb[0]).toBeGreaterThan(58)
+  expect(rgb[0]).toBeLessThan(78)
+  await d.snap(info.outputPath('developer-graphite.png'))
+})

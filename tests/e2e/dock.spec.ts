@@ -84,6 +84,8 @@ test('row and toolbar tips yield to the innermost control and dismiss on key or 
   await expect(tip).toContainText('Close and Keep Pinned', { timeout: 450 })
   await expect(tip.locator('kbd').last()).toHaveText('W')
   await p.keyboard.press('Shift')
+  await expect(tip).toBeVisible()
+  await p.keyboard.press('Escape')
   await expect(tip).toHaveCount(0)
   await p.getByLabel('Hide Sidebar', { exact: true }).hover()
   await expect(tip).toContainText('Hide Sidebar')

@@ -233,6 +233,67 @@ export const EaselIcon = (props: Shape) => (
     <path d="M1.7 11.7C6.6 6.3 12.65.8 14.1 2.8c1.8 2.44-9.8 11.25-7.03 12.95 1.87 1.2 8.38-7.05 9.72-5.48 1.41 1.63-4.48 6.27-2.5 6.92.71.23 2.59-1.1 3.95-2.16" />
   </Symbol>
 )
+export const BoostBrushIcon = (props: Shape) => (
+  <Symbol {...props} strokeWidth="1.45">
+    <path d="M3.6 1.4v4.4M1.4 3.6h4.4M8.1 6.4l1.05-4.1a.89.89 0 0 1 1.47-.46l7.52 7.54a1 1 0 0 1 0 1.4l-3.68 3.68L5.8 6.92l.38-.38c.65-.65 1.1-.63 1.92-.14Z" />
+    <path d="m6.15 6.57-1.77 1.78a.9.9 0 0 0 0 1.27l1.86 1.86-3.99 3.05a2.31 2.31 0 1 0 3.2 3.2l3.08-4 1.86 1.88a.9.9 0 0 0 1.27 0l1.77-1.78M15.89 7.15l-2.26 2.26" />
+  </Symbol>
+)
+
+export const PortionIcon = (props: Shape) => (
+  <Symbol {...props} strokeWidth="1.38">
+    <path d="M3.06 5.3h1.69c1.02 0 1.44-.31 1.87-1.14l.19-.34a1.8 1.8 0 0 1 1.6-.97h3.18a1.8 1.8 0 0 1 1.6.97l.19.34c.43.83.85 1.14 1.87 1.14h1.69A2.36 2.36 0 0 1 19.3 7.66v7.16a2.36 2.36 0 0 1-2.36 2.36H3.06A2.36 2.36 0 0 1 .7 14.82V7.66A2.36 2.36 0 0 1 3.06 5.3Z" />
+    <circle cx="10" cy="10.79" r="3.8" />
+    <circle cx="16.2" cy="7.9" r=".85" fill="currentColor" stroke="none" />
+  </Symbol>
+)
+
+// The developer bar uses smaller artwork than the Site Control Center.
+// Its two adjacent capture buttons have different silhouettes.
+export const PortraitIcon = () => (
+  <Symbol size={20} strokeWidth="1.08">
+    <rect x="2.05" y="4.05" width="15.9" height="11.9" rx="1.75" />
+    <path
+      fill="currentColor"
+      fillOpacity=".22"
+      stroke="none"
+      d="M3.5 5.5h2v2h-2zm2 2h2v2h-2zm-2 2h2v2h-2zm2 2h2v2h-2zm-2 2h2v1h-2zm11-8h2v2h-2zm-2 2h2v2h-2zm2 2h2v2h-2zm-2 2h2v2h-2zm2 2h2v1h-2z"
+    />
+    <path
+      stroke="none"
+      fill="currentColor"
+      d="M7.84 6.63c0-.38.33-.48.59-.26l.71.6.63-.71c.14-.17.33-.17.48 0l.62.71.7-.6c.26-.22.59-.12.59.26v1.21c0 1.25-.68 1.89-1.78 2.07v1.74c.93-.99 2.2-1.29 3.58-1.29-.34 1.65-1.89 2.91-3.58 2.96v.84h-.76v-.84c-1.69-.05-3.24-1.31-3.58-2.96 1.38 0 2.65.3 3.58 1.29V9.91c-1.1-.18-1.78-.82-1.78-2.07Z"
+    />
+  </Symbol>
+)
+
+export const TerminalIcon = () => (
+  <Symbol size={20} strokeWidth="1.15">
+    <rect x="2.65" y="4.3" width="14.7" height="11.45" rx="1.48" />
+    <path d="m5 7.2 2.63 1.64L5 10.5m4.1-.18h2.56" />
+  </Symbol>
+)
+
+export const NetworkIcon = () => (
+  <Symbol size={20} strokeWidth="1.05">
+    <circle cx="10" cy="10" r="6.5" />
+    <path d="M10 3.5C5.2 9.14 6.09 14.52 8.06 16.12M10 3.5c-1.13 3.74-.15 10.25 1.82 12.68M10 3.5c1.06 4.2 2.12 7.16 5.27 9.89M4.36 6.73c2.17 2.87 8.98 4.49 11.94 1.65M3.68 11.43c3.33 2.51 8.48 2.43 11.84 1.91" />
+  </Symbol>
+)
+
+export const InspectIcon = () => (
+  <Symbol size={20} strokeWidth="1.12">
+    <circle cx="10" cy="10" r="5.85" />
+    <path d="M10 2.25v4.86m0 5.78v4.86M2.25 10h4.86m5.78 0h4.86" />
+  </Symbol>
+)
+
+export const ExtensionsIcon = () => (
+  <Symbol size={20} strokeWidth="1.3">
+    <path d="M4.6 7.1V6.04c0-1.26.78-1.91 1.94-1.91h1.35a2.13 2.13 0 0 0 4.22 0h1.35c1.16 0 1.94.65 1.94 1.91V7.1c4.58-.25 4.58 5.55 0 5.3v1.56c0 1.26-.78 1.91-1.94 1.91h-1.35a2.13 2.13 0 0 0-4.22 0H6.54c-1.16 0-1.94-.65-1.94-1.91V12.4c-4.58.25-4.58-5.55 0-5.3Z" />
+  </Symbol>
+)
+
 export const BoostIcon = (props: Shape) => (
   <Symbol {...props} strokeWidth="1.3">
     <path d="m10 1.2 1.83 4.5 4.52-2.12-1.76 4.7 4.21 1.8-4.47 1.72L16 16.2l-4.28-1.75L10 18.8l-1.8-4.35-4.37 1.93 1.89-4.63L1.2 10l4.4-1.8-1.95-4.68 4.5 2.12z" />

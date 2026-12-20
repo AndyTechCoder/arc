@@ -1,19 +1,13 @@
 import { type ReactNode, useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
-  Camera,
   Quote,
   ChevronDown,
   Columns2,
-  Crosshair,
   Ellipsis,
   RefreshCw,
-  Globe,
   Link,
   LockKeyhole,
   LockKeyholeOpen,
-  Puzzle,
-  Scan,
-  SquareTerminal,
   X,
 } from 'lucide-react'
 import { webUIEntry } from '../../shared/webUI'
@@ -48,6 +42,12 @@ import {
   BackIcon,
   ForwardIcon,
   IgnoreCacheIcon,
+  PortionIcon,
+  PortraitIcon,
+  TerminalIcon,
+  InspectIcon,
+  NetworkIcon,
+  ExtensionsIcon,
   ReloadIcon,
   SidebarIcon,
   SiteIcon,
@@ -638,18 +638,25 @@ export function PageToolbar({
           <QuoteButton page={page} />
         )}
         <IconButton label="Copy Link" action="copy" onClick={() => void copyPages([page])}>
-          <Link size={16} />
+          <Link size={16} strokeWidth={1.7} />
         </IconButton>
         <i className="dev-rule capture-tools" />
         <IconButton
           label="Capture Window"
+          action="portrait"
           className="capture-tools"
           onClick={(e) => present({ kind: 'capture', mode: 'portrait' }, e.currentTarget)}
         >
-          <Camera size={17} />
+          <PortraitIcon />
         </IconButton>
-        <IconButton label="Capture" className="capture-tools" onClick={() => execute('capture')}>
-          <Scan size={16} />
+        <IconButton
+          label="Capture"
+          data-tip="Capture a portion of this page"
+          action="capture"
+          className="capture-tools"
+          onClick={() => execute('capture')}
+        >
+          <PortionIcon size={17} />
         </IconButton>
         <i className="dev-rule dev-tools" />
         <IconButton
@@ -658,14 +665,15 @@ export function PageToolbar({
           action="console"
           onClick={() => execute('console')}
         >
-          <SquareTerminal size={16} />
+          <TerminalIcon />
         </IconButton>
         <IconButton
           label="Toggle Network Panel"
+          action="network"
           className="dev-tools"
           onClick={() => execute('network')}
         >
-          <Globe size={16} />
+          <NetworkIcon />
         </IconButton>
         <IconButton
           label="Inspect Element"
@@ -673,12 +681,12 @@ export function PageToolbar({
           action="inspect"
           onClick={() => execute('inspect')}
         >
-          <Crosshair size={16} />
+          <InspectIcon />
         </IconButton>
         <i className="dev-rule dev-tools" />
         <TranslationButton page={page} activate={() => activate(page)} />
         <IconButton label="Extensions Menu" className="ext-menu" onClick={site}>
-          <Puzzle size={16} />
+          <ExtensionsIcon />
         </IconButton>
         {pins}
         {options}

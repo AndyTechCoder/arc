@@ -2,7 +2,6 @@ import { localFile } from '../../shared/localFile'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
-  ArrowUpFromLine,
   ArrowUpRight,
   ChevronRight,
   CodeXml,
@@ -14,12 +13,11 @@ import {
   ArrowUp,
   ArrowRight,
   Minus,
-  PanelTop,
+  ScanText,
   PictureInPicture2,
   Pin,
   Plus,
   Rows2,
-  Scan,
   ShieldCheck,
   Split,
   Share,
@@ -36,7 +34,7 @@ import {
   type Panel,
 } from '../store'
 import { IconButton, Keys, Popover } from '../common/Controls'
-import { BoostIcon, Favicon } from '../common/Icons'
+import { BoostIcon, BoostBrushIcon, Favicon, PortionIcon } from '../common/Icons'
 import { SitePermissions, siteEdit } from '../settings/Permissions'
 import { hostOf, webURL } from '../../shared/urls'
 import { MAX_PANES } from '../../shared/workspace'
@@ -238,24 +236,24 @@ function WebControls({ panel }: SiteProps) {
           <>
             <div className="site-tools">
               <IconButton label="Share" onClick={(e) => void share(e.currentTarget).catch(notifyError)}>
-                <ArrowUpFromLine size={18} />
+                <Share size={17} strokeWidth={1.55} />
               </IconButton>
               <IconButton label="New Boost" disabled={!prefs.boosts} onClick={() => execute('boost')}>
-                <BoostIcon size={21} />
+                <BoostBrushIcon size={17} />
               </IconButton>
               <IconButton
                 label="Capture a portion of this page"
                 action="capture"
                 onClick={() => execute('capture')}
               >
-                <Scan size={18} />
+                <PortionIcon size={20} />
               </IconButton>
               <IconButton
                 label="Capture the full page"
                 action="captureFull"
                 onClick={() => execute('captureFull')}
               >
-                <PanelTop size={18} />
+                <ScanText size={18} strokeWidth={1.6} />
               </IconButton>
             </div>
             {!incognito && (

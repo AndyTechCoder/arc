@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { keyFor, shortcutText } from '../../shared/commands'
+import { keyFor, keyStroke, modifierParts, normalizeStroke, shortcutParts } from '../../shared/commands'
 import { profileFor } from '../../shared/workspace'
 import { get, isMac, useUI } from '../store'
 
@@ -7,8 +7,19 @@ type Tip = {
   element: HTMLElement
   text: string
   shortcut?: string
+  pressed?: string[]
+  compact?: boolean
   profile?: string
-  anchor: 'space' | 'library' | 'cursor' | 'control' | 'profile-help' | 'little' | 'conflict'
+  anchor:
+    | 'space'
+    | 'library'
+    | 'cursor'
+    | 'control'
+    | 'profile-help'
+    | 'little'
+    | 'conflict'
+    | 'site'
+    | 'address'
   x: number
   y: number
   fading?: boolean
@@ -29,7 +40,8 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
       element,
       text: target.name,
       profile: profile.name,
-      shortcut: index < 9 ? (isMac() ? 'Ctrl+' : 'Alt+') + (index + 1) : undefined,
+      shortcut:
+        index < 9 ? keyFor('space:' + (index + 1), s.data.settings.shortcuts, isMac()) : undefined,
       anchor: 'space',
       x: centerX,
       y: centerY - 19.75 - 28,
@@ -39,7 +51,7 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
     return {
       element,
       text: 'View Library',
-      shortcut: keyFor('library', s.data.settings.shortcuts),
+      shortcut: keyFor('library', s.data.settings.shortcuts, isMac()),
       anchor: 'library',
       x: centerX + 19.5,
       y: centerY - 14,
@@ -62,9 +74,38 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
     : element.dataset.tipKeys
   if (element.closest('.little-toolbar'))
     return { element, text: tip, shortcut, anchor: 'little', x: centerX, y: 46 }
+  if (element.closest('.site-tools'))
+    return { element, text: tip, shortcut, anchor: 'site', x: centerX + 18, y: centerY + 24.5 }
+  if (element.closest('.url-actions'))
+    return { element, text: tip, shortcut, anchor: 'address', x: centerX + 8, y: centerY + 8 }
   if (tipCursor !== undefined)
     return { element, text: tip, shortcut, anchor: 'cursor', x: x + 13, y: y + 14 }
   return { element, text: tip, shortcut, anchor: 'control', x: centerX + 8, y: centerY + 7 }
+}
+
+function modifierLabel(key: string) {
+  const mac = isMac()
+  if (key === 'Meta' && !mac) return
+  const part =
+    key === 'Meta'
+      ? 'Mod'
+      : key === 'Control'
+        ? 'Ctrl'
+        : key === 'Alt' || key === 'AltGraph'
+          ? 'Alt'
+          : key === 'Shift'
+            ? 'Shift'
+            : ''
+  return part ? modifierParts([part], mac)[0] : undefined
+}
+
+function tipAction(el: HTMLElement) {
+  if (el.matches('.space-dot[data-space]')) {
+    const index = get().data.spaces.findIndex((s) => s.id === el.dataset.space)
+    if (index >= 0 && index < 9) return 'space:' + (index + 1)
+  }
+  if (el.dataset.dock === 'library') return 'library'
+  return el.dataset.tipAction
 }
 
 // One timer per window. A stationary pointer gets a delayed tooltip, but
@@ -72,28 +113,97 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
 export function Tooltips() {
   const [tip, setTip] = useState<Tip>()
   const layer = useRef<HTMLDivElement>(null)
+  const suppressed = useRef<HTMLElement | null>(null)
   const panel = useUI((s) => s.panel?.kind)
   const focused = useUI((s) => s.focused)
   const activeSpace = useUI((s) => s.spaceId)
   useEffect(() => {
     setTip(undefined)
     if (!focused) return
-    let displayed: HTMLElement | undefined
+    let displayed: Tip | undefined
+    let hovering: HTMLElement | undefined
+    let completed = 0
+    const held = new Set<string>()
     let showing = 0
     let hiding = 0
     function hide() {
+      clearTimeout(completed)
+      completed = 0
       clearTimeout(showing)
       if (!displayed) return
-      const fade = displayed.hasAttribute('data-tip-profile') ? 250 : 50
+      const fade = displayed.element.hasAttribute('data-tip-profile')
+        ? 250
+        : displayed.anchor === 'site' || displayed.anchor === 'address'
+          ? 300
+          : 50
       displayed = undefined
       clearTimeout(hiding)
       setTip((prev) => prev && { ...prev, fading: true })
       hiding = window.setTimeout(() => setTip(undefined), fade)
     }
+    function leave() {
+      suppressed.current = null
+      hovering = undefined
+      hide()
+    }
+    // Both the shell and the focused page deliver shortcut events. The page
+    // reports modifiers and browser commands only, never ordinary typing.
+    function modifier(key: string, down: boolean) {
+      const label = modifierLabel(key)
+      if (!label) return false
+      if (down) held.add(label)
+      else held.delete(label)
+      if (completed || !displayed) return true
+      const keys = displayed.shortcut
+      if (!keys || !shortcutParts(keys, isMac()).includes(label)) {
+        if (down && !keys) hide()
+        return true
+      }
+      setTip({ ...displayed, pressed: [...held] })
+      return true
+    }
+    function finish() {
+      if (!hovering || completed) return
+      suppressed.current = hovering
+      clearTimeout(showing)
+      if (!displayed?.shortcut) return hide()
+      // Keep the final pressed frame readable even for a quick tap. Don't
+      // hold up the command itself, or transfer this timer to a new target.
+      setTip({ ...displayed, pressed: shortcutParts(displayed.shortcut, isMac()) })
+      completed = window.setTimeout(hide, 140)
+    }
+    function command(id: string) {
+      if (hovering && tipAction(hovering) === id) finish()
+      else hide()
+    }
+    function keyDown(e: KeyboardEvent) {
+      if (modifier(e.key, true)) return
+      const shortcut = displayed?.shortcut
+      const mac = isMac()
+      const stroke = keyStroke(
+        {
+          key: e.key,
+          code: e.code,
+          alt: e.altKey,
+          meta: e.metaKey,
+          control: e.ctrlKey,
+          shift: e.shiftKey,
+        },
+        mac,
+      )
+      if (shortcut && normalizeStroke(shortcut, mac) === normalizeStroke(stroke, mac)) finish()
+      else hide()
+    }
+    function keyUp(e: KeyboardEvent) {
+      modifier(e.key, false)
+    }
     function move(event: PointerEvent) {
       const el = (event.target as Element)?.closest?.<HTMLElement>(
         '[data-tip],[data-dock],.space-dot[data-space]',
       )
+      if (suppressed.current && suppressed.current !== el) suppressed.current = null
+      if (el && suppressed.current === el) return
+      hovering = el ?? undefined
       const s = get()
       if (
         !el ||
@@ -107,14 +217,22 @@ export function Tooltips() {
       )
         return hide()
       clearTimeout(showing)
-      if (displayed === el && el.dataset.tipCursor === undefined) return
+      if (displayed?.element === el && el.dataset.tipCursor === undefined) return
+      held.clear()
+      for (const key of ['Meta', 'Control', 'Alt', 'Shift']) {
+        const label = modifierLabel(key)
+        if (label && event.getModifierState(key)) held.add(label)
+      }
       const show = () => {
         if (!el.isConnected || !el.matches(':hover') || get().drag || !get().focused) return hide()
         const next = describe(el, event.clientX, event.clientY)
         if (!next) return hide()
         clearTimeout(hiding)
-        displayed = el
-        setTip(next)
+        clearTimeout(completed)
+        completed = 0
+        next.compact = !displayed && next.anchor === 'site'
+        displayed = next
+        setTip({ ...next, pressed: [...held] })
       }
       if (displayed || el.hasAttribute('data-tip-profile')) return show()
       showing = window.setTimeout(
@@ -125,25 +243,39 @@ export function Tooltips() {
             ? 400
             : el.matches('.library-button')
               ? 450
-              : el.matches('.space-dot,[data-dock]')
-                ? 610
-                : 1600,
+              : el.closest('.site-tools,.url-actions')
+                ? 600
+                : el.matches('.space-dot,[data-dock]')
+                  ? 610
+                  : 1600,
       )
     }
+    const events = [
+      window.arc.on('shortcutPress', (key) => modifier(key, true)),
+      window.arc.on('shortcutRelease', (key) => modifier(key, false)),
+      window.arc.on('command', command),
+      window.arc.on('pageKey', ({ cmd, handled }) => {
+        if (!handled) command(cmd)
+      }),
+    ]
     document.addEventListener('pointermove', move, true)
     document.addEventListener('pointerdown', hide, true)
-    document.addEventListener('pointerleave', hide)
+    document.addEventListener('pointerleave', leave)
     document.addEventListener('wheel', hide, true)
-    document.addEventListener('keydown', hide, true)
+    document.addEventListener('keydown', keyDown, true)
+    document.addEventListener('keyup', keyUp, true)
     window.addEventListener('resize', hide)
     return () => {
       clearTimeout(showing)
       clearTimeout(hiding)
       document.removeEventListener('pointermove', move, true)
       document.removeEventListener('pointerdown', hide, true)
-      document.removeEventListener('pointerleave', hide)
+      document.removeEventListener('pointerleave', leave)
       document.removeEventListener('wheel', hide, true)
-      document.removeEventListener('keydown', hide, true)
+      document.removeEventListener('keydown', keyDown, true)
+      document.removeEventListener('keyup', keyUp, true)
+      clearTimeout(completed)
+      events.forEach((stop) => stop())
       window.removeEventListener('resize', hide)
     }
   }, [panel, focused, activeSpace])
@@ -152,19 +284,26 @@ export function Tooltips() {
     if (!tip || !box) return
     const centered = tip.anchor === 'space' || tip.anchor === 'little' || tip.anchor === 'conflict'
     const x = centered ? tip.x - box.offsetWidth / 2 : tip.x
+    const y = tip.anchor === 'site' ? tip.y - box.offsetHeight / 2 : tip.y
     const gap = tip.anchor === 'little' ? 7 : 3
     box.style.left = Math.max(gap, Math.min(x, innerWidth - box.offsetWidth - gap)) + 'px'
     box.style.top =
       (tip.anchor === 'conflict'
         ? Math.max(gap, tip.y - box.offsetHeight)
-        : tip.y + box.offsetHeight + 2 > innerHeight
-          ? Math.max(3, tip.y - box.offsetHeight - 21)
-          : Math.max(3, tip.y)) + 'px'
+        : y + box.offsetHeight + 2 > innerHeight
+          ? Math.max(3, y - box.offsetHeight - 21)
+          : Math.max(3, y)) + 'px'
     if (!tip.element.isConnected) setTip(undefined)
   }, [tip])
   if (!tip) return null
   return (
-    <div ref={layer} className={'tip tip-' + tip.anchor + (tip.fading ? ' fading' : '')} role="tooltip">
+    <div
+      ref={layer}
+      className={
+        'tip tip-' + tip.anchor + (tip.compact ? ' compact' : '') + (tip.fading ? ' fading' : '')
+      }
+      role="tooltip"
+    >
       <span className="truncate">{tip.text}</span>
       {tip.profile && (
         <span className="tip-profile">
@@ -181,19 +320,19 @@ export function Tooltips() {
           <span className="truncate">{tip.profile}</span>
         </span>
       )}
-      {tip.shortcut && <Keycaps keys={tip.shortcut} />}
+      {tip.shortcut && <Keycaps keys={tip.shortcut} pressed={tip.pressed} />}
     </div>
   )
 }
 
-export function Keycaps({ keys }: { keys: string }) {
-  const caps = isMac()
-    ? [...shortcutText(keys, true).matchAll(/Space|Esc|F\d{1,2}|./gu)].map((m) => m[0])
-    : shortcutText(keys, false).split('+')
+function Keycaps({ keys, pressed }: { keys: string; pressed?: string[] }) {
+  const caps = shortcutParts(keys, isMac())
   return (
     <span className="tip-caps">
       {caps.map((cap, i) => (
-        <kbd key={i}>{cap}</kbd>
+        <kbd key={i} data-pressed={pressed?.includes(cap) || undefined}>
+          <span>{cap}</span>
+        </kbd>
       ))}
     </span>
   )
