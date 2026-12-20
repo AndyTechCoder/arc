@@ -1,4 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { invokeSession, readSession } from './mediaSession'
+
+let installed = false
+let live = false
+let ready = false
+export function reportCallPicture(capturing: boolean, available: boolean) {
+  if (!installed || (capturing === live && available === ready)) return
+  live = capturing
+  ready = available
+  ipcRenderer.send('arc:call-availability', live, ready)
+}
 
 type Options = {
   width?: number
@@ -46,12 +57,26 @@ if (
   /^https?:$/.test(location.protocol) &&
   'documentPictureInPicture' in window
 ) {
+  let opportunity: string | undefined
   const book = (width: number, height: number, back: boolean, initial: boolean) => {
-    if (!navigator.userActivation.isActive || !document.pictureInPictureEnabled) return ''
-    return ipcRenderer.sendSync('arc:document-picture', { width, height, back, initial }) as string
+    const id = opportunity
+    opportunity = undefined
+    if ((!id && !navigator.userActivation.isActive) || !document.pictureInPictureEnabled) return ''
+    return ipcRenderer.sendSync('arc:document-picture', { width, height, back, initial }, id) as string
   }
   try {
     contextBridge.executeInMainWorld({ func: install, args: [book] })
+    installed = true
+    ipcRenderer.on('arc:call-picture', (_event, id: string) => {
+      if (!document.pictureInPictureEnabled || !readSession().callPicture) return
+      opportunity = id
+      if (!invokeSession('enterpictureinpicture')) opportunity = undefined
+      // An asynchronous handler can use its one chance for up to one second.
+      // Main verifies visibility, identity, lifetime and live capture again.
+      setTimeout(() => {
+        if (opportunity === id) opportunity = undefined
+      }, 1000)
+    })
   } catch {
     // A non-configurable native implementation keeps its own behavior.
   }

@@ -1,3 +1,4 @@
+import { noteCallPermission } from './documentPicture'
 import { knownBlocker } from '../shared/contentBlocking'
 import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
 import { isDeviceType } from '../shared/devices'
@@ -180,7 +181,10 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
     if (implicit.has(permission)) return callback(true)
     const keys = permissionKeys(permission, 'mediaTypes' in details ? details.mediaTypes : undefined)
     if (keys.some((k) => !Object.hasOwn(permissionNames, k))) return callback(false)
-    requestSitePermission(owner, profileId, guest, origin, keys, callback)
+    requestSitePermission(owner, profileId, guest, origin, keys, (allow) => {
+      if (allow && permission === 'media') noteCallPermission(guest)
+      callback(allow)
+    })
   })
   // This must stay denied in the website session. The same permission
   // would also allow legacy desktop constraints to skip the system chooser.

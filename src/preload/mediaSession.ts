@@ -266,6 +266,7 @@ function sessionControls() {
         next: callbacks.has('nexttrack'),
         play: callbacks.has('play'),
         pause: callbacks.has('pause'),
+        callPicture: recording && callbacks.has('enterpictureinpicture'),
         call: recording
           ? {
               microphone: microphone ?? audio,
@@ -279,7 +280,10 @@ function sessionControls() {
     invoke(action: string) {
       const handler = callbacks.get(action)
       if (!handler) return false
-      handler({ action: action as MediaSessionAction })
+      const details: MediaSessionActionDetails = { action: action as MediaSessionAction }
+      if (action === 'enterpictureinpicture')
+        Object.assign(details, { enterPictureInPictureReason: 'contentoccluded' })
+      handler(details)
       return true
     },
   }
@@ -295,6 +299,7 @@ try {
 }
 export function readSession(): Pick<MediaStatus, 'next' | 'previous' | 'call'> & {
   display?: boolean
+  callPicture?: boolean
   play: boolean
   pause: boolean
 } {

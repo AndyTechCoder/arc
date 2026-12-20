@@ -2,6 +2,17 @@ import { test, expect, type Desktop } from './browser'
 
 const panel = (d: Desktop) => d.app.windows().find((p) => p.url().includes('/document-picture.html?'))
 
+async function exitVia(header: NonNullable<ReturnType<typeof panel>>, name: string) {
+  // A native destroy may beat the click acknowledgement over CDP.
+  await header
+    .getByLabel(name)
+    .click()
+    .catch((error) => {
+      if (!String(error).includes('Target page, context or browser has been closed')) throw error
+    })
+  await expect.poll(() => header.isClosed()).toBe(true)
+}
+
 async function begin(d: Desktop) {
   await d.skip()
   await d.open()
@@ -51,8 +62,7 @@ test('a floating document keeps the actual call controls, page events and origin
       '.page-frame.sleep webview',
     ),
   ).toBe(true)
-  await header.getByLabel('Back to Tab').click()
-  await expect.poll(() => header.isClosed()).toBe(true)
+  await exitVia(header, 'Back to Tab')
   await d.ready('Hotel de Russie')
   expect((await d.snapshot()).spaces[0].activeId).toBe(parent)
   await expect(d.page.locator('.today .tab')).toHaveCount(2)
@@ -81,8 +91,8 @@ test('a site may hide Back, resize and close its own document, and forget its pl
   await expect.poll(() => header.isClosed()).toBe(true)
   const again = await show({ width: 360, height: 210 })
   await expect.poll(() => d.guest('[p.innerWidth,p.innerHeight]')).toEqual([420, 278])
-  await again.getByLabel('Close Picture in Picture').click()
-  await expect.poll(() => again.isClosed()).toBe(true)
+  await exitVia(again, 'Close Picture in Picture')
+  await expect.poll(() => d.guest('p.closed')).toBe(true)
   const reset = await show({ width: 360, height: 210, preferInitialWindowPlacement: true })
   await expect.poll(() => d.guest('[p.innerWidth,p.innerHeight]')).toEqual([360, 210])
   await d.guest("location.assign('/next')")
@@ -123,4 +133,119 @@ test('floating document requests check activation, dimensions and the popup deci
   expect(await d.guest(request)).toBe('NotAllowedError')
   expect(panel(d)).toBeUndefined()
   await expect(p.locator('.today .tab')).toHaveCount(1)
+})
+
+async function installCall(d: Desktop) {
+  await begin(d)
+  expect(
+    await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('use-fake-device-for-media-stream')),
+  ).toBe(true)
+  await d.guest(`
+    window.events=[]
+    navigator.mediaSession.setActionHandler('enterpictureinpicture', async details=>{
+      events.push([details.action,details.enterPictureInPictureReason])
+      try {
+        const w=window.room=await documentPictureInPicture.requestWindow({width:398,height:285})
+        w.document.body.innerHTML='<button>Show messages</button>'
+        w.document.querySelector('button').onclick=()=>window.showMessages=true
+        w.onpagehide=()=>window.returned=(window.returned??0)+1
+      } catch(e){window.callError=String(e)}
+    });true`)
+}
+async function capture(d: Desktop) {
+  await d.guest(`
+    navigator.mediaDevices.getUserMedia({audio:true,video:true}).then(stream=>{
+      window.stream=stream
+    },e=>window.callError=e.name);true`)
+  await d.page
+    .locator('.permission')
+    .getByText('Allow', { exact: true })
+    .click({ modifiers: ['Alt'] })
+  await expect(d.page.locator('.side-row.tab .recording-dot')).toBeVisible()
+}
+const away = (d: Desktop) =>
+  d.page.getByRole('button', { name: 'Getting Started', exact: true }).first().click()
+const back = (d: Desktop) =>
+  d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+const hidden = (d: Desktop, js: string) => d.guest(js, '.page-frame.sleep webview')
+
+test('an active call can show its interactive document on tab switch and take it back on return', async ({
+  desktop: d,
+}) => {
+  await installCall(d)
+  await away(d)
+  expect(await hidden(d, 'window.events')).toEqual([])
+  await back(d)
+  await capture(d)
+  await away(d)
+  try {
+    await floating(d)
+  } catch (e) {
+    console.log('Call status', await hidden(d, '[window.events,window.callError,!!window.stream]'))
+    throw e
+  }
+  const first = panel(d)!
+  expect(await hidden(d, 'window.events')).toEqual([['enterpictureinpicture', 'contentoccluded']])
+  expect(await hidden(d, "room.document.querySelector('button').click();window.showMessages")).toBe(true)
+  await back(d)
+  await expect.poll(() => first.isClosed()).toBe(true)
+  await expect
+    .poll(() => d.guest('[window.returned,documentPictureInPicture.window]'))
+    .toEqual([1, null])
+  await away(d)
+  const again = await floating(d)
+  await hidden(d, 'stream.getTracks().forEach(t=>t.stop())')
+  await expect.poll(() => again.isClosed()).toBe(true)
+  await back(d)
+  await expect(d.page.locator('.recording-dot')).toHaveCount(0)
+  await away(d)
+  expect(await hidden(d, 'events.length')).toBe(2)
+  expect(panel(d)).toBeUndefined()
+})
+
+test('an automatic call respects the site switch and does not close a manual panel on return', async ({
+  desktop: d,
+}) => {
+  await installCall(d)
+  await capture(d)
+  const p = d.page
+  await p.getByLabel('Site Settings', { exact: true }).click()
+  const setting = p.locator('.site-card').getByRole('switch', { name: 'Automatic Picture-In-Picture' })
+  await setting.click()
+  await expect(setting).toHaveAttribute('aria-checked', 'false')
+  await p.keyboard.press('Escape')
+  await away(d)
+  await expect(p.locator('.mini-player')).toBeVisible()
+  expect(await hidden(d, 'window.events')).toEqual([])
+  expect(panel(d)).toBeUndefined()
+  await back(d)
+  await d.guest('documentPictureInPicture.requestWindow().then(()=>true)')
+  const header = await floating(d)
+  await away(d)
+  await back(d)
+  await d.ready('Hotel de Russie')
+  await expect(header.getByLabel('Back to Tab')).toBeVisible()
+  expect(await d.guest('events.length')).toBe(0)
+  await exitVia(header, 'Close Picture in Picture')
+  await d.guest('stream.getTracks().forEach(t=>t.stop())')
+})
+
+test('the close shortcut in the floating call closes that window without archiving its tab', async ({
+  desktop: d,
+}) => {
+  const first = await begin(d)
+  await d.guest('documentPictureInPicture.requestWindow().then(w=>{window.panel=w;return true})')
+  const header = await floating(d)
+  const handle = await d.app.browserWindow(header)
+  await handle.evaluate((w) => {
+    w.focus()
+    w.webContents.focus()
+    const modifiers: Array<'meta' | 'control'> = process.platform === 'darwin' ? ['meta'] : ['control']
+    w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'W', modifiers })
+  })
+  await handle.dispose()
+  await expect.poll(() => header.isClosed()).toBe(true)
+  await expect.poll(() => d.guest('panel.closed')).toBe(true)
+  expect((await d.snapshot()).spaces[0].activeId).toBe(first)
+  await expect(d.page.locator('.today .tab')).toHaveCount(1)
 })

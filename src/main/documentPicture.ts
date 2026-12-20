@@ -18,10 +18,42 @@ import {
 import { webURL } from '../shared/urls'
 import { fromGuest, send } from './windows'
 
-type Ticket = DocumentPicture & { name: string; origin: string; expires: number }
-type Panel = { guest: WebContents; close: () => void }
+type Ticket = DocumentPicture & { name: string; origin: string; expires: number; automatic: boolean }
+type Panel = { guest: WebContents; close: () => void; automatic: boolean }
+type Call = {
+  granted: boolean
+  live: boolean
+  handler: boolean
+  opportunity?: { id: string; expires: number }
+}
+const calls = new WeakMap<WebContents, Call>()
 let active: Panel | undefined
 const remembered = new WeakMap<WebContents, { origin: string; bounds: Rectangle }>()
+
+// Permission alone is insufficient. A tab also needs a live microphone or
+// camera and an installed Media Session handler. Never synthesize transient
+// activation in the website just to let it show its own call controls.
+export function noteCallPermission(guest: WebContents) {
+  const call = calls.get(guest)
+  if (call) call.granted = true
+}
+
+export function documentPictureFocus(guest: WebContents, visible: boolean, auto: boolean) {
+  const call = calls.get(guest)
+  if (!call) return false
+  call.opportunity = undefined
+  if (visible || !auto) {
+    if (active?.guest === guest && active.automatic) active.close()
+    return false
+  }
+  if (active) return true
+  if (guest.isDestroyed() || guest.isLoadingMainFrame() || !call.granted || !call.live || !call.handler)
+    return false
+  const id = crypto.randomUUID()
+  call.opportunity = { id, expires: performance.now() + 1000 }
+  guest.send('arc:call-picture', id)
+  return true
+}
 
 // A same-origin window owns the site's content. A separate trusted surface
 // owns the title and the two exit controls. The child cannot navigate the
@@ -89,7 +121,7 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
     }
     if (!child.isDestroyed()) child.close({ waitForBeforeUnload: false })
   }
-  active = { guest, close }
+  active = { guest, close, automatic: ticket.automatic }
   win.on('close', (event) => {
     event.preventDefault()
     close()
@@ -138,8 +170,12 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
 
 export function watchDocumentPicture(guest: WebContents, visible: () => boolean) {
   let ticket: Ticket | undefined
+  const call: Call = { granted: false, live: false, handler: false }
+  calls.set(guest, call)
   const reset = () => {
     ticket = undefined
+    call.granted = call.live = call.handler = false
+    call.opportunity = undefined
     if (active?.guest === guest) active.close()
   }
   guest.once('destroyed', reset)
@@ -147,11 +183,27 @@ export function watchDocumentPicture(guest: WebContents, visible: () => boolean)
   guest.on('did-start-navigation', (_event, _url, inPlace, main) => {
     if (main && !inPlace) reset()
   })
-  guest.ipc.on('arc:document-picture', (event, value: DocumentPicture) => {
+  guest.ipc.on('arc:call-availability', (event, live, handler) => {
+    if (guest.isDestroyed() || event.senderFrame !== guest.mainFrame) return
+    call.live = live === true
+    call.handler = handler === true
+    if (!call.live || !call.handler) call.opportunity = undefined
+    if (!call.live && active?.guest === guest && active.automatic) active.close()
+  })
+  guest.ipc.on('arc:document-picture', (event, value: DocumentPicture, id?: string) => {
+    const automatic =
+      !!id &&
+      !active &&
+      !visible() &&
+      call.granted &&
+      call.live &&
+      call.handler &&
+      call.opportunity?.id === id &&
+      call.opportunity.expires >= performance.now()
     if (
       guest.isDestroyed() ||
       event.senderFrame !== guest.mainFrame ||
-      !visible() ||
+      (!visible() && !automatic) ||
       !validDocumentPicture(value)
     ) {
       event.returnValue = ''
@@ -163,7 +215,8 @@ export function watchDocumentPicture(guest: WebContents, visible: () => boolean)
       return
     }
     const name = 'arc-doc-' + crypto.randomUUID()
-    ticket = { ...value, origin, name, expires: performance.now() + 1000 }
+    call.opportunity = undefined
+    ticket = { ...value, origin, name, automatic, expires: performance.now() + 1000 }
     event.returnValue = name
   })
   return (details: HandlerDetails): WindowOpenHandlerResponse | undefined => {
@@ -175,6 +228,7 @@ export function watchDocumentPicture(guest: WebContents, visible: () => boolean)
     ticket = undefined
     if (
       !next ||
+      (next.automatic ? !!active || visible() || !call.live || !call.granted : !visible()) ||
       details.frameName !== next.name ||
       details.url !== 'about:blank' ||
       details.disposition !== 'new-window' ||

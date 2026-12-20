@@ -2,7 +2,7 @@ import { dismissExtensionPopup } from './extensionWindow'
 import { noteDownloadGesture } from './downloads'
 import { developerTools } from './devTools'
 import { watchVideoPicture } from './videoPicture'
-import { watchDocumentPicture } from './documentPicture'
+import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
 import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
 import { whenMoved } from './windows'
 import { hostOfGuest } from './windows'
@@ -89,8 +89,12 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   const prior = guestPreferences.get(settings.id)
   if (settings.active && !prior?.active) selectGuest(guest)
   if (prior && prior.visible !== settings.visible) {
+    const auto = settings.autoPip && ctx.store.data.settings.pictureInPicture
+    const handled = documentPictureFocus(guest, settings.visible, auto)
     if (settings.visible) void picture(guest, 'return')
-    else if (settings.autoPip && ctx.store.data.settings.pictureInPicture) void picture(guest, 'leave')
+    else if (auto && !handled) void picture(guest, 'leave')
+  } else if (prior?.autoPip && !settings.autoPip) {
+    documentPictureFocus(guest, settings.visible, false)
   }
   sheetFocus(ctx, guest, settings.active && settings.visible)
   displayFocus(guest, settings.active && settings.visible)

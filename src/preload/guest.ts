@@ -9,7 +9,7 @@ import './formFields'
 import './pageFilters'
 import './shortcutChoice'
 import './videoPicture'
-import './documentPicture'
+import { reportCallPicture } from './documentPicture'
 import { darkCanvas, desktopScheme } from './canvasAppearance'
 import './tint'
 import './zap'
@@ -227,7 +227,8 @@ function mediaStatus() {
   scheduled = false
   clearTimeout(timer)
   const el = currentMedia()
-  const { next, previous, play, pause, call, display } = readSession()
+  const { next, previous, play, pause, call, display, callPicture } = readSession()
+  reportCallPicture(!!call, !!callPicture)
   if (display !== undefined && display !== sharing) {
     sharing = display
     ipcRenderer.send('arc:display', display)
