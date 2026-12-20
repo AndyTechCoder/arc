@@ -743,6 +743,47 @@ export function canCloseTabs(ids: ID[]) {
   return canLeave(pages)
 }
 
+function loadedInWindow(s: BrowserState, id: ID) {
+  const tab = tabById(s.data, id)
+  if (!tab || tab.sleeping) return false
+  const page = activePage(tab)
+  const guest = s.awake[page.id]
+  return internalURL(page.url) || !!(guest && !guest.elsewhere)
+}
+
+function afterSingleClose(s: BrowserState, tab: Tab, at: number): ID | null {
+  const { space } = current(s)
+  const today = space.today
+  if (at >= 0) {
+    // Command-clicks form a run below their opener, in click order.
+    // A nested link belongs to its direct opener, not to the root.
+    const child = today.find((id) => id !== tab.id && tabById(s.data, id)?.referrerId === tab.id)
+    if (child) return child
+    const parent = tab.referrerId
+    if (
+      parent &&
+      parent !== tab.id &&
+      tabsIn(s.data, space).includes(parent) &&
+      loadedInWindow(s, parent)
+    )
+      return parent
+  } else if (tab.pages.length > 1) return null
+
+  const last = s.previousTabs[0]
+  const previous = last?.spaceId === space.id ? last.id : undefined
+  if (
+    previous &&
+    previous !== tab.id &&
+    s.mru.includes(previous) &&
+    tabsIn(s.data, space).includes(previous) &&
+    loadedInWindow(s, previous)
+  )
+    return previous
+  // An explicit empty selection prevents the workspace's shared fallback
+  // from reopening an older tab or a pin in this window.
+  return at < 0 ? null : (today[at - 1] ?? today[at + 1] ?? null)
+}
+
 export async function closeTabs(ids: ID[], remove = false, clearing = false, returnTo?: ID) {
   ids = selectionRoots(get().data, ids)
   if (!ids.length) return false
@@ -767,15 +808,16 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
     const at = active ? space.today.indexOf(active) : -1
     const adjacent =
       at !== -1 && !clearing ? space.today.slice(at + 1).find((id) => !ids.includes(id)) : undefined
+    const single = tab && ids.length === 1 && ids[0] === tab.id && !clearing && (at >= 0 || !remove)
     const fallback =
       returnTo ??
-      adjacent ??
-      s.mru.find(
-        (id) =>
-          !affected.has(id) &&
-          tabsIn(s.data, current(s).space).includes(id) &&
-          !tabById(s.data, id)?.sleeping,
-      )
+      (single
+        ? afterSingleClose(s, tab, at)
+        : (adjacent ??
+          s.mru.find(
+            (id) =>
+              !affected.has(id) && tabsIn(s.data, space).includes(id) && !tabById(s.data, id)?.sleeping,
+          )))
     for (const id of ids.slice().reverse()) {
       const item = s.data.items[id]
       if (remove && item?.kind === 'folder' && item.github) {
@@ -793,7 +835,8 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
     s.editing = undefined
     hidePanel(s)
     if (active && (!s.data.items[active] || ids.includes(active))) {
-      const next = fallback && s.data.items[fallback] ? fallback : spaceById(s.data, spaceId).activeId
+      if (fallback === null) space.activeId = null
+      const next = fallback && s.data.items[fallback] ? fallback : space.activeId
       selectInWindow(s, next)
       if (next) selectTab(s.data, next, spaceId)
     }
@@ -873,9 +916,10 @@ export function closeCurrent() {
     update((s) => {
       const { space } = current(s)
       const candidates = new Set(tabsIn(s.data, space))
-      const next = s.mru.find(
-        (id) => id !== tab.id && candidates.has(id) && !tabById(s.data, id)?.sleeping,
-      )
+      const next = s.previousTabs.find(
+        ({ id }) =>
+          id && id !== tab.id && s.mru.includes(id) && candidates.has(id) && loadedInWindow(s, id),
+      )?.id
       s.mru = s.mru.filter((id) => id !== tab.id)
       selectInWindow(s, next ?? null)
       if (next) selectTab(s.data, next, space.id)

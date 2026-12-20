@@ -188,3 +188,27 @@ test('Command-click on a Favorite separates the running page into Today, both aw
   expect((await d.snapshot()).profiles[0].favorites).toEqual([before])
   await expect(rows.nth(1)).toContainText('Italian Gardens')
 })
+
+test('repeated Close on Favorites walks only the live pages shown since opening this window', async ({
+  desktop: d,
+}) => {
+  await favorite(d)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await command(d, 'favorite')
+  await d.open(d.url + 'filters')
+  await d.ready('Filter test')
+  await command(d, 'favorite')
+  await expect(d.page.locator('.favorite')).toHaveCount(3)
+  await d.guestKey('W', [primary])
+  await d.ready('Italian Gardens')
+  await d.guestKey('W', [primary])
+  await d.ready('Hotel de Russie')
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('W', [primary])
+  await expect(d.page.locator('.empty-page')).toBeVisible()
+  await expect(d.page.locator('.favorite.current')).toHaveCount(0)
+  await expect(d.page.locator('.favorite')).toHaveCount(3)
+  await expect(d.page.locator('webview')).toHaveCount(1)
+})

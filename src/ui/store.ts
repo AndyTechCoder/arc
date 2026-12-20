@@ -148,6 +148,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   spaceId: ID
   selected: Record<ID, ID | null>
   mru: ID[]
+  previousTabs: { spaceId: ID; id?: ID }[]
   awake: Record<ID, GuestState>
   webUIHistory: Record<ID, PageHistory & { reload?: number }>
   multi: ID[]
@@ -473,6 +474,22 @@ function reconcile(s: BrowserState) {
   }
 }
 
+// Remember what this window actually showed, independent of recency saved
+// on disk. Ordinary Close looks only one step back, even if that tab has
+// since closed. Quiet Favorites can go farther. A pane isn't another tab.
+function reconciled(next: BrowserState) {
+  return produce(next, (s) => {
+    reconcile(s)
+    const before = current(state).tab?.id
+    if (state.spaceId !== s.spaceId || before !== current(s).tab?.id) {
+      s.previousTabs = [
+        { spaceId: state.spaceId, id: before },
+        ...state.previousTabs.filter((tab) => tab.id !== before),
+      ].slice(0, 80)
+    }
+  })
+}
+
 function dataOnly(patches: Patch[]) {
   return patches.filter((p) => p.path[0] === 'data').map((p) => ({ ...p, path: p.path.slice(1) }))
 }
@@ -503,7 +520,7 @@ function commit(edit: Edit, record = false) {
     if (changes.length) {
       const conflict = window.arc.commit(revision, changes)
       if (conflict) {
-        state = produce({ ...state, data: conflict.data }, reconcile)
+        state = reconciled({ ...state, data: conflict.data })
         revision = conflict.revision
         past.length = future.length = 0
         for (const notify of listeners) notify()
@@ -530,7 +547,7 @@ function commit(edit: Edit, record = false) {
       (next.layout.folders !== state.layout.folders && !!next.layout.peeked) ||
       next.intro !== state.intro ||
       next.selected !== state.selected
-        ? produce(next, reconcile)
+        ? reconciled(next)
         : next
     for (const notify of listeners) notify()
     return
@@ -592,6 +609,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       )
       s.awake = {}
       s.mru = []
+      s.previousTabs = []
       s.multi = []
       s.closedPins = []
       s.peek = undefined
@@ -621,11 +639,9 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
 
 export function acceptPatch({ revision: next, patches }: Events['patch']) {
   if (next <= revision) return
-  state = { ...state, data: applyPatches(state.data, patches) }
+  state = reconciled({ ...state, data: applyPatches(state.data, patches) })
   revision = next
   past.length = future.length = 0
-  const [result] = produceWithPatches(state, reconcile)
-  state = result
   for (const notify of listeners) notify()
 }
 
@@ -649,6 +665,7 @@ export function init(boot: Bootstrap) {
     spaceId: space.id,
     selected,
     lastLibrary: ['blank', 'incognito'].includes(options.mode) ? 'media' : 'archive',
+    previousTabs: [],
     mru: [
       ...(id ? [id] : []),
       ...Object.values(data.items)
