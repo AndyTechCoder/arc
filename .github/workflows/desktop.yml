@@ -101,7 +101,7 @@ jobs:
           node -e "const binding = require('./dist/window.node'); if (binding.begin(Buffer.alloc(0)) || binding.feedback(3) || binding.copyPortrait(Buffer.alloc(68))) process.exit(1)"
       - name: Check Apple Events, native imagery, layout and video before packaging
         env:
-          ARC_COMMAND_SAMPLES: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[type-samples]')) && '1' || '0' }}
+          ARC_TYPE_SAMPLES: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[type-samples]')) && '1' || '0' }}
         run: |
           native_checks=(
             'a native Apple Event' 'native Edit submenus' 'spell check follows' 'Command-arrows'
@@ -127,10 +127,12 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[type-samples]')
         with:
-          name: Mac-Command-Bar-measurements
+          name: Mac-type-measurements
           path: |
             test-player/commandEditing-*/**/*.png
             test-player/essential-*/**/*.png
+            test-player/settings-*/**/*2x.png
+            test-player/settings-*/**/settings-types-*.png
           retention-days: 3
       - name: Measure window materials on the hosted desktop
         continue-on-error: true

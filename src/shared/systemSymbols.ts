@@ -2,7 +2,7 @@
 // are the ink box in logical points, independent of AppKit's side bearings.
 export const systemSymbols = {
   settingsGeneral: ['gearshape', 17, 'medium', 19, 19],
-  settingsProfiles: ['person', 17, 'regular', 15.5, 16.5],
+  settingsProfiles: ['person', 17, 'medium', 15.5, 16.5],
   settingsLinks: ['macwindow.on.rectangle', 17, 'medium', 22.5, 18.5],
   settingsShortcuts: ['keyboard', 17, 'medium', 22.5, 14.5],
   settingsAdvanced: ['slider.horizontal.3', 17, 'medium', 18, 15.5],

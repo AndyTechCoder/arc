@@ -742,6 +742,8 @@ test('Settings opens with the keyboard from a focused webpage and closes without
   await expect.poll(() => d.guest("document.querySelector('input').value")).toBe('My draft')
 })
 
+import { sampleSettingsLabels } from './settingsLabels'
+
 test('Settings retains point geometry at double backing scale in both desktop appearances', async ({
   desktop: d,
 }, info) => {
@@ -792,6 +794,9 @@ test('Settings retains point geometry at double backing scale in both desktop ap
           bytes,
         )
         expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1368, 1300])
+        if (process.env.ARC_TYPE_SAMPLES === '1' && name === 'Profiles' && !dark) {
+          await sampleSettingsLabels(p, session, info)
+        }
       }
     }
   } finally {

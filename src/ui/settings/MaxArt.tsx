@@ -5,13 +5,14 @@ import type { MaxFeature } from '../../shared/max'
 const rotations = [0, 90, 180, 270]
 export function MaxGlyph() {
   return (
-    <svg width="23" height="23" viewBox="-12 -12 24 24" aria-hidden>
-      <g stroke="currentColor" fill="none" strokeWidth="1.49" strokeLinecap="round">
+    <svg width="23" height="23" viewBox="-11.5 -11.5 23 23" aria-hidden>
+      <g stroke="currentColor" fill="none" strokeWidth="1.51" strokeLinecap="round">
+        <path d="M0-3.51 3.51 0 0 3.51-3.51 0Z" strokeLinejoin="round" />
         {rotations.map((a) => (
           <path
             key={a}
             transform={'rotate(' + a + ')'}
-            d="M-2.82-2.82a4.68 4.68 0 1 1 5.64 0L0-.5l-2.82-2.32M0-.5v-5.8"
+            d="M-1.92-1.69Q-3.95-3.24-4.37-4.53a4.63 4.63 0 1 1 8.74 0Q3.95-3.24 1.92-1.69M0-3.51v-2.97"
           />
         ))}
       </g>

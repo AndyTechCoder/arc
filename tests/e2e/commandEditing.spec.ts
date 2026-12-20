@@ -53,7 +53,7 @@ test('Delete Suggestion uses the hovered visit, keeps keyboard focus and forgets
     await expect(visit.locator('[data-system-symbol="commandClock"]')).toBeVisible()
   }
   await d.snap(info.outputPath('command-history-hover.png'))
-  if (process.env.ARC_COMMAND_SAMPLES === '1') {
+  if (process.env.ARC_TYPE_SAMPLES === '1') {
     await sampleCommandLabels(d, info)
     await visit.hover()
     await remove.hover()

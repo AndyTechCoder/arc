@@ -104,6 +104,7 @@
   justify-content: center;
   color: var(--pref-title);
   font-weight: 750;
+  letter-spacing: -0.012em;
   z-index: 3;
   font-size: 13px;
   position: relative;
@@ -179,8 +180,21 @@
 #pref-Max .settings-glyph {
   margin-right: 0;
 }
-#pref-Links .settings-glyph,
+#pref-Max .settings-glyph {
+  position: relative;
+  top: -0.5px;
+  filter: blur(0.29px);
+}
+#pref-Profiles .settings-glyph,
+#pref-Shortcuts .settings-glyph {
+  margin-right: 1px;
+  position: relative;
+  top: 0.5px;
+}
 #pref-Icon .settings-glyph {
+  margin-right: 0;
+}
+#pref-Links .settings-glyph {
   position: relative;
   top: 0.5px;
 }
