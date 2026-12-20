@@ -292,3 +292,47 @@ for (const [name, url] of [
     },
   )
 }
+
+test('the floating sidebar stays with its mail card through the gap, releases both on exit and reopens', async ({
+  desktop: d,
+}, info) => {
+  const feeds = await fixture(d)
+  await enable(d, 'Google Mail')
+  const tile = await pin(d, mailBase + '#inbox')
+  const p = d.page
+  const app = p.locator('.app')
+  const card = p.getByRole('dialog', { name: 'Gmail Preview' })
+  const letter = card.locator('.mail-letter').first()
+  await p.keyboard.press(mod + '+s')
+  await expect(app).toHaveClass(/sidebar-hidden/)
+  const show = async () => {
+    await p.mouse.move(3, 188)
+    await expect(app).toHaveClass(/\bedge\b/)
+    await tile.hover()
+    await expect(letter).toHaveText(/Renée Barbier/)
+  }
+  await show()
+  const pane = await p.locator('.sidebar').boundingBox()
+  const bounds = (await card.boundingBox())!
+  expect(Math.round(bounds.x - (pane!.x + pane!.width))).toBe(4)
+  await p.mouse.move(bounds.x - 2, bounds.y + 86)
+  await p.mouse.move(bounds.x + 16, bounds.y + 86)
+  await letter.hover()
+  await p.waitForTimeout(355)
+  await expect(app).toHaveClass(/\bedge\b/)
+  await expect(card).toBeVisible()
+  await card.getByRole('button', { name: 'Compose Email' }).hover()
+  await d.snap(info.outputPath('floating-mail.png'))
+  await p.mouse.move(bounds.x + bounds.width + 30, bounds.y + 60)
+  await expect(card).toHaveCount(0)
+  await expect(app).not.toHaveClass(/\bedge\b/)
+  await show()
+  // Moving back to the original tile and out a second time cannot leave a
+  // stale preview over the next page.
+  await letter.hover()
+  await tile.hover()
+  await p.mouse.move(750, 450)
+  await expect(card).toHaveCount(0)
+  await expect(app).not.toHaveClass(/\bedge\b/)
+  expect((await feeds()).every((url) => url === mailBase + 'feed/atom')).toBe(true)
+})
