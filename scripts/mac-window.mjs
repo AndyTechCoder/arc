@@ -29,8 +29,6 @@ export async function buildMacWindow() {
         '-framework',
         'AppKit',
         '-framework',
-        'UniformTypeIdentifiers',
-        '-framework',
         'ImageIO',
         '-framework',
         'QuartzCore',

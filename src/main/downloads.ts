@@ -10,8 +10,8 @@ import {
 } from 'electron'
 import { lstat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { basename, extname, join, parse } from 'node:path'
-import { appKit } from './appKit'
+import { basename, join, parse } from 'node:path'
+import { dragFileIcon, fileIconURL, withDeadline } from './fileIcons'
 import type { DownloadOp } from '../shared/bridge'
 import type { Download, ID } from '../shared/types'
 import { uid } from '../shared/workspace'
@@ -295,7 +295,8 @@ export async function controlDownload(
       {
         const stat = await lstat(data.path).catch(() => undefined)
         if (!stat?.isFile()) return
-        const icon = (await trayDragImage(ctx, trayOrder)) ?? (await app.getFileIcon(data.path))
+        const icon = (await trayDragImage(ctx, trayOrder)) ?? (await dragFileIcon(data.path))
+        if (!icon) return
         const current = await lstat(data.path).catch(() => undefined)
         if (
           !ctx.window.isDestroyed() &&
@@ -314,47 +315,6 @@ export function cancelPrivateDownloads(ctx: WindowContext) {
   for (const { item, data } of running.values()) {
     if (ctx.store.data.profiles.some((p) => p.id === data.profileId)) item.cancel()
   }
-}
-
-// Quick Look providers can stall indefinitely, especially when an iCloud
-// item isn't downloaded locally. Fall back to the file icon in that case.
-async function withDeadline<T>(job: Promise<T>) {
-  let timer: NodeJS.Timeout | undefined
-  const deadline = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), 1500)
-  })
-  try {
-    return await Promise.race([job, deadline])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-// Resolve by type on macOS. This supplies Finder's actual icon without
-// sending an arbitrary Downloads path to a provider, even during a cold
-// desktop login when Electron's icon service might never call back.
-const typeIcons = new Map<string, Promise<string | undefined>>()
-async function fileIconURL(path: string, directory = false) {
-  if (appKit?.typeIcon) {
-    const ext = directory ? '' : extname(path).slice(1).toLowerCase()
-    const key = directory ? '/' : ext
-    let job = typeIcons.get(key)
-    if (!job) {
-      const request = appKit.typeIcon(ext, directory)
-      if (request) {
-        job = withDeadline(request)
-          .then((png) => (png?.length ? 'data:image/png;base64,' + png.toString('base64') : undefined))
-          .catch(() => undefined)
-        if (typeIcons.size >= 64) typeIcons.delete(typeIcons.keys().next().value!)
-        typeIcons.set(key, job)
-      }
-    }
-    const url = await job
-    if (url) return url
-    if (typeIcons.get(key) === job) typeIcons.delete(key)
-  }
-  const icon = await withDeadline(app.getFileIcon(path, { size: 'normal' }))
-  return icon && !icon.isEmpty() ? icon.toDataURL() : undefined
 }
 
 // The Library uses a small native file icon. The tray can use Quick
@@ -524,7 +484,7 @@ export async function recentFolder(ctx: WindowContext, request: FolderRequest): 
   } else if (op === 'drag') {
     const icon =
       (await trayDragImage(ctx, request.trayOrder)) ??
-      (await withDeadline(app.getFileIcon(entry.path, { size: 'large' })).catch(() => undefined))
+      (await dragFileIcon(entry.path, entry.file.directory))
     if (!icon || icon.isEmpty() || ctx.window.isDestroyed() || trays.get(ctx) !== active) return state
     await active.folder.item(request.id)
     if (!ctx.window.isDestroyed() && trays.get(ctx) === active)

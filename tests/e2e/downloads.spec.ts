@@ -120,6 +120,15 @@ test('the Library opens before a stalled system thumbnail arrives', async ({ des
   const file = p.locator('.recent-download')
   await expect(file.locator('strong')).toHaveText('Rome.txt', { timeout: 1200 })
   await expect(file.locator('.recent-thumbnail svg')).toBeVisible()
+  if (process.platform === 'darwin') {
+    // Neither provider can resolve. The installed icon or symbol must still
+    // decode to visible pixels and must not keep Electron alive at quit.
+    const image = file.locator('.recent-thumbnail img')
+    await expect(image).toBeVisible()
+    await expect
+      .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0))
+      .toBe(true)
+  }
   await pick(d, file.locator('.file-label'), ['Remove from List'])
   await expect(file).toHaveCount(0)
   expect(await readFile(join(d.profile, 'Rome.txt'), 'utf8')).toBe('Travel journal')
@@ -158,7 +167,16 @@ test('optional Downloads folder joins the hover list only, tracks changes and fo
   await expect(labels).toHaveCount(0)
   await trigger.hover()
   await expect(labels).toHaveText(['Costs.txt', 'Tickets', 'Rome.txt'])
-  if (process.platform === 'darwin') await expect(p.locator('.recent-thumbnail img')).toHaveCount(3)
+  if (process.platform === 'darwin') {
+    const icons = p.locator('.recent-thumbnail img')
+    await expect(icons).toHaveCount(3)
+    await expect
+      .poll(() =>
+        icons.evaluateAll((images) => images.map((node) => (node as HTMLImageElement).naturalWidth > 0)),
+      )
+      .toEqual([true, true, true])
+    expect(await icons.nth(1).getAttribute('src')).not.toEqual(await icons.first().getAttribute('src'))
+  }
   await d.snap(info.outputPath('tray-other-items.png'))
   const state = await list()
   expect(state.files.map((i) => i.name)).toEqual(['Tickets', 'Costs.txt'])
