@@ -1,3 +1,4 @@
+import { pick } from './nativeMenu'
 import { editorArrows } from './macFixture'
 import { test, expect, primary, mod } from './browser'
 
@@ -83,7 +84,10 @@ test('Little Arc traverses history before a second Back closes its own window', 
   await d.ready('Hotel de Russie')
   await d.guestClick('#link')
   await d.ready('Italian Gardens')
-  await d.page.getByRole('button', { name: 'Back', exact: true }).click()
+  // Little Arc keeps history actions in the page menu. Its compact
+  // strip does not have the main window's navigation buttons.
+  await expect(d.page.locator('.little-toolbar').getByLabel('Back', { exact: true })).toHaveCount(0)
+  await pick(d, () => d.guestClick('h1', [], undefined, 'right'), ['Back'])
   await d.ready('Hotel de Russie')
   const closed = d.page.waitForEvent('close')
   await d.guestKey('[', [primary])
