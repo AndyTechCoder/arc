@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   ChevronRight,
-  CodeXml,
   Columns2,
   Ellipsis,
   LockKeyhole,
@@ -14,12 +13,8 @@ import {
   ArrowUp,
   ArrowRight,
   Minus,
-  ScanText,
-  PictureInPicture2,
-  Pin,
   Plus,
   Rows2,
-  ShieldCheck,
   Split,
   Share,
 } from 'lucide-react'
@@ -35,9 +30,11 @@ import {
   type Panel,
 } from '../store'
 import { IconButton, Keys, Popover } from '../common/Controls'
-import { BoostIcon, BoostBrushIcon, Favicon, PortionIcon } from '../common/Icons'
+import { SiteBadge, SitePanel } from './SiteMaterial'
+import { SystemSymbol } from '../common/SystemSymbol'
+import { BoostBrushIcon, Favicon, PortionIcon } from '../common/Icons'
 import { SitePermissions, siteEdit } from '../settings/Permissions'
-import { hostOf, webURL } from '../../shared/urls'
+import { hostOf, secureWebOrigin, webURL } from '../../shared/urls'
 import { MAX_PANES } from '../../shared/workspace'
 import { editBoost, execute, zoom } from './actions'
 import { guestAction, peek, openURL } from './navigation'
@@ -70,9 +67,9 @@ function Setting({
       onClick={onClick}
       disabled={disabled}
     >
-      <i>{children}</i>
+      {children}
       <span>
-        {title}
+        <strong className="truncate">{title}</strong>
         <small>{subtitle}</small>
       </span>
     </button>
@@ -103,10 +100,8 @@ export function SiteControl({ panel }: SiteProps) {
   const { page, status } = current(s)
   const file = page && localFile(page.url)
   if (!page || !file) return <WebControls panel={panel} />
-  const a = s.anchor
-  const point = a ? { x: a.x + a.width / 2 - 131, y: a.y + a.height + 10 } : undefined
   return (
-    <Popover className="site-card" width={262} height={182} point={point} arrow>
+    <SitePanel height={176}>
       <div className="site-card-content site-detail">
         <header title={file.title}>
           <Favicon url={page.url} size={17} />
@@ -125,7 +120,7 @@ export function SiteControl({ panel }: SiteProps) {
           {isMac() ? 'Show in Finder' : 'Show in Folder'}
         </button>
       </div>
-    </Popover>
+    </SitePanel>
   )
 }
 function WebControls({ panel }: SiteProps) {
@@ -156,10 +151,8 @@ function WebControls({ panel }: SiteProps) {
   const blocking = (prefs.blockAds || prefs.blockTrackers) && !profile.useExtensionBlocker
   const blocked = blocking && site?.blockAds !== false
   const pip = prefs.pictureInPicture && site?.pictureInPicture !== false
-  const secure = url.protocol === 'https:' && !status?.error
+  const secure = !!secureWebOrigin(page.url) && !status?.error
   const incognito = s.options.mode === 'incognito'
-  const a = s.anchor
-  const point = a ? { x: a.x + a.width / 2 - 131, y: a.y + a.height + 10 } : undefined
   const percent = Math.round(100 * (site?.zoom ?? page.zoom ?? 1))
   async function share(button: Element) {
     const r = button.getBoundingClientRect()
@@ -215,7 +208,7 @@ function WebControls({ panel }: SiteProps) {
     } else if (result) execute(result)
   }
   return (
-    <Popover className="site-card" width={262} height={346} point={point} arrow>
+    <SitePanel height={340}>
       <div className="site-card-content">
         {details ? (
           <div className="site-detail">
@@ -228,7 +221,13 @@ function WebControls({ panel }: SiteProps) {
             <div className="site-security">
               {secure ? <LockKeyhole size={18} /> : <LockKeyholeOpen size={18} />}
               <span>
-                {secure ? 'Connection is secure' : status?.error ? 'Connection failed' : 'Not secure'}
+                {status?.error
+                  ? 'Connection failed'
+                  : url.protocol === 'https:'
+                    ? 'Connection is secure'
+                    : secure
+                      ? 'Local connection (HTTP)'
+                      : 'Not secure'}
               </span>
             </div>
             <SitePermissions profile={profile} origin={origin} />
@@ -250,7 +249,9 @@ function WebControls({ panel }: SiteProps) {
           <>
             <div className="site-tools">
               <IconButton label="Share" onClick={(e) => void share(e.currentTarget).catch(notifyError)}>
-                <Share size={17} strokeWidth={1.55} />
+                <SystemSymbol name="siteShare">
+                  <Share size={18} strokeWidth={1.65} />
+                </SystemSymbol>
               </IconButton>
               <IconButton label="New Boost" disabled={!prefs.boosts} onClick={() => execute('boost')}>
                 <BoostBrushIcon size={17} />
@@ -260,14 +261,32 @@ function WebControls({ panel }: SiteProps) {
                 action="capture"
                 onClick={() => execute('capture')}
               >
-                <PortionIcon size={20} />
+                <SystemSymbol name="sitePhoto">
+                  <PortionIcon size={19} />
+                </SystemSymbol>
               </IconButton>
               <IconButton
                 label="Capture the full page"
                 action="captureFull"
                 onClick={() => execute('captureFull')}
               >
-                <ScanText size={18} strokeWidth={1.6} />
+                <SystemSymbol name="siteScan">
+                  <svg
+                    width="14.5"
+                    height="18"
+                    viewBox="0 0 14.5 18"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    aria-hidden
+                  >
+                    <path
+                      d="M4 1H2.25Q1 1 1 2.25V4M10.5 1h1.75q1.25 0 1.25 1.25V4M1 14v1.75Q1 17 2.25 17H4M10.5 17h1.75q1.25 0 1.25-1.25V14"
+                      strokeWidth="1.75"
+                    />
+                    <path d="M4.3 6.3h5.9M4.3 9h5.9M4.3 11.7h3.3" strokeWidth="1.05" />
+                  </svg>
+                </SystemSymbol>
               </IconButton>
             </div>
             {!incognito && (
@@ -285,15 +304,16 @@ function WebControls({ panel }: SiteProps) {
                           onContextMenu={(e) => extensionMenu(e, profile.id, item, status?.guestId)}
                           onClick={(e) => runExtension(profile.id, item, e.currentTarget)}
                         >
-                          {icon(item, 18)}
+                          {icon(item, 16)}
                         </IconButton>
                         <button
                           className="pin-ext"
+                          data-tip={pinned ? 'Unpin' : 'Pin'}
                           aria-label={(pinned ? 'Unpin ' : 'Pin ') + item.name}
                           aria-pressed={!!pinned}
                           onClick={() => pinExtension(profile.id, item.id)}
                         >
-                          <Pin size={10} fill="currentColor" />
+                          <SiteBadge name="sitePin" />
                         </button>
                       </div>
                     )
@@ -322,7 +342,7 @@ function WebControls({ panel }: SiteProps) {
                         })
                       }
                     >
-                      <BoostIcon size={17} />
+                      <SiteBadge name="siteBoost" />
                     </Setting>
                     <IconButton label={'Edit ' + item.name} onClick={() => editBoost(item.id)}>
                       <ChevronRight size={15} />
@@ -345,25 +365,23 @@ function WebControls({ panel }: SiteProps) {
                   subtitle={dev ? 'On' : 'Off'}
                   onClick={() => toggleDeveloper(page)}
                 >
-                  <CodeXml size={19} />
+                  <SiteBadge name="siteHammer" />
                 </Setting>
-                <Setting
-                  title="Block Ads & Trackers"
-                  enabled={blocked}
-                  subtitle={blocked ? 'On' : 'Off'}
-                  onClick={() => {
-                    if (!blocking) {
-                      toast('The built-in ad blocker is off. You can change this in Settings.')
-                      return
-                    }
-                    siteEdit(profile.id, origin, (v) => {
-                      v.blockAds = !blocked
-                    })
-                    void guestAction('reload', page)
-                  }}
-                >
-                  <ShieldCheck size={19} />
-                </Setting>
+                {blocking && (
+                  <Setting
+                    title="Block Ads & Trackers"
+                    enabled={blocked}
+                    subtitle={blocked ? 'On' : 'Off'}
+                    onClick={() => {
+                      siteEdit(profile.id, origin, (v) => {
+                        v.blockAds = !blocked
+                      })
+                      void guestAction('reload', page)
+                    }}
+                  >
+                    <SiteBadge name="siteShield" />
+                  </Setting>
+                )}
                 <Setting
                   title="Automatic Picture-In-Picture"
                   enabled={pip}
@@ -378,14 +396,23 @@ function WebControls({ panel }: SiteProps) {
                     })
                   }}
                 >
-                  <PictureInPicture2 size={18} />
+                  <SiteBadge name="siteGear" />
                 </Setting>
               </div>
             </div>
             <footer>
-              <button onClick={() => show(true)}>
-                {secure ? <LockKeyhole size={14} /> : <LockKeyholeOpen size={14} />}
-                {secure ? 'Secure' : 'Not Secure'}
+              <button className={secure ? 'site-lock' : undefined} onClick={() => show(true)}>
+                <SystemSymbol name={secure ? 'siteLock' : 'siteUnlocked'}>
+                  {secure ? (
+                    <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden>
+                      <path d="M1.5 6V4a3.5 3.5 0 0 1 7 0v2H7.2V4a2.2 2.2 0 0 0-4.4 0v2Z" />
+                      <rect x=".25" y="5.75" width="9.5" height="8" rx="1.3" />
+                    </svg>
+                  ) : (
+                    <LockKeyholeOpen size={14} fill="currentColor" />
+                  )}
+                </SystemSymbol>
+                {secure ? 'Secure' : 'Insecure'}
               </button>
               <i className="spacer" />
               {percent !== 100 && (
@@ -394,13 +421,15 @@ function WebControls({ panel }: SiteProps) {
                 </button>
               )}
               <IconButton label="More" onClick={() => void more().catch(notifyError)}>
-                <Ellipsis size={18} />
+                <SystemSymbol name="siteMore">
+                  <Ellipsis size={18} strokeWidth={1.75} />
+                </SystemSymbol>
               </IconButton>
             </footer>
           </>
         )}
       </div>
-    </Popover>
+    </SitePanel>
   )
 }
 

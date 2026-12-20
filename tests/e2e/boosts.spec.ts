@@ -238,7 +238,7 @@ test('a zoomed Zap survives reload and Code copies a selector without opening it
   await d.ready('Hotel de Russie')
   const initialWidth = await d.guest<number>('innerWidth')
   await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
-  await p.locator('.site-card').getByRole('button', { name: 'Not Secure' }).click()
+  await p.locator('.site-card').getByRole('button', { name: 'Secure', exact: true }).click()
   await p.locator('.site-card').getByLabel('Zoom In').click()
   await p.getByLabel('Back to Site Controls').click()
   await expect.poll(() => d.guest<number>('innerWidth')).toBeLessThan(initialWidth)

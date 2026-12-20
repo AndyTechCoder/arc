@@ -167,7 +167,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       (!frame.classList.contains('peek') && state.peek) ||
       frame.querySelector('.hover-card,.history-swipe.shown,.zap-veil,.dev-results') ||
       document.querySelector(
-        '.tip,dialog[open],.peek-picture,.library-sliding,.space-sliding,.resizing,.resizing-sidebar',
+        '.tip,.site-departure,dialog[open],.peek-picture,.library-sliding,.space-sliding,.resizing,.resizing-sidebar',
       )
     )
     const left = state.edge

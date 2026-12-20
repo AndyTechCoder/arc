@@ -277,6 +277,8 @@ a {
   }
 }
 .tip-site,
+.tip-extension,
+.tip-pin,
 .tip-cursor,
 .tip-address {
   border-top-left-radius: 4px;
@@ -303,7 +305,23 @@ a {
   padding-block: 2px;
   line-height: 15.5px;
 }
-.dark .tip-site {
+.tip-extension {
+  min-height: 28px;
+  height: auto;
+  padding-block: 6.5px;
+  line-height: 15px;
+  border-radius: 12px 12px 12px 4px;
+}
+.tip-extension.compact > .truncate {
+  max-width: 62px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.dark :is(.tip-site, .tip-extension, .tip-pin) {
   --hint-ink: #e7e7e7;
   --hint-cap: #3f3f3f;
   --hint-edge: #5f5f5f;

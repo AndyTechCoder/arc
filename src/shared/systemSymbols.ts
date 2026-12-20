@@ -26,6 +26,16 @@ export const systemSymbols = {
   libraryMore: ['ellipsis', 14, 'medium', 13.5, 3],
   emptyDownloads: ['arrow.down.circle', 48, 'regular', 48, 48],
   brush: ['paintbrush.pointed.fill', 14, 'medium', 14, 14],
+  siteShare: ['square.and.arrow.up', 15, 'medium', 13.5, 18],
+  sitePhoto: ['camera', 16, 'medium', 19, 15],
+  siteScan: ['text.viewfinder', 16, 'medium', 14.5, 18],
+  siteHammer: ['hammer.fill', 13, 'medium', 16, 15],
+  siteShield: ['shield.fill', 12, 'medium', 10.5, 13],
+  siteGear: ['gearshape.fill', 12, 'medium', 13.5, 13.5],
+  sitePin: ['pin.fill', 9, 'medium', 8, 10],
+  siteLock: ['lock.fill', 12, 'medium', 10, 13.5],
+  siteUnlocked: ['lock.open.fill', 12, 'medium', 13, 13.5],
+  siteMore: ['ellipsis', 13, 'semibold', 13, 3],
   shareTab: ['rectangle.inset.filled.and.person.filled', 12.5, 'semibold', 17.5, 11.5],
 } as const
 export type SystemSymbolName = keyof typeof systemSymbols

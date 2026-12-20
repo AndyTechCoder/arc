@@ -533,19 +533,23 @@
   font-size: 13px;
 }
 .boost-site-row {
-  display: flex;
-  align-items: center;
+  position: relative;
+}
+.boost-site-row + .boost-site-row {
+  margin-top: 10px;
 }
 .boost-site-row .icon-btn {
+  position: absolute;
+  top: 3.5px;
+  right: 0;
   opacity: 0;
+}
+.boost-site-row:is(:hover, :focus-within) .site-setting {
+  padding-right: 26px;
 }
 .boost-site-row:hover .icon-btn,
 .boost-site-row .icon-btn:focus {
   opacity: 1;
-}
-.boost-site-row .site-setting span {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 @media (max-height: 600px) {
   .boost-body {

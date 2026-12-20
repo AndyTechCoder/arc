@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -121,6 +122,7 @@ export function Popover({
   close = dismiss,
   point,
   arrow = false,
+  frame,
 }: {
   children: ReactNode
   width?: number
@@ -129,6 +131,7 @@ export function Popover({
   close?: () => void
   point?: { x: number; y: number }
   arrow?: boolean
+  frame?: (width: number, height: number, tip?: number) => ReactNode
 }) {
   const anchor = useUI((s) => s.anchor)
   const ref = useRef<HTMLDivElement>(null)
@@ -146,17 +149,23 @@ export function Popover({
     })
     return () => cancelAnimationFrame(id)
   }, [ready])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const obs = new ResizeObserver(() => setSize(el.offsetHeight))
+    const measure = () => setSize(el.offsetHeight)
+    if (frame) measure()
+    const obs = new ResizeObserver(measure)
     obs.observe(el)
     return () => obs.disconnect()
-  }, [])
+  }, [frame])
   const x = point?.x ?? anchor?.x ?? 12
   const y = point?.y ?? (anchor ? anchor.y + anchor.height + 6 : 48)
   const left = Math.min(Math.max(8, x), innerWidth - width - 8)
   const top = Math.max(8, Math.min(innerHeight - size - 10, y))
+  const tip =
+    arrow && anchor && y <= top + 1
+      ? Math.max(23, Math.min(width - 23, anchor.x + anchor.width / 2 - left))
+      : undefined
   return (
     <div
       className="dismiss-layer"
@@ -173,15 +182,12 @@ export function Popover({
           width,
           visibility: ready ? undefined : 'hidden',
           animationPlayState: ready ? undefined : 'paused',
+          transformOrigin: frame && tip !== undefined ? `${tip}px -11px` : undefined,
         }}
       >
-        {arrow && anchor && y <= top + 1 && (
-          <i
-            className="popover-tip"
-            aria-hidden
-            style={{ left: Math.max(23, Math.min(width - 23, anchor.x + anchor.width / 2 - left)) }}
-          />
-        )}
+        {frame
+          ? frame(width, size, tip)
+          : tip !== undefined && <i className="popover-tip" aria-hidden style={{ left: tip }} />}
         {children}
       </div>
     </div>

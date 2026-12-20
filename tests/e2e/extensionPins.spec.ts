@@ -568,3 +568,61 @@ test('chrome.action.openPopup keeps a single document at the browser corner as i
   await panel.close()
   await launcher.close()
 })
+
+test('Site Control anchors extension and Pin hints to opposite corners and keeps pinned cutouts visible', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const dir = join(d.profile, 'badge')
+  await mkdir(dir)
+  const name = 'Atlas Travel Lite'
+  await writeFile(
+    join(dir, 'manifest.json'),
+    JSON.stringify({
+      manifest_version: 3,
+      version: '1.0',
+      name,
+      action: {},
+    }),
+  )
+  await add(d, [dir])
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.locator('.sidebar .address').hover()
+  await p.locator('.sidebar .site-trigger').click()
+  const card = p.locator('.site-card')
+  const tile = card.locator('.site-ext')
+  const pin = tile.locator('.pin-ext')
+  const tip = p.getByRole('tooltip')
+  await expect(tile).toBeVisible()
+  await expect(card).toHaveCSS('transform', 'none')
+  await expect(pin).toHaveCSS('opacity', '0')
+  await tile.hover()
+  const rect = (await tile.boundingBox())!
+  expect(rect).toMatchObject({ width: 48, height: 32 })
+  expect(await pin.boundingBox()).toEqual({ x: rect.x + 37, y: rect.y + 21, width: 14, height: 14 })
+  await expect(pin).toHaveCSS('transition-delay', '0.35s, 0s, 0s')
+  await expect(pin).toHaveCSS('opacity', '1')
+  await expect(tip).toHaveText(name)
+  const box = (await tip.boundingBox())!
+  expect(box).toMatchObject({ x: rect.x + 42, y: rect.y + 14 - 43, height: 43 })
+  await d.snap(info.outputPath('extension-name-tip.png'))
+  await pin.hover()
+  await expect(tip).toHaveText('Pin', { timeout: 500 })
+  expect(await tip.boundingBox()).toMatchObject({ x: rect.x + 45, y: rect.y + 29.5, height: 28 })
+  await d.snap(info.outputPath('extension-pin-tip.png'))
+  await pin.click()
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await p.mouse.move(800, 620)
+  await expect(pin).toHaveCSS('opacity', '1')
+  await expect(tile.locator('.icon-btn')).toHaveCSS('mask-image', /radial-gradient/)
+  await d.snap(info.outputPath('site-pinned.png'))
+  await pin.focus()
+  await p.keyboard.press('Enter')
+  await expect(pin).toHaveAttribute('aria-pressed', 'false')
+  await expect(pin).toHaveCSS('opacity', '1')
+  await p.keyboard.press('Tab')
+  await expect(pin).toHaveCSS('opacity', '0')
+})

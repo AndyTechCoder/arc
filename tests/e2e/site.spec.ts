@@ -38,10 +38,11 @@ test('Developer bar, site preferences, split controls and zoom follow the active
   await d.snap(info.outputPath('site-controls.png'))
   const anchor = await p.locator('.sidebar .site-trigger').boundingBox()
   const box = (await card.boundingBox())!
-  expect(box.width).toBe(262)
+  expect(box.width).toBe(236)
+  expect(box.height).toBe(340)
   expect(box.x + box.width / 2).toBeCloseTo(anchor!.x + anchor!.width / 2, 1)
-  expect(box.y).toBeCloseTo(anchor!.y + anchor!.height + 10, 1)
-  await expect(card.locator('.popover-tip')).toBeVisible()
+  expect(box.y).toBeCloseTo(anchor!.y + anchor!.height + 12, 1)
+  await expect(card.locator('.site-material')).toHaveAttribute('data-tip-x', '118')
   expect(await card.locator('.site-tools button').first().boundingBox()).toMatchObject({
     width: 48,
     height: 32,
@@ -51,7 +52,7 @@ test('Developer bar, site preferences, split controls and zoom follow the active
   await dev.click()
   await expect(developer).toHaveCount(0)
   await card.getByRole('switch', { name: 'Automatic Picture-In-Picture' }).click()
-  await card.getByRole('button', { name: 'Not Secure' }).click()
+  await card.getByRole('button', { name: 'Secure', exact: true }).click()
   await card.getByLabel('Notifications').selectOption('deny')
   await card.getByLabel('Zoom In').click()
   await expect.poll(() => d.guest<number>('devicePixelRatio')).toBeGreaterThan(1)

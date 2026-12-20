@@ -254,86 +254,140 @@
   max-width: 70px;
   font-size: 11px;
 }
-.site-card {
+.popover.site-card {
+  animation: site-arrive var(--site-open);
   padding: 0;
   overflow: visible;
-  border-radius: 14px;
-  --popover-fill: rgb(248 248 250/0.81);
-  background: var(--popover-fill);
-  backdrop-filter: blur(23px) saturate(1.35);
-  --site-title: #29292d;
-  --site-sub: #858589;
-  --site-tile: #eaeaec;
-  --site-active: #383840;
-  --site-inactive: #ceced2;
+  border-radius: 18px;
+  background: transparent;
+  --site-fill: rgb(245 245 248 / 0.6);
+  --site-filter: blur(12px) saturate(1.65);
+  --site-sheen: #ffffff84;
+  --site-rim: #0003;
+  --site-title: rgb(0 0 0 / 0.8);
+  --site-sub: rgb(0 0 0 / 0.47);
+  --site-tile: rgb(0 0 0 / 0.052);
+  --site-active: var(--tone-deep, #1f2aff);
+  --site-inactive: color-mix(in srgb, var(--site-active) 33%, transparent);
   --pref-popup: var(--site-tile);
   --pref-button: var(--site-tile);
   --pref-blue: #117dfd;
   box-shadow:
-    0 0 0 0.5px #0002,
-    0 2px 5px #0001,
-    0 15px 44px #08070f30;
+    0 0 2px #0002,
+    0 5px 21px #08070f2e;
+}
+.dark .site-card {
+  --site-fill: rgb(53 53 57 / 0.64);
+  --site-filter: blur(12px) saturate(1.7) brightness(1.45);
+  --site-sheen: #fff4;
+  --site-rim: #000a;
+  --site-title: rgb(255 255 255 / 0.84);
+  --site-sub: rgb(255 255 255 / 0.5);
+  --site-tile: rgb(255 255 255 / 0.058);
+  --site-active: var(--tone-light, #f0f1fe);
+  --site-inactive: color-mix(in srgb, var(--site-active) 33%, transparent);
+  box-shadow:
+    0 0 2px #0003,
+    0 5px 21px #0004;
+}
+/* Animating the opacity of the whole popover isolates the backdrop
+   filter, briefly showing sharp text through the panel. */
+@keyframes site-arrive {
+  from {
+    transform: scale(0.01);
+  }
+}
+.site-card .site-card-content,
+.site-card .site-material > * {
+  animation: appear var(--site-open);
+  animation-play-state: inherit;
+}
+.site-material {
+  animation-play-state: inherit;
+}
+.site-departure,
+.site-departure * {
+  animation: none !important;
+  pointer-events: none !important;
+}
+.site-departure {
+  z-index: 49;
+}
+.site-material {
+  position: absolute;
+  inset: -11px 0 0;
+  pointer-events: none;
+}
+.site-material > * {
+  position: absolute;
+  inset: 0;
+}
+.site-material > div {
+  background: var(--site-fill);
+  backdrop-filter: var(--site-filter);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .site-material > div {
+    background: var(--panel);
+    backdrop-filter: none;
+  }
 }
 .site-card-content {
-  padding: 13px;
+  position: relative;
   border-radius: inherit;
+  padding: 10px;
   max-height: calc(100vh - 20px);
   overflow: auto;
   scrollbar-width: none;
-}
-.dark .site-card {
-  --popover-fill: rgb(38 38 40/0.77);
-  --site-title: #dbdbdb;
-  --site-sub: #979798;
-  --site-tile: #353436;
-  --site-active: #f0f1fe;
-  --site-inactive: #6a6a6f;
-  box-shadow:
-    inset 0 0 0 0.5px #ffffff30,
-    0 0 0 0.5px #0006,
-    0 15px 42px #0005;
 }
 .site-tools,
 .site-grid {
   display: grid;
   grid-template-columns: repeat(4, 48px);
   gap: 8px;
-  justify-content: center;
 }
 .site-tools {
-  margin: 0 0 11px;
+  margin-bottom: 10px;
 }
 .site-tools .icon-btn,
 .site-grid .icon-btn {
   width: 48px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--curve-6);
+  corner-shape: var(--continuous);
   display: grid;
   place-items: center;
   background: var(--site-tile);
   color: var(--site-title);
 }
 .site-tools .icon-btn {
-  background: linear-gradient(#fff, #f6f6f7);
+  color: #323232;
+  background: linear-gradient(#fefefe, #f6f6f7);
   box-shadow:
-    inset 0 1px #fff,
-    0 0 0 0.55px #0001,
-    0 1px 2px #0002;
+    inset 0 0.5px #fff,
+    0 0 0 0.55px #0003,
+    0 1.5px 3px #0002;
 }
 .dark .site-tools .icon-btn {
-  background: linear-gradient(#363636, #212121);
+  color: #d3d3d3;
+  background: linear-gradient(#353535, #1c1c1c);
   box-shadow:
     inset 0 1px #69696a,
-    0 0 0 0.7px #141115,
-    0 1px 2px #0003;
+    0 0 0 0.55px #141115,
+    0 1.5px 3px #0003;
 }
-.site-grid .icon-btn:hover,
+.site-tools .icon-btn:focus-visible {
+  outline-width: 3px;
+  outline-offset: 0;
+}
 .site-tools .icon-btn:hover {
   filter: brightness(0.96);
 }
-.dark .site-grid .icon-btn:hover,
 .dark .site-tools .icon-btn:hover {
   filter: brightness(1.1);
+}
+.site-grid .icon-btn:hover {
+  background: rgb(var(--rgb) / 0.083);
 }
 .site-card h3 {
   font-weight: 680;
@@ -349,11 +403,12 @@
   margin-bottom: 15px;
 }
 .site-card :is(.site-extensions, .site-preferences) h3 button {
-  transition: opacity 0.16s ease-out;
+  transition: opacity 160ms ease-in-out;
   color: var(--site-sub);
   opacity: 0;
   font-weight: 500;
   font-size: 12px;
+  line-height: inherit;
 }
 .site-card :is(.site-extensions, .site-preferences):is(:hover, :focus-within) h3 button {
   opacity: 1;
@@ -367,73 +422,103 @@
   top: 21px;
   width: 14px;
   height: 14px;
-  display: grid;
-  place-items: center;
-  background: #808085;
-  color: #fafafb;
   border-radius: 50%;
   opacity: 0;
+  color: color-mix(in srgb, var(--site-active) 41%, transparent);
+  transition:
+    opacity 110ms ease-in-out,
+    color 120ms ease,
+    transform 120ms var(--spring);
 }
-.dark .site-ext .pin-ext {
-  color: #272728;
+.pin-ext i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transform: rotate(35deg);
 }
-.site-ext:hover .pin-ext,
-.site-ext:focus-within .pin-ext {
+/* The name appears after the pointer settles. Start fading in the
+   unpinned badge about a quarter second earlier. */
+.site-ext:hover:not(:has(:focus-visible)) .pin-ext[aria-pressed='false'] {
+  transition-delay: 350ms, 0s, 0s;
+}
+.site-ext:is(:hover, :focus-within) .pin-ext,
+.site-ext .pin-ext[aria-pressed='true'] {
   opacity: 1;
 }
 .site-ext .pin-ext:active {
-  transform: scale(0.9);
+  transform: scale(0.91);
 }
 .site-ext .pin-ext[aria-pressed='true'] {
-  opacity: 1;
-  background: var(--site-active);
+  color: var(--site-active);
 }
-.site-ext.chosen .icon-btn {
-  box-shadow: 0 0 0 2px var(--accent);
+.site-ext:has(.pin-ext[aria-pressed='true']) .icon-btn {
+  mask-image: radial-gradient(circle at 44px 28px, transparent 7.25px, black 8px);
+}
+.site-ext.chosen::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--site-active);
+  border-radius: var(--curve-6);
+  corner-shape: var(--continuous);
+  pointer-events: none;
+  z-index: 0;
+}
+.site-ext.chosen .pin-ext {
+  z-index: 1;
 }
 .site-settings {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 208px;
 }
 .site-setting {
   width: 100%;
+  min-width: 0;
   height: 33px;
   border-radius: 8px;
   display: flex;
   align-items: center;
   text-align: left;
-  gap: 10px;
+  gap: 8px;
   color: var(--site-title);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 17px;
 }
+.app:not(.mac) .site-setting {
+  font-weight: 640;
+  letter-spacing: -0.016em;
+}
+.site-setting > span {
+  min-width: 0;
+}
+.site-setting strong {
+  display: block;
+  font-weight: inherit;
+}
 .site-setting i {
   height: 32px;
   width: 32px;
   border-radius: 50%;
-  display: grid;
-  place-items: center;
   background: var(--site-inactive);
-  color: white;
   transition:
-    background 0.13s,
-    transform 0.12s var(--spring);
+    background 130ms,
+    transform 120ms var(--spring);
   flex: none;
 }
 .site-setting:hover i {
-  transform: scale(1.06);
+  transform: scale(1.025);
 }
 .site-setting:active i {
-  transform: scale(0.93);
+  transform: scale(0.975);
 }
 .site-setting[aria-checked='true'] i {
   background: var(--site-active);
-}
-.dark .site-setting i {
-  color: #272728;
 }
 .site-setting small {
   display: block;
@@ -444,37 +529,54 @@
   line-height: 16px;
 }
 .site-card footer {
-  border-top: 1px solid var(--line);
-  padding-top: 11px;
+  border-top: 1px solid rgb(var(--rgb) / 0.135);
+  padding-top: 10px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-top: 13px;
+  gap: 6px;
+  margin-top: 15px;
+  color: var(--site-title);
 }
 .site-card footer button {
-  border-radius: 99px;
+  border-radius: var(--curve-6);
+  corner-shape: var(--continuous);
   height: 32px;
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 5px;
-  font-size: 13px;
-  font-weight: 520;
+  font-size: 14px;
+  letter-spacing: -0.018em;
+  font-weight: 550;
   background: var(--site-tile);
   padding: 0 10px;
   min-width: 82px;
+  transition:
+    background 100ms,
+    transform 120ms var(--spring);
+}
+.site-card footer .site-lock {
+  width: 82px;
+  padding: 0;
+}
+.site-card footer button[aria-label='Reset Zoom'] {
+  padding: 0 5px;
+  min-width: 48px;
+  font-size: 13px;
 }
 .site-card footer button:hover {
-  filter: brightness(0.95);
+  transform: scale(1.02);
 }
-.dark .site-card footer button:hover {
-  filter: brightness(1.13);
+.site-card footer button:active {
+  transform: scale(0.98);
+  background: rgb(var(--rgb) / 0.14);
 }
 .site-card footer .icon-btn {
   min-width: 32px;
   width: 32px;
   padding: 0;
-  background: rgb(var(--rgb) / 0.115);
+  border-radius: 50%;
+  corner-shape: round;
 }
 .site-detail > header,
 .site-security,

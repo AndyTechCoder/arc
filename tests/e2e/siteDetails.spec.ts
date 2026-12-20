@@ -1,3 +1,7 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { THEMES } from '../../src/shared/themes'
 import { test, expect } from './browser'
 import { pick } from './nativeMenu'
 import { siteSettingsEntry } from '../../src/shared/browserSettings'
@@ -118,4 +122,196 @@ test('site content preferences separate scripts and images, preserve page policy
     javascript: 'allow',
     popups: 'deny',
   })
+})
+
+test('Site Control fits two Boosts and three settings below the same arrow, with press feedback and readable titles', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  data.settings.appearance = 'dark'
+  data.settings.sidebarWidth = 264
+  data.spaces[0].theme = {
+    ...THEMES.Graphite,
+    appearance: 'dark',
+    material: 'dark',
+    colors: ['#323134', '#493d6b'],
+    intensity: 1,
+  }
+  data.boosts = ['Increase width of comments', 'Show pending required approvals'].map((name, i) => ({
+    name,
+    id: 'boost-' + i,
+    profileId: data.profiles[0].id,
+    host: new URL(d.url).hostname,
+    enabled: i === 1,
+    brightness: 100,
+    saturation: 100,
+    contrast: 100,
+    hue: 0,
+    size: 100,
+    invert: false,
+    font: '',
+    case: 'none',
+    hidden: [],
+    css: '',
+    js: '',
+    jsEnabled: false,
+  }))
+  openTab(data, d.url, { spaceId: data.spaces[0].id, zone: 'today' })
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.body.style.backgroundColor='#0d1115'")
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const current = Number(await grip.getAttribute('aria-valuenow'))
+  if (current !== 264) {
+    const r = (await grip.boundingBox())!
+    const x = r.x + r.width / 2
+    await p.mouse.move(x, 155)
+    await p.mouse.down()
+    await p.mouse.move(x + 264 - current, 155, { steps: 4 })
+    await p.mouse.up()
+  }
+  await expect(p.locator('.sidebar')).toHaveCSS('width', '264px')
+  await p.locator('.sidebar .address').hover()
+  await p.locator('.sidebar .site-trigger').click()
+  const card = p.locator('.site-card')
+  const rows = card.locator('.site-setting')
+  await expect(rows).toHaveCount(5)
+  await p.mouse.move(810, 380)
+  await d.snap(info.outputPath('site-two-boosts.png'))
+  const box = (await card.boundingBox())!
+  expect(box).toMatchObject({ width: 236, height: 458 })
+  const geometry = (selector: string) =>
+    card.locator(selector).evaluateAll(
+      (elements, box) =>
+        elements.map((el) => {
+          const rect = el.getBoundingClientRect()
+          return [rect.x - box.x, rect.y - box.y, rect.width, rect.height]
+        }),
+      box,
+    )
+  expect(await geometry('.site-tools button')).toEqual([10, 66, 122, 178].map((x) => [x, 10, 48, 32]))
+  expect(await geometry('.site-grid button')).toEqual([[10, 79, 48, 32]])
+  expect(await geometry('.site-setting i')).toEqual(
+    [153.5, 196.5, 271.5, 314.5, 357.5].map((y) => [10, y, 32, 32]),
+  )
+  expect(await geometry('footer button')).toEqual([
+    [10, 416, 82, 32],
+    [194, 416, 32, 32],
+  ])
+  const title = rows.last().locator('strong')
+  await expect(title).toHaveText('Automatic Picture-In-Picture')
+  expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  await expect(title).toHaveCSS('text-overflow', 'ellipsis')
+  const dev = rows.nth(2)
+  await expect(dev.locator('i')).toHaveCSS('mask-composite', 'subtract, subtract')
+  const hover = card.getByLabel('All Site Settings')
+  await expect(hover).toHaveCSS('opacity', '0')
+  await dev.hover()
+  await expect(hover).toHaveCSS('opacity', '1')
+  await expect.poll(async () => (await dev.locator('i').boundingBox())!.width).toBeCloseTo(32.8, 1)
+  const secure = card.getByRole('button', { name: 'Secure', exact: true })
+  await secure.hover()
+  await expect(hover).toHaveCSS('opacity', '0')
+  await expect.poll(async () => (await secure.boundingBox())!.width).toBeCloseTo(83.64, 1)
+  await p.mouse.down()
+  await expect.poll(async () => (await secure.boundingBox())!.width).toBeCloseTo(80.36, 1)
+  await p.mouse.up()
+  await expect(card.locator('.site-security')).toContainText('Local connection (HTTP)')
+  await card.getByLabel('Back to Site Controls').click()
+  await expect(card.getByRole('switch', { name: 'Block Ads & Trackers' })).toBeVisible()
+})
+
+test('Site Control grows from the tip and a dismissed copy cannot take focus or a click', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const address = p.locator('.sidebar .address')
+  const trigger = address.locator('.site-trigger')
+  await address.hover()
+  const card = p.locator('.site-card:not(.site-departure)')
+  const leaving = p.locator('.site-departure')
+  const freeze = async (selector: string) => {
+    await p.evaluate((selector) => {
+      const observer = new MutationObserver(() => {
+        const el = document.querySelector<HTMLElement>(selector)
+        if (!el || getComputedStyle(el).visibility !== 'visible') return
+        const animations = el.getAnimations({ subtree: true })
+        if (!animations.length) return
+        observer.disconnect()
+        for (const a of animations) {
+          a.pause()
+          a.currentTime = 0
+        }
+        el.dataset.sample = 'paused'
+      })
+      observer.observe(document.querySelector('.app')!, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['style'],
+      })
+    }, selector)
+  }
+  await freeze('.site-card:not(.site-departure)')
+  await trigger.click()
+  await expect(card).toHaveAttribute('data-sample', 'paused')
+  const sample = async (t: number) =>
+    card.evaluate((el, t) => {
+      el.getAnimations({ subtree: true }).forEach((a) => {
+        a.currentTime = t
+      })
+      const r = el.getBoundingClientRect()
+      return {
+        scale: r.width / 236,
+        x: r.x + r.width / 2,
+        y: r.y - (r.width / 236) * 11,
+        alpha: parseFloat(getComputedStyle(el.querySelector('.site-card-content')!).opacity),
+      }
+    }, t)
+  const first = await sample(75)
+  expect(first.scale).toBeCloseTo(0.511, 2)
+  expect(first.alpha).toBeCloseTo(0.506, 2)
+  const mid = await sample(151)
+  expect(mid.scale).toBeCloseTo(0.912, 2)
+  expect(mid.x).toBeCloseTo(first.x, 2)
+  expect(mid.y).toBeCloseTo(first.y, 2)
+  await d.snap(info.outputPath('site-opening.png'))
+  const peak = await sample(258)
+  expect(peak.scale).toBeCloseTo(1.015, 3)
+  await card.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => a.finish()))
+  await freeze('.site-departure')
+  await p.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await expect(leaving).toHaveAttribute('inert', '')
+  await expect(leaving).toHaveCSS('pointer-events', 'none')
+  await expect(leaving).toHaveAttribute('aria-hidden', 'true')
+  expect(
+    await leaving.evaluate((el) => {
+      el.getAnimations({ subtree: true }).forEach((a) => {
+        a.currentTime = 92
+      })
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    }),
+  ).toBe(false)
+  await d.snap(info.outputPath('site-departing.png'))
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await address.hover()
+  await trigger.click()
+  await expect(card).toBeVisible()
+  await expect(leaving).toHaveCount(0)
+  await expect(card).toHaveCSS('transform', 'none')
+  await p.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await expect(leaving).toHaveCount(0)
 })

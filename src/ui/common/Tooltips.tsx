@@ -21,6 +21,8 @@ type Tip = {
     | 'little'
     | 'conflict'
     | 'site'
+    | 'extension'
+    | 'pin'
     | 'address'
   x: number
   y: number
@@ -76,6 +78,10 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
     : element.dataset.tipKeys
   if (element.closest('.little-toolbar'))
     return { element, text: tip, shortcut, anchor: 'little', x: centerX, y: 46 }
+  if (element.matches('.pin-ext'))
+    return { element, text: tip, anchor: 'pin', x: centerX + 1, y: centerY + 1.5 }
+  if (element.closest('.site-grid'))
+    return { element, text: tip, shortcut, anchor: 'extension', x: rect.x + 42, y: rect.y + 14 }
   if (element.closest('.site-tools'))
     return { element, text: tip, shortcut, anchor: 'site', x: centerX + 18, y: centerY + 24.5 }
   if (element.closest('.url-actions'))
@@ -147,7 +153,7 @@ export function Tooltips() {
       if (!displayed) return
       const fade = displayed.element.hasAttribute('data-tip-profile')
         ? 250
-        : displayed.anchor === 'site' || displayed.anchor === 'address'
+        : ['site', 'extension', 'pin', 'address'].includes(displayed.anchor)
           ? 300
           : 50
       displayed = undefined
@@ -257,7 +263,7 @@ export function Tooltips() {
         clearTimeout(hiding)
         clearTimeout(completed)
         completed = 0
-        next.compact = !displayed && next.anchor === 'site'
+        next.compact = !displayed && (next.anchor === 'site' || next.anchor === 'extension')
         displayed = next
         setTip({ ...next, pressed: [...held] })
       }
@@ -270,7 +276,7 @@ export function Tooltips() {
             ? 400
             : el.matches('.library-button')
               ? 450
-              : el.closest('.site-tools,.url-actions')
+              : el.closest('.site-tools,.site-grid,.url-actions')
                 ? 600
                 : el.matches('.space-dot,[data-dock]')
                   ? 610
@@ -315,7 +321,7 @@ export function Tooltips() {
     const gap = tip.anchor === 'little' ? 7 : 3
     box.style.left = Math.max(gap, Math.min(x, innerWidth - box.offsetWidth - gap)) + 'px'
     box.style.top =
-      (tip.anchor === 'conflict'
+      (tip.anchor === 'conflict' || tip.anchor === 'extension'
         ? Math.max(gap, tip.y - box.offsetHeight)
         : y + box.offsetHeight + 2 > innerHeight
           ? Math.max(3, y - box.offsetHeight - 21)

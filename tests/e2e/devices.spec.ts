@@ -146,7 +146,7 @@ test('the site lock blocks hardware prompts and reset re-enables asking', async 
   const p = d.page
   const settings = async () => {
     await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
-    await p.locator('.site-card').getByRole('button', { name: 'Not Secure' }).click()
+    await p.locator('.site-card').getByRole('button', { name: 'Secure', exact: true }).click()
   }
   await emit('usb')
   await expect(panel).toBeVisible()
