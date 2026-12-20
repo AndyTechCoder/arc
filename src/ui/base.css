@@ -694,17 +694,16 @@ body.grabbing * {
   app-region: no-drag;
 }
 .switcher {
-  --tile: color-mix(in srgb, var(--tint) 19%, transparent);
   --empty: #ededee;
   --missing: #00000021;
   position: absolute;
   transform-origin: 0 0;
   background: #f7f6f5;
   color: #131313;
-  padding: 16px 16.5px;
+  padding: 16px 15.5px;
   display: flex;
-  gap: 2px;
-  border-radius: 26px;
+  border-radius: calc(23.5px * var(--continuous-scale));
+  corner-shape: var(--continuous);
   box-shadow:
     0 0 0 1px #00000026,
     inset 0 0 0 1px #ffffff66,
@@ -712,38 +711,33 @@ body.grabbing * {
     0 3px 16px #0001;
 }
 .dark .switcher {
-  --tile: oklch(from var(--tint) 0.6 0.25 h / 0.48);
   --empty: #1c1c1c;
   --missing: #ffffff24;
-  background: #1c1b1a;
-  color: #f0f0f0;
+  background: #191818;
+  color: white;
   box-shadow:
-    0 0 0 1px #030303,
-    inset 0 0 0 1px #504f4f,
+    inset 0 0 0 1px #030303,
+    inset 0 0 0 2px #4d4d4e,
     0 15px 54px #0007,
     0 3px 16px #0004;
 }
-.dark .switcher.default-space {
-  --tile: #3a3d88;
-}
 .preview-card {
   position: relative;
-  width: 180px;
+  width: 182px;
   height: 158px;
   flex: none;
-  border-radius: 8px;
-}
-.preview-card.picked {
-  background: var(--tile);
+  border-radius: var(--curve-8);
+  corner-shape: var(--continuous);
 }
 .preview-screen {
   display: grid;
   position: absolute;
-  left: 11.5px;
+  left: 12px;
   width: 158px;
   height: 105px;
   top: 12px;
-  border-radius: 6.5px;
+  border-radius: calc(6.5px * var(--continuous-scale));
+  corner-shape: var(--continuous);
   overflow: hidden;
   box-shadow:
     0 2px 6px #00000019,
@@ -759,7 +753,8 @@ body.grabbing * {
   place-items: center;
   overflow: hidden;
   min-height: 0;
-  border-radius: 4.5px;
+  border-radius: calc(4.5px * var(--continuous-scale));
+  corner-shape: var(--continuous);
   background: var(--empty);
 }
 .preview-pane > img {
@@ -776,13 +771,13 @@ body.grabbing * {
   align-items: center;
   gap: 8px;
   position: absolute;
-  top: 130.5px;
-  left: 13.5px;
-  width: 153px;
+  top: 129.5px;
+  left: 14px;
+  width: 154px;
   height: 16px;
   font-size: 14px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
+  font-weight: 600;
+  letter-spacing: -0.017em;
 }
 .preview-title > *:first-child {
   flex: none;
@@ -791,7 +786,7 @@ body.grabbing * {
   display: grid;
   place-items: center;
   width: 150px;
-  left: 15.5px;
+  left: 16px;
   gap: 4px;
 }
 .preview-icon {

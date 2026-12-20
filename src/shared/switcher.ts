@@ -1,4 +1,12 @@
-import type { ID, Tab, Workspace } from './types'
+import type { ID, Tab, Theme, Workspace } from './types'
+import { primaryPalette } from './colors'
+import { hoverColor } from './siteTheme'
+
+export function switcherHighlight(theme: Theme, dark: boolean) {
+  const appearance = theme.appearance === 'auto' ? dark : theme.appearance === 'dark'
+  const fill = appearance && theme.darkFill ? theme.darkFill : theme
+  return hoverColor(theme.palette ?? primaryPalette(fill.colors[0]), appearance)
+}
 
 export function recentTabs(data: Workspace, active: ID | undefined, mru: ID[]) {
   // The visible tab always occupies slot zero. A tab opened in the
@@ -25,7 +33,7 @@ export function switcherSize(count: number, windowWidth: number, windowHeight: n
   const scale = Math.min(1, (windowWidth - 24) / width, (windowHeight - 24) / 190)
   return {
     scale,
-    x: Math.round((windowWidth - width * scale) / 2),
+    x: Math.floor((windowWidth - width * scale) / 2),
     y: Math.round((windowHeight - 190 * scale) / 2),
   }
 }

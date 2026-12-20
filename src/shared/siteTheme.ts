@@ -27,6 +27,14 @@ function between(first: string, second: string, amount: number) {
   )
 }
 
+export function hoverColor(tones: Tones, dark: boolean) {
+  const saved = dark ? tones.darkHover : tones.lightHover
+  if (saved && /^#[0-9a-f]{8}$/i.test(saved)) return saved
+  return dark
+    ? between(tones.shadedDark, tones.tintedLight, 0.296) + '7a'
+    : between('#ffffff', tones.shadedDark, 0.2)
+}
+
 export function siteColors(tones: Tones, dark: boolean) {
   const { shadedDark: deep, tintedLight: pale, shaded, midTone } = tones
   const ink = (amount: number) => between('#000000', deep, amount)
@@ -42,7 +50,7 @@ export function siteColors(tones: Tones, dark: boolean) {
     foregroundSecondary: midTone,
     foregroundTertiary: dark ? shaded : pale,
     focus: dark ? between(deep, pale, 0.215) + 'ce' : paper(0.52),
-    hover: dark ? between(deep, pale, 0.296) + '7a' : paper(0.2),
+    hover: hoverColor(tones, dark),
     cutoutColor: min,
     maxContrastColor: max,
     minContrastColor: min,

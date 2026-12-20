@@ -1,4 +1,9 @@
 import { test, expect, primary, type Desktop } from './browser'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { emptyTheme } from '../../src/shared/themes'
+import { sampleSwitcherLabels } from './switcherLabels'
 
 async function pressControlTab(d: Desktop) {
   await d.page.keyboard.down('Control')
@@ -50,10 +55,10 @@ test('recent tab previews match the live page, arrows wrap, Escape cancels and r
   await expect(panel.locator('.preview-pane img')).toHaveCount(4)
   const selected = panel.locator('.picked')
   await expect(selected).toHaveAccessibleName('Around Rome')
-  expect(await panel.boundingBox()).toMatchObject({ x: 42, y: 225, width: 941, height: 190 })
-  expect(await selected.boundingBox()).toMatchObject({ x: 240.5, y: 241, width: 180, height: 158 })
+  expect(await panel.boundingBox()).toMatchObject({ x: 41, y: 225, width: 941, height: 190 })
+  expect(await selected.boundingBox()).toMatchObject({ x: 238.5, y: 241, width: 182, height: 158 })
   expect(await selected.locator('.preview-screen').boundingBox()).toMatchObject({
-    x: 252,
+    x: 250.5,
     y: 253,
     width: 158,
     height: 105,
@@ -164,4 +169,104 @@ test('an empty first compositor surface and a transient capture error still prod
   await d.open()
   await d.ready('Hotel de Russie')
   await waitForPreview(d)
+})
+
+test('two Recent Tabs use the neutral Space palette and preserve the screenshot crop at both densities', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.settings.devLocalhost = false
+  data.settings.animations = false
+  const space = data.spaces[0]
+  space.theme = { ...emptyTheme, appearance: 'dark', colors: ['#161616'], intensity: 1 }
+  for (const t of Object.values(data.items)) if (t.kind === 'tab') t.sleeping = true
+  const first = openTab(data, d.url + 'next', { spaceId: space.id, zone: 'today' })
+  first.name = 'SailfishBrowser…'
+  const active = openTab(data, d.url, { spaceId: space.id, zone: 'today' })
+  active.name = 'Example Domain'
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.mouse.move(22, 540)
+  // The viewport is taller than the card. Only the bottom band should be
+  // cropped. Centering the image vertically would cut off both bands.
+  await d.guest(`document.body.replaceChildren()
+    document.documentElement.style.background =
+      'linear-gradient(#a04040 10%,#222 10% 90%,#40a040 90%) fixed'
+    new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))`)
+  await waitForPreview(d)
+  await pressControlTab(d)
+  const cards = p.locator('.preview-card')
+  await expect(cards).toHaveCount(2)
+  await expect(cards.first()).toHaveAccessibleName('Example Domain')
+  await expect(cards.last()).toHaveAccessibleName('SailfishBrowser…')
+  const panel = p.locator('.switcher')
+  const session = await p.context().newCDPSession(p)
+  try {
+    for (const scale of [1, 2]) {
+      for (const w of [1023, 1024])
+        await session.send('Emulation.setDeviceMetricsOverride', {
+          mobile: false,
+          width: w,
+          height: 640,
+          deviceScaleFactor: scale,
+        })
+      await expect.poll(() => p.evaluate(() => devicePixelRatio)).toBe(scale)
+      await expect.poll(() => panel.boundingBox()).toEqual({ x: 314, y: 225, width: 395, height: 190 })
+      const image = cards.first().locator('img')
+      await expect(image).toHaveCount(1)
+      await expect
+        .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0))
+        .toBe(true)
+      expect(await image.boundingBox()).toMatchObject({ x: 341.5, y: 253, width: 158, height: 105 })
+      expect(await cards.last().locator('.preview-icon').boundingBox()).toMatchObject({
+        x: 525.5,
+        y: 370.5,
+        width: 16,
+        height: 16,
+      })
+      // A display-density change can invalidate the compositor's first
+      // surface even after Blink has laid out the right number of pixels.
+      await expect(async () => {
+        const { data: png } = await session.send('Page.captureScreenshot', {
+          format: 'png',
+          fromSurface: true,
+          captureBeyondViewport: true,
+          clip: { x: 299, y: 208, width: 426, height: 227, scale: 1 },
+        })
+        await writeFile(info.outputPath('neutral-tabs-' + scale + 'x.png'), Buffer.from(png, 'base64'))
+        const sample = await p.evaluate(async (encoded) => {
+          const img = new Image()
+          img.src = 'data:image/png;base64,' + encoded
+          await img.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = img.width
+          canvas.height = img.height
+          const ctx = canvas.getContext('2d')!
+          ctx.drawImage(img, 0, 0)
+          const at = (x: number, y: number) =>
+            Array.from(ctx.getImageData(x * devicePixelRatio, y * devicePixelRatio, 1, 1).data).slice(
+              0,
+              3,
+            )
+          return { top: at(115, 49), bottom: at(115, 144), fill: at(252, 185) }
+        }, png)
+        expect(sample.top[0] - sample.top[1]).toBeGreaterThan(65)
+        for (const value of sample.bottom) expect(Math.abs(value - 34)).toBeLessThan(5)
+        for (const value of sample.fill) expect(Math.abs(value - 55)).toBeLessThanOrEqual(2)
+      }).toPass({ timeout: 3000, intervals: [32, 64, 128, 256] })
+      if (scale === 2 && process.env.ARC_TYPE_SAMPLES === '1')
+        await sampleSwitcherLabels(p, session, info)
+    }
+  } finally {
+    await session.send('Emulation.clearDeviceMetricsOverride')
+    await session.detach()
+  }
+  await p.keyboard.press('Escape')
+  await p.keyboard.up('Control')
+  await d.ready('Hotel de Russie')
 })

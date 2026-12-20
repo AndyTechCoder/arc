@@ -1,8 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readArcTheme } from '../../src/shared/arcFormat'
+import { readArcTheme, readLocalTheme } from '../../src/shared/arcFormat'
+import { switcherHighlight } from '../../src/shared/switcher'
+import { siteThemeCSS } from '../../src/shared/siteTheme'
 import { parseImport, importPlan } from '../../src/shared/transfer'
-import { themeValues } from '../../src/shared/themes'
+import { emptyTheme, themeValues } from '../../src/shared/themes'
 import { createWorkspace, validateWorkspace } from '../../src/shared/workspace'
 
 const rgb = (red: number, green: number, blue: number, alpha = 1) => ({
@@ -84,4 +86,44 @@ test('unrecognized theme styles fall back to the local palette and never import 
     blendedGradient: { baseColors: [{ red: 'url(nope)', green: 1, blue: 0.2 }] },
   })
   assert.equal(theme, undefined)
+})
+
+test('saved hover colors survive the import and a local round trip for both desktop appearances', () => {
+  const theme = readArcTheme({
+    background: { appearanceBased: { light: solid(1), dark: solid(0.3) } },
+    primaryColorPalette: {
+      shadedDark: rgb(0.22, 0.19, 0.2),
+      shaded: rgb(0.38, 0.34, 0.4),
+      midTone: rgb(0.55, 0.5, 0.51),
+      tintedLight: rgb(0.94, 0.93, 0.95),
+    },
+    semanticColorPalette: {
+      appearanceBased: {
+        dark: { hover: rgb(0.36, 0.392, 1.019, 0.48) },
+        light: { hover: rgb(0.78, 0.71, 0.84) },
+      },
+    },
+  })!
+  assert.equal(switcherHighlight(theme, true), '#5c64ff7a')
+  assert.equal(switcherHighlight(theme, false), '#c7b5d6ff')
+  const copy = readLocalTheme(JSON.parse(JSON.stringify(theme)))!
+  assert.deepEqual(copy.palette, theme.palette)
+  assert.equal(switcherHighlight({ ...copy, appearance: 'light' }, true), '#c7b5d6ff')
+  assert.equal(switcherHighlight({ ...copy, appearance: 'dark' }, false), '#5c64ff7a')
+  assert.match(siteThemeCSS(copy, 'auto', true), /--arc-palette-hover: #5C64FF7A;/)
+  assert.equal(
+    readLocalTheme({ ...copy, palette: { ...copy.palette, darkHover: 'var(--other)' } })?.palette
+      ?.darkHover,
+    undefined,
+  )
+})
+test('the switcher uses the active Space tones even when two Spaces share the same accent', () => {
+  const neutral = { ...emptyTheme, colors: ['#161616'] }
+  assert.equal(switcherHighlight(emptyTheme, true), '#5c64ff7a')
+  assert.equal(switcherHighlight(neutral, true), '#5656567a')
+  assert.equal(switcherHighlight({ ...emptyTheme, darkFill: neutral }, true), '#5656567a')
+  assert.equal(
+    switcherHighlight({ ...emptyTheme, darkFill: neutral }, false),
+    switcherHighlight(emptyTheme, false),
+  )
 })

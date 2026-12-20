@@ -17,7 +17,14 @@ export type ThemeFill = {
 export type Theme = ThemeFill & {
   appearance: Appearance
   darkFill?: ThemeFill
-  palette?: { shadedDark: string; shaded: string; midTone: string; tintedLight: string }
+  palette?: {
+    shadedDark: string
+    shaded: string
+    midTone: string
+    tintedLight: string
+    darkHover?: string
+    lightHover?: string
+  }
 }
 
 export type Bookmark = {

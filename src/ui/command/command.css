@@ -467,7 +467,7 @@
   letter-spacing: -0.0125em;
 }
 .mac .result:not(.selected) .result-main span {
-  opacity: .405;
+  opacity: 0.405;
 }
 .mac .centered .command-leading.command-symbol {
   padding-bottom: 5px;

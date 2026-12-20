@@ -52,6 +52,18 @@ function color(raw: unknown) {
       .join('')
   )
 }
+function hoverTone(raw: unknown) {
+  const hover = dict(unwrap(raw)).hover
+  const rgb = color(hover)
+  if (!rgb) return
+  const alpha = unit(dict(unwrap(hover)).alpha, 1)
+  return (
+    rgb +
+    Math.round(alpha * 255)
+      .toString(16)
+      .padStart(2, '0')
+  )
+}
 function readFill(raw: unknown): ThemeFill | undefined {
   const root = dict(unwrap(raw))
   const style = dict(unwrap(dict(root.style).color))
@@ -87,6 +99,10 @@ export function readArcTheme(raw: unknown): Theme | undefined {
   const fill = readFill(background.single) ?? light ?? darkFill ?? readFill(window)
   if (!fill) return
   const palette = dict(window.primaryColorPalette)
+  const semantic = dict(unwrap(window.semanticColorPalette))
+  const pair = dict(unwrap(semantic.appearanceBased ?? semantic))
+  const darkHover = hoverTone(pair.dark ?? semantic.single)
+  const lightHover = hoverTone(pair.light ?? semantic.single)
   const shadedDark = color(palette.shadedDark)
   const shaded = color(palette.shaded)
   const midTone = color(palette.midTone)
@@ -97,7 +113,14 @@ export function readArcTheme(raw: unknown): Theme | undefined {
     darkFill: light ? darkFill : undefined,
     palette:
       shadedDark && shaded && midTone && tintedLight
-        ? { shadedDark, shaded, midTone, tintedLight }
+        ? {
+            shadedDark,
+            shaded,
+            midTone,
+            tintedLight,
+            ...(darkHover && { darkHover }),
+            ...(lightHover && { lightHover }),
+          }
         : undefined,
   }
 }
@@ -157,13 +180,24 @@ export function readLocalTheme(raw: unknown): Theme | undefined {
   const shaded = hex(palette.shaded)
   const midTone = hex(palette.midTone)
   const tintedLight = hex(palette.tintedLight)
+  const swatch = (value: unknown) =>
+    typeof value === 'string' && /^#[\da-f]{8}$/i.test(value) ? value : undefined
+  const lightHover = swatch(palette.lightHover)
+  const darkHover = swatch(palette.darkHover)
   return {
     ...fill,
     appearance: root.appearance === 'light' || root.appearance === 'dark' ? root.appearance : 'auto',
     darkFill: localFill(root.darkFill),
     palette:
       shadedDark && shaded && midTone && tintedLight
-        ? { shadedDark, shaded, midTone, tintedLight }
+        ? {
+            shadedDark,
+            shaded,
+            midTone,
+            tintedLight,
+            ...(darkHover && { darkHover }),
+            ...(lightHover && { lightHover }),
+          }
         : undefined,
   }
 }

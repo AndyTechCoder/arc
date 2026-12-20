@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ID, Page, Tab } from '../../shared/types'
 import { tabById, titleOf } from '../../shared/workspace'
 import { layoutWeights } from '../../shared/splitLayout'
-import { switcherSize } from '../../shared/switcher'
+import { switcherSize, switcherHighlight } from '../../shared/switcher'
 import { current, request, update, useUI, type Panel } from '../store'
 import { Favicon } from '../common/Icons'
 import { closePanel, closeSwitcherCard } from './actions'
@@ -70,6 +70,11 @@ export function Switcher({ panel }: { panel: Selection }) {
   const [frame, measure] = useState({ w: innerWidth, h: innerHeight })
   const { scale, x, y } = switcherSize(panel.ids.length, frame.w, frame.h)
   const { space } = current(state)
+  const appearance = state.data.settings.appearance
+  const highlight = switcherHighlight(
+    space.theme,
+    appearance === 'auto' ? state.dark : appearance === 'dark',
+  )
   const pages = panel.ids.flatMap((id) => tabById(state.data, id)?.pages.map((p) => p.id) ?? [])
   const pageKey = pages.join(',')
   useLayoutEffect(() => {
@@ -118,7 +123,7 @@ export function Switcher({ panel }: { panel: Selection }) {
           role="listbox"
           aria-label="Recent Tabs"
           aria-activedescendant={'recent-' + panel.index}
-          className={'switcher' + (space.theme.accent === '#6341cb' ? ' default-space' : '')}
+          className="switcher"
           style={{ top: y, left: x, transform: 'scale(' + scale + ')' }}
         >
           {panel.ids.map((id, i) => {
@@ -129,6 +134,7 @@ export function Switcher({ panel }: { panel: Selection }) {
                 key={id}
                 id={'recent-' + i}
                 className={'preview-card' + (i === panel.index ? ' picked' : '')}
+                style={i === panel.index ? { backgroundColor: highlight } : undefined}
                 aria-selected={i === panel.index}
                 aria-label={titleOf(tab)}
                 role="option"
