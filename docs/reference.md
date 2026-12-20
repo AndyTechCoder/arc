@@ -114,6 +114,10 @@ When Add Split View, Option-Return or a page edge drop includes a pin or Favorit
 
 A pane drop on an existing split's edge inserts a pane. The reference shows a ring when the pointer is over the center of a pane, but does not show the result of releasing there. This implementation exchanges the pane with the dragged row, preserving both live documents and making no new archive entry. The seam and edge hit regions are estimates.
 
+## Space header
+
+The [2× folded header](https://github.com/VictorKildahl/cra/issues/39) has a 36 pt high fill. Its chevron and ellipsis centers sit 18.25 pt from the ends. At a quarter of peak contrast, the marks cover 13 × 22 and 25 × 6 physical pixels. The Mac build uses AppKit’s bold 12.5 pt chevron and semibold 13 pt ellipsis. The down chevron makes a quarter turn in 120 ms. The [February 15 release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) specify the bold title when the active pin remains in a collapsed section. The exact difference in weight is an estimate.
+
 ## Active and inactive sidebar
 
 In the [paired Arc captures](https://github.com/VictorKildahl/cra/issues/2132), the left background reads 57 and the current dark row reads 96 in front. The same patches read 123 and 136 when another window takes focus. The favorite and address areas read 76 and 136. These correspond to 20% white for a current row and 10% for the other fills, including a current row in a background window. Across the straight edges there is no measurable rim. The browser check moves focus between two native windows and reads the settled fill, shadow and opacity.

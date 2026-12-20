@@ -24,8 +24,18 @@ test('the Space header changes symbols without shifting rows and renames in plac
   await p.mouse.move(705, 430)
   await expect(icon).toHaveCSS('opacity', '0')
   await expect(pins).toHaveCount(1)
+  await expect(heading).toHaveClass(/showing-pin/)
+  await expect(name).toHaveCSS('font-weight', '730')
+  const arrow = heading.locator('.collapse-space > :is(svg, [data-system-symbol])')
+  await expect(arrow).toHaveCSS('transform', 'matrix(0, -1, 1, 0, 0, 0)')
+  if (process.platform === 'darwin') {
+    await expect(arrow).toHaveAttribute('data-system-symbol', 'spaceDisclosure')
+    await expect(more.locator('[data-system-symbol="spaceMore"]')).toHaveCount(1)
+  }
+  await d.snap(info.outputPath('space-heading-folded.png'))
   await name.click()
   await expect(pins).toHaveCount(2)
+  await expect(heading).not.toHaveClass(/showing-pin/)
   await d.snap(info.outputPath('space-heading.png'))
   await pick(d, more, ['Rename Space…'], false, 'left')
   const input = p.getByLabel('Space name', { exact: true })
@@ -146,7 +156,7 @@ test('iconless Space names move only for a pin disclosure or picker, and one dou
   await name.hover()
   await expect.poll(titleX).toBe(16.5)
   await expect(heading).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(heading.locator('.collapse-space > svg')).toHaveCount(0)
+  await expect(heading.locator('.collapse-space > :is(svg, [data-system-symbol])')).toHaveCount(0)
   await expect(heading.locator('.space-edit')).toHaveCSS('width', '26px')
   await d.snap(info.outputPath('space-empty-header.png'))
   await name.click()
@@ -226,7 +236,10 @@ test('a drop on a collapsed Space name appends a pin and keeps its live page wit
   await expect(header).toHaveClass(/pin-drop/)
   await expect(header).toHaveCSS('border-radius', '0px')
   await expect(header.locator('.space-edit')).toHaveCSS('opacity', '0')
-  await expect(header.locator('.collapse-space svg')).toHaveCSS('opacity', '1')
+  await expect(header.locator('.collapse-space > :is(svg, [data-system-symbol])')).toHaveCSS(
+    'opacity',
+    '1',
+  )
   await expect(p.locator('.pinned')).not.toHaveClass(/drop-zone/)
   expect(await header.boundingBox()).toEqual({ x: 0, y: box.y, width: 228, height: 36 })
   await p.mouse.move(1, box.y + 5)

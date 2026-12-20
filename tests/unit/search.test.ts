@@ -322,3 +322,35 @@ test('the Open in Space command names a routed Peek only while it is open', () =
   assert.equal(title(work.id), 'Open in Work')
   assert.equal(title(), undefined)
 })
+
+test('only the available pinned-section action appears for the current Space and window', () => {
+  const data = createWorkspace()
+  const [space, empty] = data.spaces
+  function list(target: typeof space, collapsed: Record<string, boolean>) {
+    const layout = { sidebarHidden: false, toolbar: false, collapsed }
+    return ['Expand Pinned', 'Collapse Pinned'].flatMap((input) =>
+      matches({
+        data,
+        space: target,
+        layout,
+        input,
+        mode: 'actions',
+        actionsOnly: true,
+        currentId: target.activeId ?? undefined,
+        history: [],
+        recent: [],
+        suggestions: [],
+      }).flatMap((r) =>
+        r.kind === 'command' && ['expandPins', 'collapsePins'].includes(r.action.id)
+          ? [r.action.id]
+          : [],
+      ),
+    )
+  }
+  assert.deepEqual(list(space, {}), ['collapsePins'])
+  assert.deepEqual(list(space, { [space.id]: true }), ['expandPins'])
+  space.collapsed = true
+  assert.deepEqual(list(space, {}), ['expandPins'])
+  assert.deepEqual(list(space, { [space.id]: false }), ['collapsePins'])
+  assert.deepEqual(list(empty, {}), [])
+})

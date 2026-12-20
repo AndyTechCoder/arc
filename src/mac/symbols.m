@@ -25,7 +25,8 @@ static napi_value symbolImage(napi_env env, napi_callback_info info) {
     if (!name.length) return result;
     NSImage *source = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
     if (!source) return result;
-    NSFontWeight value = weight == 2 ? NSFontWeightSemibold :
+    NSFontWeight value = weight == 3 ? NSFontWeightBold :
+                         weight == 2 ? NSFontWeightSemibold :
                          weight == 1 ? NSFontWeightMedium : NSFontWeightRegular;
     NSImageSymbolConfiguration *config =
         [NSImageSymbolConfiguration configurationWithPointSize:size weight:value];

@@ -13,6 +13,8 @@ export const systemSymbols = {
   commandFocus: ['arrow.right', 12.5, 'semibold', 12, 10],
   commandSwitch: ['arrow.right', 14, 'semibold', 13, 13],
   commandRemove: ['xmark', 11, 'medium', 10, 10],
+  spaceDisclosure: ['chevron.down', 12.5, 'bold', 11.5, 6.5],
+  spaceMore: ['ellipsis', 13, 'semibold', 12.5, 3],
   newTab: ['plus', 14.5, 'medium', 12, 12],
   jumpUp: ['arrow.up', 13, 'semibold', 10, 12],
   jumpDown: ['arrow.down', 13, 'semibold', 10, 12],

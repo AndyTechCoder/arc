@@ -11,8 +11,13 @@ export function systemMasks() {
     const [name, points, weight] = systemSymbols[key]
     // These masks are cropped and then fit to half-point ink boxes. Sample
     // the toolbar and Command Bar at twice Retina resolution to avoid soft double edges.
-    const scale = /^(settings|command|site)/.test(key) ? 4 : 2
-    const png = appKit.symbolImage(name, points, { regular: 0, medium: 1, semibold: 2 }[weight], scale)
+    const scale = /^(settings|command|site|space)/.test(key) ? 4 : 2
+    const png = appKit.symbolImage(
+      name,
+      points,
+      { regular: 0, medium: 1, semibold: 2, bold: 3 }[weight],
+      scale,
+    )
     if (!png) continue
     const image = nativeImage.createFromBuffer(png)
     if (image.isEmpty()) continue

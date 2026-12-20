@@ -400,7 +400,7 @@ function Favorites() {
   )
 }
 
-function SpaceHeader({ space }: { space: Space }) {
+function SpaceHeader({ space, showingPin }: { space: Space; showingPin: boolean }) {
   const s = useUI()
   const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
   const editing = s.editing?.space && s.editing.id === space.id
@@ -427,6 +427,7 @@ function SpaceHeader({ space }: { space: Space }) {
       className={[
         'space-heading',
         collapsed && hasPins && 'collapsed',
+        showingPin && 'showing-pin',
         s.drag?.collapsedHeader === space.id && 'pin-drop',
         !hasPins && 'unpinned',
         !space.icon && 'no-icon',
@@ -457,7 +458,11 @@ function SpaceHeader({ space }: { space: Space }) {
             <span className="icon-slot" />
           ) : null}
         </span>
-        {hasPins && <ChevronDown size={17} strokeWidth={3} />}
+        {hasPins && (
+          <SystemSymbol name="spaceDisclosure">
+            <ChevronDown size={18} strokeWidth={2.75} />
+          </SystemSymbol>
+        )}
       </button>
       {editing ? (
         <LineEdit label="Space name" value={space.name} save={save} />
@@ -476,7 +481,9 @@ function SpaceHeader({ space }: { space: Space }) {
         </button>
       ) : (
         <button aria-label="Edit Space" className="space-edit" onClick={menu}>
-          <Ellipsis size={17} strokeWidth={2.8} />
+          <SystemSymbol name="spaceMore">
+            <Ellipsis size={17} strokeWidth={2.8} />
+          </SystemSymbol>
         </button>
       )}
     </div>
@@ -918,7 +925,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
     collapsed && tab && s.concealedPin !== tab.id && locate(s.data, tab.id, space.id)?.zone === 'pinned'
   return (
     <div className="space-list">
-      {blank ? <BlankHeader /> : <SpaceHeader space={space} />}
+      {blank ? <BlankHeader /> : <SpaceHeader space={space} showingPin={!!collapsedPreview} />}
       <TabViewport space={space} active={tab?.id} adding={adding} positions={positions}>
         <div
           className={

@@ -618,7 +618,7 @@
   flex: none;
   color: var(--space-symbol);
 }
-.collapse-space > svg {
+.collapse-space > :is(svg, [data-system-symbol]) {
   position: absolute;
   opacity: 0;
   transition: transform 0.12s ease;
@@ -639,10 +639,10 @@
     :has(:focus-visible)
   )
   .collapse-space
-  > svg {
+  > :is(svg, [data-system-symbol]) {
   opacity: 1;
 }
-.space-heading.collapsed .collapse-space > svg {
+.space-heading.collapsed .collapse-space > :is(svg, [data-system-symbol]) {
   transform: rotate(-90deg);
 }
 .space-icon {
@@ -1023,6 +1023,9 @@
   .mac .side-row.new-tab {
     font-weight: 465;
   }
+}
+.space-heading.collapsed.showing-pin .space-name {
+  font-weight: 730;
 }
 .app.light-ink .space-heading,
 .light-ink .side-row.new-tab {

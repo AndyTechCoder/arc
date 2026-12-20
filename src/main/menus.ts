@@ -97,8 +97,10 @@ export function syncViewMenu(ctx: WindowContext) {
     layout.toolbar || fixedToolbar ? 'Hide Toolbar' : 'Show Toolbar',
   )
   command('sidebar', main, layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar')
-  command('expandPins', browser && !!layout.collapsed[space.id])
-  command('collapsePins', browser && !layout.collapsed[space.id])
+  const collapsed = layout.collapsed[space.id] ?? space.collapsed
+  const pinnedSection = browser && !!space.pinned.length
+  command('expandPins', pinnedSection && collapsed)
+  command('collapsePins', pinnedSection && !collapsed)
   command('newProfile', browser)
   command('importEasels', browser)
   command('close', page || mode === 'settings', 'Close Tab', page || mode === 'settings')

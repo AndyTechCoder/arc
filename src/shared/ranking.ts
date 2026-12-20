@@ -114,7 +114,7 @@ interface Query {
   windowMode?: Mode
   promotionTarget?: ID
   littleProfile?: ID
-  layout?: { sidebarHidden: boolean; toolbar: boolean }
+  layout?: { sidebarHidden: boolean; toolbar: boolean; collapsed?: Record<ID, boolean> }
   memory?: { choice?: string; usage: Record<string, number> }
   complete?: boolean
 }
@@ -217,6 +217,10 @@ function actionTitle(args: Query, action: Command) {
   if (!tab && pageRequired.has(id) && args.windowMode !== 'little') return
   if (splitRequired.has(id) && (!tab || tab.pages.length < 2)) return
   if (tab && tab.pages.length >= MAX_PANES && (splitActions.includes(id) || id === 'vertical')) return
+  if (id === 'expandPins' || id === 'collapsePins') {
+    const collapsed = args.layout?.collapsed?.[args.space.id] ?? args.space.collapsed
+    if (!args.space.pinned.length || (id === 'expandPins') !== collapsed) return
+  }
   if (id === 'sidebar') return args.layout?.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'
   if (id === 'toolbar') {
     if (tab && tab.pages.length > 1) return
