@@ -220,6 +220,22 @@ test('Focus on a Space puts its name and symbol in one tile and keeps the typed 
         mobile: false,
         deviceScaleFactor: 2,
       })
+      await p.waitForFunction(() => devicePixelRatio === 2)
+      if (process.platform === 'darwin') {
+        const retina = await result.evaluate((row) => {
+          const tile = row.querySelector('.move-target')!.getBoundingClientRect()
+          return {
+            offset: tile.x - row.getBoundingClientRect().x,
+            width: tile.width,
+            height: tile.height,
+            top: tile.y - row.getBoundingClientRect().y,
+          }
+        })
+        expect(Math.abs(retina.offset - 106.5)).toBeLessThan(2)
+        expect(Math.abs(retina.width - 91)).toBeLessThan(3)
+        expect(retina.height).toBe(24)
+        expect(retina.top).toBe(11)
+      }
       // Page.screenshot can reset emulated density to the host display's
       // scale. Capture the backing surface and check its physical size.
       const { data } = await session.send('Page.captureScreenshot', {

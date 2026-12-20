@@ -531,6 +531,37 @@
   font-weight: 570;
   letter-spacing: -0.014em;
 }
+/* At 2× the input sits one point higher with the 1× baseline correction.
+   Let the system face keep its natural baseline and restore a little ink on
+   the smaller text without changing the width of the input or its selection. */
+@media (min-resolution: 1.5dppx) {
+  .mac .centered .command-input input {
+    padding-bottom: 0;
+    -webkit-text-stroke-width: 0.12px;
+  }
+  .mac .centered .command-input input::placeholder {
+    -webkit-text-stroke-width: 0;
+  }
+  .mac .centered .command-leading:has([data-system-symbol='commandFocus']) {
+    color: rgb(var(--panel-rgb));
+    padding: 0 1px 2px 0;
+  }
+  .mac .centered .result:not(.selected) .result-main strong {
+    -webkit-text-stroke-width: 0.11px;
+    letter-spacing: -0.012em;
+  }
+  .mac .centered .result.selected .target-row strong {
+    font-weight: 695;
+    letter-spacing: -0.018em;
+  }
+  .mac .centered .target-row {
+    gap: 9px;
+  }
+  .mac .centered .target-glyph .symbol-mark {
+    opacity: 0.36;
+    translate: 0 -0.5px;
+  }
+}
 .bar-dark .command-input {
   caret-color: #0583ff;
 }
