@@ -1,4 +1,4 @@
-import { editableBoost } from '../../shared/boost'
+import { editableBoost, activeBoost } from '../../shared/boost'
 import { setFolderOpen } from '../../shared/folderListing'
 import { pageZoom, zoomLabel } from '../../shared/pageZoom'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
@@ -226,6 +226,18 @@ export function makeDocument(type: 'note' | 'easel', split = false) {
     axis: split ? 'horizontal' : undefined,
     destination: { spaceId: get().spaceId, zone: type === 'easel' ? 'today' : 'pinned' },
   })
+}
+
+export function shareBoost(id?: ID) {
+  const s = get()
+  const { profile, page } = current(s)
+  if (s.options.mode !== 'browser' || !s.data.settings.boosts)
+    return toast('Open a regular window with Boosts enabled to share a Boost.')
+  const item = id
+    ? s.data.boosts.find((v) => v.id === id && v.profileId === profile.id)
+    : page && activeBoost(s.data, profile.id, page.url)
+  if (!item) return toast('Open a website with an active Boost.')
+  present({ kind: 'shareBoost', id: item.id })
 }
 
 export function editBoost(id?: ID) {
@@ -905,6 +917,9 @@ export function execute(binding: string) {
     case 'newEasel':
     case 'noteSplit':
       makeDocument(id === 'newEasel' ? 'easel' : 'note', id === 'noteSplit')
+      break
+    case 'shareBoost':
+      shareBoost()
       break
     case 'boost':
       editBoost()

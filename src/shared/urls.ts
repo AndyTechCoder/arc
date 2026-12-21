@@ -27,11 +27,20 @@ export function webURL(text: string): URL | null {
 }
 
 export const SHARE_PREFIX = 'arc://share/#'
+export const BOOST_SHARE_PREFIX = 'arc://share/boost/#'
+export function isBoostShareURL(url: string) {
+  return (
+    url.startsWith(BOOST_SHARE_PREFIX) &&
+    url.length <= 65536 &&
+    /^[A-Za-z0-9_-]+$/.test(url.slice(BOOST_SHARE_PREFIX.length))
+  )
+}
 export function isShareURL(url: string) {
   return (
-    url.startsWith(SHARE_PREFIX) &&
-    url.length <= 65536 &&
-    /^[A-Za-z0-9_-]+$/.test(url.slice(SHARE_PREFIX.length))
+    isBoostShareURL(url) ||
+    (url.startsWith(SHARE_PREFIX) &&
+      url.length <= 65536 &&
+      /^[A-Za-z0-9_-]+$/.test(url.slice(SHARE_PREFIX.length)))
   )
 }
 
@@ -68,6 +77,7 @@ export function isLocal(url: string) {
 export function displayURL(url: string) {
   const file = localFile(url)
   if (file) return file.title
+  if (isBoostShareURL(url)) return 'Shared Boost'
   if (isShareURL(url)) return 'Shared Links'
   if (url.startsWith('arc://')) return url.replace(/\/$/, '')
   const parsed = webURL(url)
@@ -109,6 +119,7 @@ export function asAddress(input: string): string | null {
 export function navigateTo(text: string, profile: Profile, site?: SiteSearch) {
   const query = text.trim()
   if (!query || fileHint(query)) return null
+  if (/^arc:\/\/share\//i.test(query)) return isShareURL(query) ? query : null
   if (!site) {
     const address = asAddress(query)
     if (address) return address

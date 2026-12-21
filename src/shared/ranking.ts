@@ -1,3 +1,4 @@
+import { activeBoost } from './boost'
 import type { ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
 import { commandsById, COMMANDS, type Command } from './commands'
@@ -24,7 +25,7 @@ export type Result = Base &
 // ends of a long address, even when its title leaves plenty of room.
 export function suggestionAddress(url: string, short = false) {
   if (localFile(url)) return displayURL(url)
-  if (isShareURL(url)) return 'Shared Links'
+  if (isShareURL(url)) return displayURL(url)
   const site = URL.parse(url)
   if (!site || !['http:', 'https:'].includes(site.protocol)) return url
   const host = site.host.replace(/^www\./i, '')
@@ -213,6 +214,13 @@ function actionTitle(args: Query, action: Command) {
     (!tab || !/^https?:/.test(activePage(tab).url))
   )
     return
+  if (
+    id === 'shareBoost' &&
+    (!tab ||
+      (args.windowMode && args.windowMode !== 'browser') ||
+      !activeBoost(args.data, args.space.profileId, activePage(tab).url))
+  )
+    return
   if (args.windowMode === 'blank' && blankDisabled.has(id)) return
   if (!tab && pageRequired.has(id) && args.windowMode !== 'little') return
   if (splitRequired.has(id) && (!tab || tab.pages.length < 2)) return
@@ -269,8 +277,10 @@ export function matches(args: Query): Result[] {
     const action = commandsById.get('openFile')!
     return [{ kind: 'command', action, title: action.title, trailing: 'Choose File' }]
   }
-  if (isShareURL(q) && !site && !actionsOnly && mode !== 'move')
-    return [{ kind: 'address', url: q, title: 'Shared Links', trailing: 'Open in Arc Rebuilt' }]
+  if (/^arc:\/\/share\//i.test(q)) {
+    if (!isShareURL(q) || actionsOnly || mode === 'move') return []
+    return [{ kind: 'address', url: q, title: displayURL(q), trailing: 'Open in Arc Rebuilt' }]
+  }
   const options: Array<{ score: number; item: Result }> = []
   const add = (score: number, item: Result) => {
     if (score <= 0) return

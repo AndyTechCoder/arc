@@ -81,7 +81,7 @@ export function collectionLink(collection: Collection) {
 // The payload can come from anyone. Rebuild a narrow, inert tree. Do not
 // pass through identifiers, cookies, paths, permissions or arbitrary keys.
 export function readCollection(url: string): Collection | undefined {
-  if (!isShareURL(url)) return
+  if (!url.startsWith(SHARE_PREFIX) || !isShareURL(url)) return
   try {
     const payload = url.slice(SHARE_PREFIX.length).replaceAll('_', '/').replaceAll('-', '+')
     const raw = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0))

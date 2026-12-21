@@ -5,6 +5,7 @@ import { ScreenPicker, SharingStatus } from './browser/ScreenPicker'
 import { GitHubFolder } from './spaces/GitHubFolder'
 import { NavigationMenu } from './browser/NavigationMenu'
 import { SidebarMenu } from './browser/Toolbar'
+import { ShareBoost } from './tools/BoostShare'
 import { BoostEditor } from './tools/BoostEditor'
 import { Capture } from './tools/Capture'
 import { TranslateBubble } from './browser/Translation'
@@ -73,6 +74,8 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
       return <SpaceDialog panel={p} />
     case 'gift':
       return <GiftDialog />
+    case 'shareBoost':
+      return <ShareBoost key={p.id} id={p.id} />
     case 'shareGroup':
       return <ShareDialog ids={p.ids} space={p.space} />
     case 'renameFavorite':

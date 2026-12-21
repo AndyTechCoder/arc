@@ -9,7 +9,8 @@ import { Tour } from '../setup/tour/Tour'
 import { TaskManager } from './Utility'
 import { ExtensionsPage } from '../webui/Extensions'
 import { SharedPage } from '../sidebar/Share'
-import { isShareURL } from '../../shared/urls'
+import { SharedBoost } from '../tools/BoostShare'
+import { isShareURL, isBoostShareURL } from '../../shared/urls'
 import { settingsRoute } from '../../shared/browserSettings'
 import { historyView, extensionView } from '../../shared/webUI'
 import { HistoryPage } from '../webui/History'
@@ -77,6 +78,7 @@ export function InternalPage({ page, visible }: { page: Page; visible: boolean }
   const doc = useUI((s) => s.data.docs[page.url.split('/').at(-1)!])
   const route = settingsRoute(page.url)
   if (route !== undefined) return <BrowserSettings page={page} route={route} />
+  if (isBoostShareURL(page.url)) return <SharedBoost url={page.url} key={page.url} pageId={page.id} />
   if (isShareURL(page.url)) return <SharedPage url={page.url} key={page.url} />
   const view = historyView(page.url)
   if (view) return <HistoryPage page={page} view={view} />

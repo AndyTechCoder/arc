@@ -84,6 +84,7 @@ export type Panel =
   | { kind: 'renameFavorite'; id: ID }
   | { kind: 'gift' }
   | { kind: 'shareGroup'; ids: ID[]; space?: ID }
+  | { kind: 'shareBoost'; id: ID }
   | { kind: 'profile'; spaceId: ID; create?: boolean; profileId?: ID }
   | { kind: 'icon'; id: ID; space?: boolean }
   | { kind: 'folder'; id: ID; hover?: boolean }

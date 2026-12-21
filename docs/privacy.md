@@ -346,3 +346,9 @@ Auto-Archive follows the separate timer in Settings → Profiles. Pin a tab to k
 When you choose a different Profile in Little Arc's address field and confirm, future links from other apps for that host can use the new Profile. The choice stays in the local Library. The matching key uses SHA-256 of the host without the leading `www.` and does not include a path, port or query. This hash is not encryption and a guessed site can be checked against it. Opening a link alone does not record a preference. To replace it, choose another Profile for that site. Deleting a Profile clears its choices.
 
 The Profile change starts a new page with that Profile's own cookies, extensions, search engine and site settings. On the first history entry the app reopens the original address, which may redirect to sign-in again. On a later entry it opens the current address. The switch does not copy forms, site storage, cookies or session history across Profiles.
+
+### Shared Boosts
+
+On a boosted page, search for **Share Boost**. You can also right-click an entry in Library → Boosts. A link contains a fixed copy of the site name, design, optional creator name and drawing, and the optional screenshot crop. Check the preview for private information. The link can include selected static CSS and Zaps. Unsupported rules are left out with a notice. A Boost containing JavaScript cannot be shared.
+
+No upload is required. The entire link goes to the clipboard. People who receive it can see its contents, and copies can persist in tabs, archives and backups. You cannot revoke a copy. Paste it into the Command Bar in a regular Arc Rebuilt window. Before choosing **Add Boost**, verify the site and review the changes. Names, signatures and screenshots are unverified. Only this Profile switches to the new design. The previously active Boost stays in your Library.

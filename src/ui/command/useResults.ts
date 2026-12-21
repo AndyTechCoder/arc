@@ -37,7 +37,7 @@ export function useResults(
     (profile.suggest ?? state.data.settings.suggest) &&
     ['Google', 'Bing', 'DuckDuckGo'].includes(profile.engine)
   useEffect(() => {
-    if (site || moving) return
+    if (site || moving || /^arc:\/\/share\//i.test(query)) return
     const profileId = profile.id
     let generation = 0
     async function read() {

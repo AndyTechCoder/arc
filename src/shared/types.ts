@@ -324,6 +324,7 @@ export type Easel = {
 
 export interface Boost {
   id: ID
+  sharedBy?: string
   profileId: ID
   host: string
   name: string

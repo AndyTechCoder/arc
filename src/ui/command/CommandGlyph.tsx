@@ -177,6 +177,7 @@ const glyphs: Record<string, LucideIcon> = {
   paste: ClipboardPaste,
   shareArc: Gift,
   share: Share,
+  shareBoost: Share,
   print: Printer,
   save: Save,
   capture: Crop,

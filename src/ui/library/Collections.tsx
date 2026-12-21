@@ -4,7 +4,7 @@ import type { Boost, Easel, Note } from '../../shared/types'
 import { tabsIn } from '../../shared/workspace'
 import { setBoostEnabled } from '../../shared/boost'
 import { hostOf } from '../../shared/urls'
-import { confirm, editBoost, execute } from '../browser/actions'
+import { confirm, editBoost, execute, shareBoost } from '../browser/actions'
 import { focusTab, openURL, peek } from '../browser/navigation'
 import { LineEdit, Toggle } from '../common/Controls'
 import { BoostIcon, EaselIcon, Favicon } from '../common/Icons'
@@ -187,6 +187,7 @@ export function BoostList({ query }: { query: string }) {
     const result = await request('menu', {
       items: [
         { id: 'edit', label: 'Edit Boost' },
+        { id: 'share', label: 'Share Boost…' },
         { id: 'rename', label: 'Rename…' },
         { id: 'toggle', label: item.enabled ? 'Turn Off' : 'Turn On' },
         {},
@@ -194,6 +195,7 @@ export function BoostList({ query }: { query: string }) {
       ],
     })
     if (result === 'edit') openBoost(item)
+    else if (result === 'share') shareBoost(item.id)
     else if (result === 'toggle') change(item.id, { enabled: !item.enabled })
     else if (result === 'rename') setEdit(item.id)
     else if (result === 'delete')
@@ -249,7 +251,10 @@ export function BoostList({ query }: { query: string }) {
                 ) : (
                   item.name
                 )}
-                <small className="truncate">{item.host}</small>
+                <small className="truncate">
+                  {item.host}
+                  {item.sharedBy ? ' · by ' + item.sharedBy : ''}
+                </small>
               </span>
             </button>
             <div className="row-actions">

@@ -118,6 +118,7 @@ export const COMMANDS = [
   action('noteSplit', 'New Note in Split View', 'Ctrl+Alt+N'),
   action('newEasel', 'New Easel', 'Ctrl+Shift+E', 'mood board canvas'),
   action('boosts', 'View Boosts'),
+  action('shareBoost', 'Share Boost…', undefined, 'copy boost link'),
   action('boost', 'New Boost', undefined, 'edit boost zap style css'),
   action('openExtensions', 'Open Extensions', 'Mod+E', 'pinned picker'),
   action('siteControls', 'Site Control Center', undefined, 'site settings permissions'),
