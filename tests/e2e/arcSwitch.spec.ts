@@ -886,14 +886,17 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   expect((await calls()).loads).toContain(on)
   expect(await list(false)).toMatchObject([{ id: on }])
   expect(await list(true)).toMatchObject([
-    { id: on },
+    { id: on, unpacked: false },
     { id: off, disabled: true, unpacked: false, permissions: ['storage'] },
   ])
   await d.snap(info.outputPath('switch-kept-off.png'))
   await button(d, 'Done').click()
   await d.restart()
   expect(await list(false)).toMatchObject([{ id: on }])
-  expect(await list(true)).toMatchObject([{ id: on }, { id: off, disabled: true }])
+  expect(await list(true)).toMatchObject([
+    { id: on, unpacked: false },
+    { id: off, disabled: true, unpacked: false },
+  ])
   await applicationAction(d, 'switchArc')
   await button(d, 'View last switch').click()
   report = modal(d)
@@ -906,4 +909,14 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
     id: off,
   })
   expect((await list(false)).map((e) => e.id).sort()).toEqual([off, on].sort())
+  expect(await list(true)).toMatchObject([
+    { id: on, unpacked: false },
+    { id: off, unpacked: false },
+  ])
+  await d.page.evaluate((args) => window.arc.request('extensions', { op: 'remove', ...args }), {
+    profileId: studio.id,
+    id: off,
+  })
+  await d.restart()
+  expect(await list(true)).toMatchObject([{ id: on, unpacked: false }])
 })

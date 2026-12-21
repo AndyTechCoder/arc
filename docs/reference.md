@@ -20,6 +20,10 @@ Recheck the preview, original folder hashes, destination Profiles, Space colors,
 
 Arc 1.178.2 identifies separate `SidebarItemsFaviconCache` and `ArchiveItemsFaviconCache` folders. The [observed sidebar naming convention](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#sidebar-icons-and-the-ahrefs-subtitle-25-oct) is a hash of the item ID. The switch checks for matching local PNGs, including individual split children. For archived tabs it tries the archive entry and sidebar item IDs where present. The separate per-Profile Chromium favicon database can fill remaining sidebar icons and exact history matches. Tests cover two icons for the same address, the 32-pixel preference, an anchor, a link skipped on disk, different Profiles, archived tabs and per-category exclusions.
 
+0.2.2 recognizes the same Web Store extension through the session directory and its physical path. On a hosted Mac, these can begin with `/var` and `/private/var`. Before this change, the extension stayed off but the manager identified it as a developer folder. The switch test now checks the source classification before and after restart, after enabling the package and after removing it. An alias for the temporary directory reproduces the original failure on Linux.
+
+A separate interruption check used the packaged Linux build at `8f0963a` with a synthetic source. Terminating the app after 26,208 of 450,000 visits left no partial Profile on restart. A single retry restored 450,000 visits with no SQLite consistency errors. The source contents and modification times stayed unchanged.
+
 ### Large switch tests
 
 Use Node.js 24 and run one test at a time. Each command builds the application and runs its real import worker, using synthetic data in a new temporary directory. They compare the source files before and after the switch, reopen the saved sidebar and verify the receipt, archive, downloads and history. These are storage tests. Use the desktop tests for windows, live navigation and the guided review.

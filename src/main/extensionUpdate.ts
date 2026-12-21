@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import type { WindowContext } from './windows'
 import { unpackUpdate } from './verifyExtension'
+import { storeRootFor } from './extensionPaths'
 import { manifestAccess } from './extensionIndex'
 
 const endpoint = 'https://clients2.google.com/service/update2/crx'
@@ -62,9 +63,11 @@ function requested(manifest: Extension['manifest']) {
   return [...permissions, ...hosts]
 }
 
-async function update(ctx: WindowContext, ses: Session, root: string, ext: Extension) {
+async function update(ctx: WindowContext, ses: Session, ext: Extension) {
   const { id, path, version } = ext
   const api = ses.extensions
+  const root = storeRootFor(ses, path)
+  if (!root) return
   const directory = join(root, id)
   // Never update a developer folder, even if its manifest includes a key
   // and an update_url. Only touch a package inside this Profile's store.
@@ -139,12 +142,11 @@ export function updateStore(ctx: WindowContext, ses: Session) {
   const checkingNow = checking.get(ses)
   if (checkingNow) return checkingNow
   const run = async () => {
-    const root = join(ses.getStoragePath()!, 'Web Store Extensions')
     let failed = false
     for (const ext of ses.extensions.getAllExtensions()) {
       if (ctx.window.isDestroyed()) break
       try {
-        await update(ctx, ses, root, ext)
+        await update(ctx, ses, ext)
       } catch {
         failed = true
       }

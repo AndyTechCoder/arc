@@ -4,7 +4,8 @@ import { type BaseWindow, dialog, session, webContents, type Session, type WebCo
 import { askSheet } from './sheets'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { refreshExtensions } from './extensionIndex'
-import { join, sep, isAbsolute } from 'node:path'
+import { join, isAbsolute } from 'node:path'
+import { extensionPath, storeRootFor } from './extensionPaths'
 import { readdir, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import type { ExtensionInfo } from '../shared/bridge'
@@ -33,7 +34,6 @@ const tickets = new Map<
   string,
   { window: WindowContext; session: Session; finish: (tab: WebContents) => void }
 >()
-const extensionPath = (ses: Session) => join(ses.getStoragePath()!, 'Web Store Extensions')
 
 export function tabReady(ctx: WindowContext, key: string, id: number) {
   const ticket = tickets.get(key)
@@ -242,7 +242,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     })
   const local = library
     .get<string[]>('extensions-' + profileId, [])
-    .filter((path) => !path.startsWith(extensionsPath) && !disabled.some((item) => item.path === path))
+    .filter((path) => !storeExtension(ses, path) && !disabled.some((item) => item.path === path))
     .map((dir) =>
       ses.extensions.loadExtension(dir).catch(() => {
         const target = owner()
@@ -267,7 +267,7 @@ export async function installed(ses: Session) {
 }
 
 export function storeExtension(ses: Session, path: string) {
-  return path.startsWith(extensionPath(ses) + sep)
+  return storeRootFor(ses, path) !== undefined
 }
 
 export function disabledExtensions(ctx: WindowContext, profileId: string) {
