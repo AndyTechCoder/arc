@@ -1,0 +1,26 @@
+{
+  "arcVersion": "1.178.2 (93916)",
+  "capturedAt": "2026-12-21T14:50:00Z",
+  "note": "Arc 1.178.x blocks the main UI without an existing account. For parity screenshots of browsing UI, see docs/screenshots/ from Arc Rebuilt e2e runs.",
+  "files": [
+    "about-arc-window-only.png",
+    "about-arc.png",
+    "menu-arc.png",
+    "menu-archive.png",
+    "menu-edit.png",
+    "menu-extensions.png",
+    "menu-file.png",
+    "menu-help-troubleshooting-submenu.png",
+    "menu-help.png",
+    "menu-spaces.png",
+    "menu-tabs.png",
+    "menu-view-appearance-submenu.png",
+    "menu-view-developer-submenu.png",
+    "menu-view.png",
+    "menu-window.png",
+    "sign-in-window-only.png",
+    "sign-in.png",
+    "welcome-1-browser-for-you.png",
+    "welcome-2-no-longer-accepting-signups.png"
+  ]
+}
