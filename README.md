@@ -42,6 +42,10 @@ On the first launch, click the arrow and choose **Start Browsing**. Use **Pick a
 9. When a call asks to present, choose **Arc Tab**, **Window**, or **Entire Screen**. Pick a source and click **Share**. A shared tab has a yellow outline. Hover over a different loaded tab and choose **Share this tab instead** to switch during a call. [Screen sharing and privacy](docs/privacy.md#screen-sharing)
 10. Choose **View → Cast** or right-click a page and choose **Cast…**. Select a Cast receiver to mirror the tab with sound. For an entire display, choose **Sources → Cast screen**, select a receiver and then select a screen. Click **Stop casting** to disconnect. Physical receiver compatibility is unverified.
 
+With ⌘T open, use ⌥⌘← or ⌥⌘→ to switch Spaces. Your query stays with you in the same Profile. Switching Profiles clears the field, suggestions and search scope. Search for a page in any pane of a Split View, then press Return on **Switch to Split View** to focus that pane.
+
+Type a slash followed by a space to enter Actions. Try **Favorite Tab**, **Undo**, **New Google Sheet** or **Manage Search Settings**. Selecting a document provider opens its creation page in the active Profile. The service may ask you to sign in. Set the default for **New Note** under **Settings → Profiles → New documents**.
+
 During a call, a compatible site can bring its meeting controls into a [floating window](docs/privacy.md#playback-and-calls) when you switch tabs. Use **Back to Tab** beside the site name to return. Change **Automatic Picture-In-Picture** for that site in Site Control Center. Chat and other meeting features depend on the site. Live Google Meet sessions have not been verified.
 
 Play a video and choose **Extensions → Picture in Picture**, or search for **Open Picture in Picture**. With the Mac player controls, Space toggles playback and the arrow keys skip 15 seconds. Drag the scrubber upward for finer control. **Minimize** keeps playback running, **Close** pauses, and double-clicking the video returns to its tab. The floating window can also open automatically when you switch tabs. Change this in **Settings → Advanced**.
@@ -67,6 +71,8 @@ Choose **Window → Stay On Top** to float just that window. **View → Appearan
 Use ⌘N for another window with its own selected tab, sidebar width, toolbar and open folders. Quit with both windows open to bring them back together next time. Change this under **Settings → Advanced → When opening Arc, restore windows from previous session**.
 
 Drag a Today tab outside the window to move it into a Blank Window. Drop it over an existing browser window to use that window. A pin makes a separate copy in a Blank Window. Use **Move to…** beside **This Window** to return the tabs to a Space. A transfer within a Profile keeps running pages, including background tabs and splits.
+
+Right-click Arc Rebuilt in the Mac Dock for **New Window**, **New Incognito Window**, **Show Little Arc Windows** and **Close Little Arc Windows**. If a page asks to stay, choosing **Cancel** keeps the group open.
 
 Press ⌥⌘N for Little Arc. A fresh Mac install also listens for this shortcut in other apps when the key is free. Change it in **Settings → Shortcuts → New Little Arc Window**. Turn off system-wide use under **Settings → Links**.
 
