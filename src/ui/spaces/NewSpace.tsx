@@ -104,7 +104,7 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
     return () => window.removeEventListener('keydown', escape, true)
   }, [drawer, creating])
   function finish() {
-    organize((d) => {
+    organize('New Space', (d) => {
       const profile = newAccount
         ? newProfile(profileName.trim())
         : d.data.profiles.find((p) => p.id === profileId)

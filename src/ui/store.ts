@@ -2,7 +2,7 @@ import { applyWorkspacePatches, archivePatches } from '../shared/archivePatches'
 import { canReopenFolder, type ClosedFolder } from '../shared/closedFolders'
 import { pruneListings } from '../shared/folderListing'
 import { useSyncExternalStore } from 'react'
-import { livePages } from '../shared/pageRetention'
+import { livePages, departingPages } from '../shared/pageRetention'
 import { isDraft, original, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
 import type {
   Bootstrap,
@@ -256,6 +256,7 @@ let revision = 0
 const listeners = new Set<() => void>()
 type Edit = (state: BrowserState) => void
 interface Change {
+  label: string
   // A delete, Undo, Redo should also rearm the folder-first shortcut.
   folders?: { before: ClosedFolder[]; after: ClosedFolder[] }
   undo: Patch[]
@@ -544,7 +545,7 @@ function dataOnly(patches: Patch[]) {
   return patches.filter((p) => p.path[0] === 'data').map((p) => ({ ...p, path: p.path.slice(1) }))
 }
 
-function commit(edit: Edit, record = false) {
+function commit(edit: Edit, label?: string) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const [next, patches, inverse] = produceWithPatches(state, (draft) => {
       edit(draft)
@@ -582,12 +583,13 @@ function commit(edit: Edit, record = false) {
         continue
       }
       revision++
-      if (record) {
+      if (label) {
         const folders =
           state.closedFolders !== next.closedFolders
             ? { before: state.closedFolders, after: next.closedFolders }
             : undefined
         past.push({
+          label,
           undo: archivePatches(next.data, state.data, dataOnly(inverse)),
           redo: changes,
           folders,
@@ -622,19 +624,36 @@ export function observeEdits(fn: (before: Workspace, after: Workspace) => void) 
   edits.add(fn)
   return () => edits.delete(fn)
 }
-export function organize(edit: Edit) {
+export function organize(label: string, edit: Edit) {
   const before = state.data
-  commit(edit, true)
+  commit(edit, label)
   if (before !== state.data) for (const fn of edits) fn(before, state.data)
 }
 
+export function editLabels() {
+  return { undo: past.at(-1)?.label, redo: future.at(-1)?.label }
+}
+
+let checkingEdit = false
+
+// Keep the entry on its stack until every affected guest consents.
+// A window may publish another edit while the native sheet is open.
 export function undo(redo = false) {
   const source = redo ? future : past
-  const change = source.pop()
+  const change = source.at(-1)
   if (!change) return false
-  try {
+  if (checkingEdit) return true
+  const patches = redo ? change.redo : change.undo
+  const affected = () => {
+    const previews = new Map(Object.entries(state.parked).map(([id, page]) => [id, page.id]))
+    if (state.peek && state.peekOwner) previews.set(state.peekOwner, state.peek.id)
+    return departingPages(state.data, applyWorkspacePatches(state.data, patches), previews)
+  }
+  const apply = () => {
+    if (source.at(-1) !== change) return
     update((s) => {
-      s.data = applyWorkspacePatches(s.data, redo ? change.redo : change.undo)
+      if (source.at(-1) !== change) return
+      s.data = applyWorkspacePatches(s.data, patches)
       if (change.folders) {
         // A removed folder loses its per-window disclosure overrides.
         // Reinstate them only for folders actually reappearing this step.
@@ -650,11 +669,30 @@ export function undo(redo = false) {
       s.multi = []
       s.panel = undefined
       s.editing = undefined
-      s.peek = undefined
-      s.peekOwner = undefined
-      s.peekNew = undefined
+      syncPeeks(s, current(s).tab?.id)
     })
+    if (source.at(-1) !== change) return
+    source.pop()
     ;(redo ? past : future).push(change)
+  }
+  try {
+    const closing = affected()
+    if (!closing.length) apply()
+    else {
+      checkingEdit = true
+      const previous = state.data
+      const approved = new Set(closing)
+      void request('confirmPages', closing)
+        .then((allow) => {
+          if (!allow || source.at(-1) !== change) return
+          if (state.data !== previous && affected().some((id) => !approved.has(id))) return
+          apply()
+        })
+        .catch(notifyError)
+        .finally(() => {
+          checkingEdit = false
+        })
+    }
     return true
   } catch {
     future.length = past.length = 0

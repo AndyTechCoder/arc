@@ -39,15 +39,22 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
       closeTabs([p.target], true)
       return
     }
-    organize((s) => {
-      const profileId = current(s).profile.id
-      if (p.action === 'archive')
-        s.data.archive = readArchive(s.data).filter((a) => a.profileId !== profileId)
-      if (p.action === 'document' && p.target) removeDocument(s.data, p.target)
-      if (p.action === 'boost' && p.target)
-        s.data.boosts = s.data.boosts.filter((b) => b.id !== p.target)
-      hidePanel(s)
-    })
+    organize(
+      p.action === 'archive'
+        ? 'Clear Archive'
+        : p.action === 'document'
+          ? 'Delete Document'
+          : 'Delete Boost',
+      (s) => {
+        const profileId = current(s).profile.id
+        if (p.action === 'archive')
+          s.data.archive = readArchive(s.data).filter((a) => a.profileId !== profileId)
+        if (p.action === 'document' && p.target) removeDocument(s.data, p.target)
+        if (p.action === 'boost' && p.target)
+          s.data.boosts = s.data.boosts.filter((b) => b.id !== p.target)
+        hidePanel(s)
+      },
+    )
   }
   return (
     <DialogSheet variant="delete" title={p.title} action={p.label} onConfirm={accept}>

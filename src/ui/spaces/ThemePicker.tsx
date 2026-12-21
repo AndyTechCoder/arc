@@ -466,7 +466,7 @@ export function ThemePicker({ id, navigating }: { id: string; navigating: boolea
   const space = s.data.spaces.find((v) => v.id === id)
   const initial = space?.theme ?? THEMES.Lilac
   function close() {
-    organize((s) => {
+    organize('Change Theme', (s) => {
       if (s.panel?.kind === 'theme' && s.panel.spaceId === id) hidePanel(s)
     })
   }

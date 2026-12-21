@@ -96,7 +96,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     const site = original && badgeSite(original)
     if (!site || pos.zone !== 'favorites') return
     const enabled = !!current(s).profile.badgingDisabledHosts?.includes(site.host)
-    organize((draft) => {
+    organize('Change Favorite Badge', (draft) => {
       const { profile } = current(draft)
       if (profile.id !== space.profileId || !profile.favorites.includes(id)) return
       const page = tabById(draft.data, id)?.pages.find((p) => p.id === pageId)
@@ -119,7 +119,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
   }
   if (result.startsWith('profile:')) {
     if (!(await canCloseTabs([id]))) return
-    organize((d) => {
+    organize('Change Favorite Profile', (d) => {
       changeFavoriteProfile(d.data, id, result.slice(8))
     })
     return
@@ -159,7 +159,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
       present({ kind: 'icon', id }, anchor.querySelector('.row-icon,.pane-chip') ?? anchor)
       break
     case 'resetInfo':
-      organize((d) => {
+      organize('Reset Tab Info', (d) => {
         const t = tabById(d.data, id)
         if (!t) return
         delete t.icon
@@ -192,7 +192,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
       if (ids.length > 1) {
         const order = tabsIn(state.data, current().space).filter((i) => ids.includes(i))
         if (order.length !== ids.length) break
-        organize((d) => {
+        organize('Add Split View', (d) => {
           let target = order[0]
           for (const key of order.slice(1)) {
             if (!combine(d.data, target, key, 'horizontal', false, spaceId)) break
@@ -219,7 +219,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
       separate(id)
       break
     case 'flip':
-      organize((d) => {
+      organize('Flip Split View', (d) => {
         const t = tabById(d.data, id)
         if (t && t.pages.length > 1) t.axis = t.axis === 'vertical' ? 'horizontal' : 'vertical'
       })

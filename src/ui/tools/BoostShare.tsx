@@ -336,7 +336,7 @@ export function SharedBoost({ url, pageId }: { url: string; pageId: string }) {
       !get().data.settings.boosts
     )
       return
-    organize((state) => {
+    organize('Add Boost', (state) => {
       installBoost(state.data, profile.id, card, uid())
     })
     toast(previous ? 'Boost turned on' : 'Boost installed!', 'View Boosts', () => execute('boosts'))

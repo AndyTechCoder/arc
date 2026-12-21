@@ -322,7 +322,7 @@ export function ChooseIcon({ id, space }: { id: string; space?: boolean }) {
       folder={isFolder}
       anchor={s.anchor}
       onPick={(icon) => {
-        organize((d) => {
+        organize(space ? 'Change Space Icon' : 'Change Icon', (d) => {
           const item = space ? d.data.spaces.find((v) => v.id === id) : d.data.items[id]
           if (item) item.icon = icon
           hidePanel(d)

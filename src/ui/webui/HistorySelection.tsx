@@ -15,7 +15,7 @@ export function openVisits(rows: Visit[]) {
   }
   // Restore a set in visual order as a single undoable change. Background
   // tabs can wait for selection before creating their own Chromium surfaces.
-  organize((s) => {
+  organize('Open Tabs', (s) => {
     const { space, tab } = current(s)
     const first = tab ? space.today.indexOf(tab.id) + 1 : 0
     let index = first

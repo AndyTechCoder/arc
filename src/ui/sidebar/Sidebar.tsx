@@ -427,7 +427,7 @@ function SpaceHeader({ space, showingPin }: { space: Space; showingPin: boolean 
     execute(collapsed ? 'expandPins' : 'collapsePins')
   }
   function save(name: string) {
-    organize((d) => {
+    organize('Rename Space', (d) => {
       const item = d.data.spaces.find((p) => p.id === space.id)
       if (item) item.name = name
     })
@@ -664,7 +664,7 @@ function Row({
   const offset = Math.min(depth * 16, 80)
   const children = folder ? listedChildren(s.data, item, s.layout, tab?.id) : []
   function rename(name: string) {
-    organize((d) => {
+    organize(folder ? 'Rename Folder' : 'Rename Tab', (d) => {
       const target = d.data.items[item.id]
       if (target) target.name = name
     })

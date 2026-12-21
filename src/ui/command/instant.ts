@@ -30,7 +30,7 @@ export function startInstant(query: string, alternative = false) {
         return
       }
       let focus = false
-      organize((s) => {
+      organize('Open Instant Links', (s) => {
         const job = s.instant
         if (!job || job.ticket !== input.ticket) return
         const created = insertResults(s.data, space.id, result)

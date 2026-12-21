@@ -32,7 +32,7 @@ async function rename(tab: Tab) {
   const name = choose(id, options)
   if (!name) return
   const token = uid()
-  organize((s) => {
+  organize('Rename Tab', (s) => {
     const target = tabById(s.data, id)
     if (
       !target ||

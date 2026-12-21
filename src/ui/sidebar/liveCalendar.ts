@@ -249,7 +249,7 @@ export function chooseCalendar(id: string, action: string) {
     void refreshCalendar(id)
     return
   }
-  organize((s) => {
+  organize('Change Calendar', (s) => {
     const tab = tabById(s.data, id)
     if (!tab) return
     const prefs = (tab.calendar ??= {})

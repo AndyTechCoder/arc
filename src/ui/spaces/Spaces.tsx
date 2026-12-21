@@ -28,7 +28,7 @@ export function SpaceBadge({ space }: { space: Space }) {
 }
 
 export function moveSpaceAt(id: ID, to: number) {
-  organize((s) => {
+  organize('Move Space', (s) => {
     const spaces = s.data.spaces
     const index = spaces.findIndex((v) => v.id === id)
     if (index < 0 || to < 0 || to >= spaces.length) return
@@ -76,7 +76,7 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
     )
       return
     let exported = false
-    organize((s) => {
+    organize(editing ? 'Rename Space' : removing ? 'Delete Space' : 'Convert Space to Folder', (s) => {
       hidePanel(s)
       const current = s.data.spaces.find((sp) => sp.id === p.id)
       if (!current) return
@@ -151,7 +151,7 @@ export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolea
       !(await canCloseTabs([...space.pinned, ...space.today]))
     )
       return
-    organize((d) => {
+    organize(creating ? 'Create Profile' : 'Change Profile', (d) => {
       const chosen = creating ? newProfile(name.trim()) : d.data.profiles.find((p) => p.id === profileId)
       if (!chosen) return
       if (creating) d.data.profiles.push(chosen)

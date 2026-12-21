@@ -38,7 +38,7 @@ function drop(e: DragEvent, position: Position) {
       )
     else if (data.kind === 'item' && get().data.items[data.id]) {
       let ok = false
-      organize((s) => {
+      organize('Move to Space', (s) => {
         ok = moveItems(s.data, [data.id], position)
       })
       if (!ok) toast('Can’t move that item here.')
@@ -129,7 +129,7 @@ function Card({ space }: { space: Space }) {
             label="Space name"
             value={space.name}
             save={(name) => {
-              organize((s) => {
+              organize('Rename Space', (s) => {
                 const v = s.data.spaces.find((x) => x.id === space.id)
                 if (v) v.name = name
               })

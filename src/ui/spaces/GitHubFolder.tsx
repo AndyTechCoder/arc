@@ -106,7 +106,7 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
     e.preventDefault()
     if (!ok) return
     let target: ID | undefined
-    organize((d) => {
+    organize('Set Up Live Folder', (d) => {
       hidePanel(d)
       const owner = d.data.spaces.find((sp) => sp.id === spaceId)
       if (!owner || (id && locate(d.data, id)?.spaceId !== spaceId)) return
@@ -126,7 +126,7 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
   }
   function disconnect() {
     if (!folder) return
-    organize((d) => {
+    organize('Disconnect Live Folder', (d) => {
       const group = d.data.items[folder.id]
       if (group?.kind === 'folder') {
         delete group.github

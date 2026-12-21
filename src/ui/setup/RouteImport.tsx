@@ -94,7 +94,7 @@ export function RouteImport({
     if (!chosen) return
     try {
       let count = 0
-      organize((d) => {
+      organize('Import Routes', (d) => {
         count = importRoutes(d.data, plan, choices)
         hidePanel(d)
       })

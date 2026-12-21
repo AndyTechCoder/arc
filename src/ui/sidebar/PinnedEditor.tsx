@@ -17,7 +17,7 @@ export function PinnedEditor({ id }: { id: string }) {
     event.preventDefault()
     if (!pin || !valid || !page) return
     let follow = false
-    organize((d) => {
+    organize('Edit Pinned Tab', (d) => {
       hidePanel(d)
       const item = tabById(d.data, id)
       if (!item || item.pages.length !== 1) return
@@ -69,7 +69,7 @@ export function RenameFavorite({ id }: { id: string }) {
   const [title, setTitle] = useState(item ? titleOf(item) : '')
   function submit(e: FormEvent) {
     e.preventDefault()
-    organize((s) => {
+    organize('Rename Favorite', (s) => {
       const t = tabById(s.data, id)
       if (t) t.name = title.trim() || undefined
       hidePanel(s)

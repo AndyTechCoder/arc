@@ -234,7 +234,7 @@ function SpaceImport({
     if (plan instanceof Error || !selection.length) return
     let imported = 0
     let first: string | undefined
-    organize((d) => {
+    organize('Import Tabs', (d) => {
       const result = importPlan(
         d.data,
         plan,

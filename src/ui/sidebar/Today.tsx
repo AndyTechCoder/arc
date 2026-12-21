@@ -56,7 +56,7 @@ async function tidy(id: ID) {
     new Promise<void>((resolve) => setTimeout(resolve, 500)),
   ])
   let changed = false
-  organize((s) => {
+  organize('Tidy Tabs', (s) => {
     changed = false
     const space = s.data.spaces.find((x) => x.id === id)
     if (!s.tidyToday?.[id]) return
@@ -191,7 +191,7 @@ export function TodayDivider({ space }: { space: Space }) {
 
 export function GroupHeading({ first, group, spaceId }: { first: ID; group: TodayGroup; spaceId: ID }) {
   function folder() {
-    organize((s) => {
+    organize('Create Folder', (s) => {
       const space = s.data.spaces.find((x) => x.id === spaceId)
       if (!space || tabById(s.data, first)?.todayGroup?.id !== group.id) return
       const id = pinGroup(s.data, space, first)
@@ -213,7 +213,7 @@ export function GroupHeading({ first, group, spaceId }: { first: ID; group: Toda
     event.preventDefault()
     const choice = await request('menu', { items: [{ id: 'remove', label: 'Remove header' }] })
     if (choice === 'remove')
-      organize((s) => {
+      organize('Remove Header', (s) => {
         const space = s.data.spaces.find((x) => x.id === spaceId)
         if (space && tabById(s.data, first)?.todayGroup?.id === group.id)
           removeHeader(s.data, space, first)

@@ -5,7 +5,7 @@ import { matches } from '../../shared/ranking'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
 import { fileHint } from '../../shared/localFile'
 import { asAddress } from '../../shared/urls'
-import { current, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
+import { current, editLabels, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
 
 export type Bar = Extract<Panel, { kind: 'bar' }>
 interface LocalMatches {
@@ -109,6 +109,7 @@ export function useResults(
       layout: state.layout,
       windowMode: state.options.mode,
       menu: pageMenuState(state),
+      edits: editLabels(),
       fullscreen: state.fullscreen,
       promotionTarget: state.peek || state.little ? promotionSpace(state).id : undefined,
       littleProfile: state.options.profileId,

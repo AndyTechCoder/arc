@@ -509,3 +509,34 @@ test('a Blank Window asks before discarding a draft and keeps the new Profile in
   ])
   expect((await d.snapshot()).archive).toHaveLength(0)
 })
+test('named Undo waits for the page to agree and Redo returns the tab only after approval', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const before = await d.snapshot()
+  const p = d.page
+  await answer(d, [0, 1])
+  await draft(d)
+  const act = async (title: string) => {
+    await command(d, 'newTab')
+    const field = p.locator('.command input')
+    await field.fill('/ ' + title)
+    await expect(p.locator('.result.selected strong').first()).toHaveText(title)
+    await field.press('Enter')
+  }
+  await act('Undo New Tab')
+  await verify(d, 1)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Unsent note')
+  expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
+  await act('Undo New Tab')
+  await expect.poll(async () => (await questions(d)).length).toBe(2)
+  expect((await questions(d))[1]).toMatchObject({ message: 'Leave site?', cancelId: 0 })
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toHaveLength(0)
+  await act('Redo New Tab')
+  await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
+  expect(await questions(d)).toHaveLength(2)
+})

@@ -426,7 +426,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
       if (ev.altKey) {
         const target = drag.target
         const copies = new Map<ID, ID>()
-        organize((s) => {
+        organize('Duplicate Items', (s) => {
           copies.clear()
           const roots = selectionRoots(s.data, ids)
           if (target.index !== undefined || target.zone === 'today') roots.reverse()

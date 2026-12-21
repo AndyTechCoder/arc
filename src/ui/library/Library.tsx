@@ -95,7 +95,7 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
     })
   }, [archive, profile, query, choices])
   function remove(id: string) {
-    organize((d) => {
+    organize('Clear Archive', (d) => {
       d.data.archive = readArchive(d.data).filter((entry) => entry.id !== id)
     })
   }

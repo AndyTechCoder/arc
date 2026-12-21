@@ -1,4 +1,6 @@
 import {
+  Undo2,
+  Redo2,
   Archive,
   ArchiveRestore,
   ArrowDown,
@@ -105,6 +107,8 @@ import {
 // leading copy in the field has no tile or selection tint.
 const glyphs: Record<string, LucideIcon> = {
   settings: Settings,
+  undo: Undo2,
+  redo: Redo2,
   browserSettings: Settings2,
   newWindow: CopyPlus,
   blank: SquareDashed,

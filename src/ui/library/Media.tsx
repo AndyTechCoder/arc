@@ -30,7 +30,7 @@ async function mediaMenu(item: MediaItem) {
     ],
   })
   if (result === 'remove')
-    organize((s) => {
+    organize('Delete Media', (s) => {
       s.data.media = s.data.media.filter((i) => i.id !== item.id)
     })
   else if (result === 'copy' || result === 'save' || result === 'show' || result === 'open')

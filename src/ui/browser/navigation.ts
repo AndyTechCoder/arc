@@ -356,7 +356,7 @@ export async function replacePage(id: ID, url: string, title = '') {
 // Move the live page itself into Today. Keeping its ID preserves the
 // Chromium history, scroll position, unsent forms and media playback.
 export function separatePinned(tabId: ID, pageId?: ID) {
-  organize((s) => {
+  organize('Separate Pinned Tab', (s) => {
     const background = separateSavedTab(s.data, tabId, s.spaceId, pageId)
     if (!background) return
     if (s.parked[tabId]) {
@@ -370,7 +370,7 @@ export function separatePinned(tabId: ID, pageId?: ID) {
 }
 
 export function replacePin(tabId: ID) {
-  organize((s) => {
+  organize('Replace Pin with Current Page', (s) => {
     const tab = tabById(s.data, tabId)
     if (!tab || tab.pages.length !== 1) return
     const page = activePage(tab)
@@ -504,7 +504,7 @@ export function openURL(
   const changeProfile = promoting && spaceById(state.data, dest.spaceId).profileId !== space.profileId
   const created = options.page && !changeProfile ? { ...options.page } : pageFor(url, options.title)
   let addedId = ''
-  organize((s) => {
+  organize(split ? 'Add Split View' : promoting ? 'Open Peek in Tab' : 'New Tab', (s) => {
     if (!options.background || s.panel?.kind !== 'bar') hidePanel(s)
     const target = spaceById(s.data, dest.spaceId)
     if (promoting) {
@@ -620,7 +620,7 @@ export async function closePeek(source: 'control' | 'backdrop' = 'control') {
   await animatePeek(id, true)
   if (closing === id) closing = undefined
   if (get().peek?.id !== id) return
-  organize((s) => {
+  organize('Close Peek', (s) => {
     if (s.peek) archiveTab(s.data, tabFor(s.peek), { spaceId: s.spaceId, zone: 'today' }, 'peek')
     s.peek = undefined
     s.peekOwner = undefined
@@ -807,65 +807,78 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
   const active = current().tab?.id
   const affected = new Set(selectionContents(get().data, ids))
   const singleFolder = ids.length === 1 && get().data.items[ids[0]]?.kind === 'folder'
-  organize((s) => {
-    const { tab, space, profile } = current(s)
-    if (tab && ids.includes(tab.id) && !remove && !clearing && activePage(tab).home) {
-      const pages = tab.pages.map((p) => ({ ...p, home: p.home ? { ...p.home } : undefined }))
-      s.closedPins.unshift({
-        id: tab.id,
-        spaceId,
-        profileId: profile.id,
-        when: Date.now(),
-        pages,
-        activePage: tab.activePage,
-      })
-      if (s.closedPins.length > 50) s.closedPins.length = 50
-    }
-    const at = active ? space.today.indexOf(active) : -1
-    const adjacent =
-      at !== -1 && !clearing ? space.today.slice(at + 1).find((id) => !ids.includes(id)) : undefined
-    const single = tab && ids.length === 1 && ids[0] === tab.id && !clearing && (at >= 0 || !remove)
-    const fallback =
-      returnTo ??
-      (single
-        ? afterSingleClose(s, tab, at)
-        : (adjacent ??
-          s.mru.find(
-            (id) =>
-              !affected.has(id) && tabsIn(s.data, space).includes(id) && !tabById(s.data, id)?.sleeping,
-          )))
-    for (const id of ids.slice().reverse()) {
-      const item = s.data.items[id]
-      const tree = item?.kind === 'folder' && rememberFolder(s.data, id, spaceId, s.layout)
-      if (remove && item?.kind === 'folder' && item.github) {
-        const owner = s.data.spaces.find((sp) => sp.id === locate(s.data, id, spaceId)?.spaceId)
-        if (owner)
-          owner.previousGitHub = {
-            profileId: owner.profileId,
-            name: item.name,
-            feed: { ...item.github },
-          }
+  organize(
+    singleFolder
+      ? 'Delete Folder'
+      : clearing
+        ? 'Clear Unpinned Tabs'
+        : ids.length > 1
+          ? 'Archive Tabs'
+          : remove
+            ? 'Remove Pin'
+            : 'Close Tab',
+    (s) => {
+      const { tab, space, profile } = current(s)
+      if (tab && ids.includes(tab.id) && !remove && !clearing && activePage(tab).home) {
+        const pages = tab.pages.map((p) => ({ ...p, home: p.home ? { ...p.home } : undefined }))
+        s.closedPins.unshift({
+          id: tab.id,
+          spaceId,
+          profileId: profile.id,
+          when: Date.now(),
+          pages,
+          activePage: tab.activePage,
+        })
+        if (s.closedPins.length > 50) s.closedPins.length = 50
       }
-      closeItem(s.data, id, spaceId, remove ? 'removed' : clearing ? 'cleared' : 'closed')
-      if (tree && !s.data.items[id]) {
-        // A large tree can take several milliseconds to close. Give the
-        // structure priority over every child that was just archived.
-        tree.when = Date.now()
-        s.closedFolders.unshift(tree)
-        if (s.closedFolders.length > 50) s.closedFolders.length = 50
+      const at = active ? space.today.indexOf(active) : -1
+      const adjacent =
+        at !== -1 && !clearing ? space.today.slice(at + 1).find((id) => !ids.includes(id)) : undefined
+      const single = tab && ids.length === 1 && ids[0] === tab.id && !clearing && (at >= 0 || !remove)
+      const fallback =
+        returnTo ??
+        (single
+          ? afterSingleClose(s, tab, at)
+          : (adjacent ??
+            s.mru.find(
+              (id) =>
+                !affected.has(id) &&
+                tabsIn(s.data, space).includes(id) &&
+                !tabById(s.data, id)?.sleeping,
+            )))
+      for (const id of ids.slice().reverse()) {
+        const item = s.data.items[id]
+        const tree = item?.kind === 'folder' && rememberFolder(s.data, id, spaceId, s.layout)
+        if (remove && item?.kind === 'folder' && item.github) {
+          const owner = s.data.spaces.find((sp) => sp.id === locate(s.data, id, spaceId)?.spaceId)
+          if (owner)
+            owner.previousGitHub = {
+              profileId: owner.profileId,
+              name: item.name,
+              feed: { ...item.github },
+            }
+        }
+        closeItem(s.data, id, spaceId, remove ? 'removed' : clearing ? 'cleared' : 'closed')
+        if (tree && !s.data.items[id]) {
+          // A large tree can take several milliseconds to close. Give the
+          // structure priority over every child that was just archived.
+          tree.when = Date.now()
+          s.closedFolders.unshift(tree)
+          if (s.closedFolders.length > 50) s.closedFolders.length = 50
+        }
       }
-    }
-    s.multi = []
-    s.editing = undefined
-    hidePanel(s)
-    if (active && (!s.data.items[active] || ids.includes(active))) {
-      if (fallback === null) space.activeId = null
-      const next = fallback && s.data.items[fallback] ? fallback : space.activeId
-      selectInWindow(s, next)
-      if (next) selectTab(s.data, next, spaceId)
-    }
-    s.mru = s.mru.filter((id) => !affected.has(id))
-  })
+      s.multi = []
+      s.editing = undefined
+      hidePanel(s)
+      if (active && (!s.data.items[active] || ids.includes(active))) {
+        if (fallback === null) space.activeId = null
+        const next = fallback && s.data.items[fallback] ? fallback : space.activeId
+        selectInWindow(s, next)
+        if (next) selectTab(s.data, next, spaceId)
+      }
+      s.mru = s.mru.filter((id) => !affected.has(id))
+    },
+  )
   if (singleFolder && !get().data.items[ids[0]]) {
     const key = shortcutText('Mod+Z', get().platform === 'darwin')
     showToast({
@@ -893,7 +906,7 @@ export function closeChildPage(pageId: ID) {
     return
   }
   // Leave another tab's selection, open field and keyboard focus alone.
-  organize((s) => {
+  organize('Close Tab', (s) => {
     if (tab.pages.length > 1) separatePage(s.data, tab.id, pageId, pos.spaceId, true)
     else closeItem(s.data, tab.id, pos.spaceId)
   })
@@ -973,7 +986,7 @@ export async function restoreEntry(entryId?: ID) {
   const pin = !entryId && state.closedPins.find((row) => row.profileId === profile)
   const folder = !entryId && state.closedFolders.find((tree) => tree.profileId === profile)
   if (folder && (!entry || folder.when >= entry.when) && (!pin || folder.when >= pin.when)) {
-    organize((s) => {
+    organize('Restore Folder', (s) => {
       const id = reopenFolder(s.data, folder)
       if (!id) return
       s.closedFolders = s.closedFolders.filter((tree) => tree.folders[0].id !== id)
@@ -990,7 +1003,7 @@ export async function restoreEntry(entryId?: ID) {
     return
   }
   if (pin && (!entry || pin.when >= entry.when)) {
-    organize((s) => {
+    organize('Reopen Pinned Tab', (s) => {
       const tab = tabById(s.data, pin.id)
       const pos = locate(s.data, pin.id, pin.spaceId)
       if (!tab || !pos || !tab.sleeping) return
@@ -1016,7 +1029,7 @@ export async function restoreEntry(entryId?: ID) {
     return
   const route = routeFor(activePage(entry.tab).url, state.data.settings.routes)
   let restored: ID | undefined
-  organize((s) => {
+  organize('Restore Tab', (s) => {
     hidePanel(s)
     if (restorePeek) {
       s.data.archive = readArchive(s.data).filter((a) => a.id !== entry.id)
@@ -1084,7 +1097,7 @@ export function copyNavigation(source: ID, copy: ID) {
 }
 
 export function pin(tab: Tab, spaceId = get().spaceId) {
-  organize((s) => {
+  organize(activePage(tab).home ? 'Unpin Tab' : 'Pin Tab', (s) => {
     if (togglePin(s.data, tab.id, spaceId)) revealItem(s, tab.id, spaceId)
   })
 }
@@ -1099,23 +1112,32 @@ export async function moveTo(ids: ID[], dest: Position, follow = false, reveal =
   if (changesProfile && !(await canCloseTabs(ids))) return
   const active = follow && ids.length === 1 && tabById(data, ids[0]) ? ids[0] : current().tab?.id
   let moved = false
-  organize((s) => {
-    moved = moveItems(s.data, ids, dest, reveal)
-    if (!moved) return
-    if (reveal && dest.zone === 'pinned' && ids.length) revealItem(s, ids[0], dest.spaceId)
-    if (active && ids.includes(active) && (dest.spaceId === s.spaceId || follow)) {
-      if (dest.spaceId !== s.spaceId) {
-        s.selected[s.spaceId] = null
-        spaceById(s.data, s.spaceId).activeId = null
+  organize(
+    dest.zone === 'favorites'
+      ? 'Favorite Tab'
+      : ids.length === 1 && locate(data, ids[0], spaceId)?.zone === 'favorites'
+        ? 'Unfavorite Tab'
+        : ids.length > 1
+          ? 'Move Items'
+          : 'Move Tab',
+    (s) => {
+      moved = moveItems(s.data, ids, dest, reveal)
+      if (!moved) return
+      if (reveal && dest.zone === 'pinned' && ids.length) revealItem(s, ids[0], dest.spaceId)
+      if (active && ids.includes(active) && (dest.spaceId === s.spaceId || follow)) {
+        if (dest.spaceId !== s.spaceId) {
+          s.selected[s.spaceId] = null
+          spaceById(s.data, s.spaceId).activeId = null
+        }
+        selectTab(s.data, active, dest.spaceId)
+        selectInWindow(s, active, dest.spaceId)
+        if (!reveal && dest.zone === 'pinned' && !dest.folderId && !target.pinned.includes(active))
+          s.concealedPin = active
       }
-      selectTab(s.data, active, dest.spaceId)
-      selectInWindow(s, active, dest.spaceId)
-      if (!reveal && dest.zone === 'pinned' && !dest.folderId && !target.pinned.includes(active))
-        s.concealedPin = active
-    }
-    s.multi = []
-    hidePanel(s)
-  })
+      s.multi = []
+      hidePanel(s)
+    },
+  )
   if (!moved)
     toast(dest.zone === 'favorites' ? 'You can keep up to 12 Favorites.' : 'Can’t move that item here.')
 }
@@ -1129,7 +1151,7 @@ export function joinTabs(
   pageId?: ID,
 ) {
   let combined = false
-  organize((s) => {
+  organize('Add Split View', (s) => {
     combined = combine(s.data, targetId, sourceId, axis, before, s.spaceId, placement)
     if (combined) {
       const id = current(s).space.activeId
@@ -1146,7 +1168,7 @@ export function joinTabs(
 export async function separate(tabId: ID, pageId?: ID, close = false) {
   if (close && pageId && !(await canLeave([pageId]))) return
   if (!tabById(get().data, tabId)?.pages.some((page) => !pageId || page.id === pageId)) return
-  organize((s) => {
+  organize(close ? 'Close Split Pane' : 'Separate Split View', (s) => {
     if (pageId) separatePage(s.data, tabId, pageId, s.spaceId, close)
     else splitApart(s.data, tabId, s.spaceId)
     selectInWindow(s, current(s).space.activeId)

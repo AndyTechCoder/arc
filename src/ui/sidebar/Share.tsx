@@ -173,7 +173,7 @@ export function SharedPage({ url }: { url: string }) {
   const Icon = kind === 'Folder' ? Folder : kind === 'Split View' ? Columns2 : Layers3
   function add() {
     if (added) return
-    organize((s) => {
+    organize(kind === 'Space' ? 'Add Shared Space' : 'Add Shared Tabs', (s) => {
       if (kind === 'Space') {
         const pinned = pinnedCount ?? items.length
         const inserted = importPlan(

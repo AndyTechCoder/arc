@@ -122,6 +122,7 @@ interface Query {
   actionsOnly: boolean
   windowMode?: Mode
   menu?: PageMenu
+  edits?: { undo?: string; redo?: string }
   fullscreen?: boolean
   promotionTarget?: ID
   littleProfile?: ID
@@ -250,6 +251,11 @@ const splitActions = ['split', 'splitTop', 'splitLeft', 'splitRight', 'splitBott
 function actionTitle(args: Query, action: Command) {
   const { id } = action
   const tab = tabById(args.data, args.currentId)
+  if (id === 'undo' || id === 'redo') {
+    const label = args.edits?.[id]
+    if (!label || args.menu?.easel) return
+    return action.title + ' ' + label
+  }
   if (args.menu && !allowsPageCommand(id, args.menu, args.windowMode === 'little')) return
   if (id === 'newTab' || id === 'location' || (id === 'gptMessage' && !args.data.settings.chatGPT))
     return
@@ -449,6 +455,13 @@ export function matches(args: Query): Result[] {
         (action.id === 'clearSiteCache' || action.id === 'clearSiteCookies') &&
         q &&
         !title.toLowerCase().startsWith(q.toLowerCase())
+      )
+        continue
+      if (
+        (action.id === 'undo' || action.id === 'redo') &&
+        q &&
+        !action.id.startsWith(q.toLowerCase()) &&
+        !q.toLowerCase().startsWith(action.id + ' ')
       )
         continue
       const count = memory?.usage[action.id] ?? 0

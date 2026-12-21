@@ -170,7 +170,7 @@ export async function copyPages(pages: Page[], mode = 'copy') {
 
 export function createFolder(position?: Position, ids = get().multi) {
   const spaceId = get().spaceId
-  organize((s) => {
+  organize('New Folder', (s) => {
     hidePanel(s)
     const id = makeFolder(s.data, position ?? { spaceId, zone: 'pinned' }, 'Untitled', ids)
     if (id) {
@@ -194,7 +194,7 @@ export function duplicateTab(id: ID, inSplit = false) {
 
 export function duplicateItems(ids: ID[]) {
   const copies = new Map<ID, ID>()
-  organize((s) => {
+  organize(ids.length === 1 ? 'Duplicate Tab' : 'Duplicate Items', (s) => {
     copies.clear()
     for (const id of ids) {
       const pos = locate(s.data, id, s.spaceId)
@@ -738,7 +738,7 @@ export function execute(binding: string) {
       break
     case 'collapseFolders':
     case 'expandFolders':
-      organize((s) => {
+      organize(id === 'expandFolders' ? 'Expand All Folders' : 'Collapse All Folders', (s) => {
         for (const item of Object.values(s.data.items))
           if (item.kind === 'folder' && locate(s.data, item.id)?.spaceId === s.spaceId)
             setFolderOpen(s.data, item, s.layout, id === 'expandFolders', tab?.id)

@@ -10,7 +10,13 @@ import {
   autoArchive,
 } from '../../src/shared/workspace'
 import { batteryState, savingPower } from '../../src/shared/battery'
-import { keepAlive, livePages, pagesToSleep, tabsForPages } from '../../src/shared/pageRetention'
+import {
+  departingPages,
+  keepAlive,
+  livePages,
+  pagesToSleep,
+  tabsForPages,
+} from '../../src/shared/pageRetention'
 
 test('the keepalive families distinguish product paths, host names and explicit Notion variants', () => {
   const cases = [
@@ -132,4 +138,33 @@ test('Energy Saver respects charging, thresholds, disabled sleep and the current
   assert.deepEqual(check(true), [background.pages[0].id])
   data.settings.sleepMinutes = 0
   assert.deepEqual(check(true), [])
+})
+test('editing history keeps guests through same-Profile moves and asks about every removed pane and Peek', () => {
+  const data = createWorkspace()
+  const [first, other] = data.spaces
+  const tab = openTab(data, 'https://docs.example/', { spaceId: first.id, zone: 'today' })
+  const b = pageFor('https://mail.example/')
+  tab.pages.push(b)
+  const previews = new Map([[tab.id, 'preview']])
+  const next = structuredClone(data)
+  next.spaces[0].today = []
+  next.spaces[1].today = [tab.id]
+  assert.deepEqual(departingPages(data, next, previews), [])
+  const moved = next.items[tab.id]
+  if (moved.kind !== 'tab') assert.fail('expected a tab')
+  moved.pages.pop()
+  assert.deepEqual(departingPages(data, next, previews), [b.id])
+  const fresh = newProfile('Other')
+  next.profiles.push(fresh)
+  next.spaces[1].profileId = fresh.id
+  const all = ['preview', tab.activePage, b.id]
+  assert.deepEqual(departingPages(data, next, previews), all)
+  next.spaces[1].profileId = other.profileId
+  moved.sleeping = true
+  assert.deepEqual(departingPages(data, next, previews), all)
+  moved.sleeping = false
+  moved.pages[0].url = 'https://docs.example/elsewhere'
+  assert.deepEqual(departingPages(data, next, previews), all.slice(1))
+  next.spaces[1].today = []
+  assert.deepEqual(departingPages(data, next, previews), all)
 })
