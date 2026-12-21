@@ -129,6 +129,8 @@ const glyphs: Record<string, LucideIcon> = {
   duplicate: Copy,
   rename: TextCursorInput,
   mute: VolumeX,
+  muteAll: VolumeX,
+  unmuteAll: Volume2,
   newFolder: FolderPlus,
   collapseFolders: FolderClosed,
   expandFolders: FolderOpen,

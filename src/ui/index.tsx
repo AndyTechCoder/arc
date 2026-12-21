@@ -329,6 +329,38 @@ async function start() {
       { pageId: page.id, stroke },
     )
   })
+  on('muteTabs', ({ profileId, mute }) => {
+    const state = get()
+    const live = new Set(
+      Object.entries(state.awake)
+        .filter(
+          ([, guest]) =>
+            guest.profileId === profileId && !guest.elsewhere && (guest.guestId || guest.hasDocument),
+        )
+        .map(([id]) => id),
+    )
+    if (!live.size) return
+    const affected = Object.values(state.data.items).filter(
+      (item) =>
+        item.kind === 'tab' && item.pages.some((page) => live.has(page.id) && !!page.muted !== mute),
+    )
+    update((s) => {
+      function set(page?: import('../shared/types').Page) {
+        if (!page || !live.has(page.id)) return
+        const guest = s.awake[page.id]
+        if (!guest || guest.profileId !== profileId || guest.elsewhere) return
+        if (mute) page.muted = true
+        else delete page.muted
+      }
+      for (const row of affected) {
+        const tab = s.data.items[row.id]
+        if (tab?.kind === 'tab') tab.pages.forEach(set)
+      }
+      set(s.little)
+      set(s.peek)
+      Object.values(s.parked).forEach(set)
+    })
+  })
   on('arrivedTabs', ({ focus, live, profileId, spaceId }) => {
     focusTab(focus, undefined, spaceId)
     if (live.length)

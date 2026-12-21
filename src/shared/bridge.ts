@@ -272,6 +272,8 @@ export interface Requests {
   essentialShortcuts: [undefined, void]
   openWindow: [WindowOptions, void]
   sidebarLittle: [ID, void]
+  resetPins: [{ spaceId: ID; tabId?: ID; pageId?: ID }, void]
+  muteTabs: [{ profileId: ID; mute: boolean }, void]
   tabDrag: [TabPointer | null, void]
   tabDrop: [{ reply: number; destination?: TabDestination }, void]
   transferTabs: [{ ids?: ID[]; spaceId?: ID; point?: { x: number; y: number }; active?: ID }, boolean]
@@ -473,6 +475,7 @@ export interface Events {
   visitRecorded: ID
   patch: { revision: number; patches: Patch[] }
   littleTarget: ID
+  muteTabs: { profileId: ID; mute: boolean }
   draggedTabs: TabHover | null
   arrivedTabs: { focus: ID; live: ID[]; profileId: ID; spaceId?: ID }
   command: string

@@ -99,6 +99,7 @@ import {
 } from './downloads'
 import { installed } from './extensions'
 import { nativeMenu, syncViewMenu, windowAction } from './menus'
+import { muteTabs, resetPins } from './tabBatch'
 import { promoteLittle, transferTabs } from './standalone'
 import { previewTransfer, confirmDrop } from './tabTransferTarget'
 import { changeLittleProfile, openSidebarLittle } from './littleProfile'
@@ -334,6 +335,8 @@ export function serveIPC(
       ctx.options.mode === 'blank'
         ? ctx.shared.data.spaces.map(({ name, id, icon }) => ({ name, id, icon }))
         : [],
+    resetPins,
+    muteTabs,
     tabDrag: previewTransfer,
     tabDrop: confirmDrop,
     transferTabs: (ctx, options) => transferTabs(ctx, options, open, main),

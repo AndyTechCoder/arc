@@ -379,6 +379,10 @@ export function replacePin(tabId: ID) {
 }
 
 export function resetTab(tabId: ID, pageId?: ID) {
+  if (get().options.mode === 'browser') {
+    void request('resetPins', { spaceId: get().spaceId, tabId, pageId }).catch(notifyError)
+    return
+  }
   const changes: { id: ID; url: string }[] = []
   update((s) => {
     const tab = tabById(s.data, tabId)

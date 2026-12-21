@@ -593,3 +593,25 @@ test('the macOS Dock restores Little Arc panels and a veto prevents a partial gr
   await a.dispose()
   await b.dispose()
 })
+
+test('resetting every pin lets the live page veto the navigation before the address changes', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('D', [primary])
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  await answer(d, [0, 1])
+  await draft(d)
+  await command(d, 'resetSpace')
+  await expect.poll(async () => (await questions(d)).length).toBe(1)
+  await d.ready('Italian Gardens')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Unsent note')
+  await expect(d.page.locator('.side-row.current')).toHaveClass(/away/)
+  await command(d, 'resetSpace')
+  await d.ready('Hotel de Russie')
+  await expect(d.page.locator('.side-row.current')).not.toHaveClass(/away/)
+  await expect.poll(async () => (await questions(d)).length).toBe(2)
+})

@@ -65,6 +65,8 @@ const descriptions: Record<string, string> = {
   reload: 'Refreshes the current page.',
   reopen: 'Reopens the most recently closed tab.',
   resetSpace: 'Resets all your pinned tabs in the current Space.',
+  muteAll: 'Mute loaded tabs in this Profile across windows.',
+  unmuteAll: 'Unmute loaded tabs in this Profile. Site sound settings still apply.',
   save: 'Save the current page’s HTML, CSS, images, etc.',
   nextSpace: 'Slides to the next Space in your Sidebar.',
   previousSpace: 'Slides to the previous Space in your Sidebar.',

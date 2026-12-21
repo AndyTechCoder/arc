@@ -42,6 +42,8 @@ export const COMMANDS = [
   action('duplicate', 'Duplicate Current Tab', undefined, 'duplicate tab'),
   action('rename', 'Rename Current Item', undefined, 'rename tab edit title'),
   action('mute', 'Mute/Unmute Tab'),
+  action('muteAll', 'Mute All Tabs', undefined, 'silence all tabs audio sound'),
+  action('unmuteAll', 'Unmute All Tabs', undefined, 'restore all tabs audio sound'),
   action('newFolder', 'New Folder…', 'Mod+Alt+Shift+N'),
   action('collapseFolders', 'Collapse All Folders'),
   action('expandFolders', 'Expand All Folders'),

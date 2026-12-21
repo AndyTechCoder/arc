@@ -861,8 +861,14 @@ export function execute(binding: string) {
     case 'editSpace':
       present({ kind: 'spaceDialog', action: 'rename', id: space.id })
       break
+    case 'muteAll':
+    case 'unmuteAll':
+      void request('muteTabs', { profileId: current(state).profile.id, mute: id === 'muteAll' }).catch(
+        notifyError,
+      )
+      break
     case 'resetSpace':
-      for (const item of tabsIn(state.data, space)) resetTab(item)
+      void request('resetPins', { spaceId: space.id }).catch(notifyError)
       break
     case 'find':
       if (page && webUIEntry(page.url))
