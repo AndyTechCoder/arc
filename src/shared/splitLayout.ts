@@ -91,6 +91,17 @@ export function slideDivider(
   return { weights: normalise(shares), snapped }
 }
 
+export function samePaneLayout(source: Tab, active?: Tab) {
+  return (
+    active?.id === source.id &&
+    active.axis === source.axis &&
+    active.pages.length === source.pages.length &&
+    active.pages.every(
+      (page, i) => page.id === source.pages[i].id && active.weights[i] === source.weights[i],
+    )
+  )
+}
+
 export function movePane(tab: Tab, page: ID, to: number) {
   const from = tab.pages.findIndex((p) => p.id === page)
   if (from < 0 || !Number.isInteger(to) || to < 0 || to >= tab.pages.length || to === from) return false

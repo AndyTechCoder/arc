@@ -108,3 +108,43 @@ test('vertical drag cancels on Escape or an outside release and agrees with Move
   await p.locator('.page-frame.active .toolbar-url').click()
   await expect(p.locator('.command input')).toBeFocused()
 })
+
+test('split resizing previews locally, cancels and commits one undoable edit with keyboard alternatives', async ({
+  desktop: d,
+}) => {
+  await split(d)
+  const p = d.page
+  const divider = p.getByRole('separator', { name: 'Resize Split View' })
+  const edge = async () => (await divider.boundingBox())!.x
+  const weights = async () => (await tab(d)).weights
+  const before = await weights()
+  const initial = await edge()
+  async function pull() {
+    await p.mouse.move(initial + 5, 200)
+    await p.mouse.down()
+    await p.mouse.move(initial + 84, 200, { steps: 10 })
+    await expect.poll(edge).toBe(initial + 79)
+    expect(await weights()).toEqual(before)
+  }
+  await pull()
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await expect.poll(edge).toBe(initial)
+  expect(await weights()).toEqual(before)
+  await pull()
+  await p.mouse.up()
+  await expect.poll(weights).not.toEqual(before)
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(edge).toBe(initial)
+  expect(await weights()).toEqual(before)
+  await divider.press('ArrowRight')
+  await expect.poll(edge).toBe(initial + 8)
+  await divider.press('Shift+ArrowLeft')
+  await expect.poll(edge).toBe(initial - 32)
+  await divider.press('Home')
+  await expect.poll(edge).toBe(228 + 220)
+  await divider.press('Enter')
+  await expect.poll(edge).toBe(initial)
+  await expect(divider).toHaveAttribute('aria-valuenow', '50')
+  expect(await d.guest('window.scratch')).toBe('ponds')
+})

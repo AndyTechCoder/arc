@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointer } from 'react'
-import { movePane, paneDragIndex, paneLengths } from '../../shared/splitLayout'
+import { movePane, paneDragIndex, paneLengths, samePaneLayout } from '../../shared/splitLayout'
 import type { ID } from '../../shared/types'
 import { pulse } from '../common/haptics'
 import { suppressDragClick } from '../common/suppressDragClick'
@@ -102,12 +102,7 @@ export function beginPaneDrag(e: ReactPointer<HTMLElement>, pageId: ID) {
       !s.sheet &&
       !s.library &&
       !s.panel &&
-      active?.id === source.id &&
-      active.axis === source.axis &&
-      active.pages.length === source.pages.length &&
-      active.pages.every(
-        (page, i) => page.id === source.pages[i].id && active.weights[i] === source.weights[i],
-      )
+      samePaneLayout(source, active)
     )
   }
   let started = false
@@ -166,8 +161,7 @@ export function beginPaneDrag(e: ReactPointer<HTMLElement>, pageId: ID) {
     if (drop && to !== from)
       organize('Move Split Pane', (s) => {
         const active = current(s).tab
-        if (active?.id === source.id && active.pages[from]?.id === pageId && active.axis === source.axis)
-          movePane(active, pageId, to)
+        if (active && samePaneLayout(source, active)) movePane(active, pageId, to)
         s.drag = undefined
       })
     else
@@ -181,7 +175,7 @@ export function beginPaneDrag(e: ReactPointer<HTMLElement>, pageId: ID) {
   window.addEventListener('pointermove', move, events)
   window.addEventListener('pointerup', finish, events)
   window.addEventListener('pointercancel', finish, events)
-  owner.addEventListener('lostpointercapture', finish, events)
+  window.addEventListener('pointerdown', () => finish(), { ...events, capture: true })
   window.addEventListener('blur', () => finish(), events)
   window.addEventListener('resize', () => finish(), events)
   window.addEventListener(

@@ -173,6 +173,15 @@ webview {
   width: 29px;
   height: 2px;
 }
+.split-divider:focus-visible {
+  outline: 0;
+}
+.split-divider:focus-visible i {
+  background: var(--ink);
+  outline: 2px solid var(--tone-deep);
+  outline-offset: 1px;
+}
+.split-divider:focus-visible i,
 .resizing .split-divider i {
   opacity: 1;
 }
