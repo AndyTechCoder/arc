@@ -235,6 +235,22 @@ export function Profiles() {
   const { data } = state
   const [id, select] = useState(current(state).profile.id)
   const [pane, show] = useState<Pane>()
+  // Settings is a single window and may already be displaying another
+  // Profile. Consume the incoming destination once, after the window has
+  // focus, and keep the standard protected manager as the only data UI.
+  useEffect(() => {
+    const [, route, target] = state.settingsSection.split('/')
+    if (!target || !state.focused || !['Profile', 'Search', 'Passwords'].includes(route)) return
+    const exists = get().data.profiles.some((profile) => profile.id === target)
+    update((s) => {
+      s.settingsSection = 'Profiles'
+    })
+    if (!exists) return
+    select(target)
+    show(route === 'Search' ? 'search' : undefined)
+    if (route === 'Passwords')
+      void request('openManager', { profileId: target, section: 'passwords' }).catch(notifyError)
+  }, [state.settingsSection, state.focused])
   const [folder, setFolder] = useState('')
   const [deleting, setDeleting] = useState(false)
   const p = data.profiles.find((p) => p.id === id) ?? data.profiles[0]

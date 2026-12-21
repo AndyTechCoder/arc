@@ -9,7 +9,14 @@ import { joinMeeting } from '../sidebar/liveCalendar'
 import { shareQuote } from './quote'
 import { openFind, findSelection, findInPage, stopFind } from './FindBar'
 import { openControl, toggleDeveloper, releaseControl } from './site'
-import { actionFor, keyStroke, keyFor, commandForBinding } from '../../shared/commands'
+import {
+  actionFor,
+  keyStroke,
+  keyFor,
+  commandForBinding,
+  creationURL,
+  documentURLs,
+} from '../../shared/commands'
 import { expandedWeights } from '../../shared/splitLayout'
 import { recentTabs, switcherIndex } from '../../shared/switcher'
 import type { ID, Page, Position, Tab } from '../../shared/types'
@@ -208,13 +215,7 @@ export function duplicateItems(ids: ID[]) {
 export function makeDocument(type: 'note' | 'easel', split = false) {
   const provider = current().profile.noteProvider
   if (type === 'note' && provider) {
-    const urls = {
-      'Confluence Page': 'https://make.page',
-      'Google Doc': 'https://doc.new',
-      'Notion Page': 'https://app.notion.com/new',
-      'Word Doc': 'https://word.new',
-    }
-    return openURL(urls[provider], { axis: split ? 'horizontal' : undefined })
+    return openURL(documentURLs[provider], { axis: split ? 'horizontal' : undefined })
   }
   const id = uid()
   const title = type === 'note' ? 'Untitled Note' : 'Untitled Easel'
@@ -617,6 +618,19 @@ export function execute(binding: string) {
   }
   if (id.startsWith('focus:')) {
     focusTab(id.slice(6))
+    return
+  }
+  const newDocument = creationURL(id)
+  if (newDocument) {
+    openURL(newDocument)
+    return
+  }
+  if (
+    state.options.mode === 'browser' &&
+    (id === 'manageSearch' || id === 'managePasswords' || id === 'settings:Profiles')
+  ) {
+    const target = id === 'manageSearch' ? 'Search' : id === 'managePasswords' ? 'Passwords' : 'Profile'
+    settings('Profiles/' + target + '/' + current(state).profile.id)
     return
   }
   if (id.startsWith('settings:')) {

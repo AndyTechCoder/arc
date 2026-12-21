@@ -2,7 +2,7 @@ import { pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
 import type { ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
-import { commandsById, COMMANDS, type Command } from './commands'
+import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
 import { chatSite, completeAddress, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
@@ -101,6 +101,12 @@ function distinctPages(rows: Result[], choice?: string) {
 }
 
 export type ResultMode = 'new' | 'location' | 'actions' | 'move' | 'split' | 'vertical'
+export function actionQuery(input: string, mode: ResultMode) {
+  if (mode !== 'new' && mode !== 'location') return
+  const prefix = /^\/\s+/.exec(input)
+  return prefix ? input.slice(prefix[0].length) : undefined
+}
+
 interface Query {
   data: Workspace
   space: Space
@@ -222,7 +228,12 @@ function actionTitle(args: Query, action: Command) {
       !activeBoost(args.data, args.space.profileId, activePage(tab).url))
   )
     return
-  if (id === 'switchArc' && args.windowMode && args.windowMode !== 'browser') return
+  if (
+    ['switchArc', 'managePasswords', 'manageSearch'].includes(id) &&
+    args.windowMode &&
+    args.windowMode !== 'browser'
+  )
+    return
   if (args.windowMode === 'blank' && blankDisabled.has(id)) return
   if (!tab && pageRequired.has(id) && args.windowMode !== 'little') return
   if (splitRequired.has(id) && (!tab || tab.pages.length < 2)) return
@@ -273,8 +284,9 @@ export function matches(args: Query): Result[] {
     space,
     args.windowMode === 'little' ? { mode: 'little', profileId: args.littleProfile } : undefined,
   )
-  const actionsOnly = args.actionsOnly || /^\/\s/.test(input)
-  const q = input.trim().replace(/^\/\s+/, '')
+  const actionText = !site ? actionQuery(input, mode) : undefined
+  const actionsOnly = args.actionsOnly || actionText !== undefined
+  const q = (actionText ?? input).trim()
   if (fileHint(q) && !actionsOnly && mode !== 'move') {
     const action = commandsById.get('openFile')!
     return [{ kind: 'command', action, title: action.title, trailing: 'Choose File' }]
@@ -367,7 +379,7 @@ export function matches(args: Query): Result[] {
         })
       }
     }
-    for (const action of COMMANDS) {
+    for (const action of commandBarActions) {
       const title = actionTitle(args, action)
       if (!title) continue
       if (
@@ -382,6 +394,10 @@ export function matches(args: Query): Result[] {
       // Typing “history” offers View History above the literal search.
       if (q && title.toLowerCase() === 'view ' + q.toLowerCase()) score = 112
       if (q && action.id === 'clearSiteCache') score += 1
+      // Service names alone are usually navigation requests. Typing
+      // "New…" or entering Actions makes document creation intentional.
+      if (action.id.startsWith('create:') && !actionsOnly && !/^new\b/i.test(q))
+        score = Math.min(score, 76)
       const priority = startingActions.indexOf(action.id)
       if (!q) score += count ? 10 + Math.log2(count) : priority < 0 ? 0 : 5 - priority
       else if (/^spl(?:i|it)?$/i.test(q) && splitActions.includes(action.id))
@@ -535,7 +551,7 @@ export function matches(args: Query): Result[] {
       'history',
     ]) {
       if (result.length >= 5) break
-      const action = COMMANDS.find((c) => c.id === id)!
+      const action = commandsById.get(id)!
       const title = actionTitle(args, action)
       if (title) result.push({ kind: 'command', title, action })
     }

@@ -253,6 +253,9 @@ export function CommandGlyph({ id, title, size }: { id: string; title: string; s
         />
       </svg>
     )
+  if (id.startsWith('create:')) return <FilePlus size={size} strokeWidth={1.85} />
+  if (id.startsWith('settings:') || id === 'manageSearch' || id === 'managePasswords')
+    return <Settings size={size} strokeWidth={1.85} />
   const Icon = id === 'mute' && title === 'Unmute Tab' ? Volume2 : (glyphs[id] ?? Command)
   return <Icon size={size} strokeWidth={1.85} />
 }

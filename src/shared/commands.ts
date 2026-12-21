@@ -146,7 +146,7 @@ export const COMMANDS = [
   action('restoreData', 'Restore Data', undefined, 'restore backup sidebar recover pinned tabs'),
   action('checkUpdates', 'Check for Updates…', undefined, 'version download'),
   action('defaultBrowser', 'Set as Default Browser…'),
-  action('routes', 'Air Traffic Control…', undefined, 'link routing'),
+  action('routes', 'Air Traffic Control…', undefined, 'air traffic controller link routing'),
   action('light', 'Switch to Light Mode'),
   action('dark', 'Switch to Dark Mode'),
   action('auto', 'Switch to Automatic Appearance'),
@@ -160,7 +160,73 @@ export const COMMANDS = [
   action('about', 'About Arc Rebuilt'),
 ]
 
-export const commandsById = new Map(COMMANDS.map((c) => [c.id, c]))
+// The Profile's New documents preference and the individual creation
+// actions share destinations. Only an explicit selection visits a service.
+export const documentURLs = {
+  'Google Doc': 'https://doc.new',
+  'Google Sheet': 'https://sheet.new',
+  'Google Slides': 'https://slide.new',
+  'Figma File': 'https://figma.new',
+  'FigJam File': 'https://figjam.new',
+  'Google Meet': 'https://meet.new',
+  Repl: 'https://replit.com/new',
+  'Confluence Page': 'https://make.page',
+  'Word Doc': 'https://word.new',
+  'Notion Page': 'https://app.notion.com/new',
+} as const
+
+export function creationURL(id: string) {
+  if (!id.startsWith('create:')) return
+  const name = id.slice(7)
+  return Object.hasOwn(documentURLs, name) ? documentURLs[name as keyof typeof documentURLs] : undefined
+}
+
+// Only the named shortcuts belong in the shortcut editor. The Command
+// Bar additionally offers direct routes to each pane and each provider.
+const providers: Record<keyof typeof documentURLs, string> = {
+  'Google Doc': 'new google docs document docs.new',
+  'Google Sheet': 'new google sheets spreadsheet sheets.new',
+  'Google Slides': 'new google slide presentation slides.new',
+  'Figma File': 'new figma design',
+  'FigJam File': 'new fig jam whiteboard',
+  'Google Meet': 'new meeting video conference',
+  Repl: 'new replit project',
+  'Confluence Page': 'new confluence document',
+  'Word Doc': 'new microsoft word document',
+  'Notion Page': 'new notion document',
+}
+export const commandBarActions = [
+  ...COMMANDS,
+  ...Object.entries(providers).map(([name, aliases]) =>
+    action('create:' + name, 'New ' + name, undefined, aliases),
+  ),
+  action(
+    'settings:Account',
+    'Account Preferences',
+    undefined,
+    'open account preferences account settings',
+  ),
+  action('settings:General', 'General Preferences', undefined, 'general settings'),
+  action('settings:Profiles', 'Profile Preferences', undefined, 'profile settings profiles settings'),
+  action(
+    'settings:Max',
+    'Arc Max Preferences',
+    undefined,
+    'arc max settings enable ai features 5 second previews',
+  ),
+  action('settings:Links', 'Link Preferences', undefined, 'link settings links settings'),
+  action(
+    'settings:Shortcuts',
+    'Edit Keyboard Shortcuts',
+    undefined,
+    'keyboard shortcuts shortcut preferences',
+  ),
+  action('settings:Icon', 'App Icon Preferences', undefined, 'change app icon dock icon'),
+  action('settings:Advanced', 'Advanced Preferences', undefined, 'advanced settings'),
+  action('manageSearch', 'Manage Search Settings', undefined, 'manage search engines site search'),
+  action('managePasswords', 'Manage Passwords', undefined, 'password manager'),
+]
+export const commandsById = new Map(commandBarActions.map((c) => [c.id, c]))
 
 // Indexed actions are keyboard targets but don't need twenty-two extra
 // results in every Command Bar search.

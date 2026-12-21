@@ -19,7 +19,7 @@ import { semanticColor } from '../../shared/gamut'
 import { siteColors } from '../../shared/siteTheme'
 import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
-import { resultKey, resultPreview, type Result } from '../../shared/ranking'
+import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
 import { chatSite, completeAddress, matchSite, siteColor } from '../../shared/search'
 import { current, isMac, useUI } from '../store'
 import { Favicon, FolderIcon } from '../common/Icons'
@@ -114,13 +114,15 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const moving = bar.mode === 'move'
   const split = bar.mode === 'split' || bar.mode === 'vertical'
   const [initial] = useState(() => {
-    if (bar.text !== undefined) return bar.text
+    if (bar.text !== undefined) return actionQuery(bar.text, bar.mode) ?? bar.text
     if (!location || !page) return ''
     const file = localFile(page.url)
     return file ? (state.awake[page.id]?.fileURL ?? 'file:' + file.title) : page.url
   })
   const [text, setText] = useState(initial)
-  const [actions, setActions] = useState(bar.mode === 'actions')
+  const [actions, setActions] = useState(
+    bar.mode === 'actions' || actionQuery(bar.text ?? '', bar.mode) !== undefined,
+  )
   const [site, setSite] = useState<SiteSearch | undefined>(bar.compose ? chatSite : undefined)
   const chat = site === chatSite
   const [index, setIndex] = useState(0)
@@ -449,6 +451,16 @@ export function CommandBar({ bar }: { bar: Bar }) {
               onChange={(e) => {
                 const event = e.nativeEvent as InputEvent
                 const value = e.target.value
+                // Slash + Space applies on paste as well as typing. Treat it
+                // as a scope before completion, file routing or history lookup.
+                const actionText =
+                  !scope && !event.isComposing ? actionQuery(value, bar.mode) : undefined
+                if (actionText !== undefined) {
+                  before.current = ''
+                  setActions(true)
+                  change(actionText)
+                  return
+                }
                 change(
                   value,
                   !event.isComposing &&
