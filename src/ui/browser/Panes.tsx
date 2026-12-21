@@ -281,7 +281,7 @@ export function Panes() {
       className={
         'panes' +
         (s.peek ? ' has-peek' : '') +
-        (s.drag ? ' dragging' : '') +
+        (s.drag && !s.drag.external ? ' dragging' : '') +
         (s.mediaFullscreen ? ' media-fullscreen' : '')
       }
       ref={surface}

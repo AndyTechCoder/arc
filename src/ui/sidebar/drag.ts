@@ -34,7 +34,7 @@ import {
 } from '../store'
 import { joinTabs, moveTo, copyNavigation, revealItem, focusSpace } from '../browser/navigation'
 
-type Drag = NonNullable<BrowserState['drag']>
+export type Drag = NonNullable<BrowserState['drag']>
 function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: ID): Partial<Drag> {
   const el = document.elementFromPoint(x, y)
   const state = get()
@@ -65,12 +65,12 @@ function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: I
   const favorites = profile.favorites
   const holder = document.querySelector<HTMLElement>('.favorites')
   const sidebar = holder?.getBoundingClientRect()
-  const source = drag.ids[0]
+  const source = drag.ids[0] ?? ''
   const fromFavorite = favorites.includes(source)
   if (
     sidebar &&
     !folder &&
-    drag.ids.length === 1 &&
+    (drag.external || drag.ids.length === 1) &&
     state.options.mode !== 'blank' &&
     x >= sidebar.x - 8 &&
     x <= sidebar.right + 8 &&
@@ -159,6 +159,63 @@ function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: I
   return {}
 }
 
+const externalIds = new Set<ID>()
+export function externalTarget(x: number, y: number): Drag {
+  // The actual drag image and its cursor offset belong to the system.
+  // An incoming link offers an insertion line even after a long hold.
+  const drag: Drag = { x, y, dx: 0, dy: 0, ids: [], external: true }
+  return Object.assign(drag, targetAt(drag, x, y, externalIds))
+}
+
+export function dragScroll(position: (x: number, y: number) => void) {
+  let scrollFrame = 0
+  let previousTime = 0
+  // Keep the target under a stationary pointer. Stop at the list
+  // boundary so a drop onto Favorites or the dock does not scroll it.
+  function speed(box: Element, x: number, y: number) {
+    const rect = box.getBoundingClientRect()
+    if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) return 0
+    const band = 24
+    const top = y - rect.top
+    const bottom = rect.bottom - y
+    if (top < band && box.scrollTop > 0) return -((band - top) / band)
+    if (bottom < band && box.scrollTop + box.clientHeight < box.scrollHeight)
+      return (band - bottom) / band
+    return 0
+  }
+  function advance(time: number) {
+    const drag = get().drag
+    const box = document.querySelector('.space-page.outgoing .space-scroll')
+    scrollFrame = 0
+    if (!drag || !box) return
+    const rate = speed(box, drag.x, drag.y)
+    if (!rate) return
+    const distance = Math.max(1, Math.min(32, Math.max(0, time - previousTime)) * 0.7 * Math.abs(rate))
+    box.scrollBy(0, Math.sign(rate) * distance)
+    position(drag.x, drag.y)
+    previousTime = time
+  }
+  function track(x: number, y: number) {
+    const box = document.querySelector('.space-page.outgoing .space-scroll')
+    const scrolling = !!(box && speed(box, x, y))
+    if (scrolling && !scrollFrame) {
+      previousTime = performance.now()
+      scrollFrame = requestAnimationFrame(advance)
+    } else if (!scrolling && scrollFrame) {
+      cancelAnimationFrame(scrollFrame)
+      scrollFrame = 0
+    }
+    return scrolling
+  }
+  return {
+    track,
+    stop() {
+      cancelAnimationFrame(scrollFrame)
+      scrollFrame = 0
+    },
+  }
+}
+
 // Escape ends the drag while the button may still be down. Chromium can
 // dispatch a click on the original row much later, when the user releases.
 // Match that press only. A new press or a keyboard activation is independent.
@@ -218,8 +275,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   let ready: ID | undefined
   let holdTimer = 0
   let offered: string | undefined
-  let scrollFrame = 0
-  let previousTime = 0
+  const scroll = dragScroll(position)
   let edgeTimer = 0
   let edgeDirection = 0
   let traveled = false
@@ -276,41 +332,8 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
       // Leaving this band arms the next change of Space.
     }, edgeHoldTime)
   }
-  // Keep the target under a stationary pointer. Stop at the list
-  // boundary so a drop onto Favorites or the dock does not scroll it.
-  function speed(box: Element, x: number, y: number) {
-    const rect = box.getBoundingClientRect()
-    if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) return 0
-    const band = 24
-    const top = y - rect.top
-    const bottom = rect.bottom - y
-    if (top < band && box.scrollTop > 0) return -((band - top) / band)
-    if (bottom < band && box.scrollTop + box.clientHeight < box.scrollHeight)
-      return (band - bottom) / band
-    return 0
-  }
-  function advance(time: number) {
-    const drag = get().drag
-    const box = document.querySelector('.space-page.outgoing .space-scroll')
-    scrollFrame = 0
-    if (!drag || !box) return
-    const rate = speed(box, drag.x, drag.y)
-    if (!rate) return
-    const distance = Math.max(1, Math.min(32, Math.max(0, time - previousTime)) * 0.7 * Math.abs(rate))
-    box.scrollBy(0, Math.sign(rate) * distance)
-    position(drag.x, drag.y)
-    previousTime = time
-  }
   function position(x: number, y: number) {
-    const box = document.querySelector('.space-page.outgoing .space-scroll')
-    const scrolling = !!(box && speed(box, x, y))
-    if (scrolling && !scrollFrame) {
-      previousTime = performance.now()
-      scrollFrame = requestAnimationFrame(advance)
-    } else if (!scrolling && scrollFrame) {
-      cancelAnimationFrame(scrollFrame)
-      scrollFrame = 0
-    }
+    const scrolling = scroll.track(x, y)
     const drag: Drag = { ...base, x, y }
     Object.assign(drag, targetAt(drag, x, y, excluded, scrolling ? undefined : ready))
     edge(drag, scrolling)
@@ -366,7 +389,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   }
   function done(ev?: PointerEvent) {
     if (ev && ev.pointerId !== pointerId) return
-    cancelAnimationFrame(scrollFrame)
+    scroll.stop()
     clearTimeout(edgeTimer)
     clearTimeout(holdTimer)
     window.removeEventListener('keydown', escape, true)

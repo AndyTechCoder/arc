@@ -221,6 +221,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   concealedPin?: ID
   drag?: {
     ids: ID[]
+    external?: true
     collapsedHeader?: ID
     pageId?: ID
     x: number

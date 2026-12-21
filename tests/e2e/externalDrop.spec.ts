@@ -1,0 +1,178 @@
+import type { Locator } from '@playwright/test'
+import { test, expect, mod, type Desktop } from './browser'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tabById, createWorkspace, newProfile } from '../../src/shared/workspace'
+
+type Data = { items: { mimeType: string; data: string }[]; files?: string[] }
+function links(...urls: string[]): Data {
+  return {
+    items: [
+      { mimeType: 'text/uri-list', data: urls.join('\r\n') },
+      { mimeType: 'text/plain', data: 'this caption must not be sent to a search engine' },
+    ],
+  }
+}
+
+async function incoming(d: Desktop, location: Locator, data: Data, height = 0.5) {
+  const box = (await location.boundingBox())!
+  const session = await d.page.context().newCDPSession(d.page)
+  const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height * height) }
+  const send = (type: 'dragEnter' | 'dragOver' | 'drop' | 'dragCancel') =>
+    session.send('Input.dispatchDragEvent', {
+      type,
+      ...point,
+      data: { ...data, dragOperationsMask: 1 },
+    })
+  await send('dragEnter')
+  await send('dragOver')
+  return async (op: 'drop' | 'dragCancel' = 'drop') => {
+    // CDP dragCancel releases the source without sending the destination
+    // the dragleave delivered by a native session. Send the actual key.
+    if (op === 'dragCancel') await d.page.keyboard.press('Escape')
+    await send(op)
+    await session.detach()
+  }
+}
+
+test('link drag marks an insertion line, opens in the background in source order and undoes together', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("window.untouched = 'unposted draft'")
+  const p = d.page
+  const row = p.locator('.today .current')
+  const before = await d.snapshot()
+  const urls = [d.url + 'next', d.url + 'after']
+  const drop = await incoming(d, row, links(...urls), 0.7)
+  await expect(row).toHaveClass(/drop-after/)
+  await d.snap(info.outputPath('drop-links.png'))
+  await drop()
+  await expect(p.locator('.today .side-row.tab')).toHaveCount(3)
+  const data = await d.snapshot()
+  const personal = data.spaces[0]
+  expect(personal.today[0]).toBe(before.spaces[0].activeId)
+  expect(personal.activeId).toBe(personal.today[0])
+  expect(personal.today.slice(1).map((id) => tabById(data, id)?.pages[0].url)).toEqual(urls)
+  expect(await d.guest('window.untouched')).toBe('unposted draft')
+  await p.keyboard.press(mod + '+z')
+  await expect(p.locator('.today .side-row.tab')).toHaveCount(1)
+  expect(await d.guest('window.untouched')).toBe('unposted draft')
+  await p.keyboard.press(mod + '+Shift+z')
+  await expect(p.locator('.today .side-row.tab')).toHaveCount(3)
+})
+
+test('hover on a closed folder stays closed and canceling a drag over Favorites clears the preview', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const folder = p.locator('.side-row.folder').filter({ hasText: 'Arc Basics' })
+  const id = (await folder.getAttribute('data-item'))!
+  const url = d.url + 'next'
+  const drop = await incoming(d, folder, links(url))
+  await expect(folder).toHaveClass(/drop-into/)
+  await drop()
+  const data = await d.snapshot()
+  const parent = data.items[id]
+  if (parent.kind !== 'folder') throw Error('Missing folder')
+  expect(parent.open).toBe(false)
+  expect(tabById(data, parent.children[0])?.pages[0].home?.url).toBe(url)
+  await expect(folder).not.toHaveClass(/drop-into/)
+  const favorites = p.locator('.favorites')
+  const cancel = await incoming(d, favorites, links(d.url))
+  await expect(favorites.locator('.receiving')).toBeVisible()
+  await cancel('dragCancel')
+  await expect(favorites.locator('.receiving')).toHaveCount(0)
+  expect((await d.snapshot()).profiles[0].favorites).toEqual([])
+  await (
+    await incoming(d, favorites, links(d.url))
+  )()
+  await expect(p.locator('.favorite')).toHaveCount(1)
+  const after = await d.snapshot()
+  expect(tabById(after, after.profiles[0].favorites[0])?.pages[0].home?.url).toBe(d.url)
+})
+
+test('hovering over a Space while dragging selected text uses its search engine and Profile', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const profile = newProfile('Studio')
+  profile.engine = 'DuckDuckGo'
+  data.profiles.push(profile)
+  data.spaces[1].profileId = profile.id
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.app.evaluate(({ session }, profiles) => {
+    for (const { id, name } of profiles)
+      session.fromPartition('persist:arc-' + id).protocol.handle(
+        'https',
+        (req) =>
+          new Response('<title>' + name + ' ' + new URL(req.url).hostname + '</title><p>Results</p>', {
+            headers: { 'Content-Type': 'text/html' },
+          }),
+      )
+  }, data.profiles)
+  const p = d.page
+  const work = p.getByLabel('Switch to Work')
+  const text = { items: [{ mimeType: 'text/plain', data: '  Garden layouts\n in Paris  ' }] }
+  const cancel = await incoming(d, work, text)
+  await expect(work).toHaveAttribute('aria-pressed', 'true')
+  await cancel('dragCancel')
+  await expect(p.getByLabel('Switch to Personal')).toHaveAttribute('aria-pressed', 'true')
+  const drop = await incoming(d, work, text)
+  await expect(work).toHaveAttribute('aria-pressed', 'true')
+  await drop()
+  await d.ready('Studio duckduckgo.com')
+  const after = await d.snapshot()
+  expect(after.spaces[1].pinned).toHaveLength(1)
+  const tab = tabById(after, after.spaces[1].pinned[0])
+  expect(tab?.pages[0].url).toBe('https://duckduckgo.com/?q=Garden%20layouts%20in%20Paris')
+  expect(after.spaces[0].pinned).toEqual(data.spaces[0].pinned)
+  expect(after.spaces[0].today).toEqual([])
+})
+
+test('Finder documents keep their names, order and opaque access when dropped into Today', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const files = ['One #.txt', 'Deux 2.txt'].map((name) => join(d.profile, 'Downloads', name))
+  await Promise.all(files.map((file, i) => writeFile(file, 'Test file ' + i)))
+  const target = d.page.locator('.side-row.new-tab')
+  await (
+    await incoming(d, target, { files, items: [] })
+  )()
+  const rows = d.page.locator('.today .side-row.tab')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('One #.txt')
+  await expect(rows.last()).toContainText('Deux 2.txt')
+  const data = await d.snapshot()
+  expect(JSON.stringify(data)).not.toContain(d.profile)
+  await rows.last().click()
+  await expect
+    .poll(() => d.guest('document.body.innerText').catch(() => undefined))
+    .toContain('Test file 1')
+})
+
+test('synthetic drag events and unsafe URLs cannot turn a caption into a new tab', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const target = p.locator('.side-row.new-tab')
+  const before = await d.snapshot()
+  await target.evaluate((row, url) => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData('text/uri-list', url)
+    for (const type of ['dragenter', 'dragover', 'drop'])
+      row.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }))
+  }, d.url)
+  const drop = await incoming(d, target, links('file:///private.txt'))
+  await drop()
+  expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
+  await expect(p.locator('.today.drop-zone')).toHaveCount(0)
+})

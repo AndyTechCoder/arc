@@ -161,7 +161,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       scaled ||
       state.panel ||
       state.library ||
-      state.drag ||
+      (state.drag && !state.drag.external) ||
       state.sheet ||
       state.permissions.length ||
       (!frame.classList.contains('peek') && state.peek) ||
@@ -192,7 +192,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       !moving &&
       !scaled &&
       !state.peek &&
-      !state.drag &&
+      (!state.drag || state.drag.external) &&
       !frame.classList.contains('peek') &&
       view.clientWidth >= 36 &&
       view.clientHeight >= 36

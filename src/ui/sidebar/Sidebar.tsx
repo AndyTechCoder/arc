@@ -355,7 +355,7 @@ function Favorites() {
   const width = Math.min(s.layout.sidebarWidth, actual / 2)
   const drag = s.drag
   const slot = drag?.slot
-  const order = slot !== undefined && drag ? favoriteDrop(ids, drag.ids[0], slot).order : ids
+  const order = slot !== undefined && drag ? favoriteDrop(ids, drag.ids[0] ?? '', slot).order : ids
   const grid = favoriteGrid(width, order.length)
   const offer = ids.length === 0 && (!profile.dismissedFavorites || slot !== undefined)
   const moving = order.length > 0 && !!drag
@@ -1223,7 +1223,7 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
 
 export function DragPreview() {
   const s = useUI()
-  if (!s.drag) return null
+  if (!s.drag || s.drag.external) return null
   const { x, y, dx, dy, ids } = s.drag
   const item = s.data.items[ids[0]]
   if (!item) return null

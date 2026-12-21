@@ -1,3 +1,4 @@
+import { watchSidebarDrops } from './sidebar/externalDrop'
 import { watchPins } from './sidebar/renameOnPin'
 import { runExtension } from './browser/site'
 import { runScriptAction } from './browser/scripting'
@@ -510,6 +511,7 @@ async function start() {
     },
     true,
   )
+  watchSidebarDrops(modal)
   window.addEventListener('dragover', (e) => {
     e.preventDefault()
   })

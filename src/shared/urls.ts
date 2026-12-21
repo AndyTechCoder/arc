@@ -93,6 +93,9 @@ export function sameSite(a: string, b: string) {
   return base(hostA) === base(hostB)
 }
 
+const reservedScheme =
+  /^(?:javascript|vbscript|file|arc-file|data|blob|chrome|arc|about|view-source|devtools|https?):/i
+
 // Classify before constructing a search. A bare port is not a scheme, and
 // pasted script/data URLs must never execute in either the shell or the guest.
 export function asAddress(input: string): string | null {
@@ -104,6 +107,7 @@ export function asAddress(input: string): string | null {
   if (internalURL(value)) return value.toLowerCase().replace(/\/$/, '')
   const absolute = webURL(value)
   if (absolute) return absolute.href
+  if (reservedScheme.test(value)) return null
   const [authority] = value.split(/[/?#]/, 1)
   if (!authority || /[\s@\\]/.test(authority)) return null
   const local =
@@ -123,12 +127,7 @@ export function navigateTo(text: string, profile: Profile, site?: SiteSearch) {
   if (!site) {
     const address = asAddress(query)
     if (address) return address
-    if (
-      /^(?:javascript|vbscript|file|data|blob|chrome|arc|about|view-source|devtools|https?):/i.test(
-        query,
-      )
-    )
-      return null
+    if (reservedScheme.test(query)) return null
   }
   const url = (site?.template ?? ENGINES[profile.engine]).replaceAll('%s', encodeURIComponent(query))
   return webURL(url)?.href ?? null
