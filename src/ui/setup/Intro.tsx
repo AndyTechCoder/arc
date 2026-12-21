@@ -199,12 +199,17 @@ export function Intro() {
                 Start Browsing
               </button>
               {step === 1 ? (
-                <button
-                  className="import-choice"
-                  onClick={() => present({ kind: 'import', setup: true })}
-                >
-                  Import Spaces or bookmarks…
-                </button>
+                <div className="setup-sources">
+                  <button className="import-choice" onClick={() => present({ kind: 'switchArc' })}>
+                    Switch from Arc…
+                  </button>
+                  <button
+                    className="import-choice"
+                    onClick={() => present({ kind: 'import', setup: true })}
+                  >
+                    Import Spaces or bookmarks…
+                  </button>
+                </div>
               ) : (
                 <button className="import-choice" onClick={() => setStep(1)}>
                   Back

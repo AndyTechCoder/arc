@@ -471,3 +471,36 @@ dialog.editor footer {
 .matches button[aria-pressed='true'] strong {
   color: var(--action);
 }
+.password-import {
+  margin-left: auto;
+  margin-right: 8px;
+}
+.csv-counts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 7px;
+  margin: 16px 0 0;
+  padding: 14px 0;
+  border-block: 1px solid currentColor;
+  color: var(--sub);
+}
+.csv-counts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.address-editor {
+  width: min(560px, calc(100vw - 56px));
+}
+.address-editor form > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  max-height: calc(100vh - 220px);
+  overflow: auto;
+  padding: 2px 6px 6px;
+}
+.address-editor input {
+  min-width: 0;
+  width: 100%;
+}

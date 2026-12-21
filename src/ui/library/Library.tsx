@@ -2,7 +2,8 @@ import { readArchive } from '../../shared/archivePatches'
 import { textIcon } from '../../shared/symbols'
 import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft, File, Gift, Ellipsis, PackageOpen, Undo2, Trash2, X } from 'lucide-react'
-import type { ArchiveEntry, Download, ID } from '../../shared/types'
+import { downloadMatches, type DownloadCursor } from '../../shared/downloads'
+import type { ArchiveEntry, Download } from '../../shared/types'
 import { activePage, titleOf } from '../../shared/workspace'
 import { displayURL } from '../../shared/urls'
 import {
@@ -69,30 +70,6 @@ export function Empty({
       {icon}
       <strong>{title}</strong>
       <p>{children}</p>
-    </div>
-  )
-}
-
-function Grouped<T extends { id: ID }>({
-  items,
-  date,
-  children,
-}: {
-  items: T[]
-  date: (t: T) => number
-  children: (t: T) => ReactNode
-}) {
-  return (
-    <div className="day-list">
-      {items.map((item, i) => {
-        const label = day(date(item))
-        return (
-          <div className="day-item" key={item.id}>
-            {(!i || day(date(items[i - 1])) !== label) && <h4>{label}</h4>}
-            {children(item)}
-          </div>
-        )
-      })}
     </div>
   )
 }
@@ -190,7 +167,7 @@ function LibraryFileIcon({ item }: { item: Download }) {
   useEffect(() => {
     let active = true
     const el = holder.current!
-    if (item.state !== 'completed') return
+    if (item.state !== 'completed' || !item.path) return
     const seen = new IntersectionObserver(
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return
@@ -216,18 +193,83 @@ function LibraryFileIcon({ item }: { item: Download }) {
   )
 }
 
-function Downloads({ query, choices }: Filter) {
+function Downloads(props: Filter) {
+  const oldest = useUI((s) => s.downloads.at(-1)?.id)
+  const profiles = useUI((s) => s.data.profiles.map((p) => p.id).join(','))
+  return <DownloadList key={JSON.stringify([props.query, props.choices, profiles, oldest])} {...props} />
+}
+
+// The shelf only holds recent downloads. Keep older records in this
+// Library view and ask SQLite for more when the scroll edge approaches.
+function DownloadList({ query, choices }: Filter) {
   const s = useUI()
-  const items = s.downloads.filter(
-    (item) =>
-      (!choices.length || choices.includes(item.profileId)) &&
-      (item.name + ' ' + item.source).toLowerCase().includes(query),
+  const [older, append] = useState<Download[]>([])
+  const [end, stop] = useState(false)
+  const edge = useRef<HTMLDivElement>(null)
+  const [failed, fail] = useState(false)
+  const before = useRef<DownloadCursor | undefined>(s.downloads.at(-1))
+  const removed = useRef(new Set<string>())
+  const items = useMemo(() => {
+    const recent = s.downloads.filter(
+      (item) => (!choices.length || choices.includes(item.profileId)) && downloadMatches(item, query),
+    )
+    const seen = new Set(recent.map((d) => d.id))
+    return [...recent, ...older.filter((d) => !seen.has(d.id))]
+  }, [s.downloads, choices, query, older])
+  useEffect(
+    () =>
+      window.arc.on('removeDownload', (id) => {
+        removed.current.add(id)
+        append((rows) => rows.filter((d) => d.id !== id))
+      }),
+    [],
+  )
+  useEffect(() => {
+    const holder = edge.current
+    if (!holder || end || failed) return
+    let disposed = false
+    const observer = new IntersectionObserver(
+      ([event]) => {
+        if (!event?.isIntersecting || disposed) return
+        observer.disconnect()
+        const cursor = before.current
+        void request('downloadPage', {
+          profiles: choices,
+          query,
+          before: cursor && { id: cursor.id, started: cursor.started },
+        })
+          .then(({ items: batch, next }) => {
+            if (disposed) return
+            before.current = next
+            append((list) => list.concat(batch.filter((d) => !removed.current.has(d.id))))
+            if (!next) stop(true)
+          })
+          .catch(() => {
+            if (!disposed) fail(true)
+          })
+      },
+      { root: holder.closest('.library-scroll'), rootMargin: '500px' },
+    )
+    observer.observe(holder)
+    return () => {
+      disposed = true
+      observer.disconnect()
+    }
+  }, [older, query, choices, end, failed])
+  const more = !end && (
+    <div ref={edge} className="downloads-more">
+      {failed ? (
+        <button onClick={() => fail(false)}>Try loading older downloads again</button>
+      ) : (
+        <span role="status">Loading older downloads…</span>
+      )}
+    </div>
   )
   function run(d: Download, op: 'open' | 'show' | 'drag' | 'remove') {
     void request('download', { id: d.id, op }).catch(notifyError)
   }
   async function menu(d: Download) {
-    const ready = d.state === 'completed'
+    const ready = d.state === 'completed' && !!d.path
     const answer = await request('menu', {
       items: [
         { id: 'open', label: 'Open', disabled: !ready },
@@ -248,6 +290,7 @@ function Downloads({ query, choices }: Filter) {
     if (answer === 'copy') await request('clipboard', { text: d.source })
     if (answer === 'open' || answer === 'show' || answer === 'remove') run(d, answer)
   }
+  if (!items.length && !end) return more
   if (!items.length)
     return (
       <Empty
@@ -276,57 +319,63 @@ function Downloads({ query, choices }: Filter) {
       </Empty>
     )
   return (
-    <Grouped items={items} date={(d) => d.started}>
-      {(d) => (
-        <div
-          className="library-row download-row"
-          onContextMenu={(e) => {
-            e.preventDefault()
-            void menu(d)
-          }}
-        >
-          <button
-            className="row-info"
-            title={d.path || d.source}
-            draggable={d.state === 'completed'}
-            onDragStart={(e) => {
+    <>
+      <ArchiveRows items={items} day={day} label="Downloads">
+        {(d) => (
+          <div
+            className="library-row download-row"
+            onContextMenu={(e) => {
               e.preventDefault()
-              run(d, 'drag')
+              void menu(d)
             }}
-            onClick={() => run(d, 'open')}
           >
-            <LibraryFileIcon item={d} />
-            <span className="truncate">
-              {d.name}
-              <small className="truncate">
-                {d.state === 'completed'
-                  ? sizeText(d.bytes) + ' · ' + displayURL(d.source)
-                  : d.state === 'progressing'
-                    ? sizeText(d.bytes) + ' of ' + (d.size ? sizeText(d.size) : 'unknown size')
-                    : d.state}
-              </small>
-            </span>
-          </button>
-          <div className="row-actions">
-            {d.state === 'paused' || d.state === 'progressing' ? (
-              <DownloadControls download={d} />
-            ) : (
-              <IconButton label="More" aria-haspopup="menu" onClick={() => void menu(d)}>
-                <SystemSymbol name="libraryMore">
-                  <Ellipsis size={17} strokeWidth={3} />
-                </SystemSymbol>
-              </IconButton>
+            <button
+              className="row-info"
+              title={d.path || d.source}
+              draggable={d.state === 'completed' && !!d.path}
+              onDragStart={(e) => {
+                e.preventDefault()
+                run(d, 'drag')
+              }}
+              onClick={() => (d.imported ? void menu(d) : run(d, 'open'))}
+            >
+              <LibraryFileIcon item={d} />
+              <span className="truncate">
+                {d.name}
+                <small className="truncate">
+                  {d.state === 'completed'
+                    ? (d.imported ? 'From Arc · ' : '') +
+                      sizeText(d.bytes) +
+                      ' · ' +
+                      displayURL(d.source)
+                    : d.state === 'progressing'
+                      ? sizeText(d.bytes) + ' of ' + (d.size ? sizeText(d.size) : 'unknown size')
+                      : d.state}
+                </small>
+              </span>
+            </button>
+            <div className="row-actions">
+              {d.state === 'paused' || d.state === 'progressing' ? (
+                <DownloadControls download={d} />
+              ) : (
+                <IconButton label="More" aria-haspopup="menu" onClick={() => void menu(d)}>
+                  <SystemSymbol name="libraryMore">
+                    <Ellipsis size={17} strokeWidth={3} />
+                  </SystemSymbol>
+                </IconButton>
+              )}
+            </div>
+            {(d.state === 'progressing' || d.state === 'paused') && d.size > 0 && (
+              <i
+                className="download-track"
+                style={{ width: Math.min(100, (d.bytes * 100) / d.size) + '%' }}
+              />
             )}
           </div>
-          {(d.state === 'progressing' || d.state === 'paused') && d.size > 0 && (
-            <i
-              className="download-track"
-              style={{ width: Math.min(100, (d.bytes * 100) / d.size) + '%' }}
-            />
-          )}
-        </div>
-      )}
-    </Grouped>
+        )}
+      </ArchiveRows>
+      {more}
+    </>
   )
 }
 

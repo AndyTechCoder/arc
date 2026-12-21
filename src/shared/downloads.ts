@@ -1,5 +1,17 @@
 import type { Download } from './types'
 import { hostOf } from './urls'
+export type DownloadCursor = Pick<Download, 'started' | 'id'>
+export interface DownloadQuery {
+  profiles: string[]
+  query: string
+  before?: DownloadCursor
+}
+export interface DownloadPage {
+  items: Download[]
+  next?: DownloadCursor
+}
+export const downloadMatches = (item: Download, query: string) =>
+  (item.name + ' ' + item.source).toLowerCase().includes(query)
 export type Point = { x: number; y: number }
 const gravity = 2630
 const launchHeight = 90

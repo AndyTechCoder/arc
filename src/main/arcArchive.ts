@@ -112,7 +112,12 @@ export function archiveSourceSummary(source: Source) {
 type Candidate = { page: ArchivedPage; space: Space; little?: boolean }
 const identity = (spaceId: ID, when: number, url: string) => JSON.stringify([spaceId, when, url])
 
-export function mergeArchive(data: Workspace, plan: ArchivePlan, targets: (ID | null)[]) {
+export function mergeArchive(
+  data: Workspace,
+  plan: ArchivePlan,
+  targets: (ID | null)[],
+  limit = MAX_ARCHIVE,
+) {
   if (!Array.isArray(targets) || targets.length !== plan.sources.length)
     throw Error('Choose a Space or skip each group.')
   const selected: Candidate[] = []
@@ -142,7 +147,7 @@ export function mergeArchive(data: Workspace, plan: ArchivePlan, targets: (ID | 
       continue
     }
     seen.add(key)
-    if (data.archive.length + rows.length >= MAX_ARCHIVE) {
+    if (data.archive.length + rows.length >= limit) {
       overflow++
       continue
     }

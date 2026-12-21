@@ -209,6 +209,7 @@ const glyphs: Record<string, LucideIcon> = {
   clearData: Trash2,
   fullscreen: Fullscreen,
   shortcuts: Keyboard,
+  switchArc: FolderDown,
   import: FileInput,
   export: FileOutput,
   importEasels: FolderDown,

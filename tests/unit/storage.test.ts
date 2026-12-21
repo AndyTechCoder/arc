@@ -298,3 +298,50 @@ test('scheduled sidebar writes release their timer and a quit flush supersedes t
   assert.equal(flush.mock.callCount(), 3)
   assert.equal(clear.mock.callCount(), 1)
 })
+
+test('download pages retain ties and only match the desired Profiles even as rows are added and removed', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'download-pages-'))
+  const db = new LibraryDB(dir)
+  t.after(() => {
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const rows = Array.from({ length: 1720 }, (_, i) => ({
+    id: 'file-' + String(i).padStart(4, '0'),
+    profileId: i % 2 ? 'Home' : 'Work',
+    name: 'Étude ' + i + '.pdf',
+    started: 100,
+    path: '',
+    imported: true as const,
+    source: 'https://example.test/books/' + i,
+    state: 'completed' as const,
+    size: 5,
+    bytes: 5,
+  }))
+  db.stageDownloads(rows)
+  const profiles = ['Work']
+  let page = db.downloadPage({ profiles, query: 'ÉTuDE' })
+  assert.equal(page.items.length, 160)
+  const ids = page.items.map((d) => d.id)
+  db.forgetDownload(ids.at(-1)!)
+  db.saveDownload({ ...rows[0], id: 'newer', started: 200 })
+  while (page.next) {
+    page = db.downloadPage({ profiles, query: 'étude', before: page.next })
+    ids.push(...page.items.map((d) => d.id))
+  }
+  assert.deepEqual(
+    ids,
+    rows
+      .filter((d) => d.profileId === 'Work')
+      .reverse()
+      .map((d) => d.id),
+  )
+  assert.deepEqual(db.downloadPage({ profiles: [], query: '' }).items, [])
+  const miss = db.downloadPage({ profiles, query: 'étude 12.pdf' })
+  assert.ok(miss.next)
+  assert.deepEqual(miss.items, [])
+  assert.equal(
+    db.downloadPage({ profiles, query: 'étude 12.pdf', before: miss.next }).items[0].id,
+    rows[12].id,
+  )
+})

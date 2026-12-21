@@ -1,5 +1,10 @@
-import { BrowserWindow, nativeTheme, powerMonitor, session } from 'electron'
-import { join } from 'node:path'
+import { lstatSync } from 'node:fs'
+import { invalidAddressFile } from './addressImport'
+import { appKit } from './appKit'
+import { readRegular, directoryName } from './arcSwitch/files'
+import { csvLimit, invalidCsv } from './passwordExport'
+import { app, BrowserWindow, nativeTheme, powerMonitor, session, dialog } from 'electron'
+import { join, basename, dirname, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import type { Requests } from '../shared/bridge'
@@ -18,20 +23,44 @@ export function closeManager(profileId: string) {
   if (win && !win.isDestroyed()) win.destroy()
 }
 
+export function openManager(ctx: WindowContext, input: Requests['openManager'][0], fill?: FillTarget) {
+  openTrustedManager(ctx, input, fill)
+}
+
+export function openImportedManager(
+  ctx: WindowContext,
+  profileId: string,
+  section: 'passwords' | 'addresses',
+  directory: string,
+) {
+  return openTrustedManager(ctx, { profileId, section }, undefined, true, directory)
+}
+
+function chosenFile(path: string, addresses: boolean) {
+  const stat = lstatSync(path, { bigint: true })
+  const invalid = addresses
+    ? !/^Web Data(?:\.sqlite)?$/i.test(basename(path)) || stat.size > 1024 * 1024 * 1024
+    : !/\.csv$/i.test(path) || stat.size > csvLimit
+  if (invalid || !stat.isFile() || !stat.size) throw Error('Choose a regular file.')
+  return [stat.dev, stat.ino, stat.size, stat.ctimeNs, stat.mtimeNs].join('/')
+}
+
 // No site code, sidebar preload, browser history, disk cache or extensions
 // share this window. Its IPC handlers are attached to its own main frame.
-export function openManager(
+function openTrustedManager(
   ctx: WindowContext,
   { profileId, section }: Requests['openManager'][0],
   fill?: FillTarget,
+  fromSwitch = false,
+  directory?: string,
 ) {
   const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
   if (
-    ctx.options.mode !== (fill ? 'browser' : 'settings') ||
+    ctx.options.mode !== (fill || fromSwitch ? 'browser' : 'settings') ||
     ctx.store !== ctx.shared ||
     !ctx.window.isFocused() ||
     !profile ||
-    (section !== 'passwords' && section !== 'cards')
+    (section !== 'passwords' && section !== 'cards' && section !== 'addresses')
   )
     return
   const existing = open.get(profileId)
@@ -39,7 +68,7 @@ export function openManager(
     if (existing.isMinimized()) existing.restore()
     existing.show()
     existing.focus()
-    return
+    return true
   }
 
   const key = 'protected-data-' + profileId
@@ -52,7 +81,13 @@ export function openManager(
     fill?.destination,
   )
   const dark = nativeTheme.shouldUseDarkColors
-  const info: ManagerInfo = { section, profile: profile.name, dark, destination: fill?.destination }
+  const info: ManagerInfo = {
+    section,
+    profile: profile.name,
+    dark,
+    fromSwitch,
+    destination: fill?.destination,
+  }
   const partition = 'local-data-' + randomUUID()
   const isolated = session.fromPartition(partition, { cache: false })
   const location = join(__dirname, 'manager.html')
@@ -66,7 +101,13 @@ export function openManager(
   const win = new BrowserWindow({
     title: fill
       ? 'Fill from ' + profile.name
-      : (section === 'cards' ? 'Payment methods' : 'Password Manager') + ' — ' + profile.name,
+      : (section === 'addresses'
+          ? 'Addresses'
+          : section === 'cards'
+            ? 'Payment methods'
+            : 'Password Manager') +
+        ' — ' +
+        profile.name,
     width: fill ? 448 : 980,
     height: fill ? 392 : 656,
     minWidth: fill ? 390 : 490,
@@ -106,8 +147,11 @@ export function openManager(
     if (mod && (key.code === 'KeyR' || key.code === 'KeyP' || key.code === 'KeyS')) e.preventDefault()
   })
 
+  let selected: { path: string; addresses: boolean; signature: string; until: number } | undefined
+  let picker = false
   let deadline: NodeJS.Timeout | undefined
   const lock = () => {
+    selected = undefined
     clearTimeout(deadline)
     vault.lock()
     if (!web.isDestroyed()) web.send('entries:locked')
@@ -143,6 +187,78 @@ export function openManager(
     if (!win.isFocused() && command?.op !== 'state' && command?.op !== 'lock') return locked
     if (!win.isFocused()) vault.lock()
     reset()
+    if (!fill && (command?.op === 'choosePasswords' || command?.op === 'chooseAddresses')) {
+      const addresses = command.op === 'chooseAddresses'
+      if (picker) return locked
+      vault.lock()
+      selected = undefined
+      picker = true
+      try {
+        const { canceled, filePaths } = await dialog.showOpenDialog(
+          win,
+          addresses
+            ? {
+                title: 'Choose address data for ' + profile.name,
+                buttonLabel: 'Choose Web Data',
+                properties: ['openFile', 'showHiddenFiles'],
+                defaultPath: join(
+                  app.getPath('appData'),
+                  'Arc',
+                  'User Data',
+                  directory && directoryName(directory) ? directory : 'Default',
+                  'Web Data',
+                ),
+                message:
+                  'Quit Arc, then select Web Data from the Profile’s User Data folder. Only saved local addresses are eligible.',
+              }
+            : {
+                title: 'Choose a password export for ' + profile.name,
+                buttonLabel: 'Choose CSV',
+                properties: ['openFile'],
+                filters: [{ name: 'Password export', extensions: ['csv'] }],
+                message:
+                  'Choose a password CSV you exported yourself. After unlocking this Profile, review the number of passwords to import.',
+              },
+        )
+        if (!valid(event)) return locked
+        const base = await vault.request({ op: 'state' })
+        if (canceled || !filePaths[0]) return base
+        const path = filePaths[0]
+        if (addresses) {
+          if (
+            directory &&
+            basename(dirname(dirname(path))) === 'User Data' &&
+            basename(dirname(path)) !== directory
+          )
+            return {
+              ...base,
+              error: 'Choose Web Data from the matching Profile folder (' + directory + ').',
+            }
+          if (
+            resolve(path).startsWith(join(app.getPath('appData'), 'Arc', 'User Data') + '/') &&
+            appKit?.arcRunning?.()
+          )
+            return { ...base, error: 'Quit Arc before choosing its live Web Data file.' }
+        }
+        selected = {
+          path,
+          addresses,
+          signature: chosenFile(path, addresses),
+          until: Date.now() + 3 * 60_000,
+        }
+        reset()
+        return { ...base, chosen: true }
+      } catch {
+        return {
+          ...(await vault.request({ op: 'state' })),
+          error: addresses ? invalidAddressFile : invalidCsv,
+        }
+      } finally {
+        picker = false
+      }
+    }
+    if (picker) return locked
+    if (command?.op === 'lock' || command?.op === 'cancelImport') selected = undefined
     if (command?.op === 'fill') {
       if (!fill || !fill.live())
         return { ...locked, error: 'The field changed. Close this window and try again.' }
@@ -164,6 +280,29 @@ export function openManager(
     if (!valid(event) || (!win.isFocused() && result.status === 'unlocked')) {
       vault.lock()
       return locked
+    }
+    if (
+      selected &&
+      !fill &&
+      (command.op === 'create' || command.op === 'unlock') &&
+      result.status === 'unlocked' &&
+      !result.error
+    ) {
+      const file = selected
+      selected = undefined
+      try {
+        if (file.until < Date.now() || chosenFile(file.path, file.addresses) !== file.signature)
+          return {
+            ...result,
+            error: 'The selection expired or the file changed. Choose the file again.',
+          }
+        if (file.addresses) return vault.previewAddresses(file.path)
+        const bytes = readRegular(file.path, csvLimit)
+        if (!bytes) return { ...result, error: invalidCsv }
+        return vault.previewPasswords(bytes)
+      } catch {
+        return { ...result, error: file.addresses ? invalidAddressFile : invalidCsv }
+      }
     }
     return result
   })
@@ -190,4 +329,5 @@ export function openManager(
     }
   })
   void win.loadFile(location).catch(destroy)
+  return true
 }

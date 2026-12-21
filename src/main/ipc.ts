@@ -60,6 +60,7 @@ import {
   profileSession,
   refreshPermissions,
 } from './sessions'
+import { switchArc } from './arcSwitch/coordinator'
 import { openEasels } from './easelFiles'
 import {
   easelPicture,
@@ -152,7 +153,7 @@ export function applyIcon(index: number) {
 }
 
 export function serveIPC(
-  open: (options: WindowOptions) => WindowContext,
+  open: (options: WindowOptions, reopen?: import('./windowSession').Reopening) => WindowContext,
   main: (spaceId?: string) => WindowContext,
   updateMenu: () => void,
   registerLittle: (value: boolean) => boolean,
@@ -161,6 +162,16 @@ export function serveIPC(
 ) {
   allowDisplayRequests()
   const handlers: Handlers = {
+    switchArc: (ctx, action) =>
+      switchArc(
+        ctx,
+        action,
+        () => {
+          applyAppearance(ctx.store.data.settings.appearance)
+          updateMenu()
+        },
+        open,
+      ),
     sidebarSync: syncRequest,
     sheetAnswer: answerSheet,
     sidebarBackups: (ctx) => backups(ctx).list(),
@@ -585,6 +596,13 @@ export function serveIPC(
         /* Offline search keeps local history and the typed query. */
       }
       return []
+    },
+    downloadPage: (ctx, input) => {
+      if (!input || !Array.isArray(input.profiles)) return { items: [] }
+      const profiles = ctx.store.data.profiles
+        .filter((p) => !input.profiles.length || input.profiles.includes(p.id))
+        .map((p) => p.id)
+      return ctx.library.downloadPage({ ...input, profiles })
     },
     download: (ctx, { id, op, trayOrder }) => controlDownload(ctx, id, op, trayOrder),
     revertDownloadName: (ctx, id) => revertDownloadName(ctx, id),

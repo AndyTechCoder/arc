@@ -3,7 +3,7 @@ import { GitPullRequest, RefreshCw } from 'lucide-react'
 import type { GitHubFeed, ID } from '../../shared/types'
 import { makeFolder, locate } from '../../shared/workspace'
 import { githubFolder } from '../../shared/spaceMenu'
-import { feedKey, syncPulls, validFeed } from '../../shared/pulls'
+import { feedKey, syncPulls, validFeed, parsePull } from '../../shared/pulls'
 import {
   dismiss,
   get,
@@ -77,7 +77,20 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
       : undefined
   const feed = folder?.github ?? restoring?.feed
   const [login, setLogin] = useState(feed?.login ?? '')
-  const [repo, setRepo] = useState(feed?.repo ?? '')
+  const reconnect = folder?.pendingGitHub
+  const [repo, setRepo] = useState(() => {
+    if (!reconnect) return feed?.repo ?? ''
+    const repos = new Set<string>()
+    for (const id of folder.children) {
+      const child = s.data.items[id]
+      if (child?.kind !== 'tab') continue
+      for (const page of child.pages) {
+        const link = parsePull(page.home?.url ?? page.url)
+        if (link) repos.add(link.repo)
+      }
+    }
+    return repos.size === 1 ? [...repos][0] : ''
+  })
   const [team, setTeam] = useState(feed?.team ?? '')
   const [authors, setAuthors] = useState(feed?.authors ?? true)
   const [reviews, setReviews] = useState(feed?.reviews ?? true)
@@ -88,7 +101,7 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
     reviews,
     team: (reviews && team.trim()) || undefined,
   }
-  const ok = space && validFeed(config) && (!id || !!feed) && s.options.mode === 'browser'
+  const ok = space && validFeed(config) && (!id || !!feed || !!reconnect) && s.options.mode === 'browser'
   function save(e: FormEvent) {
     e.preventDefault()
     if (!ok) return
@@ -104,6 +117,7 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
       const entry = target ? d.data.items[target] : undefined
       if (entry?.kind !== 'folder') return
       entry.github = config
+      delete entry.pendingGitHub
       delete owner.previousGitHub
       d.layout.folders[entry.id] = true
       revealItem(d, entry.id, spaceId)
@@ -133,8 +147,11 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
         </div>
         <h2>GitHub Live Folder</h2>
         <p>
-          Keep open pull requests in {space?.name}. GitHub receives these public search terms every five
-          minutes while you’re browsing. Your sign-in stays separate.
+          {reconnect
+            ? 'Your saved links in “' + folder.name + '” stay in place.'
+            : 'Keep open pull requests in ' + space?.name + '.'}{' '}
+          GitHub receives these public search terms every five minutes while you’re browsing. Your
+          sign-in stays separate.
         </p>
         <label>
           GitHub username
@@ -219,7 +236,13 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
             Cancel
           </button>
           <button type="submit" className="primary" disabled={!ok}>
-            {restoring ? 'Restore Live Folder' : feed ? 'Save' : 'Create Live Folder'}
+            {reconnect
+              ? 'Reconnect Live Folder'
+              : restoring
+                ? 'Restore Live Folder'
+                : feed
+                  ? 'Save'
+                  : 'Create Live Folder'}
           </button>
         </div>
       </form>

@@ -1,0 +1,315 @@
+import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
+import { profileKey } from '../../shared/transfer'
+import { type SwitchExtension } from '../../shared/arcSwitch'
+import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
+import { webURL } from '../../shared/urls'
+import { type SourceFolder, label, directoryName } from './files'
+
+const storeID = /^[a-p]{32}$/
+const permissionKeys = new Map([
+  ['notifications', 'notifications'],
+  ['media_stream_camera', 'media:video'],
+  ['media_stream_mic', 'media:audio'],
+  ['geolocation', 'geolocation'],
+  ['javascript', 'javascript'],
+  ['images', 'images'],
+  ['sound', 'sound'],
+  ['popups', 'popups'],
+  ['clipboard', 'clipboard-read'],
+  ['background_sync', 'background-sync'],
+  ['automatic_downloads', 'automatic-downloads'],
+  ['local_network_access', 'local-network'],
+])
+const engines = new Map<string, SearchEngine>([
+  ['google.com', 'Google'],
+  ['duckduckgo.com', 'DuckDuckGo'],
+  ['bing.com', 'Bing'],
+  ['ecosia.org', 'Ecosia'],
+  ['kagi.com', 'Kagi'],
+  ['perplexity.ai', 'Perplexity'],
+  ['search.brave.com', 'Brave'],
+])
+const hours = new Map<string, number>([
+  ['sixHours', 6],
+  ['twelveHours', 12],
+  ['twentyFourHours', 24],
+  ['sevenDays', 168],
+  ['thirtyDays', 720],
+  ['never', 0],
+])
+
+export function archiveHours(raw: unknown) {
+  const threshold = unwrap(raw)
+  if (typeof threshold === 'number' && [0, 6, 12, 24, 168, 720].includes(threshold)) return threshold
+  return hours.get(
+    string(threshold) || string(dict(threshold).rawValue) || Object.keys(dict(threshold))[0],
+  )
+}
+
+export function profileDirectory(raw: unknown) {
+  const obj = dict(unwrap(raw))
+  if (raw === '' || raw === 'Default' || obj.default === true || Object.hasOwn(obj, 'default'))
+    return 'Default'
+  const key = profileKey(raw)
+  return directoryName(key) ? key : undefined
+}
+
+export function profileInfo(root: Dict) {
+  const result = new Map<string, { name?: string; hours?: number; icon?: string }>()
+  function append(raw: unknown, key?: unknown) {
+    const value = dict(unwrap(raw))
+    const directory = profileDirectory(value.id ?? value.profileID ?? value.profile ?? key ?? value)
+    if (!directory) return
+    const threshold = unwrap(
+      value.autoArchiveTimeThreshold ??
+        value.autoArchiveThreshold ??
+        value.archiveThreshold ??
+        value.archiveTiming ??
+        value.autoArchiveAfter,
+    )
+    const number = archiveHours(threshold)
+    const icon = label(value.emoji ?? dict(value.icon).emoji, 16)
+    result.set(directory, {
+      name: label(value.name ?? value.title, 80) || undefined,
+      hours: number,
+      icon: icon || undefined,
+    })
+  }
+  for (const source of [root.profiles, root.profileData, root.profilesByID]) {
+    if (
+      Array.isArray(source) &&
+      source.every((x) => {
+        const v = dict(x)
+        return v.id || v.name || v.profileID || v.profile
+      })
+    )
+      source.forEach((x) => append(x))
+    else for (const [key, value] of pairs(source)) append(value, key)
+  }
+  return result
+}
+
+export function localProfiles(files: SourceFolder) {
+  const cache = dict(dict(files.json(['User Data', 'Local State']).profile).info_cache)
+  const names = new Map<string, string>()
+  for (const [key, row] of Object.entries(cache)) {
+    if (directoryName(key)) names.set(key, label(dict(row).name, 80) || key)
+  }
+  const dirs = files.optional('User Data', () => files.directories(['User Data'])) ?? []
+  const userProfiles = dirs.filter(
+    (dir) => directoryName(dir) && (/^Profile \d+$/.test(dir) || dir === 'Default' || names.has(dir)),
+  )
+  for (const dir of userProfiles) {
+    if (!names.has(dir)) names.set(dir, dir)
+  }
+  return names
+}
+
+function extLabel(
+  files: SourceFolder,
+  directory: string,
+  id: string,
+  name: string,
+  manifest: Dict,
+  version: string,
+) {
+  const key = /^__MSG_([a-zA-Z0-9_@-]{1,100})__$/i.exec(name)?.[1]
+  if (!key) return name || id
+  const language = string(manifest.default_locale) || 'en'
+  if (!/^[a-zA-Z_-]{2,20}$/.test(language) || !/^\d+(?:\.\d+){0,3}$/.test(version)) return id
+  const root = ['User Data', directory, 'Extensions', id]
+  const dir = files
+    .optional('Extension name', () => files.directories(root))
+    ?.find((s) => s === version || s === version + '_0')
+  if (!dir) return id
+  const messages = files.json(
+    [...root, dir, '_locales', language, 'messages.json'],
+    1024 * 1024,
+    'Extension name',
+  )
+  return label(dict(messages[key]).message, 120) || id
+}
+
+// Retain the identity and order for the installation checklist. A source
+// manifest, extension path, service worker, storage or permission is never
+// installed. A fresh signed store package must be reviewed separately.
+function extensions(files: SourceFolder, directory: string, prefs: Dict, secure: Dict) {
+  const settings = {
+    ...dict(dict(prefs.extensions).settings),
+    ...dict(dict(secure.extensions).settings),
+  }
+  const pins = list(
+    dict(prefs.extensions).pinned_extensions ?? dict(secure.extensions).pinned_extensions,
+  )
+  const order = new Map(
+    pins.filter((x) => typeof x === 'string' && storeID.test(x)).map((id, i) => [id, i]),
+  )
+  const result: SwitchExtension[] = []
+  for (const [id, value] of Object.entries(settings)) {
+    const row = dict(value)
+    if (
+      !storeID.test(id) ||
+      [5, 10].includes(Number(row.location)) ||
+      row.was_installed_by_default === true
+    )
+      continue
+    const manifest = dict(row.manifest)
+    if ((!row.path && !manifest.name) || manifest.theme) continue
+    const version = label(manifest.version, 40)
+    const name = extLabel(files, directory, id, label(manifest.name), manifest, version)
+    const enabled =
+      row.state !== 0 &&
+      row.state !== 2 &&
+      !list(row.disable_reasons).length &&
+      !(typeof row.disable_reasons === 'number' && row.disable_reasons > 0)
+    const store =
+      (row.location === 1 || row.from_webstore === true) &&
+      row.location !== 4 &&
+      row.location !== 8 &&
+      (row.from_webstore === true ||
+        manifest.update_url === 'https://clients2.google.com/service/update2/crx')
+    result.push({ id, name, version, enabled, pinned: order.has(id), store })
+    if (result.length >= 256) {
+      files.problem(directory + ' · Only the first 256 extensions were listed.')
+      break
+    }
+  }
+  return result.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
+}
+
+function zoomLevel(raw: unknown) {
+  const level = dict(raw).zoom_level ?? raw
+  if (typeof level === 'number' && Number.isFinite(level) && level >= -8 && level <= 9)
+    return Math.max(0.25, Math.min(5, Math.round(100 * Math.pow(1.2, level)) / 100))
+  return
+}
+export function normalizeSite(raw: string) {
+  const address = webURL(raw)
+  if (
+    !address ||
+    address.pathname !== '/' ||
+    address.search ||
+    address.hash ||
+    address.host.includes('*') ||
+    (address.host.includes('[') && !address.host.startsWith('['))
+  )
+    return
+  return address.origin
+}
+export function validHost(value: unknown) {
+  const host = string(value)
+  return host.length <= 253 && host === webURL('https://' + host)?.hostname && !host.includes('*')
+    ? host
+    : undefined
+}
+export function profilePreferences(
+  prefs: Dict,
+  secure: Dict,
+  arc?: { hours?: number; icon?: string },
+  developer?: Dict,
+) {
+  const changes: Partial<Profile> = {}
+  let count = 0
+  if (arc?.icon && /\p{Extended_Pictographic}/u.test(arc.icon)) {
+    changes.icon = arc.icon
+    count++
+  }
+  if (arc?.hours !== undefined) {
+    changes.archiveHours = arc.hours
+    count++
+  }
+  const provider = dict(
+    dict(secure.default_search_provider_data ?? prefs.default_search_provider_data).template_url_data,
+  )
+  const engine = engines.get((webURL(string(provider.url))?.hostname ?? '').replace(/^www\./, ''))
+  if (engine) {
+    changes.engine = engine
+    count++
+  }
+  if (typeof dict(prefs.download).prompt_for_download === 'boolean') {
+    changes.askDownload = !!dict(prefs.download).prompt_for_download
+    count++
+  }
+  if (dict(prefs.search).suggest_enabled === false) {
+    changes.suggest = false
+    count++
+  }
+  const profile = dict(prefs.profile)
+  const sites: Record<string, SitePreferences> = {}
+  const limits = new Set<string>()
+  let siteCount = 0
+  function site(origin: string) {
+    if (!sites[origin]) {
+      if (siteCount >= 10000) return
+      siteCount++
+      sites[origin] = {}
+    }
+    return sites[origin]
+  }
+  for (const [key, name] of permissionKeys) {
+    if (dict(profile.default_content_setting_values)[key] === 2) limits.add(name)
+    const exceptions = dict(dict(dict(profile.content_settings).exceptions)[key])
+    for (const [address, value] of Object.entries(exceptions)) {
+      // Never grant permission from an imported file. Only a block for an
+      // exact origin and every embedder can be represented without expansion.
+      if (dict(value).setting !== 2 || !address.endsWith(',*')) continue
+      const origin = normalizeSite(address.slice(0, -2))
+      const target = origin && site(origin)
+      if (!target) continue
+      ;(target.permissions ??= {})[name] = 'deny'
+      if (name === 'sound') target.muted = true
+    }
+  }
+  const partition = dict(dict(prefs.partition).per_host_zoom_levels)
+  const levels = [...Object.values(partition), profile.per_host_zoom_levels]
+  for (const raw of levels)
+    for (const [key, item] of Object.entries(dict(raw))) {
+      const host = validHost(key)
+      const zoom = zoomLevel(item)
+      if (!host || zoom === undefined) continue
+      for (const protocol of ['https://', 'http://']) {
+        const entry = site(protocol + host)
+        if (entry) entry.zoom = zoom
+      }
+    }
+  if (developer)
+    for (const [k, on] of [
+      ['enabledHosts', true],
+      ['disabledDefaultHosts', false],
+    ] as const) {
+      for (const raw of list(developer[k])) {
+        const host = validHost(raw)
+        if (!host) continue
+        for (const protocol of ['https://', 'http://']) {
+          const entry = site(protocol + host)
+          if (entry) entry.developer = on
+        }
+      }
+    }
+  if (limits.size) changes.blockedPermissions = [...limits]
+  if (siteCount) changes.sites = sites
+  return { changes, count: count + limits.size + siteCount }
+}
+
+export function readProfile(
+  files: SourceFolder,
+  directory: string,
+  arc?: { hours?: number; icon?: string },
+  developer?: Dict,
+) {
+  const p = files.json(
+    ['User Data', directory, 'Preferences'],
+    32 * 1024 * 1024,
+    directory + ' preferences',
+  )
+  const s = files.json(
+    ['User Data', directory, 'Secure Preferences'],
+    32 * 1024 * 1024,
+    directory + ' extension list',
+  )
+  return {
+    ...profilePreferences(p, s, arc, developer),
+    extensions: extensions(files, directory, p, s),
+    name: label(dict(p.profile).name, 80),
+  }
+}

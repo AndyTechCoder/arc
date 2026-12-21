@@ -1,16 +1,19 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { ArchiveEntry } from '../../shared/types'
+import type { ArchiveEntry, Download } from '../../shared/types'
+type Row = ArchiveEntry | Download
+function date(item: Row) {
+  return 'when' in item ? item.when : item.started
+}
 
-// These match the measured heights in library.css. Download rows expand
-// while a transfer is in progress, so only Archived Tabs use this layout.
+// Both lists have 56-point rows. Download progress overlays the row.
 const row = 56
 const heading = 27
-function positions(items: ArchiveEntry[]) {
+function positions<T extends Row>(items: T[]) {
   let height = 0
   let previous: number | undefined
   const rows = items.map((entry, index) => {
-    const date = new Date(entry.when)
-    const localDate = date.setHours(0, 0, 0, 0)
+    const instant = new Date(date(entry))
+    const localDate = instant.setHours(0, 0, 0, 0)
     const header = previous !== localDate
     previous = localDate
     const top = height
@@ -30,20 +33,22 @@ function positions(items: ArchiveEntry[]) {
   return { height, rows, at }
 }
 
-export function ArchiveRows({
+export function ArchiveRows<T extends Row>({
+  label = 'Archived Tabs',
   items,
   day,
   children,
 }: {
-  items: ArchiveEntry[]
+  items: T[]
+  label?: string
   day: (ms: number) => string
-  children: (item: ArchiveEntry) => ReactNode
+  children: (item: T) => ReactNode
 }) {
   const layout = useMemo(() => positions(items), [items])
   const list = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState({ start: 0, end: 24 })
   const [focus, setFocus] = useState<string>()
-  const anchor = useRef<{ entry: ArchiveEntry; offset: number } | undefined>(undefined)
+  const anchor = useRef<{ entry: T; offset: number } | undefined>(undefined)
 
   useLayoutEffect(() => {
     const scroll = list.current!.parentElement!
@@ -91,7 +96,7 @@ export function ArchiveRows({
       ref={list}
       style={{ height: layout.height + 10 }}
       role="list"
-      aria-label="Archived Tabs"
+      aria-label={label}
     >
       {visible.map(({ entry, index, header, top }) => (
         <div
@@ -108,7 +113,7 @@ export function ArchiveRows({
             if (!list.current?.contains(event.relatedTarget)) setFocus(undefined)
           }}
         >
-          {header && <h4>{day(entry.when)}</h4>}
+          {header && <h4>{day(date(entry))}</h4>}
           {children(entry)}
         </div>
       ))}

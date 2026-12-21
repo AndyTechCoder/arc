@@ -1,4 +1,54 @@
-export type ManagerSection = 'passwords' | 'cards'
+export type ManagerSection = 'passwords' | 'cards' | 'addresses'
+export const addressFields = {
+  name: 'Full name',
+  'given-name': 'First name',
+  'additional-name': 'Middle name',
+  'family-name': 'Last name',
+  organization: 'Organization',
+  'address-line1': 'Address line 1',
+  'address-line2': 'Address line 2',
+  'address-line3': 'Address line 3',
+  'address-level2': 'City',
+  'address-level1': 'State or region',
+  'postal-code': 'Postal code',
+  country: 'Country code',
+  email: 'Email',
+  tel: 'Phone number',
+}
+export type AddressField = keyof typeof addressFields
+export type AddressFields = Partial<Record<AddressField, string>>
+export interface SavedAddress {
+  id: string
+  kind: 'addresses'
+  fields: AddressFields
+}
+export function normalizeAddress(fields: AddressFields) {
+  const clean: AddressFields = {}
+  for (const key of Object.keys(addressFields) as AddressField[]) {
+    const value = fields?.[key]
+    if (value === undefined || value === '') continue
+    if (typeof value !== 'string' || value.length > 512 || /[\p{Cc}\p{Bidi_Control}]/u.test(value))
+      return
+    const text = value.trim()
+    if (text) clean[key] = text
+  }
+  return Object.keys(clean).length ? clean : undefined
+}
+export function addressName(f: AddressFields) {
+  return f.name || [f['given-name'], f['additional-name'], f['family-name']].filter(Boolean).join(' ')
+}
+export function addressLabel(f: AddressFields) {
+  const values = [
+    addressName(f),
+    f.organization,
+    f['address-line1'],
+    f['address-level2'],
+    f.email,
+    f.tel,
+    f.country,
+  ].filter(Boolean) as string[]
+  return { title: values.shift() || 'Address', subtitle: values.slice(0, 3).join(' · ') }
+}
 
 export interface SavedLogin {
   kind: 'passwords'
@@ -17,7 +67,7 @@ export interface SavedCard {
   month: number
   year: number
 }
-export type SavedEntry = SavedLogin | SavedCard
+export type SavedEntry = SavedLogin | SavedCard | SavedAddress
 export type EntryDescription = {
   id: string
   title: string
@@ -25,7 +75,17 @@ export type EntryDescription = {
   kind: ManagerSection
 }
 
+export type ImportReview = {
+  id: string
+  ready: number
+  unsupported: number
+  conflicts: number
+  duplicates: number
+}
+
 export type ManagerRequest =
+  | { op: 'choosePasswords' | 'chooseAddresses' | 'cancelImport' }
+  | { op: 'importPasswords' | 'importAddresses'; id: string }
   | { op: 'state' | 'lock' }
   | { op: 'create' | 'unlock'; phrase: string }
   | { op: 'change'; phrase: string; current: string }
@@ -38,11 +98,15 @@ export type ManagerView = {
   items: EntryDescription[]
   error?: string
   entry?: SavedEntry
+  chosen?: boolean
+  review?: ImportReview
+  imported?: number
 }
 
 export type ManagerInfo = {
   profile: string
   section: ManagerSection
+  fromSwitch?: boolean
   dark: boolean
   destination?: import('./formFields').FillDestination
 }
@@ -103,6 +167,7 @@ export function currentCard(card: Pick<SavedCard, 'year' | 'month'>, now = new D
 }
 
 export function blankEntry(kind: ManagerSection): SavedEntry {
+  if (kind === 'addresses') return { id: '', kind, fields: {} }
   return kind === 'passwords'
     ? { kind, id: '', site: '', username: '', password: '', note: '' }
     : {

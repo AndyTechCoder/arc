@@ -1,6 +1,8 @@
-import { currentCard, type SavedEntry } from './savedData'
+import { currentCard, addressFields, addressName, type AddressField, type SavedEntry } from './savedData'
 
 export const fieldNames = {
+  ...addressFields,
+  'street-address': 'Street address',
   password: 'Password',
   username: 'Username',
   'cc-number': 'Card Number',
@@ -11,6 +13,8 @@ export const fieldNames = {
 }
 export type FormField = keyof typeof fieldNames
 export type FillDestination = { field: FormField; origin: string }
+export const isAddress = (field: string): field is AddressField | 'street-address' =>
+  Object.hasOwn(addressFields, field) || field === 'street-address'
 export const isCard = (field: FormField) => field.startsWith('cc-')
 
 export function fieldContent(destination: FillDestination, item: SavedEntry) {
@@ -20,6 +24,14 @@ export function fieldContent(destination: FillDestination, item: SavedEntry) {
     if (field === 'password') return item.password
     if (field === 'username') return item.username
     return
+  }
+  if (item.kind === 'addresses') {
+    if (!isAddress(field)) return
+    const f = item.fields
+    if (field === 'name') return addressName(f)
+    if (field === 'street-address')
+      return [f['address-line1'], f['address-line2'], f['address-line3']].filter(Boolean).join(', ')
+    return f[field]
   }
   if (!currentCard(item)) return
   const month = String(item.month).padStart(2, '0')

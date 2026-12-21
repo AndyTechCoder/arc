@@ -45,6 +45,13 @@ static napi_value hasSpaces(napi_env env, napi_callback_info info) {
   return result;
 }
 
+static napi_value arcRunning(napi_env env, napi_callback_info info) {
+  BOOL running = [NSRunningApplication runningApplicationsWithBundleIdentifier:@"company.thebrowser.Browser"].count > 0;
+  napi_value result;
+  if (napi_get_boolean(env, running, &result) != napi_ok) return NULL;
+  return result;
+}
+
 bool arcHasLiveScroll(void);
 
 static napi_value feedback(napi_env env, napi_callback_info info) {
@@ -195,6 +202,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_value handler;
   if (napi_create_function(env, "editMenu", NAPI_AUTO_LENGTH, editMenu, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "editMenu", handler) != napi_ok) return NULL;
+  if (napi_create_function(env, "arcRunning", NAPI_AUTO_LENGTH, arcRunning, NULL, &handler) != napi_ok ||
+      napi_set_named_property(env, exports, "arcRunning", handler) != napi_ok) return NULL;
   if (napi_create_function(env, "hasSpaces", NAPI_AUTO_LENGTH, hasSpaces, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "hasSpaces", handler) != napi_ok) return NULL;
   if (napi_create_function(env, "begin", NAPI_AUTO_LENGTH, begin, NULL, &handler) != napi_ok ||

@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron'
-import { type FormField, fieldNames } from '../shared/formFields'
+import { type FormField, fieldNames, isAddress } from '../shared/formFields'
 
 // Keep just the node clicked by the person using the browser. No form scan,
 // input listener or site-provided value participates in this operation.
@@ -13,6 +13,8 @@ function fieldType(input: HTMLInputElement): FormField | undefined {
       autocomplete === 'off')
   )
     return 'password'
+  if (autocomplete && isAddress(autocomplete) && ['text', 'tel', 'email'].includes(input.type))
+    return autocomplete
   if (autocomplete === 'username' && (input.type === 'email' || input.type === 'text')) return 'username'
   if (
     autocomplete?.startsWith('cc-') &&

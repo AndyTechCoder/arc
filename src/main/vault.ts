@@ -1,6 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scrypt } from 'node:crypto'
 import {
   loginOrigin,
+  normalizeAddress,
+  addressLabel,
   cardNumber,
   cardName,
   currentCard,
@@ -10,6 +12,8 @@ import {
   type SavedEntry,
 } from '../shared/savedData'
 
+import { prepareAddresses, invalidAddressFile } from './addressImport'
+import { preparePasswords, invalidCsv } from './passwordExport'
 import { fieldContent, type FillDestination } from '../shared/formFields'
 
 type Access = {
@@ -37,6 +41,11 @@ function sanitize(entry: SavedEntry): SavedEntry {
       note: requireString(entry.note, 2048),
     }
   }
+  if (entry.kind === 'addresses') {
+    const fields = normalizeAddress(entry.fields)
+    if (!fields) throw new InputError('Enter an address, name or contact detail.')
+    return { kind: entry.kind, id, fields }
+  }
   if (entry.kind !== 'cards') throw new InputError('Choose a type of entry.')
   const number = cardNumber(requireString(entry.number, 32))
   if (!number) throw new InputError('Check the card number.')
@@ -55,6 +64,7 @@ function sanitize(entry: SavedEntry): SavedEntry {
 
 function summary(entry: SavedEntry): EntryDescription {
   const { id, kind } = entry
+  if (entry.kind === 'addresses') return { id, kind, ...addressLabel(entry.fields) }
   return entry.kind === 'passwords'
     ? { id, kind, title: new URL(entry.site).host, subtitle: entry.username }
     : {
@@ -98,6 +108,13 @@ function unpack(encoded: unknown) {
 export class Vault {
   private key?: Buffer
   private current?: string
+  private pending?: {
+    type: 'importPasswords' | 'importAddresses'
+    id: string
+    base: string
+    sealed: string
+    count: number
+  }
   private generation = 0
   private busy = false
   private readonly context: Buffer
@@ -129,6 +146,12 @@ export class Vault {
   }
 
   private save(entries: SavedEntry[], key: Buffer, salt: Buffer) {
+    const sealed = this.seal(entries, key, salt)
+    this.disk.save(sealed)
+    this.current = sealed
+  }
+
+  private seal(entries: SavedEntry[], key: Buffer, salt: Buffer) {
     const nonce = randomBytes(12)
     const encoder = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 })
     encoder.setAAD(this.context)
@@ -144,14 +167,60 @@ export class Vault {
         encoder.getAuthTag(),
         encrypted,
       ]).toString('base64')
-      this.disk.save(sealed)
-      this.current = sealed
+      return sealed
     } finally {
       clear.fill(0)
     }
   }
 
+  // Only an authenticated, non-fill Password Manager can stage a CSV.
+  // Keep the exact reviewed candidate encrypted in memory until confirmation.
+  previewPasswords(bytes: Buffer) {
+    return this.previewImport(bytes)
+  }
+  previewAddresses(path: string) {
+    return this.previewImport(path)
+  }
+  private previewImport(input: string | Buffer): ManagerView {
+    this.pending = undefined
+    try {
+      if (
+        this.busy ||
+        this.destination ||
+        !this.key ||
+        !this.current ||
+        this.disk.read() !== this.current
+      )
+        return this.status('Unlock this Profile before importing.')
+      const entries = this.read(this.key, this.current)
+      const { review, additions } =
+        typeof input === 'string' ? prepareAddresses(input, entries) : preparePasswords(input, entries)
+      if (review.ready) {
+        const sealed = this.seal([...entries, ...additions], this.key, unpack(this.current).salt)
+        this.pending = {
+          type: typeof input === 'string' ? 'importAddresses' : 'importPasswords',
+          id: review.id,
+          base: this.current,
+          sealed,
+          count: review.ready,
+        }
+      }
+      return { ...this.status(), review }
+    } catch (error) {
+      return this.status(
+        error instanceof InputError
+          ? error.message
+          : typeof input === 'string'
+            ? invalidAddressFile
+            : invalidCsv,
+      )
+    } finally {
+      if (typeof input !== 'string') input.fill(0)
+    }
+  }
+
   lock() {
+    this.pending = undefined
     this.generation++
     this.key?.fill(0)
     this.key = undefined
@@ -219,12 +288,32 @@ export class Vault {
   }
 
   async request(command: ManagerRequest): Promise<ManagerView> {
+    if (command?.op === 'cancelImport') {
+      this.pending = undefined
+      return this.status()
+    }
     if (command?.op === 'lock') this.lock()
     if (command?.op === 'state' || command?.op === 'lock') return this.status()
     if (this.destination && command?.op !== 'unlock') return this.status('Choose a matching entry.')
     if (this.busy) return this.status('Please wait for the previous request.')
     this.busy = true
     try {
+      const pending = this.pending
+      this.pending = undefined
+      if (command.op === 'importPasswords' || command.op === 'importAddresses') {
+        if (
+          !pending ||
+          pending.type !== command.op ||
+          !this.key ||
+          pending.id !== command.id ||
+          pending.base !== this.current ||
+          this.disk.read() !== pending.base
+        )
+          throw new InputError('The preview expired. Choose the file again.')
+        this.disk.save(pending.sealed)
+        this.current = pending.sealed
+        return { ...this.status(), imported: pending.count }
+      }
       if (command.op === 'create' || command.op === 'unlock' || command.op === 'change') {
         await this.authenticate(
           command.op,
@@ -250,7 +339,9 @@ export class Vault {
             e.id !== item.id &&
             (item.kind === 'passwords'
               ? e.kind === 'passwords' && e.site === item.site && e.username === item.username
-              : e.kind === 'cards' && e.number === item.number),
+              : item.kind === 'addresses'
+                ? e.kind === 'addresses' && JSON.stringify(item.fields) === JSON.stringify(e.fields)
+                : e.kind === 'cards' && e.number === item.number),
         )
         if (repeated) throw new InputError('This entry is already saved. Edit the existing one instead.')
         if (at < 0) entries.push(item)

@@ -1,0 +1,289 @@
+import { dict, list, pairs, records, string, unwrap, type Dict } from '../../shared/arcFormat'
+import {
+  shortcutIndex,
+  keyFor,
+  validShortcut,
+  normalizeStroke,
+  shortcutConflicts,
+} from '../../shared/commands'
+import type { Preferences } from '../../shared/types'
+import { MIN_WIDTH, MAX_WIDTH } from '../../shared/sidebar'
+import type { SwitchReport } from '../../shared/arcSwitch'
+import { label } from './files'
+
+export function arcMillis(value: unknown, now = Date.now()) {
+  const v = unwrap(value)
+  const at =
+    typeof v === 'number'
+      ? Math.round((v + 978307200) * 1000)
+      : typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v)
+        ? Date.parse(v)
+        : NaN
+  return Number.isSafeInteger(at) && at > 0 && at <= now + 86400000 ? Math.min(now, at) : 0
+}
+function name(v: unknown, depth = 0): string {
+  const data = unwrap(v)
+  const text = string(data)
+  if (text) return /^[a-f0-9-]{36}$/i.test(text) ? text.toLowerCase() : text
+  if (depth >= 6) return ''
+  const row = dict(data)
+  return name(
+    row.id ?? row.rawValue ?? row.sidebarItemID ?? row.itemID ?? row.sidebar ?? row.webContent,
+    depth + 1,
+  )
+}
+export const itemKey = (id: string) => name(id)
+function dataRows(source: unknown) {
+  return Array.isArray(source) && source.every((v) => v && typeof v === 'object' && !Array.isArray(v))
+    ? source.map(dict)
+    : records(source)
+}
+function windowData(row: Dict) {
+  const expanded = new Set<string>()
+  const dates = new Map<string, number>()
+  const created = new Map<string, number>()
+  const peeked = new Map<string, string[]>()
+  const recent = new Map<string, string>()
+  const layout: NonNullable<SwitchReport['layout']> = {}
+  const width = row.sidebarWidth
+  if (typeof width === 'number' && Number.isFinite(width) && width > 0)
+    layout.sidebarWidth = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width))
+  const mode = string(row.sidebarMode) || Object.keys(dict(row.sidebarMode))[0]
+  if (['anchored', 'hidden', 'floating', 'collapsed'].includes(mode))
+    layout.sidebarHidden = mode !== 'anchored'
+  const toolbar = row.toolbarVisible ?? row.isToolbarVisible ?? row.topBarDisplayedPreference
+  if (typeof toolbar === 'boolean') layout.toolbar = toolbar
+  for (const [key, value] of pairs(row.expandedItems)) {
+    const id = name(key)
+    if (!id) continue
+    if (Object.hasOwn(dict(value), 'expanded') || value === 'expanded' || value === true)
+      expanded.add(id)
+    const visible = list(unwrap(dict(value).peeked))
+      .map(itemKeyOf)
+      .filter(Boolean)
+    if (visible.length) peeked.set(id, visible)
+  }
+  for (const v of list(row.expandedItemIDs)) if (name(v)) expanded.add(name(v))
+  for (const [key, v] of pairs(row.itemLastActiveDates)) {
+    const time = arcMillis(v)
+    if (time && name(key)) dates.set(name(key), time)
+  }
+  for (const [key, v] of pairs(row.itemCreatedDates)) {
+    const time = arcMillis(v)
+    if (time && name(key)) created.set(name(key), time)
+  }
+  for (const [key, v] of pairs(row.lastActiveTabsPerSpace)) {
+    if (name(key) && name(v)) recent.set(name(key), name(v))
+  }
+  const collapsed = new Set(list(row.spacesWithCollapsedPinnedSections).map(itemKeyOf))
+  const focus = name(row.focusedSpaceID) || name(row.lastFocusedSpaceID)
+  const contents = dict(unwrap(dict(unwrap(row.windowContents)).webContent))
+  const active = name(
+    row.focusedItemID ??
+      row.focusedSidebarItemID ??
+      row.activeItemID ??
+      row.focusedTabID ??
+      row.focusedContentID ??
+      contents.focusedContentID,
+  )
+  if (focus && active) recent.set(focus, active)
+  return { layout, expanded, peeked, dates, created, recent, collapsed, focus, active }
+}
+function itemKeyOf(value: unknown) {
+  return name(value)
+}
+export type ArcWindow = ReturnType<typeof windowData>
+
+export function readLayout(source: Dict) {
+  const focused = name(source.focusedWindowID ?? source.lastFocusedWindowID)
+  const regular = dataRows(source.windows).filter((v) => {
+    const contents = dict(unwrap(v.windowContents))
+    return (
+      v.isIncognito !== true &&
+      v.isPrivate !== true &&
+      !['little', 'littleArc', 'standaloneSidebar', 'incognito', 'private'].some((k) =>
+        Object.hasOwn(contents, k),
+      ) &&
+      !!(v.focusedSpaceID || v.sidebarWidth || v.expandedItems)
+    )
+  })
+  const index = regular.findIndex((v) => focused && name(v.id) === focused)
+  if (index > 0) regular.unshift(...regular.splice(index, 1))
+  const windows = regular.slice(0, 20).map(windowData)
+  return { ...(windows[0] ?? windowData({})), count: regular.length, windows }
+}
+
+const shortcuts = new Map(
+  Object.entries({
+    newBlankWindow: 'blank',
+    newIncognitoWindow: 'incognito',
+    archiveTab: 'close',
+    reopenClosedTab: 'reopen',
+    reopenLastClosedTab: 'reopen',
+    pinTab: 'pin',
+    duplicateCurrentTab: 'duplicate',
+    renameCurrentTab: 'rename',
+    resetTab: 'reset',
+    resetCurrentTab: 'reset',
+    replacePinnedTab: 'replacePin',
+    addressBar: 'location',
+    typeTravel: 'location',
+    toggleSidebar: 'sidebar',
+    toggleToolbar: 'toolbar',
+    focusNextSpace: 'nextSpace',
+    focusPreviousSpace: 'previousSpace',
+    goBack: 'back',
+    goForward: 'forward',
+    goBack_Alternate: 'alternate:back',
+    goForward_Alternate: 'alternate:forward',
+    reloadPage: 'reload',
+    forceReloadPage: 'forceReload',
+    stopLoading: 'stop',
+    findPrevious: 'findPrev',
+    findAndReplace: 'findReplace',
+    copyCurrentURL: 'copy',
+    viewArchive: 'archive',
+    viewHistory: 'history',
+    viewDownloads: 'downloads',
+    viewLibrary: 'library',
+    viewPreferences: 'settings',
+    developerTools: 'devtools',
+    inspectElements: 'inspect',
+    viewSource: 'source',
+    printPage: 'print',
+    savePageAs: 'save',
+    capturePage: 'capture',
+    captureFullPage: 'captureFull',
+    addSplitView: 'split',
+    removeSplitView: 'removePane',
+    showLittleArc: 'little',
+    newNoteInSplitView: 'noteSplit',
+    pasteAndMatchStyle: 'pasteMatch',
+    javaScriptConsole: 'console',
+    networkInspector: 'network',
+    openSpaceManager: 'manageSpaces',
+    selectNextTab: 'nextTab',
+    selectPreviousTab: 'previousTab',
+    cycleTabForward: 'cycleForward',
+    cycleTabBackward: 'cycleBackward',
+    expandAllFolders: 'expandFolders',
+    collapseAllFolders: 'collapseFolders',
+    switchToNextWindowPane: 'focusNextPane',
+    switchToPreviousWindowPane: 'focusPreviousPane',
+    useSelectionForFind: 'findSelection',
+    separateTabFromSplitView: 'separate',
+    revealTabInSidebar: 'reveal',
+    developerTools_Alternate: 'alternate:devtools',
+    openExtensionsPicker: 'openExtensions',
+  }),
+)
+const keys = new Map(
+  Object.entries({
+    ' ': 'Space',
+    '\r': 'Enter',
+    '\t': 'Tab',
+    '\x1b': 'Escape',
+    '\b': 'Backspace',
+    '\x7f': 'Backspace',
+    '\uf700': 'Up',
+    '\uf701': 'Down',
+    '\uf702': 'Left',
+    '\uf703': 'Right',
+    '\uf728': 'Delete',
+    '\uf729': 'Home',
+    '\uf72b': 'End',
+    '\uf72c': 'PageUp',
+    '\uf72d': 'PageDown',
+    '+': '=',
+  }),
+)
+function stroke(row: Dict) {
+  const key = string(unwrap(row.keyEquivalent))
+  const mask = unwrap(row.deviceIndependentModifierFlags)
+  if (
+    key.length !== 1 ||
+    typeof mask !== 'number' ||
+    !Number.isSafeInteger(mask) ||
+    mask < 0 ||
+    mask > 0xffffff
+  )
+    return
+  const fn = key.charCodeAt(0) - 0xf703
+  const symbol = keys.get(key) ?? (fn > 0 && fn <= 24 ? 'F' + fn : key.toUpperCase())
+  const value = [
+    mask & 0x100000 ? 'Mod' : '',
+    mask & 0x40000 ? 'Ctrl' : '',
+    mask & 0x80000 ? 'Alt' : '',
+    mask & 0x20000 ? 'Shift' : '',
+    symbol,
+  ]
+    .filter(Boolean)
+    .join('+')
+  return validShortcut(value) ? value : undefined
+}
+
+function actionID(raw: unknown) {
+  const rawID = string(raw) || name(dict(raw).identifier ?? raw)
+  const numbered = rawID.replace(/^(item|space)([1-9])$/, '$1:$2')
+  const id = shortcuts.get(rawID) ?? numbered
+  return shortcutIndex.has(id) && !['littleGlobal', 'globalLittle'].includes(id) ? id : undefined
+}
+export function readShortcuts(root: Dict) {
+  const entries = root.userOverrides ?? root.bindings ?? root.keyBindings
+  const result: Preferences['shortcuts'] = {}
+  const priorities: Preferences['priorities'] = {}
+  const labels: string[] = []
+  let skipped = 0
+  const sequence: [unknown, unknown][] =
+    Array.isArray(entries) && entries.every((x) => !!dict(x).action || !!dict(x).identifier)
+      ? entries.map((v) => [dict(v).action ?? dict(v).identifier, v])
+      : pairs(entries)
+  for (const [identifier, input] of sequence.slice(0, 2000)) {
+    const raw = dict(unwrap(input))
+    const row = dict(unwrap(raw.binding ?? raw))
+    const id = actionID(identifier)
+    if (!id) {
+      skipped++
+      continue
+    }
+    const value = stroke(dict(unwrap(row.shortcut ?? row)))
+    const priority = string(row.priority) || Object.keys(dict(row.priority))[0]
+    const labelText = label(shortcutIndex.get(id)?.title)
+    const priorityKey =
+      priority === 'overrideWebView' || priority === 'browser'
+        ? 'browser'
+        : priority === 'web'
+          ? 'web'
+          : priority === 'both'
+            ? 'both'
+            : undefined
+    if (priorityKey) priorities[id] = priorityKey
+    if (value && normalizeStroke(value, true) !== normalizeStroke(keyFor(id), true)) result[id] = value
+    else if (!priorityKey && !value) skipped++
+    if (priorityKey || result[id]) labels.push(labelText)
+  }
+  return { shortcuts: result, priorities, labels, skipped }
+}
+
+// Key swaps are valid when both sides migrate. Check the final set, and
+// repeat after removing a conflict because restoring defaults can expose
+// another collision. Never unbind an existing action silently.
+export function applyShortcuts(current: Preferences, incoming: ReturnType<typeof readShortcuts>) {
+  const picked = { ...incoming.shortcuts }
+  let count = 0
+  while (true) {
+    const conflicts = shortcutConflicts({ ...current.shortcuts, ...picked }, true)
+    const remove = Object.keys(picked).filter((id) => conflicts.has(id))
+    if (!remove.length) break
+    for (const id of remove) delete picked[id]
+  }
+  for (const [id, value] of Object.entries(picked)) {
+    current.shortcuts[id] = value
+    count++
+  }
+  for (const [id, value] of Object.entries(incoming.priorities)) {
+    current.priorities[id] = value
+    if (!picked[id]) count++
+  }
+  return count
+}

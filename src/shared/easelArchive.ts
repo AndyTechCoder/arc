@@ -2,6 +2,7 @@ import { unzipSync, strFromU8 } from 'fflate'
 import { dict, list, string, type Dict } from './arcFormat'
 import { easelWidth, defaultShade, shades, shadeColor, textFaces, textStyles, type Frame } from './easel'
 import type { Easel, EaselObject, ID } from './types'
+import { documentSource } from './documentLinks'
 import { webURL } from './urls'
 
 // Archives are untrusted. Import data only. No scripts, pages, local IDs,
@@ -196,6 +197,8 @@ function parseDocument(
     palette: d.palette === 'chill' || (original && d.palette !== 'vibrant') ? 'chill' : 'vibrant',
     objects: [],
   }
+  const source = documentSource(d.easelID ?? d.easelId ?? d.id)
+  if (source) doc.arcSource = source
   if (d.guides === false) doc.guides = false
   const heading = frame(d.titleFrame)
   if (d.titleFrame === null || original) doc.titleFrame = null

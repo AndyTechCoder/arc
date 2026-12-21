@@ -12,6 +12,7 @@ import { TranslateBubble } from './browser/Translation'
 import { SiteControl, SplitMenu } from './browser/SiteControl'
 import { OpenIn } from './browser/LittleArc'
 import { NewSpace } from './spaces/NewSpace'
+import { SwitchArc } from './setup/SwitchArc'
 import { RestoreData } from './setup/RestoreData'
 import { ImportStart, ImportPreview } from './setup/Import'
 import { SpaceDialog, ChooseIcon, ProfilePicker } from './spaces/Spaces'
@@ -62,6 +63,8 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
       return <CastDialog key={p.id} panel={p} />
     case 'presentScreen':
       return <ScreenPicker key={p.question.id} question={p.question} />
+    case 'switchArc':
+      return <SwitchArc />
     case 'restoreData':
       return <RestoreData />
     case 'import':

@@ -1,0 +1,98 @@
+import type { ArcDocumentLink, ID, Note } from '../../shared/types'
+import type { ImportSpace, ImportItem } from '../../shared/transfer'
+import { documentSource } from '../../shared/documentLinks'
+import { dict, unwrap, string, type Dict } from '../../shared/arcFormat'
+import { MB, label, type SourceFolder } from './files'
+import { arcMillis } from './layout'
+import { profileDirectory } from './profiles'
+
+function noteText(row: Dict) {
+  for (const key of ['body', 'text', 'plainText', 'attributedString', 'content']) {
+    const value = unwrap(row[key])
+    const text = typeof value === 'string' ? value : dict(value).string
+    if (typeof text === 'string' && text.length <= 1_000_000 && !text.includes('\0')) return text
+  }
+  return undefined
+}
+
+// Only documents referenced in the user's selected sidebar are eligible.
+// An opaque ID can match an existing, regular file in this one directory.
+// Paths, HTML, external image URLs and rich-text archives are never used.
+export function documentLinks(
+  files: SourceFolder,
+  spaces: ImportSpace[],
+  profileId: ID,
+  directory: string,
+) {
+  const links = new Map<ID, ArcDocumentLink>()
+  const identities = new Map<string, ID>()
+  function walk(items: ImportItem[]) {
+    for (const item of items) {
+      if (item.type === 'group') {
+        walk(item.children)
+        continue
+      }
+      for (const page of item.pages) {
+        const ref = page.document
+        if (!ref) continue
+        const key = ref.source ? ref.type + '/' + ref.source : undefined
+        const id = (key && identities.get(key)) || page.url.split('/').at(-1)!
+        page.url = 'arc://' + ref.type + '/' + id
+        if (key) identities.set(key, id)
+        if (!links.has(id)) links.set(id, ref)
+      }
+    }
+  }
+  walk(spaces[0].favorites)
+  for (const space of spaces) {
+    walk(space.pinned)
+    walk(space.today)
+  }
+  const notes = new Map<ID, Note>()
+  let noteCount = 0
+  if ([...links.values()].some((d) => d.type === 'note')) {
+    const path = 'StorableARCDocuments'
+    const names = files.optional('Notes', () => files.filenames([path])) ?? []
+    const paths = new Map(
+      names.map((name) => [documentSource(name.replace(/\.json$/i, '')), name] as const),
+    )
+    for (const [id, ref] of links) {
+      if (ref.type !== 'note') continue
+      noteCount++
+      const name = ref.source && paths.get(ref.source)
+      if (!name || notes.size >= 1000) continue
+      const root = files.json([path, name], 2 * MB, 'Local Note')
+      const row = dict(unwrap(root.document ?? root.arcDocument ?? root))
+      if (row.profile !== undefined && profileDirectory(row.profile) !== directory) continue
+      const source = documentSource(row.documentID ?? row.arcDocumentID ?? row.id)
+      if (source && source !== ref.source) continue
+      const body = noteText(row)
+      if (body === undefined) continue
+      notes.set(id, {
+        type: 'note',
+        profileId,
+        id,
+        title: label(string(row.title), 200) || ref.title,
+        body,
+        updated: arcMillis(row.updatedAt ?? row.lastModified ?? row.createdDate) || Date.now(),
+      })
+    }
+  }
+  if (noteCount > notes.size)
+    files.problem(
+      directory +
+        ' · ' +
+        (noteCount - notes.size) +
+        ' Note links have no readable local text. The links keep their positions.',
+    )
+  const easels = links.size - noteCount
+  if (easels)
+    files.problem(
+      directory +
+        ' · Use Import Easels after switching to reconnect ' +
+        easels +
+        ' Easel ' +
+        (easels === 1 ? 'link.' : 'links.'),
+    )
+  return { links, notes, easels, noteCount }
+}

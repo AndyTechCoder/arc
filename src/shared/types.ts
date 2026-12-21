@@ -101,6 +101,7 @@ export interface Tab extends Item {
 export interface Folder extends Item {
   kind: 'folder'
   github?: GitHubFeed
+  pendingGitHub?: true
   name: string
   open: boolean
   children: ID[]
@@ -149,7 +150,14 @@ export interface SitePreferences {
   muted?: boolean
 }
 
+export interface ArcDocumentLink {
+  type: 'easel' | 'note'
+  source?: string
+  title: string
+}
+
 export interface Profile {
+  pendingDocuments?: Record<ID, ArcDocumentLink>
   id: ID
   name: string
   icon: string
@@ -310,6 +318,7 @@ export type EaselObject = {
 }
 
 export type Easel = {
+  arcSource?: string
   id: ID
   type: 'easel'
   title: string
@@ -363,6 +372,7 @@ export interface Workspace {
   lastSpaceId: ID
   items: Record<ID, SidebarItem>
   archive: ArchiveEntry[]
+  archiveCapacity?: number
   settings: Preferences
   docs: Record<ID, Note | Easel>
   boosts: Boost[]
@@ -375,6 +385,8 @@ export interface HistoryEntry extends Bookmark {
 }
 
 export interface Download {
+  // A record from a former browser has no local file capability.
+  imported?: true
   id: ID
   profileId: ID
   name: string

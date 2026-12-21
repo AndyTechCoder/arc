@@ -133,6 +133,12 @@ export const COMMANDS = [
   action('clearData', 'Clear Browsing Data…', undefined, 'cookies cache history'),
   action('fullscreen', 'Enter/Exit Full Screen', 'Mod+Ctrl+F'),
   action('shortcuts', 'Essential Keyboard Shortcuts'),
+  action(
+    'switchArc',
+    'Switch from Arc…',
+    undefined,
+    'move transfer migrate profiles spaces history switch report',
+  ),
   action('import', 'Import from Another Browser…', '', 'bookmarks'),
   action('export', 'Export Data…', undefined, 'bookmarks'),
   action('importEasels', 'Import Easels…', undefined, 'restore Arc archive zip boards json'),

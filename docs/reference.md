@@ -8,6 +8,14 @@ On December 20 the same download resolved to [Arc 1.178.2, build 93916](https://
 
 The reference bundle was inspected offline for version information, menu labels, keyboard equivalents, window composition and frame sequences in the bundled 60 fps tutorials. The tutorials show an earlier Arc design. When they disagree with later observations, prefer the newer desktop behavior. The repository contains an independent implementation and screenshots of that implementation. It does not need the Arc application to run.
 
+## Checkpoints
+
+[0aa33b6](https://github.com/AndyTechCoder/arc/commit/0aa33b6) is the browser checkpoint before the guided switch. Its [Desktop run](https://github.com/AndyTechCoder/arc/actions/runs/50745675963) passed the Mac and Linux suites. The Intel Mac runner verified both images and opened the Intel copy from a read-only mount. This is the comparison point for future interface work.
+
+Version 0.2.0 adds [Switch from Arc](switch-from-arc.md). The reference for the checklist is Arc’s [export guide](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc) and [Move from Arc to Dia](https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia). The import preserves shared Profile relationships and asks separately before bringing in protected entries or activating extensions. There is no Arc account connection. The source fixture in `tests/arcSwitch.ts` uses synthetic Profile, sidebar, tab, document, SQLite and preference data. Keep real browser files, personal exports and private URLs out of this repository and its Actions artifacts.
+
+Recheck the preview, original folder hashes, destination Profiles, Space colors, nested splits, downloads, archive routing and independent window states after restart. Unit coverage includes partial batches, interrupted publication, rollback, protected-entry reviews and Profile deletion. Desktop tests include setup and existing workspaces, cancelled reviews, fresh extension packages, board reconnection and GitHub search consent. On Mac, `scripts/mac-smoke.sh` exercises the worker in the mounted archive and opens the actual application. These checks do not prove an exact match to every private Arc library, live service or physical display.
+
 ## Visual checks
 
 Measurements are in logical screen units at 100% zoom. On a Retina display compare geometry in points and capture pixels at the real device scale. The 1,920 × 1,200 teaching footage was normalized to a 1,024 × 640 window. This is a repeatable fixture size for checking the browser shell.

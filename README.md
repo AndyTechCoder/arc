@@ -4,6 +4,12 @@ An independent desktop browser modeled on Arc for macOS. It uses Electron and Ch
 
 ![The Command Bar in a new workspace](docs/screenshots/command-bar.png)
 
+## Install on your Mac
+
+Download the disk image from a [successful Desktop run](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml). Choose `-mac-arm64.dmg` for Apple Silicon or `-mac-x64.dmg` for Intel. Verify the SHA-256 checksum in the run summary, open the disk image and drag **Arc Rebuilt** to **Applications**. The build is ad hoc signed and has no Apple notarization. See the [installation and switch guide](docs/switch-from-arc.md#install).
+
+On first launch click the arrow, then **Switch from Arc…**. To bring over your local workspace later, quit Arc and choose **Arc → Switch from Arc…** in a regular Arc Rebuilt window. [Save exports first, review what transfers and finish setting up each Profile](docs/switch-from-arc.md).
+
 ## Run it
 
 Use Node.js 24, npm, and a desktop session. On macOS, use Xcode Command Line Tools to build the small universal AppKit module for window dragging and haptic feedback. A local build without the compiler uses Electron window movement.
@@ -16,7 +22,7 @@ npm start
 
 `npm run dev` restarts the app when files in `src/` change. The browser uses its own **Arc Rebuilt** application data directory. On a Mac that's `~/Library/Application Support/Arc Rebuilt/`. Development and packaged builds share this directory.
 
-[Desktop builds](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml) are attached to workflow runs on `main`. Choose Apple Silicon or Intel for your Mac. **Arc → Check for Updates…** looks up the latest successful build on request. **Settings → General → Automatically check for updates** adds a daily check and a sidebar notice. You install updates yourself. Artifacts are kept for 14 days and may require a GitHub sign-in to download. These are development builds with an ad hoc signature. They have no Apple Developer ID or notarization, so macOS may block downloaded copies. Building from source is an alternative.
+[Desktop builds](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml) are attached to workflow runs on `main`. Choose Apple Silicon or Intel for your Mac. **Arc → Check for Updates…** looks up the latest successful build on request. **Settings → General → Automatically check for updates** adds a daily check and a sidebar notice. You install updates yourself. Mac installers are kept for 30 days. Sign in to GitHub to download them. These are development builds with an ad hoc signature. They have no Apple Developer ID or notarization, so macOS may block downloaded copies. Building from source is an alternative.
 
 ## Try a browsing session
 
@@ -148,6 +154,8 @@ Open **Developer Tools** with ⌥⌘I. Choose a dock side in the tools’ own me
 
 ## Move a workspace
 
+For the [guided switch](docs/switch-from-arc.md), select your **Arc** application support folder once. Preview your Profiles with their Spaces and choose categories, window layout and archive destinations. Finish with separate reviews for passwords, addresses, extensions, GitHub Live Folders and Easels. To return to a checklist, choose **Switch from Arc… → View last switch**. The individual import tools below are useful for partial exports.
+
 **Arc → Export Data…** or **Settings → Advanced → Export Data** saves `Arc Data Export.md` with the links in every Space. To export bookmarks instead, use **More Settings → Your profile → Export bookmarks as HTML**.
 
 Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. A saved sidebar can restore Profile groupings, shared Favorites, nested folders, links to the originating tab, split proportions and focus, mute settings, and supported Space colors. A Markdown export contains less information about how tabs were arranged.
@@ -166,7 +174,7 @@ You can also bring over [Command Bar choices](docs/privacy.md#command-bar-choice
 
 Use **Help → Import Easels…** for an [Arc Easels export](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc). Choose the ZIP or an individual `easel.json` next to its `images` folder. It adds editable copies to **Library → Easels**. Rich text is simplified to plain text and embedded browsers or videos become links. **Export All Easels** saves a ZIP with a local gallery, offline web pages, editable JSON and pictures. [Import limits and privacy](docs/privacy.md#easels)
 
-Keep a separate backup of your original profile. The import does not transfer cookies, passwords, sign-ins or browser sync. The browser can export links as Markdown or bookmark HTML and save documents for offline viewing. Choose **Help → Export Arc Notes** to save all Notes in the current Profile as a ZIP of Markdown files.
+Keep a separate backup of your original profile. Cookies, active sign-ins and Arc Sync stay behind. Saved HTTPS logins can be imported from an export through the separate [password review](docs/switch-from-arc.md#finish-setting-up). The browser can export links as Markdown or bookmark HTML and save documents for offline viewing. Choose **Help → Export Arc Notes** to save all Notes in the current Profile as a ZIP of Markdown files.
 
 Right-click a folder, split or selection to share it. **Copy Link** creates an `arc://share/` link for someone to paste into Arc Rebuilt. **Save HTML…** saves the list for any browser. Review the addresses before sharing. Anyone with the file or link can read the included titles and URLs. A shared snapshot stays the same when you edit the original.
 
@@ -180,7 +188,7 @@ The shared sidebar includes full web addresses and titles. Closing a synced tab 
 
 This is an independent reconstruction in development. The Browser Company has no involvement in the project. There is no connection to Arc's account, Sync, Max or cloud sharing services. Site compatibility, extension APIs, platform gestures, accessibility and rendering can differ from Arc. Chromium builds used by Electron do not include all proprietary media and identity services. This project has no automatic security update channel. Use an isolated test profile while evaluating it.
 
-- **Settings → Profiles → Passwords** and **Credit Cards** manage [encrypted local entries](docs/privacy.md#saved-passwords-and-cards) protected by a separate passphrase. Right-click a compatible field in a regular HTTPS tab, review the site and confirm Fill. There is no recovery service. Use sample data while testing this unaudited build.
+- **Settings → Profiles → Passwords** and **Credit Cards** manage [encrypted local entries](docs/privacy.md#saved-passwords-and-cards) protected by a separate passphrase. Find **Addresses** in the Passwords manager menu. Right-click a compatible field in a regular HTTPS tab, review the site and confirm Fill. There is no recovery service. Use sample data while testing this unaudited build.
 - A shared tab can be active in one normal window at a time. Selecting it in another window of the same workspace moves the running document with the tab, including unsent edits and playback. If a transfer needs a reload, it may lose drafts. For troubleshooting, launch with `ARC_NATIVE_PAGES=0` to use the reload path. See [how tabs move](docs/privacy.md#moving-a-tab-between-windows).
 - Sidebar state, documents and preferences live in `Sidebar.json`. History and downloads use SQLite. These files are readable by the local account. Private windows use in-memory browser state. Files explicitly downloaded remain on disk.
 - Page contents are sandboxed with context isolation. Only the trusted interface gets the browser's IPC bridge. Optional extensions and custom Boost JavaScript can change sites and read page data. Only use code you trust.

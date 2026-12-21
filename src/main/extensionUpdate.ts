@@ -9,7 +9,12 @@ const endpoint = 'https://clients2.google.com/service/update2/crx'
 const allowed = new Set(['clients2.google.com', 'clients2.googleusercontent.com', 'dl.google.com'])
 const maxSize = 64 * 1024 ** 2
 
-async function download(ext: Extension) {
+export function freshStorePackage(id: string) {
+  if (!/^[a-p]{32}$/.test(id)) throw Error('Invalid Chrome Web Store ID.')
+  return download({ id, version: '0.0.0.0' })
+}
+
+async function download(ext: Pick<Extension, 'id' | 'version'>) {
   let url = new URL(endpoint)
   url.searchParams.set('response', 'redirect')
   url.searchParams.set('acceptformat', 'crx3')

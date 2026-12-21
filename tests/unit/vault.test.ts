@@ -176,3 +176,96 @@ test('a field picker sees matching labels only and cannot edit, save, decrypt ot
   picker.lock()
   assert.equal(picker.selectedValue(id), undefined)
 })
+
+const passwordsFile = () =>
+  Buffer.from(
+    '\ufeffname,url,username,password,note\r\n' +
+      [
+        'Demo,https://example.test/one,mock,"Demo,""quoted""","line 1\r\nline 2"',
+        'Demo,https://EXAMPLE.test/two,mock,"Demo,""quoted""","line 1\r\nline 2"',
+        'Demo,https://example.test:8443/path,, demo ,',
+        'Demo,https://collision.test/,user,demo,a',
+        'Demo,https://collision.test/,user,demo,b',
+        'Demo,https://example.org:8443/,test@invalid.example,different,',
+        'Demo,https://not-supported.test/,,,',
+        'Demo,http://example.test/,user,demo,',
+        'Demo,android://not-supported/,user,demo,',
+      ].join('\r\n') +
+      '\r\n',
+  )
+
+test('a password export is reviewed inside the unlocked Profile, sealed atomically and never overwrites existing entries', async () => {
+  const disk = library()
+  const vault = new Vault('fresh', disk)
+  const source = passwordsFile()
+  assert.equal(vault.previewPasswords(source).status, 'empty')
+  assert.ok(source.every((v) => v === 0))
+  await vault.request({ op: 'create', phrase })
+  await vault.request({ op: 'save', entry: login })
+  const before = disk.read()
+  const buffer = passwordsFile()
+  const result = vault.previewPasswords(buffer)
+  assert.ok(buffer.every((v) => v === 0))
+  assert.doesNotMatch(JSON.stringify(result), /quoted|line 1|example\.test|different/)
+  const id = result.review!.id
+  assert.deepEqual(result.review, { id, ready: 2, unsupported: 3, conflicts: 3, duplicates: 1 })
+  assert.equal(disk.read(), before)
+  const imported = await vault.request({ op: 'importPasswords', id })
+  assert.equal(imported.imported, 2)
+  assert.equal(imported.items.length, 3)
+  assert.doesNotMatch(JSON.stringify(imported), /quoted|line 1/)
+  assert.ok(!Buffer.from(disk.read()!, 'base64').includes('example.test'))
+  const edit = await vault.request({ op: 'edit', id: imported.items[1].id })
+  assert.deepEqual(edit.entry, {
+    id: imported.items[1].id,
+    kind: 'passwords',
+    site: 'https://example.test',
+    username: 'mock',
+    password: 'Demo,"quoted"',
+    note: 'line 1\r\nline 2',
+  })
+  const emptyName = await vault.request({ op: 'edit', id: imported.items[2].id })
+  assert.equal((emptyName.entry as SavedLogin).password, ' demo ')
+  assert.equal((emptyName.entry as SavedLogin).site, 'https://example.test:8443')
+  assert.ok((await vault.request({ op: 'importPasswords', id })).error)
+  const repeat = vault.previewPasswords(passwordsFile())
+  assert.equal(repeat.review?.ready, 0)
+  assert.equal(repeat.review?.duplicates, 3)
+  assert.equal(repeat.review?.conflicts, 3)
+  vault.lock()
+  const again = await new Vault('fresh', disk).request({ op: 'unlock', phrase })
+  assert.deepEqual(again.items, imported.items)
+})
+test('CSV previews expire on cancel or lock, reject ambiguous rows and survive a failed save without partial changes', async () => {
+  const disk = library(),
+    v = new Vault('sample', disk)
+  await v.request({ op: 'create', phrase })
+  const before = disk.read()
+  for (const s of [
+    'url,username,password\nhttps://invalid.example,,extra,column',
+    'url,username,password\n"unclosed',
+    'login,password\na,b',
+    'url,username,password,password\na,b,c,d',
+    'url,username,password\nhttps://invalid.example,,ab"cd',
+    'url,username,password\nhttps://invalid.example,,"ab"cd',
+    '\0',
+  ]) {
+    const view = v.previewPasswords(Buffer.from(s))
+    assert.ok(view.error)
+    assert.ok(!view.review)
+    assert.equal(disk.read(), before)
+  }
+  for (const op of ['cancelImport', 'lock'] as const) {
+    const id = v.previewPasswords(passwordsFile()).review!.id
+    await v.request({ op })
+    if (op === 'lock') await v.request({ op: 'unlock', phrase })
+    assert.ok((await v.request({ op: 'importPasswords', id })).error)
+    assert.equal(disk.read(), before)
+  }
+  const id = v.previewPasswords(passwordsFile()).review!.id
+  disk.setReadOnly()
+  const failed = await v.request({ op: 'importPasswords', id })
+  assert.ok(failed.error)
+  assert.equal(failed.items.length, 0)
+  assert.equal(disk.read(), before)
+})

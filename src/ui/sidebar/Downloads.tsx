@@ -476,7 +476,7 @@ export function DownloadDock() {
     })
     .filter((file): file is TrayFile => !!file)
   const ids = downloads
-    .filter((d) => d.state === 'completed' && d.profileId === profileId)
+    .filter((d) => d.state === 'completed' && d.profileId === profileId && d.path)
     .slice(0, 32)
     .map((d) => d.id)
     .join(',')

@@ -12,7 +12,7 @@ import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
 import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
 import { forgetSearch } from './browser/FindBar'
-import { pageById, present, dismiss } from './store'
+import { pageById, present, dismiss, selectInWindow } from './store'
 import { App } from './App'
 import {
   acceptRestore,
@@ -48,6 +48,7 @@ import './browser/little.css'
 import './browser/hoverCard.css'
 import './command/command.css'
 import './setup/intro.css'
+import './setup/switchArc.css'
 import './tools/documents.css'
 import './spaces/spaces.css'
 import './library/library.css'
@@ -196,6 +197,24 @@ async function start() {
   const on = window.arc.on
   on('patch', acceptPatch)
   on('sidebarRestored', acceptRestore)
+  on('switchReady', ({ report, downloads, window: frame }) => {
+    update((s) => {
+      const space = s.data.spaces.find((x) => x.id === report.spaceId)
+      if (!space || s.options.mode !== 'browser') return
+      s.intro = false
+      s.downloads = downloads
+      if (frame) {
+        Object.assign(s.selected, frame.selection)
+        const { folders, collapsed, peeked, ...layout } = frame.layout
+        Object.assign(s.layout, layout)
+        if (folders) Object.assign(s.layout.folders, folders)
+        if (collapsed) Object.assign(s.layout.collapsed, collapsed)
+        if (peeked) Object.assign((s.layout.peeked ??= {}), peeked)
+      }
+      selectInWindow(s, frame?.selection[space.id] ?? space.activeId, space.id)
+      if (report.layout) Object.assign(s.layout, report.layout)
+    })
+  })
   on('sheet', (sheet) => {
     const state = get()
     if (

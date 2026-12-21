@@ -329,6 +329,7 @@ export interface Requests {
     void,
   ]
   suggestion: [{ profileId: ID; query: string }, string[]]
+  downloadPage: [import('./downloads').DownloadQuery, import('./downloads').DownloadPage]
   download: [{ id: ID; op: DownloadOp; trayOrder?: number }, void]
   revertDownloadName: [ID, boolean]
   recentFolder: [import('./downloads').FolderRequest, import('./downloads').FolderResult]
@@ -351,6 +352,7 @@ export interface Requests {
   ]
   cancelArchiveImport: [ID, void]
   chooseHistory: [ID, import('./historyImport').HistorySelection]
+  switchArc: [import('./arcSwitch').SwitchRequest, import('./arcSwitch').SwitchResult]
   importHistory: [{ ticket: ID; profileId: ID }, import('./historyImport').HistoryImported]
   cancelHistoryImport: [ID, void]
   openEasels: [undefined, import('./easelArchive').EaselInput | null]
@@ -444,6 +446,12 @@ export interface Events {
   selectGuest: number
   closeGuest: number
   childClosed: number
+  switchProgress: import('./arcSwitch').SwitchProgress
+  switchReady: {
+    report: import('./arcSwitch').SwitchReport
+    downloads: Download[]
+    window?: import('./arcSwitch').SwitchWindow
+  }
   historyImportProgress: import('./historyImport').HistoryProgress
   historyChanged: ID
   visitRecorded: ID

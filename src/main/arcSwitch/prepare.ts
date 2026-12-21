@@ -1,0 +1,396 @@
+import type { SourcePlan } from './source'
+import type {
+  SwitchChoice,
+  SwitchCategory,
+  SwitchReport,
+  SwitchDestination,
+  SwitchCounts,
+} from '../../shared/arcSwitch'
+import { switchCategories, countSwitch } from '../../shared/arcSwitch'
+import {
+  validateWorkspace,
+  newSpace,
+  newProfile,
+  defaults,
+  tabById,
+  MAX_ARCHIVE,
+  MAX_FAVORITES,
+} from '../../shared/workspace'
+import { suggestRoutes, importRoutes, type RoutePlan } from '../../shared/arcRoutes'
+import { importInto } from '../../shared/transfer'
+import { upsertSearch, validateSearch } from '../../shared/search'
+import type { Download, ID, Workspace } from '../../shared/types'
+import { mergeArchive } from '../arcArchive'
+import type { CommandChoice } from '../commandChoices'
+import { SwitchError } from './files'
+import { applyShortcuts, itemKey } from './layout'
+import { restoreLayouts } from './windows'
+
+export type StagedSwitch = {
+  data: Workspace
+  report: SwitchReport
+  choices: Map<ID, CommandChoice[]>
+  downloads: Download[]
+  routes?: RoutePlan
+  settings: SourcePlan['settings']
+  keys?: SourcePlan['keys']
+  setup: boolean
+  windows: ReturnType<typeof restoreLayouts>
+}
+function only(list: string[], keys: string[]) {
+  return (
+    Array.isArray(list) &&
+    list.length <= keys.length &&
+    list.every((v) => keys.includes(v)) &&
+    new Set(list).size === list.length
+  )
+}
+export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
+  if (
+    !choice ||
+    choice.ticket !== plan.preview.ticket ||
+    !only(
+      choice.profiles,
+      plan.profiles.map((p) => p.id),
+    ) ||
+    !choice.profiles.length ||
+    !only(
+      choice.categories,
+      switchCategories.map(([k]) => k),
+    ) ||
+    typeof choice.reopen !== 'boolean' ||
+    (choice.otherWindows !== undefined && typeof choice.otherWindows !== 'boolean')
+  )
+    throw new SwitchError('Review the selected Profiles and categories again.')
+  const selected = plan.profiles.filter((p) => choice.profiles.includes(p.id))
+  if (choice.archiveTargets !== undefined) {
+    const valid = new Set(selected.flatMap((p) => p.summary.spaces.map((s) => s.id)))
+    if (
+      !Array.isArray(choice.archiveTargets) ||
+      choice.archiveTargets.length !== plan.preview.archiveGroups.length ||
+      choice.archiveTargets.some((t) => t !== null && !valid.has(t))
+    )
+      throw new SwitchError('Choose an imported Space or skip each unmatched archive group.')
+  }
+  return selected
+}
+
+export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date.now()): StagedSwitch {
+  const selected = selectedSource(plan, choice)
+  const use = (id: SwitchCategory) => choice.categories.includes(id)
+  const data: Workspace = {
+    schema: 1,
+    items: {},
+    profiles: [],
+    spaces: [],
+    settings: defaults(),
+    lastSpaceId: '',
+    boosts: [],
+    media: [],
+    archive: [],
+    docs: {},
+    onboarded: true,
+  }
+  const report: SwitchReport = {
+    id: choice.ticket,
+    when: now,
+    profiles: [],
+    counts: {},
+    spaceId: '',
+    backup: '',
+    skipped: [...plan.preview.problems],
+  }
+  const choices = new Map<ID, CommandChoice[]>()
+  const downloads: Download[] = []
+  const destinations = new Map<ID, SwitchDestination>()
+  const spaces = new Map(selected.flatMap((p) => p.spaces.map((space) => [space, p] as const)))
+  const targetIds = new Map(
+    selected.flatMap((p) => p.spaces.map((s, i) => [s, p.summary.spaces[i].id] as const)),
+  )
+  const folders = new Map<string, ID>()
+  const mapped = new Map<string, { id: ID; profile: ID }>()
+  const links = new Map<ID, { source: string; profile: ID }>()
+  const selectedTabs = new Map<ID, { id: ID; when: number }>()
+  let focused = ''
+  for (const p of selected) {
+    const profile = newProfile(p.name)
+    profile.id = p.id
+    if (use('profile')) {
+      Object.assign(profile, p.profile.changes)
+      for (const site of p.tables.searches) {
+        const entry = validateSearch(profile, {
+          ...site,
+          id: profile.searches.find((s) => s.keyword === site.keyword)?.id ?? site.id,
+        })
+        if (typeof entry !== 'string') upsertSearch(profile, entry)
+      }
+    }
+    for (const [id, link] of p.documents.links) {
+      const note = use('notes') && p.documents.notes.get(id)
+      if (note) data.docs[id] = note
+      else (profile.pendingDocuments ??= {})[id] = link
+    }
+    if (use('extensions'))
+      profile.pinnedExtensions = p.profile.extensions.filter((e) => e.pinned).map((e) => e.id)
+    data.profiles.push(profile)
+    const counts: SwitchCounts = {}
+    for (const [key] of switchCategories)
+      if (key !== 'archive' && use(key) && p.summary.counts[key]) counts[key] = p.summary.counts[key]
+    const destination: SwitchDestination = {
+      id: p.id,
+      name: p.name,
+      directory: p.directory,
+      spaceId: '',
+      spaces: p.spaces.length,
+      pages: 0,
+      folders: 0,
+      counts,
+      extensions: use('extensions') ? p.profile.extensions : [],
+    }
+    destinations.set(p.id, destination)
+    report.profiles.push(destination)
+    if (use('commands') && p.choices.length) choices.set(p.id, p.choices)
+    if (use('downloads')) downloads.push(...p.tables.downloads)
+  }
+  // Preserve interleaving. Repeating the Profile loop here would change
+  // Personal, Work, Reading into Personal, Reading, Work.
+  for (const space of plan.order) {
+    const p = spaces.get(space)
+    if (!p) continue
+    const dest = destinations.get(p.id)!
+    const first = !dest.spaceId
+    const target = newSpace(space.name, p.id, space.theme, space.icon)
+    target.id = targetIds.get(space)!
+    data.spaces.push(target)
+    if (first) dest.spaceId = target.id
+    if (space.arcSpaceId) {
+      target.arcSpaceId = space.arcSpaceId
+      if (use('layout') && plan.layout.focus.toLowerCase() === space.arcSpaceId) focused = target.id
+    }
+    const importer = importInto(
+      data,
+      target.id,
+      (source, id) => {
+        const tab = tabById(data, id)!
+        let latest = 0,
+          explicit = false
+        for (const raw of source.sourceIds ?? []) {
+          const key = itemKey(raw)
+          mapped.set(key, { id, profile: p.id })
+          latest = Math.max(
+            latest,
+            plan.times.get(key) ?? 0,
+            (use('layout') ? plan.layout.dates.get(key) : undefined) ?? 0,
+            (use('layout') ? plan.layout.created.get(key) : undefined) ?? 0,
+          )
+          if (
+            use('layout') &&
+            (key === plan.layout.active ||
+              (target.arcSpaceId && plan.layout.recent.get(target.arcSpaceId) === key))
+          )
+            explicit = true
+        }
+        if (source.referrer) links.set(id, { source: itemKey(source.referrer), profile: p.id })
+        if (latest) {
+          tab.lastActive = latest
+          // Keep ordering but allow a full archive interval to visit Today.
+          tab.receivedAt = now
+        }
+        if (explicit || latest > (selectedTabs.get(target.id)?.when ?? 0))
+          selectedTabs.set(target.id, { id, when: explicit ? Infinity : latest })
+        for (const page of tab.pages) {
+          if (use('icons')) {
+            const icon = p.tables.icons.get(page.url)
+            if (icon) {
+              page.favicon = icon
+              if (page.home) page.home.favicon = icon
+            }
+          }
+        }
+      },
+      (item, id) => {
+        dest.folders++
+        const folder = data.items[id]
+        if (folder?.kind === 'folder' && item.live) {
+          folder.pendingGitHub = true
+          ;(dest.liveFolders ??= []).push(folder.id)
+        }
+        if (folder?.kind === 'folder' && use('layout') && item.sourceId) {
+          const key = itemKey(item.sourceId)
+          folders.set(key, id)
+          folder.open = plan.layout.expanded.has(key)
+        }
+      },
+      true,
+    )
+    if (first) {
+      const n = space.favorites.length
+      for (const [i, fav] of space.favorites.entries())
+        importer.add(fav, i < MAX_FAVORITES ? 'favorites' : 'pinned')
+      if (!n) data.profiles.find((v) => v.id === p.id)!.dismissedFavorites = true
+    }
+    for (const tab of space.pinned) importer.add(tab, 'pinned')
+    for (const tab of space.today) importer.add(tab, 'today')
+    if (first && use('bookmarks') && p.bookmarks?.pinned.length)
+      importer.add({ type: 'group', name: 'Bookmarks', children: p.bookmarks.pinned }, 'pinned')
+    dest.pages += importer.count()
+    if (space.arcSpaceId && use('layout')) target.collapsed = plan.layout.collapsed.has(space.arcSpaceId)
+  }
+  for (const [id, { source, profile }] of links) {
+    const ref = mapped.get(source)
+    if (ref && ref.id !== id && ref.profile === profile) tabById(data, id)!.referrerId = ref.id
+  }
+  data.lastSpaceId = report.spaceId = focused || data.spaces[0].id
+  if (choice.reopen)
+    for (const space of data.spaces) {
+      const last = selectedTabs.get(space.id)
+      if (last) {
+        space.activeId = last.id
+        tabById(data, last.id)!.sleeping = false
+      }
+    }
+  if (use('archive') && plan.archive) {
+    const all = new Set(plan.order.map((s) => s.arcSpaceId).filter(Boolean))
+    const local = new Map(data.spaces.filter((s) => s.arcSpaceId).map((s) => [s.arcSpaceId, s.id]))
+    const manual = new Map(
+      plan.preview.archiveGroups.map((s, i) => [s.index, choice.archiveTargets?.[i] ?? null]),
+    )
+    const targets = plan.archive.sources.map((s, i) =>
+      s.original && all.has(s.original) ? (local.get(s.original) ?? null) : (manual.get(i) ?? null),
+    )
+    const excluded = plan.archive.sources.reduce(
+      (n, source, i) => n + (targets[i] ? 0 : source.rows.length),
+      0,
+    )
+    if (excluded) report.skipped.push(excluded + ' archived tabs had no selected destination.')
+    if (targets.some(Boolean)) {
+      const merged = mergeArchive(data, plan.archive, targets, 120_000)
+      data.archive = merged.archive
+      if (merged.duplicate)
+        report.skipped.push(merged.duplicate + ' identical archive entries were combined.')
+      for (const row of data.archive) {
+        const c = destinations.get(row.profileId)!.counts
+        c.archive = (c.archive ?? 0) + 1
+      }
+    }
+  }
+  if (use('boosts')) data.boosts = plan.boosts.filter((b) => destinations.has(b.profileId))
+  if (use('media'))
+    data.media = plan.captures.filter((c) => destinations.has(c.data.profileId)).map((c) => c.data)
+  const frames = use('layout') ? plan.layout.windows.slice(0, choice.otherWindows ? 20 : 1) : []
+  const windows = restoreLayouts(data, frames, report.spaceId, choice.reopen, mapped, folders)
+  if (frames.length > 0) {
+    report.layout = plan.layout.layout
+    if (frames.length > windows.length)
+      report.skipped.push(
+        frames.length - windows.length + ' windows had no matching Space in the selected Profiles.',
+      )
+  }
+  report.counts = countSwitch(report.profiles.map((v) => v.counts))
+  validateWorkspace(data)
+  return {
+    data,
+    report,
+    choices,
+    downloads,
+    windows,
+    routes: use('routes') ? plan.routes : undefined,
+    keys: use('shortcuts') ? plan.keys : undefined,
+    settings: use('preferences') ? plan.settings : {},
+    setup: plan.preview.setup,
+  }
+}
+
+// Skip the example Spaces only for a pristine setup screen. Never replace
+// an already-used sidebar or bind a source Profile by display name.
+export function isStarter(data: Workspace) {
+  if (
+    data.onboarded ||
+    data.profiles.length !== 1 ||
+    data.spaces.length !== 2 ||
+    data.profiles[0].favorites.length ||
+    data.archive.length ||
+    data.boosts.length ||
+    data.media.length ||
+    Object.keys(data.docs).length
+  )
+    return false
+  const [one, two] = data.spaces
+  const items = Object.values(data.items)
+  if (
+    one.name !== 'Personal' ||
+    two.name !== 'Work' ||
+    one.today.length ||
+    two.today.length ||
+    two.pinned.length ||
+    one.pinned.length !== 2 ||
+    items.length !== 4
+  )
+    return false
+  const urls = new Set(['arc://welcome', 'arc://basics', 'arc://shortcuts'])
+  for (const item of items) {
+    if (item.kind === 'folder') {
+      if (item.name !== 'Arc Basics') return false
+    } else if (item.name || item.pages.length !== 1 || !urls.delete(item.pages[0].url)) return false
+  }
+  return urls.size === 0
+}
+
+export function combine(current: Workspace, bundle: StagedSwitch) {
+  const { data, report, settings, keys, routes } = bundle
+  const pristine = bundle.setup && isStarter(current)
+  const previousData = pristine ? undefined : current
+  const next: Workspace = {
+    ...current,
+    onboarded: true,
+    lastSpaceId: data.lastSpaceId,
+    profiles: [...(previousData?.profiles ?? []), ...data.profiles],
+    spaces: [...(previousData?.spaces ?? []), ...data.spaces],
+    items: { ...previousData?.items, ...data.items },
+    archive: [...current.archive, ...data.archive].sort((a, b) => b.when - a.when),
+    boosts: [...current.boosts, ...data.boosts],
+    media: [...current.media, ...data.media],
+    docs: { ...current.docs, ...data.docs },
+    settings: {
+      ...current.settings,
+      ...settings,
+      shortcuts: { ...current.settings.shortcuts },
+      priorities: { ...current.settings.priorities },
+    },
+  }
+  if (next.archive.length > 250_000)
+    throw new SwitchError(
+      'Too many combined archived tabs. Keep the existing Archive and try without Archived Tabs.',
+    )
+  if (next.archive.length > MAX_ARCHIVE)
+    next.archiveCapacity = Math.min(250_000, next.archive.length + MAX_ARCHIVE)
+  if (report.layout) {
+    Object.assign(next.settings, report.layout)
+    report.counts.layout = 1
+  }
+  // The existing browser window has its own layout. A per-window setting
+  // takes precedence, then the global toolbar preference applies immediately.
+  if (settings.toolbar !== undefined && report.layout?.toolbar === undefined)
+    report.layout = { ...report.layout, toolbar: settings.toolbar }
+  if (Object.keys(settings).length) report.counts.preferences = Object.keys(settings).length
+  if (keys) {
+    // A global action is bound separately in macOS. Leave it unchanged.
+    const incoming = { ...keys, shortcuts: { ...keys.shortcuts } }
+    if (current.settings.globalLittle && incoming.shortcuts.little) {
+      delete incoming.shortcuts.little
+      report.skipped.push('Little Arc already uses a global shortcut. Change it in Settings.')
+    }
+    report.counts.shortcuts = applyShortcuts(next.settings, incoming)
+    const skipped = keys.labels.length - report.counts.shortcuts
+    if (skipped > 0) report.skipped.push(skipped + ' shortcuts conflict with existing shortcuts.')
+  }
+  if (routes) {
+    // Match only the newly created Spaces. Earlier imports may share
+    // source UUIDs and must never become new routing destinations.
+    const targets = suggestRoutes(routes, data.spaces)
+    report.counts.routes = importRoutes(next, routes, targets)
+    const skipped = targets.filter((t) => !t).length
+    if (skipped) report.skipped.push(skipped + ' routes had no selected destination.')
+  }
+  return validateWorkspace(next)
+}

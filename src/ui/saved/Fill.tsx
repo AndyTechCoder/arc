@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { CreditCard, KeyRound } from 'lucide-react'
-import { fieldNames, isCard } from '../../shared/formFields'
+import { CreditCard, KeyRound, MapPin } from 'lucide-react'
+import { fieldNames, isCard, isAddress } from '../../shared/formFields'
 import type { ManagerInfo, ManagerRequest, ManagerView } from '../../shared/savedData'
 
 export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerView }) {
@@ -50,7 +50,13 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
   return (
     <div className="picker">
       <h1>
-        {isCard(field) ? <CreditCard size={21} /> : <KeyRound size={21} />}
+        {isAddress(field) ? (
+          <MapPin size={21} />
+        ) : isCard(field) ? (
+          <CreditCard size={21} />
+        ) : (
+          <KeyRound size={21} />
+        )}
         {label}
       </h1>
       <strong className="destination" dir="ltr">
@@ -60,8 +66,13 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
       {view.error && <p role="alert">{view.error}</p>}
       {empty ? (
         <p>
-          In Settings, choose Profiles, then {isCard(field) ? 'Credit Cards' : 'Passwords'} to add an
-          entry first.
+          In Settings, choose Profiles, then{' '}
+          {isAddress(field)
+            ? 'Passwords → Menu → Addresses'
+            : isCard(field)
+              ? 'Credit Cards'
+              : 'Passwords'}{' '}
+          to add an entry first.
         </p>
       ) : stopped ? null : open ? (
         view.items.length > 0 ? (
@@ -80,9 +91,11 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
           </div>
         ) : (
           <p>
-            {isCard(field)
-              ? 'No saved cards match this field.'
-              : 'No saved login matches this exact website and port.'}
+            {isAddress(field)
+              ? 'No saved addresses match this field.'
+              : isCard(field)
+                ? 'No saved cards match this field.'
+                : 'No saved login matches this exact website and port.'}
           </p>
         )
       ) : (

@@ -26,6 +26,7 @@ import { applyIcon, serveIPC } from './ipc'
 import { observeAppearance } from './appearance'
 import { refreshEssential } from './essential'
 import { installMenu, syncViewMenu } from './menus'
+import { recoverSwitch } from './arcSwitch/journal'
 import { LibraryDB, WorkspaceStore } from './storage'
 import { startResolver } from './resolver'
 import { windows, send, broadcast, type WindowContext } from './windows'
@@ -552,6 +553,13 @@ if (!testing && !app.requestSingleInstanceLock()) {
         )
       }
       library = new LibraryDB(home)
+      if (!workspace.recovered) {
+        try {
+          recoverSwitch(home, workspace, library)
+        } catch {
+          console.warn('An interrupted Arc switch still needs cleanup.')
+        }
+      }
       startResolver(library)
       windowSession = new WindowSession(
         library,

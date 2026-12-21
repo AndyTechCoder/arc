@@ -27,7 +27,7 @@ async function open(d: Desktop, profile: Page, name = 'Passwords') {
   return manager
 }
 async function create(manager: Page) {
-  await manager.getByRole('button', { name: /^Add (password|payment method)$/ }).click()
+  await manager.getByRole('button', { name: /^Add (password|payment method|address)$/ }).click()
   await manager.getByLabel('New passphrase').fill(phrase)
   await manager.getByLabel('Confirm passphrase').fill(phrase)
   await manager.getByRole('button', { name: 'Continue' }).click()
@@ -152,6 +152,8 @@ async function mockForms(d: Desktop) {
       <input id="user" autocomplete="username">
       <input id="secret" type="password" autocomplete="current-password">
       <input id="payment" type="text" autocomplete="cc-number">
+      <input id="postcode" autocomplete="shipping postal-code">
+      <input id="street" autocomplete="shipping street-address">
       <button>Submit test</button>
     </form>`,
           { headers: { 'content-type': 'text/html' } },
@@ -259,4 +261,33 @@ test('the payment picker sends only the field selected by the user, without clip
   expect(await d.guest('document.body.dataset.submitted')).toBe(undefined)
   expect(await d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('unchanged sample')
   await checkFiles(d)
+})
+
+test('the address picker fills only a chosen shipping field on an HTTPS page', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await mockForms(d)
+  await d.open('https://shop.example.test/address')
+  await d.ready('Test form')
+  const settings = await preferences(d)
+  const manager = await open(d, settings)
+  await manager.getByRole('button', { name: 'Menu' }).click()
+  await manager.getByRole('button', { name: 'Addresses', exact: true }).click()
+  await create(manager)
+  await manager.getByLabel('Full name').fill('Sample Person')
+  await manager.getByLabel('Address line 1').fill('20 Sample Street')
+  await manager.getByLabel('Postal code').fill('90210')
+  await manager.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(manager.locator('.entry')).toBeVisible()
+  await manager.close()
+  await settings.close()
+  await d.page.bringToFront()
+  const fill = await chooseField(d, 'postcode', 'Fill Postal code…')
+  await expect(fill.locator('.matches')).toContainText('Sample Person')
+  await fillSelection(fill, 'Fill Postal code')
+  expect(await d.guest("document.querySelector('#postcode').value")).toBe('90210')
+  expect(await d.guest("document.querySelector('#street').value")).toBe('')
+  expect(await d.guest("document.querySelector('#user').value")).toBe('')
+  expect(await d.guest('document.body.dataset.submitted')).toBe(undefined)
 })

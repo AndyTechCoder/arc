@@ -221,6 +221,7 @@ function actionTitle(args: Query, action: Command) {
       !activeBoost(args.data, args.space.profileId, activePage(tab).url))
   )
     return
+  if (id === 'switchArc' && args.windowMode && args.windowMode !== 'browser') return
   if (args.windowMode === 'blank' && blankDisabled.has(id)) return
   if (!tab && pageRequired.has(id) && args.windowMode !== 'little') return
   if (splitRequired.has(id) && (!tab || tab.pages.length < 2)) return

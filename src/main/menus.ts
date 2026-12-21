@@ -103,6 +103,7 @@ export function syncViewMenu(ctx: WindowContext) {
   command('collapsePins', pinnedSection && !collapsed)
   command('newProfile', browser)
   command('importEasels', browser)
+  command('switchArc', browser)
   command('close', page || mode === 'settings', 'Close Tab', page || mode === 'settings')
   command('pin', browser && page && !peek, active?.pinned ? 'Unpin Tab' : 'Pin Tab')
   const targetId = little ? ctx.littleTarget : browser && peek ? active?.peekTarget : undefined
@@ -289,7 +290,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
         cmd('settings', 'Settings…'),
         cmd('shareArc', 'Share Arc'),
         cmd('defaultBrowser', 'Set as Default Browser'),
-        ...actions('-', 'import', 'export', 'checkUpdates', '-'),
+        ...actions('-', 'switchArc', 'import', 'export', 'checkUpdates', '-'),
         cmd('privacy', 'Privacy Policy'),
         divider,
         ...(mac

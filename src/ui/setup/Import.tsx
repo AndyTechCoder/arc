@@ -73,6 +73,16 @@ export function ImportStart({ setup }: { setup?: boolean }) {
       <FolderInput size={34} />
       <h2>Bring your tabs to Arc</h2>
       <p>Choose an Arc export or a bookmarks file. You’ll get a preview before importing.</p>
+      {regular && (
+        <button className="switch-arc-choice" onClick={() => present({ kind: 'switchArc' })}>
+          <FolderInput size={20} />
+          <span>
+            Switch from Arc…<small>Bring over Profiles, Spaces, history and more</small>
+          </span>
+          <i className="spacer" />
+          <ChevronRight size={14} />
+        </button>
+      )}
       <div className="import-help">
         <h4>Coming from Arc on Mac?</h4>
         <p>In the file picker, press ⇧⌘G and enter</p>

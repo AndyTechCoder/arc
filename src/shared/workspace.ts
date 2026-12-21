@@ -550,7 +550,10 @@ export function archiveTab(
   const profileId = spaceById(data, from.spaceId).profileId
   const archive = editArchive(data)
   archive.unshift({ id: uid(), when, profileId, from, tab, reason })
-  if (archive.length > MAX_ARCHIVE) archive.length = MAX_ARCHIVE
+  const limit = Number.isSafeInteger(data.archiveCapacity)
+    ? Math.max(MAX_ARCHIVE, Math.min(250_000, data.archiveCapacity!))
+    : MAX_ARCHIVE
+  if (archive.length > limit) archive.length = limit
 }
 
 export function resetPage(page: Page) {

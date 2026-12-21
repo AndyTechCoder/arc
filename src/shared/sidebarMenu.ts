@@ -156,7 +156,9 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
             action('liveSettings', 'Edit Live Folder…'),
             divider,
           ]
-        : []),
+        : item.pendingGitHub
+          ? [action('liveSettings', 'Reconnect GitHub Live Folder…'), divider]
+          : []),
       action('share', 'Share Folder…', !canShare),
       divider,
       action('newFolder', 'New Nested Folder…'),

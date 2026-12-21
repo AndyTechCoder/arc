@@ -984,6 +984,10 @@ export function execute(binding: string) {
     case 'addExtension':
       openURL('https://chromewebstore.google.com/')
       break
+    case 'switchArc':
+      if (state.options.mode === 'browser') present({ kind: 'switchArc' })
+      else toast('Use a regular window to switch from Arc.')
+      break
     case 'import':
       present({ kind: 'import' })
       break

@@ -1,0 +1,371 @@
+import { app, dialog, nativeImage, screen } from 'electron'
+import { join } from 'node:path'
+import type { WindowOptions } from '../../shared/bridge'
+import { restoreFrame, type Reopening } from '../windowSession'
+import type { SwitchWindow } from '../../shared/arcSwitch'
+import { Worker } from 'node:worker_threads'
+import type { Patch } from 'immer'
+import { uid } from '../../shared/workspace'
+import { openImportedManager } from '../savedDataWindow'
+import { appKit } from '../appKit'
+import { broadcast, send, type WindowContext } from '../windows'
+import type { WorkspaceStore } from '../storage'
+import type { SwitchChoice, SwitchProgress, SwitchRequest, SwitchResult } from '../../shared/arcSwitch'
+import type { Workspace } from '../../shared/types'
+import type { SwitchMessage } from './worker'
+import type { Location } from './source'
+import { receipts } from './receipts'
+import { readReport, SwitchTransaction } from './journal'
+import { SourceFolder, SwitchError, readRegular, MB } from './files'
+import { isStarter } from './prepare'
+import { reviewExtension } from './storeExtension'
+
+type Open = (options: WindowOptions, state: Reopening) => WindowContext
+
+function otherWindows(ctx: WindowContext, frames: SwitchWindow[], open: Open) {
+  if (frames.length < 2 || ctx.window.isDestroyed()) return
+  const { x, y, width, height } = ctx.window.getNormalBounds()
+  const displays = screen.getAllDisplays().map((d) => d.workArea)
+  const prefs = ctx.store.data.settings
+  const first = frames[0]
+  const shared = new Set([first.selection[first.spaceId]])
+  for (const [i, w] of frames.slice(1).entries()) {
+    const offset = 22 * (i + 1)
+    const frame = restoreFrame({ x: x + offset, y: y + offset, width, height }, displays)
+    if (!frame) continue
+    const active = w.selection[w.spaceId] ?? null
+    open(
+      { mode: 'browser', spaceId: w.spaceId },
+      {
+        inactive: true,
+        spaceId: w.spaceId,
+        selected: w.selection,
+        active,
+        sharedTab: !!active && shared.has(active),
+        frame,
+        maximized: false,
+        minimized: false,
+        fullscreen: false,
+        layout: {
+          sidebarWidth: prefs.sidebarWidth,
+          sidebarHidden: prefs.sidebarHidden,
+          toolbar: prefs.toolbar,
+          collapsed: {},
+          folders: {},
+          ...w.layout,
+        },
+      },
+    )
+    shared.add(active)
+  }
+}
+const jobs = new WeakMap<WorkspaceStore, Job>()
+const unavailable = 'Choose the Arc folder again. This preview is no longer available.'
+const error = (message: string): SwitchResult => ({ stage: 'error', message })
+const cancelled: SwitchResult = { stage: 'cancelled' }
+const quitArc =
+  'Quit Arc with ⌘Q before choosing its live folder. You can also pick a closed backup copy.'
+class Job {
+  private timer?: NodeJS.Timeout
+  private worker?: Worker
+  private done?: (result: SwitchResult) => void
+  private tx?: SwitchTransaction
+  private state: 'chosen' | 'scanning' | 'preview' | 'copying' | 'closed' = 'chosen'
+  private copied = 0
+  private total = 0
+  private lastUpdate = 0
+  constructor(
+    readonly ctx: WindowContext,
+    readonly location: Location,
+    private refresh: () => void,
+    private open: Open,
+  ) {
+    jobs.set(ctx.store, this)
+    ctx.window.once('closed', this.cancel)
+    ctx.window.webContents.once('render-process-gone', this.cancel)
+    this.expire()
+  }
+  private expire(ms = 120_000) {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.finish(error(unavailable)), ms)
+    this.timer.unref()
+  }
+  private live() {
+    return (
+      jobs.get(this.ctx.store) === this &&
+      !this.ctx.window.isDestroyed() &&
+      !this.ctx.window.webContents.isDestroyed()
+    )
+  }
+  private finish(result: SwitchResult) {
+    if (this.state === 'closed') return
+    this.state = 'closed'
+    clearTimeout(this.timer)
+    const { window, store } = this.ctx
+    if (jobs.get(store) === this) jobs.delete(store)
+    if (!window.isDestroyed()) {
+      window.off('closed', this.cancel)
+      if (!window.webContents.isDestroyed()) window.webContents.off('render-process-gone', this.cancel)
+    }
+    void this.worker?.terminate()
+    try {
+      this.tx?.cancel()
+    } catch {
+      result = error('The switch stopped. Reopen Arc Rebuilt to finish cleaning up the staged copy.')
+    }
+    this.tx = undefined
+    this.reply(result)
+  }
+  private reply(result: SwitchResult) {
+    const resolve = this.done
+    this.done = undefined
+    resolve?.(result)
+  }
+  cancel = () => this.finish(cancelled)
+  inspect() {
+    if (!this.live() || this.state !== 'chosen') return error(unavailable)
+    this.state = 'scanning'
+    this.worker = new Worker(join(__dirname, 'arc-switch.cjs'), {
+      name: 'arc-switch',
+      workerData: this.location,
+      resourceLimits: { maxOldGenerationSizeMb: 1200 },
+    })
+    const fail = () =>
+      this.finish(
+        error('Couldn’t read this Arc folder. Make sure Arc is closed and the copy is complete.'),
+      )
+    this.worker.once('error', fail)
+    this.worker.once('exit', fail)
+    this.worker.on('message', this.receive)
+    this.worker.unref()
+    return new Promise<SwitchResult>((resolve) => {
+      this.done = resolve
+    })
+  }
+  apply(choice: SwitchChoice) {
+    if (!this.live() || this.state !== 'preview' || !this.worker) return error(unavailable)
+    this.state = 'copying'
+    this.expire()
+    this.worker.postMessage(choice)
+    return new Promise<SwitchResult>((resolve) => {
+      this.done = resolve
+    })
+  }
+  private progress(p: Omit<SwitchProgress, 'ticket'>) {
+    send(this.ctx, 'switchProgress', { ticket: this.location.ticket, ...p })
+  }
+  private next() {
+    setImmediate(() => {
+      if (this.live()) this.worker?.postMessage('next')
+    })
+  }
+  private receive = (message: SwitchMessage) => {
+    if (!this.live()) return
+    try {
+      if ('error' in message) return this.finish(error(message.error))
+      if ('progress' in message) {
+        this.expire()
+        this.progress(message.progress)
+        return
+      }
+      const { store, library } = this.ctx
+      if ('preview' in message && this.state === 'scanning') {
+        this.state = 'preview'
+        this.expire(15 * 60_000)
+        const prior = receipts(library, store.data)
+        for (const row of message.preview.profiles) {
+          row.previous = prior.find((r) =>
+            r.profiles.some((p) => p.directory === row.directory && p.name === row.name),
+          )?.id
+        }
+        this.reply({ stage: 'review', preview: message.preview })
+        return
+      }
+      if (this.state !== 'copying') throw new Error()
+      if ('bundle' in message) {
+        if (this.tx) throw new Error()
+        this.tx = new SwitchTransaction(app.getPath('userData'), store, library, message.bundle)
+        this.total = (message.bundle.report.counts.history ?? 0) + message.bundle.data.media.length
+        this.next()
+        return
+      }
+      if (!this.tx) throw new Error()
+      if ('complete' in message) {
+        this.progress({
+          stage: 'finishing',
+          label: 'Checking the copy and saving your sidebar',
+          step: 1,
+          total: 1,
+        })
+        const before = store.data
+        const frames = this.tx.bundle.windows
+        const report = this.tx.finish()
+        this.tx = undefined
+        const patches: Patch[] = []
+        for (const k of Object.keys(store.data) as (keyof Workspace)[]) {
+          if (store.data[k] !== before[k])
+            patches.push({ op: 'replace', path: [k], value: store.data[k] })
+        }
+        // Publication is durable. A closing renderer or a failing menu
+        // refresh must never convert that success into a retry that duplicates data.
+        try {
+          broadcast(store, 'patch', { patches, revision: store.revision })
+          send(this.ctx, 'switchReady', { report, downloads: library.downloads(), window: frames[0] })
+          try {
+            otherWindows(this.ctx, frames, this.open)
+          } catch {
+            send(this.ctx, 'toast', 'The switch is saved. Some windows could not be opened.')
+          }
+        } finally {
+          this.finish({ stage: 'done', report })
+        }
+        slotRefresh(store, this.refresh)
+        return
+      }
+      let label = ''
+      if ('rows' in message) {
+        this.tx.stage(message.profile, message.rows)
+        this.copied += message.rows.length
+        label =
+          'Copying visits from ' +
+          this.tx.bundle.report.profiles.find((p) => p.id === message.profile)?.name
+      } else if ('picture' in message) {
+        const image = nativeImage.createFromBuffer(Buffer.from(message.bytes))
+        if (image.isEmpty())
+          throw new SwitchError('A capture is unreadable. Try again with Captures unchecked.')
+        this.tx.picture(message.picture, image.toPNG())
+        this.copied++
+        label = 'Saving Captures to your Library'
+      } else throw new Error()
+      if (performance.now() - this.lastUpdate > 80) {
+        this.progress({ stage: 'copying', label, step: this.copied, total: this.total })
+        this.lastUpdate = performance.now()
+        this.expire()
+      }
+      this.next()
+    } catch (e) {
+      this.finish(
+        error(
+          e instanceof SwitchError
+            ? e.message
+            : 'Couldn’t save the switch. Check free disk space and try again.',
+        ),
+      )
+    }
+  }
+}
+
+function slotRefresh(store: WorkspaceStore, refresh: () => void) {
+  try {
+    refresh()
+    store.onSidebarChange?.()
+  } catch {
+    broadcast(store, 'toast', 'The import is saved. Restart to refresh the menus.')
+  }
+}
+
+export async function switchArc(
+  ctx: WindowContext,
+  action: SwitchRequest,
+  refresh: () => void,
+  open: Open,
+): Promise<SwitchResult> {
+  if (ctx.options.mode !== 'browser' || ctx.shared !== ctx.store || ctx.window.isDestroyed())
+    return error('Use a regular window to switch from Arc.')
+  const { store, window } = ctx
+  const job = jobs.get(store)
+  try {
+    if (action.op === 'report') {
+      const reports = receipts(ctx.library, store.data)
+      return reports.length ? { stage: 'done', report: reports[0], reports } : { stage: 'empty' }
+    }
+    if (action.op === 'choose') {
+      if (job) return error('A switch is already open. Finish or cancel it first.')
+      const standard = join(app.getPath('appData'), 'Arc')
+      const { filePaths, canceled } = await dialog.showOpenDialog(window, {
+        title: 'Switch from Arc',
+        buttonLabel: 'Review Arc Data',
+        message:
+          'Quit Arc, then choose its application support folder or a backup copy. The original stays in place.',
+        defaultPath: standard,
+        properties: ['openDirectory', 'showHiddenFiles'],
+      })
+      if (canceled || !filePaths[0] || window.isDestroyed()) return cancelled
+      if (jobs.has(store)) return error('Finish the open switch first.')
+      const folder = new SourceFolder(filePaths[0])
+      if (folder.isStandard(standard) && appKit?.arcRunning?.()) return error(quitArc)
+      const ticket = uid()
+      const preferences = join(
+        app.getPath('home'),
+        'Library',
+        'Preferences',
+        'company.thebrowser.Browser.plist',
+      )
+      new Job(
+        ctx,
+        { root: folder.root, standard, preferences, ticket, setup: isStarter(store.data) },
+        refresh,
+        open,
+      )
+      return { stage: 'chosen', ticket }
+    }
+    if (action.op === 'note') {
+      const profile = store.data.profiles.find((p) => p.id === action.profileId)
+      const pending = profile?.pendingDocuments?.[action.id]
+      if (!window.isFocused() || !pending || pending.type !== 'note')
+        return error('Select the Note link in its original Profile.')
+      const { filePaths, canceled } = await dialog.showOpenDialog(window, {
+        title: 'Reconnect a Note',
+        buttonLabel: 'Import Note',
+        message:
+          'Choose a Markdown or plain text copy for “' +
+          pending.title +
+          '”. It will be saved in this Profile.',
+        properties: ['openFile'],
+        filters: [{ name: 'Note', extensions: ['md', 'txt', 'markdown'] }],
+      })
+      if (canceled || !filePaths[0]) return cancelled
+      try {
+        const path = filePaths[0]
+        if (!/\.(?:md|txt|markdown)$/i.test(path)) throw Error()
+        const body = new TextDecoder('utf-8', { fatal: true }).decode(readRegular(path, 2 * MB))
+        if (!body || body.length > 1_000_000 || body.includes('\0')) throw Error()
+        return { stage: 'note', body }
+      } catch {
+        return error('Choose a UTF-8 text or Markdown file under 2 MB.')
+      }
+    }
+    if (action.op === 'passwords' || action.op === 'addresses' || action.op === 'extension') {
+      const report = readReport(ctx.library, store.data, action.ticket)
+      const destination = report?.profiles.find((p) => p.id === action.profileId)
+      if (!window.isFocused() || !report || report.id !== action.ticket || !destination)
+        return error('Reopen this switch in a regular window.')
+      if (action.op !== 'extension')
+        return openImportedManager(ctx, destination.id, action.op, destination.directory)
+          ? { stage: 'empty' }
+          : error('Couldn’t open saved data for this Profile.')
+      return reviewExtension(ctx, action.ticket, destination, action.id)
+    }
+    if (
+      !job ||
+      job.ctx !== ctx ||
+      job.location.ticket !== (action.op === 'apply' ? action.choice.ticket : action.ticket)
+    )
+      return error(unavailable)
+    if (
+      (action.op === 'inspect' || action.op === 'apply') &&
+      new SourceFolder(job.location.root).isStandard(job.location.standard) &&
+      appKit?.arcRunning?.()
+    ) {
+      job.cancel()
+      return error(quitArc)
+    }
+    if (action.op === 'inspect') return await job.inspect()
+    if (action.op === 'apply') return await job.apply(action.choice)
+    if (action.op === 'cancel') job.cancel()
+    return cancelled
+  } catch (e) {
+    if (job && job.ctx === ctx) job.cancel()
+    return error(e instanceof SwitchError ? e.message : 'Choose an accessible copy of your Arc folder.')
+  }
+}

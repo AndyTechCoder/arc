@@ -30,15 +30,25 @@ import {
   uid,
 } from './workspace'
 
+import type { ArcDocumentLink } from './types'
+import { documentSource } from './documentLinks'
+
 export type ImportItem =
-  | { type: 'group'; name: string; children: ImportItem[]; icon?: string }
+  | {
+      type: 'group'
+      name: string
+      children: ImportItem[]
+      icon?: string
+      sourceId?: string
+      live?: true
+    }
   | {
       type: 'tab'
       todayGroup?: { id: string; title: string }
       sourceIds?: string[]
       referrer?: string
       unread?: boolean
-      pages: (Bookmark & { muted?: boolean })[]
+      pages: (Bookmark & { muted?: boolean; document?: ArcDocumentLink })[]
       name?: string
       icon?: string
       vertical?: boolean
@@ -99,6 +109,9 @@ class Reader {
     if (++this.count > MAX_LINKS)
       throw Error('This file contains more than 30,000 links. Import a smaller selection.')
     return { type: 'tab', pages: [{ url: url.href, title: title(label) || displayURL(url.href) }] }
+  }
+  reserveDocument() {
+    if (++this.count > MAX_LINKS) throw Error('This sidebar has too many items.')
   }
   space(label: string, profile = '') {
     if (this.plan.spaces.length >= 500) throw Error('This file contains more than 500 Spaces.')
@@ -225,8 +238,10 @@ function readBookmarkJson(data: Dict) {
   return reader.finish()
 }
 
-function profileKey(raw: unknown) {
-  const profile = dict(unwrap(raw))
+export function profileKey(raw: unknown) {
+  const value = unwrap(raw)
+  if (typeof value === 'string') return value === 'Default' ? '' : title(value)
+  const profile = dict(unwrap(dict(value).profile ?? value))
   const custom = dict(unwrap(profile.custom))
   const name = title(custom.directoryBasename ?? profile.directoryBasename)
   return name === 'Default' ? '' : name
@@ -243,7 +258,7 @@ function sectionID(raw: Dict, zone: 'pinned' | 'unpinned') {
 
 // The first container may be a one-Space Little Arc placeholder. Prefer
 // the global sidebar and fall back to the most populated actual collection.
-function fullSidebar(sidebar: Dict): Dict {
+export function fullSidebar(sidebar: Dict): Dict {
   const candidates = values(sidebar.containers).map(dict)
   const populated = candidates.filter((c) => c.items && c.spaces)
   if (!populated.length) return sidebar
@@ -253,7 +268,15 @@ function fullSidebar(sidebar: Dict): Dict {
   return populated.reduce((best, c) => (weight(c) > weight(best) ? c : best))
 }
 
-function readSidebar(data: Dict) {
+export function isLiveFolder(entry: Dict) {
+  const list = dict(unwrap(dict(entry.data).list))
+  return !!(
+    list.automaticLiveFolderData ||
+    dict(entry.customInfo).automaticLiveFolderData ||
+    entry.automaticLiveFolderData
+  )
+}
+export function readSidebar(data: Dict, switchDetails = false) {
   const reader = new Reader('Arc sidebar')
   const sidebar = dict(data.sidebar ?? data)
   const container = fullSidebar(sidebar)
@@ -282,7 +305,7 @@ function readSidebar(data: Dict) {
       const icon = iconFor(entry) || iconFor(dict(payload.tab ?? payload.list ?? payload.splitView))
       const name = title(entry.title)
       if (payload.tab) {
-        const source = dict(payload.tab)
+        const source = dict(unwrap(payload.tab))
         const link = reader.link(source.savedURL ?? source.url, source.savedTitle ?? entry.title)
         if (link?.type === 'tab') {
           paneIDs?.push(key)
@@ -298,6 +321,27 @@ function readSidebar(data: Dict) {
             unread: (entry.isUnread ?? source.isUnread) === true || undefined,
           })
         }
+      } else if (switchDetails && (payload.easel || payload.arcDocument)) {
+        const kind = payload.easel ? 'easel' : 'note'
+        const raw = dict(unwrap(payload.easel ?? payload.arcDocument))
+        const source = documentSource(raw.easelID ?? raw.arcDocumentID ?? raw.documentID ?? raw.id)
+        const display =
+          title(raw.title ?? raw.name) || name || (kind === 'easel' ? 'Untitled Easel' : 'Untitled Note')
+        reader.reserveDocument()
+        paneIDs?.push(key)
+        output.push({
+          type: 'tab',
+          name: name || undefined,
+          icon: icon || undefined,
+          sourceIds: [key],
+          pages: [
+            {
+              url: 'arc://' + kind + '/' + uid(),
+              title: display,
+              document: { type: kind, source, title: display },
+            },
+          ],
+        })
       } else if (payload.tabGroup) {
         // Import the children even if the original group title is missing.
         const group = title(dict(payload.tabGroup).title).slice(0, 160)
@@ -308,6 +352,14 @@ function readSidebar(data: Dict) {
       } else if (payload.list) {
         output.push({
           type: 'group',
+          ...(switchDetails
+            ? {
+                sourceId: key,
+                // A marker is enough to reconnect. Never carry the provider's
+                // account or opaque configuration into the new Profile.
+                live: isLiveFolder(entry) ? true : undefined,
+              }
+            : {}),
           name: name || 'Untitled',
           icon: icon || undefined,
           children: children(key, depth + 1),
@@ -502,6 +554,8 @@ export function importInto(
   data: Workspace,
   spaceId: ID,
   onTab?: (tab: Extract<ImportItem, { type: 'tab' }>, id: ID) => void,
+  onGroup?: (group: Extract<ImportItem, { type: 'group' }>, id: ID) => void,
+  keepRepeatedFavorites = false,
 ) {
   const space = data.spaces.find((s) => s.id === spaceId)
   if (!space) throw Error('This Space is no longer available.')
@@ -515,12 +569,14 @@ export function importInto(
       if (id && folder && folder.kind === 'folder') {
         folder.icon = item.icon
         folder.open = false
+        onGroup?.(item, id)
         for (const child of item.children) add(child, 'pinned', id)
       }
       return id || undefined
     }
     if (zone === 'favorites') {
       if (
+        !keepRepeatedFavorites &&
         profile.favorites.some((id) => {
           const prior = tabById(data, id)
           return (

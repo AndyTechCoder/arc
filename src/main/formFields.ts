@@ -7,7 +7,7 @@ import type {
   ContextMenuParams,
   IpcMainEvent,
 } from 'electron'
-import { fieldNames, isCard, type FormField } from '../shared/formFields'
+import { fieldNames, isCard, isAddress, type FormField } from '../shared/formFields'
 import { webURL } from '../shared/urls'
 import { openManager, type FillTarget } from './savedDataWindow'
 import type { WindowContext } from './windows'
@@ -96,7 +96,14 @@ export function trackField(
       label: field === 'password' ? 'Select password' : 'Fill ' + fieldNames[field] + '…',
       click: () => {
         if (live() && ctx.window.isFocused())
-          openManager(ctx, { profileId, section: isCard(field) ? 'cards' : 'passwords' }, action)
+          openManager(
+            ctx,
+            {
+              profileId,
+              section: isAddress(field) ? 'addresses' : isCard(field) ? 'cards' : 'passwords',
+            },
+            action,
+          )
       },
     }
   }

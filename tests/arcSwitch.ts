@@ -1,0 +1,399 @@
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { otherId, projectId, routing } from './arcRoutes'
+import { allSwitches } from './arcPreferences'
+import { createHistoryFile, garden, chromiumTime, base } from './chromiumHistory'
+
+// Synthetic files, with no dependency on a local browser or personal data.
+export const arcAddon = 'abcdefghijklmnopabcdefghijklmnop'
+export const business = { custom: { _0: { directoryBasename: 'Profile 2', machineID: 'unused' } } }
+export const original = { default: true }
+export const third = 'BAB2FDEA-A805-420F-AA0B-825CC9ABED42'
+export const url = 'https://journal.example/'
+const sec = base / 1000 - 978307200
+export const pixel = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+)
+const tone = (red: number, green: number, blue: number) => ({ red, green, blue, alpha: 1 })
+const fill = (a: number[][]) => ({
+  style: {
+    color: {
+      _0: {
+        blendedGradient: {
+          _0: {
+            baseColors: a.map((c) => tone(c[0], c[1], c[2])),
+            wheel: 'complimentary',
+            modifiers: { intensityFactor: 0.72, noiseFactor: 0.21 },
+          },
+        },
+      },
+    },
+  },
+})
+export const windowTheme = {
+  background: {
+    appearanceBased: {
+      _0: {
+        light: fill([
+          [0.97, 0.64, 0.26],
+          [0.41, 0.7, 0.87],
+        ]),
+        dark: fill([
+          [0.05, 0.08, 0.28],
+          [0.13, 0.37, 0.31],
+        ]),
+      },
+    },
+  },
+}
+const group = (childrenIds: string[]) => ({ childrenIds })
+const tab = (v: string, name = '') => ({
+  title: name || undefined,
+  data: { tab: { savedURL: url + v, savedTitle: 'Journal ' + v, timeLastActiveAt: sec } },
+})
+export function writeArcFolder(root: string, extra = 0) {
+  function write(name: string, value: unknown) {
+    const path = join(root, name)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, Buffer.isBuffer(value) ? value : JSON.stringify(value))
+  }
+  write('User Data/Local State', {
+    profile: { info_cache: { Default: { name: 'Home' }, 'Profile 2': { name: 'Studio' } } },
+  })
+  write('User Data/Profile 2/Preferences', {
+    profile: {
+      name: 'Studio',
+      content_settings: {
+        exceptions: {
+          notifications: {
+            'https://work.example:443,*': { setting: 2 },
+            'https://nevergrant.example:443,*': { setting: 1 },
+          },
+        },
+      },
+    },
+    partition: { per_host_zoom_levels: { x: { 'work.example': { zoom_level: 1 } } } },
+    download: { prompt_for_download: true },
+    extensions: { pinned_extensions: [arcAddon] },
+    default_search_provider_data: {
+      template_url_data: { url: 'https://duckduckgo.com/?q={searchTerms}' },
+    },
+  })
+  write('User Data/Profile 2/Secure Preferences', {
+    extensions: {
+      settings: {
+        [arcAddon]: {
+          location: 1,
+          from_webstore: true,
+          state: 1,
+          manifest: { name: 'Design Clipper', version: '1.0', permissions: ['tabs'] },
+        },
+        ['b'.repeat(32)]: {
+          location: 4,
+          path: 'unused',
+          state: 0,
+          manifest: { name: 'Draft extension', version: '3.2' },
+        },
+        ['c'.repeat(32)]: { location: 5, manifest: { name: 'Browser component' } },
+      },
+    },
+  })
+  write('User Data/Default/Bookmarks', {
+    roots: {
+      bookmark_bar: {
+        name: 'Bookmarks bar',
+        children: [{ name: 'Field notes', url: 'https://notes.example/reading' }],
+      },
+    },
+  })
+  createHistoryFile(join(root, 'User Data/Default/History'), extra)
+  const db = new DatabaseSync(join(root, 'User Data/Default/History'))
+  db.exec(
+    'CREATE TABLE downloads(id INTEGER PRIMARY KEY,target_path TEXT,total_bytes INTEGER,start_time INTEGER,state INTEGER); CREATE TABLE downloads_url_chains(id INTEGER,chain_index INTEGER,url TEXT)',
+  )
+  db.prepare('INSERT INTO downloads VALUES(1,?,1300,?,1)').run(
+    '/private/folder/Guide.pdf',
+    chromiumTime(base),
+  )
+  db.prepare('INSERT INTO downloads_url_chains VALUES(1,0,?)').run(garden)
+  db.close()
+  const search = new DatabaseSync(join(root, 'User Data/Profile 2/Web Data'))
+  search.exec('CREATE TABLE keywords(short_name TEXT,keyword TEXT,url TEXT,prepopulate_id INTEGER)')
+  search
+    .prepare('INSERT INTO keywords VALUES(?,?,?,0)')
+    .run('Studio archive', 'work', 'https://work.example/search?q={searchTerms}')
+  search.close()
+  write('StorableProfiles.json', {
+    profiles: [
+      original,
+      { name: 'Home', autoArchiveThreshold: 'sevenDays' },
+      business,
+      { name: 'Studio', archiveThreshold: { thirtyDays: {} } },
+    ],
+  })
+  const container = {
+    spaceIDs: [projectId, otherId, third],
+    spaces: [
+      otherId,
+      {
+        title: 'Client work',
+        profile: business,
+        customInfo: { iconType: { emoji_v2: '🌵' } },
+        containerIDs: ['pinned', 'board', 'unpinned', 'recent'],
+      },
+      third,
+      { title: 'Reading', profile: original, containerIDs: ['pinned', 'books'] },
+      projectId,
+      {
+        title: 'Fieldwork',
+        profile: original,
+        customInfo: { windowTheme, iconType: { emoji_v2: '🍊' } },
+        containerIDs: ['pinned', 'pin', 'unpinned', 'today'],
+      },
+    ],
+    topAppsContainerIDs: [original, 'apps', business, 'work-apps'],
+    items: {
+      apps: group(['favorite']),
+      'work-apps': group(['studio']),
+      pin: group(['folder']),
+      folder: { title: 'Collection', data: { list: {} }, childrenIds: ['inner'] },
+      inner: { title: 'Ideas', data: { list: {} }, childrenIds: ['duo'] },
+      duo: {
+        title: 'Side by side',
+        data: {
+          splitView: {
+            layoutOrientation: 'vertical',
+            focusItemID: 'right',
+            itemWidthFactors: ['left', 0.4, 'right', 0.6],
+          },
+        },
+        childrenIds: ['left', 'right'],
+      },
+      left: tab('a'),
+      right: tab('b'),
+      favorite: tab('f', 'My Journal'),
+      studio: tab('g', 'Work dashboard'),
+      today: group(['child', 'parent']),
+      child: { isUnread: true, referrerID: 'parent', ...tab('child') },
+      parent: tab('parent'),
+      board: group(['project']),
+      project: tab('project', 'Campaign brief'),
+      recent: group(['task']),
+      task: tab('task'),
+      books: group(['book']),
+      book: tab('book'),
+    },
+  }
+  write('StorableSidebar.json', { sidebar: { containers: [{ global: {} }, container] } })
+  write('StorableWindows.json', {
+    windows: [
+      {
+        focusedSpaceID: otherId,
+        focusedItemID: 'task',
+        sidebarWidth: 276,
+        sidebarMode: 'anchored',
+        expandedItems: ['folder', { expanded: {} }],
+        spacesWithCollapsedPinnedSections: [third.toLowerCase()],
+      },
+    ],
+  })
+  write('StorableArchiveItems.json', {
+    items: [
+      {
+        archivedAt: sec,
+        reason: 'manual',
+        source: { space: { id: projectId } },
+        sidebarItem: tab('old'),
+      },
+      {
+        archivedAt: sec + 20,
+        reason: 'auto',
+        source: { space: { id: otherId } },
+        sidebarItem: tab('other'),
+      },
+      { archivedAt: sec + 80, reason: 'manual', source: 'littleArc', sidebarItem: tab('preview') },
+    ],
+  })
+  write('StorableLinkRouting.json', routing())
+  write('company.thebrowser.Browser.plist', allSwitches)
+  write('StorableCommandBarAdditionalRanking.json', {
+    version: 1,
+    dataByProfile: [
+      original,
+      {
+        queriesToSelectedArchetype: {
+          field: {
+            selectedAt: sec,
+            archetype: { type: 'tab', associatedValues: { associatedValue0: { url: garden } } },
+          },
+        },
+      },
+    ],
+  })
+  write('StorableKeyBindings.json', {
+    userOverrides: {
+      toggleSidebar: {
+        shortcut: { deviceIndependentModifierFlags: 0x140000, keyEquivalent: 'b' },
+        priority: 'overrideWebView',
+      },
+    },
+  })
+  write('StorableBoostsData.json', {
+    boosts: [
+      {
+        id: 'one',
+        profile: original,
+        hostPattern: 'journal.example',
+        title: 'Reading mode',
+        css: 'p{color:#109}',
+        font: { family: 'Avenir' },
+        hasJS: true,
+        js: 'excluded',
+      },
+    ],
+  })
+  write('StorableCaptures.json', {
+    items: [{ imagePath: 'one.png', title: 'First draft', dateCreated: sec, url }],
+  })
+  write('Captures/one.png', pixel)
+  write('StorableDeveloperModeState.json', { enabledHosts: ['work.example'] })
+}
+
+// Some versions keep a separate document folder. These records exercise
+// both a readable local Note and a cloud document with only a sidebar link.
+export function addDocumentFixture(root: string) {
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  items.inner.childrenIds.unshift('easel')
+  items.easel = {
+    title: 'Pinned moodboard',
+    data: { easel: { easelID: 'sample-board', title: 'Moodboard' } },
+  }
+  items.pin.childrenIds.push('text', 'cloud')
+  items.text = { title: 'Local draft', data: { arcDocument: { arcDocumentID: 'local-note' } } }
+  items.cloud = { title: 'Travel notes', data: { arcDocument: { arcDocumentID: 'online' } } }
+  items.right = { data: { easel: { easelID: 'sample-board', title: 'Moodboard' } } }
+  items.board.childrenIds.push('otherEasel')
+  items.otherEasel = { data: { easel: { easelID: 'sample-board', title: 'Moodboard' } } }
+  writeFileSync(file, JSON.stringify(raw))
+  mkdirSync(join(root, 'StorableARCDocuments'), { recursive: true })
+  writeFileSync(
+    join(root, 'StorableARCDocuments', 'local-note.json'),
+    JSON.stringify({
+      documentID: 'local-note',
+      body: 'First line\nSecond line',
+      title: 'Local draft',
+      profile: original,
+    }),
+  )
+  writeFileSync(
+    join(root, 'StorableARCDocuments', 'online.json'),
+    JSON.stringify({
+      documentID: 'online',
+      body: 'Private draft from another Profile',
+      profile: business,
+    }),
+  )
+}
+
+export function multipleLayouts(root: string) {
+  writeFileSync(
+    join(root, 'StorableWindows.json'),
+    JSON.stringify({
+      focusedWindowID: 'main',
+      windows: [
+        { id: 'private', focusedSpaceID: projectId, sidebarWidth: 333, isIncognito: true },
+        { id: 'little', focusedSpaceID: otherId, windowContents: { little: { profile: original } } },
+        {
+          id: 'second',
+          focusedSpaceID: projectId,
+          focusedContentID: { sidebar: { _0: { itemID: 'parent' } } },
+          sidebarWidth: 310,
+          expandedItems: [],
+          spacesWithCollapsedPinnedSections: [third],
+        },
+        {
+          id: 'main',
+          focusedSpaceID: projectId,
+          focusedContentID: { webContent: { sidebar: { _0: 'child' } } },
+          sidebarWidth: 235,
+          expandedItems: ['folder', { expanded: {} }, 'inner', { peeked: { _0: ['duo'] } }],
+          lastActiveTabsPerSpace: [otherId, 'task'],
+        },
+      ],
+    }),
+  )
+}
+
+export function addLocalAddressBook(root: string, legacy = false) {
+  const path = join(root, 'User Data', 'Profile 2', 'Web Data')
+  const db = new DatabaseSync(path)
+  const table = legacy ? 'local_addresses_type_tokens' : 'address_type_tokens'
+  try {
+    db.exec(
+      legacy
+        ? "CREATE TABLE local_addresses(guid TEXT PRIMARY KEY);INSERT INTO local_addresses VALUES ('first'),('same'),('unknown');"
+        : "CREATE TABLE addresses(guid TEXT PRIMARY KEY,record_type INTEGER);INSERT INTO addresses VALUES ('first',0),('same',0),('unknown',0),('account',1);",
+    )
+    db.exec('CREATE TABLE ' + table + '(guid TEXT,type INTEGER,value TEXT)')
+    const token = db.prepare('INSERT INTO ' + table + ' VALUES (?,?,?)')
+    for (const key of ['first', 'same']) {
+      for (const [field, value] of [
+        [7, 'Demo Contact'],
+        [77, '10 Test Lane\nSuite A'],
+        [9, 'address-042@example.test'],
+        [33, 'Test City'],
+        [35, '12345'],
+        [50000, 'unexpected'],
+      ] as const)
+        token.run(key, field, value)
+    }
+    token.run('account', 7, 'Account only')
+    token.run('unknown', 50000, 'unexpected')
+  } finally {
+    db.close()
+  }
+  return path
+}
+
+export function addLiveFixture(root: string) {
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  items.board.childrenIds.push('prs')
+  items.prs = {
+    title: 'Code Review',
+    data: { list: { automaticLiveFolderData: { github: { unknown: 'opaque-source-metadata' } } } },
+    childrenIds: ['pull'],
+  }
+  items.pull = {
+    title: 'Original',
+    data: {
+      tab: { savedURL: 'https://github.com/sample-org/demo/pull/42', savedTitle: 'Original patch' },
+    },
+  }
+  writeFileSync(file, JSON.stringify(raw))
+}
+
+export function addOlderDownloads(root: string, count = 1400) {
+  const db = new DatabaseSync(join(root, 'User Data/Default/History'))
+  try {
+    db.exec('BEGIN')
+    const row = db.prepare('INSERT INTO downloads VALUES(?,?,1300,?,1)')
+    const link = db.prepare('INSERT INTO downloads_url_chains VALUES(?,0,?)')
+    for (let i = 1; i <= count; i++) {
+      row.run(
+        i + 1,
+        '/private/fixture/Study ' + i + '.pdf',
+        chromiumTime(base - 1000 * Math.ceil(i / 10)),
+      )
+      link.run(i + 1, 'https://downloads.example.test/study/' + i)
+    }
+    db.exec('COMMIT')
+  } finally {
+    db.close()
+  }
+}

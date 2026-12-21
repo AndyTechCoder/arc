@@ -31,6 +31,11 @@ fi
 hdiutil attach -readonly -nobrowse -mountpoint "$stage/mount" "$image"
 bundle="$stage/mount/$app.app"
 codesign --verify --deep --strict --verbose=2 "$bundle"
+if [[ "$kind" = packaged ]]; then
+  native_arch="$(uname -m)"
+  lipo "$bundle/Contents/MacOS/$app" -verify_arch "$native_arch"
+  node_modules/.bin/electron scripts/verify-switch.cjs "$bundle/Contents/Resources/app.asar"
+fi
 swiftc scripts/window-check.swift -o "$stage/window-check"
 "$bundle/Contents/MacOS/$app" >"$stage/launch.log" 2>&1 &
 pid=$!

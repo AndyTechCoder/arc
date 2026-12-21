@@ -15,6 +15,7 @@ import { settingsRoute } from '../../shared/browserSettings'
 import { historyView, extensionView } from '../../shared/webUI'
 import { HistoryPage } from '../webui/History'
 import { BrowserSettings } from '../webui/BrowserSettings'
+import { Reconnect } from '../setup/Reconnect'
 import { DocumentPage } from '../tools/Documents'
 
 const sections = [
@@ -97,16 +98,18 @@ export function InternalPage({ page, visible }: { page: Page; visible: boolean }
   if (page.url === 'arc://newtab') return <div className="empty-page" onDoubleClick={() => openBar()} />
   if (page.url.startsWith('arc://note/') || page.url.startsWith('arc://easel/'))
     return (
-      <div className="internal">
-        <div className="load-failed">
-          <div>
-            <h1>This document is no longer available.</h1>
-            <button className="primary" onClick={() => execute('documents')}>
-              View Library
-            </button>
+      <Reconnect id={page.url.split('/').at(-1)!} key={page.url}>
+        <div className="internal">
+          <div className="load-failed">
+            <div>
+              <h1>This document is no longer available.</h1>
+              <button className="primary" onClick={() => execute('documents')}>
+                View Library
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      </Reconnect>
     )
   return (
     <div className="internal welcome-page">

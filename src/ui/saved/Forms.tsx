@@ -6,6 +6,9 @@ import {
   loginOrigin,
   type ManagerRequest,
   type SavedEntry,
+  type SavedAddress,
+  type AddressFields,
+  addressFields,
 } from '../../shared/savedData'
 
 export interface FormProps {
@@ -121,7 +124,7 @@ export function Authentication({
       <form autoComplete="off" onSubmit={submit} onChange={() => setMismatch(false)}>
         <p>
           {create
-            ? 'Choose a new passphrase to encrypt passwords and cards on this device. You’ll need it to unlock this Profile.'
+            ? 'Choose a new passphrase to encrypt passwords, addresses and cards on this device. You’ll need it to unlock this Profile.'
             : change
               ? 'Use a new passphrase to re-encrypt passwords and cards in this Profile.'
               : 'Enter the passphrase you created here to unlock passwords and cards.'}
@@ -184,7 +187,7 @@ export function Editor({
   cancel,
   busy,
   remove,
-}: FormProps & { entry: SavedEntry; remove: () => void }) {
+}: FormProps & { entry: Exclude<SavedEntry, SavedAddress>; remove: () => void }) {
   const [show, reveal] = useState(false)
   const [secret, change] = useState(entry.kind === 'cards' ? entry.number : entry.password)
   const [site, setSite] = useState(entry.kind === 'passwords' ? entry.site : '')
@@ -368,7 +371,12 @@ export function Editor({
 export function DeleteEntry({ entry, error, send, cancel, busy }: FormProps & { entry: SavedEntry }) {
   const password = entry.kind === 'passwords'
   return (
-    <Dialog title={password ? 'Delete password?' : 'Delete card?'} cancel={cancel}>
+    <Dialog
+      title={
+        entry.kind === 'addresses' ? 'Delete address?' : password ? 'Delete password?' : 'Delete card?'
+      }
+      cancel={cancel}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -378,11 +386,54 @@ export function DeleteEntry({ entry, error, send, cancel, busy }: FormProps & { 
         <p>
           {password
             ? 'The saved login for ' + entry.site
-            : 'The card ending in ' + entry.number.slice(-4)}{' '}
+            : entry.kind === 'addresses'
+              ? 'The selected address'
+              : 'The card ending in ' + entry.number.slice(-4)}{' '}
           will be removed from this Profile on this device.
         </p>
         {error && <p role="alert">{error}</p>}
         <Actions label="Delete" cancel={cancel} busy={busy} />
+      </form>
+    </Dialog>
+  )
+}
+
+export function AddressEditor({
+  entry,
+  error,
+  send,
+  cancel,
+  busy,
+  remove,
+}: FormProps & { entry: SavedAddress; remove: () => void }) {
+  const keys = Object.keys(addressFields) as (keyof AddressFields)[]
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy) return
+    const values = new FormData(e.currentTarget)
+    const fields: AddressFields = {}
+    for (const key of keys) fields[key] = field(values, key)
+    send({ op: 'save', entry: { ...entry, fields } })
+  }
+  return (
+    <Dialog kind="address-editor" title={entry.id ? 'Edit address' : 'Add address'} cancel={cancel}>
+      <form autoComplete="off" onSubmit={submit}>
+        <div>
+          {keys.map((key) => (
+            <label key={key}>
+              {addressFields[key]}
+              <input
+                name={key}
+                maxLength={512}
+                defaultValue={entry.fields[key]}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
+          ))}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <Actions label="Save" cancel={cancel} busy={busy} remove={entry.id ? remove : undefined} />
       </form>
     </Dialog>
   )

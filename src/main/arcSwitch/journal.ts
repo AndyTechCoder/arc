@@ -1,0 +1,135 @@
+import { join } from 'node:path'
+import { existsSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'
+import type { WorkspaceStore, LibraryDB } from '../storage'
+import type { SwitchReport } from '../../shared/arcSwitch'
+import type { ImportedVisit } from '../../shared/historyImport'
+import type { Workspace } from '../../shared/types'
+import { combine, isStarter, type StagedSwitch } from './prepare'
+import { SwitchError } from './files'
+import { localPNG } from './extras'
+
+const pending = 'arc-switch-staging'
+import { rememberSwitch } from './receipts'
+export { readReport } from './receipts'
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
+type Pending = { profiles: string[]; assets: string[]; report?: SwitchReport }
+
+function clearUnused(home: string, workspace: Workspace, library: LibraryDB, marker: Pending) {
+  const profileIDs = new Set(workspace.profiles.map((p) => p.id))
+  const assets = new Set(workspace.media.map((v) => v.id))
+  for (const id of marker.profiles) if (uuid.test(id) && !profileIDs.has(id)) library.clearProfile(id)
+  for (const id of marker.assets) {
+    if (!uuid.test(id) || assets.has(id)) continue
+    const path = join(home, 'Captures', id + '.png')
+    if (existsSync(path)) unlinkSync(path)
+  }
+}
+
+// New Profile IDs have no visible owners until the atomic Sidebar.json
+// rename. A crash before it discards only those IDs. A crash after it
+// preserves their visits and completes the receipt on the next launch.
+export function recoverSwitch(home: string, store: WorkspaceStore, library: LibraryDB) {
+  const marker = library.get<Pending | null>(pending, null)
+  if (!marker) return
+  const owners = new Set(store.data.profiles.map((p) => p.id))
+  if (marker.report && marker.profiles.every((id) => owners.has(id)))
+    rememberSwitch(library, marker.report)
+  else clearUnused(home, store.data, library, marker)
+  library.put(pending, null)
+}
+
+export class SwitchTransaction {
+  private active = false
+  private marker: Pending
+  private visits = new Map<string, number>()
+  private assets = new Set<string>()
+  constructor(
+    private home: string,
+    private store: WorkspaceStore,
+    private library: LibraryDB,
+    readonly bundle: StagedSwitch,
+  ) {
+    const { data } = bundle
+    const profiles = data.profiles.map((p) => p.id)
+    const assets = data.media.map((v) => v.id)
+    if (
+      !profiles.length ||
+      !store.backups ||
+      profiles.some((id) => !uuid.test(id) || store.data.profiles.some((p) => p.id === id)) ||
+      assets.some((id) => !uuid.test(id) || existsSync(join(home, 'Captures', id + '.png'))) ||
+      library.get(pending, null)
+    )
+      throw new SwitchError('A previous switch needs to finish. Reopen Arc Rebuilt and try again.')
+    this.marker = { profiles, assets }
+    library.put(pending, this.marker)
+    this.active = true
+  }
+
+  stage(profileId: string, rows: ImportedVisit[]) {
+    if (!this.active || !this.marker.profiles.includes(profileId))
+      throw new Error('Invalid destination.')
+    const n = this.library.visits.merge(profileId, rows)
+    this.visits.set(profileId, (this.visits.get(profileId) ?? 0) + n)
+  }
+  picture(id: string, bytes: Uint8Array) {
+    if (!this.active || !this.marker.assets.includes(id) || this.assets.has(id) || !localPNG(bytes))
+      throw new Error('Invalid image.')
+    const dir = join(this.home, 'Captures')
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    writeFileSync(join(dir, id + '.png'), bytes, { mode: 0o600, flag: 'wx' })
+    this.assets.add(id)
+  }
+  finish() {
+    if (!this.active) throw new Error('Switch was closed.')
+    const { store, library, bundle } = this
+    const { report, choices, downloads } = bundle
+    // An exact count check catches interrupted streams, not just failures
+    // reported by the reader. A short copy never becomes an empty Profile.
+    for (const p of report.profiles) {
+      if ((p.counts.history ?? 0) !== (this.visits.get(p.id) ?? 0))
+        throw new SwitchError('Some visits were missing. The import has been rolled back.')
+    }
+    if (this.marker.assets.length !== this.assets.size)
+      throw new SwitchError('A capture could not be saved.')
+    if (choices.size) library.importChoices(choices)
+    if (downloads.length) library.stageDownloads(downloads)
+    const revision = store.revision
+    const next = combine(store.data, bundle)
+    if (!store.flush())
+      throw new SwitchError('Couldn’t save your existing sidebar. Check available disk space.')
+    // The example Profile disappears on first launch. Rebind the three
+    // starter pages to the replacement Profile so the normal restore
+    // screen can resolve them without reviving a removed Profile.
+    const before = store.data
+    const starter = bundle.setup && isStarter(before)
+    const profileId = next.profiles[0].id
+    const checkpoint = starter
+      ? {
+          ...before,
+          spaces: before.spaces.map((space) => ({ ...space, profileId })),
+          profiles: [{ ...before.profiles[0], id: profileId }],
+        }
+      : before
+    const backup = store.backups!.save(checkpoint, 'manual')
+    if (!backup)
+      throw new SwitchError('Couldn’t save the sidebar backup. Your current sidebar is unchanged.')
+    report.backup = backup
+    this.marker.report = report
+    library.put(pending, this.marker)
+    store.publishSwitch(next, revision)
+    this.active = false
+    try {
+      rememberSwitch(library, report)
+      library.put(pending, null)
+    } catch {
+      // The durable marker still contains the report.
+    }
+    return report
+  }
+  cancel() {
+    if (!this.active) return
+    this.active = false
+    clearUnused(this.home, this.store.data, this.library, this.marker)
+    this.library.put(pending, null)
+  }
+}

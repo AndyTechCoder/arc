@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
 import { localFile } from '../shared/localFile'
+import { downloadMatches, type DownloadPage, type DownloadQuery } from '../shared/downloads'
 import { hostOf } from '../shared/urls'
 import type { ChosenFile } from './fileReader'
 import { maxDefaults } from '../shared/max'
@@ -8,6 +9,7 @@ import { VisitLog } from './visits'
 import { historySearch, prepareSearch, type SearchQuery } from './historySearch'
 import { HistoryReader } from './historyReader'
 import { atomicWrite, atomicWriteInParts } from './atomic'
+import { forgetSwitch } from './arcSwitch/receipts'
 import { SidebarChunks } from './sidebarChunks'
 import { SidebarBackups } from './backups'
 import { join } from 'node:path'
@@ -146,6 +148,23 @@ export class WorkspaceStore {
     return this.snapshot()
   }
 
+  // Publish a fully staged Arc import with one rename. There is no await
+  // between reading this revision, backing it up and making the result
+  // visible. The import journal can resolve a crash on either side.
+  publishSwitch(next: Workspace, revision: number) {
+    if (!this.file || !this.backups || revision !== this.revision)
+      throw Error('The active sidebar changed.')
+    validateWorkspace(next)
+    if (!this.flush()) throw Error('Could not save your current sidebar.')
+    this.backup()
+    const encoded = JSON.stringify(next)
+    atomicWrite(this.file, encoded)
+    this.data = next
+    this.revision++
+    this.dirty = false
+    this.backedUp = true
+  }
+
   private schedule() {
     if (this.file && !this.timer && !this.saving) this.timer = setTimeout(this.scheduledFlush, 425)
   }
@@ -246,6 +265,7 @@ export class LibraryDB {
       );
       CREATE INDEX IF NOT EXISTS history_date ON history(profile,lastVisit DESC);
       CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY, profile TEXT, started INTEGER, payload TEXT);
+      CREATE INDEX IF NOT EXISTS ordered_downloads ON downloads(started DESC,id DESC);
       CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE IF NOT EXISTS littleProfiles(
         siteHash TEXT PRIMARY KEY, profile TEXT NOT NULL
@@ -479,6 +499,7 @@ export class LibraryDB {
   }
 
   clearProfile(id: ID) {
+    forgetSwitch(this, id)
     this.db.prepare('DELETE FROM littleProfiles WHERE profile=?').run(id)
     this.removeHistory(id)
     this.db.prepare('DELETE FROM documents WHERE profile=?').run(id)
@@ -488,6 +509,20 @@ export class LibraryDB {
     this.put('directory-' + id, '')
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('tray-' + id)
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('protected-data-' + id)
+  }
+  stageDownloads(items: Download[]) {
+    const insert = this.db.prepare('INSERT INTO downloads VALUES(?,?,?,?)')
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const row of items) {
+        if (!row.imported || row.path) throw Error('Invalid download record.')
+        insert.run(row.id, row.profileId, row.started, JSON.stringify(row))
+      }
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
   }
   saveDownload(item: Download) {
     this.db
@@ -503,10 +538,43 @@ export class LibraryDB {
   downloads(profileId?: ID): Download[] {
     const rows = this.db
       .prepare(
-        'SELECT payload FROM downloads WHERE (? IS NULL OR profile=?) ORDER BY started DESC LIMIT 500',
+        'SELECT payload FROM downloads WHERE (? IS NULL OR profile=?) ORDER BY started DESC, id DESC LIMIT 500',
       )
       .all(profileId ?? null, profileId ?? null)
     return rows.map((row) => JSON.parse(row.payload as string))
+  }
+
+  // Page by timestamp and ID so rows that share a timestamp remain
+  // reachable, including while a newer download arrives in another window.
+  downloadPage({ profiles, query, before }: DownloadQuery): DownloadPage {
+    if (
+      !profiles.length ||
+      typeof query !== 'string' ||
+      query.length > 4096 ||
+      (before &&
+        (!Number.isSafeInteger(before.started) ||
+          typeof before.id !== 'string' ||
+          before.id.length > 128))
+    )
+      return { items: [] }
+    const args = before ? [before.started, before.id] : []
+    const rows = this.db
+      .prepare(
+        'SELECT payload FROM downloads WHERE ' +
+          (before ? '(started,id)<(?,?) AND ' : '') +
+          'profile IN (SELECT value FROM json_each(?)) ORDER BY started DESC,id DESC LIMIT 768',
+      )
+      .iterate(...args, JSON.stringify(profiles))
+    const items: Download[] = []
+    let visited = 0
+    const needle = query.toLowerCase()
+    for (const row of rows) {
+      const item: Download = JSON.parse(row.payload as string)
+      if (downloadMatches(item, needle)) items.push(item)
+      if (++visited === 768 || items.length === 160)
+        return { items, next: { started: item.started, id: item.id } }
+    }
+    return { items }
   }
 
   forgetDownload(id: ID) {

@@ -1,0 +1,572 @@
+import { join } from 'node:path'
+import { readFile, rename, writeFile } from 'node:fs/promises'
+import { generateKeyPairSync } from 'node:crypto'
+import { zipSync, strToU8 } from 'fflate'
+import { signedExtension } from '../../src/main/crx'
+import { publisherID } from '../../src/main/verifyExtension'
+import {
+  addOlderDownloads,
+  addLiveFixture,
+  addLocalAddressBook,
+  addDocumentFixture,
+  multipleLayouts,
+  arcAddon,
+  writeArcFolder,
+} from '../arcSwitch'
+import { garden } from '../chromiumHistory'
+import { applicationAction } from './nativeMenu'
+import { test, expect, type Desktop } from './browser'
+
+export async function folderPicker(d: Desktop, path: string) {
+  await d.app.evaluate(({ dialog }, root) => {
+    dialog.showOpenDialog = async () => ({ canceled: !root, filePaths: root ? [root] : [] })
+  }, path)
+}
+function modal(d: Desktop) {
+  return d.page.getByRole('dialog', { name: 'Switch from Arc' })
+}
+function button(d: Desktop, name: string) {
+  return modal(d).getByRole('button', { name, exact: true })
+}
+
+test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Profiles, receipt and history across a restart', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const original = await readFile(join(root, 'StorableSidebar.json'))
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.snap(info.outputPath('switch-setup.png'))
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await expect(modal(d)).toBeVisible()
+  await d.snap(info.outputPath('switch-start.png'))
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await expect(dialog.getByText('Choose your Profiles')).toBeVisible()
+  await expect(dialog.locator('.switch-space')).toHaveCount(3)
+  await expect(dialog.getByRole('checkbox', { name: /Studio/ })).toBeChecked()
+  await d.snap(info.outputPath('switch-profiles.png'))
+  expect((await d.snapshot()).onboarded).toBe(false)
+  await button(d, 'Continue').click()
+  await expect(dialog.getByRole('checkbox', { name: /Reopen active/ })).not.toBeChecked()
+  await d.snap(info.outputPath('switch-options.png'))
+  await dialog.getByLabel('Archive destination for Little Arc').selectOption({ label: 'Reading · Home' })
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await d.snap(info.outputPath('switch-finished.png'))
+  await expect(dialog.getByLabel('Destination Profile')).toHaveValue((await d.snapshot()).profiles[1].id)
+  await dialog.locator('summary').filter({ hasText: 'Extensions (2)' }).click()
+  await expect(dialog.getByRole('button', { name: 'Review…' })).toHaveCount(1)
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const data = await d.snapshot()
+  expect(data.spaces.map((s) => s.name)).toEqual(['Fieldwork', 'Client work', 'Reading'])
+  expect(data.archive).toHaveLength(3)
+  expect(data.archive[0].from.spaceId).toBe(data.spaces[2].id)
+  expect(data.spaces.every((s) => s.activeId === null)).toBe(true)
+  expect(data.spaces[0].theme.colors).toEqual(['#f7a342', '#69b3de'])
+  expect(data.profiles.map((p) => p.name)).toEqual(['Home', 'Studio'])
+  const search = (profileId: string) =>
+    d.page.evaluate(
+      (profileId) => window.arc.request('history', { profileId, query: 'Botanico' }),
+      profileId,
+    )
+  expect(await search(data.profiles[0].id)).toMatchObject([{ url: garden, visits: 2 }])
+  expect(await search(data.profiles[1].id)).toEqual([])
+  expect(await readFile(join(root, 'StorableSidebar.json'))).toEqual(original)
+  await d.snap(info.outputPath('switch-result.png'))
+  await d.restart()
+  expect((await d.snapshot()).spaces.map((s) => s.id)).toEqual(data.spaces.map((s) => s.id))
+  expect(await search(data.profiles[0].id)).toMatchObject([{ url: garden, visits: 2 }])
+  await applicationAction(d, 'switchArc')
+  await button(d, 'View last switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await expect(modal(d).getByText(/Already imported/)).toHaveCount(2)
+  await expect(button(d, 'Continue')).toBeDisabled()
+  await d.page.keyboard.press('Escape')
+  await expect(modal(d)).toHaveCount(0)
+})
+
+test('an optional partial switch can be cancelled, retried and added to an existing browser without applying global settings', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const data = await d.snapshot()
+  const root = join(d.profile, 'Arc Copy')
+  writeArcFolder(root)
+  await folderPicker(d, '')
+  await applicationAction(d, 'import')
+  await d.page.getByRole('button', { name: /Switch from Arc…/ }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await expect(button(d, 'Choose Arc Folder…')).toBeVisible()
+  await folderPicker(d, root)
+  await button(d, 'Choose Arc Folder…').click()
+  await expect(modal(d).getByText('Choose your Profiles')).toBeVisible()
+  await d.page.keyboard.press('Escape')
+  await expect(modal(d)).toHaveCount(0)
+  expect((await d.snapshot()).spaces.map((s) => s.id)).toEqual(data.spaces.map((s) => s.id))
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await modal(d)
+    .getByRole('checkbox', { name: /Studio/ })
+    .click()
+  await button(d, 'Continue').click()
+  await expect(modal(d).getByRole('checkbox', { name: /Window and Sidebar/ })).not.toBeChecked()
+  await modal(d)
+    .getByRole('checkbox', { name: /Browsing history/ })
+    .click()
+  await button(d, 'Back').click()
+  await expect(modal(d).getByRole('checkbox', { name: /Studio/ })).not.toBeChecked()
+  await button(d, 'Continue').click()
+  await expect(modal(d).getByRole('checkbox', { name: /Browsing history/ })).not.toBeChecked()
+  await rename(join(root, 'StorableSidebar.json'), join(root, 'Original'))
+  await writeFile(join(root, 'StorableSidebar.json'), '{}')
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  const now = await d.snapshot()
+  expect(now.profiles.length).toBe(data.profiles.length + 1)
+  expect(now.spaces.slice(-2).map((s) => s.name)).toEqual(['Fieldwork', 'Reading'])
+  expect(now.spaces.slice(0, -2).map((s) => s.id)).toEqual(data.spaces.map((s) => s.id))
+  expect(now.settings.sidebarWidth).toBe(data.settings.sidebarWidth)
+  expect(now.settings.routes).toEqual(data.settings.routes)
+  expect(
+    await d.page.evaluate(
+      (profileId) => window.arc.request('history', { profileId, query: 'Botanico' }),
+      now.profiles.at(-1)!.id,
+    ),
+  ).toEqual([])
+})
+
+test('the switch receipt opens only the selected Profile’s protected CSV importer and exposes no entries to the browser', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  await expect(report.getByText('Your Spaces are ready')).toBeVisible()
+  await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
+  const path = join(root, 'Demo export.csv')
+  const phrase = 'Synthetic passphrase for one temporary Profile'
+  const sample = 'Temporary fixture from CSV only'
+  const name = 'mock-982@example.org'
+  const data =
+    'name,url,username,password,note\r\nDemo,https://example.test/sign-in,' +
+    name +
+    ',' +
+    sample +
+    ',Example\r\nOther,http://unsupported.test/,,,\r\n'
+  await writeFile(path, data)
+  await folderPicker(d, path)
+  const opened = d.app.waitForEvent('window')
+  await report.getByRole('button', { name: /Import Passwords/ }).click()
+  const manager = await opened
+  await expect(manager.getByRole('dialog')).toContainText('Save to Studio')
+  expect(await manager.evaluate(() => [typeof window.arc, typeof window.require])).toEqual([
+    'undefined',
+    'undefined',
+  ])
+  await expect.poll(() => manager.evaluate(() => document.hasFocus())).toBe(true)
+  await manager.getByRole('button', { name: 'Choose CSV…' }).click()
+  await manager.getByLabel('New passphrase').fill(phrase)
+  await manager.getByLabel('Confirm passphrase').fill(phrase)
+  await manager.getByRole('button', { name: 'Continue' }).click()
+  const preview = manager.getByRole('dialog', { name: 'Review passwords' })
+  await expect(preview).toContainText('1 login ready to import')
+  await expect(preview).not.toContainText(sample)
+  await expect(preview).not.toContainText(name)
+  await manager.screenshot({ path: info.outputPath('csv-review.png'), animations: 'disabled' })
+  await preview.getByRole('button', { name: 'Cancel' }).click()
+  await expect(manager.getByText(name)).toHaveCount(0)
+  await manager.getByRole('button', { name: 'Import CSV…' }).click()
+  await manager.getByRole('button', { name: 'Choose CSV…' }).click()
+  await manager.getByLabel('Passphrase', { exact: true }).fill(phrase)
+  await manager.getByRole('button', { name: 'Unlock', exact: true }).click()
+  await preview.getByRole('button', { name: 'Import Passwords' }).click()
+  const done = manager.getByRole('dialog', { name: 'Passwords imported' })
+  await expect(done).toContainText('Added 1 login to Studio')
+  await done.getByRole('button', { name: 'Done' }).click()
+  await expect(manager.getByText(name)).toBeVisible()
+  await expect(manager.locator('body')).not.toContainText(sample)
+  await manager.close()
+  expect(await readFile(path, 'utf8')).toBe(data)
+  for (const file of ['Sidebar.json', 'Sidebar.json.bak', 'Library.sqlite', 'Library.sqlite-wal']) {
+    const content = await readFile(join(d.profile, file)).catch(() => undefined)
+    if (!content) continue
+    for (const secret of [phrase, sample, name]) {
+      expect(content.includes(secret)).toBe(false)
+      expect(content.includes(Buffer.from(secret, 'utf16le'))).toBe(false)
+    }
+  }
+  const serialized = JSON.stringify(
+    await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' })),
+  )
+  for (const secret of [phrase, sample, name]) expect(serialized.includes(secret)).toBe(false)
+  await report.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  const newWindow = d.app.waitForEvent('window')
+  await report.getByRole('button', { name: /Import Passwords/ }).click()
+  const second = await newWindow
+  await expect(second.getByRole('dialog')).toContainText('Save to Home')
+  await second.getByRole('button', { name: 'Choose CSV…' }).click()
+  await expect(second.getByLabel('New passphrase')).toBeVisible()
+  await second.close()
+})
+
+test('only an explicitly approved publisher-matched store package is installed, with permissions, Profile and pins preserved', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const key = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const id = publisherID(key.publicKey.export({ type: 'spki', format: 'der' }))
+  for (const file of ['Preferences', 'Secure Preferences']) {
+    const path = join(root, 'User Data', 'Profile 2', file)
+    await writeFile(path, (await readFile(path, 'utf8')).replaceAll(arcAddon, id))
+  }
+  const response = signedExtension(
+    zipSync({
+      'manifest.json': strToU8(
+        JSON.stringify({
+          manifest_version: 3,
+          default_locale: 'en',
+          name: '__MSG_label__',
+          version: '2.0.1',
+          action: {},
+          permissions: ['storage'],
+          content_scripts: [{ matches: ['https://example.test/*'], js: ['marker.js'] }],
+        }),
+      ),
+      '_locales/en/messages.json': strToU8(JSON.stringify({ label: { message: 'Verified Notebook' } })),
+      'marker.js': strToU8('document.body.dataset.notebook="2"'),
+    }),
+    key.privateKey,
+  ).toString('base64')
+  type Runtime = typeof globalThis & {
+    switchTest: { approve: boolean; valid: boolean; urls: string[]; dialogs: string[] }
+  }
+  await d.app.evaluate(({ dialog }, body) => {
+    const state = ((globalThis as Runtime).switchTest = {
+      approve: false,
+      valid: false,
+      urls: [] as string[],
+      dialogs: [] as string[],
+    })
+    const previous = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(String(input))
+      if (url.hostname !== 'clients2.google.com') return previous(input, init)
+      state.urls.push(url.href)
+      return new Response(state.valid ? Buffer.from(body, 'base64') : Buffer.from('invalid'))
+    }
+    dialog.showMessageBox = async (...args: unknown[]) => {
+      const options = args.at(-1) as Electron.MessageBoxOptions
+      state.dialogs.push(options.message + ' ' + options.detail)
+      return { response: state.approve ? 1 : 0, checkboxChecked: false }
+    }
+  }, response)
+  const calls = () => d.app.evaluate(() => (globalThis as Runtime).switchTest)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  await expect(report.getByText('Your Spaces are ready')).toBeVisible()
+  await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
+  await report.locator('summary').filter({ hasText: 'Extensions (2)' }).click()
+  await expect(report.getByRole('button', { name: 'Review…' })).toHaveCount(1)
+  const studio = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!
+  expect(studio.pinnedExtensions).toEqual([id])
+  const list = () =>
+    d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+      studio.id,
+    )
+  expect(await list()).toHaveLength(0)
+  expect((await calls()).urls).toEqual([])
+  await button(d, 'Review…').click()
+  await expect(report.getByRole('alert')).toContainText('download and verify')
+  expect((await calls()).dialogs).toEqual([])
+  await d.app.evaluate(() => {
+    ;(globalThis as Runtime).switchTest.valid = true
+  })
+  await button(d, 'Review…').click()
+  await expect.poll(async () => (await calls()).dialogs.length).toBe(1)
+  const first = (await calls()).dialogs[0]
+  for (const name of ['Studio', 'Verified Notebook', '2.0.1', 'storage', 'https://example.test/*', id])
+    expect(first).toContain(name)
+  expect(await list()).toHaveLength(0)
+  await d.app.evaluate(() => {
+    ;(globalThis as Runtime).switchTest.approve = true
+  })
+  await button(d, 'Review…').click()
+  await expect(report.getByRole('status')).toContainText('Verified Notebook is installed')
+  await d.snap(info.outputPath('switch-extensions.png'))
+  expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
+  expect((await calls()).urls.every((v) => v.includes(id))).toBe(true)
+  expect((await calls()).dialogs.length).toBe(2)
+  await button(d, 'Done').click()
+  await d.restart()
+  expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
+  expect(
+    await d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+      (await d.snapshot()).profiles.find((p) => p.name === 'Home')!.id,
+    ),
+  ).toHaveLength(0)
+})
+
+test('the official collection picker reconnects board positions and imports a separate Markdown Note on request', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addDocumentFixture(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  await expect(report.getByText('Your Spaces are ready')).toBeVisible()
+  const zip = join(d.profile, 'Arc Easels.zip')
+  await writeFile(
+    zip,
+    zipSync({
+      'My export/Board/easel.json': strToU8(
+        JSON.stringify({ title: 'Moodboard', easelID: 'sample-board', objects: [] }),
+      ),
+      'My export/Calendar/easel.json': strToU8(JSON.stringify({ title: 'Work plan', objects: [] })),
+    }),
+  )
+  await folderPicker(d, zip)
+  await report.getByRole('button', { name: /Import Easels/ }).click()
+  const select = report.getByLabel('Profile for Moodboard')
+  await expect(select).toHaveValue('')
+  await select.selectOption({ label: 'Home · Default' })
+  await report.getByLabel('Profile for Work plan').selectOption({ label: 'Studio · Profile 2' })
+  await d.snap(info.outputPath('switch-easels.png'))
+  const home = (await d.snapshot()).profiles.find((p) => p.name === 'Home')!
+  const id = Object.entries(home.pendingDocuments!).find(([, v]) => v.type === 'easel')![0]
+  await button(d, 'Import 2 Easels').click()
+  await expect(report.getByRole('status')).toContainText('1 reconnected')
+  await button(d, 'Done').click()
+  const data = await d.snapshot()
+  expect(data.docs[id]).toMatchObject({ title: 'Moodboard', profileId: home.id })
+  expect(Object.values(data.docs).find((v) => v.title === 'Work plan')?.profileId).toBe(
+    data.profiles.find((p) => p.name === 'Studio')!.id,
+  )
+  expect(Object.values(data.docs).find((v) => v.title === 'Local draft')).toMatchObject({
+    body: 'First line\nSecond line',
+  })
+  await d.page.getByText('Travel notes', { exact: true }).first().click()
+  const note = join(d.profile, 'Draft.md')
+  await writeFile(note, '# Packing list\n- Camera')
+  await folderPicker(d, note)
+  const target = d.page.locator('.reconnect-document')
+  await expect(target).toContainText('Travel notes')
+  await d.snap(info.outputPath('switch-note.png'))
+  await target.getByRole('button', { name: 'Import Note…' }).click()
+  await expect(d.page.locator('.note-editor textarea')).toHaveValue('# Packing list\n- Camera')
+  await d.restart()
+  expect(Object.values((await d.snapshot()).docs).find((v) => v.title === 'Travel notes')).toMatchObject(
+    { body: '# Packing list\n- Camera' },
+  )
+})
+
+test('a switch can open additional regular windows with the same Space and different folder state', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  multipleLayouts(root)
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const restore = modal(d).getByRole('checkbox', { name: /Restore other windows/ })
+  await expect(restore).not.toBeChecked()
+  await restore.click()
+  const opened = d.app.waitForEvent('window')
+  await button(d, 'Start Switch').click()
+  const other = await opened
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  const folder = (p: typeof d.page) => p.getByRole('button', { name: 'Collection', exact: true })
+  await expect(folder(d.page)).toHaveAttribute('aria-expanded', 'true')
+  await expect(folder(other)).toHaveAttribute('aria-expanded', 'false')
+  await expect(d.page.locator('.app')).toHaveCSS('--sidebar-width', '235px')
+  await expect(other.locator('.app')).toHaveCSS('--sidebar-width', '310px')
+  expect((await d.snapshot()).spaces.every((s) => s.activeId === null)).toBe(true)
+  expect(d.app.windows().filter((w) => w.url() === d.page.url()).length).toBe(2)
+})
+
+test('a separate address review protects local contact data and ignores other Profiles and account records', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const path = addLocalAddressBook(root)
+  const original = await readFile(path)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  await expect(report.getByText('Your Spaces are ready')).toBeVisible()
+  await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
+  const phrase = 'Synthetic passphrase for one temporary Profile'
+  const opened = d.app.waitForEvent('window')
+  await report.getByRole('button', { name: /Import Addresses/ }).click()
+  const manager = await opened
+  await expect(manager.getByRole('dialog')).toContainText('Save to Studio')
+  await expect.poll(() => manager.evaluate(() => document.hasFocus())).toBe(true)
+  await folderPicker(d, join(root, 'User Data', 'Default', 'Web Data'))
+  await manager.getByRole('button', { name: 'Choose Web Data…' }).click()
+  await expect(manager.getByRole('alert')).toContainText('matching Profile')
+  await folderPicker(d, path)
+  await manager.getByRole('button', { name: 'Choose Web Data…' }).click()
+  await manager.getByLabel('New passphrase').fill(phrase)
+  await manager.getByLabel('Confirm passphrase').fill(phrase)
+  await manager.getByRole('button', { name: 'Continue' }).click()
+  const preview = manager.getByRole('dialog', { name: 'Review addresses' })
+  await expect(preview).toContainText('1 address ready to import')
+  await expect(preview).not.toContainText('Demo Contact')
+  await preview.getByRole('button', { name: 'Import Addresses' }).click()
+  const done = manager.getByRole('dialog', { name: 'Addresses imported' })
+  await expect(done).toContainText('Added 1 address to Studio')
+  await done.getByRole('button', { name: 'Done' }).click()
+  await expect(manager.locator('.entry')).toHaveCount(1)
+  await manager.locator('.entry').click()
+  await expect(manager.getByLabel('Full name')).toHaveValue('Demo Contact')
+  await expect(manager.getByLabel('Address line 2')).toHaveValue('Suite A')
+  await manager.getByLabel('City').fill('Revised City')
+  await manager.screenshot({ path: info.outputPath('address-review.png'), animations: 'disabled' })
+  await manager.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(manager.locator('.entry')).toContainText('Revised City')
+  await manager.close()
+  expect((await readFile(path)).equals(original)).toBe(true)
+  for (const file of ['Sidebar.json', 'Sidebar.json.bak', 'Library.sqlite', 'Library.sqlite-wal']) {
+    const content = await readFile(join(d.profile, file)).catch(() => undefined)
+    if (content)
+      expect(content.toString()).not.toMatch(
+        /Demo Contact|Revised City|10 Test Lane|address-042|Account only/,
+      )
+  }
+})
+
+test('only reconnecting a GitHub Live Folder starts public searches and the original links stay in place', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addLiveFixture(root)
+  await d.app.evaluate(({ net }) => {
+    const incoming: string[] = []
+    Object.assign(globalThis, { incoming })
+    net.fetch = async (resource, opts) => {
+      const url = new URL(String(resource))
+      if (
+        url.hostname !== 'api.github.com' ||
+        opts?.credentials !== 'omit' ||
+        url.pathname !== '/search/issues'
+      )
+        throw Error('Unexpected request')
+      incoming.push(url.searchParams.get('q') ?? '')
+      return new Response(JSON.stringify({ items: [] }), {
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+  })
+  const searches = () =>
+    d.app.evaluate(() => (globalThis as typeof globalThis & { incoming: string[] }).incoming)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  await expect(report.getByText('Your Spaces are ready')).toBeVisible()
+  await report.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  await expect(report.getByRole('button', { name: /Reconnect Code Review/ })).toHaveCount(0)
+  await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
+  await report.getByRole('button', { name: /Reconnect Code Review/ }).click()
+  const dialog = d.page.getByRole('dialog', { name: 'GitHub Live Folder' })
+  await expect(dialog.getByPlaceholder('owner/repository')).toHaveValue('sample-org/demo')
+  await expect(dialog.getByPlaceholder('Username')).toHaveValue('')
+  await dialog.getByPlaceholder('Username').fill('drew')
+  const data = await d.snapshot()
+  expect(JSON.stringify(data)).not.toContain('opaque-source-metadata')
+  const group = Object.values(data.items).find((f) => f.kind === 'folder' && f.name === 'Code Review')
+  if (group?.kind !== 'folder') throw Error('Missing Live Folder')
+  expect(group.github).toBeUndefined()
+  expect(group.pendingGitHub).toBe(true)
+  expect(group.children).toHaveLength(1)
+  expect(await searches()).toEqual([])
+  await dialog.getByRole('button', { name: 'Reconnect Live Folder' }).click()
+  await expect.poll(searches).toHaveLength(2)
+  for (const q of await searches()) expect(q).toContain('drew repo:sample-org/demo')
+  const updated = (await d.snapshot()).items[group.id]
+  if (updated.kind !== 'folder') throw Error('Missing Live Folder')
+  expect(updated.children).toEqual(group.children)
+  expect(updated.github?.login).toBe('drew')
+  expect(updated.pendingGitHub).toBeUndefined()
+})
+
+test('download history scrolls past the recent shelf and searches older records without launching files', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addOlderDownloads(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  const p = d.page
+  await p.getByLabel('Library', { exact: true }).click()
+  await p.getByRole('button', { name: 'Downloads', exact: true }).click()
+  await expect(p.locator('.download-row').first()).toContainText('Guide.pdf')
+  const list = p.getByRole('list', { name: 'Downloads' })
+  const size = () => list.getByRole('listitem').first().getAttribute('aria-setsize')
+  await expect.poll(size).toBe('500')
+  await p.locator('.library-scroll').evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect.poll(size).toBe('660')
+  await p.getByLabel('Search Downloads').fill('Study 1398')
+  const old = p.locator('.download-row')
+  await expect(old).toContainText('Study 1398.pdf')
+  await expect(old).toContainText('From Arc')
+  await expect(old.locator('.row-info')).not.toHaveAttribute('draggable', 'true')
+  await expect(old.locator('.row-info')).toHaveAttribute(
+    'title',
+    'https://downloads.example.test/study/1398',
+  )
+  const data = await d.snapshot()
+  const studio = data.profiles.find((p) => p.name === 'Studio')!
+  const found = await p.evaluate(
+    (profile) => window.arc.request('downloadPage', { profiles: [profile], query: 'study' }),
+    studio.id,
+  )
+  expect(found.items).toHaveLength(0)
+})

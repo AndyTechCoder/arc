@@ -86,7 +86,11 @@ jobs:
     # Both runners build and verify both architectures. Keep a manual choice
     # so a capacity failure can be retried without a new commit.
     runs-on: ${{ inputs.mac_runner || (github.event_name == 'push' && contains(github.event.head_commit.message, '[intel-mac]') && 'macos-26-intel') || 'macos-latest' }}
-    timeout-minutes: 140
+    timeout-minutes: 150
+    outputs:
+      other-runner: ${{ steps.verify-mac.outputs.runner }}
+      other-image: ${{ steps.verify-mac.outputs.image }}
+      other-sha: ${{ steps.verify-mac.outputs.sha }}
     # Hosted Intel sessions can acknowledge a resize but never finish
     # switching desktop Spaces. Test full-screen entry and exit in place
     # there. Apple Silicon continues to use the normal system transition.
@@ -109,7 +113,7 @@ jobs:
         run: |
           npm run build
           pgrep -x Dock >/dev/null && echo "Dock available for desktop Spaces" || echo "No Dock process"
-          node -e "const binding = require('./dist/window.node'); if (binding.begin(Buffer.alloc(0)) || binding.feedback(3) || binding.copyPortrait(Buffer.alloc(68))) process.exit(1)"
+          node -e "const binding = require('./dist/window.node'); if (typeof binding.arcRunning() !== 'boolean' || binding.begin(Buffer.alloc(0)) || binding.feedback(3) || binding.copyPortrait(Buffer.alloc(68))) process.exit(1)"
       - name: Verify Services stays attached across AppKit menu replacements
         timeout-minutes: 1
         run: |
@@ -120,6 +124,7 @@ jobs:
           ARC_TYPE_SAMPLES: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[type-samples]')) && '1' || '0' }}
         run: |
           native_checks=(
+            'arcSwitch.spec.ts' 'the address picker fills' 'trusted field selection'
             'Task Manager selects' 'ending one background task' 'Shift-Escape can be assigned'
             'two Recent Tabs' 'the narrow sidebar holds' 'the empty Favorites border' 'the last Space fills' 'a crowded dock' 'a drag in a compressed dock' 'leaving a tab pauses' 'a launch lights' 'expanding a Peek follows'
             'a native Apple Event' 'native Edit submenus' 'spell check follows' 'Command-arrows'
@@ -141,7 +146,7 @@ jobs:
             'Settings uses a fixed frame' 'Settings retains point geometry' 'Settings opens with the keyboard' 'Preferences gives the site first use'
           )
           node_modules/.bin/playwright test \
-            appleEvents.spec.ts menuBar.spec.ts backgroundPage.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts dock.spec.ts peek.spec.ts \
+            arcSwitch.spec.ts savedData.spec.ts appleEvents.spec.ts menuBar.spec.ts backgroundPage.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts dock.spec.ts peek.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
             extensionPins.spec.ts devTools.spec.ts captureText.spec.ts boosts.spec.ts boostFrames.spec.ts boostTint.spec.ts site.spec.ts siteDetails.spec.ts settings.spec.ts shortcutChoice.spec.ts \
             commandPaint.spec.ts commandScope.spec.ts commandEditing.spec.ts spaceMenu.spec.ts splitDrop.spec.ts childTabs.spec.ts documentPicture.spec.ts \
@@ -180,7 +185,7 @@ jobs:
         run: node_modules/.bin/electron scripts/mac-materials.cjs
       - name: Build Apple Silicon and Intel disk images
         if: github.event_name != 'pull_request'
-        run: npm run package -- --mac dmg zip --arm64 --x64
+        run: npm run package -- --mac dmg --arm64 --x64
       - name: Verify both app bundles and disk images
         id: verify-mac
         if: github.event_name != 'pull_request'
@@ -191,14 +196,14 @@ jobs:
           for target in arm64 x64; do
             files=( *-mac-"$target".dmg )
             hdiutil verify "${files[0]}"
-            zips=( *-mac-"$target".zip )
-            unzip -tq "${zips[0]}"
+            test "${#files[@]}" = 1
           done
           for bundle in mac*/"Arc Rebuilt.app"; do
             codesign --verify --deep --strict --verbose=2 "$bundle"
             plutil -lint "$bundle/Contents/Info.plist"
             test -r "$bundle/Contents/Resources/ArcRebuilt.sdef"
             xmllint --noout "$bundle/Contents/Resources/ArcRebuilt.sdef"
+            /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$bundle/Contents/Info.plist" || xcrun vtool -show-build "$bundle/Contents/MacOS/Arc Rebuilt"
             lipo -archs "$bundle/Contents/MacOS/Arc Rebuilt"
             lipo "$bundle/Contents/Resources/app.asar.unpacked/dist/window.node" -verify_arch arm64 x86_64
             model="$bundle/Contents/Resources/app.asar.unpacked/dist/local-model"
@@ -208,35 +213,34 @@ jobs:
           done
           # electron-builder omits the architecture suffix for x64.
           case "$(uname -m)" in
-            arm64) native=mac-arm64 ;;
-            x86_64) native=mac ;;
+            arm64) native=mac-arm64; other=x64; runner=macos-26-intel ;;
+            x86_64) native=mac; other=arm64; runner=macos-latest ;;
             *) exit 1 ;;
           esac
           bash ../scripts/mac-terms.sh "$PWD/$native/Arc Rebuilt.app" "$(mktemp -d)"
-          shasum -a 256 *.dmg *.zip > SHA256SUMS
+          shasum -a 256 *.dmg > SHA256SUMS
           cat SHA256SUMS
-      - uses: actions/upload-artifact@v6
+          { echo '### SHA-256 for the Mac installers'; echo; sed 's/^/    /' SHA256SUMS; } >> "$GITHUB_STEP_SUMMARY"
+          image=( *-mac-"$other".dmg )
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+          echo "image=${image[0]}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(shasum -a 256 "${image[0]}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Upload the Apple Silicon installer
+        uses: actions/upload-artifact@v7.0.2
         if: github.event_name != 'pull_request'
         with:
-          name: Arc-Rebuilt-macOS-Apple-Silicon
-          path: |
-            release/*-mac-arm64.dmg
-            release/*-mac-arm64.zip
-            release/SHA256SUMS
+          archive: false
+          path: release/*-mac-arm64.dmg
           if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-      - uses: actions/upload-artifact@v6
+          retention-days: 30
+      - name: Upload the Intel installer
+        uses: actions/upload-artifact@v7.0.2
         if: github.event_name != 'pull_request'
         with:
-          name: Arc-Rebuilt-macOS-Intel
-          path: |
-            release/*-mac-x64.dmg
-            release/*-mac-x64.zip
-            release/SHA256SUMS
+          archive: false
+          path: release/*-mac-x64.dmg
           if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
+          retention-days: 30
       - name: Exercise the Mac browser with the standard Chromium sandbox
         run: npm run test:e2e
         env:
@@ -257,6 +261,49 @@ jobs:
             test-results/**/*.png
             test-results/packaged-timing/*.jpg
             playwright-report/
+          retention-days: 7
+
+  # Launch the other image on native hardware too. Download the same bytes
+  # offered to the user and confirm their digest before mounting anything.
+  other-mac:
+    name: Verify the second installer
+    needs: mac
+    if: github.event_name != 'pull_request' && needs.mac.outputs.other-image != ''
+    runs-on: ${{ needs.mac.outputs.other-runner }}
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - *install-electron
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: ${{ needs.mac.outputs.other-image }}
+          path: release
+      - name: Verify and launch mounted image
+        env:
+          DMG: ${{ needs.mac.outputs.other-image }}
+          SHA: ${{ needs.mac.outputs.other-sha }}
+        run: |
+          echo "$SHA  release/$DMG" | shasum -a 256 -c -
+          hdiutil verify "release/$DMG"
+          bash scripts/mac-smoke.sh
+      - name: Exercise the switch on this architecture
+        run: |
+          npm run build
+          node_modules/.bin/playwright test arcSwitch.spec.ts --reporter=list
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: second-Mac-switch-checks
+          path: |
+            test-results/**/error-context.md
+            test-results/**/*.png
           retention-days: 7
 
   reference:

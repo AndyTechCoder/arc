@@ -1,0 +1,110 @@
+// Exercise the exact worker in the mounted distribution, with no test
+// hook, debugging switch or alternate entry point in the shipping browser.
+const { app } = require('electron')
+const { Worker } = require('node:worker_threads')
+const { join, resolve } = require('node:path')
+const { mkdtempSync, writeFileSync, readFileSync, rmSync, readdirSync } = require('node:fs')
+const { tmpdir } = require('node:os')
+const assert = require('node:assert/strict')
+const temp = mkdtempSync(join(tmpdir(), 'arc-packaged-switch-'))
+app.setPath('userData', temp)
+let worker
+let finished = false
+function finish(error) {
+  if (finished) return
+  finished = true
+  if (error) console.error(error)
+  else
+    console.log(
+      'The packaged switch worker preserved the original and restored a synthetic Space and tab on ' +
+        process.arch +
+        '.',
+    )
+  const exit = () => {
+    rmSync(temp, { recursive: true, force: true })
+    app.exit(error ? 1 : 0)
+  }
+  if (worker) void worker.terminate().then(exit, exit)
+  else exit()
+}
+setTimeout(() => finish(new Error('The packaged switch worker took too long.')), 30000)
+app
+  .whenReady()
+  .then(() => {
+    const archive = resolve(process.argv[2])
+    assert.ok(archive.endsWith('.asar'))
+    const files = readdirSync(join(archive, 'dist'))
+    for (const name of [
+      'main.cjs',
+      'arc-switch.cjs',
+      'index.html',
+      'shell.cjs',
+      'manager.html',
+      'manager.js',
+      'saved-data.cjs',
+      'easel-worker.js',
+    ])
+      assert.ok(files.includes(name), name)
+    const root = mkdtempSync(join(temp, 'Arc-'))
+    const address = 'https://fixture.example.test/page'
+    const sidebar = JSON.stringify({
+      spaces: {
+        'ACD27DEE-5DB1-4CC4-A3CF-62BFC1A808BD': {
+          title: 'Fixture',
+          profile: { default: true },
+          containerIDs: ['pinned', 'pin'],
+        },
+      },
+      items: {
+        pin: { childrenIds: ['project'] },
+        project: {
+          title: 'Pinned title',
+          data: { tab: { savedURL: address, savedTitle: 'Fixture page' } },
+        },
+      },
+    })
+    const path = join(root, 'StorableSidebar.json')
+    writeFileSync(path, sidebar)
+    const ticket = 'mac-verification'
+    worker = new Worker(join(archive, 'dist', 'arc-switch.cjs'), {
+      workerData: {
+        root,
+        standard: join(temp, 'Unused'),
+        preferences: '',
+        ticket,
+        setup: true,
+      },
+    })
+    worker.once('error', finish)
+    worker.once('exit', () => finish(new Error('The packaged switch worker exited early.')))
+    let checked = false
+    worker.on('message', (message) => {
+      try {
+        if (message.error) throw new Error(message.error)
+        if (message.preview) {
+          const { profiles } = message.preview
+          assert.equal(profiles.length, 1)
+          assert.equal(profiles[0].spaces[0].name, 'Fixture')
+          worker.postMessage({ ticket, profiles: [profiles[0].id], categories: [], reopen: false })
+        } else if (message.bundle) {
+          const { data } = message.bundle
+          const space = data.spaces[0]
+          assert.equal(space.name, 'Fixture')
+          assert.equal(space.activeId, null)
+          const tab = data.items[space.pinned[0]]
+          assert.equal(tab.pages[0].url, address)
+          assert.equal(tab.name, 'Pinned title')
+          checked = true
+          worker.postMessage('next')
+        } else if (message.complete) {
+          assert.ok(checked)
+          assert.deepEqual(readdirSync(root), ['StorableSidebar.json'])
+          assert.equal(readFileSync(path, 'utf8'), sidebar)
+          finish()
+        }
+      } catch (e) {
+        finish(e)
+      }
+    })
+  })
+  .catch(finish)
