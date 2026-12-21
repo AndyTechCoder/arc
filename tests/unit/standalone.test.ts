@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorkspace, newProfile, openTab, validateWorkspace } from '../../src/shared/workspace'
 import {
+  dropGap,
+  acceptsDrop,
   tearOffBounds,
   transferPlan,
   separateWorkspace,
@@ -65,4 +67,53 @@ test('transfers use fresh IDs for copies of pins and preserve Today without an a
   assert.equal(blank.items[pin], undefined)
   assert.equal(blank.spaces[0].today[0], tab.id)
   assert.equal(blank.spaces[0].today.length, 2)
+})
+
+test('a change inside a proposed gap cancels the entire transfer, unrelated visits do not', () => {
+  const root = createWorkspace()
+  const space = root.spaces[0]
+  const blank = separateWorkspace(root, 'blank')
+  const pos = { zone: 'today' as const, spaceId: space.id }
+  const a = openTab(root, 'https://one.test', pos)
+  const b = openTab(root, 'https://two.test', pos)
+  const gap = dropGap(root, { ...pos, index: 1 })!
+  assert.equal(gap.previous, b.id)
+  assert.equal(gap.next, a.id)
+  const other = blank.spaces[0]
+  openTab(blank, 'https://three.test', { zone: 'today', spaceId: other.id })
+  openTab(blank, 'https://four.test', { zone: 'today', spaceId: other.id })
+  const plan = transferPlan(blank, other.id, other.today)
+  b.lastActive++
+  assert.equal(acceptsDrop(root, gap, other.today), true)
+  openTab(root, 'https://five.test', { ...pos, index: 1 })
+  const before = structuredClone(root)
+  assert.equal(receiveTabs(root, space.id, plan, undefined, gap), false)
+  assert.deepEqual(root, before)
+  const replacement = dropGap(root, { ...pos, index: 1 })!
+  assert.equal(receiveTabs(root, space.id, plan, other.today[1], replacement), true)
+  assert.deepEqual(space.today, [b.id, ...other.today, ...before.spaces[0].today.slice(1)])
+  assert.equal(space.activeId, other.today[1])
+  validateWorkspace(root)
+})
+
+test('cross-window transfers never overflow Favorites or follow a destination into another Profile', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const blank = separateWorkspace(data, 'blank')
+  const source = blank.spaces[0]
+  for (let i = 0; i < 2; i++)
+    openTab(blank, 'https://guest.test/' + i, { zone: 'today', spaceId: source.id })
+  const plan = transferPlan(blank, source.id, source.today)
+  for (let i = 0; i < 11; i++)
+    openTab(data, 'https://fav.test/' + i, { zone: 'favorites', spaceId: space.id })
+  const gap = dropGap(data, { zone: 'favorites', spaceId: space.id })!
+  const before = structuredClone(data)
+  assert.equal(receiveTabs(data, space.id, plan, undefined, gap), false)
+  assert.deepEqual(data, before)
+  const work = dropGap(data, { zone: 'pinned', spaceId: space.id })!
+  const profile = newProfile('Other')
+  data.profiles.push(profile)
+  space.profileId = profile.id
+  assert.equal(receiveTabs(data, space.id, plan, undefined, work), false)
+  assert.equal(dropGap(data, { zone: 'today', spaceId: space.id, index: -1 }), undefined)
 })

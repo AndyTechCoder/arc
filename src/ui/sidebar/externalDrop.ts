@@ -1,3 +1,5 @@
+import type { TabPointer, TabDestination } from '../../shared/bridge'
+import { dropGap } from '../../shared/standalone'
 import type { ID, Position } from '../../shared/types'
 import {
   droppedText,
@@ -9,7 +11,17 @@ import { dragSpaceDirection, edgeHoldTime, offeredSlot } from '../../shared/side
 import { profileFor, selectTab } from '../../shared/workspace'
 import { focusContent, focusSpace } from '../browser/navigation'
 import { pulse } from '../common/haptics'
-import { current, get, notifyError, organize, selectInWindow, toast, update, wake } from '../store'
+import {
+  current,
+  get,
+  notifyError,
+  organize,
+  request,
+  selectInWindow,
+  toast,
+  update,
+  wake,
+} from '../store'
 import { dragScroll, externalTarget, type Drag } from './drag'
 
 const formats = ['text/uri-list', 'text/x-moz-url', 'text/plain'] as const
@@ -71,6 +83,7 @@ async function place(data: DataTransfer, target: Position) {
 // The Sidebar's insertion gaps and scroll bands are shared with row drags.
 // Never replace a live guest with a screenshot while it owns a drag.
 export function watchSidebarDrops(modal: () => boolean) {
+  let remote: TabPointer | undefined
   let revealed = false
   let original: ID | undefined
   let destination: ID | undefined
@@ -80,6 +93,7 @@ export function watchSidebarDrops(modal: () => boolean) {
   const scroll = dragScroll(position)
 
   function clear(restore = true) {
+    remote = undefined
     scroll.stop()
     clearTimeout(timer)
     offered = destination = undefined
@@ -95,11 +109,9 @@ export function watchSidebarDrops(modal: () => boolean) {
     if (restore && origin && get().spaceId !== origin) focusSpace(origin, 'drag')
   }
 
-  function allow(event: DragEvent) {
+  function available() {
     const s = get()
     return (
-      event.isTrusted &&
-      !event.defaultPrevented &&
       !modal() &&
       !s.intro &&
       !s.panel &&
@@ -108,7 +120,14 @@ export function watchSidebarDrops(modal: () => boolean) {
       !s.permissions.length &&
       !s.editing &&
       (!s.drag || s.drag.external) &&
-      ['browser', 'blank', 'incognito'].includes(s.options.mode) &&
+      ['browser', 'blank', 'incognito'].includes(s.options.mode)
+    )
+  }
+  function allow(event: DragEvent) {
+    return (
+      event.isTrusted &&
+      !event.defaultPrevented &&
+      available() &&
       event.target instanceof Element &&
       !event.target.closest('input,textarea,[contenteditable=true],.easel-editor') &&
       !!event.dataTransfer &&
@@ -157,9 +176,15 @@ export function watchSidebarDrops(modal: () => boolean) {
   function position(x: number, y: number) {
     const sidebar = document.elementFromPoint(x, y)?.closest<HTMLElement>('.sidebar')
     if (!sidebar) return clear()
-    const drag = externalTarget(x, y)
+    const drag = externalTarget(x, y, remote?.single)
+    if (remote?.grab && remote.single) Object.assign(drag, remote.grab)
+    if (drag.slot !== undefined && remote && remote.count > 1) {
+      drag.slot = undefined
+      drag.target = undefined
+    }
     if (get().options.mode === 'blank' && drag.target?.zone !== 'today') drag.target = undefined
-    travel(drag, sidebar, scroll.track(x, y))
+    const scrolling = scroll.track(x, y)
+    if (!remote) travel(drag, sidebar, scrolling)
     const slot = offeredSlot(drag)
     if (slot && slot !== offered) pulse('reorder')
     offered = slot
@@ -177,6 +202,34 @@ export function watchSidebarDrops(modal: () => boolean) {
       })
     return drag.target
   }
+
+  window.arc.on('draggedTabs', (value) => {
+    if (!value) {
+      if (remote) clear()
+      return
+    }
+    const {
+      point: { x, y },
+      reply,
+    } = value
+    const el = document.elementFromPoint(x, y)
+    let destination: TabDestination | undefined
+    if (available() && el && !el.closest('input,textarea,[contenteditable=true]')) {
+      if (el.closest('.sidebar')) {
+        remote = value
+        const target = position(x, y)
+        const gap = target && dropGap(get().data, target)
+        if (gap) destination = { gap }
+      } else {
+        if (remote) clear()
+        destination = {}
+      }
+    } else if (remote) clear()
+    if (reply !== undefined) {
+      clear(false)
+      void request('tabDrop', { reply, destination }).catch(notifyError)
+    }
+  })
 
   function over(event: DragEvent) {
     if (!allow(event)) return clear()

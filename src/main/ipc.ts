@@ -100,6 +100,7 @@ import {
 import { installed } from './extensions'
 import { nativeMenu, syncViewMenu, windowAction } from './menus'
 import { promoteLittle, transferTabs } from './standalone'
+import { previewTransfer, confirmDrop } from './tabTransferTarget'
 import { changeLittleProfile, openSidebarLittle } from './littleProfile'
 import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
@@ -333,6 +334,8 @@ export function serveIPC(
       ctx.options.mode === 'blank'
         ? ctx.shared.data.spaces.map(({ name, id, icon }) => ({ name, id, icon }))
         : [],
+    tabDrag: previewTransfer,
+    tabDrop: confirmDrop,
     transferTabs: (ctx, options) => transferTabs(ctx, options, open, main),
     essentialShortcuts: (ctx) =>
       showEssential(ctx, () => open({ mode: 'settings', section: 'Shortcuts' })),

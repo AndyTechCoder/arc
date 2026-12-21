@@ -97,7 +97,12 @@ function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: I
     if (fy > 0.24 && fy < 0.76) {
       if (item.kind === 'folder')
         return { over: id, target: { spaceId, zone: 'pinned', folderId: id, index: 0 } }
-      if (origin && drag.ids.length === 1 && locate(state.data, source, spaceId)?.spaceId === spaceId) {
+      if (
+        !drag.external &&
+        origin &&
+        drag.ids.length === 1 &&
+        locate(state.data, source, spaceId)?.spaceId === spaceId
+      ) {
         const proposal = rowDrop(item, origin.pages.length, fx < 0.5)
         if (proposal) {
           if (ready === id) return { over: id, split: proposal }
@@ -160,10 +165,10 @@ function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: I
 }
 
 const externalIds = new Set<ID>()
-export function externalTarget(x: number, y: number): Drag {
+export function externalTarget(x: number, y: number, source?: ID): Drag {
   // The actual drag image and its cursor offset belong to the system.
   // An incoming link offers an insertion line even after a long hold.
-  const drag: Drag = { x, y, dx: 0, dy: 0, ids: [], external: true }
+  const drag: Drag = { x, y, dx: 0, dy: 0, ids: source ? [source] : [], external: true }
   return Object.assign(drag, targetAt(drag, x, y, externalIds))
 }
 
@@ -279,6 +284,30 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   let edgeTimer = 0
   let edgeDirection = 0
   let traveled = false
+  let previewing = false
+  const mayTransfer =
+    ['browser', 'blank'].includes(state.options.mode) &&
+    ids.every((id) => state.data.items[id]?.kind === 'tab')
+  function inside(e: PointerEvent) {
+    return e.clientX >= 0 && e.clientY >= 0 && e.clientX < innerWidth && e.clientY < innerHeight
+  }
+  function preview(e?: PointerEvent) {
+    if (!mayTransfer) return
+    const away = e && !inside(e)
+    if (!away && !previewing) return
+    previewing = !!away
+    void request(
+      'tabDrag',
+      away
+        ? {
+            grab: { dx: base.dx, dy: base.dy, rowWidth: base.rowWidth, tileWidth: base.tileWidth },
+            point: { x: e.screenX, y: e.screenY },
+            count: ids.length,
+            single: ids.length === 1 ? ids[0] : undefined,
+          }
+        : null,
+    ).catch(notifyError)
+  }
   function edge(drag: Drag, scroll: boolean) {
     if (
       !side ||
@@ -375,6 +404,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
           selectInWindow(s, id)
         })
     }
+    preview(ev)
     position(ev.clientX, ev.clientY)
   }
   function escape(event: KeyboardEvent) {
@@ -406,6 +436,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     })
     if (pointer.hasPointerCapture(pointerId)) pointer.releasePointerCapture(pointerId)
     if (!drag || !ev || ev.type === 'pointercancel') {
+      preview()
       if (traveled && get().spaceId !== state.spaceId) focusSpace(state.spaceId, 'drag')
       if (pickUp && current().tab?.id === id)
         update((s) => {
@@ -414,13 +445,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
         })
       return
     }
-    const outside =
-      ev.clientX < 0 || ev.clientY < 0 || ev.clientX >= innerWidth || ev.clientY >= innerHeight
-    if (
-      outside &&
-      ['blank', 'browser'].includes(get().options.mode) &&
-      ids.every((v) => get().data.items[v]?.kind === 'tab')
-    ) {
+    if (!inside(ev) && mayTransfer) {
       void request('transferTabs', {
         ids,
         active: current().tab?.id,
@@ -428,6 +453,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
       }).catch(notifyError)
       return
     }
+    preview()
     if (get().options.mode === 'blank' && drag.target && drag.target.zone !== 'today') return
     if (drag.easel) {
       const origin = tabById(get().data, ids[0])

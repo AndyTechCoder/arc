@@ -2,12 +2,19 @@ import { screen } from 'electron'
 import { confirmPages } from './unload'
 import { produceWithPatches } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
-import { transferPlan, receiveTabs, finishTransfer, tearOffBounds } from '../shared/standalone'
+import {
+  acceptsDrop,
+  transferPlan,
+  receiveTabs,
+  finishTransfer,
+  tearOffBounds,
+} from '../shared/standalone'
 import { addTab, findPage, moveItems, pageFor, selectTab, validateWorkspace } from '../shared/workspace'
 import { localFile } from '../shared/localFile'
 import { documentURL, internalURL } from '../shared/urls'
 import { canMovePage, stagePages } from './ownership'
-import { broadcast, send, windows, type WindowContext } from './windows'
+import { broadcast, send, type WindowContext } from './windows'
+import { previewTransfer, readDestination, windowUnderDrag } from './tabTransferTarget'
 
 type Open = (options: WindowOptions) => WindowContext
 
@@ -80,11 +87,11 @@ export async function transferTabs(
   const { mode } = source.options
   if (mode !== 'browser' && mode !== 'blank') return false
   const from = source.store
-  const space = from.data.spaces.find((s) => s.id === source.state.spaceId)
-  if (!space) return false
-  const ids = options.ids ?? (mode === 'blank' ? space.today : [])
-  let plan = transferPlan(from.data, space.id, ids)
-  if (!plan.tabs.length || plan.tabs.length !== new Set(ids).size) return false
+  const origin = source.state.spaceId
+  const initial = from.data.spaces.find((s) => s.id === origin)
+  if (!initial) return false
+  const ids = options.ids ?? (mode === 'blank' ? [...initial.today] : [])
+  if (!ids.length) return false
   // Resolve the actual destination before asking to leave any page. A
   // reparented page does not unload. A navigation into a different
   // Profile does, and may still be cancelled by the page.
@@ -93,34 +100,50 @@ export async function transferTabs(
   const cursor = { x: Math.round(point.x), y: Math.round(point.y) }
   const requested = options.spaceId
   if (requested && mode !== 'blank') return false
-  const dropped = requested
-    ? undefined
-    : [...windows.values()]
-        .filter((other) => {
-          if (
-            other === source ||
-            other.shared !== source.shared ||
-            other.window.isDestroyed() ||
-            !other.window.isVisible() ||
-            other.window.isMinimized() ||
-            !['browser', 'blank'].includes(other.options.mode)
-          )
-            return false
-          const r = other.window.getBounds()
-          return (
-            cursor.x >= r.x && cursor.y >= r.y && cursor.x < r.x + r.width && cursor.y < r.y + r.height
-          )
-        })
-        .sort(
-          (a, b) =>
-            +b.window.isAlwaysOnTop() - +a.window.isAlwaysOnTop() ||
-            (b.lastFocus ?? 0) - (a.lastFocus ?? 0),
-        )[0]
-  const spaceAtDrop = requested ?? dropped?.state.spaceId
+  const dropped = requested ? undefined : windowUnderDrag(source, cursor)
+  if (!dropped) previewTransfer(source, null)
+  const visibleSpace = dropped?.state.spaceId
+  const landing = dropped
+    ? await readDestination(source, dropped, {
+        point: cursor,
+        count: ids.length,
+        single: ids.length === 1 ? ids[0] : undefined,
+      })
+    : undefined
+  if (
+    dropped &&
+    (!landing ||
+      dropped.window.isDestroyed() ||
+      dropped.state.spaceId !== visibleSpace ||
+      windowUnderDrag(source, cursor) !== dropped)
+  )
+    return false
+  const space = from.data.spaces.find((s) => s.id === origin)
+  if (
+    source.window.isDestroyed() ||
+    source.state.spaceId !== origin ||
+    !space ||
+    space.profileId !== initial.profileId
+  )
+    return false
+  let plan = transferPlan(from.data, space.id, ids)
+  if (!plan.tabs.length || plan.tabs.length !== new Set(ids).size) return false
+  const gap = landing?.gap
+  const spaceAtDrop = requested ?? gap?.position.spaceId ?? visibleSpace
   const receiver = requested ? source.shared : dropped?.store
   const destination = () => receiver?.data.spaces.find((v) => v.id === spaceAtDrop)
   const profileId = receiver ? destination()?.profileId : plan.profileId
   if (!profileId) return false
+  const fits = () =>
+    !gap ||
+    !!(
+      receiver &&
+      acceptsDrop(receiver.data, gap, receiver === from ? ids : plan.tabs.map((tab) => tab.id))
+    )
+  if (!fits()) {
+    send(source, 'toast', 'The destination changed. Your tabs stayed in place.')
+    return false
+  }
 
   const leaving = (proposal: typeof plan) =>
     proposal.originals
@@ -141,7 +164,8 @@ export async function transferTabs(
       !(await confirmPages(source, closing)) ||
       source.window.isDestroyed() ||
       source.state.spaceId !== space.id ||
-      (dropped && (dropped.window.isDestroyed() || dropped.state.spaceId !== spaceAtDrop)) ||
+      (dropped && (dropped.window.isDestroyed() || dropped.state.spaceId !== visibleSpace)) ||
+      !fits() ||
       (receiver && destination()?.profileId !== profileId)
     )
       return false
@@ -181,17 +205,20 @@ export async function transferTabs(
   const live: string[] = []
   let focus = options.active && ids.includes(options.active) ? options.active : ids[0]
   if (to === from) {
+    let moved = true
     const [, changes] = produceWithPatches(to.data, (d) => {
-      if (space.id !== targetId) moveItems(d, ids, { spaceId: targetId, zone: 'today' })
-      selectTab(d, focus, targetId)
+      if (gap) moved = moveItems(d, ids, gap.position, false)
+      else if (space.id !== targetId) moved = moveItems(d, ids, { spaceId: targetId, zone: 'today' })
+      if (moved) selectTab(d, focus, targetId)
     })
+    if (!moved) return false
     if (changes.length) {
       if (to.commit(to.revision, changes)) return false
       broadcast(to, 'patch', { revision: to.revision, patches: changes })
     }
   } else {
     const [arrived, added, undo] = produceWithPatches(to.data, (d) => {
-      receiveTabs(d, targetId, plan, options.active)
+      receiveTabs(d, targetId, plan, options.active, gap)
     })
     if (!added.length) return false
     const [left, removed] = produceWithPatches(from.data, (d) =>
@@ -218,7 +245,7 @@ export async function transferTabs(
       broadcast(from, 'patch', { revision: from.revision, patches: removed })
     focus = arrived.spaces.find((v) => v.id === targetId)?.activeId ?? plan.tabs[0].id
   }
-  send(target, 'arrivedTabs', { focus, live, profileId })
+  send(target, 'arrivedTabs', { focus, live, profileId, spaceId: targetId })
   if (target.ready) {
     target.window.show()
     target.window.focus()

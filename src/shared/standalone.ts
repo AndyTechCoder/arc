@@ -1,7 +1,10 @@
-import type { ID, Tab, Workspace } from './types'
+import type { ID, Position, Tab, Workspace } from './types'
 import {
   createWorkspace,
+  listAt,
   locate,
+  MAX_FAVORITES,
+  moveItems,
   repairSelections,
   selectTab,
   spaceById,
@@ -95,17 +98,66 @@ export function transferPlan(data: Workspace, spaceId: ID, ids: ID[]) {
   return { profileId: space.profileId, originals, tabs, remove, copies }
 }
 
+// A window can keep changing while its peer is answering a beforeunload
+// question. Confirm the same gap between the same two rows before committing.
+export type DropGap = {
+  position: Position
+  profileId: ID
+  previous?: ID
+  next?: ID
+}
+
+export function dropGap(data: Workspace, position: Position): DropGap | undefined {
+  const { spaceId, folderId, zone } = position
+  const space = data.spaces.find((s) => s.id === spaceId)
+  if (!space || !['pinned', 'today', 'favorites'].includes(zone)) return
+  if (folderId && locate(data, folderId, spaceId)?.spaceId !== spaceId) return
+  const list = listAt(data, position)
+  if (!list) return
+  const index = position.index ?? (zone === 'today' ? 0 : list.length)
+  if (!Number.isInteger(index) || index < 0 || index > list.length) return
+  return {
+    position: { ...position, index },
+    profileId: space.profileId,
+    previous: list[index - 1],
+    next: list[index],
+  }
+}
+
+export function acceptsDrop(data: Workspace, gap: DropGap, ids: ID[]) {
+  const match = dropGap(data, gap.position)
+  if (
+    !match ||
+    match.profileId !== gap.profileId ||
+    match.previous !== gap.previous ||
+    match.next !== gap.next
+  )
+    return false
+  return (
+    gap.position.zone !== 'favorites' ||
+    new Set([...listAt(data, match.position)!, ...ids]).size <= MAX_FAVORITES
+  )
+}
+
 export function receiveTabs(
   data: Workspace,
   spaceId: ID,
   plan: ReturnType<typeof transferPlan>,
   active?: ID,
+  gap?: DropGap,
 ) {
-  const space = spaceById(data, spaceId)
+  const space = data.spaces.find((s) => s.id === spaceId)
   const { tabs } = plan
-  if (!tabs.length || tabs.some((t) => data.items[t.id])) return false
+  const ids = tabs.map((t) => t.id)
+  if (!space || !tabs.length || tabs.some((t) => data.items[t.id])) return false
+  if (gap && (gap.position.spaceId !== spaceId || !acceptsDrop(data, gap, ids))) return false
   for (const tab of tabs) data.items[tab.id] = tab
-  space.today.unshift(...tabs.map((t) => t.id))
+  if (gap) {
+    // Use the ordinary Sidebar edit so group membership and pin metadata
+    // are identical to the result of a drop in a single window.
+    space.today.push(...ids)
+    if (!moveItems(data, ids, gap.position, false)) throw Error('Invalid window destination')
+  } else space.today.unshift(...ids)
   const selected = active ? tabs[plan.originals.indexOf(active)] : undefined
   selectTab(data, selected?.id ?? tabs[0].id, space.id)
   return true

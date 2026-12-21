@@ -329,8 +329,8 @@ async function start() {
       { pageId: page.id, stroke },
     )
   })
-  on('arrivedTabs', ({ focus, live, profileId }) => {
-    focusTab(focus)
+  on('arrivedTabs', ({ focus, live, profileId, spaceId }) => {
+    focusTab(focus, undefined, spaceId)
     if (live.length)
       update((s) => {
         for (const id of live) {

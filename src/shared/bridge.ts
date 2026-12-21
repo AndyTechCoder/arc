@@ -226,6 +226,20 @@ export type SheetRequest =
   | { id: string; kind: 'install'; name: string; icon?: string; access: string[]; guestId: number }
 export type SheetChoice = 'cancel' | 'accept' | 'suppress'
 export const installDelay = 500
+export interface TabPointer {
+  grab?: { dx: number; dy: number; rowWidth: number; tileWidth?: number }
+  point: { x: number; y: number }
+  count: number
+  single?: ID
+}
+export interface TabHover extends TabPointer {
+  /** Supplied on release only. */
+  reply?: number
+}
+export interface TabDestination {
+  /** Omit the position when the user simply chose the window. */
+  gap?: import('./standalone').DropGap
+}
 export interface Requests {
   chooseDocument: [string, { url: string; title: string } | null]
   documentLocation: [string, string | null]
@@ -258,6 +272,8 @@ export interface Requests {
   essentialShortcuts: [undefined, void]
   openWindow: [WindowOptions, void]
   sidebarLittle: [ID, void]
+  tabDrag: [TabPointer | null, void]
+  tabDrop: [{ reply: number; destination?: TabDestination }, void]
   transferTabs: [{ ids?: ID[]; spaceId?: ID; point?: { x: number; y: number }; active?: ID }, boolean]
   mainSpaces: [undefined, { id: ID; name: string; icon: string }[]]
   command: [{ id: string }, void]
@@ -457,7 +473,8 @@ export interface Events {
   visitRecorded: ID
   patch: { revision: number; patches: Patch[] }
   littleTarget: ID
-  arrivedTabs: { focus: ID; live: ID[]; profileId: ID }
+  draggedTabs: TabHover | null
+  arrivedTabs: { focus: ID; live: ID[]; profileId: ID; spaceId?: ID }
   command: string
   liveImage: import('./capture').LiveUpdate
   link: LinkMessage

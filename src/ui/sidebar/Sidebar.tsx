@@ -1223,7 +1223,7 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
 
 export function DragPreview() {
   const s = useUI()
-  if (!s.drag || s.drag.external) return null
+  if (!s.drag || (s.drag.external && !s.drag.rowWidth)) return null
   const { x, y, dx, dy, ids } = s.drag
   const item = s.data.items[ids[0]]
   if (!item) return null
