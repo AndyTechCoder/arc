@@ -32,8 +32,9 @@ export function openImportedManager(
   profileId: string,
   section: 'passwords' | 'addresses',
   directory: string,
+  sourceRoot?: string,
 ) {
-  return openTrustedManager(ctx, { profileId, section }, undefined, true, directory)
+  return openTrustedManager(ctx, { profileId, section }, undefined, true, directory, sourceRoot)
 }
 
 function chosenFile(path: string, addresses: boolean) {
@@ -53,6 +54,7 @@ function openTrustedManager(
   fill?: FillTarget,
   fromSwitch = false,
   directory?: string,
+  sourceRoot?: string,
 ) {
   const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
   if (
@@ -202,8 +204,7 @@ function openTrustedManager(
                 buttonLabel: 'Choose Web Data',
                 properties: ['openFile', 'showHiddenFiles'],
                 defaultPath: join(
-                  app.getPath('appData'),
-                  'Arc',
+                  sourceRoot ?? join(app.getPath('appData'), 'Arc'),
                   'User Data',
                   directory && directoryName(directory) ? directory : 'Default',
                   'Web Data',

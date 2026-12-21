@@ -4,6 +4,7 @@ import {
   desktopWorkflow,
   latestBuild,
   selectBuild,
+  retention,
   buildNotice,
   recordLaunch,
   summaryURL,
@@ -51,7 +52,9 @@ test('newer app builds and matching checkouts stay current while source checkout
   assert.equal(latestBuild(feed, { ...local, number: 13 }, now).state, 'current')
   assert.equal(latestBuild(feed, { number: 0, commit: published.head_sha }, now).state, 'current')
   assert.equal(latestBuild(feed, { ...local, number: 0 }, now).state, 'source')
-  const expired = latestBuild(feed, local, now + 14 * 86400_000)
+  assert.equal(retention, (process.platform === 'darwin' ? 30 : 14) * 86400_000)
+  assert.equal(latestBuild(feed, local, now + retention - 1).state, 'available')
+  const expired = latestBuild(feed, local, now + retention)
   assert.equal(expired.state, 'failed')
   assert.equal(expired.url, desktopWorkflow)
 })
@@ -62,7 +65,7 @@ test('sidebar announcements expire, ignore malformed cache records and dismiss a
   assert.deepEqual(buildNotice(log, local, now), { number: 12, kind: 'available' })
   assert.deepEqual(buildNotice(log, { ...local, number: 0 }, now), { number: 12, kind: 'source' })
   assert.equal(buildNotice(log, latest, now), undefined)
-  assert.equal(buildNotice(log, local, now + 14 * 86400_000), undefined)
+  assert.equal(buildNotice(log, local, now + retention), undefined)
   assert.equal(buildNotice({ ...log, latest: { ...latest, id: -1 } }, local, now), undefined)
   assert.equal(
     buildNotice({ ...log, latest: { ...latest, commit: 'https://example.org/' } }, local, now),

@@ -9,6 +9,7 @@ files:
   - package.json
   - "!**/*.map"
   - "!**/*.d.ts"
+  - "!dist/installer/**"
 asar: true
 asarUnpack:
   - dist/window.node
@@ -69,15 +70,17 @@ dmg:
   title: Arc Rebuilt
   sign: false
   icon: dist/icon.icns
-  iconSize: 108
+  background: dist/installer/background.png
+  iconSize: 144
+  iconTextSize: 16
   window:
-    width: 540
-    height: 380
+    width: 800
+    height: 427
   contents:
-    - x: 132
-      y: 184
-    - x: 408
-      y: 184
+    - x: 190
+      y: 170
+    - x: 610
+      y: 170
       type: link
       path: /Applications
 linux:

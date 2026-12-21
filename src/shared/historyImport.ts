@@ -24,4 +24,5 @@ export interface ImportedVisit {
   url: string
   title: string
   time: number
+  favicon?: string
 }

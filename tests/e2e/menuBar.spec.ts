@@ -181,8 +181,9 @@ test('the Arc menu exports every Space in one Markdown file directly after Impor
   expect((await item(d, 'settings')).label).toBe('Settings…')
   expect((await item(d, 'shareArc')).label).toBe('Share Arc')
   expect((await item(d, 'defaultBrowser')).label).toBe('Set as Default Browser')
-  expect(names.indexOf('defaultBrowser')).toBe(start - 2)
-  expect(names.slice(start, start + 3)).toEqual(['import', 'export', 'checkUpdates'])
+  expect(names.indexOf('defaultBrowser')).toBe(start - 3)
+  expect((await item(d, 'switchArc')).label).toBe('Switch from Arc…')
+  expect(names.slice(start - 1, start + 3)).toEqual(['switchArc', 'import', 'export', 'checkUpdates'])
   expect((await item(d, 'export')).label).toBe('Export Data…')
   const file = join(d.profile, 'Arc Data Export.md')
   await d.app.evaluate(({ dialog }, file) => {

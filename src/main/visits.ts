@@ -84,8 +84,8 @@ export class VisitLog {
   // visited more recently or clear its locally cached favicon.
   merge(profile: ID, rows: ImportedVisit[]) {
     const page = this.db.prepare(`
-      INSERT INTO history(profile,url,title,lastVisit,visits)
-      SELECT ?,?,?,?,1 WHERE NOT EXISTS (
+      INSERT INTO history(profile,url,title,lastVisit,visits,favicon)
+      SELECT ?,?,?,?,1,? WHERE NOT EXISTS (
         SELECT 1 FROM visitLog WHERE profile=? AND url=? AND visited=?
       )
       ON CONFLICT(profile,url) DO UPDATE SET
@@ -95,8 +95,12 @@ export class VisitLog {
     const log = this.db.prepare('INSERT INTO visitLog VALUES(?,?,?,1,?)')
     let added = 0
     this.transaction(() => {
-      for (const { url, title, time } of rows) {
-        if (!page.run(profile, url, title, time, profile, url, time).changes) continue
+      for (const { url, title, time, favicon } of rows) {
+        const image =
+          favicon && favicon.length <= 44000 && favicon.startsWith('data:image/png;base64,')
+            ? favicon
+            : null
+        if (!page.run(profile, url, title, time, image, profile, url, time).changes) continue
         log.run(profile, url, time, title)
         this.days.update(profile, url, title, true, time)
         added++

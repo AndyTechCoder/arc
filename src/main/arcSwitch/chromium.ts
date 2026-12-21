@@ -161,32 +161,58 @@ export function siteSearches(path: string) {
   )
 }
 
-export function savedIcons(path: string, wanted: Set<string>) {
+export function savedIcons(
+  path: string,
+  wanted: Set<string>,
+  visited?: (url: string) => boolean,
+  limited?: () => void,
+) {
   const icons = new Map<string, string>()
-  if (!wanted.size) return icons
+  if (!wanted.size && !visited) return icons
   fromTables(
     path,
     { icon_mapping: ['page_url', 'icon_id'], favicon_bitmaps: ['icon_id', 'width', 'image_data'] },
     (db) => {
-      const idByURL = new Map<string, number>()
+      // Prefer an exact URL. For a sidebar anchor Chromium can have
+      // stored the icon against the document without its fragment.
+      const pages = new Set([...wanted].map((url) => url.split('#', 1)[0]))
+      const matches = new Map<string, number[]>()
+      const primary = new Set<number>()
       const ids = new Set<number>()
+      let rows = 0
       for (const { page, icon_id } of db
         .prepare(
-          'SELECT substr(page_url,1,4096) AS page,icon_id FROM main.icon_mapping NOT INDEXED LIMIT 300000',
+          'SELECT substr(page_url,1,32769) AS page,icon_id FROM main.icon_mapping NOT INDEXED LIMIT 300001',
         )
         .iterate()) {
-        if (typeof page !== 'string' || typeof icon_id !== 'number' || !wanted.has(page)) continue
-        idByURL.set(page, icon_id)
+        if (++rows > 300000) {
+          limited?.()
+          break
+        }
+        if (typeof page !== 'string' || page.length > 32768 || typeof icon_id !== 'number') continue
+        if (pages.has(page) || wanted.has(page)) primary.add(icon_id)
+        else if (!visited?.(page)) continue
+        // Several bitmaps can refer to an address, including a large
+        // touch icon that cannot be used in a browser's sidebar.
+        const list = matches.get(page) ?? []
+        if (list.length >= 8 || list.includes(icon_id)) continue
+        list.push(icon_id)
+        matches.set(page, list)
         ids.add(icon_id)
       }
       if (!ids.size) return
       const png = new Map<number, { distance: number; url: string }>()
-      let total = 0
+      const used = [0, 0]
+      rows = 0
       for (const { icon_id, width, image_data } of db
         .prepare(
-          'SELECT icon_id,width,image_data FROM main.favicon_bitmaps NOT INDEXED WHERE width BETWEEN 8 AND 128 AND length(image_data) BETWEEN 33 AND 32768 LIMIT 200000',
+          'SELECT icon_id,width,image_data FROM main.favicon_bitmaps NOT INDEXED WHERE width BETWEEN 8 AND 128 AND length(image_data) BETWEEN 33 AND 32768 LIMIT 200001',
         )
         .iterate()) {
+        if (++rows > 200000) {
+          limited?.()
+          break
+        }
         if (
           typeof icon_id !== 'number' ||
           !ids.has(icon_id) ||
@@ -199,26 +225,55 @@ export function savedIcons(path: string, wanted: Set<string>) {
           bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
           bytes.toString('ascii', 12, 16) !== 'IHDR' ||
           bytes.readUInt32BE(16) !== width ||
+          !bytes.readUInt32BE(20) ||
           bytes.readUInt32BE(20) > 128
         )
           continue
         const distance = Math.abs(width - 32)
-        if ((png.get(icon_id)?.distance ?? Infinity) <= distance) continue
-        total += bytes.length
-        if (total > 12 * MB) break
-        png.set(icon_id, { distance, url: 'data:image/png;base64,' + bytes.toString('base64') })
+        const old = png.get(icon_id)
+        if (old && old.distance <= distance) continue
+        const category = primary.has(icon_id) ? 0 : 1
+        const url = 'data:image/png;base64,' + bytes.toString('base64')
+        const next = used[category] + url.length - (old?.url.length ?? 0)
+        if (next > 12 * MB) {
+          limited?.()
+          continue
+        }
+        used[category] = next
+        png.set(icon_id, { distance, url })
+      }
+      function best(page: string) {
+        let saved: { distance: number; url: string } | undefined
+        for (const id of matches.get(page) ?? []) {
+          const candidate = png.get(id)
+          if (candidate && (!saved || saved.distance > candidate.distance)) saved = candidate
+        }
+        return saved?.url
       }
       let size = 0
-      for (const [page, id] of idByURL) {
-        const data = png.get(id)?.url
-        if (data && (size += data.length) <= 12 * MB) icons.set(page, data)
+      function add(page: string, data: string | undefined) {
+        if (!data) return
+        if (size + data.length > 12 * MB) return limited?.()
+        size += data.length
+        icons.set(page, data)
       }
+      // Reserve the first part of the budget for sidebar icons, even when
+      // history is much larger and appears earlier in the source database.
+      for (const page of wanted) add(page, best(page) ?? best(page.split('#', 1)[0]))
+      if (visited)
+        for (const page of matches.keys()) if (!icons.has(page) && visited(page)) add(page, best(page))
     },
   )
   return icons
 }
 
-export function profileTables(files: SourceFolder, dir: string, id: string, pages: Set<string>) {
+export function profileTables(
+  files: SourceFolder,
+  dir: string,
+  id: string,
+  pages: Set<string>,
+  visited?: (url: string) => boolean,
+) {
   function read<T>(label: string, base: string, load: (p: string) => T) {
     return files.optional(dir + ' · ' + label, () => {
       const p = files.path(['User Data', dir, base])
@@ -227,7 +282,12 @@ export function profileTables(files: SourceFolder, dir: string, id: string, page
   }
   return {
     downloads: read('Download history', 'History', (p) => readDownloads(p, id)) ?? [],
-    icons: read('Website icons', 'Favicons', (p) => savedIcons(p, pages)) ?? new Map<string, string>(),
+    icons:
+      read('Website icons', 'Favicons', (p) =>
+        savedIcons(p, pages, visited, () =>
+          files.problem(dir + ' · Some website icons exceeded the local import limits.'),
+        ),
+      ) ?? new Map<string, string>(),
     searches: read('Site Search', 'Web Data', siteSearches) ?? [],
   }
 }

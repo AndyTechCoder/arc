@@ -432,6 +432,32 @@ class SidebarSync {
     atomicWrite(filePath, picture)
     return true
   }
+  reviewSwitch(store: WorkspaceStore) {
+    // Bind approval to the connection shown at review time. Neither the
+    // folder nor the sync identity belongs in the import worker or UI.
+    const reviewed = this.config && !this.config.paused ? this.config : undefined
+    return {
+      enabled: !!reviewed,
+      publish: <T>(share: boolean, live: () => boolean, commit: (paused: boolean) => T) =>
+        this.serial(async () => {
+          if (store !== this.store || this.quit || !live()) throw Error('The switch is closed.')
+          const active = this.config
+          if (!active || active.paused || (reviewed === active && share)) return commit(false)
+          // No refresh can be running in this queue. Persist the pause before
+          // making any imported links visible, even if the app immediately exits.
+          this.save({ ...active, paused: true })
+          try {
+            this.startWatch()
+            return commit(true)
+          } catch (error) {
+            this.save(active)
+            this.startWatch()
+            throw error
+          }
+        }),
+    }
+  }
+
   handle(ctx: WindowContext, action: SyncRequest): Promise<SyncReply> {
     return this.serial(async () => {
       const reply = (extra: Partial<SyncReply> = {}): SyncReply => ({ status: this.state, ...extra })
@@ -494,6 +520,10 @@ let service: SidebarSync | undefined
 export function startSidebarSync(home: string, store: WorkspaceStore) {
   service = new SidebarSync(home, store)
 }
+export function reviewSwitchSync(store: WorkspaceStore) {
+  return service?.reviewSwitch(store)
+}
+
 export function syncFocusChanged() {
   service?.focusChanged()
 }

@@ -32,6 +32,8 @@ import {
 
 import type { ArcDocumentLink } from './types'
 import { documentSource } from './documentLinks'
+import { importedFilename } from './localFile'
+import { webUIEntry } from './webUI'
 
 export type ImportItem =
   | {
@@ -99,8 +101,29 @@ class Reader {
   constructor(source: Plan['source']) {
     this.plan = { source, spaces: [], skipped: 0 }
   }
-  link(raw: unknown, label: unknown): ImportItem | undefined {
+  link(raw: unknown, label: unknown, switchDetails = false): ImportItem | undefined {
     const value = string(raw).trim()
+    if (switchDetails && value.length <= 32_768) {
+      // Only local, static settings pages. Never import an action, a
+      // share link, extension code, an origin grant or a command URL.
+      if (/^(?:arc|chrome):\/\/(?:history|extensions|settings)(?:\/[a-z]*)*$/i.test(value)) {
+        const entry = webUIEntry(value.replace(/^chrome:/i, 'arc:'))
+        if (entry) {
+          this.reserveDocument()
+          return { type: 'tab', pages: [entry] }
+        }
+      }
+      const filename = importedFilename(value)
+      if (filename) {
+        this.reserveDocument()
+        return {
+          type: 'tab',
+          pages: [
+            { url: 'arc://file/' + uid(), title: filename, document: { type: 'file', title: filename } },
+          ],
+        }
+      }
+    }
     const url = value.length <= 32_768 && webURL(value)
     if (!url) {
       this.plan.skipped++
@@ -276,7 +299,11 @@ export function isLiveFolder(entry: Dict) {
     entry.automaticLiveFolderData
   )
 }
-export function readSidebar(data: Dict, switchDetails = false) {
+export function readSidebar(
+  data: Dict,
+  switchDetails = false,
+  spaceForFavorites?: (directory: string) => string | undefined,
+) {
   const reader = new Reader('Arc sidebar')
   const sidebar = dict(data.sidebar ?? data)
   const container = fullSidebar(sidebar)
@@ -306,7 +333,11 @@ export function readSidebar(data: Dict, switchDetails = false) {
       const name = title(entry.title)
       if (payload.tab) {
         const source = dict(unwrap(payload.tab))
-        const link = reader.link(source.savedURL ?? source.url, source.savedTitle ?? entry.title)
+        const link = reader.link(
+          source.savedURL ?? source.url,
+          source.savedTitle ?? entry.title,
+          switchDetails,
+        )
         if (link?.type === 'tab') {
           paneIDs?.push(key)
           const mute = source.savedMuteStatus
@@ -314,7 +345,10 @@ export function readSidebar(data: Dict, switchDetails = false) {
             link.pages[0].muted = true
           output.push({
             ...link,
-            name: name || undefined,
+            name:
+              link.pages[0].document?.type === 'file' && /[/\\]|^file:/i.test(name)
+                ? undefined
+                : name || undefined,
             icon: icon || undefined,
             sourceIds: [key],
             referrer: string(unwrap(source.referrerID ?? entry.referrerID)) || undefined,
@@ -409,6 +443,20 @@ export function readSidebar(data: Dict, switchDetails = false) {
     space.pinned = children(sectionID(value, 'pinned'))
     space.today = children(sectionID(value, 'unpinned'))
   }
+  // Arc keeps Favorites at Profile level. A local Profile may have lost
+  // its last Space. Only the folder switch knows which Profiles still
+  // exist, and can associate their Favorites without exposing them elsewhere.
+  if (switchDetails && spaceForFavorites)
+    for (const [profile, id] of favorites) {
+      if (sharedFavorites.has(profile)) continue
+      const name = spaceForFavorites(profile || 'Default')
+      if (!name) continue
+      const links = children(id)
+      if (!links.length) continue
+      const space = reader.space(name, profile)
+      space.theme = emptyTheme
+      space.favorites = links
+    }
   return reader.finish()
 }
 

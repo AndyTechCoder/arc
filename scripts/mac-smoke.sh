@@ -9,12 +9,20 @@ if [[ "$arch" = x86_64 ]]; then arch=x64; fi
 stage="$(mktemp -d)"
 mkdir -p "$stage/mount" test-results
 pid=""
-cleanup() {
+mounted=0
+stop_app() {
   if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
     kill -TERM "$pid" 2>/dev/null || true
     for i in {1..20}; do if ! kill -0 "$pid" 2>/dev/null; then break; fi; sleep 0.2; done
   fi
-  hdiutil detach "$stage/mount" -quiet || true
+  if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
+    wait "$pid" 2>/dev/null || true
+    pid=""
+  fi
+}
+cleanup() {
+  stop_app
+  if [[ "$mounted" = 1 ]]; then hdiutil detach "$stage/mount" -quiet || true; fi
 }
 trap cleanup EXIT
 if [[ "$kind" = reference ]]; then
@@ -29,6 +37,7 @@ else
   image="${images[0]}"
 fi
 hdiutil attach -readonly -nobrowse -mountpoint "$stage/mount" "$image"
+mounted=1
 bundle="$stage/mount/$app.app"
 codesign --verify --deep --strict --verbose=2 "$bundle"
 if [[ "$kind" = packaged ]]; then
@@ -81,3 +90,29 @@ if [[ "$window" =~ ^[1-9][0-9]*$ ]]; then
   fi
 fi
 kill -0 "$pid"
+if [[ "$kind" = packaged ]]; then
+  python3 scripts/verify-installer.py "$stage/mount"
+  # Exercise the install path, too. Use a disposable Applications folder
+  # and detach first so no resource can fall back to the mounted copy.
+  mkdir -p "$stage/Applications"
+  copy="$stage/Applications/$app.app"
+  ditto "$bundle" "$copy"
+  stop_app
+  if [[ -n "$pid" ]]; then echo "The mounted app did not quit."; exit 1; fi
+  hdiutil detach "$stage/mount"
+  mounted=0
+  codesign --verify --deep --strict "$copy"
+  "$copy/Contents/MacOS/$app" >"$stage/installed.log" 2>&1 &
+  pid=$!
+  if ! "$stage/window-check" "$pid" >"$stage/installed"; then
+    tail -c 2000 "$stage/installed.log"
+    exit 1
+  fi
+  read -r window width height <"$stage/installed"
+  echo "Observed installed $app at ${width} x ${height} on $arch after ejecting the installer."
+  sleep 10
+  kill -0 "$pid"
+  capture="test-results/installed-native.png"
+  screencapture -x -o -l "$window" "$capture"
+  node scripts/verify-welcome.mjs "$capture" "" "$width" "$height"
+fi

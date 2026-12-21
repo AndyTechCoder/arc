@@ -1,5 +1,6 @@
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { profileKey } from '../../shared/transfer'
+import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
 import { type SwitchExtension } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
@@ -89,8 +90,8 @@ export function profileInfo(root: Dict) {
   return result
 }
 
-export function localProfiles(files: SourceFolder) {
-  const cache = dict(dict(files.json(['User Data', 'Local State']).profile).info_cache)
+export function localProfiles(files: SourceFolder, localState: Dict) {
+  const cache = dict(dict(localState.profile).info_cache)
   const names = new Map<string, string>()
   for (const [key, row] of Object.entries(cache)) {
     if (directoryName(key)) names.set(key, label(dict(row).name, 80) || key)
@@ -177,6 +178,41 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
   return result.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
 }
 
+// Chromium CommandService stores bindings as mac:<accelerator>. Transfer
+// only browser-local bindings for extensions listed in this Profile.
+// chrome/browser/extensions/commands/command_service.cc
+function extensionBindings(list: SwitchExtension[], preferences: Dict, secure: Dict) {
+  const known = new Set(list.map((item) => item.id))
+  const shortcuts: Record<string, string> = {}
+  const used = new Set<string>()
+  const entries = {
+    ...dict(dict(preferences.extensions).commands),
+    ...dict(dict(secure.extensions).commands),
+  }
+  for (const [key, entry] of Object.entries(entries)) {
+    if (!key.startsWith('mac:') || used.size >= 1024) continue
+    const row = dict(entry)
+    const id = string(row.extension)
+    const command = string(row.command_name)
+    if (!known.has(id) || row.global !== false || !command || command !== label(command, 160)) continue
+    const action = ['_execute_action', '_execute_browser_action', '_execute_page_action'].includes(
+      command,
+    )
+    if (!action && command.startsWith('_')) continue
+    const target = action ? id : id + ':' + command
+    const stroke = extensionStroke(key.slice(4), true)
+    if (
+      !stroke ||
+      !validExtensionStroke(stroke, true) ||
+      used.has(stroke) ||
+      Object.hasOwn(shortcuts, target)
+    )
+      continue
+    shortcuts[target] = stroke
+    used.add(stroke)
+  }
+  return shortcuts
+}
 function zoomLevel(raw: unknown) {
   const level = dict(raw).zoom_level ?? raw
   if (typeof level === 'number' && Number.isFinite(level) && level >= -8 && level <= 9)
@@ -232,6 +268,11 @@ export function profilePreferences(
   }
   if (dict(prefs.search).suggest_enabled === false) {
     changes.suggest = false
+    count++
+  }
+  const trigger = dict(prefs.omnibox).keyword_space_triggering_enabled
+  if (typeof trigger === 'boolean') {
+    changes.siteSearchSpace = trigger
     count++
   }
   const profile = dict(prefs.profile)
@@ -307,9 +348,13 @@ export function readProfile(
     32 * 1024 * 1024,
     directory + ' extension list',
   )
+  const list = extensions(files, directory, p, s)
+  const pin = dict(p.extensions).pinned_by_default ?? dict(s.extensions).pinned_by_default
   return {
     ...profilePreferences(p, s, arc, developer),
-    extensions: extensions(files, directory, p, s),
+    extensions: list,
+    pinNewExtensions: typeof pin === 'boolean' ? pin : undefined,
+    extensionKeys: extensionBindings(list, p, s),
     name: label(dict(p.profile).name, 80),
   }
 }

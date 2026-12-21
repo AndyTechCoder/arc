@@ -26,7 +26,10 @@ export interface PublicBuild extends Stamp {
 }
 
 export const day = 86400_000
-export const retention = 14 * day
+// Retention is counted from the start of the run so it never promises
+// availability after the matching desktop artifact has expired.
+export const retention =
+  (typeof process !== 'undefined' && process.platform === 'darwin' ? 30 : 14) * day
 
 export function selectBuild(feed: unknown, now = Date.now()): PublicBuild {
   const runs = (feed as { workflow_runs?: unknown })?.workflow_runs
@@ -57,8 +60,6 @@ export function selectBuild(feed: unknown, now = Date.now()): PublicBuild {
 }
 export function latestBuild(feed: unknown, local: Stamp, now = Date.now()) {
   const latest = selectBuild(feed, now)
-  // Actions retains our development artifacts for 14 days. Do not
-  // advertise an old run as an installable download after it expires.
   const available = now - latest.created < retention
   const current = isCurrent(latest, local)
   const state: UpdateState = current

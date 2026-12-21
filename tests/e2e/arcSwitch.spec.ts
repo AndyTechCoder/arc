@@ -1,10 +1,13 @@
 import { join } from 'node:path'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile, realpath, rename, writeFile } from 'node:fs/promises'
 import { generateKeyPairSync } from 'node:crypto'
 import { zipSync, strToU8 } from 'fflate'
 import { signedExtension } from '../../src/main/crx'
 import { publisherID } from '../../src/main/verifyExtension'
 import {
+  arcMarkdown,
+  addWebsiteIcons,
+  addLocalFileLinks,
   addOlderDownloads,
   addLiveFixture,
   addLocalAddressBook,
@@ -34,6 +37,7 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
 }, info) => {
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
+  const { historyIcon, saved } = addWebsiteIcons(root)
   const original = await readFile(join(root, 'StorableSidebar.json'))
   await folderPicker(d, root)
   await d.page.getByLabel('Continue', { exact: true }).click()
@@ -72,13 +76,20 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
       (profileId) => window.arc.request('history', { profileId, query: 'Botanico' }),
       profileId,
     )
-  expect(await search(data.profiles[0].id)).toMatchObject([{ url: garden, visits: 2 }])
+  expect(await search(data.profiles[0].id)).toMatchObject([
+    { url: garden, visits: 2, favicon: historyIcon },
+  ])
   expect(await search(data.profiles[1].id)).toEqual([])
+  const [home, studio] = data.profiles.map((p) => data.items[p.favorites[0]])
+  expect(home).toMatchObject({ kind: 'tab', pages: [{ favicon: saved, home: { favicon: saved } }] })
+  expect(studio.kind === 'tab' && studio.pages[0].favicon).toBeUndefined()
   expect(await readFile(join(root, 'StorableSidebar.json'))).toEqual(original)
   await d.snap(info.outputPath('switch-result.png'))
   await d.restart()
   expect((await d.snapshot()).spaces.map((s) => s.id)).toEqual(data.spaces.map((s) => s.id))
-  expect(await search(data.profiles[0].id)).toMatchObject([{ url: garden, visits: 2 }])
+  expect(await search(data.profiles[0].id)).toMatchObject([
+    { url: garden, visits: 2, favicon: historyIcon },
+  ])
   await applicationAction(d, 'switchArc')
   await button(d, 'View last switch').click()
   await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
@@ -280,6 +291,9 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await applicationAction(d, 'switchArc')
   await button(d, 'Choose Arc Folder…').click()
   await button(d, 'Continue').click()
+  const keys = modal(d).getByRole('checkbox', { name: /Extension shortcuts/ })
+  await expect(keys).not.toBeChecked()
+  await keys.click()
   await button(d, 'Start Switch').click()
   const report = modal(d)
   await expect(report.getByText('Your Spaces are ready')).toBeVisible()
@@ -288,6 +302,7 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await expect(report.getByRole('button', { name: 'Review…' })).toHaveCount(1)
   const studio = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!
   expect(studio.pinnedExtensions).toEqual([id])
+  expect(studio.extensionShortcuts).toEqual({ [id]: 'Mod+Shift+9', [id + ':clip']: 'Alt+Shift+K' })
   const list = () =>
     d.page.evaluate(
       (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
@@ -304,7 +319,15 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await button(d, 'Review…').click()
   await expect.poll(async () => (await calls()).dialogs.length).toBe(1)
   const first = (await calls()).dialogs[0]
-  for (const name of ['Studio', 'Verified Notebook', '2.0.1', 'storage', 'https://example.test/*', id])
+  for (const name of [
+    'Studio',
+    'Verified Notebook',
+    '2.0.1',
+    'storage',
+    'https://example.test/*',
+    'Saved Mac shortcuts',
+    id,
+  ])
     expect(first).toContain(name)
   expect(await list()).toHaveLength(0)
   await d.app.evaluate(() => {
@@ -439,7 +462,17 @@ test('a separate address review protects local contact data and ignores other Pr
   await folderPicker(d, join(root, 'User Data', 'Default', 'Web Data'))
   await manager.getByRole('button', { name: 'Choose Web Data…' }).click()
   await expect(manager.getByRole('alert')).toContainText('matching Profile')
-  await folderPicker(d, path)
+  await d.app.evaluate(
+    ({ dialog }, path) => {
+      dialog.showOpenDialog = async (...args: unknown[]) => {
+        const options = args.at(-1) as { defaultPath?: string }
+        if (options.defaultPath !== path)
+          throw Error('The system picker should start in the selected backup.')
+        return { canceled: false, filePaths: [path] }
+      }
+    },
+    await realpath(path),
+  )
   await manager.getByRole('button', { name: 'Choose Web Data…' }).click()
   await manager.getByLabel('New passphrase').fill(phrase)
   await manager.getByLabel('Confirm passphrase').fill(phrase)
@@ -569,4 +602,308 @@ test('download history scrolls past the recent shelf and searches older records 
     studio.id,
   )
   expect(found.items).toHaveLength(0)
+})
+
+test('a separate sidebar backup restores missing Spaces against the selected User Data folder', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const backup = join(d.profile, 'Saved Sidebar.json')
+  await rename(join(root, 'StorableSidebar.json'), backup)
+  const original = await readFile(backup)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await expect(dialog.getByText(/No sidebar found/)).toBeVisible()
+  await button(d, 'Back').click()
+  const option = dialog.getByRole('checkbox', { name: 'Use a separate sidebar backup' })
+  await option.click()
+  await d.snap(info.outputPath('switch-backup.png'))
+  async function pick(file: string) {
+    await d.app.evaluate(
+      ({ dialog }, files) => {
+        dialog.showOpenDialog = async () => {
+          const path = files.shift()
+          return { canceled: !path, filePaths: path ? [path] : [] }
+        }
+      },
+      [root, file],
+    )
+    await button(d, 'Choose Arc Folder…').click()
+  }
+  await pick('')
+  await expect(option).toBeChecked()
+  await pick(join(root, 'User Data', 'Local State'))
+  await expect(dialog.getByText(/backup has no readable Arc sidebar/)).toBeVisible()
+  await pick(backup)
+  await expect(dialog.getByText(/Using your separate sidebar backup/)).toBeVisible()
+  await expect(dialog.locator('.switch-space')).toHaveCount(3)
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  const state = await d.snapshot()
+  const fieldwork = state.spaces.find((s) => s.name === 'Fieldwork')!
+  expect(fieldwork.theme.colors).toEqual(['#f7a342', '#69b3de'])
+  const hits = await d.page.evaluate(
+    (profileId) => window.arc.request('history', { profileId, query: 'Botanico' }),
+    fieldwork.profileId,
+  )
+  expect(hits).toMatchObject([{ url: garden, visits: 2 }])
+  expect((await readFile(backup)).equals(original)).toBe(true)
+  expect(JSON.stringify(state)).not.toContain(backup)
+  expect((await readFile(join(d.profile, 'Library.sqlite'))).includes(backup)).toBe(false)
+})
+
+test('a local document pin stays closed until a file is chosen and keeps its new destination after restart', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addLocalFileLinks(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await expect(modal(d)).toContainText('2 file links')
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  const name = 'Study #1 café.txt'
+  const page = d.page
+  await page.getByText(name, { exact: true }).first().click()
+  const panel = page.locator('.reconnect-document')
+  await expect(panel).toContainText(name)
+  await d.snap(info.outputPath('switch-file.png'))
+  await folderPicker(d, '')
+  const choose = panel.getByRole('button', { name: 'Choose File…' })
+  await choose.click()
+  await expect(choose).toBeEnabled()
+  const target = join(d.profile, 'Selected.txt')
+  await writeFile(target, 'User selected local notes')
+  await folderPicker(d, target)
+  await choose.click()
+  const read = () => d.guest('document.body.innerText').catch(() => '')
+  await expect.poll(read).toContain('User selected local notes')
+  expect(JSON.stringify(await d.snapshot())).not.toContain('Sensitive')
+  await expect(page.locator('.side-row.current')).toContainText('Selected.txt')
+  await d.restart()
+  await expect.poll(read).toContain('User selected local notes')
+  expect(await d.guest('location.href')).toMatch(/^arc-file:\/\/.+\/Selected.txt$/)
+})
+
+test('the receipt can reconnect a split file and a Note in another Profile without visiting either tab', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addDocumentFixture(root)
+  addLocalFileLinks(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const dialog = modal(d)
+  const profile = dialog.getByLabel('Destination Profile')
+  await profile.selectOption({ label: 'Studio · Profile 2' })
+  const documents = dialog.locator('summary').filter({ hasText: 'Documents to reconnect' })
+  await expect(documents).toContainText('(1)')
+  await profile.selectOption({ label: 'Home · Default' })
+  await expect(documents).toContainText('(4)')
+  await documents.click()
+  const file = dialog.getByRole('button', { name: 'Reconnect Design brief.PDF' })
+  await file.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-documents.png'))
+  const path = join(d.profile, 'Brief.txt')
+  await writeFile(path, 'Remains closed')
+  await folderPicker(d, path)
+  await file.click()
+  await expect(dialog.getByRole('status')).toContainText('Design brief.PDF reconnected')
+  await expect(documents).toContainText('(3)')
+  await expect(file).toHaveCount(0)
+  const note = join(d.profile, 'List.md')
+  await writeFile(note, '# Travel packing list')
+  await folderPicker(d, note)
+  await dialog.getByRole('button', { name: 'Reconnect Travel notes' }).click()
+  await expect(documents).toContainText('(2)')
+  await button(d, 'Done').click()
+  const data = await d.snapshot()
+  const home = data.profiles.find((p) => p.name === 'Home')!
+  const tab = Object.values(data.items).find(
+    (t) => t.kind === 'tab' && t.pages.some((p) => p.title === 'Brief.txt'),
+  )!
+  expect(tab.kind === 'tab' && tab.pages[1].home?.url).toMatch(/^arc-file:\/\/.+\/Brief.txt$/)
+  expect(Object.values(data.docs).find((v) => v.title === 'Travel notes')).toMatchObject({
+    body: '# Travel packing list',
+    profileId: home.id,
+  })
+  expect(data.spaces.filter((s) => s.profileId === home.id).every((s) => !s.activeId)).toBe(true)
+  expect(JSON.stringify(data)).not.toContain('Remains closed')
+  await d.restart()
+  await applicationAction(d, 'switchArc')
+  await button(d, 'View last switch').click()
+  await modal(d).getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  await expect(modal(d).locator('summary').filter({ hasText: 'Documents to reconnect' })).toContainText(
+    '(2)',
+  )
+})
+
+test('Arc Data Export.md recovery assigns Spaces before copying, includes per-Space Favorites and restricts archive destinations', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  await rename(join(root, 'StorableSidebar.json'), join(d.profile, 'Saved.json'))
+  await writeFile(join(root, 'Arc Data Export.md'), arcMarkdown)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const next = button(d, 'Continue')
+  await expect(next).toBeDisabled()
+  const choose = async (name: string, label: string) =>
+    dialog.getByLabel('Profile for ' + name).selectOption({ label })
+  await choose('Atlas', 'Home · Default')
+  await choose('Trails', 'Home · Default')
+  await choose('Studio design', 'Studio · Profile 2')
+  await expect(next).toBeEnabled()
+  await dialog.getByLabel('Profile for Trails').scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-markdown.png'))
+  const studio = dialog.getByRole('checkbox', { name: /Studio/ })
+  await studio.click()
+  await expect(next).toBeDisabled()
+  await studio.click()
+  await choose('Studio design', 'Studio · Profile 2')
+  await next.click()
+  const archive = dialog.getByLabel('Archive destination for Little Arc')
+  await archive.selectOption({ label: 'Trails · Home' })
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const [atlas, work, trails] = data.spaces.filter((s) =>
+    ['Atlas', 'Studio design', 'Trails'].includes(s.name),
+  )
+  expect(data.profiles.find((p) => p.id === work.profileId)?.name).toBe('Studio')
+  expect(atlas.profileId).toBe(trails.profileId)
+  expect(trails.profileId).not.toBe(work.profileId)
+  expect(data.items[trails.pinned[0]]).toMatchObject({ kind: 'folder', name: 'Favorites' })
+  expect(data.archive.some((r) => r.from.spaceId === trails.id)).toBe(true)
+})
+test('Review in order stops at Cancel and installs a previously disabled extension without starting it', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const packages = ['Morning', 'Evening'].map((name, index) => {
+    const pair = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const id = publisherID(pair.publicKey.export({ type: 'spki', format: 'der' }))
+    const manifest = { manifest_version: 3, name, version: '2.0', action: {}, permissions: ['storage'] }
+    const bytes = signedExtension(
+      zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)) }),
+      pair.privateKey,
+    )
+    const source = {
+      location: 1,
+      from_webstore: true,
+      state: 1,
+      disable_reasons: index === 0 ? [1] : [],
+      manifest,
+    }
+    return { id, source, body: bytes.toString('base64') }
+  })
+  const folder = join(root, 'User Data', 'Profile 2')
+  await writeFile(
+    join(folder, 'Preferences'),
+    JSON.stringify({ extensions: { pinned_extensions: packages.map((p) => p.id) } }),
+  )
+  await writeFile(
+    join(folder, 'Secure Preferences'),
+    JSON.stringify({
+      extensions: { settings: Object.fromEntries(packages.map((p) => [p.id, p.source])) },
+    }),
+  )
+  const [off, on] = packages.map((p) => p.id)
+  type Runtime = typeof globalThis & {
+    switchTest: { requests: string[]; prompts: string[]; loads: string[] }
+  }
+  await d.app.evaluate(({ dialog, app }, packages) => {
+    const state: Runtime['switchTest'] = { requests: [], prompts: [], loads: [] }
+    ;(globalThis as Runtime).switchTest = state
+    app.on('session-created', (session) =>
+      session.extensions.on('extension-loaded', (_, ext) => state.loads.push(ext.id)),
+    )
+    const original = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(String(input))
+      if (url.hostname !== 'clients2.google.com') return original(input, init)
+      const id = new URLSearchParams(url.searchParams.get('x')!).get('id')!
+      state.requests.push(id)
+      return new Response(Buffer.from(packages.find((p) => p.id === id)!.body, 'base64'))
+    }
+    dialog.showMessageBox = async (...args: unknown[]) => {
+      const o = args.at(-1) as Electron.MessageBoxOptions
+      state.prompts.push([o.message, o.detail, o.buttons?.join(' ')].join(' '))
+      return { response: state.prompts.length === 1 ? 0 : 1, checkboxChecked: false }
+    }
+  }, packages)
+  const calls = () => d.app.evaluate(() => (globalThis as Runtime).switchTest)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  let report = modal(d)
+  const open = async () => {
+    await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
+    await report.locator('summary').filter({ hasText: 'Extensions (2)' }).click()
+  }
+  await open()
+  const studio = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!
+  const list = (manager: boolean) =>
+    d.page.evaluate((args) => window.arc.request('extensions', { op: 'list', ...args }), {
+      profileId: studio.id,
+      manager,
+    })
+  expect((await calls()).requests).toEqual([])
+  await button(d, 'Review 2…').click()
+  await expect.poll(async () => (await calls()).prompts.length).toBe(1)
+  await expect(button(d, 'Review 2…')).toBeEnabled()
+  expect((await calls()).requests).toEqual([off])
+  expect((await calls()).prompts[0]).toContain('Add and Keep Off')
+  expect(await list(true)).toHaveLength(0)
+  await button(d, 'Review 2…').click()
+  await expect(report.getByRole('status')).toContainText('2 of 2 extensions installed')
+  await expect(report.getByLabel('Installed and off')).toBeVisible()
+  expect((await calls()).requests).toEqual([off, off, on])
+  expect((await calls()).loads).not.toContain(off)
+  expect((await calls()).loads).toContain(on)
+  expect(await list(false)).toMatchObject([{ id: on }])
+  expect(await list(true)).toMatchObject([
+    { id: on },
+    { id: off, disabled: true, unpacked: false, permissions: ['storage'] },
+  ])
+  await d.snap(info.outputPath('switch-kept-off.png'))
+  await button(d, 'Done').click()
+  await d.restart()
+  expect(await list(false)).toMatchObject([{ id: on }])
+  expect(await list(true)).toMatchObject([{ id: on }, { id: off, disabled: true }])
+  await applicationAction(d, 'switchArc')
+  await button(d, 'View last switch').click()
+  report = modal(d)
+  await open()
+  await expect(report.getByLabel('Installed and off')).toBeVisible()
+  await expect(report.getByRole('button', { name: 'Review…' })).toHaveCount(0)
+  await button(d, 'Done').click()
+  await d.page.evaluate((args) => window.arc.request('extensions', { op: 'enable', ...args }), {
+    profileId: studio.id,
+    id: off,
+  })
+  expect((await list(false)).map((e) => e.id).sort()).toEqual([off, on].sort())
 })

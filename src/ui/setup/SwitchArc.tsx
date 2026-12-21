@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
   BadgeCheck,
@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CircleAlert,
   ExternalLink,
+  FileText,
   GitPullRequest,
   Folder,
   FolderOpen,
@@ -20,6 +21,8 @@ import {
 } from 'lucide-react'
 import {
   countSwitch,
+  availableCounts,
+  assignedSpaces,
   switchCategories,
   type SwitchChoice,
   type SwitchPreview,
@@ -36,7 +39,8 @@ import { locate } from '../../shared/workspace'
 import { dismiss, get, present, request, useUI } from '../store'
 import { chooseCollection, saveCollection } from '../tools/importEasels'
 import type { ImportedEasels } from '../../shared/easelArchive'
-import { assignEasels } from '../../shared/documentLinks'
+import { assignEasels, remainingDocuments } from '../../shared/documentLinks'
+import { chooseLinkedDocument, DocumentChoiceError } from './Reconnect'
 
 function quantity(n: number, singular: string, plural = singular + 's') {
   return n.toLocaleString() + ' ' + (n === 1 ? singular : plural)
@@ -129,6 +133,7 @@ function ProfileRow({
     p.counts.history && quantity(p.counts.history, 'visit'),
     p.easels && quantity(p.easels, 'Easel'),
     p.notes && quantity(p.notes, 'Note'),
+    p.localFiles && quantity(p.localFiles, 'file link'),
     p.counts.extensions && quantity(p.counts.extensions, 'extension'),
   ].filter(Boolean)
   return (
@@ -165,15 +170,44 @@ function Options({
   choice: SwitchChoice
   update: (value: SwitchChoice) => void
 }) {
-  const selected = preview.profiles.filter((p) => choice.profiles.includes(p.id))
-  const counts = countSwitch([preview.counts, ...selected.map((p) => p.counts)])
-  const categories = switchCategories.filter(([id]) => counts[id])
+  const selected = preview.profiles
+    .filter((p) => choice.profiles.includes(p.id))
+    .map((p) => ({ ...p, spaces: assignedSpaces(preview, choice, p) }))
+  const counts = countSwitch([
+    preview.counts,
+    ...selected.map((p) => availableCounts(p, choice.categories)),
+  ])
+  if (choice.categories.includes('archive'))
+    for (const [i, group] of preview.archiveGroups.entries()) {
+      if (group.icons && choice.archiveTargets?.[i]) counts.icons = (counts.icons ?? 0) + group.icons
+    }
+  const categories = switchCategories.filter(
+    ([id]) => counts[id] && (id !== 'extensionKeys' || choice.categories.includes('extensions')),
+  )
   return (
     <>
       <p>
         Spaces, folders, Favorites, pins, splits and Today tabs come with each Profile. Choose what else
         to copy.
       </p>
+      {preview.syncEnabled && (
+        <section className="switch-card switch-list">
+          <CheckBox
+            checked={!!choice.keepSync}
+            onChange={() => update({ ...choice, keepSync: !choice.keepSync })}
+            label={
+              <span>
+                <strong>Keep syncing my sidebar</strong>
+                <small>
+                  {choice.keepSync
+                    ? 'Your new Spaces, folders and web tabs can reach other devices through your connected folder.'
+                    : 'Sync will pause on this Mac when the switch is saved. Resume it in Settings → Account after checking the copy.'}
+                </small>
+              </span>
+            }
+          />
+        </section>
+      )}
       {categories.length > 0 && (
         <section className="switch-card switch-list">
           {categories.map(([id, title, body]) => (
@@ -186,6 +220,9 @@ function Options({
                   <span>
                     <strong>{title}</strong>
                     <small>{body}</small>
+                    {id === 'previews' && preview.previews?.length ? (
+                      <small>{preview.previews.join('  /  ')}</small>
+                    ) : null}
                   </span>
                   <b>{counts[id]?.toLocaleString()}</b>
                 </>
@@ -277,6 +314,78 @@ interface EaselReview {
   suggestions: ReturnType<typeof assignEasels>
   targets: string[]
 }
+function PendingDocuments({
+  rows,
+  busy,
+  choose,
+}: {
+  rows: ReturnType<typeof remainingDocuments>
+  busy: boolean
+  choose: (item: ReturnType<typeof remainingDocuments>[number]) => void
+}) {
+  const [query, filter] = useState('')
+  const [limit, more] = useState(40)
+  if (!rows.length) return null
+  const matched = query
+    ? rows.filter((v) =>
+        (v.title + ' ' + v.where + ' ' + v.type).toLowerCase().includes(query.trim().toLowerCase()),
+      )
+    : rows
+  return (
+    <details>
+      <summary>
+        <FileText size={17} />
+        <span>
+          Documents to reconnect ({rows.length})
+          <small>Restore missing links without opening the tabs</small>
+        </span>
+        <ChevronRight size={14} />
+      </summary>
+      {(rows.length > 8 || query) && (
+        <div className="switch-filter">
+          <input
+            type="search"
+            aria-label="Find a document"
+            placeholder="Find a document"
+            value={query}
+            onChange={(e) => {
+              filter(e.target.value)
+              more(40)
+            }}
+          />
+        </div>
+      )}
+      {matched.slice(0, limit).map((v) => (
+        <div key={v.id}>
+          <span>
+            <strong className="truncate" title={v.title}>
+              {v.title}
+            </strong>
+            <small className="truncate">
+              {v.type === 'file' ? 'Local file' : v.type === 'note' ? 'Note' : 'Easel'} · {v.where}
+            </small>
+          </span>
+          <button
+            className="secondary"
+            aria-label={'Reconnect ' + v.title}
+            disabled={busy}
+            onClick={() => choose(v)}
+          >
+            {v.type === 'file' ? 'Choose File…' : v.type === 'note' ? 'Import Note…' : 'Import Easels…'}
+          </button>
+        </div>
+      ))}
+      {!matched.length && <div>No matching documents</div>}
+      {matched.length > limit && (
+        <div>
+          <button className="switch-link" onClick={() => more(limit + 40)}>
+            Show more documents
+          </button>
+        </div>
+      )}
+    </details>
+  )
+}
 function Receipt({
   report,
   review,
@@ -292,7 +401,15 @@ function Receipt({
   const [busy, working] = useState(false)
   const [error, warn] = useState('')
   const [notice, inform] = useState(summary)
-  const [installed, mark] = useState<string[]>([])
+  type InstallState = Record<string, 'off' | 'on'>
+  const [installed, mark] = useState<InstallState>({})
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
   const [checking, check] = useState('')
   const [expanded, expand] = useState('')
   useEffect(() => {
@@ -300,12 +417,14 @@ function Receipt({
     let active = true
     const refresh = async () => {
       try {
-        const items = await request('extensions', { profileId: expanded, op: 'list' })
+        const items = await request('extensions', { profileId: expanded, op: 'list', manager: true })
         if (active)
-          mark((list) => [
-            ...list.filter((k) => !k.startsWith(expanded)),
-            ...items.filter((e) => !e.disabled).map((e) => expanded + e.id),
-          ])
+          mark((list) => {
+            const next = { ...list }
+            for (const key of Object.keys(next)) if (key.startsWith(expanded)) delete next[key]
+            for (const e of items) next[expanded + e.id] = e.disabled ? 'off' : 'on'
+            return next
+          })
       } catch {}
     }
     void refresh()
@@ -319,12 +438,66 @@ function Receipt({
   }, [expanded])
   const p = report.profiles.find((p) => p.id === id)!
   const data = useUI((s) => s.data)
-  async function follow(task: 'easels' | 'passwords' | 'addresses' | 'extension', extension = '') {
+  const remaining = useMemo(() => remainingDocuments(data, id), [data, id])
+  async function chooseDocument(item: (typeof remaining)[number]) {
+    if (busy) return
+    if (item.type === 'easel') return follow('easels')
+    warn('')
+    inform('')
+    working(true)
+    try {
+      if (await chooseLinkedDocument(id, item.id, item.type)) inform(item.title + ' reconnected.')
+    } catch (error) {
+      warn(
+        error instanceof DocumentChoiceError
+          ? error.message
+          : 'Couldn’t open this document. Choose a different file.',
+      )
+    } finally {
+      working(false)
+    }
+  }
+  const pendingExtensions = p.extensions.filter((e) => e.store && !installed[id + e.id])
+  async function reviewExtensions(ids: string[]) {
+    if (busy) return
+    warn('')
+    inform('')
+    working(true)
+    try {
+      let n = 0
+      // Only request the next package after the current native dialog
+      // succeeds. Cancelling or closing the receipt ends the sequence.
+      for (const ext of ids) {
+        if (!alive.current) break
+        check(ext)
+        const result = await request('switchArc', {
+          op: 'extension',
+          ticket: report.id,
+          profileId: id,
+          id: ext,
+        })
+        if (result.stage === 'error') warn(result.message)
+        if (result.stage !== 'installed') break
+        mark((list) => ({ ...list, [id + ext]: result.disabled ? 'off' : 'on' }))
+        n++
+        inform(
+          ids.length > 1
+            ? n + ' of ' + ids.length + ' extensions installed.'
+            : result.name + (result.disabled ? ' is installed and off.' : ' is installed.'),
+        )
+      }
+    } catch {
+      warn('Couldn’t open the extension review. Try again in a regular browser window.')
+    } finally {
+      working(false)
+      check('')
+    }
+  }
+  async function follow(task: 'easels' | 'passwords' | 'addresses') {
     if (busy) return
     working(true)
     warn('')
     inform('')
-    check(extension)
     try {
       if (task === 'easels') {
         try {
@@ -346,13 +519,8 @@ function Receipt({
           op: task,
           ticket: report.id,
           profileId: id,
-          id: extension,
         })
         if (result.stage === 'error') warn(result.message)
-        if (result.stage === 'installed') {
-          mark((list) => [...list, id + extension])
-          inform(result.name + ' is installed.')
-        }
       }
     } catch {
       warn('Couldn’t open this item. Try again in a regular browser window.')
@@ -411,6 +579,11 @@ function Receipt({
         <div>Before switching, Arc Rebuilt saved a sidebar backup. Find it in Help → Restore Data.</div>
       </details>
       <Notes summary="Things to check" items={report.skipped} />
+      {report.pausedSync && (
+        <p className="switch-fine">
+          Sidebar sync was paused on this Mac. Review the copy before resuming in Settings → Account.
+        </p>
+      )}
       <label className="switch-select">
         <strong>Finish setting up</strong>
         <select
@@ -452,6 +625,7 @@ function Receipt({
           </span>
           <ChevronRight size={14} />
         </button>
+        <PendingDocuments key={'documents-' + id} rows={remaining} busy={busy} choose={chooseDocument} />
         {p.liveFolders?.map((key) => {
           const folder = data.items[key]
           if (folder?.kind !== 'folder' || !folder.pendingGitHub) return null
@@ -484,9 +658,23 @@ function Receipt({
               <ChevronRight size={14} />
             </summary>
             <p className="switch-extension-info">
-              Review requests a signed package from Google using the extension ID. Each extension needs
-              your approval. Its data and sign-ins stay in Arc.
+              Review requests a signed package from Google using the extension ID. Each needs your
+              approval. Extensions that were off stay off. Data and sign-ins stay in Arc.
             </p>
+            {pendingExtensions.length > 1 && (
+              <div>
+                <span>
+                  Review in order<small>Cancel any prompt to stop.</small>
+                </span>
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => reviewExtensions(pendingExtensions.map((e) => e.id))}
+                >
+                  Review {pendingExtensions.length}…
+                </button>
+              </div>
+            )}
             {p.extensions.map((e) => (
               <div key={e.id}>
                 <span>
@@ -520,14 +708,18 @@ function Receipt({
                     <ExternalLink size={14} />
                   </button>
                 )}
-                {installed.includes(id + e.id) ? (
-                  <BadgeCheck aria-label="Installed" size={18} />
+                {installed[id + e.id] ? (
+                  installed[id + e.id] === 'off' ? (
+                    <small aria-label="Installed and off">Off</small>
+                  ) : (
+                    <BadgeCheck aria-label="Installed" size={18} />
+                  )
                 ) : (
                   e.store && (
                     <button
                       className="secondary"
                       disabled={busy}
-                      onClick={() => follow('extension', e.id)}
+                      onClick={() => reviewExtensions([e.id])}
                     >
                       {checking === e.id ? 'Checking…' : 'Review…'}
                     </button>
@@ -550,6 +742,7 @@ function Receipt({
 type Step = 'easels' | 'welcome' | 'scanning' | 'profiles' | 'options' | 'copying' | 'done'
 export function SwitchArc() {
   const [step, show] = useState<Step>('welcome')
+  const [backup, setBackup] = useState(false)
   const [progress, track] = useState<SwitchProgress>()
   const [preview, review] = useState<SwitchPreview>()
   const [choice, update] = useState<SwitchChoice>()
@@ -625,7 +818,7 @@ export function SwitchArc() {
     track(undefined)
     show('scanning')
     try {
-      const first = await request('switchArc', { op: 'choose' })
+      const first = await request('switchArc', { op: 'choose', backup })
       if (first.stage !== 'chosen') return back(first.stage === 'error' ? first.message : '')
       pending.current = first.ticket
       if (!mounted.current) return release()
@@ -637,9 +830,12 @@ export function SwitchArc() {
         ticket: plan.ticket,
         profiles: plan.profiles.filter((p) => !p.previous).map((p) => p.id),
         categories: plan.defaults,
+        spaceTargets: plan.markdownSpaces?.map(() =>
+          plan.profiles.length === 1 && !plan.profiles[0].previous ? plan.profiles[0].id : '',
+        ),
         reopen: false,
         archiveTargets: plan.archiveGroups.map(() =>
-          plan.profiles.length === 1 && !plan.profiles[0].previous
+          !plan.markdownSpaces && plan.profiles.length === 1 && !plan.profiles[0].previous
             ? plan.profiles[0].spaces[0].id
             : null,
         ),
@@ -698,6 +894,18 @@ export function SwitchArc() {
                 <small>Nothing is uploaded. You’ll sign in to sites again.</small>
               </span>
             </div>
+            <div className="switch-override">
+              <CheckBox
+                label="Use a separate sidebar backup"
+                checked={backup}
+                onChange={() => setBackup(!backup)}
+              />
+              {backup && (
+                <small>
+                  After choosing the folder, select its saved sidebar JSON or Arc Data Export.md.
+                </small>
+              )}
+            </div>
             <Warning>{error}</Warning>
           </>
         )}
@@ -721,12 +929,33 @@ export function SwitchArc() {
           <>
             <h2>Choose your Profiles</h2>
             <p>
-              Each Profile gets its own browsing data. Spaces that shared a Profile will stay together.
+              Each Profile gets its own browsing data.{' '}
+              {!preview.markdownSpaces
+                ? 'Spaces that shared a Profile will stay together.'
+                : 'Match your exported Spaces to the Profiles below.'}
               {!preview.setup ? ' Your existing Spaces will stay in place.' : ''}
             </p>
+            {preview.sidebarSource === 'missing' && (
+              <Warning>
+                No sidebar found. Each Profile will get an empty Space for its data. Go back to choose a
+                separate sidebar backup if you have one.
+              </Warning>
+            )}
+            {preview.sidebarSource === 'markdown' && (
+              <Warning>
+                The Markdown export has no colors or Profile assignments. A Profile without assigned
+                Spaces gets one empty Space.
+              </Warning>
+            )}
+            {preview.sidebarSource === 'backup' && (
+              <p className="switch-fine">
+                Using your separate sidebar backup. Check that the Spaces match these Profile folders
+                before continuing.
+              </p>
+            )}
             {preview.profiles.map((p) => (
               <ProfileRow
-                p={p}
+                p={preview.markdownSpaces ? { ...p, spaces: assignedSpaces(preview, choice, p) } : p}
                 key={p.id}
                 selected={choice.profiles.includes(p.id)}
                 toggle={() => {
@@ -739,6 +968,9 @@ export function SwitchArc() {
                   update({
                     ...choice,
                     profiles,
+                    spaceTargets: choice.spaceTargets?.map((target) =>
+                      target && !profiles.includes(target) ? '' : target,
+                    ),
                     archiveTargets: choice.archiveTargets?.map((target) =>
                       target && available.has(target) ? target : null,
                     ),
@@ -746,6 +978,57 @@ export function SwitchArc() {
                 }}
               />
             ))}
+            {preview.markdownSpaces && (
+              <>
+                <p className="switch-fine">
+                  <strong>Match your exported Spaces</strong>
+                  <br />
+                  Matching Favorites will be shared. Different lists stay in a Favorites folder in each
+                  Space.
+                </p>
+                {preview.markdownSpaces.map((space, i) => (
+                  <label className="switch-select switch-assignment" key={space.id}>
+                    <span>
+                      <strong>{space.name}</strong>
+                      <small>
+                        {[
+                          quantity(space.favorites, 'Favorite'),
+                          quantity(space.pins, 'pin'),
+                          quantity(space.today, 'Today tab'),
+                        ].join(' · ')}
+                      </small>
+                    </span>
+                    <select
+                      aria-label={'Profile for ' + space.name}
+                      value={
+                        choice.spaceTargets?.[i] === null ? 'skip' : (choice.spaceTargets?.[i] ?? '')
+                      }
+                      onChange={(e) => {
+                        const spaceTargets = [...choice.spaceTargets!]
+                        spaceTargets[i] = e.target.value === 'skip' ? null : e.target.value
+                        update({
+                          ...choice,
+                          spaceTargets,
+                          archiveTargets: choice.archiveTargets?.map(() => null),
+                        })
+                      }}
+                    >
+                      <option value="" disabled>
+                        Choose Profile
+                      </option>
+                      {preview.profiles
+                        .filter((p) => choice.profiles.includes(p.id))
+                        .map((p) => (
+                          <option value={p.id} key={p.id}>
+                            {p.name} · {p.directory}
+                          </option>
+                        ))}
+                      <option value="skip">Leave out</option>
+                    </select>
+                  </label>
+                ))}
+              </>
+            )}
             <Notes items={preview.problems} />
           </>
         )}
@@ -846,9 +1129,24 @@ export function SwitchArc() {
             View last switch
           </button>
         )}
-        {step === 'profiles' && choice && (
-          <small>{quantity(choice.profiles.length, 'Profile')} selected</small>
-        )}
+        {step === 'profiles' &&
+          choice &&
+          (choice.profiles.length > 0 && choice.spaceTargets?.includes('') ? (
+            <button
+              className="switch-link"
+              onClick={() => {
+                const next = Array.from(
+                  body.current?.querySelectorAll<HTMLSelectElement>('.switch-assignment select') ?? [],
+                ).find((select) => !select.value)
+                next?.focus()
+                next?.scrollIntoView({ block: 'center' })
+              }}
+            >
+              Match {quantity(choice.spaceTargets.filter((id) => !id && id !== null).length, 'Space')}
+            </button>
+          ) : (
+            <small>{quantity(choice.profiles.length, 'Profile')} selected</small>
+          ))}
         {step === 'options' && (
           <small>
             <LockKeyhole size={12} /> Local copy
@@ -893,7 +1191,7 @@ export function SwitchArc() {
             {step === 'profiles' && (
               <button
                 className="primary"
-                disabled={!choice?.profiles.length}
+                disabled={!choice?.profiles.length || choice.spaceTargets?.includes('')}
                 onClick={() => show('options')}
               >
                 Continue

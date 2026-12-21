@@ -15,33 +15,63 @@ import { readArcRoutes } from '../../shared/arcRoutes'
 import { emptyTheme } from '../../shared/themes'
 import { uid, MAX_FAVORITES } from '../../shared/workspace'
 import { readArchivedTabs } from '../arcArchive'
-import { preferences, preferenceLabels } from './preferences'
+import { preferences, preferenceLabels, performancePreferences } from './preferences'
 import { readCommandChoices } from '../commandChoices'
 import { historyFailure, readHistorySource } from '../historySource'
-import { SourceFolder, SwitchError, MB, label, directoryName } from './files'
+import { SourceFolder, SwitchError, MB, label, directoryName, readRegular } from './files'
 import { localProfiles, profileInfo, readProfile } from './profiles'
 import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
 import { profileTables } from './chromium'
 import { documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
+import { itemIcons, assignItemIcons } from './itemIcons'
 
 export interface Location {
   root: string
   standard: string
   preferences: string
+  backupSidebar?: string
   ticket: string
   setup: boolean
 }
 export type Progress = (item: Omit<SwitchProgress, 'ticket'>) => void
 
-function sidebarInput(files: SourceFolder) {
-  const raw = files.json(['StorableSidebar.json'], 96 * MB)
+function readExport(contents: string) {
+  const plan = parseImport(contents)
+  if (plan.source !== 'Markdown') throw new SwitchError('Choose Arc’s exported Markdown file.')
+  return plan
+}
+function savedExport(path: string) {
+  try {
+    const bytes = readRegular(path, 24 * MB)
+    if (!bytes) throw Error()
+    return readExport(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  } catch {
+    throw new SwitchError('Choose an Arc Markdown export under 24 MB with at least one web link.')
+  }
+}
+function savedSidebar(path: string) {
+  try {
+    const bytes = readRegular(path, 96 * MB)
+    if (!bytes) throw Error()
+    return dict(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)))
+  } catch {
+    throw new SwitchError('Choose a readable Arc sidebar JSON backup under 96 MB.')
+  }
+}
+function sidebarInput(files: SourceFolder, profileNames: ReadonlyMap<string, string>, backup?: string) {
+  const markdown = backup && /\.(?:md|markdown)$/i.test(backup) ? savedExport(backup) : undefined
+  const raw = markdown
+    ? {}
+    : backup
+      ? savedSidebar(backup)
+      : files.json(['StorableSidebar.json'], 96 * MB)
   const container = fullSidebar(dict(raw.sidebar ?? raw))
   const times = new Map<string, number>()
   const folders = new Set<string>()
   const result = files.optional('Arc sidebar', () => {
     if (!container.spaces) return
-    const plan = readSidebar(raw, true)
+    const plan = readSidebar(raw, true, (directory) => profileNames.get(directory))
     for (const row of records(container.items)) {
       const child = dict(row.data)
       const source = dict(unwrap(child.tab ?? child.splitView))
@@ -51,12 +81,17 @@ function sidebarInput(files: SourceFolder) {
     }
     return plan
   })
+  if (backup && !markdown && !result)
+    throw new SwitchError(
+      'That backup has no readable Arc sidebar. Choose a different JSON file or Arc’s Markdown export.',
+    )
   const alternative =
-    !result &&
-    files.optional('Arc Markdown', () => {
-      const contents = files.text(['Arc Data Export.md'], 24 * MB)
-      return contents && parseImport(contents)
-    })
+    markdown ||
+    (!result &&
+      files.optional('Arc Markdown', () => {
+        const contents = files.text(['Arc Data Export.md'], 24 * MB)
+        return contents && readExport(contents)
+      }))
   const plan: Plan = result || alternative || { source: 'Arc sidebar', spaces: [], skipped: 0 }
   if (plan.skipped) files.problem(plan.skipped + ' sidebar items could not be represented as web tabs.')
   if (folders.size)
@@ -66,10 +101,19 @@ function sidebarInput(files: SourceFolder) {
         ' Review the public search before resuming GitHub updates.',
     )
   if (alternative)
+    files.problem('The Markdown export does not record Profiles, window layout or theme colors.')
+  if (!result && !alternative)
     files.problem(
-      'Only the Markdown export was available. It does not record Profiles, window layout or theme colors.',
+      'No readable sidebar. Only Profile data can be recovered. Try a separate sidebar backup to recover saved Spaces.',
     )
-  return { plan, times }
+  const sidebarSource: SwitchPreview['sidebarSource'] = alternative
+    ? 'markdown'
+    : backup
+      ? 'backup'
+      : result
+        ? undefined
+        : 'missing'
+  return { plan, times, sidebarSource }
 }
 
 function pagesOf(items: ImportItem[], dest: Set<string>) {
@@ -99,11 +143,16 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const { root, setup, ticket } = where
   const files = new SourceFolder(root)
   progress({ stage: 'checking', label: 'Looking for Arc data', step: 0, total: 1 })
-  const { plan, times } = sidebarInput(files)
-  const names = localProfiles(files)
+  const localState = files.json(['User Data', 'Local State'])
+  const names = localProfiles(files, localState)
   const arc = profileInfo(files.json(['StorableProfiles.json']))
+  const available = new Map<string, string>()
+  for (const directory of new Set([...names.keys(), ...arc.keys()]))
+    if (files.optional('Profile ' + directory, () => files.knownProfile(directory)))
+      available.set(directory, arc.get(directory)?.name || names.get(directory) || directory)
+  const { plan, times, sidebarSource } = sidebarInput(files, available, where.backupSidebar)
   const prefs = preferences(files, where)
-  const { settings } = prefs
+  const settings = { ...performancePreferences(localState), ...prefs.settings }
   const developer = files.json(['StorableDeveloperModeState.json'])
   const layout = readLayout(files.json(['StorableWindows.json']))
   if (layout.count > 20)
@@ -118,7 +167,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     if (!raw) return
     const items = dict(JSON.parse(raw)).items
     if (Array.isArray(items) && !items.length) return
-    return readArchivedTabs(raw)
+    return readArchivedTabs(raw, Date.now(), itemIcons(files, 'ArchiveItemsFaviconCache'))
   })
   if (archive?.skipped) files.problem(archive.skipped + ' archive entries could not be transferred.')
   const routes = files.optional('Air Traffic Control', () => {
@@ -134,8 +183,10 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   if (commands?.skipped)
     files.problem(commands.skipped + ' Command Bar entries were duplicates or unsupported.')
   const groups = new Map<string, ImportSpace[]>()
-  const order = [...plan.spaces]
-  for (const space of plan.spaces) {
+  const detached =
+    plan.source === 'Markdown' ? plan.spaces.map((s) => ({ ...s, theme: emptyTheme })) : []
+  const order = detached.length ? [] : [...plan.spaces]
+  for (const space of order) {
     const key = space.profile || 'Default'
     if (!directoryName(key))
       throw new SwitchError(
@@ -144,10 +195,8 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key)!.push(space)
   }
-  for (const key of new Set([...names.keys(), ...arc.keys()])) {
-    if (!groups.has(key) && files.optional('Profile ' + key, () => files.knownProfile(key)))
-      groups.set(key, [])
-  }
+  for (const key of available.keys()) if (!groups.has(key)) groups.set(key, [])
+  if (!groups.size && detached.length) groups.set('Default', [])
   if (!groups.size)
     throw new SwitchError(
       'No Arc Profiles or Spaces were found. Choose the Arc folder containing StorableSidebar.json or User Data.',
@@ -157,6 +206,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const ids = new Map([...groups.keys()].map((directory) => [directory, uid()]))
   const boosts = readBoosts(files, ids)
   const captures = readCaptures(files, ids)
+  const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
   let step = 0
   const profiles = [...groups].map(([directory, spaces]) => {
     const id = ids.get(directory)!
@@ -202,15 +252,14 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     if (!files.optional(directory, () => files.knownProfile(directory)) && plan.source !== 'Markdown')
       files.problem(directory + ' · The sidebar is available, but its User Data folder is missing.')
     const documents = documentLinks(files, spaces, id, directory)
+    const cachedIcons = assignItemIcons(spaces, sidebarIcon)
     const bookmarks = profileBookmarks(files, directory)
     const urls = new Set<string>()
-    if (bookmarks) pagesOf(bookmarks.pinned, urls)
     pagesOf(spaces[0].favorites, urls)
     for (const space of spaces) {
       pagesOf(space.pinned, urls)
       pagesOf(space.today, urls)
     }
-    const tables = profileTables(files, directory, id, urls)
     const history = files.optional(directory + ' · History', () => {
       const path = files.path(['User Data', directory, 'History'])
       if (!path) return
@@ -220,6 +269,16 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         throw new SwitchError(historyFailure(error))
       }
     })
+    const pinned = new Set(urls)
+    if (bookmarks) pagesOf(bookmarks.pinned, urls)
+    const tables = profileTables(files, directory, id, urls, history?.hasPage)
+    const optionalIcons = { bookmarks: 0, history: 0, both: 0 }
+    for (const address of tables.icons.keys()) {
+      if (pinned.has(address)) continue
+      if (urls.has(address) && history?.hasPage(address)) optionalIcons.both++
+      else if (urls.has(address)) optionalIcons.bookmarks++
+      else optionalIcons.history++
+    }
     const choices = commands?.sources.find((s) => s.name === directory)?.choices ?? []
     const favorites = spaces[0].favorites.length
     if (favorites > MAX_FAVORITES)
@@ -231,6 +290,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       directory,
       name,
       favorites,
+      localFiles: documents.localFiles,
       easels: documents.easels,
       notes: documents.noteCount,
       spaces: spaces.map((space) => {
@@ -253,11 +313,13 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         commands: choices.length,
         history: history?.preview.visits ?? 0,
         downloads: tables.downloads.length,
-        icons: tables.icons.size,
+        icons: new Set([...cachedIcons, ...tables.icons.keys()]).size,
         extensions: profile.extensions.length,
+        extensionKeys: Object.keys(profile.extensionKeys).length,
         boosts: boosts.filter((b) => b.profileId === id).length,
         media: captures.filter((c) => c.data.profileId === id).length,
       },
+      optionalIcons,
       history: history?.preview,
     }
     return {
@@ -282,9 +344,13 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     layout: layout.count ? 1 : 0,
     shortcuts: keys.labels.length,
     preferences: Object.keys(settings).length,
+    previews: Object.keys(prefs.previews).length,
   }
   const defaults = switchCategories.flatMap(([k]) =>
-    !setup && ['routes', 'preferences', 'shortcuts', 'layout'].includes(k) ? [] : [k],
+    k === 'previews' ||
+    (!setup && ['routes', 'preferences', 'shortcuts', 'layout', 'extensionKeys'].includes(k))
+      ? []
+      : [k],
   )
   const availableSpaces = new Map(
     profiles.flatMap((p) =>
@@ -294,14 +360,33 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const archiveGroups: SwitchPreview['archiveGroups'] = []
   for (const [index, s] of archive?.sources.entries() ?? []) {
     const owner = s.original ? availableSpaces.get(s.original) : undefined
-    if (owner) owner.counts.archive = (owner.counts.archive ?? 0) + s.rows.length
-    else {
-      archiveGroups.push({ index, label: s.name, count: s.rows.length })
+    const icons = s.rows.reduce((sum, row) => sum + (row.favicon ? 1 : 0), 0)
+    if (owner) {
+      owner.counts.archive = (owner.counts.archive ?? 0) + s.rows.length
+      if (icons) {
+        owner.archiveIcons = (owner.archiveIcons ?? 0) + icons
+        owner.counts.icons = (owner.counts.icons ?? 0) + icons
+      }
+    } else {
+      archiveGroups.push({ index, label: s.name, count: s.rows.length, ...(icons ? { icons } : {}) })
       shared.archive = (shared.archive ?? 0) + s.rows.length
     }
   }
   const preview: SwitchPreview = {
     ticket,
+    sidebarSource,
+    markdownSpaces: detached.length
+      ? detached.map((s) => ({
+          id: uid(),
+          name: label(s.name) || 'Untitled',
+          icon: s.icon,
+          theme: s.theme,
+          favorites: s.favorites.length,
+          pins: s.pinned.length,
+          today: s.today.length,
+          ...counts({ ...s, favorites: [] }),
+        }))
+      : undefined,
     archiveGroups,
     otherWindows: Math.max(0, layout.windows.length - 1),
     profiles: profiles.map((p) => p.summary),
@@ -309,9 +394,24 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     problems: files.problems,
     setup,
     settings: preferenceLabels(settings),
+    previews: preferenceLabels(prefs.previews),
     shortcuts: keys.labels,
     defaults,
   }
-  return { profiles, order, preview, archive, routes, settings, layout, times, keys, boosts, captures }
+  return {
+    profiles,
+    order,
+    detached,
+    preview,
+    archive,
+    routes,
+    settings,
+    previews: prefs.previews,
+    layout,
+    times,
+    keys,
+    boosts,
+    captures,
+  }
 }
 export type SourcePlan = ReturnType<typeof readSource>

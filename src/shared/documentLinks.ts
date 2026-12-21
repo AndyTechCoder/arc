@@ -1,5 +1,6 @@
 import type { ArcDocumentLink, Easel, ID, Profile, Workspace, Tab } from './types'
 import { tabsIn, tabById } from './workspace'
+import { localFile } from './localFile'
 import { dict, unwrap, string } from './arcFormat'
 
 // IDs are used solely for association. Each actual browser URL and
@@ -57,15 +58,39 @@ export function reconnectDocument(data: Workspace, profileId: ID, from: ID, to: 
     data.docs[from]
   )
     return false
-  const prior = 'arc://' + link.type + '/' + from
-  const url = 'arc://' + doc.type + '/' + to
+  return replaceDocumentLinks(
+    data,
+    profile!,
+    from,
+    'arc://' + link.type + '/' + from,
+    'arc://' + doc.type + '/' + to,
+    doc.title,
+  )
+}
+
+export function reconnectLocalFile(data: Workspace, profileId: ID, from: ID, address: string) {
+  const profile = data.profiles.find((p) => p.id === profileId)
+  const file = localFile(address)
+  if (!file || profile?.pendingDocuments?.[from]?.type !== 'file' || data.docs[from]) return false
+  return replaceDocumentLinks(data, profile, from, 'arc://file/' + from, file.url, file.title)
+}
+
+function replaceDocumentLinks(
+  data: Workspace,
+  profile: Profile,
+  from: ID,
+  prior: string,
+  url: string,
+  title: string,
+) {
+  const profileId = profile.id
   let changed = false
   function replace(tab: Tab) {
     for (const page of tab.pages) {
       for (const entry of [page, page.home])
         if (entry?.url === prior) {
           entry.url = url
-          entry.title = doc.title
+          entry.title = title
           changed = true
         }
     }
@@ -77,7 +102,7 @@ export function reconnectDocument(data: Workspace, profileId: ID, from: ID, to: 
         if (tab) replace(tab)
       }
   for (const archived of data.archive) if (archived.profileId === profileId) replace(archived.tab)
-  if (changed) delete profile!.pendingDocuments![from]
+  if (changed) delete profile.pendingDocuments![from]
   return changed
 }
 
@@ -114,4 +139,36 @@ export function assignEasels(data: Workspace, allowed: ID[], docs: Easel[], fall
       target: match || (repeated || ambiguous ? '' : fallback),
     }
   })
+}
+
+// In-place reconnection must not activate a split's other web pages.
+// Omit deleted links and show enough context to tell equal names apart.
+export function remainingDocuments(data: Workspace, owner: ID) {
+  const links = data.profiles.find((p) => p.id === owner)?.pendingDocuments
+  const rows = new Map<ID, ArcDocumentLink & { id: ID; where: string }>()
+  const total = Object.keys(links ?? {}).length
+  if (!total || !links) return []
+  function add(tab: Tab, where: string) {
+    for (const page of tab.pages) {
+      for (const entry of [page, page.home]) {
+        if (!entry || !entry.url.startsWith('arc://')) continue
+        const id = entry.url.split('/').at(-1)!
+        const link = links?.[id]
+        if (!link || entry.url !== 'arc://' + link.type + '/' + id || rows.has(id)) continue
+        rows.set(id, { ...link, id, where })
+      }
+    }
+  }
+  for (const space of data.spaces) {
+    if (space.profileId !== owner) continue
+    for (const id of tabsIn(data, space)) {
+      const tab = tabById(data, id)
+      if (tab) add(tab, space.name)
+    }
+  }
+  if (rows.size < total)
+    for (const record of data.archive) {
+      if (record.profileId === owner) add(record.tab, 'Archive')
+    }
+  return [...rows.values()]
 }

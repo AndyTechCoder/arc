@@ -1,5 +1,5 @@
 import type { Preferences, Profile } from '../../shared/types'
-import { dict, list, pairs, string, unwrap } from '../../shared/arcFormat'
+import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
 import { readRegular, type SourceFolder } from './files'
 import { archiveHours, profileDirectory, validHost } from './profiles'
@@ -22,7 +22,17 @@ const toggles = [
   ['haptics', 'tabReorderingHapticsDisabled', true],
   ['boosts', 'hasDisabledBoostsInPreferences', true],
 ] as const satisfies readonly [keyof Preferences, string, boolean?][]
+// App previews are reviewed independently. They can contact the named
+// services when you hover a tab after signing in.
+const previewToggles = [
+  ['gmailPreview', 'gmailPreviewEnabled'],
+  ['googleCalendarPreview', 'calendarPreviewEnabled'],
+  ['notionCalendarPreview', 'cronPreviewEnabled'],
+  ['outlookCalendarPreview', 'outlookCalendarPreviewEnabled'],
+  ['outlookMailPreview', 'outlookEmailPreviewEnabled'],
+] as const satisfies readonly [keyof Preferences, string][]
 const keys = new Set<string>([
+  ...previewToggles.map(([, key]) => key),
   ...toggles.map(([, key]) => key),
   'autoArchiveTimeThresholdsPerProfile',
   'autoArchiveTimeThreshold',
@@ -54,6 +64,14 @@ const names: Partial<Record<keyof Preferences, string>> = {
   shiftPeek: 'Shift-click for Peek',
   optionLittle: 'Option-Command-click for Little Arc',
   appearance: 'Appearance',
+  sleepMinutes: 'Memory Saver',
+  energySaver: 'Energy Saver',
+  saveWhenUnplugged: 'Save energy when unplugged',
+  gmailPreview: 'Google Mail',
+  googleCalendarPreview: 'Google Calendar',
+  outlookCalendarPreview: 'Outlook Calendar',
+  outlookMailPreview: 'Outlook Mail',
+  notionCalendarPreview: 'Notion Calendar',
   restoreTabs: 'Restore tabs on launch',
   littleArchiveHours: 'Little Arc archive interval',
   translateNeverHosts: 'Translation exceptions',
@@ -73,9 +91,13 @@ export function preferenceLabels(settings: Partial<Preferences>) {
           : 'Off'
         : Array.isArray(value)
           ? value.length + ' sites'
-          : k === 'littleArchiveHours'
-            ? value + ' hours'
-            : String(value)
+          : k === 'sleepMinutes'
+            ? value
+              ? value + ' minutes'
+              : 'Off'
+            : k === 'littleArchiveHours'
+              ? value + ' hours'
+              : String(value)
     return name + ' · ' + detail
   })
 }
@@ -93,6 +115,28 @@ function hostList(raw: unknown) {
   }
   return [...result]
 }
+// Chromium registers both groups in Local State. An experiment ID,
+// deprecated state or missing interval is not a user-selected duration.
+export function performancePreferences(localState: Dict) {
+  const tuning = dict(localState.performance_tuning)
+  const memory = dict(tuning.high_efficiency_mode)
+  const power = dict(tuning.battery_saver_mode).state
+  const prefs: Partial<Preferences> = {}
+  if (power === 0 || power === 1 || power === 2) {
+    prefs.energySaver = power !== 0
+    if (power !== 0) prefs.saveWhenUnplugged = power === 2
+  }
+  if (memory.state === 0 || (memory.state === undefined && memory.enabled === false))
+    prefs.sleepMinutes = 0
+  const minutes = memory.time_before_discard_in_minutes
+  if (
+    (memory.state === 2 || (memory.state === undefined && memory.enabled === true)) &&
+    typeof minutes === 'number' &&
+    [5, 15, 30, 60, 120, 240].includes(minutes)
+  )
+    prefs.sleepMinutes = minutes
+  return prefs
+}
 export function decodePreferences(bytes?: Buffer) {
   const extra = new Map<string, unknown>()
   const value = bytes && readArcPreferences(bytes, { names: keys, values: extra })
@@ -107,7 +151,14 @@ export function decodePreferences(bytes?: Buffer) {
     const enabled = extra.get(name)
     if (typeof enabled === 'boolean') settings[key] = negative ? !enabled : enabled
   }
+  const previews: Partial<Preferences> = {}
+  for (const [k, v] of previewToggles) {
+    const enabled = extra.get(v)
+    if (typeof enabled === 'boolean') previews[k] = enabled
+  }
   const appearance = string(extra.get('appearance')).toLowerCase()
+  if (appearance === 'nsappearancenamedarkaqua') settings.appearance = 'dark'
+  if (appearance === 'nsappearancenameaqua') settings.appearance = 'light'
   if (appearance === 'light' || appearance === 'dark') settings.appearance = appearance
   if (['system', 'auto', 'usesystemsetting'].includes(appearance)) settings.appearance = 'auto'
   const restore = extra.get('windowRestorationSetting')
@@ -134,6 +185,7 @@ export function decodePreferences(bytes?: Buffer) {
   const provider = choices.find((name) => name === app)
   return {
     settings,
+    previews,
     hours,
     globalHours,
     provider,

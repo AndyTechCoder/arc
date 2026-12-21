@@ -151,7 +151,7 @@ export interface SitePreferences {
 }
 
 export interface ArcDocumentLink {
-  type: 'easel' | 'note'
+  type: 'easel' | 'note' | 'file'
   source?: string
   title: string
 }

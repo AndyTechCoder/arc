@@ -1,12 +1,15 @@
 import { dialog } from 'electron'
 import { join, dirname } from 'node:path'
-import { lstat, mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { renameSync } from 'node:fs'
+import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import type { SwitchDestination, SwitchResult } from '../../shared/arcSwitch'
-import type { WindowContext } from '../windows'
+import { type WindowContext, broadcast } from '../windows'
 import { profileSession } from '../sessions'
 import { disabledExtensions, installed } from '../extensions'
 import { freshStorePackage } from '../extensionUpdate'
 import { manifestAccess } from '../extensionIndex'
+import { shortcutText } from '../../shared/commands'
+import { validExtensionStroke } from '../../shared/extensionActions'
 import { dict } from '../../shared/arcFormat'
 import { label, regularComponent } from './files'
 import { readReport } from './journal'
@@ -74,10 +77,19 @@ export async function reviewExtension(
     const title = packageTitle(next.manifest, next.files)
     const { permissions, hosts } = manifestAccess(next.manifest)
     const access = [...new Set([...permissions, ...hosts])]
+    const shortcuts = ctx.store.data.profiles.find((p) => p.id === dest.id)?.extensionShortcuts
+    const bindings = Object.entries(shortcuts ?? {})
+      .filter(
+        ([key, value]) => (key === id || key.startsWith(id + ':')) && validExtensionStroke(value, true),
+      )
+      .map(([, value]) => shortcutText(value, true))
     const detail = [
       'Profile: ' + label(dest.name) + ' · ' + label(dest.directory),
       'Chrome Web Store · ' + id + ' · ' + next.manifest.version,
-      ...(item.enabled ? [] : ['This extension was disabled in Arc. Installing it here turns it on.']),
+      ...(item.enabled
+        ? []
+        : ['This extension was off in Arc. It will stay off until you enable it in Manage Extensions.']),
+      ...(bindings.length ? ['Saved Mac shortcuts · ' + bindings.join(', ')] : []),
       '',
       access.length
         ? 'This extension requests access to:'
@@ -92,7 +104,7 @@ export async function reviewExtension(
       type: 'question',
       message: 'Add “' + title + '” to Arc Rebuilt?',
       detail,
-      buttons: ['Cancel', 'Add Extension'],
+      buttons: ['Cancel', item.enabled ? 'Add Extension' : 'Add and Keep Off'],
       cancelId: 0,
       defaultId: 0,
     })
@@ -113,8 +125,33 @@ export async function reviewExtension(
         await mkdir(dirname(out), { recursive: true })
         await writeFile(out, bytes, { flag: 'wx', mode: 0o600 })
       }
-      if (!live() || api.getExtension(id) || inactive() || (await exists(directory))) return cancelled
-      await rename(stage, directory)
+      if ((await exists(directory)) || !live() || api.getExtension(id) || inactive()) return cancelled
+      if (!item.enabled) {
+        // Persist the disabled entry before making a package discoverable.
+        // Never start the extension, even briefly, to read its metadata.
+        // No event can interleave the state change and atomic rename.
+        const disabled = disabledExtensions(ctx, dest.id)
+        const key = 'disabled-extensions-' + dest.id
+        const off = {
+          id,
+          name: title,
+          version: next.manifest.version,
+          path: join(directory, version),
+          permissions,
+          hosts,
+          disabled: true,
+        }
+        ctx.library.put(key, [...disabled, off])
+        try {
+          renameSync(stage, directory)
+        } catch (e) {
+          ctx.library.put(key, disabled)
+          throw e
+        }
+        broadcast(ctx.shared, 'extensionsChanged', dest.id)
+        return { stage: 'installed', name: title, disabled: true }
+      }
+      renameSync(stage, directory)
       try {
         if (!live() || inactive()) throw Error()
         const loaded = await api.loadExtension(join(directory, version))

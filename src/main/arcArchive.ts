@@ -9,6 +9,7 @@ interface ArchivedPage {
   title: string
   name?: string
   icon?: string
+  favicon?: string
   when: number
   auto: boolean
   muted: boolean
@@ -45,9 +46,13 @@ function location(raw: unknown) {
   return { key: 'unknown', name: 'Other tabs' }
 }
 
-// Decode inert addresses only. Original item IDs, parents, favicons,
-// saved sessions and executable fields never become local tab state.
-export function readArchivedTabs(body: string, now = Date.now()): ArchivePlan {
+// Original item IDs can look up an approved local icon during a folder
+// switch. Never retain IDs, embedded images, sessions or executable fields.
+export function readArchivedTabs(
+  body: string,
+  now = Date.now(),
+  findIcon?: (...ids: string[]) => string | undefined,
+): ArchivePlan {
   const root = dict(JSON.parse(body.trim()))
   const rows = list(root.items)
   if (!rows.length || rows.length > 120_000)
@@ -81,8 +86,10 @@ export function readArchivedTabs(body: string, now = Date.now()): ArchivePlan {
       groups.set(key, (group = { ...info, rows: [] }))
     }
     const mute = tab.savedMuteStatus
+    const favicon = findIcon?.(string(unwrap(entry.id)), string(unwrap(item.id)))
     group.rows.push({
       when,
+      ...(favicon ? { favicon } : {}),
       url: url.href,
       title: label(tab.savedTitle ?? tab.title),
       name: label(item.title) || undefined,
@@ -117,6 +124,7 @@ export function mergeArchive(
   plan: ArchivePlan,
   targets: (ID | null)[],
   limit = MAX_ARCHIVE,
+  includeIcons = false,
 ) {
   if (!Array.isArray(targets) || targets.length !== plan.sources.length)
     throw Error('Choose a Space or skip each group.')
@@ -151,7 +159,7 @@ export function mergeArchive(
       overflow++
       continue
     }
-    const content = pageFor(page.url, page.title)
+    const content = pageFor(page.url, page.title, includeIcons ? page.favicon : undefined)
     if (page.muted) content.muted = true
     const tab = tabFor(content, page.when)
     if (page.name) tab.name = page.name

@@ -6,9 +6,9 @@ An independent desktop browser modeled on Arc for macOS. It uses Electron and Ch
 
 ## Install on your Mac
 
-Download the disk image from a [successful Desktop run](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml). Choose `-mac-arm64.dmg` for Apple Silicon or `-mac-x64.dmg` for Intel. Verify the SHA-256 checksum in the run summary, open the disk image and drag **Arc Rebuilt** to **Applications**. The build is ad hoc signed and has no Apple notarization. See the [installation and switch guide](docs/switch-from-arc.md#install).
+Use macOS Ventura 13 or later. Download the disk image from a [successful Desktop run](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml). Choose `-mac-arm64.dmg` for Apple Silicon or `-mac-x64.dmg` for Intel. Verify the SHA-256 checksum in the run summary, open the disk image and drag **Arc Rebuilt** to **Applications**. The build is ad hoc signed and has no Apple notarization. See the [installation and switch guide](docs/switch-from-arc.md#install).
 
-On first launch click the arrow, then **Switch from Arc…**. To bring over your local workspace later, quit Arc and choose **Arc → Switch from Arc…** in a regular Arc Rebuilt window. [Save exports first, review what transfers and finish setting up each Profile](docs/switch-from-arc.md).
+On first launch click the arrow, then **Switch from Arc…**. To bring over your local workspace later, quit Arc and choose **Arc → Switch from Arc…** in a regular Arc Rebuilt window. If the sidebar is missing, choose **Use a separate sidebar backup** and select a matching JSON file or `Arc Data Export.md` after the Arc folder. [Save exports first, review what transfers and finish setting up each Profile](docs/switch-from-arc.md).
 
 ## Run it
 
@@ -203,6 +203,8 @@ npm run test:e2e
 # Run on a Mac to produce both .dmg and .zip files in release/
 npm run package -- --mac dmg zip --arm64 --x64
 ```
+
+To verify a large migration independently, run `npm run test:switch`. The [three test sizes](docs/reference.md#large-switch-tests) use generated files and check restart, source integrity, archive and history counts. No Arc installation is needed.
 
 The desktop suite uses temporary profiles and a local HTTP server. With a headless Linux desktop use `xvfb-run -a -s '-screen 0 1600x1000x24' npm run test:e2e`. Tests capture actual application windows in `test-results/`. Generated files and reference binaries are excluded from the repository.
 

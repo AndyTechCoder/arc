@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import type { Page } from 'playwright'
 import { Desktop, test, expect, primary } from './browser'
 import { applicationAction } from './nativeMenu'
+import { writeArcFolder } from '../arcSwitch'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const status = (page: Page) =>
@@ -220,3 +221,40 @@ test('two encrypted sidebars merge and stop for review when a remote deletion af
     await rm(temp, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
   }
 })
+
+for (const share of [false, true])
+  test(
+    'an existing sidebar sync ' +
+      (share ? 'continues only with consent' : 'pauses before new links are published') +
+      ' during an Arc switch',
+    async ({ desktop: d }) => {
+      await d.skip()
+      const folder = join(d.profile, 'Drive')
+      await mkdir(folder)
+      const prefs = await settings(d, folder)
+      await choose(prefs)
+      await start(d, prefs)
+      const root = join(d.profile, 'Arc Fixture')
+      writeArcFolder(root)
+      await d.app.evaluate(({ dialog }, root) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] })
+      }, root)
+      await focus(d, d.page)
+      await applicationAction(d, 'switchArc')
+      const dialog = d.page.getByRole('dialog', { name: 'Switch from Arc' })
+      const control = (name: string) => dialog.getByRole('button', { name, exact: true })
+      await control('Choose Arc Folder…').click()
+      await control('Continue').click()
+      const checkbox = dialog.getByRole('checkbox', { name: /Keep syncing my sidebar/ })
+      await expect(checkbox).not.toBeChecked()
+      if (share) await checkbox.click()
+      await expect(status(prefs)).toContainText('Sync is on')
+      await control('Start Switch').click()
+      await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+      await expect(status(prefs)).toContainText(share ? 'Sync is on' : 'Sync paused')
+      if (!share) await expect(dialog).toContainText('Sidebar sync was paused')
+      const config = JSON.parse(await readFile(join(d.profile, 'Sidebar Sync.json'), 'utf8'))
+      expect(config.paused).toBe(!share)
+      expect((await d.snapshot()).spaces.some((s) => s.name === 'Fieldwork')).toBe(true)
+    },
+  )

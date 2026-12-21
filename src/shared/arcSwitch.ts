@@ -19,6 +19,11 @@ export const switchCategories = [
     'Arc preferences',
     'Apply supported switches for Peek, Little Arc and related behavior.',
   ],
+  [
+    'previews',
+    'Mail and calendar previews',
+    'Restore these settings across Profiles. Hovering can contact the service and show messages or meetings after sign-in.',
+  ],
   ['shortcuts', 'Keyboard shortcuts', 'Apply supported custom key combinations and priorities.'],
   ['boosts', 'Boosts', 'Bring over local visual designs. Review before turning one on.'],
   ['notes', 'Local Notes', 'Copy the text of Notes stored in Arc’s document folder.'],
@@ -27,6 +32,11 @@ export const switchCategories = [
     'extensions',
     'Extensions',
     'Save an install list with the original order and pins. Review access before installation.',
+  ],
+  [
+    'extensionKeys',
+    'Extension shortcuts',
+    'Keep local Mac shortcuts for the extensions you reinstall. Browser shortcuts take priority.',
   ],
 ] as const
 export type SwitchCategory = (typeof switchCategories)[number][0]
@@ -46,11 +56,14 @@ export interface SwitchProfile {
   name: string
   directory: string
   favorites: number
+  localFiles?: number
   easels?: number
   notes?: number
   spaces: SwitchSpace[]
   counts: SwitchCounts
   history?: { first: number; last: number }
+  archiveIcons?: number
+  optionalIcons?: { bookmarks: number; history: number; both: number }
   previous?: string
 }
 export interface SwitchPreview {
@@ -60,9 +73,13 @@ export interface SwitchPreview {
   problems: string[]
   setup: boolean
   settings: string[]
+  previews?: string[]
   shortcuts: string[]
-  archiveGroups: { index: number; label: string; count: number }[]
+  archiveGroups: { index: number; label: string; count: number; icons?: number }[]
+  markdownSpaces?: (SwitchSpace & { favorites: number })[]
   otherWindows: number
+  sidebarSource?: 'backup' | 'markdown' | 'missing'
+  syncEnabled?: boolean
   defaults: SwitchCategory[]
 }
 export interface SwitchChoice {
@@ -70,7 +87,9 @@ export interface SwitchChoice {
   profiles: ID[]
   categories: SwitchCategory[]
   reopen: boolean
+  keepSync?: boolean
   otherWindows?: boolean
+  spaceTargets?: (ID | null)[]
   archiveTargets?: (ID | null)[]
 }
 export interface SwitchProgress {
@@ -113,15 +132,17 @@ export interface SwitchReport {
   skipped: string[]
   spaceId: ID
   backup: string
+  pausedSync?: boolean
   layout?: { sidebarWidth?: number; sidebarHidden?: boolean; toolbar?: boolean }
 }
 export type SwitchRequest =
-  | { op: 'choose' }
+  | { op: 'choose'; backup?: boolean }
   | { op: 'inspect'; ticket: ID }
   | { op: 'apply'; choice: SwitchChoice }
   | { op: 'cancel'; ticket: ID }
   | { op: 'report' }
   | { op: 'note'; profileId: ID; id: ID }
+  | { op: 'file'; profileId: ID; id: ID }
   | { op: 'passwords' | 'addresses'; ticket: ID; profileId: ID }
   | { op: 'extension'; ticket: ID; profileId: ID; id: string }
 export type SwitchResult =
@@ -130,8 +151,23 @@ export type SwitchResult =
   | { stage: 'done'; report: SwitchReport; reports?: SwitchReport[] }
   | { stage: 'error'; message: string }
   | { stage: 'note'; body: string }
-  | { stage: 'installed'; name: string }
+  | { stage: 'file'; url: string }
+  | { stage: 'installed'; name: string; disabled?: boolean }
   | { stage: 'cancelled' | 'empty' }
+
+export function availableCounts(profile: SwitchProfile, categories: SwitchCategory[]): SwitchCounts {
+  const { counts, optionalIcons } = profile
+  if (!counts.icons || !optionalIcons) return counts
+  const bookmarks = categories.includes('bookmarks')
+  const history = categories.includes('history')
+  const icons =
+    counts.icons -
+    (categories.includes('archive') ? 0 : (profile.archiveIcons ?? 0)) -
+    (bookmarks ? 0 : optionalIcons.bookmarks) -
+    (history ? 0 : optionalIcons.history) -
+    (bookmarks || history ? 0 : optionalIcons.both)
+  return { ...counts, icons }
+}
 
 export function countSwitch(sources: SwitchCounts[]) {
   const result: SwitchCounts = {}
@@ -140,4 +176,11 @@ export function countSwitch(sources: SwitchCounts[]) {
     if (sum) result[id] = sum
   }
   return result
+}
+
+// The Markdown export has no Profile identifiers. A Profile with no
+// assigned Space still needs a destination for its own bookmarks and data.
+export function assignedSpaces(preview: SwitchPreview, choice: SwitchChoice, p: SwitchProfile) {
+  const assigned = preview.markdownSpaces?.filter((_, i) => choice.spaceTargets?.[i] === p.id)
+  return assigned?.length ? assigned : p.spaces
 }

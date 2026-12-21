@@ -136,13 +136,21 @@ export function readHistorySource(path: string, now = Date.now()) {
     db.close()
   }
   const preview: HistoryPreview = { visits, pages: pages.size, first: visits ? first : 0, last }
-  function* rows(): Generator<ImportedVisit> {
+  function* rows(icons?: ReadonlyMap<string, string>): Generator<ImportedVisit> {
     for (const [url, { title, times }] of pages) {
-      if (typeof times === 'number') yield { url, title, time: times }
-      else for (const time of times) yield { url, title, time }
+      // Only the first row for a URL needs to carry the local icon.
+      // Avoid repeating a large image for every visit to a busy page.
+      let favicon = icons?.get(url)
+      if (typeof times === 'number')
+        yield favicon ? { url, title, time: times, favicon } : { url, title, time: times }
+      else
+        for (const time of times) {
+          yield favicon ? { url, title, time, favicon } : { url, title, time }
+          favicon = undefined
+        }
     }
   }
-  return { preview, rows }
+  return { preview, rows, hasPage: (url: string) => pages.has(url) }
 }
 
 export function historyFailure(error: unknown) {

@@ -29,3 +29,67 @@ export function filePartition(url: string, profileId: string, incognito: boolean
 export function fileHint(input: string) {
   return /^(?:file:|arc-file:|~?\/(?!\/)|[a-z]:[\\/]|\\\\)/i.test(input.trim())
 }
+
+const text = 'text/plain; charset=utf-8'
+export const documentFormats = new Map(
+  Object.entries({
+    html: 'text/html',
+    htm: 'text/html',
+    pdf: 'application/pdf',
+    txt: text,
+    md: text,
+    csv: text,
+    json: text,
+    log: text,
+    css: text,
+    js: text,
+    ts: text,
+    yaml: text,
+    yml: text,
+    xml: text,
+    svg: 'image/svg+xml',
+    png: 'image/png',
+    gif: 'image/gif',
+    jpeg: 'image/jpeg',
+    jpg: 'image/jpeg',
+    bmp: 'image/bmp',
+    webp: 'image/webp',
+    avif: 'image/avif',
+    ico: 'image/x-icon',
+    mp4: 'video/mp4',
+    m4v: 'video/mp4',
+    mov: 'video/quicktime',
+    webm: 'video/webm',
+    ogv: 'video/ogg',
+    mp3: 'audio/mpeg',
+    m4a: 'audio/mp4',
+    wav: 'audio/wav',
+    aac: 'audio/aac',
+    ogg: 'audio/ogg',
+    opus: 'audio/ogg',
+    flac: 'audio/flac',
+  }),
+)
+
+// An imported sidebar never authorizes a path. Keep only a display name
+// for a supported document and let the user choose the actual file later.
+export function importedFilename(value: string) {
+  if (!/^file:\/\/\/[^/\\]/i.test(value) || /[\\\u0000-\u001f\u007f]/.test(value)) return
+  const url = URL.parse(value)
+  if (!url || url.hostname || url.search) return
+  try {
+    const name = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
+    if (
+      !name ||
+      name.length > 255 ||
+      name.startsWith('.') ||
+      /[/\\\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(name)
+    )
+      return
+    const dot = name.lastIndexOf('.')
+    if (dot > 0 && documentFormats.has(name.slice(dot + 1).toLowerCase())) return name
+    return
+  } catch {
+    return
+  }
+}

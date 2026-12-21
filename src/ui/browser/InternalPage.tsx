@@ -96,7 +96,11 @@ export function InternalPage({ page, visible }: { page: Page; visible: boolean }
       </div>
     )
   if (page.url === 'arc://newtab') return <div className="empty-page" onDoubleClick={() => openBar()} />
-  if (page.url.startsWith('arc://note/') || page.url.startsWith('arc://easel/'))
+  if (
+    page.url.startsWith('arc://note/') ||
+    page.url.startsWith('arc://easel/') ||
+    page.url.startsWith('arc://file/')
+  )
     return (
       <Reconnect id={page.url.split('/').at(-1)!} key={page.url}>
         <div className="internal">

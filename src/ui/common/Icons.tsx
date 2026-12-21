@@ -394,7 +394,7 @@ export function Favicon({
   if (url.startsWith('arc://note/')) return <NotebookPen size={size} />
   if (url === 'arc://welcome')
     return <span className="welcome-icon" style={{ width: size, height: size }} />
-  if (url.startsWith('arc-file://'))
+  if (url.startsWith('arc-file://') || url.startsWith('arc://file/'))
     return /\.(?:webm|mp4|m4v|mov|ogv)(?:#|$)/i.test(url) ? (
       <SquarePlay size={size} strokeWidth={1.65} />
     ) : (

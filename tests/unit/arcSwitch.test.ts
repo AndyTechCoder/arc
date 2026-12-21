@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import {
   mkdtempSync,
+  mkdirSync,
   rmSync,
   readFileSync,
   writeFileSync,
@@ -13,10 +14,20 @@ import {
   symlinkSync,
   existsSync,
 } from 'node:fs'
-import { attachEasels, reconnectDocument } from '../../src/shared/documentLinks'
+import { fileAddress } from '../../src/shared/localFile'
+import { attachEasels, reconnectDocument, reconnectLocalFile } from '../../src/shared/documentLinks'
 import { readCollection } from '../../src/shared/easelArchive'
 import { decodePreferences } from '../../src/main/arcSwitch/preferences'
-import { addDocumentFixture, multipleLayouts, writeArcFolder, url, arcAddon } from '../arcSwitch'
+import {
+  arcMarkdown,
+  addLocalFileLinks,
+  addWebsiteIcons,
+  addDocumentFixture,
+  multipleLayouts,
+  writeArcFolder,
+  url,
+  arcAddon,
+} from '../arcSwitch'
 import { garden, base } from '../chromiumHistory'
 import { readSource } from '../../src/main/arcSwitch/source'
 import { prepareSwitch, combine } from '../../src/main/arcSwitch/prepare'
@@ -131,6 +142,16 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.equal(saved.profiles[1].archiveHours, 720)
   assert.equal(saved.profiles[1].engine, 'DuckDuckGo')
   assert.deepEqual(saved.profiles[1].pinnedExtensions, [arcAddon])
+  assert.equal(saved.profiles[1].pinNewExtensions, true)
+  assert.deepEqual(saved.profiles[1].extensionShortcuts, {
+    [arcAddon]: 'Mod+Shift+9',
+    [arcAddon + ':clip']: 'Alt+Shift+K',
+  })
+  assert.equal(saved.profiles[0].extensionShortcuts, undefined)
+  assert.equal(q.counts.extensionKeys, 2)
+  const skippedExt = prepareSwitch(plan, { ...choice, categories: ['extensionKeys'] })
+  assert.equal(skippedExt.data.profiles[1].extensionShortcuts, undefined)
+  assert.equal(skippedExt.report.counts.extensionKeys, undefined)
   assert.deepEqual(saved.profiles[1].sites['https://work.example'], {
     permissions: { notifications: 'deny' },
     zoom: 1.2,
@@ -145,6 +166,14 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.equal(one.theme.grain, 0.21)
   assert.equal(one.theme.intensity, 0.72)
   assert.deepEqual(one.theme.colors, ['#f7a342', '#69b3de'])
+  assert.deepEqual(one.theme.extended, [
+    [0.97, 0.64, 0.26],
+    [0.41, 0.7, 0.87],
+  ])
+  assert.deepEqual(one.theme.darkFill?.extended, [
+    [0.05, 0.08, 0.28],
+    [0.13, 0.37, 0.31],
+  ])
   assert.equal(two.icon, '🌵')
   assert.equal(three.collapsed, true)
   assert.equal(saved.settings.sidebarWidth, 276)
@@ -575,4 +604,320 @@ test('unmatched archive groups can go to separate Spaces without leaking from ex
   const without = prepareSwitch(plan, { ...choice, archiveTargets: [null, null] })
   assert.equal(without.report.counts.archive, 2)
   assert.ok(without.report.skipped.some((s) => s.includes('2 archived tabs')))
+})
+
+test('local documents keep the pin and split with no file grant or source path, and only static browser pages can cross', (t) => {
+  const f = fixture(t)
+  addLocalFileLinks(f.root)
+  const before = f.hash()
+  const source = f.read()
+  const [home, studio] = source.profiles
+  assert.equal(home.summary.localFiles, 2)
+  assert.equal(home.summary.easels, 0)
+  const data = prepareSwitch(source, {
+    ...f.choice,
+    ticket: source.preview.ticket,
+    profiles: [home.id, studio.id],
+    archiveTargets: undefined,
+  }).data
+  const links = Object.entries(data.profiles[0].pendingDocuments!)
+  assert.equal(links.length, 2)
+  assert.equal(
+    links.every(([, r]) => r.type === 'file' && !r.source),
+    true,
+  )
+  const [id] = links.find(([, r]) => r.title === 'Design brief.PDF')!
+  const pages = Object.values(data.items).flatMap((it) => (it.kind === 'tab' ? it.pages : []))
+  const local = pages.find((page) => page.url === 'arc://file/' + id)!
+  assert.equal(local.home?.url, local.url)
+  assert.deepEqual(
+    pages
+      .filter((p) => /^arc:\/\/(?:history|extensions|settings)/.test(p.url))
+      .map((p) => p.url)
+      .sort(),
+    ['arc://extensions/shortcuts', 'arc://history', 'arc://settings/privacy'],
+  )
+  assert.doesNotMatch(
+    JSON.stringify([data, source.preview]),
+    /Sensitive|\/Users\/|javascript:|mounted-network|another%2F|\.hidden|siteDetails|unsafe|file:\/\//,
+  )
+  const file = fileAddress(uid(), 'Chosen.pdf')
+  assert.equal(reconnectLocalFile(data, studio.id, id, file), false)
+  assert.equal(reconnectLocalFile(data, home.id, id, 'file:///tmp/test.pdf'), false)
+  assert.equal(reconnectLocalFile(data, home.id, id, file), true)
+  assert.equal(local.url, file)
+  assert.deepEqual([local.home?.url, local.title, local.home?.title], [file, 'Chosen.pdf', 'Chosen.pdf'])
+  assert.equal(reconnectLocalFile(data, home.id, id, file), false)
+  validateWorkspace(data)
+  assert.deepEqual(f.hash(), before)
+})
+
+test('native appearance, performance, search triggers and separately reviewed app previews keep preferences scoped', (t) => {
+  const f = fixture(t)
+  const write = (path: string, edit: (v: Record<string, unknown>) => void) => {
+    const file = join(f.root, path)
+    const contents = JSON.parse(readFileSync(file, 'utf8'))
+    edit(contents)
+    writeFileSync(file, JSON.stringify(contents))
+  }
+  write('User Data/Local State', (v) => {
+    v.performance_tuning = {
+      battery_saver_mode: { state: 2 },
+      high_efficiency_mode: { state: 2, time_before_discard_in_minutes: 120 },
+    }
+  })
+  write('User Data/Profile 2/Preferences', (v) => {
+    v.omnibox = { keyword_space_triggering_enabled: true }
+  })
+  writeFileSync(
+    join(f.root, 'company.thebrowser.Browser.plist'),
+    `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+ <key>appearance</key><string>NSAppearanceNameDarkAqua</string>
+ <key>gmailPreviewEnabled</key><true/>
+ <key>outlookEmailPreviewEnabled</key><false/>
+ <key>calendarPreviewEnabled</key><true/>
+ </dict></plist>`,
+  )
+  const src = f.read()
+  assert.equal(src.preview.defaults.includes('previews'), false)
+  assert.deepEqual(src.preview.previews, [
+    'Google Mail · On',
+    'Google Calendar · On',
+    'Outlook Mail · Off',
+  ])
+  assert.ok(src.preview.settings.includes('Memory Saver · 120 minutes'))
+  const selected: SwitchChoice = {
+    ticket: src.preview.ticket,
+    profiles: src.profiles.map((v) => v.id),
+    categories: src.preview.defaults,
+    reopen: false,
+  }
+  const bundle = prepareSwitch(src, selected)
+  const imported = combine(createWorkspace(), bundle)
+  assert.equal(imported.settings.gmailPreview, false)
+  assert.equal(imported.settings.googleCalendarPreview, false)
+  assert.equal(imported.settings.saveWhenUnplugged, true)
+  assert.equal(imported.settings.appearance, 'dark')
+  assert.equal(imported.settings.sleepMinutes, 120)
+  assert.equal(imported.profiles[0].siteSearchSpace, undefined)
+  assert.equal(imported.profiles[1].siteSearchSpace, true)
+  const other = prepareSwitch(src, { ...selected, categories: ['previews'] })
+  const opted = combine(createWorkspace(), other)
+  assert.equal(opted.settings.gmailPreview, true)
+  assert.equal(opted.settings.googleCalendarPreview, true)
+  assert.equal(opted.settings.outlookMailPreview, false)
+  assert.equal(other.report.counts.previews, 3)
+  assert.equal(other.report.counts.preferences, undefined)
+  assert.equal(opted.settings.sleepMinutes, 30)
+  assert.equal(opted.profiles[1].siteSearchSpace, undefined)
+})
+
+test('unassigned Markdown Spaces require a Profile decision and retain every different Favorites list in its Space', (t) => {
+  const f = fixture(t)
+  const path = join(f.temp, 'Arc Data Export.md')
+  writeFileSync(path, arcMarkdown)
+  const source = () =>
+    readSource({
+      root: f.root,
+      standard: join(f.temp, 'live'),
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      backupSidebar: path,
+    })
+  const src = source()
+  assert.equal(src.preview.sidebarSource, 'markdown')
+  assert.deepEqual(
+    src.preview.markdownSpaces!.map((s) => s.name),
+    ['Atlas', 'Studio design', 'Trails'],
+  )
+  const [p, q] = src.profiles.map((p) => p.id)
+  const choice: SwitchChoice = {
+    ticket: src.preview.ticket,
+    profiles: [p, q],
+    categories: ['bookmarks'],
+    reopen: false,
+  }
+  assert.throws(() => prepareSwitch(src, choice), /Profile for each exported/)
+  assert.throws(
+    () => prepareSwitch(src, { ...choice, spaceTargets: [p, q] }),
+    /Profile for each exported/,
+  )
+  assert.throws(
+    () => prepareSwitch(src, { ...choice, profiles: [p], spaceTargets: [p, q, p] }),
+    /Profile for each exported/,
+  )
+  const result = prepareSwitch(src, { ...choice, spaceTargets: [p, q, p] })
+  const d = result.data
+  assert.deepEqual(
+    d.spaces.map((s) => [s.name, s.profileId]),
+    [
+      ['Atlas', p],
+      ['Studio design', q],
+      ['Trails', p],
+    ],
+  )
+  assert.equal(d.profiles[0].favorites.length, 0)
+  assert.equal(d.profiles[1].favorites.length, 1)
+  for (const i of [0, 2]) {
+    const fav = d.items[d.spaces[i].pinned[0]]
+    assert.ok(fav.kind === 'folder' && fav.name === 'Favorites')
+    assert.equal(
+      tabById(d, fav.children[0])?.pages[0].url,
+      i ? 'https://three.example/' : 'https://one.example/',
+    )
+  }
+  assert.equal(tabById(d, d.profiles[1].favorites[0])?.pages[0].url, 'https://two.example/')
+  assert.equal(tabById(d, d.spaces[1].today[0])?.pages[0].url, 'https://two.example/today')
+  assert.equal(d.spaces[1].id, src.preview.markdownSpaces![1].id)
+  assert.deepEqual(
+    result.report.profiles.map((p) => p.spaces),
+    [2, 1],
+  )
+  const skipped = prepareSwitch(src, { ...choice, spaceTargets: [p, null, null] }).data
+  assert.deepEqual(
+    skipped.spaces.map((s) => s.name),
+    ['Atlas', 'Studio'],
+  )
+  assert.equal(skipped.profiles[0].favorites.length, 1)
+  assert.equal(skipped.profiles[1].favorites.length, 0)
+  assert.doesNotMatch(JSON.stringify(skipped), /two\.example|three\.example/)
+  writeFileSync(path, arcMarkdown.replace('three.example/', 'one.example/'))
+  const same = source()
+  const ids = same.profiles.map((p) => p.id)
+  const merged = prepareSwitch(same, {
+    ...choice,
+    ticket: same.preview.ticket,
+    profiles: ids,
+    spaceTargets: [ids[0], null, ids[0]],
+  }).data
+  assert.deepEqual(
+    merged.profiles.map((p) => p.favorites.length),
+    [1, 0],
+  )
+  assert.equal(merged.spaces[0].pinned.length, 2)
+  validateWorkspace(merged)
+})
+test('a local Profile with no remaining Space keeps its own Favorites while a deleted Profile stays out', (t) => {
+  const { root, read } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(file, 'utf8'))
+  const container = sidebar.sidebar.containers[1]
+  container.spaces.splice(0, 2)
+  container.spaceIDs.splice(1, 1)
+  container.topAppsContainerIDs.push({ custom: { _0: { directoryBasename: 'Profile 99' } } }, 'old-apps')
+  container.items['old-apps'] = { ...container.items['work-apps'], childrenIds: ['retired'] }
+  container.items.retired = { data: { tab: { savedURL: 'https://old.example/' } } }
+  writeFileSync(file, JSON.stringify(sidebar))
+  const plan = read()
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => [p.directory, p.favorites]),
+    [
+      ['Default', 1],
+      ['Profile 2', 1],
+    ],
+  )
+  const preview = plan.preview.profiles[1]
+  assert.deepEqual(
+    preview.spaces.map((s) => s.name),
+    ['Studio'],
+  )
+  const { data } = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [preview.id],
+    categories: [],
+    reopen: false,
+  })
+  assert.equal(data.profiles.length, 1)
+  assert.equal(data.spaces.length, 1)
+  assert.equal(data.profiles[0].name, 'Studio')
+  assert.equal(data.profiles[0].favorites.length, 1)
+  assert.equal(tabById(data, data.profiles[0].favorites[0])?.pages[0].url, url + 'g')
+  assert.equal(JSON.stringify(data).includes('old.example'), false)
+})
+test('website icons prefer the local 32 px bitmap, stay with their Profile, and follow data selection', (t) => {
+  const { root, read } = fixture(t)
+  const { historyIcon, saved } = addWebsiteIcons(root)
+  const path = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(path, 'utf8'))
+  sidebar.sidebar.containers[1].items.favorite.data.tab.savedURL += '#heading'
+  writeFileSync(path, JSON.stringify(sidebar))
+  const plan = read()
+  const [first, second] = plan.profiles
+  assert.equal(first.summary.counts.icons, 3)
+  assert.equal(first.tables.icons.get(url + 'f#heading'), saved)
+  assert.equal(first.tables.icons.get(garden), historyIcon)
+  assert.equal(first.tables.icons.has('https://hidden.example/'), false)
+  assert.equal(second.tables.icons.size, 0)
+  assert.equal([...first.history!.rows(first.tables.icons)].filter((r) => !!r.favicon).length, 1)
+  assert.equal([...first.history!.rows()].filter((r) => !!r.favicon).length, 0)
+  function start(categories: SwitchChoice['categories']) {
+    return prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [first.id],
+      categories,
+      reopen: false,
+    })
+  }
+  assert.equal(start(['icons']).report.counts.icons, 1)
+  assert.equal(start(['icons', 'history']).report.counts.icons, 2)
+  assert.equal(start(['icons', 'bookmarks']).report.counts.icons, 2)
+  assert.equal(start(['icons', 'history', 'bookmarks']).report.counts.icons, 3)
+  const omitted = start(['history', 'bookmarks'])
+  assert.equal(omitted.report.counts.icons, undefined)
+  assert.equal(JSON.stringify(omitted.data).includes('data:image/'), false)
+  const visible = start(['icons']).data
+  assert.equal(tabById(visible, visible.profiles[0].favorites[0])?.pages[0].favicon, saved)
+})
+test('Arc item icon files stay with their own pin, split pane and archive group, including manually placed Little Arc tabs', (t) => {
+  const { root, read, hash } = fixture(t)
+  const { saved, historyIcon } = addWebsiteIcons(root)
+  const archive = join(root, 'StorableArchiveItems.json')
+  const rows = JSON.parse(readFileSync(archive, 'utf8'))
+  rows.items[0].sidebarItem.id = 'archive-a'
+  rows.items[2].id = 'archive-b'
+  writeFileSync(archive, JSON.stringify(rows))
+  const tabFolder = join(root, 'SidebarItemsFaviconCache'),
+    closedFolder = join(root, 'ArchiveItemsFaviconCache')
+  mkdirSync(tabFolder)
+  mkdirSync(closedFolder)
+  const cache = (id: string) => createHash('md5').update(id).digest('hex')
+  const bytes = (data: string) => Buffer.from(data.split(',')[1], 'base64')
+  writeFileSync(join(tabFolder, cache('favorite')), bytes(historyIcon))
+  writeFileSync(join(tabFolder, cache('right') + '.png'), bytes(saved))
+  symlinkSync(join(tabFolder, cache('favorite')), join(tabFolder, cache('left')))
+  writeFileSync(join(closedFolder, cache('archive-a')), bytes(saved))
+  writeFileSync(join(closedFolder, cache('archive-b')), bytes(historyIcon))
+  const before = hash()
+  const plan = read()
+  const [a, b] = plan.profiles
+  assert.equal(a.summary.counts.icons, 5)
+  assert.equal(a.summary.archiveIcons, 1)
+  assert.equal(plan.preview.archiveGroups[0].icons, 1)
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [a.id, b.id],
+    categories: ['icons', 'archive'],
+    reopen: false,
+    archiveTargets: [b.summary.spaces[0].id],
+  }
+  const result = prepareSwitch(plan, choice)
+  const w = result.data
+  assert.equal(result.report.counts.icons, 4)
+  assert.equal(tabById(w, w.profiles[0].favorites[0])?.pages[0].favicon, historyIcon)
+  const split = Object.values(w.items).find((t) => t.kind === 'tab' && t.pages.length === 2)
+  assert.ok(split?.kind === 'tab')
+  assert.deepEqual(
+    split.pages.map((p) => p.favicon),
+    [undefined, saved],
+  )
+  assert.equal(w.archive.find((a) => a.tab.pages[0].url === url + 'old')?.tab.pages[0].favicon, saved)
+  const little = w.archive.find((a) => a.reason === 'little')!
+  assert.equal(little.profileId, b.id)
+  assert.equal(little.tab.pages[0].favicon, historyIcon)
+  assert.equal(prepareSwitch(plan, { ...choice, categories: ['icons'] }).report.counts.icons, 2)
+  const none = prepareSwitch(plan, { ...choice, categories: ['archive'] })
+  assert.equal(none.report.counts.icons, undefined)
+  assert.equal(JSON.stringify(none.data).includes('data:image/'), false)
+  assert.deepEqual(hash(), before)
 })

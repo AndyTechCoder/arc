@@ -85,7 +85,16 @@ export function documentLinks(
         (noteCount - notes.size) +
         ' Note links have no readable local text. The links keep their positions.',
     )
-  const easels = links.size - noteCount
+  const localFiles = [...links.values()].filter((d) => d.type === 'file').length
+  if (localFiles)
+    files.problem(
+      directory +
+        ' · ' +
+        localFiles +
+        (localFiles === 1 ? ' file link needs' : ' file links need') +
+        ' your permission. Open each tab and choose its file.',
+    )
+  const easels = links.size - noteCount - localFiles
   if (easels)
     files.problem(
       directory +
@@ -94,5 +103,5 @@ export function documentLinks(
         ' Easel ' +
         (easels === 1 ? 'link.' : 'links.'),
     )
-  return { links, notes, easels, noteCount }
+  return { links, notes, easels, noteCount, localFiles }
 }

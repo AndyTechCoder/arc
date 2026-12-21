@@ -33,9 +33,10 @@ function* sequence(plan: SourcePlan, choice: SwitchChoice): Generator<SwitchMess
       if (!p.history) continue
       let rows: ImportedVisit[] = [],
         chars = 0
-      for (const row of p.history.rows()) {
+      const icons = choice.categories.includes('icons') ? p.tables.icons : undefined
+      for (const row of p.history.rows(icons)) {
         rows.push(row)
-        chars += row.url.length + row.title.length
+        chars += row.url.length + row.title.length + (row.favicon?.length ?? 0)
         if (rows.length >= 288 || chars >= 128 * 1024) {
           yield { rows, profile: p.id }
           rows = []

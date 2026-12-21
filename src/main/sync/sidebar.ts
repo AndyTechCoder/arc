@@ -15,7 +15,7 @@ export function project(data: Workspace): Sidebar {
     for (const id of ids) {
       const item = data.items[id]
       if (item.kind === 'folder') {
-        if (item.github) continue
+        if (item.github || item.pendingGitHub) continue
         const children = list(item.children, id, 'children')
         if (!children && item.children.length) continue
         result[checkedId(id)] = row(

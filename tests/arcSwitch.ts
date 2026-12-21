@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { Resvg } from '@resvg/resvg-js'
 import { otherId, projectId, routing } from './arcRoutes'
 import { allSwitches } from './arcPreferences'
 import { createHistoryFile, garden, chromiumTime, base } from './chromiumHistory'
@@ -76,7 +77,18 @@ export function writeArcFolder(root: string, extra = 0) {
     },
     partition: { per_host_zoom_levels: { x: { 'work.example': { zoom_level: 1 } } } },
     download: { prompt_for_download: true },
-    extensions: { pinned_extensions: [arcAddon] },
+    extensions: {
+      pinned_extensions: [arcAddon],
+      pinned_by_default: true,
+      commands: {
+        'mac:Command+Shift+9': { command_name: '_execute_action', extension: arcAddon, global: false },
+        'mac:Alt+Shift+K': { command_name: 'clip', extension: arcAddon, global: false },
+        'mac:Command+Shift+6': { command_name: 'global', extension: arcAddon, global: true },
+        'windows:Alt+K': { command_name: 'other', extension: arcAddon, global: false },
+        'mac:Command+Q': { command_name: 'quit', extension: arcAddon, global: false },
+        'mac:Command+Shift+7': { command_name: 'unlisted', extension: 'z'.repeat(32), global: false },
+      },
+    },
     default_search_provider_data: {
       template_url_data: { url: 'https://duckduckgo.com/?q={searchTerms}' },
     },
@@ -396,4 +408,102 @@ export function addOlderDownloads(root: string, count = 1400) {
   } finally {
     db.close()
   }
+}
+
+export function addLocalFileLinks(root: string) {
+  const sidebar = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(sidebar, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  const local = (url: string) => ({ title: url, data: { tab: { savedURL: url, savedTitle: url } } })
+  items.right = local('file:///Users/Sensitive%20Directory/Design%20brief.PDF#page=3')
+  items.pin.childrenIds.push(
+    'text',
+    'settings',
+    'visits',
+    'plugins',
+    'ignored',
+    'unsupported',
+    'script',
+    'remote',
+    'encoded',
+    'hidden',
+  )
+  items.text = local('file:///Users/Sensitive%20Directory/Study%20%231%20caf%C3%A9.txt')
+  const link = (url: string) => ({ data: { tab: { savedURL: url } } })
+  items.settings = link('chrome://settings/privacy')
+  items.visits = link('arc://history/')
+  items.plugins = link('chrome://extensions/shortcuts')
+  items.ignored = link('arc://share/#unsafe')
+  items.unsupported = link('arc://settings/content/siteDetails?site=https://example.com')
+  items.script = link('javascript:alert(1)')
+  items.remote = local('file://remote/mounted-network.pdf')
+  items.encoded = local('file:///Users/another%2Ffile.pdf')
+  items.hidden = local('file:///Users/.hidden.txt')
+  writeFileSync(sidebar, JSON.stringify(raw))
+}
+
+// The official export has no Profile identifiers or Space colors.
+export const arcMarkdown = `# Atlas
+
+## Favorites
+- https://one.example/
+
+## Research
+- [Topic](https://one.example/reference)
+
+# Studio design
+
+## Favorites
+- https://two.example/
+
+## Today
+- https://two.example/today
+
+# Trails
+
+## Favorites
+- https://three.example/
+
+## Pinned Tabs
+- https://three.example/map
+`
+export function addWebsiteIcons(root: string) {
+  const db = new DatabaseSync(join(root, 'User Data/Default/Favicons'))
+  const from = (side: number, fill: string) =>
+    Buffer.from(
+      new Resvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+          side +
+          '" height="' +
+          side +
+          '"><rect width="100%" height="100%" fill="' +
+          fill +
+          '"/></svg>',
+      )
+        .render()
+        .asPng(),
+    )
+  const historyIcon = from(32, '#ab1585'),
+    saved = from(32, '#4279cd')
+  try {
+    db.exec(
+      'CREATE TABLE icon_mapping(page_url TEXT,icon_id INTEGER);CREATE TABLE favicon_bitmaps(icon_id INTEGER,width INTEGER,image_data BLOB)',
+    )
+    const link = db.prepare('INSERT INTO icon_mapping VALUES(?, ?)')
+    const bitmap = db.prepare('INSERT INTO favicon_bitmaps VALUES(?,?,?)')
+    link.run(garden, 1)
+    link.run(url + 'f', 2)
+    link.run(url + 'f', 3)
+    link.run('https://notes.example/reading', 2)
+    link.run('https://hidden.example/', 2)
+    link.run(url + 'g', 2)
+    bitmap.run(1, 32, historyIcon)
+    bitmap.run(2, 32, saved)
+    bitmap.run(3, 16, from(16, '#123456'))
+    bitmap.run(2, 32, Buffer.alloc(500))
+  } finally {
+    db.close()
+  }
+  const uri = (d: Buffer) => 'data:image/png;base64,' + d.toString('base64')
+  return { historyIcon: uri(historyIcon), saved: uri(saved) }
 }

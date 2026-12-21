@@ -6,7 +6,7 @@ import type {
   SwitchDestination,
   SwitchCounts,
 } from '../../shared/arcSwitch'
-import { switchCategories, countSwitch } from '../../shared/arcSwitch'
+import { switchCategories, countSwitch, assignedSpaces, availableCounts } from '../../shared/arcSwitch'
 import {
   validateWorkspace,
   newSpace,
@@ -63,8 +63,21 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
   )
     throw new SwitchError('Review the selected Profiles and categories again.')
   const selected = plan.profiles.filter((p) => choice.profiles.includes(p.id))
+  if (plan.detached.length) {
+    const assignments = choice.spaceTargets
+    if (
+      !Array.isArray(assignments) ||
+      assignments.length !== plan.detached.length ||
+      !plan.detached.every(
+        (_, i) => assignments[i] === null || choice.profiles.includes(assignments[i]!),
+      )
+    )
+      throw new SwitchError('Choose a Profile for each exported Space or leave it out.')
+  }
   if (choice.archiveTargets !== undefined) {
-    const valid = new Set(selected.flatMap((p) => p.summary.spaces.map((s) => s.id)))
+    const valid = new Set(
+      selected.flatMap((p) => assignedSpaces(plan.preview, choice, p.summary).map((s) => s.id)),
+    )
     if (
       !Array.isArray(choice.archiveTargets) ||
       choice.archiveTargets.length !== plan.preview.archiveGroups.length ||
@@ -76,7 +89,43 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
 }
 
 export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date.now()): StagedSwitch {
-  const selected = selectedSource(plan, choice)
+  const original = selectedSource(plan, choice)
+  const issues = [...plan.preview.problems]
+  const assigned = new Map<string, SourcePlan['order'][number]>()
+  const selected = original.map((profile) => {
+    if (!plan.detached.length) return profile
+    const entries = plan.detached.filter((_, i) => choice.spaceTargets![i] === profile.id)
+    if (!entries.length) return profile
+    const summary = { ...profile.summary, spaces: assignedSpaces(plan.preview, choice, profile.summary) }
+    const favorites = JSON.stringify(entries[0].favorites)
+    const separate = entries.some((s) => JSON.stringify(s.favorites) !== favorites)
+    if (separate)
+      issues.push(
+        profile.name + ' · Different Favorites lists are preserved in a Favorites folder in each Space.',
+      )
+    else if (entries[0].favorites.length > MAX_FAVORITES)
+      issues.push(profile.name + ' · Additional Favorites became pinned tabs.')
+    const spaces = entries.map((space, i) => {
+      const copy =
+        separate && space.favorites.length
+          ? {
+              ...space,
+              favorites: [],
+              pinned: [
+                { type: 'group' as const, name: 'Favorites', children: space.favorites },
+                ...space.pinned,
+              ],
+            }
+          : space
+      assigned.set(summary.spaces[i].id, copy)
+      return copy
+    })
+    return { ...profile, summary, spaces }
+  })
+  const order = [
+    ...(plan.preview.markdownSpaces ?? []).flatMap((s) => assigned.get(s.id) ?? []),
+    ...plan.order,
+  ]
   const use = (id: SwitchCategory) => choice.categories.includes(id)
   const data: Workspace = {
     schema: 1,
@@ -98,7 +147,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     counts: {},
     spaceId: '',
     backup: '',
-    skipped: [...plan.preview.problems],
+    skipped: issues,
   }
   const choices = new Map<ID, CommandChoice[]>()
   const downloads: Download[] = []
@@ -130,12 +179,28 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       if (note) data.docs[id] = note
       else (profile.pendingDocuments ??= {})[id] = link
     }
-    if (use('extensions'))
+    if (use('extensions')) {
       profile.pinnedExtensions = p.profile.extensions.filter((e) => e.pinned).map((e) => e.id)
+      if (p.profile.pinNewExtensions !== undefined) profile.pinNewExtensions = p.profile.pinNewExtensions
+      if (use('extensionKeys') && Object.keys(p.profile.extensionKeys).length)
+        profile.extensionShortcuts = p.profile.extensionKeys
+    }
     data.profiles.push(profile)
+    // Archive icons are tallied after deduplication and assignment of
+    // other groups such as Little Arc, even when they have no Space ID.
+    const possible = availableCounts(
+      p.summary,
+      choice.categories.filter((c) => c !== 'archive'),
+    )
     const counts: SwitchCounts = {}
     for (const [key] of switchCategories)
-      if (key !== 'archive' && use(key) && p.summary.counts[key]) counts[key] = p.summary.counts[key]
+      if (
+        key !== 'archive' &&
+        (key !== 'extensionKeys' || use('extensions')) &&
+        use(key) &&
+        possible[key]
+      )
+        counts[key] = possible[key]
     const destination: SwitchDestination = {
       id: p.id,
       name: p.name,
@@ -154,7 +219,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   }
   // Preserve interleaving. Repeating the Profile loop here would change
   // Personal, Work, Reading into Personal, Reading, Work.
-  for (const space of plan.order) {
+  for (const space of order) {
     const p = spaces.get(space)
     if (!p) continue
     const dest = destinations.get(p.id)!
@@ -198,9 +263,9 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         }
         if (explicit || latest > (selectedTabs.get(target.id)?.when ?? 0))
           selectedTabs.set(target.id, { id, when: explicit ? Infinity : latest })
-        for (const page of tab.pages) {
+        for (const [index, page] of tab.pages.entries()) {
           if (use('icons')) {
-            const icon = p.tables.icons.get(page.url)
+            const icon = source.pages[index]?.favicon ?? p.tables.icons.get(page.url)
             if (icon) {
               page.favicon = icon
               if (page.home) page.home.favicon = icon
@@ -264,13 +329,14 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     )
     if (excluded) report.skipped.push(excluded + ' archived tabs had no selected destination.')
     if (targets.some(Boolean)) {
-      const merged = mergeArchive(data, plan.archive, targets, 120_000)
+      const merged = mergeArchive(data, plan.archive, targets, 120_000, use('icons'))
       data.archive = merged.archive
       if (merged.duplicate)
         report.skipped.push(merged.duplicate + ' identical archive entries were combined.')
       for (const row of data.archive) {
         const c = destinations.get(row.profileId)!.counts
         c.archive = (c.archive ?? 0) + 1
+        if (row.tab.pages[0].favicon) c.icons = (c.icons ?? 0) + 1
       }
     }
   }
@@ -287,6 +353,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       )
   }
   report.counts = countSwitch(report.profiles.map((v) => v.counts))
+  if (use('previews') && Object.keys(plan.previews).length)
+    report.counts.previews = Object.keys(plan.previews).length
   validateWorkspace(data)
   return {
     data,
@@ -296,7 +364,10 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     windows,
     routes: use('routes') ? plan.routes : undefined,
     keys: use('shortcuts') ? plan.keys : undefined,
-    settings: use('preferences') ? plan.settings : {},
+    settings: {
+      ...(use('preferences') ? plan.settings : {}),
+      ...(use('previews') ? plan.previews : {}),
+    },
     setup: plan.preview.setup,
   }
 }
@@ -372,7 +443,8 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
   // takes precedence, then the global toolbar preference applies immediately.
   if (settings.toolbar !== undefined && report.layout?.toolbar === undefined)
     report.layout = { ...report.layout, toolbar: settings.toolbar }
-  if (Object.keys(settings).length) report.counts.preferences = Object.keys(settings).length
+  const appliedSettings = Object.keys(settings).length - (report.counts.previews ?? 0)
+  if (appliedSettings) report.counts.preferences = appliedSettings
   if (keys) {
     // A global action is bound separately in macOS. Leave it unchanged.
     const incoming = { ...keys, shortcuts: { ...keys.shortcuts } }

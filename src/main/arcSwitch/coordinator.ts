@@ -4,6 +4,8 @@ import type { WindowOptions } from '../../shared/bridge'
 import { restoreFrame, type Reopening } from '../windowSession'
 import type { SwitchWindow } from '../../shared/arcSwitch'
 import { Worker } from 'node:worker_threads'
+import { selectFile, fileExtensions } from '../fileReader'
+import { reviewSwitchSync } from '../sync/service'
 import type { Patch } from 'immer'
 import { uid } from '../../shared/workspace'
 import { openImportedManager } from '../savedDataWindow'
@@ -16,7 +18,7 @@ import type { SwitchMessage } from './worker'
 import type { Location } from './source'
 import { receipts } from './receipts'
 import { readReport, SwitchTransaction } from './journal'
-import { SourceFolder, SwitchError, readRegular, MB } from './files'
+import { SourceFolder, SwitchError, readRegular, MB, label } from './files'
 import { isStarter } from './prepare'
 import { reviewExtension } from './storeExtension'
 
@@ -60,6 +62,9 @@ function otherWindows(ctx: WindowContext, frames: SwitchWindow[], open: Open) {
   }
 }
 const jobs = new WeakMap<WorkspaceStore, Job>()
+// Keep only the most recent picker location and only in this process.
+// A switch receipt must not store absolute paths to a user's backup.
+const lastSource = new WeakMap<WorkspaceStore, { ticket: string; root: string }>()
 const unavailable = 'Choose the Arc folder again. This preview is no longer available.'
 const error = (message: string): SwitchResult => ({ stage: 'error', message })
 const cancelled: SwitchResult = { stage: 'cancelled' }
@@ -70,6 +75,8 @@ class Job {
   private worker?: Worker
   private done?: (result: SwitchResult) => void
   private tx?: SwitchTransaction
+  private sync?: ReturnType<typeof reviewSwitchSync>
+  private share = false
   private state: 'chosen' | 'scanning' | 'preview' | 'copying' | 'closed' = 'chosen'
   private copied = 0
   private total = 0
@@ -144,6 +151,7 @@ class Job {
   }
   apply(choice: SwitchChoice) {
     if (!this.live() || this.state !== 'preview' || !this.worker) return error(unavailable)
+    this.share = choice.keepSync === true && !!this.sync?.enabled
     this.state = 'copying'
     this.expire()
     this.worker.postMessage(choice)
@@ -159,7 +167,7 @@ class Job {
       if (this.live()) this.worker?.postMessage('next')
     })
   }
-  private receive = (message: SwitchMessage) => {
+  private receive = async (message: SwitchMessage) => {
     if (!this.live()) return
     try {
       if ('error' in message) return this.finish(error(message.error))
@@ -172,6 +180,8 @@ class Job {
       if ('preview' in message && this.state === 'scanning') {
         this.state = 'preview'
         this.expire(15 * 60_000)
+        this.sync = reviewSwitchSync(store)
+        message.preview.syncEnabled = this.sync?.enabled
         const prior = receipts(library, store.data)
         for (const row of message.preview.profiles) {
           row.previous = prior.find((r) =>
@@ -197,10 +207,19 @@ class Job {
           step: 1,
           total: 1,
         })
-        const before = store.data
-        const frames = this.tx.bundle.windows
-        const report = this.tx.finish()
-        this.tx = undefined
+        const tx = this.tx
+        const frames = tx.bundle.windows
+        const commit = (paused: boolean) => {
+          const before = store.data
+          if (paused) tx.bundle.report.pausedSync = true
+          const report = tx.finish()
+          lastSource.set(store, { ticket: report.id, root: this.location.root })
+          this.tx = undefined
+          return { before, report }
+        }
+        const { before, report } = this.sync
+          ? await this.sync.publish(this.share, () => this.live() && !!this.tx, commit)
+          : commit(false)
         const patches: Patch[] = []
         for (const k of Object.keys(store.data) as (keyof Workspace)[]) {
           if (store.data[k] !== before[k])
@@ -294,6 +313,20 @@ export async function switchArc(
       if (jobs.has(store)) return error('Finish the open switch first.')
       const folder = new SourceFolder(filePaths[0])
       if (folder.isStandard(standard) && appKit?.arcRunning?.()) return error(quitArc)
+      let backupSidebar: string | undefined
+      if (action.backup === true) {
+        const picked = await dialog.showOpenDialog(window, {
+          title: 'Choose a Saved Arc Sidebar',
+          buttonLabel: 'Use This Sidebar',
+          message:
+            'Choose a sidebar JSON backup or Arc Data Export.md from this Arc installation. The Spaces and tabs will come from that file.',
+          defaultPath: folder.root,
+          properties: ['openFile', 'showHiddenFiles'],
+        })
+        if (picked.canceled || !picked.filePaths[0] || window.isDestroyed()) return cancelled
+        if (jobs.has(store)) return error('Finish the open switch first.')
+        backupSidebar = picked.filePaths[0]
+      }
       const ticket = uid()
       const preferences = join(
         app.getPath('home'),
@@ -303,28 +336,61 @@ export async function switchArc(
       )
       new Job(
         ctx,
-        { root: folder.root, standard, preferences, ticket, setup: isStarter(store.data) },
+        {
+          root: folder.root,
+          standard,
+          preferences,
+          backupSidebar,
+          ticket,
+          setup: isStarter(store.data),
+        },
         refresh,
         open,
       )
       return { stage: 'chosen', ticket }
     }
-    if (action.op === 'note') {
+    if (action.op === 'note' || action.op === 'file') {
       const profile = store.data.profiles.find((p) => p.id === action.profileId)
       const pending = profile?.pendingDocuments?.[action.id]
-      if (!window.isFocused() || !pending || pending.type !== 'note')
-        return error('Select the Note link in its original Profile.')
+      if (!window.isFocused() || !profile || !pending || pending.type !== action.op)
+        return error('Select the link in its original Profile.')
+      const live = () =>
+        !window.isDestroyed() &&
+        store.data.profiles.find((p) => p.id === action.profileId)?.pendingDocuments?.[action.id]
+          ?.type === action.op
+      if (action.op === 'file') {
+        const { filePaths, canceled } = await dialog.showOpenDialog(window, {
+          title: 'Reconnect a Local File',
+          buttonLabel: 'Reconnect File',
+          message:
+            'Choose the file for “' +
+            label(pending.title, 255) +
+            '” in ' +
+            label(profile.name) +
+            '. This Profile will remember your choice.',
+          properties: ['openFile'],
+          filters: [{ name: 'Browser Documents', extensions: fileExtensions }],
+        })
+        if (canceled || !filePaths[0] || !live()) return cancelled
+        const selected = await selectFile(filePaths[0]).catch(() => undefined)
+        if (!selected) return error('Choose a supported local document.')
+        if (!live()) return cancelled
+        ctx.library.rememberDocument(profile.id, selected.file)
+        return { stage: 'file', url: selected.address.url }
+      }
       const { filePaths, canceled } = await dialog.showOpenDialog(window, {
         title: 'Reconnect a Note',
         buttonLabel: 'Import Note',
         message:
           'Choose a Markdown or plain text copy for “' +
-          pending.title +
-          '”. It will be saved in this Profile.',
+          label(pending.title, 255) +
+          '”. It will be saved in ' +
+          label(profile.name) +
+          '.',
         properties: ['openFile'],
         filters: [{ name: 'Note', extensions: ['md', 'txt', 'markdown'] }],
       })
-      if (canceled || !filePaths[0]) return cancelled
+      if (canceled || !filePaths[0] || !live()) return cancelled
       try {
         const path = filePaths[0]
         if (!/\.(?:md|txt|markdown)$/i.test(path)) throw Error()
@@ -341,7 +407,13 @@ export async function switchArc(
       if (!window.isFocused() || !report || report.id !== action.ticket || !destination)
         return error('Reopen this switch in a regular window.')
       if (action.op !== 'extension')
-        return openImportedManager(ctx, destination.id, action.op, destination.directory)
+        return openImportedManager(
+          ctx,
+          destination.id,
+          action.op,
+          destination.directory,
+          lastSource.get(store)?.ticket === action.ticket ? lastSource.get(store)?.root : undefined,
+        )
           ? { stage: 'empty' }
           : error('Couldn’t open saved data for this Profile.')
       return reviewExtension(ctx, action.ticket, destination, action.id)
