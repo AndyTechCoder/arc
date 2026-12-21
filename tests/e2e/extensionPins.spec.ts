@@ -309,6 +309,14 @@ test('an extension launches by name or native menu in the right Profile and disa
   await expect(popup.locator('h1')).toHaveText('Map 1')
   await popup.close()
   await expect(field).toHaveCount(0)
+  // Closing a Chromium target can finish before the native focus
+  // transition. The menu routes only to its active browser window.
+  const owner = await d.app.browserWindow(p)
+  try {
+    await expect.poll(() => owner.evaluate((win) => win.isFocused())).toBe(true)
+  } finally {
+    await owner.dispose()
+  }
   const other = d.app.waitForEvent('window', { timeout: 7000 })
   await applicationAction(d, action)
   const next = await other
