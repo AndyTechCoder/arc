@@ -1,6 +1,6 @@
 import { historyDistance } from '../../shared/historySwipe'
 import { backToReferrer } from '../../shared/workspace'
-import { current, get, liveViews, pageById, showLibrary } from '../store'
+import { current, get, followsSpace, liveViews, pageById, showLibrary } from '../store'
 import { guestAction, moveSpace, focusContent } from './navigation'
 
 let lastGesture = -Infinity
@@ -16,7 +16,7 @@ export function nativeSwipe({ x, y, direction }: { x: number; y: number; directi
   if (
     performance.now() - lastGesture < 250 ||
     !s.focused ||
-    (s.panel && s.panel.kind !== 'theme') ||
+    (s.panel && s.panel.kind !== 'theme' && !followsSpace(s)) ||
     s.editing ||
     s.drag ||
     s.intro ||
@@ -36,7 +36,7 @@ export function nativeSwipe({ x, y, direction }: { x: number; y: number; directi
     } else if (!s.library) moveSpace(direction === 'left' ? 1 : -1, false)
     return
   }
-  if (s.library) return
+  if (s.library || s.panel) return
   const id = target?.closest<HTMLElement>('.page-frame.visible')?.dataset.page
   const page = id ? pageById(s, id) : current(s).page
   if (page) void guestAction(direction === 'right' ? 'back' : 'forward', page)

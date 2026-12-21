@@ -306,6 +306,19 @@ export function usesToolbar(s: BrowserState) {
   return s.layout.toolbar || (s.fullscreen && s.layout.sidebarHidden && !s.mediaFullscreen)
 }
 
+// A general new-tab search travels with the window. An address edit,
+// targeted insertion, move or split belongs to its original page or folder.
+export function followsSpace(s: BrowserState) {
+  const panel = s.panel
+  return (
+    s.options.mode === 'browser' &&
+    panel?.kind === 'bar' &&
+    (panel.mode === 'new' || panel.mode === 'actions') &&
+    !panel.destination &&
+    !panel.placement
+  )
+}
+
 export function pendingSplit(s: BrowserState) {
   const bar = s.panel
   if (

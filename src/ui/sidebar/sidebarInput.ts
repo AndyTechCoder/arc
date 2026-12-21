@@ -2,7 +2,7 @@ import { useLayoutEffect, type RefObject } from 'react'
 import { SidebarWheel } from '../../shared/paging'
 import { markSidebarSwipe } from '../browser/historySwipe'
 import { focusContent, moveSpace } from '../browser/navigation'
-import { get, request, showLibrary } from '../store'
+import { get, request, showLibrary, followsSpace } from '../store'
 
 // AppKit distinguishes mouse lines from precise scrolling and reports
 // whether the device inverts them. The DOM exposes neither distinction.
@@ -42,7 +42,7 @@ function overSidebar(el: Element | null) {
     !s.drag &&
     !s.mediaFullscreen &&
     !s.editing &&
-    (!s.panel || s.panel.kind === 'theme') &&
+    (!s.panel || s.panel.kind === 'theme' || followsSpace(s)) &&
     !!el?.closest('.sidebar,.library') &&
     !el.closest('.media-layer,.dragging-space')
   )

@@ -119,7 +119,7 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
     case 'confirm':
       return <Confirm panel={p} />
     case 'bar':
-      return <CommandBar key={p.compose ? 'chat' : p.mode} bar={p} />
+      return <CommandBar key={current(s).profile.id + ':' + (p.compose ? 'chat' : p.mode)} bar={p} />
     case 'plus':
       return <CreationMenu />
     case 'navigationMenu':

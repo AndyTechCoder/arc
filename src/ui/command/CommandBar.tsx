@@ -130,6 +130,12 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const input = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const [hovered, hover] = useState<number>()
+  useLayoutEffect(() => {
+    setIndex(0)
+    pick(undefined)
+    hover(undefined)
+    input.current?.focus({ preventScroll: true })
+  }, [space.id])
   const before = useRef('')
   const previousScope = useRef('')
   const selectAll = useRef(location)
@@ -271,6 +277,9 @@ export function CommandBar({ bar }: { bar: Bar }) {
   }
   function key(e: KeyboardEvent<HTMLInputElement>) {
     if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
+    // A modified arrow belongs to native text navigation or an assigned
+    // shortcut such as ⌥⌘→. Only bare arrows accept an inline completion.
+    if (/^Arrow(?:Left|Right)$/.test(e.key) && (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)) return
     if ((isMac() ? e.metaKey : e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') {
       e.preventDefault()
       undo(e.shiftKey)

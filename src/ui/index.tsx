@@ -19,6 +19,7 @@ import {
   notifyError,
   acceptPatch,
   current,
+  followsSpace,
   promotionSpace,
   get,
   init,
@@ -518,10 +519,10 @@ async function start() {
   window.addEventListener(
     'pointerdown',
     (e) => {
-      if (!modal() && get().panel?.kind === 'bar' && !(e.target as Element).closest('.command'))
-        update((s) => {
-          s.panel = undefined
-        })
+      const target = e.target as Element
+      if (modal() || get().panel?.kind !== 'bar' || target.closest('.command')) return
+      if (e.button === 0 && target.closest('.space-dot') && followsSpace(get())) return
+      dismiss()
     },
     true,
   )

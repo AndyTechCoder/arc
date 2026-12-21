@@ -45,6 +45,7 @@ import {
   current,
   promotionSpace,
   get,
+  followsSpace,
   hidePanel,
   liveViews,
   notifyError,
@@ -87,9 +88,10 @@ export function focusTab(id: ID, pageId?: ID, spaceId?: ID, source?: 'command') 
   focusContent()
 }
 
-export function focusSpace(id: ID, focus = true) {
+export function focusSpace(id: ID, source?: 'switch' | 'drag') {
   const state = get()
   if (!state.data.spaces.some((space) => space.id === id)) return
+  const keepBar = source === 'switch' && followsSpace(state)
   update((s) => {
     const space = spaceById(s.data, id)
     const tabId = s.selected[id] === undefined ? space.activeId : s.selected[id]
@@ -97,9 +99,14 @@ export function focusSpace(id: ID, focus = true) {
     selectInWindow(s, tabId, id)
     if (tabId) selectTab(s.data, tabId, id)
     s.editing = undefined
-    hidePanel(s)
+    if (!keepBar) hidePanel(s)
+    else if (space.profileId !== current(state).profile.id) {
+      // Never hand the old Profile's query or site scope to the next
+      // search provider. The Profile key also clears field undo history.
+      s.panel = { kind: 'bar', mode: 'new' }
+    }
   })
-  if (focus) focusContent()
+  if (source !== 'drag' && !keepBar) focusContent()
 }
 
 export function moveSpace(delta: number, wrap = true) {
@@ -117,7 +124,7 @@ export function moveSpace(delta: number, wrap = true) {
   // edge belongs to the continuous sidebar gesture.
   if (!wrap && next === spaces.length) return
   const space = spaces[wrap ? (next + spaces.length) % spaces.length : next]
-  if (space) focusSpace(space.id)
+  if (space) focusSpace(space.id, 'switch')
 }
 
 const visits = new TabHistory()

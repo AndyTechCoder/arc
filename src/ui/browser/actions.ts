@@ -31,6 +31,7 @@ import {
   current,
   dismiss,
   get,
+  followsSpace,
   hidePanel,
   isMac,
   usesToolbar,
@@ -596,7 +597,8 @@ export function execute(binding: string) {
     )
     return
   }
-  if (panel) dismiss()
+  const switching = id.startsWith('space:') || id === 'nextSpace' || id === 'previousSpace'
+  if (panel && !(switching && followsSpace(state))) dismiss()
   if (
     page?.url.startsWith('arc://easel/') &&
     ['undo', 'redo', 'zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload', 'share'].includes(id)
@@ -628,7 +630,7 @@ export function execute(binding: string) {
     return
   if (id.startsWith('space:')) {
     const target = state.data.spaces[Number(id.slice(6)) - 1]
-    if (target) focusSpace(target.id)
+    if (target) focusSpace(target.id, 'switch')
     return
   }
   if (id.startsWith('pane:') || id === 'focusNextPane' || id === 'focusPreviousPane') {

@@ -236,7 +236,7 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
             onBlur={() => point(undefined)}
             onPointerDown={(e) => begin(e, space, i)}
             onClick={(e) => {
-              if (!suppressClick.current || e.detail === 0) focusSpace(space.id)
+              if (!suppressClick.current || e.detail === 0) focusSpace(space.id, 'switch')
             }}
             onKeyDown={(e) => {
               if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey)

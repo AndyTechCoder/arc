@@ -270,7 +270,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
           target: { zone: 'today', spaceId: destination.id },
         }
       })
-      focusSpace(destination.id, false)
+      focusSpace(destination.id, 'drag')
       pulse('reorder')
       // Do not run through several Spaces while the pointer is still.
       // Leaving this band arms the next change of Space.
@@ -383,7 +383,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     })
     if (pointer.hasPointerCapture(pointerId)) pointer.releasePointerCapture(pointerId)
     if (!drag || !ev || ev.type === 'pointercancel') {
-      if (traveled && get().spaceId !== state.spaceId) focusSpace(state.spaceId, false)
+      if (traveled && get().spaceId !== state.spaceId) focusSpace(state.spaceId, 'drag')
       if (pickUp && current().tab?.id === id)
         update((s) => {
           if (original) selectTab(s.data, original, state.spaceId)

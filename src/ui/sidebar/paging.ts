@@ -18,7 +18,7 @@ import {
   swipeSpeed,
   settleTarget,
 } from '../../shared/paging'
-import { current, get, present, showLibrary, type LibrarySection } from '../store'
+import { current, get, followsSpace, present, showLibrary, type LibrarySection } from '../store'
 import { markSidebarSwipe } from '../browser/historySwipe'
 import { focusContent, focusSpace } from '../browser/navigation'
 
@@ -139,7 +139,7 @@ export function usePaging() {
       const s = get()
       return (
         s.focused &&
-        (!s.panel || s.panel.kind === 'theme') &&
+        (!s.panel || s.panel.kind === 'theme' || followsSpace(s)) &&
         !s.editing &&
         !s.drag &&
         s.spaceId === track.space &&
@@ -159,7 +159,7 @@ export function usePaging() {
       app!.dataset.finishedSwipe = 'true'
       flushSync(() => {
         setStage(undefined)
-        if (route.kind === 'space') focusSpace(route.id)
+        if (route.kind === 'space') focusSpace(route.id, 'switch')
         else if (route.kind === 'library') {
           showLibrary(route.opening ? route.section : undefined)
           if (!route.opening) focusContent()
@@ -237,7 +237,7 @@ export function usePaging() {
       if (
         s.drag ||
         s.editing ||
-        (s.panel && s.panel.kind !== 'theme') ||
+        (s.panel && s.panel.kind !== 'theme' && !followsSpace(s)) ||
         s.mediaFullscreen ||
         s.intro ||
         !s.focused
