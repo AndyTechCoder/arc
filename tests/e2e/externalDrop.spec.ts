@@ -176,3 +176,41 @@ test('synthetic drag events and unsafe URLs cannot turn a caption into a new tab
   expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
   await expect(p.locator('.today.drop-zone')).toHaveCount(0)
 })
+
+test('dragging a web address offers clean text and a link, while clicks edit and split handles still move panes', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const link = d.url + '?list=a%2Bb&list=b&utm_source=toolbar#part'
+  const href = d.url + '?list=a%2Bb&list=b#part'
+  await d.open(link)
+  await d.ready('A postcard from Rome')
+  async function check(address: Locator) {
+    await expect(address).toHaveAttribute('draggable', 'true')
+    expect(
+      await address.evaluate((button) => {
+        const data = new DataTransfer()
+        button.dispatchEvent(
+          new DragEvent('dragstart', { dataTransfer: data, bubbles: true, cancelable: true }),
+        )
+        return Object.fromEntries(data.types.map((type) => [type, data.getData(type)]))
+      }),
+    ).toEqual({ 'text/uri-list': href, 'text/plain': href })
+    await address.click()
+    await expect(p.locator('.command input')).toHaveValue(link)
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.command input')).toHaveCount(0)
+  }
+  await check(p.locator('.address-body'))
+  await p.evaluate(() => window.arc.request('command', { id: 'devMode' }))
+  await expect(p.locator('.page-frame.active .page-toolbar')).toHaveCount(0)
+  await p.evaluate(() => window.arc.request('command', { id: 'toolbar' }))
+  await check(p.locator('.page-frame.active .toolbar-url'))
+  await p.evaluate(() => window.arc.request('command', { id: 'splitRight' }))
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const panes = p.locator('.page-frame.visible .toolbar-url')
+  await expect(panes).toHaveCount(2)
+  for (const button of await panes.all()) await expect(button).toHaveAttribute('draggable', 'false')
+})

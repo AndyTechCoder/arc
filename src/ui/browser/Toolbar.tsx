@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { type DragEvent, type ReactNode, useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   Quote,
   ChevronDown,
@@ -384,6 +384,24 @@ function PageSiteIcon({ page, size }: { page: Page; size: number }) {
   return <SiteIcon size={size} boosted={boosted} />
 }
 
+// Advertise a web address to the OS the way a normal link would. The
+// sidebar can consume the same payload as Finder or another application.
+// Split toolbars already use their center as a drag handle for the pane.
+function addressDrag(page?: Page) {
+  const url = page && webURL(page.url)
+  if (!url) return { draggable: false }
+  return {
+    draggable: true,
+    onDragStart(event: DragEvent<HTMLButtonElement>) {
+      const transfer = event.dataTransfer
+      const href = cleanURL(url.href)
+      transfer.effectAllowed = 'copyLink'
+      transfer.setData('text/uri-list', href)
+      transfer.setData('text/plain', href)
+    },
+  }
+}
+
 export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNode; count?: number }) {
   const s = useUI()
   const status = page && s.awake[page.id]
@@ -419,6 +437,7 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
     >
       <button
         className="address-body"
+        {...addressDrag(page)}
         aria-label="Edit URL"
         data-tip={page?.title || page?.url}
         data-tip-cursor
@@ -543,7 +562,15 @@ function DeveloperAddress({ page, profile }: { page: Page; profile: Profile }) {
   )
 }
 
-function BarAddress({ page, peek = false }: { page: Page; peek?: boolean }) {
+function BarAddress({
+  page,
+  peek = false,
+  split = false,
+}: {
+  page: Page
+  peek?: boolean
+  split?: boolean
+}) {
   const full = useUI((s) => s.data.settings.fullURL)
   const parsed = webURL(page.url)
   const tail =
@@ -565,6 +592,7 @@ function BarAddress({ page, peek = false }: { page: Page; peek?: boolean }) {
       <CopyButton page={page} />
       <button
         className="toolbar-url"
+        {...addressDrag(split ? undefined : page)}
         aria-label="Edit URL"
         data-tip={page.title || page.url}
         data-tip-cursor
@@ -711,7 +739,7 @@ export function PageToolbar({
         )}
         <NavControls page={page} />
       </div>
-      <BarAddress page={page} />
+      <BarAddress page={page} split={split} />
       <div className="toolbar-right">
         {pins}
         <TranslationButton page={page} activate={() => activate(page)} />
