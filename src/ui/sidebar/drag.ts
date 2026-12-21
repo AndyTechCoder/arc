@@ -1,3 +1,4 @@
+import { suppressDragClick } from '../common/suppressDragClick'
 import { releasePress } from './press'
 import { pulse } from '../common/haptics'
 import type { PointerEvent as ReactPointer } from 'react'
@@ -219,26 +220,6 @@ export function dragScroll(position: (x: number, y: number) => void) {
       scrollFrame = 0
     },
   }
-}
-
-// Escape ends the drag while the button may still be down. Chromium can
-// dispatch a click on the original row much later, when the user releases.
-// Match that press only. A new press or a keyboard activation is independent.
-function suppressDragClick(pointerId: number) {
-  const guard = new AbortController()
-  const capture = { capture: true, signal: guard.signal }
-  window.addEventListener('pointerdown', () => guard.abort(), capture)
-  window.addEventListener('pointercancel', () => guard.abort(), capture)
-  window.addEventListener(
-    'click',
-    (event) => {
-      if (!event.detail || (event instanceof PointerEvent && event.pointerId !== pointerId)) return
-      guard.abort()
-      event.preventDefault()
-      event.stopImmediatePropagation()
-    },
-    capture,
-  )
 }
 
 export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {

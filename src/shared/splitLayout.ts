@@ -1,4 +1,4 @@
-import type { Axis } from './types'
+import type { Axis, ID, Tab } from './types'
 
 export const paneGap = 10
 export const minimumPane = 220
@@ -89,4 +89,35 @@ export function slideDivider(
     weights[i] === 0 && i !== index - 1 && i !== index ? 0 : Math.max(0, size),
   )
   return { weights: normalise(shares), snapped }
+}
+
+export function movePane(tab: Tab, page: ID, to: number) {
+  const from = tab.pages.findIndex((p) => p.id === page)
+  if (from < 0 || !Number.isInteger(to) || to < 0 || to >= tab.pages.length || to === from) return false
+  tab.pages.splice(to, 0, tab.pages.splice(from, 1)[0])
+  tab.weights.splice(to, 0, tab.weights.splice(from, 1)[0])
+  return true
+}
+
+// Use the undisturbed divider positions. Sliding a neighbour out of the
+// way must never move the threshold back underneath a stationary pointer.
+export function paneDragIndex(lengths: number[], at: number, prior: number) {
+  let edge = -paneGap / 2
+  for (let i = 0; i < lengths.length - 1; i++) {
+    edge += lengths[i] + paneGap
+    if (at < edge + (prior <= i ? 7 : -7)) return i
+  }
+  return lengths.length - 1
+}
+
+export function previewPaneOrder(lengths: number[], from: number, to: number) {
+  const order = lengths.map((_, i) => i)
+  order.splice(to, 0, order.splice(from, 1)[0])
+  let start = 0
+  const offsets = Array<number>(order.length)
+  for (const index of order) {
+    offsets[index] = start
+    start += lengths[index] + paneGap
+  }
+  return offsets
 }

@@ -222,6 +222,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   drag?: {
     ids: ID[]
     external?: true
+    pane?: { tabId: ID; from: number; to: number }
     collapsedHeader?: ID
     pageId?: ID
     x: number

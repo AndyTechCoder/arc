@@ -988,3 +988,24 @@ webview[data-native-page] {
 .page-frame .web-container webview[data-surface] {
   background: transparent;
 }
+
+.page-frame.split > .page-toolbar {
+  app-region: no-drag;
+}
+.panes.reordering-pane > .split:not(.active) {
+  transition: translate 190ms var(--ease);
+}
+.panes.reordering-pane > .split.active {
+  scale: 0.94;
+  opacity: 0.94;
+  box-shadow: 0 9px 28px rgb(0 0 0 / 0.28);
+  transition:
+    scale 145ms var(--ease),
+    opacity 120ms;
+}
+.panes.reordering-pane .pane-gap {
+  z-index: 1;
+  transition:
+    left 190ms var(--ease),
+    top 190ms var(--ease);
+}

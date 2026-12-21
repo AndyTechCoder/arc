@@ -17,7 +17,7 @@ import {
   creationURL,
   documentURLs,
 } from '../../shared/commands'
-import { expandedWeights } from '../../shared/splitLayout'
+import { expandedWeights, movePane } from '../../shared/splitLayout'
 import { recentTabs, switcherIndex } from '../../shared/switcher'
 import type { ID, Page, Position, Tab } from '../../shared/types'
 import {
@@ -483,24 +483,22 @@ function runForTab(id: string, tab: Tab) {
       break
     case 'priorPane':
     case 'nextPane':
-      update((d) => {
-        const selected = tabById(d.data, tab.id)!
+      organize('Move Split Pane', (d) => {
+        const selected = tabById(d.data, tab.id)
+        if (!selected) return
         const from = selected.pages.findIndex((p) => p.id === page.id)
-        const to = from + (id === 'priorPane' ? -1 : 1)
-        if (from < 0 || to < 0 || to >= selected.pages.length) return
-        selected.pages.splice(to, 0, selected.pages.splice(from, 1)[0])
-        selected.weights.splice(to, 0, selected.weights.splice(from, 1)[0])
+        movePane(selected, page.id, from + (id === 'priorPane' ? -1 : 1))
       })
       focusContent()
       break
     case 'flip':
-      update((d) => {
+      organize('Convert Split View', (d) => {
         tabById(d.data, tab.id)!.axis = tab.axis === 'horizontal' ? 'vertical' : 'horizontal'
       })
       break
     case 'expandPane':
       if (tab.pages.length > 1)
-        update((d) => {
+        organize('Expand Split Pane', (d) => {
           const current = tabById(d.data, tab.id)!
           const selected = current.pages.findIndex((p) => p.id === page.id)
           if (selected !== -1) current.weights = expandedWeights(current.pages.length, selected)

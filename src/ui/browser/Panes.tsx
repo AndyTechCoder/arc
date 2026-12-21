@@ -4,7 +4,8 @@ import type { ID, Page, Tab } from '../../shared/types'
 import { toolbarPalette } from '../../shared/toolbar'
 import { documentURL, webURL } from '../../shared/urls'
 import { previewText } from '../../shared/linkPreview'
-import { paneGap, paneLengths, slideDivider } from '../../shared/splitLayout'
+import { beginPaneDrag } from './paneDrag'
+import { paneGap, paneLengths, previewPaneOrder, slideDivider } from '../../shared/splitLayout'
 import { pulse } from '../common/haptics'
 import { previewWeights, type SplitDrop } from '../../shared/splitDrop'
 import { MAX_PANES, tabById } from '../../shared/workspace'
@@ -161,12 +162,13 @@ function Frame({
     peek ? 'peek' : '',
     dev ? 'dev' : '',
   ].join(' ')
-  function activate() {
+  function activate(e: PointerEvent<HTMLElement>) {
     if (!split) return
     update((s) => {
       const tab = current(s).tab
       if (tab) changeActivePage(s, tab, page.id)
     })
+    beginPaneDrag(e, page.id)
   }
   return (
     <section
@@ -241,6 +243,14 @@ export function Panes() {
           ),
         }
       : undefined
+  const pane = s.drag?.pane
+  const reorder =
+    pane && target && pane.tabId === tab?.id
+      ? {
+          from: pane.from,
+          offsets: previewPaneOrder(target.lengths, pane.from, pane.to),
+        }
+      : undefined
   const pages = s.little ? [s.little] : (tab?.pages ?? [])
   const ids = new Set([
     ...Object.keys(s.awake),
@@ -282,6 +292,7 @@ export function Panes() {
         'panes' +
         (s.peek ? ' has-peek' : '') +
         (s.drag && !s.drag.external ? ' dragging' : '') +
+        (reorder ? ' reordering-pane' : '') +
         (s.mediaFullscreen ? ' media-fullscreen' : '')
       }
       ref={surface}
@@ -324,7 +335,17 @@ export function Panes() {
         const peek = s.peek?.id === id
         const visible = peek || index !== -1
         const shifted = inserting && index >= preview.index ? index + preview.count : index
-        const style = index !== -1 && target ? geometry(target, shifted) : {}
+        const style: CSSProperties = index !== -1 && target ? geometry(target, shifted) : {}
+        if (reorder && target && index !== -1) {
+          if (index === reorder.from) {
+            style.zIndex = 24
+            style.translate = 'var(--grab-x) var(--grab-y)'
+            style.transformOrigin = 'var(--grab-origin)'
+          } else {
+            const offset = reorder.offsets[index] - origin(target, index) + 'px'
+            style.translate = target.axis === 'vertical' ? '0 ' + offset : offset + ' 0'
+          }
+        }
         return (
           <Frame
             key={id}
@@ -337,7 +358,19 @@ export function Panes() {
           />
         )
       })}
+      {reorder && target && (
+        <div
+          className="split-preview pane-gap"
+          aria-hidden
+          style={
+            target.axis === 'vertical'
+              ? { top: reorder.offsets[reorder.from], height: target.lengths[reorder.from] }
+              : { left: reorder.offsets[reorder.from], width: target.lengths[reorder.from] }
+          }
+        />
+      )}
       {split &&
+        !reorder &&
         !inserting &&
         tab!.pages
           .slice(1)

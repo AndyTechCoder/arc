@@ -2,6 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { splitLayout } from '../../src/shared/arcFormat'
 import {
+  movePane,
+  paneDragIndex,
+  previewPaneOrder,
   expandedWeights,
   insertionWeights,
   layoutWeights,
@@ -125,5 +128,32 @@ test('combining a Favorite and a pin transfers their live pages to Today and kee
   assert.equal(new Set(tab.pages.map((p) => p.id)).size, 3)
   assert.equal(space.today.length, 1)
   assert.equal(second.pages.length, 1)
+  validateWorkspace(data)
+})
+
+test('pane drag uses fixed divider positions, hysteresis and each page’s own weight', () => {
+  const widths = [240, 300, 390]
+  assert.equal(paneDragIndex(widths, 250, 0), 0)
+  assert.equal(paneDragIndex(widths, 254, 0), 1)
+  assert.equal(paneDragIndex(widths, 242, 1), 1)
+  assert.equal(paneDragIndex(widths, 232, 1), 0)
+  assert.equal(paneDragIndex(widths, 851, 0), 2)
+  assert.deepEqual(previewPaneOrder(widths, 0, 2), [710, 0, 310])
+  assert.deepEqual(previewPaneOrder(widths, 2, 0), [400, 650, 0])
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const where = { spaceId: space.id, zone: 'today' as const }
+  const tabs = ['left', 'middle', 'right'].map((id) => openTab(data, 'https://' + id + '.test', where))
+  const [one, two, three] = tabs.map((tab) => tab.pages[0])
+  const tab = tabs[0]
+  for (const next of tabs.slice(1))
+    assert.ok(combine(data, tab.id, next.id, 'horizontal', false, space.id))
+  tab.weights = [0.6, 0.3, 0.1]
+  assert.ok(movePane(tab, one.id, 2))
+  assert.deepEqual(tab.pages, [two, three, one])
+  assert.deepEqual(tab.weights, [0.3, 0.1, 0.6])
+  assert.equal(tab.activePage, three.id)
+  assert.equal(movePane(tab, two.id, 3), false)
+  assert.equal(movePane(tab, one.id, 2), false)
   validateWorkspace(data)
 })
