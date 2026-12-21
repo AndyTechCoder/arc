@@ -1119,11 +1119,17 @@ export function joinTabs(
   axis: Axis,
   before = false,
   placement?: import('../../shared/splitDrop').Placement,
+  pageId?: ID,
 ) {
   let combined = false
   organize((s) => {
     combined = combine(s.data, targetId, sourceId, axis, before, s.spaceId, placement)
-    if (combined) selectInWindow(s, current(s).space.activeId)
+    if (combined) {
+      const id = current(s).space.activeId
+      const combinedTab = tabById(s.data, id)
+      if (pageId && combinedTab) changeActivePage(s, combinedTab, pageId)
+      selectInWindow(s, id)
+    }
     hidePanel(s)
   })
   if (!combined) toast('Select up to four tabs in the same Space.')

@@ -1,3 +1,4 @@
+import { pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
 import type { ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
@@ -397,47 +398,56 @@ export function matches(args: Query): Result[] {
   if (site) return typed ? [{ kind: 'search', url: typed, title: q, trailing: site.name }] : []
   const address = asAddress(q)
   const used = new Set<string>()
-  const seenTabs = new Set<ID>()
+  const recency = new Map(recent.map((id, i) => [id, 70 - i]))
   if (args.windowMode !== 'little')
     for (const target of [
       space,
       ...data.spaces.filter((s) => s.id !== space.id && s.profileId === profile.id && !split),
     ]) {
-      for (const id of tabsIn(data, target)) {
-        if (id === currentId || seenTabs.has(id)) continue
-        seenTabs.add(id)
+      const here = target.id === space.id
+      // Favorites are shared by the Profile and have already been visited
+      // in this Space. Each live pane can be a distinct switch target.
+      for (const id of tabsIn(data, target, false, here)) {
         const tab = tabById(data, id)!
-        const title = titleOf(tab)
-        const page = activePage(tab)
-        const recency = recent.indexOf(id)
-        const score = q
-          ? Math.max(
-              matchScore(q, title),
-              matchScore(q, displayURL(page.url)),
-              matchScore(q, page.url) * 0.76,
-              typed === page.url ? 140 : 0,
-            )
-          : recency === -1
-            ? tab.sleeping
-              ? 8
-              : 19
-            : 70 - recency
-        if (!score) continue
-        used.add(page.url)
-        add(
-          score +
-            (q ? 5 : 0) +
-            (q && tab.name && tab.name.toLowerCase().startsWith(q.toLowerCase()) ? 9 : 0),
-          {
+        const multiple = tab.pages.length > 1
+        if (id === currentId && (!q || !multiple || split)) continue
+        if (split && (active?.pages.length ?? 1) + tab.pages.length > MAX_PANES) continue
+        const selected = activePage(tab)
+        const name = q && tab.name && id !== currentId ? matchScore(q, tab.name) : 0
+        for (const page of tab.pages) {
+          const primary = page === selected
+          if (primary ? id === currentId : !q) continue
+          const label = pageLabel(page)
+          const pageScore = q
+            ? Math.max(
+                matchScore(q, label),
+                label === page.title ? 0 : matchScore(q, page.title),
+                matchScore(q, displayURL(page.url)),
+                matchScore(q, page.url) * 0.76,
+                typed === page.url ? 140 : 0,
+              )
+            : (recency.get(id) ?? (tab.sleeping ? 8 : 19))
+          const byName = primary && name > 0 && name >= pageScore
+          const score = byName ? name + (name >= 90 ? 9 : 0) : pageScore
+          if (!score) continue
+          used.add(page.url)
+          add(score + (q ? 5 : 0), {
             kind: 'tab',
             id,
             page,
-            icon: tab.icon,
-            title,
+            icon: !multiple || byName || !q ? tab.icon : undefined,
+            title: !multiple || byName || !q ? titleOf(tab) : label,
+            subtitle: multiple && !here ? target.name : undefined,
             spaceId: target.id,
-            trailing: target.id !== space.id ? target.name : split ? 'Add to Split' : 'Switch to Tab',
-          },
-        )
+            trailing: split
+              ? 'Add to Split'
+              : multiple
+                ? 'Switch to Split View'
+                : here
+                  ? 'Switch to Tab'
+                  : target.name,
+          })
+        }
       }
     }
   for (const [i, row] of history.entries()) {

@@ -101,7 +101,7 @@ function identity(result: Result) {
   return (
     result.kind +
     ':' +
-    (result.kind === 'search' ? result.url : result.kind === 'tab' ? result.id : resultKey(result))
+    (result.kind === 'search' ? result.url : result.kind === 'tab' ? result.page.id : resultKey(result))
   )
 }
 
