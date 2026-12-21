@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { Page } from 'playwright'
 import { Desktop, test, expect, primary } from './browser'
-import { applicationAction } from './nativeMenu'
+import { applicationAction, focusNativeWindow as focus } from './nativeMenu'
 import { writeArcFolder } from '../arcSwitch'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -14,23 +14,6 @@ const status = (page: Page) =>
     .locator('xpath=following-sibling::div[1]')
     .locator('.pref-field')
     .first()
-async function focus(d: Desktop, page: Page) {
-  const handle = await d.app.browserWindow(page)
-  try {
-    await d.app.evaluate(({ app }) => app.focus({ steal: true }))
-    await expect
-      .poll(() =>
-        handle.evaluate((w) => {
-          w.show()
-          w.focus()
-          return w.isFocused()
-        }),
-      )
-      .toBe(true)
-  } finally {
-    await handle.dispose()
-  }
-}
 async function settings(d: Desktop, folder: string) {
   await d.app.evaluate(({ dialog, clipboard }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
@@ -239,7 +222,13 @@ for (const share of [false, true])
       await d.app.evaluate(({ dialog }, root) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] })
       }, root)
+      // Window activation and Cocoa's menu validation can straddle two
+      // event-loop turns. Assert both directions before invoking the command.
+      const switchEnabled = () =>
+        d.app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('switchArc')?.enabled)
+      await expect.poll(switchEnabled).toBe(false)
       await focus(d, d.page)
+      await expect.poll(switchEnabled).toBe(true)
       await applicationAction(d, 'switchArc')
       const dialog = d.page.getByRole('dialog', { name: 'Switch from Arc' })
       const control = (name: string) => dialog.getByRole('button', { name, exact: true })

@@ -24,6 +24,10 @@ Arc 1.178.2 identifies separate `SidebarItemsFaviconCache` and `ArchiveItemsFavi
 
 A separate interruption check used the packaged Linux build at `8f0963a` with a synthetic source. Terminating the app after 26,208 of 450,000 visits left no partial Profile on restart. A single retry restored 450,000 visits with no SQLite consistency errors. The source contents and modification times stayed unchanged.
 
+[0.2.2 Mac and Linux checks](https://github.com/AndyTechCoder/arc/actions/runs/50776788285) verified the disk images, mounted launch, installation after eject and 14 switch tests on both Mac architectures. A separate Mac browser test encountered a disabled Switch command on returning from Settings. The test stopped before opening the picker. On Linux, delaying the focus read for the duration of a window activation event reproduced the disabled command.
+
+0.2.3 checks the menu immediately and again against the current key window after native activation. Tests require the command to be disabled in Settings and enabled in the browser, and check that only a regular browser opens the switch. Both Mac installer jobs include the activation case, the default sync pause and the explicit choice to keep syncing.
+
 ### Large switch tests
 
 Use Node.js 24 and run one test at a time. Each command builds the application and runs its real import worker, using synthetic data in a new temporary directory. They compare the source files before and after the switch, reopen the saved sidebar and verify the receipt, archive, downloads and history. These are storage tests. Use the desktop tests for windows, live navigation and the guided review.

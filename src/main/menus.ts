@@ -64,6 +64,22 @@ function focusedBrowser() {
   const win = focusedHost()
   return win ? windows.get(win.webContents.id) : undefined
 }
+
+let focusUpdate: NodeJS.Immediate | undefined
+
+// AppKit can signal focus before the window reports it is key. Preserve
+// the immediate update, then let focusedFrameState check the same frame
+// after activation. During handoff two windows can report focus at once.
+// Only the latest activation gets a second turn.
+export function activateMenu(ctx: WindowContext) {
+  if (focusUpdate) clearImmediate(focusUpdate)
+  focusUpdate = setImmediate(() => {
+    focusUpdate = undefined
+    syncViewMenu(ctx)
+  })
+  syncViewMenu(ctx)
+}
+
 export function syncViewMenu(ctx: WindowContext) {
   const menu = Menu.getApplicationMenu()
   const frame = menu && focusedFrameState(ctx)

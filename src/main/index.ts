@@ -25,7 +25,7 @@ import { syncUpdateChecks } from './updateNotices'
 import { applyIcon, serveIPC } from './ipc'
 import { observeAppearance } from './appearance'
 import { refreshEssential } from './essential'
-import { installMenu, syncViewMenu } from './menus'
+import { activateMenu, installMenu, syncViewMenu } from './menus'
 import { recoverSwitch } from './arcSwitch/journal'
 import { LibraryDB, WorkspaceStore } from './storage'
 import { startResolver } from './resolver'
@@ -392,7 +392,7 @@ function open(options: WindowOptions, reopen?: Reopening, atLaunch = false): Win
       ).id
       send(ctx, 'littleTarget', ctx.littleTarget)
     }
-    syncViewMenu(ctx)
+    activateMenu(ctx)
     if (mode === 'browser') {
       lastBrowserId = id
       ctx.inactive = false

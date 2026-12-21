@@ -1,5 +1,23 @@
-import type { Locator } from 'playwright'
+import type { Locator, Page } from 'playwright'
 import { expect, type Desktop } from './browser'
+
+export async function focusNativeWindow(d: Desktop, page: Page) {
+  const handle = await d.app.browserWindow(page)
+  try {
+    await d.app.evaluate(({ app }) => app.focus({ steal: true }))
+    await expect
+      .poll(() =>
+        handle.evaluate((w) => {
+          w.show()
+          w.focus()
+          return w.isFocused()
+        }),
+      )
+      .toBe(true)
+  } finally {
+    await handle.dispose()
+  }
+}
 
 // Use the built native Menu and actual click callback. OS menus do not
 // belong to the renderer's DOM and cannot be picked with page.locator.

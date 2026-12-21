@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { buildFixture, editorArrows } from './macFixture'
-import { applicationAction as menu } from './nativeMenu'
+import { applicationAction as menu, focusNativeWindow } from './nativeMenu'
 
 const item = (d: Desktop, id: string) =>
   d.app.evaluate(({ Menu }, id) => {
@@ -346,3 +346,38 @@ if (process.platform === 'darwin') {
     expect(await read()).toBe('Testing')
   })
 }
+
+test('Switch from Arc follows the key window when activation precedes the native focus read', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = await d.app.browserWindow(d.page)
+  const id = await main.evaluate((w) => w.id)
+  await main.dispose()
+  const [prefs] = await Promise.all([d.app.waitForEvent('window'), menu(d, 'settings')])
+  await prefs.locator('.member-print canvas').waitFor()
+  await focusNativeWindow(d, prefs)
+  await expect.poll(() => item(d, 'switchArc')).toMatchObject({ visible: true, enabled: false })
+  await d.app.evaluate(({ BaseWindow, app }, id) => {
+    const win = BaseWindow.fromId(id)!
+    app.focus({ steal: true })
+    // Deliver the real focus event, with isFocused() lagging for its
+    // duration. The visibility, membership and enabled states of menu
+    // items remain entirely under the application's control.
+    win.prependOnceListener('focus', () => {
+      const prior = Object.getOwnPropertyDescriptor(win, 'isFocused')
+      Object.defineProperty(win, 'isFocused', { configurable: true, value: () => false })
+      setImmediate(() => {
+        if (prior) Object.defineProperty(win, 'isFocused', prior)
+        else Reflect.deleteProperty(win, 'isFocused')
+      })
+    })
+    win.show()
+    win.focus()
+  }, id)
+  await expect.poll(() => d.app.evaluate(({ BaseWindow }) => BaseWindow.getFocusedWindow()?.id)).toBe(id)
+  await expect.poll(() => item(d, 'switchArc')).toMatchObject({ visible: true, enabled: true })
+  await menu(d, 'switchArc')
+  await expect(d.page.getByRole('dialog', { name: 'Switch from Arc' })).toBeVisible()
+  await expect(prefs.getByRole('dialog', { name: 'Switch from Arc' })).toHaveCount(0)
+})
