@@ -587,6 +587,44 @@ function closeFromRow(e: MouseEvent, id: ID, keep: boolean, today: boolean) {
   closeTabs([id], !today && !keep)
 }
 
+function TabSound({ tab, page, chip = false }: { tab: Tab; page: Page; chip?: boolean }) {
+  const muted = !!page.muted
+  const label = muted ? 'Unmute Tab' : 'Mute Tab'
+  const toggle = (event: MouseEvent) => {
+    event.stopPropagation()
+    update((s) => {
+      const current = tabById(s.data, tab.id)?.pages.find((p) => p.id === page.id)
+      if (!current) return
+      if (muted) delete current.muted
+      else current.muted = true
+    })
+  }
+  const glyph = <Speaker muted={muted} sidebar />
+  const props = {
+    className: 'tab-speaker',
+    'aria-label': label,
+    'aria-description': tab.pages.length > 1 ? pageLabel(page) : undefined,
+    'data-tip': label,
+    onClick: toggle,
+  }
+  if (!chip) return <button {...props}>{glyph}</button>
+  return (
+    <span
+      {...props}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.stopPropagation()
+        e.preventDefault()
+        e.currentTarget.click()
+      }}
+    >
+      {glyph}
+    </span>
+  )
+}
+
 function Row({
   item,
   depth = 0,
@@ -646,7 +684,13 @@ function Row({
     activeShare.sharedPage !== page.id
       ? activeShare
       : undefined
-  const isPlaying = status?.audible
+  // A named or customized split has one shared row. Prefer the
+  // pane making sound even when it isn't the focused pane.
+  const sound =
+    page &&
+    (split && (item.name || item.icon)
+      ? (item.pages.find((p) => !p.muted && s.awake[p.id]?.audible) ?? item.pages.find((p) => p.muted))
+      : (page.muted || status?.audible) && page)
   const icon = item.icon
   const dev = today && page && developer(page, s)
   const classes = [
@@ -711,7 +755,11 @@ function Row({
               data-tip-cursor
             >
               {recording(p) && <RecordingDot />}
-              <Favicon placeholder {...p} />
+              {p.muted || s.awake[p.id]?.audible ? (
+                <TabSound chip tab={item} page={p} />
+              ) : (
+                <Favicon placeholder {...p} />
+              )}
               <span className="truncate">{pageLabel(p)}</span>
               {paneClose && (
                 <span
@@ -765,21 +813,7 @@ function Row({
                 {status?.loading && <span className="loader" />}
               </span>
             )}
-            {!editing && page && (isPlaying || page.muted) && (
-              <button
-                className="tab-speaker"
-                aria-label={page.muted ? 'Unmute Tab' : 'Mute Tab'}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  update((s) => {
-                    const t = tabById(s.data, item.id)!
-                    activePage(t).muted = !page.muted
-                  })
-                }}
-              >
-                <Speaker muted={page.muted} sidebar />
-              </button>
-            )}
+            {!editing && !folder && sound && <TabSound tab={item} page={sound} />}
             {editing ? (
               <LineEdit label={folder ? 'Folder name' : 'Tab name'} value={title} save={rename} />
             ) : renamePin &&

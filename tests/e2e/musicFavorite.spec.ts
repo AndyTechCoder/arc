@@ -130,3 +130,49 @@ test('a split Favorite keeps the music of an unfocused pane and a regular site u
   await d.guest("document.querySelector('audio').pause()")
   await expect(tile.locator('.music-particles')).toHaveCount(0, { timeout: 1250 })
 })
+
+test('a split speaker mutes the playing pane and keeps the other pane focused, including after rename', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await prepare(d)
+  const p = d.page
+  await d.open(site)
+  await d.ready('Music test')
+  await d.guest(play)
+  const row = p.locator('.side-row.current')
+  await expect(row.locator('.tab-speaker')).toBeVisible()
+  await command(d, 'splitRight')
+  await d.enter(d.url)
+  await d.ready('Hotel de Russie')
+  const pane = row.locator('.pane-chip').first()
+  await expect(pane).not.toHaveClass(/active/)
+  const sound = pane.locator('.tab-speaker')
+  await expect(sound).toHaveAccessibleName('Mute Tab')
+  await sound.click()
+  await expect(sound).toHaveAccessibleName('Unmute Tab')
+  await expect(pane).not.toHaveClass(/active/)
+  const muted = () =>
+    d.app.evaluate(({ webContents }) =>
+      Object.fromEntries(
+        webContents
+          .getAllWebContents()
+          .filter(
+            (w) =>
+              ['Music test', 'Hotel de Russie'].includes(w.getTitle()) && w.getURL().startsWith('http'),
+          )
+          .map((w) => [w.getTitle(), w.isAudioMuted()]),
+      ),
+    )
+  await expect.poll(muted).toEqual({ 'Music test': true, 'Hotel de Russie': false })
+  await command(d, 'rename')
+  const field = row.getByRole('textbox')
+  await field.fill('Working music')
+  await field.press('Enter')
+  await expect(row.locator('.pane-chip')).toHaveCount(0)
+  const named = row.locator('.tab-speaker')
+  await expect(named).toHaveAccessibleDescription('Music test')
+  await named.click()
+  await expect.poll(muted).toEqual({ 'Music test': false, 'Hotel de Russie': false })
+  await d.ready('Hotel de Russie')
+})
