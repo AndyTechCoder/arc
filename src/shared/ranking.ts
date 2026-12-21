@@ -1,5 +1,6 @@
 import { allowsPageCommand, type PageMenu } from './pageCommands'
-import { pageLabel } from './tabTitles'
+import { searchFields, tabIndex } from './tabSearch'
+import { pageCaption } from './tabTitles'
 import { activeBoost } from './boost'
 import type { ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
@@ -8,7 +9,7 @@ import { calculate } from './calculator'
 import { chatSite, completeAddress, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import { asAddress, displayURL, hostOf, isShareURL, navigateTo } from './urls'
-import { activePage, MAX_PANES, MAX_FAVORITES, profileFor, tabById, tabsIn, titleOf } from './workspace'
+import { activePage, MAX_PANES, MAX_FAVORITES, profileFor, tabById, titleOf } from './workspace'
 
 type Base = { title: string; subtitle?: string; trailing?: string }
 export type Result = Base &
@@ -46,14 +47,15 @@ export function resultPreview(row: Result) {
   return row.title
 }
 export function matchScore(needle: string, haystack: string) {
-  const hay = haystack.toLowerCase()
-  const q = needle.toLowerCase()
+  return scoreText(needle.toLowerCase(), haystack.toLowerCase())
+}
+function scoreText(q: string, hay: string, words?: string[]) {
   if (!q) return 1
   if (hay === q) return 120
   if (hay.startsWith(q)) return 90 + Math.min(q.length, 10)
   if (hay.includes(' ' + q)) return 72
   if (hay.includes(q)) return 54
-  const tokens = q.split(/\s+/)
+  const tokens = words ?? q.split(/\s+/)
   if (tokens.length > 1 && tokens.every((w) => hay.includes(w))) return 40
   if (q.length < 3) return 0
   let start = -1
@@ -82,14 +84,18 @@ const groupByTitle = new Set([
   'console.cloud.google.com',
 ])
 
+function groupKey(host: string, title: string) {
+  return title && groupByTitle.has(host) ? host + '\n' + title.trim().toLowerCase() : undefined
+}
+
 function distinctPages(rows: Result[], choice?: string) {
   const keep = new Map<string, Result>()
   const skipped = new Set<Result>()
   for (const row of rows) {
     if (row.kind !== 'history' && row.kind !== 'tab') continue
     const host = hostOf(row.kind === 'tab' ? row.page.url : row.url)
-    if (!row.title || !groupByTitle.has(host)) continue
-    const key = host + '\n' + row.title.trim().toLowerCase()
+    const key = groupKey(host, row.title)
+    if (!key) continue
     const previous = keep.get(key)
     // Prefer a live tab over another visit, except for an explicit pick.
     if (!previous) keep.set(key, row)
@@ -346,8 +352,124 @@ function folders(data: Workspace, space: Space) {
   visit(space.pinned, space.name)
   return targets
 }
+function scorePage(fields: ReturnType<typeof searchFields>, q: string, tokens: string[]) {
+  return Math.max(
+    scoreText(q, fields.label, tokens),
+    fields.title ? scoreText(q, fields.title, tokens) : 0,
+    scoreText(q, fields.display, tokens),
+    scoreText(q, fields.url, tokens) * 0.76,
+  )
+}
+
+interface Candidate {
+  score: number
+  item: Result
+  group?: string
+}
+
+// Only the first five (or fifteen) distinct tabs can survive the final
+// ranking. Preserve stable ties and an extra representative per matching
+// history group. A low-scoring open document can still supersede a recent
+// visit to another URL with the same title, even below the visible cutoff.
+function bestTabs(
+  args: Query,
+  query: string,
+  typed: string | null,
+  used: Set<string>,
+  needed: Set<string>,
+) {
+  const { data, space, currentId, mode, history, memory, recent } = args
+  if (args.windowMode === 'little') return []
+  const active = tabById(data, currentId)
+  const split = mode === 'split' || mode === 'vertical'
+  const q = query.toLowerCase(),
+    tokens = q.split(/\s+/)
+  const recency = new Map(recent.map((id, i) => [id, 70 - i]))
+  const limit = q ? 15 : 5
+  const best: Candidate[] = []
+  const historyGroups = new Set<string>()
+  for (const row of history) {
+    const key = groupKey(hostOf(row.url), row.title || displayURL(row.url))
+    if (key) historyGroups.add(key)
+  }
+  const also: Candidate[] = []
+  for (const target of [
+    space,
+    ...data.spaces.filter((s) => s.id !== space.id && s.profileId === space.profileId && !split),
+  ]) {
+    const here = target.id === space.id
+    // Favorites are shared by the Profile and have already been visited
+    // in the current Space. Each live pane can be a distinct switch target.
+    const { rows, favorites } = tabIndex(data, target)
+    for (let i = here ? 0 : favorites; i < rows.length; i++) {
+      const row = rows[i]
+      const { tab, page, primary } = row
+      const { id } = tab
+      const multiple = tab.pages.length > 1
+      if (primary ? id === currentId : !q || (id === currentId && split)) continue
+      if (split && (active?.pages.length ?? 1) + tab.pages.length > MAX_PANES) continue
+      const name = q && primary && row.name ? scoreText(q, row.name, tokens) : 0
+      const score = q
+        ? page.url === typed
+          ? 140
+          : scorePage(searchFields(row), q, tokens)
+        : (recency.get(id) ?? (tab.sleeping ? 8 : 19))
+      const byName = primary && name > 0 && name >= score
+      let rank = byName ? name + (name >= 90 ? 9 : 0) : score
+      if (!rank) continue
+      if (needed.has(page.url)) used.add(page.url)
+      if (rank < 0) continue
+      if (q) rank += 5 + (memory?.choice === page.url ? 155 : 0)
+      const eligible = best.length < limit || rank > best[limit - 1].score
+      if (!eligible && !historyGroups.size) continue
+      const caption = pageCaption(page)
+      if (!eligible && !groupByTitle.has(caption.host)) continue
+      const asRow = !multiple || byName || !q
+      const title = asRow ? titleOf(tab) : caption.label
+      const group = groupKey(caption.host, title)
+      const keep = group && historyGroups.delete(group)
+      if (!eligible && !keep) continue
+      const entry: Candidate = {
+        score: rank,
+        group,
+        item: {
+          kind: 'tab',
+          id,
+          page,
+          title,
+          spaceId: target.id,
+          icon: asRow ? tab.icon : undefined,
+          subtitle: multiple && !here ? target.name : undefined,
+          trailing: split
+            ? 'Add to Split'
+            : multiple
+              ? 'Switch to Split View'
+              : here
+                ? 'Switch to Tab'
+                : target.name,
+        },
+      }
+      if (keep) also.push(entry)
+      if (!eligible) continue
+      if (group) {
+        const old = best.findIndex((row) => row.group === group)
+        if (old >= 0) {
+          if (best[old].score >= rank) continue
+          best.splice(old, 1)
+        }
+      }
+      let at = best.length
+      while (at > 0 && best[at - 1].score < rank) at--
+      best.splice(at, 0, entry)
+      if (best.length > limit) best.pop()
+    }
+  }
+  for (const row of also) if (!best.includes(row)) best.push(row)
+  return best
+}
+
 export function matches(args: Query): Result[] {
-  const { data, space, currentId, input, mode, history, recent, suggestions, site, memory } = args
+  const { data, space, currentId, input, mode, history, suggestions, site, memory } = args
   const profile = profileFor(
     data,
     space,
@@ -496,58 +618,14 @@ export function matches(args: Query): Result[] {
   if (site) return typed ? [{ kind: 'search', url: typed, title: q, trailing: site.name }] : []
   const address = asAddress(q)
   const used = new Set<string>()
-  const recency = new Map(recent.map((id, i) => [id, 70 - i]))
-  if (args.windowMode !== 'little')
-    for (const target of [
-      space,
-      ...data.spaces.filter((s) => s.id !== space.id && s.profileId === profile.id && !split),
-    ]) {
-      const here = target.id === space.id
-      // Favorites are shared by the Profile and have already been visited
-      // in this Space. Each live pane can be a distinct switch target.
-      for (const id of tabsIn(data, target, false, here)) {
-        const tab = tabById(data, id)!
-        const multiple = tab.pages.length > 1
-        if (id === currentId && (!q || !multiple || split)) continue
-        if (split && (active?.pages.length ?? 1) + tab.pages.length > MAX_PANES) continue
-        const selected = activePage(tab)
-        const name = q && tab.name && id !== currentId ? matchScore(q, tab.name) : 0
-        for (const page of tab.pages) {
-          const primary = page === selected
-          if (primary ? id === currentId : !q) continue
-          const label = pageLabel(page)
-          const pageScore = q
-            ? Math.max(
-                matchScore(q, label),
-                label === page.title ? 0 : matchScore(q, page.title),
-                matchScore(q, displayURL(page.url)),
-                matchScore(q, page.url) * 0.76,
-                typed === page.url ? 140 : 0,
-              )
-            : (recency.get(id) ?? (tab.sleeping ? 8 : 19))
-          const byName = primary && name > 0 && name >= pageScore
-          const score = byName ? name + (name >= 90 ? 9 : 0) : pageScore
-          if (!score) continue
-          used.add(page.url)
-          add(score + (q ? 5 : 0), {
-            kind: 'tab',
-            id,
-            page,
-            icon: !multiple || byName || !q ? tab.icon : undefined,
-            title: !multiple || byName || !q ? titleOf(tab) : label,
-            subtitle: multiple && !here ? target.name : undefined,
-            spaceId: target.id,
-            trailing: split
-              ? 'Add to Split'
-              : multiple
-                ? 'Switch to Split View'
-                : here
-                  ? 'Switch to Tab'
-                  : target.name,
-          })
-        }
-      }
-    }
+  const domain = args.complete === false ? undefined : popularAddress(q)
+  const needed = new Set(history.map((row) => row.url))
+  if (typed) needed.add(typed)
+  if (domain) {
+    needed.add(domain.url)
+    needed.add('https://www.' + domain.host + '/')
+  }
+  options.push(...bestTabs(args, q, typed, used, needed))
   for (const [i, row] of history.entries()) {
     if (used.has(row.url) || typed === row.url) continue
     used.add(row.url)
@@ -569,7 +647,6 @@ export function matches(args: Query): Result[] {
   }
   const answer = calculate(q)
   if (answer) add(180, { kind: 'answer', value: answer, title: answer, subtitle: q, trailing: 'Copy' })
-  const domain = args.complete === false ? undefined : popularAddress(q)
   // Root visits and live tabs win over a generic host. Keep the original
   // URL intact, even when the root was visited on the www subdomain.
   if (domain && !used.has(domain.url) && !used.has('https://www.' + domain.host + '/'))

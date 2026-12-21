@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { prepareTabSearch } from '../shared/tabSearch'
 import { savingPower } from '../shared/battery'
 import { libraryWidth } from '../shared/paging'
 import { edgeSpring } from '../shared/edge'
@@ -69,6 +70,22 @@ export function App() {
     }
   }, [root])
   const { space, page, primary, tab } = current(state)
+  const data = state.data
+  const canPrepare = state.options.mode === 'browser' && !state.intro && state.focused
+  useEffect(() => {
+    if (!canPrepare) return
+    const chunks = prepareTabSearch(data, space.profileId)
+    let id: number
+    function work(deadline: IdleDeadline) {
+      const start = performance.now()
+      while (deadline.timeRemaining() > 1 && performance.now() - start < 3) {
+        if (chunks.next().done) return
+      }
+      id = requestIdleCallback(work)
+    }
+    id = requestIdleCallback(work)
+    return () => cancelIdleCallback(id)
+  }, [canPrepare, data, space.profileId])
   // Most visits use selectTab. Selection can also come from a restored
   // window or another window deleting the tab this one was showing.
   const newlyShown =

@@ -197,15 +197,30 @@ function simplify(site: URL, title: string) {
   return title
 }
 
-const memo = new WeakMap<Bookmark, { url: string; title: string; label: string }>()
+interface Caption {
+  url: string
+  title: string
+  label: string
+  host: string
+  display: string
+}
+const memo = new WeakMap<Bookmark, Caption>()
 
-export function pageLabel(page: Bookmark) {
+// The Sidebar and Command Bar share a single parse of the live URL.
+// Object identity keeps the cache local to the page's lifetime.
+export function pageCaption(page: Bookmark) {
   const { url, title } = page
-  if (!title) return displayURL(url)
   const saved = memo.get(page)
-  if (saved && saved.url === url && saved.title === title) return saved.label
-  const site = title.length <= 4096 ? webURL(url) : null
-  const label = (site && simplify(site, title).trim()) || title
-  memo.set(page, { url, title, label })
-  return label
+  if (saved && saved.url === url && saved.title === title) return saved
+  const site = webURL(url)
+  const display = site ? site.host.replace(/^www\./, '') : displayURL(url)
+  const host = site?.hostname.replace(/^www\./, '') ?? ''
+  const label =
+    (title && title.length <= 4096 && site && simplify(site, title).trim()) || title || display
+  const caption = { url, title, label, display, host }
+  memo.set(page, caption)
+  return caption
+}
+export function pageLabel(page: Bookmark) {
+  return pageCaption(page).label
 }
