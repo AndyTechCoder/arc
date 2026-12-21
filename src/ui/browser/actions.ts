@@ -445,9 +445,12 @@ function runForTab(id: string, tab: Tab) {
     case 'pin':
       pin(tab)
       break
-    case 'favorite':
-      moveTo([tab.id], { spaceId, zone: 'favorites' })
+    case 'favorite': {
+      if (s.options.mode !== 'browser') return
+      const saved = current(s).profile.favorites.includes(tab.id)
+      void moveTo([tab.id], { spaceId, zone: saved ? 'pinned' : 'favorites' })
       break
+    }
     case 'replacePin':
       replacePin(tab.id)
       break

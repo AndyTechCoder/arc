@@ -2,9 +2,7 @@ import { watchPins } from './sidebar/renameOnPin'
 import { runExtension } from './browser/site'
 import { runScriptAction } from './browser/scripting'
 import { createRoot } from 'react-dom/client'
-import { webUIEntry } from '../shared/webUI'
 import { localFile } from '../shared/localFile'
-import { webURL } from '../shared/urls'
 import { shortcutIndex } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
 import { pagesToSleep, tabsForPages } from '../shared/pageRetention'
@@ -20,7 +18,7 @@ import {
   acceptPatch,
   current,
   followsSpace,
-  promotionSpace,
+  pageMenuState,
   get,
   init,
   request,
@@ -124,22 +122,8 @@ function trackWindow() {
       s.little === previous.little
     )
       return
-    const { tab, page, status } = current(s)
-    const paneCount = tab?.pages.length ?? 0
-    const stack = page && s.webUIHistory[page.id]
-    const menu = {
-      webUI: !!page && !!webUIEntry(page.url),
-      switching: s.panel?.kind === 'switcher',
-      web: !!page && !!webURL(page.url),
-      file: !!page && !!localFile(page.url),
-      easel: !!page?.url.startsWith('arc://easel/'),
-      pinned: !!page?.home,
-      peek: !!s.peek,
-      peekTarget: s.peek ? promotionSpace(s).id : undefined,
-      loading: !!status?.loading,
-      back: !!status?.back || !!stack?.index || !!tab?.referrerId,
-      forward: !!status?.forward || (!!stack && stack.index < stack.entries.length - 1),
-    }
+    const paneCount = current(s).tab?.pages.length ?? 0
+    const menu = pageMenuState(s)
     const signature = JSON.stringify(menu)
     const active = [...protectedHere(s)]
     if (

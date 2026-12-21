@@ -101,3 +101,39 @@ test('Profile actions address the requesting Profile in a new and an existing Se
   )
   await expect(manager.getByRole('button', { name: 'Add password' })).toBeVisible()
 })
+test('Favorite Tab and Unfavorite Tab keep the same guest and saved home', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const before = await d.snapshot()
+  const id = before.spaces[0].activeId!
+  await d.guest('document.querySelector("input").value="Trastevere"')
+  await choose(d, 'Favorite Tab', true)
+  await expect.poll(async () => (await d.snapshot()).profiles[0].favorites).toContain(id)
+  await d.ready('Hotel de Russie')
+  await choose(d, 'Unfavorite Tab', true)
+  await expect.poll(async () => (await d.snapshot()).spaces[0].pinned).toContain(id)
+  const after = await d.snapshot()
+  expect(after.profiles[0].favorites).not.toContain(id)
+  expect(after.spaces[0].activeId).toBe(id)
+  expect(after.items[id]).toMatchObject({ kind: 'tab', pages: [{ home: { url: d.url } }] })
+  expect(await d.guest('document.querySelector("input").value')).toBe('Trastevere')
+})
+
+test('the split conversion command names the resulting layout', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const currentAxis = async () => {
+    const data = await d.snapshot()
+    const item = data.items[data.spaces[0].activeId!]
+    return item.kind === 'tab' ? item.axis : undefined
+  }
+  await choose(d, 'Convert to Vertical Split View', true)
+  await expect.poll(currentAxis).toBe('vertical')
+  await choose(d, 'Convert to Horizontal Split View', true)
+  await expect.poll(currentAxis).toBe('horizontal')
+})

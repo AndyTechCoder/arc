@@ -1,0 +1,66 @@
+import type { WindowState } from './bridge'
+
+export type PageMenu = NonNullable<WindowState['menu']>
+
+// Only commands supported by the active surface are actionable. Both the
+// application menu and the Command Bar consume this same capability table.
+const documentActions = new Set([
+  'capture',
+  'captureFull',
+  'portrait',
+  'pictureInPicture',
+  'cast',
+  'save',
+  'print',
+  'find',
+  'findSelection',
+  'findNext',
+  'findPrev',
+  'jumpSelection',
+  'zoomIn',
+  'zoomOut',
+  'resetZoom',
+  'source',
+  'devtools',
+  'inspect',
+  'console',
+  'devMode',
+  'network',
+  'reload',
+  'forceReload',
+  'clearSiteCookies',
+  'clearSiteCache',
+])
+const fileActions = new Set([
+  'pictureInPicture',
+  'print',
+  'find',
+  'findSelection',
+  'findNext',
+  'findPrev',
+  'jumpSelection',
+  'zoomIn',
+  'zoomOut',
+  'resetZoom',
+  'devtools',
+  'inspect',
+  'console',
+  'network',
+  'reload',
+  'forceReload',
+])
+const settingsActions = new Set(['reload', 'forceReload', 'find'])
+const easelActions = new Set(['zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload'])
+export const pageCommands = [...documentActions, 'back', 'forward', 'stop']
+export function allowsPageCommand(id: string, page?: PageMenu, little = false) {
+  if (id === 'back' || id === 'forward')
+    return !!(page && (page.web || page.file || page.webUI) && (page[id] || (little && id === 'back')))
+  if (id === 'stop') return !!((page?.web || page?.file) && page.loading)
+  if (!documentActions.has(id)) return true
+  return !!(
+    page?.web ||
+    (page?.file && fileActions.has(id)) ||
+    (page?.webUI && settingsActions.has(id)) ||
+    (page?.easel && easelActions.has(id))
+  )
+}

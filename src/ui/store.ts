@@ -30,7 +30,9 @@ import {
   uid,
 } from '../shared/workspace'
 import { cloneTheme } from '../shared/themes'
-import { documentURL, routedSpace } from '../shared/urls'
+import type { PageMenu } from '../shared/pageCommands'
+import { webUIEntry } from '../shared/webUI'
+import { documentURL, routedSpace, webURL } from '../shared/urls'
 import { localFile } from '../shared/localFile'
 
 enablePatches()
@@ -298,6 +300,24 @@ export function current(s = state) {
   const page = s.peek ?? primary
   const status = page && s.awake[page.id]
   return { space, profile, tab, primary, page, status }
+}
+
+export function pageMenuState(s: BrowserState): PageMenu {
+  const { tab, page, status } = current(s)
+  const stack = page && s.webUIHistory[page.id]
+  return {
+    webUI: !!page && !!webUIEntry(page.url),
+    switching: s.panel?.kind === 'switcher',
+    web: !!page && !!webURL(page.url),
+    file: !!page && !!localFile(page.url),
+    easel: !!page?.url.startsWith('arc://easel/'),
+    pinned: !!page?.home,
+    peek: !!s.peek,
+    peekTarget: s.peek ? promotionSpace(s).id : undefined,
+    loading: !!status?.loading,
+    back: !!status?.back || !!stack?.index || !!tab?.referrerId,
+    forward: !!status?.forward || (!!stack && stack.index < stack.entries.length - 1),
+  }
 }
 
 // Window fullscreen with the Sidebar hidden keeps navigation on the

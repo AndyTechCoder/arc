@@ -1,3 +1,4 @@
+import { allowsPageCommand, type PageMenu } from './pageCommands'
 import { pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
 import type { ExtensionInfo } from './bridge'
@@ -7,7 +8,7 @@ import { calculate } from './calculator'
 import { chatSite, completeAddress, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import { asAddress, displayURL, hostOf, isShareURL, navigateTo } from './urls'
-import { activePage, MAX_PANES, profileFor, tabById, tabsIn, titleOf } from './workspace'
+import { activePage, MAX_PANES, MAX_FAVORITES, profileFor, tabById, tabsIn, titleOf } from './workspace'
 
 type Base = { title: string; subtitle?: string; trailing?: string }
 export type Result = Base &
@@ -120,6 +121,8 @@ interface Query {
   site?: SiteSearch
   actionsOnly: boolean
   windowMode?: Mode
+  menu?: PageMenu
+  fullscreen?: boolean
   promotionTarget?: ID
   littleProfile?: ID
   layout?: { sidebarHidden: boolean; toolbar: boolean; collapsed?: Record<ID, boolean> }
@@ -152,16 +155,32 @@ export function resultKey(result: Result) {
 
 // The application menu describes both toggle states in one title. The bar
 // names only the action a press would perform, in the current window.
-const blankDisabled = new Set([
+const regularOnly = new Set([
+  'newProfile',
+  'switchArc',
+  'managePasswords',
+  'manageSearch',
+  'importEasels',
+  'exportNotes',
+  'restoreData',
+  'joinMeeting',
+  'newEasel',
+  'manageSpaces',
+  'boosts',
+  'boost',
+  'shareBoost',
+  'archive',
+  'clearArchive',
+  'import',
+  'newNote',
+  'noteSplit',
   'pin',
   'favorite',
-  'moveTo',
   'newFolder',
   'expandFolders',
   'collapseFolders',
   'expandPins',
   'collapsePins',
-  'manageSpaces',
   'newSpace',
   'editSpace',
   'previousSpace',
@@ -170,33 +189,52 @@ const blankDisabled = new Set([
   'theme',
   'resetSpace',
 ])
-const pageRequired = new Set([
-  'close',
-  'duplicate',
+const incognitoDisabled = new Set([
+  'openExtensions',
+  'extensions',
+  'addExtension',
+  'moveTo',
+  'little',
+  'blank',
+])
+const littleDisabled = new Set([
+  'sidebar',
+  'toolbar',
+  'clearToday',
+  'previousTab',
+  'nextTab',
+  'switcher',
+  'reverseSwitcher',
+  'cycleBackward',
+  'cycleForward',
+  'reopen',
+])
+const tabOnly = new Set([
   'rename',
-  'mute',
-  'pin',
-  'favorite',
-  'print',
+  'reveal',
   'reset',
-  'reload',
-  'forceReload',
-  'source',
-  'back',
-  'forward',
-  'copy',
+  'mute',
+  'duplicate',
+  'favorite',
+  'pin',
+  'replacePin',
+  'noteSplit',
   'split',
-  'splitTop',
+  'vertical',
   'splitLeft',
   'splitRight',
+  'splitTop',
   'splitBottom',
-  'vertical',
-  'capture',
-  'portrait',
-  'pictureInPicture',
-  'cast',
-  'save',
+])
+const pageRequired = new Set([
+  'close',
+  'copy',
+  'markdown',
+  'quote',
+  'share',
   'moveTo',
+  'siteControls',
+  'captureVisible',
 ])
 const splitRequired = new Set([
   'focusNextPane',
@@ -212,9 +250,11 @@ const splitActions = ['split', 'splitTop', 'splitLeft', 'splitRight', 'splitBott
 function actionTitle(args: Query, action: Command) {
   const { id } = action
   const tab = tabById(args.data, args.currentId)
+  if (args.menu && !allowsPageCommand(id, args.menu, args.windowMode === 'little')) return
   if (id === 'newTab' || id === 'location' || (id === 'gptMessage' && !args.data.settings.chatGPT))
     return
   if (
+    !args.menu &&
     (id === 'clearSiteCache' ||
       id === 'clearSiteCookies' ||
       ((id === 'cast' || id === 'pictureInPicture') && args.windowMode !== 'little')) &&
@@ -224,31 +264,54 @@ function actionTitle(args: Query, action: Command) {
   if (
     id === 'shareBoost' &&
     (!tab ||
-      (args.windowMode && args.windowMode !== 'browser') ||
+      !args.data.settings.boosts ||
       !activeBoost(args.data, args.space.profileId, activePage(tab).url))
   )
     return
+  const mode = args.windowMode ?? 'browser'
+  const little = mode === 'little'
+  const peek = !!args.menu?.peek
+  if (mode !== 'browser' && regularOnly.has(id)) return
+  if (mode === 'incognito' && incognitoDisabled.has(id)) return
+  if (mode === 'blank' && id === 'moveTo') return
+  if (little && littleDisabled.has(id)) return
+  if ((!tab || peek) && tabOnly.has(id)) return
+  if (!tab && !(little && args.promotionTarget) && pageRequired.has(id)) return
+  if (splitRequired.has(id) && (peek || !tab || tab.pages.length < 2)) return
   if (
-    ['switchArc', 'managePasswords', 'manageSearch'].includes(id) &&
-    args.windowMode &&
-    args.windowMode !== 'browser'
+    tab &&
+    tab.pages.length >= MAX_PANES &&
+    (splitActions.includes(id) || id === 'vertical' || id === 'noteSplit')
   )
     return
-  if (args.windowMode === 'blank' && blankDisabled.has(id)) return
-  if (!tab && pageRequired.has(id) && args.windowMode !== 'little') return
-  if (splitRequired.has(id) && (!tab || tab.pages.length < 2)) return
-  if (tab && tab.pages.length >= MAX_PANES && (splitActions.includes(id) || id === 'vertical')) return
+  if (id === 'clearToday' && !args.space.today.length) return
+  if (id === 'clearArchive' && !args.data.archive.length) return
+  if (id === 'moveTo' && args.data.spaces.length === 1 && !args.space.pinned.length) return
+  if (id === 'boost' && (!args.data.settings.boosts || (args.menu && !args.menu.web))) return
+  if (id === 'captureVisible' && args.menu && !(args.menu.web || args.menu.file)) return
+  if (id === 'rename') return 'Rename Current Tab…'
+  if (id === 'favorite' && tab) {
+    const saved = profileFor(args.data, args.space).favorites
+    if (saved.includes(tab.id)) return 'Unfavorite Tab'
+    if (saved.length >= MAX_FAVORITES) return
+    return 'Favorite Tab'
+  }
+  if (id === 'flip' && tab)
+    return tab.axis === 'horizontal'
+      ? 'Convert to Vertical Split View'
+      : 'Convert to Horizontal Split View'
+  if (id === 'fullscreen') return args.fullscreen ? 'Exit Full Screen' : 'Enter Full Screen'
   if (id === 'expandPins' || id === 'collapsePins') {
     const collapsed = args.layout?.collapsed?.[args.space.id] ?? args.space.collapsed
     if (!args.space.pinned.length || (id === 'expandPins') !== collapsed) return
   }
   if (id === 'sidebar') return args.layout?.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'
   if (id === 'toolbar') {
-    if (tab && tab.pages.length > 1) return
+    if ((tab && tab.pages.length > 1) || (args.fullscreen && args.layout?.sidebarHidden)) return
     return args.layout?.toolbar ? 'Hide Toolbar' : 'Show Toolbar'
   }
   if (id === 'moveHere') {
-    if (args.windowMode !== 'little' && !args.promotionTarget) return
+    if (!args.promotionTarget) return
     const target = args.data.spaces.find((v) => v.id === args.promotionTarget) ?? args.space
     return 'Open in ' + target.name
   }
@@ -389,7 +452,13 @@ export function matches(args: Query): Result[] {
       )
         continue
       const count = memory?.usage[action.id] ?? 0
-      let score = q ? Math.max(matchScore(q, title), matchScore(q, action.aliases ?? '') * 0.9) : 1
+      const aliases =
+        action.id === 'favorite'
+          ? title === 'Unfavorite Tab'
+            ? 'remove from favorites'
+            : 'add to favorites star'
+          : (action.aliases ?? '')
+      let score = q ? Math.max(matchScore(q, title), matchScore(q, aliases) * 0.9) : 1
       if (!score) continue
       // Typing “history” offers View History above the literal search.
       if (q && title.toLowerCase() === 'view ' + q.toLowerCase()) score = 112

@@ -21,6 +21,7 @@ import { extensionKeys, namedExtensionCommands } from '../shared/extensionAction
 import { currentExtensions, refreshWhenChanged } from './extensionIndex'
 import { javascriptMenuItem } from './scripting/consent'
 import { extensionMenu } from './extensions'
+import { allowsPageCommand, pageCommands } from '../shared/pageCommands'
 import { accelerator, commandsById, menuShortcut } from '../shared/commands'
 import { languageName, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
@@ -92,8 +93,6 @@ export function syncViewMenu(ctx: WindowContext) {
   const browser = mode === 'browser'
   const space = spaceById(ctx.store.data, ctx.state.spaceId)
   const page = !!(paneCount || little)
-  const web = !!active?.web
-  const file = !!active?.file
   const peek = !!active?.peek
   const command = (id: string, enabled: boolean, label?: string, visible?: boolean) => {
     const item = menu.getMenuItemById(id)
@@ -133,65 +132,11 @@ export function syncViewMenu(ctx: WindowContext) {
     'resetSpace',
     browser && (space.pinned.length > 0 || !!profileFor(ctx.store.data, space).favorites.length),
   )
-  command('back', (web || file || !!active?.webUI) && (!!active?.back || !!little))
-  command('forward', (web || file || !!active?.webUI) && !!active?.forward)
-  command('stop', (web || file) && !!active?.loading)
+  for (const id of pageCommands) command(id, allowsPageCommand(id, active, !!little))
   command('clearArchive', ctx.store.data.archive.length > 0)
   // Share remains available in an empty Space. With no address to share
   // the Mac command quietly returns.
   command('share', main || little != null)
-  for (const id of [
-    'capture',
-    'captureFull',
-    'portrait',
-    'pictureInPicture',
-    'cast',
-    'save',
-    'print',
-    'find',
-    'findSelection',
-    'findNext',
-    'findPrev',
-    'jumpSelection',
-    'zoomIn',
-    'zoomOut',
-    'resetZoom',
-    'source',
-    'devtools',
-    'inspect',
-    'console',
-    'devMode',
-    'network',
-    'reload',
-    'forceReload',
-    'clearSiteCookies',
-    'clearSiteCache',
-  ])
-    command(
-      id,
-      web ||
-        (file &&
-          [
-            'pictureInPicture',
-            'print',
-            'find',
-            'findSelection',
-            'findNext',
-            'findPrev',
-            'jumpSelection',
-            'zoomIn',
-            'zoomOut',
-            'resetZoom',
-            'devtools',
-            'inspect',
-            'console',
-            'network',
-            'reload',
-            'forceReload',
-          ].includes(id)) ||
-        (!!active?.webUI && ['reload', 'forceReload', 'find'].includes(id)) ||
-        (!!active?.easel && ['zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload'].includes(id)),
-    )
   for (const id of ['split', 'vertical']) command(id, main && paneCount > 0 && paneCount < MAX_PANES)
   for (const id of ['removePane', 'separate', 'expandPane']) command(id, main && paneCount > 1)
   for (const id of ['theme', 'editSpace', 'profile', 'newSpace', 'previousSpace', 'nextSpace'])
