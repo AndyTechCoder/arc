@@ -70,3 +70,9 @@ export const applicationAction = (d: Desktop, id: string) =>
     const win = BaseWindow.getFocusedWindow() as Electron.BrowserWindow | null
     Reflect.apply(entry.click, entry, [{}, win, win?.webContents])
   }, id)
+export const dockAction = (d: Desktop, id: string) =>
+  d.app.evaluate(({ app }, id) => {
+    const entry = app.dock?.getMenu()?.getMenuItemById(id)
+    if (!entry?.enabled || !entry.visible) throw new Error('Unavailable Dock command ' + id)
+    Reflect.apply(entry.click, entry, [{}, null, undefined])
+  }, id)

@@ -1,4 +1,5 @@
 import { test, expect, mod, type Desktop } from './browser'
+import { dockAction } from './nativeMenu'
 import type { Page } from 'playwright'
 
 async function closeNative(d: Desktop, page: Page) {
@@ -554,4 +555,30 @@ test('Dock activation brings back the last browser with its draft when no window
     await trace.dispose()
     await win.dispose()
   }
+})
+test('the macOS Dock creates the requested window even when a different mode is key', async ({
+  desktop: d,
+}) => {
+  test.skip(process.platform !== 'darwin', 'Requires the native application Dock')
+  await d.skip()
+  const labels = await d.app.evaluate(({ app }) =>
+    app.dock?.getMenu()?.items.map((item) => (item.type === 'separator' ? '|' : item.label)),
+  )
+  expect(labels).toEqual([
+    'New Window',
+    'New Incognito Window',
+    '|',
+    'Show Little Arc Windows',
+    'Close Little Arc Windows',
+  ])
+  const open = async (id: string) => {
+    const wait = d.app.waitForEvent('window')
+    await dockAction(d, id)
+    const page = await wait
+    await expect(page.locator('.command input')).toBeVisible()
+    return page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).options.mode)
+  }
+  expect(await open('incognito')).toBe('incognito')
+  expect(await open('newWindow')).toBe('browser')
+  expect(d.app.windows()).toHaveLength(3)
 })

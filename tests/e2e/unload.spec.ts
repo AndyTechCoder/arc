@@ -1,5 +1,5 @@
 import { addStudioProfile } from './studio'
-import { pick } from './nativeMenu'
+import { dockAction, pick } from './nativeMenu'
 import { test, expect, primary, type Desktop } from './browser'
 
 type Dialogs = typeof globalThis & { asked: Electron.MessageBoxSyncOptions[] }
@@ -539,4 +539,57 @@ test('named Undo waits for the page to agree and Redo returns the tab only after
   await d.ready('Hotel de Russie')
   expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
   expect(await questions(d)).toHaveLength(2)
+})
+test('the macOS Dock restores Little Arc panels and a veto prevents a partial group close', async ({
+  desktop: d,
+}) => {
+  test.skip(process.platform !== 'darwin', 'Requires the native application Dock')
+  await d.skip()
+  const main = d.page
+  const offered = () =>
+    d.app.evaluate(({ app }) =>
+      ['showLittle', 'closeLittle'].map((id) => app.dock?.getMenu()?.getMenuItemById(id)?.enabled),
+    )
+  const archived = () =>
+    main.evaluate(async () =>
+      (await window.arc.request('bootstrap', undefined)).data.archive
+        .filter((row) => row.reason === 'little')
+        .map((row) => row.tab.pages[0].url)
+        .sort(),
+    )
+  expect(await offered()).toEqual([false, false])
+  const open = async (path: string, title: string) => {
+    const next = d.app.waitForEvent('window')
+    await main.evaluate((url) => window.arc.request('openWindow', { mode: 'little', url }), d.url + path)
+    d.page = await next
+    await d.ready(title)
+    return d.page
+  }
+  const first = await open('next', 'Italian Gardens')
+  const second = await open('', 'Hotel de Russie')
+  await expect.poll(offered).toEqual([true, true])
+  await answer(d, [0, 1])
+  await draft(d)
+  const a = await d.app.browserWindow(first),
+    b = await d.app.browserWindow(second)
+  await a.evaluate((w) => w.hide())
+  await b.evaluate((w) => w.hide())
+  await dockAction(d, 'showLittle')
+  await expect.poll(() => a.evaluate((w) => w.isVisible())).toBe(true)
+  await expect.poll(() => b.evaluate((w) => w.isVisible())).toBe(true)
+  await dockAction(d, 'closeLittle')
+  await verify(d, 1)
+  expect(await archived()).toEqual([])
+  expect(first.isClosed()).toBe(false)
+  expect(second.isClosed()).toBe(false)
+  const settled = Promise.all([first.waitForEvent('close'), second.waitForEvent('close')])
+  await dockAction(d, 'closeLittle')
+  await settled
+  d.page = main
+  await expect.poll(offered).toEqual([false, false])
+  await expect.poll(archived).toEqual([d.url, d.url + 'next'])
+  expect(await questions(d)).toHaveLength(2)
+  expect(main.isClosed()).toBe(false)
+  await a.dispose()
+  await b.dispose()
 })

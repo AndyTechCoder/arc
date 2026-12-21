@@ -24,6 +24,8 @@ function decide(entry: Document, timeout = false, context = entry.context) {
   if (guest.isDestroyed() || context.window.isDestroyed()) return true
   const origin = webURL(guest.getURL())?.origin ?? localFile(guest.getURL())?.title
   if (!origin) return true
+  if (context.window.isMinimized()) context.window.restore()
+  if (!context.window.isVisible()) context.window.show()
   return (
     dialog.showMessageBoxSync(context.window, {
       type: 'warning',
@@ -177,6 +179,46 @@ export function confirmPages(context: WindowContext, ids: string[]) {
   return confirm(candidates((entry) => entry.context.store === context.store && pages.has(entry.pageId)))
 }
 
+const closingGroup = new WeakSet<WindowContext>()
+
+// A single cancellation must leave every Little Arc window and its draft
+// intact. Use normal close events after all pages have agreed, so window
+// bounds, Archive entries and media cleanup follow the traffic lights.
+export async function closeLittleWindows(batch: WindowContext[]) {
+  if (quitting || checking || !batch.length) return
+  if (
+    deferDuringFocus(() => {
+      void closeLittleWindows(batch)
+    })
+  )
+    return
+  const targets = new Set(
+    batch.filter((ctx) => ctx.options.mode === 'little' && !ctx.promoted && !ctx.window.isDestroyed()),
+  )
+  const blocked = [...targets].find(sheetActive)
+  if (blocked) {
+    if (blocked.window.isMinimized()) blocked.window.restore()
+    blocked.window.show()
+    blocked.window.focus()
+    return
+  }
+  const inGroup = (entry: Document) => targets.has(entry.context)
+  const pending = candidates(inGroup)
+  const approved = new Map(pending.map((entry) => [entry, entry.generation]))
+  if (!(await confirm(pending)) || quitting) return
+  if (candidates(inGroup).some((entry) => approved.get(entry) !== entry.generation)) return
+  if ([...targets].some((ctx) => ctx.promoted || sheetActive(ctx))) return
+  for (const ctx of targets) {
+    if (ctx.window.isDestroyed()) continue
+    closingGroup.add(ctx)
+    try {
+      ctx.window.close()
+    } finally {
+      closingGroup.delete(ctx)
+    }
+  }
+}
+
 // Quit and window close wait for a single decision across all affected
 // documents. A cancellation must not remove one tab, snapshot a shorter
 // session, or leave the next attempt armed to bypass the page.
@@ -184,7 +226,8 @@ export function guardWindow(context: WindowContext) {
   const win = context.window
   let confirmed = false
   win.on('close', (event) => {
-    if (confirmed || quitting || context.promoted || event.defaultPrevented) return
+    if (confirmed || quitting || closingGroup.has(context) || context.promoted || event.defaultPrevented)
+      return
     if (
       deferDuringFocus(() => {
         if (!win.isDestroyed()) win.close()
