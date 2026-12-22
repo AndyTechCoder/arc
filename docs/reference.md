@@ -1183,13 +1183,19 @@ Chromium’s [TemplateURLData](https://github.com/chromium/chromium/blob/main/co
 
 The browser tests use local pages, a fresh Profile folder and intercepted search responses. They cover changing and restoring the default across both settings surfaces, shortcut deactivation, late suggestions, Instant Links and a switch followed by a relaunch.
 
-### Releasing a sidebar split
+### 0.17.0 · Split View, Incognito and Library Spaces
+
+The [0.16.0 desktop run](https://github.com/AndyTechCoder/arc/actions/runs/51037874535) passed the Linux suites and the two full Mac browser groups, including a retry for the local Cast receiver. It produced both disk images and launched the Intel build. GitHub cancelled two attempts to allocate the Apple Silicon runner before the installer checks could start.
+
+A [separate native run](https://github.com/AndyTechCoder/arc/actions/runs/51044685555) passed the narrow split measurements and nine nested frame capture cases. It recorded one failure on the video control flight. The observed horizontal coordinates went straight from 334 to 1590. Creating the controls and positioning the first frame both took time from the spring. The new clock starts after placement and advances by up to 50 ms per callback. The spring itself is unchanged at normal frame rates. The test still checks the positions of the real video window separately from the control surface.
+
+#### Releasing a sidebar split
 
 In the [Arc clip from the split comparison](https://github.com/VictorKildahl/cra/issues/1125), the insertion line clears on frame 161. The empty slot appears on frame 174. On frame 193 the pointer grows and the floating copy disappears. The two rows and the proposed half remain through frame 205. The joined row appears on frame 206, with the pane labels reaching full contrast by frame 210. This is a 60 fps recording of one Mac.
 
 The sidebar holds the two previous rows for 13 frames’ worth of time after release. These images are inert. Moving the live documents and recording the undo action happen on release. The hold ends on input or resize, and Reduce Motion skips it. The tests sample the presentation at 100 ms and compare title bounds, look for duplicate controls and measure the last tab before and after the scrollbar reaches its new limit. A second check puts the target two folders deep and measures both halves against its own width.
 
-### Managing Spaces without losing an active page
+#### Managing Spaces without losing an active page
 
 The [Spaces and Library measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) put the first card 139 points from the left edge. Each additional card adds 240 points plus a 24-point gap. Two cards occupy a 744.5-point Library, with 48 points of space above and below each card. The 29-point plus uses the same palette as the selected rail icon. The rail and the active page still move together, including at the halfway position of the 836-point swipe.
 
@@ -1198,3 +1204,5 @@ The December 1 observation of Arc 1.176.0 shows Clear on every occupied card at 
 The choice to protect a live selection behind the Library is a safety decision. Card Clear leaves the Library open. It preserves playing and shared pages, parked Peeks, edits reported by the page, multiple selections and selections in other windows. A batch that needs a leave confirmation checks the target Space, Profile, membership and page identities again after the prompt. Tabs opened or moved while the prompt was up stay put. Undo restores the original order in one step. The ordinary Clear shortcut can still include the foreground tab when no multiple selection is active.
 
 [The card test](../tests/e2e/spaceMenu.spec.ts) switches between two Spaces with a form in progress. [The window test](../tests/e2e/windowSession.spec.ts) exercises two different foreground tabs in one Space. [The selection test](../tests/e2e/sidebarSelection.spec.ts) plays a local audio file while clearing the other rows.
+
+A drag between Space cards stays inside the window. Only the original pointer can place the row. The line follows the upper or lower half of a tab. Dropping on the middle of a folder puts the row first and preserves its disclosure state, following the [Arc folder drop observation](https://github.com/VictorKildahl/cra/issues/266). The precise scroll speeds at the edges are estimates. The browser tests hold a tab at the lower edge of a 35-row list, then at the far edge of a seven-Space strip. A separate [cross-Profile test](../tests/e2e/unload.spec.ts) cancels the move with a live draft, then confirms it and checks the new Profile got a fresh document.

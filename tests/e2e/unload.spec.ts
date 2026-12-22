@@ -619,3 +619,44 @@ test('resetting every pin lets the live page veto the navigation before the addr
   await expect(d.page.locator('.side-row.current')).not.toHaveClass(/away/)
   await expect.poll(async () => (await questions(d)).length).toBe(2)
 })
+
+test('dragging a Library row across Profiles consults the live document before moving the tab', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await answer(d, [0, 1])
+  await draft(d)
+  const [first, second] = (await d.snapshot()).spaces
+  const row = first.activeId!
+  expect(first.profileId).not.toBe(second.profileId)
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Spaces', exact: true }).click()
+  const cards = p.locator('.manager-card')
+  const move = async () => {
+    const source = cards.first().locator('[data-entry="' + row + '"]')
+    await source.hover()
+    const to = (await cards.last().locator('[data-zone="today"]').boundingBox())!
+    await p.mouse.down()
+    await p.mouse.move(to.x + 60, to.y + 24, { steps: 12 })
+    await p.mouse.up()
+  }
+  await move()
+  await expect.poll(async () => (await questions(d)).length).toBe(1)
+  await expect(cards).toHaveCount(2)
+  expect((await d.snapshot()).spaces[0].today).toContain(row)
+  expect((await d.snapshot()).spaces[1].today).not.toContain(row)
+  expect(await d.guest("document.querySelector('input').value")).toBe('Unsent note')
+  await move()
+  await expect.poll(async () => (await d.snapshot()).spaces[1].today).toContain(row)
+  expect((await questions(d)).length).toBe(2)
+  await cards
+    .last()
+    .locator('[data-entry="' + row + '"]')
+    .click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Testing')
+})

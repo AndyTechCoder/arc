@@ -27,6 +27,7 @@ function CardList({ ids, pos }: { ids: string[]; pos: Position }) {
           <div key={id}>
             <button
               data-entry={id}
+              aria-expanded={folder ? (s.layout.folders[id] ?? item.open) : undefined}
               onPointerDown={(e) => beginCardDrag(e, id)}
               className="manager-item"
               onClick={() => {

@@ -85,6 +85,7 @@ function lift(source: HTMLElement, card: HTMLElement) {
   for (const node of copy.querySelectorAll('[id]')) node.removeAttribute('id')
   copy.classList.add('manager-lift')
   copy.style.cssText = card.style.cssText
+  copy.dataset.lightInk = card.dataset.lightInk
   Object.assign(copy.style, {
     width: box.width + 'px',
     height: box.height + 'px',
@@ -208,6 +209,7 @@ export function beginCardDrag(e: ReactPointer<HTMLButtonElement>, entry?: ID) {
     },
     listen,
   )
+  source.addEventListener('lostpointercapture', finish, listen)
   window.addEventListener('pointermove', move, listen)
   window.addEventListener('pointerup', release, listen)
   window.addEventListener('pointercancel', finish, listen)

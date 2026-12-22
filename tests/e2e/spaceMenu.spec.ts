@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, newSpace, openTab } from '../../src/shared/workspace'
 import { test, expect, mod } from './browser'
 import { pick } from './nativeMenu'
 
@@ -520,4 +523,51 @@ test('Spaces drags show their destination, cancel with Escape, and move within a
   await expect(deck).toHaveCount(0)
   await d.ready('Hotel de Russie')
   await expect(p.locator('.space-name')).toHaveText('Work')
+})
+
+test('holding a dragged Library tab at the edge scrolls a tall card and reaches an offscreen Space', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const space = data.spaces[0]
+  for (let i = 0; i < 5; i++) data.spaces.push(newSpace('Stop ' + i, space.profileId))
+  for (let i = 0; i < 35; i++) {
+    openTab(
+      data,
+      d.url + 'note' + i,
+      { spaceId: space.id, zone: 'today' },
+      'Note ' + i,
+      false,
+    ).sleeping = true
+  }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Spaces', exact: true }).click()
+  const deck = p.locator('.manager')
+  const cards = deck.locator('.manager-card')
+  const target = cards.last().locator('[data-zone="today"]')
+  const body = cards.first().locator('.manager-body')
+  const source = body.locator('[data-entry="' + space.today[0] + '"]')
+  await source.hover()
+  const box = (await body.boundingBox())!
+  const strip = (await deck.boundingBox())!
+  expect((await target.boundingBox())!.x).toBeGreaterThan(strip.x + strip.width)
+  await p.mouse.down()
+  await p.mouse.move(box.x + 98, box.y + box.height - 6, { steps: 6 })
+  await expect.poll(() => body.evaluate((area) => area.scrollTop)).toBeGreaterThan(170)
+  await p.mouse.move(strip.x + strip.width - 6, box.y + 110, { steps: 8 })
+  await expect
+    .poll(() => deck.evaluate((area) => area.scrollWidth - area.clientWidth - area.scrollLeft))
+    .toBeLessThan(2)
+  const landing = (await target.boundingBox())!
+  await p.mouse.move(landing.x + 58, landing.y + 90, { steps: 6 })
+  await expect(target).toHaveAttribute('data-drop', 'inside')
+  await p.mouse.up()
+  await expect.poll(async () => (await d.snapshot()).spaces.at(-1)?.today).toEqual([space.today[0]])
+  await expect(deck).toBeVisible()
+  expect((await d.snapshot()).spaces[0].today).toEqual(space.today.slice(1))
 })

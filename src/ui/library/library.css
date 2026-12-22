@@ -863,9 +863,13 @@
     0 8px 20px #0002;
 }
 .manager-item.manager-lift {
-  background: color-mix(in srgb, var(--panel) 74%, transparent);
+  backdrop-filter: blur(9px);
+  background: rgb(255 255 255 / 0.72);
   color: var(--ink);
   outline: 0.5px solid rgb(var(--rgb) / 0.08);
+}
+.manager-item.manager-lift[data-light-ink='true'] {
+  background: rgb(28 29 38 / 0.78);
 }
 .manager [data-lifted] {
   opacity: 0.32;

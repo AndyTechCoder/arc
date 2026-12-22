@@ -463,7 +463,9 @@ jobs:
     name: Verify the second installer
     needs: mac
     if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.mac.outputs.other-image != '' && needs.mac.outputs.other-sha != '' }}
-    runs-on: ${{ needs.mac.outputs.other-runner }}
+    # A queue cancellation on one ARM image should not send every retry
+    # back to the same pool. Both images mount and test the original DMG.
+    runs-on: ${{ needs.mac.outputs.other-runner == 'macos-15' && github.run_attempt == 1 && 'macos-26' || needs.mac.outputs.other-runner }}
     timeout-minutes: 26
     steps:
       - uses: actions/checkout@v6
