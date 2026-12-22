@@ -162,6 +162,8 @@ Type **Manage Search Settings** or **Manage Passwords** in the Command Bar. Both
 
 Open **Settings → Advanced → More Settings…** or type `arc://settings` in the Command Bar. Search for DNS, downloads, memory, site search or permissions. Under **Search engine → Manage search engines and site search** choose **Tab** or **Space or Tab** for site shortcuts. Try typing `youtube.com` in the Command Bar, then press the shortcut and type a query. **Site settings** applies to the current Profile. You can block requests for a permission by default and make exceptions for specific sites. **Use secure DNS** applies to all windows and starts with the system provider.
 
+Open `arc://about` for the directory of internal pages. Choose `arc://version` to check the running build, engine versions and architecture. Its copy button copies only the version string. Find and Print work inside both pages.
+
 In **More Settings → Appearance**, choose the default **Page zoom** for this Profile. Use ⌘+ and ⌘− to change a site, or ⌘0 to return to the Profile default. **Zoom levels** lists the sites you’ve changed. A pinch on the page zooms in temporarily without changing the saved percentage.
 
 For web PDFs, choose **More Settings → Privacy and security → Site settings → PDF documents**. Each Profile can open PDFs in Arc or download them. Sites can still supply an attachment. You can always open a saved PDF from Finder.

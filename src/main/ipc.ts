@@ -20,6 +20,7 @@ import { importSettings, cancelSettings } from './preferenceImport'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
+import { browserInfo } from './browserInfo'
 import { showEssential } from './essential'
 import { openManager, openSettingsManager, closeManager } from './savedDataWindow'
 import { actOnBuild, noticeFor, syncUpdateChecks } from './updateNotices'
@@ -214,6 +215,7 @@ export function serveIPC(
       for (const deliver of ctx.queue.splice(0)) deliver()
       if (ctx.options.mode === 'browser') setImmediate(syncUpdateChecks)
     },
+    browserInfo,
     bootstrap: (ctx) => {
       return {
         ...ctx.store.snapshot(),

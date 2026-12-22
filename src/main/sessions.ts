@@ -1,3 +1,4 @@
+import { browserAgent } from './browserInfo'
 import { noteCallPermission } from './documentPicture'
 import { knownBlocker } from '../shared/contentBlocking'
 import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
@@ -156,7 +157,7 @@ export function profileSession(ctx: WindowContext, profileId: ID): Session {
   const ses = session.fromPartition(partition(profileId, isPrivate))
   if (!initialized.has(ses)) {
     initialized.add(ses)
-    ses.setUserAgent(ses.getUserAgent().replace(/\s(?:arc-rebuilt|ArcRebuilt|Electron)\/\S+/gi, ''))
+    ses.setUserAgent(browserAgent(ses.getUserAgent()))
     ses.setSpellCheckerEnabled(ctx.store.data.settings.spellcheck)
     setupPermissions(ses, ctx, profileId)
     listenForDownloads(ses, profileId, (owner, guest, origin, answer) =>

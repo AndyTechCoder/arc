@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Arc Rebuilt</title>
+    <style>
+      html {
+        color-scheme: light;
+        color: #202124;
+        background: white;
+        font:
+          13px -apple-system,
+          BlinkMacSystemFont,
+          Arial,
+          sans-serif;
+      }
+      html[data-dark='true'] {
+        color-scheme: dark;
+        color: #e8eaed;
+        background: #202124;
+      }
+      ::highlight(hits) {
+        color: black;
+        background: #ffec87;
+      }
+      ::highlight(current) {
+        color: black;
+        background: #ffae46;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body:has(#version:not([hidden])) {
+        margin: 0;
+      }
+      #version {
+        margin: 10px auto 0;
+        width: 60%;
+        min-width: 800px;
+      }
+      aside {
+        float: right;
+        text-align: right;
+        width: 180px;
+        margin-left: 40px;
+        font-size: 0.7em;
+      }
+      aside img {
+        display: block;
+        margin: 0 0 4px auto;
+      }
+      table {
+        padding-top: 10px;
+        overflow-wrap: anywhere;
+      }
+      th {
+        text-align: right;
+        font-size: 0.9em;
+        padding-right: 5px;
+        vertical-align: top;
+        white-space: nowrap;
+      }
+      th::after {
+        content: ':';
+      }
+      td {
+        padding-left: 5px;
+        max-width: 430px;
+        vertical-align: bottom;
+        font-family: monospace;
+      }
+      button {
+        border: none;
+        background: transparent;
+        color: inherit;
+        border-radius: 2px;
+        cursor: pointer;
+        margin-left: 4px;
+        padding: 1px 6px;
+      }
+      button svg {
+        width: 1em;
+        height: 1em;
+        position: relative;
+        top: 0.15em;
+      }
+      button:hover {
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+      button:active {
+        background: color-mix(in srgb, currentColor 16%, transparent);
+      }
+      #announce {
+        position: fixed;
+        height: 1px;
+        width: 1px;
+        overflow: hidden;
+        clip-path: inset(100%);
+      }
+      @media print {
+        html[data-dark] {
+          color: black;
+          background: white;
+        }
+        button {
+          display: none;
+        }
+        #version {
+          width: 100%;
+          min-width: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="version" hidden>
+      <aside>
+        <img alt="Arc Rebuilt" width="128" height="128" />
+        Arc Rebuilt
+        <div>Independent browser project</div>
+      </aside>
+      <table aria-label="About Version">
+        <tbody>
+          <tr>
+            <th scope="row">Arc Rebuilt</th>
+            <td>
+              <span id="number"></span
+              ><button aria-label="Copy version string" title="Copy version string">
+                <svg
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  aria-hidden="true"
+                >
+                  <rect x="7" y="2" width="10" height="13" rx="1.6" />
+                  <path d="M4 5H3.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1H12" />
+                </svg>
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div id="announce" role="status"></div>
+    </main>
+    <main id="directory" hidden>
+      <h2>List of Arc URLs</h2>
+      <ul></ul>
+    </main>
+  </body>
+</html>

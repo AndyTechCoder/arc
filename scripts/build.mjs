@@ -57,6 +57,7 @@ const [, , main, ui] = await Promise.all([
       'updates.css',
       'essential.html',
       'about.html',
+      'information.html',
       'manager.html',
       'tasks.html',
       'picture.html',

@@ -10,7 +10,7 @@ import {
   siteSettingsEntry,
   type SettingsRoute,
 } from '../../src/shared/browserSettings'
-import { visitWebUI, webUIEntry } from '../../src/shared/webUI'
+import { browserPages, visitWebUI, webUIEntry } from '../../src/shared/webUI'
 import { dnsEndpoint, dnsProviders, resolverChoice, resolverOptions } from '../../src/shared/dns'
 
 test('Settings only accepts named routes and preserves the canonical subpage spelling', () => {
@@ -142,4 +142,27 @@ test('site settings identify one web origin in every navigation entry and never 
     'https://news.example?site=https://other.example',
   ])
     assert.equal(webUIEntry(path + value), undefined)
+})
+
+test('the internal directory lists working roots only and never recognizes debugging commands', () => {
+  for (const host of browserPages) {
+    const url = 'arc://' + host
+    assert.ok(internalURL(url), url)
+    assert.ok(asAddress(url), url)
+  }
+  assert.equal(asAddress('chrome://about'), 'arc://chrome-urls')
+  assert.equal(asAddress('chrome://version/'), 'arc://version')
+  for (const address of [
+    'arc://about/query',
+    'arc://version?profile=test',
+    'arc://chrome-urls#internal-debug-pages',
+    'arc://crash',
+    'arc://hang',
+    'arc://restart',
+    'arc://flags',
+  ]) {
+    assert.equal(webUIEntry(address), undefined)
+    assert.equal(internalURL(address), false)
+    assert.equal(asAddress(address), null)
+  }
 })

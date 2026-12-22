@@ -24,8 +24,30 @@ export function extensionsURL(view: string = 'list') {
   )
 }
 
+// Only roots that open a real utility, page or Library section are listed.
+// No developer crash commands or generic passthrough to Chromium.
+export const browserPages = [
+  'acknowledgements',
+  'archive',
+  'boosts',
+  'chrome-urls',
+  'credits',
+  'downloads',
+  'extensions',
+  'history',
+  'newtab',
+  'password-manager',
+  'settings',
+  'shortcuts',
+  'tasks',
+  'version',
+  'welcome',
+] as const
 type Entry = PageHistory['entries'][number]
 export function webUIEntry(url: string): Entry | undefined {
+  if (/^arc:\/\/version\/?$/i.test(url)) return { url: 'arc://version', title: 'About Version' }
+  if (/^arc:\/\/(?:about|chrome-urls)\/?$/i.test(url))
+    return { url: 'arc://chrome-urls', title: 'Arc URLs' }
   if (/^arc:\/\/credits\/?$/i.test(url)) return { url: 'arc://credits', title: 'Credits' }
   if (/^arc:\/\/acknowledgements\/?$/i.test(url))
     return { url: 'arc://acknowledgements', title: 'Acknowledgements' }

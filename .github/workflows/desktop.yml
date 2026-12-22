@@ -308,12 +308,16 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Measure sidebar and Boost editor at the reference sizes
+      - name: Check Profile links and collect browser, sidebar and Split View measurements
         if: inputs.mac_checks
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
-        run: node_modules/.bin/playwright test sidebarDetails.spec.ts boosts.spec.ts about.spec.ts credits.spec.ts popups.spec.ts -g 'the last Space|Boost wheel, fonts|about.spec.ts|credits.spec.ts|popups.spec.ts' --retries=0 --output=test-detail
+        run: |
+          node_modules/.bin/playwright test sidebarDetails.spec.ts boosts.spec.ts about.spec.ts credits.spec.ts popups.spec.ts \
+            browserInfo.spec.ts browserSettings.spec.ts commandActions.spec.ts savedData.spec.ts splitLayout.spec.ts splitDrop.spec.ts \
+            -g 'the last Space|Boost wheel, fonts|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts' \
+            --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
         with:

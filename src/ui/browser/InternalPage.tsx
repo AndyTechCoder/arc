@@ -89,7 +89,9 @@ export function InternalPage({ page, visible }: { page: Page; visible: boolean }
   if (page.url === 'arc://welcome' || page.url === 'arc://welcome/')
     return <Tour pageId={page.id} visible={visible} />
   if (page.url === 'arc://tasks') return <TaskManager />
-  if (page.url === 'arc://credits' || page.url === 'arc://acknowledgements')
+  if (
+    ['arc://credits', 'arc://acknowledgements', 'arc://version', 'arc://chrome-urls'].includes(page.url)
+  )
     return <Notices page={page} />
   if (doc) return <DocumentPage doc={doc} />
   if (page.url === 'arc://shortcuts')

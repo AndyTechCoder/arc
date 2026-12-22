@@ -6,6 +6,7 @@ import { languageName, languages, targetLanguage } from '../../shared/languages'
 import type { Appearance } from '../../shared/types'
 import type { JsonDisplay } from '../../shared/jsonDocument'
 import { exportFile } from '../setup/Import'
+import { openURL } from '../browser/navigation'
 import { execute, settings } from '../browser/actions'
 import { preference } from '../settings/Fields'
 import { notifyError, request, useUI } from '../store'
@@ -346,6 +347,9 @@ export function Other(props: SectionProps) {
             </button>
           </Row>
           <Jump label="About this build" action={() => execute('about')} />
+          <Jump label="Version information" action={() => openURL('arc://version')} />
+          <Jump label="Open source software" action={() => openURL('arc://credits')} />
+          <Jump label="Arc URLs" action={() => openURL('arc://chrome-urls')} />
           <Jump label="Report an issue" action={() => execute('contact')}>
             <ExternalLink size={17} />
           </Jump>

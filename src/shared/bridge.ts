@@ -57,6 +57,18 @@ export interface WindowOptions {
   command?: string
 }
 
+export interface BrowserInfo {
+  version: string
+  architecture: string
+  revision: string
+  system: string
+  engine: string
+  electron: string
+  javascript: string
+  userAgent: string
+  executable: string
+  profilePath?: string
+}
 export interface Bootstrap extends Snapshot {
   options: WindowOptions
   selected?: WindowSelections
@@ -291,6 +303,7 @@ export interface Requests {
   switchDisplay: [{ id: string; guestId: number; pageId: string; url: string }, boolean]
   scriptReply: [{ ticket: string; ok: boolean; id?: string }, void]
   bootstrap: [undefined, Bootstrap]
+  browserInfo: [undefined, BrowserInfo]
   listening: [undefined, void]
   openSettingsManager: [ID, boolean]
   openManager: [{ profileId: ID; section: import('./savedData').ManagerSection }, void]
