@@ -375,6 +375,8 @@ Leaving a tab hides its page and lets Chromium pause animation frames and limit 
 
 Memory Saver in More Settings → Performance unloads inactive pages while leaving their tabs in the sidebar. It starts at 30 minutes. Active pages, playback, calls, shared screens, parked previews and edited forms are protected. Several frequently updated apps stay live, including Notion, Slack workspaces, Google documents, Gmail, Outlook, Linear and some messaging sites. A live page can still run scripts and use the network. Close it to stop that document.
 
+With Memory Saver on, a background tab that keeps using most of a CPU core can pause before the idle deadline. The browser asks Chromium to freeze the page in memory. Selecting the tab resumes it. A site may need to reconnect to a server. Turning off Memory Saver also resumes paused tabs. No process samples are saved. The browser skips active downloads, captured pages, pages open in Developer Tools and any process it cannot attribute to a single tab.
+
 Auto-Archive follows the separate timer in Settings → Profiles. Pin a tab to keep it in the sidebar past that timer. Reloading a discarded page can reset in-page state.
 
 ### Little Arc site preferences

@@ -587,6 +587,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     visible,
     active,
     runtime?.ticket,
+    settings.sleepMinutes,
     settings.peek,
     settings.optionLittle,
     settings.captureGesture,

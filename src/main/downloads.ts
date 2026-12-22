@@ -26,7 +26,14 @@ import { listedScreenshots } from './libraryMedia'
 import { canOpenRecent, folderIdentity, RecentFolder } from './recentFolder'
 import { flightGeometry, type FolderRequest, type FolderResult } from '../shared/downloads'
 
-const running = new Map<ID, { item: DownloadItem; data: Download; owner: WindowContext }>()
+const running = new Map<
+  ID,
+  { item: DownloadItem; data: Download; owner: WindowContext; source: number }
+>()
+export function downloading(guest: WebContents) {
+  for (const entry of running.values()) if (entry.source === guest.id) return true
+  return false
+}
 const pointerDown = new WeakMap<WebContents, number>()
 
 // Keep navigation-initiated transfers out of the pointer animation. The
@@ -142,7 +149,7 @@ export function listenForDownloads(ses: Session, profileId: ID) {
             hostOf(guest.getURL()) || hostOf(item.getURL()),
           )
         : undefined
-    running.set(data.id, { item, data, owner: ctx })
+    running.set(data.id, { item, data, owner: ctx, source: guest.id })
     let launched = false
     const report = (confirmed = true) => {
       if (item.getSavePath()) {

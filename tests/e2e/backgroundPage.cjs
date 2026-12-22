@@ -9,6 +9,7 @@ const {
   ARC_FIRST_TAB: first,
   ARC_SECOND_TAB: second,
   ARC_PREVIEW_ID: page,
+  ARC_CPU_EDITOR: editor,
 } = process.env
 if (
   app.isPackaged ||
@@ -52,6 +53,12 @@ async function run() {
   ).webContents
   const throttling = shell.getBackgroundThrottling()
   const select = (id) => shell.executeJavaScript(`document.querySelector('[data-item="${id}"]').click()`)
+  if (editor) {
+    if (!/^[a-z0-9-]+$/.test(editor)) throw Error('Missing editor tab')
+    await highCPU(guest, loaded, select)
+    app.quit()
+    return
+  }
   const preview = () =>
     shell.executeJavaScript(
       `window.arc.request("previews", {ids:["${page}"]}).then(images=>images["${page}"])`,
@@ -103,3 +110,82 @@ app
     console.error(e)
     app.exit(1)
   })
+
+// Keep the actual browser clock, process ownership and lifecycle events.
+// Substitute only CPU samples to avoid burning a core for a minute in CI.
+async function highCPU(guest, loaded, select) {
+  const events = `window.events=[]
+  for(const name of ['freeze','resume'])document.addEventListener(name,()=>{
+    events.push(name)
+    if(name==='freeze')console.log('fixture frozen')
+  })
+  true`
+  await guest.executeJavaScript(events)
+  await guest.executeJavaScript(`
+    document.body.style.height='3000px'
+    scrollTo(0,600)
+    window.marker=Symbol('kept')
+    document.addEventListener('visibilitychange',()=>events.push(document.visibilityState))
+    true
+  `)
+  let frozen = false
+  guest.on('console-message', (event) => {
+    if (event.message === 'fixture frozen') frozen = true
+  })
+  await select(editor)
+  const editing = await loaded(url + 'editor')
+  await editing.executeJavaScript(events)
+  editing.focus()
+  await editing.executeJavaScript('document.querySelector("input").select()')
+  await editing.insertText('working text')
+  await until(
+    () => editing.executeJavaScript('document.querySelector("input").value==="working text"'),
+    'interactive edit',
+  )
+  await select(second)
+  const active = await loaded(url + 'next')
+  await active.executeJavaScript(events)
+  await until(
+    async () =>
+      (await guest.executeJavaScript('document.hidden')) &&
+      (await editing.executeJavaScript('document.hidden')),
+    'two background tabs',
+  )
+  const original = app.getAppMetrics.bind(app)
+  const pid = guest.getOSProcessId()
+  const counter = Number.isFinite(original().find((m) => m.pid === pid)?.cpu.cumulativeCPUUsage)
+  const ids = new Set([pid, editing.getOSProcessId(), active.getOSProcessId()])
+  let samples = 0
+  const start = performance.now()
+  app.getAppMetrics = () => {
+    samples++
+    const busy = (performance.now() - start) / 1000
+    return original().map((m) =>
+      ids.has(m.pid) ? { ...m, cpu: { ...m.cpu, cumulativeCPUUsage: busy } } : m,
+    )
+  }
+  while (!frozen && performance.now() - start < 70_000) await pause(100)
+  const waited = performance.now() - start
+  const pending = guest.executeJavaScript('Boolean(window.marker)')
+  const still = await Promise.race([pending.then(() => false), pause(350, true)])
+  const editorEvents = await Promise.race([editing.executeJavaScript('events'), pause(500, 'frozen')])
+  const activeEvents = await active.executeJavaScript('events')
+  await select(first)
+  await until(() => guest.executeJavaScript('!document.hidden'), 'resumed page')
+  const retained =
+    (await pending) && (await guest.executeJavaScript('scrollY===600 && typeof marker==="symbol"'))
+  console.log(
+    'ARC-VISIBILITY ' +
+      JSON.stringify({
+        counter,
+        waited,
+        samples,
+        still,
+        activeEvents,
+        editorEvents,
+        retained,
+        events: await guest.executeJavaScript('events'),
+        detached: !guest.debugger.isAttached(),
+      }),
+  )
+}

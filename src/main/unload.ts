@@ -1,3 +1,4 @@
+import { trackBackgroundPage, resumeBackgroundPage } from './backgroundCPU'
 import { deferDuringFocus } from './desktopFrame'
 import { whenDestroyed, whenMoved } from './windows'
 import { app, dialog, type WebContents } from 'electron'
@@ -47,6 +48,7 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
     entry.context = next
   })
   documents.set(guest, entry)
+  trackBackgroundPage(guest, pageId, () => entry.edited)
   whenDestroyed(guest, () => documents.delete(guest))
   guest.on('did-navigate', () => {
     entry.interactive = false
@@ -63,6 +65,7 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
     if (event.senderFrame === guest.mainFrame) {
       entry.interactive = true
       entry.edited = true
+      void resumeBackgroundPage(guest)
     }
   })
   // For real navigations Chromium runs the site's own handlers. Electron's
@@ -83,7 +86,10 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
 // another user input event. Preserve the idle-cleanup protection.
 export function resumeEdit(guest: WebContents) {
   const entry = documents.get(guest)
-  if (entry) entry.edited = true
+  if (entry) {
+    entry.edited = true
+    void resumeBackgroundPage(guest)
+  }
 }
 
 export function activeEdits(context: WindowContext) {
@@ -111,9 +117,11 @@ async function inspect(entry: Document) {
   let timer: NodeJS.Timeout | undefined
   try {
     return await Promise.race([
-      guest
-        .executeJavaScriptInIsolatedWorld(218, [{ code: '(' + wantsToStay.toString() + ')()' }])
-        .then((value) => value === true),
+      Promise.resolve(resumeBackgroundPage(guest)).then(() =>
+        guest
+          .executeJavaScriptInIsolatedWorld(218, [{ code: '(' + wantsToStay.toString() + ')()' }])
+          .then((value) => value === true),
+      ),
       new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), 1600)
       }),

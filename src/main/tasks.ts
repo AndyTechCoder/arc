@@ -1,4 +1,5 @@
-import { app, webContents, type WebContents } from 'electron'
+import { rendererProcesses } from './renderers'
+import { app, type WebContents } from 'electron'
 import { taskDocument } from './guests'
 import { fromGuest, send, type WindowContext } from './windows'
 import { observeTraffic, recentRate } from './taskTraffic'
@@ -33,33 +34,7 @@ function title(guest: WebContents) {
 // to an OS signal function. Only an admitted document in this workspace
 // can expose an action, and only when it has the renderer to itself.
 function snapshot(ctx: WindowContext) {
-  const sole = new Map<number, WebContents | null>()
-  const pages = new Map<number, WebContents[]>()
-  let complete = true
-  for (const guest of webContents.getAllWebContents()) {
-    if (guest.isDestroyed() || guest.isCrashed()) continue
-    try {
-      const pid = guest.getOSProcessId()
-      if (pid <= 0) continue
-      const group = pages.get(pid) ?? []
-      group.push(guest)
-      pages.set(pid, group)
-      for (const frame of guest.mainFrame.framesInSubtree) {
-        if (frame.detached) continue
-        const processId = frame.osProcessId
-        // An embedded webview is listed both under the browser frame and
-        // under its own contents. Count its real owner only once.
-        const owner = webContents.fromFrame(frame) ?? null
-        const prior = sole.get(processId)
-        if (prior === undefined) sole.set(processId, owner)
-        else if (prior !== owner) sole.set(processId, null)
-      }
-    } catch {
-      // A disappearing frame cannot supply a reliable process owner.
-      // Keep the list readable but wait for a complete sample to enable End.
-      complete = false
-    }
-  }
+  const { sole, pages, complete } = rendererProcesses()
   const records: RecordOfTask[] = []
   for (const metric of app.getAppMetrics()) {
     const { pid, type, creationTime, memory, cpu } = metric

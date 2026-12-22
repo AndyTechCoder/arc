@@ -1,3 +1,4 @@
+import { backgroundVisibility } from './backgroundCPU'
 import { dismissExtensionPopup } from './extensionWindow'
 import { noteDownloadGesture } from './downloads'
 import { savePage } from './savePage'
@@ -109,6 +110,14 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   appLinkFocus(guest, settings.active && settings.visible)
   setPreviewVisible(settings.id, settings.visible)
   guestPreferences.set(settings.id, settings)
+  backgroundVisibility(
+    guest,
+    ctx.options.mode === 'browser' &&
+      !!ctx.store.data.settings.sleepMinutes &&
+      !settings.visible &&
+      !settings.active &&
+      !settings.peekPage,
+  )
 }
 
 function bindInput(ctx: WindowContext, guest: WebContents) {
