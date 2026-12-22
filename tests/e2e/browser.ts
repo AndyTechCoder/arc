@@ -86,7 +86,10 @@ export class Desktop {
       }
     }
     this.page.setDefaultTimeout(7000)
-    await this.page.locator('.app').waitFor()
+    // The first window on a cold hosted Mac may be attached while its
+    // renderer is still starting. Give just the initial document the
+    // same budget as Electron startup, keeping interaction checks short.
+    await this.page.locator('.app').waitFor({ timeout: 20_000 })
     const browser = await this.app.browserWindow(this.page)
     // Cocoa can restore the original welcome frame as it orders the
     // window on screen. Resize only after the browser is visible, then

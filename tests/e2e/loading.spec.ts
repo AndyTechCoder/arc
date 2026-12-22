@@ -36,12 +36,32 @@ test('the first document can be stopped before response headers and a slow load 
   const server = await controlled()
   try {
     await d.skip()
+    const p = d.page
+    // The guest can take more than one pulse to make its first request
+    // on a cold Mac. Observe the actual bar from the start of navigation.
+    const pulse = await p.evaluateHandle(() => {
+      const sample: { frame?: DOMRect } = {}
+      const until = performance.now() + 15000
+      function measure() {
+        const node = document.querySelector('.load-track[data-phase="waiting"]:not([hidden])')
+        if (node) sample.frame = node.getBoundingClientRect()
+        if (!sample.frame && performance.now() < until) requestAnimationFrame(measure)
+      }
+      requestAnimationFrame(measure)
+      return sample
+    })
     await d.open(server.url + '/pending')
     const reply = await server.response('/pending')
-    const p = d.page
     const bar = p.getByRole('progressbar', { name: 'Loading page' })
-    await expect(bar).toHaveAttribute('data-phase', 'waiting')
-    await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 597, y: 3, width: 48, height: 4 })
+    await expect
+      .poll(() => pulse.evaluate((s) => s.frame?.toJSON()))
+      .toMatchObject({
+        x: 597,
+        y: 3,
+        width: 48,
+        height: 4,
+      })
+    await pulse.dispose()
     await expect(p.locator('.side-row.tab.current .row-title')).toHaveAttribute('data-tip', 'Untitled')
     await expect(p.locator('.address-body')).toHaveText('about:blank')
     await expect(p.getByLabel('Stop Loading', { exact: true })).toBeVisible()
