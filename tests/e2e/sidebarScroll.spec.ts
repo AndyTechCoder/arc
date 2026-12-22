@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
 import { THEMES } from '../../src/shared/themes'
-import { nativeCaptureAvailable, windowPixel } from './windowCapture'
+import { nativeCaptureAvailable } from './windowCapture'
 import { buildFixture } from './macFixture'
 
 // Use the same two Favorites, three folders, two tabs and window size
@@ -518,19 +518,19 @@ test('native window buttons return to the header baseline after setup and each r
     )
   const measure = async (label: string) => {
     await expect.poll(() => hover(false)).toBe(true)
-    await d.snap(info.outputPath('resting-buttons-' + label + '.png'))
-    const dim = await windowPixel(d, 20, 24)
-    expect(Math.abs(dim[0] - dim[1])).toBeLessThan(62)
+    const resting = info.outputPath('resting-buttons-' + label + '.png')
+    await d.snap(resting)
     expect(await hover(true)).toBe(true)
     const file = info.outputPath('window-buttons-' + label + '.png')
     await d.snap(file)
     const width = await p.evaluate(() => innerWidth)
     const result = await d.app.evaluate(
-      ({ nativeImage }, { file, width }) => {
+      ({ nativeImage }, { file, width, resting }) => {
         const image = nativeImage.createFromPath(file)
         const size = image.getSize()
         const pixels = image.toBitmap()
         const scale = size.width / width
+        const muted = nativeImage.createFromPath(resting).toBitmap()
         const samples = [0, 1, 2].map(() => ({ n: 0, x: 0, y: 0 }))
         for (let y = 0; y < 44 * scale; y++)
           for (let x = 0; x < 82 * scale; x++) {
@@ -553,14 +553,29 @@ test('native window buttons return to the header baseline after setup and each r
           }
         return {
           tahoe: parseInt(process.getSystemVersion(), 10) >= 26,
-          buttons: samples.map(({ n, x, y }) => ({ n, x: x / n, y: y / n })),
+          buttons: samples.map(({ n, x, y }) => {
+            const cx = x / n
+            const cy = y / n
+            const at = (offset: number) => {
+              const i = 4 * (Math.floor((cy + offset) * scale) * size.width + Math.floor(cx * scale))
+              return Array.from(muted.subarray(i, i + 3))
+            }
+            // Sample inside both halves of the resting disc and on
+            // the paint just outside it. A clear header is also gray.
+            const contrast = (offset: number) =>
+              at(offset).reduce((sum, v, j) => sum + Math.abs(v - at(Math.sign(offset) * 10)[j]), 0) / 3
+            return { n, x: cx, y: cy, color: at(0), top: contrast(-4), bottom: contrast(4) }
+          }),
         }
       },
-      { file, width },
+      { file, width, resting },
     )
     for (const [i, button] of result.buttons.entries()) {
       expect(button.n, label).toBeGreaterThan(50)
       expect(Math.abs(button.y - 24), label).toBeLessThan(0.55)
+      expect(Math.max(...button.color) - Math.min(...button.color), label).toBeLessThan(62)
+      expect(button.top, label).toBeGreaterThan(9)
+      expect(button.bottom, label).toBeGreaterThan(9)
       if (result.tahoe || !i) expect(Math.abs(button.x - 20 - i * 23), label).toBeLessThan(0.55)
     }
   }

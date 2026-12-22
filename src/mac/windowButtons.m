@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #include <node_api.h>
 #include <string.h>
+#include <math.h>
 
 // The buttons themselves stay in AppKit's title bar. Draw the quiet state
 // behind them, so option-click, long press, tiling, accessibility and hit
@@ -11,12 +12,58 @@
 @property(nonatomic, weak) NSButton *zoomButton;
 @property(nonatomic) BOOL lightInk;
 @property(nonatomic) BOOL tracking;
+@property(nonatomic) BOOL positioning;
+- (void)alignButtons;
 @end
 
 @implementation ArcRestingButtons
 
 - (NSView *)hitTest:(NSPoint)point { return nil; }
 - (BOOL)isAccessibilityElement { return NO; }
+
+// On Tahoe the title bar can also move *after* setWindowButtonPosition,
+// in the layout pass for a newly visible group. Match the centers in the
+// coordinate system of the sidebar and keep the hit targets native. Leave
+// the older OS spacing (and the system's ordering) intact.
+- (void)alignButtons {
+  NSWindow *window = self.window;
+  NSView *host = self.superview;
+  if (!window || !host || self.positioning ||
+      (window.styleMask & NSWindowStyleMaskFullScreen)) return;
+  NSButton *buttons[] = {self.closeButton, self.miniButton, self.zoomButton};
+  NSRect boxes[3];
+  for (int i = 0; i < 3; i++) {
+    NSButton *button = buttons[i];
+    if (button.window != window || !button.superview || button.hidden) return;
+    boxes[i] = [host convertRect:button.bounds fromView:button];
+  }
+  CGFloat pitch = (NSMidX(boxes[2]) - NSMidX(boxes[0])) / 2;
+  if (fabs(pitch) < 14 || fabs(pitch) > 30) return;
+  BOOL mirrored = pitch < 0;
+  BOOL tahoe = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26;
+  CGFloat origin = mirrored ? NSMaxX(host.bounds) - 20 : NSMinX(host.bounds) + 20;
+  CGFloat cy = host.isFlipped ? NSMinY(host.bounds) + 24 : NSMaxY(host.bounds) - 24;
+  if (tahoe) pitch = mirrored ? -23 : 23;
+
+  self.positioning = YES;
+  for (int i = 0; i < 3; i++) {
+    NSPoint goal = NSMakePoint(origin + i * pitch, cy);
+    if (fabs(goal.x - NSMidX(boxes[i])) < 0.25 && fabs(goal.y - NSMidY(boxes[i])) < 0.25) continue;
+    NSButton *button = buttons[i];
+    NSPoint center = [host convertPoint:goal toView:button.superview];
+    NSSize size = button.frame.size;
+    [button setFrameOrigin:NSMakePoint(center.x - size.width / 2, center.y - size.height / 2)];
+    boxes[i] = [host convertRect:button.bounds fromView:button];
+    self.needsDisplay = YES;
+  }
+  NSRect group = NSInsetRect(NSUnionRect(boxes[0], NSUnionRect(boxes[1], boxes[2])), -3, -3);
+  if (!NSEqualRects(group, self.frame) && NSContainsRect(host.bounds, group)) self.frame = group;
+  self.positioning = NO;
+}
+
+- (void)windowUpdated:(NSNotification *)note {
+  [self alignButtons];
+}
 
 - (void)setTracking:(BOOL)tracking {
   _tracking = tracking;
@@ -25,6 +72,7 @@
   self.closeButton.alphaValue = alpha;
   self.miniButton.alphaValue = alpha;
   self.zoomButton.alphaValue = alpha;
+  [self alignButtons];
   self.needsDisplay = YES;
 }
 
@@ -32,7 +80,12 @@
 - (void)mouseExited:(NSEvent *)event { self.tracking = NO; }
 
 - (void)viewWillMoveToWindow:(NSWindow *)window {
-  if (!window) self.tracking = YES;
+  if (!window) {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    self.closeButton.alphaValue = 1;
+    self.miniButton.alphaValue = 1;
+    self.zoomButton.alphaValue = 1;
+  }
   [super viewWillMoveToWindow:window];
 }
 
@@ -89,6 +142,9 @@ static void install(NSWindow *window, BOOL visible, BOOL lightInk) {
   group.zoomButton = zoom;
   group.lightInk = lightInk;
   [host addSubview:group];
+  [group alignButtons];
+  [NSNotificationCenter.defaultCenter addObserver:group selector:@selector(windowUpdated:)
+                                             name:NSWindowDidUpdateNotification object:window];
   NSPoint point = [group convertPoint:window.mouseLocationOutsideOfEventStream fromView:nil];
   group.tracking = NSPointInRect(point, group.bounds);
   NSTrackingAreaOptions options = NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways |
