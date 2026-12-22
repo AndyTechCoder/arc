@@ -85,6 +85,7 @@ export type GuestOp =
   | 'forward'
   | 'reload'
   | 'hardReload'
+  | 'recoverConnection'
   | 'stop'
   | 'devtools'
   | 'console'

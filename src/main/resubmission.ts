@@ -5,37 +5,97 @@ import { askSheet } from './sheets'
 import { taskDocument } from './guestInfo'
 import { fromGuest, send, whenMainNavigation, type WindowContext } from './windows'
 
-// Only remember the method of the main request. Chromium owns the
-// navigation entry and all form contents. Never copy or serialize them.
-const submitting = new WeakSet<WebContents>()
-const submittedDocuments = new WeakSet<WebContents>()
+// Remember main-frame methods only until commit. Chromium owns the form
+// data. A POST followed by a GET can be reloaded by hand, but is never
+// eligible for automatic recovery after a network change.
+const pending = new WeakMap<WebContents, { last: string; onlyGets: boolean }>()
+const offlineEntries = new WeakMap<WebContents, { url: string; index: number }>()
+const submittedDocuments = new WeakMap<WebContents, { failed: boolean }>()
 const offered = new WeakSet<WebContents>()
 
 export function mainRequest(guest: WebContents, method: string) {
-  // A 303 after a submission changes the last request to a normal GET.
-  if (method === 'POST') submitting.add(guest)
-  else submitting.delete(guest)
+  pending.set(guest, {
+    last: method,
+    onlyGets: method === 'GET' && pending.get(guest)?.onlyGets !== false,
+  })
 }
 
 export function watchSubmissions(guest: WebContents) {
   whenMainNavigation(guest, (event) => {
-    if (!event.isSameDocument) submitting.delete(guest)
+    if (!event.isSameDocument) pending.delete(guest)
+    offlineEntries.delete(guest)
   })
-  function commit(cacheMiss: boolean) {
-    if (cacheMiss || submitting.has(guest)) submittedDocuments.add(guest)
+  function commit(failure?: number) {
+    if (failure === -400 || pending.get(guest)?.last === 'POST')
+      submittedDocuments.set(guest, { failed: failure !== undefined })
     else submittedDocuments.delete(guest)
-    submitting.delete(guest)
+    pending.delete(guest)
   }
-  guest.on('did-navigate', () => commit(false))
-  guest.on('did-fail-load', (_, code, _description, _url, main) => {
+  guest.on('did-navigate', () => commit())
+  guest.on('did-fail-load', (_, code, _description, url, main) => {
+    if (!main || code === -3) return
+    if (code === -106 && pending.get(guest)?.onlyGets && webURL(url)) {
+      offlineEntries.set(guest, { url, index: guest.navigationHistory.getActiveIndex() })
+    } else offlineEntries.delete(guest)
     // An evicted history entry may have no network request until
     // Chromium receives a decision to submit the form again.
-    if (main && code !== -3) commit(code === -400)
+    commit(code)
+  })
+}
+
+// Called only after the trusted browser window comes online. Losing the
+// active tab or replacing a document invalidates a delayed recovery.
+export function recoverConnection(ctx: WindowContext, guest: WebContents, expectedURL?: string) {
+  const entry = offlineEntries.get(guest)
+  const doc = taskDocument(guest)
+  if (
+    !entry ||
+    entry.index < 0 ||
+    !doc?.active ||
+    ctx.state.activePageId !== doc.pageId ||
+    submittedDocuments.has(guest) ||
+    offered.has(guest) ||
+    pending.has(guest) ||
+    ctx.window.isDestroyed() ||
+    !ctx.window.isFocused() ||
+    guest.isCrashed() ||
+    guest.isLoadingMainFrame() ||
+    entry.index !== guest.navigationHistory.getActiveIndex() ||
+    entry.url !== expectedURL ||
+    guest.getURL() !== entry.url
+  )
+    return
+  offlineEntries.delete(guest)
+  guest.reload()
+}
+
+// A failed navigation can already have painted its Reload button before
+// Chromium finishes committing the error document. Wait for this load only.
+function errorPageReady(guest: WebContents) {
+  return new Promise<boolean>((resolve) => {
+    const off = whenMainNavigation(guest, cancel)
+    const timeout = setTimeout(cancel, 4000)
+    guest.once('did-stop-loading', ready)
+    guest.once('destroyed', cancel)
+    function ready() {
+      finish(true)
+    }
+    function cancel() {
+      finish(false)
+    }
+    function finish(loaded: boolean) {
+      off()
+      clearTimeout(timeout)
+      guest.off('did-stop-loading', ready)
+      guest.off('destroyed', cancel)
+      resolve(loaded)
+    }
   })
 }
 
 export async function reloadPage(ctx: WindowContext, guest: WebContents, ignoreCache: boolean) {
-  if (!submittedDocuments.has(guest)) {
+  const submission = submittedDocuments.get(guest)
+  if (!submission) {
     if (ignoreCache) guest.reloadIgnoringCache()
     else guest.reload()
     return
@@ -45,7 +105,7 @@ export async function reloadPage(ctx: WindowContext, guest: WebContents, ignoreC
   const url = guest.getURL()
   const origin = webURL(url)?.origin
   const index = guest.navigationHistory.getActiveIndex()
-  if (!doc?.active || !origin || index < 0 || guest.isLoadingMainFrame()) return
+  if (!doc?.active || !origin || index < 0) return
   const sameEntry = () =>
     !guest.isDestroyed() &&
     !guest.isCrashed() &&
@@ -57,12 +117,14 @@ export async function reloadPage(ctx: WindowContext, guest: WebContents, ignoreC
     guest.getURL() === url &&
     guest.navigationHistory.getActiveIndex() === index &&
     !guest.isLoadingMainFrame() &&
-    submittedDocuments.has(guest)
+    submittedDocuments.get(guest) === submission
 
   const id = randomUUID()
   const marker = JSON.stringify(id)
   offered.add(guest)
   try {
+    if (guest.isLoadingMainFrame() && (!submission.failed || !(await errorPageReady(guest)))) return
+    if (!sameEntry()) return
     // Bind Continue to this specific document, even across a replacement
     // at the same address. This isolated world is separate from site code.
     await guest.executeJavaScriptInIsolatedWorld(403, [{ code: 'globalThis.pendingReload = ' + marker }])

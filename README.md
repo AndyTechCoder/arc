@@ -148,7 +148,7 @@ With **Tidy Downloads** enabled, Arc Rebuilt can give automatically saved docume
 
 Enable **Settings → Max → ChatGPT in the Command Bar** for ⌥⌘G, or type `gpt` followed by Tab in the Command Bar. Return opens the prompt on ChatGPT’s website. The prompt appears in the address and in local history. See [what is sent](docs/privacy.md#what-happens-when-you-type).
 
-A network error keeps its place in Back and Forward. Select **Details** for connection help. On a certificate warning, **Advanced** can show the issuer, subject and dates. A failed connection can’t be approved there. If reloading a page would send a form again, the browser asks first. Press Return or Escape to cancel. Choose **Continue** only if you intend to repeat the action.
+A network error keeps its place in Back and Forward. After **No internet**, the active tab tries once when the connection returns if the page used an ordinary GET request. Background tabs wait for you to select them. Select **Details** for connection help. On a certificate warning, **Advanced** can show the issuer, subject and dates. A failed connection can’t be approved there. If reloading a page would send a form again, the browser asks first. Press Return or Escape to cancel. Choose **Continue** only if you intend to repeat the action.
 
 If the active page stops responding, **Wait** gives it time to recover. Return and Escape both wait. **Exit Page** can discard unsaved work. It’s available only when the page has its own renderer. If a tab crashes, click the inline **reload** link to resume browsing with its Back history intact.
 

@@ -70,10 +70,22 @@ test('reloading a submitted form waits for confirmation', async ({ desktop: d },
     expect(site.count()).toBe(2)
     await d.guestClick('a')
     await d.ready('Next')
+    // The error surface may arrive before the guest's did-stop-loading.
+    // Press Reload on its very first render, without waiting for a frame.
+    await p.evaluate(() => {
+      const first = new MutationObserver(() => {
+        const button = document.querySelector<HTMLButtonElement>(
+          '.page-frame.visible .network-error button',
+        )
+        if (button?.textContent !== 'Reload') return
+        first.disconnect()
+        button.click()
+      })
+      first.observe(document.body, { childList: true, subtree: true })
+    })
     await p.getByRole('button', { name: 'Back', exact: true }).first().click()
     const failed = p.locator('.page-frame.visible .load-failed')
     await expect(failed).toContainText('ERR_CACHE_MISS')
-    await failed.getByRole('button', { name: 'Reload' }).click()
     await expect(sheet).toBeVisible()
     expect(site.count()).toBe(2)
     await proceed.click()

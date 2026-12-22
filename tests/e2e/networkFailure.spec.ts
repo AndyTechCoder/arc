@@ -5,7 +5,7 @@ import { createServer as secureServer } from 'node:https'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { AddressInfo } from 'node:net'
-import { test, expect } from './browser'
+import { test, expect, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
 
 test('Back works from a failed navigation and Reload keeps a single entry after recovery', async ({
@@ -196,14 +196,8 @@ test('a redirect loop offers site settings without clearing data', async ({ desk
   }
 })
 
-test('offline instructions clear on a successful retry without losing the address', async ({
-  desktop: d,
-}, info) => {
-  await d.skip()
-  const p = d.page
-  await d.open(d.url + 'elsewhere')
-  await d.ready('Around Rome')
-  const id = await p
+async function offlineGuest(d: Desktop) {
+  const id = await d.page
     .locator('.page-frame.active webview')
     .evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
   async function offline(enabled: boolean) {
@@ -224,6 +218,17 @@ test('offline instructions clear on a successful retry without losing the addres
       { id, enabled },
     )
   }
+  return offline
+}
+
+test('offline instructions clear on a successful retry without losing the address', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  const offline = await offlineGuest(d)
   await applicationAction(d, 'dark')
   await offline(true)
   const failed = p.locator('.page-frame.visible .load-failed')
@@ -269,3 +274,73 @@ test('a refused connection offers details and edits the failed URL in the Comman
   await d.ready('Hotel de Russie')
   await expect(failed).toHaveCount(0)
 })
+
+for (const { method, background, result } of [
+  { method: 'GET', result: 'recovers the failed GET in its existing history entry' },
+  { method: 'GET', background: true, result: 'waits for the failed tab to become active' },
+  { method: 'POST', result: 'leaves a failed POST alone until explicit Reload' },
+]) {
+  test('coming online ' + result, async ({ desktop: d }) => {
+    await d.skip()
+    await d.open(d.url + 'elsewhere')
+    await d.ready('Around Rome')
+    const p = d.page
+    const offline = await offlineGuest(d)
+    const failed = p.locator('.page-frame.visible .load-failed')
+    const session = await p.context().newCDPSession(p)
+    const connect = (offline: boolean) =>
+      session.send('Network.overrideNetworkState', {
+        offline,
+        latency: 0,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+      })
+    await session.send('Network.enable')
+    await connect(true)
+    await expect.poll(() => p.evaluate(() => navigator.onLine)).toBe(false)
+    try {
+      await offline(true)
+      try {
+        await d.guest(
+          method === 'GET'
+            ? "location.assign('/')"
+            : "(()=>{const form=document.createElement('form');form.method='post';form.action='/';document.body.appendChild(form);form.submit()})()",
+        )
+        await expect(failed).toContainText('ERR_INTERNET_DISCONNECTED')
+      } finally {
+        await offline(false)
+      }
+      const tab = await p.locator('.side-row.current').getAttribute('data-item')
+      if (background) {
+        await p.getByRole('button', { name: 'Getting Started', exact: true }).first().click()
+        await expect(failed).toHaveCount(0)
+      }
+      await connect(false)
+      await expect.poll(() => p.evaluate(() => navigator.onLine)).toBe(true)
+      if (background) {
+        await p.waitForTimeout(1400)
+        await expect(p.locator('.page-frame .load-failed')).toContainText('ERR_INTERNET_DISCONNECTED')
+        await p.locator('.side-row[data-item="' + tab + '"]').click()
+      }
+      if (method === 'POST') {
+        // Outlast the one-second window for any queued automatic retry.
+        await p.waitForTimeout(1500)
+        await expect(failed).toContainText('ERR_INTERNET_DISCONNECTED')
+        const sheet = p.getByRole('dialog', { name: 'Confirm Form Resubmission' })
+        await expect(sheet).toHaveCount(0)
+        await failed.getByRole('button', { name: 'Reload' }).click()
+        await expect(sheet).toBeVisible()
+        await p.keyboard.press('Escape')
+        await expect(sheet).toHaveCount(0)
+      } else {
+        await expect(failed).toHaveCount(0, { timeout: 5000 })
+        await d.ready('Hotel de Russie')
+        expect(await d.guest('location.href')).toBe(d.url)
+      }
+      await p.getByRole('button', { name: 'Back', exact: true }).first().click()
+      await d.ready('Around Rome')
+    } finally {
+      await session.detach()
+    }
+  })
+}

@@ -105,6 +105,35 @@ export function NetworkError({
   const { title, message: summary, help } = networkFailure(error.code, reason)
   const certificate = help === 'certificate'
   const offline = help === 'offline'
+  const [reconnected, setReconnected] = useState(false)
+  const ready = useUI((s) => reconnected && s.focused && !s.panel && current(s).page?.id === id)
+  useEffect(() => {
+    if (!offline) return
+    const network = () => setReconnected(navigator.onLine)
+    window.addEventListener('online', network)
+    window.addEventListener('offline', network)
+    return () => {
+      window.removeEventListener('online', network)
+      window.removeEventListener('offline', network)
+    }
+  }, [offline])
+  useEffect(() => {
+    if (!ready) return
+    // Wait a second for interfaces to settle. Changing documents, going
+    // offline again, or switching away cancels the pending retry.
+    const timer = setTimeout(() => {
+      setReconnected(false)
+      const state = get()
+      if (
+        navigator.onLine &&
+        state.focused &&
+        current(state).page?.id === id &&
+        state.awake[id]?.error === error
+      )
+        void guestAction('recoverConnection', pageById(state, id), undefined, error.url)
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [ready, id, error])
   const action = certificate ? (back ? 'Back to safety' : 'Close Tab') : 'Reload'
   const toggle = certificate
     ? expanded

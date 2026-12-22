@@ -54,7 +54,7 @@ import { setPreviewVisible, watchPreview } from './previews'
 import { guestPreferences, launches, type Launch } from './guestInfo'
 import { watchResponsiveness } from './responsiveness'
 import { watchCertificateFailure } from './failedCertificate'
-import { reloadPage, watchSubmissions } from './resubmission'
+import { recoverConnection, reloadPage, watchSubmissions } from './resubmission'
 
 const mac = process.platform === 'darwin'
 
@@ -685,6 +685,9 @@ export async function operateGuest(
       break
     case 'forward':
       if (history.canGoForward()) history.goForward()
+      break
+    case 'recoverConnection':
+      recoverConnection(ctx, guest, expectedURL)
       break
     case 'reload':
     case 'hardReload': {
