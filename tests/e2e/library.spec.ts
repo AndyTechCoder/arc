@@ -5,16 +5,26 @@ import { applicationAction } from './nativeMenu'
 import { expect, test, primary } from './browser'
 
 test('downloads, Archive filters and restoring a tab', async ({ desktop: d }, info) => {
+  test.setTimeout(75_000)
   const p = d.page
   await d.skip()
   await d.app.evaluate(({ app }, profile) => app.setPath('downloads', profile), d.profile)
   await d.open()
   await d.ready('Hotel de Russie')
-  await d.guest('document.getElementById("file").click()')
-  await expect(p.locator('.download-bin')).toHaveAttribute('data-file', 'Rome.txt')
-  await expect
-    .poll(() => readFile(join(d.profile, 'Rome.txt'), 'utf8').catch(() => ''))
-    .toBe('Travel journal')
+  await d.guestClick('#file')
+  // File finalization can outlive a short locator timeout on macOS.
+  // Observe the transient bin as soon as it lands, in parallel with
+  // the file check so either failure identifies the missing step.
+  await Promise.all([
+    expect
+      .poll(() => readFile(join(d.profile, 'Rome.txt'), 'utf8').catch(() => ''), { timeout: 25_000 })
+      .toBe('Travel journal'),
+    p.waitForFunction(
+      () => document.querySelector<HTMLElement>('.download-bin')?.dataset.file === 'Rome.txt',
+      undefined,
+      { timeout: 25_000 },
+    ),
+  ])
   await d.guestKey('W', [primary])
   await expect(p.locator('.page-frame.visible')).toHaveCount(1)
   await expect(p.locator('.side-row.current')).toContainText('Getting Started')
