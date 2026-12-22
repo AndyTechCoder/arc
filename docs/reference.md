@@ -1103,6 +1103,12 @@ In the same run the initial “My Boost” label covered the equivalent of 267 a
 
 On the [macOS 15 check](https://github.com/AndyTechCoder/arc/actions/runs/51013794467), the live title measured 195.35 and 201.18 pt² at 1× and 2×. Its mean absolute brightness error in a 71 × 26 pt crop fell from 12.63 to 3.03 at 1× and from 12.79 to 3.02 at 2×. This compares grayscale images at 2× with 0.4 pt smoothing. With the same settings, the advanced and menu views at 2× improved from 13.66 and 15.29 to 3.13 and 4.78.
 
+### 0.15.0 · About Arc, managed Macs and pop-ups
+
+The [0.14 desktop run](https://github.com/AndyTechCoder/arc/actions/runs/51014222881) built both Mac disk images. The Intel installer launched from its mounted image and after copying. The native run passed 511 unit tests and 115 selected browser tests. The full Mac groups passed 357 and 350 browser tests, including two retries. Three Linux notification tests timed out waiting for the notification service. The next build explicitly installs and checks libnotify as well as running a private D-Bus service.
+
+A [focused macOS 15 check](https://github.com/AndyTechCoder/arc/actions/runs/51021302767) passed 82 cases. The AppKit video control moved from x = 334 to x = 1590 on the test display, settling at 1584, 1586, 1587, 1588, 1589 and 1590. With Reduce Motion it appeared directly at 1590. Those are observations on one test display, not constants used by the animation.
+
 ### Managed Arc Max
 
 The [March 28, 2024 notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) and Arc 1.178.2 identify the key `arcMaxDisabledByOrgPolicy`. Arc Rebuilt honors the [managed Boolean on macOS](privacy.md#managed-macs). The Mac test substitutes a changed result from the policy reader in a disposable browser process. It covers an in-flight search, a second request, opening Settings while restricted and restoration of two independent choices. No enterprise management profile is installed during testing.
@@ -1119,6 +1125,8 @@ The [August 28, 2025 release notes](https://resources.arc.net/hc/en-us/articles/
 
 Arc Rebuilt uses a single, separately focusable window with 360 × 230 pt of content and a system title bar. It displays the selected app icon, its own name, build and actual Chromium engine version, plus an independence statement. Its links open the Chromium project, Chromium credits and app acknowledgements. During first launch these open in a separate temporary window so reading a notice does not mark setup as complete.
 
+On the [macOS 15 test branch](https://github.com/AndyTechCoder/arc/actions/runs/51025437546), the updated capture measured 360 × 258 pt. Against the 1× reference, version pixels start at y = 142 and 156 in both. The first link covers (171, 200) through (224, 210) in both. The second and third link lines begin at x = 97 and 136, and their right edges differ from the original by one point. The icon is the project's own artwork.
+
 ### Blocked pop-ups
 
 Arc 1.178.2 exposes a blocked-window list to its interface, and site settings distinguish pop-ups from content blocking. I could not confirm the exact badge or menu pixels in an authenticated original window. The crossed-out window beside the address and the menu for selecting a blocked URL are approximations.
@@ -1126,3 +1134,9 @@ Arc 1.178.2 exposes a blocked-window list to its interface, and site settings di
 In Arc Rebuilt the [window-open handler](https://www.electronjs.org/docs/latest/api/web-contents#contentssetwindowopenhandlerhandler) makes the decision before creating a child. Electron 45 does not expose Chromium’s activation flag there. The browser therefore consumes one recent native gesture per new window. Its timing and cross-frame behavior can differ from Chromium. [The permission rules and list lifetime](privacy.md#pop-ups) apply to regular tabs, Little Arc, Peek and Split View.
 
 Tests use real button clicks and key presses, then exercise a second scripted open, a submitted form with a local receiving server, a named window, an initially blank document, a site-sized window, settings exceptions and a real private desktop notification. The menu exposes no request body. A blocked list cannot be reopened after navigation by a late menu callback.
+
+### Native page recovery
+
+During a resize, the Find bar must stay above the website. A delayed or failed video feed could undo the clip after a fallback image had already appeared. A fixture delays the first frame, raises a playback error and resizes the window after reconnection. Before the fix the page started at y = 44 and covered Find. Afterwards its top edge stayed at y = 117 until Find closed.
+
+In one Linux capture of the Zap tool the selection returned to its original position after layout but the page image stayed 16 pt below it. A regression test pauses the page video, shifts a selected link by 16 pt and changes the background color. If layout or scroll settles and no frame arrives for 180 ms, Zap refreshes that page’s image. The test samples the window pixels before and after the change, then restarts the live track and checks that the extra image is gone.
