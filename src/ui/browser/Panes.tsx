@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEven
 import { Expand, Columns2, PhoneOff, X } from 'lucide-react'
 import type { ID, Page, Tab } from '../../shared/types'
 import { toolbarPalette } from '../../shared/toolbar'
-import { documentURL, webURL } from '../../shared/urls'
-import { previewText } from '../../shared/linkPreview'
+import { documentURL } from '../../shared/urls'
+import { LinkPreview } from './LinkPreview'
 import { beginPaneDrag } from './paneDrag'
 import { paneGap, paneLengths, previewPaneOrder, samePaneLayout } from '../../shared/splitLayout'
 import { SplitDivider, type PaneSizing } from './SplitDivider'
@@ -35,32 +35,6 @@ function seam(target: Layout, index: number) {
   const start = origin(target, index) - paneGap
   return target.axis === 'vertical' ? { top: start } : { left: start }
 }
-function LinkPreview({ id, peek, little }: { id: string; peek: boolean; little: boolean }) {
-  const status = useUI((s) =>
-    s.status?.pageId === id && !s.drag && !s.panel && !s.library ? s.status : undefined,
-  )
-  const keys = useUI((s) => (s.status?.pageId === id ? s.linkKeys : undefined))
-  const settings = useUI((s) => s.data.settings)
-  if (!status) return null
-  const url = webURL(status.url)
-  if (!url) return null
-  const { address, suffix } = previewText(url, keys, {
-    optionLittle: settings.optionLittle,
-    shiftPeek: settings.shiftPeek,
-    peekPage: peek,
-    little,
-  })
-  return (
-    <div className={'status-pill' + (status.leaving ? ' leaving' : '')} aria-hidden="true">
-      {suffix && <span>Open </span>}
-      <bdi className={suffix ? 'destination' : undefined} dir="ltr">
-        {address}
-      </bdi>
-      {suffix && <span>{' ' + suffix}</span>}
-    </div>
-  )
-}
-
 import { developer } from './site'
 function Frame({
   page,

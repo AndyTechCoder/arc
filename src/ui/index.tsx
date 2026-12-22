@@ -11,6 +11,7 @@ import { pagesToSleep } from '../shared/pageRetention'
 import { autoArchive, pageFor, findPage, locate, HOUR } from '../shared/workspace'
 import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
+import { moveLinkPreview } from './browser/LinkPreview'
 import { forgetSearch } from './browser/FindBar'
 import { pageById, present, dismiss, selectInWindow } from './store'
 import { App } from './App'
@@ -505,6 +506,7 @@ async function start() {
       if (s.downloadPopup?.id === id) s.downloadPopup = undefined
     }),
   )
+  on('linkPoint', moveLinkPreview)
   on('linkKeys', (keys) =>
     update((s) => {
       s.linkKeys = keys

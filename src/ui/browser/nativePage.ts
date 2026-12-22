@@ -177,7 +177,11 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       state.find && frame.querySelector('.find') ? 67 : 0,
       toast ? Math.ceil(toast.offsetTop + toast.offsetHeight + 40 - rect.top) : 0,
     )
-    let bottom = state.status?.pageId === frame.getAttribute('data-page') ? 46 : 0
+    const label =
+      state.status?.pageId === frame.getAttribute('data-page') && frame.querySelector('.status-pill')
+    // A wide link can rise above the pointer at the foot of the page.
+    // Leave room for the shadow when clipping the live native surface.
+    let bottom = label ? Math.ceil(rect.bottom - label.getBoundingClientRect().top) + 14 : 0
     // A detached download is a control above the lower left of the page.
     // Reserve its footer strip only in panes it intersects. The rest of
     // each document keeps native hit testing, even during a long transfer.
@@ -250,7 +254,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     attributes: true,
     childList: true,
     subtree: true,
-    attributeFilter: ['class', 'style'],
+    attributeFilter: ['class', 'style', 'data-side'],
   })
   watcher.observe(document.querySelector('.app')!, {
     attributes: true,

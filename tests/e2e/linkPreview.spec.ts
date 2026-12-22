@@ -179,3 +179,87 @@ test('a subframe shows its destination and Little Arc sends a Shift-click to a r
   await expect(d.page.locator('.little-toolbar')).toBeVisible()
   expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(3)
 })
+
+test('long links keep both ends, expand in one step after a dwell and stay within the page', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const address =
+    'cdn.example.org/releases/2026/december/universal-browser-setup-for-desktop-2026.12.17.dmg'
+  await d.guest(`document.querySelector('#link').href='https://${address}'
+    document.querySelector('#new').href='https://docs.example.org/'+'very-long/'.repeat(300)+'final-page.html'
+    true`)
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(start + 3000)
+  await pointer(d, '#link')
+  const pill = p.locator('.status-pill')
+  const partial = /^cdn\.example\.org\/.+….+2026\.12\.17\.dmg$/
+  await expect(pill).toHaveText(partial)
+  const width = async () => (await pill.boundingBox())!.width
+  expect(await width()).toBeGreaterThan(384)
+  expect(await width()).toBeLessThanOrEqual(400)
+  // Flush the native surface placement on the next animation frame
+  // before capturing the composed window.
+  await p.clock.runFor(64)
+  await d.snap(info.outputPath('link-compact.png'))
+  await p.clock.fastForward(875)
+  await expect(pill).toHaveText(partial)
+  await p.clock.fastForward(1)
+  await expect(pill).toHaveText(address)
+  expect(await width()).toBeGreaterThan(450)
+  await d.snap(info.outputPath('link-expanded.png'))
+  await pointer(d, '#new')
+  await expect(pill).toHaveText(/^docs\.example\.org\/.+….+final-page\.html$/)
+  expect(await width()).toBeLessThanOrEqual(400)
+  await p.clock.fastForward(940)
+  const limit = (await p.locator(selected).boundingBox())!.width - 16
+  expect(await width()).toBeGreaterThan(limit - 16)
+  expect(await width()).toBeLessThanOrEqual(limit)
+  await expect(pill).toHaveText(/^docs\.example\.org\/.+….+final-page\.html$/)
+  await d.snap(info.outputPath('link-wide.png'))
+  await p.clock.resume()
+})
+
+test('the preview avoids the pointer even while moving within one link at the bottom of a page', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`const link=document.querySelector('#link')
+    link.style='position:fixed;left:8px;right:8px;bottom:8px;height:24px;display:block'
+    link.href='https://example.org/arc/'
+    link.innerHTML='<span id="end" style="float:right">Same link</span>Start here'
+    true`)
+  const id = await pointer(d, '#link')
+  const pill = d.page.locator('.status-pill')
+  const page = (await d.page.locator(selected).boundingBox())!
+  await expect(pill).toHaveText('example.org/arc')
+  await expect
+    .poll(async () => {
+      const rect = (await pill.boundingBox())!
+      return Math.round(page.x + page.width - rect.x - rect.width)
+    })
+    .toBe(8)
+  await d.snap(info.outputPath('link-avoid.png'))
+  await pointer(d, '#end')
+  await expect.poll(async () => (await pill.boundingBox())!.x).toBe(page.x + 8)
+  await pointer(d, '#link')
+  await expect(d.page.locator('.status-anchor')).toHaveAttribute('data-side', 'trailing')
+  await hold(d, id, 'Shift', ['shift'])
+  await expect(pill).toHaveText('Open https://example.org/arc/ in Peek')
+  await expect(d.page.locator('.status-anchor')).toHaveAttribute('data-side', 'trailing')
+  await d.guest(`document.querySelector('#link').href='https://example.org/'+'even-longer/'.repeat(40)
+    true`)
+  await pointer(d, 'h1')
+  await expect(pill).toHaveCount(0)
+  await pointer(d, '#link')
+  await expect(d.page.locator('.status-anchor')).toHaveAttribute('data-side', 'above')
+  const box = (await pill.boundingBox())!
+  expect(page.y + page.height - box.y - box.height).toBe(40)
+  await d.snap(info.outputPath('link-raised.png'))
+})

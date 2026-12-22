@@ -591,6 +591,7 @@ export interface Events {
   focus: boolean
   pageKey: { guestId: number; cmd: string; stroke: string; handled: boolean }
   stayedOnPage: { id: number; pageId: ID; url: string; title: string }
+  linkPoint: { id: number; x: number; y: number }
   linkKeys: import('./linkPreview').LinkKeys
   shortcutPress: string
   shortcutRelease: string

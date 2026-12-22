@@ -8,7 +8,7 @@ import { developerTools } from './devTools'
 import { markPlayerOrigin, watchVideoPicture } from './videoPicture'
 import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
 import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
-import { whenDestroyed, whenMoved } from './windows'
+import { whenDestroyed, whenMoved, whenMainNavigation } from './windows'
 import { hostOfGuest } from './windows'
 import {
   app,
@@ -129,12 +129,54 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   )
 }
 
+// Chromium supplies the link target for the entire surface, even inside
+// a cross-origin frame. Keep the matching pointer in view coordinates.
+// Only a visible link needs updates in the shell.
+function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
+  const id = guest.id
+  let point: Events['linkPoint'] | undefined
+  let hovering = false
+  let queued: NodeJS.Timeout | undefined
+  let last = 0
+  function notify() {
+    clearTimeout(queued)
+    queued = undefined
+    if (!hovering || !point || !guestPreferences.get(id)?.visible) return
+    last = performance.now()
+    send(owner(), 'linkPoint', point)
+  }
+  function forget() {
+    clearTimeout(queued)
+    queued = undefined
+    point = undefined
+    hovering = false
+  }
+  whenDestroyed(guest, forget)
+  whenMainNavigation(guest, forget)
+  whenMoved(guest, forget)
+  guest.on('update-target-url', (_, url) => {
+    hovering = !!webURL(url)
+    notify()
+  })
+  return (input: Electron.MouseInputEvent) => {
+    if (input.type === 'mouseLeave') return forget()
+    if (input.type !== 'mouseMove') return
+    point = { id, x: input.x, y: input.y }
+    if (!hovering || queued) return
+    const delay = last + 16 - performance.now()
+    if (delay > 0) queued = setTimeout(notify, delay)
+    else notify()
+  }
+}
+
 function bindInput(ctx: WindowContext, guest: WebContents) {
   whenMoved(guest, (next) => {
     ctx = next
   })
+  const linkPoint = watchLinkPoint(guest, () => ctx)
   guest.on('before-mouse-event', (event, input) => {
     dismissExtensionPopup(ctx.window, event, input)
+    if (!event.defaultPrevented) linkPoint(input)
   })
   handleWindowDrag(ctx, guest)
   const dispatch = pageShortcuts(ctx, guest, () => guestPreferences.get(guest.id))
