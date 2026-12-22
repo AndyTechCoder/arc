@@ -21,6 +21,8 @@ function sessionControls() {
   const session = navigator.mediaSession
   const callbacks = new Map<string, MediaSessionActionHandler>()
   const capture = new Set<WeakRef<MediaStreamTrack>>()
+  type FrameLifetime = { closed: boolean }
+  const embedded = new WeakMap<MediaStreamTrack, FrameLifetime>()
   const display = new Set<WeakRef<MediaStreamTrack>>()
   let stopSharing = () => {}
   let microphone: boolean | undefined
@@ -63,16 +65,16 @@ function sessionControls() {
   // devices, open streams, or move media data between worlds.
   if (typeof devices?.getUserMedia === 'function') {
     const known = new WeakMap<MediaStreamTrack, typeof capture>()
-    function follow(track: MediaStreamTrack, group: typeof capture) {
+    function follow(track: MediaStreamTrack, group: typeof capture, owner?: FrameLifetime) {
       if (known.has(track) || track.readyState === 'ended') return
       known.set(track, group)
+      if (owner) embedded.set(track, owner)
       group.add(new WeakRef(track))
       track.addEventListener('ended', signal, { once: true })
     }
     // Some call clients keep a clone alive after stopping the original.
     // Stopping a track directly does not fire its 'ended' event.
-    const tracks = MediaStreamTrack.prototype
-    const stop = tracks.stop
+    const stop = MediaStreamTrack.prototype.stop
     stopSharing = () => {
       for (const ref of display) {
         const track = ref.deref()
@@ -83,46 +85,87 @@ function sessionControls() {
       }
       signal()
     }
-    tracks.stop = new Proxy(stop, {
-      apply(target, self, args) {
-        const result = Reflect.apply(target, self, args)
-        if (known.has(self)) signal()
-        return result
-      },
-    })
-    tracks.clone = new Proxy(tracks.clone, {
-      apply(target, self, args) {
-        const copy = Reflect.apply(target, self, args)
-        const group = known.get(self)
-        if (group) follow(copy, group)
-        return copy
-      },
-    })
-    MediaStream.prototype.clone = new Proxy(MediaStream.prototype.clone, {
-      apply(target, self, args) {
-        const copy = Reflect.apply(target, self, args)
-        const originals = self.getTracks() as MediaStreamTrack[]
-        for (const [i, track] of copy.getTracks().entries()) {
-          const group = known.get(originals[i])
-          if (group && originals[i].kind === track.kind) follow(track, group)
+    function cloned(original: MediaStreamTrack, copy: MediaStreamTrack) {
+      const group = known.get(original)
+      if (group && original.kind === copy.kind) follow(copy, group, embedded.get(original))
+    }
+    const observed = new WeakSet<Document>()
+    // A site may run the call in a same-origin frame. Only observe that
+    // realm's camera/microphone API. The screen picker, PiP permission and
+    // Media Session actions remain tied to the top-level document.
+    function observe(doc: Document | null) {
+      const view = doc?.defaultView
+      if (!doc || !view || observed.has(doc) || view.origin !== window.origin) return
+      observed.add(doc)
+      const owner = doc === document ? undefined : { closed: false }
+      if (owner)
+        view.addEventListener('pagehide', (event) => {
+          if (!event.isTrusted) return
+          owner.closed = true
+          signal()
+        })
+      function visit(frame: HTMLIFrameElement | HTMLFrameElement) {
+        try {
+          observe(frame.contentDocument)
+        } catch {
+          // A frame may navigate or freeze its globals while loading.
         }
-        return copy
-      },
-    })
-    devices.getUserMedia = new Proxy(devices.getUserMedia, {
-      apply(target, self, args: [MediaStreamConstraints]) {
-        const result = Reflect.apply(target, self, args)
-        if (self === devices)
-          void result.then(
-            (stream: MediaStream) => {
-              for (const track of stream.getTracks()) follow(track, capture)
-              signal()
-            },
-            () => {},
+      }
+      doc.addEventListener(
+        'load',
+        (event) => {
+          const node = event.target
+          if (
+            event.isTrusted &&
+            (node instanceof view.HTMLIFrameElement || node instanceof view.HTMLFrameElement)
           )
-        return result
-      },
-    })
+            visit(node)
+        },
+        true,
+      )
+      doc.querySelectorAll<HTMLIFrameElement | HTMLFrameElement>('iframe,frame').forEach(visit)
+      const input = view.navigator.mediaDevices
+      if (typeof input?.getUserMedia !== 'function') return
+      const tracks = view.MediaStreamTrack.prototype
+      tracks.stop = new Proxy(tracks.stop, {
+        apply(target, self, args) {
+          const result = Reflect.apply(target, self, args)
+          if (known.has(self)) signal()
+          return result
+        },
+      })
+      tracks.clone = new Proxy(tracks.clone, {
+        apply(target, self, args) {
+          const copy = Reflect.apply(target, self, args)
+          cloned(self, copy)
+          return copy
+        },
+      })
+      const streams = view.MediaStream.prototype
+      streams.clone = new Proxy(streams.clone, {
+        apply(target, self, args) {
+          const copy = Reflect.apply(target, self, args)
+          const originals = self.getTracks() as MediaStreamTrack[]
+          for (const [i, track] of copy.getTracks().entries()) cloned(originals[i], track)
+          return copy
+        },
+      })
+      input.getUserMedia = new Proxy(input.getUserMedia, {
+        apply(target, self, args: [MediaStreamConstraints]) {
+          const result = Reflect.apply(target, self, args)
+          if (self === input)
+            void result.then(
+              (stream: MediaStream) => {
+                for (const track of stream.getTracks()) follow(track, capture, owner)
+                signal()
+              },
+              () => {},
+            )
+          return result
+        },
+      })
+    }
+    observe(document)
     // Only the data flows into this document. The browser owns the
     // capture, its source selection and its stop control.
     if (typeof devices.getDisplayMedia === 'function') {
@@ -247,32 +290,35 @@ function sessionControls() {
         if (!track || track.readyState === 'ended') display.delete(ref)
       }
       let recording = false,
+        mainCall = false,
         audio = false,
         video = false
       for (const ref of capture) {
         const t = ref.deref()
-        if (!t || t.readyState === 'ended') {
+        const owner = t && embedded.get(t)
+        if (!t || t.readyState === 'ended' || owner?.closed) {
           capture.delete(ref)
           continue
         }
         recording = true
+        if (!owner) mainCall = true
         if (t.kind === 'audio' && t.enabled) audio = true
         if (t.kind === 'video' && t.enabled) video = true
       }
-      if (!recording) microphone = camera = undefined
+      if (!mainCall) microphone = camera = undefined
       return {
         display: display.size > 0,
         previous: callbacks.has('previoustrack'),
         next: callbacks.has('nexttrack'),
         play: callbacks.has('play'),
         pause: callbacks.has('pause'),
-        callPicture: recording && callbacks.has('enterpictureinpicture'),
+        callPicture: mainCall && callbacks.has('enterpictureinpicture'),
         call: recording
           ? {
               microphone: microphone ?? audio,
               camera: camera ?? video,
-              canMicrophone: callbacks.has('togglemicrophone'),
-              canCamera: callbacks.has('togglecamera'),
+              canMicrophone: mainCall && callbacks.has('togglemicrophone'),
+              canCamera: mainCall && callbacks.has('togglecamera'),
             }
           : undefined,
       }

@@ -737,3 +737,53 @@ test('Mini Player remeasures the title after sidebar resizing and track changes'
   await expect(title.locator('[data-repeat]')).toHaveCount(0)
   expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
+
+test('a same-origin embedded call keeps the recording marker through cloning and releases it on frame removal', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  expect(
+    await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('use-fake-device-for-media-stream')),
+  ).toBe(true)
+  const dot = d.page.locator('.side-row.tab .recording-dot')
+  const allow = d.page.locator('.permission').getByText('Allow', { exact: true })
+  await d.guest(`(async () => {
+    const load = (doc, path) => new Promise(resolve => {
+      const frame = doc.createElement('iframe')
+      frame.src = path
+      frame.onload = () => resolve(frame)
+      doc.body.append(frame)
+    })
+    window.room = await load(document, '/elsewhere')
+    window.chat = await load(room.contentDocument, '/next')
+    chat.contentWindow.navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+      window.embeddedStream = stream.clone()
+      stream.getTracks().forEach(t => t.stop())
+      window.embeddedTrack = embeddedStream.getTracks()[0].clone()
+      embeddedStream.getTracks().forEach(t => t.stop())
+      embeddedTrack.enabled = false
+    }, e => window.reason = e.name)
+    return true
+  })()`)
+  await expect(allow).toBeVisible()
+  await expect(dot).toHaveCount(0)
+  await allow.click({ modifiers: ['Alt'] })
+  await expect.poll(() => d.guest('window.reason || window.embeddedTrack?.readyState')).toBe('live')
+  await expect(dot).toBeVisible()
+  const id = (await d.snapshot()).spaces[0].activeId!
+  const protectedTabs = () => d.page.evaluate(() => window.arc.request('protectedTabs', undefined))
+  await d.guest(
+    `navigator.mediaSession.setActionHandler('togglemicrophone', () => { window.toggled = true }); true`,
+  )
+  await start(d)
+  const call = d.page.locator('.mini-player')
+  await expect(call).toBeVisible()
+  await expect(call.getByLabel('Toggle Microphone')).toBeDisabled()
+  await expect.poll(protectedTabs).toContain(id)
+  await d.guest('room.remove();true', '.page-frame.sleep webview')
+  await expect(dot).toHaveCount(0)
+  await expect(call).toHaveCount(0)
+  await expect.poll(protectedTabs).not.toContain(id)
+})

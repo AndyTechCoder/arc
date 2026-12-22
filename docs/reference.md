@@ -284,7 +284,7 @@ Browser tests inject synthetic hotplug, scan, selection and cancellation events 
 
 The [Arc call observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md) place a 7 pt red dot at the usual favicon position and move the favicon 14 pt. Each half of the pulse lasts 750 ms. A split shows it on the individual pane. A Favorite uses the tile corner and a Peek uses its owner. The amount of white in the pulse and those two placements are estimates.
 
-The indicator follows successful main-frame camera and microphone requests and live clones of their tracks, including muted tracks. A stopped track or a committed navigation clears it. The page bridge cannot see all embedded frames, extensions or captures by the OS. Check the system privacy indicators as well.
+The indicator follows successful camera and microphone requests from the page and loaded same-origin frames, including muted tracks and live clones. Stopping every tracked input, closing its frame or navigating away clears the dot. An embedded call keeps the tab awake. Only the main page’s own call can use the Mini Player’s site controls or automatic call window. Captures started before a frame loads, cross-origin frames, extensions and OS captures can escape these observations. Check the system privacy indicators as well.
 
 ## Unsaved changes
 
