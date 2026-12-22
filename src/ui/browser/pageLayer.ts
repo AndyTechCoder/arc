@@ -150,6 +150,38 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       recover,
     ).catch(recover)
   }
+  // A tab may stop delivering frames without ending its video track.
+  // Zap's selected boxes can otherwise move while the page underneath
+  // stays frozen. After the last layout change wait for a live frame. If
+  // it never comes, show just that tab's current pixels until it resumes.
+  let cancelRefresh: (() => void) | undefined
+  function layout(event: Electron.IpcMessageEvent) {
+    if (event.channel !== 'zap-result' || !current || !get().editingZap) return
+    const type = event.args[0]?.type
+    if (type !== 'layout' && type !== 'scroll') return
+    cancelRefresh?.()
+    const liveVideo = () => view.querySelector<HTMLVideoElement>('video.page-layer.painted')
+    const video = liveVideo()
+    const timer = window.setTimeout(async () => {
+      if (!painted || liveVideo() !== video) return
+      const next = await frame()
+      if (!next || cancelRefresh !== cancel || liveVideo() !== video) return
+      view.querySelector('.page-layer.still')?.remove()
+      view.append(next)
+    }, 180)
+    const handle = video?.requestVideoFrameCallback(() => {
+      if (cancelRefresh !== cancel) return
+      cancel()
+      if (video === liveVideo()) view.querySelector('.page-layer.still')?.remove()
+    })
+    function cancel() {
+      clearTimeout(timer)
+      if (handle !== undefined) video?.cancelVideoFrameCallback(handle)
+      cancelRefresh = undefined
+    }
+    cancelRefresh = cancel
+  }
+  view.addEventListener('ipc-message', layout)
   function cover(value: boolean, motion = false) {
     if (stopped) return
     if (value === !!current) {
@@ -157,6 +189,7 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       return
     }
     requested = false
+    cancelRefresh?.()
     current?.abort()
     view.querySelector('.page-layer.still')?.remove()
     painted = false
@@ -173,6 +206,7 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     cover(false)
     primed = undefined
     stopped = true
+    view.removeEventListener('ipc-message', layout)
     listeners.abort()
   }
   // The covering element receives only events that actually hit the

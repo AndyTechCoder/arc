@@ -643,3 +643,51 @@ test('Boost wheel orbits, gesture-level undo, redo and panel dragging stay local
   await expect(undo).toBeDisabled()
   expect((await d.snapshot()).boosts).toHaveLength(1)
 })
+
+test('Zap updates a stalled page after layout and releases the replacement when video catches up', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'This group exercises native movable pages')
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.body.style.backgroundColor='#19b74a'")
+  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await p.getByRole('button', { name: 'New Boost' }).click()
+  const panel = p.locator('.boost-editor')
+  await panel.getByRole('button', { name: 'Zap' }).click()
+  const inspect = p.locator('.zap-veil')
+  await expect(inspect).toBeVisible()
+  const screen = (await inspect.boundingBox())!
+  const target = await d.guest<{ x: number; y: number }>(
+    'document.querySelector("#link").getBoundingClientRect().toJSON()',
+  )
+  await p.mouse.click(screen.x + target.x + 25, screen.y + target.y + 8)
+  const prompt = p.locator('.zap-prompt')
+  await expect(prompt).toBeVisible()
+  const bounds = (await prompt.boundingBox())!
+  const video = p.locator('.page-frame.visible video.page-layer.painted')
+  await expect(video).toBeVisible()
+  const green = async () => {
+    const [, g, b] = await windowPixel(d, screen.x + 20, screen.y + 70)
+    return g - b
+  }
+  await expect.poll(green).toBeGreaterThan(70)
+  // Simulate a live track that has stopped presenting without an ended
+  // event. The selector still responds to layout messages from the page.
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await d.guest(`document.body.style.backgroundColor='#3155ff'
+    document.querySelector('#link').style.transform='translateY(16px)'
+    window.dispatchEvent(new Event('resize'))`)
+  await expect.poll(async () => (await prompt.boundingBox())?.y).toBeCloseTo(bounds.y + 16, 1)
+  await expect.poll(green).toBeLessThan(-110)
+  await expect(p.locator('img.page-layer.still')).toHaveCount(1)
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await d.guest("document.body.style.backgroundColor='#19b74a'")
+  await expect(p.locator('img.page-layer.still')).toHaveCount(0)
+  await expect.poll(green).toBeGreaterThan(70)
+  await prompt.getByRole('button', { name: 'Cancel' }).click()
+  await p.locator('.zap-shelf').getByRole('button', { name: 'Done' }).click()
+  await expect(p.locator('.page-layer')).toHaveCount(0)
+})
