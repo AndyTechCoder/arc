@@ -11,6 +11,11 @@ export function browserLightPosition() {
 }
 
 type WindowAddon = {
+  savePagePanel: (
+    view: Buffer,
+    path: string,
+    index: number,
+  ) => Promise<{ path: string; index: number } | null> | undefined
   windowButtons: (view: Buffer, visible: boolean, lightInk: boolean) => void
   editMenu: () => void
   hasSpaces: () => boolean

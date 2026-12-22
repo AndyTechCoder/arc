@@ -104,6 +104,40 @@ static napi_value titleHit(napi_env env, napi_callback_info info) {
 
 // Exercise our own tracking area's entry and exit without moving the system
 // pointer. Each of the three native buttons must remain a mouse target.
+// Exercise only this process's webpage accessory. The test can switch
+// formats and cancel, and has no path or save operation.
+static napi_value pageFormat(napi_env env, napi_callback_info info) {
+  size_t argc = 1;
+  napi_value input, result;
+  napi_get_null(env, &result);
+  int32_t index = 0;
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &argc, &input, NULL, NULL) != napi_ok || argc != 1 ||
+      napi_get_value_int32(env, input, &index) != napi_ok || index < -1 || index > 2) return result;
+  for (NSWindow *window in NSApp.windows) {
+    if (![window isKindOfClass:NSSavePanel.class] || !window.isVisible) continue;
+    NSSavePanel *panel = (NSSavePanel *)window;
+    NSView *view = panel.accessoryView;
+    if (![view isKindOfClass:NSClassFromString(@"ArcSavePageFormat")]) continue;
+    for (NSView *child in view.subviews) {
+      if (![child isKindOfClass:NSPopUpButton.class]) continue;
+      NSPopUpButton *popup = (NSPopUpButton *)child;
+      if (index < 0) {
+        [panel cancel:nil];
+        napi_get_boolean(env, true, &result);
+        return result;
+      }
+      [popup selectItemAtIndex:index];
+      [popup sendAction:popup.action to:popup.target];
+      NSString *name = panel.nameFieldStringValue;
+      NSString *value = [NSString stringWithFormat:@"%@|%@", popup.titleOfSelectedItem, name];
+      napi_create_string_utf8(env, value.UTF8String, NAPI_AUTO_LENGTH, &result);
+      return result;
+    }
+  }
+  return result;
+}
+
 static napi_value headerHover(napi_env env, napi_callback_info info) {
   napi_value input, result;
   size_t argc = 1;
@@ -281,6 +315,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "videoFrames", fn);
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);
   napi_set_named_property(env, exports, "readPage", fn);
+  napi_create_function(env, "pageFormat", NAPI_AUTO_LENGTH, pageFormat, NULL, &fn);
+  napi_set_named_property(env, exports, "pageFormat", fn);
   napi_create_function(env, "headerHover", NAPI_AUTO_LENGTH, headerHover, NULL, &fn);
   napi_set_named_property(env, exports, "headerHover", fn);
   napi_create_function(env, "titleHit", NAPI_AUTO_LENGTH, titleHit, NULL, &fn);

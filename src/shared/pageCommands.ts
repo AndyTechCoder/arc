@@ -32,6 +32,7 @@ const documentActions = new Set([
   'clearSiteCache',
 ])
 const fileActions = new Set([
+  'save',
   'pictureInPicture',
   'print',
   'find',

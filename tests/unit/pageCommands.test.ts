@@ -25,7 +25,7 @@ test('page commands use the same surface capabilities as the menu', () => {
     devtools: [web, file],
     reload: [web, file, settings, easel],
     forceReload: [web, file, settings],
-    save: [web, easel],
+    save: [web, file, easel],
     resetZoom: [web, file, easel],
     find: [web, file, settings],
     clearSiteCache: [web],

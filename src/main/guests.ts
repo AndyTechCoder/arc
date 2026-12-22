@@ -1,5 +1,6 @@
 import { dismissExtensionPopup } from './extensionWindow'
 import { noteDownloadGesture } from './downloads'
+import { savePage } from './savePage'
 import { developerTools } from './devTools'
 import { watchVideoPicture } from './videoPicture'
 import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
@@ -9,7 +10,6 @@ import { hostOfGuest } from './windows'
 import {
   app,
   BrowserWindow,
-  dialog,
   nativeImage,
   nativeTheme,
   webContents,
@@ -758,14 +758,8 @@ export async function operateGuest(
       break
     }
     case 'save': {
-      const result = await dialog.showSaveDialog(ctx.window, {
-        defaultPath:
-          guest
-            .getTitle()
-            .replace(/[\\/:*?"<>|]/g, '-')
-            .slice(0, 120) + '.html',
-      })
-      if (result.filePath) await guest.savePage(result.filePath, 'HTMLComplete')
+      const profile = launches.get(guest)?.profileId
+      if (profile) await savePage(ctx, guest, profile)
       break
     }
     case 'captureVisible':

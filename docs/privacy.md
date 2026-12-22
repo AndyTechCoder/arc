@@ -214,6 +214,10 @@ A secure top-level page can open the chooser after an action such as a click. A 
 
 ## Local documents
 
+**File → Save Page As** (⇧⌘S) writes the chosen page to disk and lists it in Downloads. The Mac panel offers **Webpage, Complete** (HTML and a nearby folder), **Webpage, Single File** (MHTML) and **Webpage, HTML Only**. Keep the companion folder beside the HTML. A newer save uses a numbered folder if the original folder already exists. On other platforms use `.html`, `.mhtml` or `.htm` respectively.
+
+A saved page can contain private text, addresses and pictures from the site. Anyone with access to the files can read them. In a private window, the file remains on disk when the window closes. A local document uses its original format when copied.
+
 Opening a document through Finder, a drop on the browser interface or the native file picker gives the browser access to that file. A path typed or pasted in the Command Bar is a starting location for the picker. You still choose the file. The browser skips hidden filenames, links, directories and unknown file extensions. A file replaced by another one needs a new selection. This also applies to editors that replace the file on every save.
 
 Each document opens in a sandboxed, in-memory Chromium session. Its address inside the page includes a random identifier and its filename. Self-contained HTML can run inline scripts. The session blocks requests for other files and network resources, denies device and screen permissions, and has no Profile cookies or extensions. Clicking an HTTP or HTTPS link opens it separately in the current Profile. Use a local web server to preview a site that needs separate scripts, images or styles. Verify the source before opening an unfamiliar document.

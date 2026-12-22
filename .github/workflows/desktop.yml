@@ -118,7 +118,7 @@ jobs:
         run: |
           npm run build
           pgrep -x Dock >/dev/null && echo "Dock available for desktop Spaces" || echo "No Dock process"
-          node -e "const binding = require('./dist/window.node'); binding.windowButtons(Buffer.alloc(8, 1), true, false); if (typeof binding.arcRunning() !== 'boolean' || binding.begin(Buffer.alloc(0)) || binding.feedback(3) || binding.copyPortrait(Buffer.alloc(68))) process.exit(1)"
+          node -e "const binding = require('./dist/window.node'); binding.windowButtons(Buffer.alloc(8, 1), true, false); if (binding.savePagePanel(Buffer.alloc(0), '/', 0) || typeof binding.arcRunning() !== 'boolean' || binding.begin(Buffer.alloc(0)) || binding.feedback(3) || binding.copyPortrait(Buffer.alloc(68))) process.exit(1)"
       - name: Verify Services stays attached across AppKit menu replacements
         timeout-minutes: 1
         run: |
