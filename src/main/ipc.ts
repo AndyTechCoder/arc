@@ -19,6 +19,7 @@ import { importChoices, cancelChoiceImport } from './commandImport'
 import { importSettings, cancelSettings } from './preferenceImport'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
+import { showAbout } from './about'
 import { showEssential } from './essential'
 import { openManager, closeManager } from './savedDataWindow'
 import { actOnBuild, noticeFor, syncUpdateChecks } from './updateNotices'
@@ -318,7 +319,24 @@ export function serveIPC(
           win.hide()
           break
         case 'about':
-          app.showAboutPanel()
+          showAbout(win, ctx.store.data.settings.icon, (page) => {
+            // Access to licensing doesn't require finishing setup. Keep the
+            // introduction and its temporary state intact in that case.
+            if (!ctx.shared.data.onboarded) {
+              open({
+                mode: 'blank',
+                url: page === 'project' ? 'https://www.chromium.org/' : 'arc://' + page,
+              })
+              return
+            }
+            const target =
+              !win.isDestroyed() && ctx.options.mode !== 'settings' && ctx.options.mode !== 'little'
+                ? ctx
+                : main()
+            target.window.show()
+            target.window.focus()
+            send(target, 'aboutLink', page)
+          })
           break
         case 'checkUpdates':
           checkForUpdates(ctx.store.data.settings.icon, (url) =>

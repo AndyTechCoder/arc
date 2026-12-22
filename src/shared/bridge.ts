@@ -490,6 +490,7 @@ export interface Requests {
 }
 
 export interface Events {
+  aboutLink: 'project' | 'credits' | 'acknowledgements'
   sidebarSync: import('./sidebarSync').SyncStatus
   buildNotice: BuildNotice | undefined
   archiveEducation: { profileId: ID; hours: number }

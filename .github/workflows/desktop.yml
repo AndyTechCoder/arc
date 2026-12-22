@@ -140,7 +140,7 @@ jobs:
           ARC_TYPE_SAMPLES: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[type-samples]')) && '1' || '0' }}
         run: |
           native_checks=(
-            'arcSwitch.spec.ts' 'an existing sidebar sync' 'activation precedes the native focus read' 'the address picker fills' 'trusted field selection'
+            'about.spec.ts' 'credits.spec.ts' 'arcSwitch.spec.ts' 'an existing sidebar sync' 'activation precedes the native focus read' 'the address picker fills' 'trusted field selection'
             'Task Manager selects' 'ending one background task' 'Shift-Escape can be assigned'
             'two Recent Tabs' 'the narrow sidebar holds' 'the empty Favorites border' 'the last Space fills' 'a crowded dock' 'a drag in a compressed dock' 'leaving a tab pauses' 'a launch lights' 'expanding a Peek follows'
             'a saved MHTML' 'a site prompt shows'
@@ -164,7 +164,7 @@ jobs:
             'Settings uses a fixed frame' 'Settings retains point geometry' 'Settings opens with the keyboard' 'Preferences gives the site first use'
           )
           node_modules/.bin/playwright test \
-            arcSwitch.spec.ts sync.spec.ts savedData.spec.ts appleEvents.spec.ts menuBar.spec.ts backgroundPage.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts dock.spec.ts peek.spec.ts \
+            about.spec.ts credits.spec.ts instantLinks.spec.ts arcSwitch.spec.ts sync.spec.ts savedData.spec.ts appleEvents.spec.ts menuBar.spec.ts backgroundPage.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts dock.spec.ts peek.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
             extensionPins.spec.ts devTools.spec.ts captureText.spec.ts boosts.spec.ts boostFrames.spec.ts boostTint.spec.ts site.spec.ts siteDetails.spec.ts settings.spec.ts shortcutChoice.spec.ts \
             commandSplit.spec.ts commandSpaces.spec.ts unload.spec.ts commandPaint.spec.ts commandScope.spec.ts commandEditing.spec.ts spaceMenu.spec.ts splitDrop.spec.ts childTabs.spec.ts documentPicture.spec.ts \
@@ -175,6 +175,8 @@ jobs:
         with:
           name: Mac-type-measurements
           path: |
+            test-player/about-*/**/*.png
+            test-player/credits-*/**/*.png
             test-player/documentPicture-*/**/*.png
             test-player/commandEditing-*/**/*.png
             test-player/commandPaint-*/**/focus-space*.png
@@ -308,7 +310,7 @@ jobs:
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
-        run: node_modules/.bin/playwright test sidebarDetails.spec.ts boosts.spec.ts -g 'the last Space|Boost wheel, fonts' --retries=0 --output=test-detail
+        run: node_modules/.bin/playwright test sidebarDetails.spec.ts boosts.spec.ts about.spec.ts credits.spec.ts -g 'the last Space|Boost wheel, fonts|about.spec.ts|credits.spec.ts' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
         with:

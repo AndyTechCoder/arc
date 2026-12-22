@@ -28,8 +28,9 @@ function search(doc: Document, query: string) {
     const text = next as Text
     if (!text.parentElement?.checkVisibility() || !text.length) continue
     const row: Occurrences = { text, start: result.matches, offsets: [] }
+    const data = text.data
     let hit
-    while ((hit = pattern.exec(text.data))) {
+    while ((hit = pattern.exec(data))) {
       // A one-letter query in all expanded licenses may have hundreds of
       // thousands of matches. Keep numeric offsets, not a live Range per hit.
       row.offsets.push(hit.index)

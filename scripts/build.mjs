@@ -56,6 +56,7 @@ const [, , main, ui] = await Promise.all([
       'updates.html',
       'updates.css',
       'essential.html',
+      'about.html',
       'manager.html',
       'tasks.html',
       'picture.html',
@@ -70,6 +71,7 @@ const [, , main, ui] = await Promise.all([
     entryPoints: {
       updates: 'src/preload/updates.ts',
       essential: 'src/preload/essential.ts',
+      about: 'src/preload/about.ts',
       picture: 'src/preload/picture.ts',
       'document-picture': 'src/preload/documentPicturePanel.ts',
       'saved-data': 'src/preload/savedData.ts',

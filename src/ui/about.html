@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title> </title>
+    <style>
+      :root {
+        color-scheme: light;
+        font:
+          11px/14px -apple-system,
+          BlinkMacSystemFont,
+          system-ui,
+          sans-serif;
+        color: #252525;
+        background: #f6f6f6;
+        --link: #0068da;
+      }
+      :root.dark {
+        color-scheme: dark;
+        color: #e4e4e4;
+        background: #323232;
+        --link: #489bff;
+      }
+      body {
+        margin: 15px 16px 0;
+        text-align: center;
+        overflow: hidden;
+      }
+      img {
+        display: block;
+        margin: auto;
+        -webkit-user-drag: none;
+      }
+      h1 {
+        font-size: 13px;
+        font-weight: 650;
+        line-height: 18px;
+        margin: 6px 0;
+      }
+      p {
+        margin: 0;
+      }
+      .creator {
+        margin-top: 8px;
+        line-height: 16px;
+      }
+      .credits {
+        margin-top: 7px;
+        line-height: 13px;
+      }
+      a {
+        color: var(--link);
+      }
+      a:active {
+        color: LinkText;
+      }
+      a:focus-visible {
+        outline: 2px solid -webkit-focus-ring-color;
+        outline-offset: 1px;
+        border-radius: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <img alt="" width="66" height="66" />
+    <h1>Arc Rebuilt</h1>
+    <p id="version"></p>
+    <p id="engine"></p>
+    <p class="creator">Independent of The Browser Company.</p>
+    <p class="credits">
+      Arc Rebuilt is based on the <a data-page="project" href="#">Chromium</a> open source project,
+      Chromium's
+      <a aria-label="Chromium open source software" data-page="credits" href="#">open source software</a
+      >, as well as other
+      <a aria-label="Other open source software" data-page="acknowledgements" href="#"
+        >open source software</a
+      >.
+    </p>
+  </body>
+</html>

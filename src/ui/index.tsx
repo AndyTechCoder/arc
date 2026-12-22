@@ -387,6 +387,7 @@ async function start() {
         }
       })
   })
+  on('aboutLink', (page) => openURL(page === 'project' ? 'https://www.chromium.org/' : 'arc://' + page))
   on('link', handleLink)
   on('extensionTab', ({ url, profileId, active, pinned, index, key }) => {
     const s = get()

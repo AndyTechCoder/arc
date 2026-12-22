@@ -26,9 +26,7 @@ import { Switcher } from './browser/Switcher'
 import { Toast } from './common/Toast'
 import { CreationMenu } from './sidebar/CreationMenu'
 import { removeDocument } from '../shared/workspace'
-import { current, dismiss, hidePanel, organize, useUI, type Panel } from './store'
-import { Modal } from './common/Controls'
-import { AppMark } from './common/Icons'
+import { current, hidePanel, organize, useUI, type Panel } from './store'
 import { CommandBar } from './command/CommandBar'
 import { closeTabs } from './browser/navigation'
 import { ExtensionMenu, ClearData } from './browser/Utility'
@@ -135,22 +133,6 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
       return <SidebarMenu />
     case 'switcher':
       return <Switcher panel={p} />
-    case 'about':
-      return (
-        <Modal label="About Arc Rebuilt" className="about">
-          <AppMark size={64} />
-          <h2>Arc Rebuilt</h2>
-          <p>
-            Version {s.version}
-            <br />
-            Chromium {s.chromium}
-          </p>
-          <p>Independent recreation. Not affiliated with The Browser Company.</p>
-          <button className="secondary" onClick={dismiss}>
-            Done
-          </button>
-        </Modal>
-      )
     default:
       return null
   }

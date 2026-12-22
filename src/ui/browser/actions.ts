@@ -512,6 +512,11 @@ export function execute(binding: string) {
   const { tab, space, page } = current()
   const settingsData = state.data.settings
   const panel = state.panel
+  if (id === 'about') {
+    if (panel) dismiss()
+    void request('window', 'about').catch(notifyError)
+    return
+  }
   if (id === 'pasteMatch' || id === 'hideArc' || id === 'hideOthers' || id === 'minimize') {
     void request('window', id)
     return
@@ -707,9 +712,6 @@ export function execute(binding: string) {
     case 'restoreData':
       if (state.options.mode === 'browser') present({ kind: 'restoreData' })
       else void request('command', { id })
-      break
-    case 'about':
-      present({ kind: 'about' })
       break
     case 'moveHere':
       if (state.peek || state.little) promote()

@@ -125,7 +125,6 @@ export type Panel =
   | { kind: 'clearData'; profileId?: ID }
   | { kind: 'extensions' }
   | { kind: 'developer' }
-  | { kind: 'about' }
 
 export interface GuestState {
   profileId: ID

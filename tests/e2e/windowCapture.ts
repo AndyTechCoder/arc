@@ -19,14 +19,19 @@ export let nativeCaptureAvailable = !!(virtualDisplay || hostedMac)
 // sibling WebContentsViews. On the disposable test desktop, ask the
 // window server for this one window when native pages are present.
 // Never request a display capture or fall back to a different window.
-export async function captureNative(main: JSHandle<Electron.BrowserWindow>, file: string) {
+export async function captureNative(
+  main: JSHandle<Electron.BrowserWindow>,
+  file: string,
+  includeFrame = false,
+) {
   if (!nativeCaptureAvailable) return false
-  const id = await main.evaluate((w) => {
-    if (w.isDestroyed() || !w.isVisible() || !w.contentView.children.some((v) => v.getVisible())) return
+  const id = await main.evaluate((w, includeFrame) => {
+    if (w.isDestroyed() || !w.isVisible()) return
+    if (!includeFrame && !w.contentView.children.some((v) => v.getVisible())) return
     if (process.platform === 'linux') return w.getNativeWindowHandle().readUInt32LE()
     const match = /^window:([1-9]\d*):/.exec(w.getMediaSourceId())
     return match ? Number(match[1]) : undefined
-  })
+  }, includeFrame)
   if (!id || !Number.isSafeInteger(id) || id < 1) return false
   if (hostedMac) await run('screencapture', ['-x', '-o', '-l', String(id), file])
   else {
