@@ -164,7 +164,8 @@ export class WorkspaceStore {
 
   private scheduledFlush = () => {
     this.timer = undefined
-    if (this.file && this.data.archive.length >= 512) void this.saveInParts(this.file)
+    if (this.file && (this.data.archive.length >= 512 || Object.keys(this.data.items).length >= 512))
+      void this.saveInParts(this.file)
     else this.flush()
   }
 

@@ -338,17 +338,29 @@ export function locate(
 // a move, or a restore. Cache IDs only on immutable item maps and check
 // the draft itself before returning a row that can be edited.
 const owners = new WeakMap<Workspace['items'], Map<ID, ID>>()
+// A title update, activation or favicon changes the item map for every
+// running guest. Keep the last known IDs as hints across such revisions,
+// always verifying the actual page in the current revision (or draft).
+const recentOwners = new WeakMap<Workspace['profiles'], Map<ID, ID>>()
 export function findPage(data: Workspace, id: ID) {
   const items = data.items
   const editing = isDraft(items)
   const base = editing ? original(items)! : items
   let index = owners.get(base)
   if (!index && Object.isFrozen(base)) {
+    const profiles = isDraft(data.profiles) ? original(data.profiles)! : data.profiles
+    const hint = recentOwners.get(profiles)?.get(id)
+    const previous = hint && tabById(data, hint)
+    if (previous) {
+      const page = previous.pages.find((p) => p.id === id)
+      if (page) return { tab: previous, page }
+    }
     index = new Map()
     for (const tab of Object.values(base)) {
       if (tab.kind === 'tab') for (const page of tab.pages) index.set(page.id, tab.id)
     }
     owners.set(base, index)
+    recentOwners.set(profiles, index)
   }
   if (index) {
     const tab = tabById(data, index.get(id))

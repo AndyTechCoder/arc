@@ -39,9 +39,55 @@ test('batched saves keep JSON intact across partial blocks and reuse only immuta
   }
 })
 
-function fixture(t: TestContext) {
+function manyTabs(count: number) {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  for (let i = 0; i < count; i++) {
+    const item = tabFor(pageFor('https://test.example/' + i, 'Pocket 🏖, 待办事项 } ] "\n' + i))
+    if (i % 10 === 3) item.id = String(i)
+    if (i === 100) item.id = 'path " 𝄞 \\'
+    data.items[item.id] = item
+    space.today.push(item.id)
+  }
+  return freeze(data, true)
+}
+
+test('live sidebar blocks preserve order, nested edits and deletes, and reuse unchanged bytes', () => {
+  const chunks = new SidebarChunks()
+  const data = manyTabs(2048)
+  const encode = (snapshot: typeof data) => {
+    const parts = Array.from(chunks.encode(snapshot))
+    assert.equal(parts.join(''), JSON.stringify(snapshot))
+    return parts.filter((part) => Buffer.isBuffer(part))
+  }
+  const initial = encode(data)
+  assert.ok(initial.length >= 16)
+  const after = produce(data, (d) => {
+    const ids = d.spaces[0].today
+    delete d.items[ids.shift()!]
+    const tab = d.items[ids[183]]
+    if (tab.kind === 'tab') tab.pages[0].title = 'New title'
+    const extra = tabFor(pageFor('https://new.example/'))
+    ids.push(extra.id)
+    d.items[extra.id] = extra
+  })
+  const updated = encode(after)
+  assert.ok(updated.filter((block) => initial.includes(block)).length >= 11)
+  const mutable = structuredClone(after)
+  encode(mutable)
+  const first = mutable.items[mutable.spaces[0].today[0]]
+  if (first.kind === 'tab') first.pages[0].title = 'Unfrozen change'
+  encode(mutable)
+  chunks.clear()
+  assert.equal(
+    encode(data).some((block) => initial.includes(block)),
+    false,
+  )
+})
+
+function fixture(t: TestContext, initial = many()) {
   const dir = mkdtempSync(join(tmpdir(), 'arc-store-chunks-'))
-  const store = new WorkspaceStore(dir, many())
+  const store = new WorkspaceStore(dir, initial)
   assert.equal(store.flush(), true)
   t.after(() => {
     rmSync(dir, { recursive: true, force: true })
@@ -139,4 +185,26 @@ test('prepends, evictions and restores reuse unmodified blocks at their new posi
   chunks.clear()
   const saved = Array.from(chunks.encode(data))
   assert.ok(!saved.some((part) => Buffer.isBuffer(part) && old.includes(part)))
+})
+test('a large unarchived workspace yields between writes and quit preserves the latest row', async (t) => {
+  const { store, read, pending, rename, save } = fixture(t, manyTabs(1200))
+  const id = store.data.spaces[0].today[239]
+  rename('Old name')
+  save()
+  assert.ok(pending())
+  assert.equal(
+    store.commit(store.revision, [
+      { op: 'replace', path: ['items', id, 'pages', 0, 'title'], value: 'Vienna' },
+    ]),
+    null,
+  )
+  await until(() => !pending())
+  assert.notEqual(read().items[id].pages[0].title, 'Vienna')
+  save()
+  assert.ok(pending())
+  rename('New name')
+  assert.equal(store.flush(), true)
+  await until(() => !pending())
+  assert.deepEqual(read(), JSON.parse(JSON.stringify(store.data)))
+  assert.equal(read().items[id].pages[0].title, 'Vienna')
 })
