@@ -27,7 +27,7 @@ export function filePartition(url: string, profileId: string, incognito: boolean
 // A path typed in the Command Bar can suggest a starting point for a
 // native picker. It must not become a search or an automatic grant.
 export function fileHint(input: string) {
-  return /^(?:file:|arc-file:|~?\/(?!\/)|[a-z]:[\\/]|\\\\)/i.test(input.trim())
+  return /^(?:file:|arc-file:|~?\/|[a-z]:[\\/]|\\\\)/i.test(input.trim())
 }
 
 const text = 'text/plain; charset=utf-8'

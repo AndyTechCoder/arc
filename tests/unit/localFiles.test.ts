@@ -58,6 +58,8 @@ test('local address matching is exact and cannot become a remote suggestion, sea
     'FILE://SERVER/remote',
     '~/a.png',
     '/Users/me/a.txt',
+    '///Users/me/a.txt',
+    '//server/folder/a.txt',
     'C:\\Users\\file.pdf',
     '\\\\share\\file.png',
   ]) {
