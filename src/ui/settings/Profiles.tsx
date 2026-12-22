@@ -3,10 +3,18 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ChevronRight, Minus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { DataRow, FolderMark, ProfileRename } from './ProfileSymbols'
 import { DialogSheet } from '../common/DialogSheet'
-import { upsertSearch, validateSearch } from '../../shared/search'
-import { ENGINES } from '../../shared/urls'
+import {
+  chooseEngine,
+  defaultChoice,
+  offersSuggestions,
+  removeSearch,
+  setSearchActive,
+  upsertSearch,
+  validateSearch,
+} from '../../shared/search'
+import { ENGINES, searchOrigin, searchProvider } from '../../shared/urls'
 import { archivePeriod, newProfile, removeDocument, uid } from '../../shared/workspace'
-import type { Profile, SearchEngine, SiteSearch } from '../../shared/types'
+import type { Profile, SiteSearch } from '../../shared/types'
 import {
   current,
   get,
@@ -108,16 +116,22 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
               {p.searches.map((site) => (
                 <Row key={site.id} label={site.name}>
                   <kbd>{site.keyword}</kbd>
+                  {site.inactive && (
+                    <button
+                      className="pref-button"
+                      aria-label={'Activate ' + site.name}
+                      onClick={() => change(p.id, (q) => setSearchActive(q, site.id, true))}
+                    >
+                      Activate
+                    </button>
+                  )}
                   <IconButton label={'Edit ' + site.name} onClick={() => edit(site)}>
                     <Pencil size={14} />
                   </IconButton>
                   <IconButton
                     label={'Remove ' + site.name}
-                    onClick={() =>
-                      change(p.id, (q) => {
-                        q.searches = q.searches.filter((s) => s.id !== site.id)
-                      })
-                    }
+                    disabled={site.id === p.defaultSearchId}
+                    onClick={() => change(p.id, (q) => removeSearch(q, site.id))}
                   >
                     <Trash2 size={14} />
                   </IconButton>
@@ -405,16 +419,32 @@ export function Profiles() {
             <Row label="Search engine">
               <Choice
                 label="Search engine"
-                value={p.engine}
+                value={defaultChoice(p)}
                 onChange={(v) =>
                   change(p.id, (q) => {
-                    q.engine = v as SearchEngine
+                    const site = v.startsWith('site:') && p.searches.find((s) => s.id === v.slice(5))
+                    chooseEngine(q, v, site ? site.template : undefined)
                   })
                 }
               >
+                {!searchProvider(p) && (
+                  <option value={defaultChoice(p)} disabled>
+                    Choose…
+                  </option>
+                )}
                 {Object.keys(ENGINES).map((engine) => (
                   <option key={engine}>{engine}</option>
                 ))}
+                <optgroup label="Site search">
+                  {p.searches.map((site) => {
+                    const origin = !site.inactive && searchOrigin(site.template)
+                    return origin ? (
+                      <option key={site.id} value={'site:' + site.id}>
+                        {site.name} — {new URL(origin).host}
+                      </option>
+                    ) : null
+                  })}
+                </optgroup>
               </Choice>
             </Row>
             <Row label="Manage search">
@@ -425,7 +455,8 @@ export function Profiles() {
             <Row label="Include search engine suggestions" short>
               <Toggle
                 label="Include search engine suggestions"
-                checked={p.suggest ?? data.settings.suggest}
+                checked={offersSuggestions(p) && (p.suggest ?? data.settings.suggest)}
+                disabled={!offersSuggestions(p)}
                 onChange={(v) =>
                   change(p.id, (q) => {
                     q.suggest = v

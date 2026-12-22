@@ -136,6 +136,7 @@ export interface Space {
 export type SearchEngine = 'Google' | 'DuckDuckGo' | 'Bing' | 'Ecosia' | 'Kagi' | 'Perplexity' | 'Brave'
 export interface SiteSearch {
   id: ID
+  inactive?: boolean
   name: string
   keyword: string
   template: string
@@ -168,6 +169,7 @@ export interface Profile {
   badgingDisabledHosts?: string[]
   archiveHours: number
   engine: SearchEngine
+  defaultSearchId?: ID
   sites: Record<string, SitePreferences>
   defaultZoom?: number
   blockedPermissions?: string[]

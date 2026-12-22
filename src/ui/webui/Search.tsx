@@ -1,21 +1,32 @@
-import { useState } from 'react'
-import { Globe2, Pencil, Trash2 } from 'lucide-react'
-import type { SearchEngine, SiteSearch } from '../../shared/types'
-import { ENGINES } from '../../shared/urls'
-import { upsertSearch, validateSearch } from '../../shared/search'
+import { useState, type MouseEvent } from 'react'
+import { EllipsisVertical, Globe2, Pencil } from 'lucide-react'
+import type { SiteSearch } from '../../shared/types'
+import { ENGINES, searchOrigin, searchProvider } from '../../shared/urls'
+import {
+  chooseEngine,
+  defaultChoice,
+  offersSuggestions,
+  removeSearch,
+  setSearchActive,
+  upsertSearch,
+  validateSearch,
+} from '../../shared/search'
 import { uid } from '../../shared/workspace'
-import { useUI } from '../store'
+import { request, useUI } from '../store'
 import { editProfile, Group, Jump, Row, Switch, type SectionProps } from './Rows'
 
 export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
   const [change, setChange] = useState(false)
-  const [engine, choose] = useState(p.engine)
+  const [engine, choose] = useState(defaultChoice(p))
   const [draft, edit] = useState<SiteSearch>()
-  const [remove, confirm] = useState<string>()
+  const [remove, confirm] = useState<SiteSearch>()
   const [query, filter] = useState('')
   const [error, fail] = useState('')
   const suggested = useUI((s) => p.suggest ?? s.data.settings.suggest)
-  const engines = Object.keys(ENGINES) as SearchEngine[]
+  const provider = searchProvider(p)
+  const custom = provider?.site !== undefined
+  const engines = Object.keys(ENGINES)
+  if (custom) engines.push(defaultChoice(p))
   const picker = (
     <div className="ws-radios" role="radiogroup" aria-label="Search engines">
       {engines.map((item) => (
@@ -26,7 +37,9 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
             checked={engine === item}
             onChange={() => choose(item)}
           />
-          {item}
+          {item.startsWith('site:') && provider
+            ? provider.name + ' (' + searchOrigin(provider.template) + ')'
+            : item}
         </label>
       ))}
       <div className="ws-actions">
@@ -35,9 +48,10 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
         </button>
         <button
           className="ws-button main"
+          disabled={!engines.includes(engine)}
           onClick={() => {
             editProfile(p.id, (q) => {
-              q.engine = engine
+              chooseEngine(q, engine, provider?.template)
             })
             setChange(false)
           }}
@@ -49,11 +63,15 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
   )
   const current = (
     <>
-      <Row label={p.engine} icon={Globe2}>
+      <Row
+        label={provider?.name ?? 'Choose a search engine'}
+        detail={custom ? searchOrigin(provider.template) : undefined}
+        icon={Globe2}
+      >
         <button
           className="ws-button"
           onClick={() => {
-            choose(p.engine)
+            choose(defaultChoice(p))
             setChange(!change)
           }}
         >
@@ -80,7 +98,8 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
           <Switch
             label="Include search engine suggestions"
             detail="Send what you type to your search engine for suggestions. Available with Google, Bing and DuckDuckGo."
-            value={suggested}
+            value={offersSuggestions(p) && suggested}
+            disabled={!offersSuggestions(p)}
             change={(value) =>
               editProfile(p.id, (q) => {
                 q.suggest = value
@@ -95,6 +114,44 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   )
+  const active = matches.filter((site) => !site.inactive)
+  const inactive = matches.filter((site) => site.inactive)
+  function apply(site: SiteSearch, action: string) {
+    editProfile(p.id, (profile) => {
+      // The native menu or delete confirmation can outlive the row.
+      const current = profile.searches.find((s) => s.id === site.id)
+      if (!current || current.template !== site.template || current.inactive !== site.inactive) return
+      if (action === 'default') chooseEngine(profile, 'site:' + site.id, site.template)
+      else if (action === 'delete') removeSearch(profile, site.id)
+      else if (action === 'activate' || action === 'deactivate')
+        setSearchActive(profile, site.id, action === 'activate')
+    })
+  }
+  async function menu(e: MouseEvent<HTMLButtonElement>, site: SiteSearch) {
+    const box = e.currentTarget.getBoundingClientRect()
+    const disabled = site.id === p.defaultSearchId
+    const action = await request('menu', {
+      point: { x: box.left, y: box.bottom + 2 },
+      items: [
+        ...(!site.inactive
+          ? [
+              {
+                id: 'default',
+                label: 'Make default',
+                disabled: disabled || !searchOrigin(site.template),
+              },
+              { id: 'deactivate', label: 'Deactivate', disabled },
+            ]
+          : []),
+        { id: 'delete', label: 'Delete', disabled },
+      ],
+    })
+    if (!action) return
+    edit(undefined)
+    setChange(false)
+    if (action === 'delete') confirm(site)
+    else apply(site, action)
+  }
   const isNew = draft && !p.searches.some((item) => item.id === draft.id)
   const form = draft && (
     <form
@@ -195,55 +252,77 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
         />
       </div>
       {!matches.length && <Row label={query ? 'No results found' : 'No sites added'} />}
-      {matches.map((site) => (
-        <div key={site.id}>
-          <Row label={site.name} detail={site.keyword} icon={Globe2}>
-            {remove === site.id ? (
-              <>
-                <button className="ws-button" onClick={() => confirm(undefined)}>
-                  Cancel
-                </button>
-                <button
-                  className="ws-button main"
-                  onClick={() => {
-                    editProfile(p.id, (q) => {
-                      q.searches = q.searches.filter((item) => item.id !== site.id)
-                    })
-                    confirm(undefined)
-                  }}
-                >
-                  Delete
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  className="ws-round"
-                  aria-label={'Edit ' + site.name + ' (' + site.keyword + ')'}
-                  onClick={() => {
-                    confirm(undefined)
-                    fail('')
-                    edit(site)
-                  }}
-                >
-                  <Pencil size={17} />
-                </button>
-                <button
-                  className="ws-round"
-                  aria-label={'Delete ' + site.name + ' (' + site.keyword + ')'}
-                  onClick={() => {
-                    edit(undefined)
-                    confirm(site.id)
-                  }}
-                >
-                  <Trash2 size={17} />
-                </button>
-              </>
-            )}
-          </Row>
-          {draft?.id === site.id && form}
-        </div>
-      ))}
+      {active.map(row)}
+      {!!inactive.length && <h3>Inactive shortcuts</h3>}
+      {inactive.map(row)}
     </>
   )
+
+  function row(site: SiteSearch) {
+    return (
+      <div key={site.id}>
+        <Row
+          label={site.name + (site.id === p.defaultSearchId ? ' (Default)' : '')}
+          detail={
+            <>
+              <bdi>{site.keyword}</bdi> · <bdi>{searchOrigin(site.template) ?? site.template}</bdi>
+            </>
+          }
+          icon={Globe2}
+        >
+          {remove?.id === site.id &&
+          remove.template === site.template &&
+          p.defaultSearchId !== site.id ? (
+            <>
+              <button className="ws-button" onClick={() => confirm(undefined)}>
+                Cancel
+              </button>
+              <button
+                className="ws-button main"
+                onClick={() => {
+                  apply(remove, 'delete')
+                  confirm(undefined)
+                }}
+              >
+                Delete
+              </button>
+            </>
+          ) : (
+            <>
+              {site.inactive && (
+                <button
+                  className="ws-button"
+                  aria-label={'Activate ' + site.name + ' (' + site.keyword + ')'}
+                  onClick={() => apply(site, 'activate')}
+                >
+                  Activate
+                </button>
+              )}
+              <button
+                className="ws-round"
+                aria-label={'Edit ' + site.name + ' (' + site.keyword + ')'}
+                onClick={() => {
+                  confirm(undefined)
+                  fail('')
+                  edit(site)
+                }}
+              >
+                <Pencil size={17} />
+              </button>
+              <button
+                className="ws-round"
+                title="More actions"
+                aria-haspopup="menu"
+                aria-label={'More actions for ' + site.name + ' (' + site.keyword + ')'}
+                onClick={(e) => void menu(e, site)}
+              >
+                <EllipsisVertical size={17} />
+              </button>
+            </>
+          )}
+        </Row>
+        {draft?.id === site.id && form}
+      </div>
+    )
+  }
 }

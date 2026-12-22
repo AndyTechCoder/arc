@@ -543,6 +543,11 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 role="option"
                 id={'result-' + i}
                 aria-selected={i === selected}
+                aria-description={
+                  result.kind === 'search' && result.trailing && !result.chat
+                    ? 'Search ' + result.trailing
+                    : undefined
+                }
                 onMouseMove={(e) => {
                   if ((e.movementX || e.movementY) && hovered !== i) hover(i)
                 }}

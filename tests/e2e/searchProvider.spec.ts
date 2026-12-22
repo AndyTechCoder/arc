@@ -1,0 +1,161 @@
+import { test, expect, mod, type Desktop } from './browser'
+import { pick } from './nativeMenu'
+import { optInMax } from './max'
+
+async function create(d: Desktop) {
+  await d.open('arc://settings/searchEngines')
+  const web = d.page.locator('.web-settings')
+  await web.getByRole('button', { name: 'Add', exact: true }).click()
+  const form = web.locator('.ws-editor')
+  await form.getByLabel('Name', { exact: true }).fill('Garden tours')
+  await form.getByLabel('Shortcut', { exact: true }).fill('tour')
+  await form.getByLabel(/URL with/).fill(d.url + '?q=%s')
+  await form.getByRole('button', { name: 'Add' }).click()
+  const button = web.getByRole('button', { name: 'More actions for Garden tours (tour)' })
+  await expect(button).toBeVisible()
+  return { web, button }
+}
+
+test('custom search defaults survive relaunch in both settings windows and stop built-in suggestions', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open('arc://settings/search')
+  const suggest = d.page
+    .locator('.web-settings')
+    .getByRole('switch', { name: 'Include search engine suggestions' })
+  if (!(await suggest.isChecked())) await suggest.click()
+  const { web, button } = await create(d)
+  await pick(d, button, ['Make default'], false, 'left')
+  await expect(web.getByText('Garden tours (Default)')).toBeVisible()
+  const profile = (await d.snapshot()).profiles[0]
+  const id = profile.searches.find((s) => s.keyword === 'tour')!.id
+  expect(profile.defaultSearchId).toBe(id)
+  await web.getByRole('button', { name: 'Edit Garden tours (tour)' }).click()
+  const form = web.locator('.ws-editor')
+  await form.getByLabel(/URL with/).fill('https://different.example/?q=%s')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form.getByRole('alert')).toContainText('Choose another default')
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  await d.open('arc://settings/search')
+  await expect(suggest).toBeDisabled()
+  await expect(suggest).not.toBeChecked()
+  await expect(
+    d.page.locator('.web-settings').getByText(new URL(d.url).origin, { exact: true }),
+  ).toBeVisible()
+  await d.snap(info.outputPath('custom-search.png'))
+  await d.restart()
+  expect((await d.snapshot()).profiles[0].defaultSearchId).toBe(id)
+  const p = d.page
+  const opened = d.app.waitForEvent('window')
+  await p.evaluate(() => window.arc.request('openWindow', { mode: 'settings', section: 'Profiles' }))
+  const settings = await opened
+  const choice = settings.getByLabel('Search engine', { exact: true })
+  await expect(choice).toHaveValue('site:' + id)
+  const native = settings.getByRole('switch', { name: 'Include search engine suggestions' })
+  await expect(native).toBeDisabled()
+  await choice.selectOption('DuckDuckGo')
+  await expect(native).toBeChecked()
+  await choice.selectOption('site:' + id)
+  await expect(native).toBeDisabled()
+  await settings.close()
+  await d.waitForWindowFocus(p)
+  await d.app.evaluate(({ session }, id) => {
+    const ses = session.fromPartition('persist:arc-' + id)
+    const calls: string[] = []
+    Object.assign(ses, { customSuggestions: calls })
+    ses.protocol.handle('https', (req) => {
+      calls.push(req.url)
+      return Response.json(['query', ['external result']])
+    })
+  }, profile.id)
+  const requests = () =>
+    d.app.evaluate(
+      ({ session }, id) =>
+        Reflect.get(session.fromPartition('persist:arc-' + id), 'customSuggestions') as string[],
+      profile.id,
+    )
+  expect(
+    await p.evaluate(
+      ({ profileId }) =>
+        window.arc.request('suggestion', { profileId, query: 'garden souvenirs', engine: 'DuckDuckGo' }),
+      { profileId: profile.id },
+    ),
+  ).toEqual([])
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('rome in autumn')
+  await expect(p.locator('.result.selected')).toHaveAccessibleDescription('Search Garden tours')
+  await field.press('Enter')
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.search')).toBe('?q=rome%20in%20autumn')
+  expect((await requests()).filter((url) => /google|duckduckgo|bing/.test(url))).toEqual([])
+})
+
+test('inactive shortcuts disappear from the Command Bar until activated and may be deleted', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const { web, button } = await create(d)
+  await pick(d, button, ['Deactivate'], false, 'left')
+  await expect(web.getByRole('heading', { name: 'Inactive shortcuts' })).toBeVisible()
+  const activate = web.getByRole('button', { name: 'Activate Garden tours (tour)' })
+  await activate.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('inactive-search.png'))
+  const p = d.page
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('tour')
+  await expect(p.locator('.site-hint')).toHaveCount(0)
+  await field.press('Escape')
+  await activate.click()
+  await expect(activate).toHaveCount(0)
+  await p.keyboard.press(mod + '+t')
+  await field.fill('tour')
+  await expect(p.locator('.site-hint')).toContainText('Garden tours')
+  await field.press('Escape')
+  await pick(d, button, ['Delete'], false, 'left')
+  await web.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(button).toHaveCount(0)
+  expect((await d.snapshot()).profiles[0].searches.some((s) => s.keyword === 'tour')).toBe(false)
+})
+
+test('Instant Links respects a custom provider without requesting fallback results from another engine', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await optInMax(d, 'Instant Links')
+  const { button } = await create(d)
+  await pick(d, button, ['Make default'], false, 'left')
+  const data = await d.snapshot()
+  const profileId = data.profiles[0].id
+  const spaceId = data.spaces[0].id
+  await d.app.evaluate(({ session }, id) => {
+    const ses = session.fromPartition('persist:arc-' + id)
+    const calls: string[] = []
+    Object.assign(ses, { instantRequests: calls })
+    ses.protocol.handle('https', (req) => {
+      calls.push(req.url)
+      return new Response('No results')
+    })
+  }, profileId)
+  const results = await d.page.evaluate(
+    ({ profileId, spaceId }) =>
+      window.arc.request('instantLinks', {
+        ticket: crypto.randomUUID(),
+        spaceId,
+        profileId,
+        query: 'gardens in Rome',
+      }),
+    { profileId, spaceId },
+  )
+  expect(results?.links.length).toBeGreaterThan(0)
+  expect(results!.links.every((link) => link.url.startsWith(d.url + '?q='))).toBeTruthy()
+  expect(
+    await d.app.evaluate(
+      ({ session }, id) =>
+        Reflect.get(session.fromPartition('persist:arc-' + id), 'instantRequests') as string[],
+      profileId,
+    ),
+  ).toEqual([])
+})

@@ -56,14 +56,16 @@ export function Jump({ action, children, ...props }: RowProps & { action: () => 
 export function Switch({
   value,
   change,
+  disabled,
   ...props
-}: RowProps & { value: boolean; change: (value: boolean) => void }) {
+}: RowProps & { value: boolean; change: (value: boolean) => void; disabled?: boolean }) {
   return (
     <button
       className="ws-row"
       role="switch"
       aria-label={props.label}
       aria-checked={value}
+      disabled={disabled}
       onClick={() => change(!value)}
     >
       <Title {...props} />

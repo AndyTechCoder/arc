@@ -1,0 +1,141 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { siteSearches } from '../../src/main/arcSwitch/chromium'
+import { separateWorkspace } from '../../src/shared/standalone'
+import { matches } from '../../src/shared/ranking'
+import {
+  chooseEngine,
+  defaultChoice,
+  matchSite,
+  offersSuggestions,
+  removeSearch,
+  setSearchActive,
+  upsertSearch,
+  validateSearch,
+} from '../../src/shared/search'
+import { navigateTo, searchOrigin, searchProvider, searchURL } from '../../src/shared/urls'
+import { createWorkspace, newProfile } from '../../src/shared/workspace'
+
+const site = {
+  id: 'custom',
+  name: 'Postcards',
+  keyword: 'tour',
+  template: 'https://search.example/results?q=%s&view=day#%s',
+}
+test('a custom engine is per Profile, preserves address routing and follows that Profile into Incognito', () => {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  upsertSearch(profile, site)
+  assert.ok(chooseEngine(profile, 'site:custom', site.template))
+  assert.equal(offersSuggestions(profile), false)
+  assert.equal(defaultChoice(profile), 'site:custom')
+  const url = 'https://search.example/results?q=rome%20%26%20caf%C3%A9&view=day#rome%20%26%20caf%C3%A9'
+  assert.equal(navigateTo('rome & café', profile), url)
+  assert.equal(navigateTo('example.net', profile), 'https://example.net/')
+  const row = matches({
+    space: data.spaces[0],
+    data,
+    mode: 'new',
+    input: 'rome & café',
+    recent: [],
+    actionsOnly: false,
+    suggestions: [],
+    history: [],
+  }).find((r) => r.kind === 'search')
+  assert.ok(row && row.kind === 'search')
+  assert.equal(row.url, url)
+  assert.equal(row?.trailing, site.name)
+  const incognito = separateWorkspace(data, 'incognito', profile.id).profiles[0]
+  assert.equal(navigateTo('rome & café', incognito), url)
+  assert.ok(chooseEngine(incognito, 'DuckDuckGo'))
+  assert.equal(defaultChoice(incognito), 'DuckDuckGo')
+  assert.equal(defaultChoice(profile), 'site:custom')
+  assert.equal(offersSuggestions(incognito), true)
+  assert.ok(searchURL('lone \ud800', profile)?.includes('%EF%BF%BD'))
+  assert.equal(navigateTo('///path', profile), null)
+})
+
+test('custom defaults require a stable recipient and fail closed until the user picks a valid engine', () => {
+  const p = newProfile()
+  for (const template of [
+    'https://%s.example/',
+    'https://foo:%s@example.com/',
+    'https://example.test/',
+    'file:///%s',
+    'https://example.net/%s\\x',
+    'https://example.net/%s\u202eabc',
+    'https://example.test/%s\n',
+  ]) {
+    assert.equal(searchOrigin(template), undefined, template)
+    p.searches = [{ ...site, template }]
+    assert.equal(chooseEngine(p, 'site:custom'), false)
+  }
+  assert.equal(searchOrigin('http://127.0.0.1:8080/find/%s'), 'http://127.0.0.1:8080')
+  assert.equal(chooseEngine(p, '__proto__'), false)
+  assert.equal(chooseEngine(p, 'site:missing'), false)
+  p.defaultSearchId = 'missing'
+  assert.equal(searchProvider(p), undefined)
+  assert.equal(navigateTo('where is Rome', p), null)
+  assert.equal(offersSuggestions(p), false)
+  assert.equal(navigateTo('example.net', p), 'https://example.net/')
+  assert.ok(chooseEngine(p, 'Google'))
+  assert.equal(p.defaultSearchId, undefined)
+})
+
+test('an active default cannot be disabled, deleted or redirected by a stale editor', () => {
+  const p = newProfile()
+  upsertSearch(p, site)
+  const changed = { ...site, template: 'https://different.example/?q=%s' }
+  assert.equal(chooseEngine(p, 'site:custom', changed.template), false)
+  assert.ok(chooseEngine(p, 'site:custom'))
+  setSearchActive(p, site.id, false)
+  removeSearch(p, site.id)
+  assert.equal(matchSite(p.searches, 'tour')?.name, site.name)
+  assert.equal(typeof validateSearch(p, changed), 'string')
+  upsertSearch(p, changed)
+  assert.equal(searchProvider(p)?.template, site.template)
+  upsertSearch(p, { ...site, template: 'https://search.example/%s' })
+  assert.equal(searchURL('hello', p), 'https://search.example/hello')
+  assert.ok(chooseEngine(p, 'Bing'))
+  setSearchActive(p, site.id, false)
+  assert.equal(matchSite(p.searches, 'tour'), undefined)
+  assert.equal(matchSite(p.searches, 'tou'), undefined)
+  assert.equal(chooseEngine(p, 'site:custom'), false)
+  setSearchActive(p, site.id, true)
+  assert.equal(matchSite(p.searches, 'tour')?.id, site.id)
+  removeSearch(p, site.id)
+  assert.equal(matchSite(p.searches, 'tour'), undefined)
+})
+
+test('Arc import honors inactive and auto-discovered Chromium keywords when is_active is present', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'arc-site-keywords-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const file = join(root, 'Web Data')
+  const db = new DatabaseSync(file)
+  try {
+    db.exec(
+      'CREATE TABLE keywords(short_name TEXT, keyword TEXT, url TEXT, prepopulate_id INTEGER, is_active INTEGER)',
+    )
+    const add = db.prepare('INSERT INTO keywords VALUES(?,?,?,?,?)')
+    for (const state of [0, 1, 2])
+      add.run('City ' + state, 'city' + state, 'https://city.example/?q={searchTerms}', 0, state)
+    add.run('Preinstalled', 'original', 'https://example.org/search?q={searchTerms}', 1, 1)
+  } finally {
+    db.close()
+  }
+  const items = siteSearches(file)
+  assert.deepEqual(
+    items.map((s) => [s.keyword, !!s.inactive]),
+    [
+      ['city0', true],
+      ['city1', false],
+      ['city2', true],
+    ],
+  )
+  assert.equal(matchSite(items, 'city')?.keyword, 'city1')
+  assert.equal(matchSite(items, 'city2'), undefined)
+})

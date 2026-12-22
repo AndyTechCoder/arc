@@ -1,7 +1,7 @@
 import { canUseMax } from './maxPolicy'
 import type { Session } from 'electron'
 import type { ID, Bookmark, SearchEngine } from '../shared/types'
-import { ENGINES } from '../shared/urls'
+import { ENGINES, searchProvider, searchURL } from '../shared/urls'
 import { limitedBody } from '../shared/linkMetadata'
 import { instantPlan, type InstantResults } from '../shared/instantLinks'
 import type { Requests } from '../shared/bridge'
@@ -66,6 +66,8 @@ export async function instantLinks(
     !canUseMax(ctx, 'instantLinks')
   )
     return
+  const provider = searchProvider(profile)
+  if (!provider) return
   const cancel = new AbortController()
   pending.get(ctx)?.cancel.abort()
   pending.set(ctx, { ticket, cancel })
@@ -74,7 +76,13 @@ export async function instantLinks(
     !ctx.window.isDestroyed() &&
     canUseMax(ctx, 'instantLinks') &&
     ctx.store.data.spaces.some((s) => s.id === spaceId && s.profileId === profileId) &&
-    ctx.store.data.profiles.some((p) => p.id === profileId && p.engine === profile.engine)
+    ctx.store.data.profiles.some(
+      (p) =>
+        p.id === profileId &&
+        p.engine === profile.engine &&
+        p.defaultSearchId === profile.defaultSearchId &&
+        searchProvider(p)?.template === provider.template,
+    )
   function abort() {
     cancel.abort()
   }
@@ -88,9 +96,15 @@ export async function instantLinks(
     const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(45000)])
     for (const { query: phrase, count } of searches) {
       if (!valid()) return
-      const standard = ENGINES[profile.engine].replace('%s', encodeURIComponent(phrase))
+      const standard = searchURL(phrase, profile)
+      if (!standard) return
       let results: Bookmark[] = []
-      if (!signal.aborted && profile.engine !== 'Kagi' && profile.engine !== 'Perplexity') {
+      if (
+        provider.site === undefined &&
+        !signal.aborted &&
+        profile.engine !== 'Kagi' &&
+        profile.engine !== 'Perplexity'
+      ) {
         results = await search(session, profile.engine, phrase, count, signal)
         if (!results.length && profile.engine === 'Google' && !signal.aborted && valid())
           results = await search(session, 'Bing', phrase, count, signal)

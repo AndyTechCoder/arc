@@ -260,6 +260,10 @@
   text-align: start;
   transition: background 110ms ease;
 }
+.web-settings :is(.ws-row, .ws-button):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .web-settings label.ws-row {
   cursor: pointer;
 }

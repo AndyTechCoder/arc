@@ -4,6 +4,7 @@ import { extensionKeys } from '../../shared/extensionActions'
 import { matches, TabScores } from '../../shared/ranking'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
 import { fileHint } from '../../shared/localFile'
+import { offersSuggestions } from '../../shared/search'
 import { asAddress } from '../../shared/urls'
 import { current, editLabels, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
 
@@ -25,7 +26,12 @@ export function useResults(
   const state = useUI()
   const { tab, profile, space, status } = current(state)
   const [local, cache] = useState<LocalMatches>()
-  const [remote, suggest] = useState<{ profileId: string; query: string; items: string[] }>()
+  const [remote, suggest] = useState<{
+    profileId: string
+    query: string
+    engine: string
+    items: string[]
+  }>()
   const query = text.trim()
   const comparisons = useMemo(() => new TabScores(), [query, profile.id])
   const moving = bar.mode === 'move'
@@ -36,7 +42,7 @@ export function useResults(
   const remoteEnabled =
     state.options.mode !== 'incognito' &&
     (profile.suggest ?? state.data.settings.suggest) &&
-    ['Google', 'Bing', 'DuckDuckGo'].includes(profile.engine)
+    offersSuggestions(profile)
   useEffect(() => {
     if (site || moving || /^arc:\/\/share\//i.test(query)) return
     const profileId = profile.id
@@ -78,8 +84,8 @@ export function useResults(
     let stale = false
     const profileId = profile.id
     const timer = setTimeout(() => {
-      void request('suggestion', { profileId, query }).then((items) => {
-        if (!stale) suggest({ profileId, query, items })
+      void request('suggestion', { profileId, query, engine: profile.engine }).then((items) => {
+        if (!stale) suggest({ profileId, query, items, engine: profile.engine })
       })
     }, 175)
     return () => {
@@ -117,7 +123,12 @@ export function useResults(
       promotionTarget: state.peek || state.little ? promotionSpace(state).id : undefined,
       littleProfile: state.options.profileId,
       suggestions:
-        remoteEnabled && remote?.profileId === profile.id && remote.query === query ? remote.items : [],
+        remoteEnabled &&
+        remote?.profileId === profile.id &&
+        remote.engine === profile.engine &&
+        remote.query === query
+          ? remote.items
+          : [],
       site,
       actionsOnly: actions,
       currentId: tab?.id,

@@ -9,7 +9,7 @@ import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
 import { chatSite, completeAddress, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
-import { asAddress, displayURL, hostOf, isShareURL, navigateTo } from './urls'
+import { searchProvider, asAddress, displayURL, hostOf, isShareURL, navigateTo } from './urls'
 import { activePage, MAX_PANES, MAX_FAVORITES, profileFor, tabById, titleOf } from './workspace'
 
 type Base = { title: string; subtitle?: string; trailing?: string }
@@ -687,7 +687,7 @@ export function matches(args: Query): Result[] {
   if (typed && address === typed && (!used.has(typed) || split || mode === 'location'))
     add(150, { kind: 'address', url: typed, title: q, trailing: 'Go to URL' })
   else if (typed && !address) {
-    add(84, { kind: 'search', url: typed, title: q, trailing: profile.engine })
+    add(84, { kind: 'search', url: typed, title: q, trailing: searchProvider(profile)?.name })
     for (const [i, word] of suggestions.entries()) {
       if (word.toLowerCase() === q.toLowerCase()) continue
       const url = navigateTo(word, profile)

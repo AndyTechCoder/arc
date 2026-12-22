@@ -28,7 +28,7 @@ import { permitsQuote, quoteURL } from '../shared/quotes'
 import { MAX_PANES, profileFor, spaceById } from '../shared/workspace'
 import { downloadAs } from './downloads'
 import { mediaAction } from './pageMedia'
-import { ENGINES, webURL } from '../shared/urls'
+import { searchProvider, searchURL, webURL } from '../shared/urls'
 import type { NativeMenuItem, MenuPosition, LinkMessage } from '../shared/bridge'
 import { send, windows, type WindowContext } from './windows'
 
@@ -508,11 +508,8 @@ export function pageMenu(
   const operate = mediaAction(ctx, guest, p)
   const link = webURL(p.linkURL)
   const source = webURL(p.srcURL)
-  const engine = profileFor(
-    ctx.store.data,
-    spaceById(ctx.store.data, ctx.state.spaceId),
-    ctx.options,
-  ).engine
+  const profile = profileFor(ctx.store.data, spaceById(ctx.store.data, ctx.state.spaceId), ctx.options)
+  const engine = searchProvider(profile)
   const selection = p.selectionText.trim()
   // Some platforms leave the link outside the DOM selection on a
   // secondary click. Use Chromium's hit-tested text for the link actions.
@@ -521,12 +518,11 @@ export function pageMenu(
   const short =
     selected.replace(/\s+/g, ' ').slice(0, 42).toWellFormed() + (selected.length > 42 ? '…' : '')
   const label = short.replaceAll('&', '&&')
+  const result = searchURL(selected.slice(0, 8000), profile)
   const search: MenuEntry = {
-    label: 'Search ' + engine + ' for "' + label + '"',
-    click: open(
-      'foreground',
-      ENGINES[engine].replace('%s', encodeURIComponent(selected.slice(0, 8000).toWellFormed())),
-    ),
+    label: 'Search ' + (engine?.name ?? 'the web').replaceAll('&', '&&') + ' for "' + label + '"',
+    enabled: !!result,
+    click: result ? open('foreground', result) : undefined,
   }
   const print: MenuEntry = { label: 'Print…', click: () => guest.print() }
   if (link) {
@@ -557,7 +553,7 @@ export function pageMenu(
     )
     if (source) {
       items.push({ label: 'Copy Image Address', click: () => clipboard.writeText(p.srcURL) })
-      if (engine === 'Google')
+      if (engine?.site === undefined && engine?.name === 'Google')
         items.push({
           label: 'Search Google for Image',
           click: open(

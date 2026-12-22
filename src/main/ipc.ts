@@ -20,6 +20,7 @@ import { importSettings, cancelSettings } from './preferenceImport'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
+import { offersSuggestions } from '../shared/search'
 import { browserInfo } from './browserInfo'
 import { showEssential } from './essential'
 import { openManager, openSettingsManager, closeManager } from './savedDataWindow'
@@ -631,10 +632,13 @@ export function serveIPC(
       }
     },
     favicon: (ctx, { id, url }) => fetchIcon(ctx, id, url),
-    suggestion: async (ctx, { profileId, query }) => {
+    suggestion: async (ctx, { profileId, query, engine }) => {
       const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
       if (
-        !(profile?.suggest ?? ctx.store.data.settings.suggest) ||
+        !profile ||
+        profile.engine !== engine ||
+        !offersSuggestions(profile) ||
+        !(profile.suggest ?? ctx.store.data.settings.suggest) ||
         ctx.options.mode === 'incognito' ||
         !query ||
         query.length > 140
@@ -646,7 +650,7 @@ export function serveIPC(
         Bing: 'https://api.bing.com/osjson.aspx?query=',
         DuckDuckGo: 'https://duckduckgo.com/ac/?type=list&q=',
       }
-      const endpoint = profile && endpoints[profile.engine]
+      const endpoint = endpoints[profile.engine]
       if (!endpoint) return []
       try {
         const response = await ses.fetch(endpoint + encodeURIComponent(query), {

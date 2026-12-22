@@ -2,7 +2,17 @@ import type { ArcSettingsPreview, ArcSwitch } from './arcPreferences'
 import type { ScreenQuestion, Presentation, ShareSource, SurfaceKind } from './display'
 import type { BuildNotice } from './updates'
 import type { Patch } from 'immer'
-import type { PullRequest, Bookmark, Download, HistoryEntry, ID, Mode, Page, Workspace } from './types'
+import type {
+  PullRequest,
+  Bookmark,
+  Download,
+  HistoryEntry,
+  ID,
+  Mode,
+  Page,
+  SearchEngine,
+  Workspace,
+} from './types'
 
 export interface Snapshot {
   rejected?: string
@@ -409,7 +419,7 @@ export interface Requests {
     },
     void,
   ]
-  suggestion: [{ profileId: ID; query: string }, string[]]
+  suggestion: [{ profileId: ID; query: string; engine: SearchEngine }, string[]]
   downloadPage: [import('./downloads').DownloadQuery, import('./downloads').DownloadPage]
   downloadMenu: [ID, void]
   download: [{ id: ID; op: DownloadOp; trayOrder?: number }, void]

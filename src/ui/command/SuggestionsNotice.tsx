@@ -1,5 +1,5 @@
 import { Info } from 'lucide-react'
-import { settings } from '../browser/actions'
+import { execute } from '../browser/actions'
 import { openURL } from '../browser/navigation'
 import { update } from '../store'
 
@@ -23,7 +23,7 @@ export function SuggestionsNotice({ enabled, close }: { enabled: boolean; close:
           .
         </span>
       </div>
-      <button onClick={() => settings('Profiles')}>Search Settings…</button>
+      <button onClick={() => execute('settings:Profiles')}>Search Settings…</button>
       <button
         onClick={() => {
           update((s) => {

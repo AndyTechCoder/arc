@@ -11,7 +11,8 @@ import { type SourceFolder, MB, label, SwitchError } from './files'
 export function fromTables<T>(
   path: string,
   tables: Record<string, string[]>,
-  read: (db: DatabaseSync) => T,
+  read: (db: DatabaseSync, available: (table: string, field: string) => boolean) => T,
+  optional: Record<string, string[]> = {},
 ) {
   const stat = lstatSync(path)
   if (!stat.isFile() || stat.size > 1024 * MB)
@@ -26,6 +27,7 @@ export function fromTables<T>(
   try {
     db.enableDefensive(true)
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY')
+    const allowed = new Map<string, Set<string>>()
     for (const [table, columns] of Object.entries(tables)) {
       const row = db
         .prepare("SELECT sql FROM main.sqlite_schema WHERE type='table' AND name=?")
@@ -39,7 +41,10 @@ export function fromTables<T>(
         !columns.every((col) => fields.some((c) => c.name === col))
       )
         throw new SwitchError('Unrecognized columns.')
+      const extras = (optional[table] ?? []).filter((name) => fields.some((c) => c.name === name))
+      allowed.set(table, new Set([...columns, ...extras]))
     }
+    const available = (table: string, field: string) => allowed.get(table)?.has(field) ?? false
     db.setAuthorizer((action, table, column, source, trigger) => {
       if (trigger) return constants.SQLITE_DENY
       if (action === constants.SQLITE_SELECT) return constants.SQLITE_OK
@@ -50,13 +55,12 @@ export function fromTables<T>(
         source === 'main' &&
         table &&
         column &&
-        Object.hasOwn(tables, table) &&
-        tables[table].includes(column)
+        available(table, column)
       )
         return constants.SQLITE_OK
       return constants.SQLITE_DENY
     })
-    return read(db)
+    return read(db, available)
   } finally {
     db.close()
   }
@@ -128,36 +132,54 @@ export function readDownloads(path: string, profileId: string, now = Date.now())
 
 export function siteSearches(path: string) {
   return (
-    fromTables(path, { keywords: ['short_name', 'keyword', 'url', 'prepopulate_id'] }, (db) => {
-      const entries: SiteSearch[] = []
-      const seen = new Set<string>()
-      for (const row of db
-        .prepare(
-          'SELECT substr(short_name,1,80) AS title,substr(keyword,1,81) AS word,substr(url,1,4097) AS template FROM main.keywords NOT INDEXED WHERE prepopulate_id=0 LIMIT 2049',
-        )
-        .iterate()) {
-        const name = label(row.title, 80)
-        const keyword = label(row.word, 81).toLowerCase()
-        const template =
-          typeof row.template === 'string' ? row.template.replaceAll('{searchTerms}', '%s') : ''
-        if (
-          !name ||
-          !keyword ||
-          keyword.length > 80 ||
-          /\s/.test(keyword) ||
-          seen.has(keyword) ||
-          !template.includes('%s') ||
-          template.length > 4096 ||
-          /[{}\p{Cc}\p{Bidi_Control}]/u.test(template)
-        )
-          continue
-        const url = webURL(template.replaceAll('%s', 'placeholder'))
-        if (url?.protocol !== 'https:' || url.host.includes('placeholder')) continue
-        seen.add(keyword)
-        entries.push({ name, keyword, template, id: uid() })
-      }
-      return entries
-    }) ?? []
+    fromTables(
+      path,
+      { keywords: ['short_name', 'keyword', 'url', 'prepopulate_id'] },
+      (db, available) => {
+        // Chromium only matches explicitly activated user keywords. Old
+        // databases predate activation and have no is_active column.
+        const active = available('keywords', 'is_active')
+          ? 'CASE WHEN is_active=1 THEN 1 ELSE 0 END'
+          : '1'
+        const entries: SiteSearch[] = []
+        const seen = new Set<string>()
+        for (const row of db
+          .prepare(
+            'SELECT ' +
+              active +
+              ' AS active,substr(short_name,1,80) AS title,substr(keyword,1,81) AS word,substr(url,1,4097) AS template FROM main.keywords NOT INDEXED WHERE prepopulate_id=0 LIMIT 2049',
+          )
+          .iterate()) {
+          const name = label(row.title, 80)
+          const keyword = label(row.word, 81).toLowerCase()
+          const template =
+            typeof row.template === 'string' ? row.template.replaceAll('{searchTerms}', '%s') : ''
+          if (
+            !name ||
+            !keyword ||
+            keyword.length > 80 ||
+            /\s/.test(keyword) ||
+            seen.has(keyword) ||
+            !template.includes('%s') ||
+            template.length > 4096 ||
+            /[{}\p{Cc}\p{Bidi_Control}]/u.test(template)
+          )
+            continue
+          const url = webURL(template.replaceAll('%s', 'placeholder'))
+          if (url?.protocol !== 'https:' || url.host.includes('placeholder')) continue
+          seen.add(keyword)
+          entries.push({
+            name,
+            keyword,
+            template,
+            id: uid(),
+            ...(row.active === 1 ? {} : { inactive: true }),
+          })
+        }
+        return entries
+      },
+      { keywords: ['is_active'] },
+    ) ?? []
   )
 }
 

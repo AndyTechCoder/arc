@@ -1,5 +1,5 @@
-import type { Profile, SiteSearch } from './types'
-import { hostOf, webURL } from './urls'
+import type { Profile, SiteSearch, SearchEngine } from './types'
+import { ENGINES, hostOf, webURL, searchOrigin } from './urls'
 
 // Keyword, visible name, search URL and the accent of an active Site Search.
 // The keyword belongs to the Profile and can be edited independently.
@@ -53,15 +53,17 @@ export function matchSite(list: SiteSearch[], query: string, chat = false) {
   const value = query.toLowerCase().replace(/^www\./, '')
   if (!value) return
   return (
-    list.find((site) => site.keyword.toLowerCase() === value) ??
+    list.find((site) => !site.inactive && site.keyword.toLowerCase() === value) ??
     (chat && (value === 'gpt' || (value.length >= 3 && 'chatgpt'.startsWith(value)))
       ? chatSite
       : undefined) ??
-    list.find((site) =>
-      site.keyword
-        .toLowerCase()
-        .replace(/^www\./, '')
-        .startsWith(value),
+    list.find(
+      (site) =>
+        !site.inactive &&
+        site.keyword
+          .toLowerCase()
+          .replace(/^www\./, '')
+          .startsWith(value),
     )
   )
 }
@@ -75,7 +77,7 @@ export function siteColor(site: SiteSearch) {
 // The first local build seeded exactly these four shortcuts. Leave edited
 // profiles alone rather than adding back engines the user removed.
 export function upgradeSearches(profile: Profile) {
-  if (profile.searches.length !== 4) return
+  if (profile.defaultSearchId !== undefined || profile.searches.length !== 4) return
   const old = ['youtube', 'wiki', 'github', 'gpt']
   const expected = [engines[11][2], engines[12][2], engines[7][2], 'https://chatgpt.com/?q=%s']
   if (
@@ -258,10 +260,63 @@ export function validateSearch(profile: Profile, draft: SiteSearch) {
     return 'That shortcut is already in use.'
   if (!template.includes('%s') || !webURL(template.replaceAll('%s', 'test')))
     return 'Include %s in a web address where the search terms should go.'
+  if (profile.defaultSearchId === result.id) {
+    const existing = profile.searches.find((s) => s.id === result.id)
+    if (
+      !existing ||
+      result.inactive ||
+      !searchOrigin(template) ||
+      searchOrigin(template) !== searchOrigin(existing.template)
+    )
+      return 'Choose another default search engine before changing this site’s address.'
+  }
   return result
 }
 
-export function upsertSearch(profile: Profile, result: SiteSearch) {
+export function defaultChoice(profile: Profile) {
+  return profile.defaultSearchId !== undefined ? 'site:' + profile.defaultSearchId : profile.engine
+}
+
+export function chooseEngine(profile: Profile, value: string, expectedTemplate?: string) {
+  if (Object.hasOwn(ENGINES, value)) {
+    profile.engine = value as SearchEngine
+    delete profile.defaultSearchId
+    return true
+  }
+  if (!value.startsWith('site:')) return false
+  const site = profile.searches.find((s) => s.id === value.slice(5))
+  if (
+    !site ||
+    site.inactive ||
+    (expectedTemplate !== undefined && expectedTemplate !== site.template) ||
+    !searchOrigin(site.template)
+  )
+    return false
+  profile.defaultSearchId = site.id
+  return true
+}
+
+export function setSearchActive(profile: Profile, id: string, active: boolean) {
+  const site = profile.searches.find((s) => s.id === id)
+  if (!site || profile.defaultSearchId === id) return
+  if (active) delete site.inactive
+  else site.inactive = true
+}
+
+export function removeSearch(profile: Profile, id: string) {
+  if (profile.defaultSearchId !== id) profile.searches = profile.searches.filter((s) => s.id !== id)
+}
+
+export function offersSuggestions(profile: Profile) {
+  return (
+    profile.defaultSearchId === undefined && ['Google', 'Bing', 'DuckDuckGo'].includes(profile.engine)
+  )
+}
+
+export function upsertSearch(profile: Profile, draft: SiteSearch) {
+  // Another Profile window can change the default while an editor is open.
+  const result = validateSearch(profile, draft)
+  if (typeof result === 'string') return
   const index = profile.searches.findIndex((s) => s.id === result.id)
   if (index < 0) profile.searches.push(result)
   else profile.searches[index] = result

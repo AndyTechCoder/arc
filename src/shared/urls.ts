@@ -120,6 +120,39 @@ export function asAddress(input: string): string | null {
   return parsed.href
 }
 
+// A default must keep the recipient fixed as the user types. A keyword
+// with %s in the hostname may still be used by invoking it explicitly.
+export function searchOrigin(template: string) {
+  if (!template.includes('%s') || template.length > 4096 || /[\p{Cc}\p{Bidi_Control}\\]/u.test(template))
+    return
+  const url = webURL(template.replaceAll('%s', 'arcquery'))
+  if (!url || url.origin !== webURL(template.replaceAll('%s', 'arctest'))?.origin) return
+  return url.origin
+}
+
+export function searchProvider(profile: Profile) {
+  if (profile.defaultSearchId !== undefined) {
+    const site = profile.searches.find((s) => s.id === profile.defaultSearchId)
+    if (!site || site.inactive || !searchOrigin(site.template)) return
+    return { name: site.name, template: site.template, site: site.id }
+  }
+  if (!Object.hasOwn(ENGINES, profile.engine)) return
+  return { name: profile.engine, template: ENGINES[profile.engine], site: undefined }
+}
+
+export function searchURL(query: string, profile: Profile, site?: SiteSearch) {
+  if (site?.inactive) return null
+  const provider = site ?? searchProvider(profile)
+  if (!provider) return null
+  const url = webURL(provider.template.replaceAll('%s', encodeURIComponent(query.toWellFormed())))
+  if (
+    !url ||
+    (!site && profile.defaultSearchId !== undefined && url.origin !== searchOrigin(provider.template))
+  )
+    return null
+  return url.href
+}
+
 export function navigateTo(text: string, profile: Profile, site?: SiteSearch) {
   const query = text.trim()
   if (!query || fileHint(query)) return null
@@ -129,8 +162,7 @@ export function navigateTo(text: string, profile: Profile, site?: SiteSearch) {
     if (address) return address
     if (reservedScheme.test(query)) return null
   }
-  const url = (site?.template ?? ENGINES[profile.engine]).replaceAll('%s', encodeURIComponent(query))
-  return webURL(url)?.href ?? null
+  return searchURL(query, profile, site)
 }
 
 const tracking =
