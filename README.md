@@ -142,7 +142,7 @@ Enable **Tidy Tab Titles** to shorten the names of new pins. The Mac version can
 
 Hover over **Library** for recent downloads. To include items from other apps, right-click **Library** and enable **Show Recent Items from Downloads on Hover** for the current Profile. The [folder option](docs/privacy.md#other-items-in-downloads) leaves the Downloads history unchanged.
 
-With **Tidy Downloads** enabled, Arc Rebuilt can give automatically saved documents, media and ZIP files clearer names. Click the undo arrow above the Library icon to restore the original name. The feature ignores Save As and Incognito downloads. See [how it handles files](docs/privacy.md#tidy-features).
+With **Tidy Downloads** enabled, Arc Rebuilt can give automatically saved documents, media and ZIP files clearer names. Click the undo arrow above the Library icon to restore the original name. In Little Arc the arrow appears above the file at the bottom left. The feature ignores Save As and Incognito downloads. See [how it handles files](docs/privacy.md#tidy-features).
 
 Enable **Settings → Max → ChatGPT in the Command Bar** for ⌥⌘G, or type `gpt` followed by Tab in the Command Bar. Return opens the prompt on ChatGPT’s website. The prompt appears in the address and in local history. See [what is sent](docs/privacy.md#what-happens-when-you-type).
 

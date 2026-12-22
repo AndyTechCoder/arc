@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
+import { windowPixel } from './windowCapture'
 import { optInMax } from './max'
 
 const original = 'rome_travel_guide.txt'
@@ -106,4 +107,57 @@ test('a hidden sidebar gets the same reversible card and a reclaimed name is nev
   expect(await readFile(join(d.profile, original), 'utf8')).toBe('a new download')
   expect(await readFile(join(d.profile, renamed), 'utf8')).toBe('Travel guide')
   await expect(bin).toHaveAttribute('data-file', renamed)
+})
+
+test('Little Arc anchors Tidy Downloads to its floating file and reverts the change in the shared Library', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), d.profile)
+  await optInMax(d, 'Tidy Downloads')
+  const main = d.page
+  const opened = d.app.waitForEvent('window')
+  await main.evaluate((url) => window.arc.request('openWindow', { mode: 'little', url }), d.url)
+  const p = (d.page = await opened)
+  await d.ready('Hotel de Russie')
+  const bin = await save(d)
+  const card = p.getByRole('group', { name: 'Download renamed' })
+  await expect(card).toBeVisible()
+  await expect(bin).toHaveAttribute('data-file', renamed)
+  await expect(main.getByRole('group', { name: 'Download renamed' })).toHaveCount(0)
+  await expect(card.locator('.old-name')).toHaveText(original)
+  await expect(card.locator('strong')).toHaveText(renamed)
+  // A DOM box can be actionable to Playwright while a native web view is
+  // covering it. Inspect the painted margin, away from the words and tail.
+  await card.locator('.rename-sparks').evaluate((el) => {
+    for (const a of el.getAnimations({ subtree: true })) {
+      a.pause()
+      a.currentTime = 775
+    }
+  })
+  await d.snap(info.outputPath('little-tidy.png'))
+  const bounds = (await card.boundingBox())!
+  const point = (await bin.boundingBox())!
+  const tail = (await card.locator('.rename-tail').boundingBox())!
+  expect(point.y - bounds.y - bounds.height).toBeCloseTo(1, 1)
+  expect(tail.x + tail.width / 2).toBeCloseTo(point.x + point.width / 2, 1)
+  const expected = await card
+    .locator('.rename-message')
+    .evaluate((el) => getComputedStyle(el).backgroundColor.match(/\d+/g)!.map(Number))
+  await expect
+    .poll(async () => {
+      const pixel = await windowPixel(d, Math.round(bounds.x + 7), Math.round(bounds.y + 31))
+      return Math.max(...pixel.map((n, i) => Math.abs(n - expected[i])))
+    })
+    .toBeLessThan(9)
+  const record = () =>
+    main.evaluate(async () => (await window.arc.request('bootstrap', undefined)).downloads[0]?.name)
+  expect(await record()).toBe(renamed)
+  await card.getByRole('button', { name: 'Revert to original name' }).click()
+  await expect(bin).toHaveAttribute('data-file', original)
+  await expect(p.getByText('Download name reverted!')).toBeVisible()
+  expect(await record()).toBe(original)
+  expect(await readFile(join(d.profile, original), 'utf8')).toBe('Travel guide')
+  await expect(readFile(join(d.profile, renamed))).rejects.toMatchObject({ code: 'ENOENT' })
+  d.page = main
 })

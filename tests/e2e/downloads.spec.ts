@@ -1,3 +1,4 @@
+import { windowPixel } from './windowCapture'
 import { pick } from './nativeMenu'
 import { readFile, symlink, unlink, writeFile, mkdir, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -46,6 +47,14 @@ test('the completed file travels to the Library and lands under the thumbnail', 
   expect(bin).toMatchObject({ width: 32, height: 32 })
   expect(frames.at(-1)!.x).toBeCloseTo(bin.x + 16, 1)
   expect(frames.at(-1)!.y).toBeCloseTo(bin.y + 16, 1)
+  const disk = (await flight.boundingBox())!
+  // Sample the navy ring next to the arrow. A native guest can otherwise
+  // cut off the part of the animation crossing the document.
+  const x = Math.round(disk.x + disk.width * 0.26),
+    y = Math.round(disk.y + disk.height * 0.36)
+  if (x >= 0 && y >= 0) {
+    await expect.poll(async () => Math.max(...(await windowPixel(d, x, y)))).toBeLessThan(80)
+  }
   await flight.evaluate((el) => el.getAnimations()[0].finish())
   await expect(flight).toHaveCount(0)
   await expect(p.locator('.download-bin')).toBeVisible()

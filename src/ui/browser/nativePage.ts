@@ -166,7 +166,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       (!frame.classList.contains('peek') && state.peek) ||
       frame.querySelector('.hover-card,.history-swipe.shown,.zap-veil,.dev-results') ||
       document.querySelector(
-        '.tip,.site-departure,dialog[open],.peek-picture,.library-sliding,.space-sliding,.resizing,.resizing-sidebar',
+        '.download-flight,.tip,.site-departure,dialog[open],.peek-picture,.library-sliding,.space-sliding,.resizing,.resizing-sidebar',
       )
     )
     const left = state.edge
@@ -177,7 +177,18 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       state.find && frame.querySelector('.find') ? 67 : 0,
       toast ? Math.ceil(toast.offsetTop + toast.offsetHeight + 40 - rect.top) : 0,
     )
-    const bottom = state.status?.pageId === frame.getAttribute('data-page') ? 46 : 0
+    let bottom = state.status?.pageId === frame.getAttribute('data-page') ? 46 : 0
+    // A detached download is a control above the lower left of the page.
+    // Reserve its footer strip only in panes it intersects. The rest of
+    // each document keeps native hit testing, even during a long transfer.
+    const bin = visible && document.querySelector<HTMLElement>('.floating-download')
+    if (bin && !modal) {
+      const card = document.querySelector<HTMLElement>('.download-rename')
+      for (const item of [bin, card]) {
+        if (item && rect.left < item.offsetLeft + item.offsetWidth + 18)
+          bottom = Math.max(bottom, Math.ceil(rect.bottom - item.offsetTop) + 18)
+      }
+    }
     const covered = visible && !blank && !!(modal || top || bottom || left)
     const remaining = covered && !modal ? { top, left, bottom } : undefined
     // Zap uses a multiply blend. A transparent web surface on top of a
@@ -246,6 +257,10 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     childList: true,
     attributeFilter: ['class', 'style', 'data-finished-swipe'],
   })
+  // Flight nodes outlive the download event and disappear when their
+  // animation finishes, independently of any React render.
+  const flights = document.querySelector('.flight-layer')
+  if (flights) watcher.observe(flights, { childList: true })
   let preview = get().peek?.id
   const unwatch = subscribe(() => {
     const next = get().peek?.id

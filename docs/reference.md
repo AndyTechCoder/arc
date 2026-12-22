@@ -668,6 +668,8 @@ A selection containing a folder offers Copy Links, Share, a dimmed Open in Split
 
 [Measurements from Arc 1.171](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#tidy-downloads-arc-1171-4-nov-2026-strings--victors-arc-60-fps-recordings) put a 65 pt body and 9 pt tail 1 pt above the bin. The entrance scales from 55% to 105% and settles in 550 ms. The strike starts after 500 ms and takes 150 ms. The card stays for 7.96 seconds and withdraws in 120 ms. The dark colors, 8 pt margins and text sizes follow those measurements. The light variant, sparkle pattern and interpolation between keyframes are estimates.
 
+The December 7, 2023 Mac notes include rename prompts in Little Arc. With its sidebar absent, the reconstruction anchors the same card to the floating file, shifts link previews out of its way and keeps Revert in the initiating panel. The alignment in Little Arc is inferred from the hidden sidebar. The desktop tests sample both the flying download and the rename card on top of a live page.
+
 The former Max service’s responses cannot be reproduced. The replacement suggests a new name on the device, with a rule-based fallback. The first eligible change waits until 2.6 seconds from initiation. For slower downloads it also waits for local inference and the completed file’s flight into the bin. That extra timing is an estimate. The rename and undo tests check the actual file, the Library entry and another file with the same desired name.
 
 ## 5-Second Previews

@@ -756,6 +756,7 @@
 .sidebar-hidden.edge .download-rename {
   left: 13.5px;
 }
+.little .download-rename,
 .sidebar-hidden:not(.edge) .download-rename {
   --tail: 15px;
   left: 3px;

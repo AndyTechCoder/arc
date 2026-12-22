@@ -133,7 +133,9 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       started: Date.now(),
     }
     const input =
-      !ask && ctx.options.mode === 'browser' && ctx.store.data.settings.tidyDownloads
+      !ask &&
+      (ctx.options.mode === 'browser' || ctx.options.mode === 'little') &&
+      ctx.store.data.settings.tidyDownloads
         ? nameInput(
             basename(destination),
             guest.getTitle(),
