@@ -13,6 +13,7 @@ import { webURL } from '../shared/urls'
 import {
   placeVideo,
   resizeVideo,
+  zoomVideo,
   throwVideo,
   onScreen,
   validVideoAction,
@@ -59,6 +60,8 @@ class FloatingVideo {
   private poller?: NodeJS.Timeout
   private flight?: NodeJS.Timeout
   private start?: Rectangle
+  private zoomRemainder = 0
+  private saveZoom?: NodeJS.Timeout
   private gesture?: { last: number; lifted?: number; velocity: Point; position: Point }
   private handled = false
   private display?: Display
@@ -238,6 +241,10 @@ class FloatingVideo {
     active = undefined
     clearInterval(this.flight)
     clearInterval(this.poller)
+    if (this.saveZoom) {
+      clearTimeout(this.saveZoom)
+      this.remember()
+    }
     screen.off('display-removed', this.adjust)
     screen.off('display-metrics-changed', this.adjust)
     if (this.attached) videoWindow?.(3, this.id)
@@ -258,10 +265,45 @@ class FloatingVideo {
       if (!this.guest.isDestroyed()) this.guest.send('arc:video-control', this.state.token, input)
       return
     }
-    if (!input || typeof input !== 'object' || !input.delta || !xy(input.delta)) return
+    if (!input || typeof input !== 'object') return
+    if (input.gesture === 'zoom') {
+      if (
+        this.start ||
+        !input.anchor ||
+        !xy(input.anchor) ||
+        !Number.isFinite(input.pixels) ||
+        !input.pixels
+      )
+        return
+      clearInterval(this.flight)
+      this.flight = undefined
+      this.gesture = undefined
+      const { frame, remainder } = zoomVideo(
+        this.screen(),
+        this.aspect,
+        this.frame,
+        input.anchor,
+        input.pixels,
+        this.zoomRemainder,
+      )
+      this.zoomRemainder = remainder
+      if (!same(frame, this.frame)) this.place(frame)
+      if (!this.attached) return
+      this.handled = true
+      clearTimeout(this.saveZoom)
+      this.saveZoom = setTimeout(() => {
+        this.saveZoom = undefined
+        this.zoomRemainder = 0
+        this.remember()
+      }, 200)
+      this.saveZoom.unref()
+      return
+    }
+    if (!input.delta || !xy(input.delta)) return
     clearInterval(this.flight)
     this.flight = undefined
     this.gesture = undefined
+    this.zoomRemainder = 0
     const box = (this.start ??= this.frame)
     if (input.gesture === 'resize' && typeof input.edge === 'string') {
       this.place(resizeVideo(this.screen(), this.aspect, box, input.edge, input.delta))

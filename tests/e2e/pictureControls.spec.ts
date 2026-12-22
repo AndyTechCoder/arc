@@ -122,6 +122,37 @@ test('player keys, mouse drag, double click and precision scrub dispatch only th
   }
 })
 
+test('only Command-wheel resizes the floating player, anchored at the pointer and clear of scrubbing', async ({
+  desktop: d,
+}) => {
+  const { page, win, log } = await controls(d)
+  try {
+    await win.evaluate((w) => w.setContentSize(400, 224))
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(400)
+    await page.mouse.move(100, 112)
+    await page.mouse.wheel(0, 100)
+    await page.keyboard.down('Meta')
+    await page.mouse.wheel(100, 0)
+    await page.mouse.wheel(0, -100)
+    const zoom = { gesture: 'zoom', anchor: { x: 0.25, y: 0.5 }, pixels: -100 }
+    await expect.poll(log).toEqual([zoom])
+    await page.keyboard.up('Meta')
+    await page.mouse.move(100, 209)
+    await page.mouse.down()
+    await expect.poll(async () => (await log()).at(-1)).toBe('pause')
+    await page.keyboard.down('Meta')
+    await page.mouse.wheel(0, 100)
+    await page.keyboard.up('Meta')
+    await page.mouse.up()
+    await expect.poll(async () => (await log()).at(-1)).toBe('play')
+    expect((await log()).filter((e) => typeof e === 'object' && 'gesture' in e)).toEqual([zoom])
+    expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1)
+  } finally {
+    await win.evaluate((w) => w.destroy())
+    await win.dispose()
+  }
+})
+
 test('native picture controls leave the entire Chromium origin clear, with focus rings only after a key', async ({
   desktop: d,
 }, info) => {

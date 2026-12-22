@@ -101,6 +101,27 @@ window.addEventListener('DOMContentLoaded', () => {
   // A newly attached NSPanel can focus the first DOM button without a
   // keyboard gesture. Reveal the focus ring when the user takes control.
   document.addEventListener('pointerdown', () => document.body.classList.remove('keyboard'), true)
+  window.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+      event.preventDefault()
+      if (start || grip || !event.deltaY || !innerWidth || !innerHeight) return
+      const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? innerHeight
+            : 1
+      send({
+        gesture: 'zoom',
+        anchor: { x: event.clientX / innerWidth, y: event.clientY / innerHeight },
+        pixels: event.deltaY * unit,
+      })
+    },
+    { passive: false },
+  )
+
   document.addEventListener('keydown', (event) => {
     document.body.classList.add('keyboard')
     if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return

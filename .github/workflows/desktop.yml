@@ -333,6 +333,12 @@ jobs:
       - name: Check download menus, clipboard, quit alerts and file identity
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test downloadProgress.spec.ts downloads.spec.ts --retries=0 --output=test-downloads
+      - name: Check Command-wheel on the attached video player
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        run: node_modules/.bin/playwright test pictureControls.spec.ts media.spec.ts -g 'Command-wheel|AppKit video controls' --retries=0 --output=test-wheel
+      - name: Check PDF preferences and attachment navigation
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        run: node_modules/.bin/playwright test pdfDocuments.spec.ts --retries=0 --output=test-pdf
       - name: Check page zoom and pinch gestures
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test pageZoom.spec.ts hoverCard.spec.ts frameMenu.spec.ts --retries=0 --output=test-zoom
@@ -348,6 +354,8 @@ jobs:
             test-detail/**/error-context.md
             test-bg/**/error-context.md
             test-zoom/**/error-context.md
+            test-wheel/**/error-context.md
+            test-pdf/**/error-context.md
             test-downloads/**/error-context.md
           retention-days: 7
 

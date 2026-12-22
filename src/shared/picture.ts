@@ -18,7 +18,9 @@ export type VideoOperation =
   'back' | 'minimize' | 'close' | 'toggle' | 'pause' | 'play' | 'earlier' | 'later'
 export type VideoAction = VideoOperation | { seek: number }
 export type PictureInput =
-  VideoAction | { gesture: 'move' | 'resize' | 'swipe'; delta: Point; edge?: string; final?: boolean }
+  | VideoAction
+  | { gesture: 'move' | 'resize'; delta: Point; edge?: string; final?: boolean }
+  | { gesture: 'zoom'; anchor: Point; pixels: number }
 export interface PictureDisplay {
   bounds: Rectangle
   workArea: Rectangle
@@ -69,6 +71,32 @@ export function placeVideo(
     },
     display,
   )
+}
+
+// Wheel anchors are fractions of the controls' current size. An earlier
+// resize may still be making its way through Chromium's compositor.
+export function zoomVideo(
+  display: PictureDisplay,
+  aspect: number,
+  box: Rectangle,
+  anchor: Point,
+  pixels: number,
+  remainder = 0,
+) {
+  const preferred = (box.width + remainder) * Math.pow(1.2, clamp(-pixels / 100, -4, 4))
+  const { width, height } = fitVideo(display, aspect, preferred)
+  const frame = onScreen(
+    {
+      width,
+      height,
+      x: box.x + (box.width - width) * clamp(anchor.x, 0, 1),
+      y: box.y + (box.height - height) * clamp(anchor.y, 0, 1),
+    },
+    display,
+  )
+  // Slow trackpads can report fractions of a point. Preserve those, but
+  // never accumulate excess scroll at the minimum or maximum size.
+  return { frame, remainder: Math.round(preferred) === width ? preferred - width : 0 }
 }
 
 export function resizeVideo(

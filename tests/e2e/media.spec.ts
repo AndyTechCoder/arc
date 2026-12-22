@@ -457,6 +457,21 @@ if (process.platform === 'darwin') {
         info.outputPath('pip-hover.png'),
       ])
     }
+    // Wheel events go to the clear overlay. The underlying video must
+    // resize too, without scaling the controls or changing playback.
+    const grow = parent.width < 400
+    const width = Math.round(grow ? parent.width * 1.2 : parent.width / 1.2)
+    await controls.keyboard.down('Meta')
+    await controls.mouse.wheel(0, grow ? -100 : 100)
+    await controls.keyboard.up('Meta')
+    await expect
+      .poll(async () => {
+        const now = await frames()
+        return [id, parent.id].map((target) => now.find((row) => row.id === target)?.width)
+      })
+      .toEqual([width, width])
+    await expect.poll(() => controls.evaluate(() => innerWidth)).toBe(width)
+    await expect(toggle).toBeVisible()
     await toggle.click()
     await expect(controls.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
     await controls.getByRole('button', { name: 'Play', exact: true }).click()
@@ -473,6 +488,7 @@ if (process.platform === 'darwin') {
     await card.hover()
     await card.getByLabel('Open Picture in Picture').click()
     const again = await open()
+    await expect.poll(() => again.evaluate(() => innerWidth)).toBe(width)
     await again.getByRole('button', { name: 'Back to Tab' }).click()
     await d.ready('Hotel de Russie')
     await expect.poll(() => again.isClosed()).toBe(true)

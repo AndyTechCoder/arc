@@ -5,6 +5,7 @@ import {
   onScreen,
   placeVideo,
   resizeVideo,
+  zoomVideo,
   scrub,
   scrubFactor,
   throwVideo,
@@ -28,6 +29,32 @@ test('a floating video keeps its aspect and starts 10 points inside the usable u
   assert.ok(portrait.height <= main.workArea.height - 20)
   assert.ok(Math.abs(portrait.width / portrait.height - 9 / 16) < 0.001)
 })
+test('Command-wheel keeps the point under the cursor and respects the inset on a secondary display', () => {
+  const box = { x: 612, y: 270, width: 400, height: 225 }
+  const anchor = { x: 0.25, y: 0.8 }
+  const next = zoomVideo(main, wide, box, anchor, -100)
+  assert.deepEqual(next.frame, { x: 592, y: 234, width: 480, height: 270 })
+  assert.deepEqual(zoomVideo(main, wide, next.frame, anchor, 100).frame, box)
+  const corner = placeVideo(side, wide, 640)
+  const limit = zoomVideo(side, wide, corner, anchor, -50000)
+  assert.deepEqual(limit.frame, placeVideo(side, wide, 10000))
+  assert.equal(limit.remainder, 0)
+  assert.ok(zoomVideo(side, wide, limit.frame, anchor, 10).frame.width < limit.frame.width)
+})
+
+test('tiny Command-wheel steps accumulate without building up against the window size limit', () => {
+  let frame = placeVideo(main, wide, 224)
+  let remainder = 0
+  const anchor = { x: 1, y: 0 }
+  for (let i = 0; i < 10; i++) {
+    const next = zoomVideo(main, wide, frame, anchor, -0.5, remainder)
+    frame = next.frame
+    remainder = next.remainder
+  }
+  assert.deepEqual(frame, placeVideo(main, wide, 226))
+  assert.equal(zoomVideo(main, wide, frame, anchor, 1000, remainder).remainder, 0)
+})
+
 test('resizing a corner keeps the opposite corner still and position is constrained after a display change', () => {
   const box = { x: 612, y: 270, width: 400, height: 225 }
   assert.deepEqual(resizeVideo(main, wide, box, 'nw', { x: -160, y: -90 }), {

@@ -168,6 +168,10 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
       // Only a gesture over our own video controls can move the floating
       // player. Carry its precise deltas, without observing a global pointer.
       if (arcVideoControl(event.window)) {
+        // Command-wheel belongs to the controls' wheel handler, including
+        // precise mice. Do not pan or fling the window during that gesture.
+        if (event.modifierFlags & NSEventModifierFlagCommand)
+          return event.momentumPhase == NSEventPhaseNone ? event : nil;
         uint32_t phase = 0;
         if (event.phase & NSEventPhaseBegan) phase=6;
         else if (event.phase & NSEventPhaseChanged) phase=7;

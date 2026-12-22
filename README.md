@@ -48,7 +48,7 @@ Type a slash followed by a space to enter Actions. Try **Favorite Tab**, **Undo*
 
 During a call, a compatible site can bring its meeting controls into a [floating window](docs/privacy.md#playback-and-calls) when you switch tabs. Use **Back to Tab** beside the site name to return. Change **Automatic Picture-In-Picture** for that site in Site Control Center. Chat and other meeting features depend on the site. Live Google Meet sessions have not been verified.
 
-Play a video and choose **Extensions → Picture in Picture**, or search for **Open Picture in Picture**. With the Mac player controls, Space toggles playback and the arrow keys skip 15 seconds. Drag the scrubber upward for finer control. **Minimize** keeps playback running, **Close** pauses, and double-clicking the video returns to its tab. The floating window can also open automatically when you switch tabs. Change this in **Settings → Advanced**.
+Play a video and choose **Extensions → Picture in Picture**, or search for **Open Picture in Picture**. With the Mac player controls, Space toggles playback and the arrow keys skip 15 seconds. Drag the scrubber upward for finer control. Two-finger scrolling moves the floating player. Hold ⌘ and scroll to resize it around the pointer. **Minimize** keeps playback running, **Close** pauses, and double-clicking the video returns to its tab. The floating window can also open automatically when you switch tabs. Change this in **Settings → Advanced**.
 
 Use ⌃⌘← and ⌃⌘→ to go backward and forward through the tabs you visited in this window. Under **Settings → Shortcuts**, select **Open Command Bar (Alternate)** to add another key alongside ⌘L. Back and Forward also have separate alternate bindings.
 
