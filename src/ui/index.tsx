@@ -94,6 +94,10 @@ function trackWindow() {
       s.awake === previous.awake &&
       s.webUIHistory === previous.webUIHistory &&
       s.data.items === previous.data.items &&
+      s.data.profiles === previous.data.profiles &&
+      s.data.settings.devLocalhost === previous.data.settings.devLocalhost &&
+      s.library === previous.library &&
+      (!s.multi.length || s.data.spaces === previous.data.spaces) &&
       s.peek === previous.peek &&
       (!s.peek ||
         (s.data.settings.routes === previous.data.settings.routes &&

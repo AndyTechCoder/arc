@@ -1,6 +1,6 @@
 import type { ID, Space, Workspace } from './types'
 import { listedChildren, type FolderLayout } from './folderListing'
-import { descendants, profileFor } from './workspace'
+import { descendants, profileFor, selectionContents, tabById, tabsIn } from './workspace'
 
 export type RowSelection = { multi: ID[]; multiAnchor?: ID }
 
@@ -62,4 +62,20 @@ export function selectRow(
   if (!multi.length || (multi.length === 1 && multi[0] === active))
     return { multi: [], multiAnchor: undefined }
   return { multi, multiAnchor: anchor }
+}
+
+export function selectedPages(data: Workspace, ids: ID[]) {
+  return selectionContents(data, ids).flatMap((id) => tabById(data, id)?.pages ?? [])
+}
+
+// Moving a folder into Today would dismantle it. On a mixed selection
+// leave existing pins (including Favorites and nested tabs) in place.
+export function selectionPins(data: Workspace, spaceId: ID, multi: ID[]) {
+  const space = data.spaces.find((space) => space.id === spaceId)
+  if (!multi.length || !space) return
+  const tabs = new Set(tabsIn(data, space))
+  if (!multi.every((id) => tabs.has(id))) return
+  const today = new Set(space.today)
+  const ids = multi.filter((id) => today.has(id))
+  return ids.length ? { action: 'pin' as const, ids } : { action: 'unpin' as const, ids: multi }
 }

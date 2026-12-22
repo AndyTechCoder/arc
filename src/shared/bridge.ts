@@ -34,6 +34,17 @@ export interface PageHistory {
   index: number
 }
 
+export type LibrarySection =
+  | 'archive'
+  | 'downloads'
+  | 'documents'
+  | 'media'
+  | 'boosts'
+  | 'spaces'
+  | 'history'
+  | 'extensions'
+  | 'tasks'
+
 export type WindowSelections = Record<ID, ID | null>
 export interface WindowState {
   activePageId?: ID
@@ -48,6 +59,9 @@ export interface WindowState {
     easel?: boolean
     webUI?: boolean
     switching?: boolean
+    developer?: boolean
+    library?: LibrarySection
+    selection?: { rows: number; pages: number; pin?: 'pin' | 'unpin' }
     pinned: boolean
     peek: boolean
     peekTarget?: ID

@@ -8,6 +8,7 @@ import { livePages, departingPages } from '../shared/pageRetention'
 import { isDraft, original, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
 import type {
   Bootstrap,
+  LibrarySection,
   ChoicePreview,
   ArchivePreview,
   Events,
@@ -32,22 +33,15 @@ import {
   uid,
 } from '../shared/workspace'
 import { cloneTheme } from '../shared/themes'
+import { developerMode } from '../shared/developerMode'
+import { selectedPages, selectionPins } from '../shared/sidebarSelection'
 import type { PageMenu } from '../shared/pageCommands'
 import { webUIEntry } from '../shared/webUI'
 import { documentURL, routedSpace, webURL } from '../shared/urls'
 import { localFile } from '../shared/localFile'
 
 enablePatches()
-export type LibrarySection =
-  | 'archive'
-  | 'downloads'
-  | 'documents'
-  | 'media'
-  | 'boosts'
-  | 'spaces'
-  | 'history'
-  | 'extensions'
-  | 'tasks'
+export type { LibrarySection } from '../shared/bridge'
 export type BarMode = 'new' | 'location' | 'split' | 'vertical' | 'move' | 'actions'
 export interface Anchor {
   x: number
@@ -315,9 +309,19 @@ export function current(s = state) {
 }
 
 export function pageMenuState(s: BrowserState): PageMenu {
-  const { tab, page, status } = current(s)
+  const { tab, page, status, profile } = current(s)
+  const siteProfile = s.data.profiles.find((p) => p.id === status?.profileId) ?? profile
   const stack = page && s.webUIHistory[page.id]
   return {
+    developer: !!page && developerMode(siteProfile, page, s.data.settings.devLocalhost),
+    library: s.library,
+    selection: s.multi.length
+      ? {
+          rows: s.multi.length,
+          pages: selectedPages(s.data, s.multi).length,
+          pin: selectionPins(s.data, s.spaceId, s.multi)?.action,
+        }
+      : undefined,
     webUI: !!page && !!webUIEntry(page.url),
     switching: s.panel?.kind === 'switcher',
     web: !!page && !!webURL(page.url),

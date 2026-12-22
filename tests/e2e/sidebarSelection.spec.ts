@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
 import { test, expect, mod, type Desktop } from './browser'
-import { pick } from './nativeMenu'
+import { applicationAction as menu, pick } from './nativeMenu'
 
 async function itinerary(d: Desktop) {
   const data = createWorkspace()
@@ -177,4 +177,62 @@ test('Clear unselected Today tabs leaves a multiple selection and the playing ta
   expect(after.spaces[0].today).toEqual([current, music, today])
   expect(after.archive.map((item) => item.tab.id)).toEqual([other])
   await expect(row(current)).toHaveClass(/current/)
+})
+
+const command = (d: Desktop, id: string) =>
+  d.app.evaluate(({ Menu }, id) => {
+    const item = Menu.getApplicationMenu()!.getMenuItemById(id)!
+    return [item.label, item.enabled]
+  }, id)
+
+test('Tabs menu groups selected folders and counts each contained link once', async ({ desktop: d }) => {
+  const { p, row, selected, hotel, trip, sites } = await itinerary(d)
+  await row(trip).click({ modifiers: [mod] })
+  await expect.poll(selected).toEqual([hotel, trip])
+  await expect.poll(() => command(d, 'newFolder')).toEqual(['New Folder from Selection…', true])
+  expect(await command(d, 'pin')).toEqual(['Pin Tabs', false])
+  expect(await command(d, 'quote')).toEqual(['Copy URL as Quote', false])
+  expect(await command(d, 'copy')).toEqual(['Copy URLs', true])
+  expect(await command(d, 'markdown')).toEqual(['Copy URLs as Markdown', true])
+  await menu(d, 'copy')
+  await expect
+    .poll(() => p.evaluate(() => window.arc.request('clipboard', {})))
+    .toBe([d.url, d.url + 'next', d.url + 'postcard'].join('\n'))
+  await menu(d, 'newFolder')
+  await expect
+    .poll(async () => {
+      const data = await d.snapshot()
+      return data.spaces[0].pinned.map((id) => data.items[id])
+    })
+    .toContainEqual(expect.objectContaining({ kind: 'folder', children: [hotel, trip] }))
+  expect((await d.snapshot()).items[trip]).toMatchObject({ children: sites })
+  await expect.poll(() => command(d, 'newFolder')).toEqual(['New Folder…', true])
+})
+
+test('Tabs menu and shortcut pin and unpin a selection in one undoable move', async ({ desktop: d }) => {
+  const { p, row, selected, today } = await itinerary(d)
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  const space = async () => (await d.snapshot()).spaces[0]
+  const before = await space()
+  const added = before.today[0]
+  expect(before.today).toEqual([added, today])
+  await row(today).click({ modifiers: [mod] })
+  await expect.poll(selected).toEqual(before.today)
+  await expect.poll(() => command(d, 'pin')).toEqual(['Pin Tabs', true])
+  await menu(d, 'pin')
+  await expect.poll(async () => (await space()).pinned).toEqual([...before.pinned, added, today])
+  await expect.poll(selected).toEqual([])
+  expect((await space()).today).toEqual([])
+  expect((await space()).activeId).toBe(added)
+  await row(today).click({ modifiers: [mod] })
+  await expect.poll(() => command(d, 'pin')).toEqual(['Unpin Tabs', true])
+  await p.keyboard.press(mod + '+d')
+  await expect.poll(async () => (await space()).today).toEqual(before.today)
+  expect((await space()).pinned).toEqual(before.pinned)
+  await p.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await expect.poll(async () => (await space()).pinned).toEqual([...before.pinned, added, today])
+  await p.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await expect.poll(async () => (await space()).today).toEqual(before.today)
+  expect((await d.snapshot()).archive).toEqual([])
 })

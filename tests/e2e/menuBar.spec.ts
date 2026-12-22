@@ -381,3 +381,40 @@ test('Switch from Arc follows the key window when activation precedes the native
   await expect(d.page.getByRole('dialog', { name: 'Switch from Arc' })).toBeVisible()
   await expect(prefs.getByRole('dialog', { name: 'Switch from Arc' })).toHaveCount(0)
 })
+
+test('Library and Developer menu verbs track the visible pane and site', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const label = (id: string) => expect.poll(async () => (await item(d, id)).label)
+  const dev = (await item(d, 'devMode')).label
+  expect(dev).toMatch(/^Turn (on|off) Developer Mode for this site$/)
+  await menu(d, 'devMode')
+  await label('devMode').toBe(
+    'Turn ' + (dev.startsWith('Turn on') ? 'off' : 'on') + ' Developer Mode for this site',
+  )
+  await menu(d, 'devMode')
+  await label('devMode').toBe(dev)
+  expect(await labels(d, 'View')).not.toContain('Picture in Picture')
+  expect(await labels(d, 'Extensions')).toContain('Picture in Picture')
+  await label('library').toBe('Open Library')
+  for (const [id, title] of [
+    ['downloads', 'Downloads'],
+    ['documents', 'Easels & Notes'],
+    ['media', 'Media'],
+    ['boosts', 'Boosts'],
+    ['archive', 'Archive'],
+  ]) {
+    await label(id).toBe('View ' + title + '…')
+    await menu(d, id)
+    await label(id).toBe('Hide ' + title)
+    await label('library').toBe('Close Library')
+  }
+  await label('downloads').toBe('View Downloads…')
+  await menu(d, 'library')
+  await label('library').toBe('Open Library')
+  await menu(d, 'library')
+  await label('archive').toBe('Hide Archive')
+  await menu(d, 'archive')
+  await label('library').toBe('Open Library')
+})

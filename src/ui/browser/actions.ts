@@ -1,4 +1,5 @@
 import { editableBoost, activeBoost } from '../../shared/boost'
+import { selectedPages } from '../../shared/sidebarSelection'
 import { setFolderOpen } from '../../shared/folderListing'
 import { defaultZoom, pageZoom, setPageZoom, zoomForPage, zoomLabel } from '../../shared/pageZoom'
 import { noticeFrame } from '../webui/noticeSearch'
@@ -29,7 +30,6 @@ import {
   makeFolder,
   MAX_PANES,
   tabById,
-  selectionContents,
   tabsIn,
   uid,
 } from '../../shared/workspace'
@@ -81,6 +81,7 @@ import {
   openURL,
   openDocument,
   pin,
+  pinSelection,
   promote,
   resetTab,
   replacePin,
@@ -143,7 +144,7 @@ export async function shareLink(address: string, anchor?: { x: number; y: number
 }
 
 export async function copyPages(pages: Page[], mode = 'copy') {
-  if (!pages.length) return
+  if (!pages.length || (mode === 'quote' && pages.length !== 1)) return
   const local = pages.some((p) => localFile(p.url))
   if (local) {
     const selected = await Promise.all(
@@ -160,10 +161,10 @@ export async function copyPages(pages: Page[], mode = 'copy') {
     pages = selected.filter((p): p is Page => !!p)
     if (mode === 'quote') mode = 'copy'
   }
-  if (mode === 'quote' && pages.length === 1) return shareQuote(pages[0])
+  if (mode === 'quote') return shareQuote(pages[0])
   const links = pages.map((p) => (mode === 'copy' ? cleanURL(p.url) : markdownLink(p)))
   const single = pages.length === 1
-  const type = mode === 'markdown' ? ' as Markdown' : mode === 'quote' ? ' as Quote' : ''
+  const type = mode === 'markdown' ? ' as Markdown' : ''
   const label = single
     ? type
       ? 'Copied URL' + type
@@ -611,6 +612,7 @@ export function execute(binding: string) {
   }
   const switching = id.startsWith('space:') || id === 'nextSpace' || id === 'previousSpace'
   if (panel && !(switching && followsSpace(state))) dismiss()
+  if (id === 'pin' && state.multi.length) return pinSelection()
   if (
     page?.url.startsWith('arc://easel/') &&
     ['undo', 'redo', 'zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload', 'share'].includes(id)
@@ -829,13 +831,7 @@ export function execute(binding: string) {
     case 'copy':
     case 'markdown':
     case 'quote':
-      if (state.multi.length)
-        void copyPages(
-          selectionContents(state.data, state.multi).flatMap(
-            (item) => tabById(state.data, item)?.pages ?? [],
-          ),
-          id,
-        )
+      if (state.multi.length) void copyPages(selectedPages(state.data, state.multi), id)
       else if (page) void copyPages([page], id)
       break
     case 'paste':

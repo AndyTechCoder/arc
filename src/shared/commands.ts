@@ -129,7 +129,7 @@ export const COMMANDS = [
   action('source', 'View Source', 'Mod+Alt+U'),
   action('devtools', 'Developer Tools', 'Mod+Alt+I', 'inspector console devtools'),
   action('console', 'Toggle Console', 'Mod+Alt+J'),
-  action('network', 'Toggle Network Panel'),
+  action('network', 'Toggle Network Panel', undefined, 'network inspector'),
   action('inspect', 'Inspect Elements', 'Mod+Alt+C'),
   action('devMode', 'Toggle Developer Mode', 'Ctrl+D', 'dev tab'),
   action('clearData', 'Clear Browsing Data…', undefined, 'cookies cache history'),

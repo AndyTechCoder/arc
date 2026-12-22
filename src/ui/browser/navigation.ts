@@ -1,3 +1,4 @@
+import { selectionPins } from '../../shared/sidebarSelection'
 import { protectedHere } from './protectedTabs'
 import { maxEnabled } from '../../shared/max'
 import { noticeFrame } from '../webui/noticeSearch'
@@ -1283,6 +1284,20 @@ export function copyNavigation(source: ID, copy: ID) {
 export function pin(tab: Tab, spaceId = get().spaceId) {
   organize(activePage(tab).home ? 'Unpin Tab' : 'Pin Tab', (s) => {
     if (togglePin(s.data, tab.id, spaceId)) revealItem(s, tab.id, spaceId)
+  })
+}
+
+export function pinSelection() {
+  const { data, spaceId, multi, options, peek } = get()
+  if (options.mode !== 'browser' || peek) return
+  const selection = selectionPins(data, spaceId, multi)
+  if (!selection) return
+  const pin = selection.action === 'pin'
+  organize(pin ? 'Pin Tabs' : 'Unpin Tabs', (s) => {
+    if (!moveItems(s.data, selection.ids, { spaceId, zone: pin ? 'pinned' : 'today' })) return
+    if (pin) revealItem(s, selection.ids[0], spaceId)
+    s.multi = []
+    s.multiAnchor = undefined
   })
 }
 

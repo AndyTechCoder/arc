@@ -120,19 +120,46 @@ export function syncViewMenu(ctx: WindowContext) {
   command('importEasels', browser)
   command('switchArc', browser)
   command('close', page || mode === 'settings', 'Close Tab', page || mode === 'settings')
-  command('pin', browser && page && !peek, active?.pinned ? 'Unpin Tab' : 'Pin Tab')
+  const selection = active?.selection
+  const unpin = selection ? selection.pin === 'unpin' : active?.pinned
+  command(
+    'pin',
+    browser && !peek && (selection ? !!selection.pin : page),
+    (unpin ? 'Unpin' : 'Pin') + (selection && selection.rows > 1 ? ' Tabs' : ' Tab'),
+  )
+  const count = selection?.pages ?? Number(page)
+  const copy = count > 1 ? 'Copy URLs' : 'Copy URL'
+  command('copy', count > 0, copy)
+  command('markdown', count > 0, copy + ' as Markdown')
+  command('quote', count === 1)
   const targetId = little ? ctx.littleTarget : browser && peek ? active?.peekTarget : undefined
   const target = targetId && ctx.store.data.spaces.find((s) => s.id === targetId)
   command('moveHere', !!(little || peek), 'Open in ' + (target || space).name, !!(little || peek))
   showSpaceImage(menu.getMenuItemById('moveHere'), little || peek ? (target || space).icon : undefined)
   command('reveal', main && page)
-  command('newFolder', browser)
+  command('newFolder', browser, selection ? 'New Folder from Selection…' : 'New Folder…')
   command('clearToday', main && space.today.length > 0)
   command(
     'resetSpace',
     browser && (space.pinned.length > 0 || !!profileFor(ctx.store.data, space).favorites.length),
   )
-  for (const id of pageCommands) command(id, allowsPageCommand(id, active, !!little))
+  for (const id of pageCommands) {
+    const label =
+      id === 'devMode'
+        ? 'Turn ' + (active?.developer ? 'off' : 'on') + ' Developer Mode for this site'
+        : undefined
+    command(id, allowsPageCommand(id, active, !!little), label)
+  }
+  const library = active?.library
+  command('library', true, library ? 'Close Library' : 'Open Library')
+  for (const [id, label] of [
+    ['archive', 'Archive'],
+    ['downloads', 'Downloads'],
+    ['documents', 'Easels & Notes'],
+    ['media', 'Media'],
+    ['boosts', 'Boosts'],
+  ])
+    command(id, true, library === id ? 'Hide ' + label : 'View ' + label + '…')
   command('clearArchive', ctx.store.data.archive.length > 0)
   // Share remains available in an empty Space. With no address to share
   // the Mac command quietly returns.
@@ -336,11 +363,10 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
           ],
         },
         divider,
+        ...actions('sidebar', 'toolbar'),
+        cmd('expandPins', 'Expand Pinned Tabs'),
+        cmd('collapsePins', 'Collapse Pinned Tabs'),
         ...actions(
-          'sidebar',
-          'toolbar',
-          'expandPins',
-          'collapsePins',
           '-',
           'stop',
           'reload',
@@ -359,7 +385,6 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
           'zoomIn',
           'zoomOut',
           '-',
-          'pictureInPicture',
           'cast',
           '-',
         ),
@@ -368,7 +393,8 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
           submenu: [
             ...actions('source', 'devtools', 'inspect'),
             cmd('console', 'JavaScript Console'),
-            ...actions('network', 'devMode'),
+            cmd('network', 'Network Inspector'),
+            cmd('devMode'),
             ...(mac ? [divider, javascriptMenuItem()] : []),
           ],
         },
