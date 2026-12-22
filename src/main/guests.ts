@@ -4,7 +4,7 @@ import { noteDownloadGesture } from './downloads'
 import { downloadInteraction } from './automaticDownloads'
 import { savePage } from './savePage'
 import { developerTools } from './devTools'
-import { watchVideoPicture } from './videoPicture'
+import { markPlayerOrigin, watchVideoPicture } from './videoPicture'
 import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
 import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
 import { whenDestroyed, whenMoved } from './windows'
@@ -710,15 +710,19 @@ function jumpToSelection() {
 
 export async function operateGuest(
   ctx: WindowContext,
-  { id, op, index, expectedURL }: Requests['guest'][0],
+  { id, op, index, expectedURL, playerOrigin }: Requests['guest'][0],
 ) {
   const guest = ownedGuest(ctx, id)
   const history = guest.navigationHistory
   switch (op) {
-    case 'pictureInPicture':
-      if (!(await picture(guest, 'toggle')))
+    case 'pictureInPicture': {
+      const cancel = markPlayerOrigin(guest, playerOrigin)
+      if (!(await picture(guest, 'toggle'))) {
+        cancel?.()
         send(ctx, 'toast', 'Picture in Picture is unavailable on this page.')
+      }
       break
+    }
     case 'exitPlayer':
       exitPlayer(ctx, guest)
       break

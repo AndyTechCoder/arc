@@ -352,7 +352,16 @@ export interface Requests {
     { id: number; origin: string; reason: string },
     import('./networkFailure').CertificateInfo | undefined,
   ]
-  guest: [{ id: number; op: GuestOp; index?: number; expectedURL?: string }, PageHistory | string | void]
+  guest: [
+    {
+      id: number
+      op: GuestOp
+      index?: number
+      expectedURL?: string
+      playerOrigin?: { x: number; y: number }
+    },
+    PageHistory | string | void,
+  ]
   linkImage: [
     { id: number; rect: { x: number; y: number; width: number; height: number } },
     string | null,

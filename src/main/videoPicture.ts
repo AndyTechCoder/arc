@@ -1,6 +1,7 @@
 import {
   BrowserWindow,
   screen,
+  systemPreferences,
   type Rectangle,
   type WebContents,
   type Display,
@@ -10,9 +11,11 @@ import { join } from 'node:path'
 import { whenDestroyed, fromGuest, send } from './windows'
 import { appKit } from './appKit'
 import { webURL } from '../shared/urls'
+import { slideDocument } from '../shared/documentPicture'
 import { pictureOrigin, pictureTarget } from '../shared/arcPicture'
 import {
   placeVideo,
+  videoLaunch,
   resizeVideo,
   zoomVideo,
   throwVideo,
@@ -49,6 +52,35 @@ function safeStatus(state: VideoStatus) {
 }
 const videoWindow = appKit?.pictureWindow
 let active: FloatingVideo | undefined
+const origins = new WeakMap<WebContents, { owner: number; point: Point; until: number }>()
+
+// Only the trusted sidebar can supply an origin. Automatic entry, site
+// controls and keyboard shortcuts still use immediate placement.
+export function markPlayerOrigin(guest: WebContents, point?: Point) {
+  origins.delete(guest)
+  const owner = fromGuest(guest)
+  if (
+    !videoWindow ||
+    !owner ||
+    !point ||
+    !xy(point) ||
+    owner.window.isDestroyed() ||
+    !owner.store.data.settings.animations ||
+    systemPreferences.getAnimationSettings().prefersReducedMotion
+  )
+    return
+  const area = owner.window.getContentBounds()
+  if (point.x < 0 || point.y < 0 || point.x >= area.width || point.y >= area.height) return
+  const entry = {
+    owner: owner.window.id,
+    point: { x: area.x + point.x, y: area.y + point.y },
+    until: performance.now() + 1500,
+  }
+  origins.set(guest, entry)
+  return () => {
+    if (origins.get(guest) === entry) origins.delete(guest)
+  }
+}
 
 // The transparent controls are a child of Chromium's video window on
 // macOS. The video itself never crosses this interface. No screen capture,
@@ -60,6 +92,7 @@ class FloatingVideo {
   private frame?: Rectangle
   private poller?: NodeJS.Timeout
   private flight?: NodeJS.Timeout
+  private entering = false
   private start?: Rectangle
   private zoomRemainder = 0
   private saveZoom?: NodeJS.Timeout
@@ -94,8 +127,14 @@ class FloatingVideo {
     const prior = this.aspect
     this.state = next
     const frame = this.frame
-    if (frame && Math.abs(this.aspect - prior) > 0.001)
-      this.place(placeVideo(this.screen(), this.aspect, frame.width, frame))
+    if (frame && Math.abs(this.aspect - prior) > 0.001) {
+      // The first decoded frame may change the aspect. Do not let an old
+      // animation put the video back at its provisional size.
+      const entering = this.entering
+      this.stopMotion()
+      const next = entering ? this.restore() : placeVideo(this.screen(), this.aspect, frame.width, frame)
+      if (next) this.place(next, entering)
+    }
     this.showState()
   }
   private screen() {
@@ -152,12 +191,46 @@ class FloatingVideo {
     )
     return onScreen(pictureOrigin(frame, this.display.workArea, location), this.display)
   }
-  private place(frame: Rectangle) {
-    if (!this.attached || !validBox(frame)) return
-    const actual = videoWindow?.(2, this.id, frame.x, frame.y, frame.width, frame.height)
+  private place(frame: Rectangle, entering = false) {
+    if ((!this.attached && !entering) || !validBox(frame)) return
+    const actual = videoWindow?.(
+      this.attached ? 2 : 4,
+      this.id,
+      frame.x,
+      frame.y,
+      frame.width,
+      frame.height,
+    )
     if (!actual) return this.dispose()
     const [, x, y, width, height] = actual
     this.frame = { x, y, width, height }
+  }
+  private stopMotion() {
+    clearInterval(this.flight)
+    this.flight = undefined
+    this.entering = false
+  }
+  private enterFromPlayer() {
+    const entry = origins.get(this.guest)
+    origins.delete(this.guest)
+    if (!entry || entry.until < performance.now() || fromGuest(this.guest)?.window.id !== entry.owner)
+      return
+    const target = this.restore()
+    if (!target) return
+    const start = videoLaunch(this.screen(), target, entry.point)
+    if (!start) return
+    // Move the existing video at its final size. Attaching the controls
+    // halfway through must not restart the flight or save its early frames.
+    const since = performance.now()
+    this.entering = true
+    this.place(start, true)
+    if (active !== this) return
+    this.flight = setInterval(() => {
+      const next = slideDocument(start, target, performance.now() - since)
+      if (!this.frame || !same(next, this.frame)) this.place(next, true)
+      if (same(next, target)) this.stopMotion()
+    }, 10)
+    this.flight.unref()
   }
   private check = () => {
     if (this.guest.isDestroyed() || !fromGuest(this.guest)) return this.dispose()
@@ -170,7 +243,8 @@ class FloatingVideo {
     if (!this.id) {
       this.id = id
       this.frame = { x, y, width, height }
-      this.create()
+      this.enterFromPlayer()
+      if (active === this) this.create()
     } else if (this.attached && this.frame && !this.start && !this.gesture && !this.flight) {
       const visible = { x, y, width, height }
       if (!same(this.frame, visible)) {
@@ -186,6 +260,7 @@ class FloatingVideo {
   }
   private adjust = () => {
     if (!this.frame || !this.attached) return
+    this.stopMotion()
     const current = this.screen()
     const next = screen.getAllDisplays().find((d) => d.id === current.id)
     this.display = next ?? screen.getPrimaryDisplay()
@@ -233,7 +308,7 @@ class FloatingVideo {
       if (active !== this || window.isDestroyed() || this.guest.isDestroyed()) return
       if (!videoWindow?.(1, this.id, window.getNativeWindowHandle())) return this.dispose()
       this.attached = true
-      const frame = this.restore()
+      const frame = this.flight ? this.frame : this.restore()
       if (!frame) return this.dispose()
       this.place(frame)
       if (!this.attached || window.isDestroyed()) return
@@ -250,7 +325,7 @@ class FloatingVideo {
   dispose() {
     if (active !== this) return
     active = undefined
-    clearInterval(this.flight)
+    this.stopMotion()
     clearInterval(this.poller)
     if (this.saveZoom) {
       clearTimeout(this.saveZoom)
@@ -286,8 +361,7 @@ class FloatingVideo {
         !input.pixels
       )
         return
-      clearInterval(this.flight)
-      this.flight = undefined
+      this.stopMotion()
       this.gesture = undefined
       const { frame, remainder } = zoomVideo(
         this.screen(),
@@ -311,8 +385,7 @@ class FloatingVideo {
       return
     }
     if (!input.delta || !xy(input.delta)) return
-    clearInterval(this.flight)
-    this.flight = undefined
+    this.stopMotion()
     this.gesture = undefined
     this.zoomRemainder = 0
     const box = (this.start ??= this.frame)
@@ -333,8 +406,7 @@ class FloatingVideo {
   scroll(phase: number, x: number, y: number, time: number) {
     if (!this.attached || !this.frame || this.start || ![x, y, time].every(Number.isFinite)) return
     if (phase === 6) {
-      clearInterval(this.flight)
-      this.flight = undefined
+      this.stopMotion()
       this.gesture = {
         last: time - 16,
         velocity: { x: 0, y: 0 },
@@ -373,8 +445,7 @@ class FloatingVideo {
       this.flight = setInterval(() => {
         const t = (performance.now() - since) / 1000
         if (t > 0.4) {
-          clearInterval(this.flight)
-          this.flight = undefined
+          this.stopMotion()
           this.place(goal)
           this.remember()
           return
@@ -395,6 +466,7 @@ export function videoScroll(phase: number, x = 0, y = 0, time = 0) {
 export function watchVideoPicture(guest: WebContents) {
   if (!videoWindow) return
   const clear = () => {
+    origins.delete(guest)
     if (active?.guest === guest) active.dispose()
   }
   let lastToken: string | undefined

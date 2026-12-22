@@ -54,6 +54,27 @@ export function onScreen(box: Rectangle, display: PictureDisplay) {
   }
 }
 
+// The controls may open on a different monitor. Never fly through the
+// gap between displays or convert a window position to backing pixels.
+export function videoLaunch(display: PictureDisplay, target: Rectangle, origin: Point) {
+  const { bounds } = display
+  if (
+    !Number.isFinite(origin.x) ||
+    !Number.isFinite(origin.y) ||
+    origin.x < bounds.x ||
+    origin.y < bounds.y ||
+    origin.x >= bounds.x + bounds.width ||
+    origin.y >= bounds.y + bounds.height
+  )
+    return
+  const source = onScreen(
+    { ...target, x: origin.x - target.width / 2, y: origin.y - target.height / 2 },
+    display,
+  )
+  if (Math.hypot(source.x - target.x, source.y - target.y) < 12) return
+  return source
+}
+
 export function placeVideo(
   display: PictureDisplay,
   aspect: number,

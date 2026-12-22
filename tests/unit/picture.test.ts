@@ -4,6 +4,7 @@ import {
   fitVideo,
   onScreen,
   placeVideo,
+  videoLaunch,
   resizeVideo,
   zoomVideo,
   scrub,
@@ -96,4 +97,30 @@ test('a vertical scrub changes subsequent horizontal speed without jumping the p
     { play: true },
   ])
     assert.equal(validVideoAction(bad), false)
+})
+
+test('manual video entry starts under its button, remains in the work area and skips other screens', () => {
+  const target = placeVideo(main, wide, 320)
+  assert.deepEqual(videoLaunch(main, target, { x: 300, y: 700 }), {
+    x: 140,
+    y: 610,
+    width: 320,
+    height: 180,
+  })
+  assert.deepEqual(videoLaunch(main, target, { x: 3, y: 1110 }), {
+    x: 10,
+    y: 927,
+    width: 320,
+    height: 180,
+  })
+  assert.equal(videoLaunch(main, target, { x: -820, y: 300 }), undefined)
+  assert.equal(videoLaunch(main, target, { x: Infinity, y: 300 }), undefined)
+  assert.equal(videoLaunch(main, target, { x: target.x + 160, y: target.y + 90 }), undefined)
+  const other = placeVideo(side, wide, 320)
+  assert.deepEqual(videoLaunch(side, other, { x: -1350, y: 0 }), {
+    x: -1430,
+    y: -65,
+    width: 320,
+    height: 180,
+  })
 })

@@ -1084,3 +1084,9 @@ Electron requires a synchronous destination for each DownloadItem. Its pause ope
 The [March 28, 2024 release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) describe a marquee for long media titles. The Mini Player exposes the tab title in its expanded upper row. It measures the available space again when a control or sidebar changes width. A fitting title stays still. A longer one scrolls in the reading direction and repeats with a single accessible name. Closing the stack, disabling animations or enabling Reduce Motion cancels the loop.
 
 The 1.2 second hold, 32 pt per second motion, 28 pt gap and 8 pt edge fades are estimates. The real-audio tests check the rest frame, mid-scroll travel, return to the start, a right-to-left track change, resizing and selection of the live tab.
+
+### Returning from the Mini Player to Picture in Picture
+
+The [November 30, 2023 notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe an animated return to PiP. On a manual launch from the Mini Player, the live Chromium video window starts over the clicked control, inside the work area, and moves to its saved position. Attaching the player controls during travel preserves the current frame. The video keeps playing in the same page. Automatic entry, keyboard shortcuts, another display and reduced motion skip this transition.
+
+The spring and its roughly 400 ms duration are inferred from the other player motions. The native test samples the window positions during travel, checks the imported corner and width, and returns to a still-playing tab.

@@ -4,10 +4,20 @@ import type { ID, Page } from '../../shared/types'
 import type { MediaStatus } from '../../shared/bridge'
 import { maxPlayers, playerStack, type PlaybackAction } from '../../shared/nowPlaying'
 import { findPage } from '../../shared/workspace'
-import { current, get, liveViews, pageById, update, useUI, type BrowserState } from '../store'
+import {
+  current,
+  get,
+  liveViews,
+  pageById,
+  update,
+  useUI,
+  notifyError,
+  request,
+  type BrowserState,
+} from '../store'
 import { Favicon } from '../common/Icons'
 import { IconButton } from '../common/Controls'
-import { focusTab, guestAction } from '../browser/navigation'
+import { focusTab } from '../browser/navigation'
 
 export function Speaker({
   volume = 1,
@@ -345,7 +355,25 @@ export function NowPlaying({ players }: { players: Player[] }) {
               {media.video && !media.call && (
                 <IconButton
                   label="Open Picture in Picture"
-                  onClick={() => void guestAction('pictureInPicture', page)}
+                  onClick={(event) => {
+                    const state = get()
+                    const guestId = state.awake[id]?.guestId
+                    if (!guestId) return
+                    const button = event.currentTarget.getBoundingClientRect()
+                    const motion =
+                      state.data.settings.animations &&
+                      !matchMedia('(prefers-reduced-motion: reduce)').matches
+                    void request('guest', {
+                      id: guestId,
+                      op: 'pictureInPicture',
+                      playerOrigin: motion
+                        ? {
+                            x: button.x + button.width / 2,
+                            y: button.y + button.height / 2,
+                          }
+                        : undefined,
+                    }).catch(notifyError)
+                  }}
                 >
                   <PictureInPicture2 size={16} />
                 </IconButton>

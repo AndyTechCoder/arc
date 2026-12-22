@@ -157,8 +157,12 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
       object:parent queue:nil usingBlock:^(NSNotification *notification) {
         if (notification.object == video) detach();
       }];
-  } else if (op == 2) {
-    if (argc != 6 || !number || parent != video || !controls) return empty;
+  } else if (op == 2 || op == 4) {
+    if (argc != 6 || !number) return empty;
+    // The video exists before the transparent controls finish loading.
+    // Move only the exact Chromium widget found during this entry.
+    if (op == 2 && (parent != video || !controls)) return empty;
+    if (op == 4 && (parent == video || candidate(number) != parent)) return empty;
     double p[4];
     for (int i=0; i<4; i++) {
       if (napi_get_value_double(env,args[2+i],&p[i]) != napi_ok ||
