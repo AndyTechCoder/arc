@@ -175,5 +175,8 @@ export function negotiate(
   }
   socket.on('error', lost)
   socket.on('close', lost)
-  return { frame: (value: CastFrame) => stream?.frame(value), stop: () => close() }
+  return {
+    frame: (value: CastFrame, sentAt: number) => stream?.frame(value, sentAt) ?? false,
+    stop: () => close(),
+  }
 }

@@ -58,7 +58,7 @@ import { room } from '../fixtures/castRoom'
 test('a real tab casts pictures and sound to a local test receiver and releases the source on Stop', async ({
   desktop: d,
 }, info) => {
-  const tv = await room()
+  const tv = await room(-3000)
   try {
     await d.shutdown()
     await d.launch(tv.entry)

@@ -15,7 +15,7 @@ export const castDefaults: CastEncoding = {
 }
 export interface CastFrame {
   kind: 'video' | 'audio'
-  time: number // Capture instant, epoch milliseconds (including sub-millisecond fractions).
+  time: number // Fractional milliseconds on the capture clock, aligned to the sender in startStream.
   key: boolean
   data: Uint8Array
 }

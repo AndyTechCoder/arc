@@ -286,7 +286,7 @@ function start(
     const view = receiver?.contents ?? guest
     if (!screen && !view.isDestroyed() && view.isBeingCaptured()) view.invalidate()
   }
-  function sample(event: IpcMainEvent, ticket: string, value: CastFrame | undefined) {
+  function sample(event: IpcMainEvent, ticket: string, value: CastFrame | undefined, sentAt: number) {
     if (event.senderFrame !== shell.mainFrame || ticket !== id) return
     if (!value) return end(capturing && sent ? undefined : 'Couldn’t capture this source.')
     if (
@@ -297,11 +297,12 @@ function start(
       value.data.byteLength > 2097152 ||
       typeof value.time !== 'number' ||
       !Number.isFinite(value.time) ||
+      !Number.isFinite(sentAt) ||
       typeof value.key !== 'boolean' ||
       (value.kind !== 'video' && value.kind !== 'audio')
     )
       return
-    connection.frame(value)
+    if (!connection.frame(value, sentAt)) return
     if (!sent && value.kind === 'video' && value.key) {
       sent = true
       clearTimeout(timeout)

@@ -94,6 +94,12 @@ export function acceptStreams(answer: unknown, offered: Track[]) {
 
 export function startStream(address: string, answer: unknown, offered: Track[], events: CastEvents) {
   const { port, tracks, encoding } = acceptStreams(answer, offered)
+  // Bind RTCP and both media clocks once at startup. The shell's time
+  // origin may precede a wall clock correction (for example after sleep).
+  // Keep the original frame intervals and the time spent in the encoder.
+  const epoch = Date.now() - performance.now()
+  const clock = () => epoch + performance.now()
+  let rendererOrigin: number | undefined
   const udp = createSocket('udp4')
   let ended = false
   let connected = false
@@ -139,7 +145,7 @@ export function startStream(address: string, answer: unknown, offered: Track[], 
     if (!ended && (burst.length || normal.length)) wake = setTimeout(drain, 2)
   }
   function report() {
-    const now = Date.now()
+    const now = clock()
     if (now - lastReport >= 15000) return fail()
     for (const track of tracks) send(track.report(now))
   }
@@ -151,7 +157,7 @@ export function startStream(address: string, answer: unknown, offered: Track[], 
   udp.on('error', fail)
   udp.on('message', (data) => {
     if (ended || data.length > 4096) return
-    const now = Date.now()
+    const now = clock()
     for (const track of tracks) {
       const { alive, resend, refresh: needsKey } = track.feedback(data, now)
       if (alive) lastReport = now
@@ -164,16 +170,19 @@ export function startStream(address: string, answer: unknown, offered: Track[], 
   udp.connect(port, address, () => {
     if (ended) return
     connected = true
-    lastReport = Date.now()
+    lastReport = clock()
     reports = setInterval(report, 500)
     report()
     if (!ended) events.ready(encoding)
   })
-  function frame(value: CastFrame) {
-    if (ended || !connected || !value) return
+  function frame(value: CastFrame, sentAt: number) {
+    if (ended || !connected || !value) return false
     const track = tracks.find((t) => t.kind === value.kind)
-    if (!track) return
-    const now = Date.now()
+    if (!track) return false
+    const now = clock()
+    if (!Number.isFinite(sentAt)) return false
+    rendererOrigin ??= now - sentAt
+    value = { ...value, time: rendererOrigin + value.time }
     if (
       now - value.time > 800 ||
       value.time > now + 200 ||
@@ -184,15 +193,17 @@ export function startStream(address: string, answer: unknown, offered: Track[], 
         track.reset()
         refresh(now)
       }
-      return
+      return false
     }
     try {
       const packets = track.packets(value, now)
       if (value.kind === 'audio') burst.push(...packets)
       else normal.push(...packets)
       if (!wake) drain()
+      return !ended && packets.length > 0
     } catch {
       fail()
+      return false
     }
   }
   return { stop, frame }

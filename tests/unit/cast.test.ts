@@ -235,12 +235,22 @@ test(
     const packets: Buffer[] = []
     const reports: number[] = []
     let failure: string | undefined
+    const frame = { kind: 'video' as const, data: source, time: 12000, key: true }
+    const accepted: boolean[] = []
     const session = negotiate(
       dial(),
       true,
       {
         ready: () => {
-          session.frame({ kind: 'video', data: source, time: Date.now(), key: true })
+          // A separate renderer clock must still preserve the age of an
+          // encoded sample and reject deltas until a fresh keyframe arrives.
+          accepted.push(
+            session.frame({ ...frame, time: 11000 }, 12000),
+            session.frame({ ...frame, time: 13000 }, 12000),
+            session.frame({ ...frame, key: false }, 12000),
+            session.frame(frame, 12000),
+            session.frame(frame, 12000),
+          )
         },
         refresh: () => {},
         closed: (error) => {
@@ -259,6 +269,8 @@ test(
     session.stop()
     tv.server.close()
     await stopped
+    assert.deepEqual(accepted, [false, false, false, true, false])
+    assert.equal(session.frame(frame, 12000), false)
     assert.equal(failure, undefined)
     assert.deepEqual(tv.traces, [
       'auth',

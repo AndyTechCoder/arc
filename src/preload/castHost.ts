@@ -42,9 +42,9 @@ function createCapture(id: string, audio: boolean) {
     if (closed) return
     const data = new Uint8Array(chunk.byteLength)
     chunk.copyTo(data)
-    const time = performance.timeOrigin + chunk.timestamp / 1000
+    const time = chunk.timestamp / 1000
     const sample: CastFrame = { kind, key: chunk.type === 'key', time, data }
-    ipcRenderer.send('arc:cast-sample', id, sample)
+    ipcRenderer.send('arc:cast-sample', id, sample, performance.now())
   }
   function read(track: MediaStreamTrack) {
     const input = new MediaStreamTrackProcessor({

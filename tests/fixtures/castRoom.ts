@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { createDecipheriv } from 'node:crypto'
 import { castReceiver } from './castReceiver'
 
-export async function room() {
+export async function room(clockSkew = 0) {
   const folder = await mkdtemp(join(process.cwd(), 'node_modules', '.cast-room-'))
   const tv = await castReceiver()
   const root = tv.roots.revocation.raw.toString('base64')
@@ -22,6 +22,11 @@ export async function room() {
     // capturer on both the shell and the guest for automated screenshots.
     const preload = join(folder, 'shell.cjs')
     const observe = `
+    // The browser may have been running since before a laptop clock
+    // correction. Shift only the epoch associated with the renderer.
+    if (${clockSkew}) Object.defineProperty(performance,'timeOrigin',{
+      value: performance.timeOrigin + ${clockSkew}
+    })
     const stopTrack = MediaStreamTrack.prototype.stop
     MediaStreamTrack.prototype.stop = function(){
       Reflect.apply(stopTrack,this,[])
