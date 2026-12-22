@@ -1,0 +1,110 @@
+.embed-button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 40px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 20px;
+  color: #fff;
+  background: #19191de0;
+  box-shadow:
+    0 1px 5px #0001,
+    0 4px 16px #0002;
+  font-size: 13px;
+  font-weight: 560;
+  transition:
+    background 0.12s,
+    scale 0.15s;
+}
+.embed-button.video {
+  width: 52px;
+  height: 46px;
+  padding: 0 0 0 3px;
+  border-radius: 15px;
+}
+.embed-button:hover {
+  background: #16161b;
+  scale: 1.035;
+}
+.embed-button:active {
+  scale: 0.96;
+}
+.easel-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: #070a181a;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.easel-preview section {
+  position: absolute;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--tools-color) 25%, #f8f8fa);
+  color: #24242c;
+  box-shadow:
+    0 0 0 1px #0002,
+    0 4px 8px #0001,
+    0 15px 48px #08080d38;
+}
+.easel-night .easel-preview section {
+  background: color-mix(in srgb, var(--tools-color) 24%, #28282d);
+  color: #f2f1f7;
+}
+.easel-preview header {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  height: 38px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.easel-preview header strong {
+  flex: 1;
+  font-weight: 560;
+  padding: 0 4px;
+  direction: ltr;
+}
+.easel-preview header button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+.easel-preview header button:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.easel-preview-site {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  font-size: 13px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  text-align: center;
+  margin: 0 4px 4px;
+  border-radius: 8px;
+}
+.easel-preview-site span {
+  opacity: 0.66;
+}
+.easel-preview-site button {
+  padding: 6px 14px;
+  display: block;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  margin: 10px auto;
+  font-weight: 560;
+}
+@media (prefers-reduced-motion: reduce) {
+  .embed-button {
+    transition: none;
+  }
+}

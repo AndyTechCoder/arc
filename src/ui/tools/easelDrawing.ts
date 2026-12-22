@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { arrowHead, elements, ink, pointsOf, textMetrics, type Point } from '../../shared/easel'
 import type { EaselObject, EaselPalette, Easel } from '../../shared/types'
 import { webURL } from '../../shared/urls'
+import { previewTarget } from '../../shared/easelEmbed'
 import { references } from '../../shared/easelExport'
 import { paintRich, richLayout } from './richText'
 
@@ -93,14 +94,16 @@ function linkCard(ctx: CanvasRenderingContext2D, item: EaselObject, { dark, imag
   ctx.fillRect(x, y, w, h)
   if (image) picture(ctx, image, x, y, w, h - foot)
   else {
-    ctx.fillStyle = dark ? '#363948' : '#edf0f4'
+    ctx.fillStyle = item.embed?.type === 'video' ? '#19191e' : dark ? '#363948' : '#edf0f4'
     ctx.fillRect(x, y, w, h - foot)
     ctx.fillStyle = dark ? '#dbdcec' : '#74798b'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = '550 18px -apple-system, Inter, sans-serif'
-    if (icon) picture(ctx, icon, x + w / 2 - 20, y + (h - foot) / 2 - 38, 40, 40)
-    ctx.fillText(clipped(ctx, domain, w - 18), x + w / 2, y + (h - foot) / 2 + (icon ? 25 : 0))
+    if (!item.embed || !previewTarget(item)) {
+      if (icon) picture(ctx, icon, x + w / 2 - 20, y + (h - foot) / 2 - 38, 40, 40)
+      ctx.fillText(clipped(ctx, domain, w - 18), x + w / 2, y + (h - foot) / 2 + (icon ? 25 : 0))
+    }
   }
   const mid = y + h - foot / 2
   ctx.save()

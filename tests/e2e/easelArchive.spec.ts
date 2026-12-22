@@ -1,8 +1,11 @@
 import { readFile, writeFile, mkdir, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { test, expect, mod, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
+import { movieFixture } from './movieFixture'
 
 async function choose(d: Desktop, file: string, out: string) {
   await d.app.evaluate(
@@ -248,4 +251,233 @@ test('formatted Easel text stays editable with headings, numbered items and link
   await d.restart()
   const docs = await saved(d)
   for (const doc of docs) expect(doc.objects[0].formats).toEqual(rich.formats)
+})
+
+test('Arc browser cards stay offline until chosen, obey overlays and leave no running page', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  let traffic = 0
+  const server = createServer((req, res) => {
+    if (req.url === '/site') traffic++
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' })
+    res.end(`<!doctype html><meta charset="utf-8"><title>Booking times</title>
+      <style>body{margin:0;background:#f5eddd;color:#33372b;font:18px Georgia}button{width:180px;height:60px;border:0;background:#355847;color:white;font:16px Georgia}h1{padding:10px 24px;font-weight:400}</style>
+      <button onclick="this.textContent='Sunday';document.body.style.background='#cee0d2'">Next Day</button>
+      <h1>Garden tours in May</h1>
+      <script>window.open('${d.url}popup');</script>`)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/site'
+  const findSite = () =>
+    d.app.evaluate(({ webContents, BaseWindow, WebContentsView }, url) => {
+      const site = webContents.getAllWebContents().find((w) => w.getURL() === url)
+      if (!site) return null
+      const view = BaseWindow.getAllWindows()
+        .flatMap((w) => w.contentView.children)
+        .find((v) => v instanceof WebContentsView && v.webContents.id === site.id)
+      return {
+        visible: view?.getVisible(),
+        persistent: site.session.isPersistent(),
+        name: site.getTitle(),
+        muted: site.isAudioMuted(),
+        rect: view?.getBounds(),
+      }
+    }, url)
+  try {
+    const input = join(d.profile, 'Two cards.json')
+    const objects = [
+      {
+        frame: { x: 0.08, y: 0.08, width: 0.46, height: 0.33 },
+        content: { type: 'browser', url, title: 'Garden visits' },
+      },
+      {
+        frame: { x: 0.56, y: 0.08, width: 0.38, height: 0.33 },
+        content: {
+          type: 'link',
+          source: 'https://example.net/',
+          title: 'Trailer',
+          video: { url: 'https://vimeo.com/123456', size: { width: 640, height: 360 } },
+        },
+      },
+    ]
+    await writeFile(input, JSON.stringify({ title: 'Trips', titleFrame: null, objects }))
+    await choose(d, input, '')
+    await expect(p.getByRole('status')).toHaveText('1 Easel imported')
+    await pick(d, p.locator('.document-tile'), ['Open in Tab'])
+    const button = p.getByRole('button', { name: /Browse in Easel · 127/ })
+    await expect(button).toBeVisible()
+    await expect(p.getByRole('button', { name: /Play Video · player.vimeo.com/ })).toBeVisible()
+    await d.snap(info.outputPath('browser-cards.png'))
+    const doc = (await saved(d))[0]
+    const before = (await d.snapshot()).spaces[0].today.length
+    const invalid = await p.evaluate(
+      ({ doc, item }) =>
+        window.arc.request('easelPreview', {
+          op: 'open',
+          doc,
+          item,
+          target: 'https://example.invalid/',
+        }),
+      { doc: doc.id, item: doc.objects[0].id },
+    )
+    expect(invalid).toBeUndefined()
+    expect(traffic).toBe(0)
+    await button.click()
+    const preview = p.locator('.easel-preview-site')
+    await expect(preview).toHaveAttribute('data-status', 'ready')
+    await expect
+      .poll(findSite)
+      .toMatchObject({ name: 'Booking times', persistent: false, visible: true, muted: false })
+    expect(traffic).toBe(1)
+    expect((await d.snapshot()).spaces[0].today).toHaveLength(before)
+    const native = (await findSite())!.rect!
+    const screen = (await preview.boundingBox())!
+    expect(Math.abs(native.x - screen.x) + Math.abs(native.y - screen.y)).toBeLessThan(2)
+    expect(Math.abs(native.width - screen.width) + Math.abs(native.height - screen.height)).toBeLessThan(
+      3,
+    )
+    const result = await d.app.evaluate(async ({ webContents }, url) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL() === url)!
+      wc.focus()
+      const xy = { x: 40, y: 25 }
+      wc.sendInputEvent({ type: 'mouseMove', ...xy })
+      wc.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...xy })
+      wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...xy })
+      return wc.executeJavaScript('[typeof window.arc,typeof window.require,typeof window.process]')
+    }, url)
+    expect(result).toEqual(['undefined', 'undefined', 'undefined'])
+    const text = () =>
+      d.app.evaluate(
+        ({ webContents }, url) =>
+          webContents
+            .getAllWebContents()
+            .find((w) => w.getURL() === url)
+            ?.executeJavaScript('document.querySelector("button").textContent'),
+        url,
+      )
+    await expect.poll(text).toBe('Sunday')
+    await d.snap(info.outputPath('browsing-in-easel.png'))
+    await applicationAction(d, 'newTab')
+    await expect(p.locator('.command input')).toBeFocused()
+    await expect.poll(findSite).toMatchObject({ visible: false, muted: true })
+    await p.keyboard.press('Escape')
+    await expect.poll(findSite).toMatchObject({ visible: true, muted: false })
+    expect(await text()).toBe('Sunday')
+    await p.getByRole('dialog', { name: 'Website' }).getByRole('button', { name: 'Reload' }).click()
+    await expect.poll(() => traffic).toBe(2)
+    await expect(preview).toHaveAttribute('data-status', 'ready')
+    await expect.poll(text).toBe('Next Day')
+    await d.app.evaluate(({ webContents }, url) => {
+      const site = webContents.getAllWebContents().find((w) => w.getURL() === url)!
+      site.focus()
+      site.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+      site.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
+    }, url)
+    await expect(preview).toHaveCount(0)
+    await expect.poll(findSite).toBeNull()
+    await applicationAction(d, 'dark')
+    await expect(p.locator('.easel-night')).toBeVisible()
+    await button.click()
+    await expect.poll(findSite).toMatchObject({ visible: true })
+    await d.snap(info.outputPath('browsing-dark.png'))
+    await p.locator('.side-row').filter({ hasText: 'Getting Started' }).first().click()
+    await expect.poll(findSite).toBeNull()
+    await p.locator('.side-row').filter({ hasText: 'Trips' }).first().click()
+    await expect(button).toBeVisible()
+    await expect(preview).toHaveCount(0)
+    await d.restart()
+    await expect(d.page.getByRole('button', { name: /Browse in Easel · 127/ })).toBeVisible()
+    expect(traffic).toBe(3)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
+
+test('a video opens the chosen player, plays inside the board and keeps the separate source link', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const movie = Buffer.from(await movieFixture(p)).toString('base64')
+  // Only serve the player fixture in a new, temporary session. No
+  // request is sent to a provider and Chromium decodes a real WebM.
+  await d.app.evaluate(({ app }, clip) => {
+    app.on('session-created', (ses) => {
+      if (ses.isPersistent()) return
+      ses.protocol.handle(
+        'https',
+        () =>
+          new Response(
+            '<!doctype html><meta charset="utf-8"><title>Spring movie</title><style>body{margin:0;background:#111}video{display:block;width:100%;height:100vh}</style>' +
+              '<video title="Spring" muted loop onclick="this.play()" src="data:video/webm;base64,' +
+              clip +
+              '"></video>',
+            { headers: { 'Content-Type': 'text/html' } },
+          ),
+      )
+    })
+  }, movie)
+  const input = join(d.profile, 'Movie.json')
+  const video = { url: 'https://youtu.be/AbC1234-_5z?t=2m30s', size: { width: 160, height: 96 } }
+  const objects = [
+    {
+      frame: { x: 0.16, y: 0.08, width: 0.62, height: 0.36 },
+      content: { type: 'link', source: d.url + 'next', title: 'Spring', video },
+    },
+  ]
+  await writeFile(input, JSON.stringify({ title: 'Movies', titleFrame: null, objects }))
+  await choose(d, input, '')
+  await pick(d, p.locator('.document-tile'), ['Open in Tab'])
+  const play = p.getByRole('button', { name: /Play Video · www.youtube-nocookie.com/ })
+  await expect(play).toBeVisible()
+  const url = 'https://www.youtube-nocookie.com/embed/AbC1234-_5z?start=150'
+  const player = () =>
+    d.app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((s) => s.getURL() === url)
+          ?.getTitle(),
+      url,
+    )
+  expect(await player()).toBeUndefined()
+  await play.click()
+  const preview = p.locator('.easel-preview-site')
+  await expect(preview).toHaveAttribute('data-status', 'ready')
+  await expect.poll(player).toBe('Spring movie')
+  const box = (await preview.boundingBox())!
+  expect(Math.abs(box.width / box.height - 160 / 96)).toBeLessThan(0.03)
+  const status = () =>
+    d.app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((s) => s.getURL() === url)
+          ?.executeJavaScript(
+            '(()=>{const v=document.querySelector("video");return [v.videoWidth,v.videoHeight,v.paused,v.getVideoPlaybackQuality().totalVideoFrames]})()',
+          ),
+      url,
+    )
+  await expect.poll(async () => (await status())?.slice(0, 3)).toEqual([160, 96, true])
+  await d.app.evaluate(({ webContents }, url) => {
+    const site = webContents.getAllWebContents().find((w) => w.getURL() === url)!
+    const xy = { x: 120, y: 80 }
+    site.focus()
+    site.sendInputEvent({ type: 'mouseMove', ...xy })
+    site.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...xy })
+    site.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...xy })
+  }, url)
+  await expect.poll(async () => (await status())?.[3]).toBeGreaterThan(2)
+  expect((await status())?.[2]).toBe(false)
+  await d.snap(info.outputPath('movie-in-easel.png'))
+  await p
+    .getByRole('dialog', { name: 'Video' })
+    .getByRole('button', { name: 'Open Link in New Tab' })
+    .click()
+  await expect.poll(player).toBeUndefined()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('location.href')).toBe(d.url + 'next')
 })

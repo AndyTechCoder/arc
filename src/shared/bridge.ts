@@ -293,6 +293,7 @@ export interface Requests {
   mailPreview: [import('./appPreview').PreviewQuery, import('./appPreview').MailResult]
   toolbarColor: [{ id: number; dark: boolean }, string | undefined]
   captureViewport: [number, import('./capture').CapturedViewport | undefined]
+  easelPreview: [import('./easelEmbed').PreviewRequest, string | undefined]
   liveCapture: [import('./capture').LiveRequest, string | undefined]
   easelLink: [{ doc: ID; id: ID }, import('./linkMetadata').CardPreview]
   copyAnnotation: [{ text?: string; image?: string }, string]
@@ -479,6 +480,7 @@ export interface Events {
   draggedTabs: TabHover | null
   arrivedTabs: { focus: ID; live: ID[]; profileId: ID; spaceId?: ID }
   command: string
+  previewState: import('./easelEmbed').PreviewEvent
   liveImage: import('./capture').LiveUpdate
   link: LinkMessage
   permission: PermissionRequest

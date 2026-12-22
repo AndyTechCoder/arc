@@ -36,6 +36,8 @@ import { current, notifyError, request, toast, useUI } from '../store'
 import { DialogSheet } from '../common/DialogSheet'
 import { openURL } from '../browser/navigation'
 import { useEaselCamera } from './easelCamera'
+import { previewTarget, videoPlayer } from '../../shared/easelEmbed'
+import { EaselPreview, EmbedButtons, type OpenCard } from './EaselPreview'
 import { validLayout } from '../../shared/capture'
 import { useLiveCards } from './liveCards'
 import { useStage } from './easelStage'
@@ -73,6 +75,14 @@ function easelMenu(doc: Easel, item?: EaselObject, live = false, canLive = false
     ]
   const thumbnail = doc.thumbnail === item.id
   return [
+    ...(canLive && previewTarget(item)
+      ? [
+          {
+            id: 'browse',
+            label: item.embed?.type === 'video' ? 'Play Video in Easel' : 'Browse in Easel',
+          },
+        ]
+      : []),
     ...(item.source
       ? [
           ...(canLive && validLayout(item.source)
@@ -104,6 +114,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   const picker = useRef<HTMLInputElement>(null)
   const titleInput = useRef<HTMLTextAreaElement>(null)
   const [tool, setTool] = useState<Tool>('select')
+  const [card, setCard] = useState<OpenCard>()
   const [active, select] = useState<ID>()
   const [editing, edit] = useState<ID>()
   const textPoint = useRef<Point | undefined>(undefined)
@@ -146,6 +157,28 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     }
   }, [])
   const focus = () => canvas.current?.focus({ preventScroll: true })
+  const canBrowse = state.options.mode === 'browser'
+  const cardItem = card && doc.id === card.doc ? doc.objects.find((o) => o.id === card.item) : undefined
+  const showing =
+    canBrowse &&
+    cardItem &&
+    previewTarget(cardItem) === card?.target &&
+    current(state).page?.url === 'arc://easel/' + doc.id
+  useLayoutEffect(() => {
+    if (card && !showing) setCard(undefined)
+  }, [card, showing])
+  function browse(item: EaselObject) {
+    const target = previewTarget(item)
+    if (!canBrowse || !target) return
+    clear()
+    select(item.id)
+    edit(undefined)
+    setCard({ doc: doc.id, item: item.id, target })
+  }
+  function visit(item: EaselObject) {
+    if (item.embed && canBrowse && previewTarget(item)) browse(item)
+    else if (item.href && webURL(item.href)) openURL(item.href)
+  }
   function clear() {
     drag.current = null
     show(undefined)
@@ -215,6 +248,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       id,
       kind: 'link',
       href,
+      embed: videoPlayer(href) ? { type: 'video', url: href } : undefined,
       text: href,
       color: '#3139fb',
       width,
@@ -300,6 +334,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       })
     if (!item || !elements(present).some((o) => o.id === item.id)) return
     const url = inline ?? item.source?.url ?? item.href
+    if (action === 'browse') browse(item)
     if (action === 'live') live.toggle(item)
     if (action === 'open' && url && webURL(url)) openURL(url)
     if (action === 'source' && url && webURL(url)) {
@@ -492,8 +527,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
         textPoint.current = undefined
         edit(picked.id)
       }
-    } else if (k === 'enter' && picked?.kind === 'link' && picked.href && webURL(picked.href))
-      openURL(picked.href)
+    } else if (k === 'enter' && picked?.kind === 'link') visit(picked)
     else if (k.startsWith('arrow') && picked) {
       const amount = e.shiftKey ? 10 : 1
       const moved = bounded({
@@ -511,6 +545,10 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     const el = root.current!
     const command = (e: Event) => {
       const id = (e as CustomEvent<string>).detail
+      if (card && id === 'reload') {
+        el.querySelector<HTMLButtonElement>('.easel-preview [aria-label="Reload"]')?.click()
+        return
+      }
       if (id === 'zoomIn') zoom(1.25)
       if (id === 'zoomOut') zoom(0.8)
       if (id === 'resetZoom') zoom(0)
@@ -666,7 +704,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
             }}
             onDoubleClick={(e) => {
               const item = hit(point(e))
-              if (item?.kind === 'link' && item.href && webURL(item.href)) openURL(item.href)
+              if (item?.kind === 'link') visit(item)
               if (item?.kind === 'text' || item?.kind === 'sticky') {
                 select(item.id)
                 if (item.id === headingId) titleInput.current?.focus({ preventScroll: true })
@@ -733,6 +771,9 @@ export function EaselEditor({ doc }: { doc: Easel }) {
           <ArrowUpRight size={16} />
         </div>
       )}
+      {canBrowse && !card && !preview && !editing && tool === 'select' && (
+        <EmbedButtons objects={doc.objects} view={view} show={browse} />
+      )}
       <EaselTools
         doc={doc}
         tool={tool}
@@ -785,6 +826,17 @@ export function EaselEditor({ doc }: { doc: Easel }) {
             Add
           </button>
         </form>
+      )}
+      {card && cardItem && showing && (
+        <EaselPreview
+          card={card}
+          item={cardItem}
+          view={view}
+          leave={() => {
+            setCard(undefined)
+            if (root.current?.closest('.page-frame.active,.page-frame.peek')) focus()
+          }}
+        />
       )}
       {live.prompt}
       {alt && (

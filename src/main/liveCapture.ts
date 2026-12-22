@@ -1,10 +1,10 @@
-import { BrowserWindow, session, type NativeImage, type Session } from 'electron'
+import { BrowserWindow, type NativeImage } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { liveFrame, validLayout, type CapturedViewport, type CaptureLayout } from '../shared/capture'
 import { webURL } from '../shared/urls'
 import type { WindowContext } from './windows'
 import { send } from './windows'
-import { installBlocker } from './filters'
+import { easelPreferences, isolatedSession, release } from './easelSession'
 
 // Capture the CSS viewport in the same guest as the bitmap. It can be a
 // different size than the screen rectangle at a non-default site zoom.
@@ -27,31 +27,6 @@ interface Card {
   refresh: () => void
 }
 const cards = new WeakMap<WindowContext, Map<string, Card>>()
-const available: Session[] = []
-
-function isolatedSession(ctx: WindowContext, profileId: string) {
-  let ses = available.pop()
-  if (!ses) {
-    ses = session.fromPartition('easel-' + crypto.randomUUID(), { cache: false })
-    ses.setPermissionRequestHandler((_wc, _name, allow) => allow(false))
-    ses.setPermissionCheckHandler(() => false)
-    ses.setDevicePermissionHandler(() => false)
-    ses.setDisplayMediaRequestHandler((_request, reply) => reply({}))
-    ses.on('will-download', (event) => event.preventDefault())
-  }
-  installBlocker(ses, ctx.store, profileId)
-  return ses
-}
-
-function release(ses: Session) {
-  ses.webRequest.onBeforeRequest(null)
-  void Promise.all([ses.closeAllConnections(), ses.clearData(), ses.clearAuthCache(), ses.clearCache()])
-    .then(() => {
-      if (available.length < 8) available.push(ses)
-    })
-    .catch(() => {})
-}
-
 // Live views belong to one editor and one captured object. They get no
 // application bridge, profile cookies, extension access or disk partition.
 // Switching back and closing the editor both drop all runtime state.
@@ -91,19 +66,7 @@ export function liveCapture(ctx: WindowContext, action: Requests['liveCapture'][
     useContentSize: true,
     paintWhenInitiallyHidden: true,
     webPreferences: {
-      session: partition,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      nodeIntegrationInSubFrames: false,
-      nodeIntegrationInWorker: false,
-      webviewTag: false,
-      disableDialogs: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      devTools: false,
-      autoplayPolicy: 'user-gesture-required',
-      navigateOnDragDrop: false,
+      ...easelPreferences(partition),
       offscreen: { useSharedTexture: false, deviceScaleFactor: 1 },
     },
   })
