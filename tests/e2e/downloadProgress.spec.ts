@@ -358,9 +358,16 @@ test('closing the window that armed Open when done disarms the transfer in its o
     await file.click()
     await expect(file).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(async () => (await records(d))[0].openWhenDone).toBe(true)
+    // Close via the native window. A renderer cannot reliably return
+    // an IPC response after its own WebContents has closed on macOS.
+    const host = await d.app.browserWindow(other)
     const closed = other.waitForEvent('close')
-    await other.evaluate(() => window.arc.request('window', 'close'))
-    await closed
+    try {
+      await host.evaluate((win) => win.close())
+      await closed
+    } finally {
+      await host.dispose()
+    }
     await expect.poll(async () => (await records(d))[0].openWhenDone).toBeUndefined()
     expect((await records(d))[0].state).toBe('progressing')
     finish()
