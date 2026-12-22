@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { createWorkspace, makeFolder, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
 import { test, expect, primary, type Desktop } from './browser'
 import type { Locator } from 'playwright'
@@ -82,6 +82,14 @@ test('the original row size follows the pointer and holding in the center offers
         JSON.stringify({
           fades,
           effects,
+          delays: [...row.querySelectorAll('.pane-chip')].map(
+            (n) =>
+              n
+                .getAnimations()
+                .find((a) => a.id === 'sidebar-row-motion')
+                ?.effect?.getTiming().delay,
+          ),
+          released: document.querySelectorAll('.released-split .side-row').length,
           reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
         }),
       )
@@ -94,6 +102,8 @@ test('the original row size follows the pointer and holding in the center offers
   await expect(combined).toHaveAttribute('data-on-merge', /effects/)
   const observed = JSON.parse((await combined.getAttribute('data-on-merge'))!)
   expect(observed.fades).toEqual([])
+  expect(observed.released).toBe(observed.reduced ? 0 : 2)
+  expect(observed.delays).toEqual(observed.reduced ? [null, null] : [(13 * 1000) / 60, (13 * 1000) / 60])
   expect(observed.effects).toEqual(observed.reduced ? [null, null] : [1000 / 15, 1000 / 15])
   await expect(p.locator('.page-frame.visible')).toHaveCount(2)
   await d.ready('Hotel de Russie')
@@ -292,9 +302,7 @@ test('holding Option on a half-row drop makes a copy and leaves the dragged pin 
   expect(await d.guest('document.querySelector("input").value')).toBe('Evening note')
 })
 
-test('a dark two-pane row reserves the same icon, label and close slots at 188 points with Reduce Motion', async ({
-  desktop: d,
-}, info) => {
+async function narrowRows(d: Desktop, overflow = false) {
   const data = createWorkspace()
   const space = data.spaces[0]
   data.onboarded = true
@@ -302,14 +310,36 @@ test('a dark two-pane row reserves the same icon, label and close slots at 188 p
   data.settings.appearance = 'dark'
   data.settings.sidebarWidth = 188
   space.theme = { ...emptyTheme, appearance: 'dark', colors: ['#485059'], intensity: 1 }
+  if (overflow) {
+    for (let i = 0; i < 20; i++)
+      openTab(
+        data,
+        d.url + 'notes/' + i,
+        { spaceId: space.id, zone: 'pinned' },
+        'Notes ' + i,
+        false,
+      ).sleeping = true
+    openTab(
+      data,
+      d.url + 'elsewhere',
+      { spaceId: space.id, zone: 'today' },
+      'Around Rome',
+      false,
+    ).sleeping = true
+  }
   const dest = openTab(data, d.url + 'next', { spaceId: space.id, zone: 'today' }, 'Italian Gardens')
   const src = openTab(data, d.url, { spaceId: space.id, zone: 'today' }, 'Hotel de Russie')
+  if (overflow) {
+    dest.pages[0].title = 'Cra - Free, open-source'
+    dest.sleeping = true
+  }
   await d.shutdown()
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
   await d.launch()
   await d.ready('Hotel de Russie')
   const p = d.page
-  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await p.emulateMedia({ reducedMotion: overflow ? 'no-preference' : 'reduce' })
+  if (overflow) await d.guest("document.title='Wikipedia'")
   const rail = p.locator('.sidebar')
   const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
   const width = Number(await grip.getAttribute('aria-valuenow'))
@@ -323,8 +353,13 @@ test('a dark two-pane row reserves the same icon, label and close slots at 188 p
   }
   await expect(rail).toHaveCSS('width', '188px')
   const row = (id: string) => rail.locator('[data-item="' + id + '"]')
-  const target = row(dest.id)
-  const source = row(src.id)
+  return { p, target: row(dest.id), source: row(src.id), rail }
+}
+
+test('a dark two-pane row reserves the same icon, label and close slots at 188 points with Reduce Motion', async ({
+  desktop: d,
+}, info) => {
+  const { p, source, target } = await narrowRows(d)
   const original = await lift(d, source)
   expect(original.width).toBe(172)
   const before = (await target.boundingBox())!
@@ -373,4 +408,119 @@ test('a dark two-pane row reserves the same icon, label and close slots at 188 p
     [80, 28, 34, null],
   ])
   await d.snap(info.outputPath('split-188.png'))
+})
+
+test('a sidebar split leaves the bottom row anchored throughout release and clears the proposal on input', async ({
+  desktop: d,
+}, info) => {
+  const { p, source, target, rail } = await narrowRows(d, true)
+  const view = rail.locator('.space-scroll')
+  await view.evaluate((box) => {
+    box.scrollTop = box.scrollHeight
+  })
+  await expect.poll(() => view.evaluate((box) => box.scrollTop)).toBeGreaterThan(300)
+  const end = rail.locator('.today .side-row.tab').last()
+  const original = (await end.boundingBox())!
+  const start = (await source.boundingBox())!
+  const dest = (await target.boundingBox())!
+  // Match the lift and held pointer in the 2x recording.
+  await p.mouse.move(start.x + 100, start.y + 17)
+  await p.mouse.down()
+  await p.mouse.move(dest.x + 134, dest.y + 2)
+  await expect(target).toHaveClass(/drop-before/)
+  await d.snap(info.outputPath('split-188-insertion.png'))
+  await p.mouse.move(dest.x + 134, dest.y + 15)
+  await expect(target).toHaveClass(/drop-right/)
+  await d.snap(info.outputPath('split-188-preview.png'))
+  const heldTitle = await target.locator('.row-title').boundingBox()
+  await view.evaluate((box) => {
+    const seen = new MutationObserver(() => {
+      if (!box.querySelector('.split-tab')) return
+      box.setAttribute(
+        'data-on-release',
+        String(box.parentNode!.querySelectorAll('.released-split .side-row').length),
+      )
+      seen.disconnect()
+      for (const a of document.getAnimations()) {
+        if (a.id === 'sidebar-row-motion') {
+          a.pause()
+          a.currentTime = 100
+        }
+      }
+    })
+    seen.observe(box, { subtree: true, childList: true })
+  })
+  await p.mouse.up()
+  await expect(target).toHaveClass(/split-tab/)
+  await expect(p.locator('.drag-preview')).toHaveCount(0)
+  await expect(view).toHaveAttribute('data-on-release', '2')
+  const mask = rail.locator('.released-split')
+  await expect(mask.locator('.side-row')).toHaveCount(2)
+  await expect(mask.locator('[id],[role],[data-item]')).toHaveCount(0)
+  await expect(mask).toHaveAttribute('inert', '')
+  await expect(mask.locator('.drop-right')).toHaveCount(1)
+  await expect(target).toHaveCSS('opacity', '0')
+  await expect(p.locator('.page-frame.visible')).toHaveCount(2)
+  await d.snap(info.outputPath('split-188-release.png'))
+  expect(await mask.locator('.drop-right .row-title').boundingBox()).toEqual(heldTitle)
+  expect((await end.boundingBox())!.y).toBeCloseTo(original.y, 0)
+  expect((await mask.locator('.drop-right').boundingBox())!.y).toBeCloseTo(dest.y, 0)
+  await p.mouse.wheel(0, 1)
+  await expect(mask.locator('.side-row')).toHaveCount(0)
+  await expect(target).toHaveCSS('opacity', '1')
+  expect((await end.boundingBox())!.y).toBeCloseTo(original.y, 0)
+  await d.snap(info.outputPath('split-188-joined.png'))
+})
+
+test('split previews use the indented width of a nested pin on both sides of the 12-point gutter', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  const spaceId = data.spaces[0].id
+  const pin = { zone: 'pinned' as const, spaceId }
+  const chapter = makeFolder(data, pin, 'Local guides')!
+  const walks = makeFolder(data, { ...pin, folderId: chapter }, 'Short walks')!
+  const dest = openTab(data, d.url + 'next', { ...pin, folderId: walks }, 'Italian Gardens', false)
+  const src = openTab(data, d.url, { spaceId, zone: 'today' }, 'Hotel de Russie')
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const target = p.locator('[data-item="' + dest.id + '"]')
+  const source = p.locator('[data-item="' + src.id + '"]')
+  await lift(d, source)
+  const frame = (await target.boundingBox())!
+  expect(frame.x).toBe(40)
+  const half = (frame.width - 12) / 2
+  for (const left of [false, true]) {
+    const side = left ? 'left' : 'right'
+    await p.mouse.move(frame.x + frame.width * (left ? 0.25 : 0.75), frame.y + 17)
+    await expect(target).toHaveClass(new RegExp('drop-' + side))
+    const result = await target.evaluate((el) => {
+      const row = el.getBoundingClientRect()
+      const icon = el.querySelector('.row-icon')!.getBoundingClientRect()
+      const title = el.querySelector('.row-title')!.getBoundingClientRect()
+      const blank = getComputedStyle(el, '::after')
+      return {
+        box: [parseFloat(blank.left), parseFloat(blank.width)],
+        icon: icon.left - row.left,
+        label: title.left - row.left,
+        end: title.right - row.left,
+      }
+    })
+    expect(result.box).toEqual([left ? 0 : half + 12, half])
+    expect(result.icon).toBe((left ? half + 12 : 0) + 8)
+    expect(result.label).toBe((left ? half + 12 : 0) + 36)
+    expect(result.end).toBeLessThanOrEqual(left ? frame.width : half)
+    await d.snap(info.outputPath('nested-split-' + side + '.png'))
+  }
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await expect(p.locator('.drag-preview')).toHaveCount(0)
+  await expect(p.locator('.released-split .side-row')).toHaveCount(0)
+  await expect(source).toBeVisible()
+  await expect(target).toBeVisible()
 })

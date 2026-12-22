@@ -153,3 +153,22 @@ test('a row drop within Pinned moves the live panes together, and Option keeps t
     validateWorkspace(data)
   }
 })
+
+test('a sidebar split preserves the destination name, icon and original document titles', () => {
+  const { data, spaceId, a, b } = setup()
+  a.name = 'Reading list'
+  a.icon = '📚'
+  a.pages[0].title = 'Opening chapter'
+  b.pages[0].title = 'Index'
+  const placement = rowDrop(a, 1, false)!
+  assert.ok(combine(data, a.id, b.id, placement.axis, false, spaceId, placement))
+  assert.equal(a.name, 'Reading list')
+  assert.equal(a.icon, '📚')
+  assert.deepEqual(
+    a.pages.map((p) => p.title),
+    ['Opening chapter', 'Index'],
+  )
+  assert.equal(data.spaces[0].activeId, a.id)
+  assert.equal(data.items[b.id], undefined)
+  validateWorkspace(data)
+})

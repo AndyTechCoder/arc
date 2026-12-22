@@ -1348,11 +1348,17 @@
   right: -6px;
   left: auto;
 }
+/* Percentage padding resolves against the parent. Subtract the folder
+   indent before dividing the row into two slots with a 12pt center gap.
+   The occupied slot keeps its own 8pt leading inset on either side. */
 .side-row.drop-left {
-  padding-left: calc(50% + 8px);
+  padding-left: calc((100% - var(--row-indent, 0px)) / 2 + 14px);
 }
 .side-row.drop-right {
-  padding-right: calc(50% + 8px);
+  padding-right: calc((100% - var(--row-indent, 0px)) / 2 + 6px);
+}
+.side-row.tab.drop-right > .row-title {
+  padding-inline-end: 0;
 }
 .drop-left::after,
 .drop-right::after {
@@ -2366,6 +2372,7 @@
   opacity: 1;
 }
 
+.released-split,
 .leaving-labels {
   position: absolute;
   inset: 0;

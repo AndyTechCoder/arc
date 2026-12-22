@@ -730,7 +730,7 @@ function Row({
         data-item={item.id}
         data-row-page={page ? page.id : undefined}
         data-testid={folder ? 'folder' : 'tab'}
-        style={{ marginLeft: offset }}
+        style={{ marginLeft: offset, '--row-indent': offset + 'px' } as CSSProperties}
         role="button"
         tabIndex={0}
         aria-label={title}
