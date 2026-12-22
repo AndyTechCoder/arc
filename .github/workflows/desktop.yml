@@ -402,6 +402,9 @@ jobs:
           npm run build
           node_modules/.bin/playwright test arcSwitch.spec.ts sync.spec.ts menuBar.spec.ts --output=test-results/switch \
             --grep 'arcSwitch.spec.ts|an existing sidebar sync|activation precedes the native focus read' --reporter=list
+      - name: Check the real system file chooser on Apple Silicon
+        if: runner.arch == 'ARM64'
+        run: node_modules/.bin/playwright test savePage.spec.ts --output=test-results/save-sheet --reporter=list
       - uses: actions/upload-artifact@v6
         if: always()
         with:
