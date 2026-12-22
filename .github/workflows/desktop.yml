@@ -285,7 +285,7 @@ jobs:
   # Manual checks can exercise either image while an installer is building.
   mac-checks:
     runs-on: ${{ inputs.mac_checks && inputs.mac_runner || 'macos-15-intel' }}
-    timeout-minutes: 18
+    timeout-minutes: 25
     env: *mac-desktop
     steps:
       - uses: actions/checkout@v6
@@ -344,6 +344,9 @@ jobs:
       - name: Check the JSON viewer with the native keyboard and site policy
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test jsonFormatter.spec.ts --retries=0 --output=test-json
+      - name: Check website registration and protocol handling
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        run: node_modules/.bin/playwright test protocolHandlers.spec.ts --retries=0 --output=test-protocol
       - name: Check PDF preferences and attachment navigation
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test pdfDocuments.spec.ts --retries=0 --output=test-pdf
@@ -365,6 +368,7 @@ jobs:
             test-wheel/**/error-context.md
             test-placement/**/error-context.md
             test-json/**/error-context.md
+            test-protocol/**/error-context.md
             test-pdf/**/error-context.md
             test-downloads/**/error-context.md
           retention-days: 7

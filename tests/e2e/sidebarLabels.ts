@@ -11,7 +11,10 @@ export async function sampleSidebarLabels(page: Page, info: TestInfo) {
     { name: 'new', selector: '.new-tab-label', start: 390, step: 5, gap: -0.02 },
     { name: 'title', selector: '.pinned .side-row.tab .row-title', start: 350, step: 5, gap: -0.01 },
   ]
-  if (process.env.ARC_DETAIL_SAMPLES === '1') await sampleNotice(page, info)
+  if (process.env.ARC_DETAIL_SAMPLES === '1') {
+    await sampleAddress(page, info)
+    await sampleNotice(page, info)
+  }
   for (const source of sources) {
     await page.evaluate(({ selector, name, start, step, gap }) => {
       const current = document.querySelector<HTMLElement>('.sidebar ' + selector)!
@@ -92,6 +95,46 @@ async function sampleNotice(page: Page, info: TestInfo) {
       })
     } finally {
       await page.evaluate(() => document.getElementById('notice-samples')?.remove())
+    }
+  }
+}
+
+// Use the reference frame's displayed host without making a network
+// request. Keep the actual flex alignment, padding and font smoothing.
+async function sampleAddress(page: Page, info: TestInfo) {
+  for (let sheet = 0; sheet < 9; sheet++) {
+    await page.evaluate((sheet) => {
+      const current = document.querySelector<HTMLElement>('.sidebar .address-body')!
+      const style = getComputedStyle(current)
+      const inset = current.getBoundingClientRect().x + parseFloat(style.paddingLeft)
+      const grid = document.createElement('div')
+      grid.id = 'address-samples'
+      grid.style.cssText =
+        'position:fixed;inset:0;pointer-events:none;z-index:10000;display:grid;grid-template-columns:repeat(8,136px);grid-auto-rows:24px;align-content:start;background:#585858'
+      for (let i = 0; i < 200; i++) {
+        const sample = current.cloneNode(true) as HTMLElement
+        sample.querySelector('span')!.textContent = 'crabrowser.app'
+        sample.style.fontFamily = style.fontFamily
+        sample.style.fontSize = style.fontSize
+        sample.style.setProperty(
+          '-webkit-font-smoothing',
+          style.getPropertyValue('-webkit-font-smoothing'),
+        )
+        sample.style.color = style.color
+        sample.style.fontWeight = String(420 + Math.floor(i / 8) * 10)
+        sample.style.letterSpacing = -0.034 + ((sheet % 3) * 8 + (i % 8)) * 0.002 + 'em'
+        sample.style.paddingLeft = inset + (Math.floor(sheet / 3) - 1) * 0.5 + 'px'
+        grid.appendChild(sample)
+      }
+      document.body.append(grid)
+    }, sheet)
+    try {
+      await page.screenshot({
+        path: info.outputPath('sidebar-address-' + sheet + '.png'),
+        clip: { x: 0, y: 0, width: 1088, height: 600 },
+      })
+    } finally {
+      await page.evaluate(() => document.getElementById('address-samples')?.remove())
     }
   }
 }
