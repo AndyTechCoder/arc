@@ -313,12 +313,17 @@ export async function revertDownloadName(ctx: WindowContext, id: ID) {
   return true
 }
 
+export async function downloadFile(data: Download) {
+  const stamp = !data.imported && data.path ? await fileStamp(data.path) : undefined
+  if (!stamp) return 'missing' as const
+  if (data.fileVersion && archiveVersion(stamp) !== data.fileVersion) return 'changed' as const
+  return stamp
+}
+
 export async function checkDownload(ctx: WindowContext, data: Download) {
-  const stamp = await fileStamp(data.path)
+  const stamp = await downloadFile(data)
   if (
-    !stamp ||
-    data.imported ||
-    (data.fileVersion && archiveVersion(stamp) !== data.fileVersion) ||
+    typeof stamp === 'string' ||
     ctx.window.isDestroyed() ||
     !ctx.store.data.profiles.some((p) => p.id === data.profileId) ||
     ctx.library.download(data.id)?.path !== data.path
@@ -345,7 +350,12 @@ export async function controlDownload(
       break
     case 'remove':
       if (item) return
-      if (data.path && data.state === 'completed' && folderPreferences(ctx, data.profileId).enabled) {
+      if (
+        data.path &&
+        data.state === 'completed' &&
+        folderPreferences(ctx, data.profileId).enabled &&
+        typeof (await downloadFile(data)) !== 'string'
+      ) {
         const file = await lstat(data.path).catch(() => undefined)
         if (ctx.window.isDestroyed()) return
         if (file?.isFile()) hideRecent(ctx, data.profileId, folderIdentity(file))
@@ -451,13 +461,11 @@ export async function downloadIcon(ctx: WindowContext, id: ID) {
     !ctx.store.data.profiles.some((p) => p.id === item.profileId)
   )
     return
-  try {
-    if (!(await lstat(item.path)).isFile()) return
-    return await fileIconURL(item.path)
-  } catch {
-    // Removed files and unavailable providers keep the generic document glyph.
-  }
-  return undefined
+  const file = await downloadFile(item)
+  if (typeof file === 'string') return { unavailable: file }
+  // An unavailable icon service should leave a generic document glyph.
+  // It tells us nothing about whether the original file is still present.
+  return { image: await fileIconURL(item.path).catch(() => undefined) }
 }
 
 // Resolve IDs only through this window's own download store. Never
@@ -471,9 +479,9 @@ export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[
   const result: { id: ID; image?: string; thumbnail?: boolean; modified?: number }[] = []
   for (const file of files) {
     if (result.length >= 6) break
-    const stat = await lstat(file.path).catch(() => undefined)
-    if (!stat?.isFile()) continue
-    result.push({ id: file.id, modified: stat.mtimeMs })
+    const stat = await downloadFile(file)
+    if (typeof stat === 'string') continue
+    result.push({ id: file.id, modified: Number(stat.mtimeNs) / 1e6 })
   }
   if (namesOnly) return result
   await Promise.all(

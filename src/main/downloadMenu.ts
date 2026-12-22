@@ -3,7 +3,7 @@ import { basename } from 'node:path'
 import { downloadItems } from '../shared/downloadMenu'
 import { webURL } from '../shared/urls'
 import { appKit } from './appKit'
-import { checkDownload, controlDownload } from './downloads'
+import { checkDownload, controlDownload, downloadFile } from './downloads'
 import { nativeMenu } from './menus'
 import type { WindowContext } from './windows'
 
@@ -12,8 +12,12 @@ import type { WindowContext } from './windows'
 export async function downloadMenu(ctx: WindowContext, id: string) {
   const data = ctx.library.download(id)
   if (!data || !ctx.store.data.profiles.some((p) => p.id === data.profileId)) return
-  const kind = data.path && !data.imported ? appKit?.downloadKind?.(data.path) : undefined
-  const choice = await nativeMenu(ctx, downloadItems(data, process.platform === 'darwin', kind))
+  const inspect = data.state === 'completed' && !!data.path && !data.imported
+  const file = inspect ? await downloadFile(data) : undefined
+  if (ctx.window.isDestroyed() || ctx.library.download(id)?.path !== data.path) return
+  const kind = inspect ? appKit?.downloadKind?.(data.path) : undefined
+  const available = typeof file === 'string' ? { ...data, path: '' } : data
+  const choice = await nativeMenu(ctx, downloadItems(available, process.platform === 'darwin', kind))
   if (!choice || ctx.window.isDestroyed() || ctx.library.download(id)?.path !== data.path) return
   switch (choice) {
     case 'open':

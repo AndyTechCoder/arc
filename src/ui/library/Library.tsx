@@ -1,17 +1,10 @@
 import { readArchive } from '../../shared/archivePatches'
 import { textIcon } from '../../shared/symbols'
 import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { ArrowLeft, File, Gift, Ellipsis, PackageOpen, Undo2, Trash2, X } from 'lucide-react'
-import {
-  downloadMatches,
-  libraryProgress,
-  openableDownload,
-  runningDownload,
-  type DownloadCursor,
-} from '../../shared/downloads'
+import { ArrowLeft, Gift, PackageOpen, Undo2, Trash2, X } from 'lucide-react'
+import { downloadMatches, type DownloadCursor } from '../../shared/downloads'
 import type { ArchiveEntry, Download } from '../../shared/types'
 import { activePage, titleOf } from '../../shared/workspace'
-import { displayURL } from '../../shared/urls'
 import {
   current,
   notifyError,
@@ -25,7 +18,7 @@ import { IconButton, Lights } from '../common/Controls'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { RailIcon } from './RailIcon'
 import { Favicon } from '../common/Icons'
-import { DownloadControls, sizeText } from '../sidebar/Shelf'
+import { DownloadRow } from './DownloadRow'
 import { execute } from '../browser/actions'
 import { focusContent, restoreEntry } from '../browser/navigation'
 import { ArchiveRows } from './ArchiveRows'
@@ -167,38 +160,6 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
   )
 })
 
-function LibraryFileIcon({ item }: { item: Download }) {
-  const holder = useRef<HTMLElement>(null)
-  const [image, setImage] = useState<string>()
-  useEffect(() => {
-    let active = true
-    const el = holder.current!
-    if (item.state !== 'completed' || !item.path) return
-    const seen = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return
-        seen.disconnect()
-        void request('downloadIcon', item.id)
-          .then((url) => {
-            if (active) setImage(url)
-          })
-          .catch(() => {})
-      },
-      { root: el.closest('.library-scroll'), rootMargin: '56px' },
-    )
-    seen.observe(el)
-    return () => {
-      active = false
-      seen.disconnect()
-    }
-  }, [item.id, item.state, item.path])
-  return (
-    <i className="archive-image" ref={holder}>
-      {image ? <img width="24" height="24" draggable={false} alt="" src={image} /> : <File size={19} />}
-    </i>
-  )
-}
-
 function Downloads(props: Filter) {
   const oldest = useUI((s) => s.downloads.at(-1)?.id)
   const profiles = useUI((s) => s.data.profiles.map((p) => p.id).join(','))
@@ -271,12 +232,6 @@ function DownloadList({ query, choices }: Filter) {
       )}
     </div>
   )
-  function run(d: Download, op: 'open' | 'drag' | 'toggleOpen') {
-    void request('download', { id: d.id, op }).catch(notifyError)
-  }
-  function menu(d: Download) {
-    return request('downloadMenu', d.id).catch(notifyError)
-  }
   if (!items.length && !end) return more
   if (!items.length)
     return (
@@ -308,61 +263,7 @@ function DownloadList({ query, choices }: Filter) {
   return (
     <>
       <ArchiveRows items={items} day={day} label="Downloads">
-        {(d) => (
-          <div
-            className="library-row download-row"
-            onContextMenu={(e) => {
-              e.preventDefault()
-              void menu(d)
-            }}
-          >
-            <button
-              className="row-info"
-              title={runningDownload(d) && openableDownload(d) ? 'Open when done' : d.path || d.source}
-              aria-pressed={runningDownload(d) && openableDownload(d) ? !!d.openWhenDone : undefined}
-              draggable={d.state === 'completed' && !!d.path}
-              onDragStart={(e) => {
-                e.preventDefault()
-                run(d, 'drag')
-              }}
-              onClick={() => {
-                if (runningDownload(d) && openableDownload(d)) run(d, 'toggleOpen')
-                else if (d.imported || d.state !== 'completed') void menu(d)
-                else run(d, 'open')
-              }}
-            >
-              <LibraryFileIcon item={d} />
-              <span className="truncate">
-                {d.name}
-                <small className="truncate">
-                  {d.state === 'completed'
-                    ? (d.imported ? 'From Arc · ' : '') +
-                      sizeText(d.bytes) +
-                      ' · ' +
-                      displayURL(d.source)
-                    : libraryProgress(d)}
-                </small>
-              </span>
-            </button>
-            <div className="row-actions">
-              {runningDownload(d) ? (
-                <DownloadControls download={d} />
-              ) : (
-                <IconButton label="More" aria-haspopup="menu" onClick={() => void menu(d)}>
-                  <SystemSymbol name="libraryMore">
-                    <Ellipsis size={17} strokeWidth={3} />
-                  </SystemSymbol>
-                </IconButton>
-              )}
-            </div>
-            {runningDownload(d) && d.size > 0 && (
-              <i
-                className="download-track"
-                style={{ width: Math.min(100, (d.bytes * 100) / d.size) + '%' }}
-              />
-            )}
-          </div>
-        )}
+        {(item) => <DownloadRow item={item} />}
       </ArchiveRows>
       {more}
     </>

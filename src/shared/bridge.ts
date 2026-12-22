@@ -388,7 +388,7 @@ export interface Requests {
   download: [{ id: ID; op: DownloadOp; trayOrder?: number }, void]
   revertDownloadName: [ID, boolean]
   recentFolder: [import('./downloads').FolderRequest, import('./downloads').FolderResult]
-  downloadIcon: [ID, string | undefined]
+  downloadIcon: [ID, import('./downloads').DownloadFile | undefined]
   downloadImages: [
     { profileId: ID; ids: ID[]; namesOnly?: boolean },
     { id: ID; image?: string; thumbnail?: boolean; modified?: number }[],

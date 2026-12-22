@@ -464,3 +464,38 @@ test('the Mac names download kinds through UTType without reading a file', async
   })
   expect(kinds).toEqual(['Image', 'Disk Image', 'PDF', 'Movie', 'Audio', 'Zip Archive', ''])
 })
+
+test('Library recognizes moved, replaced and restored files when returning from Finder', async ({
+  desktop: d,
+}, info) => {
+  const { button } = await openDownload(d)
+  const p = d.page
+  const path = join(d.profile, 'Rome.txt')
+  const former = path + '.old'
+  await rename(path, former)
+  await button.click()
+  const row = p.locator('.download-row .row-info')
+  const state = row.locator('small')
+  await expect(state).toHaveText('File deleted or moved')
+  await expect(row).toHaveAttribute('draggable', 'false')
+  await expect(row).toHaveAttribute('aria-haspopup', 'menu')
+  await d.snap(info.outputPath('download-moved.png'))
+  const refresh = () => p.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await writeFile(path, 'Newer document')
+  await refresh()
+  await expect(state).toHaveText('File changed')
+  await expect(row).toHaveAttribute('draggable', 'false')
+  await pick(d, row, ['Copy Download Link'])
+  await expect
+    .poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText()))
+    .toBe(d.url + 'download')
+  await rename(path, path + '.other')
+  await rename(former, path)
+  await refresh()
+  await expect(row).toHaveAttribute('draggable', 'true')
+  await expect(state).toContainText('14 B')
+  await pick(d, row, ['Hide from Arc'])
+  await expect(row).toHaveCount(0)
+  expect(await moved(d)).toEqual([])
+  expect(await readFile(path, 'utf8')).toBe('Travel journal')
+})

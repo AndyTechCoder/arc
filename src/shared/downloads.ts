@@ -1,5 +1,10 @@
 import type { Download } from './types'
 import { hostOf } from './urls'
+export interface DownloadFile {
+  image?: string
+  unavailable?: 'missing' | 'changed'
+}
+
 export type DownloadCursor = Pick<Download, 'started' | 'id'>
 export interface DownloadQuery {
   profiles: string[]
