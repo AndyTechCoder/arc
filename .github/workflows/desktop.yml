@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      mac_checks:
+        description: Run only the Mac file dialog and background page checks
+        type: boolean
+        default: false
       mac_runner:
         description: Standard Mac runner for the interactive tests and native launch
         type: choice
@@ -18,11 +22,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.ref }}${{ inputs.mac_checks && '-mac-checks' || '' }}
   cancel-in-progress: true
 
 jobs:
   linux:
+    if: ${{ !inputs.mac_checks }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -88,6 +93,7 @@ jobs:
           retention-days: 7
 
   mac:
+    if: ${{ !inputs.mac_checks }}
     # Both runners build and verify both architectures. Keep a manual choice
     # so a capacity failure can be retried without a new commit.
     runs-on: &mac-runner ${{ inputs.mac_runner || (github.event_name == 'push' && contains(github.event.head_commit.message, '[intel-mac]') && 'macos-26-intel') || 'macos-latest' }}
@@ -273,9 +279,42 @@ jobs:
 
   # Keep the full browser suite independent so both DMGs are booted
   # promptly, even if a browser interaction later needs a retry.
+  # A manually selected native check runs the same browser build and sandbox
+  # without interrupting an installer build for the current branch.
+  mac-checks:
+    if: inputs.mac_checks
+    runs-on: *mac-runner
+    timeout-minutes: 18
+    env: *mac-desktop
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - *install-dependencies
+      - *install-electron
+      - run: npm run build
+      - name: Exercise the native Save Page As sheet
+        run: node_modules/.bin/playwright test savePage.spec.ts --retries=0 --output=test-sheet
+      - name: Check background page suspension
+        if: ${{ !cancelled() }}
+        run: node_modules/.bin/playwright test backgroundPage.spec.ts --retries=0 --output=test-bg
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: mac-checks
+          path: |
+            test-sheet/**/error-context.md
+            test-bg/**/error-context.md
+          retention-days: 7
+
   # Keep a single interactive desktop per suite. Separate native hosts
   # halve the work lost when a hosted Mac disconnects mid-run.
   mac-browser:
+    if: ${{ !inputs.mac_checks }}
     strategy:
       fail-fast: false
       matrix:

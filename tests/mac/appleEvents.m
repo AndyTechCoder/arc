@@ -1,6 +1,7 @@
 // Compiled in the test profile only. Exercise the OS transport by sending
 // Apple Events from a worker to this fixture's own PID, never to other apps.
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
 #include <node_api.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -107,6 +108,7 @@ static napi_value titleHit(napi_env env, napi_callback_info info) {
 // completion handler and restore the responder before cancel: returns.
 static void exerciseFormats(napi_env env, void *data) {
   Sample *sample = data;
+  fprintf(stderr, "Starting native file picker observer\n");
   __block int step = 0;
   __block NSMutableArray<NSString *> *readings = nil;
   __block BOOL found = NO;
@@ -115,6 +117,7 @@ static void exerciseFormats(napi_env env, void *data) {
     usleep(found ? 240000 : 100000);
     dispatch_sync(dispatch_get_main_queue(), ^{
       @autoreleasepool {
+        if (attempt == 0 || attempt == 20) fprintf(stderr, "Main queue available: sheet %s, key %s\n", object_getClassName(NSApp.mainWindow.attachedSheet), object_getClassName(NSApp.keyWindow));
         for (NSWindow *window in NSApp.windows) {
           if (![window isKindOfClass:NSSavePanel.class]) continue;
           NSSavePanel *panel = (NSSavePanel *)window;

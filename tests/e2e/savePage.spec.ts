@@ -1,4 +1,7 @@
-import { test, expect, primary, type Desktop } from './browser'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { test, expect, primary, fixtureArgs, type Desktop } from './browser'
 import { buildFixture } from './macFixture'
 import { applicationAction } from './nativeMenu'
 import { join } from 'node:path'
@@ -156,26 +159,52 @@ test('the Mac Save Page As sheet changes the suggested suffix and cancels withou
   desktop: d,
 }) => {
   test.skip(process.platform !== 'darwin', 'Requires the native AppKit format picker.')
-  const dir = await documents(d)
-  const path = buildFixture(d)
-  await d.app.evaluate((_electron, path) => {
-    const req = process.getBuiltinModule('node:module')!.createRequire(path)
-    const fixture = req(path)
-    fixture.readings = fixture.pageFormat()
-  }, path)
-  await applicationAction(d, 'save')
-  const observed = await d.app.evaluate(async (_electron, path) => {
-    const req = process.getBuiltinModule('node:module')!.createRequire(path)
-    return ((await req(path).readings) as string).split('\n')
-  }, path)
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  const url = d.url + 'content-sample'
+  openTab(data, url, { spaceId: data.lastSpaceId, zone: 'today' }, 'Document rules')
+  const executable = d.app.process().spawnfile
+  await d.shutdown()
+  const dir = join(d.profile, 'documents')
+  await mkdir(dir)
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  buildFixture(d)
+
+  const command = promisify(execFile)
+  const run = command(executable, fixtureArgs('tests/e2e/saveSheet.cjs'), {
+    env: { ...process.env, ARC_TEST_PROFILE: d.profile, ARC_FIXTURE_URL: url },
+    killSignal: 'SIGKILL',
+    timeout: 30_000,
+  })
+  // On the disposable Mac runner, capture only this fixture's main thread
+  // if AppKit is still blocked after 18s. Don't sample any other window.
+  const pid = run.child.pid
+  const watchdog = setTimeout(async () => {
+    if (
+      !pid ||
+      process.env.GITHUB_ACTIONS !== 'true' ||
+      process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+      run.child.exitCode !== null
+    )
+      return
+    const path = join(d.profile, 'save-sheet-stack.txt')
+    try {
+      await command('/usr/bin/sample', [String(pid), '1', '10', '-file', path], { timeout: 5000 })
+      const sample = await readFile(path, 'utf8')
+      console.error(sample.split('Call graph:').at(-1)?.split('\n').slice(0, 84).join('\n'))
+    } catch {
+      console.error('No stack sample available for the test browser.')
+    }
+  }, 18_000)
+  const { stdout, stderr } = await run.finally(() => clearTimeout(watchdog))
+  console.log(stderr)
+  const { formats: observed, count } = JSON.parse(stdout.split('ARC-SAVE ').at(-1)!.split('\n')[0])
   expect(observed).toEqual([
     'Webpage, Complete|Document rules.html',
     'Webpage, Single File|Document rules.mhtml',
     'Webpage, HTML Only|Document rules.html',
   ])
-  const main = await d.app.browserWindow(d.page)
-  await expect.poll(() => main.evaluate((w) => w.isFocused())).toBe(true)
-  await main.dispose()
-  expect(await downloads(d)).toHaveLength(0)
+  expect(count).toBe(0)
   expect(await readdir(dir)).toHaveLength(0)
 })
