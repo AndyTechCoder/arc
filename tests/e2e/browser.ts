@@ -138,9 +138,16 @@ export class Desktop {
       // Deliver the normal quit request as an event-loop task, and still
       // require the child process to exit successfully within the deadline.
       const close = this.app.waitForEvent('close')
-      const quit = this.app.evaluate(({ app }) => {
-        setImmediate(() => app.quit())
-      })
+      const quit = this.app
+        .evaluate(({ app }) => {
+          setImmediate(() => app.quit())
+        })
+        .catch((error) => {
+          // A fast Mac exit can destroy the inspector context before it
+          // delivers the acknowledgment. Still require the close event
+          // and an actual zero exit code from this exact child below.
+          if (!String(error).includes('Execution context was destroyed')) throw error
+        })
       await Promise.race([Promise.all([quit, close, exited]), deadline])
       if (child.exitCode !== 0)
         throw new Error(

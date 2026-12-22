@@ -153,22 +153,42 @@ test('an empty first compositor surface and a transient capture error still prod
   desktop: d,
 }) => {
   await d.skip()
-  await d.app.evaluate(({ app, nativeImage }) => {
+  // A WebContentsView need not have getType() === 'webview'. Exercise
+  // both implementations and prove that the real preview reached the
+  // empty image, the transient error and a successful retry, in order.
+  const calls = await d.app.evaluateHandle(({ app, nativeImage }, url) => {
+    const attempts: string[] = []
     app.on('web-contents-created', (_, guest) => {
-      if (guest.getType() !== 'webview') return
-      const capture = guest.capturePage.bind(guest)
-      let attempt = 0
-      guest.capturePage = async (...args) => {
-        attempt++
-        if (attempt === 1) return nativeImage.createEmpty()
-        if (attempt === 2) throw new Error('UnknownVizError')
-        return capture(...args)
-      }
+      guest.on('did-navigate', (_event, committed) => {
+        if (committed !== url || attempts.length) return
+        const capture = guest.capturePage.bind(guest)
+        guest.capturePage = async (rect, options) => {
+          if (!options?.stayHidden || options.stayAwake || guest.getURL() !== url)
+            return capture(rect, options)
+          if (!attempts.length) {
+            attempts.push('empty')
+            return nativeImage.createEmpty()
+          }
+          if (attempts.length === 1) {
+            attempts.push('transient')
+            throw new Error('UnknownVizError')
+          }
+          const image = await capture(rect, options)
+          if (!image.isEmpty()) attempts.push('ready')
+          return image
+        }
+      })
     })
-  })
-  await d.open()
-  await d.ready('Hotel de Russie')
-  await waitForPreview(d)
+    return attempts
+  }, d.url)
+  try {
+    await d.open()
+    await d.ready('Hotel de Russie')
+    await waitForPreview(d)
+    expect(await calls.evaluate((steps) => steps.slice(0, 3))).toEqual(['empty', 'transient', 'ready'])
+  } finally {
+    await calls.dispose()
+  }
 })
 
 test('two Recent Tabs use the neutral Space palette and preserve the screenshot crop at both densities', async ({
