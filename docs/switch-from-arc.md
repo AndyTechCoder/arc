@@ -1,6 +1,6 @@
 # Switch from Arc on a Mac
 
-Arc Rebuilt 0.3.0 can copy your local Arc workspace into fresh, separate Profiles. Browse the preview first. You can try it alongside your existing browser, keep a backup and change your default browser later.
+Arc Rebuilt 0.4.0 can copy your local Arc workspace into fresh, separate Profiles. Browse the preview first. You can try it alongside your existing browser, keep a backup and change your default browser later.
 
 > **Save your exports before December 22, 2026.** [The Browser Company says it will deactivate Arc accounts on that date](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc). A local copy cannot bring back data that only lived on Arc’s servers. Export Easels while Arc can still open them.
 
@@ -14,7 +14,7 @@ Arc Rebuilt 0.3.0 can copy your local Arc workspace into fresh, separate Profile
 
 ## Install
 
-Open [Desktop builds](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml), sign in to GitHub and select a successful 0.3.0 or later run on `main`. On your Mac, check **Apple menu → About This Mac**. The app requires macOS Ventura 13 or later. Download the `-mac-arm64.dmg` for an Apple chip or the `-mac-x64.dmg` for Intel. The installers are separate, with a SHA-256 checksum in the job summary. For example, from the folder containing the download, run `shasum -a 256 Arc-Rebuilt-0.3.0-mac-arm64.dmg` and compare the result for that exact file. Discard a download with a different checksum.
+Open [Desktop builds](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml), sign in to GitHub and select a successful 0.4.0 or later run on `main`. On your Mac, check **Apple menu → About This Mac**. The app requires macOS Ventura 13 or later. Download the `-mac-arm64.dmg` for an Apple chip or the `-mac-x64.dmg` for Intel. The installers are separate, with a SHA-256 checksum in the job summary. For example, from the folder containing the download, run `shasum -a 256 Arc-Rebuilt-0.4.0-mac-arm64.dmg` and compare the result for that exact file. Discard a download with a different checksum.
 
 Open the disk image, drag **Arc Rebuilt** to **Applications**, eject the image and open the installed copy. These are development builds with a local ad hoc signature and no Developer ID notarization. If macOS blocks launch because it cannot verify the developer, review [Apple’s guidance](https://support.apple.com/en-us/102445). If you verified the build and trust its source, use **System Settings → Privacy & Security → Open Anyway** for this app. Keep macOS security protections enabled. Stop if macOS reports damage or malware.
 

@@ -70,7 +70,13 @@ Choose **Window → Stay On Top** to float just that window. **View → Appearan
 
 Use ⌘N for another window with its own selected tab, sidebar width, toolbar and open folders. Quit with both windows open to bring them back together next time. Change this under **Settings → Advanced → When opening Arc, restore windows from previous session**.
 
-Drag a Today tab outside the window to move it into a Blank Window. Drop it over an existing browser window to use that window. A pin makes a separate copy in a Blank Window. Use **Move to…** beside **This Window** to return the tabs to a Space. A transfer within a Profile keeps running pages, including background tabs and splits.
+Drag a Today tab outside the window to move it into a Blank Window. In another window’s sidebar, drop on an insertion line, a folder or a Favorite slot to choose its exact position. A pin makes a separate copy in a Blank Window. Use **Move to…** beside **This Window** to return the tabs to a Space. A transfer within a Profile keeps running pages, including background tabs and splits.
+
+Drag selected text, a link, or up to 32 files into the sidebar. A text selection starts a search with the destination Profile’s engine. Dropping onto a closed folder keeps it closed. You can also drag a web address from the sidebar or the single-page toolbar into another app. Finder web shortcuts open as links and follow Air Traffic Control.
+
+In Split View, drag a pane by its toolbar to move it. Drag the divider to resize or double-click to balance. With the divider focused, use the arrow keys to adjust by 8 points, hold Shift for 40 points or press Return to balance. Undo restores the previous layout.
+
+Use **Mute All Tabs** or **Unmute All Tabs** from ⌘T to control loaded tabs in the current Profile across windows. Incognito stays separate. Each pane can also be muted from its sidebar speaker. **Reset All Tabs in This Space** returns pins and Favorites to their saved addresses, including those in folders.
 
 Right-click Arc Rebuilt in the Mac Dock for **New Window**, **New Incognito Window**, **Show Little Arc Windows** and **Close Little Arc Windows**. If a page asks to stay, choosing **Cancel** keeps the group open.
 
