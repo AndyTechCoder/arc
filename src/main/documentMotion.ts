@@ -11,7 +11,7 @@ import {
   headerHeight,
   pixelPoint,
   magnifyDocument,
-  slideDocument,
+  pictureFlight,
   type DocumentPicture,
 } from '../shared/documentPicture'
 import { appKit } from './appKit'
@@ -116,11 +116,11 @@ export function followDocument(win: BrowserWindow, guest: WebContents, origin: s
       win.setPosition(target.x, target.y, false)
       return
     }
-    const since = performance.now()
+    const advance = pictureFlight(box, target, performance.now())
     goal = target
     flight = setInterval(() => {
       if (!usable()) return stop()
-      const frame = slideDocument(box, target, performance.now() - since)
+      const frame = advance(performance.now())
       win.setPosition(frame.x, frame.y, false)
       if (frame.x === target.x && frame.y === target.y) stop()
     }, 10)

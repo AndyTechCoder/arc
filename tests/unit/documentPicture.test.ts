@@ -6,6 +6,7 @@ import {
   headerHeight,
   documentLanding,
   slideDocument,
+  pictureFlight,
   magnifyDocument,
 } from '../../src/shared/documentPicture'
 
@@ -81,4 +82,18 @@ test('document magnification keeps the point below the fingers and a usable head
   assert.deepEqual(magnifyDocument(box, area, 20, 25, 0), box)
   const hit = magnifyDocument({ ...box, x: -515, y: 60 }, area, 200, 152, 1)
   assert.deepEqual(hit, { x: -810, y: 55, width: 800, height: 512 })
+})
+
+test('native PiP startup stalls cannot consume the whole spring in a single frame', () => {
+  const start = { x: 334, y: 450, width: 320, height: 177 }
+  const target = { ...start, x: 1590, y: 40 }
+  const advance = pictureFlight(start, target, 1000)
+  assert.deepEqual(advance(1000), start)
+  assert.deepEqual(advance(1740), slideDocument(start, target, 50))
+  assert.deepEqual(advance(1752), slideDocument(start, target, 62))
+  assert.deepEqual(advance(1751), slideDocument(start, target, 62))
+  for (let ms = 16; ms <= 368; ms += 16) {
+    assert.deepEqual(advance(1752 + ms), slideDocument(start, target, 62 + ms))
+  }
+  assert.deepEqual(advance(2150), target)
 })

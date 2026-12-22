@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { whenDestroyed, fromGuest, send } from './windows'
 import { appKit } from './appKit'
 import { webURL } from '../shared/urls'
-import { slideDocument } from '../shared/documentPicture'
+import { pictureFlight } from '../shared/documentPicture'
 import { pictureOrigin, pictureTarget } from '../shared/arcPicture'
 import {
   placeVideo,
@@ -221,12 +221,12 @@ class FloatingVideo {
     if (!start) return
     // Move the existing video at its final size. Attaching the controls
     // halfway through must not restart the flight or save its early frames.
-    const since = performance.now()
     this.entering = true
     this.place(start, true)
     if (active !== this) return
+    const advance = pictureFlight(start, target, performance.now())
     this.flight = setInterval(() => {
-      const next = slideDocument(start, target, performance.now() - since)
+      const next = advance(performance.now())
       if (!this.frame || !same(next, this.frame)) this.place(next, true)
       if (same(next, target)) this.stopMotion()
     }, 10)

@@ -64,6 +64,19 @@ export function slideDocument(start: Rectangle, target: Rectangle, elapsedMs: nu
   }
 }
 
+// Creating the native control window can block the main loop, especially
+// on its first launch. Advance by real time at normal frame rates, but don't
+// spend the entire spring while AppKit is still constructing the window.
+export function pictureFlight(start: Rectangle, target: Rectangle, since: number) {
+  let elapsed = 0
+  let previous = since
+  return (now: number) => {
+    elapsed += Math.min(50, Math.max(0, now - previous))
+    previous = Math.max(previous, now)
+    return slideDocument(start, target, elapsed)
+  }
+}
+
 // Pinching scales the document around the gesture, keeping the header at
 // its regular height. Clamp the result to the limits for this display.
 export function magnifyDocument(box: Rectangle, area: Rectangle, x: number, y: number, amount: number) {
