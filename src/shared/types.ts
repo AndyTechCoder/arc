@@ -180,6 +180,7 @@ export interface Profile {
   suggest?: boolean
   askDownload?: boolean
   downloadPDFs?: boolean
+  jsonDisplay?: import('./jsonDocument').JsonDisplay
   noteProvider?: 'Confluence Page' | 'Google Doc' | 'Notion Page' | 'Word Doc'
 }
 

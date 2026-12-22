@@ -71,7 +71,8 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   downloads: 'folder ask save location files',
   accessibility:
     'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs',
-  system: 'developer mode localhost picture in picture video window dragging data folder',
+  system:
+    'developer mode localhost json formatter raw parsed picture in picture video window dragging data folder',
   help: 'version updates report issue chromium build privacy',
 }
 function parent(route: SettingsRoute): SettingsRoute | undefined {

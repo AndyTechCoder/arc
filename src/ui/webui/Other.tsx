@@ -4,6 +4,7 @@ import { defaultZoom, setDefaultZoom, zoomLabel, zoomSteps } from '../../shared/
 import { savingPower } from '../../shared/battery'
 import { languageName, languages, targetLanguage } from '../../shared/languages'
 import type { Appearance } from '../../shared/types'
+import type { JsonDisplay } from '../../shared/jsonDocument'
 import { exportFile } from '../setup/Import'
 import { execute, settings } from '../browser/actions'
 import { preference } from '../settings/Fields'
@@ -307,6 +308,23 @@ export function Other(props: SectionProps) {
         <Group title="System">
           <Setting label="Allow window dragging from the top of webpages" name="dragFromTop" />
           <Setting label="Automatically enable Developer Mode on localhost" name="devLocalhost" />
+          <Row label="JSON Formatter in Developer Mode">
+            <select
+              aria-label="JSON Formatter in Developer Mode"
+              value={p.jsonDisplay ?? 'device'}
+              onChange={(e) => {
+                const mode = e.currentTarget.value as JsonDisplay
+                editProfile(p.id, (q) => {
+                  q.jsonDisplay = mode
+                })
+              }}
+            >
+              <option value="device">Device</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="off">Off</option>
+            </select>
+          </Row>
           <Setting
             label="Enable Picture in Picture when you leave a video tab"
             name="pictureInPicture"

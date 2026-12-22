@@ -1,5 +1,6 @@
 import { permissionDefault } from '../../shared/permissions'
 import { zoomForPage } from '../../shared/pageZoom'
+import { developer } from './site'
 import { mountPage, nativeBoost } from './nativePage'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { disposeTranslation, translateBatch } from './translate'
@@ -502,6 +503,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const blockSound = site?.permissions?.sound ?? permissionDefault('sound', profile?.blockedPermissions)
   const muted = !!(page?.muted || site?.muted || blockSound === 'deny')
   const zoom = zoomForPage(profile, page)
+  const jsonDisplay = profile && page && developer(page) ? (profile.jsonDisplay ?? 'device') : 'off'
 
   // Keep one guest per page ID. Reordering pins and splitting a tab changes
   // geometry only, so forms, scroll position, playback and back stacks survive.
@@ -583,6 +585,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     if (!view || !runtime?.guestId || doc?.view !== view) return
     void view
       .send('configure', {
+        jsonDisplay,
         hoverCards,
         captureGesture: settings.captureGesture,
         optionLittle: settings.optionLittle,
@@ -618,6 +621,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     settings.peek,
     settings.optionLittle,
     settings.captureGesture,
+    jsonDisplay,
     hoverCards,
     little,
     settings.shiftPeek,

@@ -8,6 +8,8 @@ import './readingPosition'
 import { installPresentation } from './presentation'
 import './formFields'
 import './pageFilters'
+import { configureJSON } from './jsonViewer'
+import type { JsonDisplay } from '../shared/jsonDocument'
 import './shortcutChoice'
 import './videoPicture'
 import { reportCallPicture } from './documentPicture'
@@ -36,6 +38,7 @@ let config = {
   peekPage: false,
   hoverCards: false,
   captureGesture: true,
+  jsonDisplay: 'off' as JsonDisplay,
 }
 
 const post = (type: string, value?: unknown) => sendGuestMessage(type, value)
@@ -291,6 +294,7 @@ ipcRenderer.on('configure', (_, next: typeof config) => {
   if (!next.visible) releaseFrame?.()
   watchHoverLinks(next.hoverCards && next.visible)
   config = next
+  configureJSON(next.jsonDisplay ?? 'off')
 })
 
 // Only the focused, top-level document can ask for a chooser. The

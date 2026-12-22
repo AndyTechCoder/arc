@@ -174,6 +174,8 @@ To let sites adapt to your Space, enable **Settings → Advanced → Allow websi
 
 On a foreign-language page, choose **Translation Available** under the URL, then **Translate**. Use **Options** to change languages or stop seeing prompts for the site. **Use Original** restores the page. The browser downloads language packs from Mozilla on demand and translates locally. [How translation handles your data](docs/privacy.md#page-translation).
 
+In Developer Mode, JSON responses open as a collapsible tree. **Raw** shows the original text. ⌘-click a disclosure triangle to expand or collapse siblings. Use **More Settings → System → JSON Formatter in Developer Mode** to choose a theme or turn it off for this Profile. While the viewer is active, the DevTools console has a `json` value for the response.
+
 Open **Developer Tools** with ⌥⌘I. Choose a dock side in the tools’ own menu or move them into a floating window. The Console, Network and Inspect buttons also appear on the Developer Mode toolbar.
 
 ## Move a workspace

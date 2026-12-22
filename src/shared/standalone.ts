@@ -40,6 +40,7 @@ export function separateWorkspace(
     profile.siteSearchSpace = parent.siteSearchSpace
     profile.askDownload = parent.askDownload
     profile.downloadPDFs = parent.downloadPDFs
+    profile.jsonDisplay = parent.jsonDisplay
     profile.suggest = false
     // Don't advertise saving Favorites in the temporary workspace.
     profile.dismissedFavorites = true

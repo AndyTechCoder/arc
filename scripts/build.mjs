@@ -88,6 +88,7 @@ const [, , main, ui] = await Promise.all([
       'extension-popup': 'src/preload/extensionPopup.ts',
     },
     platform: 'node',
+    loader: { '.css': 'text' },
     target: 'node22',
     format: 'cjs',
     outExtension: { '.js': '.cjs' },
