@@ -109,6 +109,7 @@ export function runResult(
         update((s) => {
           revealItem(s, result.id, spaceId)
           s.layout.folders[result.id] = true
+          s.sidebarReveal = { spaceId, id: result.id }
           if (s.layout.sidebarHidden) s.edge = true
         })
         requestAnimationFrame(() => {

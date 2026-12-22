@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import type { ID } from '../../shared/types'
 import { get, update, useUI } from '../store'
 import { openBar } from '../browser/navigation'
+import { nextSidebarStop } from './useVisibleRows'
 import { showSidebarRow } from './TabViewport'
 
 export function SearchMark() {
@@ -66,15 +67,11 @@ export function SidebarSearch() {
       if (!e.repeat) current?.click()
       return
     }
-    const stops = [
-      ...document.querySelectorAll<HTMLElement>('.sidebar :is(.favorite,.side-row):not(.incoming *)'),
-    ]
-    if (!stops.length) return
-    const index = current ? stops.indexOf(current) : -1
-    const next = e.key === 'ArrowDown' ? index + 1 : index < 0 ? stops.length - 1 : index - 1
-    const row = stops[(next + stops.length) % stops.length]
+    const root = field.current?.closest('.sidebar')
+    const next = root && nextSidebarStop(root, current, e.key === 'ArrowDown')
+    if (!next) return
     update((s) => {
-      if (s.sidebarRing) s.sidebarRing.id = row.dataset.item ?? null
+      if (s.sidebarRing) s.sidebarRing.id = next.id
     })
   }
   return (

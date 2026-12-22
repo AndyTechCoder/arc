@@ -1,4 +1,6 @@
-import { clickFolder, listedChildren } from '../../shared/folderListing'
+import { sidebarPitch, sidebarGap, type SidebarSlice } from '../../shared/sidebarRows'
+import { useVisibleRows, nextSidebarStop } from './useVisibleRows'
+import { clickFolder } from '../../shared/folderListing'
 import { webURL } from '../../shared/urls'
 import { selectRow } from '../../shared/sidebarSelection'
 import { savingPower } from '../../shared/battery'
@@ -629,7 +631,11 @@ function Row({
   item,
   depth = 0,
   today = false,
+  childCount,
+  children,
 }: {
+  childCount: number
+  children?: ReactNode
   item: SidebarItem
   depth?: number
   today?: boolean
@@ -706,7 +712,6 @@ function Row({
     dev ? 'developer' : '',
   ].join(' ')
   const offset = Math.min(depth * 16, 80)
-  const children = folder ? listedChildren(s.data, item, s.layout, tab?.id) : []
   function rename(name: string) {
     organize(folder ? 'Rename Folder' : 'Rename Tab', (d) => {
       const target = d.data.items[item.id]
@@ -794,7 +799,7 @@ function Row({
                       icon={icon}
                       github={!!item.github}
                       open={open}
-                      peeked={!open && children.length > 0}
+                      peeked={!open && childCount > 0}
                       preview={
                         (s.panel?.kind === 'folder' && s.panel.id === item.id) ||
                         s.drag?.target?.folderId === item.id
@@ -923,10 +928,8 @@ function Row({
         )}
       </div>
       {folder && (
-        <FolderContents open={open} count={children.length} motion={s.data.settings.animations}>
-          {children.map((id) => (
-            <Row key={id} item={s.data.items[id]} depth={depth + 1} />
-          ))}
+        <FolderContents open={open} count={childCount} motion={s.data.settings.animations}>
+          {children}
         </FolderContents>
       )}
     </>
@@ -967,12 +970,37 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
   const { tab } = current({ ...s, spaceId: space.id })
   const blank = s.options.mode === 'blank'
   const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
-  const { pinned, today } = space
+  const { today } = space
   const adding = choosingNewTab(s) && space.id === s.spaceId
   const collapsedPreview =
     collapsed && tab && s.concealedPin !== tab.id && locate(s.data, tab.id, space.id)?.zone === 'pinned'
+  const { list, rows } = useVisibleRows(s, space, tab?.id, !!collapsed, !!collapsedPreview, positions)
+
+  function entries(slices: SidebarSlice[], isToday = false): ReactNode {
+    return slices.map((slice) => {
+      if ('from' in slice)
+        return (
+          <div
+            key={'gap-' + slice.from}
+            aria-hidden="true"
+            className="sidebar-row-gap"
+            data-first-stop={slice.first}
+            data-last-stop={slice.last}
+            style={{ flex: 'none', height: slice.count * sidebarPitch - sidebarGap }}
+          />
+        )
+      const { id, depth, heading, children } = slice.line
+      if (heading)
+        return <GroupHeading key={'group-' + id} group={heading} first={id} spaceId={space.id} />
+      return (
+        <Row key={id} item={s.data.items[id]} today={isToday} depth={depth} childCount={children}>
+          {children > 0 ? entries(slice.nested) : undefined}
+        </Row>
+      )
+    })
+  }
   return (
-    <div className="space-list">
+    <div className="space-list" ref={list}>
       {blank ? <BlankHeader /> : <SpaceHeader space={space} showingPin={!!collapsedPreview} />}
       <TabViewport space={space} active={tab?.id} adding={adding} positions={positions}>
         <div
@@ -983,13 +1011,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
               : '')
           }
         >
-          {collapsed ? (
-            collapsedPreview ? (
-              <Row item={tab} />
-            ) : null
-          ) : (
-            pinned.map((id) => <Row key={id} item={s.data.items[id]} />)
-          )}
+          {entries(rows.pinned)}
         </div>
         {(!!today.length || s.instant?.spaceId === space.id) && <TodayDivider space={space} />}
         <div
@@ -1013,16 +1035,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
           {s.instant?.spaceId === space.id && (
             <InstantRow job={s.instant} current={s.instant.active && !adding} />
           )}
-          {today.flatMap((id, i) => {
-            const group = tabById(s.data, id)?.todayGroup
-            const row = <Row key={id} item={s.data.items[id]} today />
-            if (group && tabById(s.data, today[i - 1])?.todayGroup?.id !== group.id)
-              return [
-                <GroupHeading key={'group-' + id} group={group} first={id} spaceId={space.id} />,
-                row,
-              ]
-            return [row]
-          })}
+          {entries(rows.today, true)}
         </div>
       </TabViewport>
     </div>
@@ -1189,11 +1202,22 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
   function key(e: KeyboardEvent) {
     if ((e.target as HTMLElement).tagName === 'INPUT' || e.altKey || e.metaKey || e.ctrlKey) return
     if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return
-    const all = [...sidebar.current!.querySelectorAll<HTMLElement>('.side-row,.favorite')]
-    const idx = all.indexOf(e.target as HTMLElement)
-    if (idx === -1) return
+    const start = e.target as HTMLElement
+    if (!start.matches('.side-row,.favorite')) return
+    const next = nextSidebarStop(sidebar.current!, start, e.key === 'ArrowDown')
+    if (!next) return
     e.preventDefault()
-    all[(idx + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus()
+    const { missing } = next
+    if (!missing) return next.row.focus()
+    update((state) => {
+      state.sidebarReveal = { spaceId: state.spaceId, id: missing }
+    })
+    requestAnimationFrame(() => {
+      if (document.activeElement !== start) return
+      sidebar.current
+        ?.querySelector<HTMLElement>('.outgoing [data-item="' + CSS.escape(missing) + '"]')
+        ?.focus({ preventScroll: true })
+    })
   }
   return (
     <aside
