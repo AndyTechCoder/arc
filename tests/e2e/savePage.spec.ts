@@ -158,22 +158,21 @@ test('the Mac Save Page As sheet changes the suggested suffix and cancels withou
   test.skip(process.platform !== 'darwin', 'Requires the native AppKit format picker.')
   const dir = await documents(d)
   const path = buildFixture(d)
-  const choose = (index: number) =>
-    d.app.evaluate(
-      (_electron, { index, path }) => {
-        const req = process.getBuiltinModule('node:module')!.createRequire(path)
-        return req(path).pageFormat(index)
-      },
-      { path, index },
-    )
+  await d.app.evaluate((_electron, path) => {
+    const req = process.getBuiltinModule('node:module')!.createRequire(path)
+    const fixture = req(path)
+    fixture.readings = fixture.pageFormat()
+  }, path)
   await applicationAction(d, 'save')
-  try {
-    await expect.poll(() => choose(0)).toBe('Webpage, Complete|Document rules.html')
-    await expect.poll(() => choose(1)).toBe('Webpage, Single File|Document rules.mhtml')
-    await expect.poll(() => choose(2)).toBe('Webpage, HTML Only|Document rules.html')
-  } finally {
-    await choose(-1)
-  }
+  const observed = await d.app.evaluate(async (_electron, path) => {
+    const req = process.getBuiltinModule('node:module')!.createRequire(path)
+    return ((await req(path).readings) as string).split('\n')
+  }, path)
+  expect(observed).toEqual([
+    'Webpage, Complete|Document rules.html',
+    'Webpage, Single File|Document rules.mhtml',
+    'Webpage, HTML Only|Document rules.html',
+  ])
   const main = await d.app.browserWindow(d.page)
   await expect.poll(() => main.evaluate((w) => w.isFocused())).toBe(true)
   await main.dispose()

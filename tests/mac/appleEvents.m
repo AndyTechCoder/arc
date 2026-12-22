@@ -102,42 +102,74 @@ static napi_value titleHit(napi_env env, napi_callback_info info) {
   return result;
 }
 
-// Exercise our own tracking area's entry and exit without moving the system
-// pointer. Each of the three native buttons must remain a mouse target.
-// Exercise only this process's webpage accessory. The test can switch
-// formats and cancel, and has no path or save operation.
-static napi_value pageFormat(napi_env env, napi_callback_info info) {
-  size_t argc = 1;
-  napi_value input, result;
-  napi_get_null(env, &result);
-  int32_t index = 0;
-  if (!NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &argc, &input, NULL, NULL) != napi_ok || argc != 1 ||
-      napi_get_value_int32(env, input, &index) != napi_ok || index < -1 || index > 2) return result;
-  for (NSWindow *window in NSApp.windows) {
-    if (![window isKindOfClass:NSSavePanel.class] || !window.isVisible) continue;
-    NSSavePanel *panel = (NSSavePanel *)window;
-    NSView *view = panel.accessoryView;
-    if (![view isKindOfClass:NSClassFromString(@"ArcSavePageFormat")]) continue;
-    for (NSView *child in view.subviews) {
-      if (![child isKindOfClass:NSPopUpButton.class]) continue;
-      NSPopUpButton *popup = (NSPopUpButton *)child;
-      if (index < 0) {
-        [panel cancel:nil];
-        napi_get_boolean(env, true, &result);
-        return result;
+// Drive the real panel on AppKit turns. In particular, never call cancel:
+// synchronously from a V8 inspector evaluation. AppKit can run the
+// completion handler and restore the responder before cancel: returns.
+static void exerciseFormats(napi_env env, void *data) {
+  Sample *sample = data;
+  __block int step = 0;
+  __block NSMutableArray<NSString *> *readings = nil;
+  __block BOOL found = NO;
+  __block BOOL cancelled = NO;
+  for (int attempt = 0; attempt < 110 && !cancelled; attempt++) {
+    usleep(found ? 240000 : 100000);
+    dispatch_sync(dispatch_get_main_queue(), ^{
+      @autoreleasepool {
+        for (NSWindow *window in NSApp.windows) {
+          if (![window isKindOfClass:NSSavePanel.class]) continue;
+          NSSavePanel *panel = (NSSavePanel *)window;
+          NSView *view = panel.accessoryView;
+          if (![view isKindOfClass:NSClassFromString(@"ArcSavePageFormat")]) continue;
+          if (!found) {
+            found = YES;
+            readings = [NSMutableArray array];
+            fprintf(stderr, "Page format sheet appeared\n");
+            return;
+          }
+          if (step == 3) {
+            fprintf(stderr, "Cancelling page format sheet\n");
+            [panel cancel:nil];
+            cancelled = YES;
+            return;
+          }
+          for (NSView *child in view.subviews) {
+            if (![child isKindOfClass:NSPopUpButton.class]) continue;
+            NSPopUpButton *popup = (NSPopUpButton *)child;
+            [popup selectItemAtIndex:step++];
+            [popup sendAction:popup.action to:popup.target];
+            NSString *value = [NSString stringWithFormat:@"%@|%@", popup.titleOfSelectedItem,
+                                panel.nameFieldStringValue];
+            [readings addObject:value];
+            fprintf(stderr, "Page format %d: %s\n", step, value.UTF8String);
+            return;
+          }
+          [readings addObject:@"Missing pop-up"];
+          step = 3;
+          return;
+        }
       }
-      [popup selectItemAtIndex:index];
-      [popup sendAction:popup.action to:popup.target];
-      NSString *name = panel.nameFieldStringValue;
-      NSString *value = [NSString stringWithFormat:@"%@|%@", popup.titleOfSelectedItem, name];
-      napi_create_string_utf8(env, value.UTF8String, NAPI_AUTO_LENGTH, &result);
-      return result;
-    }
+    });
   }
-  return result;
+  @autoreleasepool {
+    NSString *report = cancelled ? [readings componentsJoinedByString:@"\n"] : @"Panel unavailable";
+    snprintf(sample->result, sizeof sample->result, "%s", report.UTF8String);
+  }
 }
 
+// This fixture sees only its process's own accessory and has no path or
+// save operation. Start watching before the native menu action fires.
+static napi_value pageFormat(napi_env env, napi_callback_info info) {
+  Sample *sample = calloc(1, sizeof(Sample));
+  napi_value value, label;
+  napi_create_promise(env, &sample->promise, &value);
+  napi_create_string_utf8(env, "Page formats", NAPI_AUTO_LENGTH, &label);
+  napi_create_async_work(env, NULL, label, exerciseFormats, complete, sample, &sample->work);
+  napi_queue_async_work(env, sample->work);
+  return value;
+}
+
+// Exercise our own tracking area's entry and exit without moving the system
+// pointer. Each of the three native buttons must remain a mouse target.
 static napi_value headerHover(napi_env env, napi_callback_info info) {
   napi_value input, result;
   size_t argc = 1;
