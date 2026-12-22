@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
+import { pick } from './nativeMenu'
 import { test, expect, mod, type Desktop } from './browser'
 
 async function nested(d: Desktop) {
@@ -111,4 +112,49 @@ test('folding a branch keeps only its active page and reduced motion adds no sli
   await trip.click()
   await expect(gardens).toHaveCount(0)
   expect(await durations()).toEqual([])
+})
+
+test('Paste as New Tab opens only the first copied link in the chosen nested folder and undoes the batch together', async ({
+  desktop: d,
+}) => {
+  const { trip, inner, home } = await nested(d)
+  const p = d.page
+  const clipboard = (text: string) =>
+    p.evaluate((text) => window.arc.request('clipboard', { text }), text)
+  await trip.click()
+  const id = (await inner.getAttribute('data-item'))!
+  const children = async () => {
+    const { items } = await d.snapshot()
+    const folder = items[id]
+    return folder.kind === 'folder'
+      ? folder.children.map((key) => {
+          const item = items[key]
+          return item.kind === 'tab' ? item.pages[0].url : ''
+        })
+      : []
+  }
+  const before = await children()
+  await clipboard(d.url + 'elsewhere\nsome other clipboard text')
+  await pick(d, inner, ['Paste as New Tab'])
+  await expect(p.locator('.toast')).toContainText('Copy a web address')
+  expect(await children()).toEqual(before)
+  await expect(inner).toHaveAttribute('aria-expanded', 'false')
+  const links = [d.url + 'elsewhere', d.url + 'spare']
+  await clipboard(links.join('\n'))
+  await pick(d, inner, ['Paste as New Tab'])
+  await d.ready('Around Rome')
+  await expect(inner).toHaveAttribute('aria-expanded', 'true')
+  await expect(p.locator('.side-row.tab.current')).toContainText('Around Rome')
+  expect(await children()).toEqual([...before, ...links])
+  expect(
+    await d.app.evaluate(
+      ({ webContents }, url) => webContents.getAllWebContents().some((w) => w.getURL() === url),
+      links[1],
+    ),
+  ).toBe(false)
+  await home.click()
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(children).toEqual(before)
+  await p.keyboard.press(mod + '+Shift+z')
+  await expect.poll(children).toEqual([...before, ...links])
 })

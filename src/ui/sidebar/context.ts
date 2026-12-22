@@ -2,17 +2,29 @@ import { chooseCalendar, liveMenu } from './liveCalendar'
 import { feedKey, filterRepository } from '../../shared/pulls'
 import { badgeSite, setBadging } from '../../shared/favoriteBadge'
 import { pullStatus, refreshPulls } from '../spaces/GitHubFolder'
+import { insertDroppedTabs, pastedLinks } from '../../shared/droppedTabs'
 import { archiveRange, sidebarMenu } from '../../shared/sidebarMenu'
 import {
   changeFavoriteProfile,
   combine,
   selectionContents,
+  selectTab,
   locate,
   tabById,
   tabsIn,
 } from '../../shared/workspace'
 import type { ID, Page } from '../../shared/types'
-import { current, get, organize, present, request, selectInWindow, update } from '../store'
+import {
+  current,
+  get,
+  organize,
+  present,
+  request,
+  selectInWindow,
+  toast,
+  notifyError,
+  update,
+} from '../store'
 import {
   canCloseTabs,
   closeTabs,
@@ -23,6 +35,7 @@ import {
   moveTo,
   openBar,
   replacePin,
+  revealItem,
   separate,
 } from '../browser/navigation'
 import { confirm, copyPages, createFolder, duplicateItems, editBoost, execute } from '../browser/actions'
@@ -49,6 +62,28 @@ function toggleMute(pages: Page[]) {
       if (item.kind === 'tab') for (const p of item.pages) if (ids.has(p.id)) p.muted = mute
     }
   })
+}
+
+// A menu opening is never permission to read the pasteboard. Wait for
+// the explicit Paste action and recheck the destination after the read.
+async function pasteInFolder(id: ID, spaceId: ID, profileId: ID) {
+  const links = pastedLinks(await request('clipboard', {}))
+  if (!links.length) return toast('Copy a web address or a list of up to 32 links first.')
+  let added = false
+  organize(links.length === 1 ? 'New Tab' : 'New Tabs', (s) => {
+    if (s.spaceId !== spaceId || s.data.items[id]?.kind !== 'folder') return
+    const tabs = insertDroppedTabs(s.data, { spaceId, zone: 'pinned', folderId: id }, profileId, links)
+    if (!tabs) return
+    const first = tabs[0].id
+    added = true
+    selectTab(s.data, first, spaceId)
+    selectInWindow(s, first)
+    revealItem(s, first)
+    s.sidebarReveal = { id: first, spaceId }
+    s.editing = undefined
+  })
+  if (added) focusContent()
+  else toast('The destination folder changed. Try pasting again.')
 }
 
 export async function itemMenu(id: ID, anchor: Element, option = false) {
@@ -165,6 +200,10 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
       break
     case 'group':
       createFolder({ spaceId, zone: 'pinned' }, ids)
+      break
+    case 'paste':
+      if (folder && ids.length === 1)
+        await pasteInFolder(id, spaceId, space.profileId).catch(notifyError)
       break
     case 'newFolder':
       createFolder({ spaceId, zone: 'pinned', folderId: id }, [])

@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { droppedText, insertDroppedTabs, maxDroppedTabs } from '../../src/shared/droppedTabs'
+import {
+  droppedText,
+  insertDroppedTabs,
+  maxDroppedTabs,
+  pastedLinks,
+} from '../../src/shared/droppedTabs'
 import {
   createWorkspace,
   MAX_FAVORITES,
@@ -133,4 +138,24 @@ test('a stale destination or too many Favorites leaves the entire batch uncommit
   )
   assert.deepEqual(data, before)
   validateWorkspace(data)
+})
+
+test('Paste as New Tab is all or nothing and never falls back to searching clipboard contents', () => {
+  assert.deepEqual(pastedLinks('DOCS.example/project\n\nhttp://localhost:5000/a?b=c#123\r\n'), [
+    { url: 'https://docs.example/project' },
+    { url: 'http://localhost:5000/a?b=c#123' },
+  ])
+  for (const text of [
+    'a few words',
+    'docs.example\nsome words',
+    'arc://settings',
+    'file:///Users/Shared/a.html',
+    'user:password@docs.example',
+    'https://user:pass@work.test/',
+    'javascript:void(0)',
+    '//work.test',
+    'https://ok.example\nfile:///private.txt',
+    'https://docs.example\n'.repeat(maxDroppedTabs + 1),
+  ])
+    assert.deepEqual(pastedLinks(text), [])
 })

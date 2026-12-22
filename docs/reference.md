@@ -1218,3 +1218,9 @@ Arc 1.178.2 includes a repository exclusion list and separate menu labels for up
 The macOS browser bundle lists five sizes in Appearance, 25 ticks for default type, 17 ticks for the minimum and five common-script families. The regular and fixed sizes differ by three pixels when changed together. [Switch from Arc](switch-from-arc.md) also preserves independently selected sizes. The math preview uses MathML so large operators, radicals, fractions and limits exercise the selected typeface.
 
 [Browser tests](../tests/e2e/pageFonts.spec.ts) measure text in a fresh frame, check a second Profile and retain an unsaved draft. These are Chromium creation preferences. Changing them does not reload live tabs. Open a new tab to use the new values.
+
+#### Address and folder menus
+
+The labels in the Mac bundle and [the November toolbar observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#toolbar-clicks-developer-bar-buttons-developer-mode-rows-arc-1170-2-nov-2026-issue-88) distinguish showing and hiding the full address, toolbar and Shared Quotes. The address menu also leads to Portrait capture and the current Profile’s Extensions. A split or a forced full-screen toolbar cannot be hidden on its own.
+
+The [folder menu](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#3-right-click-menus) includes Paste as New Tab. Handling several links as one undoable change is a local choice. The browser reads the clipboard on that action and declines a mixed list without performing a search.

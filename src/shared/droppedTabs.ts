@@ -12,12 +12,25 @@ function link(value: string) {
   return webURL(value)?.href
 }
 
+// Paste as New Tab accepts copied links, including Copy All Links. Never
+// turn a line of unrelated clipboard text into a search or visit a partial list.
+export function pastedLinks(text: string) {
+  return parseText('text/plain', text)
+}
+
 // A drag can include several representations of the very same link.
 // Never feed a rejected URL, a local path, or a drag's HTML to a search engine.
 export function droppedText(
   format: 'text/uri-list' | 'text/x-moz-url' | 'text/plain',
   input: string,
   profile: Profile,
+): DroppedDocument[] {
+  return parseText(format, input, profile)
+}
+function parseText(
+  format: 'text/uri-list' | 'text/x-moz-url' | 'text/plain',
+  input: string,
+  search?: Profile,
 ): DroppedDocument[] {
   if (!input || input.length > 131072 || invalid.test(input)) return []
   const lines = input.split(/\r\n?|\n/).map((s) => s.trim())
@@ -50,9 +63,10 @@ export function droppedText(
   }
   if (addresses.length)
     return addresses.length === values.length && addresses.length <= maxDroppedTabs ? addresses : []
+  if (!search) return []
   const title = values.join(' ').replace(/\s+/g, ' ')
   if (title.length > 4096 || !title.isWellFormed()) return []
-  const url = navigateTo(title, profile)
+  const url = navigateTo(title, search)
   return url && webURL(url) ? [{ url, title }] : []
 }
 

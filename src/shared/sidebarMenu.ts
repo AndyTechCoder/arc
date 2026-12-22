@@ -186,6 +186,7 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
           : []),
       action('share', 'Share Folder…', !canShare),
       divider,
+      action('paste', 'Paste as New Tab'),
       action('newFolder', 'New Nested Folder…'),
       action('convert', 'Turn “' + item.name + '” into Space'),
       action('copy', 'Copy All Links', !pages.length),

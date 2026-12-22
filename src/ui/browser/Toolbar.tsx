@@ -392,31 +392,41 @@ export async function addressMenu(page?: Page, toolbar = false, compact = false)
       },
       { label: 'Capture…', id: 'capture', disabled: !ready },
       { label: 'Capture Full Page', id: 'captureFull', disabled: !ready },
+      { label: 'Capture in Portrait Mode', id: 'portrait', disabled: !ready },
+      {},
+      { label: 'Manage Extensions…', id: 'extensions' },
       {},
       ...(!compact
         ? [
             {
-              label: toolbar ? 'Show in Sidebar' : 'Show as Toolbar',
+              label: toolbar ? 'Hide Toolbar' : 'Show as Toolbar',
               id: 'toolbar',
-              disabled: (current(s).tab?.pages.length ?? 0) > 1,
+              disabled:
+                (current(s).tab?.pages.length ?? 0) > 1 || (s.fullscreen && s.layout.sidebarHidden),
             },
           ]
         : []),
-      ...(toolbar || compact
-        ? [{ label: 'Show Full URL', checked: s.data.settings.fullURL, id: 'fullURL' }]
+      ...(toolbar && !compact
+        ? [{ label: s.data.settings.fullURL ? 'Hide Full URL' : 'Show Full URL', id: 'fullURL' }]
         : []),
-      { label: 'Enable Shared Quotes', id: 'quotes', checked: s.data.settings.sharedQuotes },
+      {
+        label: s.data.settings.sharedQuotes ? 'Disable Shared Quotes' : 'Enable Shared Quotes',
+        id: 'quotes',
+      },
     ],
   })
   if (!action) return
   if (action === 'fullURL' || action === 'quotes') {
     const key = action === 'quotes' ? 'sharedQuotes' : 'fullURL'
     update((d) => {
-      d.data.settings[key] = !d.data.settings[key]
+      // Match the verb shown when the menu opened, even if a different
+      // window changed the preference while the menu was still tracking.
+      d.data.settings[key] = !s.data.settings[key]
     })
     return
   }
   if (page && pageById(get(), page.id)?.url !== page.url) return
+  if (action === 'toolbar' && usesToolbar(get()) !== toolbar) return
   if ((action === 'copy' || action === 'markdown') && page) void copyPages([page], action)
   else execute(action)
 }

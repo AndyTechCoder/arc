@@ -60,6 +60,8 @@ Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and
 
 Command-click a folder to select it alongside the current tab. Shift-click to extend that selection within Pinned or Today. Drag the highlighted rows together or right-click one to copy, share, move or group them. Click an empty part of the sidebar to clear the selection.
 
+Right-click a folder and choose **Copy All Links**. In the destination folder, **Paste as New Tab** accepts up to 32 web addresses, one per line. It opens the first link and keeps the others asleep. ⌘Z removes the whole batch.
+
 After **Delete Folder**, press ⌘Z to bring back the folder and all its tabs together. To bring them back one at a time, press ⇧⌘T in the same window. The first press restores the empty folders in place. Each later press restores one tab or split. You can also restore individual tabs in **Library → Archived Tabs**.
 
 Open **Extensions → Manage Extensions…** to search, disable, pin or remove extensions for the current Profile. Right-click an icon in the toolbar or Site Control Center to see its own commands and requested site access. Hold ⌘ and tap E to cycle through extensions, then release ⌘ to open the selected one. You can also find extensions by name with ⌘T.
