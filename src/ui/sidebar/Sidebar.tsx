@@ -199,7 +199,16 @@ function DeveloperHighlight() {
   return (
     <svg aria-hidden className="developer-outline">
       <rect x={1} y={1} rx={11} />
-      <rect x={1} y={1} rx={11} ref={path} stroke="#000" strokeOpacity={0.8} strokeDasharray="1 1" />
+      <rect
+        x={1}
+        y={1}
+        rx={11}
+        ref={path}
+        stroke="#000"
+        strokeOpacity={0.8}
+        strokeDasharray="1 1"
+        strokeDashoffset={1}
+      />
     </svg>
   )
 }
@@ -1311,7 +1320,8 @@ export function DragPreview() {
       : undefined
   const pane = s.drag.split?.surface === 'pane'
   const page = item.kind === 'tab' ? activePage(item) : undefined
-  const dev = page && !pane && locate(s.data, item.id, s.spaceId)?.zone === 'today' && developer(page, s)
+  const developerPage = page && !pane && developer(page, s)
+  const dev = developerPage && locate(s.data, item.id, s.spaceId)?.zone === 'today'
   const width = s.drag.tileWidth ?? targetWidth
   if (!pane && width && item.kind === 'tab')
     return (
@@ -1344,8 +1354,9 @@ export function DragPreview() {
       </div>
       <span className="row-title truncate">
         {titleOf(item)}
-        {dev && page && <small>{displayURL(page.url)}</small>}
+        {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
       </span>
+      {developerPage && ids.length === 1 && current(s).tab?.id === item.id && <DeveloperHighlight />}
       {!pane && ids.length === 1 && page && (
         <span className="drag-close" aria-hidden>
           {page.home ? <Minus size={18} strokeWidth={8 / 3} /> : <ArchiveIcon />}

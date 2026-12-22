@@ -58,6 +58,27 @@ test('the original row size follows the pointer and holding in the center offers
   const card = p.locator('.drag-preview')
   expect(await card.boundingBox()).toMatchObject({ width: original.width, height: original.height })
   await expect(p.locator('.split-preview')).toHaveCount(0)
+  const detail = (row: Locator) =>
+    row.evaluate((el) => {
+      const title = el.querySelector('.row-title')!
+      const label = title.querySelector('small')!
+      const line = el.querySelector('.developer-outline rect:last-child')!
+      return [
+        getComputedStyle(title).font,
+        getComputedStyle(title).letterSpacing,
+        label.textContent,
+        getComputedStyle(label).font,
+        getComputedStyle(label).opacity,
+        line.getAttribute('pathLength'),
+        line.getAttribute('stroke-dashoffset'),
+      ]
+    })
+  await expect(first.locator('.developer-outline')).toHaveCount(1)
+  await expect(second.locator('.developer-outline')).toHaveCount(0)
+  await expect(card.locator('.developer-outline')).toHaveCount(1)
+  const held = await detail(card)
+  expect(held).toEqual(await detail(first))
+  expect(held.slice(-2)).toEqual(['80', '1'])
   await d.snap(info.outputPath('half-row.png'))
   await p.mouse.move(dest.x + 61, dest.y + 18)
   await expect(second).toHaveClass(/drop-left/)
@@ -130,6 +151,7 @@ test('dragging outside the sidebar carves a live region, holds rather than flipp
     .poll(() => p.locator('.page-frame.visible').boundingBox())
     .toMatchObject({ x: 626, width: 388 })
   expect(await p.locator('.drag-preview.split').boundingBox()).toMatchObject({ width: 216, height: 238 })
+  await expect(p.locator('.drag-preview.split .developer-outline')).toHaveCount(0)
   await d.snap(info.outputPath('make-room.png'))
   await p.mouse.move(513, 35)
   await expect(card).toHaveClass(/horizontal/)

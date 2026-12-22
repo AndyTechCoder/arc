@@ -878,11 +878,16 @@
 .side-row:is(:hover, :focus-within, :has(.peek-badge)) .tab-unread {
   display: none;
 }
-.side-row.developer .row-title {
-  font-family: ui-monospace, monospace;
-  font-size: 12px;
+:is(.side-row, .drag-preview).developer .row-title {
+  font: inherit;
+  line-height: 16px;
 }
-
+:is(.side-row, .drag-preview).developer .row-title small {
+  display: block;
+  font-size: 10.5px;
+  line-height: 12px;
+  opacity: 0.52;
+}
 .side-row .return-pin {
   width: 36px;
   height: 36px;
@@ -1262,21 +1267,12 @@
     0 7px 12px #0001;
   font-size: 14px;
   line-height: 18px;
-  font-weight: 475;
-  letter-spacing: -0.018em;
+  font-weight: 480;
+  letter-spacing: -0.022em;
   opacity: 0.9;
 }
 .dark .drag-preview {
   background: rgb(235 235 255/0.17);
-}
-.drag-preview.developer .row-title {
-  line-height: 16px;
-}
-.drag-preview.developer .row-title small {
-  display: block;
-  opacity: 0.55;
-  font-size: 10.5px;
-  line-height: 12px;
 }
 .drag-preview.split {
   flex-direction: column;
