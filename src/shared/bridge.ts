@@ -512,6 +512,7 @@ export interface Events {
   guestReady: { pageId: ID; profileId: ID; id: number; fileURL?: string | null }
   guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number
+  notificationClicked: number
   closeGuest: number
   extensionTabState: { id: number; key: string; pinned?: boolean; muted?: boolean }
   childClosed: number

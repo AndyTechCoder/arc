@@ -42,14 +42,18 @@ export class Desktop {
     readonly profile: string,
     readonly url: string,
   ) {}
-  async launch(entry = '.') {
+  async launch(entry = '.', notificationBus?: string) {
     this.app = await electron.launch({
       // Playwright otherwise silently disables Chromium's sandbox on every Linux launch.
       chromiumSandbox: !isolatedLinux,
       args: fixtureArgs(entry),
       // Let Electron change live sites’ color scheme with the Appearance menu.
       colorScheme: null,
-      env: { ...process.env, ARC_TEST_PROFILE: this.profile },
+      env: {
+        ...process.env,
+        ...(notificationBus && { DBUS_SESSION_BUS_ADDRESS: notificationBus }),
+        ARC_TEST_PROFILE: this.profile,
+      },
       timeout: 20_000,
     })
     this.child = this.app.process()
@@ -164,9 +168,9 @@ export class Desktop {
       clearTimeout(timeout)
     }
   }
-  async restart() {
+  async restart(notificationBus?: string) {
     await this.shutdown()
-    await this.launch()
+    await this.launch('.', notificationBus)
   }
   // A protected dialog must have native focus too. Chromium can report
   // DOM focus while AppKit is still showing its initially hidden window.

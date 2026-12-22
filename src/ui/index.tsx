@@ -457,6 +457,10 @@ async function start() {
       if (s.mediaFullscreen === id) s.mediaFullscreen = undefined
     })
   })
+  on('notificationClicked', (id) => {
+    const item = matchGuest(id)
+    if (item) focusTab(item.tab.id, item.page.id)
+  })
   on('selectGuest', (id) => {
     const item = matchGuest(id)
     if (item && current().page?.id !== item.page.id) focusTab(item.tab.id, item.page.id)

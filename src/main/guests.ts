@@ -22,8 +22,8 @@ import { menuHistoryLimit } from '../shared/backForward'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
 import { quoteSelection } from '../shared/quotes'
-import { documentURL, webURL } from '../shared/urls'
-import { permissionDefault } from '../shared/permissions'
+import { documentURL, secureWebOrigin, webURL } from '../shared/urls'
+import { checkGrants, permissionDefault } from '../shared/permissions'
 import { filePartition, localFile } from '../shared/localFile'
 import { documentSession, documentLocation } from './localDocuments'
 import { trackOfflinePage } from './offlinePage'
@@ -530,6 +530,31 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
     trackOfflinePage(guest)
     guest.setWindowOpenHandler(() => ({ action: 'deny' }))
   } else {
+    // The guest may have changed windows since the notification was
+    // displayed. Only the current owner of this live document can select it.
+    guest.ipc.on('arc:notification-click', (event) => {
+      if (
+        guest.isDestroyed() ||
+        event.senderFrame !== guest.mainFrame ||
+        ctx.window.isDestroyed() ||
+        !ownsPage(ctx, launch)
+      )
+        return
+      const origin = secureWebOrigin(guest.getURL())
+      if (!origin || secureWebOrigin(guest.mainFrame.url) !== origin) return
+      const profile = ctx.shared.data.profiles.find((p) => p.id === launch.profileId)
+      if (
+        !profile ||
+        !checkGrants(profile.sites[origin]?.permissions, ['notifications'], profile.blockedPermissions)
+          .allowed
+      )
+        return
+      const win = ctx.window
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+      send(ctx, 'notificationClicked', guest.id)
+    })
     watchAppLinks(guest, launch.profileId)
     handleNewWindow(ctx, guest)
   }
