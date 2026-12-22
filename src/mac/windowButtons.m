@@ -107,8 +107,12 @@ static napi_value windowButtons(napi_env env, napi_callback_info info) {
       length == sizeof(void *) && bytes && napi_get_value_bool(env, args[1], &visible) == napi_ok &&
       napi_get_value_bool(env, args[2], &light) == napi_ok) {
     memcpy(&pointer, bytes, sizeof(pointer));
-    NSView *view = (__bridge NSView *)pointer;
-    install(view.window, visible, light);
+    for (NSWindow *window in NSApp.windows) {
+      if (pointer && (__bridge void *)window.contentView == pointer) {
+        install(window, visible, light);
+        break;
+      }
+    }
   }
   napi_get_undefined(env, &result);
   return result;
