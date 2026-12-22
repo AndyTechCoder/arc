@@ -243,6 +243,14 @@ Local files start off. **Library → Media → Show Media** lets the app list im
 
 The app stores switches and hashes for hidden file identities in `Media.json`. It keeps file locations in memory. Sync excludes these preferences and local files.
 
+## Download actions
+
+Quitting with a live or paused transfer asks whether to keep browsing. Closing an Incognito window asks about its own transfers. A cancelled quit, including a site asking you to stay, leaves downloads alone. Regular downloads can keep running after you close their window on Mac.
+
+The sidebar tray and Library use the same file menu. **Copy** puts a file reference on the Mac clipboard for Finder. Option-click that command to copy the download link instead. Other platforms copy the path. **Hide from Arc** removes the history entry and leaves the file in place. Imported entries have no local file access.
+
+New downloads and saved pages record the device, file number, creation and modification times and size locally. **Move to Trash** asks for confirmation, then checks that the original file still matches before asking the system to move it. This action is unavailable on older rows with no recorded identity. A saved page’s companion folder stays in place. The browser never permanently deletes a file if Trash is unavailable.
+
 ## Other items in Downloads
 
 Right-click the Library icon and turn on **Show Recent Items from Downloads on Hover** to include items from other apps in this Profile’s hover list. This option starts off and works independently of Show Media. It uses the system Downloads folder, even if the browser saves to another location. macOS may ask for access. Incognito and Little Arc cannot use it.

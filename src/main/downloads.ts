@@ -17,6 +17,7 @@ import type { Download, ID } from '../shared/types'
 import { uid } from '../shared/workspace'
 import { hostOf } from '../shared/urls'
 import { onDevice } from './localModel'
+import { archiveVersion } from './archiveResources'
 import { downloadName, fileStamp, moveDownload, nameInput, type NameInput } from './downloadRename'
 import type { BigIntStats } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -177,7 +178,9 @@ export function listenForDownloads(ses: Session, profileId: ID) {
     let last = 0
     item.on('updated', (_, state) => {
       if (!running.has(data.id)) return
-      const next = item.isPaused() ? 'paused' : state
+      // Only a terminal interruption is a failure. A stalled item with
+      // resumable data must keep its Resume action and progress ring.
+      const next = item.isPaused() || (state === 'interrupted' && item.canResume()) ? 'paused' : state
       if (next === data.state && Date.now() - last < 100) return
       last = Date.now()
       data.state = next
@@ -187,16 +190,15 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       if (!running.delete(data.id)) return
       data.state = state
       report()
-      if (state === 'completed' && input && data.path === destination && !ctx.window.isDestroyed()) {
-        pendingNames.add(data.id)
-        // Chromium can spend time finalizing a file after all bytes arrive.
-        // Even a slow download should land in the bin under its original name.
-        const [width, height] = ctx.window.getContentSize()
-        const landing = Date.now() + flightGeometry(point, width, height).duration
-        void tidyDownload(ctx, data, input, landing)
-          .catch(() => {})
-          .finally(() => pendingNames.delete(data.id))
-      }
+      if (state !== 'completed' || !data.path) return
+      const tidy = data.path === destination && !ctx.window.isDestroyed() ? input : undefined
+      if (tidy) pendingNames.add(data.id)
+      // Chromium can finalize a file long after the pointer flight began.
+      // Let the original name land in the bin before applying a suggestion.
+      const landing = Date.now() + flightGeometry(point, bounds.width, bounds.height).duration
+      void finishDownload(ctx, data, tidy, landing)
+        .catch(() => {})
+        .finally(() => pendingNames.delete(data.id))
     })
     report(!ask)
   })
@@ -214,16 +216,25 @@ function record(ctx: WindowContext, data: Download, path: string) {
   broadcast(ctx.store, 'download', updated)
 }
 
-async function tidyDownload(ctx: WindowContext, data: Download, input: NameInput, landing: number) {
+async function finishDownload(
+  ctx: WindowContext,
+  data: Download,
+  input: NameInput | undefined,
+  landing: number,
+) {
   const { id, path, profileId } = data
+  const stamp = await fileStamp(path, data.bytes)
+  if (!stamp || ctx.library.download(id)?.path !== path) return
+  data.fileVersion = archiveVersion(stamp)
+  ctx.library.saveDownload(data)
+  if (!input) return
   const valid = () =>
     pendingNames.has(id) &&
     !ctx.window.isDestroyed() &&
     ctx.store.data.settings.tidyDownloads &&
     ctx.store.data.profiles.some((p) => p.id === profileId) &&
     ctx.library.download(id)?.path === path
-  const stamp = await fileStamp(path, data.bytes)
-  if (!stamp || !valid()) return
+  if (!valid()) return
   const filename = downloadName(input, await onDevice('filename', input, valid))
   if (!filename || !valid()) return
   const delay = Math.max(data.started + 2600, landing) - Date.now()
@@ -254,6 +265,20 @@ export async function revertDownloadName(ctx: WindowContext, id: ID) {
   return true
 }
 
+export async function checkDownload(ctx: WindowContext, data: Download) {
+  const stamp = await fileStamp(data.path)
+  if (
+    !stamp ||
+    data.imported ||
+    (data.fileVersion && archiveVersion(stamp) !== data.fileVersion) ||
+    ctx.window.isDestroyed() ||
+    !ctx.store.data.profiles.some((p) => p.id === data.profileId) ||
+    ctx.library.download(data.id)?.path !== data.path
+  )
+    throw Error('This download changed or moved. Check the original file in its folder.')
+  return stamp
+}
+
 export async function controlDownload(
   ctx: WindowContext,
   id: ID,
@@ -261,14 +286,14 @@ export async function controlDownload(
   trayOrder?: number,
 ) {
   const data = ctx.library.download(id)
-  if (!data) return
+  if (!data || !ctx.store.data.profiles.some((p) => p.id === data.profileId)) return
   if (['open', 'show', 'drag', 'remove'].includes(action)) pendingNames.delete(id)
   if (action === 'remove') reversible.delete(id)
   const item = running.get(id)?.item
   switch (action) {
     case 'remove':
       if (item) return
-      if (data.path && folderPreferences(ctx, data.profileId).enabled) {
+      if (data.path && data.state === 'completed' && folderPreferences(ctx, data.profileId).enabled) {
         const file = await lstat(data.path).catch(() => undefined)
         if (ctx.window.isDestroyed()) return
         if (file?.isFile()) hideRecent(ctx, data.profileId, folderIdentity(file))
@@ -286,7 +311,10 @@ export async function controlDownload(
       item?.resume()
       break
     case 'show':
-      if (data.path) shell.showItemInFolder(data.path)
+      if (data.path && !data.imported) {
+        const part = data.path + '.crdownload'
+        shell.showItemInFolder(item && existsSync(part) ? part : data.path)
+      }
       break
     case 'open':
       if (data.state !== 'completed' || !data.path) return
@@ -298,23 +326,17 @@ export async function controlDownload(
         shell.showItemInFolder(data.path)
         return
       }
+      await checkDownload(ctx, data)
       if (await shell.openPath(data.path)) shell.showItemInFolder(data.path)
       break
     case 'drag':
       if (data.state !== 'completed' || !data.path) return
       {
-        const stat = await lstat(data.path).catch(() => undefined)
-        if (!stat?.isFile()) return
+        const stat = await checkDownload(ctx, data)
         const icon = (await trayDragImage(ctx, trayOrder)) ?? (await dragFileIcon(data.path))
         if (!icon) return
-        const current = await lstat(data.path).catch(() => undefined)
-        if (
-          !ctx.window.isDestroyed() &&
-          current?.isFile() &&
-          current.dev === stat.dev &&
-          current.ino === stat.ino &&
-          ctx.library.download(id)?.path === data.path
-        )
+        const current = await checkDownload(ctx, data)
+        if (archiveVersion(current) === archiveVersion(stat))
           ctx.window.webContents.startDrag({ file: data.path, icon })
       }
       break

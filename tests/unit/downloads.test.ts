@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { downloadKind, downloadItems } from '../../src/shared/downloadMenu'
 import {
   flightGeometry,
   trayClock,
@@ -82,4 +83,53 @@ test('the hover list keeps cancelled and interrupted labels free of URL paths an
   assert.ok(runningDownload(d))
   assert.ok(runningDownload({ state: 'paused' }))
   assert.ok(!runningDownload({ state: 'interrupted' }))
+})
+
+test('download actions name the file kind and never grant a file action to a history-only record', () => {
+  for (const [file, kind] of [
+    ['Photo.AVIF', 'Image'],
+    ['Browser.dmg', 'Disk Image'],
+    ['ticket.PDF', 'PDF'],
+    ['clip.MOV', 'Movie'],
+    ['Sound.aiff', 'Audio'],
+    ['album.zip', 'Zip Archive'],
+    ['album.tar.gz', 'Archive'],
+    ['README', 'File'],
+    ['travel.Txt', 'Txt'],
+    ['travel.\u202eexe', 'File'],
+  ])
+    assert.equal(downloadKind(file), kind)
+  assert.equal(downloadKind('registered.sample', 'Image'), 'Image')
+  assert.equal(downloadKind('system-unknown.rar', ''), 'rar')
+  const item = {
+    id: 'id',
+    profileId: 'p',
+    state: 'completed' as const,
+    size: 15,
+    bytes: 15,
+    started: 0,
+    fileVersion: '1:2:3:4:5',
+    source: 'https://example.test/guide',
+    name: 'Guide.txt',
+    path: '/Guide.txt',
+  }
+  const menu = downloadItems(item, true)
+  assert.deepEqual(
+    menu.map((a) => a.label),
+    ['Open txt', 'Copy txt', 'Show in Finder', undefined, 'Hide from Arc', 'Move to Trash'],
+  )
+  assert.equal(menu[1].optionId, 'link')
+  assert.equal(menu.at(-1)?.disabled, false)
+  assert.equal(downloadItems({ ...item, fileVersion: undefined }, true).at(-1)?.disabled, true)
+  assert.deepEqual(
+    downloadItems({ ...item, imported: true }, true).map((a) => a.id),
+    ['link', undefined, 'remove'],
+  )
+  assert.deepEqual(
+    downloadItems({ ...item, state: 'paused' }, true).map((a) => a.id),
+    ['show', undefined, 'resume', 'cancel'],
+  )
+  assert.deepEqual(downloadItems({ ...item, state: 'cancelled', source: 'blob:abc' }, true), [
+    { label: 'Hide from Arc', id: 'remove' },
+  ])
 })

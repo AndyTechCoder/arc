@@ -66,7 +66,7 @@ async function copyDocument(ctx: WindowContext, profileId: string, url: string, 
     },
     current,
   )
-  return { path, bytes: result.bytes, manifest: result.manifest }
+  return { path, bytes: result.bytes, manifest: result.manifest, fileVersion: result.fileVersion }
 }
 
 async function archive(
@@ -87,7 +87,7 @@ async function archive(
   const result = await saveArchive(path, format, (file, type) => guest.savePage(file, type), current)
   if (ctx.options.mode !== 'incognito' && !ctx.window.isDestroyed())
     ctx.library.put(key, pageFormats.indexOf(format))
-  return { path, bytes: result.bytes, manifest: result.manifest }
+  return { path, bytes: result.bytes, manifest: result.manifest, fileVersion: result.fileVersion }
 }
 
 // Keep the dialog bound to one live document even when the new page
@@ -123,6 +123,7 @@ export async function savePage(ctx: WindowContext, guest: WebContents, profileId
       path,
       source: url,
       bytes,
+      fileVersion: saved.fileVersion,
       size: bytes,
       state: 'completed' as const,
       started: Date.now(),

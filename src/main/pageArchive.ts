@@ -190,10 +190,9 @@ async function stage(
       await rename(output, destination)
     } else await publishNew(output, destination)
     committed = true
-    const file =
-      resources && entries.length ? await stamp(destination).catch(() => undefined) : undefined
+    const file = await stamp(destination).catch(() => undefined)
     const manifest: SavedResources | undefined =
-      file?.file && resources
+      file?.file && resources && entries.length
         ? {
             document: file.identity,
             version: file.tag,
@@ -202,7 +201,7 @@ async function stage(
             entries,
           }
         : undefined
-    return { bytes, resources, manifest }
+    return { bytes, resources, manifest, fileVersion: file?.file ? file.tag : undefined }
   } finally {
     if (!committed && resources) {
       // Only remove files we published and that have not since changed.

@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <ImageIO/ImageIO.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <node_api.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -58,6 +59,26 @@ static napi_value screenshotFolder(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Match the kind Finder assigns to this extension, including formats
+// registered on this Mac. The browser never has to open the document.
+static napi_value downloadKind(napi_env env, napi_callback_info info) {
+  napi_value result;
+  @autoreleasepool {
+    NSString *ext = fileArgument(env, info).pathExtension;
+    UTType *type = ext.length && ext.length <= 64 ? [UTType typeWithFilenameExtension:ext] : nil;
+    const char *name = "";
+    if ([type conformsToType:UTTypeImage]) name = "Image";
+    else if ([type conformsToType:UTTypeDiskImage]) name = "Disk Image";
+    else if ([type conformsToType:UTTypePDF]) name = "PDF";
+    else if ([type conformsToType:UTTypeMovie]) name = "Movie";
+    else if ([type conformsToType:UTTypeAudio]) name = "Audio";
+    else if ([type conformsToType:UTTypeZIP]) name = "Zip Archive";
+    else if ([type conformsToType:UTTypeArchive]) name = "Archive";
+    if (napi_create_string_utf8(env, name, NAPI_AUTO_LENGTH, &result) != napi_ok) return NULL;
+  }
+  return result;
+}
+
 static napi_value copyFile(napi_env env, napi_callback_info info) {
   napi_value result;
   BOOL copied = NO;
@@ -66,7 +87,8 @@ static napi_value copyFile(napi_env env, napi_callback_info info) {
     if (path && NSThread.isMainThread) {
       NSPasteboard *board = NSPasteboard.generalPasteboard;
       [board clearContents];
-      copied = [board writeObjects:@[[NSURL fileURLWithPath:path isDirectory:NO]]];
+      copied = [board writeObjects:@[[NSURL fileURLWithPath:path isDirectory:NO]]] &&
+               [board.types containsObject:NSPasteboardTypeFileURL];
     }
   }
   if (napi_get_boolean(env, copied, &result) != napi_ok) return NULL;
@@ -177,6 +199,7 @@ bool registerMedia(napi_env env, napi_value exports) {
     {"isScreenshot", NULL, screenshot, NULL, NULL, NULL, napi_default, NULL},
     {"screenshotFolder", NULL, screenshotFolder, NULL, NULL, NULL, napi_default, NULL},
     {"imagePreview", NULL, imagePreview, NULL, NULL, NULL, napi_default, NULL},
+    {"downloadKind", NULL, downloadKind, NULL, NULL, NULL, napi_default, NULL},
     {"copyFile", NULL, copyFile, NULL, NULL, NULL, napi_default, NULL}
   };
   return napi_define_properties(env, exports, sizeof(props)/sizeof(props[0]), props) == napi_ok;

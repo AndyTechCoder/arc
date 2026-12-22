@@ -8,6 +8,7 @@ import { instantLinks, stopInstant } from './instantLinks'
 import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
 import { extensionMenu } from './extensionMenu'
+import { downloadMenu } from './downloadMenu'
 import { failedCertificate } from './failedCertificate'
 import { extensionMembershipChanged } from './extensionTabs'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
@@ -642,6 +643,7 @@ export function serveIPC(
         .map((p) => p.id)
       return ctx.library.downloadPage({ ...input, profiles })
     },
+    downloadMenu,
     download: (ctx, { id, op, trayOrder }) => controlDownload(ctx, id, op, trayOrder),
     revertDownloadName: (ctx, id) => revertDownloadName(ctx, id),
     recentFolder,

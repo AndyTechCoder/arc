@@ -404,6 +404,8 @@ export interface HistoryEntry extends Bookmark {
 }
 
 export interface Download {
+  // Bind file operations to the version that actually finished downloading.
+  fileVersion?: string
   // A record from a former browser has no local file capability.
   imported?: true
   id: ID

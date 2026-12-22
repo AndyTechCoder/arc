@@ -1,6 +1,6 @@
 import { windowPixel } from './windowCapture'
 import { pick } from './nativeMenu'
-import { readFile, symlink, unlink, writeFile, mkdir, utimes } from 'node:fs/promises'
+import { readFile, rename, symlink, unlink, writeFile, mkdir, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, type Desktop } from './browser'
 
@@ -120,7 +120,7 @@ test('recent Downloads are ordered, draggable and scoped to regular files in the
   await symlink(second, first)
   await library.hover()
   await expect(labels).toHaveText(['Rome (1).txt'])
-  await pick(d, labels.first(), ['Remove from List'])
+  await pick(d, labels.first(), ['Hide from Arc'])
   await expect(labels).toHaveCount(0)
   await expect(bin).toHaveCount(0)
   expect(await readFile(second, 'utf8')).toBe('Travel journal')
@@ -150,7 +150,7 @@ test('the Library opens before a stalled system thumbnail arrives', async ({ des
       .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0))
       .toBe(true)
   }
-  await pick(d, file.locator('.file-label'), ['Remove from List'])
+  await pick(d, file.locator('.file-label'), ['Hide from Arc'])
   await expect(file).toHaveCount(0)
   expect(await readFile(join(d.profile, 'Rome.txt'), 'utf8')).toBe('Travel journal')
 })
@@ -349,4 +349,118 @@ test('an unviewed completed file turns into the glyph after thirty seconds and t
   await p.clock.fastForward(400)
   await expect(bin).toHaveCount(0)
   await p.clock.resume()
+})
+
+type FileDecisions = typeof globalThis & {
+  trashRequest?: Electron.MessageBoxOptions
+  decideTrash?: (value: Electron.MessageBoxReturnValue) => void
+  movedFiles: string[]
+}
+
+async function catchTrash(d: Desktop) {
+  await d.app.evaluate(({ dialog, shell }) => {
+    const state = globalThis as FileDecisions
+    state.movedFiles = []
+    dialog.showMessageBox = (...args: unknown[]) => {
+      state.trashRequest = args.at(-1) as Electron.MessageBoxOptions
+      return new Promise<Electron.MessageBoxReturnValue>((resolve) => {
+        state.decideTrash = resolve
+      })
+    }
+    // Exercise the real popup and the main process checks without
+    // putting any test documents in the user's system Trash.
+    shell.trashItem = async (path) => {
+      state.movedFiles.push(path)
+    }
+  })
+}
+async function answerTrash(d: Desktop, response: number) {
+  await expect
+    .poll(() => d.app.evaluate(() => (globalThis as FileDecisions).trashRequest))
+    .toMatchObject({
+      message: 'Move “Rome.txt” to the Trash?',
+      buttons: ['Cancel', 'Move to Trash'],
+      cancelId: 0,
+      defaultId: 0,
+    })
+  await d.app.evaluate((_, response) => {
+    const state = globalThis as FileDecisions
+    delete state.trashRequest
+    state.decideTrash!({ response, checkboxChecked: false })
+  }, response)
+}
+
+const moved = (d: Desktop) => d.app.evaluate(() => (globalThis as FileDecisions).movedFiles)
+async function openDownload(d: Desktop) {
+  await prepare(d)
+  await catchTrash(d)
+  await download(d)
+  await expect
+    .poll(() =>
+      d.page.evaluate(
+        async () => (await window.arc.request('bootstrap', undefined)).downloads[0]?.fileVersion,
+      ),
+    )
+    .toMatch(/^\d+:\d+:\d+:\d+:\d+$/)
+  const button = d.page.getByRole('button', { name: 'Library', exact: true })
+  await button.hover()
+  const file = d.page.locator('.recent-download .file-label')
+  await expect(file).toContainText('Rome.txt')
+  return { button, file }
+}
+
+test('Copy File, cancelling Trash and the confirmed Library action refer to the same downloaded file', async ({
+  desktop: d,
+}) => {
+  const { button, file } = await openDownload(d)
+  const path = join(d.profile, 'Rome.txt')
+  const mac = process.platform === 'darwin'
+  await d.app.evaluate(({ clipboard }) => clipboard.writeText('Before copying'))
+  await pick(d, file, [mac ? 'Copy txt' : 'Copy File Path'])
+  const copy = () => d.app.evaluate(({ clipboard }) => clipboard.readText())
+  if (mac) {
+    // NSPasteboard writes a real public.file-url object. Plain text would
+    // mean our native call failed and used the path fallback instead.
+    await expect.poll(copy).not.toBe('Before copying')
+    expect(await copy()).not.toBe(path)
+  } else await expect.poll(copy).toBe(path)
+  await pick(d, file, ['Move to Trash'])
+  await answerTrash(d, 0)
+  expect(await moved(d)).toEqual([])
+  expect(await readFile(path, 'utf8')).toBe('Travel journal')
+  await button.click()
+  const row = d.page.locator('.download-row')
+  await expect(row).toContainText('Rome.txt')
+  await pick(d, row, ['Move to Trash'])
+  await answerTrash(d, 1)
+  await expect(row).toHaveCount(0)
+  expect(await moved(d)).toEqual([path])
+})
+
+test('the Trash decision rejects a same-name same-size replacement and leaves it out of the trash', async ({
+  desktop: d,
+}) => {
+  const { file } = await openDownload(d)
+  const path = join(d.profile, 'Rome.txt')
+  await pick(d, file, ['Move to Trash'])
+  await expect.poll(() => d.app.evaluate(() => !!(globalThis as FileDecisions).trashRequest)).toBe(true)
+  await rename(path, path + '.old')
+  await writeFile(path, 'Newer document')
+  await answerTrash(d, 1)
+  await expect(d.page.getByText('This download changed or moved.', { exact: false })).toBeVisible()
+  expect(await moved(d)).toEqual([])
+  expect(await readFile(path, 'utf8')).toBe('Newer document')
+  expect(await readFile(path + '.old', 'utf8')).toBe('Travel journal')
+})
+
+test('the Mac names download kinds through UTType without reading a file', async ({ desktop: d }) => {
+  test.skip(process.platform !== 'darwin')
+  const kinds = await d.app.evaluate(() => {
+    const req = process.getBuiltinModule('node:module')!.createRequire(process.cwd() + '/dist/main.cjs')
+    const binding = req('./window.node')
+    return ['png', 'dmg', 'pdf', 'mov', 'mp3', 'zip', 'txt'].map((ext) =>
+      binding.downloadKind('/Sample.' + ext),
+    )
+  })
+  expect(kinds).toEqual(['Image', 'Disk Image', 'PDF', 'Movie', 'Audio', 'Zip Archive', ''])
 })

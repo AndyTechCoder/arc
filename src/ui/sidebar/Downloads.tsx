@@ -331,32 +331,20 @@ function RecentFiles({
       return
     }
     hold(true)
-    const live = 'state' in file && runningDownload(file)
-    const failed = 'state' in file && !live && file.state !== 'completed'
-    void request('menu', {
-      items: live
-        ? [
-            file.state === 'paused'
-              ? { label: 'Resume', id: 'resume' }
-              : { label: 'Pause', id: 'pause' },
-            { label: 'Cancel Download', id: 'cancel' },
-          ]
-        : failed
-          ? [{ label: 'Remove from List', id: 'remove' }]
-          : [
+    const menu =
+      'state' in file
+        ? request('downloadMenu', file.id)
+        : request('menu', {
+            items: [
               { label: 'Open', id: 'open' },
               { label: get().platform === 'darwin' ? 'Show in Finder' : 'Show in Folder', id: 'show' },
               {},
               { label: 'Remove from List', id: 'remove' },
             ],
-    })
-      .then(async (op) => {
-        if (live && (op === 'pause' || op === 'cancel' || op === 'resume'))
-          await request('download', { id: file.id, op })
-        if (op === 'show' || op === 'open' || op === 'remove') act(file, op)
-      })
-      .catch(notifyError)
-      .finally(() => hold(false))
+          }).then((op) => {
+            if (op === 'show' || op === 'open' || op === 'remove') act(file, op)
+          })
+    void menu.catch(notifyError).finally(() => hold(false))
   }
   return (
     <div className={'recent-files' + (closing ? ' closing' : '')} aria-label="Recent Downloads">

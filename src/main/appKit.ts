@@ -27,6 +27,7 @@ type WindowAddon = {
   isScreenshot: (path: string) => boolean
   screenshotFolder: () => string | undefined
   copyFile: (path: string) => boolean
+  downloadKind: (path: string) => string
   imagePreview: (fd: number, side: number) => Promise<Buffer | undefined> | undefined
   begin: (view: Buffer) => boolean
   feedback: (pattern: number) => boolean

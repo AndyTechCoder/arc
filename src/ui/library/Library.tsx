@@ -265,30 +265,11 @@ function DownloadList({ query, choices }: Filter) {
       )}
     </div>
   )
-  function run(d: Download, op: 'open' | 'show' | 'drag' | 'remove') {
+  function run(d: Download, op: 'open' | 'drag') {
     void request('download', { id: d.id, op }).catch(notifyError)
   }
-  async function menu(d: Download) {
-    const ready = d.state === 'completed' && !!d.path
-    const answer = await request('menu', {
-      items: [
-        { id: 'open', label: 'Open', disabled: !ready },
-        {
-          id: 'show',
-          label: s.platform === 'darwin' ? 'Show in Finder' : 'Show in Folder',
-          disabled: !ready,
-        },
-        { id: 'copy', label: 'Copy Download Link' },
-        {},
-        {
-          id: 'remove',
-          label: 'Remove from List',
-          disabled: ['progressing', 'paused'].includes(d.state),
-        },
-      ],
-    })
-    if (answer === 'copy') await request('clipboard', { text: d.source })
-    if (answer === 'open' || answer === 'show' || answer === 'remove') run(d, answer)
+  function menu(d: Download) {
+    return request('downloadMenu', d.id).catch(notifyError)
   }
   if (!items.length && !end) return more
   if (!items.length)

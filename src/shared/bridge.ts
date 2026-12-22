@@ -383,6 +383,7 @@ export interface Requests {
   ]
   suggestion: [{ profileId: ID; query: string }, string[]]
   downloadPage: [import('./downloads').DownloadQuery, import('./downloads').DownloadPage]
+  downloadMenu: [ID, void]
   download: [{ id: ID; op: DownloadOp; trayOrder?: number }, void]
   revertDownloadName: [ID, boolean]
   recentFolder: [import('./downloads').FolderRequest, import('./downloads').FolderResult]

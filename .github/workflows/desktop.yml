@@ -317,6 +317,9 @@ jobs:
           SWIFT
           swiftc "$RUNNER_TEMP/CheckChooser.swift" -o "$RUNNER_TEMP/CheckChooser"
           python3 -c 'import subprocess,os; subprocess.run([os.environ["RUNNER_TEMP"] + "/CheckChooser"], timeout=32, check=True)'
+      - name: Check download menus, clipboard, quit alerts and file identity
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        run: node_modules/.bin/playwright test downloadProgress.spec.ts downloads.spec.ts --retries=0 --output=test-downloads
       - name: Check background page suspension
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test backgroundPage.spec.ts --retries=0 --output=test-bg
@@ -327,6 +330,7 @@ jobs:
           path: |
             test-sheet/**/error-context.md
             test-bg/**/error-context.md
+            test-downloads/**/error-context.md
           retention-days: 7
 
   # Keep a single interactive desktop per suite. Separate native hosts
