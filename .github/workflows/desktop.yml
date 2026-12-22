@@ -142,7 +142,7 @@ jobs:
           ARC_TYPE_SAMPLES: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[type-samples]')) && '1' || '0' }}
         run: |
           native_checks=(
-            'about.spec.ts' 'credits.spec.ts' 'arcSwitch.spec.ts' 'an existing sidebar sync' 'activation precedes the native focus read' 'the address picker fills' 'trusted field selection'
+            'about.spec.ts' 'credits.spec.ts' 'browserInfo.spec.ts' 'searchProvider.spec.ts' 'a sidebar split moves' 'a dark two-pane row' 'arcSwitch.spec.ts' 'an existing sidebar sync' 'activation precedes the native focus read' 'the address picker fills' 'trusted field selection'
             'Task Manager selects' 'ending one background task' 'Shift-Escape can be assigned'
             'two Recent Tabs' 'the narrow sidebar holds' 'the empty Favorites border' 'the last Space fills' 'a crowded dock' 'a drag in a compressed dock' 'leaving a tab pauses' 'a launch lights' 'expanding a Peek follows'
             'a saved MHTML' 'a site prompt shows'
@@ -169,7 +169,7 @@ jobs:
             about.spec.ts credits.spec.ts instantLinks.spec.ts arcSwitch.spec.ts sync.spec.ts savedData.spec.ts appleEvents.spec.ts menuBar.spec.ts backgroundPage.spec.ts windows.spec.ts referrer.spec.ts windowSession.spec.ts tasks.spec.ts switcher.spec.ts sidebarDetails.spec.ts dock.spec.ts peek.spec.ts \
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
             extensionPins.spec.ts devTools.spec.ts captureText.spec.ts boosts.spec.ts boostFrames.spec.ts boostTint.spec.ts site.spec.ts siteDetails.spec.ts settings.spec.ts shortcutChoice.spec.ts \
-            commandSplit.spec.ts commandSpaces.spec.ts unload.spec.ts commandPaint.spec.ts commandScope.spec.ts commandEditing.spec.ts spaceMenu.spec.ts splitDrop.spec.ts popups.spec.ts childTabs.spec.ts documentPicture.spec.ts \
+            browserInfo.spec.ts searchProvider.spec.ts commandSplit.spec.ts commandSpaces.spec.ts unload.spec.ts commandPaint.spec.ts commandScope.spec.ts commandEditing.spec.ts spaceMenu.spec.ts splitDrop.spec.ts popups.spec.ts childTabs.spec.ts documentPicture.spec.ts \
             savePage.spec.ts mhtml.spec.ts nativePages.spec.ts pageDialogs.spec.ts pageMenu.spec.ts frameMenu.spec.ts externalLinks.spec.ts essential.spec.ts scrollHistory.spec.ts icons.spec.ts routing.spec.ts \
             --grep "$(IFS='|'; echo "${native_checks[*]}")" --reporter=list --output=test-player
       - uses: actions/upload-artifact@v6
@@ -179,6 +179,10 @@ jobs:
           path: |
             test-player/about-*/**/*.png
             test-player/credits-*/**/*.png
+            test-player/browserInfo-*/**/*.png
+            test-player/searchProvider-*/**/*.png
+            test-player/arcSwitch-*/**/switch-engine.png
+            test-player/splitDrop-*/**/*.png
             test-player/popups-*/**/*.png
             test-player/documentPicture-*/**/*.png
             test-player/commandEditing-*/**/*.png
@@ -315,8 +319,8 @@ jobs:
           ARC_DETAIL_SAMPLES: '1'
         run: |
           node_modules/.bin/playwright test sidebarDetails.spec.ts boosts.spec.ts about.spec.ts credits.spec.ts popups.spec.ts \
-            browserInfo.spec.ts browserSettings.spec.ts commandActions.spec.ts savedData.spec.ts splitLayout.spec.ts splitDrop.spec.ts \
-            -g 'the last Space|Boost wheel, fonts|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts' \
+            browserInfo.spec.ts browserSettings.spec.ts commandActions.spec.ts savedData.spec.ts splitLayout.spec.ts splitDrop.spec.ts searchProvider.spec.ts arcSwitch.spec.ts settings.spec.ts \
+            -g 'the last Space|Boost wheel, fonts|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
@@ -422,14 +426,26 @@ jobs:
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --grep-invert '@system-file-chooser'
         env:
           ARC_TEST_DOWNLOAD_MODEL: '1'
-      - uses: actions/upload-artifact@v6
-        if: always()
+      - name: Save browser test screenshots
+        id: screenshots
+        uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
+        continue-on-error: true
         with:
           name: macOS-browser-tests-${{ matrix.shard }}
-          path: |
+          path: &mac-browser-results |
             test-results/**/error-context.md
             test-results/**/*.png
             playwright-report/
+          retention-days: 7
+      # An upload can fail at artifact creation even after all tests pass.
+      # Use a fresh name on the retry in case the first transfer was partial.
+      - name: Retry saving browser test screenshots
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'failure' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: macOS-browser-tests-${{ matrix.shard }}-retry
+          path: *mac-browser-results
           retention-days: 7
 
   # Launch the other image on native hardware too. Download the same bytes

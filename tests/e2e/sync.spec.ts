@@ -185,7 +185,17 @@ test('two encrypted sidebars merge and stop for review when a remote deletion af
     await other.ready('Around Rome')
     await expect(button(first, 'Update List')).toBeVisible({ timeout: 18000 })
     await expect(active).toBeVisible()
+    // Opening the tab and receiving its title can produce two changes.
+    // Finish publishing the title and read that version before reviewing.
+    // A later edit must still invalidate the user's single approval.
+    await expect(other.page.locator('.side-row.current')).toContainText('Around Rome')
+    await focus(other, second)
+    await button(second, 'Sync Now').click()
+    await expect(button(second, 'Sync Now')).toBeEnabled()
     await focus(d, first)
+    const refreshed = await first.evaluate(() => window.arc.request('sidebarSync', { op: 'run' }))
+    expect(refreshed.error).toBeUndefined()
+    expect(refreshed.status.phase).toBe('waiting')
     await button(first, 'Update List').click()
     await expect(first.getByRole('listitem')).toContainText('Hotel de Russie')
     await button(first, 'Apply Changes').click()
