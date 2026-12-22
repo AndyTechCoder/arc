@@ -53,6 +53,7 @@ export interface SwitchSpace {
 }
 export interface SwitchProfile {
   id: ID
+  searchOrigin?: string
   name: string
   directory: string
   favorites: number
@@ -96,6 +97,7 @@ export interface SwitchChoice {
   categories: SwitchCategory[]
   reopen: boolean
   keepSync?: boolean
+  defaultSearchProfiles?: ID[]
   otherWindows?: boolean
   spaceTargets?: (ID | null)[]
   archiveTargets?: (ID | null)[]
@@ -117,6 +119,7 @@ export interface SwitchExtension {
 }
 export interface SwitchDestination {
   id: ID
+  searchOrigin?: string
   name: string
   directory: string
   spaceId: ID

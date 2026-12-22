@@ -14,6 +14,7 @@ import {
   symlinkSync,
   existsSync,
 } from 'node:fs'
+import { navigateTo } from '../../src/shared/urls'
 import { fileAddress } from '../../src/shared/localFile'
 import { attachEasels, reconnectDocument, reconnectLocalFile } from '../../src/shared/documentLinks'
 import { readCollection } from '../../src/shared/easelArchive'
@@ -1034,4 +1035,77 @@ test('short and disabled Arc archive intervals preserve their units on the switc
   )
   assert.equal(read('thirtyMinutes').settings.littleArchiveHours, 0.5)
   assert.equal(read('debugTwentySeconds').settings.littleArchiveHours, undefined)
+})
+
+test('a custom search recipient requires an explicit choice bound to one inspected Profile', (t) => {
+  const { root, read, hash } = fixture(t)
+  const file = join(root, 'User Data/Profile 2/Preferences')
+  const prefs = JSON.parse(readFileSync(file, 'utf8'))
+  prefs.default_search_provider_data.template_url_data = {
+    short_name: 'Studio library',
+    keyword: 'work',
+    url: 'https://library.example:8443/find?q={searchTerms}&layout=list',
+  }
+  writeFileSync(file, JSON.stringify(prefs))
+  const before = hash()
+  const plan = read()
+  const [home, studio] = plan.preview.profiles
+  assert.equal(studio.searchOrigin, 'https://library.example:8443')
+  assert.equal(home.searchOrigin, undefined)
+  assert.ok(!JSON.stringify(plan.preview).includes('layout=list'))
+  const basic: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [home.id, studio.id],
+    categories: ['profile'],
+    reopen: false,
+  }
+  const choice = { ...basic, defaultSearchProfiles: [studio.id] }
+  const original = prepareSwitch(plan, basic)
+  const declined = original.data.profiles[1]
+  assert.equal(declined.defaultSearchId, undefined)
+  assert.equal(declined.searches.find((s) => s.keyword === 'work-2')?.inactive, true)
+  const accepted = prepareSwitch(plan, choice)
+  const [one, two] = accepted.data.profiles
+  assert.equal(accepted.report.profiles[1].searchOrigin, studio.searchOrigin)
+  assert.equal(one.defaultSearchId, undefined)
+  assert.equal(navigateTo('a garden', two), 'https://library.example:8443/find?q=a%20garden&layout=list')
+  assert.equal(two.searches.find((s) => s.id === two.defaultSearchId)?.inactive, undefined)
+  assert.equal(two.searches.find((s) => s.keyword === 'work')?.name, 'Studio archive')
+  for (const invalid of [
+    { categories: [] },
+    { profiles: [home.id] },
+    { defaultSearchProfiles: [home.id] },
+    { defaultSearchProfiles: [studio.id, studio.id] },
+  ])
+    assert.throws(() => prepareSwitch(plan, { ...choice, ...invalid }), /search engines/)
+  assert.deepEqual(hash(), before)
+})
+
+test('custom Arc defaults reuse the source site shortcut and skip incompatible providers', (t) => {
+  const { root, read } = fixture(t)
+  const file = join(root, 'User Data/Profile 2/Preferences')
+  const inspect = (data: { url: string; search_url_post_params?: string }) => {
+    writeFileSync(file, JSON.stringify({ default_search_provider_data: { template_url_data: data } }))
+    return read()
+  }
+  const plan = inspect({ url: 'https://work.example/search?q={searchTerms}' })
+  const studio = plan.preview.profiles[1]
+  assert.equal(studio.searchOrigin, 'https://work.example')
+  const { data } = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [studio.id],
+    categories: ['profile'],
+    reopen: false,
+    defaultSearchProfiles: [studio.id],
+  })
+  const p = data.profiles[0]
+  assert.equal(p.searches.filter((s) => s.template.includes('work.example')).length, 1)
+  assert.equal(p.searches.find((s) => s.id === p.defaultSearchId)?.keyword, 'work')
+  for (const bad of [
+    { url: 'http://work.example/?q={searchTerms}' },
+    { url: 'https://{searchTerms}.example/' },
+    { url: 'https://work.example/?q={searchTerms}&lang={unsupported}' },
+    { url: 'https://work.example/?q={searchTerms}', search_url_post_params: 'query={searchTerms}' },
+  ])
+    assert.equal(inspect(bad).preview.profiles[1].searchOrigin, undefined)
 })

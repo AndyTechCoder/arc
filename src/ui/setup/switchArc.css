@@ -336,6 +336,10 @@
   flex: 1;
   min-width: 0;
 }
+.switch-list bdi,
+.switch-fine bdi {
+  overflow-wrap: anywhere;
+}
 .switch-list b {
   font-size: 12px;
   font-weight: 550;

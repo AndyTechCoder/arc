@@ -21,6 +21,7 @@ import { historyFailure, readHistorySource } from '../historySource'
 import { SourceFolder, SwitchError, MB, label, directoryName, readRegular } from './files'
 import { localProfiles, profileInfo, readProfile } from './profiles'
 import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
+import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
 import { documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
@@ -328,6 +329,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const pinned = new Set(urls)
     if (bookmarks) pagesOf(bookmarks.pinned, urls)
     const tables = profileTables(files, directory, id, urls, history?.hasPage)
+    includeDefaultSearch(tables.searches, profile.defaultSearch)
     const optionalIcons = { bookmarks: 0, history: 0, both: 0 }
     for (const address of tables.icons.keys()) {
       if (pinned.has(address)) continue
@@ -343,6 +345,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       )
     const summary: SwitchProfile = {
       id,
+      searchOrigin: profile.defaultSearch?.origin,
       directory,
       name,
       favorites,

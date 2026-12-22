@@ -1141,6 +1141,10 @@ During a resize, the Find bar must stay above the website. A delayed or failed v
 
 In one Linux capture of the Zap tool the selection returned to its original position after layout but the page image stayed 16 pt below it. A regression test pauses the page video, shifts a selected link by 16 pt and changes the background color. If layout or scroll settles and no frame arrives for 180 ms, Zap refreshes that page’s image. The test samples the window pixels before and after the change, then restarts the live track and checks that the extra image is gone.
 
+### 0.16.0 · Profiles, custom search and Split View
+
+The [0.15 desktop run](https://github.com/AndyTechCoder/arc/actions/runs/51026827732) launched both installers on their native Mac architectures from a mounted image and an installed copy. Intel passed 514 unit and 127 selected browser checks. Apple Silicon passed the 19 switch and four Save checks. Linux passed 713 browser tests. The full Mac groups passed 362 and 357 browser tests, including two retries. The second Mac group reported a job failure during its subsequent screenshot upload when DNS lookup failed. The workflow now retries that upload with a fresh name.
+
 ### Profile links in the Command Bar
 
 Arc 1.178.2 names both `arc://settings/searchEngines` and `arc://password-manager/passwords` in its Command Bar client. The Chromium adapter also names `settings/manageProfile`, `settings/payments` and `settings/content/siteDetails`. The English resources include **Autofill and passwords** (5170), **Customize profile** (6145) and **Pick an avatar** (2743). The avatar grid here uses editable emoji shared with the Space profile picker. Visiting the site detail route without an origin opens All sites.
@@ -1158,3 +1162,11 @@ The internal directory at `arc://chrome-urls` also accepts `arc://about` and the
 The [December split comparison](https://github.com/VictorKildahl/cra/issues/1125) shows a 172 × 36 pt row. In the 60 Hz Arc clip the right target appears on frame 174. Its left edge is around six points past the center. From frame 206 to 210, the right icon's peak brightness rises through 164, 225, 241, 251 and 255. Both child fills are the same in dark mode, before and after the pointer leaves the group. At 2×, their top edges are eight pixels below the row, their icons begin 12 pixels in and the first label ink starts near 70 pixels.
 
 An incoming page now stays out of the departing title layer when it joins a split. The new child controls gain opacity over four frames at 60 Hz. The interpolation and 6.5% white fill are estimates. We apply the actual drop immediately. A static interval before the next layout in the recording does not establish a deliberate delay. A test at 188 pt sidebar width checks 80 × 28 pt children, 34 pt title offsets and the close targets with Reduce Motion on. Another samples the first rendered frame with motion enabled, including the outgoing titles.
+
+### Profile search engines and inactive shortcuts
+
+Arc 1.178.2’s English Chromium resources distinguish **Make default** (5314), **Search engines** (5676), **Inactive shortcuts** (5681), **Activate** (5698) and **Deactivate** (5699). The native Profiles selector and the in-tab editor change the same Profile. A selected search result keeps the plain text layout and announces the engine through its accessible description.
+
+Chromium’s [TemplateURLData](https://github.com/chromium/chromium/blob/main/components/search_engines/template_url_data.h) uses three activation states. [Keyword matching](https://github.com/chromium/chromium/blob/main/components/search_engines/template_url.cc) only considers explicitly active user shortcuts. The [keywords table](https://github.com/chromium/chromium/blob/main/components/search_engines/keyword_table.cc) can store a POST body and the [default provider](https://github.com/chromium/chromium/blob/main/components/search_engines/default_search_manager.cc) can have its own entry in preferences. Migration honors the activation column when present and only offers fixed-origin HTTPS GET templates. The choice to accept a custom default is per Profile, starts off, and refers back to the inspected snapshot by Profile ID.
+
+The browser tests use local pages, a fresh Profile folder and intercepted search responses. They cover changing and restoring the default across both settings surfaces, shortcut deactivation, late suggestions, Instant Links and a switch followed by a relaunch.

@@ -1,4 +1,5 @@
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
+import { customSearch } from './engines'
 import { profileKey } from '../../shared/transfer'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
 import { type SwitchExtension } from '../../shared/arcSwitch'
@@ -278,7 +279,7 @@ export function profilePreferences(
   const provider = dict(
     dict(secure.default_search_provider_data ?? prefs.default_search_provider_data).template_url_data,
   )
-  const engine = engines.get((webURL(string(provider.url))?.hostname ?? '').replace(/^www\./, ''))
+  const engine = engines.get((webURL(string(provider.url))?.host ?? '').replace(/^www\./, ''))
   if (engine) {
     changes.engine = engine
     count++
@@ -403,7 +404,11 @@ export function profilePreferences(
     }
   if (limits.size) changes.blockedPermissions = [...limits]
   if (siteCount) changes.sites = sites
-  return { changes, count: count + limits.size + siteCount }
+  return {
+    changes,
+    count: count + limits.size + siteCount,
+    defaultSearch: engine ? undefined : customSearch(provider),
+  }
 }
 
 export function readProfile(

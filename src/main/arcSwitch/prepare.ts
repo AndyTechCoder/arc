@@ -18,7 +18,7 @@ import {
 } from '../../shared/workspace'
 import { suggestRoutes, importRoutes, type RoutePlan } from '../../shared/arcRoutes'
 import { importInto } from '../../shared/transfer'
-import { upsertSearch, validateSearch } from '../../shared/search'
+import { chooseEngine, setSearchActive, upsertSearch, validateSearch } from '../../shared/search'
 import type { Download, ID, Workspace } from '../../shared/types'
 import { mergeArchive } from '../arcArchive'
 import type { CommandChoice } from '../commandChoices'
@@ -63,6 +63,11 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
   )
     throw new SwitchError('Review the selected Profiles and categories again.')
   const selected = plan.profiles.filter((p) => choice.profiles.includes(p.id))
+  const candidates = choice.categories.includes('profile')
+    ? selected.filter((p) => p.profile.defaultSearch).map((p) => p.id)
+    : []
+  if (choice.defaultSearchProfiles !== undefined && !only(choice.defaultSearchProfiles, candidates))
+    throw new SwitchError('Review the selected search engines again.')
   if (plan.detached.length) {
     const assignments = choice.spaceTargets
     if (
@@ -173,6 +178,16 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         })
         if (typeof entry !== 'string') upsertSearch(profile, entry)
       }
+      // Only a Profile ID crosses back from the review screen. The exact
+      // endpoint and shortcut come from the corresponding inspected snapshot.
+      if (choice.defaultSearchProfiles?.includes(p.id)) {
+        const candidate = p.profile.defaultSearch
+        const site = profile.searches.find((s) => s.template === candidate?.template)
+        if (!site || !candidate) throw new SwitchError('Review the selected search engine again.')
+        setSearchActive(profile, site.id, true)
+        if (!chooseEngine(profile, 'site:' + site.id, candidate.template))
+          throw new SwitchError('Review the selected search engine again.')
+      }
     }
     for (const [id, link] of p.documents.links) {
       const note = use('notes') && p.documents.notes.get(id)
@@ -203,6 +218,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         counts[key] = possible[key]
     const destination: SwitchDestination = {
       id: p.id,
+      searchOrigin: profile.defaultSearchId ? p.profile.defaultSearch?.origin : undefined,
       name: p.name,
       directory: p.directory,
       spaceId: '',

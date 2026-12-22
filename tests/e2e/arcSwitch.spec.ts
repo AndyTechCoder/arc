@@ -1051,3 +1051,49 @@ test('Switch previews Mini Player placement and opens a call in the imported cor
     await holder.dispose()
   }
 })
+
+test('Switch previews the custom search destination by Profile and applies only the reviewed choice', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'User Data/Profile 2/Preferences')
+  const prefs = JSON.parse(await readFile(file, 'utf8'))
+  prefs.default_search_provider_data.template_url_data = {
+    url: 'https://work.example/search?q={searchTerms}',
+  }
+  const source = JSON.stringify(prefs)
+  await writeFile(file, source)
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const select = dialog.getByRole('checkbox', {
+    name: /Use https:\/\/work\.example for searches in Studio/,
+  })
+  const category = dialog.getByRole('checkbox', { name: /Profile preferences/ })
+  await expect(select).toBeVisible()
+  await expect(select).not.toBeChecked()
+  await select.click()
+  await expect(select).toBeChecked()
+  await category.click()
+  await expect(select).toHaveCount(0)
+  await category.click()
+  await expect(select).not.toBeChecked()
+  await select.click()
+  await d.snap(info.outputPath('switch-engine.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog.getByText(/Searches in this Profile were set to open/)).toContainText(
+    'https://work.example',
+  )
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const [home, studio] = (await d.snapshot()).profiles
+  expect(home.defaultSearchId).toBeUndefined()
+  expect(studio.searches.find((s) => s.id === studio.defaultSearchId)?.keyword).toBe('work')
+  expect(await readFile(file, 'utf8')).toBe(source)
+})

@@ -3,6 +3,7 @@ import { lstatSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { uid } from '../../shared/workspace'
 import { webURL } from '../../shared/urls'
+import { searchTemplate } from './engines'
 import type { Download, SiteSearch } from '../../shared/types'
 import { type SourceFolder, MB, label, SwitchError } from './files'
 
@@ -141,32 +142,32 @@ export function siteSearches(path: string) {
         const active = available('keywords', 'is_active')
           ? 'CASE WHEN is_active=1 THEN 1 ELSE 0 END'
           : '1'
+        const onlyGet = available('keywords', 'search_url_post_params')
+          ? " AND (search_url_post_params IS NULL OR search_url_post_params='')"
+          : ''
         const entries: SiteSearch[] = []
         const seen = new Set<string>()
         for (const row of db
           .prepare(
             'SELECT ' +
               active +
-              ' AS active,substr(short_name,1,80) AS title,substr(keyword,1,81) AS word,substr(url,1,4097) AS template FROM main.keywords NOT INDEXED WHERE prepopulate_id=0 LIMIT 2049',
+              ' AS active,substr(short_name,1,80) AS title,substr(keyword,1,81) AS word,substr(url,1,4097) AS template FROM main.keywords NOT INDEXED WHERE prepopulate_id=0' +
+              onlyGet +
+              ' LIMIT 2049',
           )
           .iterate()) {
           const name = label(row.title, 80)
           const keyword = label(row.word, 81).toLowerCase()
-          const template =
-            typeof row.template === 'string' ? row.template.replaceAll('{searchTerms}', '%s') : ''
+          const template = searchTemplate(row.template)?.template
           if (
             !name ||
             !keyword ||
             keyword.length > 80 ||
             /\s/.test(keyword) ||
             seen.has(keyword) ||
-            !template.includes('%s') ||
-            template.length > 4096 ||
-            /[{}\p{Cc}\p{Bidi_Control}]/u.test(template)
+            !template
           )
             continue
-          const url = webURL(template.replaceAll('%s', 'placeholder'))
-          if (url?.protocol !== 'https:' || url.host.includes('placeholder')) continue
           seen.add(keyword)
           entries.push({
             name,
@@ -178,7 +179,7 @@ export function siteSearches(path: string) {
         }
         return entries
       },
-      { keywords: ['is_active'] },
+      { keywords: ['is_active', 'search_url_post_params'] },
     ) ?? []
   )
 }

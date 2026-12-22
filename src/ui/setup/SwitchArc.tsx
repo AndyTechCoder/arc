@@ -214,7 +214,13 @@ function Options({
             <CheckBox
               key={id}
               checked={choice.categories.includes(id)}
-              onChange={() => update({ ...choice, categories: change(choice.categories, id) })}
+              onChange={() =>
+                update({
+                  ...choice,
+                  categories: change(choice.categories, id),
+                  ...(id === 'profile' ? { defaultSearchProfiles: [] } : {}),
+                })
+              }
               label={
                 <>
                   <span>
@@ -229,6 +235,36 @@ function Options({
               }
             />
           ))}
+        </section>
+      )}
+      {choice.categories.includes('profile') && selected.some((p) => p.searchOrigin) && (
+        <section className="switch-card switch-list">
+          {selected.map(
+            (p) =>
+              p.searchOrigin && (
+                <CheckBox
+                  key={p.id}
+                  checked={!!choice.defaultSearchProfiles?.includes(p.id)}
+                  onChange={() =>
+                    update({
+                      ...choice,
+                      defaultSearchProfiles: change(choice.defaultSearchProfiles ?? [], p.id),
+                    })
+                  }
+                  label={
+                    <span>
+                      <strong>
+                        Use <bdi>{p.searchOrigin}</bdi> for searches in <bdi>{p.name}</bdi>
+                      </strong>
+                      <small>
+                        {p.directory} · This site will receive your searches. Leave unchecked to use
+                        Google and review the shortcut later.
+                      </small>
+                    </span>
+                  }
+                />
+              ),
+          )}
         </section>
       )}
       {choice.categories.includes('preferences') && (
@@ -603,6 +639,11 @@ function Receipt({
           ))}
         </select>
       </label>
+      {p.searchOrigin && (
+        <p className="switch-fine">
+          Searches in this Profile were set to open at <bdi>{p.searchOrigin}</bdi>.
+        </p>
+      )}
       <section className="switch-card switch-follow">
         <button disabled={busy} onClick={() => follow('passwords')}>
           <KeyRound size={17} />
@@ -1032,6 +1073,9 @@ export function SwitchArc() {
                   update({
                     ...choice,
                     profiles,
+                    defaultSearchProfiles: choice.defaultSearchProfiles?.filter((id) =>
+                      profiles.includes(id),
+                    ),
                     spaceTargets: choice.spaceTargets?.map((target) =>
                       target && !profiles.includes(target) ? '' : target,
                     ),

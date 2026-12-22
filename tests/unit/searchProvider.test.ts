@@ -127,6 +127,14 @@ test('Arc import honors inactive and auto-discovered Chromium keywords when is_a
   } finally {
     db.close()
   }
+  const update = new DatabaseSync(file)
+  try {
+    update.exec(
+      "ALTER TABLE keywords ADD COLUMN search_url_post_params TEXT; INSERT INTO keywords VALUES ('Post','post','https://post.example/?q={searchTerms}',0,1,'q={searchTerms}')",
+    )
+  } finally {
+    update.close()
+  }
   const items = siteSearches(file)
   assert.deepEqual(
     items.map((s) => [s.keyword, !!s.inactive]),
