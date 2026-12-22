@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
 import { THEMES } from '../../src/shared/themes'
+import { nativeCaptureAvailable, windowPixel } from './windowCapture'
+import { buildFixture } from './macFixture'
 
 // Use the same two Favorites, three folders, two tabs and window size
 // as the pinning film. The actual page and its title come from loopback.
@@ -490,4 +492,118 @@ test('the current-tab disc follows the row title, changes size under the pointer
   await jump.click()
   expect(await top()).toBe(end)
   await expect(jump).toHaveCount(0)
+})
+
+test('native window buttons return to the header baseline after setup and each reveal', async ({
+  desktop: d,
+}, info) => {
+  test.skip(
+    process.platform !== 'darwin' || !nativeCaptureAvailable,
+    'Requires a hosted Mac window capture',
+  )
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.mouse.move(560, 320)
+  const root = p.locator('.app')
+  const path = buildFixture(d)
+  const hover = (over: boolean) =>
+    d.app.evaluate(
+      (_electron, { path, over }) => {
+        const req = process.getBuiltinModule('node:module')!.createRequire(path)
+        return req(path).headerHover(over)
+      },
+      { path, over },
+    )
+  const measure = async (label: string) => {
+    await expect.poll(() => hover(false)).toBe(true)
+    await d.snap(info.outputPath('resting-buttons-' + label + '.png'))
+    const dim = await windowPixel(d, 20, 24)
+    expect(Math.abs(dim[0] - dim[1])).toBeLessThan(62)
+    expect(await hover(true)).toBe(true)
+    const file = info.outputPath('window-buttons-' + label + '.png')
+    await d.snap(file)
+    const width = await p.evaluate(() => innerWidth)
+    const result = await d.app.evaluate(
+      ({ nativeImage }, { file, width }) => {
+        const image = nativeImage.createFromPath(file)
+        const size = image.getSize()
+        const pixels = image.toBitmap()
+        const scale = size.width / width
+        const samples = [0, 1, 2].map(() => ({ n: 0, x: 0, y: 0 }))
+        for (let y = 0; y < 44 * scale; y++)
+          for (let x = 0; x < 82 * scale; x++) {
+            const i = (y * size.width + x) * 4
+            const b = pixels[i],
+              g = pixels[i + 1],
+              r = pixels[i + 2]
+            const button =
+              r > 190 && r - g > 65 && g < 169 && b < 169
+                ? 0
+                : r > 170 && g > 120 && b < 75
+                  ? 1
+                  : g > 120 && g - r > 60 && g - b > 37
+                    ? 2
+                    : -1
+            if (button === -1) continue
+            samples[button].n++
+            samples[button].x += (x + 0.5) / scale
+            samples[button].y += (y + 0.5) / scale
+          }
+        return {
+          tahoe: parseInt(process.getSystemVersion(), 10) >= 26,
+          buttons: samples.map(({ n, x, y }) => ({ n, x: x / n, y: y / n })),
+        }
+      },
+      { file, width },
+    )
+    for (const [i, button] of result.buttons.entries()) {
+      expect(button.n, label).toBeGreaterThan(50)
+      expect(Math.abs(button.y - 24), label).toBeLessThan(0.55)
+      if (result.tahoe || !i) expect(Math.abs(button.x - 20 - i * 23), label).toBeLessThan(0.55)
+    }
+  }
+  await measure('setup')
+  await command(d, 'sidebar')
+  await expect(root).toHaveClass(/sidebar-hidden/)
+  await command(d, 'reveal')
+  await expect(root).toHaveClass(/\bedge\b/)
+  await expect.poll(() => hover(true)).toBe(false)
+  await expect(p.locator('.window-header .lights button')).toHaveCount(3)
+  await command(d, 'sidebar')
+  await expect(root).not.toHaveClass(/sidebar-hidden/)
+  await measure('restored')
+})
+test('the floating window controls travel with the sidebar and light up as a group', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.mouse.move(560, 320)
+  await command(d, 'sidebar')
+  await command(d, 'reveal')
+  const lights = p.locator('.window-header .lights button')
+  await expect(lights).toHaveCount(3)
+  await d.snap(info.outputPath('window-buttons-floating.png'))
+  const buttons = () =>
+    lights.evaluateAll((list) =>
+      list.map((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return { x: x + width / 2, y: y + height / 2, color: getComputedStyle(button).backgroundColor }
+      }),
+    )
+  const quiet = await buttons()
+  expect(quiet.map(({ x, y }) => [x, y])).toEqual([
+    [25, 29],
+    [47.5, 29],
+    [70, 29],
+  ])
+  expect(new Set(quiet.map((b) => b.color)).size).toBe(1)
+  await lights.first().hover()
+  await expect
+    .poll(async () => (await buttons()).map((b) => b.color))
+    .toEqual(['rgb(255, 94, 89)', 'rgb(255, 189, 46)', 'rgb(40, 200, 64)'])
+  await p.mouse.move(95, 29)
+  await expect.poll(buttons).toEqual(quiet)
 })

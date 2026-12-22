@@ -433,7 +433,7 @@ export interface Requests {
   translationStorage: [{ clear?: boolean }, number]
   firstPaint: ['mounted' | 'painted', void]
   endDim: [undefined, void]
-  trafficLights: [{ visible: boolean; floating: boolean; intro: boolean }, void]
+  trafficLights: [{ visible: boolean; lightInk: boolean; intro: boolean }, void]
   setTitle: [string, void]
 }
 

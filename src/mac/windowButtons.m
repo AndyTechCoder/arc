@@ -1,0 +1,121 @@
+#import <AppKit/AppKit.h>
+#include <node_api.h>
+#include <string.h>
+
+// The buttons themselves stay in AppKit's title bar. Draw the quiet state
+// behind them, so option-click, long press, tiling, accessibility and hit
+// rectangles remain those of the three standard window buttons.
+@interface ArcRestingButtons : NSView
+@property(nonatomic, weak) NSButton *closeButton;
+@property(nonatomic, weak) NSButton *miniButton;
+@property(nonatomic, weak) NSButton *zoomButton;
+@property(nonatomic) BOOL lightInk;
+@property(nonatomic) BOOL tracking;
+@end
+
+@implementation ArcRestingButtons
+
+- (NSView *)hitTest:(NSPoint)point { return nil; }
+- (BOOL)isAccessibilityElement { return NO; }
+
+- (void)setTracking:(BOOL)tracking {
+  _tracking = tracking;
+  // A nonzero alpha keeps the native views available to hit testing.
+  CGFloat alpha = tracking ? 1 : 0.02;
+  self.closeButton.alphaValue = alpha;
+  self.miniButton.alphaValue = alpha;
+  self.zoomButton.alphaValue = alpha;
+  self.needsDisplay = YES;
+}
+
+- (void)mouseEntered:(NSEvent *)event { self.tracking = YES; }
+- (void)mouseExited:(NSEvent *)event { self.tracking = NO; }
+
+- (void)viewWillMoveToWindow:(NSWindow *)window {
+  if (!window) self.tracking = YES;
+  [super viewWillMoveToWindow:window];
+}
+
+- (void)drawRect:(NSRect)dirty {
+  if (self.tracking) return;
+  NSColor *ink = self.lightInk ? [NSColor colorWithWhite:1 alpha:0.30]
+                              : [NSColor colorWithWhite:0 alpha:0.10];
+  CGFloat diameter = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? 14 : 12;
+  for (int i = 0; i < 3; i++) {
+    NSButton *button = i == 0 ? self.closeButton : i == 1 ? self.miniButton : self.zoomButton;
+    if (!button || button.window != self.window || button.hidden) continue;
+    NSRect rect = [self convertRect:button.bounds fromView:button];
+    NSRect disc = NSMakeRect(NSMidX(rect) - diameter / 2, NSMidY(rect) - diameter / 2,
+                             diameter, diameter);
+    NSBezierPath *path = [NSBezierPath bezierPathWithOvalInRect:disc];
+    [ink setFill];
+    [path fill];
+    if (diameter > 12) {
+      NSColor *rim = i == 0 ? NSColor.systemRedColor : i == 1 ? NSColor.systemYellowColor : NSColor.systemGreenColor;
+      [[rim colorWithAlphaComponent:0.45] setStroke];
+      path = [NSBezierPath bezierPathWithOvalInRect:NSInsetRect(disc, 0.25, 0.25)];
+      path.lineWidth = 0.5;
+      [path stroke];
+    }
+  }
+}
+
+@end
+
+static void install(NSWindow *window, BOOL visible, BOOL lightInk) {
+  NSView *host = window.contentView;
+  if (!host) return;
+  for (NSView *child in host.subviews) {
+    if ([child isKindOfClass:ArcRestingButtons.class]) {
+      [child removeFromSuperview];
+      break;
+    }
+  }
+  if (!visible || (window.styleMask & NSWindowStyleMaskFullScreen)) return;
+  NSButton *close = [window standardWindowButton:NSWindowCloseButton];
+  NSButton *mini = [window standardWindowButton:NSWindowMiniaturizeButton];
+  NSButton *zoom = [window standardWindowButton:NSWindowZoomButton];
+  if (close.window != window || mini.window != window || zoom.window != window) return;
+
+  NSRect area = [host convertRect:close.bounds fromView:close];
+  area = NSUnionRect(area, [host convertRect:mini.bounds fromView:mini]);
+  area = NSUnionRect(area, [host convertRect:zoom.bounds fromView:zoom]);
+  if (NSWidth(area) < 40 || NSWidth(area) > 85 || NSHeight(area) > 26 ||
+      !NSContainsRect(host.bounds, area)) return;
+  ArcRestingButtons *group = [[ArcRestingButtons alloc] initWithFrame:NSInsetRect(area, -3, -3)];
+  group.autoresizingMask = NSViewMaxXMargin | (host.isFlipped ? NSViewMaxYMargin : NSViewMinYMargin);
+  group.closeButton = close;
+  group.miniButton = mini;
+  group.zoomButton = zoom;
+  group.lightInk = lightInk;
+  [host addSubview:group];
+  NSPoint point = [group convertPoint:window.mouseLocationOutsideOfEventStream fromView:nil];
+  group.tracking = NSPointInRect(point, group.bounds);
+  NSTrackingAreaOptions options = NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways |
+                                  NSTrackingInVisibleRect | (group.tracking ? NSTrackingAssumeInside : 0);
+  [group addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect options:options
+                                                      owner:group userInfo:nil]];
+}
+
+static napi_value windowButtons(napi_env env, napi_callback_info info) {
+  size_t argc = 3, length = 0;
+  napi_value args[3], result;
+  void *bytes = NULL, *pointer = NULL;
+  bool visible, light;
+  if (NSThread.isMainThread && napi_get_cb_info(env, info, &argc, args, NULL, NULL) == napi_ok &&
+      argc == 3 && napi_get_buffer_info(env, args[0], &bytes, &length) == napi_ok &&
+      length == sizeof(void *) && bytes && napi_get_value_bool(env, args[1], &visible) == napi_ok &&
+      napi_get_value_bool(env, args[2], &light) == napi_ok) {
+    memcpy(&pointer, bytes, sizeof(pointer));
+    NSView *view = (__bridge NSView *)pointer;
+    install(view.window, visible, light);
+  }
+  napi_get_undefined(env, &result);
+  return result;
+}
+
+bool registerWindowButtons(napi_env env, napi_value exports) {
+  napi_value handler;
+  return napi_create_function(env, "windowButtons", NAPI_AUTO_LENGTH, windowButtons, NULL, &handler) == napi_ok &&
+         napi_set_named_property(env, exports, "windowButtons", handler) == napi_ok;
+}

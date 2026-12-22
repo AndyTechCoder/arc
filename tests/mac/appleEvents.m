@@ -102,6 +102,37 @@ static napi_value titleHit(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Exercise our own tracking area's entry and exit without moving the system
+// pointer. Each of the three native buttons must remain a mouse target.
+static napi_value headerHover(napi_env env, napi_callback_info info) {
+  napi_value input, result;
+  size_t argc = 1;
+  bool over = false, found = false;
+  NSWindow *window = NSApp.keyWindow;
+  if (window && NSThread.isMainThread &&
+      napi_get_cb_info(env, info, &argc, &input, NULL, NULL) == napi_ok && argc == 1 &&
+      napi_get_value_bool(env, input, &over) == napi_ok) {
+    for (NSView *view in window.contentView.subviews) {
+      if (![view isKindOfClass:NSClassFromString(@"ArcRestingButtons")]) continue;
+      if (view.trackingAreas.count == 0) break;
+      NSEvent *event = [NSEvent enterExitEventWithType:over ? NSEventTypeMouseEntered : NSEventTypeMouseExited
+                          location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:window.windowNumber
+                          context:nil eventNumber:0 trackingNumber:0 userData:NULL];
+      if (over) [view mouseEntered:event]; else [view mouseExited:event];
+      found = true;
+      NSWindowButton types[] = {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton};
+      for (int i = 0; i < 3; i++) {
+        NSButton *button = [window standardWindowButton:types[i]];
+        NSPoint p = NSMakePoint(NSMidX(button.frame), NSMidY(button.frame));
+        if (!button.enabled || button.hidden || ![button hitTest:p] ||
+            (button.alphaValue > 0.99) != over) found = false;
+      }
+    }
+  }
+  napi_get_boolean(env, found, &result);
+  return result;
+}
+
 static napi_value editorClick(napi_env env, napi_callback_info info) {
   napi_value args[2], result;
   size_t argc = 2;
@@ -250,6 +281,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "videoFrames", fn);
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);
   napi_set_named_property(env, exports, "readPage", fn);
+  napi_create_function(env, "headerHover", NAPI_AUTO_LENGTH, headerHover, NULL, &fn);
+  napi_set_named_property(env, exports, "headerHover", fn);
   napi_create_function(env, "titleHit", NAPI_AUTO_LENGTH, titleHit, NULL, &fn);
   napi_set_named_property(env, exports, "titleHit", fn);
   napi_create_function(env, "editorClick", NAPI_AUTO_LENGTH, editorClick, NULL, &fn);

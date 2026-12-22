@@ -212,10 +212,10 @@ export function App() {
     if (mac)
       void request('trafficLights', {
         visible: !little && !full && !sliding && (!hidden || state.intro),
-        floating: edge,
+        lightInk: colors.lightInk,
         intro: state.intro,
       })
-  }, [hidden, edge, mac, full, little, state.intro, sliding])
+  }, [hidden, mac, full, little, state.intro, sliding, colors.lightInk])
   const previousSpace = useRef(space.id)
   const gradient = colors.style['--gradient']
   useLayoutEffect(() => {

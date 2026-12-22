@@ -320,14 +320,20 @@ export function serveIPC(
     endDim: (ctx) => {
       hideWelcome(ctx.window)
     },
-    trafficLights: (ctx, { visible, floating, intro }) => {
+    trafficLights: (ctx, { visible, lightInk, intro }) => {
       if (process.platform === 'darwin') {
         const { window: win, options } = ctx
-        if (options.mode === 'browser' || options.mode === 'incognito')
-          win.setWindowButtonPosition(browserLightPosition(floating))
         if (options.mode === 'browser' && intro && ctx.store.data.settings.animations) showWelcome(win)
         else hideWelcome(win)
-        win.setWindowButtonVisibility(visible && !intro)
+        const shown = visible && !intro
+        win.setWindowButtonVisibility(shown)
+        // Revealing the standard buttons can make AppKit lay out the
+        // native title bar again, resetting their centers to (16,16).
+        // Apply the sidebar margin after the hidden-state transition.
+        if (options.mode !== 'little' && options.mode !== 'settings') {
+          if (shown) win.setWindowButtonPosition(browserLightPosition())
+          appKit?.windowButtons(win.getNativeWindowHandle(), shown, lightInk)
+        }
       }
     },
     setTitle: (ctx, title) => ctx.window.setTitle(title.slice(0, 256)),

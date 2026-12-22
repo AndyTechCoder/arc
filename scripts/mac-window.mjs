@@ -40,6 +40,7 @@ export async function buildMacWindow() {
         'src/mac/media.m',
         'src/mac/little.m',
         'src/mac/window.m',
+        'src/mac/windowButtons.m',
         'src/mac/edit.m',
         'src/mac/symbols.m',
         'src/mac/events.m',
