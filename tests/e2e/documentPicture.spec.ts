@@ -1,4 +1,5 @@
 import { test, expect, type Desktop } from './browser'
+import { pick } from './nativeMenu'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 
@@ -329,15 +330,13 @@ test('the Meet header follows the floating chat toggle and leaves the conversati
   await d.skip()
   const profile = (await d.snapshot()).profiles[0].id
   await d.app.evaluate(({ session }, id) => {
-    session
-      .fromPartition('persist:arc-' + id)
-      .protocol.handle(
-        'https',
-        () =>
-          new Response('<title>Call controls</title><p>Local call fixture</p>', {
-            headers: { 'Content-Type': 'text/html' },
-          }),
-      )
+    session.fromPartition('persist:arc-' + id).protocol.handle(
+      'https',
+      () =>
+        new Response('<title>Call controls</title><p>Local call fixture</p>', {
+          headers: { 'Content-Type': 'text/html' },
+        }),
+    )
   }, profile)
   const open = async (host: string) => {
     await d.open('https://' + host + '/abc-defg-hij')
@@ -385,4 +384,40 @@ test('the Meet header follows the floating chat toggle and leaves the conversati
   const other = await open('meet.google.com.example.org')
   await expect(other.locator('#chat')).toBeHidden()
   await exitVia(other, 'Close Picture in Picture')
+})
+
+test('the document menu unpins only this window and changes automatic entry only for the owner site', async ({
+  desktop: d,
+}) => {
+  await begin(d)
+  const open = async () => {
+    await d.guest('documentPictureInPicture.requestWindow().then(()=>true)')
+    return floating(d)
+  }
+  const header = await open()
+  const win = await d.app.browserWindow(header)
+  const pinned = () => win.evaluate((w) => w.isAlwaysOnTop())
+  await expect.poll(pinned).toBe(true)
+  const back = header.getByLabel('Back to Tab')
+  await pick(d, back, ['Keep Window on Top'])
+  await expect.poll(pinned).toBe(false)
+  const origin = new URL(d.url).origin
+  const auto = async () => (await d.snapshot()).profiles[0].sites[origin]?.pictureInPicture
+  await pick(d, back, ['Open automatically'])
+  await expect.poll(auto).toBe(false)
+  await expect(back).toBeVisible()
+  await exitVia(header, 'Back to Tab')
+  await win.dispose()
+  const p = d.page
+  await p.getByLabel('Site Settings', { exact: true }).click()
+  const setting = p.locator('.site-card').getByRole('switch', { name: 'Automatic Picture-In-Picture' })
+  await expect(setting).toHaveAttribute('aria-checked', 'false')
+  await p.keyboard.press('Escape')
+  const second = await open()
+  const secondWindow = await d.app.browserWindow(second)
+  await expect.poll(() => secondWindow.evaluate((w) => w.isAlwaysOnTop())).toBe(true)
+  await pick(d, second.getByLabel('Back to Tab'), ['Open automatically'])
+  await expect.poll(auto).toBe(true)
+  await exitVia(second, 'Back to Tab')
+  await secondWindow.dispose()
 })

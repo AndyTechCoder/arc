@@ -157,6 +157,13 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
       object:parent queue:nil usingBlock:^(NSNotification *notification) {
         if (notification.object == video) detach();
       }];
+  } else if (op == 5 || op == 6) {
+    // Change the video and the transparent controls as a pair, only
+    // while the originally attached Chromium window is still present.
+    if (argc != 2 || !number || parent != video || controls.parentWindow != parent) return empty;
+    NSWindowLevel level = op == 5 ? NSFloatingWindowLevel : NSNormalWindowLevel;
+    parent.level = level;
+    controls.level = level;
   } else if (op == 2 || op == 4) {
     if (argc != 6 || !number) return empty;
     // The video exists before the transparent controls finish loading.

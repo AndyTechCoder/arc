@@ -12,6 +12,7 @@ import { webURL } from '../shared/urls'
 import { whenDestroyed, fromGuest, send } from './windows'
 import { placeDocument, followDocument } from './documentMotion'
 import { watchMeetChat } from './meetChat'
+import { pictureMenu } from './pictureMenu'
 
 type Ticket = DocumentPicture & { name: string; origin: string; expires: number; automatic: boolean }
 type Panel = { guest: WebContents; close: () => void; automatic: boolean }
@@ -84,6 +85,10 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
   })
   win.setMenu(null)
   win.setAlwaysOnTop(true, 'floating')
+  pictureMenu(guest, win, (enabled) => {
+    win.setAlwaysOnTop(enabled, 'floating')
+    return true
+  })
   if (process.platform === 'darwin')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
   const stopMotion = followDocument(win, guest, ticket.origin)

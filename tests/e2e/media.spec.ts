@@ -1,5 +1,5 @@
 import { test, expect, type Desktop, primary } from './browser'
-import { applicationAction } from './nativeMenu'
+import { applicationAction, pick } from './nativeMenu'
 import { buildFixture } from './macFixture'
 import { execFileSync } from 'node:child_process'
 
@@ -574,6 +574,15 @@ if (process.platform === 'darwin') {
     expect(parent.width).toBeGreaterThanOrEqual(224)
     expect(parent.height).toBeGreaterThanOrEqual(126)
     expect(child).toMatchObject({ width: parent.width, height: parent.height, x: parent.x, y: parent.y })
+    const levels = async () => {
+      const current = await frames()
+      return [parent.id, child.id].map((id) => current.find((window) => window.id === id)?.level)
+    }
+    const playButton = controls.getByRole('button', { name: 'Pause' })
+    await pick(d, playButton, ['Keep Window on Top'])
+    await expect.poll(levels).toEqual([0, 0])
+    await pick(d, playButton, ['Keep Window on Top'])
+    await expect.poll(levels).toEqual([3, 3])
     const hosted =
       process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted'
     if (hosted) {

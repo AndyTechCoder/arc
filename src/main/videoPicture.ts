@@ -10,6 +10,7 @@ import {
 import { join } from 'node:path'
 import { whenDestroyed, fromGuest, send } from './windows'
 import { appKit } from './appKit'
+import { pictureMenu } from './pictureMenu'
 import { webURL } from '../shared/urls'
 import { pictureFlight } from '../shared/documentPicture'
 import { pictureOrigin, pictureTarget } from '../shared/arcPicture'
@@ -295,6 +296,11 @@ class FloatingVideo {
     })
     this.overlay = window
     window.setMenu(null)
+    pictureMenu(
+      this.guest,
+      window,
+      (onTop) => this.attached && active === this && !!videoWindow?.(onTop ? 5 : 6, this.id),
+    )
     const wc = window.webContents
     wc.session.setPermissionRequestHandler((_wc, _permission, done) => done(false))
     wc.session.setPermissionCheckHandler(() => false)

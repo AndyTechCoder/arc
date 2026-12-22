@@ -1242,3 +1242,5 @@ The [1.178 observations](https://github.com/VictorKildahl/cra/issues/1771) descr
 ### Picture in Picture during calls
 
 The 1.178.2 Picture in Picture bundle defines the document header background as RGB fractions 0.129, 0.129, 0.137 in both appearances and the hairline as 20% white. That yields #212123 with one physical pixel at the lower edge. The [February 15, 2024 notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) describe showing and hiding Meet chat using a speech bubble. This build observes a visible, labeled control in the site's floating document. The position beside Close is an estimate. A local HTTPS fixture exercises Show, Hide, external changes and a disabled chat control. Live Meet layouts, translated labels and menus that have not opened remain unverified.
+
+The bundle contains “Keep Window on Top” and “Open automatically”. Their position in a context menu on the controls is inferred. The first changes both native window levels for a Mac video and applies only to the open floating window. The second uses the current site and Profile, with the global Advanced setting taking precedence.
