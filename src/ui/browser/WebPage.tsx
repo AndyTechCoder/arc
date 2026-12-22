@@ -243,15 +243,31 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       }
     })
   })
-  view.addEventListener('render-process-gone', () => {
+  view.addEventListener('render-process-gone', ({ details }) => {
     if (!connected()) return
+    paintRevision++
+    disposeTranslation(id)
     change(id, (r) => {
+      // A renderer that ended before DOM ready (or before handoff) can
+      // still reload in the same WebContents and keep its navigation stack.
+      r.guestId = view.getWebContentsId()
       r.loading = false
       r.audible = false
+      r.painted = false
+      r.back = view.canGoBack()
+      r.forward = view.canGoForward()
+      delete r.waitingForFrame
+      delete r.resuming
       delete r.media
       delete r.mediaStarted
+      delete r.language
       delete r.highlight
-      r.error = { code: 0, reason: 'Page process ended', url: pageById(get(), id)?.url ?? r.initialURL }
+      r.error = {
+        code: 0,
+        reason: details.reason,
+        exitCode: details.exitCode,
+        url: pageById(get(), id)?.url ?? r.initialURL,
+      }
     })
   })
   view.addEventListener('focus', () => {
@@ -803,7 +819,39 @@ function Elsewhere({
 
 function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']> }) {
   const file = localFile(error.url) ?? localFile(get().awake[id]?.initialURL ?? '')
-  if (file && error.code !== 0)
+  if (error.code === 0)
+    return (
+      <div className="load-failed sad-tab" role="alert">
+        <div>
+          <svg
+            width="96"
+            height="103"
+            viewBox="0 0 96 103"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="14"
+            strokeLinecap="round"
+          >
+            <path d="M8 7.5 34 33.5M34 7.5 8 33.5M62 7.5 89 33.5M89 7.5 62 33.5" />
+            <path d="M12 95 Q49 74 87 95" />
+          </svg>
+          <h1>
+            Tab crashed. Maybe{' '}
+            <button
+              type="button"
+              aria-label="Reload"
+              onClick={() => void guestAction('reload', pageById(get(), id))}
+            >
+              reload
+            </button>{' '}
+            the page?
+          </h1>
+          {Number.isInteger(error.exitCode) && <small>Error code {error.exitCode}</small>}
+        </div>
+      </div>
+    )
+  if (file)
     return (
       <div className="load-failed">
         <div>
@@ -836,18 +884,14 @@ function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']>
             ? 'Your connection isn’t private'
             : offline
               ? 'You’re offline'
-              : error.code === 0
-                ? 'This tab stopped responding'
-                : 'This site can’t be reached'}
+              : 'This site can’t be reached'}
         </h1>
         <p>
           {certificate
             ? 'The certificate for this site could not be verified.'
             : offline
               ? 'Check your internet connection, then try again.'
-              : error.code === 0
-                ? 'Reload to continue where you left off. Unsaved changes may be lost.'
-                : 'Check the address for ' + displayURL(error.url) + ' and try again.'}
+              : 'Check the address for ' + displayURL(error.url) + ' and try again.'}
         </p>
         <small>{error.reason}</small>
         <div className="row">

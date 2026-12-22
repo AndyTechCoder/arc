@@ -148,7 +148,7 @@ export interface GuestState {
   mediaStarted?: number
   playerDismissed?: boolean
   color?: string
-  error?: { code: number; reason: string; url: string }
+  error?: { code: number; reason: string; url: string; exitCode?: number }
   lastUsed: number
 }
 

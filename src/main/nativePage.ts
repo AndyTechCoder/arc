@@ -43,7 +43,7 @@ class NativePage {
   mounted = false
   begin?: () => void
   private claimTimer?: NodeJS.Timeout
-  private failure?: PageUpdate['data']
+  private failure?: Pick<PageUpdate, 'name' | 'data'>
   last?: PageLocation
   underlay = false
   layer?: WebFrameMain
@@ -171,12 +171,17 @@ class NativePage {
     g.on('did-stop-loading', () => this.notify('did-stop-loading'))
     g.on('did-fail-load', (_, errorCode, errorDescription, validatedURL, isMainFrame) => {
       const failure = { errorCode, errorDescription, validatedURL, isMainFrame }
-      if (isMainFrame && errorCode !== -3) this.failure = failure
+      if (isMainFrame && errorCode !== -3) this.failure = { name: 'did-fail-load', data: failure }
       this.notify('did-fail-load', failure)
     })
-    g.on('render-process-gone', () => {
+    g.on('render-process-gone', (_, details) => {
       this.ready = false
-      this.notify('render-process-gone')
+      this.documentVersion++
+      this.info.clear()
+      // The WebContents and its Back stack still belong to this tab.
+      // Carry the failure across a window move just like a network error.
+      this.failure = { name: 'render-process-gone', data: { details } }
+      this.notify(this.failure.name, this.failure.data)
     })
     g.on('page-title-updated', (_, title) => this.notify('page-title-updated', { title }))
     g.on('page-favicon-updated', (_, favicons) => this.notify('page-favicon-updated', { favicons }))
@@ -221,7 +226,7 @@ class NativePage {
       for (const [channel, value] of this.info)
         this.notify('ipc-message', { channel, args: [value] }, false)
       // An early failure can arrive before the sidebar claims the view.
-      if (this.failure) this.notify('did-fail-load', this.failure)
+      if (this.failure) this.notify(this.failure.name, this.failure.data)
       else if (!g.isLoadingMainFrame()) this.notify('did-finish-load')
       this.notify('audio-state-changed', { audible: g.isCurrentlyAudible() })
     }

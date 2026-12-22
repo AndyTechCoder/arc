@@ -120,7 +120,8 @@ test('ending one background task keeps its sidebar entry and other tabs alive un
   expect(await d.guest('window.untouched')).toBe('still loaded')
   await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
   const failure = d.page.locator('.page-frame.visible .load-failed')
-  await expect(failure).toContainText('This tab stopped responding')
+  await expect(failure.locator('h1')).toHaveText('Tab crashed. Maybe reload the page?')
+  await expect(failure.locator('small')).toHaveText(/^Error code -?\d+$/)
   await d.snap(info.outputPath('ended-tab.png'))
   await failure.getByRole('button', { name: 'Reload' }).click()
   await d.ready('Hotel de Russie')
@@ -223,4 +224,49 @@ test('Shift-Escape can be assigned to Task Manager without plain Escape becoming
   const t = await task
   await expect(t.getByRole('grid')).toContainText('Hotel de Russie')
   await t.close()
+})
+
+test('a stopped renderer follows its tab to a new window until that window requests Reload', async ({
+  desktop: d,
+}, info) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Requires live handoff between browser windows.')
+  const main = d.page
+  await d.skip()
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await d.guest("location.href='/';true")
+  await d.ready('Hotel de Russie')
+  const id = await main
+    .locator('.page-frame.active webview')
+    .evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+  const message = await main.evaluate(async () => {
+    const { rows } = await window.arc.request('tasks', { kind: 'list' })
+    const target = rows?.find((row) => row.name === 'Tab: Hotel de Russie' && row.canEnd)
+    if (!target) return
+    return (await window.arc.request('tasks', { kind: 'end', keys: [target.key] })).message
+  })
+  expect(message).toBe('Task ended')
+  const original = main.locator('.page-frame.visible .load-failed')
+  await expect(original).toBeVisible()
+  const text = await original.innerText()
+  const next = d.app.waitForEvent('window')
+  await main.evaluate(() => window.arc.request('openWindow', { mode: 'browser' }))
+  d.page = await next
+  await d.waitForWindowFocus(d.page)
+  await d.page.keyboard.press('Escape')
+  await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  const failure = d.page.locator('.page-frame.visible .load-failed')
+  await expect(failure).toBeVisible()
+  expect(await failure.innerText()).toBe(text)
+  await d.snap(info.outputPath('ended-moved.png'))
+  await failure.getByRole('button', { name: 'Reload' }).click()
+  await d.ready('Hotel de Russie')
+  await expect(failure).toHaveCount(0)
+  expect(
+    await d.page
+      .locator('.page-frame.active webview')
+      .evaluate((v: Electron.WebviewTag) => v.getWebContentsId()),
+  ).toBe(id)
+  await d.page.getByRole('button', { name: 'Back', exact: true }).first().click()
+  await d.ready('Around Rome')
 })
