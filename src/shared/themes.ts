@@ -1,6 +1,8 @@
 import type { RGB, Theme, ThemeFill } from './types'
 import {
   semanticNames,
+  readRGBA,
+  semanticColor,
   type SemanticPalette,
   channels as components,
   cssRGB,
@@ -248,6 +250,10 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const inkBase = colors[0]
   const lightInk = preset ? darkKey(inkBase) : mode === 'dark'
   const tones = theme.palette ?? primaryPalette(theme.colors[0], precision[0])
+  // Developer Mode always uses the dark palette. Composite over black
+  // before gamut mapping so out-of-range keys keep their full saturation.
+  const focus = readRGBA(theme.semantic?.dark?.focus)
+  const developerFill = focus && cssRGB([focus[0] * focus[3], focus[1] * focus[3], focus[2] * focus[3]])
   const accent = lightInk ? mix(theme.accent, '#ffffff', 0.56) : theme.accent
   // Neutral dark Spaces use a fixed gray title even when their window
   // loses focus. Preserve the lighter titles on colored backgrounds.
@@ -273,6 +279,9 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--tone-dim': toneColor(tones, 'shaded'),
       '--tone-mid': toneColor(tones, 'midTone'),
       '--tone-light': toneColor(tones, 'tintedLight'),
+      '--dev-surface': developerFill,
+      '--dev-ink': semanticColor(theme, true, 'foregroundPrimary'),
+      '--dev-secondary': semanticColor(theme, true, 'foregroundSecondary'),
       '--accent': accent,
       '--tint': theme.accent,
       '--tab-ink': title,

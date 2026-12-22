@@ -188,3 +188,27 @@ test('saved semantic colors keep their own alpha and appearance while site data 
   })!
   assert.equal(invalid.semantic, undefined)
 })
+
+test('Developer Mode composites extended dark focus over black before any clipping', () => {
+  const theme = readArcTheme({
+    ...single([0.3, 0.4, 0.8]),
+    semanticColorPalette: {
+      appearanceBased: {
+        light: { focus: rgb([1, 0, 0]) },
+        dark: {
+          focus: { ...rgb([0.294, 0.329, 1.021]), alpha: 0.8075 },
+          foregroundPrimary: rgb([0.92, 0.93, 1]),
+          foregroundSecondary: { ...rgb([0.5, 0.55, 1]), alpha: 0.88 },
+        },
+      },
+    },
+  })!
+  for (const dark of [true, false]) {
+    const { style } = themeValues(theme, dark)
+    assert.equal(style['--dev-surface'], 'color(srgb 0.237405 0.2656675 0.8244575)')
+    assert.equal(style['--dev-ink'], 'color(srgb 0.92 0.93 1)')
+    assert.equal(style['--dev-secondary'], 'color(srgb 0.5 0.55 1 / 0.88)')
+  }
+  theme.semantic!.dark!.focus![3] = Infinity
+  assert.equal(themeValues(theme, false).style['--dev-surface'], undefined)
+})

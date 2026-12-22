@@ -141,3 +141,68 @@ test('a Space uses separate Command Bar selection and focus colors until its pal
   await expect(bar).toBeVisible()
   expect((await paint())[0]).not.toContain('0.475')
 })
+
+test('Developer toolbar uses the dark Space ink and unrounded focus even in Light Mode', async ({
+  desktop: d,
+}, info) => {
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'light'
+  const color = (red: number, green: number, blue: number, alpha = 1) => ({
+    red,
+    green,
+    blue,
+    alpha,
+    colorSpace: 'extendedSRGB',
+  })
+  data.spaces[0].theme = readArcTheme({
+    blendedSingleColor: { color: color(0.27, 0.26, 0.73), translucencyStyle: 'light' },
+    semanticColorPalette: {
+      appearanceBased: {
+        light: { focus: color(0.2, 0.75, 0.3) },
+        dark: {
+          focus: color(0.294, 0.329, 1.021, 0.8075),
+          foregroundPrimary: color(0.92, 0.93, 1),
+          foregroundSecondary: color(0.5, 0.55, 1),
+        },
+      },
+    },
+  })!
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const toolbar = d.page.locator('.dev-toolbar')
+  await expect(toolbar).toBeVisible()
+  const sample = () =>
+    toolbar.evaluate((toolbar) => {
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+      function rgba(color: string) {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 1, 1)
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data)
+      }
+      const input = toolbar.querySelector('input')!
+      return {
+        surface: rgba(getComputedStyle(toolbar).backgroundColor),
+        ink: rgba(getComputedStyle(input).color),
+        rule: rgba(getComputedStyle(toolbar.querySelector('.dev-rule')!).backgroundColor),
+        selection: rgba(getComputedStyle(input, '::selection').backgroundColor),
+      }
+    })
+  const colors = await sample()
+  for (const [actual, reference] of [
+    [colors.surface, [61, 68, 210, 255]],
+    [colors.ink, [235, 237, 255, 255]],
+    [colors.rule, [128, 140, 255, 115]],
+    [colors.selection, [128, 140, 255, 153]],
+  ])
+    actual.forEach((v, i) => expect(Math.abs(v - reference[i])).toBeLessThanOrEqual(2))
+  await d.snap(info.outputPath('developer-surface.png'))
+  await d.page.evaluate(() => window.arc.request('command', { id: 'dark' }))
+  await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('dark')
+  expect(await sample()).toEqual(colors)
+})

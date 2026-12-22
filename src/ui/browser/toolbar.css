@@ -87,10 +87,10 @@
 .page-toolbar.dev-toolbar {
   /* The developer bar always uses this Space's dark focus over black. */
   --developer-focus: color-mix(in srgb, var(--tone-deep) 78.5%, var(--tone-light));
-  background-color: color-mix(in srgb, var(--developer-focus) 80.75%, black);
+  background-color: var(--dev-surface, color-mix(in srgb, var(--developer-focus) 80.75%, black));
   height: 40px;
   --rgb: 255 255 255;
-  color: var(--tone-light);
+  color: var(--dev-ink, var(--tone-light));
   /* Inside a 45 pt square one gradient length spans 90 horizontal
      points. The first bright stripe runs from 14.5 to 35.5 at y = 0. */
   background-image: repeating-linear-gradient(
@@ -112,6 +112,9 @@
   width: 28px;
   height: 28px;
 }
+.dev-toolbar .icon-btn:hover:not(:active) {
+  background: #ffffff14;
+}
 .dev-toolbar .bar-pins {
   gap: 0;
 }
@@ -119,7 +122,7 @@
   width: 1px;
   height: 20px;
   flex: none;
-  background: color-mix(in srgb, var(--tone-mid) 45%, transparent);
+  background: color-mix(in srgb, var(--dev-secondary, var(--tone-mid)) 45%, transparent);
   margin: 0 7.75px;
 }
 .dev-rule.capture-tools {
@@ -147,8 +150,8 @@
   letter-spacing: 0.005em;
 }
 .dev-field input::selection {
-  background: #a4acff6e;
-  color: #fcfcff;
+  background: color-mix(in srgb, var(--dev-secondary, var(--tone-mid)) 60%, transparent);
+  color: var(--dev-ink, var(--tone-light));
 }
 .dev-results {
   position: absolute;
