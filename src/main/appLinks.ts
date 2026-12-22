@@ -2,7 +2,10 @@ import { app, shell, type WebContents } from 'electron'
 import { appGrant, appLink, isAppScheme, type AppScheme } from '../shared/appLinks'
 import { secureWebOrigin, webURL } from '../shared/urls'
 import { canFocusChild } from './desktopFrame'
-import { cancelAppLink, requestSitePermission } from './sessions'
+import { requestSitePermission } from './sessions'
+import { cancelLinkQuestions } from './permissionPrompts'
+import { watchProtocolHandlers } from './protocolHandlers'
+import { handlerLink, handleProtocol } from '../shared/protocolHandlers'
 import { fromGuest, send, whenMoved } from './windows'
 
 const active = new WeakSet<WebContents>()
@@ -13,7 +16,7 @@ export function appLinkFocus(guest: WebContents, selected: boolean) {
   else {
     active.delete(guest)
     clicks.delete(guest)
-    cancelAppLink(guest)
+    cancelLinkQuestions(guest)
   }
 }
 
@@ -30,6 +33,7 @@ function handler(scheme: AppScheme) {
 }
 
 export function watchAppLinks(guest: WebContents, profileId: string) {
+  watchProtocolHandlers(guest, profileId, () => active.has(guest))
   // Some music players navigate a temporary frame from a button click.
   // An embedded page cannot start this on the main document's behalf.
   guest.on('will-frame-navigate', (event) => {
@@ -41,7 +45,7 @@ export function watchAppLinks(guest: WebContents, profileId: string) {
     if (e.senderFrame !== guest.mainFrame || !active.has(guest)) return
     const origin = webURL(guest.getURL())?.origin
     if (!origin) return
-    const click = { at: performance.now(), origin, href: appLink(text)?.href }
+    const click = { at: performance.now(), origin, href: appLink(text)?.href ?? handlerLink(text)?.href }
     clicks.set(guest, click)
     // A page may cancel the click and keep the original document alive.
     if (click.href)
@@ -53,27 +57,44 @@ export function watchAppLinks(guest: WebContents, profileId: string) {
   whenMoved(guest, () => appLinkFocus(guest, false))
 }
 
-export function openAppLink(guest: WebContents, profileId: string, text: string, frame = false) {
+export function openAppLink(
+  guest: WebContents,
+  profileId: string,
+  text: string,
+  frame = false,
+  where: 'current' | 'foreground' | 'background' = 'current',
+) {
   const target = appLink(text)
-  if (!target) return
+  const web = !frame && handlerLink(text)
+  if (!target && !web) return
   const click = clicks.get(guest)
   clicks.delete(guest)
   const owner = fromGuest(guest)
   if (!click || !owner || owner.shieldPages || performance.now() - click.at > 1500) return
   const { origin } = click
-  const { scheme, href } = target
   const selected = () =>
     active.has(guest) &&
     canFocusChild(owner.window) &&
     fromGuest(guest) === owner &&
     webURL(guest.getURL())?.origin === origin
   if (!selected()) return
+  if (web && click.href === web.href && owner.options.mode === 'browser') {
+    const profile = owner.store.data.profiles.find((p) => p.id === profileId)
+    const url = profile && handleProtocol(profile, web.href)
+    if (url) {
+      cancelLinkQuestions(guest)
+      send(owner, 'link', { id: guest.id, url, where })
+      return
+    }
+  }
+  if (!target) return
+  const { scheme, href } = target
   const name = handler(scheme)
   if (!name) {
     send(owner, 'toast', 'No app is set to open ' + scheme.slice(0, -1) + ' links.')
     return
   }
-  cancelAppLink(guest)
+  cancelLinkQuestions(guest)
   // Buttons and rewritten URLs must be explicitly approved each time.
   // Only a direct click from a trustworthy site can use Always open.
   const remember = !frame && click.href === href && !!secureWebOrigin(origin)

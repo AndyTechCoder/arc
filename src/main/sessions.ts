@@ -21,23 +21,13 @@ import {
   disabledExtensions,
 } from './extensions'
 import { installBlocker } from './filters'
-import { fromGuest, partition, send, broadcast, whenMoved, type WindowContext } from './windows'
-import { uid } from '../shared/workspace'
+import { fromGuest, partition, broadcast, type WindowContext } from './windows'
+import { askPermission, refreshQuestions } from './permissionPrompts'
 import { webURL } from '../shared/urls'
 import type { ID } from '../shared/types'
 import type { PermissionRequest, Requests } from '../shared/bridge'
 
 const initialized = new WeakSet<Session>()
-const pending = new Map<
-  string,
-  {
-    guest: WebContents
-    origin: string
-    app: boolean
-    finish: (allow: boolean, save?: boolean) => void
-    refresh: () => void
-  }
->()
 const permissionNames: Record<string, string> = {
   sensors: 'use motion sensors',
   'background-sync': 'sync in the background',
@@ -61,26 +51,12 @@ const implicit = new Set(['fullscreen', 'clipboard-sanitized-write', 'mediaKeySy
 
 export function refreshPermissions(ctx: WindowContext) {
   refreshDevices(ctx)
-  for (const entry of pending.values()) {
-    if (fromGuest(entry.guest)?.shared === ctx.shared) entry.refresh()
-  }
-}
-
-export function answerPermission(ctx: WindowContext, { id, allow, save }: Requests['permission'][0]) {
-  const request = pending.get(id)
-  if (!request || request.guest.isDestroyed() || fromGuest(request.guest) !== ctx) return
-  if (!ctx.window.isFocused() || webURL(request.guest.getURL())?.origin !== request.origin)
-    return request.finish(false)
-  request.finish(allow, save)
+  refreshQuestions(ctx)
 }
 
 function policy(store: WindowContext['store'], profileId: ID, origin: string, keys: string[]) {
   const p = store.data.profiles.find((p) => p.id === profileId)
   return checkGrants(p?.sites[origin]?.permissions, keys, p?.blockedPermissions)
-}
-
-export function cancelAppLink(guest: WebContents) {
-  for (const item of pending.values()) if (item.app && item.guest === guest) item.finish(false)
 }
 
 type Application = NonNullable<PermissionRequest['application']> & { name: string; valid: () => boolean }
@@ -98,63 +74,43 @@ export function requestSitePermission(
   const { denied, allowed, unanswered } = policy(store, profileId, origin, keys)
   if (denied || (app && !app.valid())) return callback(false)
   if (allowed && (!app || app.remember)) return callback(true)
-  // Bound a misbehaving page to a handful of outstanding prompts.
-  if ([...pending.values()].filter((p) => p.guest === guest).length >= 5) return callback(false)
   const key = app ? keys[0] : unanswered.length > 1 ? 'media' : unanswered[0]
-  const id = uid()
-  const finish = (allow: boolean, save = false) => {
-    if (!pending.delete(id)) return
-    clearTimeout(timeout)
-    unregister()
-    guest.off('destroyed', cancel)
-    guest.off('did-start-navigation', navigating)
-    if (!owner.window.isDestroyed()) send(owner, 'permissionClosed', id)
-    if (guest.isDestroyed() || owner.window.isDestroyed() || fromGuest(guest) !== owner)
-      return callback(false)
-    const now = policy(store, profileId, origin, keys)
-    if (now.denied || (app && !app.valid()) || !store.data.profiles.some((p) => p.id === profileId))
-      return callback(false)
-    if (save && (!app || (allow && app.remember))) {
-      const [, changes] = produceWithPatches(owner.store.data, (data) => {
-        const profile = data.profiles.find((p) => p.id === profileId)!
-        const site = (profile.sites[origin] ??= {})
-        const grants = (site.permissions ??= {})
-        for (const k of unanswered)
-          if (now.unanswered.includes(k)) setGrant(grants, k, allow ? 'allow' : 'deny')
-      })
-      if (changes.length && !owner.store.commit(owner.store.revision, changes)) {
-        broadcast(owner.store, 'patch', { revision: owner.store.revision, patches: changes })
-        refreshPermissions(owner)
+  askPermission(
+    owner,
+    guest,
+    {
+      permission: key,
+      label: app?.name ?? permissionNames[key],
+      application: app && { scheme: app.scheme, remember: app.remember },
+      origin,
+    },
+    (allow, save) => {
+      if (!allow && !save) return callback(false)
+      const now = policy(store, profileId, origin, keys)
+      if (now.denied || (app && !app.valid()) || !store.data.profiles.some((p) => p.id === profileId))
+        return callback(false)
+      if (save && (!app || (allow && app.remember))) {
+        const [, changes] = produceWithPatches(owner.store.data, (data) => {
+          const profile = data.profiles.find((p) => p.id === profileId)!
+          const site = (profile.sites[origin] ??= {})
+          const grants = (site.permissions ??= {})
+          for (const k of unanswered)
+            if (now.unanswered.includes(k)) setGrant(grants, k, allow ? 'allow' : 'deny')
+        })
+        if (changes.length && !owner.store.commit(owner.store.revision, changes)) {
+          broadcast(owner.store, 'patch', { revision: owner.store.revision, patches: changes })
+          refreshPermissions(owner)
+        }
       }
-    }
-    callback(allow)
-  }
-  const cancel = () => finish(false)
-  const navigating = (event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => {
-    if (event.isMainFrame && !event.isSameDocument) cancel()
-  }
-  const timeout = setTimeout(cancel, 60_000)
-  // Permission decisions belong to the window that presented them.
-  // A moved document can ask again from its new owner.
-  const unregister = whenMoved(guest, cancel)
-  guest.once('destroyed', cancel)
-  guest.on('did-start-navigation', navigating)
-  // A pending question can be answered through the lock or Settings.
-  // Never ask again after the user just decided for this same origin.
-  const refresh = () => {
-    const { allowed, denied } = policy(store, profileId, origin, keys)
-    // A settings change alone must never launch an application.
-    if (denied || (allowed && !app)) finish(allowed && webURL(guest.getURL())?.origin === origin)
-  }
-  pending.set(id, { guest, origin, app: !!app, finish, refresh })
-  send(owner, 'permission', {
-    id,
-    guestId: guest.id,
-    permission: key,
-    label: app?.name ?? permissionNames[key],
-    application: app && { scheme: app.scheme, remember: app.remember },
-    origin,
-  })
+      callback(allow)
+    },
+    () => {
+      const { allowed, denied } = policy(store, profileId, origin, keys)
+      // A settings change alone must never launch an application.
+      if (denied || (allowed && !app)) return allowed && webURL(guest.getURL())?.origin === origin
+      return
+    },
+  )
 }
 
 function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {

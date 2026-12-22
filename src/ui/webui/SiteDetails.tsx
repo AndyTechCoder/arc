@@ -65,6 +65,7 @@ export function SiteDetails({ profile, origin }: { profile: Profile; origin: str
         await request('forgetDevices', { profileId: profile.id, origin })
         siteEdit(profile.id, origin, (site) => {
           delete site.permissions
+          delete site.handlers
         })
         toast('Site permissions reset')
       }

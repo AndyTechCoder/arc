@@ -26,10 +26,12 @@ import {
   FileText,
   PanelsTopLeft,
   ZoomIn,
+  Link2,
   Type,
   X,
   type LucideIcon,
 } from 'lucide-react'
+import { ProtocolHandlers, protocolBehavior } from './ProtocolHandlers'
 import { settingsPages, type SettingsRoute } from '../../shared/browserSettings'
 import { removeZoom, zoomExceptions, zoomLabel } from '../../shared/pageZoom'
 import { isDeviceType } from '../../shared/devices'
@@ -457,6 +459,7 @@ function PDFDocuments({ profile }: SectionProps) {
 
 export function Permissions(props: SectionProps) {
   const { profile, route, go } = props
+  if (route === 'handlers') return <ProtocolHandlers {...props} />
   if (route === 'content/all') return <AllSites {...props} />
   if (route === 'content/pdfDocuments') return <PDFDocuments {...props} />
   if (route === 'content/zoomLevels') {
@@ -489,6 +492,12 @@ export function Permissions(props: SectionProps) {
           label="View permissions and data stored across sites"
           icon={Database}
           action={() => go('content/all')}
+        />
+        <Jump
+          icon={Link2}
+          label="Protocol handlers"
+          detail={protocolBehavior(profile.blockProtocolHandlers)}
+          action={() => go('handlers')}
         />
         <Jump icon={ZoomIn} label="Zoom levels" action={() => go('content/zoomLevels')} />
         <Jump

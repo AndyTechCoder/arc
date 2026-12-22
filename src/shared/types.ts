@@ -142,6 +142,7 @@ export interface SiteSearch {
 
 export type Grant = 'allow' | 'deny'
 export interface SitePreferences {
+  handlers?: import('./protocolHandlers').WebHandler[]
   permissions?: Record<string, Grant>
   zoom?: number
   blockAds?: boolean
@@ -179,6 +180,7 @@ export interface Profile {
   extensionShortcuts?: Record<string, string>
   suggest?: boolean
   askDownload?: boolean
+  blockProtocolHandlers?: boolean
   downloadPDFs?: boolean
   jsonDisplay?: import('./jsonDocument').JsonDisplay
   noteProvider?: 'Confluence Page' | 'Google Doc' | 'Notion Page' | 'Word Doc'

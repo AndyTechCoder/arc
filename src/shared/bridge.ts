@@ -171,6 +171,7 @@ export interface PermissionRequest {
   permission: string
   label: string
   device?: import('./devices').DeviceQuestion
+  protocol?: { scheme: string; previous?: string }
   application?: { scheme: import('./appLinks').AppScheme; remember: boolean }
 }
 export interface MediaStatus {

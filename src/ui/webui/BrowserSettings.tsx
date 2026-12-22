@@ -62,6 +62,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   searchEngines: 'site search shortcut keyword edit add',
   appearance: 'theme mode device dark light toolbar show full url customize space app icon page zoom',
   'content/zoomLevels': 'zoom exceptions site magnification reset',
+  handlers: 'email mailto web calendar webcal links protocol sites default',
   'content/pdfDocuments': 'download pdfs open in arc viewer files',
   defaultBrowser: 'set default',
   onStartup: 'restore windows previous session warn before quitting',
@@ -78,7 +79,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
 function parent(route: SettingsRoute): SettingsRoute | undefined {
   if (route === 'searchEngines') return 'search'
   if (route === 'content' || route === 'security' || route === 'clearBrowserData') return 'privacy'
-  if (route.startsWith('content/')) return 'content'
+  if (route === 'handlers' || route.startsWith('content/')) return 'content'
   return
 }
 function Section(props: SectionProps) {

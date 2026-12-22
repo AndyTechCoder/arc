@@ -318,7 +318,7 @@ export function escape() {
     const question = s.permissions.find(
       (p) => p.guestId === status?.guestId && p.origin === webURL(page?.url ?? '')?.origin,
     )
-    if (question?.application) {
+    if (question?.application || question?.protocol) {
       void request('permission', { id: question.id, allow: false, save: false })
       return
     }

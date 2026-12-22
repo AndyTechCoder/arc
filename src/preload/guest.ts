@@ -4,6 +4,8 @@ import { sendGuestMessage } from './guestMessage'
 import { watchHoverLinks } from './linkHover'
 import './siteTheme'
 import './sitePrompt'
+import './protocolHandlers'
+import { handlerScheme } from '../shared/protocolHandlers'
 import './readingPosition'
 import { installPresentation } from './presentation'
 import './formFields'
@@ -178,7 +180,12 @@ function handleLink(event: MouseEvent) {
     // Let page handlers cancel the default navigation. A direct app link
     // must still match the final address if a site has a saved grant.
     if (window === top && config.visible && /^https?:$/.test(location.protocol))
-      ipcRenderer.send('arc:app-click', link && isAppScheme(link.protocol) ? link.href : '')
+      ipcRenderer.send(
+        'arc:app-click',
+        link && (isAppScheme(link.protocol) || handlerScheme(link.protocol.slice(0, -1)))
+          ? link.href
+          : '',
+      )
     return
   }
   const where =

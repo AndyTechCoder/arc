@@ -1,3 +1,4 @@
+import { answerPermission } from './permissionPrompts'
 import { filterStorage } from './filters'
 import { appearance } from './appearance'
 import { closingControls } from './desktopFrame'
@@ -57,13 +58,7 @@ import { webURL } from '../shared/urls'
 import { grantFiles, chooseDocument, documentLocation, revealDocument } from './localDocuments'
 import { answerDevice, forgetDevices } from './deviceChooser'
 import { deviceOrigin } from '../shared/devices'
-import {
-  answerPermission,
-  extensionSize,
-  extensions,
-  profileSession,
-  refreshPermissions,
-} from './sessions'
+import { extensionSize, extensions, profileSession, refreshPermissions } from './sessions'
 import { switchArc } from './arcSwitch/coordinator'
 import { openEasels } from './easelFiles'
 import {
@@ -758,7 +753,9 @@ export function serveIPC(
       extensionMembershipChanged(ctx, patches)
       if (
         patches.some(
-          (p) => p.path[0] === 'profiles' && ['sites', 'blockedPermissions'].includes(String(p.path[2])),
+          (p) =>
+            p.path[0] === 'profiles' &&
+            ['sites', 'blockedPermissions', 'blockProtocolHandlers'].includes(String(p.path[2])),
         )
       )
         refreshPermissions(ctx)

@@ -178,6 +178,14 @@ Arc Rebuilt is a development build. It has no automatic security update channel.
 
 Closing an active pin stores its last page in a window-local list of up to 50 recently closed pins. ⇧⌘T restores it in sequence with closed Today tabs and Peeks. The list is discarded on window close or when that Profile’s history is cleared. Normal navigation history uses the same on-disk policy as other tabs.
 
+### Protocol handlers
+
+A website can offer to handle a link type in a regular browser window. Check the host and port in the question. **Allow** makes that site the default in this Profile. **Block** prevents this origin from asking about the same protocol again. **Ignore** or Escape leaves your choice unchanged.
+
+Clicking a matching link sends the whole address to the selected website. This can include recipients, message text or a calendar address. The resulting page can appear in History. Only a direct click in the active page can use this choice. If a page changes the address during the click, the browser does not pass it to the saved website.
+
+Open **More Settings → Privacy and security → Site settings → Protocol handlers** to switch providers, remove a site or turn handling off for the Profile. Removing the default leaves the protocol without a website until you choose another. Resetting that site's permissions removes its registrations and blocks. Incognito windows do not use or save website handlers. This setting leaves the default apps on your Mac unchanged.
+
 ### Links to other apps
 
 A click can open email, phone, text message, FaceTime, Spotify, Apple Music or iTunes Store links. **Open** passes the complete address to the default app once. The address can include recipients, a draft and other private details. The other app may handle the request immediately. **Cancel** or Escape keeps the link in the browser.

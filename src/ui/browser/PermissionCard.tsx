@@ -1,4 +1,4 @@
-import { ExternalLink, LockKeyhole } from 'lucide-react'
+import { ExternalLink, Link2, LockKeyhole } from 'lucide-react'
 import { type MouseEvent } from 'react'
 import { current, get, request, update, useUI, present } from '../store'
 import { webURL } from '../../shared/urls'
@@ -21,7 +21,7 @@ export function PermissionCard({ pageId }: { pageId: ID }) {
   const { origin, label, id, guestId } = permission
   const host = webURL(origin)?.host
   // Use the security origin, never a site's mutable title, in a grant.
-  const { application } = permission
+  const { application, protocol } = permission
   const question = application
     ? '“' + host + '” wants to open “' + label + '”'
     : 'Allow ' + host + ' to ' + label + '?'
@@ -31,6 +31,30 @@ export function PermissionCard({ pageId }: { pageId: ID }) {
       s.permissions = s.permissions.filter((p) => p.id !== id)
     })
     void request('permission', { id, allow, save })
+  }
+  if (protocol) {
+    const previous =
+      protocol.previous && protocol.previous !== host ? ' instead of ' + protocol.previous : ''
+    const title = 'Allow ' + host + ' to open all ' + label + ' links' + previous + '?'
+    return (
+      <section className="permission protocol-handler" role="dialog" aria-label={title}>
+        <div className="permission-question">
+          <span className="permission-badge">
+            <Link2 aria-hidden size={15} />
+          </span>
+          <h3>{title}</h3>
+        </div>
+        <div className="permission-actions">
+          <button className="grant" onClick={() => answer(true, true)}>
+            Allow
+          </button>
+          <button onClick={() => answer(false, true)}>Block</button>
+          <button aria-keyshortcuts="Escape" onClick={() => answer(false, false)}>
+            Ignore
+          </button>
+        </div>
+      </section>
+    )
   }
   if (application)
     return (

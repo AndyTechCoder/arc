@@ -4,6 +4,7 @@ import { extensionStroke, validExtensionStroke } from '../../shared/extensionAct
 import { type SwitchExtension } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
+import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
 import { zoomSteps } from '../../shared/pageZoom'
 import { type SourceFolder, label, directoryName } from './files'
 
@@ -310,6 +311,35 @@ export function profilePreferences(
       sites[origin] = {}
     }
     return sites[origin]
+  }
+  const custom = dict(prefs.custom_handlers)
+  if (custom.enabled === false) {
+    changes.blockProtocolHandlers = true
+    count++
+  }
+  // Imported website templates are visible in Settings but never active
+  // until the user chooses a default. An explicit block takes precedence.
+  let savedHandlers = 0
+  for (const key of ['ignored_protocol_handlers', 'registered_protocol_handlers']) {
+    const blocked = key === 'ignored_protocol_handlers'
+    for (const entry of list(custom[key]).slice(0, 512)) {
+      if (savedHandlers >= handlerLimit) break
+      const record = dict(entry)
+      if (record.app_id || record.extension_id || (!blocked && record.is_confirmed === false)) continue
+      const scheme = string(record.protocol)
+      const template = string(record.url)
+      if (template.length > 8192) continue
+      const origin = webURL(template)?.origin
+      if (!origin) continue
+      const url = handlerTemplate(origin, scheme, template)
+      if (!url) continue
+      const target = site(origin)
+      if (!target || target.handlers?.some((h) => h.scheme === scheme)) continue
+      ;(target.handlers ??= []).push(
+        blocked ? { scheme, state: 'blocked' } : { scheme, state: 'allowed', url },
+      )
+      savedHandlers++
+    }
   }
   for (const [key, name] of permissionKeys) {
     if (dict(profile.default_content_setting_values)[key] === 2) limits.add(name)

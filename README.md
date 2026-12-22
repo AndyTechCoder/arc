@@ -162,6 +162,8 @@ For web PDFs, choose **More Settings → Privacy and security → Site settings 
 
 Under **More Settings → Performance**, Energy Saver turns on at 20% battery while unplugged. You can choose to use it whenever your computer is unplugged or turn it off. [What it changes](docs/reference.md#battery-saver)
 
+To use webmail or a calendar site, allow that provider when it asks to open those links. Type `arc://settings/handlers` to [change the default website](docs/privacy.md#protocol-handlers) for this Profile or review providers imported from Arc.
+
 When a site asks to open mail, phone or music links, choose **Open** for this request or **Always open** to remember the receiving app. You can [change your choice](docs/privacy.md#links-to-other-apps) under the site lock.
 
 Open **Site Control Center** beside the URL. Hover over **Settings** and click **More**, or choose **… → All Site Settings…**, to manage the current site in a Peek. The permissions and data controls work separately. Changes to JavaScript and images take effect on reload. Use **More Settings → Privacy and security → Site settings** to set defaults and exceptions for the Profile.

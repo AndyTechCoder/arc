@@ -194,7 +194,14 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     const { url, disposition, features, postBody } = details
     const source = launches.get(guest)
     if (url !== 'about:blank' && !webURL(url)) {
-      if (source && !postBody) openAppLink(guest, source.profileId, url)
+      if (source && !postBody)
+        openAppLink(
+          guest,
+          source.profileId,
+          url,
+          false,
+          disposition === 'background-tab' ? 'background' : 'foreground',
+        )
       return { action: 'deny' }
     }
     const pref = guestPreferences.get(guest.id)

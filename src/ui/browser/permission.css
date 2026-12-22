@@ -180,9 +180,9 @@
   outline-offset: 1px;
 }
 
-.app-link .permission-actions {
+:is(.app-link, .protocol-handler) .permission-actions {
   margin-top: 14px;
 }
-.app-link .permission-actions button:nth-child(3) {
+:is(.app-link, .protocol-handler) .permission-actions button:nth-child(3) {
   grid-column: 1 / -1;
 }

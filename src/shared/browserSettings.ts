@@ -5,6 +5,7 @@ export const settingsPages = {
   privacy: 'Privacy and security',
   security: 'Security',
   content: 'Site settings',
+  handlers: 'Protocol handlers',
   'content/all': 'All sites',
   'content/zoomLevels': 'Zoom levels',
   'content/pdfDocuments': 'PDF documents',

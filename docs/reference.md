@@ -852,6 +852,12 @@ A synthetic pinch in Chromium checks temporary magnification, sidebar position, 
 
 A magnified document has a smaller, movable visual viewport over its original layout. Capture, Zap and the selector picker hit-test in document coordinates. Link previews, Peek and nested frame menus map visible bounds back to the current page pane. A Live Capture remembers the original layout size and CSS crop so its responsive page does not reflow to the size of the magnified selection. The checks combine 110% page zoom with an off-center pinch. The frame menu fixture also scales the outer frame to 125% with CSS and verifies a pixel from the nested image.
 
+## Protocol handlers
+
+The English resources in 1.178.2 identify email and web calendar links, with separate questions for the first provider and for replacing an existing one (37931–37934). The settings view and router (20515–20516) put **Protocol handlers** under **Site settings** at the top-level `/handlers` path. The provider menu contains **Set as default** and **Remove**. Blocked sites have a separate list.
+
+The web bridge implements registration and unregistration for trusted top-level web origins. Only the active regular page can prompt. The receiving address must be a same-origin template and the final address is checked again after substituting the serialized link. The [Chromium preferences](https://github.com/chromium/chromium/blob/main/components/custom_handlers/pref_names.cc) and [handler fields](https://github.com/chromium/chromium/blob/main/components/custom_handlers/protocol_handler.cc) distinguish ignored, registered and policy handlers. The switch brings over site blocks and up to 64 inactive website providers and blocks combined per Profile. A user must choose a default locally.
+
 ## PDF documents
 
 In the 1.178.2 image, the settings resources (20515 and 20516) bind the two PDF radio buttons to `plugins.always_open_pdf_externally` and register `content/pdfDocuments`. The English resources include the description (5891), **Download PDFs** (5892), **Open PDFs in $AppName$** (826) and the page title (38249). The switch imports the boolean per Profile.
