@@ -7,6 +7,7 @@ import {
   transferTime,
   transferStatus,
   runningDownload,
+  openableDownload,
   downloadFraction,
   flightGeometry,
   trayWait,
@@ -351,6 +352,7 @@ function RecentFiles({
       {cards.map((d, i) => {
         const live = 'state' in d && runningDownload(d)
         const ready = !('state' in d) || d.state === 'completed'
+        const canSchedule = live && openableDownload(d)
         return (
           <div
             className={
@@ -362,11 +364,14 @@ function RecentFiles({
           >
             <button
               className="file-label"
-              aria-disabled={!ready}
+              aria-disabled={!ready && !canSchedule}
+              aria-pressed={canSchedule ? !!d.openWhenDone : undefined}
               onClick={() => {
                 if (ready) act(d, 'open')
+                else if (canSchedule)
+                  void request('download', { op: 'toggleOpen', id: d.id }).catch(notifyError)
               }}
-              title={'path' in d && d.path ? d.path : d.name}
+              title={canSchedule ? 'Open when done' : 'path' in d && d.path ? d.path : d.name}
               draggable={ready}
               onDragStart={(e) => {
                 e.preventDefault()

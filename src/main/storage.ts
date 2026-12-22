@@ -287,7 +287,7 @@ export class LibraryDB {
     // A transfer belongs to a live Chromium DownloadItem. Never restore
     // nonfunctional pause buttons or a spinning badge after a restart.
     this.db.exec(`UPDATE downloads SET payload = json_remove(
-        json_set(payload, '$.state', 'interrupted'), '$.bytesPerSecond')
+        json_set(payload, '$.state', 'interrupted'), '$.bytesPerSecond', '$.openWhenDone')
       WHERE json_valid(payload) AND json_extract(payload, '$.state') IN ('progressing', 'paused')`)
     prepareSearch(this.db)
     this.visits = new VisitLog(this.db)

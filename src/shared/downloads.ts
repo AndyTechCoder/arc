@@ -72,6 +72,15 @@ export function runningDownload(d: Pick<Download, 'state'>) {
   return d.state === 'progressing' || d.state === 'paused'
 }
 
+// An explicit click on a single transfer may open ordinary documents
+// and media. Never schedule an application, script, archive or disk image.
+export function openableDownload(d: Pick<Download, 'path' | 'imported'>) {
+  return (
+    !d.imported &&
+    /\.(?:txt|pdf|jpe?g|png|gif|webp|heic|avif|mov|mp4|m4v|mp3|wav|m4a|flac)$/i.test(d.path)
+  )
+}
+
 export function downloadFraction(d: Pick<Download, 'size' | 'bytes'>) {
   return d.size > 0 ? Math.max(0, Math.min(1, d.bytes / d.size)) : undefined
 }
@@ -92,10 +101,13 @@ export function transferStatus(d: Download, now = Date.now()) {
   if (d.state === 'completed') return trayClock(d.started, now)
   if (!runningDownload(d)) {
     const host = hostOf(d.source)
-    return (d.state === 'cancelled' ? 'Cancelled' : 'Interrupted') + (host ? ' · from ' + host : '')
+    return (
+      (d.state === 'cancelled' ? 'Cancelled' : 'Failed to Download') + (host ? ' · from ' + host : '')
+    )
   }
   const label = transferSize(d.bytes, d.size)
-  if (d.state === 'paused') return label + ' · Paused'
+  if (d.state === 'paused') return label + ' · Paused' + (d.openWhenDone ? ' · Open when done' : '')
+  if (d.openWhenDone) return label + ' · Open when done'
   const rate = d.bytesPerSecond || d.bytes / Math.max(1, (now - d.started) / 1000)
   if (rate <= 0 || d.size <= d.bytes) return label
   const seconds = Math.max(1, Math.round((d.size - d.bytes) / rate))
@@ -107,6 +119,16 @@ export function transferStatus(d: Download, now = Date.now()) {
       ? minutes + 'm ' + (seconds % 60) + 's'
       : seconds + 's'
   return label + ' · ' + remaining
+}
+
+export function libraryProgress(d: Download) {
+  if (d.state !== 'progressing') return transferStatus(d)
+  const rate = d.bytesPerSecond
+  const speed =
+    rate && rate > 0
+      ? ' · ' + (rate < 1000 ? Math.round(rate) + ' B' : transferSize(rate, 0)) + '/s'
+      : ''
+  return transferSize(d.bytes, d.size) + speed + (d.openWhenDone ? ' · Open when done' : '')
 }
 
 export interface FolderItem {

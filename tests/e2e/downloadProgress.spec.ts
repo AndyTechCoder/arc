@@ -269,3 +269,102 @@ test('closing Incognito protects only the transfers in that private window', asy
     await expect.poll(async () => (await records(d))[0].state).toBe('cancelled')
   })
 })
+
+async function catchFileLaunch(d: Desktop) {
+  await d.app.evaluate(({ shell }) => {
+    const files: string[] = []
+    Reflect.set(globalThis, 'launchedFiles', files)
+    shell.openPath = async (path) => {
+      files.push(path)
+      return ''
+    }
+  })
+}
+const openedFiles = (d: Desktop) => d.app.evaluate(() => Reflect.get(globalThis, 'launchedFiles'))
+
+test('Open when done follows the transfer between the tray and Library and fires only on completion', async ({
+  desktop: d,
+}, info) => {
+  await transfers(d, async (finish) => {
+    await catchFileLaunch(d)
+    const p = d.page
+    await d.guestClick('#file')
+    await expect(p.locator('.download-bin')).toHaveAttribute('data-state', 'progressing')
+    const library = p.getByRole('button', { name: 'Library', exact: true })
+    await library.hover()
+    const file = p.locator('.recent-download .file-label')
+    await expect(file).toHaveAttribute('aria-pressed', 'false')
+    await file.click()
+    await expect(file).toHaveAttribute('aria-pressed', 'true')
+    await expect(file).toContainText('Open when done')
+    await library.click()
+    const row = p.locator('.download-row .row-info')
+    await expect(row).toHaveAttribute('aria-pressed', 'true')
+    await row.click()
+    await expect(row).toHaveAttribute('aria-pressed', 'false')
+    await p.locator('.download-row').getByRole('button', { name: 'Pause', exact: true }).click()
+    await expect(row).toContainText('Paused')
+    await row.click()
+    await expect(row).toHaveAttribute('aria-pressed', 'true')
+    await expect(row).toContainText('Paused · Open when done')
+    await d.snap(info.outputPath('download-when-done.png'))
+    await p.locator('.download-row').getByRole('button', { name: 'Resume', exact: true }).click()
+    await expect(row).not.toContainText('Paused')
+    expect(await openedFiles(d)).toEqual([])
+    finish()
+    const path = join(d.profile, 'Guide.txt')
+    await expect.poll(() => openedFiles(d)).toEqual([path])
+    expect((await readFile(path)).length).toBe(160000)
+    await expect(row).not.toHaveAttribute('aria-pressed')
+    expect((await records(d))[0]).not.toHaveProperty('openWhenDone')
+    expect(await openedFiles(d)).toEqual([path])
+  })
+})
+
+test('turning off Open when done before completion keeps the file closed', async ({ desktop: d }) => {
+  await transfers(d, async (finish) => {
+    await catchFileLaunch(d)
+    const p = d.page
+    await d.guestClick('#file')
+    await expect(p.locator('.download-bin')).toHaveAttribute('data-state', 'progressing')
+    await p.getByRole('button', { name: 'Library', exact: true }).hover()
+    const file = p.locator('.recent-download .file-label')
+    await file.click()
+    await expect(file).toHaveAttribute('aria-pressed', 'true')
+    await file.click()
+    await expect(file).toHaveAttribute('aria-pressed', 'false')
+    finish()
+    await expect(file).toHaveAttribute('draggable', 'true')
+    await expect.poll(async () => !!(await records(d))[0].fileVersion).toBe(true)
+    expect(await openedFiles(d)).toEqual([])
+  })
+})
+
+test('closing the window that armed Open when done disarms the transfer in its original window', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    await catchFileLaunch(d)
+    const main = d.page
+    await d.guestClick('#file')
+    await expect(main.locator('.download-bin')).toHaveAttribute('data-state', 'progressing')
+    const next = d.app.waitForEvent('window')
+    await main.evaluate(() => window.arc.request('openWindow', { mode: 'browser' }))
+    const other = await next
+    await d.waitForWindowFocus(other)
+    await other.keyboard.press('Escape')
+    await other.getByRole('button', { name: 'Library', exact: true }).hover()
+    const file = other.locator('.recent-download .file-label')
+    await file.click()
+    await expect(file).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(async () => (await records(d))[0].openWhenDone).toBe(true)
+    const closed = other.waitForEvent('close')
+    await other.evaluate(() => window.arc.request('window', 'close'))
+    await closed
+    await expect.poll(async () => (await records(d))[0].openWhenDone).toBeUndefined()
+    expect((await records(d))[0].state).toBe('progressing')
+    finish()
+    await expect.poll(async () => !!(await records(d))[0].fileVersion).toBe(true)
+    expect(await openedFiles(d)).toEqual([])
+  })
+})

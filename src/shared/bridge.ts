@@ -100,7 +100,8 @@ export type GuestOp =
   | 'fullCapture'
   | 'captureVisible'
   | 'selectAll'
-export type DownloadOp = 'open' | 'show' | 'cancel' | 'pause' | 'resume' | 'remove' | 'drag'
+export type DownloadOp =
+  'open' | 'toggleOpen' | 'show' | 'cancel' | 'pause' | 'resume' | 'remove' | 'drag'
 export type WindowOp =
   | 'close'
   | 'minimize'

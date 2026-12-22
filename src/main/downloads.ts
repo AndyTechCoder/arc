@@ -25,12 +25,44 @@ import { broadcast, fromGuest, send, windows, type WindowContext } from './windo
 import { trayDragImage } from './trayDrag'
 import { listedScreenshots } from './libraryMedia'
 import { canOpenRecent, folderIdentity, RecentFolder } from './recentFolder'
-import { flightGeometry, type FolderRequest, type FolderResult } from '../shared/downloads'
+import {
+  flightGeometry,
+  openableDownload,
+  runningDownload,
+  type FolderRequest,
+  type FolderResult,
+} from '../shared/downloads'
 
-const running = new Map<
-  ID,
-  { item: DownloadItem; data: Download; owner: WindowContext; source: number }
->()
+interface Transfer {
+  item: DownloadItem
+  data: Download
+  owner: WindowContext
+  source: number
+  open?: { ctx: WindowContext; path: string; clear: () => void }
+}
+
+const running = new Map<ID, Transfer>()
+
+function toggleOpen(ctx: WindowContext, transfer: Transfer) {
+  const { data, owner } = transfer
+  if (owner.library !== ctx.library || !ctx.window.isFocused() || !runningDownload(data)) return
+  if (transfer.open) return transfer.open.clear()
+  if (!openableDownload(data)) return
+  const report = () => {
+    owner.library.saveDownload(data)
+    broadcast(owner.store, 'download', data)
+  }
+  const clear = () => {
+    ctx.window.off('closed', clear)
+    delete transfer.open
+    delete data.openWhenDone
+    if (running.has(data.id)) report()
+  }
+  ctx.window.once('closed', clear)
+  transfer.open = { ctx, path: data.path, clear }
+  data.openWhenDone = true
+  report()
+}
 export function downloading(guest: WebContents) {
   for (const entry of running.values()) if (entry.source === guest.id) return true
   return false
@@ -150,7 +182,8 @@ export function listenForDownloads(ses: Session, profileId: ID) {
             hostOf(guest.getURL()) || hostOf(item.getURL()),
           )
         : undefined
-    running.set(data.id, { item, data, owner: ctx, source: guest.id })
+    const transfer: Transfer = { item, data, owner: ctx, source: guest.id }
+    running.set(data.id, transfer)
     let launched = false
     const report = (confirmed = true) => {
       if (item.getSavePath()) {
@@ -188,15 +221,17 @@ export function listenForDownloads(ses: Session, profileId: ID) {
     })
     item.once('done', (_, state) => {
       if (!running.delete(data.id)) return
+      const open = transfer.open
+      open?.clear()
       data.state = state
       report()
       if (state !== 'completed' || !data.path) return
-      const tidy = data.path === destination && !ctx.window.isDestroyed() ? input : undefined
+      const tidy = !open && data.path === destination && !ctx.window.isDestroyed() ? input : undefined
       if (tidy) pendingNames.add(data.id)
       // Chromium can finalize a file long after the pointer flight began.
       // Let the original name land in the bin before applying a suggestion.
       const landing = Date.now() + flightGeometry(point, bounds.width, bounds.height).duration
-      void finishDownload(ctx, data, tidy, landing)
+      void finishDownload(ctx, data, tidy, landing, open)
         .catch(() => {})
         .finally(() => pendingNames.delete(data.id))
     })
@@ -221,12 +256,25 @@ async function finishDownload(
   data: Download,
   input: NameInput | undefined,
   landing: number,
+  open?: Transfer['open'],
 ) {
   const { id, path, profileId } = data
   const stamp = await fileStamp(path, data.bytes)
   if (!stamp || ctx.library.download(id)?.path !== path) return
   data.fileVersion = archiveVersion(stamp)
   ctx.library.saveDownload(data)
+  if (open && open.path === path && !open.ctx.window.isDestroyed()) {
+    // A one-shot choice belongs to this exact transfer, never the source
+    // site or a future file with the same name. Preserve the chosen name.
+    try {
+      const current = await checkDownload(open.ctx, data)
+      if (!openableDownload(data) || current.mode & 0o111n || (await shell.openPath(path)))
+        throw Error('Could not open this download.')
+    } catch {
+      if (!open.ctx.window.isDestroyed()) send(open.ctx, 'toast', 'Could not open this download.')
+    }
+    return
+  }
   if (!input) return
   const valid = () =>
     pendingNames.has(id) &&
@@ -289,8 +337,12 @@ export async function controlDownload(
   if (!data || !ctx.store.data.profiles.some((p) => p.id === data.profileId)) return
   if (['open', 'show', 'drag', 'remove'].includes(action)) pendingNames.delete(id)
   if (action === 'remove') reversible.delete(id)
-  const item = running.get(id)?.item
+  const transfer = running.get(id)
+  const item = transfer?.item
   switch (action) {
+    case 'toggleOpen':
+      if (transfer) toggleOpen(ctx, transfer)
+      break
     case 'remove':
       if (item) return
       if (data.path && data.state === 'completed' && folderPreferences(ctx, data.profileId).enabled) {
@@ -376,9 +428,10 @@ export function downloadCloseCheck(privateWindow?: WindowContext) {
 // Only run once site prompts have also approved the close. A delayed
 // Chromium callback must not write through an already closed database.
 export function cancelDownloads(privateWindow?: WindowContext) {
-  for (const [id, { item, owner, data }] of running) {
+  for (const [id, { item, owner, data, open }] of running) {
     if (privateWindow && owner !== privateWindow) continue
     running.delete(id)
+    open?.clear()
     item.cancel()
     if (data.path) {
       data.state = 'cancelled'

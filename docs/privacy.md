@@ -247,6 +247,8 @@ The app stores switches and hashes for hidden file identities in `Media.json`. I
 
 Quitting with a live or paused transfer asks whether to keep browsing. Closing an Incognito window asks about its own transfers. A cancelled quit, including a site asking you to stay, leaves downloads alone. Regular downloads can keep running after you close their window on Mac.
 
+**Open when done** is a one-time choice for an individual document or media download. It clears on a second click, cancellation, failure, closing the requesting window or a restart. Arc Rebuilt keeps the selected filename instead of using Tidy Downloads for that transfer. The browser checks the file name, identity and executable bits before asking the system to open it. Applications, archives, scripts and installers are ineligible.
+
 The sidebar tray and Library use the same file menu. **Copy** puts a file reference on the Mac clipboard for Finder. Option-click that command to copy the download link instead. Other platforms copy the path. **Hide from Arc** removes the history entry and leaves the file in place. Imported entries have no local file access.
 
 New downloads and saved pages record the device, file number, creation and modification times and size locally. **Move to Trash** asks for confirmation, then checks that the original file still matches before asking the system to move it. This action is unavailable on older rows with no recorded identity. A saved page’s companion folder stays in place. The browser never permanently deletes a file if Trash is unavailable.

@@ -8,6 +8,8 @@ import {
   transferSize,
   downloadFraction,
   runningDownload,
+  libraryProgress,
+  openableDownload,
 } from '../../src/shared/downloads'
 
 function close(a: number, b: number) {
@@ -75,9 +77,16 @@ test('the hover list keeps cancelled and interrupted labels free of URL paths an
     state: 'progressing' as const,
   }
   assert.equal(transferStatus(d, 5000), '0/1 KB · 7s')
+  assert.equal(libraryProgress(d), '0/1 KB · 100 B/s')
+  assert.equal(libraryProgress({ ...d, bytesPerSecond: 3000000 }), '0/1 KB · 3 MB/s')
+  assert.equal(transferStatus({ ...d, openWhenDone: true }), '0/1 KB · Open when done')
+  assert.equal(libraryProgress({ ...d, state: 'interrupted' }), 'Failed to Download · from example.com')
   assert.equal(transferStatus({ ...d, state: 'paused' }), '0/1 KB · Paused')
   assert.equal(transferStatus({ ...d, state: 'cancelled' }), 'Cancelled · from example.com')
-  assert.equal(transferStatus({ ...d, state: 'interrupted', source: 'blob:opaque' }), 'Interrupted')
+  assert.equal(
+    transferStatus({ ...d, state: 'interrupted', source: 'blob:opaque' }),
+    'Failed to Download',
+  )
   assert.equal(transferStatus({ ...d, bytes: 1000 }), '1/1 KB')
   assert.equal(transferStatus({ ...d, bytesPerSecond: 0 }, 6000), '0/1 KB · 14s')
   assert.ok(runningDownload(d))
@@ -132,4 +141,21 @@ test('download actions name the file kind and never grant a file action to a his
   assert.deepEqual(downloadItems({ ...item, state: 'cancelled', source: 'blob:abc' }, true), [
     { label: 'Hide from Arc', id: 'remove' },
   ])
+})
+
+test('only an individual document or media transfer can be set to open when done', () => {
+  for (const path of ['story.TXT', 'folder/ticket.pdf', '/portrait.JpG', 'example.mp4'])
+    assert.ok(openableDownload({ path }))
+  for (const path of [
+    'setup.pkg',
+    'Browser.dmg',
+    'archive.zip',
+    'audio.mp3.app',
+    'test.command',
+    'test.js',
+    'image.png.exe',
+    '',
+  ])
+    assert.ok(!openableDownload({ path }))
+  assert.ok(!openableDownload({ imported: true, path: 'report.pdf' }))
 })

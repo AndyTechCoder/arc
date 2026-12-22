@@ -2,7 +2,13 @@ import { readArchive } from '../../shared/archivePatches'
 import { textIcon } from '../../shared/symbols'
 import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft, File, Gift, Ellipsis, PackageOpen, Undo2, Trash2, X } from 'lucide-react'
-import { downloadMatches, type DownloadCursor } from '../../shared/downloads'
+import {
+  downloadMatches,
+  libraryProgress,
+  openableDownload,
+  runningDownload,
+  type DownloadCursor,
+} from '../../shared/downloads'
 import type { ArchiveEntry, Download } from '../../shared/types'
 import { activePage, titleOf } from '../../shared/workspace'
 import { displayURL } from '../../shared/urls'
@@ -265,7 +271,7 @@ function DownloadList({ query, choices }: Filter) {
       )}
     </div>
   )
-  function run(d: Download, op: 'open' | 'drag') {
+  function run(d: Download, op: 'open' | 'drag' | 'toggleOpen') {
     void request('download', { id: d.id, op }).catch(notifyError)
   }
   function menu(d: Download) {
@@ -312,13 +318,18 @@ function DownloadList({ query, choices }: Filter) {
           >
             <button
               className="row-info"
-              title={d.path || d.source}
+              title={runningDownload(d) && openableDownload(d) ? 'Open when done' : d.path || d.source}
+              aria-pressed={runningDownload(d) && openableDownload(d) ? !!d.openWhenDone : undefined}
               draggable={d.state === 'completed' && !!d.path}
               onDragStart={(e) => {
                 e.preventDefault()
                 run(d, 'drag')
               }}
-              onClick={() => (d.imported ? void menu(d) : run(d, 'open'))}
+              onClick={() => {
+                if (runningDownload(d) && openableDownload(d)) run(d, 'toggleOpen')
+                else if (d.imported || d.state !== 'completed') void menu(d)
+                else run(d, 'open')
+              }}
             >
               <LibraryFileIcon item={d} />
               <span className="truncate">
@@ -329,14 +340,12 @@ function DownloadList({ query, choices }: Filter) {
                       sizeText(d.bytes) +
                       ' · ' +
                       displayURL(d.source)
-                    : d.state === 'progressing'
-                      ? sizeText(d.bytes) + ' of ' + (d.size ? sizeText(d.size) : 'unknown size')
-                      : d.state}
+                    : libraryProgress(d)}
                 </small>
               </span>
             </button>
             <div className="row-actions">
-              {d.state === 'paused' || d.state === 'progressing' ? (
+              {runningDownload(d) ? (
                 <DownloadControls download={d} />
               ) : (
                 <IconButton label="More" aria-haspopup="menu" onClick={() => void menu(d)}>
@@ -346,7 +355,7 @@ function DownloadList({ query, choices }: Filter) {
                 </IconButton>
               )}
             </div>
-            {(d.state === 'progressing' || d.state === 'paused') && d.size > 0 && (
+            {runningDownload(d) && d.size > 0 && (
               <i
                 className="download-track"
                 style={{ width: Math.min(100, (d.bytes * 100) / d.size) + '%' }}

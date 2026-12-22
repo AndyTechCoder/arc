@@ -218,6 +218,7 @@ test('a restarted Library marks orphaned transfers interrupted and never replays
         source: 'https://example.org/guide',
         bytes: 7,
         bytesPerSecond: 11,
+        openWhenDone: state === 'paused' || state === 'progressing' ? true : undefined,
         size: 16,
         name: 'Guide.txt',
         path: join(folder, 'Guide.txt'),
@@ -232,6 +233,7 @@ test('a restarted Library marks orphaned transfers interrupted and never replays
         assert.equal(entry?.state, 'interrupted')
         assert.equal(entry?.bytes, 7)
         assert.equal(entry?.bytesPerSecond, undefined)
+        assert.equal(entry?.openWhenDone, undefined)
       }
       assert.equal(restored.download('completed')?.state, 'completed')
       assert.equal(restored.download('cancelled')?.state, 'cancelled')
