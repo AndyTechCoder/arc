@@ -3,6 +3,7 @@ import { sendGuestMessage } from './guestMessage'
 // filesystem paths, or application callbacks in the page's main world.
 import { watchHoverLinks } from './linkHover'
 import './siteTheme'
+import './sitePrompt'
 import './readingPosition'
 import { installPresentation } from './presentation'
 import './formFields'

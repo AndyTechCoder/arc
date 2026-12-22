@@ -26,6 +26,7 @@ export interface PageHistory {
 
 export type WindowSelections = Record<ID, ID | null>
 export interface WindowState {
+  activePageId?: ID
   selected?: WindowSelections
   layout: WindowLayout
   spaceId: ID
@@ -221,7 +222,19 @@ export type ScriptAction =
   | { type: 'set'; spaceId: string; tabId: string; url: string }
   | { type: 'close' | 'select' | 'back' | 'forward' | 'reload' | 'stop'; spaceId: string; tabId: string }
 
+export interface SitePrompt {
+  kind: 'prompt'
+  id: string
+  pageId: ID
+  guestId: number
+  origin: string
+  message: string
+  initial: string
+  repeat: boolean
+}
+export const promptLimit = 64 * 1024
 export type SheetRequest =
+  | SitePrompt
   | { id: string; kind: 'quit' }
   | { id: string; kind: 'install'; name: string; icon?: string; access: string[]; guestId: number }
 export type SheetChoice = 'cancel' | 'accept' | 'suppress'
@@ -246,7 +259,10 @@ export interface Requests {
   revealDocument: [string, void]
   sidebarSync: [import('./sidebarSync').SyncRequest, import('./sidebarSync').SyncReply]
   secureDNS: [import('./dns').ResolverChoice | undefined, import('./dns').ResolverChoice]
-  sheetAnswer: [{ id: string; choice: SheetChoice | 'shown' }, boolean]
+  sheetAnswer: [
+    { id: string; choice: SheetChoice | 'shown'; value?: string; silence?: boolean },
+    boolean,
+  ]
   sidebarBackups: [undefined, import('./recovery').BackupEntry[]]
   saveSidebar: [undefined, string]
   previewSidebar: [string, import('./recovery').BackupPreview]

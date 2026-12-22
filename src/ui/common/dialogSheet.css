@@ -245,6 +245,7 @@
 .dialog-sheet.rename h2 {
   margin-bottom: 22.5px;
 }
+.dialog-sheet.prompt .field,
 .dialog-sheet.rename .field {
   width: calc(100% - 10.5px);
   height: 36.5px;
@@ -253,6 +254,32 @@
   background: var(--sheet-tint);
   padding-inline: 10px;
 }
+.dialog-sheet.prompt h2 {
+  direction: ltr;
+  unicode-bidi: isolate;
+  user-select: text;
+}
+.dialog-sheet.prompt p {
+  max-height: clamp(52px, 100vh - 295px, 210px);
+  min-height: 0;
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+.dialog-sheet.prompt .field {
+  margin-top: 18px;
+}
+.dialog-sheet .silence-prompts {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 15px;
+  color: var(--sheet-subtle);
+  font-size: 13px;
+}
+.dialog-sheet.prompt .sheet-submit,
 .dialog-sheet.rename .sheet-submit {
   width: 108.5px;
 }

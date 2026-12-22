@@ -142,6 +142,10 @@ The **All Site Settings** Peek can also show Chromium’s count of bytes in quot
 
 ## Site access
 
+When a website calls `window.prompt()`, a browser dialog shows the requesting origin above the question. **OK** returns your text to that page. **Cancel** or Escape returns no answer. The browser does not write the response to its history or saved entries. The site can use or store an answer you submit. Keep passwords and payment details out of these prompts.
+
+Only the active top-level HTTP or HTTPS document can ask. A sandbox policy that blocks modals also blocks the question. A repeated prompt offers **Prevent this page from asking again** for the rest of that document’s lifetime. Switching tabs or navigating away cancels the pending question.
+
 The **JavaScript** and **Images** controls add restrictive content policies to HTTP and HTTPS page responses. Reload for changes to take effect. These policies preserve any restrictions already set by the site. They do not stop a running script, remove installed workers or change extension permissions. Responses provided by a service worker can bypass network filters. Pop-up controls apply to separate windows with features requested by the site. Links that open tabs continue to use normal Arc navigation. Muting a tab overrides a site's Sound setting.
 
 A permission request shows the website's host and any nonstandard port. **Not Now** declines this request. **Allow** remembers the choice for this origin in the Profile. Click the information badge or right-click the request for **Allow Once** and **Block**. Using the lock on the card or **Site Control Center** lets you review or change permissions. A site setting changed there also resolves its pending request.

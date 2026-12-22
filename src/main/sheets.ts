@@ -1,17 +1,31 @@
 import { focusChild } from './desktopFrame'
 import { hostOfGuest } from './windows'
 import { type WebContents } from 'electron'
-import { type Requests, type SheetChoice, type SheetRequest, installDelay } from '../shared/bridge'
+import {
+  type Requests,
+  type SheetChoice,
+  type SheetRequest,
+  type SitePrompt,
+  installDelay,
+  promptLimit,
+} from '../shared/bridge'
 import { send, type WindowContext } from './windows'
 
+type Decision = { choice: SheetChoice; value?: string; silence?: boolean }
 interface Pending {
   sheet: SheetRequest
   shown?: number
   guest?: WebContents
-  finish: (choice: SheetChoice) => void
+  finish: (choice: SheetChoice, value?: string, silence?: boolean) => void
 }
 const pending = new WeakMap<WindowContext, Pending>()
-const selected = new WeakSet<WebContents>()
+const selected = new WeakMap<WebContents, boolean>()
+
+export function checkPromptOwner(ctx: WindowContext) {
+  const operation = pending.get(ctx)
+  if (operation?.sheet.kind === 'prompt' && ctx.state.activePageId !== operation.sheet.pageId)
+    operation.finish('cancel')
+}
 
 export function sheetActive(ctx: WindowContext) {
   return pending.has(ctx)
@@ -21,9 +35,8 @@ export function cancelSheet(ctx: WindowContext) {
 }
 
 export function sheetFocus(ctx: WindowContext, guest: WebContents, active: boolean) {
-  if (active) selected.add(guest)
-  else {
-    selected.delete(guest)
+  selected.set(guest, active)
+  if (!active) {
     const operation = pending.get(ctx)
     if (operation?.guest === guest) operation.finish('cancel')
   }
@@ -31,7 +44,10 @@ export function sheetFocus(ctx: WindowContext, guest: WebContents, active: boole
 
 // Only the window's trusted top-level UI may decide. In particular a page
 // cannot supply the callback, accept for a different window or replay a key.
-export function answerSheet(ctx: WindowContext, { id, choice }: Requests['sheetAnswer'][0]) {
+export function answerSheet(
+  ctx: WindowContext,
+  { id, choice, value, silence }: Requests['sheetAnswer'][0],
+) {
   const op = pending.get(ctx)
   if (!op || op.sheet.id !== id) return false
   if (choice === 'shown') {
@@ -43,11 +59,51 @@ export function answerSheet(ctx: WindowContext, { id, choice }: Requests['sheetA
     if (op.shown === undefined || ctx.window.isDestroyed() || !ctx.window.isFocused()) return false
     if (op.sheet.kind === 'install' && performance.now() - op.shown < installDelay) return false
   }
-  op.finish(choice)
+  if (op.sheet.kind === 'prompt') {
+    if (choice === 'accept' && (typeof value !== 'string' || value.length > promptLimit)) return false
+    op.finish(choice, choice === 'accept' ? value : undefined, op.sheet.repeat && silence === true)
+  } else op.finish(choice)
   return true
 }
 
-export function askSheet(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
+export function askSheet(
+  ctx: WindowContext,
+  sheet: Exclude<SheetRequest, SitePrompt>,
+  guest?: WebContents,
+) {
+  return present(ctx, sheet, guest).then((reply) => reply.choice)
+}
+
+const dismissing = new WeakMap<WindowContext, () => void>()
+export function shieldPages(ctx: WindowContext, active: Requests['shieldPages'][0]) {
+  ctx.shieldPages = active === 'zap' ? active : active === true
+  if (!ctx.shieldPages) dismissing.get(ctx)?.()
+}
+
+export async function askPrompt(
+  ctx: WindowContext,
+  sheet: SitePrompt,
+  guest: WebContents,
+): Promise<Decision> {
+  if (ctx.shieldPages || dismissing.has(ctx)) return { choice: 'cancel' }
+  const answer = await present(ctx, sheet, guest)
+  // JavaScript can immediately ask a second question in the same task.
+  // Resume only after the browser has removed this modal from the page.
+  if (ctx.shieldPages && !ctx.window.isDestroyed()) {
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(until)
+        dismissing.delete(ctx)
+        resolve()
+      }
+      const until = setTimeout(finish, 1000)
+      dismissing.set(ctx, finish)
+    })
+  }
+  return answer
+}
+
+function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
   const win = ctx.window
   if (
     !ctx.ready ||
@@ -56,19 +112,21 @@ export function askSheet(ctx: WindowContext, sheet: SheetRequest, guest?: WebCon
     win.webContents.isCrashed() ||
     pending.has(ctx)
   )
-    return Promise.resolve<SheetChoice>('cancel')
+    return Promise.resolve<Decision>({ choice: 'cancel' })
   if (
-    sheet.kind === 'install' &&
+    sheet.kind !== 'quit' &&
     (!guest ||
-      !selected.has(guest) ||
+      (sheet.kind === 'prompt'
+        ? sheet.pageId !== ctx.state.activePageId || selected.get(guest) === false
+        : !selected.get(guest)) ||
       guest.isDestroyed() ||
       guest.id !== sheet.guestId ||
       hostOfGuest(guest) !== win.webContents ||
       !win.isFocused() ||
       ctx.shieldPages)
   )
-    return Promise.resolve<SheetChoice>('cancel')
-  return new Promise<SheetChoice>((resolve) => {
+    return Promise.resolve<Decision>({ choice: 'cancel' })
+  return new Promise<Decision>((resolve) => {
     const chrome = win.webContents
     const cancel = () => finish('cancel')
     const navigate = (event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => {
@@ -77,7 +135,7 @@ export function askSheet(ctx: WindowContext, sheet: SheetRequest, guest?: WebCon
     const acknowledged = setTimeout(() => {
       if (pending.get(ctx)?.shown === undefined) cancel()
     }, 4000)
-    function finish(choice: SheetChoice) {
+    function finish(choice: SheetChoice, value?: string, silence?: boolean) {
       if (pending.get(ctx)?.sheet !== sheet) return
       pending.delete(ctx)
       clearTimeout(acknowledged)
@@ -90,7 +148,7 @@ export function askSheet(ctx: WindowContext, sheet: SheetRequest, guest?: WebCon
       guest?.off('did-start-navigation', navigate)
       if (!win.isDestroyed() && !chrome.isDestroyed() && !chrome.isCrashed())
         send(ctx, 'sheetClosed', sheet.id)
-      resolve(choice)
+      resolve({ choice, value, silence })
     }
     pending.set(ctx, { sheet, finish, guest })
     win.once('closed', cancel)

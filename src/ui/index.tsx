@@ -96,6 +96,7 @@ function trackWindow() {
   let last: ReturnType<typeof get> | undefined
   let ids: string[] = []
   let previousCount = 0
+  let previousPage: string | undefined
   let menuSignature = ''
   function report() {
     const s = get()
@@ -123,13 +124,15 @@ function trackWindow() {
       s.little === previous.little
     )
       return
-    const paneCount = current(s).tab?.pages.length ?? 0
+    const { page, tab } = current(s)
+    const paneCount = tab?.pages.length ?? 0
     const menu = pageMenuState(s)
     const signature = JSON.stringify(menu)
     const active = [...protectedHere(s)]
     if (
       previous &&
       paneCount === previousCount &&
+      page?.id === previousPage &&
       menuSignature === signature &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.data.onboarded === previous.data.onboarded &&
@@ -143,9 +146,11 @@ function trackWindow() {
       return
     ids = active
     previousCount = paneCount
+    previousPage = page?.id
     menuSignature = signature
     void request('windowState', {
       menu,
+      activePageId: page?.id,
       paneCount,
       selected: s.options.mode === 'browser' ? s.selected : undefined,
       layout: s.layout,
@@ -203,13 +208,18 @@ async function start() {
   })
   on('sheet', (sheet) => {
     const state = get()
+    // A question in the first script can pause the document before
+    // dom-ready. Its page must already be the active pane in this window.
+    const { page, status } = current(state)
     if (
-      sheet.kind === 'install' &&
+      sheet.kind !== 'quit' &&
       (state.intro ||
         state.panel ||
         state.library ||
         state.drag ||
-        current(state).status?.guestId !== sheet.guestId)
+        (sheet.kind === 'prompt' && page?.id !== sheet.pageId) ||
+        ((sheet.kind === 'install' || status?.guestId !== undefined) &&
+          status?.guestId !== sheet.guestId))
     ) {
       void request('sheetAnswer', { id: sheet.id, choice: 'cancel' })
       return

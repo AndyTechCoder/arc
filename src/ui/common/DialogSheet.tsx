@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Puzzle } from 'lucide-react'
-import { installDelay, type SheetRequest, type SheetChoice } from '../../shared/bridge'
+import { installDelay, promptLimit, type SheetRequest, type SheetChoice } from '../../shared/bridge'
 import { dismiss, notifyError, request, useUI } from '../store'
 import './dialogSheet.css'
 
 type Install = Extract<SheetRequest, { kind: 'install' }>
 interface Props {
-  variant: 'quit' | 'install' | 'delete' | 'rename' | 'export' | 'previews' | 'info'
+  variant: 'quit' | 'install' | 'delete' | 'rename' | 'export' | 'previews' | 'info' | 'prompt'
   title: string
   children?: ReactNode
   disabled?: boolean
@@ -38,7 +38,8 @@ function Illustration({
   extension,
 }: Pick<Props, 'variant' | 'extension'> & { dark: boolean }) {
   const icon = useUI((s) => s.data.settings.icon)
-  if (variant === 'rename' || variant === 'previews' || variant === 'info') return null
+  if (variant === 'rename' || variant === 'previews' || variant === 'info' || variant === 'prompt')
+    return null
   const app = variant === 'quit' || variant === 'install'
   return (
     <div className="sheet-art" aria-hidden="true">
@@ -160,6 +161,8 @@ export function DialogSheet({
 export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
   const [armed, arm] = useState(false)
   const deciding = useRef(false)
+  const field = useRef<HTMLInputElement>(null)
+  const silence = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
     let live = true
     let timer: number | undefined
@@ -180,7 +183,12 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
   function answer(choice: SheetChoice) {
     if (deciding.current) return
     deciding.current = true
-    void request('sheetAnswer', { id: sheet.id, choice })
+    void request('sheetAnswer', {
+      id: sheet.id,
+      choice,
+      value: choice === 'accept' ? field.current?.value : undefined,
+      silence: silence.current?.checked,
+    })
       .then((ok) => {
         if (!ok) deciding.current = false
       })
@@ -189,6 +197,41 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
         notifyError(e)
       })
   }
+  if (sheet.kind === 'prompt')
+    return (
+      <DialogSheet
+        variant="prompt"
+        title={sheet.origin + ' says'}
+        action="OK"
+        disabled={!armed}
+        onCancel={() => answer('cancel')}
+        onConfirm={() => answer('accept')}
+      >
+        {sheet.message && (
+          <p id="site-question" dir="auto">
+            {sheet.message}
+          </p>
+        )}
+        <input
+          ref={field}
+          type="text"
+          className="field"
+          aria-label="Your response"
+          aria-describedby={sheet.message ? 'site-question' : undefined}
+          defaultValue={sheet.initial}
+          maxLength={promptLimit}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        {sheet.repeat && (
+          <label className="silence-prompts">
+            <input ref={silence} type="checkbox" />
+            Prevent this page from asking again
+          </label>
+        )}
+      </DialogSheet>
+    )
   const extension = sheet.kind === 'install' ? sheet : undefined
   return (
     <DialogSheet

@@ -40,6 +40,7 @@ import { pageShortcuts } from './shortcutChoice'
 import { deviceFocus, watchBluetooth } from './deviceChooser'
 import { watchDisplay, displayFocus } from './display'
 import { sheetFocus, sheetActive, cancelSheet } from './sheets'
+import { watchPrompts } from './sitePrompt'
 import { watchDocument } from './unload'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
@@ -553,6 +554,9 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   if (!file) {
     watchDisplay(ctx, guest, launch.pageId)
     applyPageFilters(guest, ctx.shared, launch.profileId)
+    watchPrompts(guest, launch.pageId, () =>
+      ctx.state.activePageId === launch.pageId && ownsPage(ctx, launch) ? ctx : undefined,
+    )
   }
   guest.ipc.on('arc:site-palette', (event) => {
     // A page can read its palette from its very first inline script.

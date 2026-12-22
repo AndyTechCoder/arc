@@ -1,3 +1,4 @@
+import { promptPolicy } from './sitePrompt'
 import { FiltersEngine, Request } from '@ghostery/adblocker'
 import type { FeaturesUpdate } from '@ghostery/adblocker-content'
 import { app, net, type Session, type WebContents } from 'electron'
@@ -122,6 +123,8 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
   ses.webRequest.onHeadersReceived(
     { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame', 'subFrame'] },
     (request, callback) => {
+      if (request.resourceType === 'mainFrame' && request.webContents)
+        promptPolicy(request.webContents, request.url, request.responseHeaders)
       const profile = store.data.profiles.find((p) => p.id === profileId)
       if (!profile || !request.responseHeaders) return callback({})
       const guest = request.webContents
