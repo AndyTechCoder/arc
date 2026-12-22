@@ -10,6 +10,10 @@ on:
         description: Run focused Mac UI, download, zoom and suspension checks
         type: boolean
         default: false
+      reference_check:
+        description: Compare the signed Arc welcome and About windows on a fresh Mac
+        type: boolean
+        default: false
       mac_runner:
         description: Standard Mac runner for the interactive tests and native launch
         type: choice
@@ -464,8 +468,8 @@ jobs:
           retention-days: 7
 
   reference:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[compare-mac]')
-    runs-on: ${{ contains(github.event.head_commit.message, '[intel-mac]') && 'macos-26-intel' || 'macos-latest' }}
+    if: inputs.reference_check || (github.event_name == 'push' && contains(github.event.head_commit.message, '[compare-mac]'))
+    runs-on: ${{ inputs.mac_runner || (contains(github.event.head_commit.message, '[intel-mac]') && 'macos-26-intel' || 'macos-latest') }}
     timeout-minutes: 12
     permissions:
       contents: read
@@ -505,6 +509,7 @@ jobs:
           path: |
             test-results/reference-native.png
             test-results/reference-continue.png
+            test-results/reference-about.png
             test-results/reference-corners.png
             test-results/reference-timing/*.jpg
           if-no-files-found: warn

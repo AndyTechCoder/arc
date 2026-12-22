@@ -74,7 +74,17 @@ if [[ "$window" =~ ^[1-9][0-9]*$ ]]; then
     elif [[ "$kind" = packaged ]]; then
       exit 1
     fi
-    if [[ "$valid" = true && ( "$kind" = reference || "${COMPARE_LAUNCH:-}" = true ) ]]; then
+    about=""
+    if [[ "$valid" = true && "$kind" = reference ]]; then
+      swiftc scripts/inspect-about.swift -o "$stage/about"
+      about="$("$stage/about" "$pid" "$window" "$bundle/Contents/MacOS/$app")"
+      if [[ "$about" =~ ^[1-9][0-9]*$ ]]; then
+        screencapture -x -o -l "$about" "test-results/reference-about.png"
+      fi
+    fi
+    # Leave an open About window alone. The introduction check is only
+    # valid when its original arrow is visible.
+    if [[ -z "$about" && "$valid" = true && ( "$kind" = reference || "${COMPARE_LAUNCH:-}" = true ) ]]; then
       swiftc scripts/welcome-continue.swift -o "$stage/continue"
       "$stage/continue" "$pid" "$window" "$width" "$height" "$bundle/Contents/MacOS/$app"
       node scripts/window-frames.mjs "$window" "$kind" continue
