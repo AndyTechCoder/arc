@@ -102,7 +102,11 @@ export class Desktop {
       await expect.poll(() => browser.evaluate((win) => win.isVisible())).toBe(true)
       await expect
         .poll(async () => {
-          await browser.evaluate((win) => {
+          await browser.evaluate(async (win) => {
+            // Resizing fires move/resize and refreshes the window session's
+            // save timer synchronously. An inspector evaluation can arrive
+            // between Node selecting that timer and invoking its callback.
+            await new Promise<void>((done) => setImmediate(done))
             const [w, h] = win.getContentSize()
             if (w !== 1024 || h !== 640) win.setContentSize(1024, 640)
           })
