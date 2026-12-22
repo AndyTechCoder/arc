@@ -45,6 +45,7 @@ function inspectChat(previous: Chat, press: boolean) {
         control.matches('[aria-pressed=true],[aria-expanded=true],[aria-checked=true]')
       return { control, state: open ? ('open' as const) : ('closed' as const) }
     }
+    return undefined
   }
   if (press) {
     // An unsolicited state change between paint and click must not
