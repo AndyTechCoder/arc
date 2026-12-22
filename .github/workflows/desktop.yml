@@ -319,8 +319,8 @@ jobs:
           ARC_DETAIL_SAMPLES: '1'
         run: |
           node_modules/.bin/playwright test sidebarDetails.spec.ts boosts.spec.ts about.spec.ts credits.spec.ts popups.spec.ts \
-            browserInfo.spec.ts browserSettings.spec.ts commandActions.spec.ts savedData.spec.ts splitLayout.spec.ts splitDrop.spec.ts searchProvider.spec.ts arcSwitch.spec.ts settings.spec.ts \
-            -g 'the last Space|Boost wheel, fonts|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches' \
+            browserInfo.spec.ts browserSettings.spec.ts commandActions.spec.ts savedData.spec.ts splitLayout.spec.ts splitDrop.spec.ts searchProvider.spec.ts arcSwitch.spec.ts settings.spec.ts libraryMedia.spec.ts refresh.spec.ts \
+            -g 'the last Space|Boost wheel, fonts|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches|Media swipe|refresh.spec.ts' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
@@ -374,9 +374,12 @@ jobs:
       - name: Check PDF preferences and attachment navigation
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test pdfDocuments.spec.ts --retries=0 --output=test-pdf
+      - name: Exercise nested image capture at three magnifications after replacing a video
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        run: node_modules/.bin/playwright test frameMenu.spec.ts --repeat-each=3 --retries=0 --output=test-frame
       - name: Check page zoom and pinch gestures
         if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test pageZoom.spec.ts hoverCard.spec.ts frameMenu.spec.ts --retries=0 --output=test-zoom
+        run: node_modules/.bin/playwright test pageZoom.spec.ts hoverCard.spec.ts --retries=0 --output=test-zoom
       - name: Check background page suspension
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test backgroundPage.spec.ts --retries=0 --output=test-bg
@@ -392,6 +395,8 @@ jobs:
             test-detail/**/error-context.md
             test-bg/**/error-context.md
             test-zoom/**/error-context.md
+            test-frame/**/error-context.md
+            test-frame/**/nested-image.png
             test-wheel/**/error-context.md
             test-placement/**/error-context.md
             test-json/**/error-context.md

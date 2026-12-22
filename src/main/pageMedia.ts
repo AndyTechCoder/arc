@@ -5,6 +5,7 @@ import {
   type ContextMenuParams,
   type WebContents,
 } from 'electron'
+import { setTimeout as wait } from 'node:timers/promises'
 import { documentViewport } from '../shared/pageViewport'
 import type { Box } from '../shared/capture'
 import { send, type WindowContext } from './windows'
@@ -180,6 +181,26 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
         ],
       )
       if (!bounds || !valid()) return
+      if (embedded && (op === 'capture' || op === 'copyImage' || op === 'saveImage')) {
+        // A newly navigated child can receive a context click while the
+        // parent compositor still shows the previous document. Keep the
+        // live view visible for a paint before projecting the image box.
+        // Never crop that older frame if the tab stops drawing.
+        guest.invalidate()
+        const ready = await Promise.race([
+          guest.executeJavaScriptInIsolatedWorld(218, [
+            {
+              code: 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
+            },
+          ]),
+          wait(1000, false, { ref: false }),
+        ])
+        if (!valid()) return
+        if (!ready) {
+          send(ctx, 'toast', 'The page is still drawing. Try again.')
+          return
+        }
+      }
       const zoom = guest.getZoomFactor()
       const target = embedded ? await menuFrame(guest, frame, p, bounds) : undefined
       if (!valid()) return
