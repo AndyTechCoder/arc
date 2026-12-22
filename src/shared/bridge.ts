@@ -324,7 +324,7 @@ export interface Requests {
   protectedTabs: [undefined | 'otherWindows', ID[]]
   archivedAutomatically: [ID, void]
   pullDetails: [ID, import('./pulls').PullDetails | null]
-  pulls: [{ id: ID; refresh?: boolean }, { pulls: PullRequest[]; error?: string }]
+  pulls: [{ id: ID; refresh?: boolean }, { pulls: PullRequest[]; error?: string; fetched?: number }]
   previews: [{ ids: ID[]; refreshVisible?: boolean }, Record<ID, string>]
   essentialShortcuts: [undefined, void]
   openWindow: [WindowOptions, void]

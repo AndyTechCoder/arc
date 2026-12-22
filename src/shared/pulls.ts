@@ -34,7 +34,7 @@ export function searches(feed: GitHubFeed) {
     url.searchParams.set('q', 'is:pr is:open ' + filter + suffix)
     url.searchParams.set('sort', 'updated')
     url.searchParams.set('order', 'desc')
-    url.searchParams.set('per_page', '50')
+    url.searchParams.set('per_page', '100')
     return { url: url.href, review: !filter.startsWith('author:') }
   })
 }
@@ -67,7 +67,7 @@ export function parseSearch(body: unknown, review: boolean, feed: GitHubFeed) {
   if (!Array.isArray(data.items) || data.incomplete_results === true)
     throw Error('GitHub returned an incomplete list.')
   const rows: PullRequest[] = []
-  for (const item of data.items.slice(0, 50)) {
+  for (const item of data.items.slice(0, 100)) {
     const raw = record(item)
     const info = parsePull(text(raw.html_url))
     const author = text(record(raw.user).login)

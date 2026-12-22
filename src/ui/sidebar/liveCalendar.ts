@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { lastFetch } from './lastFetch'
 import { previewTarget } from '../../shared/appPreview'
 import {
   nextMeeting,
@@ -206,13 +207,7 @@ export function liveMenu(id: string, gear = false): NativeMenuItem[] {
   const options = tabById(s.data, id)?.calendar
   if (options?.enabled === false) return [{ label: 'Enable Live Calendar', id: 'calendar:enable' }, {}]
   const card = cached(id)
-  const elapsed = card && Math.floor((Date.now() - card.updated) / 60000)
-  const last = card?.error
-    ? 'Failed to update'
-    : !card
-      ? 'No updates yet'
-      : 'Last fetch: ' +
-        (!elapsed ? 'Just now' : elapsed === 1 ? '1 minute ago' : elapsed + ' minutes ago')
+  const last = lastFetch(card?.updated, !!card?.error)
   const status: NativeMenuItem[] = [
     { label: last, disabled: true },
     { label: 'Refresh', id: 'calendar:refresh' },

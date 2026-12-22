@@ -292,3 +292,21 @@ test('repository filters preserve the live page, a customized pin and manual chi
   )
   validateWorkspace(data)
 })
+
+test('a single author query can populate the full hundred most recent Live Folder entries', () => {
+  const query = searches({ ...feed, reviews: false })
+  assert.equal(query.length, 1)
+  assert.equal(new URL(query[0].url).searchParams.get('per_page'), '100')
+  const rows = parseSearch(
+    {
+      items: Array.from({ length: 101 }, (_, i) => ({
+        ...row(i + 1),
+        updated_at: '2026-01-03T10:00:00Z',
+      })),
+    },
+    false,
+    feed,
+  )
+  assert.equal(rows.length, 100)
+  assert.equal(uniquePulls(rows).at(-1)?.number, 100)
+})

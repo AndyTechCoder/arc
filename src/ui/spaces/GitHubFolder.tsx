@@ -18,30 +18,70 @@ import {
 } from '../store'
 import { revealItem } from '../browser/navigation'
 import { Modal } from '../common/Controls'
+import { lastFetch } from '../sidebar/lastFetch'
+
+type FetchState = { key: string; loading: boolean; fetched?: number; failed?: boolean }
+const states = new Map<ID, FetchState>()
+
+function liveTarget(id: ID, s = get()) {
+  const item = s.data.items[id]
+  if (item?.kind !== 'folder' || !item.github || s.options.mode !== 'browser') return
+  const spaceId = locate(s.data, id)?.spaceId
+  const profile = s.data.spaces.find((space) => space.id === spaceId)?.profileId
+  if (!profile) return
+  const feed = feedKey(item.github)
+  return { feed, key: profile + ':' + feed }
+}
+
+export function pullStatus(id: ID) {
+  const state = states.get(id)
+  if (!state || state.key !== liveTarget(id)?.key) return { label: lastFetch(), loading: false }
+  return {
+    label: state.loading ? 'Updating…' : lastFetch(state.fetched, state.failed),
+    loading: state.loading,
+  }
+}
 
 export async function refreshPulls(id: ID, manual = false) {
-  const item = get().data.items[id]
-  if (item?.kind !== 'folder' || !item.github || get().options.mode !== 'browser') return
-  const key = feedKey(item.github)
+  const target = liveTarget(id)
+  if (!target) return
+  const prior = states.get(id)
+  if (prior?.key === target.key && prior.loading) return
+  const status: FetchState = { key: target.key, loading: true }
+  states.set(id, status)
+  const current = () => states.get(id) === status && liveTarget(id)?.key === target.key
   try {
-    const { pulls, error } = await request('pulls', { id, refresh: manual })
-    const folder = get().data.items[id]
-    if (folder?.kind !== 'folder' || !folder.github || feedKey(folder.github) !== key) return
+    const { pulls, error, fetched } = await request('pulls', { id, refresh: manual })
+    if (!current()) return
     if (error) {
+      status.failed = true
       if (manual) toast(error)
       return
     }
+    let hidden = 0
     update((s) => {
-      syncPulls(s.data, id, key, pulls)
+      if (liveTarget(id, s)?.key !== target.key) return
+      syncPulls(s.data, id, target.feed, pulls)
+      const row = s.data.items[id]
+      if (row?.kind === 'folder') hidden = row.filteredPulls?.length ?? 0
     })
-    if (manual)
+    status.fetched = fetched
+    if (manual && current())
       toast(
         pulls.length
-          ? 'Updated ' + pulls.length + ' pull request' + (pulls.length === 1 ? '' : 's')
+          ? 'Updated ' +
+              pulls.length +
+              ' pull request' +
+              (pulls.length === 1 ? '' : 's') +
+              (hidden ? ' · ' + hidden + ' hidden' : '')
           : 'No open pull requests',
       )
   } catch (error) {
-    if (manual) notifyError(error)
+    status.failed = true
+    if (manual && current()) notifyError(error)
+  } finally {
+    status.loading = false
+    if (states.get(id) === status && !current()) states.delete(id)
   }
 }
 
@@ -54,6 +94,7 @@ export function useLiveFolders() {
     function refresh() {
       const s = get()
       if (s.drag || s.editing) return
+      for (const id of states.keys()) if (!s.data.items[id]) states.delete(id)
       for (const item of Object.values(s.data.items))
         if (item.kind === 'folder' && item.github) void refreshPulls(item.id)
     }
@@ -145,6 +186,7 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
       }
       hidePanel(d)
     })
+    states.delete(folder.id)
     toast('Live Folder turned into a regular folder')
   }
   return (

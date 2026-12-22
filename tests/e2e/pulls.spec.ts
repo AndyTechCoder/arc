@@ -336,3 +336,48 @@ test('the repository menu filters and restores live rows offline without changin
   expect((await d.snapshot()).archive).toEqual(data.archive)
   expect((await read()).github).toEqual(group.github)
 })
+
+test('the Live Folder menu shows the fetch time and a failed refresh keeps the last good rows', async ({
+  desktop: d,
+}) => {
+  const { p, folder, panel, rows } = await liveFolder(d)
+  const status = async () => {
+    await d.app.evaluate(({ Menu }) => {
+      Reflect.deleteProperty(Menu, 'observedPullStatus')
+      const original = Menu.prototype.popup
+      Menu.prototype.popup = function (options) {
+        Menu.prototype.popup = original
+        const update = this.items.find((item) => item.label === 'Refresh Pull Requests')
+        Reflect.set(Menu, 'observedPullStatus', [
+          this.items[0].label,
+          this.items[0].enabled,
+          update?.enabled,
+        ])
+        options?.callback?.()
+      }
+    })
+    await folder.click({ button: 'right' })
+    const read = () => d.app.evaluate(({ Menu }) => Reflect.get(Menu, 'observedPullStatus'))
+    await expect.poll(read).toBeTruthy()
+    return read()
+  }
+  expect(await status()).toEqual(['Last fetch: Just now', false, true])
+  const displayed = await rows.allTextContents()
+  await d.app.evaluate(({ net }) => {
+    net.fetch = async () => {
+      await new Promise<void>((ready) => Reflect.set(globalThis, 'finishOfflineRefresh', ready))
+      return new Response('Unavailable', { status: 503 })
+    }
+  })
+  await pick(d, folder, ['Edit Live Folder…'])
+  await panel.getByPlaceholder('owner/repository').fill('')
+  await panel.getByRole('button', { name: 'Save' }).click()
+  await expect
+    .poll(() => d.app.evaluate(() => typeof Reflect.get(globalThis, 'finishOfflineRefresh')))
+    .toBe('function')
+  expect(await status()).toEqual(['Updating…', false, false])
+  await d.app.evaluate(() => Reflect.get(globalThis, 'finishOfflineRefresh')())
+  await expect(p.locator('.toast')).toContainText('The last list has been kept')
+  expect(await status()).toEqual(['Failed to update', false, true])
+  expect(await rows.allTextContents()).toEqual(displayed)
+})

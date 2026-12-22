@@ -16,7 +16,7 @@ import {
 import type { GitHubFeed, PullRequest } from '../shared/types'
 import { locate, spaceById } from '../shared/workspace'
 
-type FeedResult = { pulls: PullRequest[]; error?: string }
+type FeedResult = { pulls: PullRequest[]; error?: string; fetched?: number }
 const cache = new Map<string, { time: number; result: Promise<FeedResult> }>()
 
 async function load(feed: GitHubFeed, stillEnabled: () => boolean): Promise<FeedResult> {
@@ -41,7 +41,7 @@ async function load(feed: GitHubFeed, stillEnabled: () => boolean): Promise<Feed
       if (!response.ok) throw Error('Unavailable')
       rows.push(...parseSearch(await response.json(), review, feed))
     }
-    return { pulls: uniquePulls(rows) }
+    return { pulls: uniquePulls(rows), fetched: Date.now() }
   } catch {
     return { pulls: [], error: 'Couldn’t refresh pull requests. The last list has been kept.' }
   }
@@ -68,12 +68,17 @@ export async function pulls(
   const now = Date.now()
   for (const [name, slot] of cache) if (now - slot.time >= 240_000) cache.delete(name)
   const last = cache.get(key)
-  if (last && (!refresh || now - last.time < 12_000)) return last.result
   const stillEnabled = () => activeFeed(ctx, id)?.key === key
-  const result = load(feed, stillEnabled)
-  cache.set(key, { time: now, result })
+  const cached = last && (!refresh || now - last.time < 12_000)
+  const result = cached ? last.result : load(feed, stillEnabled)
+  if (!cached) cache.set(key, { time: now, result })
   const reply = await result
-  if (!stillEnabled() && cache.get(key)?.result === result) cache.delete(key)
+  // Recheck even the last request and coalesced reads. Settings can
+  // change or move to another Profile while the HTTP response is in flight.
+  if (!stillEnabled() || cache.get(key)?.result !== result) {
+    if (!cached && cache.get(key)?.result === result) cache.delete(key)
+    return { pulls: [], error: 'Live Folder settings changed.' }
+  }
   return reply
 }
 
@@ -132,7 +137,9 @@ function activePull(ctx: WindowContext, id: string) {
   const link = parsePull(pull.url)
   if (!link || link.repo !== pull.repo || link.number !== pull.number) return null
   if (owner.github.repo && link.repo.toLowerCase() !== owner.github.repo.toLowerCase()) return null
-  const key = [owner.id, feedKey(owner.github), link.url, pull.updated].join(':')
+  const feed = activeFeed(ctx, owner.id)
+  if (!feed) return null
+  const key = [owner.id, feed.key, link.url, pull.updated].join(':')
   return { key, link }
 }
 export async function pullDetails(ctx: WindowContext, id: string) {
@@ -142,13 +149,13 @@ export async function pullDetails(ctx: WindowContext, id: string) {
   const now = Date.now()
   for (const [k, item] of snapshots) if (now - item.at >= 120_000) snapshots.delete(k)
   const cached = snapshots.get(key)
-  if (cached) return cached.result
-  const result = inspect(link.repo, link.number, () => activePull(ctx, id)?.key === key).catch(
-    () => null,
-  )
-  snapshots.set(key, { at: now, result })
+  const stillEnabled = () => activePull(ctx, id)?.key === key
+  const result = cached?.result ?? inspect(link.repo, link.number, stillEnabled).catch(() => null)
+  if (!cached) snapshots.set(key, { at: now, result })
   const reply = await result
-  if (!reply && snapshots.get(key)?.result === result && activePull(ctx, id)?.key !== key)
-    snapshots.delete(key)
+  if (!stillEnabled() || snapshots.get(key)?.result !== result) {
+    if (!cached && snapshots.get(key)?.result === result) snapshots.delete(key)
+    return null
+  }
   return reply
 }
