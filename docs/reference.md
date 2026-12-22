@@ -838,6 +838,12 @@ In [the 263 pt sidebar recording](https://github.com/VictorKildahl/cra/issues/22
 
 The control here reads **Automatic Checks**. It only controls the optional daily query to GitHub. The action shows the build number and opens the manual update window. These builds have no signing identity for unattended updates.
 
+### Incognito window
+
+The [Incognito clip](https://github.com/VictorKildahl/cra/issues/942) shows a 247 pt wide location field at y = 44 and a selected row at y = 168. Accounting for the 4 pt horizontal and 2 pt vertical crop gives a 263 pt sidebar with a 46 pt title bar. The eye and text are centered at y = 108, New Tab at 147 and the active row at 188. The near-black background measures around RGB (14, 15, 20) and the selected fill around (52, 53, 58). The eye uses an AppKit symbol where available. Color and type estimates include video compression.
+
+The test opens a real private window from the keyboard, resizes the sidebar, measures its rows, checks the three Library sections, then clears and restores a tab. Media in the private Library has its own empty view. It never requests local folder listings.
+
 ## Library Media
 
 The first visit uses the heading and explanatory text from Arc 1.177.0’s HomeButton module. Its asset catalog gives the light and dark card colors (#ffffff and #131418), text (#704067 and #e1cede), Display P3 gradient endpoints (#0047ff and #ff9999), and the translucent Preview toolbar fill (#f8f8f8 or black at 66%). The illustration is original. The folder controls and privacy copy explain the local implementation.

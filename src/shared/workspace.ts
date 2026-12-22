@@ -21,7 +21,7 @@ import { maxDefaults } from './max'
 import { pageLabel } from './tabTitles'
 import { siteSearches } from './search'
 import { insertionWeights, normalise } from './splitLayout'
-import { THEMES, cloneTheme } from './themes'
+import { THEMES, cloneTheme, incognitoBase } from './themes'
 import { displayURL, internalURL, documentURL } from './urls'
 
 export const uid = () => crypto.randomUUID() as ID
@@ -143,7 +143,13 @@ export function createWorkspace(mode: Mode = 'browser'): Workspace {
     privateMode ? 'Incognito' : 'Personal',
     profile.id,
     privateMode
-      ? { ...THEMES.Graphite, colors: ['#262528'], material: 'dark', vibrant: true, appearance: 'dark' }
+      ? {
+          ...THEMES.Graphite,
+          colors: [incognitoBase],
+          material: 'dark',
+          vibrant: false,
+          appearance: 'dark',
+        }
       : THEMES.Lilac,
     privateMode ? '🕶️' : '🤠',
   )

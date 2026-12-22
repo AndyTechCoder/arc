@@ -15,6 +15,8 @@ function preset(colors: string[], accent: string, angle = 145, grain = 0.15, int
   return { colors, accent, angle, grain, intensity, appearance: 'auto' }
 }
 
+export const incognitoBase = '#0e0f14'
+
 export const THEMES = {
   Lilac: preset(['#b4c5ff', '#dab9f7', '#ffc9ce'], '#6341cb', 150, 0.16, 0.79),
   Sky: preset(['#71b2ff', '#afd9ff'], '#155cb6', 120),

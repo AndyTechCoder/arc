@@ -8,7 +8,7 @@ import { useEdge } from './sidebar/useEdge'
 import { illuminateWindow } from './browser/launchGlow'
 import { usePaging } from './sidebar/paging'
 import { useSidebarArea } from './sidebar/sidebarInput'
-import { emptyTheme, themeValues } from '../shared/themes'
+import { emptyTheme, incognitoBase, themeValues } from '../shared/themes'
 import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
 import { LittleToolbar } from './browser/LittleArc'
@@ -102,6 +102,15 @@ export function App() {
   const appearanceDark = natural === 'auto' ? state.dark : natural === 'dark'
   const environment = { systemDark: state.systemDark, focused: state.focused }
   const colors = themeValues(theme, appearanceDark, environment)
+  const incognito = state.options.mode === 'incognito'
+  // The standard private window has an opaque, near-black background.
+  // A custom temporary Space keeps its own colors.
+  const privatePalette = incognito && !theme.wheel && theme.colors[0] === incognitoBase
+  if (privatePalette) {
+    colors.style['--gradient'] = colors.style['--window-fill'] = colors.style['--base'] = incognitoBase
+    colors.style['--window-opacity'] = 1
+    colors.style['--tab-ink'] = '#e3e3ed'
+  }
   const target = stage?.kind === 'space' ? state.data.spaces.find((sp) => sp.id === stage.id) : undefined
   const destination = target && themeValues(target.theme, appearanceDark, environment)
   const little = state.options.mode === 'little'
@@ -200,6 +209,7 @@ export function App() {
     state.focused ? '' : 'inactive',
     little ? 'little' : '',
     state.options.mode === 'blank' ? 'standalone' : '',
+    privatePalette ? 'private-palette' : '',
     settings ? 'settings' : '',
     settings && state.systemDark ? 'dark-desktop' : '',
     state.panel?.kind === 'bar' ? 'bar-open' : '',

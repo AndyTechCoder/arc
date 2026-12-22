@@ -979,6 +979,8 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
   const s = useUI()
   const { tab } = current({ ...s, spaceId: space.id })
   const blank = s.options.mode === 'blank'
+  const incognito = s.options.mode === 'incognito'
+  const showSpace = !incognito || space.pinned.length > 0 || s.data.spaces.length > 1
   const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
   const { today } = space
   const adding = choosingNewTab(s) && space.id === s.spaceId
@@ -1011,7 +1013,11 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
   }
   return (
     <div className="space-list" ref={list}>
-      {blank ? <BlankHeader /> : <SpaceHeader space={space} showingPin={!!collapsedPreview} />}
+      {blank ? (
+        <BlankHeader />
+      ) : (
+        showSpace && <SpaceHeader space={space} showingPin={!!collapsedPreview} />
+      )}
       <TabViewport space={space} active={tab?.id} adding={adding} positions={positions}>
         <div
           className={
@@ -1023,7 +1029,9 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
         >
           {entries(rows.pinned)}
         </div>
-        {(!!today.length || s.instant?.spaceId === space.id) && <TodayDivider space={space} />}
+        {(incognito || !!today.length || s.instant?.spaceId === space.id) && (
+          <TodayDivider space={space} />
+        )}
         <div
           className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}
         >

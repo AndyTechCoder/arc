@@ -191,9 +191,9 @@ export class Desktop {
     await this.page.getByRole('button', { name: 'Skip Setup' }).click()
     await expect(this.page.locator('.side-row.current')).toContainText('Getting Started')
   }
-  async snap(file: string) {
+  async snap(file: string, page = this.page) {
     // Capture the settled state. Keep production motion on for these runs.
-    const mark = await this.page.evaluate(async () => {
+    const mark = await page.evaluate(async () => {
       await document.fonts.ready
       const finite = document
         .getAnimations()
@@ -209,19 +209,17 @@ export class Desktop {
       await expect
         .poll(
           () =>
-            this.page.evaluate(() =>
-              document.hidden ? Infinity : Number(document.timeline.currentTime),
-            ),
+            page.evaluate(() => (document.hidden ? Infinity : Number(document.timeline.currentTime))),
           { intervals: [16] },
         )
         .toBeGreaterThan(mark + 33)
     // CDP Page.captureScreenshot transiently stretches every webview to the
     // outer window size. Capture the composed window without changing layout.
-    const main = await this.app.browserWindow(this.page)
+    const main = await this.app.browserWindow(page)
     try {
       await mkdir(dirname(file), { recursive: true })
       if (await captureNative(main, file)) return
-      const data = await captureViews(this.page, main)
+      const data = await captureViews(page, main)
       await writeFile(file, Buffer.from(data.split(',')[1], 'base64'))
     } finally {
       await main.dispose()

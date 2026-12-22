@@ -1745,6 +1745,46 @@
   gap: 2px;
 }
 
+/* A private window has a single label in the unpinned divider. The
+   39 pt from the address gap to New Tab includes the stack's top pixel. */
+.rule.private-heading {
+  height: 38px;
+  padding-bottom: 4px;
+  justify-content: space-between;
+  gap: 1px;
+}
+.private-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px 0 4px;
+  gap: 4px;
+  border-radius: 11px;
+  background: rgb(var(--rgb) / 0.012);
+  color: rgb(var(--rgb) / 0.29);
+  font-size: 11px;
+  font-weight: 590;
+  line-height: 14px;
+  letter-spacing: -0.02em;
+}
+.private-badge > :is(svg, [data-system-symbol]) {
+  color: rgb(var(--rgb) / 0.92);
+}
+.rule.private-heading .clear-button {
+  align-self: center;
+  flex: none;
+  padding-inline: 5px;
+  font-weight: 590;
+}
+.app.private-palette:not(.inactive) {
+  --tile-fill: rgb(255 255 255 / 0.115);
+  --tile-hover: rgb(255 255 255 / 0.175);
+  --active-fill: rgb(255 255 255 / 0.16);
+  --hover-fill: rgb(255 255 255 / 0.074);
+}
+.private-palette .new-tab:hover:not(.current) {
+  background: var(--hover-fill);
+}
 .standalone:not(.edge) {
   --gradient: linear-gradient(166deg, #e3e3f4, #e9e7f1) !important;
   background: var(--gradient);

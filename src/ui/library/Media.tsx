@@ -187,6 +187,12 @@ export function Media({ query }: { query: string }) {
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   })
+  if (s.options.mode === 'incognito')
+    return (
+      <Empty icon={<Image size={40} />} title={query ? 'No matching media' : 'Nothing here yet!'}>
+        Your regular Library and computer folders are hidden in Incognito.
+      </Empty>
+    )
   if (!local) return null
   return (
     <>

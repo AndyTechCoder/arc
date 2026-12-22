@@ -1,5 +1,5 @@
 import { maxEnabled } from '../../shared/max'
-import { FolderPlus, X } from 'lucide-react'
+import { EyeOff, FolderPlus, X } from 'lucide-react'
 import { type MouseEvent } from 'react'
 import type { ID, Space, TodayGroup, Workspace } from '../../shared/types'
 import {
@@ -14,6 +14,7 @@ import { closeTabs, revealItem } from '../browser/navigation'
 import { execute } from '../browser/actions'
 import { get, organize, request, update, useUI, toast, notifyError } from '../store'
 import { IconButton } from '../common/Controls'
+import { SystemSymbol } from '../common/SystemSymbol'
 import './today.css'
 
 function snapshot(data: Workspace, space: Space) {
@@ -109,6 +110,7 @@ const path =
 
 export function TodayDivider({ space }: { space: Space }) {
   const s = useUI()
+  const incognito = s.options.mode === 'incognito'
   const state = s.tidyToday?.[space.id]
   const busy = state && state.phase !== 'done'
   const offer =
@@ -120,11 +122,22 @@ export function TodayDivider({ space }: { space: Space }) {
   return (
     <div
       className={
-        'rule' + (offer ? ' with-tidy' : '') + (busy ? ' busy' : '') + (motion ? ' tidy-animating' : '')
+        'rule' +
+        (incognito ? ' private-heading' : '') +
+        (offer ? ' with-tidy' : '') +
+        (busy ? ' busy' : '') +
+        (motion ? ' tidy-animating' : '')
       }
       data-phase={state?.phase}
     >
-      {motion ? (
+      {incognito ? (
+        <span className="private-badge" data-tip="Tabs in this window are private">
+          <SystemSymbol name="incognitoBadge">
+            <EyeOff size={15} strokeWidth={1.6} aria-hidden />
+          </SystemSymbol>
+          Incognito
+        </span>
+      ) : motion ? (
         <svg className="tidy-wave" height="10" aria-hidden>
           <g transform="translate(0 5)">
             <g className="tidy-fade">
@@ -163,29 +176,31 @@ export function TodayDivider({ space }: { space: Space }) {
           <span className="tidy-divider" />
         </>
       )}
-      <IconButton
-        onClick={() => execute('clearToday')}
-        label="Clear Today tabs"
-        aria-label="Clear Unpinned Tabs"
-        action="clearToday"
-        className="clear-button"
-      >
-        {!offer && (
-          <svg
-            width="9"
-            height="11"
-            viewBox="0 0 9 11"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.25"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M4.5 1v9M1 6.5l3.5 3.5L8 6.5" />
-          </svg>
-        )}
-        Clear
-      </IconButton>
+      {(!incognito || space.today.length > 0) && (
+        <IconButton
+          onClick={() => execute('clearToday')}
+          label="Clear Today tabs"
+          aria-label="Clear Unpinned Tabs"
+          action="clearToday"
+          className="clear-button"
+        >
+          {!incognito && !offer && (
+            <svg
+              width="9"
+              height="11"
+              viewBox="0 0 9 11"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.25"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M4.5 1v9M1 6.5l3.5 3.5L8 6.5" />
+            </svg>
+          )}
+          Clear
+        </IconButton>
+      )}
     </div>
   )
 }
