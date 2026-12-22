@@ -243,10 +243,14 @@ export const promptLimit = 64 * 1024
 export type SheetRequest =
   | SitePrompt
   | { id: string; kind: 'stalled'; pageId: ID; guestId: number; title: string; origin: string }
+  | { id: string; kind: 'resubmit'; pageId: ID; guestId: number; origin: string }
   | { id: string; kind: 'quit' }
   | { id: string; kind: 'install'; name: string; icon?: string; access: string[]; guestId: number }
 export type SheetChoice = 'cancel' | 'accept' | 'suppress'
 export const sheetActionDelay = 500
+export function delayedSheet(sheet: SheetRequest) {
+  return sheet.kind === 'install' || sheet.kind === 'stalled' || sheet.kind === 'resubmit'
+}
 export interface TabPointer {
   grab?: { dx: number; dy: number; rowWidth: number; tileWidth?: number }
   point: { x: number; y: number }

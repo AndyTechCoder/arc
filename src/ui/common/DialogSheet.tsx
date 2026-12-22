@@ -1,13 +1,28 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Puzzle } from 'lucide-react'
-import { sheetActionDelay, promptLimit, type SheetRequest, type SheetChoice } from '../../shared/bridge'
+import {
+  delayedSheet,
+  sheetActionDelay,
+  promptLimit,
+  type SheetRequest,
+  type SheetChoice,
+} from '../../shared/bridge'
 import { dismiss, notifyError, request, useUI } from '../store'
 import './dialogSheet.css'
 
 type Install = Extract<SheetRequest, { kind: 'install' }>
 interface Props {
   variant:
-    'quit' | 'install' | 'delete' | 'rename' | 'export' | 'previews' | 'info' | 'prompt' | 'stalled'
+    | 'quit'
+    | 'install'
+    | 'delete'
+    | 'rename'
+    | 'export'
+    | 'previews'
+    | 'info'
+    | 'prompt'
+    | 'stalled'
+    | 'resubmit'
   title: string
   children?: ReactNode
   disabled?: boolean
@@ -45,7 +60,8 @@ function Illustration({
     variant === 'previews' ||
     variant === 'info' ||
     variant === 'prompt' ||
-    variant === 'stalled'
+    variant === 'stalled' ||
+    variant === 'resubmit'
   )
     return null
   const app = variant === 'quit' || variant === 'install'
@@ -100,7 +116,8 @@ export function DialogSheet({
   onCancel = dismiss,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
-  const single = variant === 'previews' || variant === 'info' || variant === 'stalled'
+  const single =
+    variant === 'previews' || variant === 'info' || variant === 'stalled' || variant === 'resubmit'
   const dark = useUI((s) =>
     s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
   )
@@ -185,8 +202,7 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
     void request('sheetAnswer', { id: sheet.id, choice: 'shown' })
       .then((ok) => {
         if (!live || !ok) return
-        if (sheet.kind === 'install' || sheet.kind === 'stalled')
-          timer = window.setTimeout(() => arm(true), sheetActionDelay)
+        if (delayedSheet(sheet)) timer = window.setTimeout(() => arm(true), sheetActionDelay)
         else arm(true)
       })
       .catch(notifyError)
@@ -212,6 +228,26 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
         notifyError(e)
       })
   }
+  if (sheet.kind === 'resubmit')
+    return (
+      <DialogSheet
+        variant="resubmit"
+        title="Confirm Form Resubmission"
+        action="Cancel"
+        onConfirm={() => answer('cancel')}
+        onCancel={() => answer('cancel')}
+        alternative={{ label: 'Continue', disabled: !armed, select: () => answer('accept') }}
+      >
+        <p>
+          This webpage requires data that you entered earlier in order to be properly displayed. You can
+          send this data again, but by doing so you will repeat any action this page previously
+          performed.
+        </p>
+        <div className="resubmit-origin" dir="ltr">
+          {sheet.origin}
+        </div>
+      </DialogSheet>
+    )
   if (sheet.kind === 'stalled')
     return (
       <DialogSheet

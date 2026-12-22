@@ -54,6 +54,7 @@ import { setPreviewVisible, watchPreview } from './previews'
 import { guestPreferences, launches, type Launch } from './guestInfo'
 import { watchResponsiveness } from './responsiveness'
 import { watchCertificateFailure } from './failedCertificate'
+import { reloadPage, watchSubmissions } from './resubmission'
 
 const mac = process.platform === 'darwin'
 
@@ -564,6 +565,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   watchResponsiveness(guest)
   watchCertificateFailure(guest)
   if (!file) {
+    watchSubmissions(guest)
     watchDisplay(ctx, guest, launch.pageId)
     applyPageFilters(guest, ctx.shared, launch.profileId)
     watchPrompts(guest, launch.pageId, () =>
@@ -687,8 +689,7 @@ export async function operateGuest(
         void guest
           .loadURL(launch.url, op === 'hardReload' ? { extraHeaders: 'Cache-Control: no-cache\n' } : {})
           .catch(() => {})
-      } else if (op === 'hardReload') guest.reloadIgnoringCache()
-      else guest.reload()
+      } else await reloadPage(ctx, guest, op === 'hardReload')
       break
     }
     case 'stop':

@@ -6,6 +6,7 @@ import {
   type SheetChoice,
   type SheetRequest,
   type SitePrompt,
+  delayedSheet,
   sheetActionDelay,
   promptLimit,
 } from '../shared/bridge'
@@ -58,11 +59,7 @@ export function answerSheet(
   if (choice !== 'cancel') {
     if (choice !== 'accept' && !(op.sheet.kind === 'quit' && choice === 'suppress')) return false
     if (op.shown === undefined || ctx.window.isDestroyed() || !ctx.window.isFocused()) return false
-    if (
-      (op.sheet.kind === 'install' || op.sheet.kind === 'stalled') &&
-      performance.now() - op.shown < sheetActionDelay
-    )
-      return false
+    if (delayedSheet(op.sheet) && performance.now() - op.shown < sheetActionDelay) return false
   }
   if (op.sheet.kind === 'prompt') {
     if (choice === 'accept' && (typeof value !== 'string' || value.length > promptLimit)) return false

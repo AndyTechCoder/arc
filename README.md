@@ -146,6 +146,8 @@ With **Tidy Downloads** enabled, Arc Rebuilt can give automatically saved docume
 
 Enable **Settings → Max → ChatGPT in the Command Bar** for ⌥⌘G, or type `gpt` followed by Tab in the Command Bar. Return opens the prompt on ChatGPT’s website. The prompt appears in the address and in local history. See [what is sent](docs/privacy.md#what-happens-when-you-type).
 
+A network error keeps its place in Back and Forward. Select **Details** for connection help. On a certificate warning, **Advanced** can show the issuer, subject and dates. A failed connection can’t be approved there. If reloading a page would send a form again, the browser asks first. Press Return or Escape to cancel. Choose **Continue** only if you intend to repeat the action.
+
 If the active page stops responding, **Wait** gives it time to recover. Return and Escape both wait. **Exit Page** can discard unsaved work. It’s available only when the page has its own renderer. If a tab crashes, click the inline **reload** link to resume browsing with its Back history intact.
 
 To investigate a slow page, open **Help → Troubleshooting → Open Task Manager**. Search by tab name, Profile or process ID. Double-click a tab to return to it. Right-click the table to change columns. **End Task** stops the selected page processes and can discard unsaved work. The tabs stay in the sidebar. Select a stopped tab and click **Reload** to use it again. See [which tasks can be stopped](docs/reference.md#task-manager) and [how usage is measured](docs/privacy.md#task-manager).

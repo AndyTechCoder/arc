@@ -16,6 +16,7 @@ import type {
 } from '../shared/nativePage'
 import type { WindowOptions } from '../shared/bridge'
 import { paintedFrame } from './paint'
+import { reloadPage } from './resubmission'
 import { canFocusChild, closingControls, focusChild, foreground } from './desktopFrame'
 import { webURL } from '../shared/urls'
 import { moveGuest, send, type WindowContext } from './windows'
@@ -428,7 +429,7 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
         })
       break
     case 'reload':
-      g.reload()
+      await reloadPage(ctx, g, false)
       break
     case 'stop':
       g.stop()

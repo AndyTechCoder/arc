@@ -259,7 +259,13 @@
   font-weight: 400;
   overflow-wrap: anywhere;
 }
-.dialog-sheet.stalled .sheet-actions button:disabled {
+.resubmit-origin {
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--sheet-subtle);
+}
+.dialog-sheet:is(.stalled, .resubmit) .sheet-actions button:disabled {
   opacity: 0.5;
 }
 .dialog-sheet.rename {

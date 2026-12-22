@@ -71,7 +71,7 @@ const problems: Record<number, FailureNotice | undefined> = {
   [-324]: { title: broken, message: '$host didn’t send any data.' },
   [-400]: {
     title: 'This site can’t be loaded from the cache',
-    message: 'Reloading could repeat an action you performed on $host.',
+    message: 'Press the reload button to resubmit the data needed to load the page.',
   },
   [-803]: { title: unreachable, message: '$host’s server IP address could not be found.', help: 'dns' },
 }

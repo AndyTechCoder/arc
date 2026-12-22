@@ -142,6 +142,10 @@ The **All Site Settings** Peek can also show Chromium’s count of bytes in quot
 
 ## Site access
 
+For a failed HTTPS navigation the browser can show the certificate’s subject, issuer and validity dates in **Advanced**. It reads them from the rejected top-level connection in memory. It neither contacts the site again to fetch them nor adds a trust exception. A new page navigation clears these details.
+
+Browser Reload checks whether the active document came from a form submission or an evicted cache entry. When it might repeat the action, the sheet identifies the origin. Continue requests a reload of that same document in Chromium. A browser window transfer, a changed active tab or navigation cancels a pending decision. The check remembers the request method in memory and doesn’t store form fields or upload contents. Chromium can keep submitted data in the live history entry until the tab is closed. Website scripts control their own requests.
+
 When a website calls `window.prompt()`, a browser dialog shows the requesting origin above the question. **OK** returns your text to that page. **Cancel** or Escape returns no answer. The browser does not write the response to its history or saved entries. The site can use or store an answer you submit. Keep passwords and payment details out of these prompts.
 
 Only the active top-level HTTP or HTTPS document can ask. A sandbox policy that blocks modals also blocks the question. A repeated prompt offers **Prevent this page from asking again** for the rest of that document’s lifetime. Switching tabs or navigating away cancels the pending question.

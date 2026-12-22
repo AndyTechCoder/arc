@@ -1,4 +1,5 @@
 import { promptPolicy } from './sitePrompt'
+import { mainRequest } from './resubmission'
 import { FiltersEngine, Request } from '@ghostery/adblocker'
 import type { FeaturesUpdate } from '@ghostery/adblocker-content'
 import { app, net, type Session, type WebContents } from 'electron'
@@ -153,7 +154,10 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
   ses.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     (request, callback) => {
-      if (request.resourceType === 'mainFrame') return callback({})
+      if (request.resourceType === 'mainFrame') {
+        if (request.webContents) mainRequest(request.webContents, request.method)
+        return callback({})
+      }
       let cancel = false
       try {
         const contents = request.webContents
