@@ -27,7 +27,9 @@ test('direct mail links use the chosen web app after restart, including links in
   await enroll(d)
   await expect(card).toHaveAccessibleName('Allow ' + host + ' to open all email links?')
   await d.snap(info.outputPath('mail-handler.png'))
-  await d.page.keyboard.press('Escape')
+  // The registering document can own keyboard focus before the first
+  // click. Deliver Escape through Electron's actual guest input path.
+  await d.guestKey('Escape')
   await expect(card).toHaveCount(0)
   expect((await d.snapshot()).profiles[0].sites[origin]?.handlers).toBeUndefined()
   await enroll(d)
