@@ -11,6 +11,7 @@ import { HistoryReader } from './historyReader'
 import { atomicWrite, atomicWriteInParts } from './atomic'
 import { forgetSwitch } from './arcSwitch/receipts'
 import { SidebarChunks } from './sidebarChunks'
+import { SidebarValidation } from './sidebarValidation'
 import { SidebarBackups } from './backups'
 import { join } from 'node:path'
 import { commandLimit, queryHash, type CommandChoice } from './commandChoices'
@@ -37,6 +38,7 @@ export class WorkspaceStore {
   private timer?: NodeJS.Timeout
   private dirty = false
   private chunks = new SidebarChunks()
+  private validation = new SidebarValidation()
   private saving?: AbortController
   private backedUp = false
   private warned = false
@@ -98,16 +100,7 @@ export class WorkspaceStore {
     if (revision !== this.revision) return this.snapshot()
     try {
       const next = applyWorkspacePatches(this.data, patches)
-      // Reject a malformed transaction before broadcasting to other windows or
-      // replacing the durable tree. Text edits and drawing points cannot affect
-      // the sidebar's references, and can arrive many times per animation frame.
-      if (
-        patches.some(
-          (p) =>
-            p.path.length < 2 || !['docs', 'settings', 'boosts', 'media'].includes(String(p.path[0])),
-        )
-      )
-        validateWorkspace(next)
+      this.validation.check(next, this.data, patches)
       if (this.backups && next.profiles !== this.data.profiles) {
         for (const { id } of this.data.profiles)
           if (!next.profiles.some((profile) => profile.id === id)) this.removedProfiles.add(id)
@@ -179,7 +172,7 @@ export class WorkspaceStore {
     const controller = (this.saving = new AbortController())
     const snapshot = this.data
     try {
-      validateWorkspace(snapshot)
+      this.validation.check(snapshot)
       await atomicWriteInParts(file, this.chunks.encode(snapshot), controller.signal)
       // A newer edit can arrive between chunks. Only a save of the current
       // revision may clear dirty state or purge removed Profiles' backups.
@@ -207,7 +200,7 @@ export class WorkspaceStore {
     this.chunks.clear()
     if (!this.dirty && existsSync(this.file)) return true
     try {
-      validateWorkspace(this.data)
+      this.validation.check(this.data)
       atomicWrite(this.file, JSON.stringify(this.data))
       this.saved()
       return true

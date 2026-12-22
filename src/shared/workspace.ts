@@ -15,7 +15,7 @@ import type {
   Theme,
   Workspace,
 } from './types'
-import { isDraft, original } from 'immer'
+import { current as snapshot, isDraft, original } from 'immer'
 import { editArchive, readArchive } from './archivePatches'
 import { maxDefaults } from './max'
 import { pageLabel } from './tabTitles'
@@ -276,18 +276,45 @@ export function tabsIn(
   return ids.filter((id) => data.items[id]?.kind === 'tab')
 }
 
+// Looking up one tab must not create drafts for every item in its Space.
+// Read the current arrays, including any inserts made earlier in this edit.
+function readIds(ids: ID[]) {
+  return isDraft(ids) ? snapshot(ids) : ids
+}
+
+export function tabInSpace(data: Workspace, space: Space, id: ID) {
+  if (!tabById(data, id)) return false
+  if (
+    readIds(space.pinned).includes(id) ||
+    readIds(space.today).includes(id) ||
+    readIds(profileFor(data, space).favorites).includes(id)
+  )
+    return true
+  const items = isDraft(data.items) ? snapshot(data.items) : data.items
+  function inside(ids: ID[]): boolean {
+    for (const key of ids) {
+      const row = items[key]
+      if (row?.kind === 'folder' && (row.children.includes(id) || inside(row.children))) return true
+    }
+    return false
+  }
+  return inside(readIds(space.pinned))
+}
+
 export function locate(
   data: Workspace,
   id: ID,
   preferredSpace = data.lastSpaceId,
 ): Position | undefined {
   const search = (ids: ID[], pos: Position): Position | undefined => {
-    const index = ids.indexOf(id)
+    const rows = readIds(ids)
+    const index = rows.indexOf(id)
     if (index !== -1) {
       const groupId = pos.zone === 'today' && tabById(data, id)?.todayGroup?.id
       return groupId ? { ...pos, index, groupId } : { ...pos, index }
     }
-    for (const child of ids) {
+    if (pos.zone !== 'pinned') return
+    for (const child of rows) {
       const item = data.items[child]
       if (item?.kind === 'folder') {
         const found = search(item.children, { ...pos, folderId: child })
@@ -397,7 +424,7 @@ function setZone(tab: Tab, pinned: boolean) {
 export function selectTab(data: Workspace, id: ID, spaceId: ID, pageId?: ID, now = Date.now()) {
   const tab = tabById(data, id)
   const space = spaceById(data, spaceId)
-  if (!tab || !tabsIn(data, space).includes(id)) return
+  if (!tab || !tabInSpace(data, space, id)) return
   tab.lastActive = now
   if (tab.unread) delete tab.unread
   if (tab.sleeping) delete tab.sleeping
@@ -448,7 +475,7 @@ function chooseNext(data: Workspace, space: Space, excluding: ID[] = []) {
 
 export function repairSelections(data: Workspace) {
   for (const s of data.spaces) {
-    if (s.activeId && !tabsIn(data, s).includes(s.activeId)) chooseNext(data, s)
+    if (s.activeId && !tabInSpace(data, s, s.activeId)) chooseNext(data, s)
   }
 }
 
@@ -855,6 +882,42 @@ export function splitApart(data: Workspace, tabId: ID, spaceId: ID) {
   selectTab(data, id, spaceId)
 }
 
+// Full validation shares the page ID set between all tabs. A local
+// edit with unchanged page identities can validate just the edited tab.
+export function validateTab(item: Tab, pages = new Set<ID>()) {
+  if (
+    item.kind !== 'tab' ||
+    !item.pages.length ||
+    item.pages.length > MAX_PANES ||
+    item.pages.length !== item.weights.length ||
+    !['horizontal', 'vertical'].includes(item.axis) ||
+    item.weights.some((w) => !Number.isFinite(w) || w < 0) ||
+    Math.abs(item.weights.reduce((a, b) => a + b, 0) - 1) > 0.00001 ||
+    !item.pages.some((p) => p.id === item.activePage)
+  )
+    throw Error('Invalid split')
+  if (
+    item.todayGroup &&
+    (typeof item.todayGroup.id !== 'string' ||
+      !item.todayGroup.id ||
+      typeof item.todayGroup.title !== 'string' ||
+      !item.todayGroup.title.trim() ||
+      item.todayGroup.title.length > 160 ||
+      item.pages.some((page) => !!page.home))
+  )
+    throw Error('Invalid Today tab group')
+  for (const page of item.pages) {
+    if (
+      !page.id ||
+      pages.has(page.id) ||
+      !(documentURL(page.url) || internalURL(page.url)) ||
+      (page.home && !documentURL(page.home.url) && !internalURL(page.home.url))
+    )
+      throw Error('Invalid page')
+    pages.add(page.id)
+  }
+}
+
 // Validate on disk reads and imports. Workspaces form a forest. Shared favorites
 // live once under a profile even when several spaces use that same profile.
 export function validateWorkspace(data: Workspace) {
@@ -885,37 +948,7 @@ export function validateWorkspace(data: Workspace) {
       if (!folders) throw Error('Invalid folder position')
       item.children.forEach((child) => visit(child, true, depth + 1))
     } else {
-      if (
-        item.kind !== 'tab' ||
-        !item.pages.length ||
-        item.pages.length > MAX_PANES ||
-        item.pages.length !== item.weights.length ||
-        !['horizontal', 'vertical'].includes(item.axis) ||
-        item.weights.some((w) => !Number.isFinite(w) || w < 0) ||
-        Math.abs(item.weights.reduce((a, b) => a + b, 0) - 1) > 0.00001 ||
-        !item.pages.some((p) => p.id === item.activePage)
-      )
-        throw Error('Invalid split')
-      if (
-        item.todayGroup &&
-        (typeof item.todayGroup.id !== 'string' ||
-          !item.todayGroup.id ||
-          typeof item.todayGroup.title !== 'string' ||
-          !item.todayGroup.title.trim() ||
-          item.todayGroup.title.length > 160 ||
-          item.pages.some((page) => !!page.home))
-      )
-        throw Error('Invalid Today tab group')
-      for (const page of item.pages) {
-        if (
-          !page.id ||
-          pages.has(page.id) ||
-          !(documentURL(page.url) || internalURL(page.url)) ||
-          (page.home && !documentURL(page.home.url) && !internalURL(page.home.url))
-        )
-          throw Error('Invalid page')
-        pages.add(page.id)
-      }
+      validateTab(item, pages)
     }
   }
   for (const profile of data.profiles) {
@@ -926,7 +959,7 @@ export function validateWorkspace(data: Workspace) {
     if (!data.profiles.some((p) => p.id === s.profileId)) throw Error('Invalid profile reference')
     s.pinned.forEach((id) => visit(id, true))
     s.today.forEach((id) => visit(id, false))
-    if (s.activeId && !tabsIn(data, s).includes(s.activeId)) throw Error('Invalid selection')
+    if (s.activeId && !tabInSpace(data, s, s.activeId)) throw Error('Invalid selection')
   }
   if (Object.keys(data.items).length !== seen.size) throw Error('Orphaned items')
   return data

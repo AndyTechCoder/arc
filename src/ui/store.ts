@@ -25,7 +25,7 @@ import {
   profileFor,
   spaceById,
   tabById,
-  tabsIn,
+  tabInSpace,
   descendants,
   uid,
 } from '../shared/workspace'
@@ -294,15 +294,19 @@ export function promotionSpace(s = state) {
   return target || spaceById(s.data, s.spaceId)
 }
 
-export function current(s = state) {
-  const space = spaceById(s.data, s.spaceId)
-  const profile = profileFor(s.data, space, s.options)
+function selection(s: BrowserState, data: Workspace) {
+  const space = spaceById(data, s.spaceId)
+  const profile = profileFor(data, space, s.options)
   const id = s.selected[space.id] === undefined ? space.activeId : s.selected[space.id]
-  const tab = s.options.mode === 'little' ? undefined : tabById(s.data, id)
+  const tab = s.options.mode === 'little' ? undefined : tabById(data, id)
   const primary = s.little ?? (tab && activePage(tab))
   const page = s.peek ?? primary
   const status = page && s.awake[page.id]
   return { space, profile, tab, primary, page, status }
+}
+
+export function current(s = state) {
+  return selection(s, s.data)
 }
 
 export function pageMenuState(s: BrowserState): PageMenu {
@@ -412,31 +416,31 @@ export function wake(s: BrowserState, page: Page, profileId: ID) {
 
 function reconcile(s: BrowserState) {
   if (s.options.mode === 'settings') return
-  pruneListings(s.data, s.layout)
+  // Only transient UI changes here. Read the committed tree directly,
+  // including when reconciling a foreign patch or a restored window.
+  const data = isDraft(s.data) ? original(s.data)! : s.data
+  pruneListings(data, s.layout)
   for (const id of Object.keys(s.layout.folders))
-    if (s.data.items[id]?.kind !== 'folder') delete s.layout.folders[id]
+    if (data.items[id]?.kind !== 'folder') delete s.layout.folders[id]
   for (const id of Object.keys(s.layout.collapsed))
-    if (!s.data.spaces.some((sp) => sp.id === id)) delete s.layout.collapsed[id]
-  if (!s.data.spaces.some((space) => space.id === s.spaceId)) s.spaceId = s.data.spaces[0].id
-  const { space, profile } = current(s)
+    if (!data.spaces.some((sp) => sp.id === id)) delete s.layout.collapsed[id]
+  if (!data.spaces.some((space) => space.id === s.spaceId)) s.spaceId = data.spaces[0].id
+  const { space, profile } = selection(s, data)
   if (
     s.instant &&
-    (!s.data.settings.instantLinks ||
-      !s.data.spaces.some((sp) => sp.id === s.instant?.spaceId && sp.profileId === s.instant.profileId))
+    (!data.settings.instantLinks ||
+      !data.spaces.some((sp) => sp.id === s.instant?.spaceId && sp.profileId === s.instant.profileId))
   )
     s.instant = undefined
   if (s.multi.length) {
-    const members = new Set([...profile.favorites, ...descendants(s.data, space.pinned), ...space.today])
+    const members = new Set([...profile.favorites, ...descendants(data, space.pinned), ...space.today])
     if (s.multi.some((id) => !members.has(id))) s.multi = s.multi.filter((id) => members.has(id))
   }
   if (s.multiAnchor && !s.multi.includes(s.multiAnchor)) s.multiAnchor = undefined
   const selectedId = s.selected[space.id]
-  if (
-    selectedId &&
-    (!tabsIn(s.data, space).includes(selectedId) || tabById(s.data, selectedId)?.sleeping)
-  )
+  if (selectedId && (!tabInSpace(data, space, selectedId) || tabById(data, selectedId)?.sleeping))
     s.selected[space.id] = space.activeId
-  const { tab } = current(s)
+  const { tab } = selection(s, data)
   if (
     s.concealedPin &&
     (s.concealedPin !== tab?.id ||
@@ -454,18 +458,18 @@ function reconcile(s: BrowserState) {
         : !tab?.pages.some((p) => p.id === s.status?.pageId))
   )
     s.status = undefined
-  if (s.find && current(s).page?.id !== s.find.pageId) s.find = undefined
+  if (s.find && selection(s, data).page?.id !== s.find.pageId) s.find = undefined
   if (s.peekClose && s.peekClose.id !== s.peek?.id) s.peekClose = undefined
-  if (s.toast?.retry && current(s).page?.id !== s.toast.retry.pageId) s.toast = undefined
-  if (s.toast?.restored && !tabById(s.data, s.toast.restored)) s.toast = undefined
+  if (s.toast?.retry && selection(s, data).page?.id !== s.toast.retry.pageId) s.toast = undefined
+  if (s.toast?.restored && !tabById(data, s.toast.restored)) s.toast = undefined
   const panel = s.panel
   if (panel?.kind === 'navigationMenu') {
-    const active = current(s).page
+    const active = selection(s, data).page
     if (active?.id !== panel.id || active.url !== panel.url) hidePanel(s)
   }
   if (panel?.kind === 'switcher') {
     const remaining = panel.ids.filter(
-      (id) => s.data.items[id]?.kind === 'tab' && !tabById(s.data, id)?.sleeping,
+      (id) => data.items[id]?.kind === 'tab' && !tabById(data, id)?.sleeping,
     )
     if (!remaining.length) hidePanel(s)
     else if (remaining.length !== panel.ids.length) {
@@ -474,20 +478,20 @@ function reconcile(s: BrowserState) {
       panel.ids = remaining
     }
   }
-  if (s.toast?.deletedFolder && s.data.items[s.toast.deletedFolder]) s.toast = undefined
+  if (s.toast?.deletedFolder && data.items[s.toast.deletedFolder]) s.toast = undefined
   if (s.closedFolders.length) {
-    const remaining = s.closedFolders.filter((record) => canReopenFolder(s.data, record))
+    const remaining = s.closedFolders.filter((record) => canReopenFolder(data, record))
     if (remaining.length !== s.closedFolders.length) s.closedFolders = remaining
   }
   if (s.closedPins.length) {
     const remaining = s.closedPins.filter((entry) => {
-      const item = tabById(s.data, entry.id)
+      const item = tabById(data, entry.id)
       if (!item?.sleeping || item.pages.length !== entry.pages.length) return false
-      const pos = locate(s.data, item.id, entry.spaceId)
+      const pos = locate(data, item.id, entry.spaceId)
       return (
         !!pos &&
         pos.zone !== 'today' &&
-        spaceById(s.data, pos.spaceId).profileId === entry.profileId &&
+        spaceById(data, pos.spaceId).profileId === entry.profileId &&
         item.pages.every(
           (p, i) => p.id === entry.pages[i].id && p.home?.url === entry.pages[i].home?.url,
         )
@@ -498,20 +502,15 @@ function reconcile(s: BrowserState) {
   for (const [id, history] of Object.entries(s.webUIHistory)) {
     if (pageById(s, id)?.url !== history.entries[history.index]?.url) delete s.webUIHistory[id]
   }
-  // Reconciliation only changes transient UI. Read the post-commit
-  // workspace without asking Immer for a proxy for every tab and page.
-  const live = livePages(
-    isDraft(s.data) ? original(s.data)! : s.data,
-    isDraft(s.awake) ? original(s.awake)! : s.awake,
-  )
+  const live = livePages(data, isDraft(s.awake) ? original(s.awake)! : s.awake)
   for (const [owner, preview] of Object.entries(s.parked)) {
-    const parent = tabById(s.data, owner)
-    const pos = parent && locate(s.data, owner, s.spaceId)
+    const parent = tabById(data, owner)
+    const pos = parent && locate(data, owner, s.spaceId)
     if (
       !parent ||
       parent.sleeping ||
       !pos ||
-      spaceById(s.data, pos.spaceId).profileId !== s.awake[preview.id]?.profileId
+      spaceById(data, pos.spaceId).profileId !== s.awake[preview.id]?.profileId
     ) {
       delete s.parked[owner]
     } else live.add(preview.id)
@@ -534,7 +533,7 @@ function reconciled(next: BrowserState) {
   return produce(next, (s) => {
     reconcile(s)
     const before = current(state).tab?.id
-    if (state.spaceId !== s.spaceId || before !== current(s).tab?.id) {
+    if (state.spaceId !== s.spaceId || before !== selection(s, next.data).tab?.id) {
       s.previousTabs = [
         { spaceId: state.spaceId, id: before },
         ...state.previousTabs.filter((tab) => tab.id !== before),
