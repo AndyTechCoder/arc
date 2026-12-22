@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       mac_checks:
-        description: Run focused Mac dialog, download, page zoom and suspension checks
+        description: Run focused Mac UI, download, zoom and suspension checks
         type: boolean
         default: false
       mac_runner:
@@ -296,7 +296,20 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
+      - name: Measure sidebar alignment at the reference size
+        if: inputs.mac_checks
+        env:
+          ARC_TYPE_SAMPLES: '1'
+          ARC_DETAIL_SAMPLES: '1'
+        run: node_modules/.bin/playwright test sidebarDetails.spec.ts -g 'the last Space' --retries=0 --output=test-detail
+      - uses: actions/upload-artifact@v6
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        with:
+          name: macOS-sidebar-samples
+          path: test-detail/**/*.png
+          retention-days: 7
       - name: Exercise the native Save Page As sheet
+        if: ${{ !cancelled() }}
         run: node_modules/.bin/playwright test savePage.spec.ts --retries=0 --output=test-sheet
       # If the dialog fails, time the same system service in an independent
       # Cocoa process on this runner. No chooser is shown or path selected.
@@ -322,7 +335,7 @@ jobs:
         run: node_modules/.bin/playwright test downloadProgress.spec.ts downloads.spec.ts --retries=0 --output=test-downloads
       - name: Check page zoom and pinch gestures
         if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test pageZoom.spec.ts --retries=0 --output=test-zoom
+        run: node_modules/.bin/playwright test pageZoom.spec.ts hoverCard.spec.ts frameMenu.spec.ts --retries=0 --output=test-zoom
       - name: Check background page suspension
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test backgroundPage.spec.ts --retries=0 --output=test-bg
@@ -332,6 +345,7 @@ jobs:
           name: mac-checks
           path: |
             test-sheet/**/error-context.md
+            test-detail/**/error-context.md
             test-bg/**/error-context.md
             test-zoom/**/error-context.md
             test-downloads/**/error-context.md

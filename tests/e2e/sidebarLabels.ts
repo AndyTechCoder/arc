@@ -11,6 +11,7 @@ export async function sampleSidebarLabels(page: Page, info: TestInfo) {
     { name: 'new', selector: '.new-tab-label', start: 390, step: 5, gap: -0.02 },
     { name: 'title', selector: '.pinned .side-row.tab .row-title', start: 350, step: 5, gap: -0.01 },
   ]
+  if (process.env.ARC_DETAIL_SAMPLES === '1') await sampleNotice(page, info)
   for (const source of sources) {
     await page.evaluate(({ selector, name, start, step, gap }) => {
       const current = document.querySelector<HTMLElement>('.sidebar ' + selector)!
@@ -49,6 +50,48 @@ export async function sampleSidebarLabels(page: Page, info: TestInfo) {
       })
     } finally {
       await page.evaluate(() => document.getElementById('sidebar-samples')?.remove())
+    }
+  }
+}
+
+// Preserve the exact grid centering of the live button. On a 1× panel
+// even a fractional text advance can move a whole stem to the next pixel.
+async function sampleNotice(page: Page, info: TestInfo) {
+  for (let sheet = 0; sheet < 15; sheet++) {
+    await page.evaluate((sheet) => {
+      const current = document.querySelector<HTMLElement>('.sidebar .build-message')!
+      const style = getComputedStyle(current)
+      const grid = document.createElement('div')
+      grid.id = 'notice-samples'
+      grid.style.cssText =
+        'position:fixed;inset:0;pointer-events:none;z-index:10000;display:grid;grid-template-columns:repeat(4,263px);grid-auto-rows:24px;align-content:start;background:#58565e'
+      for (let i = 0; i < 100; i++) {
+        const sample = current.cloneNode(true) as HTMLElement
+        sample.style.fontFamily = style.fontFamily
+        sample.style.fontSize = style.fontSize
+        sample.style.lineHeight = style.lineHeight
+        sample.style.setProperty(
+          '-webkit-font-smoothing',
+          style.getPropertyValue('-webkit-font-smoothing'),
+        )
+        sample.style.color = 'white'
+        sample.style.fontWeight = String(420 + 5 * Math.floor(i / 10))
+        sample.style.letterSpacing = ((i % 10) - 9) * 0.001 + 'em'
+        sample.style.wordSpacing = (Math.floor(sheet / 3) - 2) * 0.2 + 'px'
+        const shift = ((sheet % 3) - 1) * 0.5
+        sample.style.paddingLeft = 8 + shift + 'px'
+        sample.style.paddingRight = 8 - shift + 'px'
+        grid.appendChild(sample)
+      }
+      document.body.append(grid)
+    }, sheet)
+    try {
+      await page.screenshot({
+        path: info.outputPath('sidebar-notice-' + sheet + '.png'),
+        clip: { x: 0, y: 0, width: 1052, height: 600 },
+      })
+    } finally {
+      await page.evaluate(() => document.getElementById('notice-samples')?.remove())
     }
   }
 }
