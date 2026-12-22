@@ -8,6 +8,7 @@ import { instantLinks, stopInstant } from './instantLinks'
 import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
 import { extensionMenu } from './extensionMenu'
+import { extensionMembershipChanged } from './extensionTabs'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { importArchive, cancelArchiveImport } from './archiveImport'
 import { importChoices, cancelChoiceImport } from './commandImport'
@@ -728,6 +729,7 @@ export function serveIPC(
     event.returnValue = response
     if (!response) {
       broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
+      extensionMembershipChanged(ctx, patches)
       if (
         patches.some(
           (p) => p.path[0] === 'profiles' && ['sites', 'blockedPermissions'].includes(String(p.path[2])),

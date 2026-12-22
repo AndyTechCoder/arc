@@ -1,0 +1,345 @@
+import { addStudioProfile } from './studio'
+import { applicationAction, focusNativeWindow } from './nativeMenu'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { test, expect, type Desktop } from './browser'
+
+async function notebook(d: Desktop, secondProfile = false) {
+  await d.skip()
+  if (secondProfile) await addStudioProfile(d)
+  const directory = join(d.profile, 'Notebook')
+  await mkdir(directory)
+  await writeFile(
+    join(directory, 'manifest.json'),
+    JSON.stringify({
+      manifest_version: 3,
+      name: 'Notebook',
+      version: '1.0',
+      permissions: ['tabs'],
+      options_page: 'options.html',
+    }),
+  )
+  await writeFile(
+    join(directory, 'options.html'),
+    '<!doctype html><title>Notebook</title><p>Notebook settings</p>',
+  )
+  await d.app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  }, directory)
+  const profileId = (await d.snapshot()).profiles[0].id
+  const id = await d.page.evaluate(async (profileId) => {
+    const list = await window.arc.request('extensions', { op: 'add', profileId })
+    return list.find((item) => item.name === 'Notebook')!.id
+  }, profileId)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const opening = d.app.waitForEvent('window')
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'options', profileId, id }),
+    { profileId, id },
+  )
+  const options = await opening
+  await expect(options.getByText('Notebook settings')).toBeVisible()
+  return options
+}
+
+test('a background extension tab keeps its opener active and reports the real selection and sidebar positions', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  expect(first).toMatchObject({ url: d.url, active: true })
+  const second = await options.evaluate(
+    async (url) => chrome.tabs.create({ url, active: false }),
+    d.url + 'content-sample',
+  )
+  expect(second.active).toBe(false)
+  const focused = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  expect(focused).toMatchObject({ id: first.id, index: 1 })
+  const tabs = () =>
+    options.evaluate(async () =>
+      (await chrome.tabs.query({})).map(({ id, active, highlighted, index, pinned }) => ({
+        id,
+        active,
+        highlighted,
+        index,
+        pinned,
+      })),
+    )
+  await expect.poll(tabs).toEqual([
+    { id: second.id, active: false, highlighted: false, index: 0, pinned: false },
+    { id: first.id, active: true, highlighted: true, index: 1, pinned: false },
+  ])
+  await options.evaluate(async (id) => chrome.tabs.update(id!, { active: true }), second.id)
+  await d.ready('Document rules')
+  await expect.poll(tabs).toEqual([
+    { id: second.id, active: true, highlighted: true, index: 0, pinned: false },
+    { id: first.id, active: false, highlighted: false, index: 1, pinned: false },
+  ])
+  await options.evaluate(async (id) => chrome.tabs.remove(id!), second.id)
+  await d.ready('Hotel de Russie')
+  await expect
+    .poll(tabs)
+    .toEqual([{ id: first.id, active: true, highlighted: true, index: 0, pinned: false }])
+})
+
+test('extension pinning, explicit positions and an initially blank tab share the browser sidebar order', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  const before = await d.snapshot()
+  const pin = await options.evaluate(
+    (url) => chrome.tabs.create({ url, active: false, pinned: true }),
+    d.url + 'content-sample',
+  )
+  expect(pin).toMatchObject({ index: 0, pinned: true, active: false })
+  const last = await options.evaluate(() => chrome.tabs.create({ active: false, index: 50 }))
+  expect(last).toMatchObject({ index: 2, pinned: false, active: false })
+  const middle = await options.evaluate(
+    (url) => chrome.tabs.create({ url, active: false, index: 2 }),
+    d.url + 'notebook',
+  )
+  expect(middle.index).toBe(2)
+  const order = () =>
+    options.evaluate(async () => (await chrome.tabs.query({})).map(({ id, index }) => [id, index]))
+  await expect.poll(order).toEqual([
+    [pin.id, 0],
+    [first.id, 1],
+    [middle.id, 2],
+    [last.id, 3],
+  ])
+  expect(
+    await options.evaluate(async () => (await chrome.tabs.query({ pinned: true })).map((tab) => tab.id)),
+  ).toEqual([pin.id])
+  const after = await d.snapshot()
+  expect(after.spaces[0].pinned).toHaveLength(before.spaces[0].pinned.length + 1)
+  expect(after.items[after.spaces[0].pinned.at(-1)!]).toMatchObject({
+    kind: 'tab',
+    pages: [{ url: d.url + 'content-sample' }],
+  })
+  await options.evaluate(({ id, url }) => chrome.tabs.update(id!, { url, active: true }), {
+    id: last.id,
+    url: d.url + 'content-sample',
+  })
+  await d.ready('Document rules')
+  await expect
+    .poll(() =>
+      options.evaluate(async () => (await chrome.tabs.query({ active: true })).map((tab) => tab.id)),
+    )
+    .toEqual([last.id])
+  await options.evaluate(() => {
+    document.title = 'Watching'
+    chrome.tabs.onUpdated.addListener((id, changes) => {
+      if (changes.pinned !== undefined) document.title = 'Pin ' + id + ' ' + changes.pinned
+    })
+  })
+  await focusNativeWindow(d, d.page)
+  await applicationAction(d, 'pin')
+  await expect(options).toHaveTitle('Pin ' + last.id + ' true')
+  await expect
+    .poll(() =>
+      options.evaluate(async () => (await chrome.tabs.query({ pinned: true })).map((tab) => tab.id)),
+    )
+    .toEqual([pin.id, last.id])
+})
+
+test('an extension opens a separate window with its own selection and closes only that Profile window', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  const opening = d.app.waitForEvent('window')
+  const browser = await options.evaluate(
+    (url) =>
+      chrome.windows.create({
+        url: [url + 'next?item=one', url + 'content-sample'],
+        width: 830,
+        height: 530,
+      }),
+    d.url,
+  )
+  expect(browser.id).toBeGreaterThan(0)
+  expect(browser.id).not.toBe(first.windowId)
+  const main = d.page
+  d.page = await opening
+  await d.ready('A postcard from Rome')
+  await focusNativeWindow(d, d.page)
+  const here = () =>
+    options.evaluate(async () =>
+      (await chrome.tabs.query({ currentWindow: true })).map((tab) => tab.windowId),
+    )
+  await expect.poll(here).toEqual([browser.id, browser.id])
+  expect(
+    await options.evaluate(async () =>
+      (await chrome.tabs.query({ lastFocusedWindow: false })).map((tab) => tab.id),
+    ),
+  ).toEqual([first.id])
+  const active = () =>
+    options.evaluate(async () =>
+      (await chrome.tabs.query({ active: true }))
+        .map(({ windowId, index }) => [windowId, index])
+        .sort((a, b) => a[0] - b[0]),
+    )
+  await expect.poll(active).toEqual([
+    [first.windowId, 0],
+    [browser.id, 0],
+  ])
+  const tabs = await options.evaluate(async (windowId) => chrome.tabs.query({ windowId }), browser.id)
+  expect(tabs.map((tab) => [tab.url, tab.active])).toEqual([
+    [d.url + 'next?item=one', true],
+    [d.url + 'content-sample', false],
+  ])
+  await options.evaluate((id) => chrome.tabs.update(id!, { active: true }), tabs[1].id)
+  await d.ready('Document rules')
+  await expect.poll(active).toEqual([
+    [first.windowId, 0],
+    [browser.id, 1],
+  ])
+  expect(
+    await options.evaluate(async () => (await chrome.tabs.query({ index: 1 })).map((tab) => tab.id)),
+  ).toEqual([tabs[1].id])
+  const populated = await options.evaluate(
+    async (id) =>
+      (await chrome.windows.get(id!, { populate: true })).tabs?.map(({ active, url }) => [active, url]),
+    browser.id,
+  )
+  expect(populated).toEqual([
+    [false, d.url + 'next?item=one'],
+    [true, d.url + 'content-sample'],
+  ])
+  await options.evaluate((id) => chrome.windows.remove(id), first.windowId)
+  expect(main.isClosed()).toBe(false)
+  expect(await active()).toEqual([
+    [first.windowId, 0],
+    [browser.id, 1],
+  ])
+  const closed = d.page.waitForEvent('close')
+  await options.evaluate((id) => chrome.windows.remove(id!), browser.id)
+  await closed
+  d.page = main
+  await d.ready('Hotel de Russie')
+  await expect.poll(active).toEqual([[first.windowId, 0]])
+  await expect.poll(here).toEqual([first.windowId])
+})
+
+test('tabs.update writes through to pins and sound without losing a concurrent request', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  const before = await d.snapshot()
+  const changed = await options.evaluate(async (id) => {
+    await Promise.all([
+      chrome.tabs.update(id!, { pinned: true }),
+      chrome.tabs.update(id!, { muted: true }),
+    ])
+    return chrome.tabs.get(id!)
+  }, first.id)
+  expect(changed).toMatchObject({ pinned: true, mutedInfo: { muted: true } })
+  const after = await d.snapshot()
+  expect(after.spaces[0].pinned.length).toBe(before.spaces[0].pinned.length + 1)
+  expect(after.items[after.spaces[0].pinned.at(-1)!]).toMatchObject({
+    kind: 'tab',
+    pages: [{ url: d.url, muted: true }],
+  })
+  const restored = await options.evaluate(
+    (id) => chrome.tabs.update(id!, { pinned: false, muted: false }),
+    first.id,
+  )
+  expect(restored).toMatchObject({ pinned: false, mutedInfo: { muted: false } })
+  expect((await d.snapshot()).spaces[0].pinned).toEqual(before.spaces[0].pinned)
+})
+
+test('removing one extension tab preserves a draft in its sibling split pane', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  await focusNativeWindow(d, d.page)
+  await d.guest('document.querySelector("input").value="keep this draft"')
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const active = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  expect(active.url).toBe(d.url + 'next')
+  await options.evaluate((id) => chrome.tabs.remove(id!), active.id)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('keep this draft')
+  await expect(d.page.locator('.page-frame.visible')).toHaveCount(1)
+})
+
+test('cancelling an extension close preserves the document, its ID and future removal notification', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const first = await options.evaluate(async () => {
+    document.title = 'Still open'
+    chrome.tabs.onRemoved.addListener((id) => (document.title += ' ' + id))
+    return (await chrome.tabs.query({ active: true }))[0]
+  })
+  await focusNativeWindow(d, d.page)
+  await d.app.evaluate(({ dialog }) => {
+    let keep = true
+    dialog.showMessageBoxSync = () => {
+      if (!keep) return 1
+      keep = false
+      return 0
+    }
+  })
+  await d.guestClick('input')
+  await d.guest(`document.querySelector("input").value="unsent"
+    window.reviews=0
+    window.onbeforeunload=()=>{window.reviews++;return "draft"}
+    true`)
+  const close = () => options.evaluate((id) => chrome.tabs.remove(id!), first.id)
+  await close()
+  await expect.poll(() => d.guest('window.reviews')).toBe(1)
+  expect(await d.guest('document.querySelector("input").value')).toBe('unsent')
+  expect(await options.evaluate((id) => chrome.tabs.get(id!), first.id)).toMatchObject({
+    id: first.id,
+    active: true,
+    url: d.url,
+  })
+  await expect(options).toHaveTitle('Still open')
+  await close()
+  await expect(options).toHaveTitle('Still open ' + first.id)
+  await d.open(d.url + 'content-sample')
+  await d.ready('Document rules')
+  await expect(options).toHaveTitle('Still open ' + first.id)
+  expect(
+    await options.evaluate(async () =>
+      (await chrome.tabs.query({ active: true, currentWindow: true })).map((t) => t.url),
+    ),
+  ).toEqual([d.url + 'content-sample'])
+})
+
+test('while another Profile is selected, a background extension tab stays in its own Space', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d, true)
+  const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  await focusNativeWindow(d, d.page)
+  await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(d.page.locator('.space-name')).toHaveText('Work')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const ids = () => options.evaluate(async () => (await chrome.tabs.query({})).map((tab) => tab.id))
+  await expect.poll(ids).toEqual([first.id])
+  expect(await options.evaluate(() => chrome.tabs.query({ active: true }))).toEqual([])
+  const added = await options.evaluate(
+    (url) => chrome.tabs.create({ url, active: false }),
+    d.url + 'content-sample',
+  )
+  expect(added).toMatchObject({ active: false, windowId: first.windowId, index: 0 })
+  expect(await ids()).toEqual([added.id, first.id])
+  const data = await d.snapshot()
+  expect(data.spaces[0].today).toHaveLength(2)
+  expect(data.spaces[1].today).toHaveLength(1)
+  await expect(d.page.locator('.space-name')).toHaveText('Work')
+  await d.ready('Italian Gardens')
+  await options.evaluate((id) => chrome.tabs.update(id!, { active: true }), added.id)
+  await d.ready('Document rules')
+  await expect(d.page.locator('.space-name')).toHaveText('Personal')
+  expect(await ids()).toEqual([added.id, first.id])
+})

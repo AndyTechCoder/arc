@@ -435,9 +435,6 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
     case 'zoom':
       g.setZoomFactor(action.value)
       break
-    case 'mute':
-      g.setAudioMuted(action.value)
-      break
     case 'stopFind':
       g.stopFindInPage(action.value)
       break

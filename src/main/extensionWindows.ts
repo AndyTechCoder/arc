@@ -1,0 +1,265 @@
+import { screen, webContents, type BaseWindow, type Session, type WebContents } from 'electron'
+import { webURL } from '../shared/urls'
+import { uid } from '../shared/workspace'
+import { extensionInsertion } from './extensionTabs'
+import { extensionHost, handleBrowserRequest } from './extensionHost'
+import { restoreFrame, type Reopening } from './windowSession'
+import { fromGuest, hostOfGuest, send, windows, type WindowContext } from './windows'
+
+type Opener = (
+  options: { mode: 'blank'; profileId: string },
+  display: Partial<Reopening>,
+) => WindowContext
+let openWindow: Opener
+export function setExtensionOpener(open: Opener) {
+  openWindow = open
+}
+
+const tickets = new Map<
+  string,
+  { window: WindowContext; session: Session; guest?: WebContents; finish: (tab: WebContents) => void }
+>()
+export function tabReady(ctx: WindowContext, key: string, id: number) {
+  const ticket = tickets.get(key)
+  const tab = webContents.fromId(id)
+  if (
+    !ticket ||
+    ticket.window !== ctx ||
+    !tab ||
+    (ticket.guest && ticket.guest !== tab) ||
+    tab.session !== ticket.session ||
+    hostOfGuest(tab) !== ctx.window.webContents
+  )
+    return
+  ticket.finish(tab)
+}
+
+function openTab(
+  target: WindowContext,
+  ses: Session,
+  profileId: string,
+  { url = 'about:blank', active, pinned, index }: chrome.tabs.CreateProperties,
+) {
+  if (target.window.isDestroyed() || !validURL(url)) throw Error('This tab cannot be opened.')
+  const pin = target.options.mode === 'browser' && pinned === true
+  const position = extensionInsertion(target, ses, profileId, pin, index)
+  return requestTab(target, ses, (key) =>
+    send(target, 'extensionTab', {
+      profileId,
+      key,
+      url,
+      active: active !== false,
+      pinned: pin,
+      index: position,
+    }),
+  )
+}
+
+function requestTab(
+  target: WindowContext,
+  ses: Session,
+  dispatch: (key: string) => void,
+  guest?: WebContents,
+) {
+  const key = uid()
+  return new Promise<WebContents>((resolve, reject) => {
+    const cancel = () => {
+      cleanup()
+      reject(Error('Tab could not be opened.'))
+    }
+    const timeout = setTimeout(cancel, 20_000)
+    const cleanup = () => {
+      tickets.delete(key)
+      clearTimeout(timeout)
+      target.window.off('closed', cancel)
+      guest?.off('destroyed', cancel)
+    }
+    tickets.set(key, {
+      window: target,
+      session: ses,
+      guest,
+      finish: (wc) => {
+        cleanup()
+        resolve(wc)
+      },
+    })
+    target.window.once('closed', cancel)
+    guest?.once('destroyed', cancel)
+    dispatch(key)
+  })
+}
+
+function validURL(url: unknown): url is string {
+  return typeof url === 'string' && (url === 'about:blank' || !!webURL(url))
+}
+
+export function extensionWindows(ctx: WindowContext, ses: Session, profileId: string) {
+  const candidates = () =>
+    [...windows.values()].filter(
+      (c) =>
+        c.shared === ctx.shared &&
+        !c.window.isDestroyed() &&
+        ((c.options.mode === 'browser' && c.store.data.spaces.some((s) => s.profileId === profileId)) ||
+          (c.options.mode === 'blank' && c.options.profileId === profileId)),
+    )
+  const owner = () => {
+    const available = candidates()
+    const previous = extensionHost(ses)?.ctx?.store.lastFocusedWindowId
+    return (
+      available.find((c) => c.window.isFocused()) ??
+      available.find((c) => c.window.id === previous) ??
+      available[0]
+    )
+  }
+  async function createTab(request: chrome.tabs.CreateProperties): Promise<[WebContents, BaseWindow]> {
+    const { windowId } = request
+    const target =
+      windowId === undefined || windowId === -2
+        ? owner()
+        : candidates().find((c) => c.window.id === windowId)
+    if (!target) throw Error('Window is no longer available.')
+    return [await openTab(target, ses, profileId, request), target.window]
+  }
+
+  async function createWindow(details: chrome.windows.CreateData = {}) {
+    const from = owner()
+    const urls = Array.isArray(details.url) ? details.url : [details.url ?? 'about:blank']
+    if (
+      !from ||
+      details.incognito ||
+      details.tabId !== undefined ||
+      (details.type && details.type !== 'normal' && details.type !== 'popup') ||
+      urls.length > 32 ||
+      !urls.every(validURL)
+    )
+      throw Error('This window cannot be opened.')
+    if (!urls.length) urls.push('about:blank')
+    const bounds = from.window.getNormalBounds()
+    const frame = restoreFrame(
+      {
+        x: details.left ?? bounds.x + 22,
+        y: details.top ?? bounds.y + 22,
+        width: details.width ?? bounds.width,
+        height: details.height ?? bounds.height,
+      },
+      screen.getAllDisplays().map((d) => d.workArea),
+    )
+    // Use the ordinary standalone browser. Its temporary sidebar shares
+    // this Profile's browsing session and always keeps the origin visible.
+    const target = openWindow(
+      { mode: 'blank', profileId },
+      {
+        frame,
+        inactive: details.focused === false,
+        maximized: details.state === 'maximized',
+        minimized: details.state === 'minimized',
+      },
+    )
+    for (const [index, url] of urls.entries())
+      await openTab(target, ses, profileId, { url, active: index === 0, index })
+    return target.window
+  }
+
+  function removeWindow(window: BaseWindow) {
+    if (window.isDestroyed()) return
+    const target = candidates().find((c) => c.window === window)
+    // An ordinary Arc window can contain unrelated Profiles. Only close
+    // a standalone window belonging to this Profile. Use the same native
+    // close path as the traffic light so beforeunload still has a say.
+    if (target?.options.mode === 'blank') target.window.close()
+  }
+
+  // guestInfo acknowledges a tab update after React has rendered the
+  // new state. Serialize requests per guest to prevent a batched render
+  // from swallowing the first acknowledgement.
+  const changes = new WeakMap<WebContents, Promise<unknown>>()
+  function change(tab: WebContents, pinned?: boolean, muted?: boolean) {
+    const job = async () => {
+      const context = fromGuest(tab)
+      if (!context || context.shared !== ctx.shared || tab.session !== ses) return
+      await requestTab(
+        context,
+        ses,
+        (key) => send(context, 'extensionTabState', { key, id: tab.id, pinned, muted }),
+        tab,
+      )
+    }
+    const result = (changes.get(tab) ?? Promise.resolve()).then(job, job)
+    changes.set(tab, result)
+    return result
+  }
+
+  function bind() {
+    const store = extensionHost(ses)?.ctx?.store
+    if (!store) return
+    store.on('window-added', (win) => {
+      const id = win.id
+      if (win.isFocused()) store.lastFocusedWindowId = id
+      win.once('closed', () => {
+        if (store.lastFocusedWindowId !== id) return
+        const next =
+          candidates().find((c) => c.window !== win && c.window.isFocused()) ??
+          candidates().find((c) => c.window !== win)
+        store.lastFocusedWindowId = next?.window.id
+      })
+    })
+    for (const name of [
+      'windows.get',
+      'windows.getAll',
+      'windows.getLastFocused',
+      'windows.getCurrent',
+    ]) {
+      handleBrowserRequest(ses, name, (original, event, ...args) => {
+        // Window info embeds tab snapshots and position, which may have
+        // changed independently since the last focus/resize notification.
+        store.windowDetailsCache.clear()
+        return original(event, ...args)
+      })
+    }
+    handleBrowserRequest(ses, 'tabs.query', async (original, event, info) => {
+      const query = (info ?? {}) as chrome.tabs.QueryInfo
+      const result = (await original(event, info)) as chrome.tabs.Tab[]
+      return result.filter((tab) => {
+        if (query.index !== undefined && query.index !== tab.index) return false
+        if (query.windowType !== undefined && query.windowType !== 'normal') return false
+        const current = tab.windowId === store.lastFocusedWindowId
+        return (
+          (query.currentWindow === undefined || query.currentWindow === current) &&
+          (query.lastFocusedWindow === undefined || query.lastFocusedWindow === current)
+        )
+      })
+    })
+    handleBrowserRequest(ses, 'tabs.update', async (original, event, first, second) => {
+      const tab =
+        typeof first === 'number' ? store.getTabById(first) : store.getActiveTabOfCurrentWindow()
+      if (!tab || tab.isDestroyed()) return
+      const props = (typeof first === 'number' ? second : first) as
+        chrome.tabs.UpdateProperties | undefined
+      if (props?.url !== undefined && !validURL(props.url)) throw Error('This address cannot be opened.')
+      const pin = typeof props?.pinned === 'boolean' ? props.pinned : undefined
+      const mute = typeof props?.muted === 'boolean' ? props.muted : undefined
+      if (pin !== undefined || mute !== undefined) await change(tab, pin, mute)
+      if (tab.isDestroyed()) return
+      // The page applies the effective sound policy, including blocked
+      // sites. Never override that decision with a direct unmute.
+      return original(event, tab.id, { url: props?.url, active: props?.active === true })
+    })
+    handleBrowserRequest(ses, 'tabs.remove', (_original, _event, ids) => {
+      for (const id of new Set(Array.isArray(ids) ? ids : [ids])) {
+        if (typeof id !== 'number') continue
+        const tab = store.getTabById(id)
+        const context = tab && fromGuest(tab)
+        if (context && tab && context.shared === ctx.shared && tab.session === ses)
+          send(context, 'closeGuest', id)
+      }
+    })
+    // The host's default path removes the window from its registry and
+    // fires onRemoved before a native close can be confirmed. Leave that
+    // to the actual closed event, including when a page vetoes the close.
+    handleBrowserRequest(ses, 'windows.remove', (_original, _event, id = -2) => {
+      const target = id === -2 ? owner() : candidates().find((c) => c.window.id === id)
+      if (target) removeWindow(target.window)
+    })
+  }
+  return { owner, bind, impl: { createTab, createWindow, removeWindow } }
+}

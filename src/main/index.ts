@@ -11,6 +11,7 @@ import { produceWithPatches } from 'immer'
 import { archivePatches } from '../shared/archivePatches'
 import { existsSync, mkdirSync } from 'node:fs'
 import { startExtensionIcons } from './extensions'
+import { setExtensionOpener } from './extensionWindows'
 import { appKit, browserLightPosition } from './appKit'
 import { browserFullScreen, observeFullScreen, setBrowserFullScreen } from './fullscreen'
 import { allowGuests, scrollPhase } from './guests'
@@ -241,7 +242,7 @@ function bounds(options: WindowOptions) {
   return saved
 }
 
-function open(options: WindowOptions, reopen?: Reopening, atLaunch = false): WindowContext {
+function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = false): WindowContext {
   const { mode } = options
   const isPrivate = mode === 'incognito'
   const settings = mode === 'settings'
@@ -579,6 +580,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
       )
       if (!workspace.recovered) library.pruneNavigation(workspace.data)
       startMediaProtocol()
+      setExtensionOpener(open)
       startExtensionIcons()
       applyIcon(workspace.data.settings.icon)
       applyAppearance(workspace.data.settings.appearance)

@@ -1,6 +1,6 @@
-import { hostOfGuest, whenMoved } from './windows'
+import { extensionWindows } from './extensionWindows'
 import { watchStore } from './extensionSchedule'
-import { moveExtensionTab } from './extensionMenu'
+import { assignTabDetails, extensionAccessChanged, registerExtensionTab } from './extensionTabs'
 import { type BaseWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
 import { askSheet } from './sheets'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
@@ -13,7 +13,7 @@ import type { ExtensionInfo } from '../shared/bridge'
 import { positionActionPopup } from './extensionWindow'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { installChromeWebStore, uninstallExtension, loadAllExtensions } from 'electron-chrome-web-store'
-import { broadcast, fromGuest, send, windows, type WindowContext } from './windows'
+import { broadcast, fromGuest, send, type WindowContext } from './windows'
 import { webURL } from '../shared/urls'
 import { uid } from '../shared/workspace'
 
@@ -31,26 +31,6 @@ function browserSelection(guest: WebContents, change: () => void) {
   }
 }
 const ready = new WeakMap<Session, Promise<void>>()
-const tickets = new Map<
-  string,
-  { window: WindowContext; session: Session; finish: (tab: WebContents) => void }
->()
-
-export function tabReady(ctx: WindowContext, key: string, id: number) {
-  const ticket = tickets.get(key)
-  const tab = webContents.fromId(id)
-  if (
-    !ticket ||
-    ticket.window !== ctx ||
-    !tab ||
-    tab.session !== ticket.session ||
-    hostOfGuest(tab) !== ctx.window.webContents
-  )
-    return
-  tickets.delete(key)
-  ticket.finish(tab)
-}
-
 async function ask(win: BaseWindow, message: string, detail: string, ok = 'Allow') {
   const { response } = await dialog.showMessageBox(win, {
     type: 'question',
@@ -66,49 +46,13 @@ async function ask(win: BaseWindow, message: string, detail: string, ok = 'Allow
 export function startExtensions(ctx: WindowContext, ses: Session, profileId: string) {
   if (ready.has(ses) || ctx.options.mode === 'incognito' || !ses.getStoragePath()) return
   const library = ctx.library
-  const owner = () => {
-    const candidates = [...windows.values()].filter(
-      (c) =>
-        c.shared === ctx.shared &&
-        (c.options.mode === 'browser' ||
-          (c.options.mode === 'blank' && c.options.profileId === profileId)) &&
-        !c.window.isDestroyed(),
-    )
-    return candidates.find((c) => c.window.isFocused()) ?? candidates[0]
-  }
+  const windowAPI = extensionWindows(ctx, ses, profileId)
+  const { owner } = windowAPI
   const updates = watchStore(ses, ctx, profileId, owner)
   const extensions = new ElectronChromeExtensions({
     session: ses,
-    createTab: async ({ url, active, windowId }) => {
-      const target =
-        (windowId !== undefined
-          ? [...windows.values()].find(
-              (c) =>
-                c.window.id === windowId &&
-                c.shared === ctx.shared &&
-                (c.options.mode === 'browser' ||
-                  (c.options.mode === 'blank' && c.options.profileId === profileId)),
-            )
-          : undefined) ?? owner()
-      if (!target || !url || !webURL(url)) throw Error('This tab cannot be opened.')
-      const key = uid()
-      const tab = await new Promise<WebContents>((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          tickets.delete(key)
-          reject(Error('Tab did not load in time'))
-        }, 20_000)
-        tickets.set(key, {
-          window: target,
-          session: ses,
-          finish: (wc) => {
-            clearTimeout(timeout)
-            resolve(wc)
-          },
-        })
-        send(target, 'extensionTab', { profileId, key, url, active: active !== false })
-      })
-      return [tab, target.window]
-    },
+    assignTabDetails,
+    ...windowAPI.impl,
     selectTab: (tab) => {
       if (fromBrowser.has(tab)) return
       const c = fromGuest(tab)
@@ -129,6 +73,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
         : false
     },
   })
+  windowAPI.bind()
   // Both the browser and chrome.action.openPopup can create the window.
   // Only the matching extension's top frame receives a sizing request.
   ses.registerPreloadScript({
@@ -138,6 +83,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   })
   extensions.on('browser-action-popup-created', (popup) => positionActionPopup(profileId, popup))
   const changed = (removed?: string) => {
+    queueMicrotask(() => extensionAccessChanged(ses))
     refreshExtensions(ses, profileId, removed)
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
@@ -324,12 +270,13 @@ export async function removeExtension(ses: Session, id: string, disabled?: Exten
   else if (!disabled) ses.extensions.removeExtension(id)
 }
 
-export function trackGuest(ctx: WindowContext, guest: WebContents) {
+export function trackGuest(ctx: WindowContext, guest: WebContents, pageId: string, profileId: string) {
   if (ctx.options.mode === 'incognito') return
   const host = ElectronChromeExtensions.fromSession(guest.session)
   if (!host) return
-  browserSelection(guest, () => host.addTab(guest, ctx.window))
-  whenMoved(guest, (next) => moveExtensionTab(guest, next.window))
+  registerExtensionTab(ctx, guest, pageId, profileId, () =>
+    browserSelection(guest, () => host.addTab(guest, ctx.window)),
+  )
   // ElectronChromeExtensions drops destroyed tabs through its own listener.
 }
 

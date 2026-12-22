@@ -84,10 +84,6 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     focus: () => void send({ op: 'focus' }),
     send: (channel: string, ...value: unknown[]) => send({ op: 'send', channel, value }),
     loadURL: (value: string) => send({ op: 'load', value }),
-    setAudioMuted: (value: boolean) => {
-      state = { ...state, muted: value }
-      void send({ op: 'mute', value })
-    },
     setZoomFactor: (value: number) => {
       state = { ...state, zoom: value }
       void send({ op: 'zoom', value })

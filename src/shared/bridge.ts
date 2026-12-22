@@ -366,6 +366,7 @@ export interface Requests {
       autoPip: boolean
       visible: boolean
       active: boolean
+      muted?: boolean
       ticket?: string
     },
     void,
@@ -483,13 +484,21 @@ export interface Events {
   edgePoint: { x: number; y: number }
   extensionAction: ID
   extensionsChanged: ID
-  extensionTab: { key: string; profileId: ID; url: string; active: boolean }
+  extensionTab: {
+    key: string
+    profileId: ID
+    url: string
+    active: boolean
+    pinned: boolean
+    index?: number
+  }
   yieldPage: { id: ID; profileId: ID }
   nativePage: import('./nativePage').PageUpdate
   guestReady: { pageId: ID; profileId: ID; id: number; fileURL?: string | null }
   guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number
   closeGuest: number
+  extensionTabState: { id: number; key: string; pinned?: boolean; muted?: boolean }
   childClosed: number
   switchProgress: import('./arcSwitch').SwitchProgress
   switchReady: {

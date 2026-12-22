@@ -41,7 +41,6 @@ export type PageRequest = PageKey &
     | { op: 'load' | 'style' | 'clearStyle'; value: string }
     | { op: 'boostStyle' | 'boostScript'; value: string; origin: string }
     | { op: 'evaluate'; value: string; gesture?: boolean }
-    | { op: 'mute'; value: boolean }
     | { op: 'send'; channel: string; value: unknown[] }
     | { op: 'stopFind'; value: 'clearSelection' | 'keepSelection' | 'activateSelection' }
     | { op: 'input'; value: Electron.MouseInputEvent | Electron.MouseWheelInputEvent }

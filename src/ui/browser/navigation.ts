@@ -500,7 +500,7 @@ export function openURL(
   }
   const dest =
     state.options.mode === 'blank'
-      ? { spaceId: space.id, zone: 'today' as const }
+      ? { spaceId: space.id, zone: 'today' as const, index: options.destination?.index }
       : (options.destination ?? { spaceId: space.id, zone: 'today' })
   // Within a Profile, a promoted Peek keeps its running page. A new
   // Profile receives only the address and a fresh document identity.

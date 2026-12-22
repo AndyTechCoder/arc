@@ -577,9 +577,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       autoPip,
       visible,
       active,
+      muted,
       ticket: runtime.ticket,
     }).catch(() => {})
-    view.setAudioMuted(muted)
     if (Math.abs(view.getZoomFactor() - zoom) > 0.0001) view.setZoomFactor(zoom)
   }, [
     doc,

@@ -26,10 +26,12 @@ import { permissionDefault } from '../shared/permissions'
 import { filePartition, localFile } from '../shared/localFile'
 import { documentSession, documentLocation } from './localDocuments'
 import { trackOfflinePage } from './offlinePage'
+import { configureExtensionTab } from './extensionTabs'
 import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
 import { backToReferrer, uid } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
-import { installed, selectGuest, trackGuest, tabReady } from './extensions'
+import { installed, selectGuest, trackGuest } from './extensions'
+import { tabReady } from './extensionWindows'
 import { trackField } from './formFields'
 import { handleExtensionKey, pageMenu, windowAction } from './menus'
 import { watchMenuTarget, picture } from './pageMedia'
@@ -87,9 +89,12 @@ export function scrollPhase(ctx: WindowContext, phase: Events['scrollPhase']) {
 export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo'][0]) {
   const guest = guestIfOwned(ctx, settings.id)
   if (!guest) return
-  if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
   const prior = guestPreferences.get(settings.id)
   if (settings.active && !prior?.active) selectGuest(guest)
+  if (settings.muted !== undefined && settings.muted !== guest.audioMuted)
+    guest.setAudioMuted(settings.muted)
+  configureExtensionTab(guest, settings.pinned, settings.active)
+  if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
   if (prior && prior.visible !== settings.visible) {
     const auto = settings.autoPip && ctx.store.data.settings.pictureInPicture
     const handled = documentPictureFocus(guest, settings.visible, auto)
@@ -507,7 +512,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
     guestPreferences.delete(id)
   })
   const file = localFile(launch.url)
-  if (!file) trackGuest(ctx, guest)
+  if (!file) trackGuest(ctx, guest, launch.pageId, launch.profileId)
   observeKeys(ctx, guest)
   watchBluetooth(guest)
   bindInput(ctx, guest)

@@ -7,7 +7,7 @@ import { localFile } from '../shared/localFile'
 import { shortcutIndex } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
 import { pagesToSleep, tabsForPages } from '../shared/pageRetention'
-import { autoArchive, pageFor, findPage, HOUR } from '../shared/workspace'
+import { autoArchive, pageFor, findPage, locate, HOUR } from '../shared/workspace'
 import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
 import { forgetSearch } from './browser/FindBar'
@@ -33,6 +33,8 @@ import { nativeSwipe } from './browser/historySwipe'
 import {
   closeChildPage,
   closeTabs,
+  separate,
+  pin,
   focusTab,
   openURL,
   handleLink,
@@ -382,7 +384,7 @@ async function start() {
       })
   })
   on('link', handleLink)
-  on('extensionTab', ({ url, profileId, active, key }) => {
+  on('extensionTab', ({ url, profileId, active, pinned, index, key }) => {
     const s = get()
     const space =
       current(s).profile.id === profileId
@@ -390,15 +392,22 @@ async function start() {
         : s.data.spaces.find((v) => v.profileId === profileId)
     if (!space) return
     const page = pageFor(url)
-    openURL(url, { page, background: !active, destination: { zone: 'today', spaceId: space.id } })
+    openURL(url, {
+      page,
+      background: !active,
+      destination: { zone: pinned ? 'pinned' : 'today', index, spaceId: space.id },
+    })
     update((s) => {
       if (s.awake[page.id]) s.awake[page.id].ticket = key
     })
   })
+  function guestPageId(id: number) {
+    const { awake } = get()
+    return Object.keys(awake).find((p) => awake[p].guestId === id)
+  }
   function matchGuest(id: number) {
-    const state = get()
-    const pageId = Object.keys(state.awake).find((p) => state.awake[p].guestId === id)
-    return pageId ? findPage(state.data, pageId) : undefined
+    const pageId = guestPageId(id)
+    return pageId ? findPage(get().data, pageId) : undefined
   }
   on('guestReady', ({ pageId, profileId, id, fileURL }) => {
     update((s) => {
@@ -454,7 +463,25 @@ async function start() {
   })
   on('closeGuest', (id) => {
     const item = matchGuest(id)
-    if (item) closeTabs([item.tab.id])
+    if (!item) return
+    if (item.tab.pages.length > 1) void separate(item.tab.id, item.page.id, true)
+    else void closeTabs([item.tab.id])
+  })
+  on('extensionTabState', ({ key, id, pinned, muted }) => {
+    const pageId = guestPageId(id)
+    if (!pageId) return
+    const here = get()
+    const item = pinned === undefined ? undefined : findPage(here.data, pageId)
+    const pos = item && locate(here.data, item.tab.id, here.spaceId)
+    if (item && pos && here.options.mode === 'browser' && pinned !== (pos.zone !== 'today'))
+      pin(item.tab, pos.spaceId)
+    update((s) => {
+      const live = s.awake[pageId]
+      if (live?.guestId !== id) return
+      const page = pageById(s, pageId)
+      if (page && muted !== undefined) page.muted = muted
+      live.ticket = key
+    })
   })
   on('permission', (p) =>
     update((s) => {

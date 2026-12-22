@@ -1,6 +1,6 @@
 import { hostOfGuest } from './windows'
 import { Menu, MenuItem, dialog, webContents, type Session } from 'electron'
-import { ElectronChromeExtensions } from 'electron-chrome-extensions'
+import { extensionHost } from './extensionHost'
 import { extensionAccess } from '../shared/extensionActions'
 import { shortcutText } from '../shared/commands'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
@@ -10,48 +10,6 @@ import type { WindowContext } from './windows'
 type Choice = Requests['extensionMenu'][1]
 type Command = Choice | 'remove' | 'options'
 type Row = Electron.MenuItemConstructorOptions
-
-// Adapt the pinned host implementation here. Its public API has no entry
-// points for action menus, binding a command or dispatching its event.
-function extensionHost(ses: Session) {
-  type Host = {
-    ctx?: {
-      store: {
-        buildMenuItems?(id: string, context: 'action' | 'browser_action'): MenuItem[]
-        getActiveTabFromWindow(win: Electron.BaseWindow): Electron.WebContents | undefined
-        tabDetailsCache: Map<number, Record<string, unknown>>
-        tabToWindow: WeakMap<Electron.WebContents, Electron.BaseWindow>
-        windowToActiveTab: WeakMap<Electron.BaseWindow, Electron.WebContents>
-        addWindow(win: Electron.BaseWindow): void
-      }
-      router: {
-        broadcastEvent(event: string, ...args: unknown[]): void
-        sendEvent(id: string, event: string, ...args: unknown[]): void
-      }
-    }
-    api?: { commands?: { commandMap: Map<string, { name: string; shortcut: string }[]> } }
-  }
-  return ElectronChromeExtensions.fromSession(ses) as unknown as Host | undefined
-}
-
-// The pinned extension host has no reparent API. Removing and registering
-// the same tab a second time would close it and stack navigation observers.
-// Keep the tab ID, update the existing record and deliver detach/attach.
-export function moveExtensionTab(tab: Electron.WebContents, win: Electron.BaseWindow) {
-  const context = extensionHost(tab.session)?.ctx
-  if (!context) return
-  const { store, router } = context
-  const prior = store.tabToWindow.get(tab)
-  if (!prior || prior === win || prior.isDestroyed() || win.isDestroyed()) return
-  const detail = store.tabDetailsCache.get(tab.id)
-  const oldPosition = detail?.index ?? -1
-  if (store.windowToActiveTab.get(prior) === tab) store.windowToActiveTab.delete(prior)
-  store.addWindow(win)
-  store.tabToWindow.set(tab, win)
-  if (detail) Object.assign(detail, { windowId: win.id, active: false, highlighted: false })
-  router.broadcastEvent('tabs.onDetached', tab.id, { oldWindowId: prior.id, oldPosition })
-  router.broadcastEvent('tabs.onAttached', tab.id, { newWindowId: win.id, newPosition: oldPosition })
-}
 
 export function bindCommands(
   ctx: WindowContext,

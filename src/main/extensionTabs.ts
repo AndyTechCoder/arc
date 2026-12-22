@@ -1,0 +1,265 @@
+import type { Session, WebContents } from 'electron'
+import type { Patch } from 'immer'
+import { enterTabWindow, extensionHost, moveExtensionTab } from './extensionHost'
+import { whenMoved, type WindowContext } from './windows'
+
+interface Slot {
+  context: WindowContext
+  guest: WebContents
+  ses: Session
+  profileId: string
+  pageId: string
+  pinned: boolean
+  index: number
+  position?: { spaceId: string; index: number }
+  creating: boolean
+}
+const slots = new WeakMap<WebContents, Slot>()
+const live = new Map<Session, Set<Slot>>()
+const observing = new WeakSet<Session>()
+const enabled = new WeakSet<Session>()
+
+function apply(slot: Slot, details: object) {
+  const { context, guest, ses, pageId, pinned, creating } = slot
+  const active = creating
+    ? context.state.activePageId === pageId
+    : extensionHost(ses)?.ctx?.store.getActiveTabFromWindow(context.window) === guest
+  Object.assign(details, { active, selected: active, highlighted: active, pinned })
+}
+
+export function assignTabDetails(details: chrome.tabs.Tab, guest: WebContents) {
+  const slot = slots.get(guest)
+  if (!slot) return
+  // The host normally writes the ordinal in the filtered result back
+  // into the underlying tab. A query for one active tab must not move
+  // that tab to index zero or change the next tabs.get response.
+  Object.defineProperty(details, 'index', {
+    enumerable: true,
+    configurable: true,
+    get: () => slot.index,
+    set: () => {},
+  })
+  apply(slot, details)
+}
+
+function activeTabs(ses: Session) {
+  if (!enabled.has(ses)) return
+  const store = extensionHost(ses)?.ctx?.store
+  const group = live.get(ses)
+  if (!store || !group) return
+  // The host updates the whole session's active flags on activation.
+  // Each browser window has its own selected tab.
+  for (const slot of group) {
+    if (slot.guest.isDestroyed()) continue
+    const details = store.tabDetailsCache.get(slot.guest.id)
+    if (details) apply(slot, details)
+    if (!slot.context.window.isDestroyed()) store.windowDetailsCache.delete(slot.context.window.id)
+  }
+}
+
+function order(ses: Session, context: WindowContext) {
+  const group = live.get(ses)
+  if (!group || !enabled.has(ses) || context.window.isDestroyed()) return
+  const visible = new Map<string, Slot>()
+  for (const slot of group)
+    if (slot.context === context && !slot.guest.isDestroyed()) visible.set(slot.pageId, slot)
+  const first = visible.values().next().value
+  if (!first) return
+  const data = context.store.data
+  let index = 0
+  // Include only live pages belonging to this Profile and window. Each
+  // pane has a separate Chromium tab ID. Shared Favorites appear once.
+  const repinned: WebContents[] = []
+  function visit(ids: string[], pinned: boolean, spaceId?: string, parent?: number) {
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i]
+      if (!visible.size) return
+      const item = data.items[id]
+      if (item?.kind === 'folder') visit(item.children, true, spaceId, parent ?? i)
+      else if (item?.kind === 'tab')
+        for (const page of item.pages) {
+          const slot = visible.get(page.id)
+          if (!slot) continue
+          slot.index = index++
+          slot.position = spaceId === undefined ? undefined : { spaceId, index: parent ?? i }
+          if (pinned !== slot.pinned && !slot.creating) repinned.push(slot.guest)
+          slot.pinned = pinned
+          visible.delete(page.id)
+        }
+    }
+  }
+  visit(data.profiles.find((p) => p.id === first.profileId)?.favorites ?? [], true)
+  for (const space of data.spaces) {
+    if (!visible.size) break
+    if (space.profileId !== first.profileId) continue
+    visit(space.pinned, true, space.id)
+    visit(space.today, false, space.id)
+  }
+  // Peek and Little Arc pages are independent of the sidebar.
+  for (const slot of visible.values()) {
+    slot.index = index++
+    slot.position = undefined
+  }
+  for (const guest of repinned) guest.emit('tab-updated')
+  if (!first.creating) sortTabs(ses)
+  activeTabs(ses)
+}
+
+function sortTabs(ses: Session) {
+  const tabs = extensionHost(ses)?.ctx?.store.tabs
+  if (!tabs || tabs.size < 2 || !enabled.has(ses)) return
+  // The host iterates an insertion-ordered Set in query, getAllInWindow
+  // and windows.get. Keep those responses in the same order as the UI.
+  const sorted = Array.from(tabs).sort((a, b) => {
+    const x = slots.get(a),
+      y = slots.get(b)
+    if (!x || !y) return Number(!!y) - Number(!!x)
+    if (x.context !== y.context) return x.context.window.id - y.context.window.id
+    return x.index - y.index
+  })
+  let i = 0
+  for (const tab of tabs)
+    if (sorted[i++] !== tab) {
+      tabs.clear()
+      for (const ordered of sorted) tabs.add(ordered)
+      break
+    }
+}
+
+// A Chrome tab index spans the whole window. Arc inserts at a row in
+// one Space. Keep a split or a folder together if an index lands inside it.
+export function extensionInsertion(
+  context: WindowContext,
+  ses: Session,
+  profileId: string,
+  pinned: boolean,
+  index?: number,
+) {
+  if (index === undefined || !Number.isSafeInteger(index) || index < 0) return
+  if (index === 0) return 0
+  const spaces = context.store.data.spaces
+  const space =
+    spaces.find((s) => s.id === context.state.spaceId && s.profileId === profileId) ??
+    spaces.find((s) => s.profileId === profileId)
+  if (!space) return
+  let row = space[pinned ? 'pinned' : 'today'].length
+  for (const slot of live.get(ses) ?? []) {
+    if (
+      slot.context === context &&
+      slot.index >= index &&
+      slot.pinned === pinned &&
+      slot.position?.spaceId === space.id
+    )
+      row = Math.min(row, slot.position.index)
+  }
+  return row
+}
+
+export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[]) {
+  if (
+    !patches.some(
+      ({ path: [collection, , field, , property] }) =>
+        (collection === 'spaces' &&
+          (!field || ['profileId', 'pinned', 'today'].includes(String(field)))) ||
+        (collection === 'profiles' && (!field || field === 'favorites')) ||
+        (collection === 'items' &&
+          (!field || field === 'children' || (field === 'pages' && (!property || property === 'id')))),
+    )
+  )
+    return
+  for (const [ses, group] of live) {
+    if (!enabled.has(ses)) continue
+    const found = new Set<WindowContext>()
+    for (const { context } of group) if (context.store === ctx.store) found.add(context)
+    for (const context of found) order(ses, context)
+  }
+}
+
+export function extensionAccessChanged(ses: Session) {
+  if (!ses.extensions.getAllExtensions().length) {
+    enabled.delete(ses)
+    return
+  }
+  if (enabled.has(ses)) return
+  enabled.add(ses)
+  for (const context of new Set(Array.from(live.get(ses) ?? [], (s) => s.context))) order(ses, context)
+}
+
+export function registerExtensionTab(
+  context: WindowContext,
+  guest: WebContents,
+  pageId: string,
+  profileId: string,
+  add: () => void,
+) {
+  const ses = guest.session
+  const store = extensionHost(ses)?.ctx?.store
+  if (!store) return add()
+  if (!observing.has(ses)) {
+    observing.add(ses)
+    store.on('active-tab-changed', () => queueMicrotask(() => activeTabs(ses)))
+    extensionAccessChanged(ses)
+  }
+  const group = live.get(ses) ?? new Set<Slot>()
+  const slot: Slot = { context, guest, ses, profileId, pageId, index: 0, pinned: false, creating: true }
+  group.add(slot)
+  live.set(ses, group)
+  slots.set(guest, slot)
+  order(ses, context)
+  // Registering a WebContents and selecting it are separate operations.
+  // Prevent the host's default add path from selecting a background page.
+  // The real active change arrives with the initial guest configuration.
+  enterTabWindow(ses, context.window)
+  const previous = store.getActiveTabFromWindow(context.window)
+  store.windowToActiveTab.set(context.window, guest)
+  try {
+    add()
+  } finally {
+    if (previous) store.windowToActiveTab.set(context.window, previous)
+    else store.windowToActiveTab.delete(context.window)
+    slot.creating = false
+  }
+  sortTabs(ses)
+  whenMoved(guest, (next) => {
+    const old = slot.context
+    slot.context = next
+    moveExtensionTab(guest, next.window, () => {
+      order(ses, old)
+      order(ses, next)
+    })
+  })
+  guest.once('destroyed', () => {
+    group.delete(slot)
+    slots.delete(guest)
+    if (!group.size) live.delete(ses)
+    order(ses, slot.context)
+  })
+}
+
+export function configureExtensionTab(guest: WebContents, pinned: boolean, active: boolean) {
+  const slot = slots.get(guest)
+  if (!slot) return
+  const store = extensionHost(slot.ses)?.ctx?.store
+  if (!store) return
+  if (!active && store.getActiveTabFromWindow(slot.context.window) === guest)
+    store.windowToActiveTab.delete(slot.context.window)
+  const details = store.tabDetailsCache.get(guest.id)
+  const changed = details?.pinned !== pinned
+  const wasMuted = (details?.mutedInfo as { muted?: boolean } | undefined)?.muted
+  slot.pinned = pinned
+  if (changed) guest.emit('tab-updated')
+  const latest = store.tabDetailsCache.get(guest.id)
+  if (latest) {
+    apply(slot, latest)
+    if (wasMuted !== undefined && wasMuted !== guest.audioMuted) {
+      const mutedInfo = { muted: guest.audioMuted }
+      latest.mutedInfo = mutedInfo
+      extensionHost(slot.ses)?.ctx?.router.broadcastEvent(
+        'tabs.onUpdated',
+        guest.id,
+        { mutedInfo },
+        latest,
+      )
+    }
+  }
+}
