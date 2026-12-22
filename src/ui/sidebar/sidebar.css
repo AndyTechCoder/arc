@@ -1694,6 +1694,13 @@
 .mac .address-body {
   font-weight: 500;
 }
+@media (resolution < 1.5dppx) {
+  /* At 1× the host has a heavier stem than the empty search hint. */
+  .mac .sidebar .address:not(.empty) .address-body {
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+}
 .app:not(.mac) .sidebar-options kbd {
   font-size: 10px;
   padding-right: 6px;

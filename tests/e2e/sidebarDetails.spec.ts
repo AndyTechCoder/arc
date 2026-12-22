@@ -287,6 +287,13 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     await expect(rail.locator('.window-header button:focus-visible')).toHaveCount(0)
   await expect(rail.locator('.pinned .side-row.tab')).toHaveCSS('color', 'rgb(224, 224, 224)')
   const retina = await p.evaluate(() => matchMedia('(min-resolution: 1.5dppx)').matches)
+  if (process.platform === 'darwin') {
+    const field = rail.locator('.address:not(.empty) .address-body')
+    await expect(field).toHaveCSS('font-weight', retina ? '500' : '600')
+    const host = (await field.locator('span').boundingBox())!
+    expect(host.x).toBe(21)
+    expect(host.y + host.height / 2).toBe(64)
+  }
   expect(await rail.locator('[data-tray-icon="github"]').boundingBox()).toEqual({
     x: retina ? 123.5 : 124,
     y: retina ? 105.5 : 105,

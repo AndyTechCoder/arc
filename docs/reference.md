@@ -172,6 +172,8 @@ The same pair and [this 263 pt sidebar](https://github.com/VictorKildahl/cra/iss
 
 A neutral dark Space has tab labels near RGB 224 in both captures. Colored dark Spaces can have lighter lettering. The transition between them is estimated from the channel spread of the first color stop. The foreground and background can vary with the display profile and desktop behind the window.
 
+On a 1× Mac display, the occupied address field starts at x = 21 pt with its centerline at y = 64 pt. Measuring the same host as [the reference sidebar](https://github.com/VictorKildahl/cra/issues/2206) at 13 pt gave a weight of 600 and tracking of −0.03 em. With the background subtracted, root mean square error on a 0–255 scale fell from 9.87 to 6.76. In a separate frame with the controls visible, it fell from 11.94 to 7.33. The placeholder and Retina setting retain their own typography.
+
 The [narrow address field](https://github.com/VictorKildahl/cra/issues/1400) reads “Search...” in a 164 pt sidebar. The [wider recording](https://github.com/VictorKildahl/cra/issues/2207) reads “Search or Enter URL...” at 263 pt. The browser switches labels at the same 212 pt threshold as its navigation controls. The exact cutoff between the two measured widths is inferred. The Command Bar keeps its own prompt.
 
 ### Light across the window at launch
