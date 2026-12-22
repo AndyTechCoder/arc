@@ -139,7 +139,7 @@ jobs:
             'arcSwitch.spec.ts' 'an existing sidebar sync' 'activation precedes the native focus read' 'the address picker fills' 'trusted field selection'
             'Task Manager selects' 'ending one background task' 'Shift-Escape can be assigned'
             'two Recent Tabs' 'the narrow sidebar holds' 'the empty Favorites border' 'the last Space fills' 'a crowded dock' 'a drag in a compressed dock' 'leaving a tab pauses' 'a launch lights' 'expanding a Peek follows'
-            'the Mac Save Page As sheet' 'a saved MHTML' 'a site prompt shows'
+            'a saved MHTML' 'a site prompt shows'
             'a native Apple Event' 'native Edit submenus' 'the Arc menu exports' 'spell check follows' 'Command-arrows'
             'Dock activation' 'element full screen' 'window full screen' 'a locked library'
             'Delete Suggestion uses' 'native page menus' 'a frame menu acts on' 'links insert after the clicked' 'mail links ask'
@@ -278,13 +278,11 @@ jobs:
             test-results/packaged-timing/*.jpg
           retention-days: 7
 
-  # Keep the full browser suite independent so both DMGs are booted
-  # promptly, even if a browser interaction later needs a retry.
-  # A manually selected native check runs the same browser build and sandbox
-  # without interrupting an installer build for the current branch.
+  # The hosted macOS 26 Intel image can block on NSSavePanel construction
+  # even in an independent Cocoa app. Run the actual chooser on macOS 15.
+  # Manual checks can exercise either image while an installer is building.
   mac-checks:
-    if: inputs.mac_checks
-    runs-on: *mac-runner
+    runs-on: ${{ inputs.mac_checks && inputs.mac_runner || 'macos-15-intel' }}
     timeout-minutes: 18
     env: *mac-desktop
     steps:
@@ -320,7 +318,7 @@ jobs:
           swiftc "$RUNNER_TEMP/CheckChooser.swift" -o "$RUNNER_TEMP/CheckChooser"
           python3 -c 'import subprocess,os; subprocess.run([os.environ["RUNNER_TEMP"] + "/CheckChooser"], timeout=32, check=True)'
       - name: Check background page suspension
-        if: ${{ !cancelled() }}
+        if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test backgroundPage.spec.ts --retries=0 --output=test-bg
       - uses: actions/upload-artifact@v6
         if: failure()
@@ -353,7 +351,8 @@ jobs:
       - *install-dependencies
       - *install-electron
       - name: Exercise the Mac browser with the standard Chromium sandbox
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        # mac-checks runs the real chooser on every commit.
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --grep-invert '@system-file-chooser'
         env:
           ARC_TEST_DOWNLOAD_MODEL: '1'
       - uses: actions/upload-artifact@v6
