@@ -1,6 +1,7 @@
 import type { Page, Profile } from '../../shared/types'
 import type { ExtensionInfo } from '../../shared/bridge'
-import { isLocal, webURL } from '../../shared/urls'
+import { webURL } from '../../shared/urls'
+import { developerMode } from '../../shared/developerMode'
 import {
   current,
   dismiss,
@@ -38,24 +39,17 @@ export function chooseReload(page: Page, force: boolean) {
 }
 
 export function developer(page: Page, s: BrowserState = get()) {
-  const origin = webURL(page.url)?.origin
-  if (!origin) return false
-  const profile = pageProfile(page, s)
-  return (
-    profile.sites[origin]?.developer ??
-    page.developer ??
-    (s.data.settings.devLocalhost && isLocal(page.url))
-  )
+  return developerMode(pageProfile(page, s), page, s.data.settings.devLocalhost)
 }
 export function toggleDeveloper(page: Page) {
-  const origin = webURL(page.url)?.origin
-  if (!origin) return
+  const host = webURL(page.url)?.hostname
+  if (!host) return
   const enabled = !developer(page)
   update((s) => {
     const p = pageById(s, page.id)
     if (p) delete p.developer
-    const site = (current(s).profile.sites[origin] ??= {})
-    site.developer = enabled
+    const profile = pageProfile(page, s)
+    profile.developerHosts = { ...profile.developerHosts, [host]: enabled }
   })
 }
 export function orderedExtensions(profile: Profile, items: ExtensionInfo[]) {

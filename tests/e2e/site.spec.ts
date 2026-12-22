@@ -57,9 +57,11 @@ test('Developer bar, site preferences, split controls and zoom follow the active
   await card.getByLabel('Zoom In').click()
   await expect.poll(() => d.guest<number>('devicePixelRatio')).toBeGreaterThan(1)
   await p.keyboard.press('Escape')
-  const prefs = (await d.snapshot()).profiles[0].sites[new URL(d.url).origin]
+  const profile = (await d.snapshot()).profiles[0]
+  expect(profile.developerHosts).toEqual({ '127.0.0.1': false })
+  const prefs = profile.sites[new URL(d.url).origin]
+  expect(prefs.developer).toBeUndefined()
   expect(prefs).toMatchObject({
-    developer: false,
     pictureInPicture: false,
     permissions: { notifications: 'deny' },
   })

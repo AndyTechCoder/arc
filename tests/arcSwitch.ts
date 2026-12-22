@@ -279,7 +279,10 @@ export function writeArcFolder(root: string, extra = 0) {
     items: [{ imagePath: 'one.png', title: 'First draft', dateCreated: sec, url }],
   })
   write('Captures/one.png', pixel)
-  write('StorableDeveloperModeState.json', { enabledHosts: ['work.example'] })
+  write('StorableDeveloperModeState.json', {
+    enabledHosts: ['work.example', 'WORK.EXAMPLE', '*.example', 'host.invalid/path'],
+    disabledDefaultHosts: ['localhost'],
+  })
 }
 
 // Some versions keep a separate document folder. These records exercise

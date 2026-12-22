@@ -160,8 +160,11 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.deepEqual(saved.profiles[1].sites['https://work.example'], {
     permissions: { notifications: 'deny', 'automatic-downloads': 'deny' },
     zoom: 1.2,
-    developer: true,
   })
+  assert.deepEqual(saved.profiles[1].developerHosts, { 'work.example': true, localhost: false })
+  // Arc keeps one Mac-wide developer file. Each imported Profile gets its own choice.
+  assert.deepEqual(saved.profiles[0].developerHosts, saved.profiles[1].developerHosts)
+  assert.notEqual(saved.profiles[0].developerHosts, saved.profiles[1].developerHosts)
   assert.equal(saved.profiles[1].sites['https://nevergrant.example'], undefined)
   assert.equal(
     saved.profiles[1].searches.find((s) => s.keyword === 'work')?.template,

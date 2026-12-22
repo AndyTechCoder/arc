@@ -75,3 +75,57 @@ test('the developer refresh choice changes the HTTP cache policy for this host a
     server.closeAllConnections()
   }
 })
+
+test('Developer Mode follows the hostname across ports and a restart without sharing site permissions', async ({
+  desktop: d,
+}) => {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end('<!doctype html><title>Another Port</title>')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const other = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  const developer = () => d.page.locator('.page-frame.active .dev-toolbar')
+  try {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    await developer().getByLabel('Site Settings').click()
+    const card = d.page.locator('.site-card')
+    await card.getByRole('switch', { name: 'Developer Mode' }).click()
+    await card.getByRole('button', { name: 'Secure', exact: true }).click()
+    await card.getByLabel('Notifications').selectOption('deny')
+    await d.page.keyboard.press('Escape')
+    await expect(developer()).toHaveCount(0)
+    await d.open(other)
+    await d.ready('Another Port')
+    await expect(developer()).toHaveCount(0)
+    await expect(d.page.locator('.side-row.tab.developer')).toHaveCount(0)
+    await d.restart()
+    await d.ready('Another Port')
+    await expect(developer()).toHaveCount(0)
+    const profile = (await d.snapshot()).profiles[0]
+    expect(profile.sites[new URL(d.url).origin].permissions?.notifications).toBe('deny')
+    expect(profile.sites[other]?.permissions?.notifications).toBeUndefined()
+    await d.page.evaluate(() => window.arc.request('command', { id: 'devMode' }))
+    await expect(developer()).toBeVisible()
+    await expect(d.page.locator('.side-row.tab.developer small')).toHaveCount(2)
+    for (const url of [d.url, other])
+      await expect(
+        d.page.locator('.side-row.tab.developer').getByText(new URL(url).host, { exact: true }),
+      ).toHaveCount(1)
+    await d.open(d.url.replace('127.0.0.1', 'localhost'))
+    await d.ready('Hotel de Russie')
+    await expect(developer()).toBeVisible()
+    await d.page.evaluate(() => window.arc.request('command', { id: 'devMode' }))
+    await expect(developer()).toHaveCount(0)
+    await expect(d.page.locator('.side-row.tab.developer small')).toHaveCount(2)
+    expect((await d.snapshot()).profiles[0].developerHosts).toEqual({
+      '127.0.0.1': true,
+      localhost: false,
+    })
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})

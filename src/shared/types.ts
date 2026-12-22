@@ -148,6 +148,7 @@ export interface SitePreferences {
   permissions?: Record<string, Grant>
   zoom?: number
   blockAds?: boolean
+  // Read only for workspaces saved before host-scoped Developer Mode.
   developer?: boolean
   pictureInPicture?: boolean
   muted?: boolean
@@ -175,6 +176,7 @@ export interface Profile {
   blockedPermissions?: string[]
   allowPopups?: boolean
   ignoreCacheHosts?: string[]
+  developerHosts?: Record<string, boolean>
   searches: SiteSearch[]
   siteSearchSpace?: boolean
   pinnedExtensions?: ID[]

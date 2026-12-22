@@ -69,11 +69,6 @@ export function secureWebOrigin(address: string) {
   return undefined
 }
 
-export function isLocal(url: string) {
-  const host = webURL(url)?.hostname ?? ''
-  return /^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1\])$/.test(host) || host.endsWith('.localhost')
-}
-
 export function displayURL(url: string) {
   const file = localFile(url)
   if (file) return file.title

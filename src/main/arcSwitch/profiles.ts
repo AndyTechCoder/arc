@@ -388,20 +388,22 @@ export function profilePreferences(
         if (entry) entry.zoom = zoom
       }
     }
-  if (developer)
+  if (developer) {
+    const hosts = new Map<string, boolean>()
     for (const [k, on] of [
       ['enabledHosts', true],
       ['disabledDefaultHosts', false],
     ] as const) {
       for (const raw of list(developer[k])) {
-        const host = validHost(raw)
-        if (!host) continue
-        for (const protocol of ['https://', 'http://']) {
-          const entry = site(protocol + host)
-          if (entry) entry.developer = on
-        }
+        const host = validHost(string(raw).trim().toLowerCase())
+        if (host && (hosts.size < 10000 || hosts.has(host))) hosts.set(host, on)
       }
     }
+    if (hosts.size) {
+      changes.developerHosts = Object.fromEntries(hosts)
+      count += hosts.size
+    }
+  }
   if (limits.size) changes.blockedPermissions = [...limits]
   if (siteCount) changes.sites = sites
   return {
