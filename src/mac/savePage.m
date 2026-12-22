@@ -86,30 +86,40 @@ static napi_value savePagePanel(napi_env env, napi_callback_info info) {
   }
   NSString *file = [NSString stringWithUTF8String:path];
   if (!owner || !owner.visible || owner.attachedSheet || !file.isAbsolutePath) return fallback;
-  NSSavePanel *panel = [NSSavePanel savePanel];
-  panel.canCreateDirectories = YES;
-  panel.canSelectHiddenExtension = YES;
-  panel.allowsOtherFileTypes = NO;
-  panel.directoryURL = [NSURL fileURLWithPath:file.stringByDeletingLastPathComponent isDirectory:YES];
-  panel.nameFieldStringValue = file.lastPathComponent;
-  ArcSavePageFormat *view = [[ArcSavePageFormat alloc] initWithPanel:panel index:format];
-  panel.accessoryView = view;
-
   napi_deferred completion;
   napi_threadsafe_function reply;
   if (napi_create_string_utf8(env, "ArcSavePage", NAPI_AUTO_LENGTH, &label) != napi_ok ||
       napi_create_promise(env, &completion, &promise) != napi_ok ||
       napi_create_threadsafe_function(env, NULL, NULL, label, 1, 1, NULL, NULL,
                                       (void *)completion, finishPage, &reply) != napi_ok) return fallback;
-  [panel beginSheetModalForWindow:owner completionHandler:^(NSModalResponse response) {
-    void *result = NULL;
-    if (response == NSModalResponseOK && panel.URL.isFileURL && panel.URL.path.length) {
-      NSArray *choice = @[panel.URL.path, @(view.formats.indexOfSelectedItem)];
-      result = (void *)CFBridgingRetain(choice);
-    }
-    if (napi_call_threadsafe_function(reply, result, napi_tsfn_nonblocking) != napi_ok && result)
-      CFRelease(result);
-    napi_release_threadsafe_function(reply, napi_tsfn_release);
+  // The system file chooser may run a nested event loop while connecting
+  // to the Open and Save service. Leave Chromium's menu callback (and any
+  // dispatch block it is running in) before creating the panel.
+  __weak NSWindow *target = owner;
+  [NSRunLoop.mainRunLoop performInModes:@[NSDefaultRunLoopMode] block:^{
+    NSWindow *parent = target;
+    void (^done)(NSArray *) = ^(NSArray *choice) {
+      void *result = choice ? (void *)CFBridgingRetain(choice) : NULL;
+      if (napi_call_threadsafe_function(reply, result, napi_tsfn_nonblocking) != napi_ok && result)
+        CFRelease(result);
+      napi_release_threadsafe_function(reply, napi_tsfn_release);
+    };
+    if (!parent.visible || parent.attachedSheet) return done(nil);
+    NSSavePanel *panel = [NSSavePanel savePanel];
+    if (!panel || !parent.visible || parent.attachedSheet) return done(nil);
+    panel.canCreateDirectories = YES;
+    panel.canSelectHiddenExtension = YES;
+    panel.allowsOtherFileTypes = NO;
+    panel.directoryURL = [NSURL fileURLWithPath:file.stringByDeletingLastPathComponent isDirectory:YES];
+    panel.nameFieldStringValue = file.lastPathComponent;
+    ArcSavePageFormat *view = [[ArcSavePageFormat alloc] initWithPanel:panel index:format];
+    panel.accessoryView = view;
+    [panel beginSheetModalForWindow:parent completionHandler:^(NSModalResponse response) {
+      if (response == NSModalResponseOK && panel.URL.isFileURL && panel.URL.path.length)
+        done(@[panel.URL.path, @(view.formats.indexOfSelectedItem)]);
+      else
+        done(nil);
+    }];
   }];
   return promise;
 }

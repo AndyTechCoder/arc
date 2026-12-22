@@ -49,9 +49,12 @@ async function run() {
     return result
   }
   console.error('Opening File → Save Page As')
-  const observed = require(join(root, 'event_fixture.node')).pageFormat()
+  const fixture = require(join(root, 'event_fixture.node'))
   Reflect.apply(entry.click, entry, [{}, win, win.webContents])
-  const formats = await observed
+  // Give AppKit its own turn to establish the connection to the system
+  // file chooser before inspecting the accessory.
+  await pause(500)
+  const formats = await fixture.pageFormat()
   console.error('Format check completed')
   if (!(result instanceof Promise) || (await result) !== null)
     throw Error('The native sheet did not report Cancel')

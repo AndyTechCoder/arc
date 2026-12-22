@@ -299,6 +299,25 @@ jobs:
       - run: npm run build
       - name: Exercise the native Save Page As sheet
         run: node_modules/.bin/playwright test savePage.spec.ts --retries=0 --output=test-sheet
+      # If the dialog fails, time the same system service in an independent
+      # Cocoa process on this runner. No chooser is shown or path selected.
+      - name: Check the Mac file chooser service on a dialog failure
+        if: failure()
+        run: |
+          cat > "$RUNNER_TEMP/CheckChooser.swift" <<'SWIFT'
+          import AppKit
+          let app = NSApplication.shared
+          app.setActivationPolicy(.accessory)
+          let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
+            let start = Date()
+            let panel = NSSavePanel()
+            print("Created an independent AppKit panel after", Date().timeIntervalSince(start), type(of: panel))
+            exit(0)
+          }
+          app.run()
+          SWIFT
+          swiftc "$RUNNER_TEMP/CheckChooser.swift" -o "$RUNNER_TEMP/CheckChooser"
+          python3 -c 'import subprocess,os; subprocess.run([os.environ["RUNNER_TEMP"] + "/CheckChooser"], timeout=32, check=True)'
       - name: Check background page suspension
         if: ${{ !cancelled() }}
         run: node_modules/.bin/playwright test backgroundPage.spec.ts --retries=0 --output=test-bg
