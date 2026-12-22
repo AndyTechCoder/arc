@@ -125,7 +125,7 @@ jobs:
         run: |
           npm run build
           pgrep -x Dock >/dev/null && echo "Dock available for desktop Spaces" || echo "No Dock process"
-          node -e "const binding = require('./dist/window.node'); binding.windowButtons(Buffer.alloc(8, 1), true, false); if (binding.savePagePanel(Buffer.alloc(0), '/', 0) || typeof binding.arcRunning() !== 'boolean' || binding.begin(Buffer.alloc(0)) || binding.feedback(3) || binding.copyPortrait(Buffer.alloc(68))) process.exit(1)"
+          node -e "const binding = require('./dist/window.node'); binding.windowButtons(Buffer.alloc(8, 1), true, false); if (binding.savePagePanel(Buffer.alloc(0), '/', 0) || typeof binding.arcRunning() !== 'boolean' || typeof binding.maxDisabledByPolicy() !== 'boolean' || binding.begin(Buffer.alloc(0)) || binding.feedback(3) || binding.copyPortrait(Buffer.alloc(68))) process.exit(1)"
       - name: Verify Services stays attached across AppKit menu replacements
         timeout-minutes: 1
         run: |
@@ -147,7 +147,7 @@ jobs:
             'Command Bar shadow' 'softens a striped page' 'insertion point follows' 'IME marked text' 'Site Search dips' 'Focus on a Space' 'graphite and gold Spaces' 'a drop on a collapsed Space name' 'deactivation clears Space'
             'blank Library header' 'downloads, Archive filters' '165 point dark draft'
             'stalled system thumbnail' 'optional Downloads folder' 'Library video streams'
-            'AppKit video controls' 'Show Media is opt-in' 'undocked DevTools'
+            'AppKit video controls' 'the managed Arc Max policy' 'Show Media is opt-in' 'undocked DevTools'
             'Site Control fits' 'Site Control grows' 'Site Control anchors' 'Boost wheel, fonts'
             'Zap inspects without following' 'owns clicks even over a link' 'Boost Size scales'
             'native Capture menus' 'copying an arrow' 'full-page and portrait captures' 'a pinned extension opens' 'chrome.action.openPopup'
@@ -332,6 +332,9 @@ jobs:
           SWIFT
           swiftc "$RUNNER_TEMP/CheckChooser.swift" -o "$RUNNER_TEMP/CheckChooser"
           python3 -c 'import subprocess,os; subprocess.run([os.environ["RUNNER_TEMP"] + "/CheckChooser"], timeout=32, check=True)'
+      - name: Check changing management restrictions while Max is running
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        run: node_modules/.bin/playwright test instantLinks.spec.ts -g 'the managed Arc Max policy' --retries=0 --output=test-max
       - name: Check download menus, clipboard, quit alerts and file identity
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test downloadProgress.spec.ts downloads.spec.ts automaticDownloads.spec.ts --retries=0 --output=test-downloads
@@ -361,6 +364,8 @@ jobs:
         with:
           name: mac-checks
           path: |
+            test-max/**/error-context.md
+            test-max/**/managed-max.png
             test-sheet/**/error-context.md
             test-detail/**/error-context.md
             test-bg/**/error-context.md

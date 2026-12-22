@@ -130,6 +130,8 @@ On Linux most Command shortcuts use Control. Alt plus a number switches Spaces. 
 
 The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/screenshots/folder-preview.png) show two more states. These screenshots come from [the Intel Mac run of 77e39bf](https://github.com/AndyTechCoder/arc/actions/runs/50681357233). The launch image shows the packaged app running from its disk image. The other six show the app during browser tests with a local sample site and a new workspace.
 
+On a managed Mac, an administrator can turn off Max with the [Arc Max policy](docs/privacy.md#managed-macs). In that case the switches stay off and your saved choices are preserved.
+
 Open **Settings → Max** to enable the six features individually or together. Everything starts off. The independent “Automatically enable future Arc Max features” switch applies only to new features after an update. [Review what the browser sends](docs/privacy.md#instant-links) before enabling them.
 
 With **Settings → Max → Instant Links** enabled, type a search in ⌘T and press ⇧Return to open a result directly. Try `compare Paris and Rome in split view` or `make a folder of 3 museums in Milan`. While the flower spins you can close the pending row to cancel. Queries can go to Bing if Google returns no readable results. See [search privacy](docs/privacy.md#instant-links).

@@ -1,3 +1,4 @@
+import { canUseMax } from './maxPolicy'
 import type { Session } from 'electron'
 import type { ID, Bookmark, SearchEngine } from '../shared/types'
 import { ENGINES } from '../shared/urls'
@@ -10,9 +11,9 @@ import { onDevice } from './localModel'
 import { organicResults } from './searchResults'
 
 const pending = new WeakMap<WindowContext, { ticket: ID; cancel: AbortController }>()
-export function stopInstant(ctx: WindowContext, ticket: ID) {
+export function stopInstant(ctx: WindowContext, ticket?: ID) {
   const prior = pending.get(ctx)
-  if (prior?.ticket === ticket) {
+  if (prior && (ticket === undefined || prior.ticket === ticket)) {
     pending.delete(ctx)
     prior.cancel.abort()
   }
@@ -62,7 +63,7 @@ export async function instantLinks(
     ctx.options.mode !== 'browser' ||
     !query.trim() ||
     query.length > 1024 ||
-    !ctx.store.data.settings.instantLinks
+    !canUseMax(ctx, 'instantLinks')
   )
     return
   const cancel = new AbortController()
@@ -71,7 +72,7 @@ export async function instantLinks(
   const valid = () =>
     !cancel.signal.aborted &&
     !ctx.window.isDestroyed() &&
-    ctx.store.data.settings.instantLinks &&
+    canUseMax(ctx, 'instantLinks') &&
     ctx.store.data.spaces.some((s) => s.id === spaceId && s.profileId === profileId) &&
     ctx.store.data.profiles.some((p) => p.id === profileId && p.engine === profile.engine)
   function abort() {

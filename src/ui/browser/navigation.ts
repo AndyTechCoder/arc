@@ -1,3 +1,4 @@
+import { maxEnabled } from '../../shared/max'
 import { rememberFolder, reopenFolder } from '../../shared/closedFolders'
 import { shortcutText } from '../../shared/commands'
 import { readArchive } from '../../shared/archivePatches'
@@ -169,7 +170,7 @@ export function openBar(
   before?: boolean,
   compact = false,
 ) {
-  const compose = mode === 'chat' && get().data.settings.chatGPT
+  const compose = mode === 'chat' && maxEnabled(get(), 'chatGPT')
   if (mode === 'chat') mode = 'new'
   const panel = get().panel
   const placement = compact

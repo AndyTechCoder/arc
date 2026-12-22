@@ -26,6 +26,9 @@ import { littleMinimum } from '../shared/littleFrame'
 import { startMediaProtocol } from './files'
 import { syncUpdateChecks } from './updateNotices'
 import { applyIcon, serveIPC } from './ipc'
+import { maxDisabledByPolicy } from './maxPolicy'
+import { stopInstant } from './instantLinks'
+import { stopPreview } from './hoverSummary'
 import { observeAppearance } from './appearance'
 import { refreshEssential } from './essential'
 import { activateMenu, installMenu, syncViewMenu } from './menus'
@@ -633,6 +636,27 @@ if (!testing && !app.requestSingleInstanceLock()) {
       observeAppearance((value) => {
         for (const ctx of windows.values()) send(ctx, 'appearance', value)
       })
+      if (process.platform === 'darwin') {
+        // Recheck on activation and while the browser stays in front. Stop
+        // existing fetches before notifying any renderer of a restriction.
+        let previous = maxDisabledByPolicy()
+        const refresh = () => {
+          const disabled = maxDisabledByPolicy()
+          if (previous === disabled) return
+          previous = disabled
+          for (const ctx of windows.values()) {
+            if (disabled) {
+              stopPreview(ctx)
+              stopInstant(ctx)
+            }
+            send(ctx, 'maxDisabledByPolicy', disabled)
+          }
+        }
+        app.on('browser-window-focus', refresh)
+        const timer = setInterval(refresh, 10000)
+        timer.unref()
+        app.once('will-quit', () => clearInterval(timer))
+      }
       app.setAboutPanelOptions({
         applicationName: 'Arc Rebuilt',
         applicationVersion: app.getVersion(),

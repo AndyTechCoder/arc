@@ -1,3 +1,4 @@
+import { maxEnabled } from '../../shared/max'
 import { original } from 'immer'
 import type { ID, Tab } from '../../shared/types'
 import { locate, tabById, titleOf, uid } from '../../shared/workspace'
@@ -36,7 +37,7 @@ async function rename(tab: Tab) {
     const target = tabById(s.data, id)
     if (
       !target ||
-      !s.data.settings.tidyTitles ||
+      !maxEnabled(s, 'tidyTitles') ||
       s.editing?.id === id ||
       target.name != null ||
       target.pull ||
@@ -64,7 +65,7 @@ async function rename(tab: Tab) {
 
 export function watchPins() {
   return observeEdits((before, after) => {
-    if (!after.settings.tidyTitles || before.spaces === after.spaces) return
+    if (get().maxDisabledByPolicy || !after.settings.tidyTitles || before.spaces === after.spaces) return
     for (const space of before.spaces) {
       const next = after.spaces.find((x) => x.id === space.id)
       if (!next || next.today === space.today || next.today.length >= space.today.length) continue

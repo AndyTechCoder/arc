@@ -1,3 +1,4 @@
+import { maxEnabled } from '../shared/max'
 import { retireNavigation } from '../shared/downloadNavigation'
 import { applyWorkspacePatches, archivePatches } from '../shared/archivePatches'
 import { canReopenFolder, type ClosedFolder } from '../shared/closedFolders'
@@ -432,7 +433,7 @@ function reconcile(s: BrowserState) {
   const { space, profile } = selection(s, data)
   if (
     s.instant &&
-    (!data.settings.instantLinks ||
+    (!maxEnabled(s, 'instantLinks') ||
       !data.spaces.some((sp) => sp.id === s.instant?.spaceId && sp.profileId === s.instant.profileId))
   )
     s.instant = undefined

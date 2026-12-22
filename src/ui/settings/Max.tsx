@@ -3,7 +3,7 @@ import { keyFor, shortcutText } from '../../shared/commands'
 import { maxFeatures, type MaxFeature } from '../../shared/max'
 import { isMac, patchWorkspace, useUI } from '../store'
 import { Toggle } from '../common/Controls'
-import { Card, Option, preference, Sheet } from './Fields'
+import { Card, Row, preference, Sheet } from './Fields'
 import { Banner, MaxArt, MaxTile } from './MaxArt'
 
 function DataSheet({ close }: { close: () => void }) {
@@ -44,9 +44,10 @@ function DataSheet({ close }: { close: () => void }) {
 
 export function Max() {
   const s = useUI((state) => state.data.settings)
+  const managed = useUI((state) => state.maxDisabledByPolicy)
   const shortcut = shortcutText(keyFor('gptMessage', s.shortcuts, isMac()), isMac())
   const [info, setInfo] = useState<'privacy' | 'instant' | 'sites'>()
-  const count = maxFeatures.filter(([key]) => s[key]).length
+  const count = managed ? 0 : maxFeatures.filter(([key]) => s[key]).length
   const all = count === maxFeatures.length
   const help: Record<MaxFeature, ReactNode> = {
     tidyTabs: (
@@ -95,19 +96,33 @@ export function Max() {
   return (
     <>
       <Banner />
-      <p>
-        Let Arc do more for you with Max. Tidy features run on your device. Previews contact sites before
-        you click. Instant Links may send Google searches to Bing.
-      </p>
+      {managed ? (
+        <p role="status">
+          Your organization has turned off Arc Max. Your choices are saved and will be available again if
+          this restriction is removed.
+        </p>
+      ) : (
+        <p>
+          Let Arc do more for you with Max. Tidy features run on your device. Previews contact sites
+          before you click. Instant Links may send Google searches to Bing.
+        </p>
+      )}
       <Card className="max-master">
         <div className="pref-field">
           <MaxTile />
           <span className="pref-name">Enable Max</span>
-          <button className="max-button" onClick={toggleAll}>
+          <button className="max-button" disabled={managed} onClick={toggleAll}>
             {all ? 'Turn Off Max' : count ? 'Turn On All' : 'Turn On Max'}
           </button>
         </div>
-        <Option name="maxAutoOptIn" label="Automatically enable future Arc Max features" />
+        <Row short label="Automatically enable future Arc Max features">
+          <Toggle
+            label="Automatically enable future Arc Max features"
+            disabled={managed}
+            checked={!managed && s.maxAutoOptIn}
+            onChange={(v) => preference('maxAutoOptIn', v)}
+          />
+        </Row>
       </Card>
       <Card className="max-features">
         {maxFeatures.map(([key, label]) => (
@@ -117,7 +132,12 @@ export function Max() {
               {label}
               <small>{help[key]}</small>
             </span>
-            <Toggle checked={s[key]} label={label} onChange={(v) => preference(key, v)} />
+            <Toggle
+              disabled={managed}
+              checked={!managed && s[key]}
+              label={label}
+              onChange={(v) => preference(key, v)}
+            />
           </div>
         ))}
       </Card>

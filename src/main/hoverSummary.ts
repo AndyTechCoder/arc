@@ -1,3 +1,4 @@
+import { canUseMax } from './maxPolicy'
 import { clipboard, ClipboardItem, nativeImage } from 'electron'
 import { webURL, sameSite } from '../shared/urls'
 import { type HoverAnswer } from '../shared/hoverCard'
@@ -10,9 +11,9 @@ import { previewResource } from './publicPreview'
 import { appKit } from './appKit'
 
 const pending = new WeakMap<WindowContext, { id: string; cancel: AbortController }>()
-export function stopPreview(ctx: WindowContext, id: string) {
+export function stopPreview(ctx: WindowContext, id?: string) {
   const operation = pending.get(ctx)
-  if (operation?.id === id) {
+  if (operation && (id === undefined || operation.id === id)) {
     operation.cancel.abort()
     pending.delete(ctx)
   }
@@ -22,8 +23,7 @@ export async function hoverSummary(
   ctx: WindowContext,
   { id, url, guestId }: Requests['hoverSummary'][0],
 ): Promise<HoverAnswer> {
-  if (ctx.options.mode !== 'browser' || !ctx.store.data.settings.hoverCards || !webURL(url))
-    return blocked
+  if (ctx.options.mode !== 'browser' || !canUseMax(ctx, 'hoverCards') || !webURL(url)) return blocked
   const guest = visibleGuest(ctx, guestId)
   if (!guest) return blocked
   const source = guest.getURL()
@@ -38,7 +38,7 @@ export async function hoverSummary(
     guest.getURL() === source &&
     !!visibleGuest(ctx, guestId) &&
     !cancel.signal.aborted &&
-    ctx.store.data.settings.hoverCards
+    canUseMax(ctx, 'hoverCards')
   guest.once('destroyed', abort)
   function abort() {
     cancel.abort()

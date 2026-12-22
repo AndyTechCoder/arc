@@ -1,3 +1,4 @@
+import { maxEnabled } from './max'
 import { allowsPageCommand, type PageMenu } from './pageCommands'
 import { searchFields, tabIndex } from './tabSearch'
 import { pageCaption } from './tabTitles'
@@ -134,6 +135,7 @@ export class TabScores {
 }
 
 interface Query {
+  maxDisabledByPolicy?: boolean
   comparisons?: TabScores
   data: Workspace
   space: Space
@@ -283,7 +285,7 @@ function actionTitle(args: Query, action: Command) {
     return action.title + ' ' + label
   }
   if (args.menu && !allowsPageCommand(id, args.menu, args.windowMode === 'little')) return
-  if (id === 'newTab' || id === 'location' || (id === 'gptMessage' && !args.data.settings.chatGPT))
+  if (id === 'newTab' || id === 'location' || (id === 'gptMessage' && !maxEnabled(args, 'chatGPT')))
     return
   if (
     !args.menu &&
@@ -499,6 +501,7 @@ function bestTabs(
 }
 
 export function matches(args: Query): Result[] {
+  if (args.site === chatSite && args.maxDisabledByPolicy) return []
   const { data, space, currentId, input, mode, history, suggestions, site, memory } = args
   const profile = profileFor(
     data,
@@ -718,7 +721,7 @@ export function matches(args: Query): Result[] {
   // Include a local Ask row after the query and first suggestion. Never
   // select it by default, promote it via history, or treat URLs as prompts.
   if (
-    data.settings.chatGPT &&
+    maxEnabled(args, 'chatGPT') &&
     whatYouTyped !== -1 &&
     !answer &&
     !address &&

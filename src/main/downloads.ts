@@ -1,3 +1,4 @@
+import { canUseMax } from './maxPolicy'
 import {
   app,
   dialog,
@@ -223,7 +224,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
     const input =
       !ask &&
       (ctx.options.mode === 'browser' || ctx.options.mode === 'little') &&
-      ctx.store.data.settings.tidyDownloads
+      canUseMax(ctx, 'tidyDownloads')
         ? nameInput(
             basename(destination),
             guest.getTitle(),
@@ -387,7 +388,7 @@ async function finishDownload(
   const valid = () =>
     pendingNames.has(id) &&
     !ctx.window.isDestroyed() &&
-    ctx.store.data.settings.tidyDownloads &&
+    canUseMax(ctx, 'tidyDownloads') &&
     ctx.store.data.profiles.some((p) => p.id === profileId) &&
     ctx.library.download(id)?.path === path
   if (!valid()) return

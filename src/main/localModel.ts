@@ -1,3 +1,4 @@
+import { canUseMax } from './maxPolicy'
 import { execFile } from 'node:child_process'
 import { arch, platform } from 'node:process'
 import { join } from 'node:path'
@@ -68,7 +69,7 @@ export function onDevice(task: Task, info: unknown, current = () => true): Promi
 export async function suggestPin(ctx: WindowContext, id: string) {
   const valid = () =>
     ctx.options.mode === 'browser' &&
-    ctx.store.data.settings.tidyTitles &&
+    canUseMax(ctx, 'tidyTitles') &&
     !ctx.window.isDestroyed() &&
     locate(ctx.store.data, id)?.zone === 'pinned'
   if (!valid()) return
@@ -81,7 +82,7 @@ export async function suggestPin(ctx: WindowContext, id: string) {
 
 export async function suggestTopics(ctx: WindowContext, spaceId: string) {
   const valid = () =>
-    ctx.options.mode === 'browser' && ctx.store.data.settings.tidyTabs && !ctx.window.isDestroyed()
+    ctx.options.mode === 'browser' && canUseMax(ctx, 'tidyTabs') && !ctx.window.isDestroyed()
   const data = ctx.store.data
   const space = data.spaces.find((s) => s.id === spaceId)
   if (!valid() || !space || space.today.length < tidyMinimum) return []

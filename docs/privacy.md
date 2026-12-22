@@ -26,6 +26,12 @@ Matching results open automatically in the selected Profile, including backgroun
 
 The browser extracts a limited amount of text without executing scripts. The on-device model, when available, can also use the terms from a Google results page to select relevant facts. Otherwise local rules choose sentences from the article. This operation does not use a cloud summarizer or add a visit to History. Login walls, JavaScript-only pages, site restrictions and network failures may leave only a title or no preview. Check the original before relying on a summary.
 
+## Managed Macs
+
+Arc Rebuilt checks for a mandatory Boolean `arcMaxDisabledByOrgPolicy` in the macOS configuration profile for `com.andytechcoder.arc-rebuilt` or `company.thebrowser.Browser`. A forced value of true in either domain turns off all six Max features. The app asks the system for this specific restriction. Ordinary preferences, website settings and imported files cannot set a management policy. These checks do not contact an organization or require an Arc account.
+
+While restricted, Settings shows the Max switches as off. The app keeps personal choices separate from the restriction. It skips those switches during import. Max requests are checked in the main process. Changes propagate to open windows on focus and at ten-second intervals. Applying the policy cancels outstanding link previews and Instant Links. A message being composed with the Max shortcut closes without becoming a search query. Removing the restriction restores the saved choices. The policy does not block visiting websites directly or choosing an ordinary search engine.
+
 ## Tidy features
 
 **Tidy Tabs** starts off. Clicking Tidy in a regular window uses Today tabs in that Space. Local rules check for exact heading names and distinctive words repeated by pages under the same heading. When further sorting is needed, the browser can pass the titles and host names of loose tabs, plus up to 24 existing heading names, to the on-device model. Grouped page titles and tab identifiers stay out of that request. When that service is unavailable, the list has more than 40 loose tabs, or the answer is incomplete, local rules look for shared phrases and common topics. Group membership is stored with your tabs.

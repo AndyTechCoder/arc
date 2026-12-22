@@ -1,3 +1,4 @@
+import { maxEnabled } from '../../shared/max'
 import { permissionDefault } from '../../shared/permissions'
 import { zoomForPage } from '../../shared/pageZoom'
 import { developer } from './site'
@@ -437,7 +438,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const hoverCards = useUI(
     (s) =>
       s.options.mode === 'browser' &&
-      s.data.settings.hoverCards &&
+      maxEnabled(s, 'hoverCards') &&
       !s.mediaFullscreen &&
       !s.panel &&
       !s.library &&

@@ -243,6 +243,22 @@ test('ChatGPT is a separate opt-in destination and never replaces the primary se
   assert.equal(rows[0].title, args.input)
   assert.equal(rows[1].title, args.suggestions[0])
   assert.equal(rows[2].trailing, 'Ask ChatGPT')
+  const restricted = { ...args, maxDisabledByPolicy: true }
+  assert.equal(
+    matches(restricted).some((r) => r.kind === 'search' && r.chat),
+    false,
+  )
+  assert.deepEqual(matches({ ...restricted, site: chat }), [])
+  const actions = (disabled: boolean) =>
+    matches({
+      ...args,
+      maxDisabledByPolicy: disabled,
+      input: 'ChatGPT',
+      actionsOnly: true,
+    }).some((r) => r.kind === 'command' && r.action.id === 'gptMessage')
+  assert.equal(actions(false), true)
+  assert.equal(actions(true), false)
+  assert.equal(data.settings.chatGPT, true)
   assert.deepEqual(
     matches({ ...args, site: chat }).map((r) => r.title),
     [args.input],

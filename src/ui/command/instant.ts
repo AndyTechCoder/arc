@@ -1,3 +1,4 @@
+import { maxEnabled } from '../../shared/max'
 import { fileHint } from '../../shared/localFile'
 import { insertResults } from '../../shared/instantLinks'
 import { uid, selectTab } from '../../shared/workspace'
@@ -5,7 +6,7 @@ import { current, get, hidePanel, organize, request, selectInWindow, update, wak
 import { focusContent, openURL, revealItem } from '../browser/navigation'
 
 export function startInstant(query: string, alternative = false) {
-  if (fileHint(query)) return
+  if (!maxEnabled(get(), 'instantLinks') || fileHint(query)) return
   if (alternative) {
     openURL('https://www.perplexity.ai/search?q=' + encodeURIComponent(query))
     return

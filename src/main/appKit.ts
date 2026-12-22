@@ -20,6 +20,7 @@ type WindowAddon = {
   editMenu: () => void
   hasSpaces: () => boolean
   arcRunning: () => boolean
+  maxDisabledByPolicy: () => boolean
   symbolImage: (name: string, points: number, weight: number, scale?: number) => Buffer | undefined
   menuEmoji: (glyph: string) => Buffer | undefined
   littlePanel: (view: Buffer) => boolean

@@ -3,6 +3,7 @@ import { switchChanges, type ArcSettingsPreview } from '../shared/arcPreferences
 import type { Requests } from '../shared/bridge'
 import { uid } from '../shared/workspace'
 import { littleShortcut } from '../shared/commands'
+import { availableSettings } from './maxPolicy'
 import { readArcPreferences } from './preferenceReader'
 import { broadcast, type WindowContext } from './windows'
 
@@ -11,6 +12,7 @@ const previews = new WeakMap<WindowContext, ArcSettingsPreview & { expires: numb
 export function previewSettings(ctx: WindowContext, data: Buffer): ArcSettingsPreview {
   if (ctx.options.mode !== 'browser') throw Error('Use a regular window to import settings.')
   const preview = { ticket: uid(), ...readArcPreferences(data) }
+  preview.values = availableSettings(preview.values)
   previews.set(ctx, { ...preview, values: { ...preview.values }, expires: Date.now() + 10 * 60_000 })
   return preview
 }
@@ -36,7 +38,9 @@ export function importSettings(
   // The renderer can choose a subset, never the saved values or new keys.
   const { store } = ctx
   const { values } = preview
-  const changes = switchChanges(store.data.settings, values).filter((name) => selected.includes(name))
+  const changes = switchChanges(store.data.settings, availableSettings(values)).filter((name) =>
+    selected.includes(name),
+  )
   const [, patches] = produceWithPatches(store.data, (draft) => {
     for (const name of changes) draft.settings[name] = values[name]!
   })

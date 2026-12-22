@@ -52,6 +52,24 @@ static napi_value arcRunning(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Use only configuration-profile values. An ordinary saved preference or
+// a copied Arc plist must never turn into an administrator restriction.
+static bool managedMaxDisabled(CFStringRef domain) {
+  CFStringRef key = CFSTR("arcMaxDisabledByOrgPolicy");
+  if (!CFPreferencesAppValueIsForced(key,domain)) return false;
+  Boolean valid = false;
+  Boolean disabled = CFPreferencesGetAppBooleanValue(key,domain,&valid);
+  return valid && disabled;
+}
+
+static napi_value maxDisabledByPolicy(napi_env env, napi_callback_info info) {
+  bool disabled = managedMaxDisabled(CFSTR("com.andytechcoder.arc-rebuilt")) ||
+                  managedMaxDisabled(CFSTR("company.thebrowser.Browser"));
+  napi_value result;
+  if (napi_get_boolean(env, disabled, &result) != napi_ok) return NULL;
+  return result;
+}
+
 bool arcHasLiveScroll(void);
 
 static napi_value feedback(napi_env env, napi_callback_info info) {
@@ -204,6 +222,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_value handler;
   if (napi_create_function(env, "editMenu", NAPI_AUTO_LENGTH, editMenu, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "editMenu", handler) != napi_ok) return NULL;
+  if (napi_create_function(env, "maxDisabledByPolicy", NAPI_AUTO_LENGTH, maxDisabledByPolicy, NULL, &handler) != napi_ok ||
+      napi_set_named_property(env, exports, "maxDisabledByPolicy", handler) != napi_ok) return NULL;
   if (napi_create_function(env, "arcRunning", NAPI_AUTO_LENGTH, arcRunning, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "arcRunning", handler) != napi_ok) return NULL;
   if (napi_create_function(env, "hasSpaces", NAPI_AUTO_LENGTH, hasSpaces, NULL, &handler) != napi_ok ||

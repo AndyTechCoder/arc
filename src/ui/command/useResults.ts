@@ -98,6 +98,7 @@ export function useResults(
     return matches({
       comparisons,
       data: state.data,
+      maxDisabledByPolicy: state.maxDisabledByPolicy,
       space,
       input: text,
       mode: bar.mode,
@@ -129,6 +130,7 @@ export function useResults(
     extensions,
     profile.id,
     state.data,
+    state.maxDisabledByPolicy,
     space,
     bar.mode,
     text,

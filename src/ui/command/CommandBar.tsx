@@ -1,3 +1,4 @@
+import { maxEnabled } from '../../shared/max'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { SymbolMark } from '../common/SymbolMark'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
@@ -21,7 +22,7 @@ import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
 import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
 import { chatSite, completeAddress, matchSite, siteColor } from '../../shared/search'
-import { current, isMac, useUI } from '../store'
+import { current, dismiss, isMac, useUI } from '../store'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { Keys } from '../common/Controls'
 import { ChatGlyph } from './ChatGlyph'
@@ -126,6 +127,12 @@ export function CommandBar({ bar }: { bar: Bar }) {
   )
   const [site, setSite] = useState<SiteSearch | undefined>(bar.compose ? chatSite : undefined)
   const chat = site === chatSite
+  // If the policy changes while composing, never turn a private message
+  // into an ordinary web search or suggestion request.
+  const permitted = maxEnabled(state, 'chatGPT')
+  useLayoutEffect(() => {
+    if (chat && !permitted) dismiss()
+  }, [chat, permitted])
   const [index, setIndex] = useState(0)
   const [picked, pick] = useState<string>()
   const [notice, showNotice] = useState(false)
@@ -152,9 +159,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const top = results[selected]
   const preview = match >= 0 && top && !moving ? resultPreview(top) : undefined
   const siteHint =
-    !scope && !moving && !preview
-      ? matchSite(profile.searches, text, state.data.settings.chatGPT)
-      : undefined
+    !scope && !moving && !preview ? matchSite(profile.searches, text, permitted) : undefined
   const hint = moving
     ? 'Move to…'
     : chat
@@ -320,7 +325,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
         bar.mode === 'new' &&
         !bar.destination &&
         state.options.mode === 'browser' &&
-        state.data.settings.instantLinks
+        maxEnabled(state, 'instantLinks')
       ) {
         if (e.metaKey || e.ctrlKey) return
         if (top?.kind === 'search' && !top.chat) startInstant(top.title, e.altKey)

@@ -175,3 +175,68 @@ test('Shift-Return respects an existing-tab result and unreadable rankings go to
   expect(new URL(item.pages[0].url).hostname).toBe('www.google.com')
   expect(new URL(item.pages[0].url).searchParams.get('q')).toBe('normal fallback')
 })
+
+if (process.platform === 'darwin') {
+  test('the managed Arc Max policy cancels live searches, blocks requests and preserves personal choices', async ({
+    desktop: d,
+  }, info) => {
+    const { p, progress, submit, searches } = await fixture(d)
+    await optInMax(d, 'ChatGPT in the Command Bar')
+    // Change the result of the bundled reader in this test process only.
+    // No preferences, device management profile or production override.
+    const restrict = (disabled: boolean) =>
+      d.app.evaluate(({ app, BrowserWindow }, disabled) => {
+        const req = process
+          .getBuiltinModule('node:module')!
+          .createRequire(process.cwd() + '/dist/main.cjs')
+        const binding = req('./window.node')
+        if (typeof binding.maxDisabledByPolicy !== 'function') throw Error('Missing policy reader')
+        binding.maxDisabledByPolicy = () => disabled
+        app.emit('browser-window-focus', {} as Electron.Event, BrowserWindow.getAllWindows()[0])
+      }, disabled)
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const before = await d.snapshot()
+    await submit('cancel by policy')
+    await expect(progress).toBeVisible()
+    await expect.poll(searches).toHaveLength(1)
+    await restrict(true)
+    await expect(progress).toHaveCount(0)
+    const result = await p.evaluate(async () => {
+      const { data, maxDisabledByPolicy } = await window.arc.request('bootstrap', undefined)
+      if (!maxDisabledByPolicy) throw Error('Missing restriction')
+      return window.arc.request('instantLinks', {
+        query: 'second attempt',
+        ticket: 'managed',
+        spaceId: data.spaces[0].id,
+        profileId: data.profiles[0].id,
+      })
+    })
+    expect(result).toBeUndefined()
+    const next = d.app.waitForEvent('window')
+    await p.evaluate(() => window.arc.request('command', { id: 'settings' }))
+    const settings = await next
+    await settings.getByRole('tab', { name: 'Max' }).click()
+    await expect(settings.getByRole('status')).toContainText('Your organization')
+    const switches = settings.getByRole('switch')
+    await expect(switches).toHaveCount(7)
+    for (const toggle of await switches.all()) {
+      await expect(toggle).not.toBeChecked()
+      await expect(toggle).toBeDisabled()
+    }
+    await expect(settings.getByRole('button', { name: 'Turn On Max' })).toBeDisabled()
+    await settings.screenshot({ path: info.outputPath('managed-max.png'), animations: 'disabled' })
+    expect(await searches()).toEqual(['www.google.com cancel by policy'])
+    expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
+    expect((await d.snapshot()).settings).toMatchObject({ instantLinks: true, chatGPT: true })
+    await restrict(false)
+    await expect(settings.getByRole('status')).toHaveCount(0)
+    await expect(settings.getByRole('switch', { checked: true })).toHaveCount(2)
+    await expect(settings.getByRole('switch', { name: 'Instant Links' })).toBeEnabled()
+    await settings.close()
+    await d.ready('Hotel de Russie')
+    await submit('Rome museums')
+    await expect.poll(searches).toContain('www.google.com Rome museums')
+    await expect(progress).toHaveCount(0)
+  })
+}

@@ -554,6 +554,15 @@ async function start() {
       s.buildNotice = notice
     }),
   )
+  on('maxDisabledByPolicy', (disabled) =>
+    update((s) => {
+      s.maxDisabledByPolicy = disabled
+      if (disabled) {
+        s.instant = undefined
+        s.tidyToday = undefined
+      }
+    }),
+  )
   on('appearance', (value) =>
     update((s) => {
       s.dark = value.dark

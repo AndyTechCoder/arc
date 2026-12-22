@@ -20,3 +20,10 @@ export function maxDefaults(prior?: Partial<Preferences>): Record<MaxFeature, bo
     boolean
   >
 }
+
+export function maxEnabled(
+  state: { data: { settings: Preferences }; maxDisabledByPolicy?: boolean },
+  key: MaxFeature,
+) {
+  return !state.maxDisabledByPolicy && state.data.settings[key]
+}

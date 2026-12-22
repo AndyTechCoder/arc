@@ -5,6 +5,7 @@ import { closingControls } from './desktopFrame'
 import { libraryMedia } from './libraryMedia'
 import { syncRequest } from './sync/service'
 import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
+import { maxDisabledByPolicy } from './maxPolicy'
 import { instantLinks, stopInstant } from './instantLinks'
 import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
@@ -222,6 +223,7 @@ export function serveIPC(
         platform: process.platform,
         version: app.getVersion(),
         chromium: process.versions.chrome,
+        maxDisabledByPolicy: maxDisabledByPolicy(),
         systemMasks: systemMasks(),
         ...appearance(),
         recovered: ctx.store.recovered,

@@ -4,6 +4,7 @@ import type { WorkspaceStore, LibraryDB } from '../storage'
 import type { SwitchReport } from '../../shared/arcSwitch'
 import type { ImportedVisit } from '../../shared/historyImport'
 import type { Workspace } from '../../shared/types'
+import { availableSettings } from '../maxPolicy'
 import { combine, isStarter, type StagedSwitch } from './prepare'
 import { SwitchError } from './files'
 import { localPNG } from './extras'
@@ -94,7 +95,7 @@ export class SwitchTransaction {
     if (choices.size) library.importChoices(choices)
     if (downloads.length) library.stageDownloads(downloads)
     const revision = store.revision
-    const next = combine(store.data, bundle)
+    const next = combine(store.data, { ...bundle, settings: availableSettings(bundle.settings) })
     if (!store.flush())
       throw new SwitchError('Couldn’t save your existing sidebar. Check available disk space.')
     // The example Profile disappears on first launch. Rebind the three

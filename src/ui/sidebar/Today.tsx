@@ -1,3 +1,4 @@
+import { maxEnabled } from '../../shared/max'
 import { FolderPlus, X } from 'lucide-react'
 import { type MouseEvent } from 'react'
 import type { ID, Space, TodayGroup, Workspace } from '../../shared/types'
@@ -37,7 +38,7 @@ async function tidy(id: ID) {
   if (
     !original ||
     original.today.length < tidyMinimum ||
-    !start.data.settings.tidyTabs ||
+    !maxEnabled(start, 'tidyTabs') ||
     (previous && previous.phase !== 'done')
   )
     return
@@ -63,7 +64,7 @@ async function tidy(id: ID) {
     if (
       !space ||
       !plan ||
-      !s.data.settings.tidyTabs ||
+      !maxEnabled(s, 'tidyTabs') ||
       snapshot(s.data, space) !== key ||
       contents(s.data, space) !== initial
     ) {
@@ -111,7 +112,7 @@ export function TodayDivider({ space }: { space: Space }) {
   const state = s.tidyToday?.[space.id]
   const busy = state && state.phase !== 'done'
   const offer =
-    s.data.settings.tidyTabs &&
+    maxEnabled(s, 'tidyTabs') &&
     s.options.mode === 'browser' &&
     (busy || (space.today.length >= tidyMinimum && (!state || state.key !== snapshot(s.data, space))))
   const motion =

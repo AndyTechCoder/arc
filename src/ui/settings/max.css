@@ -56,10 +56,13 @@
     0 1px 3px #0002;
   transition: background 0.12s;
 }
-.max-button:hover {
+.max-button:disabled {
+  opacity: 0.45;
+}
+.max-button:enabled:hover {
   background: #4349fe;
 }
-.max-button:active {
+.max-button:enabled:active {
   background: #202ae5;
 }
 .max-settings .max-art {
