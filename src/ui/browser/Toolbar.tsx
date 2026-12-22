@@ -1,4 +1,12 @@
-import { type DragEvent, type ReactNode, useEffect, useRef, useState, type MouseEvent } from 'react'
+import {
+  type DragEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react'
 import {
   Quote,
   ChevronDown,
@@ -70,8 +78,12 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
   const status = useUI((s) => page && s.awake[page.id])
   const pressed = useRef(false)
   const timer = useRef(0)
-  const parent = useUI((s) =>
-    page && !forward ? backToReferrer(s.data, page.id, s.spaceId) : undefined,
+  const workspace = useUI((s) => s.data)
+  const spaceId = useUI((s) => s.spaceId)
+  const referrer = useUI((s) => current(s).tab?.referrerId)
+  const parent = useMemo(
+    () => (page && !forward && referrer ? backToReferrer(workspace, page.id, spaceId) : undefined),
+    [workspace, spaceId, referrer, page?.id, forward],
   )
   const little = useUI((s) => !!page && s.little?.id === page.id)
   const stack = useUI((s) => page && s.webUIHistory[page.id])

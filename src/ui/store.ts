@@ -358,7 +358,7 @@ export function pageById(s: BrowserState, id: ID) {
   if (s.little?.id === id) return s.little
   const parked = Object.values(s.parked).find((p) => p.id === id)
   if (parked) return parked
-  return findPage(s.data, id)?.page
+  return current(s).tab?.pages.find((page) => page.id === id) ?? findPage(s.data, id)?.page
 }
 
 // A Peek is attached to a tab. Selecting a different tab hides the card

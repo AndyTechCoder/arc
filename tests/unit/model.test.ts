@@ -1,7 +1,7 @@
 import { slideDivider } from '../../src/shared/splitLayout'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { produce } from 'immer'
+import { freeze, produce } from 'immer'
 import {
   activePage,
   autoArchive,
@@ -11,6 +11,7 @@ import {
   combine,
   createWorkspace,
   duplicate,
+  findPage,
   HOUR,
   locate,
   makeFolder,
@@ -20,6 +21,7 @@ import {
   openTab,
   restore,
   selectTab,
+  separatePage,
   splitApart,
   tabById,
   togglePin,
@@ -269,4 +271,36 @@ test('a background Library restore gets a new archive interval without displacin
   assert.deepEqual(autoArchive(data, restored.receivedAt! + 12 * HOUR - 1, new Set([current.id])), [])
   assert.deepEqual(autoArchive(data, restored.receivedAt! + 12 * HOUR, new Set([current.id])), [old.id])
   validateWorkspace(data)
+})
+
+test('page ownership is valid both in a frozen workspace and during edits which move a live pane', () => {
+  const data = createWorkspace()
+  const spaceId = data.lastSpaceId
+  const destination = { spaceId, zone: 'today' } as const
+  const left = openTab(data, 'https://left.test/', destination)
+  const right = openTab(data, 'https://right.test/', destination)
+  const page = right.activePage
+  const start = freeze(data, true)
+  assert.equal(findPage(start, page)?.tab, right)
+  const split = produce(start, (d) => {
+    assert.equal(findPage(d, page)?.tab.id, right.id)
+    assert.equal(combine(d, left.id, right.id, 'horizontal', false, spaceId), true)
+    const p = findPage(d, page)!
+    assert.equal(p.tab.id, left.id)
+    p.page.title = 'Edited in place'
+    const extra = openTab(d, 'https://other.test/', destination)
+    assert.equal(findPage(d, extra.activePage)?.tab.id, extra.id)
+  })
+  assert.equal(findPage(start, page)?.tab.id, right.id)
+  assert.equal(findPage(split, page)?.tab.id, left.id)
+  const apart = produce(split, (d) => {
+    const moved = separatePage(d, left.id, page, spaceId)!
+    assert.equal(findPage(d, page)?.tab.id, moved)
+    findPage(d, page)!.page.muted = true
+    closeItem(d, moved, spaceId)
+    assert.equal(findPage(d, page), undefined)
+  })
+  assert.equal(findPage(split, page)?.page.title, 'Edited in place')
+  assert.equal(findPage(apart, page), undefined)
+  validateWorkspace(apart)
 })

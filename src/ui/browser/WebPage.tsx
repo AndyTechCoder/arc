@@ -9,7 +9,7 @@ import { FindBar, foundInPage, findInPage } from './FindBar'
 import { useToolbarSample } from './toolbarColor'
 import { swipeHistory } from './historySwipe'
 import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
-import { bookmark, findPage } from '../../shared/workspace'
+import { bookmark } from '../../shared/workspace'
 import { filePartition, localFile } from '../../shared/localFile'
 import { displayURL, documentURL, hostOf, webURL } from '../../shared/urls'
 import { activeBoost, tintFor } from '../../shared/boost'
@@ -67,8 +67,8 @@ function logVisit(id: ID, count: boolean) {
 
 function engage(id: ID) {
   update((s) => {
-    const found = findPage(s.data, id)
-    if (found && current(s).tab?.id === found.tab.id) changeActivePage(s, found.tab, id)
+    const { tab } = current(s)
+    if (tab) changeActivePage(s, tab, id)
     s.multi = []
     s.library = undefined
     s.sidebarRing = undefined

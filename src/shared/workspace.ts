@@ -15,6 +15,7 @@ import type {
   Theme,
   Workspace,
 } from './types'
+import { isDraft, original } from 'immer'
 import { editArchive, readArchive } from './archivePatches'
 import { maxDefaults } from './max'
 import { pageLabel } from './tabTitles'
@@ -306,11 +307,34 @@ export function locate(
   return undefined
 }
 
+// Guest events carry a page ID. The owning tab can change in a split,
+// a move, or a restore. Cache IDs only on immutable item maps and check
+// the draft itself before returning a row that can be edited.
+const owners = new WeakMap<Workspace['items'], Map<ID, ID>>()
 export function findPage(data: Workspace, id: ID) {
-  for (const item of Object.values(data.items)) {
-    if (item.kind !== 'tab') continue
-    const page = item.pages.find((p) => p.id === id)
-    if (page) return { tab: item, page }
+  const items = data.items
+  const editing = isDraft(items)
+  const base = editing ? original(items)! : items
+  let index = owners.get(base)
+  if (!index && Object.isFrozen(base)) {
+    index = new Map()
+    for (const tab of Object.values(base)) {
+      if (tab.kind === 'tab') for (const page of tab.pages) index.set(page.id, tab.id)
+    }
+    owners.set(base, index)
+  }
+  if (index) {
+    const tab = tabById(data, index.get(id))
+    const page = tab?.pages.find((p) => p.id === id)
+    if (tab && page) return { tab, page }
+    if (!editing) return undefined
+  }
+  // New or moved pages may not be in the original map. Avoid asking
+  // Immer for every item's proxy before even checking the first one.
+  for (const key in items) {
+    const tab = tabById(data, key)
+    const page = tab?.pages.find((p) => p.id === id)
+    if (tab && page) return { tab, page }
   }
   return undefined
 }
@@ -348,7 +372,7 @@ export function backToReferrer(data: Workspace, pageId: ID, spaceId: ID) {
   )
     return
   const parent = tabById(data, source.referrerId)
-  if (!parent || parent.id === source.id || !tabsIn(data, space).includes(parent.id)) return
+  if (!parent || parent.id === source.id || locate(data, parent.id, spaceId)?.spaceId !== spaceId) return
   return parent
 }
 
