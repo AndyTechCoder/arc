@@ -952,3 +952,11 @@ The 1.178.2 Mac app includes the timestamp pattern `yyyy-MM-dd-HH-mm-ss-SSS`. Sw
 Arc’s exported Easel viewer distinguishes the card’s source link from the player URL. This build retains both, the card dimensions and browser objects. A board can be viewed offline. Opening a supported player or a webpage creates a separate, temporary Chromium view inside the board. The browser test uses a local video to verify playback, navigation and teardown. A remote host can still refuse embedded playback.
 
 The Space slide keeps the moving row selectable through its leading edge. Row actions appear after the slide. On Mac the window now checks the actual button positions after the title bar lays out. The 1× welcome title uses its vector outlines on a canvas when stationary. Retina and animated frames continue to use SVG.
+
+### 0.7.0 · Website prompts and saved pages
+
+The English ArcCore strings for Arc 1.178.2 give the three Mac save choices as **Webpage, Complete**, **Webpage, Single File** and **Webpage, HTML Only** (resources 10969–10971). The Mac sheet uses NSSavePanel with a pop-up to disambiguate the two HTML choices. The serializer is Chromium’s. Recheck a cancellation, an address change while the sheet is open, a save beside an existing resource folder, and each format. The [offline reader](privacy.md#local-documents) serves only captured resources. The browser test opens a saved document twice against a local origin and checks that the first request comes from clicking its link.
+
+A synchronous website prompt shows the top-level page’s origin above its text. The tests cover early prompts before DOM readiness, the empty-string result, Cancel, a repeated prompt in the same task, suppression and a sandboxed page. Check both WebContentsView and the compatibility renderer. Native alert and confirmation dialogs still use Electron.
+
+The [0.6.0 Intel build](https://github.com/AndyTechCoder/arc/actions/runs/50949582202) captured 74 views with visible resting window buttons. Their leftmost center was (20, 24) in all 74. The mounted and installed welcome captures matched exactly at 1280 × 800. The title and Continue masks overlapped the Arc reference by 99.06% and 99.16%. These measurements describe the sampled views only.

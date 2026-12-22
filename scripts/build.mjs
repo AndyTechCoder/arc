@@ -78,6 +78,7 @@ const [, , main, ui] = await Promise.all([
       'filter-worker': 'src/main/filterWorker.ts',
       'history-import': 'src/main/historyImportWorker.ts',
       'arc-switch': 'src/main/arcSwitch/worker.ts',
+      'web-archive': 'src/main/archiveWorker.ts',
       'archive-import': 'src/main/archiveImportWorker.ts',
       'command-import': 'src/main/commandImportWorker.ts',
       shell: 'src/preload/shell.ts',

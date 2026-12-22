@@ -35,6 +35,8 @@ export const documentFormats = new Map(
   Object.entries({
     html: 'text/html',
     htm: 'text/html',
+    mht: 'multipart/related',
+    mhtml: 'multipart/related',
     pdf: 'application/pdf',
     txt: text,
     md: text,

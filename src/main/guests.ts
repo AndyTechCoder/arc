@@ -25,6 +25,7 @@ import { documentURL, webURL } from '../shared/urls'
 import { permissionDefault } from '../shared/permissions'
 import { filePartition, localFile } from '../shared/localFile'
 import { documentSession, documentLocation } from './localDocuments'
+import { trackOfflinePage } from './offlinePage'
 import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
 import { backToReferrer, uid } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
@@ -510,8 +511,10 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   observeKeys(ctx, guest)
   watchBluetooth(guest)
   bindInput(ctx, guest)
-  if (file) guest.setWindowOpenHandler(() => ({ action: 'deny' }))
-  else {
+  if (file) {
+    trackOfflinePage(guest)
+    guest.setWindowOpenHandler(() => ({ action: 'deny' }))
+  } else {
     watchAppLinks(guest, launch.profileId)
     handleNewWindow(ctx, guest)
   }

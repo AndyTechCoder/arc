@@ -3,6 +3,7 @@ import { localFile } from '../shared/localFile'
 import { downloadMatches, type DownloadPage, type DownloadQuery } from '../shared/downloads'
 import { hostOf } from '../shared/urls'
 import type { ChosenFile } from './fileReader'
+import type { SavedResources } from './archiveResources'
 import { maxDefaults } from '../shared/max'
 import { localDay } from '../shared/membership'
 import { VisitLog } from './visits'
@@ -260,6 +261,8 @@ export class LibraryDB {
       CREATE INDEX IF NOT EXISTS history_date ON history(profile,lastVisit DESC);
       CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY, profile TEXT, started INTEGER, payload TEXT);
       CREATE INDEX IF NOT EXISTS ordered_downloads ON downloads(started DESC,id DESC);
+      CREATE TABLE IF NOT EXISTS savedPages(download TEXT PRIMARY KEY, profile TEXT, document TEXT, payload TEXT);
+      CREATE INDEX IF NOT EXISTS saved_documents ON savedPages(profile,document);
       CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE IF NOT EXISTS littleProfiles(
         siteHash TEXT PRIMARY KEY, profile TEXT NOT NULL
@@ -509,6 +512,7 @@ export class LibraryDB {
     this.db.prepare('DELETE FROM littleProfiles WHERE profile=?').run(id)
     this.removeHistory(id)
     this.db.prepare('DELETE FROM documents WHERE profile=?').run(id)
+    this.db.prepare('DELETE FROM savedPages WHERE profile=?').run(id)
     this.db.prepare('DELETE FROM downloads WHERE profile=?').run(id)
     this.put('extensions-' + id, [])
     this.put('disabled-extensions-' + id, [])
@@ -530,10 +534,21 @@ export class LibraryDB {
       throw error
     }
   }
-  saveDownload(item: Download) {
+  saveDownload(item: Download, manifest?: SavedResources) {
     this.db
       .prepare('INSERT OR REPLACE INTO downloads VALUES(?,?,?,?)')
       .run(item.id, item.profileId, item.started, JSON.stringify(item))
+    if (manifest)
+      this.db
+        .prepare('INSERT OR REPLACE INTO savedPages VALUES(?,?,?,?)')
+        .run(item.id, item.profileId, manifest.document, JSON.stringify(manifest))
+  }
+
+  savedResources(profile: ID, file: ChosenFile): SavedResources | undefined {
+    const row = this.db
+      .prepare('SELECT payload FROM savedPages WHERE profile=? AND document=?')
+      .get(profile, file.identity)
+    return row ? JSON.parse(row.payload as string) : undefined
   }
 
   download(id: ID): Download | undefined {
@@ -584,6 +599,7 @@ export class LibraryDB {
   }
 
   forgetDownload(id: ID) {
+    this.db.prepare('DELETE FROM savedPages WHERE download=?').run(id)
     this.db.prepare('DELETE FROM downloads WHERE id=?').run(id)
   }
 

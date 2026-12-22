@@ -2,7 +2,8 @@ import { app, shell, dialog, session, type Session } from 'electron'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { filePartition, localFile } from '../shared/localFile'
-import { fileExtensions, readDocument, selectFile } from './fileReader'
+import { fileExtensions, readDocument, selectFile, type ChosenFile } from './fileReader'
+import { offlinePage } from './offlinePage'
 import { isWebLocation, locationExtensions, readWebLocation } from './webLocation'
 import type { WindowContext } from './windows'
 
@@ -114,9 +115,18 @@ export function documentSession(ctx: WindowContext, profileId: string, url: stri
   ses.setDevicePermissionHandler(() => false)
   ses.setDisplayMediaRequestHandler((_req, done) => done({}))
   ses.on('will-download', (event) => event.preventDefault())
+  const chosen = () => library.document(profileId, address.id)
+  const saved = (file: ChosenFile) => library.savedResources(profileId, file)
+  const file = chosen()
+  const complete = file && /\.html?$/i.test(address.title) && !!saved(file)
+  const archive =
+    complete || /\.mht(?:ml)?$/i.test(address.title)
+      ? offlinePage(ses, address.id, address.url, chosen, complete ? saved : undefined)
+      : undefined
   ses.protocol.handle('arc-file', async (req) => {
-    if (localFile(req.url)?.url !== address.url) return Response.error()
     try {
+      if (archive) return await archive.read(req)
+      if (localFile(req.url)?.url !== address.url) return Response.error()
       const result = await readDocument(req, library.document(profileId, address.id))
       return result.status === 404 ? Response.error() : result
     } catch {
@@ -130,6 +140,7 @@ export function documentSession(ctx: WindowContext, profileId: string, url: stri
   ses.webRequest.onBeforeRequest((req, done) => {
     const allowed =
       localFile(req.url)?.url === address.url ||
+      (req.resourceType !== 'mainFrame' && !!archive?.accepts(req.url)) ||
       /^(?:blob:|data:|about:blank)/.test(req.url) ||
       (pdf &&
         (req.url.startsWith(viewer) ||

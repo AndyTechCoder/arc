@@ -95,6 +95,17 @@ test('Save Page As preserves a nearby resource folder and records each real form
   expect((await readdir(directory)).filter((f) => f.startsWith('.arc-page-'))).toHaveLength(0)
   await d.restart()
   expect((await downloads(d)).map((item) => item.path)).toEqual([only, single, complete])
+  await d.app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+  }, complete)
+  await d.open(pathToFileURL(complete).href)
+  await expect
+    .poll(() =>
+      d
+        .guest('[document.images[0]?.naturalWidth, typeof window.loads, document.body.innerText.trim()]')
+        .catch(() => undefined),
+    )
+    .toEqual([1, 'undefined', 'Content sample'])
 })
 test('cancelling Save Page As or navigating while the picker is open leaves the chosen file alone', async ({
   desktop: d,

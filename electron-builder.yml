@@ -48,6 +48,7 @@ mac:
           - com.apple.web-internet-location
           - com.apple.internet-location
           - public.html
+          - org.ietf.mhtml
           - public.plain-text
           - com.adobe.pdf
           - public.png
@@ -56,6 +57,16 @@ mac:
           - public.svg-image
           - public.mpeg-4
           - public.mp3
+    UTImportedTypeDeclarations:
+      - UTTypeIdentifier: org.ietf.mhtml
+        UTTypeDescription: Webpage, Single File
+        UTTypeConformsTo:
+          - public.data
+          - public.composite-content
+        UTTypeTagSpecification:
+          public.filename-extension:
+            - mhtml
+            - mht
     OSAScriptingDefinition: ArcRebuilt.sdef
     NSBluetoothAlwaysUsageDescription: Choose nearby Bluetooth devices when a website asks to connect.
     NSCameraUsageDescription: Allow access when a site you approve uses your camera.

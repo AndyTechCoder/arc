@@ -12,6 +12,8 @@ import {
   unlink,
 } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, parse } from 'node:path'
+import { archiveIdentity, archiveVersion, type SavedResources } from './archiveResources'
+import { maxResources } from './archiveMime'
 
 export const pageFormats = ['HTMLComplete', 'MHTML', 'HTMLOnly'] as const
 export type PageFormat = (typeof pageFormats)[number]
@@ -49,7 +51,7 @@ export function pageName(title: string, fallback: string) {
         .slice(0, 512)
         .replace(/[\\/:*?"<>|\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '-')
         .replace(/^[.\s]+|[.\s]+$/g, '')
-        .replace(/\.(?:html?|mhtml?)$/i, ''),
+        .replace(/\.(?:html?|mht(?:ml)?)$/i, ''),
     )
   return (safe(title) || safe(fallback) || 'Untitled') + '.html'
 }
@@ -61,6 +63,8 @@ async function stamp(path: string) {
       file: stat.isFile(),
       dir: stat.isDirectory(),
       bytes: Number(stat.size),
+      identity: archiveIdentity(stat),
+      tag: archiveVersion(stat),
       version: [stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs, stat.size].join(':'),
     }
   } catch (e) {
@@ -142,6 +146,8 @@ async function stage(
   const work = await mkdtemp(join(folder, '.arc-page-'))
   let resources: string | undefined
   let committed = false
+  let folderIdentity = ''
+  const entries: SavedResources['entries'] = []
   const created: [string, string][] = []
   try {
     const output = join(work, extra ? extra.stem + '.html' : basename(destination))
@@ -161,6 +167,9 @@ async function stage(
           const path = join(folder, extra.files)
           await mkdir(path, { mode: 0o700 })
           resources = path
+          const directory = await stamp(path)
+          if (!directory?.dir) throw Error(changed)
+          folderIdentity = directory.identity
           for (const entry of members) {
             check()
             const target = join(path, entry.name)
@@ -168,6 +177,7 @@ async function stage(
             const item = await stamp(target)
             if (!item?.file) throw Error(changed)
             created.push([target, item.version])
+            if (members.length < maxResources) entries.push({ name: entry.name, version: item.tag })
             bytes += item.bytes
           }
         }
@@ -180,7 +190,19 @@ async function stage(
       await rename(output, destination)
     } else await publishNew(output, destination)
     committed = true
-    return { bytes, resources }
+    const file =
+      resources && entries.length ? await stamp(destination).catch(() => undefined) : undefined
+    const manifest: SavedResources | undefined =
+      file?.file && resources
+        ? {
+            document: file.identity,
+            version: file.tag,
+            folder: basename(resources),
+            folderIdentity,
+            entries,
+          }
+        : undefined
+    return { bytes, resources, manifest }
   } finally {
     if (!committed && resources) {
       // Only remove files we published and that have not since changed.
