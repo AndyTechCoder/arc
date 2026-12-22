@@ -47,6 +47,28 @@ const letters: [number, string, number][] = [
   [533.7, glyph.period, 22],
 ]
 
+// At 1× a hairline stroke can cover different pixels on Metal and
+// software compositors. Use the same software path coverage for the
+// final frame. The animated, flexible and high-density versions stay SVG.
+const letterStroke = 0.1
+function settleLetters(canvas: HTMLCanvasElement | null) {
+  const ctx = canvas?.getContext('2d', { willReadFrequently: true })
+  if (!ctx || !canvas) return
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.strokeStyle = ctx.fillStyle = '#fff'
+  ctx.lineWidth = letterStroke
+  ctx.lineJoin = 'round'
+  for (const [x, outline] of letters) {
+    const path = new Path2D(outline)
+    ctx.save()
+    ctx.translate(x, 0)
+    ctx.fill(path, 'evenodd')
+    ctx.stroke(path)
+    ctx.restore()
+  }
+  canvas.parentElement?.setAttribute('data-painted', '')
+}
+
 export function WelcomeType() {
   return (
     <h1 aria-label="A browser for you.">
@@ -58,18 +80,24 @@ export function WelcomeType() {
         fill="currentColor"
         fillRule="evenodd"
       >
-        {letters.map(([x, d, beat]) => (
+        {letters.map(([x, d, beat], index) => (
           <g key={x} transform={'translate(' + x + ')'}>
             <path
               style={{ '--letter': beat } as CSSProperties}
               d={d}
               stroke="currentColor"
-              strokeWidth={0.1}
+              strokeWidth={letterStroke}
+              onAnimationEnd={
+                index === letters.length - 1
+                  ? (event) => event.currentTarget.ownerSVGElement?.setAttribute('data-complete', '')
+                  : undefined
+              }
               strokeLinejoin="round"
             />
           </g>
         ))}
       </svg>
+      <canvas ref={settleLetters} aria-hidden="true" width="545" height="60" />
     </h1>
   )
 }

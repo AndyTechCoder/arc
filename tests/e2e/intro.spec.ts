@@ -101,6 +101,14 @@ test('the local setup keeps Arc’s two-column frame, supports reduced motion an
     await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height])
     const scale = await p.evaluate(() => devicePixelRatio)
     const gallery = name === 'setup-gallery'
+    if (!gallery) {
+      const canvas = p.locator('.meet-title h1 canvas')
+      const atRest = await p.evaluate(
+        () => matchMedia('(resolution: 1dppx) and (min-width: 600px) and (forced-colors: none)').matches,
+      )
+      await expect(canvas).toBeVisible({ visible: atRest })
+      await expect(p.locator('.meet-title h1 svg')).toBeVisible({ visible: !atRest })
+    }
     // Other display scales and desktops that cap the size of the window
     // still run the layout checks below.
     if (![1, 2].includes(scale) || (gallery && (width !== 1280 || height !== 800))) {

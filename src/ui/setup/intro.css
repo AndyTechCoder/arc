@@ -212,6 +212,7 @@
   text-align: center;
 }
 .meet-title h1 {
+  position: relative;
   font-size: 0;
   display: flex;
   justify-content: center;
@@ -220,6 +221,21 @@
   overflow: visible;
   max-width: 100%;
   height: auto;
+}
+.meet-title h1 canvas {
+  display: none;
+  position: absolute;
+  inset: 0;
+}
+@media (resolution: 1dppx) and (min-width: 600px) and (forced-colors: none) {
+  .intro.settled .meet-title h1[data-painted] svg,
+  .meet-title h1[data-painted] svg[data-complete] {
+    visibility: hidden;
+  }
+  .intro.settled .meet-title h1[data-painted] canvas,
+  .meet-title h1[data-painted] svg[data-complete] + canvas {
+    display: block;
+  }
 }
 .intro.starting .meet-title {
   --title-start: 6320ms;
