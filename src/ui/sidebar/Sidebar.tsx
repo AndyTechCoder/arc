@@ -1071,7 +1071,12 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
     )
       return
     const traveling = scroll.current?.querySelector('.space-page > .space-list')
-    traveling?.animate(
+    if (!traveling) return
+    // A row's right edge can be the only part in view at the start
+    // of the slide. Don't bring a hover-only archive button under a
+    // pointer aimed at the tab itself while its hit area is moving.
+    traveling.setAttribute('data-arriving', '')
+    const arrival = traveling.animate(
       [
         {
           transform:
@@ -1081,6 +1086,14 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
       ],
       { duration: 285, easing: 'cubic-bezier(.15,.78,.29,1)' },
     )
+    arrival.id = 'space-arrival'
+    const settled = () => traveling.removeAttribute('data-arriving')
+    arrival.onfinish = settled
+    return () => {
+      arrival.onfinish = null
+      arrival.cancel()
+      settled()
+    }
   }, [space.id, drafting])
   return (
     <div

@@ -132,3 +132,51 @@ test('URL and Split editors stay with their origin and direct Sidebar clicks sti
   await expect(bar).toHaveCount(0)
   await expect(p.locator('.side-row.current')).toContainText('Getting Started')
 })
+
+test('pressing the first visible part of a sliding tab selects it without archiving it', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const space = p.locator('.space-name').first()
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(space).toHaveText('Work')
+  await p.keyboard.press(mod + '+t')
+  await p.locator('.command input').fill('Hotel de Russie')
+  // Stop the incoming Space with just the right edge of the row in
+  // view. The center of its ordinary archive hit area is already on screen.
+  const point = await p
+    .getByRole('button', { name: 'Switch to Personal', exact: true })
+    .evaluate(async (button: HTMLButtonElement) => {
+      button.click()
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      const row = Array.from(document.querySelectorAll<HTMLElement>('.side-row.tab')).find(
+        (el) => el.getAttribute('aria-label') === 'Getting Started',
+      )!
+      const slide = row
+        .closest('.space-list')!
+        .getAnimations()
+        .find((a) => a.id === 'space-arrival')!
+      slide.pause()
+      slide.currentTime = 12
+      const rect = row.getBoundingClientRect()
+      return { x: Math.floor(rect.right - 18), y: Math.floor(rect.y + rect.height / 2) }
+    })
+  const row = p.locator('.side-row').filter({ hasText: 'Getting Started' }).first()
+  await p.mouse.move(point.x, point.y)
+  await expect(row.locator('.row-close')).toBeHidden()
+  await p.mouse.click(point.x, point.y)
+  await expect(p.locator('.command input')).toHaveCount(0)
+  await expect(row).toHaveClass(/current/)
+  await row.evaluate((el) =>
+    el
+      .closest('.space-list')!
+      .getAnimations()
+      .find((a) => a.id === 'space-arrival')!
+      .finish(),
+  )
+  await row.hover()
+  await expect(row.locator('.row-close')).toBeVisible()
+})

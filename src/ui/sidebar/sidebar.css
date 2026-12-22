@@ -2020,6 +2020,10 @@
   flex-direction: column;
   flex: 1 0 auto;
 }
+.space-list[data-arriving] .side-row :is(.row-close, .row-action):not(.visible, :focus-visible) {
+  pointer-events: none;
+  visibility: hidden;
+}
 .space-page.incoming {
   position: absolute;
   inset: 0;
