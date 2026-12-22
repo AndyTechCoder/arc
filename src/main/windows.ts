@@ -33,6 +33,26 @@ const owners = new WeakMap<WebContents, WindowContext>()
 // navigations and window moves. Keep one destruction listener per page.
 // Short-lived dialogs and pending requests still remove their own
 // listeners when they finish.
+type NavigationObserver = (event: Electron.WebContentsDidStartNavigationEventParams) => void
+const navigationObservers = new WeakMap<WebContents, Set<NavigationObserver>>()
+// Permanent observers and short-lived work such as toolbar color samples
+// share one native listener. A callback can cancel itself during dispatch.
+export function whenMainNavigation(guest: WebContents, callback: NavigationObserver) {
+  let observers = navigationObservers.get(guest)
+  if (!observers) {
+    const list = new Set<NavigationObserver>()
+    navigationObservers.set(guest, list)
+    guest.on('did-start-navigation', (event) => {
+      if (event.isMainFrame) for (const watch of [...list]) watch(event)
+    })
+    observers = list
+  }
+  observers.add(callback)
+  return () => {
+    observers.delete(callback)
+  }
+}
+
 const cleanup = new WeakMap<WebContents, (() => void)[]>()
 export function whenDestroyed(guest: WebContents, finish: () => void) {
   const prior = cleanup.get(guest)

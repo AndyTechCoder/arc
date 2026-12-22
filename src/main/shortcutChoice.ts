@@ -1,4 +1,4 @@
-import { whenDestroyed, whenMoved } from './windows'
+import { whenDestroyed, whenMoved, whenMainNavigation } from './windows'
 import { defaultPriorityFor } from '../shared/commands'
 import { browserFullScreen } from './fullscreen'
 import type { WebContents } from 'electron'
@@ -38,8 +38,8 @@ export function pageShortcuts(
     ctx = next
     reset()
   })
-  guest.on('did-start-navigation', (event) => {
-    if (event.isMainFrame && !event.isSameDocument) reset()
+  whenMainNavigation(guest, (event) => {
+    if (!event.isSameDocument) reset()
   })
   whenDestroyed(guest, reset)
 

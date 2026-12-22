@@ -1,4 +1,4 @@
-import { whenMoved } from './windows'
+import { whenMoved, whenMainNavigation } from './windows'
 import type { WebContents } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { findPage, locate, spaceById } from '../shared/workspace'
@@ -135,8 +135,7 @@ export function watchPreview(
     entry.context = next
   })
   guests.set(id, entry)
-  contents.on('did-start-navigation', (event) => {
-    if (!event.isMainFrame) return
+  whenMainNavigation(contents, (event) => {
     entry.epoch++
     clearTimeout(entry.timer)
     entry.timer = undefined

@@ -8,7 +8,14 @@ import {
 } from '../shared/devices'
 import { checkGrants } from '../shared/permissions'
 import { uid } from '../shared/workspace'
-import { whenDestroyed, fromGuest, send, whenMoved, type WindowContext } from './windows'
+import {
+  whenDestroyed,
+  fromGuest,
+  send,
+  whenMoved,
+  whenMainNavigation,
+  type WindowContext,
+} from './windows'
 import { deviceKey, DeviceGrants, DeviceList, type Accessory } from './deviceList'
 
 type ProfileDevices = {
@@ -180,8 +187,8 @@ export function watchBluetooth(guest: WebContents) {
     reset()
     deviceFocus(guest, false)
   })
-  guest.on('did-start-navigation', (e) => {
-    if (e.isMainFrame && !e.isSameDocument) reset()
+  whenMainNavigation(guest, (e) => {
+    if (!e.isSameDocument) reset()
   })
   guest.on('select-bluetooth-device', (event, devices, callback) => {
     // Without preventDefault Electron picks the first nearby device.

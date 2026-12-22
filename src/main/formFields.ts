@@ -1,4 +1,4 @@
-import { whenMoved } from './windows'
+import { whenMoved, whenMainNavigation } from './windows'
 import { hostOfGuest } from './windows'
 import type {
   WebContents,
@@ -36,9 +36,7 @@ export function trackField(
     forget()
     ctx = next
   })
-  guest.on('did-start-navigation', (event) => {
-    if (event.isMainFrame) forget()
-  })
+  whenMainNavigation(guest, forget)
   guest.ipc.on('entries:target', (event, field: FormField, token: string) => {
     const page = webURL(guest.getURL())
     if (

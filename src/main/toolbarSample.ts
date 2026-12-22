@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { stripColor, toolbarStrip } from '../shared/toolbar'
+import { whenMainNavigation } from './windows'
 import { pageRegion } from './paint'
 import { webURL } from '../shared/urls'
 
@@ -11,10 +12,9 @@ export async function sampleToolbar(guest: WebContents, dark: boolean) {
   let stale = false
   const check = () =>
     !stale && !guest.isDestroyed() && guest.mainFrame === frame && !guest.isLoadingMainFrame()
-  const navigation = (event: Electron.WebContentsDidStartNavigationEventParams) => {
-    if (event.isMainFrame && !event.isSameDocument) stale = true
-  }
-  guest.on('did-start-navigation', navigation)
+  const stop = whenMainNavigation(guest, (event) => {
+    if (!event.isSameDocument) stale = true
+  })
   try {
     const size = await guest.executeJavaScriptInIsolatedWorld(402, [
       {
@@ -31,6 +31,6 @@ export async function sampleToolbar(guest: WebContents, dark: boolean) {
     // Surface not yet available or the document was replaced.
     return
   } finally {
-    guest.off('did-start-navigation', navigation)
+    stop()
   }
 }
