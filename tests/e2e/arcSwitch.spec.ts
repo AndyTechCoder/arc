@@ -920,3 +920,63 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await d.restart()
   expect(await list(true)).toMatchObject([{ id: on, unpacked: false }])
 })
+
+test('reviewing saved sidebars changes only the preview and recovers from a damaged alternative', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const current = join(root, 'StorableSidebar.json')
+  const original = await readFile(current, 'utf8')
+  const recent = 'StorableSidebar.2026-12-20-10-44-13-013.json'
+  const broken = 'StorableSidebar.2026-12-18-11-40-17-221.json'
+  const older = 'StorableSidebar.2026-12-02-13-12-42-812.json'
+  const target = original.replace('Fieldwork', 'Winter journal')
+  await writeFile(join(root, recent), original)
+  await writeFile(join(root, broken), '{')
+  await writeFile(join(root, older), target)
+  await writeFile(current, '{}')
+  await folderPicker(d, root)
+  const before = await d.snapshot()
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const version = dialog.getByRole('combobox', { name: 'Sidebar version' })
+  const studio = dialog.getByRole('checkbox', { name: /Studio/ })
+  await expect(version).toHaveValue(recent)
+  await expect(dialog.getByText('Fieldwork', { exact: true })).toBeVisible()
+  await studio.uncheck()
+  await version.selectOption(broken)
+  await expect(dialog.getByText(/previous preview is still selected/)).toBeVisible()
+  await expect(studio).not.toBeChecked()
+  await expect(version).toHaveValue(recent)
+  await version.selectOption(older)
+  await expect(version).toHaveValue(older)
+  await expect(studio).not.toBeChecked()
+  await expect(dialog.getByText('Winter journal', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Fieldwork', { exact: true })).toHaveCount(0)
+  expect((await d.snapshot()).profiles).toEqual(before.profiles)
+  await d.snap(info.outputPath('switch-versions.png'))
+  await studio.check()
+  await button(d, 'Continue').click()
+  await expect(dialog.getByRole('checkbox', { name: /Reopen active/ })).not.toBeChecked()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const space = data.spaces.find((s) => s.name === 'Winter journal')!
+  expect(space.theme.colors).toEqual(['#f7a342', '#69b3de'])
+  expect(data.spaces.some((s) => s.name === 'Fieldwork')).toBe(false)
+  const history = await d.page.evaluate(
+    (profileId) => window.arc.request('history', { profileId, query: 'Botanico' }),
+    space.profileId,
+  )
+  expect(history).toMatchObject([{ url: garden, visits: 2 }])
+  expect(await readFile(current, 'utf8')).toBe('{}')
+  expect(await readFile(join(root, older), 'utf8')).toBe(target)
+  expect(await readFile(join(root, recent), 'utf8')).toBe(original)
+  expect(await readFile(join(root, broken), 'utf8')).toBe('{')
+  expect(JSON.stringify(data)).not.toContain(root)
+})

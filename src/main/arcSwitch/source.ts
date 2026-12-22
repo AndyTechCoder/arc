@@ -25,12 +25,14 @@ import { profileTables } from './chromium'
 import { documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
 import { itemIcons, assignItemIcons } from './itemIcons'
+import { currentSidebar, exportedLinks, sidebarVersions } from './sidebarVersions'
 
 export interface Location {
   root: string
   standard: string
   preferences: string
   backupSidebar?: string
+  preferredSidebar?: string
   ticket: string
   setup: boolean
 }
@@ -59,17 +61,17 @@ function savedSidebar(path: string) {
     throw new SwitchError('Choose a readable Arc sidebar JSON backup under 96 MB.')
   }
 }
-function sidebarInput(files: SourceFolder, profileNames: ReadonlyMap<string, string>, backup?: string) {
-  const markdown = backup && /\.(?:md|markdown)$/i.test(backup) ? savedExport(backup) : undefined
-  const raw = markdown
-    ? {}
-    : backup
-      ? savedSidebar(backup)
-      : files.json(['StorableSidebar.json'], 96 * MB)
-  const container = fullSidebar(dict(raw.sidebar ?? raw))
+function sidebarInput(files: SourceFolder, profileNames: ReadonlyMap<string, string>, where: Location) {
+  const { backupSidebar: backup, preferredSidebar: requested } = where
+  const versions = backup ? [] : sidebarVersions(files)
+  if (requested && !versions.some((v) => v.name === requested))
+    throw new SwitchError(
+      'This saved sidebar is no longer available. The previous preview is still selected.',
+    )
   const times = new Map<string, number>()
   const folders = new Set<string>()
-  const result = files.optional('Arc sidebar', () => {
+  function parse(raw: ReturnType<typeof dict>) {
+    const container = fullSidebar(dict(raw.sidebar ?? raw))
     if (!container.spaces) return
     const plan = readSidebar(raw, true, (directory) => profileNames.get(directory))
     for (const row of records(container.items)) {
@@ -80,18 +82,59 @@ function sidebarInput(files: SourceFolder, profileNames: ReadonlyMap<string, str
       if (isLiveFolder(row)) folders.add(string(row.id))
     }
     return plan
-  })
-  if (backup && !markdown && !result)
-    throw new SwitchError(
-      'That backup has no readable Arc sidebar. Choose a different JSON file or Arc’s Markdown export.',
-    )
-  const alternative =
-    markdown ||
-    (!result &&
-      files.optional('Arc Markdown', () => {
-        const contents = files.text(['Arc Data Export.md'], 24 * MB)
-        return contents && readExport(contents)
-      }))
+  }
+  let sidebarFile: string | undefined
+  let result: Plan | undefined, alternative: Plan | undefined
+  if (backup) {
+    if (/\.(?:md|markdown)$/i.test(backup)) alternative = savedExport(backup)
+    else {
+      const saved = savedSidebar(backup)
+      result = files.optional('Arc sidebar', () => parse(saved))
+      if (!result)
+        throw new SwitchError(
+          'That backup has no readable Arc sidebar. Choose a different JSON file or Arc’s Markdown export.',
+        )
+    }
+  } else {
+    if (!requested || requested === currentSidebar) {
+      const raw = files.json([currentSidebar], 96 * MB)
+      result = files.optional('Arc sidebar', () => parse(raw))
+      if (result) sidebarFile = currentSidebar
+    }
+    // A readable current sidebar wins even when a dated copy has more
+    // tabs. Limit automatic fallback so a directory full of broken
+    // snapshots cannot use up the budget for other Profile data.
+    if (!result && requested !== currentSidebar && requested !== exportedLinks) {
+      let budget = 96 * MB
+      const candidates = versions.filter(
+        (v) => v.kind === 'dated' && (!requested || v.name === requested),
+      )
+      for (const saved of candidates.slice(0, 5)) {
+        const candidate = files.optional('Sidebar from ' + saved.date, () => {
+          const bytes = files.bytes([saved.name], budget)
+          if (!bytes) return
+          budget -= bytes.length
+          const plan = parse(dict(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))))
+          if (!plan) throw new SwitchError('No readable Spaces.')
+          return plan
+        })
+        if (candidate) {
+          result = candidate
+          sidebarFile = saved.name
+          break
+        }
+      }
+    }
+    if (!result && (!requested || requested === exportedLinks)) {
+      alternative = files.optional('Arc Markdown', () => {
+        const contents = files.text([exportedLinks], 24 * MB)
+        return contents ? readExport(contents) : undefined
+      })
+      if (alternative) sidebarFile = exportedLinks
+    }
+    if (requested && sidebarFile !== requested)
+      throw new SwitchError('Couldn’t read this saved sidebar. The previous preview is still selected.')
+  }
   const plan: Plan = result || alternative || { source: 'Arc sidebar', spaces: [], skipped: 0 }
   if (plan.skipped) files.problem(plan.skipped + ' sidebar items could not be represented as web tabs.')
   if (folders.size)
@@ -111,9 +154,22 @@ function sidebarInput(files: SourceFolder, profileNames: ReadonlyMap<string, str
     : backup
       ? 'backup'
       : result
-        ? undefined
+        ? sidebarFile !== currentSidebar
+          ? 'dated'
+          : undefined
         : 'missing'
-  return { plan, times, sidebarSource }
+  return {
+    plan,
+    times,
+    sidebarSource,
+    sidebarFile,
+    versions:
+      versions.length > 1 ||
+      sidebarSource === 'dated' ||
+      (sidebarSource === 'missing' && versions.some((v) => v.kind === 'dated'))
+        ? versions
+        : undefined,
+  }
 }
 
 function pagesOf(items: ImportItem[], dest: Set<string>) {
@@ -150,7 +206,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   for (const directory of new Set([...names.keys(), ...arc.keys()]))
     if (files.optional('Profile ' + directory, () => files.knownProfile(directory)))
       available.set(directory, arc.get(directory)?.name || names.get(directory) || directory)
-  const { plan, times, sidebarSource } = sidebarInput(files, available, where.backupSidebar)
+  const { plan, times, sidebarSource, sidebarFile, versions } = sidebarInput(files, available, where)
   const prefs = preferences(files, where)
   const settings = { ...performancePreferences(localState), ...prefs.settings }
   const developer = files.json(['StorableDeveloperModeState.json'])
@@ -375,6 +431,8 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const preview: SwitchPreview = {
     ticket,
     sidebarSource,
+    sidebarFile,
+    sidebarVersions: versions,
     markdownSpaces: detached.length
       ? detached.map((s) => ({
           id: uid(),

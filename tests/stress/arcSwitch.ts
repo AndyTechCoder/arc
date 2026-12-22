@@ -112,10 +112,12 @@ async function main() {
             assert.equal(profiles[0].counts.downloads, ndownload + 1)
             assert.equal(profiles[0].counts.archive, narc)
             worker.postMessage({
-              ticket,
-              profiles: profiles.map((p) => p.id),
-              categories: defaults,
-              reopen: false,
+              choice: {
+                ticket,
+                profiles: profiles.map((p) => p.id),
+                categories: defaults,
+                reopen: false,
+              },
             })
             return
           }

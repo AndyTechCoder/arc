@@ -66,6 +66,12 @@ export interface SwitchProfile {
   optionalIcons?: { bookmarks: number; history: number; both: number }
   previous?: string
 }
+export interface SwitchSidebarVersion {
+  name: string
+  kind: 'current' | 'dated' | 'markdown'
+  // The timestamp comes from the source name, in the source Mac’s local time.
+  date?: string
+}
 export interface SwitchPreview {
   ticket: ID
   profiles: SwitchProfile[]
@@ -78,7 +84,9 @@ export interface SwitchPreview {
   archiveGroups: { index: number; label: string; count: number; icons?: number }[]
   markdownSpaces?: (SwitchSpace & { favorites: number })[]
   otherWindows: number
-  sidebarSource?: 'backup' | 'markdown' | 'missing'
+  sidebarSource?: 'backup' | 'markdown' | 'missing' | 'dated'
+  sidebarVersions?: SwitchSidebarVersion[]
+  sidebarFile?: string
   syncEnabled?: boolean
   defaults: SwitchCategory[]
 }
@@ -138,6 +146,7 @@ export interface SwitchReport {
 export type SwitchRequest =
   | { op: 'choose'; backup?: boolean }
   | { op: 'inspect'; ticket: ID }
+  | { op: 'sidebar'; ticket: ID; name: string }
   | { op: 'apply'; choice: SwitchChoice }
   | { op: 'cancel'; ticket: ID }
   | { op: 'report' }
@@ -150,6 +159,7 @@ export type SwitchResult =
   | { stage: 'review'; preview: SwitchPreview }
   | { stage: 'done'; report: SwitchReport; reports?: SwitchReport[] }
   | { stage: 'error'; message: string }
+  | { stage: 'unchanged'; message: string }
   | { stage: 'note'; body: string }
   | { stage: 'file'; url: string }
   | { stage: 'installed'; name: string; disabled?: boolean }

@@ -5,9 +5,11 @@ import { SwitchError } from './files'
 import { readSource, type Location, type SourcePlan } from './source'
 import { prepareSwitch, selectedSource, type StagedSwitch } from './prepare'
 
+export type SwitchInput = 'next' | { choice: SwitchChoice } | { sidebar: string; ticket: string }
 export type SwitchMessage =
   | { progress: Omit<SwitchProgress, 'ticket'> }
   | { preview: SwitchPreview }
+  | { unchanged: string }
   | { error: string }
   | { bundle: StagedSwitch }
   | { rows: ImportedVisit[]; profile: string }
@@ -58,11 +60,35 @@ function* sequence(plan: SourcePlan, choice: SwitchChoice): Generator<SwitchMess
 // Keep the scan and the immutable preview in this isolated worker. A single
 // batch can be in flight, even if an import runs for several minutes.
 try {
-  const plan = readSource(workerData as Location, (progress) => post({ progress }))
+  const location = workerData as Location
+  const report = (progress: Omit<SwitchProgress, 'ticket'>) => post({ progress })
+  let plan = readSource(location, report)
   let stream: Generator<SwitchMessage> | undefined
-  port.on('message', (choice: SwitchChoice | 'next') => {
+  port.on('message', (input: SwitchInput) => {
+    if (input !== 'next' && 'sidebar' in input) {
+      // A broken or removed copy must not replace the reviewed plan.
+      // No history, documents or sidebar changes have been staged yet.
+      if (stream || !plan.preview.sidebarVersions?.some((s) => s.name === input.sidebar))
+        return post({ unchanged: 'Choose a sidebar from this folder.' })
+      try {
+        const next = readSource(
+          { ...location, preferredSidebar: input.sidebar, ticket: input.ticket },
+          report,
+        )
+        plan = next
+        post({ preview: plan.preview })
+      } catch (error) {
+        post({
+          unchanged:
+            error instanceof SwitchError
+              ? error.message
+              : 'Couldn’t read this version. The previous preview is still selected.',
+        })
+      }
+      return
+    }
     try {
-      if (choice !== 'next' && !stream) stream = sequence(plan, choice)
+      if (input !== 'next' && !stream) stream = sequence(plan, input.choice)
       const message = stream?.next()
       if (message && !message.done) post(message.value)
     } catch (error) {

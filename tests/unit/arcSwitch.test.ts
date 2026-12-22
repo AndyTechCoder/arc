@@ -921,3 +921,89 @@ test('Arc item icon files stay with their own pin, split pane and archive group,
   assert.equal(JSON.stringify(none.data).includes('data:image/'), false)
   assert.deepEqual(hash(), before)
 })
+
+test('the current sidebar takes precedence, a dated alternative is explicit and other JSON is ignored', (t) => {
+  const f = fixture(t)
+  const older = 'StorableSidebar.2026-03-11-09-10-12-858.json'
+  const later = 'StorableSidebar-2026-12-17-23-51-07-095.json'
+  const original = readFileSync(join(f.root, 'StorableSidebar.json'), 'utf8')
+  for (const name of [
+    later,
+    older,
+    'StorableSidebar.2026-02-31-12-15-52-161.json',
+    'StorableSidebar.2026-12-01-00-00-00-123.json.bak',
+    'Elsewhere.json',
+  ])
+    writeFileSync(
+      join(f.root, name),
+      original.replace('Fieldwork', name === later ? 'December' : 'Spring'),
+    )
+  symlinkSync(join(f.root, later), join(f.root, 'StorableSidebar.2026-12-22-12-00-00-000.json'))
+  const snapshot = f.hash()
+  const current = f.read().preview
+  assert.deepEqual(
+    current.sidebarVersions?.map((v) => v.name),
+    ['StorableSidebar.json', later, older],
+  )
+  assert.equal(current.sidebarFile, 'StorableSidebar.json')
+  assert.equal(current.sidebarSource, undefined)
+  const from = (preferredSidebar: string) =>
+    readSource({
+      root: f.root,
+      standard: '',
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      preferredSidebar,
+    })
+  const plan = from(older)
+  assert.equal(plan.preview.sidebarSource, 'dated')
+  assert.equal(plan.preview.sidebarFile, older)
+  assert.equal(plan.preview.sidebarVersions?.[2].date, '2026-03-11 09:10:12.858')
+  assert.ok(plan.preview.profiles.flatMap((p) => p.spaces).some((s) => s.name === 'Spring'))
+  assert.throws(() => from('Elsewhere.json'), /no longer available/)
+  assert.throws(() => from('../StorableSidebar.json'), /no longer available/)
+  assert.throws(() => from('StorableSidebar.2026-12-22-12-00-00-000.json'), /no longer available/)
+  assert.throws(() => prepareSwitch(plan, f.choice), /Review the selected Profiles/)
+  assert.deepEqual(f.hash(), snapshot)
+})
+test('on damaged Arc data, prefer the latest usable sidebar to Markdown and cap automatic reads', (t) => {
+  const f = fixture(t)
+  const path = join(f.root, 'StorableSidebar.json')
+  const original = readFileSync(path, 'utf8')
+  const name = (n: number) =>
+    'StorableSidebar.2026-12-' + String(n).padStart(2, '0') + '-11-40-59-100.json'
+  writeFileSync(join(f.root, 'Arc Data Export.md'), arcMarkdown)
+  writeFileSync(path, '{"sidebar":')
+  writeFileSync(join(f.root, name(22)), '{')
+  writeFileSync(join(f.root, name(21)), original.replace('Fieldwork', 'Before Christmas'))
+  writeFileSync(join(f.root, name(20)), original.replace('Fieldwork', 'Earlier'))
+  const plan = f.read()
+  assert.equal(plan.preview.sidebarSource, 'dated')
+  assert.equal(plan.preview.sidebarFile, name(21))
+  const recovered = plan.preview.profiles.flatMap((p) => p.spaces)
+  assert.ok(recovered.some((s) => s.name === 'Before Christmas'))
+  assert.ok(!recovered.some((s) => s.name === 'Earlier'))
+  assert.ok(plan.preview.problems.some((p) => p.includes('2026-12-22')))
+  assert.ok(plan.preview.profiles[0].counts.history)
+  assert.equal(plan.preview.sidebarVersions?.at(-1)?.kind, 'markdown')
+  const from = (preferredSidebar: string) =>
+    readSource({
+      root: f.root,
+      standard: '',
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      preferredSidebar,
+    })
+  assert.equal(from('Arc Data Export.md').preview.sidebarSource, 'markdown')
+  assert.throws(() => from(name(22)), /previous preview/)
+  for (let n = 21; n >= 18; n--) writeFileSync(join(f.root, name(n)), '{}')
+  writeFileSync(join(f.root, name(17)), original)
+  for (let n = 1; n < 17; n++) writeFileSync(join(f.root, name(n)), '{}')
+  for (let n = 1; n <= 6; n++) writeFileSync(join(f.root, name(n).replace('2026', '2025')), '{}')
+  const final = f.read().preview
+  assert.equal(final.sidebarSource, 'markdown')
+  assert.equal(final.sidebarVersions?.filter((v) => v.kind === 'dated').length, 24)
+  assert.equal(from(name(17)).preview.sidebarSource, 'dated')
+})

@@ -824,25 +824,54 @@ export function SwitchArc() {
       if (!mounted.current) return release()
       const result = await request('switchArc', { op: 'inspect', ticket: first.ticket })
       if (result.stage !== 'review') return back(result.stage === 'error' ? result.message : '')
-      const plan = result.preview
-      review(plan)
-      update({
-        ticket: plan.ticket,
-        profiles: plan.profiles.filter((p) => !p.previous).map((p) => p.id),
-        categories: plan.defaults,
-        spaceTargets: plan.markdownSpaces?.map(() =>
-          plan.profiles.length === 1 && !plan.profiles[0].previous ? plan.profiles[0].id : '',
-        ),
-        reopen: false,
-        archiveTargets: plan.archiveGroups.map(() =>
-          !plan.markdownSpaces && plan.profiles.length === 1 && !plan.profiles[0].previous
-            ? plan.profiles[0].spaces[0].id
-            : null,
-        ),
-      })
-      show('profiles')
+      showPreview(result.preview)
     } catch {
       back('Couldn’t read this folder. Quit Arc and try again.')
+    }
+  }
+  function showPreview(plan: SwitchPreview) {
+    pending.current = plan.ticket
+    if (!mounted.current) return release()
+    const previous = new Map(
+      preview?.profiles.map((p) => [p.directory, choice?.profiles.includes(p.id)]),
+    )
+    const profiles = plan.profiles
+      .filter((p) => previous.get(p.directory) ?? !p.previous)
+      .map((p) => p.id)
+    const single = plan.profiles.length === 1 && profiles.length === 1
+    review(plan)
+    update({
+      ticket: plan.ticket,
+      profiles,
+      categories: plan.defaults,
+      spaceTargets: plan.markdownSpaces?.map(() => (single ? plan.profiles[0].id : '')),
+      reopen: false,
+      archiveTargets: plan.archiveGroups.map(() =>
+        !plan.markdownSpaces && single ? plan.profiles[0].spaces[0].id : null,
+      ),
+    })
+    show('profiles')
+  }
+  async function compare(name: string) {
+    if (!preview || busy || !name || preview.sidebarFile === name) return
+    const ticket = preview.ticket
+    warn('')
+    track(undefined)
+    show('scanning')
+    try {
+      const result = await request('switchArc', { op: 'sidebar', ticket, name })
+      if (result.stage === 'review') {
+        if (!mounted.current || pending.current !== ticket) {
+          void request('switchArc', { op: 'cancel', ticket: result.preview.ticket }).catch(() => {})
+          return
+        }
+        showPreview(result.preview)
+      } else if (result.stage === 'unchanged') {
+        show('profiles')
+        warn(result.message)
+      } else back(result.stage === 'error' ? result.message : '')
+    } catch {
+      back('Couldn’t read this saved sidebar. Choose the Arc folder again.')
     }
   }
   async function apply() {
@@ -935,6 +964,41 @@ export function SwitchArc() {
                 : 'Match your exported Spaces to the Profiles below.'}
               {!preview.setup ? ' Your existing Spaces will stay in place.' : ''}
             </p>
+            {preview.sidebarVersions && (
+              <div className="switch-versions">
+                <label className="switch-select">
+                  <span>Sidebar version</span>
+                  <select
+                    aria-label="Sidebar version"
+                    value={preview.sidebarFile ?? ''}
+                    title={preview.sidebarFile}
+                    onChange={(e) => void compare(e.target.value)}
+                  >
+                    {!preview.sidebarFile && <option value="">No readable sidebar</option>}
+                    {preview.sidebarVersions.map((v) => (
+                      <option key={v.name} value={v.name}>
+                        {v.kind === 'current'
+                          ? 'Current sidebar'
+                          : v.kind === 'dated'
+                            ? 'Backup · ' + v.date
+                            : 'Arc Data Export.md'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="switch-fine">
+                  Choosing another version refreshes the preview and resets import options. The original
+                  files stay in place.
+                </p>
+                {preview.sidebarSource === 'dated' && (
+                  <p className="switch-fine">
+                    Using <strong>{preview.sidebarFile}</strong> for Spaces and tabs. Other data comes
+                    from the selected Arc folder.
+                  </p>
+                )}
+              </div>
+            )}
+            <Warning>{error}</Warning>
             {preview.sidebarSource === 'missing' && (
               <Warning>
                 No sidebar found. Each Profile will get an empty Space for its data. Go back to choose a

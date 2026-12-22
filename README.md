@@ -8,7 +8,7 @@ An independent desktop browser modeled on Arc for macOS. It uses Electron and Ch
 
 Use macOS Ventura 13 or later. Download the disk image from a [successful Desktop run](https://github.com/AndyTechCoder/arc/actions/workflows/desktop.yml). Choose `-mac-arm64.dmg` for Apple Silicon or `-mac-x64.dmg` for Intel. Verify the SHA-256 checksum in the run summary, open the disk image and drag **Arc Rebuilt** to **Applications**. The build is ad hoc signed and has no Apple notarization. See the [installation and switch guide](docs/switch-from-arc.md#install).
 
-On first launch click the arrow, then **Switch from Arc…**. To bring over your local workspace later, quit Arc and choose **Arc → Switch from Arc…** in a regular Arc Rebuilt window. If the sidebar is missing, choose **Use a separate sidebar backup** and select a matching JSON file or `Arc Data Export.md` after the Arc folder. [Save exports first, review what transfers and finish setting up each Profile](docs/switch-from-arc.md).
+On first launch click the arrow, then **Switch from Arc…**. To bring over your local workspace later, quit Arc and choose **Arc → Switch from Arc…** in a regular Arc Rebuilt window. If the folder contains dated copies, **Sidebar version** lets you preview each one. For a backup elsewhere, choose **Use a separate sidebar backup** and select a matching JSON file or `Arc Data Export.md` after the Arc folder. [Save exports first, review what transfers and finish setting up each Profile](docs/switch-from-arc.md).
 
 ## Run it
 

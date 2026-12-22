@@ -579,3 +579,22 @@
 .switch-assignment select {
   max-width: 42%;
 }
+
+.switch-versions {
+  box-shadow: inset 0 0 0 1px var(--switch-line);
+  border-radius: 12px;
+  padding: 11px 13px;
+  margin: 14px 0;
+}
+.switch-versions .switch-select {
+  margin: 0;
+  font-weight: 560;
+}
+.switch-versions select {
+  max-width: 70%;
+  font-variant-numeric: tabular-nums;
+}
+.switch-versions .switch-fine {
+  overflow-wrap: anywhere;
+  margin: 7px 0 0;
+}

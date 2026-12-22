@@ -85,7 +85,9 @@ app
           const { profiles } = message.preview
           assert.equal(profiles.length, 1)
           assert.equal(profiles[0].spaces[0].name, 'Fixture')
-          worker.postMessage({ ticket, profiles: [profiles[0].id], categories: [], reopen: false })
+          worker.postMessage({
+            choice: { ticket, profiles: [profiles[0].id], categories: [], reopen: false },
+          })
         } else if (message.bundle) {
           const { data } = message.bundle
           const space = data.spaces[0]

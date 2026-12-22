@@ -14,7 +14,7 @@ import { broadcast, send, type WindowContext } from '../windows'
 import type { WorkspaceStore } from '../storage'
 import type { SwitchChoice, SwitchProgress, SwitchRequest, SwitchResult } from '../../shared/arcSwitch'
 import type { Workspace } from '../../shared/types'
-import type { SwitchMessage } from './worker'
+import type { SwitchMessage, SwitchInput } from './worker'
 import type { Location } from './source'
 import { receipts } from './receipts'
 import { readReport, SwitchTransaction } from './journal'
@@ -77,7 +77,7 @@ class Job {
   private tx?: SwitchTransaction
   private sync?: ReturnType<typeof reviewSwitchSync>
   private share = false
-  private state: 'chosen' | 'scanning' | 'preview' | 'copying' | 'closed' = 'chosen'
+  private state: 'chosen' | 'scanning' | 'comparing' | 'preview' | 'copying' | 'closed' = 'chosen'
   private copied = 0
   private total = 0
   private lastUpdate = 0
@@ -149,12 +149,29 @@ class Job {
       this.done = resolve
     })
   }
+  compare(name: string) {
+    if (
+      !this.live() ||
+      this.state !== 'preview' ||
+      !this.worker ||
+      !name ||
+      typeof name !== 'string' ||
+      name.length > 255
+    )
+      return error(unavailable)
+    this.state = 'comparing'
+    this.expire()
+    this.worker.postMessage({ sidebar: name, ticket: uid() } satisfies SwitchInput)
+    return new Promise<SwitchResult>((resolve) => {
+      this.done = resolve
+    })
+  }
   apply(choice: SwitchChoice) {
     if (!this.live() || this.state !== 'preview' || !this.worker) return error(unavailable)
     this.share = choice.keepSync === true && !!this.sync?.enabled
     this.state = 'copying'
     this.expire()
-    this.worker.postMessage(choice)
+    this.worker.postMessage({ choice } satisfies SwitchInput)
     return new Promise<SwitchResult>((resolve) => {
       this.done = resolve
     })
@@ -177,7 +194,14 @@ class Job {
         return
       }
       const { store, library } = this.ctx
-      if ('preview' in message && this.state === 'scanning') {
+      if ('unchanged' in message && this.state === 'comparing') {
+        this.state = 'preview'
+        this.expire(15 * 60_000)
+        this.reply({ stage: 'unchanged', message: message.unchanged })
+        return
+      }
+      if ('preview' in message && (this.state === 'scanning' || this.state === 'comparing')) {
+        this.location.ticket = message.preview.ticket
         this.state = 'preview'
         this.expire(15 * 60_000)
         this.sync = reviewSwitchSync(store)
@@ -425,7 +449,7 @@ export async function switchArc(
     )
       return error(unavailable)
     if (
-      (action.op === 'inspect' || action.op === 'apply') &&
+      (action.op === 'inspect' || action.op === 'apply' || action.op === 'sidebar') &&
       new SourceFolder(job.location.root).isStandard(job.location.standard) &&
       appKit?.arcRunning?.()
     ) {
@@ -433,6 +457,7 @@ export async function switchArc(
       return error(quitArc)
     }
     if (action.op === 'inspect') return await job.inspect()
+    if (action.op === 'sidebar') return await job.compare(action.name)
     if (action.op === 'apply') return await job.apply(action.choice)
     if (action.op === 'cancel') job.cancel()
     return cancelled
