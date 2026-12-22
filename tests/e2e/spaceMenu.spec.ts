@@ -455,3 +455,69 @@ test('Spaces shows Clear on each occupied card and archives only unused Today ta
   await d.ready('Hotel de Russie')
   expect(await d.guest("document.querySelector('input').value")).toBe('still here')
 })
+
+test('Spaces drags show their destination, cancel with Escape, and move within and between cards', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const [personal, work] = (await d.snapshot()).spaces
+  const [gardens, hotel] = personal.today
+  const folder = personal.pinned.at(-1)!
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Spaces', exact: true }).click()
+  const deck = p.locator('.manager')
+  const item = (id: string) => deck.locator('[data-entry="' + id + '"]')
+  const drag = async (
+    source: ReturnType<typeof item>,
+    target: ReturnType<typeof item>,
+    offset = 0.5,
+  ) => {
+    await source.hover()
+    const to = (await target.boundingBox())!
+    await p.mouse.down()
+    await p.mouse.move(to.x + to.width / 2, to.y + to.height * offset, { steps: 12 })
+    await expect(p.locator('.manager-lift')).toHaveCount(1)
+  }
+  await drag(item(hotel), item(folder))
+  await expect(item(folder)).toHaveAttribute('data-drop', 'inside')
+  await d.snap(info.outputPath('library-card-folder.png'))
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.manager-lift')).toHaveCount(0)
+  await p.mouse.up()
+  await expect(deck).toBeVisible()
+  expect((await d.snapshot()).spaces[0].today).toEqual(personal.today)
+  await drag(item(gardens), item(hotel), 0.8)
+  await expect(item(hotel)).toHaveAttribute('data-drop', 'after')
+  await p.mouse.up()
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual([hotel, gardens])
+  await expect(deck).toBeVisible()
+  await drag(item(hotel), item(folder))
+  await p.mouse.up()
+  const nested = deck.locator('[data-folder="' + folder + '"]')
+  await expect(nested).toHaveCount(0)
+  await item(folder).click()
+  await expect(nested.locator('.manager-item')).toHaveCount(3)
+  await expect(nested.locator('.manager-item').first()).toHaveText('Hotel de Russie')
+  const blank = deck.locator('.manager-card').last().locator('[data-zone="today"]')
+  await drag(item(hotel), blank)
+  await expect(blank).toHaveAttribute('data-drop', 'inside')
+  await p.mouse.up()
+  await expect.poll(async () => (await d.snapshot()).spaces[1].today).toEqual([hotel])
+  await drag(deck.getByLabel('Move Personal'), item(hotel))
+  await expect(deck.locator('.manager-card').last()).toHaveAttribute('data-drop', 'right')
+  await p.mouse.up()
+  await expect
+    .poll(async () => (await d.snapshot()).spaces.map((sp) => sp.id))
+    .toEqual([work.id, personal.id])
+  await expect(deck.locator('[data-drop], [data-lifted]')).toHaveCount(0)
+  await expect(p.locator('.manager-lift')).toHaveCount(0)
+  await item(hotel).click()
+  await expect(deck).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  await expect(p.locator('.space-name')).toHaveText('Work')
+})

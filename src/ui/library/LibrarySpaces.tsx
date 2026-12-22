@@ -1,69 +1,33 @@
 import { SymbolMark } from '../common/SymbolMark'
-import { useState, type CSSProperties, type DragEvent } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { ClearTodayButton } from '../sidebar/Today'
 import { SpaceDisc } from '../spaces/SpaceDisc'
 import { Ellipsis, GripHorizontal, Paintbrush } from 'lucide-react'
 import type { Position, Space } from '../../shared/types'
-import { activePage, moveItems, titleOf } from '../../shared/workspace'
+import { activePage, titleOf } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
 import { execute } from '../browser/actions'
 import { focusTab } from '../browser/navigation'
-import { get, organize, present, toast, update, useUI } from '../store'
+import { organize, present, update, useUI } from '../store'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { IconButton, LineEdit } from '../common/Controls'
 import { openSpaceMenu } from '../spaces/menu'
 import { moveSpaceAt } from '../spaces/Spaces'
-
-type Drop = { kind: 'item'; id: string } | { kind: 'space'; id: string }
-const dragType = 'application/x-arc-sidebar'
-function start(e: DragEvent, data: Drop) {
-  e.stopPropagation()
-  e.dataTransfer.effectAllowed = 'move'
-  e.dataTransfer.setData(dragType, JSON.stringify(data))
-}
-function allow(e: DragEvent) {
-  if (!e.dataTransfer.types.includes(dragType)) return
-  e.preventDefault()
-  e.dataTransfer.dropEffect = 'move'
-}
-function drop(e: DragEvent, position: Position) {
-  if (!e.dataTransfer.types.includes(dragType)) return
-  e.preventDefault()
-  e.stopPropagation()
-  try {
-    const data: Drop = JSON.parse(e.dataTransfer.getData(dragType))
-    if (data.kind === 'space')
-      moveSpaceAt(
-        data.id,
-        get().data.spaces.findIndex((sp) => sp.id === position.spaceId),
-      )
-    else if (data.kind === 'item' && get().data.items[data.id]) {
-      let ok = false
-      organize('Move to Space', (s) => {
-        ok = moveItems(s.data, [data.id], position)
-      })
-      if (!ok) toast('Can’t move that item here.')
-    }
-  } catch {
-    /* Ignore drags from another application. */
-  }
-}
+import { beginCardDrag } from './cardDrag'
 
 function CardList({ ids, pos }: { ids: string[]; pos: Position }) {
   const s = useUI()
   return (
-    <div className="manager-list" onDragOver={allow} onDrop={(e) => drop(e, pos)}>
-      {ids.map((id, index) => {
+    <div className="manager-list" data-zone={pos.zone} data-folder={pos.folderId}>
+      {ids.map((id) => {
         const item = s.data.items[id]
         const folder = item.kind === 'folder'
         const into = { spaceId: pos.spaceId, zone: 'pinned', folderId: id } as const
         return (
           <div key={id}>
             <button
-              draggable
-              onDragStart={(e) => start(e, { kind: 'item', id })}
-              onDragOver={allow}
-              onDrop={(e) => drop(e, folder ? into : { ...pos, index })}
+              data-entry={id}
+              onPointerDown={(e) => beginCardDrag(e, id)}
               className="manager-item"
               onClick={() => {
                 if (folder)
@@ -113,8 +77,6 @@ function Card({ space }: { space: Space }) {
       data-light-ink={colors.lightInk}
       data-id={space.id}
       aria-label={space.name + ' Space'}
-      onDragOver={allow}
-      onDrop={(e) => drop(e, { spaceId: space.id, zone: 'pinned' })}
     >
       <header>
         <button
@@ -176,8 +138,7 @@ function Card({ space }: { space: Space }) {
         <button
           className="grip"
           aria-label={'Move ' + space.name}
-          draggable
-          onDragStart={(e) => start(e, { kind: 'space', id: space.id })}
+          onPointerDown={(e) => beginCardDrag(e)}
           onKeyDown={(e) => {
             if (!e.key.startsWith('Arrow')) return
             const index = s.data.spaces.findIndex((v) => v.id === space.id)

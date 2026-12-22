@@ -1271,7 +1271,9 @@ export async function moveTo(ids: ID[], dest: Position, follow = false, reveal =
     const from = locate(data, id, spaceId)
     return from && spaceById(data, from.spaceId).profileId !== target.profileId
   })
+  const fromLibrary = get().library === 'spaces' && !follow
   if (changesProfile && !(await canCloseTabs(ids))) return
+  if (fromLibrary && (get().library !== 'spaces' || get().data !== data)) return
   const active = follow && ids.length === 1 && tabById(data, ids[0]) ? ids[0] : current().tab?.id
   let moved = false
   organize(
@@ -1283,6 +1285,7 @@ export async function moveTo(ids: ID[], dest: Position, follow = false, reveal =
           ? 'Move Items'
           : 'Move Tab',
     (s) => {
+      if (fromLibrary && get().data !== data) return
       moved = moveItems(s.data, ids, dest, reveal)
       if (!moved) return
       if (reveal && dest.zone === 'pinned' && ids.length) revealItem(s, ids[0], dest.spaceId)
@@ -1292,7 +1295,7 @@ export async function moveTo(ids: ID[], dest: Position, follow = false, reveal =
           spaceById(s.data, s.spaceId).activeId = null
         }
         selectTab(s.data, active, dest.spaceId)
-        selectInWindow(s, active, dest.spaceId)
+        if (!fromLibrary) selectInWindow(s, active, dest.spaceId)
         if (!reveal && dest.zone === 'pinned' && !dest.folderId && !target.pinned.includes(active))
           s.concealedPin = active
       }
