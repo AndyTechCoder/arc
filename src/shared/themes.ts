@@ -31,6 +31,27 @@ export const THEMES = {
 } satisfies Record<string, Theme>
 
 export const themeList = Object.values(THEMES)
+
+export function spaceTexture(value: unknown) {
+  if (value === 'denim' || value === 'tweed' || value === 'grain') return value
+  return undefined
+}
+
+export function nextTexture(value: ThemeFill['overlay']) {
+  return value === 'denim' ? 'tweed' : value === 'tweed' ? 'grain' : 'denim'
+}
+
+export function textureStyle(value: ThemeFill['overlay']) {
+  switch (value) {
+    case 'denim':
+      return 'var(--denim-image)'
+    case 'tweed':
+      return 'var(--tweed-image)'
+    default:
+      return 'var(--grain-image)'
+  }
+}
+
 function copiedFill(theme: ThemeFill) {
   return {
     ...theme,
@@ -167,7 +188,12 @@ export function themeStops(source: Theme, isDark: boolean) {
   const dark = source.appearance === 'auto' ? isDark : source.appearance === 'dark'
   const theme =
     dark && source.darkFill
-      ? { ...source, ...source.darkFill, extended: source.darkFill.extended }
+      ? {
+          ...source,
+          ...source.darkFill,
+          extended: source.darkFill.extended,
+          overlay: source.darkFill.overlay,
+        }
       : source
   const empty = !theme.colors.length
   const raw = empty ? (dark ? ['#01021f', '#1a001f'] : ['#c8caff', '#ffe5e5']) : theme.colors
@@ -237,7 +263,10 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--base': painted[0],
       '--key': displayColor(raw[0], precision[0]),
       '--link-fill': empty ? '#121212' : 'hsl(from var(--key) h s 6.5%)',
-      '--grain': theme.grain * 0.35,
+      '--space-texture': textureStyle(theme.overlay),
+      '--space-texture-filter':
+        lightInk && (theme.overlay === 'denim' || theme.overlay === 'tweed') ? 'invert(1)' : 'none',
+      '--grain': theme.grain * (theme.overlay === 'denim' || theme.overlay === 'tweed' ? 1 : 0.35),
       '--tone-deep': toneColor(tones, 'shadedDark'),
       '--tone-dim': toneColor(tones, 'shaded'),
       '--tone-mid': toneColor(tones, 'midTone'),

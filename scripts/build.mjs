@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { buildFilters } from './filters.mjs'
 import { buildLocalModel } from './local-model.mjs'
 import { buildMacWindow } from './mac-window.mjs'
+import { spaceTextures } from './space-textures.mjs'
 import { buildIcons } from './icons.mjs'
 import { build } from 'esbuild'
 import { writeNotices } from './notices.mjs'
@@ -108,6 +109,7 @@ const [, , main, ui] = await Promise.all([
     // The upstream catalogue is unmodified on disk. Its platform
     // version strings are not needed in the browser.
     plugins: [
+      spaceTextures,
       {
         name: 'emoji-index',
         setup(builder) {

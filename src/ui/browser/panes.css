@@ -1019,7 +1019,8 @@ webview[data-native-page] {
 }
 .window-material::after {
   content: '';
-  background: var(--grain-image);
+  background: var(--space-texture, var(--grain-image));
+  filter: var(--space-texture-filter, none);
   opacity: var(--grain);
   mix-blend-mode: multiply;
 }

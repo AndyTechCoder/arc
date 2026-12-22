@@ -364,7 +364,7 @@ export interface Requests {
   ]
   canReclaim: [Requests['prepareGuest'][0], boolean]
   cloneHistory: [{ profileId: ID; pages: { from: ID; to: ID }[] }, void]
-  feedback: ['snap' | 'reorder' | 'createSpace', void]
+  feedback: ['snap' | 'reorder' | 'createSpace' | 'theme', void]
   grip: [{ id: number; area?: import('./windowDrag').Grip }, void]
   confirmPages: [ID[], boolean]
   guestInfo: [

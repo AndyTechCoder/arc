@@ -1,3 +1,4 @@
+import { spaceTexture } from './themes'
 import { symbolName } from './symbols'
 import type { RGB, Theme, ThemeFill, ThemeTone } from './types'
 import {
@@ -101,6 +102,7 @@ function readFill(raw: unknown): ThemeFill | undefined {
     angle: 135,
     intensity: unit(modifiers.intensityFactor, 0.8),
     grain: unit(modifiers.noiseFactor, 0),
+    ...(spaceTexture(modifiers.overlay) && { overlay: spaceTexture(modifiers.overlay) }),
     material: material === 'dark' || material === 'light' ? material : undefined,
     vibrant: typeof root.isVibrant === 'boolean' ? root.isVibrant : undefined,
     accent: paletteAccent(colors[0], extended[0]),
@@ -219,6 +221,7 @@ function localFill(raw: unknown): ThemeFill | undefined {
     angle: typeof angle === 'number' && Number.isFinite(angle) ? angle % 360 : 135,
     intensity: unit(root.intensity, 0.8),
     grain: unit(root.grain, 0),
+    ...(spaceTexture(root.overlay) && { overlay: spaceTexture(root.overlay) }),
     wheel: wheel === 'opposite' || wheel === 'analogous' ? wheel : undefined,
     material: material === 'light' || material === 'dark' ? material : undefined,
     vibrant: typeof vibrant === 'boolean' ? vibrant : undefined,

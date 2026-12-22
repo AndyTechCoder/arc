@@ -1043,7 +1043,7 @@ Arc’s [March 2, 2023 release notes](https://resources.arc.net/hc/en-us/article
 
 [Chromium’s error page controller](https://github.com/chromium/chromium/blob/main/components/error_page/content/browser/net_error_auto_reloader.cc) pauses recovery on a hidden page or offline connection and uses a one-second initial delay. Arc Rebuilt makes one attempt when the browser comes back online. It requires the same failed HTTP(S) history entry, an observed GET-only navigation, error −106 and the foreground tab. Tests with Chromium’s offline mode cover successful recovery, background deferral, the Back stack and continued consent for a failed POST.
 
-### 0.13.0 · Developer Mode and JSON
+### 0.13.0 · JSON, website handlers and Space themes
 
 Arc’s [December 2023 notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe JSON Formatter in Developer Mode. The 1.178.2 image includes the store ID `bcjindcccaagfpapjjmafapmmgkkhgoa` and the installation notice. The ID is also present near a group of blockers, which led to an incorrect classification in earlier versions. Selecting a blocker now leaves the formatter alone.
 
@@ -1056,3 +1056,11 @@ The browser uses the page’s existing text. It recognizes JSON, structured JSON
 The [Mac measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#picture-in-picture-24-oct-late-evening) describe a corner with optional dimensions, or an absolute rectangle measured from the bottom left of the primary display. The more recent keys `LastVideoPIPPosition` and `LastDocumentPIPPosition` are present in 1.178.2. The importer accepts those two formats and checks the older `LastPiPPosition` when the video key is absent. It ignores unrecognized placements.
 
 The **Arc preferences** review lists recognized positions. After the switch a floating video takes its aspect from the current source, and a call keeps its own requested content size. A manually saved position in Arc Rebuilt takes priority. An absolute frame on a disconnected monitor falls back to the browser’s display. Corner placement uses the browser display because a different Mac can have different display identifiers.
+
+### Space textures and the theme editor
+
+Arc 1.178.2 names the dial button **Cycle noise texture** and the three materials Grain, Denim and Tweed. The [2022 release notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) mention haptics in the theme picker. The 100- and 200-pixel fabric samples in the window theme resources provide scale, contrast and spacing measurements. The two Denim samples average 214.6 on a 0–255 scale with standard deviations of 8.56 and 12.58. The Tweed samples average 180 with standard deviations of 9.16 and 11.74. The generated tiles use original periodic weaves with these tonal ranges. Individual fibers will differ. A single grain setting controls the blend, and the light and dark halves can retain different textures during import.
+
+In the [recording of the theme editor](https://github.com/VictorKildahl/cra/issues/942), the intensity track is 224 × 15 pt. At rest the crests begin near x = 70, 108, 146 and 184 in the 400 × 602 crop. The waveform spans 209 pt inside the rounded ends. The thumb scales to 1.1 on hover. The [control measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#theme-editor-the-slider-and-the-dial-arc-11731-18-nov-2026) indicate two haptic intervals. Assigning tenths to intensity and fifths to grain is an estimate. A physical Mac trackpad is needed to compare the feel. The implementation uses AppKit's generic feedback and coalesces rapid crossings.
+
+The browser tests check changes within an open editor, a separate step for each drag or group of scrolls, restoring the overlay after restarting and leaving unrelated Spaces untouched. The [protocol handler tests](../tests/e2e/protocolHandlers.spec.ts) cover displacing the previous provider, direct clicks and new tabs, blocked offers, navigation, removal, Incognito and restart.

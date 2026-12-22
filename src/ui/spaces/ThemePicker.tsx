@@ -7,7 +7,10 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { ChevronLeft, ChevronRight, Minus, Moon, Plus, Sparkles, Sun } from 'lucide-react'
-import { THEMES, cloneTheme } from '../../shared/themes'
+import { THEMES, nextTexture, textureStyle, themeStops } from '../../shared/themes'
+import { pulse } from '../common/haptics'
+import { ThemeEdits, crossesMark, dialValue, wheelAdjustment } from './themeControls'
+import { springTiming } from '../../shared/spring'
 import type { Theme, RGB } from '../../shared/types'
 import { displayColor } from '../../shared/gamut'
 import {
@@ -23,7 +26,33 @@ import {
 import { get, hidePanel, organize, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
 
-type Control = { value: number; change: (next: number) => void }
+type Control = { value: number; change: (next: number, wheel?: boolean) => void }
+
+function useWheel(control: Control) {
+  const node = useRef<HTMLDivElement>(null)
+  const current = useRef(control)
+  useLayoutEffect(() => {
+    current.current = control
+  })
+  useEffect(() => {
+    const el = node.current
+    if (!el) return
+    function wheel(event: WheelEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey || !event.isTrusted) return
+      event.stopPropagation()
+      event.preventDefault()
+      const { value, change } = current.current
+      const next = wheelAdjustment(value, event.deltaX, event.deltaY, event.deltaMode)
+      if (next !== value) {
+        current.current = { value: next, change }
+        change(next, true)
+      }
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [])
+  return node
+}
 function nudge(e: KeyboardEvent, control: Control) {
   const distance = e.shiftKey ? 0.1 : 0.025
   switch (e.key) {
@@ -46,19 +75,31 @@ function nudge(e: KeyboardEvent, control: Control) {
   }
   e.preventDefault()
 }
+const thumbMotion = springTiming(0.25, 0.9, 0.35)
+
 function Intensity(control: Control) {
+  const ref = useWheel(control)
   const { value, change } = control
-  const move = (e: PointerEvent) => {
+  const grab = useRef(0)
+  function localX(e: PointerEvent) {
     const rect = e.currentTarget.getBoundingClientRect()
-    change(clamp((((e.clientX - rect.x) / rect.width) * 226 - 11.5) / 202.8))
+    return ((e.clientX - rect.x) * 226) / rect.width
+  }
+  const move = (e: PointerEvent) => {
+    change(clamp((localX(e) - grab.current - 11.5) / 202.8))
   }
   const x = 11.5 + value * 202.8
+  const segments = 11 * 32
   const points = Array.from(
-    { length: 337 },
-    (_, i) => (i / 336) * 224 + ',' + (27 - 14.25 * value * Math.sin((i / 336) * 12 * Math.PI)),
+    { length: segments + 1 },
+    // The resting wave ends inside the two rounded ends of the track.
+    // The recorded crests are 38 pt apart on a 224 pt rail.
+    (_, i) =>
+      7.5 + (i / segments) * 209 + ',' + (27 - 14.25 * value * Math.sin((i / segments) * 11 * Math.PI)),
   ).join(' ')
   return (
     <div
+      ref={ref}
       className="wave"
       role="slider"
       aria-label="Intensity"
@@ -68,14 +109,18 @@ function Intensity(control: Control) {
       tabIndex={0}
       onKeyDown={(e) => nudge(e, control)}
       onPointerDown={(e) => {
+        if (e.button !== 0) return
+        const thumb = e.target instanceof HTMLSpanElement
+        grab.current = thumb ? localX(e) - x : 0
         e.currentTarget.setPointerCapture(e.pointerId)
-        move(e)
+        if (!thumb) move(e)
       }}
       onPointerMove={(e) => {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e)
       }}
     >
       <svg width="224" height="54" viewBox="0 0 224 54">
+        <rect x="0" y="19.5" width="224" height="15" rx="7.5" fill="currentColor" opacity=".07" />
         <polyline
           points={points}
           fill="none"
@@ -90,56 +135,73 @@ function Intensity(control: Control) {
           stroke="currentColor"
           strokeWidth="5"
           strokeLinecap="round"
-          opacity=".42"
+          opacity=".36"
           style={{ clipPath: 'inset(-6px ' + (224 - x) + 'px -6px -6px)' }}
         />
       </svg>
-      <span style={{ left: x, width: 11.4 + 14.1 * value, height: 40.5 + 12.7 * value }} />
+      <span
+        style={{
+          left: x,
+          width: 11.4 + 14.1 * value,
+          height: 40.5 + 12.7 * value,
+          transition: 'scale ' + thumbMotion,
+        }}
+      />
     </div>
   )
 }
-function Grain(control: Control) {
-  const { value, change } = control
+function Grain(control: Control & { texture: Theme['overlay']; cycle: () => void }) {
+  const ref = useWheel(control)
+  const { value, change, texture = 'grain', cycle } = control
   function move(e: PointerEvent) {
     const rect = e.currentTarget.getBoundingClientRect()
-    const x = e.clientX - (rect.x + rect.width / 2),
-      y = e.clientY - (rect.y + rect.height / 2)
-    if (Math.hypot(x, y) < 7) return
-    const next = (1 + Math.atan2(x, -y) / (Math.PI * 2)) % 1
-    if (e.type === 'pointermove' && Math.abs(next - value) > 0.75) change(value < 0.5 ? 0 : 1)
-    else change(next)
+    const x = e.clientX - (rect.x + rect.width / 2)
+    const y = e.clientY - (rect.y + rect.height / 2)
+    const next = dialValue(x, y, value, e.type === 'pointermove')
+    if (next !== value) change(next)
   }
   return (
-    <div
-      className="grain-dial"
-      role="slider"
-      aria-label="Grain"
-      aria-valuenow={Math.round(value * 100)}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      tabIndex={0}
-      onKeyDown={(e) => nudge(e, control)}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId)
-        move(e)
-      }}
-      onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e)
-      }}
-    >
-      <div className="grain-preview">
-        <div style={{ opacity: value }} />
+    <div ref={ref} className="grain-dial">
+      <div
+        className="grain-ring"
+        role="slider"
+        aria-label="Grain"
+        aria-valuenow={Math.round(value * 100)}
+        aria-valuetext={texture + ' ' + Math.round(value * 100) + '%'}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        tabIndex={0}
+        onKeyDown={(e) => nudge(e, control)}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          move(e)
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e)
+        }}
+      >
+        {Array.from({ length: 20 }, (_, i) => (
+          <i
+            key={i}
+            style={{
+              transform: 'rotate(' + i * 18 + 'deg) translateY(-32px)',
+              opacity: i / 20 < value ? 0.59 : 0.19,
+            }}
+          />
+        ))}
+        <span style={{ transform: 'rotate(' + value * 360 + 'deg) translateY(-32px)' }} />
       </div>
-      {Array.from({ length: 20 }, (_, i) => (
-        <i
-          key={i}
-          style={{
-            transform: 'rotate(' + i * 18 + 'deg) translateY(-32px)',
-            opacity: i / 20 < value ? 0.59 : 0.19,
-          }}
-        />
-      ))}
-      <span style={{ transform: 'rotate(' + value * 360 + 'deg) translateY(-32px)' }} />
+      <button
+        className="grain-preview"
+        type="button"
+        aria-label="Cycle noise texture"
+        data-tip="Cycle noise texture"
+        data-texture={texture}
+        onClick={cycle}
+      >
+        <div key={texture} style={{ opacity: value, backgroundImage: textureStyle(texture) }} />
+      </button>
     </div>
   )
 }
@@ -160,7 +222,25 @@ let remembered = 0
 export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
   const global = useUI((s) => s.data.settings.appearance)
   const [page, setPage] = useState(remembered)
-  const stack = useRef<Theme[]>([])
+  const [history] = useState(() => new ThemeEdits())
+  const dark = useUI((s) => s.dark)
+  const fill = themeStops(value, global === 'auto' ? dark : global === 'dark').theme
+  function edit(next: Theme, control?: 'grain' | 'intensity') {
+    if (history.record(value, next, control)) change(next)
+  }
+  function adjust(key: 'grain' | 'intensity', next: number, wheel?: boolean) {
+    const before = fill[key]
+    if (next === before) return
+    if (crossesMark(key, before, next)) pulse('theme')
+    edit(
+      { ...value, [key]: next, darkFill: value.darkFill && { ...value.darkFill, [key]: next } },
+      wheel ? key : undefined,
+    )
+  }
+  function cycle() {
+    const overlay = nextTexture(fill.overlay)
+    edit({ ...value, overlay, darkFill: value.darkFill && { ...value.darkFill, overlay } })
+  }
   const ref = useRef<HTMLDivElement>(null)
   const closing = useRef(false)
   const dragging = useRef<
@@ -200,8 +280,11 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
     { colors: list, extended }: Pick<Theme, 'colors' | 'extended'>,
     arrangement = wheel,
   ) {
-    change({
+    edit({
       ...value,
+      grain: fill.grain,
+      intensity: fill.intensity,
+      overlay: fill.overlay,
       colors: list,
       extended,
       darkFill: undefined,
@@ -242,10 +325,10 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
         e.stopImmediatePropagation()
         e.preventDefault()
         close()
-      } else if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.stopImmediatePropagation()
         e.preventDefault()
-        const last = stack.current.pop()
+        const last = history.restore(value, e.shiftKey)
         if (last) change(last)
       }
     }
@@ -256,10 +339,6 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
       window.removeEventListener('blur', close)
     }
   })
-  function remember() {
-    stack.current.push(cloneTheme(value))
-    if (stack.current.length > 60) stack.current.shift()
-  }
   function turnPage(delta: number) {
     remembered = (page + delta + paints.length) % paints.length
     setPage(remembered)
@@ -276,7 +355,17 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
         className="floating-panel theme-editor"
         role="dialog"
         aria-label="Edit Theme"
-        onPointerDownCapture={remember}
+        onPointerDownCapture={(e) => {
+          if (
+            e.button === 0 &&
+            e.target instanceof Element &&
+            e.target.closest('.wave,.dot-sheet,.grain-ring')
+          )
+            history.start()
+        }}
+        onPointerUpCapture={() => history.end()}
+        onPointerCancelCapture={() => history.end()}
+        onLostPointerCapture={() => history.end()}
         style={{ left, top, transformOrigin: '1.5px ' + mark + 'px' }}
       >
         <div className="theme-container">
@@ -344,7 +433,6 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
                   onKeyDown={(e) => {
                     if (!e.key.startsWith('Arrow')) return
                     e.preventDefault()
-                    remember()
                     const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
                     const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
                     const step = e.shiftKey ? 10 : 2
@@ -439,20 +527,14 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
           </div>
           <div className="texture-controls">
             <Intensity
-              value={value.intensity}
-              change={(intensity) =>
-                change({
-                  ...value,
-                  intensity,
-                  darkFill: value.darkFill && { ...value.darkFill, intensity },
-                })
-              }
+              value={fill.intensity}
+              change={(next, wheel) => adjust('intensity', next, wheel)}
             />
             <Grain
-              value={value.grain}
-              change={(grain) =>
-                change({ ...value, grain, darkFill: value.darkFill && { ...value.darkFill, grain } })
-              }
+              value={fill.grain}
+              texture={fill.overlay}
+              cycle={cycle}
+              change={(next, wheel) => adjust('grain', next, wheel)}
             />
           </div>
         </div>

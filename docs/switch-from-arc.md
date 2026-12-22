@@ -49,7 +49,7 @@ The **Sidebar version** menu lists up to 24 dated copies. Choosing another versi
 
 | Area | What to verify |
 | --- | --- |
-| Profiles and Spaces | Order, shared Favorites, Space names, icons and supported theme colors, light and dark variants, gradients and tint. Compare unusual symbols or color effects visually. |
+| Profiles and Spaces | Order, shared Favorites, Space names, icons and supported theme colors, light and dark variants, gradients, tint, grain strength and the Grain, Denim or Tweed texture. Compare unusual symbols or color effects visually. |
 | Tabs | Pinned and Today tabs, nested folders, custom titles, mute, unread state, split direction, sizes and focused pane where available. Tabs are restored as links. Supported History, Settings and Extensions pages open in Arc Rebuilt. Unsaved forms and each tab’s back and forward stack stay behind. |
 | Library | Check archived tabs and dates, local captures, Notes and Easels in each Profile. Search Downloads for older names. Download history retains source links and sizes. Actual files stay in their original locations. |
 | History and bookmarks | Check a recent visit and an old visit in the correct Profile. Check the original website icons on pins and in History. Missing icons may appear when you next visit the page. Check Command Bar suggestions and the Bookmarks folder in each Profile’s first Space. |
