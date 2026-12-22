@@ -27,12 +27,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}${{ inputs.mac_checks && '-mac-checks' || '' }}
+  group: desktop-${{ github.ref }}${{ inputs.mac_checks && '-mac-checks' || inputs.reference_check && '-reference' || '' }}
   cancel-in-progress: true
 
 jobs:
   linux:
-    if: ${{ !inputs.mac_checks }}
+    if: ${{ !inputs.mac_checks && !inputs.reference_check }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -98,7 +98,7 @@ jobs:
           retention-days: 7
 
   mac:
-    if: ${{ !inputs.mac_checks }}
+    if: ${{ !inputs.mac_checks && !inputs.reference_check }}
     # Both runners build and verify both architectures. Keep a manual choice
     # so a capacity failure can be retried without a new commit.
     runs-on: &mac-runner ${{ inputs.mac_runner || (github.event_name == 'push' && contains(github.event.head_commit.message, '[intel-mac]') && 'macos-26-intel') || 'macos-latest' }}
@@ -288,6 +288,7 @@ jobs:
   # even in an independent Cocoa app. Run the actual chooser on macOS 15.
   # Manual checks can exercise either image while an installer is building.
   mac-checks:
+    if: inputs.mac_checks || !inputs.reference_check
     runs-on: ${{ inputs.mac_checks && inputs.mac_runner || 'macos-15-intel' }}
     timeout-minutes: 25
     env: *mac-desktop
@@ -389,7 +390,7 @@ jobs:
   # Keep a single interactive desktop per suite. Separate native hosts
   # halve the work lost when a hosted Mac disconnects mid-run.
   mac-browser:
-    if: ${{ !inputs.mac_checks }}
+    if: ${{ !inputs.mac_checks && !inputs.reference_check }}
     strategy:
       fail-fast: false
       matrix:

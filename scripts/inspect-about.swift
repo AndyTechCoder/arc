@@ -69,18 +69,39 @@ guard app.isActive, let bar = element(ui,kAXMenuBarAttribute),
       let arc = children(bar).first(where:{ title($0) == "Arc" }) else {
     finish("No Arc application menu in setup.")
 }
+guard AXUIElementPerformAction(arc,kAXPressAction as CFString) == .success else {
+    finish("Could not display the Arc application menu.")
+}
+Thread.sleep(forTimeInterval: 0.25)
 guard let item = children(arc).flatMap({ children($0) }).first(where: {
     title($0) == "About Arc" && attribute($0,kAXRoleAttribute) as? String == kAXMenuItemRole
 }), app.isActive, attribute(item,kAXEnabledAttribute) as? Bool == true,
     AXUIElementPerformAction(item,kAXPressAction as CFString) == .success else {
     finish("About Arc is unavailable during setup.")
 }
-Thread.sleep(forTimeInterval: 1.5)
+Thread.sleep(forTimeInterval: 3)
 guard app.isActive else { finish("Arc left the foreground.") }
-let candidates = windows().filter { id, box in
-    original[id] == nil && (200...650).contains(box.width) && (140...700).contains(box.height)
+let visible = windows()
+let panels = attribute(ui,kAXWindowsAttribute) as? [AXUIElement] ?? []
+for (id, box) in visible where box.width > 145 && box.height > 100 {
+    note("Arc frame \(box) new=\(original[id] == nil) matchesAX=\(panels.contains { geometry($0) == box })")
 }
-guard candidates.count == 1, let (id, frame) = candidates.first else {
+func isAbout(_ node: AXUIElement, _ depth: Int = 0) -> Bool {
+    if depth > 7 { return false }
+    let label = (attribute(node,kAXValueAttribute) as? String) ?? ""
+    if title(node) == "About Arc" || label.contains("Chromium") || label.contains("open source") {
+        return true
+    }
+    return children(node).prefix(24).contains { isAbout($0,depth+1) }
+}
+let candidates = visible.filter { id, box in
+    original[id] == nil && (170...720).contains(box.width) && (100...720).contains(box.height)
+}
+let confirmed = panels.filter { isAbout($0) }.compactMap { geometry($0) }
+let confirmedWindows = candidates.filter { confirmed.contains($0.value) }
+let matches = confirmedWindows.isEmpty ? candidates : confirmedWindows
+guard matches.count == 1, let (id, frame) = matches.first else {
+    note("Candidates \(candidates.count), with About content \(confirmedWindows.count).")
     finish("No distinct About window.")
 }
 func describe(_ node: AXUIElement, _ depth: Int) {
