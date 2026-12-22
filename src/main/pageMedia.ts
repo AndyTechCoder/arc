@@ -5,6 +5,7 @@ import {
   type ContextMenuParams,
   type WebContents,
 } from 'electron'
+import { documentViewport } from '../shared/pageViewport'
 import type { Box } from '../shared/capture'
 import { send, type WindowContext } from './windows'
 import { saveFile } from './files'
@@ -48,14 +49,26 @@ export function watchMenuTarget(guest: WebContents) {
   })
 }
 
-async function operateAt(op: Operation, x: number, y: number, embedded = false) {
+async function operateAt(
+  view: ReturnType<typeof documentViewport>,
+  op: Operation,
+  x: number,
+  y: number,
+  embedded = false,
+) {
   if (embedded) {
     x *= innerWidth
     y *= innerHeight
+  } else {
+    x = view.x + x / view.scale
+    y = view.y + y / view.scale
   }
   const hit = (embedded ? undefined : Reflect.get(globalThis, 'arcMenuTarget')) as
     { node: WeakRef<Element>; x: number; y: number } | undefined
-  if (op === 'copyFrame' || op === 'inspect') return { point: { x: hit?.x ?? x, y: hit?.y ?? y } }
+  if (op === 'copyFrame' || op === 'inspect')
+    return {
+      point: { x: ((hit?.x ?? x) - view.x) * view.scale, y: ((hit?.y ?? y) - view.y) * view.scale },
+    }
   let element = hit ? hit.node.deref() : document.elementFromPoint(x, y)
   if (!element?.isConnected) return
   while (!hit && element?.shadowRoot) {
@@ -91,13 +104,13 @@ async function operateAt(op: Operation, x: number, y: number, embedded = false) 
   ))
     return
   const rect = element.getBoundingClientRect()
-  const left = Math.max(0, rect.x),
-    top = Math.max(0, rect.y)
+  const left = Math.max(view.x, rect.x),
+    top = Math.max(view.y, rect.y)
   const box = {
-    x: left / innerWidth,
-    y: top / innerHeight,
-    width: (Math.min(innerWidth, rect.right) - left) / innerWidth,
-    height: (Math.min(innerHeight, rect.bottom) - top) / innerHeight,
+    x: (left - view.x) / view.width,
+    y: (top - view.y) / view.height,
+    width: (Math.min(view.x + view.width, rect.right) - left) / view.width,
+    height: (Math.min(view.y + view.height, rect.bottom) - top) / view.height,
   }
   if (box.width <= 0 || box.height <= 0) return
   if (op === 'capture' || embedded) return { box }
@@ -171,7 +184,7 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
       const target = embedded ? await menuFrame(guest, frame, p, bounds) : undefined
       if (!valid()) return
       const point = target ? [op, target.point.x, target.point.y, true] : [op, p.x / zoom, p.y / zoom]
-      const code = '(' + operateAt.toString() + ')(...' + JSON.stringify(point) + ')'
+      const code = `(${operateAt.toString()})((${documentViewport.toString()})(),...${JSON.stringify(point)})`
       const result = target
         ? await frame.executeJavaScript(code, op === 'pip')
         : await guest.executeJavaScriptInIsolatedWorld(218, [{ code }], true)

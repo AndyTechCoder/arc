@@ -121,3 +121,28 @@ test('a destination on the local network or a removed hover target cannot supply
   await p.waitForTimeout(600)
   await expect(card).toHaveCount(0)
 })
+
+test('a preview follows the magnified link and closes when the viewport changes', async ({
+  desktop: d,
+}, info) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Requires an independent page viewport.')
+  const { card, move } = await fixture(d)
+  await d.guest('document.getElementById("story").style="position:absolute;left:206px;top:163px"')
+  await d.guestPinch(1.7)
+  await expect.poll(() => d.guest<number>('visualViewport.scale')).toBeGreaterThan(1.5)
+  const anchor = await move('#story')
+  await expect(card.locator('strong')).toHaveText('The Gardens of Rome')
+  await expect
+    .poll(async () => {
+      const b = (await card.boundingBox())!
+      return Math.max(
+        Math.abs(b.x - Math.round(anchor.x) + 7),
+        Math.abs(b.y - Math.round(anchor.bottom) - 6),
+      )
+    })
+    .toBeLessThan(1)
+  await d.snap(info.outputPath('magnified-preview.png'))
+  await d.guestPinch(0.5)
+  await expect.poll(() => d.guest<number>('visualViewport.scale')).toBeCloseTo(1, 2)
+  await expect(card).toHaveCount(0)
+})

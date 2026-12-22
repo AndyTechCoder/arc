@@ -1,3 +1,4 @@
+import { documentViewport } from '../shared/pageViewport'
 import { sendGuestMessage } from './guestMessage'
 import { automaticPreview, hoverDelay, type HoverLink } from '../shared/hoverCard'
 
@@ -28,7 +29,10 @@ export function watchHoverLinks(enabled: boolean) {
     guard?.disconnect()
     guard = undefined
     if (shown) sendGuestMessage('summary-leave', immediate)
-    shown = false
+    // Crossing into the preview only requests a delayed dismissal. The
+    // chrome can keep it open while hovered. A subsequent viewport change
+    // must still retire that card at its old position.
+    if (immediate) shown = false
   }
   function ready() {
     if (
@@ -45,11 +49,12 @@ export function watchHoverLinks(enabled: boolean) {
         (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom,
       ) ?? anchor.getBoundingClientRect()
     if (!innerWidth || !innerHeight || !box.width || !box.height) return end()
+    const view = documentViewport()
     const link: HoverLink = {
       url: href,
-      left: Math.max(0, box.left / innerWidth),
-      top: Math.max(0, box.top / innerHeight),
-      bottom: Math.min(1, box.bottom / innerHeight),
+      left: Math.max(0, (box.left - view.x) / view.width),
+      top: Math.max(0, (box.top - view.y) / view.height),
+      bottom: Math.min(1, (box.bottom - view.y) / view.height),
     }
     shown = true
     guard = new MutationObserver(() => {
@@ -113,6 +118,8 @@ export function watchHoverLinks(enabled: boolean) {
   }
   for (const type of ['pointerdown', 'pointercancel', 'scroll', 'resize', 'pagehide', 'keydown'])
     window.addEventListener(type, reset, options)
+  window.visualViewport?.addEventListener('scroll', reset, options)
+  window.visualViewport?.addEventListener('resize', reset, options)
   stop = () => {
     controller.abort()
     end()

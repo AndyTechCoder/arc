@@ -76,9 +76,12 @@ export async function fixture(d: Desktop) {
   await expect(view).toBeVisible()
   const card = p.getByRole('group', { name: 'Link Preview' })
   const move = async (selector: string, shift = false) => {
-    const box = await d.guest<DOMRect>(
-      'document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect().toJSON()',
-    )
+    const box = await d.guest<DOMRect>(`(() => {
+      const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect()
+      const v = visualViewport
+      return {x:(r.x-v.offsetLeft)*v.scale,y:(r.y-v.offsetTop)*v.scale,
+        bottom:(r.bottom-v.offsetTop)*v.scale,height:r.height*v.scale}
+    })()`)
     const origin = (await view.boundingBox())!
     const guest = await view.evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
     await d.app.evaluate(

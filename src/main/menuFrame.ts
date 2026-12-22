@@ -1,4 +1,5 @@
 import type { ContextMenuParams, WebContents, WebFrameMain } from 'electron'
+import { documentViewport } from '../shared/pageViewport'
 import type { Box, Point } from '../shared/capture'
 
 const unit: Box = { x: 0, y: 0, width: 1, height: 1 }
@@ -44,9 +45,9 @@ function checked(value: unknown, point: Point) {
 
 // Serialized separately into each ancestor. Do not traverse contentDocument
 // or grant a child permission to read its parent.
-function frameRect(point: Point) {
-  const x = point.x * innerWidth,
-    y = point.y * innerHeight
+function frameRect(point: Point, view: Box) {
+  const x = view.x + point.x * view.width,
+    y = view.y + point.y * view.height
   let el = document.elementFromPoint(x, y)
   while (el?.shadowRoot) {
     const child = el.shadowRoot.elementFromPoint(x, y)
@@ -55,11 +56,11 @@ function frameRect(point: Point) {
   }
   if (!(el instanceof HTMLIFrameElement || el instanceof HTMLFrameElement)) return
   const rect = el.getBoundingClientRect()
-  const dx = rect.width / el.offsetWidth / innerWidth
-  const dy = rect.height / el.offsetHeight / innerHeight
+  const dx = rect.width / el.offsetWidth / view.width
+  const dy = rect.height / el.offsetHeight / view.height
   return {
-    x: rect.x / innerWidth + el.clientLeft * dx,
-    y: rect.y / innerHeight + el.clientTop * dy,
+    x: (rect.x - view.x) / view.width + el.clientLeft * dx,
+    y: (rect.y - view.y) / view.height + el.clientTop * dy,
     width: el.clientWidth * dx,
     height: el.clientHeight * dy,
   }
@@ -88,7 +89,7 @@ export async function menuFrame(
     clip = unit
   for (const ancestor of parents) {
     const rect = async (p: Point) => {
-      const code = '(' + frameRect.toString() + ')(' + JSON.stringify(p) + ')'
+      const code = `(${frameRect.toString()})(${JSON.stringify(p)},(${documentViewport.toString()})())`
       return ancestor === top
         ? guest.executeJavaScriptInIsolatedWorld(218, [{ code }])
         : ancestor.executeJavaScript(code)

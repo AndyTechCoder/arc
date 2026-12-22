@@ -18,6 +18,19 @@ test('capture requests preserve CSS coordinates across zoom, centered image lift
     height: 100,
   })
 })
+test('a pinch stores the lifted pixels in the original layout without changing responsive breakpoints', () => {
+  const viewport = { width: 960, height: 640 }
+  const scroll = { x: 15, y: 530 }
+  const visible = { x: 183, y: 97, width: 480, height: 320 }
+  const view = { viewport, scroll, visible }
+  const display = { width: 1200, height: 800 }
+  assert.deepEqual(captureLayout(view, display), { viewport, scroll, rect: visible })
+  const rect = { x: 233, y: 177, width: 130, height: 90 }
+  const selected = captureLayout(view, display, { x: 125, y: 200, width: 325, height: 225 })!
+  assert.deepEqual(selected, { viewport, scroll, rect })
+  assert.deepEqual(liveFrame(selected), { ...viewport, ratio: 1, crop: rect })
+})
+
 test('a large viewport has a bounded bitmap and malformed rectangles cannot start a live website', () => {
   const layout = {
     viewport: { width: 4000, height: 4000 },

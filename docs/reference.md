@@ -850,6 +850,8 @@ Arc 1.178.2’s English Chromium resources label **Page zoom**, **Zoom levels** 
 
 A synthetic pinch in Chromium checks temporary magnification, sidebar position, page layout and the return to normal scale on navigation. The one-to-four-times pinch range is an implementation choice. The optional legacy webview backend shares a viewport with the browser frame and leaves pinch off. Physical Mac trackpad feel remains unverified.
 
+A magnified document has a smaller, movable visual viewport over its original layout. Capture, Zap and the selector picker hit-test in document coordinates. Link previews, Peek and nested frame menus map visible bounds back to the current page pane. A Live Capture remembers the original layout size and CSS crop so its responsive page does not reflow to the size of the magnified selection. The checks combine 110% page zoom with an off-center pinch. The frame menu fixture also scales the outer frame to 125% with CSS and verifies a pixel from the nested image.
+
 ## Local documents
 
 The [Arc field notes](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) describe local HTML in the Command Bar, a file-based movie in Little Arc, and Picture in Picture over a local video. Arc Rebuilt keeps ⌘O for promoting a page into a Space. It adds an Open File action to the Command Bar and asks for confirmation in a file picker when the input is a path. This is a deliberate difference from automatic navigation to typed file URLs.

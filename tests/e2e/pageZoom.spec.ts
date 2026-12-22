@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, mod, primary } from './browser'
-import { applicationAction } from './nativeMenu'
+import { pick, applicationAction } from './nativeMenu'
 
 test('a zoom change shows only the percentage at the page corner and a click dismisses it without resetting the page', async ({
   desktop: d,
@@ -121,28 +121,7 @@ test('pinching magnifies a point inside the page without resizing the sidebar or
   await d.ready('Hotel de Russie')
   const p = d.page
   const side = await p.locator('.sidebar').first().boundingBox()
-  const id = await p
-    .locator('.page-frame.active webview')
-    .evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
-  const pinch = (factor: number) =>
-    d.app.evaluate(
-      async ({ webContents }, { id, factor }) => {
-        const guest = webContents.fromId(id)!
-        guest.debugger.attach()
-        try {
-          await guest.debugger.sendCommand('Input.synthesizePinchGesture', {
-            x: 260,
-            y: 180,
-            scaleFactor: factor,
-            relativeSpeed: 650,
-            gestureSourceType: 'mouse',
-          })
-        } finally {
-          guest.debugger.detach()
-        }
-      },
-      { id, factor },
-    )
+  const pinch = (factor: number) => d.guestPinch(factor)
   const scale = () => d.guest<number>('visualViewport.scale')
   const layout = () => d.guest<number[]>('[innerWidth, innerHeight, devicePixelRatio]')
   const initial = await layout()
@@ -168,4 +147,129 @@ test('pinching magnifies a point inside the page without resizing the sidebar or
   await d.guest('location.assign("/next")')
   await d.ready('Italian Gardens')
   await expect.poll(scale).toBeCloseTo(1, 2)
+})
+
+test.describe('Site zoom and off-center pinch', () => {
+  test.skip(
+    process.env.ARC_NATIVE_PAGES === '0',
+    'The legacy webview shares its viewport with the window.',
+  )
+  test.beforeEach(async ({ desktop: d }) => {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const original = await d.guest<number>('devicePixelRatio')
+    await d.guestKey('=', [primary])
+    await expect.poll(() => d.guest<number>('devicePixelRatio')).toBeCloseTo(original * 1.1, 3)
+    await d.guest(`(async () => {
+        document.body.innerHTML =
+          '<a href="/next" id="postcard" style="position:absolute;left:300px;top:184px;width:120px;height:104px;margin:0">' +
+          '<img id="stamp" style="width:100%;height:100%;display:block"></a>'
+        const stamp = document.querySelector('#stamp')
+        stamp.src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="104"><rect width="100%" height="100%" fill="#5b17c2"/></svg>')
+        await stamp.decode()
+      })()`)
+    await d.guestPinch(2)
+    await expect.poll(() => d.guest<number>('visualViewport.scale')).toBeGreaterThan(1.7)
+  })
+  test('Capture Image lifts the rendered pixels of the visible image', async ({ desktop: d }) => {
+    const p = d.page
+    const magnification = await d.guest<number>('visualViewport.scale')
+    await pick(d, () => d.guestClick('#stamp', [], undefined, 'right'), ['Capture Image…'])
+    await expect(p.locator('.capture-menu')).toBeVisible()
+    const lens = p.locator('.cap-lens')
+    await expect
+      .poll(async () => Math.abs((await lens.boundingBox())!.width - 120 * 1.1 * magnification))
+      .toBeLessThan(1)
+    const pixel = await p.getByAltText('Selected area').evaluate((img: HTMLImageElement) => {
+      const c = document.createElement('canvas').getContext('2d')!
+      c.drawImage(img, 0, 0, 20, 20)
+      return Array.from(c.getImageData(10, 10, 1, 1).data)
+    })
+    expect(pixel).toEqual([91, 23, 194, 255])
+  })
+  test('Peek begins at the apparent position of its link', async ({ desktop: d }, info) => {
+    const p = d.page
+    await p.emulateMedia({ reducedMotion: 'no-preference' })
+    await p.evaluate(() => {
+      const original = Element.prototype.animate
+      Element.prototype.animate = function (...args) {
+        const motion = original.apply(this, args)
+        if (motion.id.startsWith('peek-')) {
+          motion.pause()
+          motion.currentTime = 0
+        }
+        return motion
+      }
+    })
+    const source = (await p.locator('.page-frame.active webview').boundingBox())!
+    const loc = await d.guest<number[]>(
+      '[visualViewport.offsetLeft,visualViewport.offsetTop,visualViewport.scale]',
+    )
+    const z = loc[2] * 1.1
+    await d.guestClick('#stamp', ['shift'])
+    const picture = p.locator('.peek-picture')
+    await expect(picture).toBeAttached()
+    const start = (await picture.boundingBox())!
+    expect(Math.abs(start.x - source.x - (300 - loc[0]) * z)).toBeLessThan(1)
+    expect(Math.abs(start.y - source.y - (184 - loc[1]) * z)).toBeLessThan(1)
+    expect(Math.abs(start.width - 120 * z)).toBeLessThan(1)
+    await d.snap(info.outputPath('magnified-peek.png'))
+  })
+  for (const mode of ['Capture', 'Zap']) {
+    test(mode + ' selects the visible rectangle', async ({ desktop: d }, info) => {
+      const p = d.page
+      if (mode === 'Capture')
+        await p.locator('.dev-toolbar').getByRole('button', { name: 'Capture', exact: true }).click()
+      else {
+        await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+        await p.getByRole('button', { name: 'New Boost' }).click()
+        await p.locator('.boost-editor').getByRole('button', { name: 'Zap', exact: true }).click()
+      }
+      const field = p.locator(mode === 'Capture' ? '.capture-field' : '.zap-veil')
+      await expect(field).toBeVisible()
+      const frame = (await field.boundingBox())!
+      const { left, top, scale } = await d.guest<{ left: number; top: number; scale: number }>(
+        '({left: visualViewport.offsetLeft, top: visualViewport.offsetTop, scale: visualViewport.scale})',
+      )
+      expect(left).toBeGreaterThan(20)
+      expect(top).toBeGreaterThan(20)
+      const z = scale * 1.1
+      const box = {
+        x: frame.x + (300 - left) * z,
+        y: frame.y + (184 - top) * z,
+        width: 120 * z,
+        height: 104 * z,
+      }
+      const pad = mode === 'Capture' ? 2 : 4
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      const lens = field.locator(mode === 'Capture' ? '.cap-lens' : 'i').first()
+      await expect(lens).toBeVisible()
+      await expect
+        .poll(async () => {
+          const shown = (await lens.boundingBox())!
+          return Math.max(
+            Math.abs(shown.x - box.x + pad),
+            Math.abs(shown.y - box.y + pad),
+            Math.abs(shown.width - box.width - 2 * pad),
+            Math.abs(shown.height - box.height - 2 * pad),
+          )
+        })
+        .toBeLessThan(1.4)
+      await d.snap(info.outputPath('magnified-target.png'))
+      await p.mouse.down()
+      await p.mouse.up()
+      if (mode === 'Zap') {
+        await p
+          .getByRole('dialog', { name: 'Zap elements' })
+          .getByRole('button', { name: 'Zap this' })
+          .click()
+        await expect
+          .poll(() => d.guest('getComputedStyle(document.getElementById("stamp")).display'))
+          .toBe('none')
+      } else {
+        await expect(p.getByAltText('Selected area')).toBeVisible()
+      }
+    })
+  }
 })

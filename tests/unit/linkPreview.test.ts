@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { viewportFraction, visibleLink } from '../../src/shared/pageViewport'
 import { modifiedClick, previewText } from '../../src/shared/linkPreview'
 
 const normal = { optionLittle: true, shiftPeek: true, peekPage: false, little: false }
@@ -54,4 +55,13 @@ test('Little Arc follows 1.178 for shift, command, option and middle clicks', ()
     modifiedClick({ ...command, option: true }, { ...little, optionLittle: false }),
     'current',
   )
+})
+
+test('pinch clips a Peek source at the visible edges but keeps full Zap bounds', () => {
+  const view = { x: 120, y: 80, width: 400, height: 300, scale: 2 }
+  const link = { x: 100, y: 335, width: 120, height: 90 }
+  assert.deepEqual(visibleLink(link, view), { x: 0, y: 510, width: 200, height: 90 })
+  assert.deepEqual(viewportFraction(link, view), { x: -0.05, y: 0.85, width: 0.3, height: 0.3 })
+  assert.equal(visibleLink({ ...link, x: 520 }, view), undefined)
+  assert.equal(visibleLink({ ...link, y: -12 }, view), undefined)
 })

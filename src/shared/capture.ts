@@ -143,6 +143,8 @@ export function centeredImage(box: Box, width: number, height: number): Box {
 export interface CapturedViewport {
   viewport: { width: number; height: number }
   scroll: Point
+  // Only present while mapping an in-progress selection to document CSS.
+  visible?: Box
 }
 export interface CaptureLayout extends CapturedViewport {
   rect: Box
@@ -156,10 +158,16 @@ export function captureLayout(
   const { viewport, scroll } = original
   const { width, height } = viewport
   const box = target ?? { x: 0, y: 0, width: display.width, height: display.height }
-  const sx = width / display.width,
-    sy = height / display.height
+  const visible = original.visible ?? { x: 0, y: 0, width, height }
+  const sx = visible.width / display.width,
+    sy = visible.height / display.height
   const rect = cropBox(
-    { x: box.x * sx, y: box.y * sy, width: box.width * sx, height: box.height * sy },
+    {
+      x: visible.x + box.x * sx,
+      y: visible.y + box.y * sy,
+      width: box.width * sx,
+      height: box.height * sy,
+    },
     width,
     height,
   )

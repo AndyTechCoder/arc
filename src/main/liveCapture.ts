@@ -1,6 +1,7 @@
 import { BrowserWindow, type NativeImage } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { liveFrame, validLayout, type CapturedViewport, type CaptureLayout } from '../shared/capture'
+import { documentViewport } from '../shared/pageViewport'
 import { webURL } from '../shared/urls'
 import type { WindowContext } from './windows'
 import { send } from './windows'
@@ -13,7 +14,7 @@ export async function captureViewport(wc: Electron.WebContents): Promise<Capture
   const frame = wc.mainFrame
   const result = await wc.executeJavaScriptInIsolatedWorld(401, [
     {
-      code: '({viewport:{width:window.innerWidth,height:window.innerHeight},scroll:{x:window.scrollX,y:window.scrollY}})',
+      code: `({viewport:{width:window.innerWidth,height:window.innerHeight},scroll:{x:window.scrollX,y:window.scrollY},visible:(${documentViewport.toString()})()})`,
     },
   ])
   return !wc.isDestroyed() && frame === wc.mainFrame ? result : undefined

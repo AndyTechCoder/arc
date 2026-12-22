@@ -3,34 +3,18 @@ import { createServer } from 'node:http'
 import { expect, test, primary, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 
-async function rightClickFrame(d: Desktop) {
-  const tab = await d.page
-    .locator('.page-frame.active webview')
-    .first()
-    .evaluate((node: Electron.WebviewTag) => node.getWebContentsId())
-  const point = await d.guest<{ x: number; y: number }>(`(()=>{
-    const r=document.querySelector('#garden').getBoundingClientRect()
-    return {x:r.x+r.width/2,y:r.y+r.height/2}
-  })()`)
-  await d.app.evaluate(
-    ({ webContents }, { tab, point }) => {
-      const guest = webContents.fromId(tab)!
-      const zoom = guest.getZoomFactor()
-      guest.focus()
-      const pos = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) }
-      guest.sendInputEvent({ type: 'mouseMove', ...pos })
-      for (const type of ['mouseDown', 'mouseUp'] as const)
-        guest.sendInputEvent({ type, ...pos, button: 'right', clickCount: 1 })
-    },
-    { tab, point },
-  )
-}
+const rightClickFrame = (d: Desktop) => d.guestClick('#garden', [], undefined, 'right')
 
-for (const scaled of [false, true])
+for (const scaled of [false, true, 'pinch'] as const)
   test(
     'a frame menu acts on the clicked field and captures a nested image' +
-      (scaled ? ' at 110% zoom and 125% CSS scale' : ''),
+      (scaled ? ' at 110% zoom and 125% CSS scale' : '') +
+      (scaled === 'pinch' ? ' with pinch magnification' : ''),
     async ({ desktop: d }, info) => {
+      test.skip(
+        scaled === 'pinch' && process.env.ARC_NATIVE_PAGES === '0',
+        'Requires an independent page viewport.',
+      )
       const server = createServer((req, res) => {
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         if (req.url === '/player') {
@@ -141,11 +125,17 @@ for (const scaled of [false, true])
         await expect.poll(() => d.guest('window.events')).toContain('controls:true')
         await navigate('/photo')
         await expect.poll(() => d.guest('window.events')).toContain('photo-ready')
+        let pinch = 1
+        if (scaled === 'pinch') {
+          await d.guestPinch(1.38, 640, 120)
+          await expect.poll(() => d.guest<number>('visualViewport.scale')).toBeGreaterThan(1.25)
+          pinch = await d.guest<number>('visualViewport.scale')
+        }
         await pick(d, () => rightClickFrame(d), ['Capture Image…'])
         await expect(d.page.locator('.capture-menu')).toBeVisible()
         await d.snap(info.outputPath('nested-image.png'))
         const box = (await d.page.locator('.cap-lens').boundingBox())!
-        const scale = scaled ? 1.1 * 1.25 : 1
+        const scale = scaled ? 1.1 * 1.25 * pinch : 1
         expect(Math.abs(box.width - 154 * scale)).toBeLessThan(scaled ? 1 : 0.05)
         expect(Math.abs(box.height - 42 * scale)).toBeLessThan(scaled ? 1 : 0.05)
         const pixel = await d.page.getByAltText('Selected area').evaluate((image: HTMLImageElement) => {

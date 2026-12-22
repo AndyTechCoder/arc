@@ -1,15 +1,10 @@
 import { sendGuestMessage } from './guestMessage'
 import { ipcRenderer } from 'electron'
 import type { ZapGroup, ZapBox, ZapRequest, ZapResponse } from '../shared/zap'
+import { documentViewport, viewportFraction } from '../shared/pageViewport'
 
 function bounds(el: Element): ZapBox {
-  const { x, y, width, height } = el.getBoundingClientRect()
-  return {
-    x: x / innerWidth,
-    y: y / innerHeight,
-    width: width / innerWidth,
-    height: height / innerHeight,
-  }
+  return viewportFraction(el.getBoundingClientRect(), documentViewport())
 }
 
 // Keep the search small even on documents with thousands of repeated
@@ -125,6 +120,7 @@ function changed() {
   })
 }
 document.addEventListener('scroll', changed, { passive: true, capture: true })
+window.visualViewport?.addEventListener('scroll', changed, { passive: true })
 window.addEventListener('resize', () => {
   if (active && selected?.isConnected) reply({ type: 'layout', box: bounds(selected) })
   else changed()
@@ -143,7 +139,9 @@ ipcRenderer.on('zap-point', (_, query: ZapRequest) => {
     if (group) reply({ type: 'preview', index: query.index, boxes: boxes(group) })
     return
   }
-  const el = document.elementFromPoint(query.x * innerWidth, query.y * innerWidth)
+  const view = documentViewport()
+  // The host encodes both axes relative to the width while the shelf opens.
+  const el = document.elementFromPoint(view.x + query.x * view.width, view.y + query.y * view.width)
   const target = el && el !== document.body && el !== document.documentElement ? el : undefined
   if (query.type === 'hover') {
     selected = undefined

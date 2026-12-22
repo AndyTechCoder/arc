@@ -15,6 +15,7 @@ import { darkCanvas, desktopScheme } from './canvasAppearance'
 import './tint'
 import './zap'
 import { isAppScheme } from '../shared/appLinks'
+import { documentViewport, viewportFraction, visibleLink } from '../shared/pageViewport'
 import { modifiedClick } from '../shared/linkPreview'
 import './translation'
 import { permitsQuote, quoteSelection } from '../shared/quotes'
@@ -93,10 +94,12 @@ window.addEventListener(
   'pointermove',
   (e) => {
     if (!e.isTrusted || e.buttons || !config.visible || !innerWidth || !innerHeight) return
-    const near = !!document.fullscreenElement && e.clientX < 10
+    if (!floatingSidebar && !document.fullscreenElement && !atLeft) return
+    const view = documentViewport()
+    const near = !!document.fullscreenElement && (e.clientX - view.x) * view.scale < 10
     if (!floatingSidebar && !near && !atLeft) return
     atLeft = near
-    post('edge-move', { x: e.clientX / innerWidth, y: e.clientY / innerHeight })
+    post('edge-move', { x: (e.clientX - view.x) / view.width, y: (e.clientY - view.y) / view.height })
   },
   true,
 )
@@ -195,12 +198,7 @@ function handleLink(event: MouseEvent) {
   if (!where) return
   event.preventDefault()
   event.stopImmediatePropagation()
-  const box = link.getBoundingClientRect()
-  const x = Math.max(0, box.left)
-  const y = Math.max(0, box.top)
-  const width = Math.min(innerWidth, box.right) - x
-  const height = Math.min(innerHeight, box.bottom) - y
-  const rect = width > 0 && height > 0 ? { x, y, width, height } : undefined
+  const rect = visibleLink(link.getBoundingClientRect(), documentViewport())
   post('link', { url: link.href, where, rect })
 }
 window.addEventListener('click', handleLink, true)
@@ -350,24 +348,25 @@ window.addEventListener('DOMContentLoaded', () => {
 
 // Capture hit testing stays in the isolated guest. Only normalized rectangles
 // cross the boundary, and the overlay uses the page's original rendered pixels.
-import { boxFor, scaleBox, scoreBox, type Box, type Point } from '../shared/capture'
+import { boxFor, scoreBox, type Box, type Point } from '../shared/capture'
 ipcRenderer.on('capture-hit', (_, point: Point) => {
-  const x = point.x * innerWidth,
-    y = point.y * innerHeight
+  const view = documentViewport()
+  const x = view.x + point.x * view.width,
+    y = view.y + point.y * view.height
   let high = 0
   let selected: Box | undefined
   for (const element of document.elementsFromPoint(x, y)) {
     if (element === document.body || element === document.documentElement) continue
     const box = element.getBoundingClientRect()
     const score = scoreBox(
-      box,
+      { x: box.x, y: box.y, width: box.width * view.scale, height: box.height * view.scale },
       innerWidth,
       innerHeight,
       element.tagName,
       getComputedStyle(element).display,
     )
     if (score >= high) {
-      selected = scaleBox(box, 1 / innerWidth, 1 / innerHeight)
+      selected = viewportFraction(box, view)
       high = score
     }
   }
@@ -394,11 +393,12 @@ window.addEventListener(
     if (!config.captureGesture || !captureStart || !e.isTrusted) return
     const box = boxFor(captureStart, { x: e.clientX, y: e.clientY })
     captureStart = undefined
-    if (box.width < 6 || box.height < 6) return
+    const view = documentViewport()
+    if (box.width * view.scale < 6 || box.height * view.scale < 6) return
     e.preventDefault()
     e.stopImmediatePropagation()
     window.getSelection()?.removeAllRanges()
-    post('capture-gesture', scaleBox(box, 1 / innerWidth, 1 / innerHeight))
+    post('capture-gesture', viewportFraction(box, view))
   },
   true,
 )

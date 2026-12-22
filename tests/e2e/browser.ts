@@ -284,6 +284,30 @@ export class Desktop {
       { id, keyCode, modifiers },
     )
   }
+  async guestPinch(factor: number, x = 260, y = 180, locator = '.page-frame.active webview') {
+    const id = await this.page
+      .locator(locator)
+      .first()
+      .evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+    await this.app.evaluate(
+      async ({ webContents }, { id, factor, x, y }) => {
+        const guest = webContents.fromId(id)!
+        guest.debugger.attach()
+        try {
+          await guest.debugger.sendCommand('Input.synthesizePinchGesture', {
+            x,
+            y,
+            scaleFactor: factor,
+            relativeSpeed: 650,
+            gestureSourceType: 'mouse',
+          })
+        } finally {
+          guest.debugger.detach()
+        }
+      },
+      { id, factor, x, y },
+    )
+  }
   async guestClick(
     selector: string,
     modifiers: Electron.MouseInputEvent['modifiers'] = [],
@@ -295,13 +319,17 @@ export class Desktop {
       .first()
       .evaluate(async (node, selector) => {
         const view = node as Electron.WebviewTag
-        const { x, y, width, height } = await view.executeJavaScript(
-          'document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect().toJSON()',
+        const { x, y, width, height, left, top, scale } = await view.executeJavaScript(
+          '({...document.querySelector(' +
+            JSON.stringify(selector) +
+            ').getBoundingClientRect().toJSON(),' +
+            'left:visualViewport.offsetLeft,top:visualViewport.offsetTop,scale:visualViewport.scale})',
         )
+        const zoom = scale * view.getZoomFactor()
         return {
           id: view.getWebContentsId(),
-          x: Math.round(x + width / 2),
-          y: Math.round(y + height / 2),
+          x: Math.round((x + width / 2 - left) * zoom),
+          y: Math.round((y + height / 2 - top) * zoom),
         }
       }, selector)
     await this.app.evaluate(
