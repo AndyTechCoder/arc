@@ -1076,6 +1076,21 @@
     font-weight: 465;
   }
 }
+/* A 1× panel snaps the same SF glyphs to whole pixels. The Space
+   heading and tab label need different tracking at this density. */
+@media (resolution < 1.5dppx) {
+  .mac .space-name {
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .mac .side-row.tab:not(.developer) {
+    font-weight: 370;
+  }
+  .mac .side-row.new-tab {
+    font-weight: 420;
+    letter-spacing: -0.005em;
+  }
+}
 .space-heading.collapsed.showing-pin .space-name {
   font-weight: 730;
 }
@@ -2504,6 +2519,11 @@
   -webkit-font-smoothing: auto;
   font-weight: 450;
   letter-spacing: -0.009em;
+}
+@media (resolution < 1.5dppx) {
+  .mac .build-message {
+    letter-spacing: -0.005em;
+  }
 }
 .build-offer.open .build-message {
   box-shadow: inset 0 -1px rgb(var(--rgb) / 0.14);

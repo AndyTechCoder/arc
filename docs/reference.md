@@ -960,3 +960,7 @@ The English ArcCore strings for Arc 1.178.2 give the three Mac save choices as *
 A synchronous website prompt shows the top-level page’s origin above its text. The tests cover early prompts before DOM readiness, the empty-string result, Cancel, a repeated prompt in the same task, suppression and a sandboxed page. Check both WebContentsView and the compatibility renderer. Native alert and confirmation dialogs still use Electron.
 
 The [0.6.0 Intel build](https://github.com/AndyTechCoder/arc/actions/runs/50949582202) captured 74 views with visible resting window buttons. Their leftmost center was (20, 24) in all 74. The mounted and installed welcome captures matched exactly at 1280 × 800. The title and Continue masks overlapped the Arc reference by 99.06% and 99.16%. These measurements describe the sampled views only.
+
+### 0.8.0 · Mac labels and browser extensions
+
+The [0.7.0 measurement run](https://github.com/AndyTechCoder/arc/actions/runs/50956832262) captured 100 combinations of weight and tracking per sidebar label. On the 263 pt reference at 1×, the selected “Example Domain” sample covered the same 106 px width as the target and reduced the root mean square intensity error from 11.93 to 9.28 on a 0–255 scale. The Space name, New Tab and build notice also have separate 1× adjustments. The 2× styles are unchanged. These are measurements of the samples. Recheck the live controls with `sidebarDetails.spec.ts` after a macOS font update.
