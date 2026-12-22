@@ -1022,3 +1022,9 @@ The downloaded file’s context menu uses the Mac system’s UTType conformance 
 The Downloads component of the 1.178.2 bundle identifies a per-row open-when-finished toggle, a subtitle for pending opens and a download speed label in MB/s. Library displays the transfer’s current rate while the short tray row retains the time estimate. A terminal interruption uses the bundle’s “Failed to Download” text. Clicking the active file name toggles the pending open. The placement of that action and the precise pending text are inferred.
 
 Library’s “File deleted or moved” label comes from DownloadsContentView in the same Mac build. The app checks visible rows when Library opens, when the window regains focus and when an entry scrolls into view. A replacement gets a distinct “File changed” status. Missing system thumbnails fall back to a document glyph without changing either status.
+
+### 0.12.0 · Magnification and attachment handling
+
+The [focused Mac run](https://github.com/AndyTechCoder/arc/actions/runs/50985995457) exercised a 110% page with a second, temporary pinch. It verified the start of Peek’s animation, the Capture and Zap outlines, the preview position and the captured pixels inside nested frames. This run used synthetic gestures on macOS 15.
+
+It also rendered 1,500 variations of the update notice on a 1× panel. Against the 263 pt reference, the root mean square grayscale difference in the 184 × 18 px text region fell from 19.17 to 9.68 in the selected sample. That comparison excludes the capsule border. A 0.5 pt shift of the text center, 0.2 pt word spacing and weight 425 apply only below 1.5×. The capsule and hit area keep their size.

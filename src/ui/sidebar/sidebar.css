@@ -2599,7 +2599,12 @@
 }
 @media (resolution < 1.5dppx) {
   .mac .build-message {
+    /* At 1x, center the ink on the whole pixel just left of the
+       fractional midpoint of the 247pt capsule. */
+    font-weight: 425;
     letter-spacing: -0.005em;
+    word-spacing: 0.2px;
+    padding-inline: 7.5px 8.5px;
   }
 }
 .build-offer.open .build-message {
