@@ -418,6 +418,7 @@ async function start() {
     update((s) => {
       const runtime = s.awake[pageId]
       if (runtime && !runtime.elsewhere && runtime.profileId === profileId) {
+        if (runtime.guestId !== id) delete runtime.blockedPopups
         runtime.guestId = id
         if (fileURL && localFile(runtime.initialURL)) runtime.fileURL = fileURL
       }
@@ -432,6 +433,12 @@ async function start() {
       r.error = undefined
       page.url = url
       if (title) page.title = title
+    })
+  })
+  on('guestPopups', ({ pageId, id, count }) => {
+    update((s) => {
+      const runtime = s.awake[pageId]
+      if (runtime?.guestId === id) runtime.blockedPopups = count
     })
   })
   on('guestAudio', ({ pageId, id, audible }) => {

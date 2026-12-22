@@ -1118,3 +1118,11 @@ The build reads text from the notices and escapes it before generating either do
 The [August 28, 2025 release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) date the About redesign to Arc 1.110.0. On a clean macOS 15 runner, the [original Arc 1.178.2 panel](https://github.com/AndyTechCoder/arc/actions/runs/51017489762) measured 360 × 258 pt including its 28 pt title bar. The icon frame starts at (147, 43), the title at y = 115, the two version lines at y = 139 and the three links at y = 198.
 
 Arc Rebuilt uses a single, separately focusable window with 360 × 230 pt of content and a system title bar. It displays the selected app icon, its own name, build and actual Chromium engine version, plus an independence statement. Its links open the Chromium project, Chromium credits and app acknowledgements. During first launch these open in a separate temporary window so reading a notice does not mark setup as complete.
+
+### Blocked pop-ups
+
+Arc 1.178.2 exposes a blocked-window list to its interface, and site settings distinguish pop-ups from content blocking. I could not confirm the exact badge or menu pixels in an authenticated original window. The crossed-out window beside the address and the menu for selecting a blocked URL are approximations.
+
+In Arc Rebuilt the [window-open handler](https://www.electronjs.org/docs/latest/api/web-contents#contentssetwindowopenhandlerhandler) makes the decision before creating a child. Electron 45 does not expose Chromium’s activation flag there. The browser therefore consumes one recent native gesture per new window. Its timing and cross-frame behavior can differ from Chromium. [The permission rules and list lifetime](privacy.md#pop-ups) apply to regular tabs, Little Arc, Peek and Split View.
+
+Tests use real button clicks and key presses, then exercise a second scripted open, a submitted form with a local receiving server, a named window, an initially blank document, a site-sized window, settings exceptions and a real private desktop notification. The menu exposes no request body. A blocked list cannot be reopened after navigation by a late menu callback.

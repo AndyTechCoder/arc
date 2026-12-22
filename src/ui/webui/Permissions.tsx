@@ -35,7 +35,7 @@ import { ProtocolHandlers, protocolBehavior } from './ProtocolHandlers'
 import { settingsPages, type SettingsRoute } from '../../shared/browserSettings'
 import { removeZoom, zoomExceptions, zoomLabel } from '../../shared/pageZoom'
 import { isDeviceType } from '../../shared/devices'
-import { setGrant, siteGrant, permissionDefault } from '../../shared/permissions'
+import { setGrant, siteGrant, permissionDefault, profileDefault } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
 import { asAddress, webURL } from '../../shared/urls'
 import { notifyError, request, toast, useUI } from '../store'
@@ -64,7 +64,7 @@ const categories: Permission[] = [
   {
     route: 'content/popups',
     key: 'popups',
-    description: 'open separate pop-up windows',
+    description: 'send pop-ups',
     icon: AppWindow,
   },
   {
@@ -128,7 +128,7 @@ const categories: Permission[] = [
   },
 ]
 function description(item: Permission, blocked?: boolean) {
-  const direct = permissionDefault(item.key) === 'allow'
+  const direct = item.key === 'popups' || permissionDefault(item.key) === 'allow'
   return (
     (blocked ? 'Don’t allow sites to ' : direct ? 'Sites can ' : 'Sites can ask to ') + item.description
   )
@@ -141,7 +141,7 @@ function exceptions(p: Profile, key: string) {
 }
 
 function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permission }) {
-  const blocked = !!p.blockedPermissions?.includes(item.key)
+  const blocked = profileDefault(p, item.key) === 'deny'
   const sites = exceptions(p, item.key)
   const [draft, add] = useState<Grant>()
   const [input, edit] = useState('')
@@ -155,7 +155,9 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
       <span className="ws-explanation">
         {isDeviceType(item.key)
           ? 'You choose which devices to share with each site. Sites can never pick one for you.'
-          : 'Sites automatically follow this setting when you visit them.'}
+          : item.key === 'popups'
+            ? 'Blocking pop-ups still lets you follow links and open new tabs. You can review blocked windows in the address bar.'
+            : 'Sites automatically follow this setting when you visit them.'}
       </span>
       <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
         {[false, true].map((value) => (
@@ -167,7 +169,11 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
               onChange={() => {
                 editProfile(p.id, (q) => {
                   const keys = new Set(q.blockedPermissions)
-                  if (value) keys.add(item.key)
+                  if (item.key === 'popups') {
+                    if (value) delete q.allowPopups
+                    else q.allowPopups = true
+                    keys.delete(item.key)
+                  } else if (value) keys.add(item.key)
                   else keys.delete(item.key)
                   q.blockedPermissions = [...keys]
                 })
@@ -280,9 +286,9 @@ export function SitePermissionRows({ profile: p, origin }: { profile: Profile; o
         }}
       >
         <option value="default">
-          {p.blockedPermissions?.includes(item.key)
+          {profileDefault(p, item.key) === 'deny'
             ? 'Block'
-            : permissionDefault(item.key) === 'allow'
+            : profileDefault(p, item.key) === 'allow'
               ? 'Allow'
               : 'Ask'}{' '}
           (default)
@@ -519,7 +525,7 @@ export function Permissions(props: SectionProps) {
           key={category.key}
           icon={category.icon}
           label={settingsPages[category.route]}
-          detail={description(category, profile.blockedPermissions?.includes(category.key))}
+          detail={description(category, profileDefault(profile, category.key) === 'deny')}
           action={() => go(category.route)}
         />
       ))}

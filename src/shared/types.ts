@@ -171,6 +171,7 @@ export interface Profile {
   sites: Record<string, SitePreferences>
   defaultZoom?: number
   blockedPermissions?: string[]
+  allowPopups?: boolean
   ignoreCacheHosts?: string[]
   searches: SiteSearch[]
   siteSearchSpace?: boolean

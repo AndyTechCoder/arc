@@ -14,17 +14,20 @@ import {
   BrowserWindow,
   nativeImage,
   nativeTheme,
+  screen,
   webContents,
   type WebContents,
   type Input,
 } from 'electron'
 import { join } from 'node:path'
+import { popupFrame } from '../shared/popupFrame'
 import { menuHistoryLimit } from '../shared/backForward'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
 import { quoteSelection } from '../shared/quotes'
 import { documentURL, secureWebOrigin, webURL } from '../shared/urls'
-import { checkGrants, permissionDefault } from '../shared/permissions'
+import { checkGrants, popupRule } from '../shared/permissions'
+import { popupGesture, takePopupGesture, watchPopups, recordPopup, refreshBlockedPopups } from './popups'
 import { filePartition, localFile } from '../shared/localFile'
 import { documentSession, documentLocation } from './localDocuments'
 import { trackOfflinePage } from './offlinePage'
@@ -114,6 +117,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   appLinkFocus(guest, settings.active && settings.visible)
   setPreviewVisible(settings.id, settings.visible)
   guestPreferences.set(settings.id, settings)
+  if (!prior) refreshBlockedPopups(ctx, guest)
   backgroundVisibility(
     guest,
     ctx.options.mode === 'browser' &&
@@ -137,8 +141,10 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
   // compositor frame just as a popover opens. Never send that click through.
   guest.on('before-mouse-event', (event, input) => {
     if ((ctx.shieldPages || sheetActive(ctx)) && input.type !== 'mouseLeave') event.preventDefault()
-    else if (!event.defaultPrevented && input.type === 'mouseDown' && input.button === 'left')
-      noteDownloadGesture(guest)
+    else if (!event.defaultPrevented && input.type === 'mouseDown') {
+      if (input.button === 'left') noteDownloadGesture(guest)
+      if (input.button === 'left' || input.button === 'middle') popupGesture(guest)
+    }
   })
   guest.on('before-input-event', (event, input: Input) => {
     if (sheetActive(ctx)) {
@@ -190,6 +196,13 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       event.preventDefault()
       app.quit()
     }
+    if (
+      !input.isAutoRepeat &&
+      !ctx.shieldPages &&
+      !event.defaultPrevented &&
+      !['Control', 'Meta', 'Shift', 'Alt', 'Escape'].includes(input.key)
+    )
+      popupGesture(guest)
   })
 }
 
@@ -197,9 +210,11 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
   whenMoved(guest, (next) => {
     ctx = next
   })
+  watchPopups(ctx, guest)
   const picture = watchDocumentPicture(guest, () => !!guestPreferences.get(guest.id)?.visible)
   guest.setWindowOpenHandler((details) => {
     const { url, disposition, features, postBody } = details
+    const activated = takePopupGesture(guest)
     const source = launches.get(guest)
     if (url !== 'about:blank' && !webURL(url)) {
       if (source && !postBody)
@@ -215,18 +230,17 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     const pref = guestPreferences.get(guest.id)
     const peek = pref?.pinned && pref.peek
     const popup = features && disposition === 'new-window'
-    if (popup && source) {
-      const profile = ctx.shared.data.profiles.find((p) => p.id === source.profileId)
-      const site = webURL(guest.getURL())?.origin
-      if (
-        site &&
-        (profile?.sites[site]?.permissions?.popups ??
-          permissionDefault('popups', profile?.blockedPermissions)) === 'deny'
-      )
-        return { action: 'deny' }
-    }
+    const profile = source && ctx.shared.data.profiles.find((p) => p.id === source.profileId)
+    const site = webURL(guest.getURL())?.origin
+    const grant = popupRule(profile, site)
     const floating = picture(details)
-    if (floating) return floating
+    // An automatic call has its own single-use media permission. An
+    // explicit site restriction on separate windows still takes precedence.
+    if (floating) return grant === 'deny' ? { action: 'deny' } : floating
+    if (grant !== 'allow' && (!activated || (popup && grant === 'deny'))) {
+      if (site && source) recordPopup(ctx, guest, site, details)
+      return { action: 'deny' }
+    }
     if (nativeEnabled(ctx) && source && !popup && !peek && ctx.options.mode !== 'little') {
       const { profileId } = source
       const prefs = nativePreferences(ctx, false, guest.session)
@@ -258,8 +272,11 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          width: 640,
-          height: 720,
+          ...popupFrame(
+            features,
+            screen.getDisplayMatching(ctx.window.getBounds()).workArea,
+            mac ? 32 : 36,
+          ),
           parent: ctx.window,
           autoHideMenuBar: true,
           webPreferences: {
@@ -561,6 +578,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       if (win.isMinimized()) win.restore()
       win.show()
       win.focus()
+      popupGesture(guest, true)
       send(ctx, 'notificationClicked', guest.id)
     })
     guest.on('did-start-navigation', (event) => {

@@ -1,7 +1,7 @@
 import { type Grant, type Profile, type SitePreferences } from '../../shared/types'
 import { appGrantLabel } from '../../shared/appLinks'
 import { isDeviceType } from '../../shared/devices'
-import { setGrant, siteGrant, permissionDefault } from '../../shared/permissions'
+import { setGrant, siteGrant, profileDefault } from '../../shared/permissions'
 import { patchWorkspace } from '../store'
 import { Choice } from './Fields'
 
@@ -75,9 +75,9 @@ export function SitePermissions({
               }
             >
               <option value="ask">
-                {profile.blockedPermissions?.includes(key)
+                {profileDefault(profile, key) === 'deny'
                   ? 'Block (default)'
-                  : permissionDefault(key) === 'allow'
+                  : profileDefault(profile, key) === 'allow'
                     ? 'Allow (default)'
                     : 'Ask'}
               </option>

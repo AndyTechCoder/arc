@@ -4,6 +4,16 @@ import { test, expect, mod, type Desktop } from './browser'
 
 test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Adopting a live child requires native pages')
 
+// Exercise the real key/mouse path. A script injected into an idle
+// document must no longer be able to open an unsolicited child.
+async function openFromButton(d: Desktop, handler: string) {
+  await d.guest(`document.getElementById('preview-button')?.remove()
+    document.body.insertAdjacentHTML('afterbegin','<button id="preview-button">Preview</button>')
+    document.getElementById('preview-button').onclick = () => { ${handler} }
+    void 0`)
+  await d.guestClick('#preview-button')
+}
+
 async function begin(d: Desktop) {
   await d.skip()
   await d.open()
@@ -129,7 +139,7 @@ test('named targets reuse their own tab and the page survives the original opene
 }) => {
   const parent = await begin(d)
   const p = d.page
-  await d.guest("window.first = window.open('/next', 'directions'); void 0")
+  await openFromButton(d, "window.first = window.open('/next', 'directions'); void 0")
   await d.ready('Italian Gardens')
   const child = (await d.snapshot()).spaces[0].today[1]
   expect(await d.guest('opener.first === window')).toBe(true)
@@ -151,7 +161,7 @@ test('a child closing itself in Split View leaves the other pane and its draft u
 }) => {
   const parent = await begin(d)
   const p = d.page
-  await d.guest("window.child = window.open('/next'); void 0")
+  await openFromButton(d, "window.child = window.open('/next'); void 0")
   await d.ready('Italian Gardens')
   const other = p.locator('.today [data-item="' + parent + '"]')
   await other.click({ modifiers: ['Alt'] })
@@ -180,7 +190,7 @@ test('closing a child in the background preserves the active Command Bar and uns
   desktop: d,
 }) => {
   const parent = await begin(d)
-  await d.guest("window.child = window.open('/next'); void 0")
+  await openFromButton(d, "window.child = window.open('/next'); void 0")
   await d.ready('Italian Gardens')
   const p = d.page
   await p.locator('[data-item="' + parent + '"]').click()
@@ -201,13 +211,13 @@ test('two children at the same address keep independent documents in opening ord
   desktop: d,
 }) => {
   const parent = await begin(d)
-  await d.guest("window.first = window.open('/next'); void 0")
+  await openFromButton(d, "window.first = window.open('/next'); void 0")
   await d.ready('Italian Gardens')
   const first = (await d.snapshot()).spaces[0].activeId!
   await d.guest('window.marker="first"')
   await d.page.locator('[data-item="' + parent + '"]').click()
   await d.ready('Hotel de Russie')
-  await d.guest("window.second = window.open('/next'); void 0")
+  await openFromButton(d, "window.second = window.open('/next'); void 0")
   await d.ready('Italian Gardens')
   const space = (await d.snapshot()).spaces[0]
   expect(space.today).toEqual([parent, first, space.activeId])
@@ -219,7 +229,7 @@ test('two children at the same address keep independent documents in opening ord
 
 test('a script closing a new document immediately leaves no phantom tab', async ({ desktop: d }) => {
   const parent = await begin(d)
-  await d.guest('window.created=window.open(); window.created.close(); void 0')
+  await openFromButton(d, 'window.created=window.open(); window.created.close(); void 0')
   await expect.poll(() => d.guest('window.created?.closed').catch(() => false)).toBe(true)
   await expect(d.page.locator('.today .tab')).toHaveCount(1)
   const space = (await d.snapshot()).spaces[0]
@@ -230,7 +240,7 @@ test('a script closing a new document immediately leaves no phantom tab', async 
 
 test('a failed child navigation offers a retry and keeps the opener intact', async ({ desktop: d }) => {
   await begin(d)
-  await d.guest("window.first=window.open('http://127.0.0.1:1/'); void 0")
+  await openFromButton(d, "window.first=window.open('http://127.0.0.1:1/'); void 0")
   await expect(d.page.locator('.today .tab')).toHaveCount(2)
   await expect(d.page.locator('.load-failed')).toContainText('ERR_UNSAFE_PORT')
   await d.page.keyboard.press(mod + '+w')
@@ -250,7 +260,10 @@ test('a private child sees only its Incognito session and never enters the regul
   await d.enter(d.url)
   await d.ready('Hotel de Russie')
   expect(await d.guest("localStorage.getItem('account')")).toBe(null)
-  await d.guest("localStorage.setItem('account','private'); window.first=window.open('/next'); void 0")
+  await openFromButton(
+    d,
+    "localStorage.setItem('account','private'); window.first=window.open('/next'); void 0",
+  )
   await d.ready('Italian Gardens')
   expect(await d.guest('opener.first === window')).toBe(true)
   expect(await d.guest("localStorage.getItem('account')")).toBe('private')

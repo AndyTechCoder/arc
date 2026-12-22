@@ -22,7 +22,7 @@ import {
   hidePanel,
 } from '../store'
 import { pageFor } from '../../shared/workspace'
-import { addressMenu, QuoteButton } from './Toolbar'
+import { addressMenu, QuoteButton, BlockedPopups } from './Toolbar'
 import { openBar, promote } from './navigation'
 import { swipeHistory } from './historySwipe'
 import { closePanel, copyPages } from './actions'
@@ -131,6 +131,7 @@ function LittleAddress() {
         </span>
       </button>
       {quote && <QuoteButton page={page} />}
+      {url && page && <BlockedPopups page={page} />}
       {url && <ProfileIndicator />}
       {url && (
         <IconButton

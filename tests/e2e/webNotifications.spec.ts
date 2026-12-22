@@ -143,3 +143,30 @@ test('resetting the permission while a notice is displayed prevents it from taki
   await expect.poll(() => d.guest('window.received', original)).toBe(true)
   await expect(page.locator('.side-row.current')).toContainText('Italian Gardens')
 })
+
+test('a real desktop click can open one destination from a background tab', async ({
+  desktop: d,
+  clickNotice,
+}) => {
+  const page = d.page
+  const source = await page.locator('.page-frame.active .web-container').getAttribute('data-page-id')
+  const original = '[data-page-id="' + source + '"] webview'
+  await d.guest(`window.notice = new Notification('New postcard')
+    notice.onclick = () => {
+      window.opened = window.open('/elsewhere')
+      window.extra = window.open('/next')
+      window.result = [opened !== null, extra !== null]
+    }
+    notice.onshow = () => window.shown=true
+    void 0`)
+  await expect.poll(() => d.guest('window.shown')).toBe(true)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.guest('notice.dispatchEvent(new Event("click"));void 0', original)
+  expect(await d.guest('result', original)).toEqual([false, false])
+  await expect(page.locator('.today .tab')).toHaveCount(2)
+  await clickNotice('New postcard')
+  await expect.poll(() => d.guest('result', original)).toEqual([true, false])
+  await d.ready('Around Rome')
+  await expect(page.locator('.today .tab')).toHaveCount(3)
+})

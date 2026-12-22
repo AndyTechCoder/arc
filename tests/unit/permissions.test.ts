@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkGrants, permissionKeys, setGrant } from '../../src/shared/permissions'
+import { createWorkspace } from '../../src/shared/workspace'
+import {
+  checkGrants,
+  permissionKeys,
+  setGrant,
+  profileDefault,
+  popupRule,
+} from '../../src/shared/permissions'
 import type { Grant } from '../../src/shared/types'
 
 test('a joint permission cannot override a separately blocked camera', () => {
@@ -42,7 +49,7 @@ test('profile defaults suppress prompts while keeping explicit site exceptions a
 })
 
 test('default content rules never grant a device request and a site can override a Profile block', () => {
-  for (const key of ['javascript', 'images', 'background-sync', 'popups', 'sound']) {
+  for (const key of ['javascript', 'images', 'background-sync', 'sound']) {
     assert.equal(checkGrants(undefined, [key]).allowed, true)
     assert.equal(checkGrants(undefined, [key], [key]).denied, true)
     assert.equal(checkGrants({ [key]: 'allow' }, [key], [key]).allowed, true)
@@ -60,4 +67,24 @@ test('default content rules never grant a device request and a site can override
     assert.equal(prompt.allowed, false)
     assert.deepEqual(prompt.unanswered, [key])
   }
+})
+
+test('automatic pop-ups are opt-in and site rules override both profile choices', () => {
+  const profile = createWorkspace().profiles[0]
+  const origin = 'https://store.example'
+  assert.equal(checkGrants(undefined, ['popups']).denied, true)
+  assert.equal(profileDefault(profile, 'popups'), 'deny')
+  assert.equal(popupRule(profile, origin), undefined)
+  profile.allowPopups = true
+  assert.equal(profileDefault(profile, 'popups'), 'allow')
+  assert.equal(popupRule(profile, origin), 'allow')
+  assert.equal(popupRule(profile, undefined), undefined)
+  profile.sites[origin] = { permissions: { popups: 'deny' } }
+  assert.equal(popupRule(profile, origin), 'deny')
+  assert.equal(popupRule(profile, 'https://other.example'), 'allow')
+  profile.blockedPermissions = ['popups']
+  assert.equal(profileDefault(profile, 'popups'), 'deny')
+  assert.equal(popupRule(profile, 'https://other.example'), 'deny')
+  profile.sites[origin] = { permissions: { popups: 'allow' } }
+  assert.equal(popupRule(profile, origin), 'allow')
 })

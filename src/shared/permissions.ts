@@ -1,11 +1,28 @@
-import type { Grant } from './types'
+import type { Grant, Profile } from './types'
 
 // Chromium content switches allow ordinary page behavior until blocked.
 // Access to devices, private data and sensors still needs a permission.
-const enabledByDefault = new Set(['javascript', 'images', 'sound', 'popups', 'background-sync'])
+const enabledByDefault = new Set(['javascript', 'images', 'sound', 'background-sync'])
 export function permissionDefault(name: string, blocked?: string[]): Grant | undefined {
-  if (blocked?.includes(name)) return 'deny'
+  if (blocked?.includes(name) || name === 'popups') return 'deny'
   return enabledByDefault.has(name) ? 'allow' : undefined
+}
+
+// Pop-ups are blocked by default. Allow is an explicit choice, so a
+// previously saved Profile never starts allowing background requests.
+export function profileDefault(profile: Profile, name: string) {
+  if (name === 'popups' && profile.allowPopups && !profile.blockedPermissions?.includes(name))
+    return 'allow'
+  return permissionDefault(name, profile.blockedPermissions)
+}
+
+export function popupRule(profile: Profile | undefined, origin: string | undefined) {
+  if (!profile || !origin) return
+  const site = profile.sites[origin]?.permissions?.popups
+  if (site) return site
+  if (profile.blockedPermissions?.includes('popups')) return 'deny'
+  // No rule means that only a user-initiated window may open.
+  return profile.allowPopups === true ? 'allow' : undefined
 }
 
 export function permissionKeys(name: string, mediaTypes?: string[]) {

@@ -146,6 +146,14 @@ The **All sites** list combines saved site settings with cookie counts grouped b
 
 The **All Site Settings** Peek can also show Chromium’s count of bytes in quota-managed storage for the current origin. This figure can exclude local storage and cache files. If a matching page is available in this window and its developer tools are closed, the browser briefly attaches Chromium’s debugger to that page and requests the aggregate usage. It skips this step when another debugger is connected. The origin in the settings address excludes the page path and query. The settings tab receives no cookie names or contents.
 
+## Pop-ups
+
+A fresh Profile blocks automatic pop-ups. An ordinary click, middle-click or key press sent to the web page can open one window or tab within five seconds. A site may open a blank window and fill it in the same click. The browser also recognizes a permitted notification click. An explicit site block on separate windows still applies, including to interactive Picture in Picture. Settings for each origin and Profile are available in `arc://settings/content/popups`.
+
+**Pop-ups Blocked** shows up to 25 requests for the current document. It omits query strings and fragments from the menu. Choosing one address starts a fresh tab without giving the site an opener. **Always Allow Pop-ups** changes the site permission for future requests. It does not open the list. A blank window or form submission requires a new attempt on the page.
+
+This list stays in memory. It contains web addresses up to 8,192 characters, including the query and fragment needed to open one, but no form bodies or referrers. A new document in the tab clears the list. History changes within the same document keep it. A site granted pop-ups can open tabs while it is in the background. Incognito starts with automatic pop-ups blocked and keeps its changes in memory.
+
 ## Site access
 
 A click on a native web notification selects the originating live document if it still has permission. The browser does not keep a separate message history. macOS can keep notifications in Notification Center under its own settings.

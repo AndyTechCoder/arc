@@ -193,6 +193,13 @@
   font-weight: 510;
   line-height: 16px;
 }
+.address > .blocked-popups {
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  flex: none;
+  border-radius: var(--curve-6);
+}
 .address-body span {
   white-space: nowrap;
   overflow: hidden;
@@ -301,6 +308,10 @@
   top: 3px;
   opacity: 0;
   pointer-events: none;
+}
+.sidebar .address:has(> .blocked-popups) .url-actions {
+  right: 32px;
+  padding-right: 0;
 }
 .extension-grid {
   display: grid;

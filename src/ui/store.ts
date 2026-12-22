@@ -131,6 +131,7 @@ export interface GuestState {
   initialURL: string
   fileURL?: string
   guestId?: number
+  blockedPopups?: number
   elsewhere?: boolean
   waitingForFrame?: boolean
   resuming?: boolean

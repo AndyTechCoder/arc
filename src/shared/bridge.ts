@@ -314,6 +314,7 @@ export interface Requests {
   command: [{ id: string }, void]
   promoteLittle: [{ pageId: ID; spaceId: ID }, boolean]
   littleProfile: [{ pageId: ID; guestId: number; profileId: ID }, { url: string; spaceId: ID } | null]
+  popupMenu: [{ id: number; point?: MenuPosition }, { origin: string; profileId: ID } | null]
   menu: [{ items: NativeMenuItem[]; point?: MenuPosition }, string | null]
   pointer: [undefined, { x: number; y: number }]
   sidebarArea: [{ x: number; y: number; width: number; height: number } | undefined, boolean]
@@ -521,6 +522,7 @@ export interface Events {
   yieldPage: { id: ID; profileId: ID }
   nativePage: import('./nativePage').PageUpdate
   guestReady: { pageId: ID; profileId: ID; id: number; fileURL?: string | null }
+  guestPopups: { pageId: ID; id: number; count: number }
   guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number
   notificationClicked: number

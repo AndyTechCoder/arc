@@ -81,7 +81,9 @@ import {
   stopDisplay,
   switchDisplay,
 } from './display'
+import { showBlockedPopups } from './popups'
 import {
+  visibleGuest,
   prepareGuest,
   configureGuest,
   fetchIcon,
@@ -398,6 +400,10 @@ export function serveIPC(
     littleProfile: changeLittleProfile,
     sidebarLittle: (ctx, pageId) => openSidebarLittle(ctx, pageId, open),
     command: (_ctx, { id }) => send(main(), 'command', id),
+    popupMenu: (ctx, { id, point }) => {
+      const guest = visibleGuest(ctx, id)
+      return guest ? showBlockedPopups(ctx, guest, point) : null
+    },
     menu: (ctx, { items, point }) => nativeMenu(ctx, items, point),
     pointer,
     sidebarArea: (ctx, box) => {
@@ -775,7 +781,9 @@ export function serveIPC(
         patches.some(
           (p) =>
             p.path[0] === 'profiles' &&
-            ['sites', 'blockedPermissions', 'blockProtocolHandlers'].includes(String(p.path[2])),
+            ['sites', 'blockedPermissions', 'allowPopups', 'blockProtocolHandlers'].includes(
+              String(p.path[2]),
+            ),
         )
       )
         refreshPermissions(ctx)

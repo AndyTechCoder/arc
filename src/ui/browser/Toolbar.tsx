@@ -65,6 +65,8 @@ import { IconButton, Lights, Keys, Popover } from '../common/Controls'
 import { changeActivePage, guestAction, openBar, openURL, replacePage, focusContent } from './navigation'
 import { copyPages, execute } from './actions'
 import { CopyButton } from './CopyButton'
+import { siteEdit } from '../settings/Permissions'
+import { setGrant } from '../../shared/permissions'
 
 function activate(p?: Page) {
   if (!p) return
@@ -72,6 +74,48 @@ function activate(p?: Page) {
     const found = findPage(s.data, p.id)
     if (found) changeActivePage(s, found.tab, p.id)
   })
+}
+
+export function BlockedPopups({ page }: { page: Page }) {
+  const count = useUI((s) => s.awake[page.id]?.blockedPopups)
+  if (!count) return null
+  return (
+    <IconButton
+      className="blocked-popups"
+      aria-haspopup="menu"
+      label="Pop-ups Blocked"
+      data-tip={'Pop-ups Blocked (' + (count > 25 ? '25+' : count) + ')'}
+      onClick={async (event) => {
+        const { left, bottom } = event.currentTarget.getBoundingClientRect()
+        activate(page)
+        const id = get().awake[page.id]?.guestId
+        if (!id) return
+        const result = await request('popupMenu', { id, point: { x: left, y: bottom + 3 } })
+        if (!result) return
+        siteEdit(result.profileId, result.origin, (prefs) =>
+          setGrant((prefs.permissions ??= {}), 'popups', 'allow'),
+        )
+        toast('Pop-ups allowed. Try again on the page.')
+      }}
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 18 18"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
+        <rect x="1.65" y="3" width="14.7" height="12" rx="2.2" />
+        <path d="M2 6.7h14" />
+        <circle cx="13.5" cy="12.8" r="4.3" fill="#dc4145" stroke="none" />
+        <path d="m12 11.3 3 3m0-3-3 3" stroke="white" strokeWidth="1.25" />
+      </svg>
+    </IconButton>
+  )
 }
 
 function Direction({ page, forward = false }: { page?: Page; forward?: boolean }) {
@@ -476,6 +520,7 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
           </IconButton>
         </div>
       )}
+      {page && !internal && <BlockedPopups page={page} />}
     </div>
   )
 }
@@ -626,7 +671,9 @@ export function PeekToolbar({ page }: { page: Page }) {
         <NavControls page={page} />
       </div>
       <BarAddress page={page} peek />
-      <div className="toolbar-right" />
+      <div className="toolbar-right">
+        <BlockedPopups page={page} />
+      </div>
     </div>
   )
 }
@@ -682,6 +729,7 @@ export function PageToolbar({
           <Lock size={15} />
         </IconButton>
         <DeveloperAddress page={page} profile={profile} />
+        <BlockedPopups page={page} />
         {runtime?.highlight && get().data.settings.sharedQuotes && permitsQuote(page.url) && (
           <QuoteButton page={page} />
         )}
@@ -755,6 +803,7 @@ export function PageToolbar({
       <div className="toolbar-right">
         {pins}
         <TranslationButton page={page} activate={() => activate(page)} />
+        <BlockedPopups page={page} />
         {documentURL(page.url) && (
           <IconButton label="Site Control Center" className="site-trigger" onClick={site}>
             <PageSiteIcon page={page} size={18} />
