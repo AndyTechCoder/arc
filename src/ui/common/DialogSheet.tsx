@@ -13,6 +13,7 @@ interface Props {
   onCancel?: () => void
   onConfirm: (suppress: boolean) => void
   action: string
+  alternative?: { label: string; select: () => void }
   extension?: Install
 }
 
@@ -84,6 +85,7 @@ export function DialogSheet({
   variant,
   title,
   action,
+  alternative,
   children,
   extension,
   disabled,
@@ -136,6 +138,11 @@ export function DialogSheet({
         {variant === 'quit' && (
           <button type="button" className="sheet-suppress" onClick={() => onConfirm(true)}>
             Quit, and don’t ask again
+          </button>
+        )}
+        {alternative && (
+          <button type="button" onClick={alternative.select}>
+            {alternative.label}
           </button>
         )}
         {!single && (

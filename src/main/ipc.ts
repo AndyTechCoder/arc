@@ -244,6 +244,27 @@ export function serveIPC(
     },
     shieldPages,
     confirmPages,
+    archivedAutomatically: (ctx, id) => {
+      // Only a freshly committed automatic archive can show this once.
+      // Keep the flag on this device, outside shared sidebar backups.
+      const key = 'auto-archive-education'
+      if (ctx.options.mode !== 'browser' || ctx.store !== ctx.shared || ctx.library.get(key, false))
+        return
+      const { archive, profiles } = ctx.store.data
+      const entry = archive[0]
+      if (entry?.reason !== 'auto' || entry.id !== id) return
+      const profile = profiles.find((p) => p.id === entry.profileId)
+      if (!profile?.archiveHours) return
+      const target = [...windows.values()]
+        .filter(
+          (win) =>
+            win.options.mode === 'browser' && win.store === ctx.store && !win.window.isDestroyed(),
+        )
+        .sort((a, b) => (b.lastFocus ?? 0) - (a.lastFocus ?? 0))[0]
+      if (!target) return
+      ctx.library.put(key, true)
+      send(target, 'archiveEducation', { profileId: profile.id, hours: profile.archiveHours })
+    },
     protectedTabs: (ctx) =>
       [...windows.values()]
         .flatMap((win) => (win.store === ctx.store ? win.state.protectedIds : []))

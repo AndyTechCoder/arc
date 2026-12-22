@@ -689,6 +689,13 @@ export function restore(
   return tab.id
 }
 
+export function archivePeriod(hours: number) {
+  if (hours === 0) return 'Never'
+  if (hours === 0.5) return '30 minutes'
+  if (hours > 24 && hours % 24 === 0) return hours / 24 + ' days'
+  return hours === 1 ? '1 hour' : hours + ' hours'
+}
+
 export function autoArchive(data: Workspace, now: number, protectedTabs: Set<ID>) {
   const archived: ID[] = []
   for (const space of data.spaces) {

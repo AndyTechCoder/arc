@@ -1,7 +1,7 @@
 import { expect, test, primary } from './browser'
 test('Memory Saver keeps the editor document live, then Auto-Archive removes stale Today tabs on the Profile timer', async ({
   desktop: d,
-}) => {
+}, info) => {
   await d.skip()
   const main = d.page
   const id = (await d.snapshot()).profiles[0].id
@@ -47,6 +47,23 @@ test('Memory Saver keeps the editor document live, then Auto-Archive removes sta
   await expect(notion).toHaveCount(0)
   await expect(main.locator('.side-row.current')).toContainText('other.example')
   expect((await d.snapshot()).archive.filter((e) => e.reason === 'auto')).toHaveLength(2)
+  const notice = main.locator('.archive-education')
+  await expect(notice).toContainText('past 12 hours')
+  await main.screenshot({ path: info.outputPath('first-auto-archive.png'), animations: 'disabled' })
+  const opening = d.app.waitForEvent('window')
+  await notice.getByRole('button', { name: 'Settings' }).click()
+  const settings = await opening
+  await expect(settings.getByRole('tab', { name: 'Profiles' })).toHaveAttribute('aria-selected', 'true')
+  await expect(settings.getByLabel('Archive tabs after')).toHaveValue('12')
+  await settings.close()
+  await expect(notice).toHaveCount(0)
+  await d.open('https://www.example.org/plain')
+  await d.ready('www.example.org')
+  await main.clock.fastForward(12 * 3600000 + 60000)
+  await expect
+    .poll(async () => (await d.snapshot()).archive.filter((e) => e.reason === 'auto').length)
+    .toBe(3)
+  await expect(notice).toHaveCount(0)
 })
 
 test('repeated navigation and closing a page leave no accumulated document observers', async ({

@@ -2443,6 +2443,68 @@
   opacity: 1;
 }
 
+.build-offer.open.archive-education {
+  height: auto;
+  max-height: min(230px, calc(100vh - 185px));
+  overflow: auto;
+  padding: 9px;
+  align-items: stretch;
+  text-align: center;
+  animation: archive-arrive var(--offer-open);
+}
+.archive-education strong {
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 630;
+  letter-spacing: -0.02em;
+}
+.archive-education p {
+  margin: 5px 3px 9px;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: -0.008em;
+}
+.archive-education p span {
+  white-space: nowrap;
+}
+.archive-education .archive-settings {
+  display: inline;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 560;
+}
+.archive-settings:hover {
+  opacity: 0.67;
+}
+.archive-done {
+  flex: none;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-weight: 570;
+  font-size: 12px;
+  color: var(--offer-text);
+  background: linear-gradient(108deg, var(--offer-peak), var(--offer-low));
+  box-shadow: inset 0 0 0 0.5px rgb(var(--rgb) / 0.12);
+}
+.archive-done:hover {
+  filter: brightness(1.05);
+}
+.archive-done:active {
+  transform: scale(0.986);
+}
+@keyframes archive-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* The update notice is the last row above the dock. It grows upward,
    keeping the dock and the lower edge of the offer fixed. */
 .shelf:has(+ .build-offer) {

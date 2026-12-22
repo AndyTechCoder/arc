@@ -1,3 +1,4 @@
+import { archivePeriod } from '../../shared/workspace'
 import { littleShortcut, shortcutText } from '../../shared/commands'
 import { textIcon } from '../../shared/symbols'
 import { useState } from 'react'
@@ -246,6 +247,9 @@ export function Links() {
             value={prefs.littleArchiveHours}
             onChange={(v) => preference('littleArchiveHours', Number(v))}
           >
+            {![0, 0.5, 1, 6, 12, 24].includes(prefs.littleArchiveHours) && (
+              <option value={prefs.littleArchiveHours}>{archivePeriod(prefs.littleArchiveHours)}</option>
+            )}
             <option value="0.5">30 minutes</option>
             <option value="1">1 hour</option>
             <option value="6">6 hours (default)</option>

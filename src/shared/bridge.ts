@@ -289,6 +289,7 @@ export interface Requests {
   windowState: [WindowState, void]
   shieldPages: [boolean | 'zap', void]
   protectedTabs: [undefined, ID[]]
+  archivedAutomatically: [ID, void]
   pullDetails: [ID, import('./pulls').PullDetails | null]
   pulls: [{ id: ID; refresh?: boolean }, { pulls: PullRequest[]; error?: string }]
   previews: [{ ids: ID[]; refreshVisible?: boolean }, Record<ID, string>]
@@ -468,6 +469,7 @@ export interface Requests {
 export interface Events {
   sidebarSync: import('./sidebarSync').SyncStatus
   buildNotice: BuildNotice | undefined
+  archiveEducation: { profileId: ID; hours: number }
   launchGlow: undefined
   resolverChanged: import('./dns').ResolverChoice
   sheet: SheetRequest

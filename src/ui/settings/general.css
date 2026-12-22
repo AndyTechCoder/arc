@@ -104,9 +104,12 @@
 .settings .dialog-sheet:is(.previews, .info) .sheet-actions {
   margin-top: 16.5px;
 }
-.settings .dialog-sheet:is(.previews, .info) .sheet-submit {
-  width: 91.5px;
+.settings .dialog-sheet:is(.previews, .info) .sheet-actions button {
+  min-width: 91.5px;
   height: 36px;
+}
+.settings .dialog-sheet:is(.previews, .info) .sheet-submit:only-child {
+  width: 91.5px;
 }
 .preview-more {
   color: #0076f5;

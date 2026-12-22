@@ -1,3 +1,4 @@
+import { archivePeriod } from '../../shared/workspace'
 import type { Preferences, Profile } from '../../shared/types'
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
@@ -96,7 +97,7 @@ export function preferenceLabels(settings: Partial<Preferences>) {
               ? value + ' minutes'
               : 'Off'
             : k === 'littleArchiveHours'
-              ? value + ' hours'
+              ? archivePeriod(Number(value))
               : String(value)
     return name + ' · ' + detail
   })

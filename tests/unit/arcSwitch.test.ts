@@ -1007,3 +1007,27 @@ test('on damaged Arc data, prefer the latest usable sidebar to Markdown and cap 
   assert.equal(final.sidebarVersions?.filter((v) => v.kind === 'dated').length, 24)
   assert.equal(from(name(17)).preview.sidebarSource, 'dated')
 })
+
+test('short and disabled Arc archive intervals preserve their units on the switch preview', () => {
+  const read = (little: string) =>
+    decodePreferences(
+      Buffer.from(
+        localXml
+          .toString()
+          .replace('sevenDays', little)
+          .replace('twelveHours', 'never')
+          .replace('twentyFourHours', 'sixHours'),
+      ),
+    )
+  const data = read('oneHour')
+  assert.equal(data.settings.littleArchiveHours, 1)
+  assert.deepEqual(
+    [...data.hours],
+    [
+      ['Default', 0],
+      ['Profile 2', 6],
+    ],
+  )
+  assert.equal(read('thirtyMinutes').settings.littleArchiveHours, 0.5)
+  assert.equal(read('debugTwentySeconds').settings.littleArchiveHours, undefined)
+})

@@ -31,6 +31,8 @@ const engines = new Map<string, SearchEngine>([
   ['search.brave.com', 'Brave'],
 ])
 const hours = new Map<string, number>([
+  ['thirtyMinutes', 0.5],
+  ['oneHour', 1],
   ['sixHours', 6],
   ['twelveHours', 12],
   ['twentyFourHours', 24],
@@ -41,7 +43,8 @@ const hours = new Map<string, number>([
 
 export function archiveHours(raw: unknown) {
   const threshold = unwrap(raw)
-  if (typeof threshold === 'number' && [0, 6, 12, 24, 168, 720].includes(threshold)) return threshold
+  if (typeof threshold === 'number' && [0, 0.5, 1, 6, 12, 24, 168, 720].includes(threshold))
+    return threshold
   return hours.get(
     string(threshold) || string(dict(threshold).rawValue) || Object.keys(dict(threshold))[0],
   )

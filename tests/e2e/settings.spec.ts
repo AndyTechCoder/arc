@@ -113,6 +113,18 @@ test('Settings uses a fixed frame, precise cards, independent Profiles and immed
   await page.getByRole('button', { name: 'Create Profile' }).click()
   await page.getByLabel('Search engine', { exact: true }).selectOption('DuckDuckGo')
   await page.getByLabel('Archive tabs after').selectOption('168')
+  const interval = page.getByRole('dialog', { name: 'Arc will now archive your tabs after 7 days' })
+  await expect(interval).toContainText('or only your Travel Profile?')
+  expect(
+    await interval
+      .locator('.sheet-actions button')
+      .evaluateAll((buttons) => buttons.every((b) => b.scrollWidth <= b.clientWidth)),
+  ).toBe(true)
+  await page.screenshot({
+    path: info.outputPath('profile-archive-interval.png'),
+    animations: 'disabled',
+  })
+  await interval.getByRole('button', { name: 'Only this Profile' }).click()
   await page.getByRole('button', { name: 'Search Settings…' }).click()
   await page.getByRole('button', { name: 'Add Site Search' }).click()
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Exchange')
@@ -857,4 +869,40 @@ test('Little Arc releases its system shortcut for recording and follows the acti
   ).toBeDisabled()
   await expect.poll(() => d.snapshot().then((data) => data.settings.globalLittle)).toBe(false)
   await expect.poll(registered).toEqual([false, false])
+})
+
+test('Archive tabs after preserves imported intervals and waits for a decision before updating all Profiles', async ({
+  desktop: d,
+}) => {
+  const settings = await open(d)
+  await settings.getByRole('tab', { name: 'Profiles' }).click()
+  await settings.getByRole('button', { name: 'Add Profile' }).click()
+  await settings.getByRole('textbox', { name: 'Profile name' }).fill('Travel')
+  await settings.getByRole('button', { name: 'Create Profile' }).click()
+  await d.page.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      { op: 'replace', path: ['profiles', 1, 'archiveHours'], value: 0 },
+      { op: 'replace', path: ['profiles', 0, 'archiveHours'], value: 6 },
+      { op: 'replace', path: ['settings', 'littleArchiveHours'], value: 168 },
+    ])
+  })
+  const interval = settings.getByLabel('Archive tabs after')
+  const times = async () => (await d.snapshot()).profiles.map((p) => p.archiveHours)
+  await expect(interval).toHaveValue('0')
+  await expect(interval.locator('option:checked')).toHaveText('Never')
+  await interval.selectOption('24')
+  await expect(settings.getByRole('dialog')).toContainText('Travel Profile?')
+  expect(await times()).toEqual([6, 0])
+  await settings.keyboard.press('Escape')
+  await expect(interval).toHaveValue('0')
+  await settings.getByRole('button', { name: /Default —/ }).click()
+  await expect(interval.locator('option:checked')).toHaveText('6 hours')
+  await interval.selectOption('720')
+  await settings.getByRole('button', { name: 'All Profiles', exact: true }).click()
+  await expect.poll(times).toEqual([720, 720])
+  await settings.getByRole('tab', { name: 'Links' }).click()
+  await expect(settings.getByLabel('Archive Little Arcs after').locator('option:checked')).toHaveText(
+    '7 days',
+  )
 })

@@ -5,7 +5,7 @@ import { DataRow, FolderMark, ProfileRename } from './ProfileSymbols'
 import { DialogSheet } from '../common/DialogSheet'
 import { upsertSearch, validateSearch } from '../../shared/search'
 import { ENGINES } from '../../shared/urls'
-import { newProfile, removeDocument, uid } from '../../shared/workspace'
+import { archivePeriod, newProfile, removeDocument, uid } from '../../shared/workspace'
 import type { Profile, SearchEngine, SiteSearch } from '../../shared/types'
 import {
   current,
@@ -234,6 +234,15 @@ export function Profiles() {
   const state = useUI()
   const { data } = state
   const [id, select] = useState(current(state).profile.id)
+  const [interval, askInterval] = useState<{ profileId: string; hours: number }>()
+  function setIntervalFor(all: boolean) {
+    if (!interval) return
+    patchWorkspace((d) => {
+      if (!d.profiles.some((q) => q.id === interval.profileId)) return
+      for (const q of d.profiles) if (all || q.id === interval.profileId) q.archiveHours = interval.hours
+    })
+    askInterval(undefined)
+  }
   const [pane, show] = useState<Pane>()
   // Settings is a single window and may already be displaying another
   // Profile. Consume the incoming destination once, after the window has
@@ -433,13 +442,19 @@ export function Profiles() {
               </span>
               <Choice
                 label="Archive tabs after"
-                value={p.archiveHours}
-                onChange={(v) =>
-                  change(p.id, (q) => {
-                    q.archiveHours = Number(v)
-                  })
-                }
+                value={interval?.profileId === p.id ? interval.hours : p.archiveHours}
+                onChange={(v) => {
+                  const hours = Number(v)
+                  if (data.profiles.length > 1) askInterval({ profileId: p.id, hours })
+                  else
+                    change(p.id, (q) => {
+                      q.archiveHours = hours
+                    })
+                }}
               >
+                {![12, 24, 168, 720].includes(p.archiveHours) && (
+                  <option value={p.archiveHours}>{archivePeriod(p.archiveHours)}</option>
+                )}
                 <option value="12">12 hours (default)</option>
                 <option value="24">24 hours</option>
                 <option value="168">7 days</option>
@@ -503,6 +518,24 @@ export function Profiles() {
           </Card>
         </div>
       </div>
+      {interval && interval.profileId === p.id && (
+        <DialogSheet
+          variant="info"
+          title={
+            interval.hours
+              ? 'Arc will now archive your tabs after ' + archivePeriod(interval.hours)
+              : 'Arc will never auto-archive your tabs.'
+          }
+          action="Only this Profile"
+          alternative={{ label: 'All Profiles', select: () => setIntervalFor(true) }}
+          onConfirm={() => setIntervalFor(false)}
+          onCancel={() => askInterval(undefined)}
+        >
+          <p>
+            Would you like to apply this change to all of your Profiles, or only your {p.name} Profile?
+          </p>
+        </DialogSheet>
+      )}
       {(pane === 'info' || pane === 'archive') && (
         <DialogSheet
           variant="info"

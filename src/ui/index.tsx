@@ -172,10 +172,12 @@ async function maintain() {
   const now = Date.now()
   const state = get()
   const idle = pagesToSleep(state.data, state.awake, protectedIds, now, savingPower(state))
+  let archived: string | undefined
   update((s) => {
-    autoArchive(s.data, now, protectedIds)
+    if (autoArchive(s.data, now, protectedIds).length) archived = s.data.archive[0]?.id
     for (const id of idle) delete s.awake[id]
   })
+  if (archived) void request('archivedAutomatically', archived).catch(notifyError)
 }
 
 async function start() {
@@ -533,6 +535,11 @@ async function start() {
   on('fullscreen', (value) =>
     update((s) => {
       s.fullscreen = value
+    }),
+  )
+  on('archiveEducation', (education) =>
+    update((s) => {
+      s.archiveEducation = education
     }),
   )
   on('buildNotice', (notice) =>

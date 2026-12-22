@@ -1,8 +1,10 @@
 import { type CSSProperties, useEffect, useState } from 'react'
+import { settings } from '../browser/actions'
+import { archivePeriod } from '../../shared/workspace'
 import { springTiming } from '../../shared/spring'
 import { Check, Heart, X } from 'lucide-react'
 import type { BuildNotice } from '../../shared/updates'
-import { request, useUI, notifyError, patchWorkspace } from '../store'
+import { request, useUI, notifyError, patchWorkspace, update } from '../store'
 
 const motion = {
   '--offer-open': springTiming(0.352, 0.716, 0.44),
@@ -11,6 +13,36 @@ const motion = {
 
 export function BuildBanner() {
   const notice = useUI((s) => s.buildNotice)
+  const education = useUI((s) => s.archiveEducation)
+  const present = useUI((s) => !!education && s.data.profiles.some((p) => p.id === education.profileId))
+  if (education && present) {
+    const dismiss = () =>
+      update((s) => {
+        s.archiveEducation = undefined
+      })
+    return (
+      <div className="build-banner build-offer open archive-education" style={motion} role="status">
+        <strong>Auto-Archive</strong>
+        <p>
+          Arc archives tabs that you haven’t used in the past{' '}
+          <span>{archivePeriod(education.hours)}</span>. You can adjust this in{' '}
+          <button
+            className="archive-settings"
+            onClick={() => {
+              dismiss()
+              settings('Profiles/Profile/' + education.profileId)
+            }}
+          >
+            Settings
+          </button>
+          .
+        </p>
+        <button className="archive-done" onClick={dismiss}>
+          Got It
+        </button>
+      </div>
+    )
+  }
   if (!notice) return null
   return <BuildOffer key={notice.kind + '-' + notice.number} notice={notice} />
 }
