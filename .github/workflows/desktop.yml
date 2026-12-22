@@ -235,7 +235,9 @@ jobs:
           # electron-builder omits the architecture suffix for x64.
           case "$(uname -m)" in
             arm64) native=mac-arm64; other=x64; runner=macos-26-intel ;;
-            x86_64) native=mac; other=arm64; runner=macos-latest ;;
+            # Exercise the Apple Silicon installer on the older supported
+            # desktop as well as running the Intel build on macOS 26.
+            x86_64) native=mac; other=arm64; runner=macos-15 ;;
             *) exit 1 ;;
           esac
           bash ../scripts/mac-terms.sh "$PWD/$native/Arc Rebuilt.app" "$(mktemp -d)"
