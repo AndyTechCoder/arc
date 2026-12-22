@@ -580,6 +580,9 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
   if (item.kind === 'folder') {
     const copy = { ...item, id: uid(), children: [] as ID[] }
     delete copy.github
+    delete copy.pendingGitHub
+    delete copy.hiddenRepositories
+    delete copy.filteredPulls
     if (!insert(data, copy, pos)) return
     for (const child of [...item.children])
       duplicate(data, child, { spaceId: pos.spaceId, zone: 'pinned', folderId: copy.id })

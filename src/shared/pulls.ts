@@ -1,4 +1,4 @@
-import type { GitHubFeed, ID, PullRequest, Workspace } from './types'
+import type { Folder, GitHubFeed, ID, PullRequest, Tab, Workspace } from './types'
 import { locate, openTab, tabById } from './workspace'
 
 const userPattern = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/i
@@ -105,6 +105,81 @@ export function uniquePulls(rows: PullRequest[]) {
   return [...merged.values()].sort((a, b) => b.updated - a.updated).slice(0, 100)
 }
 
+// Repository choices are local to the folder. They do not alter public
+// search queries, cache keys, or the requests for other folders.
+export function repositoryNames(names: readonly string[]) {
+  const valid = new Map<string, string>()
+  for (const name of names) {
+    if (typeof name !== 'string' || name.length > 140 || !validScope(name)) continue
+    const key = name.toLowerCase()
+    if (!valid.has(key)) valid.set(key, name)
+  }
+  return [...valid.values()].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))
+}
+
+export function repositoryChoices(data: Workspace, folder: Folder) {
+  const hidden = new Set((folder.hiddenRepositories ?? []).map((name) => name.toLowerCase()))
+  const names = folder.children.flatMap((id) => {
+    const row = tabById(data, id)?.pull
+    return row?.managedBy === folder.id ? [row.repo] : []
+  })
+  return repositoryNames([...names, ...(folder.hiddenRepositories ?? [])]).map((name) => ({
+    name,
+    visible: !hidden.has(name.toLowerCase()),
+  }))
+}
+
+function replaceable(tab: Tab) {
+  return (
+    tab.sleeping &&
+    !tab.name &&
+    !tab.icon &&
+    tab.pages.length === 1 &&
+    !tab.pages[0].muted &&
+    tab.pages[0].home?.url === tab.pull?.url &&
+    tab.pages[0].url === tab.pull?.url
+  )
+}
+
+// Replay only the feed metadata that was filtered out, never a browsing
+// session. An offline toggle needs neither another API call nor a new page.
+function lastResults(data: Workspace, folder: Folder) {
+  const rows: PullRequest[] = []
+  for (const id of folder.children) {
+    const pull = tabById(data, id)?.pull
+    if (pull?.managedBy !== folder.id) continue
+    const { managedBy, ...row } = pull
+    rows.push(row)
+  }
+  for (const { index, pull } of folder.filteredPulls ?? []) {
+    const link = parsePull(pull.url)
+    if (link && link.url === pull.url && link.repo === pull.repo && link.number === pull.number)
+      rows.splice(index, 0, { ...pull })
+  }
+  // A local menu change must not re-sort the remaining rows.
+  return [...new Map(rows.map((row) => [row.url.toLowerCase(), row])).values()]
+}
+
+export function filterRepository(data: Workspace, id: ID, config: string, action: string) {
+  const folder = data.items[id]
+  if (folder?.kind !== 'folder' || !folder.github || feedKey(folder.github) !== config) return false
+  const choices = repositoryChoices(data, folder)
+  const hidden = choices.filter((r) => !r.visible).map((r) => r.name)
+  if (action === 'repo:all') {
+    if (!hidden.length) return false
+    hidden.length = 0
+  } else {
+    const choice = choices.find((r) => action === 'repo:' + (r.visible ? 'hide:' : 'show:') + r.name)
+    if (!choice) return false
+    if (choice.visible) hidden.push(choice.name)
+    else hidden.splice(hidden.indexOf(choice.name), 1)
+  }
+  const rows = lastResults(data, folder)
+  if (hidden.length) folder.hiddenRepositories = repositoryNames(hidden)
+  else delete folder.hiddenRepositories
+  return syncPulls(data, id, config, rows)
+}
+
 // A refresh never navigates or closes a live page, overwrites a renamed
 // pin, or removes something that the user dropped into this folder.
 export function syncPulls(data: Workspace, folderId: ID, config: string, rows: PullRequest[]) {
@@ -123,8 +198,17 @@ export function syncPulls(data: Workspace, folderId: ID, config: string, rows: P
   }
   const seen = new Set<ID>()
   const front: ID[] = []
-  for (const row of rows) {
+  const hidden = new Set(folder.hiddenRepositories?.map((name) => name.toLowerCase()))
+  const filtered: NonNullable<Folder['filteredPulls']> = []
+  for (const [index, row] of rows.entries()) {
     const id = byURL.get(row.url.toLowerCase())
+    if (hidden.has(row.repo.toLowerCase())) {
+      const existing = id && tabById(data, id)
+      if (!existing || (existing.pull?.managedBy === folderId && replaceable(existing))) {
+        filtered.push({ index, pull: { ...row } })
+        continue
+      }
+    }
     if (id) {
       const item = tabById(data, id)!
       seen.add(id)
@@ -157,16 +241,13 @@ export function syncPulls(data: Workspace, folderId: ID, config: string, rows: P
   for (const id of previous) {
     const tab = tabById(data, id)
     if (!tab || tab.pull?.managedBy !== folderId || seen.has(id)) continue
-    if (
-      tab.sleeping &&
-      !tab.name &&
-      !tab.icon &&
-      tab.pages.length === 1 &&
-      tab.pages[0].home?.url === tab.pull.url
-    ) {
+    if (replaceable(tab)) {
       delete data.items[id]
     } else delete tab.pull
   }
+  if (!filtered.length) delete folder.filteredPulls
+  else if (JSON.stringify(filtered) !== JSON.stringify(folder.filteredPulls))
+    folder.filteredPulls = filtered
   const listed = new Set(front)
   const next = [...front, ...previous.filter((id) => data.items[id] && !listed.has(id))]
   if (next.length !== folder.children.length || next.some((id, i) => folder.children[i] !== id))

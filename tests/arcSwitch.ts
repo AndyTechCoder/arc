@@ -390,7 +390,25 @@ export function addLiveFixture(root: string) {
   items.board.childrenIds.push('prs')
   items.prs = {
     title: 'Code Review',
-    data: { list: { automaticLiveFolderData: { github: { unknown: 'opaque-source-metadata' } } } },
+    data: {
+      list: {
+        automaticLiveFolderData: {
+          github: {
+            unknown: 'opaque-source-metadata',
+            hiddenRepositories: [
+              'sample-org/legacy',
+              'Sample-Org/Legacy',
+              { owner: { login: 'other' }, name: 'board' },
+              { _0: { nameWithOwner: 'local/maps' } },
+              'https://example.org/opaque-source-metadata',
+              '../wrong',
+              'owner/bad repo',
+              { login: 'opaque-source-metadata' },
+            ],
+          },
+        },
+      },
+    },
     childrenIds: ['pull'],
   }
   items.pull = {

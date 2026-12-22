@@ -136,7 +136,7 @@ test('an opt-in GitHub feed creates sleeping tabs, shows check details and can b
   expect(await calls()).toHaveLength(5)
   await p.mouse.move(103, 545)
   await expect(card).toHaveCount(0)
-  await pick(d, folder, ['Delete'])
+  await pick(d, folder, ['Delete Live Folder'])
   const sheet = p.getByRole('dialog', { name: 'Delete your GitHub Live Folder?' })
   await expect(sheet).toContainText(
     'You can restore this folder at any time by right-clicking the sidebar.',
@@ -145,7 +145,7 @@ test('an opt-in GitHub feed creates sleeping tabs, shows check details and can b
   expect(await sheet.boundingBox()).toMatchObject({ width: 450, height: 273 })
   await p.keyboard.press('Escape')
   await expect(rows).toHaveCount(2)
-  await pick(d, folder, ['Delete'])
+  await pick(d, folder, ['Delete Live Folder'])
   await sheet.getByRole('button', { name: 'Delete Folder' }).click()
   await expect(folder).toHaveCount(0)
   expect((await d.snapshot()).spaces[0].previousGitHub?.feed.login).toBe('ada')
@@ -289,4 +289,50 @@ test('changing a Live Folder stops unfinished searches for the previous team', a
     error: 'Live Folder settings changed.',
   })
   expect(await calls()).toEqual(['/search/issues', '/search/issues', '/search/issues'])
+})
+
+test('the repository menu filters and restores live rows offline without changing the public search', async ({
+  desktop: d,
+}) => {
+  const { p, rows, folder, calls } = await liveFolder(d)
+  const before = await calls()
+  expect(before).toHaveLength(2)
+  const ordered = await rows.allTextContents()
+  const data = await d.snapshot()
+  const group = Object.values(data.items).find((row) => row.kind === 'folder' && row.github)
+  if (group?.kind !== 'folder') throw Error('Missing Live Folder')
+  const read = async () => {
+    const row = (await d.snapshot()).items[group.id]
+    if (row?.kind !== 'folder') throw Error('Missing Live Folder')
+    return row
+  }
+  await pick(d, folder, ['Repositories', 'rome-travel/maps'])
+  await expect(rows).toHaveCount(0)
+  expect((await read()).hiddenRepositories).toEqual(['rome-travel/maps'])
+  expect((await read()).filteredPulls).toHaveLength(2)
+  expect(await calls()).toEqual(before)
+  await pick(d, folder, ['Repositories', 'Show All Repositories'])
+  await expect(rows).toHaveCount(2)
+  expect(await rows.allTextContents()).toEqual(ordered)
+  expect((await read()).hiddenRepositories).toBeUndefined()
+  expect((await read()).filteredPulls).toBeUndefined()
+  expect(await calls()).toEqual(before)
+  await pick(d, folder, ['Repositories', 'rome-travel/maps'])
+  await expect(rows).toHaveCount(0)
+  await p.mouse.move(655, 300)
+  // Replace the public API before the focused window's initial refresh
+  // so re-enabling a repository must work with just the saved results.
+  await d.restart()
+  await d.app.evaluate(({ net }) => {
+    net.fetch = async () => {
+      throw Error('Offline')
+    }
+  })
+  const live = d.page.locator('.side-row.folder').filter({ hasText: 'Pull Requests' })
+  await expect(live).toBeVisible()
+  expect((await read()).hiddenRepositories).toEqual(['rome-travel/maps'])
+  await pick(d, live, ['Repositories', 'rome-travel/maps'])
+  await expect(d.page.locator('.side-row.pull-row')).toHaveCount(2)
+  expect((await d.snapshot()).archive).toEqual(data.archive)
+  expect((await read()).github).toEqual(group.github)
 })

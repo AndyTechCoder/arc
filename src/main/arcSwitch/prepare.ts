@@ -294,6 +294,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         const folder = data.items[id]
         if (folder?.kind === 'folder' && item.live) {
           folder.pendingGitHub = true
+          if (item.hiddenRepositories) folder.hiddenRepositories = item.hiddenRepositories.slice()
           ;(dest.liveFolders ??= []).push(folder.id)
         }
         if (folder?.kind === 'folder' && use('layout') && item.sourceId) {

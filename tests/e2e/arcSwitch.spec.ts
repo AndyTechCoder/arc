@@ -554,6 +554,7 @@ test('only reconnecting a GitHub Live Folder starts public searches and the orig
   if (group?.kind !== 'folder') throw Error('Missing Live Folder')
   expect(group.github).toBeUndefined()
   expect(group.pendingGitHub).toBe(true)
+  expect(group.hiddenRepositories).toEqual(['local/maps', 'other/board', 'sample-org/legacy'])
   expect(group.children).toHaveLength(1)
   expect(await searches()).toEqual([])
   await dialog.getByRole('button', { name: 'Reconnect Live Folder' }).click()
@@ -563,6 +564,7 @@ test('only reconnecting a GitHub Live Folder starts public searches and the orig
   if (updated.kind !== 'folder') throw Error('Missing Live Folder')
   expect(updated.children).toEqual(group.children)
   expect(updated.github?.login).toBe('drew')
+  expect(updated.hiddenRepositories).toEqual(group.hiddenRepositories)
   expect(updated.pendingGitHub).toBeUndefined()
 })
 

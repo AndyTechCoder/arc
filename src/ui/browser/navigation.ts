@@ -938,6 +938,7 @@ function closeConfirmed(
               profileId: owner.profileId,
               name: item.name,
               feed: { ...item.github },
+              hiddenRepositories: item.hiddenRepositories?.slice(),
             }
         }
         closeItem(s.data, id, spaceId, remove ? 'removed' : clearing ? 'cleared' : 'closed')

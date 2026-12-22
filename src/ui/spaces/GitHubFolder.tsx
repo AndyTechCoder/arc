@@ -116,6 +116,12 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
         makeFolder(d.data, { spaceId, zone: 'pinned' }, restoring?.name ?? 'Pull Requests')
       const entry = target ? d.data.items[target] : undefined
       if (entry?.kind !== 'folder') return
+      if (entry.github && feedKey(entry.github) !== feedKey(config)) delete entry.filteredPulls
+      if (feed && feed.login.toLowerCase() !== config.login.toLowerCase()) {
+        delete entry.hiddenRepositories
+      } else if (restoring?.hiddenRepositories) {
+        entry.hiddenRepositories = restoring.hiddenRepositories.slice()
+      }
       entry.github = config
       delete entry.pendingGitHub
       delete owner.previousGitHub
@@ -130,6 +136,8 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
       const group = d.data.items[folder.id]
       if (group?.kind === 'folder') {
         delete group.github
+        delete group.hiddenRepositories
+        delete group.filteredPulls
         for (const key of group.children) {
           const item = d.data.items[key]
           if (item?.kind === 'tab' && item.pull?.managedBy === group.id) delete item.pull

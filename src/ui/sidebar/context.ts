@@ -1,4 +1,5 @@
 import { chooseCalendar, liveMenu } from './liveCalendar'
+import { feedKey, filterRepository } from '../../shared/pulls'
 import { badgeSite, setBadging } from '../../shared/favoriteBadge'
 import { refreshPulls } from '../spaces/GitHubFolder'
 import { archiveRange, sidebarMenu } from '../../shared/sidebarMenu'
@@ -89,6 +90,15 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     (key) => tabById(state.data, key)?.pages ?? [],
   )
   const folder = selected.kind === 'folder'
+  if (result.startsWith('repo:') && selected.kind === 'folder' && selected.github) {
+    const expected = feedKey(selected.github)
+    organize('Filter Repositories', (d) => {
+      const area = d.data.spaces.find((sp) => sp.id === spaceId)
+      if (area?.profileId !== space.profileId || locate(d.data, id, spaceId)?.spaceId !== spaceId) return
+      filterRepository(d.data, id, expected, result)
+    })
+    return
+  }
   if (result.startsWith('calendar:')) return chooseCalendar(id, result)
   if (result.startsWith('badge:')) {
     const pageId = result.slice(6)

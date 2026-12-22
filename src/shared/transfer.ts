@@ -34,6 +34,7 @@ import type { ArcDocumentLink } from './types'
 import { documentSource } from './documentLinks'
 import { importedFilename } from './localFile'
 import { webUIEntry } from './webUI'
+import { repositoryNames } from './pulls'
 
 export type ImportItem =
   | {
@@ -43,6 +44,7 @@ export type ImportItem =
       icon?: string
       sourceId?: string
       live?: true
+      hiddenRepositories?: string[]
     }
   | {
       type: 'tab'
@@ -291,13 +293,47 @@ export function fullSidebar(sidebar: Dict): Dict {
   return populated.reduce((best, c) => (weight(c) > weight(best) ? c : best))
 }
 
-export function isLiveFolder(entry: Dict) {
+function liveFolderData(entry: Dict) {
   const list = dict(unwrap(dict(entry.data).list))
-  return !!(
+  return (
     list.automaticLiveFolderData ||
     dict(entry.customInfo).automaticLiveFolderData ||
     entry.automaticLiveFolderData
   )
+}
+export function isLiveFolder(entry: Dict) {
+  return !!liveFolderData(entry)
+}
+
+// Only the repository exclusions have a local meaning. Do not copy a
+// provider's identity, arbitrary settings or endpoint into the destination.
+function liveDetails(entry: Dict) {
+  const raw = liveFolderData(entry)
+  if (!raw) return {}
+  const source = dict(unwrap(raw))
+  const github = dict(unwrap(source.github ?? source.gitHub))
+  const options = [
+    source,
+    github,
+    dict(unwrap(source.pullRequestFilter)),
+    dict(unwrap(github.pullRequestFilter)),
+  ]
+  const names: string[] = []
+  for (const option of options) {
+    for (const rawName of list(option.hiddenRepositories).slice(0, 256)) {
+      const field = unwrap(rawName)
+      const row = dict(field)
+      const owner = string(row.owner) || string(dict(row.owner).login)
+      names.push(
+        string(field) ||
+          string(row.nameWithOwner) ||
+          string(row.fullName) ||
+          (owner && string(row.name) ? owner + '/' + string(row.name) : ''),
+      )
+    }
+  }
+  const hidden = repositoryNames(names).slice(0, 256)
+  return { live: true as const, ...(hidden.length ? { hiddenRepositories: hidden } : {}) }
 }
 export function readSidebar(
   data: Dict,
@@ -389,9 +425,7 @@ export function readSidebar(
           ...(switchDetails
             ? {
                 sourceId: key,
-                // A marker is enough to reconnect. Never carry the provider's
-                // account or opaque configuration into the new Profile.
-                live: isLiveFolder(entry) ? true : undefined,
+                ...liveDetails(entry),
               }
             : {}),
           name: name || 'Untitled',

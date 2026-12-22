@@ -103,6 +103,8 @@ export interface Folder extends Item {
   kind: 'folder'
   github?: GitHubFeed
   pendingGitHub?: true
+  hiddenRepositories?: string[]
+  filteredPulls?: { index: number; pull: PullRequest }[]
   name: string
   open: boolean
   children: ID[]
@@ -130,7 +132,7 @@ export interface Space {
   today: ID[]
   collapsed: boolean
   activeId: ID | null
-  previousGitHub?: { profileId: ID; name: string; feed: GitHubFeed }
+  previousGitHub?: { profileId: ID; name: string; feed: GitHubFeed; hiddenRepositories?: string[] }
 }
 
 export type SearchEngine = 'Google' | 'DuckDuckGo' | 'Bing' | 'Ecosia' | 'Kagi' | 'Perplexity' | 'Brave'

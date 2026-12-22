@@ -11,6 +11,9 @@ import {
 } from '../../src/shared/workspace'
 import {
   feedKey,
+  filterRepository,
+  repositoryChoices,
+  repositoryNames,
   parsePull,
   parseSearch,
   readChecks,
@@ -195,4 +198,97 @@ test('a partial checks response cannot show an all-passed status', () => {
   assert.deepEqual(readChecks({ check_runs: [{ status: 'queued' }] }), [
     { name: 'Unnamed check', run: undefined, result: 'waiting' },
   ])
+})
+
+test('repository filters are per folder, work offline, and reapply to fresh reviews without extra search terms', () => {
+  const data = createWorkspace()
+  const spaceId = data.lastSpaceId
+  const id = makeFolder(data, { spaceId, zone: 'pinned' }, 'Open PRs')!
+  const folder = data.items[id]
+  if (folder.kind !== 'folder') throw Error()
+  folder.github = { ...feed, repo: undefined }
+  const config = feedKey(folder.github)
+  const before = searches(folder.github)
+  const results = uniquePulls(
+    parseSearch(
+      { items: [row(1), { ...row(2), html_url: 'https://github.com/me/Album/pull/2' }, row(3)] },
+      false,
+      folder.github,
+    ),
+  )
+  assert.equal(syncPulls(data, id, config, results), true)
+  const middle = folder.children[1]
+  assert.deepEqual(repositoryChoices(data, folder), [
+    { name: 'me/Album', visible: true },
+    { name: 'Rome-Travel/Guides', visible: true },
+  ])
+  assert.equal(filterRepository(data, id, 'changed', 'repo:hide:me/Album'), false)
+  assert.equal(filterRepository(data, id, config, 'repo:hide:not/in-list'), false)
+  assert.equal(filterRepository(data, id, config, 'repo:hide:Rome-Travel/Guides'), true)
+  assert.deepEqual(folder.children, [middle])
+  assert.equal(filterRepository(data, id, config, 'repo:hide:Rome-Travel/Guides'), false)
+  assert.equal(folder.filteredPulls?.length, 2)
+  assert.deepEqual(before, searches(folder.github))
+  assert.deepEqual(data.archive, [])
+  const stable = produce(data, (d) => {
+    syncPulls(d, id, config, results)
+  })
+  assert.equal(stable, data)
+  const next = structuredClone(data)
+  assert.equal(filterRepository(next, id, config, 'repo:show:Rome-Travel/Guides'), true)
+  const group = next.items[id]
+  if (group.kind !== 'folder') throw Error()
+  assert.deepEqual(
+    group.children.map((i) => tabById(next, i)?.pull?.number),
+    [3, 2, 1],
+  )
+  assert.equal(group.filteredPulls, undefined)
+  assert.equal(group.hiddenRepositories, undefined)
+  assert.equal(group.children[1], middle)
+  assert.equal(filterRepository(next, id, config, 'repo:hide:Rome-Travel/Guides'), true)
+  const fresh = { ...results[2], title: 'New review', review: true }
+  assert.equal(syncPulls(next, id, config, [fresh]), true)
+  assert.deepEqual(group.children, [])
+  assert.equal(filterRepository(next, id, config, 'repo:all'), true)
+  assert.equal(group.children.length, 1)
+  assert.equal(tabById(next, group.children[0])?.pull?.title, 'New review')
+  assert.equal(tabById(next, group.children[0])?.pull?.review, true)
+  validateWorkspace(next)
+})
+
+test('repository filters preserve the live page, a customized pin and manual children', () => {
+  const data = createWorkspace()
+  const spaceId = data.lastSpaceId
+  const id = makeFolder(data, { spaceId, zone: 'pinned' }, 'PRs')!
+  const folder = data.items[id]
+  if (folder.kind !== 'folder') throw Error()
+  folder.github = feed
+  syncPulls(data, id, key, list)
+  const [reading, renamed, untouched] = folder.children
+  const manual = openTab(data, 'https://example.com', { spaceId, zone: 'pinned', folderId: id })
+  selectTab(data, reading, spaceId)
+  tabById(data, reading)!.pages[0].url = 'https://example.com/form'
+  tabById(data, renamed)!.name = 'On my list'
+  assert.equal(filterRepository(data, id, key, 'repo:hide:Rome-Travel/Guides'), true)
+  assert.deepEqual(folder.children, [reading, renamed, manual.id])
+  assert.equal(tabById(data, reading)!.pages[0].url, 'https://example.com/form')
+  assert.equal(tabById(data, renamed)!.name, 'On my list')
+  assert.equal(tabById(data, untouched), undefined)
+  assert.equal(filterRepository(data, id, key, 'repo:all'), true)
+  assert.equal(folder.children.length, 4)
+  assert.deepEqual(folder.children.slice(0, 2), [reading, renamed])
+  assert.equal(data.spaces[0].activeId, reading)
+  assert.deepEqual(
+    repositoryNames([
+      'Rome/repo',
+      'rome/Repo',
+      'https://github.com/owner/repo',
+      'foo',
+      'org/..',
+      'owner/REPO?more',
+      'me/Repo',
+    ]),
+    ['me/Repo', 'Rome/repo'],
+  )
+  validateWorkspace(data)
 })

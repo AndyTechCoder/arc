@@ -1,3 +1,4 @@
+import { repositoryChoices } from './pulls'
 import { badgeSite } from './favoriteBadge'
 import { textIcon } from './symbols'
 import type { NativeMenuItem as Entry } from './bridge'
@@ -148,10 +149,34 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
       ...(tabsOnly ? archive(today ? 'Archive Tabs' : 'Archive Items') : [action('remove', 'Delete')]),
     ]
   }
-  if (item.kind === 'folder')
+  if (item.kind === 'folder') {
+    const repos = item.github ? repositoryChoices(data, item) : []
+    const filters = repos.length
+      ? [
+          sub('Repositories', [
+            ...repos.map(({ name, visible }) => ({
+              id: 'repo:' + (visible ? 'hide:' : 'show:') + name,
+              label: name,
+              checked: visible,
+            })),
+            divider,
+            action(
+              'repo:all',
+              'Show All Repositories',
+              repos.every((r) => r.visible),
+            ),
+            divider,
+            {
+              label: 'This list is generated based on your currently active pull requests.',
+              disabled: true,
+            },
+          ]),
+        ]
+      : []
     return [
       ...(item.github
         ? [
+            ...filters,
             action('refreshPulls', 'Refresh Pull Requests'),
             action('liveSettings', 'Edit Live Folder…'),
             divider,
@@ -172,8 +197,9 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
       duplicate,
       move,
       divider,
-      action('remove', 'Delete'),
+      action('remove', item.github ? 'Delete Live Folder' : 'Delete'),
     ]
+  }
   const split = item.pages.length > 1
   if (split) {
     const panes = item.pages.map((page) => {
