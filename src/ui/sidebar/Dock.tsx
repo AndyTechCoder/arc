@@ -34,7 +34,7 @@ interface Press {
 }
 
 function Glyph({ space }: { space: Space }) {
-  return space.icon ? <SymbolMark icon={space.icon} /> : <i />
+  return space.icon ? <SymbolMark icon={space.icon} size={14} /> : <i />
 }
 
 function SpaceRail({ journey }: { journey?: PageJourney }) {
@@ -256,7 +256,7 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
               <>
                 {space.icon && (
                   <span className="dock-glyph" aria-hidden>
-                    <SymbolMark icon={space.icon} />
+                    <SymbolMark icon={space.icon} size={14} />
                   </span>
                 )}
                 <i aria-hidden />

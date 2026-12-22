@@ -474,6 +474,8 @@
   border-radius: var(--curve-6);
 }
 .space-dots {
+  --dot-rest: 0.5;
+  color: rgb(var(--rgb) / 0.5);
   display: flex;
   align-items: center;
   overflow: auto hidden;
@@ -483,7 +485,11 @@
   overscroll-behavior: contain;
   app-region: no-drag;
 }
+.light-ink .space-dots {
+  --dot-rest: 0.36;
+}
 .space-dot {
+  --rest: 0.48;
   display: grid;
   place-items: center;
   flex: 0 0 var(--cell-rest, 34px);
@@ -494,12 +500,17 @@
   font-size: 14px;
   line-height: 20px;
   filter: grayscale(1);
-  opacity: 0.48;
+  opacity: var(--rest);
   transition:
     opacity 0.15s ease,
     filter 0.15s ease,
     background-color 0.15s ease;
   touch-action: none;
+}
+/* Monochrome symbols and plain dots have matching contrast at both
+   ends of a swipe. Emoji keep their own grayscale fade. */
+.space-dot:has(> :is(i, .symbol-mark)) {
+  --rest: var(--dot-rest);
 }
 .space-dot.current,
 .space-dot:hover,
@@ -534,30 +545,18 @@
 }
 .switching .space-dot.current {
   filter: grayscale(var(--swipe-progress));
-  opacity: calc(1 - var(--swipe-progress) * 0.52);
+  opacity: calc(1 - var(--swipe-progress) * (1 - var(--rest)));
 }
 .switching .space-dot.incoming {
   filter: grayscale(calc(1 - var(--swipe-progress)));
-  opacity: calc(0.48 + var(--swipe-progress) * 0.52);
-}
-/* With room, an iconless Space always has an 8 pt mark. */
-.space-dots:not(.squeezed) > .space-dot:has(> i):not(.current, :hover, .drag-over, .incoming, .lifted) {
-  opacity: 0.5;
-}
-.light-ink
-  .space-dots:not(.squeezed)
-  > .space-dot:has(> i):not(.current, :hover, .drag-over, .incoming, .lifted) {
-  opacity: 0.36;
+  opacity: calc(var(--rest) + var(--swipe-progress) * (1 - var(--rest)));
 }
 /* Crowded docks give one cell a 22 pt opening. Anchor the icon and
    the dot independently so neither sets a minimum width on its cell. */
 .space-dots.squeezed {
-  --dot-rest: 0.5;
   max-width: calc(100% - 67px);
 }
-.light-ink .space-dots.squeezed {
-  --dot-rest: 0.36;
-}
+
 .squeezed > .space-dot {
   --open: 0;
   position: relative;

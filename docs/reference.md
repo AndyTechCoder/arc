@@ -32,11 +32,11 @@ A separate interruption check used the packaged Linux build at `8f0963a` with a 
 
 Use Node.js 24 and run one test at a time. Each command builds the application and runs its real import worker, using synthetic data in a new temporary directory. They compare the source files before and after the switch, reopen the saved sidebar and verify the receipt, archive, downloads and history. These are storage tests. Use the desktop tests for windows, live navigation and the guided review.
 
-| Command | Visits | Extra pins | Archived tabs | Downloads |
-| --- | ---: | ---: | ---: | ---: |
-| `npm run test:switch` | 150,000 | 3,500 | 20,000 | 1,301 |
-| `npm run test:switch -- distinct` | 500,000 | 2,000 | 2,000 | 1,901 |
-| `npm run test:switch -- limits` | 1,000,000 | 29,990 | 120,000 | 8,801 |
+| Command                           |    Visits | Extra pins | Archived tabs | Downloads |
+| --------------------------------- | --------: | ---------: | ------------: | --------: |
+| `npm run test:switch`             |   150,000 |      3,500 |        20,000 |     1,301 |
+| `npm run test:switch -- distinct` |   500,000 |      2,000 |         2,000 |     1,901 |
+| `npm run test:switch -- limits`   | 1,000,000 |     29,990 |       120,000 |     8,801 |
 
 All three passed locally on Linux on December 21. The distinct case cycles through 450,000 additional URLs. The limits case recorded about 1.1 GB of resident memory during the save with a 70 MB sidebar. Memory use and timing vary with the hardware and data.
 
@@ -70,7 +70,7 @@ Measurements are in logical screen units at 100% zoom. On a Retina display compa
 | Folder preview       | 240 wide, 45 row pitch and a maximum height of 320, 4 from the sidebar                                                                                                                                                                              | `src/ui/sidebar/TabPreview.tsx`                                                     |
 | Split drop           | At 60 fps the line disappears on frame 161 and the half-row target appears on 174. The dragged row keeps its width. A page-edge drop opens a pane immediately                                                                                       | `src/shared/splitDrop.ts`, `tests/e2e/splitDrop.spec.ts`                            |
 | Swipe                | 836 trackpad points for Library, half-speed Space drags, damped release at 30.6 rad/s                                                                                                                                                               | `src/shared/paging.ts`, `tests/e2e/paging.spec.ts`                                  |
-| Dock                 | 50 high, up to 34 × 32 Space targets, 28 high tooltips, 210 × 290 Create menu with six rows                                                                                                                                                               | `src/ui/sidebar/Dock.tsx`, `tests/e2e/dock.spec.ts`                                 |
+| Dock                 | 50 high, up to 34 × 32 Space targets, 28 high tooltips, 210 × 290 Create menu with six rows                                                                                                                                                         | `src/ui/sidebar/Dock.tsx`, `tests/e2e/dock.spec.ts`                                 |
 | Downloads            | 90 point rise, acceleration 2630 points per second squared, 32 point Library thumbnail, 56 point recent-file rows                                                                                                                                   | `src/shared/downloads.ts`, `tests/e2e/downloads.spec.ts`                            |
 | Tab Switcher         | 941 × 190 for five tabs, 158 × 105 preview inside each tile                                                                                                                                                                                         | `src/ui/browser/Switcher.tsx`                                                       |
 | Command Bar          | 766 × 328 at x 129 and y 151 with five results                                                                                                                                                                                                      | `src/ui/command/`                                                                   |
@@ -998,3 +998,7 @@ For failed web navigations, the English messages correspond to ArcCore strings 3
 The [0.9.0 Mac measurements](https://github.com/AndyTechCoder/arc/actions/runs/50970649587) show the live “New Tab” error at 4.07, down from 8.14. The Space label moved from 9.45 to 7.25. For the 44 sampled Retina text regions across General, Advanced and Profiles, the best integer alignment was at zero offset for all 44, up from 24. At a 20.5% contrast threshold 33 ink bounds matched exactly, up from 15. The other 11 regions have a width or height difference. The mean sum of squared differences in normalized contrast divided by reference ink fell from 0.374 to 0.039. This measures the sampled labels, not the complete window.
 
 ArcCore resources 34866, 34913 and 34983 describe form resubmission. In the reconstruction, Cancel is the keyboard default. Check ⌘R on the result of a POST, Escape or Return, explicit Continue and a Back navigation to an uncached form result. A redirect to a GET must reload normally. `resubmit.spec.ts` counts requests at a local origin and checks that the original WebContents survives.
+
+### 0.11.0 · Sidebar details and downloads
+
+In the December 20 recording of the 263 pt sidebar, the line above New Tab runs from x = 18 through x = 244. The focused and inactive captures both give approximately 15% contrast on the dark surface. On the light Retina sidebar it also occupies one physical row, immediately above the divider midpoint. The 22 pt interaction area stays in place. The three inactive Space marks match 14 pt icon canvases with about 18% white ink. On a light background they use the same 25% black as an inactive dot. A swipe interpolates between each mark’s own endpoints, including on reversal. The desktop tests sample the rasterized line, glyph centers, ink area and peak contrast.

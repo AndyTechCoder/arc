@@ -172,15 +172,15 @@ test('iconless Space names move only for a pin disclosure or picker, and one dou
   await d.ready('Hotel de Russie')
   const divider = p.locator('.rule i')
   const top = (await heading.boundingBox())!
-  const first = (await divider.boundingBox())!.y
-  expect(first - top.y).toBe(46.5)
+  const first = (await divider.boundingBox())!
+  expect(first.y + first.height - top.y).toBe(47)
   await p.keyboard.press(mod + '+d')
   await expect.poll(async () => (await tabs.first().boundingBox())?.y).toBe(top.y + 41)
   // Pinning the only Today tab hides the divider. Opening another
   // makes the one-row difference observable at the same scroll offset.
   await d.open(d.url + 'next')
   await d.ready('Italian Gardens')
-  await expect.poll(async () => (await divider.boundingBox())?.y).toBe(first + 41)
+  await expect.poll(async () => (await divider.boundingBox())?.y).toBe(first.y + 41)
 })
 
 test('Library edits the Space name in place with a single click and marks the icon under the pointer', async ({

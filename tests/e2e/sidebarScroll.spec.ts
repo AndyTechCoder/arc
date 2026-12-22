@@ -69,6 +69,7 @@ test('the sidebar keeps the measured address, tile and tab frames before and aft
         }),
       )
   await d.snap(info.outputPath('pinning-start.png'))
+  const hairline = await p.evaluate(() => (devicePixelRatio >= 1.5 ? 0.5 : 1))
   expect(await boxes()).toEqual([
     [8, 46, 212, 36],
     [8, 90, 102, 47],
@@ -77,7 +78,7 @@ test('the sidebar keeps the measured address, tile and tab frames before and aft
     [8, 186, 212, 36],
     [8, 227, 212, 36],
     [8, 268, 212, 36],
-    [18, 314.5, 192, 1],
+    [18, 315 - hairline, 192, hairline],
     [8, 326, 212, 36],
     [8, 367, 212, 36],
     [8, 408, 212, 36],

@@ -113,6 +113,31 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
         clip: { x: 0, y: 0, width: 164, height: 350, scale: 1 },
       })
       await writeFile(info.outputPath('narrow-' + scale + 'x.png'), Buffer.from(png, 'base64'))
+      // A centered 1 pt CSS stroke previously occupied y=233 at 1× and
+      // two device pixels at 2×. Scan the actual pane, including its ends.
+      const line = await d.app.evaluate(
+        ({ nativeImage }, { png, scale }) => {
+          const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
+          const width = image.getSize().width
+          const pixels = image.toBitmap()
+          const green = (x: number, y: number) => pixels[4 * (width * y + x) + 1]
+          const mid = scale * 233
+          const first = 18 * scale
+          const end = 146 * scale
+          const on = (x: number, y: number) => green(x, y) - green(x, mid - 6) > 15
+          return {
+            rows: [-3, -2, -1, 0, 1, 2].filter((dy) => on(50 * scale, mid + dy)),
+            ends: [first - 1, first, end - 1, end].map((x) => on(x, mid - 1)),
+            contrast:
+              (green(first + 8, mid - 1) - green(first + 8, mid - 6)) /
+              (255 - green(first + 8, mid - 6)),
+          }
+        },
+        { png, scale },
+      )
+      expect(line.rows).toEqual([-1])
+      expect(line.ends).toEqual([false, true, true, false])
+      expect(line.contrast).toBeCloseTo(0.15, 2)
       expect(saved).toEqual({
         '.sidebar .address': [8, 46, 148, 36],
         '.favorite': [8, 90, 70, 47],
@@ -291,6 +316,9 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
       [12, 38, 250, 277],
       [169, 197, 744, 777],
       [223, 254, 744, 777],
+      [67, 95, 744, 777],
+      [101, 129, 744, 777],
+      [135, 163, 744, 777],
       [9, 44, 744, 777],
     ].map(([left, right, top, bottom]) => {
       const samples: number[] = []
@@ -333,6 +361,9 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     // exactly 51 pt past the midpoint before whole-pixel snapping.
     [retina ? 182.5 : 183, 760, 24.6, 0.5],
     [239, 760, 28.92, 0.6],
+    [retina ? 80.5 : 81, 759.82, 12.82, 0.18],
+    [retina ? 114.5 : 115, 759.39, 15.46, 0.18],
+    [retina ? 148.37 : 148.87, 760.69, 16.45, 0.18],
     ...(retina ? [] : [[23.84, 761.45, 71.11, 0.59]]),
   ].entries()) {
     const icon = icons[index]

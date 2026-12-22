@@ -990,10 +990,19 @@
   flex: none;
   gap: 5px;
 }
+/* The divider occupies the physical pixel directly above the midpoint.
+   Its 22 pt interaction area stays put at both display densities. */
 .rule i {
   height: 1px;
+  margin-bottom: 1px;
   flex: 1;
-  background: rgb(var(--rgb) / 0.085);
+  background: rgb(var(--rgb) / 0.15);
+}
+@media (min-resolution: 1.5dppx) {
+  .rule i {
+    transform-origin: bottom;
+    transform: scaleY(0.5);
+  }
 }
 .rule button {
   font-size: 11px;
