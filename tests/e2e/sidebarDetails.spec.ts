@@ -125,6 +125,16 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
         '.side-row.current .row-title': [44, 293, 80, 20],
         '.peek-badge': [126, 291, 24, 24],
       })
+      if (process.platform === 'darwin') {
+        const tracking = await p.evaluate(() =>
+          ['.space-name', '.new-tab-label'].map((selector) => {
+            const style = getComputedStyle(document.querySelector(selector)!)
+            return parseFloat(style.letterSpacing) / parseFloat(style.fontSize)
+          }),
+        )
+        expect(tracking[0]).toBeCloseTo(scale === 1 ? -0.02 : -0.01, 4)
+        expect(tracking[1]).toBeCloseTo(scale === 1 ? -0.005 : -0.01, 4)
+      }
       const tint = await p.locator('.new-tab').evaluate((e) => getComputedStyle(e).color)
       await expect(p.locator('.space-heading')).toHaveCSS('color', tint)
       await expect(p.locator('.new-tab .row-icon')).toHaveCSS('color', tint)

@@ -1035,6 +1035,12 @@
    the Retina correction below. */
 .mac :is(.space-name, .side-row.folder, .side-row.new-tab, .side-row.tab:not(.developer)) {
   -webkit-font-smoothing: auto;
+}
+/* Keep tracking separate from :is() above. Its most specific selector
+   would override the per-label adjustments on a standard-density Mac. */
+.mac .space-name,
+.mac .side-row.folder,
+.mac .side-row.new-tab {
   letter-spacing: -0.01em;
 }
 .mac .space-name {
@@ -1087,7 +1093,7 @@
     font-weight: 370;
   }
   .mac .side-row.new-tab {
-    font-weight: 420;
+    font-weight: 415;
     letter-spacing: -0.005em;
   }
 }
