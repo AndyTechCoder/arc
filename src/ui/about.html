@@ -15,7 +15,7 @@
           BlinkMacSystemFont,
           system-ui,
           sans-serif;
-        color: #252525;
+        color: #262626;
         background: #f6f6f6;
         --link: #0068da;
       }
@@ -32,8 +32,13 @@
       }
       img {
         display: block;
+        box-sizing: border-box;
+        padding: 1px;
         margin: auto;
         -webkit-user-drag: none;
+      }
+      img[src='icon.png'] {
+        filter: brightness(0.988);
       }
       h1 {
         font-size: 13px;
@@ -44,6 +49,11 @@
       p {
         margin: 0;
       }
+      #version,
+      #engine {
+        line-height: 16px;
+        height: 14px;
+      }
       .creator {
         margin-top: 8px;
         line-height: 16px;
@@ -51,6 +61,9 @@
       .credits {
         margin-top: 7px;
         line-height: 13px;
+      }
+      .credits span {
+        word-spacing: 0.65px;
       }
       a {
         color: var(--link);
@@ -72,8 +85,8 @@
     <p id="engine"></p>
     <p class="creator">Independent of The Browser Company.</p>
     <p class="credits">
-      Arc Rebuilt is based on the <a data-page="project" href="#">Chromium</a> open source project,
-      Chromium's
+      <span>Arc Rebuilt is based on the </span><a data-page="project" href="#">Chromium</a> open source
+      project, Chromium's
       <a aria-label="Chromium open source software" data-page="credits" href="#">open source software</a
       >, as well as other
       <a aria-label="Other open source software" data-page="acknowledgements" href="#"
