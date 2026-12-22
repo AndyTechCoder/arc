@@ -140,3 +140,132 @@ test('a direct URL has no pointer flight, and Cancel leaves the site and no file
     await expect(row).toHaveCount(0)
   })
 })
+
+type Decisions = typeof globalThis & { questions: Electron.MessageBoxSyncOptions[] }
+async function decisions(d: Desktop, choices: number[]) {
+  await d.app.evaluate(({ dialog }, choices) => {
+    const questions = ((globalThis as Decisions).questions = [] as Electron.MessageBoxSyncOptions[])
+    dialog.showMessageBoxSync = (...args: unknown[]) => {
+      questions.push(args.at(-1) as Electron.MessageBoxSyncOptions)
+      return choices.shift() ?? 1
+    }
+  }, choices)
+}
+const questions = (d: Desktop) => d.app.evaluate(() => (globalThis as Decisions).questions)
+const records = (d: Desktop) =>
+  d.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).downloads)
+
+test('Quit protects a paused transfer and waits for unsaved pages before cancelling anything', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    await decisions(d, [0, 1, 0])
+    expect((await d.snapshot()).settings.warnBeforeQuit).toBe(false)
+    await d.guestClick('#file')
+    const bin = d.page.locator('.download-bin')
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    const id = (await records(d))[0].id
+    await d.page.evaluate((id) => window.arc.request('download', { id, op: 'pause' }), id)
+    await expect(bin).toHaveAttribute('data-state', 'paused')
+    await d.app.evaluate(({ app }) => app.quit())
+    const alerts = await questions(d)
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]).toMatchObject({
+      type: 'warning',
+      message: 'Downloads in progress',
+      detail: 'There are downloads in progress. Closing the application will cancel them.',
+      buttons: ['Keep browsing', 'Close Arc'],
+      defaultId: 0,
+      cancelId: 0,
+    })
+    await expect(bin).toHaveAttribute('data-state', 'paused')
+    await d.page.evaluate((id) => window.arc.request('download', { id, op: 'resume' }), id)
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    await d.guestClick('input')
+    await d.guest("window.onbeforeunload=()=>'Unsaved'; true")
+    await d.app.evaluate(({ app }) => app.quit())
+    await expect
+      .poll(async () => (await questions(d)).map((q) => q.message))
+      .toEqual(['Downloads in progress', 'Downloads in progress', 'Leave site?'])
+    await d.guest('window.onbeforeunload=null; true')
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    finish()
+    await expect.poll(async () => (await records(d))[0].state).toBe('completed')
+    expect((await readFile(join(d.profile, 'Guide.txt'))).length).toBe(160000)
+  })
+})
+
+test('Close Arc replaces the optional quit reminder and restores a cancelled row on launch', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async () => {
+    await decisions(d, [0, 0, 1])
+    await d.page.evaluate(async () => {
+      const { revision } = await window.arc.request('bootstrap', undefined)
+      window.arc.commit(revision, [{ op: 'replace', path: ['settings', 'warnBeforeQuit'], value: true }])
+    })
+    await expect.poll(async () => (await d.snapshot()).settings.warnBeforeQuit).toBe(true)
+    // A transfer can start while the initial quit sheet is already up.
+    await d.app.evaluate(({ app }) => app.quit())
+    const sheet = d.page.getByRole('dialog', { name: 'Quit Arc?' })
+    await expect(sheet).toBeVisible()
+    await d.guest('document.querySelector("#file").click()')
+    await expect(d.page.locator('.download-bin')).toHaveAttribute('data-state', 'progressing')
+    await sheet.getByRole('button', { name: 'Quit', exact: true }).click()
+    await expect.poll(async () => (await questions(d)).length).toBe(1)
+    await expect(sheet).toHaveCount(0)
+    await d.app.evaluate(({ app }) => app.quit())
+    expect((await questions(d)).map((q) => q.message)).toEqual([
+      'Downloads in progress',
+      'Downloads in progress',
+    ])
+    await expect(sheet).toHaveCount(0)
+    await d.restart()
+    await d.ready('Hotel de Russie')
+    const state = await d.page.evaluate(async () => {
+      const { revision, downloads } = await window.arc.request('bootstrap', undefined)
+      window.arc.commit(revision, [
+        { op: 'replace', path: ['settings', 'warnBeforeQuit'], value: false },
+      ])
+      return downloads
+    })
+    expect(state).toMatchObject([{ name: 'Guide.txt', state: 'cancelled' }])
+    expect(state[0]).not.toHaveProperty('bytesPerSecond')
+    await expect(d.page.locator('.download-bin')).toHaveCount(0)
+  })
+})
+
+test('closing Incognito protects only the transfers in that private window', async ({ desktop: d }) => {
+  await transfers(d, async () => {
+    await decisions(d, [0, 1])
+    await d.guestClick('#file')
+    const main = d.page
+    await expect(main.locator('.download-bin')).toHaveAttribute('data-state', 'progressing')
+    const url = await d.guest<string>('document.querySelector("#file").href')
+    const next = d.app.waitForEvent('window')
+    await main.evaluate(() => window.arc.request('openWindow', { mode: 'incognito' }))
+    d.page = await next
+    await d.enter(d.url)
+    await d.ready('Hotel de Russie')
+    expect(await records(d)).toEqual([])
+    await d.guest('document.querySelector("#file").href=' + JSON.stringify(url))
+    await d.guestClick('#file')
+    await expect.poll(async () => (await records(d))[0]?.state).toBe('progressing')
+    const win = await d.app.browserWindow(d.page)
+    await win.evaluate((w) => w.close())
+    expect((await questions(d))[0]).toMatchObject({
+      message: 'Downloads in progress',
+      buttons: ['Keep browsing', 'Close Window'],
+    })
+    expect((await records(d))[0].state).toBe('progressing')
+    const closed = d.page.waitForEvent('close')
+    await win.evaluate((w) => w.close())
+    await closed
+    await win.dispose()
+    d.page = main
+    const entries = await records(d)
+    expect(entries).toMatchObject([{ name: 'Guide.txt', state: 'progressing' }])
+    await d.page.evaluate((id) => window.arc.request('download', { id, op: 'cancel' }), entries[0].id)
+    await expect.poll(async () => (await records(d))[0].state).toBe('cancelled')
+  })
+})

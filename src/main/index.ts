@@ -33,7 +33,7 @@ import { recoverSwitch } from './arcSwitch/journal'
 import { LibraryDB, WorkspaceStore } from './storage'
 import { startResolver } from './resolver'
 import { windows, send, broadcast, type WindowContext } from './windows'
-import { cancelPrivateDownloads, downloadsDirectory } from './downloads'
+import { cancelDownloads, downloadsDirectory } from './downloads'
 import { installAppleEvents } from './scripting/service'
 import { separateWorkspace } from '../shared/standalone'
 import {
@@ -468,7 +468,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
       library.put('bounds', window.getNormalBounds())
     if (mode === 'browser') library.put('window-layout', ctx.state.layout)
     if (!isPrivate) store.flush()
-    else cancelPrivateDownloads(ctx)
+    else cancelDownloads(ctx)
   })
   window.on('closed', () => {
     windows.delete(id)
@@ -593,6 +593,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
       serveIPC(open, mainBrowser, updateMenu, registerLittle, syncLittleShortcut, applyAppearance)
       syncLittleShortcut()
       guardQuit(confirmQuit, () => {
+        cancelDownloads()
         for (const ctx of windows.values()) beginFrameClose(ctx.window)
         windowSession.finish()
       })

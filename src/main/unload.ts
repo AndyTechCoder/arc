@@ -1,5 +1,6 @@
 import { trackBackgroundPage, resumeBackgroundPage } from './backgroundCPU'
 import { deferDuringFocus } from './desktopFrame'
+import { downloadCloseCheck } from './downloads'
 import { whenDestroyed, whenMoved } from './windows'
 import { app, dialog, type WebContents } from 'electron'
 import { cancelSheet, sheetActive } from './sheets'
@@ -252,11 +253,16 @@ export function guardWindow(context: WindowContext) {
     // A completed move emptied this temporary window. Its documents
     // already consented, but their webviews may be one frame behind.
     if (context.options.mode === 'blank' && !context.store.data.spaces[0].today.length) return
+    const checkDownloads = context.options.mode === 'incognito' ? downloadCloseCheck(context) : undefined
+    if (checkDownloads?.() === false) {
+      event.preventDefault()
+      return
+    }
     const targets = candidates((e) => e.context === context)
     if (!targets.length) return
     event.preventDefault()
     void confirm(targets).then((allow) => {
-      if (!allow || win.isDestroyed()) return
+      if (!allow || win.isDestroyed() || checkDownloads?.() === false) return
       confirmed = true
       try {
         win.close()
@@ -279,21 +285,27 @@ export function guardQuit(warn: () => boolean | Promise<boolean>, save: () => vo
       event.preventDefault()
       return
     }
-    const response = warn()
+    // The transfer alert replaces the optional Quit sheet. Checking again
+    // after page vetoes catches a new transfer started in another window.
+    const checkDownloads = downloadCloseCheck()
+    asking = true
+    const response = checkDownloads() ?? warn()
     if (response === true && !candidates(() => true).length) {
       quitting = true
       save()
       return
     }
     event.preventDefault()
-    if (response === false) return
-    asking = true
+    if (response === false) {
+      asking = false
+      return
+    }
     // Re-read the documents after the browser sheet. Other windows can
     // still receive edits while the quit question is being answered.
     void Promise.resolve(response)
       .then((allow) => allow && confirm(candidates(() => true)))
       .then((allow) => {
-        if (!allow) return
+        if (!allow || checkDownloads() === false) return
         quitting = true
         app.quit()
       })

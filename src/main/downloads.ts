@@ -176,6 +176,7 @@ export function listenForDownloads(ses: Session, profileId: ID) {
     }
     let last = 0
     item.on('updated', (_, state) => {
+      if (!running.has(data.id)) return
       const next = item.isPaused() ? 'paused' : state
       if (next === data.state && Date.now() - last < 100) return
       last = Date.now()
@@ -183,9 +184,9 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       report()
     })
     item.once('done', (_, state) => {
+      if (!running.delete(data.id)) return
       data.state = state
       report()
-      running.delete(data.id)
       if (state === 'completed' && input && data.path === destination && !ctx.window.isDestroyed()) {
         pendingNames.add(data.id)
         // Chromium can spend time finalizing a file after all bytes arrive.
@@ -320,9 +321,48 @@ export async function controlDownload(
   }
 }
 
-export function cancelPrivateDownloads(ctx: WindowContext) {
-  for (const { item, data } of running.values()) {
-    if (ctx.store.data.profiles.some((p) => p.id === data.profileId)) item.cancel()
+// A regular window can close without ending its transfers. An Incognito
+// window owns its private session, and quitting ends every session. Ask
+// once per close attempt, including paused items and pending destinations.
+export function downloadCloseCheck(privateWindow?: WindowContext) {
+  const approved = new Set<ID>()
+  return () => {
+    const current = [...running.values()].filter(
+      ({ owner, data }) => (!privateWindow || owner === privateWindow) && !approved.has(data.id),
+    )
+    if (!current.length) return
+    const options: Electron.MessageBoxSyncOptions = {
+      type: 'warning',
+      message: 'Downloads in progress',
+      detail: privateWindow
+        ? 'There are downloads in progress. Closing this Incognito window will cancel them.'
+        : 'There are downloads in progress. Closing the application will cancel them.',
+      buttons: ['Keep browsing', privateWindow ? 'Close Window' : 'Close Arc'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    }
+    const choice = privateWindow
+      ? dialog.showMessageBoxSync(privateWindow.window, options)
+      : dialog.showMessageBoxSync(options)
+    if (choice !== 1) return false
+    for (const { data } of current) approved.add(data.id)
+    return true
+  }
+}
+
+// Only run once site prompts have also approved the close. A delayed
+// Chromium callback must not write through an already closed database.
+export function cancelDownloads(privateWindow?: WindowContext) {
+  for (const [id, { item, owner, data }] of running) {
+    if (privateWindow && owner !== privateWindow) continue
+    running.delete(id)
+    item.cancel()
+    if (data.path) {
+      data.state = 'cancelled'
+      delete data.bytesPerSecond
+      owner.library.saveDownload(data)
+    }
   }
 }
 
