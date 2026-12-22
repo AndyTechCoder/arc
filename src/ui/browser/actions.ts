@@ -2,6 +2,7 @@ import { editableBoost, activeBoost } from '../../shared/boost'
 import { setFolderOpen } from '../../shared/folderListing'
 import { defaultZoom, pageZoom, setPageZoom, zoomForPage, zoomLabel } from '../../shared/pageZoom'
 import { noticeFrame } from '../webui/noticeSearch'
+import { settingsURL } from '../../shared/browserSettings'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
 import { exportFile } from '../setup/Import'
 import { importEasels } from '../tools/importEasels'
@@ -638,8 +639,8 @@ export function execute(binding: string) {
     state.options.mode === 'browser' &&
     (id === 'manageSearch' || id === 'managePasswords' || id === 'settings:Profiles')
   ) {
-    const target = id === 'manageSearch' ? 'Search' : id === 'managePasswords' ? 'Passwords' : 'Profile'
-    settings('Profiles/' + target + '/' + current(state).profile.id)
+    if (id === 'settings:Profiles') settings('Profiles/Profile/' + current(state).profile.id)
+    else openURL(settingsURL(id === 'manageSearch' ? 'searchEngines' : 'passwords'))
     return
   }
   if (id.startsWith('settings:')) {

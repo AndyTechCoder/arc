@@ -2,6 +2,11 @@
 // Neither a user-supplied host nor a guest's navigation is a WebUI entry point.
 export const settingsPages = {
   '': 'Your profile',
+  manageProfile: 'Customize profile',
+  autofill: 'Autofill and passwords',
+  passwords: 'Password Manager',
+  payments: 'Payment methods',
+  addresses: 'Addresses and more',
   privacy: 'Privacy and security',
   security: 'Security',
   content: 'Site settings',
@@ -74,14 +79,26 @@ export function siteSettingsEntry(origin: string) {
 }
 
 export function settingsRoute(url: string) {
+  if (/^arc:\/\/password-manager(?:\/passwords)?\/?$/i.test(url)) return 'passwords' as const
+  // Without a site argument Arc has no detail to show. Use the site picker.
+  if (/^arc:\/\/settings\/content\/siteDetails\/?$/i.test(url)) return 'content/all' as const
   if (siteSettingsOrigin(url)) return 'content/all' as const
   const match = /^arc:\/\/settings(?:\/([a-z]+(?:\/[a-z]+)*))?\/?$/i.exec(url)
   if (!match) return
   return paths.get(match[1]?.toLowerCase() ?? '')
 }
 export function settingsURL(route: SettingsRoute) {
+  if (route === 'passwords') return 'arc://password-manager/passwords'
   return 'arc://settings' + (route ? '/' + route : '')
 }
 export function settingsEntry(route: SettingsRoute) {
-  return { url: settingsURL(route), title: route ? 'Settings – ' + settingsPages[route] : 'Settings' }
+  return {
+    url: settingsURL(route),
+    title:
+      route === 'passwords'
+        ? settingsPages[route]
+        : route
+          ? 'Settings – ' + settingsPages[route]
+          : 'Settings',
+  }
 }

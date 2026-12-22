@@ -165,9 +165,10 @@ export function Other(props: SectionProps) {
           <Group title="Your profile">
             <Jump
               label={p.name}
-              detail="Manage profiles"
+              detail="Customize profile"
+              avatar={p.icon}
               icon={CircleUserRound}
-              action={() => settings('Profiles')}
+              action={() => go('manageProfile')}
             />
             <Jump label="Import bookmarks and settings" action={() => execute('import')} />
             <Jump label="Export bookmarks as HTML" action={() => void exportFile('html')} />

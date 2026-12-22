@@ -292,6 +292,19 @@ export function profilePreferences(
     changes.downloadPDFs = pdf
     count++
   }
+  // Preserve opt-outs for filling addresses and cards. These are boolean
+  // preferences only. Saving new passwords is a different setting in Chromium.
+  const autofill = dict(prefs.autofill)
+  for (const [key, section] of [
+    ['profile_enabled', 'addresses'],
+    ['credit_card_enabled', 'cards'],
+  ] as const) {
+    if ((autofill[key] ?? autofill.enabled) === false) {
+      changes.disabledFill ??= []
+      changes.disabledFill.push(section)
+      count++
+    }
+  }
   if (dict(prefs.search).suggest_enabled === false) {
     changes.suggest = false
     count++

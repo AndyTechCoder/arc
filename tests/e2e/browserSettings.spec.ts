@@ -272,3 +272,57 @@ test('Languages shows the device cache and removes only completed language packs
   await expect(settings.getByText('Downloaded language packs')).toHaveCount(0)
   expect((await readdir(directory)).sort()).toEqual([name + '.in-progress', 'b'.repeat(64)])
 })
+
+test('Customize profile edits the current name and avatar and returns to the profile section', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open('arc://settings')
+  const settings = d.page.locator('.web-settings:visible')
+  await settings.getByRole('button', { name: 'Default', exact: true }).click()
+  await expect(settings).toHaveAttribute('data-route', 'manageProfile')
+  const name = settings.getByLabel('Profile name')
+  await name.fill('  ')
+  await name.press('Enter')
+  await expect(name).toHaveValue('Default')
+  await name.fill('Discard me')
+  await name.press('Escape')
+  await expect(name).toHaveValue('Default')
+  await name.fill('  New York  ')
+  const avatar = settings.getByRole('radio', { name: '🐙' })
+  await avatar.check()
+  await expect(avatar).toBeChecked()
+  await expect(name).toHaveValue('New York')
+  await d.snap(info.outputPath('customize-profile.png'))
+  await settings.getByRole('button', { name: 'Back to Your profile' }).click()
+  await expect(settings).toHaveAttribute('data-route', '')
+  await expect(settings.getByRole('button', { name: 'New York', exact: true })).toBeVisible()
+  await d.restart()
+  expect((await d.snapshot()).profiles[0]).toMatchObject({ name: 'New York', icon: '🐙' })
+})
+
+test('Payment and address settings open the corresponding isolated manager only on request', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open('chrome://settings/autofill')
+  const web = d.page.locator('.web-settings:visible')
+  for (const [label, route, button, add] of [
+    ['Payment methods', 'payments', 'Manage payment methods', 'Add payment method'],
+    ['Addresses and more', 'addresses', 'Manage addresses', 'Add address'],
+  ]) {
+    await web.getByRole('button', { name: label, exact: true }).click()
+    await expect(web).toHaveAttribute('data-route', route)
+    await web.getByRole('switch').click()
+    await expect(web.getByRole('switch')).not.toBeChecked()
+    const opened = d.app.waitForEvent('window')
+    await web.getByRole('button', { name: button }).click()
+    const manager = await opened
+    await expect(manager.getByRole('button', { name: add })).toBeVisible()
+    await manager.close()
+    await d.waitForWindowFocus(d.page)
+    await web.getByRole('button', { name: 'Back to Autofill and passwords' }).click()
+    await expect(web).toHaveAttribute('data-route', 'autofill')
+  }
+  expect((await d.snapshot()).profiles[0].disabledFill).toEqual(['cards', 'addresses'])
+})

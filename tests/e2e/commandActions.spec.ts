@@ -65,42 +65,74 @@ test('direct creation stays in the current Profile and does not change the defau
   expect(after.profiles[1].noteProvider).toBe('Word Doc')
 })
 
-test('Profile actions address the requesting Profile in a new and an existing Settings window', async ({
+test('Manage Search Settings and Manage Passwords use Arc pages for the current Profile', async ({
+  desktop: d,
+}, info) => {
+  await studio(d)
+  const web = d.page.locator('.web-settings:visible')
+  await choose(d, 'Manage Search Settings')
+  await expect(web).toHaveAttribute('data-route', 'searchEngines')
+  await web.getByRole('button', { name: 'Change', exact: true }).click()
+  await web.getByRole('radio', { name: 'DuckDuckGo' }).check()
+  await web.getByRole('button', { name: 'Set as default' }).click()
+  await expect
+    .poll(async () => (await d.snapshot()).profiles.map((p) => p.engine))
+    .toEqual(['Google', 'DuckDuckGo'])
+  await choose(d, 'Manage Passwords')
+  await expect(web).toHaveAttribute('data-route', 'passwords')
+  await expect(web.getByText(/^Studio\s*Saved on this device/)).toBeVisible()
+  expect(d.app.windows()).toHaveLength(1)
+  const data = await d.snapshot()
+  const urls = data.spaces[1].today.map((id) => {
+    const item = data.items[id]
+    return item.kind === 'tab' ? item.pages[0].url : ''
+  })
+  expect(urls).toEqual(
+    expect.arrayContaining(['arc://settings/searchEngines', 'arc://password-manager/passwords']),
+  )
+  const toggle = web.getByRole('switch', { name: 'Offer to fill usernames and passwords' })
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await d.snap(info.outputPath('profile-passwords.png'))
+  const next = d.app.waitForEvent('window')
+  await web.getByRole('button', { name: 'Open Password Manager' }).click()
+  const manager = await next
+  await expect(manager.getByRole('button', { name: 'Add password' })).toBeVisible()
+  await expect(manager).toHaveTitle(/Studio/)
+  expect(d.app.windows()).toHaveLength(2)
+  await manager.close()
+  await d.restart()
+  await expect(
+    d.page
+      .locator('.web-settings:visible')
+      .getByRole('switch', { name: 'Offer to fill usernames and passwords' }),
+  ).not.toBeChecked()
+  expect((await d.snapshot()).profiles[0].disabledFill).toBeUndefined()
+  expect(d.app.windows()).toHaveLength(1)
+})
+
+test('Profile Preferences selects the active Profile in a new and an existing Settings window', async ({
   desktop: d,
 }) => {
   await studio(d)
   const opened = d.app.waitForEvent('window')
-  await choose(d, 'Manage Search Settings')
+  await choose(d, 'Profile Preferences')
   const settings = await opened
-  const screen = settings.getByRole('dialog', { name: 'Search Settings' })
-  await expect(screen).toBeVisible()
-  await settings.keyboard.press('Escape')
-  await expect(screen).toHaveCount(0)
-  await expect(settings.locator('.profile-list [aria-pressed=true]')).toHaveAttribute(
-    'aria-label',
-    /^Studio /,
-  )
+  const selected = settings.locator('.profile-list [aria-pressed=true]')
+  await expect(selected).toHaveAttribute('aria-label', /^Studio /)
   await settings.locator('.profile-list button[aria-pressed=false]').first().click()
-  await expect(settings.locator('.profile-list [aria-pressed=true]')).toHaveAttribute(
-    'aria-label',
-    /^Default /,
-  )
+  await expect(selected).toHaveAttribute('aria-label', /^Default /)
   const main = await d.app.browserWindow(d.page)
   await main.evaluate((w) => {
     w.show()
     w.focus()
   })
   await main.dispose()
-  const next = d.app.waitForEvent('window')
-  await choose(d, 'Manage Passwords')
-  const manager = await next
-  await expect(manager.getByRole('main')).toBeVisible()
-  await expect(settings.locator('.profile-list [aria-pressed=true]')).toHaveAttribute(
-    'aria-label',
-    /^Studio /,
-  )
-  await expect(manager.getByRole('button', { name: 'Add password' })).toBeVisible()
+  await d.waitForWindowFocus(d.page)
+  await choose(d, 'Profile Preferences')
+  await expect(selected).toHaveAttribute('aria-label', /^Studio /)
 })
+
 test('Favorite Tab and Unfavorite Tab keep the same guest and saved home', async ({ desktop: d }) => {
   await d.skip()
   await d.open()

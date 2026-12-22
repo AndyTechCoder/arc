@@ -21,7 +21,7 @@ import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
 import { showEssential } from './essential'
-import { openManager, closeManager } from './savedDataWindow'
+import { openManager, openSettingsManager, closeManager } from './savedDataWindow'
 import { actOnBuild, noticeFor, syncUpdateChecks } from './updateNotices'
 import { checkForUpdates, buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
@@ -204,6 +204,7 @@ export function serveIPC(
     pullDetails,
     scriptReply,
     openManager: (ctx, input) => openManager(ctx, input),
+    openSettingsManager,
     buildAction: actOnBuild,
     // Wait for the renderer to install its listeners. A setImmediate
     // after bootstrap can beat delivery of the bootstrap reply over IPC.

@@ -645,3 +645,49 @@
   padding: 8px 12px;
   margin-block: 10px;
 }
+
+.ws-avatar {
+  font-size: 24px;
+  line-height: 32px;
+}
+.web-settings .ws-profile-name {
+  border: none;
+  padding: 0;
+  max-width: 400px;
+}
+.ws-avatars {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 44px);
+  gap: 12px;
+  padding: 4px 20px 8px;
+}
+.ws-avatars label {
+  position: relative;
+  cursor: pointer;
+}
+.ws-avatars span {
+  display: grid;
+  place-items: center;
+  background: var(--ws-field);
+  height: 44px;
+  border-radius: 50%;
+  font-size: 24px;
+  user-select: none;
+}
+.ws-avatars input {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  opacity: 0;
+}
+.ws-avatars label:hover span {
+  background: var(--ws-hover);
+}
+.ws-avatars input:checked + span {
+  background: var(--ws-select);
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+}
+.ws-avatars input:focus-visible + span {
+  box-shadow: inset 0 0 0 2px var(--ws-accent);
+}

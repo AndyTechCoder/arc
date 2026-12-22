@@ -11,6 +11,7 @@ import type { Requests } from '../shared/bridge'
 import type { ManagerRequest, ManagerView, ManagerInfo } from '../shared/savedData'
 import type { WindowContext } from './windows'
 import { Vault } from './vault'
+import { managerForPage } from '../shared/settingsManager'
 
 export interface FillTarget {
   destination: import('../shared/formFields').FillDestination
@@ -27,6 +28,12 @@ export function openManager(ctx: WindowContext, input: Requests['openManager'][0
   openTrustedManager(ctx, input, fill)
 }
 
+export function openSettingsManager(ctx: WindowContext, pageId: string) {
+  if (ctx.options.mode !== 'browser' || ctx.store !== ctx.shared) return false
+  const input = managerForPage(ctx.store.data, ctx.state, pageId)
+  return !!input && !!openTrustedManager(ctx, input, undefined, 'page')
+}
+
 export function openImportedManager(
   ctx: WindowContext,
   profileId: string,
@@ -34,7 +41,7 @@ export function openImportedManager(
   directory: string,
   sourceRoot?: string,
 ) {
-  return openTrustedManager(ctx, { profileId, section }, undefined, true, directory, sourceRoot)
+  return openTrustedManager(ctx, { profileId, section }, undefined, 'switch', directory, sourceRoot)
 }
 
 function chosenFile(path: string, addresses: boolean) {
@@ -52,13 +59,13 @@ function openTrustedManager(
   ctx: WindowContext,
   { profileId, section }: Requests['openManager'][0],
   fill?: FillTarget,
-  fromSwitch = false,
+  source: 'preferences' | 'switch' | 'page' = 'preferences',
   directory?: string,
   sourceRoot?: string,
 ) {
   const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
   if (
-    ctx.options.mode !== (fill || fromSwitch ? 'browser' : 'settings') ||
+    ctx.options.mode !== (fill || source !== 'preferences' ? 'browser' : 'settings') ||
     ctx.store !== ctx.shared ||
     !ctx.window.isFocused() ||
     !profile ||
@@ -87,7 +94,7 @@ function openTrustedManager(
     section,
     profile: profile.name,
     dark,
-    fromSwitch,
+    fromSwitch: source === 'switch',
     destination: fill?.destination,
   }
   const partition = 'local-data-' + randomUUID()

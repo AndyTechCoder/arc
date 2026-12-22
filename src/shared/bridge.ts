@@ -292,6 +292,7 @@ export interface Requests {
   scriptReply: [{ ticket: string; ok: boolean; id?: string }, void]
   bootstrap: [undefined, Bootstrap]
   listening: [undefined, void]
+  openSettingsManager: [ID, boolean]
   openManager: [{ profileId: ID; section: import('./savedData').ManagerSection }, void]
   buildAction: [BuildNotice & { action: 'dismiss' | 'open' }, void]
   window: [WindowOp, void]

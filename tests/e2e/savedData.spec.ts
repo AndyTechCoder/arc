@@ -291,3 +291,42 @@ test('the address picker fills only a chosen shipping field on an HTTPS page', a
   expect(await d.guest("document.querySelector('#user').value")).toBe('')
   expect(await d.guest('document.body.dataset.submitted')).toBe(undefined)
 })
+
+test('changing a Profile filling preference removes just that field action on an already open page', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await mockForms(d)
+  await d.open('https://forms.example.test/')
+  await d.ready('Test form')
+  async function labels(id: string) {
+    await d.app.evaluate(({ Menu }) => {
+      const type = Menu as typeof Menu & { fieldLabels?: string[] }
+      delete type.fieldLabels
+      const popup = Menu.prototype.popup
+      Menu.prototype.popup = function (options) {
+        Menu.prototype.popup = popup
+        type.fieldLabels = this.items.map((row) => row.label)
+        options?.callback?.()
+      }
+    })
+    await d.guestClick('#' + id, [], undefined, 'right')
+    const result = () =>
+      d.app.evaluate(({ Menu }) => (Menu as typeof Menu & { fieldLabels?: string[] }).fieldLabels)
+    await expect.poll(result).toBeDefined()
+    return result()
+  }
+  expect(await labels('postcode')).toContain('Fill Postal code…')
+  await d.open('arc://settings/addresses')
+  const toggle = d.page.getByRole('switch', { name: 'Offer to fill addresses' })
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await d.page.locator('.side-row').filter({ hasText: 'Test form' }).first().click()
+  await d.ready('Test form')
+  expect(await labels('postcode')).not.toContain('Fill Postal code…')
+  expect(await labels('payment')).toContain('Fill Card Number…')
+  const visible = await d.app.evaluate(
+    ({ BaseWindow }) => BaseWindow.getAllWindows().filter((w) => w.isVisible()).length,
+  )
+  expect(visible).toBe(1)
+})

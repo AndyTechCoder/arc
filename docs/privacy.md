@@ -387,6 +387,10 @@ Disabling an extension removes its buttons and stops loading it for that Profile
 
 ## Saved passwords and cards
 
+**More Settings → Autofill and passwords** has separate controls for usernames and passwords, payment methods and addresses. Each switch governs which right-click actions appear in that Profile. Turning one off leaves the saved entries alone. Switching from Arc with settings selected respects the address and payment autofill opt-outs in Chromium preferences.
+
+The **Manage Passwords** command opens `arc://password-manager/passwords`. Opening or restoring this page does not open the protected window. When you select **Open Password Manager**, the main process checks the active page, Space, Profile and focused browser window. Only the result of the request to show the window returns to the tab. The same applies to the manage buttons at `arc://settings/payments` and `arc://settings/addresses`.
+
 **Settings → Profiles → Passwords** and **Credit Cards** manage entries you add here. This is development software without a security audit. Use sample entries when testing. Choose a new passphrase of at least 12 characters for each Profile. Keep it somewhere safe. There’s no reset or online recovery. This browser never imports site cookies or payment information.
 
 **Import Passwords** in the switch receipt or **Import CSV** in the Passwords manager opens a separate file picker for a password export. CSV files are plaintext. Keep them private and remove temporary copies and Trash contents after verification. No one needs your CSV to provide support. The importer accepts UTF-8 Arc or Chromium exports with `url`, `username`, `password` and an optional `note`. HTTPS logins are stored by exact origin. Paths, queries and fragments are discarded. The preview reports duplicates, unsupported entries and conflicts without displaying passwords. Rejecting a review or locking the manager leaves existing entries intact. It accepts a file up to 12 MB and 50,000 rows. The complete vault must fit within 4 MB before encryption.

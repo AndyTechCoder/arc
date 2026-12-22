@@ -184,6 +184,7 @@ export interface Profile {
   askDownload?: boolean
   blockProtocolHandlers?: boolean
   downloadPDFs?: boolean
+  disabledFill?: import('./savedData').ManagerSection[]
   jsonDisplay?: import('./jsonDocument').JsonDisplay
   noteProvider?: 'Confluence Page' | 'Google Doc' | 'Notion Page' | 'Word Doc'
 }

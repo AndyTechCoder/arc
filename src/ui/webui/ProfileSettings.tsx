@@ -1,0 +1,191 @@
+import { useState } from 'react'
+import { Contact, CreditCard, ExternalLink, KeyRound, type LucideIcon } from 'lucide-react'
+import { settingsPages } from '../../shared/browserSettings'
+import { savedSections } from '../../shared/settingsManager'
+import { execute } from '../browser/actions'
+import { focusSpace } from '../browser/navigation'
+import { notifyError, request, toast, useUI } from '../store'
+import { editProfile, Group, Jump, Row, Switch, type SectionProps } from './Rows'
+
+const pictures = [
+  '🙂',
+  '😎',
+  '🥳',
+  '👾',
+  '🤖',
+  '🐱',
+  '🐶',
+  '🦊',
+  '🐼',
+  '🐸',
+  '🐙',
+  '🦉',
+  '🐧',
+  '🐳',
+  '🐝',
+  '🦋',
+  '🌵',
+  '🌻',
+  '🍀',
+  '🌎',
+  '🌈',
+  '🌙',
+  '⚡️',
+  '☀️',
+  '🍊',
+  '🍒',
+  '🍎',
+  '🥑',
+  '🍕',
+  '🍩',
+  '☕️',
+  '🍿',
+  '🎨',
+  '🎸',
+  '📷',
+  '🎬',
+  '🎧',
+  '📚',
+  '🧠',
+  '🏀',
+  '⚽️',
+  '🎯',
+  '🚲',
+  '✈️',
+  '🚀',
+  '🏠',
+  '💼',
+  '💎',
+]
+function CustomizeProfile({ profile: p, pageId }: SectionProps & { pageId: string }) {
+  const [draft, change] = useState<string>()
+  const spaces = useUI((s) => s.data.spaces)
+  const spaceId = useUI((s) => s.spaceId)
+  const name = draft ?? p.name
+  const choices = p.icon && !pictures.includes(p.icon) ? [p.icon, ...pictures] : pictures
+  function save() {
+    if (draft === undefined) return
+    const next = draft.trim()
+    if (next && next !== p.name)
+      editProfile(p.id, (target) => {
+        target.name = next
+      })
+    change(undefined)
+  }
+  return (
+    <>
+      <div className="ws-editor ws-profile-name">
+        <label>
+          Profile name
+          <input
+            placeholder="Enter a profile name"
+            maxLength={64}
+            autoComplete="off"
+            spellCheck={false}
+            value={name}
+            onChange={(e) => change(e.target.value)}
+            onBlur={save}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                change(undefined)
+                e.currentTarget.select()
+              }
+            }}
+          />
+        </label>
+      </div>
+      <h3 id={'profile-' + pageId}>Pick an avatar</h3>
+      <div className="ws-avatars" role="radiogroup" aria-labelledby={'profile-' + pageId}>
+        {choices.map((icon) => (
+          <label key={icon}>
+            <input
+              type="radio"
+              name={'avatar-' + pageId}
+              checked={icon === p.icon}
+              aria-label={icon}
+              onChange={() =>
+                editProfile(p.id, (target) => {
+                  target.icon = icon
+                })
+              }
+            />
+            <span aria-hidden="true">{icon}</span>
+          </label>
+        ))}
+      </div>
+      <h3>Spaces using this profile</h3>
+      {spaces
+        .filter((s) => s.profileId === p.id)
+        .map((s) =>
+          s.id === spaceId ? (
+            <Row key={s.id} label={s.name} detail="Current Space" />
+          ) : (
+            <Jump key={s.id} label={s.name} action={() => focusSpace(s.id, 'switch')} />
+          ),
+        )}
+      <Jump label="Manage profiles" action={() => execute('settings:Profiles')}>
+        <ExternalLink size={17} />
+      </Jump>
+    </>
+  )
+}
+
+const options: Record<keyof typeof savedSections, { icon: LucideIcon; label: string; button: string }> =
+  {
+    passwords: {
+      icon: KeyRound,
+      label: 'Offer to fill usernames and passwords',
+      button: 'Open Password Manager',
+    },
+    payments: {
+      icon: CreditCard,
+      label: 'Offer to fill payment methods',
+      button: 'Manage payment methods',
+    },
+    addresses: { icon: Contact, label: 'Offer to fill addresses', button: 'Manage addresses' },
+  }
+
+export function ProfileSettings(props: SectionProps & { pageId: string }) {
+  const { profile: p, route, go, pageId } = props
+  if (route === 'manageProfile') return <CustomizeProfile {...props} />
+  if (route === 'autofill')
+    return (
+      <Group title={settingsPages.autofill}>
+        {(Object.keys(options) as (keyof typeof options)[]).map((key) => (
+          <Jump key={key} label={settingsPages[key]} action={() => go(key)} icon={options[key].icon} />
+        ))}
+      </Group>
+    )
+  if (route !== 'passwords' && route !== 'payments' && route !== 'addresses') return null
+  const section = savedSections[route]
+  const { icon, button, label } = options[route]
+  async function open() {
+    if (!(await request('openSettingsManager', pageId))) toast('Select this tab to manage saved data.')
+  }
+  return (
+    <>
+      <Switch
+        label={label}
+        detail="Right-click a field on an HTTPS page to choose what to fill."
+        value={!p.disabledFill?.includes(section)}
+        change={(enabled) =>
+          editProfile(p.id, (q) => {
+            const disabled = new Set(q.disabledFill)
+            if (enabled) disabled.delete(section)
+            else disabled.add(section)
+            if (disabled.size) q.disabledFill = [...disabled]
+            else delete q.disabledFill
+          })
+        }
+      />
+      <Row label={p.name} detail="Saved on this device in a separate, protected window." icon={icon}>
+        <button className="ws-button main" onClick={() => void open().catch(notifyError)}>
+          {button}
+        </button>
+      </Row>
+    </>
+  )
+}

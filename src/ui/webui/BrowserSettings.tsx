@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CircleHelp,
   Download,
+  CreditCard,
   ExternalLink,
   Gauge,
   Globe2,
@@ -31,12 +32,14 @@ import { guestAction, openSettingsRoute } from '../browser/navigation'
 import { useWebUI, WebDrawer, WebHeader } from './WebUI'
 import { Group, Jump, type SectionProps } from './Rows'
 import { Other } from './Other'
+import { ProfileSettings } from './ProfileSettings'
 import { SearchEngineSection } from './Search'
 import { Privacy } from './Privacy'
 import { SiteDetails } from './SiteDetails'
 
 const sections: [SettingsRoute | 'extensions', LucideIcon][] = [
   ['', UserRound],
+  ['autofill', CreditCard],
   ['privacy', ShieldHalf],
   ['performance', Gauge],
   ['appearance', Palette],
@@ -52,6 +55,11 @@ const sections: [SettingsRoute | 'extensions', LucideIcon][] = [
 ]
 const keywords: Partial<Record<SettingsRoute, string>> = {
   '': 'import export html bookmarks manage profile name account sidebar spaces',
+  manageProfile: 'edit change profile name icon avatar image picture spaces rename',
+  autofill: 'manage forms addresses payments',
+  passwords: 'manage passwords fill credentials logins username',
+  payments: 'autofill credit debit cards fill payments',
+  addresses: 'autofill fill saved contact phone number email street shipping zip code',
   privacy: 'cookie banners ad blockers tracker',
   security:
     'secure dns service provider https encryption ads trackers protection boosts cloudflare google',
@@ -77,12 +85,20 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   help: 'version updates report issue chromium build privacy',
 }
 function parent(route: SettingsRoute): SettingsRoute | undefined {
+  if (route === 'manageProfile') return ''
+  if (route === 'payments' || route === 'addresses' || route === 'passwords') return 'autofill'
   if (route === 'searchEngines') return 'search'
   if (route === 'content' || route === 'security' || route === 'clearBrowserData') return 'privacy'
   if (route === 'handlers' || route.startsWith('content/')) return 'content'
   return
 }
-function Section(props: SectionProps) {
+function Section(props: SectionProps & { pageId: string }) {
+  if (
+    props.route === 'manageProfile' ||
+    props.route === 'autofill' ||
+    parent(props.route) === 'autofill'
+  )
+    return <ProfileSettings {...props} />
   if (props.route === 'search' || props.route === 'searchEngines')
     return <SearchEngineSection {...props} />
   if (props.route === 'privacy' || parent(props.route)) return <Privacy {...props} />
@@ -106,7 +122,7 @@ function Results({ query, go }: { query: string; go: SectionProps['go'] }) {
         <Jump
           key={route}
           label={settingsPages[route]}
-          detail={parent(route) ? settingsPages[parent(route)!] : undefined}
+          detail={parent(route) !== undefined ? settingsPages[parent(route)!] : undefined}
           action={() => go(route)}
         />
       ))}
@@ -123,13 +139,13 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
   const [scrolled, scroll] = useState(false)
   const origin = siteSettingsOrigin(page.url)
   const up = origin ? 'content/all' : parent(route)
-  const active = origin ? 'privacy' : up ? (parent(up) ?? up) : route
+  const active = origin ? 'privacy' : up !== undefined ? (parent(up) ?? up) : route
   function go(next: SettingsRoute) {
     reset()
     openSettingsRoute(page, next)
   }
   function back() {
-    if (!up) return
+    if (up === undefined) return
     const stack = get().webUIHistory[page.id]
     if (stack?.entries[stack.index - 1]?.url === settingsURL(up)) void guestAction('back', page)
     else go(up)
@@ -138,7 +154,8 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
     reset()
     content.current?.scrollTo(0, 0)
     if (current().page?.id !== page.id || get().panel || !get().focused) return
-    if (up) content.current?.querySelector<HTMLButtonElement>('.ws-up')?.focus({ preventScroll: true })
+    if (up !== undefined)
+      content.current?.querySelector<HTMLButtonElement>('.ws-up')?.focus({ preventScroll: true })
     else if ((root.current?.clientWidth ?? 0) > 980) input.current?.focus({ preventScroll: true })
   }, [route, page.id, origin, reload])
   useLayoutEffect(() => {
@@ -202,14 +219,14 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
       <div className="history-swipe" aria-hidden="true">
         <ArrowLeft size={22} strokeWidth={2.25} />
       </div>
-      <WebHeader title="Settings" frame={frame} raised={scrolled || (!search && !!up)} />
+      <WebHeader title="Settings" frame={frame} raised={scrolled || (!search && up !== undefined)} />
       <div className="ws-body">
         {!narrow && menu}
         <main ref={content} onScroll={(e) => scroll(e.currentTarget.scrollTop > 0)}>
           <div className="ws-column">
             {search ? (
               <Results query={query} go={go} />
-            ) : up ? (
+            ) : up !== undefined ? (
               <article className="ws-card ws-subpage">
                 <div className="ws-row ws-toprow">
                   <button
@@ -229,11 +246,23 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
                 {origin ? (
                   <SiteDetails key={origin + profile.id + reload} profile={profile} origin={origin} />
                 ) : (
-                  <Section key={route + profile.id + reload} route={route} profile={profile} go={go} />
+                  <Section
+                    pageId={page.id}
+                    key={route + profile.id + reload}
+                    route={route}
+                    profile={profile}
+                    go={go}
+                  />
                 )}
               </article>
             ) : (
-              <Section key={route + profile.id + reload} route={route} profile={profile} go={go} />
+              <Section
+                pageId={page.id}
+                key={route + profile.id + reload}
+                route={route}
+                profile={profile}
+                go={go}
+              />
             )}
           </div>
         </main>

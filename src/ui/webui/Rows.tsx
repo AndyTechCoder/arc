@@ -13,11 +13,23 @@ export function editProfile(id: string, edit: (p: Profile) => void) {
   })
 }
 
-type RowProps = { label: string; detail?: ReactNode; icon?: LucideIcon; children?: ReactNode }
-function Title({ label, detail, icon: Icon }: RowProps) {
+type RowProps = {
+  label: string
+  detail?: ReactNode
+  icon?: LucideIcon
+  avatar?: string
+  children?: ReactNode
+}
+function Title({ label, detail, icon: Icon, avatar }: RowProps) {
   return (
     <>
-      {Icon && <Icon className="ws-icon" size={19} />}
+      {avatar ? (
+        <span className="ws-avatar" aria-hidden="true">
+          {avatar}
+        </span>
+      ) : (
+        Icon && <Icon className="ws-icon" size={19} />
+      )}
       <span className="ws-name">
         {label}
         {detail && <span className="ws-detail">{detail}</span>}

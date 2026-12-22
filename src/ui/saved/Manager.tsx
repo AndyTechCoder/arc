@@ -254,7 +254,7 @@ function Manager({ start, initial }: { start: ManagerInfo; initial: ManagerView 
       <main>
         {!passwords && (
           <div className="page-title">
-            <button aria-label="Back to Profiles" className="icon" onClick={() => manager.close()}>
+            <button aria-label="Back" className="icon" onClick={() => manager.close()}>
               <ArrowLeft size={17} />
             </button>
             {addresses ? 'Addresses and more' : 'Payments'}

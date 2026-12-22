@@ -55,10 +55,12 @@ export function trackField(
     if (!params.isEditable || !hit || params.frame !== hit.frame || performance.now() - hit.time > 1800)
       return
     const { field, token, url, frame } = hit
+    const section = isAddress(field) ? 'addresses' : isCard(field) ? 'cards' : 'passwords'
     const live = () =>
       !ctx.window.isDestroyed() &&
       !guest.isDestroyed() &&
       !!active() &&
+      ctx.store.data.profiles.some((p) => p.id === profileId && !p.disabledFill?.includes(section)) &&
       target === hit &&
       performance.now() - hit.time < 3 * 60_000 &&
       hostOfGuest(guest) === ctx.window.webContents &&
@@ -93,15 +95,7 @@ export function trackField(
     return {
       label: field === 'password' ? 'Select password' : 'Fill ' + fieldNames[field] + '…',
       click: () => {
-        if (live() && ctx.window.isFocused())
-          openManager(
-            ctx,
-            {
-              profileId,
-              section: isAddress(field) ? 'addresses' : isCard(field) ? 'cards' : 'passwords',
-            },
-            action,
-          )
+        if (live() && ctx.window.isFocused()) openManager(ctx, { profileId, section }, action)
       },
     }
   }
