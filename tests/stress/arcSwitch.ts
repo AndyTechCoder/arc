@@ -67,6 +67,9 @@ async function main() {
       }
     }
     writeFileSync(path, JSON.stringify(sidebar))
+    const older = 'StorableSidebar.2026-03-11-09-10-12-858.json'
+    const review = process.argv.includes('--review')
+    if (review) writeFileSync(join(root, older), JSON.stringify(sidebar))
     const archived = JSON.parse(readFileSync(a, 'utf8')).items[0]
     writeFileSync(
       a,
@@ -88,7 +91,9 @@ async function main() {
     const before = hash()
     const store = new WorkspaceStore(home)
     lib = new LibraryDB(home)
-    const ticket = randomUUID()
+    let ticket = randomUUID()
+    const versions = review ? [older, 'StorableSidebar.json', older] : []
+    let expected = 'StorableSidebar.json'
     const worker = new Worker(resolve('dist/arc-switch.cjs'), {
       workerData: { root, standard: join(temp, 'live'), preferences: '', ticket, setup: true },
       resourceLimits: { maxOldGenerationSizeMb: 1200 },
@@ -111,6 +116,16 @@ async function main() {
             assert.equal(profiles[0].counts.history, nvis)
             assert.equal(profiles[0].counts.downloads, ndownload + 1)
             assert.equal(profiles[0].counts.archive, narc)
+            assert.equal(m.preview.ticket, ticket)
+            assert.equal(m.preview.sidebarFile, expected)
+            const next = versions.shift()
+            if (next) {
+              assert(m.preview.sidebarVersions?.some((v) => v.name === next))
+              ticket = randomUUID()
+              expected = next
+              worker.postMessage({ sidebar: next, ticket })
+              return
+            }
             worker.postMessage({
               choice: {
                 ticket,

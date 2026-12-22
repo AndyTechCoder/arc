@@ -942,3 +942,13 @@ Run `ARC_BENCHMARK_TABS=20000 npm run test:e2e -- largeSidebar.spec.ts --grep 'l
 Arc’s docked Mac controls were centered near (20, 24), (43, 24) and (66, 24) in the reference. At rest the dark sidebar showed approximately RGB (107, 107, 104) over (50, 50, 50). The floating controls move in with the panel. The recreation keeps the native AppKit controls for the docked state and sets their position after a visibility change. The tint and hover region are estimates.
 
 The Arc Easel importer keeps text ranges as UTF-16 offsets. The editor, published HTML and portable JSON share a run layout for overlapping emphasis, links, lists and headings. A desktop test edits and reimports a board, follows a link and checks both copies after restart.
+
+### 0.6.0 · Sidebar recovery and Easel previews
+
+The 1.178.2 Mac app includes the timestamp pattern `yyyy-MM-dd-HH-mm-ss-SSS`. Switch from Arc lists up to 24 dated StorableSidebar copies, sorted by that timestamp. An intact current file wins. Automatic recovery tries up to five recent copies within a combined 96 MiB budget, then the Markdown export. A person can review another version before importing. A failed rescan leaves the previous preview and import ticket usable. These limits and the alternative separators are choices in this implementation.
+
+`npm run test:switch -- limits --review` generates a private test folder with a million visits, 29,990 extra pins, 120,000 archived tabs and two sidebar versions. The test switches the preview three times, checks each preview identifier, imports the selected copy and verifies the new database and sidebar after relaunch. It also checks the size, modification time and digest of each source file.
+
+Arc’s exported Easel viewer distinguishes the card’s source link from the player URL. This build retains both, the card dimensions and browser objects. A board can be viewed offline. Opening a supported player or a webpage creates a separate, temporary Chromium view inside the board. The browser test uses a local video to verify playback, navigation and teardown. A remote host can still refuse embedded playback.
+
+The Space slide keeps the moving row selectable through its leading edge. Row actions appear after the slide. On Mac the window now checks the actual button positions after the title bar lays out. The 1× welcome title uses its vector outlines on a canvas when stationary. Retina and animated frames continue to use SVG.
