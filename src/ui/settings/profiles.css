@@ -1,15 +1,10 @@
 .settings-body.profiles-settings {
   padding-bottom: 12px;
 }
-/* The system face has the right advances at regular weight. On Retina
-   retain those advances when matching the brighter text in Dark Mode. */
 @media (min-resolution: 1.5dppx) {
-  .app.settings.mac .profiles-settings {
-    -webkit-font-smoothing: auto;
-    font-weight: 400;
-  }
-  .app.settings.mac.dark .profiles-settings :is(p, .pref-field, .profile-list > div) {
-    -webkit-text-stroke-width: 0.11px;
+  .app.settings.mac .profile-data .pref-action span {
+    position: relative;
+    top: 1px;
   }
   .app.settings.mac .profile-list h3 {
     font-weight: 650;

@@ -794,6 +794,14 @@ test('Settings retains point geometry at double backing scale in both desktop ap
         await expect(tab).toHaveAttribute('aria-selected', 'true')
         await p.mouse.move(50, 112)
         expect(await tab.boundingBox()).toMatchObject({ y: 32, height: 48 })
+        if (process.platform === 'darwin' && name !== 'Shortcuts') {
+          // A change in the width of the actual SF labels can move a
+          // dark-mode control even while the enclosing card stays put.
+          const label = p.locator('.settings-body .pref-name').first()
+          await expect(label).toHaveCSS('font-weight', '400')
+          await expect(label).toHaveCSS('-webkit-font-smoothing', 'auto')
+          await expect(label).toHaveCSS('-webkit-text-stroke-width', dark ? '0.11px' : '0px')
+        }
         const { data } = await session.send('Page.captureScreenshot', {
           format: 'png',
           fromSurface: true,

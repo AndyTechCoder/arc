@@ -53,6 +53,25 @@
 .app.settings.mac.dark {
   font-weight: 475;
 }
+/* The 13 pt SF labels on Retina use regular advances in both appearances.
+   A heavier face widens the long dark labels by as much as 6.5 pt. */
+@media (min-resolution: 1.5dppx) {
+  .app.settings.mac .profiles-settings,
+  .app.settings.mac :is(.advanced-settings, .general-settings) > .pref-card,
+  .app.settings.mac .advanced-actions button {
+    -webkit-font-smoothing: auto;
+    font-weight: 400;
+    letter-spacing: normal;
+  }
+  .app.settings.mac.dark .profiles-settings :is(p, .pref-field, .profile-list > div),
+  .app.settings.mac.dark :is(.advanced-settings, .general-settings) > .pref-card .pref-field,
+  .app.settings.mac.dark .advanced-actions button {
+    -webkit-text-stroke-width: 0.11px;
+  }
+  .app.settings.mac .advanced-actions button {
+    padding-top: 2px;
+  }
+}
 .app.settings::before,
 .app.settings::after {
   display: none;
