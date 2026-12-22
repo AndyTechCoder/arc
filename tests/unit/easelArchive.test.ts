@@ -69,7 +69,8 @@ test('Arc viewer geometry, layer order, title and attached pictures import as ed
   assert.equal(doc.palette, 'vibrant')
   assert.equal(doc.profileId, 'default')
   assert.equal(data.images.length, 1)
-  assert.equal(data.flattened, 2)
+  assert.equal(data.flattened, 1)
+  assert.deepEqual(doc.objects[5].embed, { type: 'browser' })
   assert.deepEqual(
     doc.objects.map((o) => o.kind),
     ['ellipse', 'image', 'arrow', 'link', 'text', 'link'],
@@ -222,4 +223,38 @@ test('older Arc Rebuilt object arrays remain editable, and embedded HTML is neve
   assert.equal(data.documents[0].objects[0].fontSize, 12)
   assert.throws(() => json({ objects: [{ frame, content: { type: 'unknown' } }] }), /No readable/)
   assert.throws(() => zip({ 'index.html': strToU8('<div>Test</div>') }), /No readable/)
+})
+
+test('browser, video and unsupported players retain addresses and sizes through two exports', () => {
+  const size = { width: 1920, height: 1080 }
+  const objects = [
+    { type: 'browser', url: 'https://example.net/map', title: 'Map' },
+    {
+      type: 'link',
+      source: 'https://example.net/article',
+      title: 'History',
+      video: { url: 'https://youtu.be/AbC1234-_5z?t=2m30s', size },
+    },
+    {
+      type: 'link',
+      source: 'https://example.net/weather',
+      video: { url: 'https://example.net/stream', size: { width: -100, height: 2 } },
+    },
+    { type: 'link', source: 'https://example.net', video: { url: 'file:///var/boards/demo.mov' } },
+    { type: 'browser', url: 'arc://settings' },
+  ].map((content, zIndex) => ({ frame, zIndex, content }))
+  const result = json({ objects })
+  assert.equal(result.flattened, 2)
+  let board = result.documents[0]
+  for (let i = 0; i < 3; i++) {
+    assert.equal(board.objects.length, 4)
+    const [browser, player, live, invalid] = board.objects
+    assert.deepEqual(browser.embed, { type: 'browser' })
+    assert.equal(browser.href, 'https://example.net/map')
+    assert.deepEqual(player.embed, { type: 'video', url: 'https://youtu.be/AbC1234-_5z?t=2m30s', size })
+    assert.equal(player.href, 'https://example.net/article')
+    assert.deepEqual(live.embed, { type: 'video', url: 'https://example.net/stream', size: undefined })
+    assert.equal(invalid.embed, undefined)
+    board = json(portableBoard(board, new Map())).documents[0]
+  }
 })

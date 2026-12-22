@@ -316,6 +316,7 @@ export type EaselObject = {
   color: string
   text?: string
   formats?: EaselFormat[]
+  embed?: { type: 'browser' } | { type: 'video'; url: string; size?: { width: number; height: number } }
   href?: string
   points?: number[][]
   fontSize?: number

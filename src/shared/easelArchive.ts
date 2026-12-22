@@ -5,6 +5,7 @@ import type { Easel, EaselObject, ID } from './types'
 import { documentSource } from './documentLinks'
 import { webURL } from './urls'
 import { readFormats } from './easelText'
+import { videoPlayer } from './easelEmbed'
 
 // Archives are untrusted. Import data only. No scripts, pages, local IDs,
 // selectors, absolute file names, or previously authorized live sessions.
@@ -174,8 +175,20 @@ function itemFrom(o: Dict, asset: Asset, stats: ImportedEasels): EaselObject | u
     const image = asset(normalized ? dict(c.image).src : c.image)
     const favicon = asset(normalized ? dict(c.favicon).src : c.favicon)
     const description = string(c.description).slice(0, 1024) || undefined
-    if (kind === 'browser' || c.video) stats.flattened++
-    return { ...base, kind: 'link', text, href, image, favicon, description, color: '#3139fb' }
+    let embed: EaselObject['embed']
+    const details = dict(normalized ? c.video : c.embed)
+    if (kind === 'browser' || (!normalized && details.type === 'browser')) embed = { type: 'browser' }
+    else if (normalized ? c.video : details.type === 'video') {
+      const url = site(details.url)
+      if (url) {
+        const { width, height } = dict(details.size)
+        const valid = (n: unknown): n is number => finite(n) && n > 0 && n <= 32768
+        const size = valid(width) && valid(height) ? { width, height } : undefined
+        embed = { type: 'video', url, size }
+      }
+      if (!url || !videoPlayer(url)) stats.flattened++
+    }
+    return { ...base, kind: 'link', text, href, image, favicon, description, embed, color: '#3139fb' }
   }
   return
 }

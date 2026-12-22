@@ -59,9 +59,21 @@ export function portableBoard(doc: Easel, images: ReadonlyMap<string, string>) {
       return { type: 'image', src: p?.src, altText: item.alt }
     }
     if (kind === 'link') {
+      const address = webURL(item.href ?? '')?.href
+      if (item.embed?.type === 'browser')
+        return {
+          type: 'browser',
+          url: address,
+          title: item.text,
+          image: picture(item.image),
+          favicon: picture(item.favicon),
+          description: item.description,
+        }
+      const movie = item.embed?.type === 'video' && webURL(item.embed.url) ? item.embed : undefined
       return {
         type: 'link',
-        source: webURL(item.href ?? '')?.href,
+        source: address,
+        video: movie ? { url: movie.url, size: movie.size } : undefined,
         title: item.text,
         description: item.description,
         image: picture(item.image),
