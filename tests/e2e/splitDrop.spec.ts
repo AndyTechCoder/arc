@@ -327,12 +327,14 @@ async function narrowRows(d: Desktop, overflow = false) {
       false,
     ).sleeping = true
   }
-  const dest = openTab(data, d.url + 'next', { spaceId: space.id, zone: 'today' }, 'Italian Gardens')
+  const dest = openTab(
+    data,
+    d.url + (overflow ? 'split-title' : 'next'),
+    { spaceId: space.id, zone: 'today' },
+    overflow ? 'Cra - Free, open-source' : 'Italian Gardens',
+  )
   const src = openTab(data, d.url, { spaceId: space.id, zone: 'today' }, 'Hotel de Russie')
-  if (overflow) {
-    dest.pages[0].title = 'Cra - Free, open-source'
-    dest.sleeping = true
-  }
+  if (overflow) dest.sleeping = true
   await d.shutdown()
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
   await d.launch()
@@ -469,6 +471,18 @@ test('a sidebar split leaves the bottom row anchored throughout release and clea
   await expect(mask.locator('.side-row')).toHaveCount(0)
   await expect(target).toHaveCSS('opacity', '1')
   expect((await end.boundingBox())!.y).toBeCloseTo(original.y, 0)
+  const labels = target.locator('.pane-chip .truncate')
+  await expect(labels).toHaveText(['Cra - Free, open-source', 'Wikipedia'])
+  // With 19 points for each label, both initial letters need to give
+  // way to the ellipsis. Keep the full title for VoiceOver and tooltips.
+  expect(
+    await labels.evaluateAll((nodes) =>
+      nodes.map((el) => [el.getBoundingClientRect().width, getComputedStyle(el, '::before').display]),
+    ),
+  ).toEqual([
+    [19, 'inline-block'],
+    [19, 'inline-block'],
+  ])
   await d.snap(info.outputPath('split-188-joined.png'))
 })
 

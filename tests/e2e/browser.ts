@@ -526,6 +526,9 @@ export const test = base.extend<Fixtures>({
           'Content-Disposition': 'attachment; filename=Rome.txt',
         })
         res.end('Travel journal')
+      } else if (uri === '/split-title') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(webpage('Cra - Free, open-source'))
       } else if (uri === '/favicon.ico') {
         res.writeHead(204)
         res.end()

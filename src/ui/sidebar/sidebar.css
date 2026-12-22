@@ -1182,6 +1182,13 @@
   flex: 1;
   text-align: left;
 }
+/* Chromium always paints the first inline box, even when only the
+   ellipsis fits. Give it a zero-width box so a narrow chip can drop
+   the whole initial letter without clipping one of the three dots. */
+.pane-chip .truncate::before {
+  content: '';
+  display: inline-block;
+}
 .side-row.split-tab .pane-archive {
   margin: 0 -4px 0 -7px;
 }
