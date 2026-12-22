@@ -179,6 +179,7 @@ export interface Profile {
   extensionShortcuts?: Record<string, string>
   suggest?: boolean
   askDownload?: boolean
+  downloadPDFs?: boolean
   noteProvider?: 'Confluence Page' | 'Google Doc' | 'Notion Page' | 'Word Doc'
 }
 

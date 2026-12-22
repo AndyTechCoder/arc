@@ -80,6 +80,7 @@ export function writeArcFolder(root: string, extra = 0) {
       per_host_zoom_levels: { x: { 'work.example': { zoom_level: 1 } } },
     },
     download: { prompt_for_download: true },
+    plugins: { always_open_pdf_externally: true },
     extensions: {
       pinned_extensions: [arcAddon],
       pinned_by_default: true,

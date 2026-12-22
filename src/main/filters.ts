@@ -15,6 +15,7 @@ import type { Preferences } from '../shared/types'
 import type { Requests } from '../shared/bridge'
 import { isIP } from 'node:net'
 import { join } from 'node:path'
+import { pdfAttachment } from '../shared/pdf'
 import { webURL } from '../shared/urls'
 import type { WorkspaceStore } from './storage'
 
@@ -141,8 +142,15 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
       const policy = []
       if (blocked('javascript')) policy.push("script-src 'none'", "worker-src 'none'")
       if (blocked('images')) policy.push("img-src 'none'")
-      if (!policy.length) return callback({})
-      const headers = request.responseHeaders
+      // Never turn a hidden frame, resource fetch or preview into a download.
+      const attachment =
+        profile.downloadPDFs === true &&
+        request.resourceType === 'mainFrame' &&
+        request.method !== 'HEAD'
+          ? pdfAttachment(request.responseHeaders, request.statusCode)
+          : undefined
+      if (!policy.length) return callback(attachment ? { responseHeaders: attachment } : {})
+      const headers = attachment ?? request.responseHeaders
       const name =
         Object.keys(headers).find((k) => k.toLowerCase() === 'content-security-policy') ??
         'Content-Security-Policy'

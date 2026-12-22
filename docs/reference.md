@@ -852,6 +852,12 @@ A synthetic pinch in Chromium checks temporary magnification, sidebar position, 
 
 A magnified document has a smaller, movable visual viewport over its original layout. Capture, Zap and the selector picker hit-test in document coordinates. Link previews, Peek and nested frame menus map visible bounds back to the current page pane. A Live Capture remembers the original layout size and CSS crop so its responsive page does not reflow to the size of the magnified selection. The checks combine 110% page zoom with an off-center pinch. The frame menu fixture also scales the outer frame to 125% with CSS and verifies a pixel from the nested image.
 
+## PDF documents
+
+In the 1.178.2 image, the settings resources (20515 and 20516) bind the two PDF radio buttons to `plugins.always_open_pdf_externally` and register `content/pdfDocuments`. The English resources include the description (5891), **Download PDFs** (5892), **Open PDFs in $AppName$** (826) and the page title (38249). The switch imports the boolean per Profile.
+
+For top-level HTTP and HTTPS documents served as `application/pdf`, **Download PDFs** turns an inline response into a download while preserving the original body, filename parameters and site policies. A test server verifies one POST for a generated PDF, the exact saved bytes, the filename, an ordinary HTML page ending in .pdf and a return to the inline viewer. Downloads initiated by the server stay downloads. This choice leaves embedded resources, range requests and local files alone.
+
 ## Local documents
 
 The [Arc field notes](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) describe local HTML in the Command Bar, a file-based movie in Little Arc, and Picture in Picture over a local video. Arc Rebuilt keeps ⌘O for promoting a page into a Space. It adds an Open File action to the Command Bar and asks for confirmation in a file picker when the input is a path. This is a deliberate difference from automatic navigation to typed file URLs.

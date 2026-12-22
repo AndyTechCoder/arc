@@ -7,6 +7,7 @@ export const settingsPages = {
   content: 'Site settings',
   'content/all': 'All sites',
   'content/zoomLevels': 'Zoom levels',
+  'content/pdfDocuments': 'PDF documents',
   'content/location': 'Location',
   'content/camera': 'Camera',
   'content/microphone': 'Microphone',

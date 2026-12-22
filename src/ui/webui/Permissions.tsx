@@ -22,6 +22,9 @@ import {
   Network,
   Piano,
   SlidersHorizontal,
+  Download,
+  FileText,
+  PanelsTopLeft,
   ZoomIn,
   Type,
   X,
@@ -413,9 +416,49 @@ function AllSites({ profile: p }: SectionProps) {
     </>
   )
 }
+function pdfLabel(download?: boolean) {
+  return download ? 'Download PDFs' : 'Open PDFs in Arc'
+}
+
+function PDFDocuments({ profile }: SectionProps) {
+  return (
+    <>
+      <p className="ws-explanation">
+        Sites sometimes publish PDFs, like documents, contracts, and forms
+      </p>
+      <h3>Default behavior</h3>
+      <span className="ws-explanation">
+        Sites automatically follow this setting when you visit them.
+      </span>
+      <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
+        {[true, false].map((download) => {
+          const Icon = download ? Download : PanelsTopLeft
+          return (
+            <label className="ws-row" key={String(download)}>
+              <input
+                type="radio"
+                name="pdf-documents"
+                checked={!!profile.downloadPDFs === download}
+                onChange={() =>
+                  editProfile(profile.id, (p) => {
+                    p.downloadPDFs = download
+                  })
+                }
+              />
+              <Icon size={20} aria-hidden />
+              {pdfLabel(download)}
+            </label>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
 export function Permissions(props: SectionProps) {
   const { profile, route, go } = props
   if (route === 'content/all') return <AllSites {...props} />
+  if (route === 'content/pdfDocuments') return <PDFDocuments {...props} />
   if (route === 'content/zoomLevels') {
     const sites = zoomExceptions(profile)
     if (!sites.length) return <p className="ws-explanation">No sites added</p>
@@ -448,6 +491,12 @@ export function Permissions(props: SectionProps) {
           action={() => go('content/all')}
         />
         <Jump icon={ZoomIn} label="Zoom levels" action={() => go('content/zoomLevels')} />
+        <Jump
+          icon={FileText}
+          label="PDF documents"
+          detail={pdfLabel(profile.downloadPDFs)}
+          action={() => go('content/pdfDocuments')}
+        />
       </Group>
       <h3>Permissions</h3>
       {categories.map((category) => (

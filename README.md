@@ -158,6 +158,8 @@ Open **Settings → Advanced → More Settings…** or type `arc://settings` in 
 
 In **More Settings → Appearance**, choose the default **Page zoom** for this Profile. Use ⌘+ and ⌘− to change a site, or ⌘0 to return to the Profile default. **Zoom levels** lists the sites you’ve changed. A pinch on the page zooms in temporarily without changing the saved percentage.
 
+For web PDFs, choose **More Settings → Privacy and security → Site settings → PDF documents**. Each Profile can open PDFs in Arc or download them. Sites can still supply an attachment. You can always open a saved PDF from Finder.
+
 Under **More Settings → Performance**, Energy Saver turns on at 20% battery while unplugged. You can choose to use it whenever your computer is unplugged or turn it off. [What it changes](docs/reference.md#battery-saver)
 
 When a site asks to open mail, phone or music links, choose **Open** for this request or **Always open** to remember the receiving app. You can [change your choice](docs/privacy.md#links-to-other-apps) under the site lock.

@@ -285,6 +285,11 @@ export function profilePreferences(
     changes.askDownload = !!dict(prefs.download).prompt_for_download
     count++
   }
+  const pdf = dict(prefs.plugins).always_open_pdf_externally
+  if (typeof pdf === 'boolean') {
+    changes.downloadPDFs = pdf
+    count++
+  }
   if (dict(prefs.search).suggest_enabled === false) {
     changes.suggest = false
     count++
