@@ -6,6 +6,7 @@ import { type SwitchExtension } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
+import { activeSites } from '../../shared/activeSites'
 import { familyName, fontSize, type PageFonts } from '../../shared/pageFonts'
 import { zoomSteps } from '../../shared/pageZoom'
 import { type SourceFolder, label, directoryName } from './files'
@@ -370,6 +371,19 @@ export function profilePreferences(
       ;(target.permissions ??= {})[name] = 'deny'
       if (name === 'sound') target.muted = true
     }
+  }
+  const memory = dict(dict(prefs.performance_tuning).tab_discarding)
+  // Older Profiles have a list. A present exceptions_with_time dictionary
+  // supersedes that list, even if the user has since cleared it. Ignore
+  // organization policy and all timestamps.
+  const active = activeSites(
+    memory.exceptions_with_time === undefined
+      ? list(memory.exceptions)
+      : Object.keys(dict(memory.exceptions_with_time)),
+  )
+  if (active.length) {
+    changes.activeSites = active
+    count += active.length
   }
   const web = dict(dict(prefs.webkit).webprefs)
   const fonts: PageFonts = {}

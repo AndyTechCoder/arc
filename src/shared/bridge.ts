@@ -315,6 +315,7 @@ export interface Requests {
   bootstrap: [undefined, Bootstrap]
   browserInfo: [undefined, BrowserInfo]
   fontFamilies: [undefined, string[]]
+  activeSiteChoices: [{ profileId: ID }, string[]]
   listening: [undefined, void]
   openSettingsManager: [ID, boolean]
   openManager: [{ profileId: ID; section: import('./savedData').ManagerSection }, void]

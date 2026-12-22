@@ -10,6 +10,7 @@ import { openURL } from '../browser/navigation'
 import { execute, settings } from '../browser/actions'
 import { preference } from '../settings/Fields'
 import { notifyError, request, useUI } from '../store'
+import { ActiveSites } from './ActiveSites'
 import { FontOptions } from './Fonts'
 import { editProfile, Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
 
@@ -255,6 +256,7 @@ export function Other(props: SectionProps) {
                 </select>
               </Row>
             )}
+            <ActiveSites profile={p} />
             <Jump label="Task manager" action={() => execute('taskManager')} />
           </Group>
           <Group title="Power">

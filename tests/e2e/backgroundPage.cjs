@@ -10,6 +10,7 @@ const {
   ARC_SECOND_TAB: second,
   ARC_PREVIEW_ID: page,
   ARC_CPU_EDITOR: editor,
+  ARC_CPU_KEPT: kept,
 } = process.env
 if (
   app.isPackaged ||
@@ -55,7 +56,8 @@ async function run() {
   const select = (id) => shell.executeJavaScript(`document.querySelector('[data-item="${id}"]').click()`)
   if (editor) {
     if (!/^[a-z0-9-]+$/.test(editor)) throw Error('Missing editor tab')
-    await highCPU(guest, loaded, select)
+    if (!/^[a-z0-9-]+$/.test(kept)) throw Error('Missing exempt tab')
+    await highCPU(guest, loaded, select, shell)
     app.quit()
     return
   }
@@ -113,7 +115,7 @@ app
 
 // Keep the actual browser clock, process ownership and lifecycle events.
 // Substitute only CPU samples to avoid burning a core for a minute in CI.
-async function highCPU(guest, loaded, select) {
+async function highCPU(guest, loaded, select, shell) {
   const events = `window.events=[]
   for(const name of ['freeze','resume'])document.addEventListener(name,()=>{
     events.push(name)
@@ -132,6 +134,9 @@ async function highCPU(guest, loaded, select) {
   guest.on('console-message', (event) => {
     if (event.message === 'fixture frozen') frozen = true
   })
+  await select(kept)
+  const exempt = await loaded(url + 'keep')
+  await exempt.executeJavaScript(events)
   await select(editor)
   const editing = await loaded(url + 'editor')
   await editing.executeJavaScript(events)
@@ -148,13 +153,14 @@ async function highCPU(guest, loaded, select) {
   await until(
     async () =>
       (await guest.executeJavaScript('document.hidden')) &&
+      (await exempt.executeJavaScript('document.hidden')) &&
       (await editing.executeJavaScript('document.hidden')),
-    'two background tabs',
+    'three background tabs',
   )
   const original = app.getAppMetrics.bind(app)
   const pid = guest.getOSProcessId()
   const counter = Number.isFinite(original().find((m) => m.pid === pid)?.cpu.cumulativeCPUUsage)
-  const ids = new Set([pid, editing.getOSProcessId(), active.getOSProcessId()])
+  const ids = new Set([pid, editing.getOSProcessId(), active.getOSProcessId(), exempt.getOSProcessId()])
   let samples = 0
   const start = performance.now()
   app.getAppMetrics = () => {
@@ -170,6 +176,16 @@ async function highCPU(guest, loaded, select) {
   const still = await Promise.race([pending.then(() => false), pause(350, true)])
   const editorEvents = await Promise.race([editing.executeJavaScript('events'), pause(500, 'frozen')])
   const activeEvents = await active.executeJavaScript('events')
+  const keptEvents = await Promise.race([exempt.executeJavaScript('events'), pause(500, 'frozen')])
+  // Adding a site resumes a previously frozen page without selecting it.
+  await shell.executeJavaScript(`(async () => {
+    const {revision}=await window.arc.request('bootstrap')
+    window.arc.commit(revision,[{op:'replace',path:['profiles',0,'activeSites'],value:['127.0.0.1']}])
+  })()`)
+  const resumedHidden = await Promise.race([
+    guest.executeJavaScript('document.hidden && events.includes("resume")'),
+    pause(4500, false),
+  ])
   await select(first)
   await until(() => guest.executeJavaScript('!document.hidden'), 'resumed page')
   const retained =
@@ -183,6 +199,8 @@ async function highCPU(guest, loaded, select) {
         still,
         activeEvents,
         editorEvents,
+        keptEvents,
+        resumedHidden,
         retained,
         events: await guest.executeJavaScript('events'),
         detached: !guest.debugger.isAttached(),

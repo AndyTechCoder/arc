@@ -1,8 +1,16 @@
-import { app, type WebContents } from 'electron'
+import { app, webContents, type WebContents } from 'electron'
 import { sampleBackground, sampleInterval, sustainedCPU, type CPUHistory } from '../shared/backgroundCPU'
 import { keepAlive } from '../shared/pageRetention'
 import { webURL } from '../shared/urls'
-import { fromGuest, windows, whenDestroyed, whenMoved, whenMainNavigation } from './windows'
+import { launches, guestPreferences } from './guestInfo'
+import {
+  fromGuest,
+  type WindowContext,
+  windows,
+  whenDestroyed,
+  whenMoved,
+  whenMainNavigation,
+} from './windows'
 import { rendererProcesses } from './renderers'
 import { downloading } from './downloads'
 
@@ -110,6 +118,51 @@ function protectedPages() {
   return ids
 }
 
+// The list in Performance contains only loaded, ordinary web pages belonging
+// to this Profile. Do not enumerate private windows, unreopened imports,
+// extension views, local documents or the contents of another workspace.
+export function activeSiteChoices(ctx: WindowContext, { profileId }: { profileId: string }) {
+  if (ctx.options.mode !== 'browser' || !ctx.store.data.profiles.some((p) => p.id === profileId))
+    return []
+  const visits = new Map<string, number>()
+  for (const item of Object.values(ctx.store.data.items)) {
+    if (item.kind === 'tab' && !item.sleeping)
+      for (const page of item.pages) visits.set(page.id, item.lastActive)
+  }
+  const sites = new Map<string, number>()
+  for (const id of guestPreferences.keys()) {
+    const guest = webContents.fromId(id)
+    if (!guest || guest.isDestroyed() || guest.isCrashed()) continue
+    const owner = fromGuest(guest)
+    const source = launches.get(guest)
+    if (
+      owner?.store !== ctx.store ||
+      owner.options.mode !== 'browser' ||
+      source?.profileId !== profileId ||
+      !visits.has(source.pageId)
+    )
+      continue
+    const host = webURL(guest.getURL())?.hostname
+    if (!host) continue
+    sites.set(host, Math.max(sites.get(host) ?? 0, visits.get(source.pageId) ?? 0))
+  }
+  return [...sites].sort((a, b) => b[1] - a[1]).map(([host]) => host)
+}
+
+function excepted(ctx: WindowContext, guest: WebContents, url: string) {
+  const profileId = launches.get(guest)?.profileId
+  return keepAlive(url, ctx.store.data.profiles.find((p) => p.id === profileId)?.activeSites)
+}
+
+export function refreshActiveSites(ctx: WindowContext) {
+  // Don't leave a process frozen for another sampler interval after a
+  // new exception was added in this or another regular window.
+  for (const guest of hidden) {
+    if (guest.isDestroyed() || fromGuest(guest)?.store !== ctx.store) continue
+    if (excepted(ctx, guest, guest.getURL())) void resumeBackgroundPage(guest)
+  }
+}
+
 function eligible(guest: WebContents, page: Activity, protect: Set<string>) {
   const ctx = fromGuest(guest)
   if (
@@ -133,7 +186,7 @@ function eligible(guest: WebContents, page: Activity, protect: Set<string>) {
   )
     return false
   const url = guest.getURL()
-  return !!webURL(url) && !keepAlive(url)
+  return !!webURL(url) && !excepted(ctx, guest, url)
 }
 
 function sample() {

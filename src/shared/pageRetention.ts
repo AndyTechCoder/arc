@@ -1,3 +1,4 @@
+import { alwaysActive } from './activeSites'
 import { documentURL, webURL } from './urls'
 import type { ID, Tab, Workspace } from './types'
 
@@ -26,9 +27,10 @@ const sites: Record<string, readonly string[]> = {
   'outlook.live': ['mail', 'calendar'],
 }
 
-export function keepAlive(address: string) {
+export function keepAlive(address: string, rules?: readonly string[]) {
   const url = webURL(address)
   if (!url) return false
+  if (alwaysActive(url, rules)) return true
   const host = url.hostname.replace(/^www\./, '')
   if (
     /^(?:(?:dev|stg)\.)?notion\.so$/.test(host) ||
@@ -126,11 +128,17 @@ export function pagesToSleep(
   const minutes = savingPower ? Math.min(5, data.settings.sleepMinutes) : data.settings.sleepMinutes
   if (!(minutes > 0) || !Object.keys(awake).length) return ids
   const before = now - minutes * 60000
+  const rules = new Map(data.profiles.map((profile) => [profile.id, profile.activeSites]))
   walk(data, (tab, owner) => {
     if (tab.sleeping || protectedTabs.has(tab.id) || tab.lastActive > before) return
     for (const page of tab.pages) {
       const runtime = awake[page.id]
-      if (!runtime || runtime.profileId !== owner || runtime.lastUsed > before || keepAlive(page.url))
+      if (
+        !runtime ||
+        runtime.profileId !== owner ||
+        runtime.lastUsed > before ||
+        keepAlive(page.url, rules.get(owner))
+      )
         continue
       ids.push(page.id)
     }

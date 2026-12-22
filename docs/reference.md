@@ -1224,3 +1224,9 @@ The macOS browser bundle lists five sizes in Appearance, 25 ticks for default ty
 The labels in the Mac bundle and [the November toolbar observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#toolbar-clicks-developer-bar-buttons-developer-mode-rows-arc-1170-2-nov-2026-issue-88) distinguish showing and hiding the full address, toolbar and Shared Quotes. The address menu also leads to Portrait capture and the current Profile’s Extensions. A split or a forced full-screen toolbar cannot be hidden on its own.
 
 The [folder menu](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#3-right-click-menus) includes Paste as New Tab. Handling several links as one undoable change is a local choice. The browser reads the clipboard on that action and declines a mixed list without performing a search.
+
+#### Keeping a site active
+
+Arc’s bundled Performance page has two tabs for adding sites. It opens on manual entry when the Profile has no eligible open websites, shows the five latest entries first and keeps 242 points of space for either tab. [Chromium’s preferences](https://github.com/chromium/chromium/blob/main/components/performance_manager/public/user_tuning/prefs.h) distinguish the user list, its timestamped successor and a managed list. The switch reads only the first two, preferring the current one. Patterns use [Chromium URL matching](https://github.com/chromium/chromium/blob/main/components/url_matcher/url_util.cc) for common HTTP and HTTPS cases, including exact hosts and path prefixes.
+
+[The Performance test](../tests/e2e/activeSites.spec.ts) switches Profiles and advances the idle clock. [The background test](../tests/e2e/backgroundPage.spec.ts) runs a separate browser with normal visibility handling for a minute, substituting only the CPU measurements. An exempt page stays responsive, while adding a matching rule resumes a previously frozen page without selecting it.

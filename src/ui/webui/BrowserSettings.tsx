@@ -79,7 +79,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   defaultBrowser: 'set default',
   onStartup: 'restore windows previous session warn before quitting',
   performance:
-    'sleep inactive tabs memory saver task manager energy battery saver mode power charging unplugged',
+    'always keep these sites active exceptions sleep inactive tabs memory saver task manager energy battery saver mode power charging unplugged',
   languages: 'translate translation spell check spelling language packs',
   downloads: 'folder ask save location files',
   accessibility:

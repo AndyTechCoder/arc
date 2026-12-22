@@ -174,6 +174,8 @@ Use **Appearance → Font size** or open `arc://settings/fonts` to choose type f
 
 For web PDFs, choose **More Settings → Privacy and security → Site settings → PDF documents**. Each Profile can open PDFs in Arc or download them. Sites can still supply an attachment. You can always open a saved PDF from Finder.
 
+In **More Settings → Performance → Always keep these sites active**, choose **Add** to keep an open site running or enter a rule manually. Use `example.com` for a domain and its subdomains, `.example.com` for one host or `https://.example.com/desk` for a path on that host. These exceptions apply to Memory Saver in the current Profile. Auto-Archive has its own timer.
+
 Under **More Settings → Performance**, Energy Saver turns on at 20% battery while unplugged. You can choose to use it whenever your computer is unplugged or turn it off. [What it changes](docs/reference.md#battery-saver)
 
 To use webmail or a calendar site, allow that provider when it asks to open those links. Type `arc://settings/handlers` to [change the default website](docs/privacy.md#protocol-handlers) for this Profile or review providers imported from Arc.

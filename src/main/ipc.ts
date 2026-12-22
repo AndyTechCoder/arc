@@ -21,6 +21,7 @@ import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
 import { offersSuggestions } from '../shared/search'
+import { activeSiteChoices, refreshActiveSites } from './backgroundCPU'
 import { fontFamilies } from './pageFonts'
 import { browserInfo } from './browserInfo'
 import { showEssential } from './essential'
@@ -219,6 +220,7 @@ export function serveIPC(
     },
     browserInfo,
     fontFamilies,
+    activeSiteChoices,
     bootstrap: (ctx) => {
       return {
         ...ctx.store.snapshot(),
@@ -790,6 +792,8 @@ export function serveIPC(
     if (!response) {
       broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
       extensionMembershipChanged(ctx, patches)
+      if (patches.some((p) => p.path[0] === 'profiles' && (!p.path[2] || p.path[2] === 'activeSites')))
+        refreshActiveSites(ctx)
       if (
         patches.some(
           (p) =>

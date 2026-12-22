@@ -15,6 +15,8 @@ async function backgroundFixture(d: Desktop, cpu = false) {
   const first = openTab(data, d.url, target, 'First')
   const second = openTab(data, d.url + 'next', target, 'Second', false)
   const editor = cpu ? openTab(data, d.url + 'editor', target, 'Editor', false) : undefined
+  const kept = cpu ? openTab(data, d.url + 'keep', target, 'Keep', false) : undefined
+  if (cpu) data.profiles[0].activeSites = [d.url + 'keep']
   const executable = d.app.process().spawnfile
   await d.shutdown()
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
@@ -27,6 +29,7 @@ async function backgroundFixture(d: Desktop, cpu = false) {
       ARC_SECOND_TAB: second.id,
       ARC_PREVIEW_ID: first.pages[0].id,
       ARC_CPU_EDITOR: editor?.id ?? '',
+      ARC_CPU_KEPT: kept?.id ?? '',
     },
     timeout: cpu ? 90_000 : 27000,
   })
@@ -54,6 +57,8 @@ test('sustained CPU pauses only an eligible background page and resumes its own 
     still: true,
     events: ['hidden', 'freeze', 'resume', 'visible'],
     editorEvents: [],
+    keptEvents: [],
+    resumedHidden: true,
     retained: true,
     detached: true,
     activeEvents: [],

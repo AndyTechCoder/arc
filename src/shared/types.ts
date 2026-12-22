@@ -176,6 +176,7 @@ export interface Profile {
   sites: Record<string, SitePreferences>
   defaultZoom?: number
   pageFonts?: import('./pageFonts').PageFonts
+  activeSites?: string[]
   blockedPermissions?: string[]
   allowPopups?: boolean
   ignoreCacheHosts?: string[]
