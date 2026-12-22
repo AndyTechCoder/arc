@@ -129,3 +129,70 @@ test('the sidebar search ring crosses both ends of an unmounted range and Comman
   await field.press('Escape')
   expect(await d.guest("document.querySelector('input').value")).toBe('Pending approval')
 })
+// Opt in to the long run outside normal CI. Timings are observations,
+// never pass or fail criteria for machines with different CPU speeds.
+if (process.env.ARC_BENCHMARK_TABS)
+  test('large switch benchmark', async ({ desktop: d }) => {
+    test.setTimeout(180_000)
+    const n = Number(process.env.ARC_BENCHMARK_TABS)
+    if (!Number.isInteger(n) || n < 500 || n > 30000) throw Error('Use 500 to 30000 rows.')
+    const data = createWorkspace()
+    data.onboarded = true
+    data.settings.animations = false
+    const space = data.spaces[0]
+    const ids: string[] = []
+    for (let i = 0; i < n; ++i) {
+      const page = pageFor(d.url + 'page/' + i, 'Postcard ' + i)
+      const tab = tabFor(page)
+      tab.name = page.title
+      tab.sleeping = true
+      data.items[tab.id] = tab
+      ids.push(tab.id)
+      if (i < n / 2) {
+        space.pinned.push(tab.id)
+        page.home = { url: page.url, title: page.title }
+      } else space.today.push(tab.id)
+    }
+    await d.shutdown()
+    await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+    const start = performance.now()
+    await d.launch()
+    const p = d.page
+    await expect(p.locator('.sidebar-row-gap').first()).toBeAttached()
+    console.log(n, 'tabs visible after', Math.round(performance.now() - start), 'ms')
+    expect(await p.locator('.side-row').count()).toBeLessThan(110)
+    const series: number[][] = []
+    for (const i of [1, 3, 7, 3, 1, 7, 3, 1, 7]) {
+      const row = p.locator('.side-row[data-item="' + ids[i] + '"]')
+      const times = await row.evaluate(async (el: HTMLElement) => {
+        const start = performance.now()
+        el.click()
+        const commit = performance.now()
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        return [commit - start, performance.now() - start]
+      })
+      await expect(row).toHaveClass(/current/)
+      await d.ready('A postcard from Rome')
+      expect(await d.guest('location.href')).toBe(d.url + 'page/' + i)
+      series.push(times.map(Math.round))
+    }
+    console.table(
+      series.map(([handler, twoFrames], i) => ({ phase: i < 3 ? 'first' : 'warm', handler, twoFrames })),
+    )
+    const warm = series
+      .slice(3)
+      .map((row) => row[0])
+      .sort((a, b) => a - b)
+    console.log('Warm handler median', (warm[2] + warm[3]) / 2, 'ms')
+    await p.keyboard.press(mod + '+t')
+    const field = p.locator('.command input')
+    await field.fill('Postcard ' + (n - 2))
+    await expect(p.locator('.result.selected')).toContainText('Postcard ' + (n - 2))
+    await field.press('Enter')
+    await expect(p.locator('.side-row.current')).toHaveAttribute('data-item', ids[n - 2])
+    await expect(p.locator('.side-row.current')).toBeInViewport()
+    await d.ready('A postcard from Rome')
+    await d.restart()
+    await expect(d.page.locator('.side-row.current')).toHaveAttribute('data-item', ids[n - 2])
+    expect(Object.keys((await d.snapshot()).items).length).toBe(Object.keys(data.items).length)
+  })

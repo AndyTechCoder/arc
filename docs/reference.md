@@ -930,3 +930,13 @@ The receiving window measures its own sidebar using the screen point, window con
 Pane order, split weights and active page travel together. Reordering starts after 5 points of movement and the settle lasts 218 ms with motion enabled. Divider keys step by 8 or 40 points. These are implementation choices. Arc 1.178.2 identifies both all-tab audio commands. The scope here is loaded pages in the current Profile across normal and Blank Windows, including background split panes. Private windows are isolated. A site’s own sound preference still applies.
 
 A reset of 350 dormant nested pins produces a single patch notification without loading a web page. A live pin uses Chromium navigation so the site can ask to keep an unsent draft.
+
+### 0.5.0 · Large workspaces, window buttons and editable Easels
+
+When a Space has more than 128 visible entries, the sidebar lays out the full scroll range and renders rows around the viewport. It also keeps rows needed by drag, rename and keyboard navigation. At the observed 41-point pitch, a nested list of 3,003 visible rows measured 123,261 points both ways. A local Linux desktop run had 38 rendered rows after the change. Search and keyboard traversal still reach the entire tree. Saving uses blocks of 128 rows, yielding between blocks and replacing the same JSON file atomically.
+
+Run `ARC_BENCHMARK_TABS=20000 npm run test:e2e -- largeSidebar.spec.ts --grep 'large switch benchmark'` on a desktop for a repeatable check. This opens a generated sidebar, selects nine rows and checks Chromium's location on each visit. It also chooses a row near the other end through the Command Bar and restarts. On this Linux host the last six synchronous click handlers took a median 28.5 ms at 20,000 tabs and 39.5 ms at 30,000. The separate two-frame measurement includes scheduling. Neither measures page load time. The test only asserts behavior and a bound on the number of rendered rows.
+
+Arc’s docked Mac controls were centered near (20, 24), (43, 24) and (66, 24) in the reference. At rest the dark sidebar showed approximately RGB (107, 107, 104) over (50, 50, 50). The floating controls move in with the panel. The recreation keeps the native AppKit controls for the docked state and sets their position after a visibility change. The tint and hover region are estimates.
+
+The Arc Easel importer keeps text ranges as UTF-16 offsets. The editor, published HTML and portable JSON share a run layout for overlapping emphasis, links, lists and headings. A desktop test edits and reimports a board, follows a link and checks both copies after restart.

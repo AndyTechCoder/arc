@@ -216,7 +216,7 @@ npm run test:e2e
 npm run package -- --mac dmg zip --arm64 --x64
 ```
 
-To verify a large migration independently, run `npm run test:switch`. The [three test sizes](docs/reference.md#large-switch-tests) use generated files and check restart, source integrity, archive and history counts. No Arc installation is needed.
+To verify a large migration independently, run `npm run test:switch`. The [three test sizes](docs/reference.md#large-switch-tests) use generated files and check restart, source integrity, archive and history counts. No Arc installation is needed. A separate [large sidebar benchmark](docs/reference.md#050--large-workspaces-window-buttons-and-editable-easels) exercises selecting tabs, searching and restarting with up to 30,000 entries.
 
 The desktop suite uses temporary profiles and a local HTTP server. With a headless Linux desktop use `xvfb-run -a -s '-screen 0 1600x1000x24' npm run test:e2e`. Tests capture actual application windows in `test-results/`. Generated files and reference binaries are excluded from the repository.
 
