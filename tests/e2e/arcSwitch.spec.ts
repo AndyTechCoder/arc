@@ -187,7 +187,7 @@ test('the switch receipt opens only the selected Profile’s protected CSV impor
     'undefined',
     'undefined',
   ])
-  await expect.poll(() => manager.evaluate(() => document.hasFocus())).toBe(true)
+  await d.waitForWindowFocus(manager)
   await manager.getByRole('button', { name: 'Choose CSV…' }).click()
   await manager.getByLabel('New passphrase').fill(phrase)
   await manager.getByLabel('Confirm passphrase').fill(phrase)
@@ -458,7 +458,7 @@ test('a separate address review protects local contact data and ignores other Pr
   await report.getByRole('button', { name: /Import Addresses/ }).click()
   const manager = await opened
   await expect(manager.getByRole('dialog')).toContainText('Save to Studio')
-  await expect.poll(() => manager.evaluate(() => document.hasFocus())).toBe(true)
+  await d.waitForWindowFocus(manager)
   await folderPicker(d, join(root, 'User Data', 'Default', 'Web Data'))
   await manager.getByRole('button', { name: 'Choose Web Data…' }).click()
   await expect(manager.getByRole('alert')).toContainText('matching Profile')

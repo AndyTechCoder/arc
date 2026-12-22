@@ -244,6 +244,10 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
   await expect(rail.locator('.build-offer')).toBeVisible()
   const file = info.outputPath('sidebar-last.png')
   await d.snap(file)
+  if (process.env.ARC_TYPE_SAMPLES === '1') {
+    const { sampleSidebarLabels } = await import('./sidebarLabels')
+    await sampleSidebarLabels(p, info)
+  }
   if (process.env.ARC_NATIVE_PAGES !== '0')
     await expect(rail.locator('.window-header button:focus-visible')).toHaveCount(0)
   await expect(rail.locator('.pinned .side-row.tab')).toHaveCSS('color', 'rgb(224, 224, 224)')

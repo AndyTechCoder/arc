@@ -161,6 +161,17 @@ export class Desktop {
     await this.shutdown()
     await this.launch()
   }
+  // A protected dialog must have native focus too. Chromium can report
+  // DOM focus while AppKit is still showing its initially hidden window.
+  async waitForWindowFocus(page: Page) {
+    const owner = await this.app.browserWindow(page)
+    try {
+      await expect.poll(() => owner.evaluate((w) => w.isVisible() && w.isFocused())).toBe(true)
+      await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true)
+    } finally {
+      await owner.dispose()
+    }
+  }
   async skip() {
     await this.page.getByRole('button', { name: 'Skip Setup' }).click()
     await expect(this.page.locator('.side-row.current')).toContainText('Getting Started')

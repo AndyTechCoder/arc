@@ -23,15 +23,7 @@ async function open(d: Desktop, profile: Page, name = 'Passwords') {
   const manager = await opened
   manager.setDefaultTimeout(6500)
   await expect(manager.getByRole('main')).toBeVisible()
-  // The protected window starts hidden. Chromium can report DOM focus
-  // before the AppKit window finishes taking focus from Preferences.
-  const owner = await d.app.browserWindow(manager)
-  try {
-    await expect.poll(() => owner.evaluate((w) => w.isVisible() && w.isFocused())).toBe(true)
-    await expect.poll(() => manager.evaluate(() => document.hasFocus())).toBe(true)
-  } finally {
-    await owner.dispose()
-  }
+  await d.waitForWindowFocus(manager)
   return manager
 }
 async function create(manager: Page) {
