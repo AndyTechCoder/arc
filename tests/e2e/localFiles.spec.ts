@@ -222,3 +222,32 @@ test('Incognito never saves a file tab and synthetic drag data cannot open a pat
   expect(await d.page.evaluate((url) => window.arc.request('documentLocation', url), url)).toBeNull()
   expect(JSON.stringify(await d.snapshot())).not.toContain('arc-file:')
 })
+
+test('a Finder location follows external link routing and an Internet Shortcut selected with Open File stays in this window', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  const path = join(d.profile, 'Downloads', 'Rome.webloc')
+  await writeFile(
+    path,
+    '<plist version="1.0"><dict><key>URL</key><string>' + d.url + 'next</string></dict></plist>',
+  )
+  const wait = d.app.waitForEvent('window')
+  await d.app.evaluate(({ app }, path) => app.emit('open-file', { preventDefault() {} }, path), path)
+  const little = (d.page = await wait)
+  await expect(little.locator('.little-toolbar')).toBeVisible()
+  await d.ready('Italian Gardens')
+  const closed = little.waitForEvent('close')
+  await little.close()
+  await closed
+  d.page = main
+  const url = join(d.profile, 'Downloads', 'Hotel.url')
+  await writeFile(url, '[InternetShortcut]\r\nURL=' + d.url + '\r\n')
+  await choose(d, url)
+  await main.evaluate(() => window.arc.request('command', { id: 'openFile' }))
+  await d.ready('Hotel de Russie')
+  const data = await d.snapshot()
+  expect(data.spaces[0].today).toHaveLength(1)
+  expect(JSON.stringify(data)).not.toContain(d.profile)
+})

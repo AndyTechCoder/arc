@@ -450,6 +450,18 @@ export class LibraryDB {
     this.db.prepare('INSERT INTO documents VALUES(?,?,?)').run(file.id, profile, JSON.stringify(file))
   }
 
+  rememberDocuments(profile: ID, files: ChosenFile[]) {
+    if (!files.length) return
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const file of files) this.rememberDocument(profile, file)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   document(profile: ID, id: ID): ChosenFile | undefined {
     const row = this.db
       .prepare('SELECT payload FROM documents WHERE id=? AND profile=?')

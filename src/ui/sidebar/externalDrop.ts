@@ -41,7 +41,7 @@ async function place(data: DataTransfer, target: Position) {
     if (files.length > maxDroppedTabs) return toast('Drop up to 32 files at a time.')
     if (profile.id !== current(state).profile.id)
       return toast('Switch to the destination Profile before dropping files.')
-    entries = await window.arc.openDroppedFiles(files)
+    entries = await window.arc.openDroppedFiles(files, profile.id)
     if (entries.length !== files.length)
       return toast(
         files.length === 1

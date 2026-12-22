@@ -1,4 +1,5 @@
 import { grantFile } from './localDocuments'
+import { isWebLocation, readWebLocation } from './webLocation'
 import { moveDocumentPanel } from './documentMotion'
 import { videoScroll } from './videoPicture'
 import { startSidebarSync, syncFocusChanged } from './sync/service'
@@ -157,6 +158,12 @@ function syncLittleShortcut() {
 async function externalFile(path: string) {
   if (!workspace) {
     pendingFiles.push(path)
+    return
+  }
+  if (isWebLocation(path)) {
+    const link = await readWebLocation(path)
+    if (link) external(link.url)
+    else send(mainBrowser(), 'toast', 'This shortcut does not contain a valid web address.')
     return
   }
   const target = workspace.data.settings.littleArc ? open({ mode: 'little' }) : mainBrowser()

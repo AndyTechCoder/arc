@@ -1,5 +1,6 @@
 import type { Locator } from '@playwright/test'
 import { test, expect, mod, type Desktop } from './browser'
+import { DatabaseSync } from 'node:sqlite'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tabById, createWorkspace, newProfile } from '../../src/shared/workspace'
@@ -213,4 +214,49 @@ test('dragging a web address offers clean text and a link, while clicks edit and
   const panes = p.locator('.page-frame.visible .toolbar-url')
   await expect(panes).toHaveCount(2)
   for (const button of await panes.all()) await expect(button).toHaveAttribute('draggable', 'false')
+})
+
+test('a mixed document drop adds web shortcuts as links and commits grants only if every item is supported', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const files = ['Itinerary.txt', 'Gardens.webloc'].map((name) => join(d.profile, 'Downloads', name))
+  await writeFile(files[0], 'Leave at 10')
+  await writeFile(
+    files[1],
+    '<plist><dict><key>URL</key><string>file:///folder/private.txt</string></dict></plist>',
+  )
+  const count = () => {
+    const db = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+    try {
+      return db.prepare('select count(*) as count from documents').get()?.count
+    } finally {
+      db.close()
+    }
+  }
+  expect(count()).toBe(0)
+  const target = p.locator('.side-row.new-tab')
+  await (
+    await incoming(d, target, { files, items: [] })
+  )()
+  await expect(p.getByText('No files added. One or more files could not be opened.')).toBeVisible()
+  expect(count()).toBe(0)
+  await expect(p.locator('.today .side-row.tab')).toHaveCount(0)
+  await writeFile(
+    files[1],
+    '<plist><dict><key>URL</key><string>' + d.url + 'next</string></dict></plist>',
+  )
+  await (
+    await incoming(d, target, { files, items: [] })
+  )()
+  const rows = p.locator('.today .side-row.tab')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Itinerary.txt')
+  expect(count()).toBe(1)
+  await rows.last().click()
+  await d.ready('Italian Gardens')
+  const data = await d.snapshot()
+  expect(tabById(data, data.spaces[0].today[1])?.pages[0].url).toBe(d.url + 'next')
+  expect(JSON.stringify(data)).not.toContain('Gardens.webloc')
 })

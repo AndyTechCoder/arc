@@ -3,6 +3,7 @@ import { isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { filePartition, localFile } from '../shared/localFile'
 import { fileExtensions, readDocument, selectFile } from './fileReader'
+import { isWebLocation, locationExtensions, readWebLocation } from './webLocation'
 import type { WindowContext } from './windows'
 
 function profile(ctx: WindowContext) {
@@ -32,19 +33,50 @@ function initialPath(text: string) {
 
 // Only the native chooser, Finder and a real shell drop call this function.
 // An address, a synced tab or a website request cannot create a file grant.
+export async function grantFiles(
+  ctx: WindowContext,
+  paths: string[],
+  all = false,
+  owner = profile(ctx),
+) {
+  if (
+    !owner ||
+    ctx.options.mode === 'settings' ||
+    !paths.length ||
+    paths.length > 32 ||
+    profile(ctx) !== owner
+  )
+    return []
+  const results = await Promise.all(
+    paths.map(async (path) => {
+      if (typeof path !== 'string') return
+      if (isWebLocation(path)) {
+        const address = await readWebLocation(path)
+        return address ? { address, file: undefined } : undefined
+      }
+      return selectFile(path).catch(() => undefined)
+    }),
+  )
+  const valid = results.filter((item) => item !== undefined)
+  // A sidebar drop is one edit. Check the entire selection before
+  // remembering any documents, including in mixed link/file drops.
+  if ((all && valid.length !== paths.length) || ctx.window.isDestroyed() || profile(ctx) !== owner)
+    return []
+  ctx.library.rememberDocuments(
+    owner,
+    valid.flatMap((item) => (item.file ? [item.file] : [])),
+  )
+  return valid.map((item) => item.address)
+}
 export async function grantFile(ctx: WindowContext, path: string, owner = profile(ctx)) {
-  if (!owner || ctx.options.mode === 'settings') return
-  const result = await selectFile(path).catch(() => undefined)
-  if (!result || ctx.window.isDestroyed() || profile(ctx) !== owner) return
-  ctx.library.rememberDocument(owner, result.file)
-  return result.address
+  return (await grantFiles(ctx, [path], true, owner))[0]
 }
 export async function chooseDocument(ctx: WindowContext, hint: string) {
   if (ctx.options.mode === 'settings') return null
   const owner = profile(ctx)
   const result = await dialog.showOpenDialog(ctx.window, {
     title: 'Open File',
-    filters: [{ name: 'Browser Documents', extensions: fileExtensions }],
+    filters: [{ name: 'Browser Documents', extensions: [...fileExtensions, ...locationExtensions] }],
     defaultPath: initialPath(hint),
     properties: ['openFile'],
   })

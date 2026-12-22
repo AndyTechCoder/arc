@@ -14,6 +14,7 @@ export interface ExtraSettings {
   names: ReadonlySet<string>
   values: Map<string, unknown>
 }
+type Selection = ExtraSettings & { stringsOnly?: boolean }
 const maxSetting = 65536
 function metadata(bytes: Buffer) {
   if (bytes.length > maxSetting) return
@@ -35,7 +36,7 @@ function entry(found: Found, key: string, value: boolean | undefined) {
   found.set(key, value)
 }
 
-function binary(data: Buffer, found: Found, extra?: ExtraSettings) {
+function binary(data: Buffer, found: Found, extra?: Selection) {
   const trailer = data.length - 32
   if (trailer < 10) invalid()
   const offsetWidth = data[trailer + 6]
@@ -132,12 +133,16 @@ function binary(data: Buffer, found: Found, extra?: ExtraSettings) {
         ? utf16.decode(data.subarray(part.at, part.at + part.length * 2))
         : data.toString('latin1', part.at, part.at + part.length)
     // Integers 0 and 1 are different objects from CFBoolean false and true.
-    if (extra?.names.has(name)) extra.values.set(name, select(value))
+    if (extra?.names.has(name)) {
+      if (extra.stringsOnly && (extra.values.has(name) || ![5, 6, 7].includes(data[value] >> 4)))
+        invalid()
+      extra.values.set(name, select(value))
+    }
     entry(found, name, data[value] === 8 ? false : data[value] === 9 ? true : undefined)
   }
 }
 
-function xml(data: Buffer, found: Found, extra?: ExtraSettings) {
+function xml(data: Buffer, found: Found, extra?: Selection) {
   const charset =
     data[0] === 0xfe && data[1] === 0xff
       ? 'utf-16be'
@@ -183,9 +188,16 @@ function xml(data: Buffer, found: Found, extra?: ExtraSettings) {
     }
     if (depth === 3) {
       if ((name === undefined) !== (tag.name === 'key')) invalid()
+      if (
+        extra?.stringsOnly &&
+        name !== undefined &&
+        extra.names.has(name) &&
+        (extra.values.has(name) || tag.name !== 'string')
+      )
+        invalid()
       scalar = ['key', 'true', 'false'].includes(tag.name)
       text = ''
-    } else if (depth > 3 && scalar) invalid()
+    } else if (depth > 3 && (scalar || (extra?.stringsOnly && stack.length))) invalid()
     if ((depth === 3 && name !== undefined && extra?.names.has(name)) || (depth > 3 && stack.length)) {
       budget -= 16
       if (depth > 11 || budget < 0) {
@@ -228,15 +240,37 @@ function xml(data: Buffer, found: Found, extra?: ExtraSettings) {
   if (!dict || name !== undefined) invalid()
 }
 
+function parsePlist(data: Buffer, extra?: Selection) {
+  const found: Found = new Map()
+  if (data.toString('latin1', 0, 8) === 'bplist00') binary(data, found, extra)
+  else xml(data, found, extra)
+  return found
+}
+
+// Internet locations use the same plist container as preferences. Only
+// a single, literal top-level string is a URL. Never decode a data blob,
+// dictionary, nested string or a duplicate key as a link.
+export function readPlistString(data: Buffer, key: string) {
+  if (data.length > maxSetting) return
+  const values = new Map<string, unknown>()
+  try {
+    parsePlist(data, { names: new Set([key]), values, stringsOnly: true })
+    const value = values.get(key)
+    if (typeof value === 'string') return value
+  } catch {
+    // Invalid contents never leave the parser.
+  }
+  return
+}
+
 export function readArcPreferences(
   data: Buffer,
   extra?: ExtraSettings,
 ): Omit<ArcSettingsPreview, 'ticket'> {
   if (data.length > maxPreferencesSize) throw Error('Choose a preferences file up to 8 MB.')
-  const found: Found = new Map()
+  let found: Found
   try {
-    if (data.toString('latin1', 0, 8) === 'bplist00') binary(data, found, extra)
-    else xml(data, found, extra)
+    found = parsePlist(data, extra)
   } catch {
     // Parser errors can contain nearby text from the selected file.
     invalid()

@@ -45,6 +45,8 @@ mac:
         CFBundleTypeRole: Viewer
         LSHandlerRank: Alternate
         LSItemContentTypes:
+          - com.apple.web-internet-location
+          - com.apple.internet-location
           - public.html
           - public.plain-text
           - com.adobe.pdf

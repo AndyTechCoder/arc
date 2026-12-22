@@ -50,7 +50,7 @@ import type { Patch } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL } from '../shared/urls'
-import { grantFile, chooseDocument, documentLocation, revealDocument } from './localDocuments'
+import { grantFiles, chooseDocument, documentLocation, revealDocument } from './localDocuments'
 import { answerDevice, forgetDevices } from './deviceChooser'
 import { deviceOrigin } from '../shared/devices'
 import {
@@ -689,11 +689,10 @@ export function serveIPC(
     chooseDownloadPath: chooseDirectory,
     downloadPath: downloadsDirectory,
   }
-  ipcMain.handle('arc:dropped-files', async (event, paths: string[]) => {
+  ipcMain.handle('arc:dropped-files', async (event, paths: string[], sidebarProfile?: string) => {
     const ctx = trustedContext(event)
     if (!ctx || !Array.isArray(paths) || ctx.options.mode === 'settings') return []
-    const files = await Promise.all(paths.slice(0, 32).map((path) => grantFile(ctx, path)))
-    return files.filter(Boolean)
+    return grantFiles(ctx, paths, sidebarProfile !== undefined, sidebarProfile)
   })
   ipcMain.handle('arc:request', (event, name: keyof Requests, arg: unknown) => {
     const ctx = trustedContext(event)

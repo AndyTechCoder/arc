@@ -512,7 +512,7 @@ export interface Events {
 }
 
 export interface ArcBridge {
-  openDroppedFiles(files: File[]): Promise<{ url: string; title: string }[]>
+  openDroppedFiles(files: File[], sidebarProfile?: string): Promise<{ url: string; title: string }[]>
   findInPage(request: import('./nativePage').PageFind): number
   watchExtensionActions(
     profileId: ID,

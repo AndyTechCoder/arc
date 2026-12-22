@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, rm, symlink, rename, mkdir, link } from 'node:fs/pr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { selectFile, readDocument } from '../../src/main/fileReader'
+import { readWebLocation } from '../../src/main/webLocation'
 import { LibraryDB } from '../../src/main/storage'
 import { project } from '../../src/main/sync/sidebar'
 import { localFile, fileAddress, filePartition, fileHint } from '../../src/shared/localFile'
@@ -165,4 +166,70 @@ test('a grant belongs to one local Profile and lasts across restarts only for a 
   library.clearProfile(profileId)
   assert.equal(library.document(profileId, file.id), undefined)
   library.close()
+})
+
+test('Finder and Internet shortcuts take only a direct web link, without granting the source', async (t) => {
+  const { home } = await fixture(t)
+  const file = join(home, 'Restaurant.WebLoc')
+  const plist = (body: string) =>
+    '<?xml version="1.0"?><plist version="1.0"><dict>' + body + '</dict></plist>'
+  const value = '<key>URL</key><string>https://example.test/日本?a=1&amp;b=2#c</string>'
+  const href = 'https://example.test/%E6%97%A5%E6%9C%AC?a=1&b=2#c'
+  await writeFile(file, plist(value))
+  assert.equal((await readWebLocation(file))?.url, href)
+  assert.equal(await selectFile(file), undefined)
+  // plistlib.FMT_BINARY for the same URL with a UTF-16BE string.
+  await writeFile(
+    file,
+    Buffer.from(
+      'YnBsaXN0MDDRAQJTVVJMbxAhAGgAdAB0AHAAcwA6AC8ALwBlAHgAYQBtAHAAbABlAC4AdABlAHMAdAAvZeVnLAA/AGEAPQAxACYAYgA9ADIAIwBjCAsPAAAAAAAAAQEAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAFQ=',
+      'base64',
+    ),
+  )
+  assert.equal((await readWebLocation(file))?.url, href)
+  const alias = join(home, 'Alias.webloc')
+  await symlink(file, alias)
+  assert.equal(await readWebLocation(alias), undefined)
+  const other = join(home, 'Trip.url')
+  await writeFile(
+    other,
+    Buffer.from('\ufeff[InternetShortcut]\r\nURL=' + href + '\r\nIconFile=unused.ico\r\n', 'utf16le'),
+  )
+  assert.equal((await readWebLocation(other))?.url, href)
+  await writeFile(other, '[InternetShortcut]\nURL=https://example.org\nURL=https://example.net')
+  assert.equal(await readWebLocation(other), undefined)
+  for (const body of [
+    value + value,
+    '<key>URL</key><array><string>https://example.org</string></array>',
+    '<key>URL</key><data>Imh0dHBzOi8vZXhhbXBsZS5vcmci</data>',
+    '<key>other</key><dict>' + value + '</dict>',
+    '<key>URL</key><string>https://example.org/<string>b</string></string>',
+    ...[
+      'file:///Users/private',
+      'data:,test',
+      'javascript:void(0)',
+      'arc://settings',
+      'https://user@example.com',
+      'https://example.org/\n?q=4',
+    ].map((x) => '<key>URL</key><string>' + x + '</string>'),
+  ]) {
+    await writeFile(file, plist(body))
+    assert.equal(await readWebLocation(file), undefined, body)
+  }
+  await writeFile(file, ' '.repeat(65536) + plist(value))
+  assert.equal(await readWebLocation(file), undefined)
+})
+
+test('a failed batch leaves no new document grants in the library', async (t) => {
+  const { home, file } = await fixture(t)
+  const db = new LibraryDB(home)
+  try {
+    assert.throws(() => db.rememberDocuments('Work', [file, file]))
+    assert.equal(db.document('Work', file.id), undefined)
+    db.rememberDocuments('Work', [file])
+    assert.deepEqual(db.document('Work', file.id), file)
+    assert.equal(db.document('Private', file.id), undefined)
+  } finally {
+    db.close()
+  }
 })

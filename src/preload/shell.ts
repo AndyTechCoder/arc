@@ -5,12 +5,13 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { ArcBridge } from '../shared/bridge'
 
 const api: ArcBridge = {
-  openDroppedFiles(files) {
+  openDroppedFiles(files, sidebarProfile) {
     const paths = files
       .slice(0, 32)
       .map((file) => webUtils.getPathForFile(file))
       .filter(Boolean)
-    return ipcRenderer.invoke('arc:dropped-files', paths)
+    if (sidebarProfile !== undefined && paths.length !== files.length) return Promise.resolve([])
+    return ipcRenderer.invoke('arc:dropped-files', paths, sidebarProfile)
   },
   findInPage: (request) => ipcRenderer.sendSync('arc:findInPage', request),
   watchExtensionActions,
