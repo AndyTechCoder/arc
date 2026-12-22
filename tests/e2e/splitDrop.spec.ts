@@ -1,3 +1,7 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { emptyTheme } from '../../src/shared/themes'
 import { test, expect, primary, type Desktop } from './browser'
 import type { Locator } from 'playwright'
 
@@ -57,8 +61,40 @@ test('the original row size follows the pointer and holding in the center offers
   await d.snap(info.outputPath('half-row.png'))
   await p.mouse.move(dest.x + 61, dest.y + 18)
   await expect(second).toHaveClass(/drop-left/)
+  await p.evaluate(() => {
+    const moved = new MutationObserver(() => {
+      const row = document.querySelector('.split-tab')
+      if (!row) return
+      moved.disconnect()
+      const fades = Array.from(
+        document.querySelectorAll<HTMLElement>('.leaving-labels [data-label]'),
+        (node) => node.dataset.label,
+      )
+      const effects = [...row.querySelectorAll('.pane-chip')].map(
+        (node) =>
+          node
+            .getAnimations()
+            .find((a) => a.id === 'sidebar-row-motion')
+            ?.effect?.getTiming().duration,
+      )
+      row.setAttribute(
+        'data-on-merge',
+        JSON.stringify({
+          fades,
+          effects,
+          reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        }),
+      )
+    })
+    moved.observe(document.body, { childList: true, subtree: true })
+  })
   await p.mouse.up()
-  await expect(p.locator('.split-tab')).toHaveCount(1)
+  const combined = p.locator('.split-tab')
+  await expect(combined).toHaveCount(1)
+  await expect(combined).toHaveAttribute('data-on-merge', /effects/)
+  const observed = JSON.parse((await combined.getAttribute('data-on-merge'))!)
+  expect(observed.fades).toEqual([])
+  expect(observed.effects).toEqual(observed.reduced ? [null, null] : [1000 / 15, 1000 / 15])
   await expect(p.locator('.page-frame.visible')).toHaveCount(2)
   await d.ready('Hotel de Russie')
   expect(await d.guest('document.querySelector("input").value')).toBe('Morning note')
@@ -254,4 +290,87 @@ test('holding Option on a half-row drop makes a copy and leaves the dragged pin 
   await p.locator('.pinned .side-row.tab').filter({ hasText: 'Italian Gardens' }).click()
   await d.ready('Italian Gardens')
   expect(await d.guest('document.querySelector("input").value')).toBe('Evening note')
+})
+
+test('a dark two-pane row reserves the same icon, label and close slots at 188 points with Reduce Motion', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  data.settings.appearance = 'dark'
+  data.settings.sidebarWidth = 188
+  space.theme = { ...emptyTheme, appearance: 'dark', colors: ['#485059'], intensity: 1 }
+  const dest = openTab(data, d.url + 'next', { spaceId: space.id, zone: 'today' }, 'Italian Gardens')
+  const src = openTab(data, d.url, { spaceId: space.id, zone: 'today' }, 'Hotel de Russie')
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const rail = p.locator('.sidebar')
+  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const width = Number(await grip.getAttribute('aria-valuenow'))
+  if (width !== 188) {
+    const start = (await grip.boundingBox())!
+    const x = start.x + start.width / 2
+    await p.mouse.move(x, 185)
+    await p.mouse.down()
+    await p.mouse.move(x + 188 - width, 185, { steps: 4 })
+    await p.mouse.up()
+  }
+  await expect(rail).toHaveCSS('width', '188px')
+  const row = (id: string) => rail.locator('[data-item="' + id + '"]')
+  const target = row(dest.id)
+  const source = row(src.id)
+  const original = await lift(d, source)
+  expect(original.width).toBe(172)
+  const before = (await target.boundingBox())!
+  await p.mouse.move(before.x + 130, before.y + 18)
+  await expect(target).toHaveClass(/drop-right/)
+  const size = await target.evaluate((node) => [
+    getComputedStyle(node, '::after').width,
+    getComputedStyle(node, '::after').height,
+  ])
+  expect(size).toEqual(['80px', '36px'])
+  await d.snap(info.outputPath('split-188-held.png'))
+  await p.mouse.up()
+  await expect(target).toHaveClass(/split-tab/)
+  await expect(source).toHaveCount(0)
+  await target.hover({ position: { x: 120, y: 18 } })
+  await expect(target.locator('.pane-archive:visible')).toHaveCount(2)
+  const chips = target.locator('.pane-chip')
+  const positions = () =>
+    chips.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const rect = node.getBoundingClientRect()
+        const label = node.querySelector('.truncate')!.getBoundingClientRect()
+        const close = node.querySelector('.pane-archive')!.getBoundingClientRect()
+        return [
+          rect.width,
+          rect.height,
+          label.left - rect.left,
+          close.width ? rect.right - close.right : null,
+        ]
+      }),
+    )
+  expect(await positions()).toEqual([
+    [80, 28, 34, 2],
+    [80, 28, 34, 2],
+  ])
+  expect(
+    await chips.evaluateAll((nodes) =>
+      nodes.flatMap((node) => node.getAnimations().map((anim) => anim.id)),
+    ),
+  ).not.toContain('sidebar-row-motion')
+  await d.snap(info.outputPath('split-188-hover.png'))
+  await p.mouse.move(640, 318)
+  await expect(target.locator('.pane-archive:visible')).toHaveCount(0)
+  expect(await positions()).toEqual([
+    [80, 28, 34, null],
+    [80, 28, 34, null],
+  ])
+  await d.snap(info.outputPath('split-188.png'))
 })

@@ -728,6 +728,7 @@ function Row({
         }
         id={ringId(space.id, item.id)}
         data-item={item.id}
+        data-row-page={page ? page.id : undefined}
         data-testid={folder ? 'folder' : 'tab'}
         style={{ marginLeft: offset }}
         role="button"

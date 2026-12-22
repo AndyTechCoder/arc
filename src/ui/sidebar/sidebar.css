@@ -1175,12 +1175,26 @@
 .current .pane-chip.active {
   background: rgb(var(--rgb) / 0.09);
 }
+.light-ink .current .pane-chip {
+  background: rgb(255 255 255 / 0.065);
+}
 .pane-chip .truncate {
   flex: 1;
   text-align: left;
 }
 .side-row.split-tab .pane-archive {
   margin: 0 -4px 0 -7px;
+}
+/* Two-pane rows place the title 34 pt from the chip's leading edge.
+   The 24 pt archive button remains anchored to the trailing edge. */
+.side-row.split-tab:not(:has(.pane-chip:nth-of-type(3))) .pane-chip .truncate {
+  margin-inline-start: 4px;
+}
+.side-row.split-tab .pane-chip > :is(img, svg) {
+  flex: none;
+}
+.side-row.split-tab:not(:has(.pane-chip:nth-of-type(3))) .pane-chip .favicon-placeholder {
+  margin-inline: 1px;
 }
 .side-row.split-tab .row-close:not(.pane-archive) {
   margin-right: 2px;
@@ -1347,7 +1361,7 @@
   top: 0;
   bottom: 0;
   left: 0;
-  right: calc(50% + 2px);
+  right: calc(50% + 6px);
   border-radius: 12px;
   background: rgb(255 255 255/0.64);
   pointer-events: none;
@@ -1356,7 +1370,7 @@
   background: rgb(255 255 255/0.42);
 }
 .drop-right::after {
-  left: calc(50% + 2px);
+  left: calc(50% + 6px);
   right: 0;
 }
 .side-row.folder.drop-into {

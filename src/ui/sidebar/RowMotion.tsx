@@ -1,5 +1,6 @@
 import { Component, createRef, type RefObject } from 'react'
 import type { Space } from '../../shared/types'
+import { tabById } from '../../shared/workspace'
 import { get } from '../store'
 
 interface Props {
@@ -21,6 +22,7 @@ interface Frame {
   x: number
   y: number
   label?: Label
+  combined?: string
 }
 type Snapshot = Map<string, Frame>
 const keyFor = (row: HTMLElement) =>
@@ -56,12 +58,21 @@ export class RowMotion extends Component<Props, {}, Snapshot | null> {
     const origin = content.getBoundingClientRect()
     const positions: Snapshot = new Map()
     const { data } = get()
+    const active = tabById(data, space.activeId)
     for (const row of content.querySelectorAll<HTMLElement>(selector)) {
       const center = row.getBoundingClientRect()
       if (center.bottom < viewport.top - 42 || center.top > viewport.bottom + 42) continue
       const frame: Frame = { x: center.left - origin.left, y: center.top - origin.top }
       const key = keyFor(row)
       if (row.dataset.item && !data.items[key] && row.classList.contains('tab')) {
+        // A tab can leave the list without closing. The same document
+        // is already represented in the joined row on the first frame.
+        const page = row.dataset.rowPage
+        if (page && active && active.pages.length > 1 && active.pages.some((p) => p.id === page)) {
+          frame.combined = active.id
+          positions.set(key, frame)
+          continue
+        }
         const title = row.querySelector<HTMLElement>('.row-title')
         const value = title?.firstChild?.textContent
         if (title && value) {
@@ -127,6 +138,13 @@ export class RowMotion extends Component<Props, {}, Snapshot | null> {
       const x = start.x + origin.x - rect.x,
         y = start.y + origin.y - rect.y
       if (Math.abs(x) + Math.abs(y) > 0.5) moves.push({ row, x, y })
+    }
+    const combined = [...before.values()].find((frame) => frame.combined)?.combined
+    if (combined) {
+      // The pane labels and close controls reach full ink in four frames
+      // at 60 Hz. Keep the buttons in their final hit regions throughout.
+      for (const chip of after.get(combined)?.querySelectorAll<HTMLElement>('.pane-chip') ?? [])
+        this.play(chip, [{ opacity: 0.39 }, { opacity: 1 }], 1000 / 15)
     }
     const tidy = get().tidyToday?.[space.id]?.phase === 'settling'
     const archiving = !tidy && previous.space.today.some((k) => before.get(k)?.label)
