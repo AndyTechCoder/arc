@@ -102,6 +102,9 @@ for (const scaled of [false, true, 'pinch'] as const)
         })
         await rightClickFrame(d)
         await expect.poll(() => pending.evaluate((slot) => !!slot.choose)).toBe(true)
+        // The native menu and the child frame's postMessage arrive on
+        // different queues. Drain both clicks before resetting the log.
+        await expect.poll(() => d.guest("events.filter(e => e.startsWith('hit:')).length")).toBe(2)
         const navigate = (path: string) =>
           d.guest(`(()=>{
           const frame=document.querySelector('#garden')
