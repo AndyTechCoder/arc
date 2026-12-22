@@ -148,7 +148,7 @@ jobs:
             'a saved MHTML' 'a site prompt shows'
             'a native Apple Event' 'native Edit submenus' 'the Arc menu exports' 'spell check follows' 'Command-arrows'
             'Dock activation' 'element full screen' 'window full screen' 'a locked library'
-            'Delete Suggestion uses' 'native page menus' 'a frame menu acts on' 'links insert after the clicked' 'mail links ask'
+            'Delete Suggestion uses' 'native page menus' 'Find stays above' 'a frame menu acts on' 'links insert after the clicked' 'mail links ask'
             'Essential Keyboard Shortcuts floats' 'closing the shortcut guide' 'Back and Forward remember separate'
             'Command Bar shadow' 'softens a striped page' 'insertion point follows' 'IME marked text' 'Site Search dips' 'Focus on a Space' 'graphite and gold Spaces' 'a drop on a collapsed Space name' 'deactivation clears Space'
             'blank Library header' 'downloads, Archive filters' '165 point dark draft'
@@ -170,7 +170,7 @@ jobs:
             media.spec.ts libraryMedia.spec.ts downloads.spec.ts library.spec.ts paging.spec.ts libraryRail.spec.ts \
             extensionPins.spec.ts devTools.spec.ts captureText.spec.ts boosts.spec.ts boostFrames.spec.ts boostTint.spec.ts site.spec.ts siteDetails.spec.ts settings.spec.ts shortcutChoice.spec.ts \
             commandSplit.spec.ts commandSpaces.spec.ts unload.spec.ts commandPaint.spec.ts commandScope.spec.ts commandEditing.spec.ts spaceMenu.spec.ts splitDrop.spec.ts popups.spec.ts childTabs.spec.ts documentPicture.spec.ts \
-            savePage.spec.ts mhtml.spec.ts pageDialogs.spec.ts pageMenu.spec.ts frameMenu.spec.ts externalLinks.spec.ts essential.spec.ts scrollHistory.spec.ts icons.spec.ts routing.spec.ts \
+            savePage.spec.ts mhtml.spec.ts nativePages.spec.ts pageDialogs.spec.ts pageMenu.spec.ts frameMenu.spec.ts externalLinks.spec.ts essential.spec.ts scrollHistory.spec.ts icons.spec.ts routing.spec.ts \
             --grep "$(IFS='|'; echo "${native_checks[*]}")" --reporter=list --output=test-player
       - uses: actions/upload-artifact@v6
         if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[type-samples]')
@@ -344,7 +344,7 @@ jobs:
           python3 -c 'import subprocess,os; subprocess.run([os.environ["RUNNER_TEMP"] + "/CheckChooser"], timeout=32, check=True)'
       - name: Check Cast startup and the new window from Little Arc
         if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test cast.spec.ts linkPreview.spec.ts -g 'real tab casts|a subframe shows' --retries=0 --output=test-window
+        run: node_modules/.bin/playwright test cast.spec.ts linkPreview.spec.ts nativePages.spec.ts tidyDownloads.spec.ts -g 'real tab casts|a subframe shows|Find stays above|Little Arc anchors Tidy' --retries=0 --output=test-window
       - name: Check changing management restrictions while Max is running
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test instantLinks.spec.ts -g 'the managed Arc Max policy' --retries=0 --output=test-max

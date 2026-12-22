@@ -91,9 +91,12 @@ class NativePage {
     this.attach(owner)
   }
   releaseLayer() {
+    this.underlay = false
+    this.stopStream()
+  }
+  stopStream() {
     const frame = this.layer
     this.layer = undefined
-    this.underlay = false
     if (!frame) return
     layers.delete(frame)
     const win = this.owner.window
@@ -528,7 +531,10 @@ async function pageUnderlay(ctx: WindowContext, action: Extract<PageRequest, { o
     frame.parent !== shell
   )
     return false
-  page.releaseLayer()
+  // A retry can replace a video source after the renderer has presented
+  // a still. Keep the existing clip until the overlay itself leaves. The
+  // renderer sends 'present' once per overlay, not once per stream.
+  page.stopStream()
   page.layer = frame
   layers.set(frame, () => {
     if (

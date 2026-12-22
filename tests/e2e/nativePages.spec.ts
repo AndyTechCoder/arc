@@ -385,3 +385,65 @@ test('a transient compositor loss and an empty frame recover before the live Pee
     await attempts.dispose()
   }
 })
+
+test('Find stays above the document when a delayed page frame is replaced during resize', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const view = p.locator('.page-frame.active webview')
+  const id = await view.evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+  const win = await d.app.browserWindow(p)
+  const clip = () =>
+    win.evaluate(
+      (w, id) =>
+        w.contentView.children
+          .find(
+            (v: Electron.View) =>
+              v.getVisible() &&
+              v.children.some(
+                (c: Electron.View) => (c as Electron.WebContentsView).webContents?.id === id,
+              ),
+          )
+          ?.getBounds(),
+      id,
+    )
+  try {
+    await p.evaluate(() => {
+      const video = HTMLVideoElement.prototype
+      const request = video.requestVideoFrameCallback
+      video.requestVideoFrameCallback = function (callback) {
+        if (!this.classList.contains('page-layer')) return request.call(this, callback)
+        this.dataset.delayed = 'true'
+        video.requestVideoFrameCallback = request
+        return 0
+      }
+    })
+    await d.guestKey('F', [primary])
+    const field = p.getByRole('textbox', { name: 'Find in page' })
+    await expect(field).toBeFocused()
+    const first = view.locator('video[data-delayed]')
+    await expect(first).toHaveCount(1)
+    await expect(view.locator('img.still')).toBeVisible()
+    const line = async () => Math.round((await view.boundingBox())!.y) + 67
+    await expect.poll(async () => (await clip())?.y).toBe(await line())
+    await first.dispatchEvent('error')
+    await expect(view.locator('video.page-layer.painted')).toBeVisible()
+    await expect(view.locator('img.still')).toHaveCount(0)
+    const previous = (await clip())!
+    await win.evaluate((w) => {
+      const [width, height] = w.getContentSize()
+      w.setContentSize(width - 40, height)
+    })
+    await expect.poll(async () => (await clip())?.width).toBe(previous.width - 40)
+    await expect.poll(async () => (await clip())?.y).toBe(await line())
+    await expect(field).toBeFocused()
+    await field.press('Escape')
+    await expect(view.locator('img.still,iframe,video')).toHaveCount(0)
+    await expect.poll(async () => (await clip())?.y).toBeLessThan(previous.y)
+  } finally {
+    await win.dispose()
+  }
+})
