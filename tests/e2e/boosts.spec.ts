@@ -44,7 +44,20 @@ async function checkWheelGrid(d: Desktop, file: string, whole = false) {
           }
         return gray / (8 * scale) ** 2
       }
+      // "My Boost" in the header, excluding both controls and the disclosure symbol.
+      let area = 0,
+        tx = 0,
+        ty = 0
+      for (let y = 8 * scale; y < 34 * scale; y++)
+        for (let x = 45 * scale; x < 116 * scale; x++) {
+          const i = width * ((whole ? 42 * scale : 0) + y) + (whole ? 831 * scale : 0) + x
+          const a = (245 - pixels[4 * i + 1]) / 216
+          area += a
+          tx += (x + 0.5) * a
+          ty += (y + 0.5) * a
+        }
       return {
+        title: { x: tx / area / scale, y: ty / area / scale, area: area / scale ** 2 },
         x: sx / sum / scale,
         y: sy / sum / scale,
         ink: sum / scale ** 2,
@@ -56,6 +69,11 @@ async function checkWheelGrid(d: Desktop, file: string, whole = false) {
   expect(Math.abs(result.x - 1.72)).toBeLessThan(0.3)
   expect(Math.abs(result.y - 1.67)).toBeLessThan(0.3)
   expect(Math.abs(result.ink / 25.65 - 1)).toBeLessThan(0.27)
+  if (process.platform === 'darwin') {
+    expect(Math.abs(result.title.x - 79.46)).toBeLessThan(0.85)
+    expect(Math.abs(result.title.y - 21.18)).toBeLessThan(0.75)
+    expect(Math.abs(result.title.area / 201.31 - 1)).toBeLessThan(0.09)
+  }
   const reference = [249.87, 244.25, 251.52, 248.45, 245.65]
   result.paper.forEach((v, i) => expect(Math.abs(v - reference[i])).toBeLessThan(1.7))
 }

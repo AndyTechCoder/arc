@@ -335,9 +335,13 @@
   display: grid;
   place-items: center;
 }
+/* The title shares its centre with the chevron. Apple's system face
+   changes weight abruptly at 500 in Chromium. */
 .mac .boost-title {
-  font-weight: 540;
-  letter-spacing: -0.008em;
+  font-weight: 460;
+  letter-spacing: 0.002em;
+  -webkit-text-stroke-width: 0.15px;
+  transform: translateX(-0.5px);
 }
 .mac .boost-text-controls > button,
 .mac .boost-wide,
@@ -350,6 +354,9 @@
 /* The sample grid uses the same faces at both backing scales. At
    Retina size, thin curves lose more weight than the system label. */
 @media (min-resolution: 1.5dppx) {
+  .mac .boost-title {
+    font-weight: 490;
+  }
   .mac .boost-text-controls > button,
   .mac .boost-wide {
     padding-top: 1px;

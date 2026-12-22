@@ -1067,6 +1067,10 @@ In the [recording of the theme editor](https://github.com/VictorKildahl/cra/issu
 
 The browser tests check changes within an open editor, a separate step for each drag or group of scrolls, restoring the overlay after restarting and leaving unrelated Spaces untouched. The [protocol handler tests](../tests/e2e/protocolHandlers.spec.ts) cover displacing the previous provider, direct clicks and new tabs, blocked offers, navigation, removal, Incognito and restart.
 
+### 0.14.0 · Web notifications, download permissions and media controls
+
+The [0.13.0 desktop run](https://github.com/AndyTechCoder/arc/actions/runs/51003690376) built both Mac installers. The Intel build ran 508 unit tests and 114 selected browser tests. The Apple Silicon verification ran 19 Switch tests and four native Save panel tests. The Linux browser suite passed all 692 cases.
+
 ### Returning from web notifications
 
 [Arc’s 2023 release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe returning to the tab that posted a notification. For a live top-level page using the Web Notifications API, a trusted platform click selects that exact page in its current window, Space and split. The website still receives its native event. The shell receives only a signal from the owning frame, verifies its current permission, and selects the live view by ID. It neither records the message nor reopens its address.
@@ -1090,3 +1094,9 @@ The 1.2 second hold, 32 pt per second motion, 28 pt gap and 8 pt edge fades are 
 The [November 30, 2023 notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe an animated return to PiP. On a manual launch from the Mini Player, the live Chromium video window starts over the clicked control, inside the work area, and moves to its saved position. Attaching the player controls during travel preserves the current frame. The video keeps playing in the same page. Automatic entry, keyboard shortcuts, another display and reduced motion skip this transition.
 
 The spring and its roughly 400 ms duration are inferred from the other player motions. The native test samples the window positions during travel, checks the imported corner and width, and returns to a still-playing tab.
+
+### Boost editor at normal and double resolution
+
+The 183 × 588 pt editor was compared with the base, advanced and menu views. Across 163 unobstructed cells on the neutral color wheel, the mean absolute brightness difference from the reference was 0.39 at 1× and 0.36 at 2× on macOS 26. The center keeps a little color from the rim. The handle shadows and dot positions are measured separately.
+
+In the same run the initial “My Boost” label covered the equivalent of 267 and 268 pt² of solid ink, compared with about 201 pt² in the base reference. The three reference centers were between 79.28 and 79.46 pt from the left. The optional [native label samples](https://github.com/AndyTechCoder/arc/actions/runs/51010511962) vary weight, stroke and tracking with both end buttons in place. The selected settings keep the weight below the large change at 500 and center the title together with its disclosure symbol. The test measures ink area and position on the live editor at both scales.
