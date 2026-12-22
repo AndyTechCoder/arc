@@ -242,7 +242,7 @@ npm run package -- --mac dmg zip --arm64 --x64
 
 To verify a large migration independently, run `npm run test:switch`. The [three test sizes](docs/reference.md#large-switch-tests) use generated files and check restart, source integrity, archive and history counts. No Arc installation is needed. A separate [large sidebar benchmark](docs/reference.md#050--large-workspaces-window-buttons-and-editable-easels) exercises selecting tabs, searching and restarting with up to 30,000 entries.
 
-The desktop suite uses temporary profiles and a local HTTP server. With a headless Linux desktop use `xvfb-run -a -s '-screen 0 1600x1000x24' npm run test:e2e`. Tests capture actual application windows in `test-results/`. Generated files and reference binaries are excluded from the repository.
+The desktop suite uses temporary profiles and a local HTTP server. With a headless Linux desktop use `xvfb-run -a -s '-screen 0 1600x1000x24' npm run test:e2e`. The Linux notification tests use a private D-Bus service. On Ubuntu install `libnotify4`, `dbus-daemon`, `python3-gi` and `gir1.2-glib-2.0`. Tests capture actual application windows in `test-results/`. Generated files and reference binaries are excluded from the repository.
 
 The full translation test uses `ARC_TEST_DOWNLOAD_MODEL=1 npm run test:e2e` to fetch a French model from Mozilla. For offline tests, set `ARC_TEST_MODELS` to a directory containing the verified French-to-English files named by their SHA-256 digests. Without either variable the model download test is skipped.
 

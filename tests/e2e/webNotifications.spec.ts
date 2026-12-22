@@ -23,6 +23,10 @@ const test = base.extend<{ clickNotice: (title: string) => Promise<void> }>({
     try {
       await expect.poll(() => !!address).toBe(true)
       await d.restart(address)
+      expect(
+        await d.app.evaluate(({ Notification }) => Notification.isSupported()),
+        'Electron needs libnotify and a desktop notification service on the private bus',
+      ).toBe(true)
       await d.skip()
       await d.open()
       await d.ready('Hotel de Russie')
