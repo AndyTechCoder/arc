@@ -1,6 +1,6 @@
 import { editableBoost, activeBoost } from '../../shared/boost'
 import { setFolderOpen } from '../../shared/folderListing'
-import { pageZoom, zoomLabel } from '../../shared/pageZoom'
+import { defaultZoom, pageZoom, setPageZoom, zoomForPage, zoomLabel } from '../../shared/pageZoom'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
 import { exportFile } from '../setup/Import'
 import { importEasels } from '../tools/importEasels'
@@ -286,20 +286,17 @@ export function editBoost(id?: ID) {
 }
 
 export function zoom(delta: number) {
-  const { page } = current()
+  const { page, profile } = current()
   if (!page || !documentURL(page.url)) return
   const view = liveViews.get(page.id)
-  const now = view?.getZoomFactor() ?? page.zoom ?? 1
-  const level = pageZoom(now, delta)
+  const url = webURL(page.url)
+  const now = zoomForPage(profile, page)
+  const level = pageZoom(now, delta, url ? defaultZoom(profile) : 1)
   update((s) => {
     const p = pageById(s, page.id)
     if (!p) return
     p.zoom = level
-    const { profile } = current(s)
-    const origin = webURL(page.url)?.origin
-    if (!origin) return
-    profile.sites[origin] ??= {}
-    profile.sites[origin].zoom = level
+    if (url) setPageZoom(current(s).profile, url, level)
   })
   view?.setZoomFactor(level)
   showToast({ message: zoomLabel(level), click: 'dismiss' })

@@ -22,11 +22,13 @@ import {
   Network,
   Piano,
   SlidersHorizontal,
+  ZoomIn,
   Type,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { settingsPages, type SettingsRoute } from '../../shared/browserSettings'
+import { removeZoom, zoomExceptions, zoomLabel } from '../../shared/pageZoom'
 import { isDeviceType } from '../../shared/devices'
 import { setGrant, siteGrant, permissionDefault } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
@@ -414,6 +416,27 @@ function AllSites({ profile: p }: SectionProps) {
 export function Permissions(props: SectionProps) {
   const { profile, route, go } = props
   if (route === 'content/all') return <AllSites {...props} />
+  if (route === 'content/zoomLevels') {
+    const sites = zoomExceptions(profile)
+    if (!sites.length) return <p className="ws-explanation">No sites added</p>
+    return (
+      <>
+        {sites.map(({ host, factor }) => (
+          <Row key={host} label={host}>
+            <span>{zoomLabel(factor)}</span>
+            <button
+              className="ws-round"
+              aria-label={'Remove zoom level for ' + host}
+              title="Remove zoom level"
+              onClick={() => editProfile(profile.id, (p) => removeZoom(p, host))}
+            >
+              <X size={18} />
+            </button>
+          </Row>
+        ))}
+      </>
+    )
+  }
   const item = categories.find((i) => i.route === route)
   if (item) return <PermissionDetail key={item.key} item={item} profile={profile} />
   return (
@@ -424,6 +447,7 @@ export function Permissions(props: SectionProps) {
           icon={Database}
           action={() => go('content/all')}
         />
+        <Jump icon={ZoomIn} label="Zoom levels" action={() => go('content/zoomLevels')} />
       </Group>
       <h3>Permissions</h3>
       {categories.map((category) => (

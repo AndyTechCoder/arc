@@ -6,6 +6,7 @@ export const settingsPages = {
   security: 'Security',
   content: 'Site settings',
   'content/all': 'All sites',
+  'content/zoomLevels': 'Zoom levels',
   'content/location': 'Location',
   'content/camera': 'Camera',
   'content/microphone': 'Microphone',

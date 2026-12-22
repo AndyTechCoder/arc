@@ -167,6 +167,7 @@ export interface Profile {
   archiveHours: number
   engine: SearchEngine
   sites: Record<string, SitePreferences>
+  defaultZoom?: number
   blockedPermissions?: string[]
   ignoreCacheHosts?: string[]
   searches: SiteSearch[]

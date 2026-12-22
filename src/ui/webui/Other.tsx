@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CircleUserRound, ExternalLink, FolderOpen, X } from 'lucide-react'
+import { defaultZoom, setDefaultZoom, zoomLabel, zoomSteps } from '../../shared/pageZoom'
 import { savingPower } from '../../shared/battery'
 import { languageName, languages, targetLanguage } from '../../shared/languages'
 import type { Appearance } from '../../shared/types'
@@ -184,7 +185,9 @@ export function Other(props: SectionProps) {
           </Group>
         </>
       )
-    case 'appearance':
+    case 'appearance': {
+      const base = defaultZoom(p)
+      const steps = zoomSteps.includes(base) ? zoomSteps : [...zoomSteps, base].sort((a, b) => a - b)
       return (
         <Group title="Appearance">
           <Row label="Mode">
@@ -201,9 +204,27 @@ export function Other(props: SectionProps) {
           <Jump label="Customize the current Space" action={() => execute('theme')} />
           <Setting label="Show full URL when Toolbar is enabled" name="fullURL" />
           <Setting label="Allow websites to get your theme data" name="shareTheme" />
+          <Row label="Page zoom">
+            <select
+              aria-label="Page zoom"
+              value={base}
+              onChange={(e) => {
+                const factor = Number(e.currentTarget.value)
+                editProfile(p.id, (q) => setDefaultZoom(q, factor))
+              }}
+            >
+              {steps.map((factor) => (
+                <option key={factor} value={factor}>
+                  {zoomLabel(factor)}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Jump label="Zoom levels" action={() => go('content/zoomLevels')} />
           <Jump label="App icon" action={() => settings('Icon')} />
         </Group>
       )
+    }
     case 'performance':
       return (
         <>

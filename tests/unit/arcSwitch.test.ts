@@ -152,6 +152,7 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   const skippedExt = prepareSwitch(plan, { ...choice, categories: ['extensionKeys'] })
   assert.equal(skippedExt.data.profiles[1].extensionShortcuts, undefined)
   assert.equal(skippedExt.report.counts.extensionKeys, undefined)
+  assert.equal(saved.profiles[1].defaultZoom, 0.9)
   assert.deepEqual(saved.profiles[1].sites['https://work.example'], {
     permissions: { notifications: 'deny' },
     zoom: 1.2,

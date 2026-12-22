@@ -1,3 +1,4 @@
+import { zoomForPage, defaultZoom } from '../../shared/pageZoom'
 import { previewSource, previewApps } from '../../shared/appPreview'
 import { recentService } from '../../shared/preview'
 import { siteSettingsEntry } from '../../shared/browserSettings'
@@ -164,7 +165,7 @@ function WebControls({ panel }: SiteProps) {
   const pip = prefs.pictureInPicture && site?.pictureInPicture !== false
   const secure = !!secureWebOrigin(page.url) && !status?.error
   const incognito = s.options.mode === 'incognito'
-  const percent = Math.round(100 * (site?.zoom ?? page.zoom ?? 1))
+  const percent = Math.round(100 * zoomForPage(profile, page))
   async function share(button: Element) {
     const r = button.getBoundingClientRect()
     if (isMac() && page) {
@@ -447,7 +448,7 @@ function WebControls({ panel }: SiteProps) {
                 {secure ? 'Secure' : 'Insecure'}
               </button>
               <i className="spacer" />
-              {percent !== 100 && (
+              {percent !== Math.round(100 * defaultZoom(profile)) && (
                 <button aria-label="Reset Zoom" onClick={() => zoom(0)}>
                   {percent}%
                 </button>

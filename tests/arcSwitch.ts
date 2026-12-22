@@ -75,7 +75,10 @@ export function writeArcFolder(root: string, extra = 0) {
         },
       },
     },
-    partition: { per_host_zoom_levels: { x: { 'work.example': { zoom_level: 1 } } } },
+    partition: {
+      default_zoom_level: { x: Math.log(0.9) / Math.log(1.2) },
+      per_host_zoom_levels: { x: { 'work.example': { zoom_level: 1 } } },
+    },
     download: { prompt_for_download: true },
     extensions: {
       pinned_extensions: [arcAddon],

@@ -4,6 +4,7 @@ import { extensionStroke, validExtensionStroke } from '../../shared/extensionAct
 import { type SwitchExtension } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
+import { zoomSteps } from '../../shared/pageZoom'
 import { type SourceFolder, label, directoryName } from './files'
 
 const storeID = /^[a-p]{32}$/
@@ -218,9 +219,24 @@ function extensionBindings(list: SwitchExtension[], preferences: Dict, secure: D
 }
 function zoomLevel(raw: unknown) {
   const level = dict(raw).zoom_level ?? raw
-  if (typeof level === 'number' && Number.isFinite(level) && level >= -8 && level <= 9)
-    return Math.max(0.25, Math.min(5, Math.round(100 * Math.pow(1.2, level)) / 100))
-  return
+  if (typeof level !== 'number' || !Number.isFinite(level) || level < -8 || level > 9) return
+  const factor = Math.max(0.25, Math.min(5, Math.pow(1.2, level)))
+  // Chromium saves log-base-1.2 levels. Avoid quantizing a third or two
+  // thirds to the rounded text shown on a zoom button.
+  return zoomSteps.find((n) => Math.abs(n - factor) < 0.00001) ?? factor
+}
+
+function importedDefault(raw: unknown) {
+  const direct = zoomLevel(raw)
+  if (direct !== undefined) return direct
+  // An old Profile can contain more than one storage partition. Do not
+  // turn conflicting partition-specific values into a global preference.
+  const factors = new Set(
+    Object.values(dict(raw))
+      .map(zoomLevel)
+      .filter((n) => n !== undefined),
+  )
+  return factors.size === 1 ? [...factors][0] : undefined
 }
 export function normalizeSite(raw: string) {
   const address = webURL(raw)
@@ -304,8 +320,14 @@ export function profilePreferences(
       if (name === 'sound') target.muted = true
     }
   }
-  const partition = dict(dict(prefs.partition).per_host_zoom_levels)
-  const levels = [...Object.values(partition), profile.per_host_zoom_levels]
+  const partition = dict(prefs.partition)
+  const base = importedDefault(partition.default_zoom_level ?? profile.default_zoom_level)
+  if (base !== undefined) {
+    changes.defaultZoom = base
+    count++
+  }
+  const hosts = dict(partition.per_host_zoom_levels)
+  const levels = [...Object.values(hosts), profile.per_host_zoom_levels]
   for (const raw of levels)
     for (const [key, item] of Object.entries(dict(raw))) {
       const host = validHost(key)

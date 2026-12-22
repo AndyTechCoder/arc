@@ -526,6 +526,12 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
     watchAppLinks(guest, launch.profileId)
     handleNewWindow(ctx, guest)
   }
+  // Trackpad pinch changes only the visual viewport of the document.
+  // Leave the browser frame at 1× and keep host-level page zoom separate.
+  if (nativeEnabled(ctx))
+    guest.on('dom-ready', () => {
+      void guest.setVisualZoomLevelLimits(1, 4).catch(() => {})
+    })
   watchMenuTarget(guest)
   watchPlayer(ctx, guest)
   watchVideoPicture(guest)

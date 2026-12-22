@@ -846,6 +846,10 @@ The Mac thumbnail test uses an 864 × 576 PNG and checks for a 320 px thumbnail 
 
 The same notification surface uses the current Space’s raw light or dark color stops. [December 14 measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) support the HSL adjustments in Display P3 and the white 30% backing under the 80% fill. The background tab action focuses its page and leaves the notification up until the normal timeout.
 
+Arc 1.178.2’s English Chromium resources label **Page zoom**, **Zoom levels** and **Remove zoom level**. The settings path in its packaged resources is `content/zoomLevels`. The shortcut from Appearance is a convenience in this build. The switch reads Chromium’s [partition preferences](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) for default and per-host zoom. Chromium represents a factor as 1.2 raised to the saved level. One hostname can have several origins. Changing magnification crosses port and scheme boundaries within a Profile, while permission changes remain specific to an origin.
+
+A synthetic pinch in Chromium checks temporary magnification, sidebar position, page layout and the return to normal scale on navigation. The one-to-four-times pinch range is an implementation choice. The optional legacy webview backend shares a viewport with the browser frame and leaves pinch off. Physical Mac trackpad feel remains unverified.
+
 ## Local documents
 
 The [Arc field notes](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) describe local HTML in the Command Bar, a file-based movie in Little Arc, and Picture in Picture over a local video. Arc Rebuilt keeps ⌘O for promoting a page into a Space. It adds an Open File action to the Command Bar and asks for confirmation in a file picker when the input is a path. This is a deliberate difference from automatic navigation to typed file URLs.

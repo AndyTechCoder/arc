@@ -60,7 +60,8 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   clearBrowserData: 'clear cache history cookies delete browsing data',
   search: 'include search suggestions default google bing duckduckgo ecosia kagi perplexity brave',
   searchEngines: 'site search shortcut keyword edit add',
-  appearance: 'theme mode device dark light toolbar show full url customize space app icon',
+  appearance: 'theme mode device dark light toolbar show full url customize space app icon page zoom',
+  'content/zoomLevels': 'zoom exceptions site magnification reset',
   defaultBrowser: 'set default',
   onStartup: 'restore windows previous session warn before quitting',
   performance:
