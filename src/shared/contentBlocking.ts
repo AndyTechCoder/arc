@@ -39,7 +39,6 @@ export function applies(prefs: Preferences, source: FilterSource, allowSite: boo
 
 // IDs cover localized store titles. Match common unpacked builds by exact name.
 const blockerIds = new Set([
-  'bcjindcccaagfpapjjmafapmmgkkhgoa',
   'cjpalhdlnbpafiamejdnhcphjbkeiagm',
   'amgmhmoikcefmalfmbpkpnnpebhmhfnd',
   'gekoepiplklhniacchbbgbhilidiojmb',

@@ -507,3 +507,24 @@ test('General can keep one blocker per Profile, restore built-in protection, and
   await expect(p.getByRole('button', { name: 'Manage…', exact: true })).toHaveCount(0)
   expect((await list()).filter((x) => !x.disabled).map((x) => x.name)).toEqual(['Travel'])
 })
+
+test('an installed non-blocker left in the saved blocker preference restores filtering without disabling the extension', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const { loaded, profileId } = await add(d, ['JSON Formatter'])
+  const id = loaded[0].id
+  // Local unpacked extensions have their own ID. Exercise revalidation of
+  // the saved choice separately from the store ID assertion in filterLists.
+  await d.page.evaluate(async (id) => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [{ op: 'add', path: ['profiles', 0, 'useExtensionBlocker'], value: id }])
+  }, id)
+  expect((await d.snapshot()).profiles[0].useExtensionBlocker).toBe(id)
+  const enabled = await d.page.evaluate(
+    (profileId) => window.arc.request('extensions', { op: 'list', profileId }),
+    profileId,
+  )
+  expect(enabled.map((ext) => ext.id)).toEqual([id])
+  expect((await d.snapshot()).profiles[0].useExtensionBlocker).toBeUndefined()
+})

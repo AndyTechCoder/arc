@@ -205,11 +205,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     Promise.all([task, ...local]).then(() => {
       updates.schedule(30000)
       if (ctx.shared.data.profiles.some((p) => p.id === profileId && p.useExtensionBlocker))
-        restoreContentBlocker(
-          ctx,
-          profileId,
-          ses.extensions.getAllExtensions().map((ext) => ext.id),
-        )
+        restoreContentBlocker(ctx, profileId, ses.extensions.getAllExtensions())
     }),
   )
 }

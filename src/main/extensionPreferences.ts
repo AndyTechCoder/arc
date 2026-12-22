@@ -1,11 +1,21 @@
 import { produceWithPatches } from 'immer'
 import { broadcast, type WindowContext } from './windows'
+import { knownBlocker } from '../shared/contentBlocking'
 
-export function restoreContentBlocker(ctx: WindowContext, profileId: string, enabled: string[]) {
+export function restoreContentBlocker(
+  ctx: WindowContext,
+  profileId: string,
+  enabled: { id: string; name: string }[],
+) {
   const store = ctx.shared
   const [, patches] = produceWithPatches(store.data, (data) => {
     const profile = data.profiles.find((p) => p.id === profileId)
-    if (profile?.useExtensionBlocker && !enabled.includes(profile.useExtensionBlocker))
+    // Re-evaluate the selected extension too. Older versions could
+    // mistakenly leave the built-in filters off for JSON Formatter.
+    if (
+      profile?.useExtensionBlocker &&
+      !enabled.some((item) => item.id === profile.useExtensionBlocker && knownBlocker(item))
+    )
       delete profile.useExtensionBlocker
   })
   if (patches.length && !store.commit(store.revision, patches))

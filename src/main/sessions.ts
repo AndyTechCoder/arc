@@ -318,11 +318,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
   }
   const all = await enabledExtensions(ses)
   if (op === 'activeBlockers') return all.filter(knownBlocker)
-  restoreContentBlocker(
-    ctx,
-    profileId,
-    all.map((ext) => ext.id),
-  )
+  restoreContentBlocker(ctx, profileId, all)
   if (op === 'add' || op === 'remove' || op === 'enable' || op === 'disable')
     ctx.library.put(
       'extensions-' + profileId,
