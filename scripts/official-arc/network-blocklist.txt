@@ -1,0 +1,10 @@
+# Hosts fragment used only by isolate-server-check.sh --block-network.
+# Blocks Arc update and LaunchDarkly flag fetches when TBC servers shut down.
+# Do not block shared Google/Firebase hosts here; see docs/keep-arc-server-check.md.
+0.0.0.0 app.launchdarkly.com
+0.0.0.0 mobile.launchdarkly.com
+0.0.0.0 clientstream.launchdarkly.com
+0.0.0.0 events.launchdarkly.com
+0.0.0.0 releases.arc.net
+0.0.0.0 releases.arc.net.s3.us-east-2.amazonaws.com
+0.0.0.0 releases.browserinternal.com
