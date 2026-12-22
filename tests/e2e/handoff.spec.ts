@@ -1,16 +1,7 @@
 import { test, expect, primary, type Desktop } from './browser'
 import type { Page } from 'playwright'
-import { applicationAction } from './nativeMenu'
+import { applicationAction, focusNativeWindow as focus } from './nativeMenu'
 
-async function focus(d: Desktop, page: Page) {
-  const win = await d.app.browserWindow(page)
-  await win.evaluate((w) => {
-    w.show()
-    w.focus()
-  })
-  await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(true)
-  await win.dispose()
-}
 async function title(page: Page) {
   return page
     .locator('.page-frame.active.visible webview')
@@ -199,6 +190,10 @@ test('both split panes follow rapid focus changes and a history clear discards t
   await expect(b.locator('.command')).toBeVisible()
   await focus(d, b)
   await b.keyboard.press('Escape')
+  // Opening the new window can paint the command field before its
+  // responder is ready. Ensure the real sidebar can receive the click.
+  await expect(b.locator('.command')).toHaveCount(0)
+  await expect(b.locator('.app')).not.toHaveClass(/inactive/)
   await b.locator('.side-row.tab').filter({ hasText: 'Italian Gardens' }).click()
   await expect.poll(() => title(b)).toBe('Italian Gardens')
   await expect(a.locator('.elsewhere img')).toHaveCount(2)
