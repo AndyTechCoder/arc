@@ -298,12 +298,12 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Measure sidebar alignment at the reference size
+      - name: Measure sidebar and Boost editor at the reference sizes
         if: inputs.mac_checks
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
-        run: node_modules/.bin/playwright test sidebarDetails.spec.ts -g 'the last Space' --retries=0 --output=test-detail
+        run: node_modules/.bin/playwright test sidebarDetails.spec.ts boosts.spec.ts -g 'the last Space|Boost wheel, fonts' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
         with:

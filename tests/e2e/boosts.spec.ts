@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { test, expect, mod, type Desktop } from './browser'
 import { windowPixel } from './windowCapture'
+import { sampleBoostLabels } from './boostLabels'
 
 // Average 112 repetitions of the same 4 pt pattern. The backing store
 // may have one or two pixels per point. A screen-sized capture includes
@@ -32,13 +33,31 @@ async function checkWheelGrid(d: Desktop, file: string, whole = false) {
         sx += weight * ((i % pitch) + 0.5)
         sy += weight * (Math.floor(i / pitch) + 0.5)
       })
-      return { x: sx / sum / scale, y: sy / sum / scale, ink: sum / scale ** 2 }
+      // Eight-point squares span complete dot cells, away from the handles.
+      const level = (left: number, top: number) => {
+        let gray = 0
+        for (let y = 0; y < 8 * scale; y++)
+          for (let x = 0; x < 8 * scale; x++) {
+            const i =
+              width * ((top + (whole ? 42 : 0)) * scale + y) + (left + (whole ? 831 : 0)) * scale + x
+            gray += pixels[4 * i + 1]
+          }
+        return gray / (8 * scale) ** 2
+      }
+      return {
+        x: sx / sum / scale,
+        y: sy / sum / scale,
+        ink: sum / scale ** 2,
+        paper: [level(38, 118), level(78, 118), level(40, 168), level(142, 168), level(120, 80)],
+      }
     },
     { file, whole },
   )
   expect(Math.abs(result.x - 1.72)).toBeLessThan(0.3)
   expect(Math.abs(result.y - 1.67)).toBeLessThan(0.3)
   expect(Math.abs(result.ink / 25.65 - 1)).toBeLessThan(0.27)
+  const reference = [249.87, 244.25, 251.52, 248.45, 245.65]
+  result.paper.forEach((v, i) => expect(Math.abs(v - reference[i])).toBeLessThan(1.7))
 }
 
 test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', async ({
@@ -111,6 +130,7 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
   if (process.env.ARC_TYPE_SAMPLES === '1') {
     const session = await p.context().newCDPSession(p)
     try {
+      if (process.env.ARC_DETAIL_SAMPLES === '1') await sampleBoostLabels(p, session, info, 1)
       await session.send('Emulation.setDeviceMetricsOverride', {
         width: 1024,
         height: 640,
@@ -127,6 +147,7 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
       const image = Buffer.from(data, 'base64')
       await writeFile(info.outputPath('boost-2x.png'), image)
       await checkWheelGrid(d, info.outputPath('boost-2x.png'))
+      if (process.env.ARC_DETAIL_SAMPLES === '1') await sampleBoostLabels(p, session, info, 2)
       expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([366, 1176])
     } finally {
       await session.send('Emulation.clearDeviceMetricsOverride')
