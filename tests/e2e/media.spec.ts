@@ -385,85 +385,104 @@ test('the Command Bar and Extensions menu share the current video’s Picture in
 })
 
 if (process.platform === 'darwin') {
-  test('the AppKit video controls travel with the live window from the Mini Player to its saved position', async ({
-    desktop: d,
-  }) => {
-    const path = buildFixture(d)
-    const p = d.page
-    await p.emulateMedia({ reducedMotion: 'no-preference' })
-    await film(d)
-    await p.evaluate(async () => {
-      const { revision } = await window.arc.request('bootstrap', undefined)
-      window.arc.commit(revision, [
-        {
-          op: 'add',
-          path: ['settings', 'videoPosition'],
-          value: { kind: 'corner', corner: 'topRight', size: { width: 320, height: 177 } },
-        },
-      ])
-    })
-    await p.locator('.page-frame.active .site-trigger').click()
-    await p.getByRole('switch', { name: 'Automatic Picture-in-Picture' }).click()
-    await p.keyboard.press('Escape')
-    await start(d)
-    const card = p.locator('.mini-player')
-    await card.hover()
-    const launch = card.getByLabel('Open Picture in Picture')
-    await expect(launch).toBeVisible()
-    const { area, reduced } = await d.app.evaluate(({ screen, systemPreferences }, path) => {
-      const req = process.getBuiltinModule('node:module')!.createRequire(path)
-      const fixture = req(path)
-      const frames: number[][] = []
-      const timer = setInterval(() => {
-        const windows = JSON.parse(fixture.videoFrames()) as Array<{
-          kind: string
-          level: number
-          parent: number
-          x: number
-          y: number
-          width: number
-        }>
-        const video = windows.find(
-          (w) => w.level === 3 && !w.parent && w.kind.includes('NativeWidgetMac'),
+  for (const reduced of [false, true]) {
+    const action = reduced ? 'skip travel with Reduce Motion' : 'travel with the live window'
+    test(
+      'the AppKit video controls ' + action + ' from the Mini Player to its saved position',
+      async ({ desktop: d }) => {
+        const path = buildFixture(d)
+        const p = d.page
+        await p.emulateMedia({ reducedMotion: 'no-preference' })
+        await film(d)
+        await p.evaluate(async () => {
+          const { revision } = await window.arc.request('bootstrap', undefined)
+          window.arc.commit(revision, [
+            {
+              op: 'add',
+              path: ['settings', 'videoPosition'],
+              value: { kind: 'corner', corner: 'topRight', size: { width: 320, height: 177 } },
+            },
+          ])
+        })
+        await p.locator('.page-frame.active .site-trigger').click()
+        await p.getByRole('switch', { name: 'Automatic Picture-in-Picture' }).click()
+        await p.keyboard.press('Escape')
+        await start(d)
+        const card = p.locator('.mini-player')
+        await card.hover()
+        const launch = card.getByLabel('Open Picture in Picture')
+        await expect(launch).toBeVisible()
+        const area = await d.app.evaluate(
+          ({ screen, systemPreferences }, { path, reduced }) => {
+            // The runners often have Reduce Motion on. Test both outcomes without
+            // changing any system preference outside this disposable process.
+            const settings = systemPreferences.getAnimationSettings()
+            systemPreferences.getAnimationSettings = () => ({
+              ...settings,
+              prefersReducedMotion: reduced,
+            })
+            const req = process.getBuiltinModule('node:module')!.createRequire(path)
+            const fixture = req(path)
+            const frames: number[][] = []
+            const sample = () => {
+              const windows = JSON.parse(fixture.videoFrames()) as Array<{
+                kind: string
+                level: number
+                parent: number
+                x: number
+                y: number
+                width: number
+              }>
+              const video = windows.find(
+                (w) => w.level === 3 && !w.parent && w.kind.includes('NativeWidgetMac'),
+              )
+              if (video) frames.push([video.x, video.y, video.width])
+              if (frames.length > 300) clearInterval(timer)
+            }
+            const timer = setInterval(sample, 10)
+            Object.assign(globalThis, {
+              takeFrames: () => {
+                clearInterval(timer)
+                sample()
+                return frames
+              },
+            })
+            return screen.getPrimaryDisplay().workArea
+          },
+          { path, reduced },
         )
-        if (video) frames.push([video.x, video.y, video.width])
-        if (frames.length > 300) clearInterval(timer)
-      }, 10)
-      Object.assign(globalThis, {
-        takeFrames: () => {
-          clearInterval(timer)
-          return frames
-        },
-      })
-      return {
-        area: screen.getPrimaryDisplay().workArea,
-        reduced: systemPreferences.getAnimationSettings().prefersReducedMotion,
-      }
-    }, path)
-    await launch.click()
-    const controls = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
-    await expect.poll(() => !!controls()).toBe(true)
-    const panel = controls()!
-    await expect(panel.getByRole('button', { name: 'Pause' })).toBeVisible()
-    const win = await d.app.browserWindow(panel)
-    try {
-      const target = area.x + area.width - 330
-      await expect
-        .poll(() => win.evaluate((w) => w.getBounds()))
-        .toMatchObject({ width: 320, x: target, y: area.y + 10 })
-      const frames = await d.app.evaluate(() => Reflect.get(globalThis, 'takeFrames')() as number[][])
-      const positions = frames.filter(([, , w]) => w === 320).map(([x]) => Math.round(x))
-      console.log('Mini Player horizontal travel', [...new Set(positions)])
-      if (!reduced) expect(new Set(positions).size).toBeGreaterThan(2)
-      expect(await inPicture(d)).toBe(true)
-    } finally {
-      await win.dispose()
-    }
-    await panel.getByRole('button', { name: 'Back to Tab' }).click()
-    await d.ready('Hotel de Russie')
-    expect(await d.guest('document.querySelector("video").paused')).toBe(false)
-  })
-
+        await launch.click()
+        const controls = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+        await expect.poll(() => !!controls()).toBe(true)
+        const panel = controls()!
+        await expect(panel.getByRole('button', { name: 'Pause' })).toBeVisible()
+        const win = await d.app.browserWindow(panel)
+        try {
+          const target = area.x + area.width - 330
+          await expect
+            .poll(() => win.evaluate((w) => w.getBounds()))
+            .toMatchObject({ width: 320, x: target, y: area.y + 10 })
+          const frames = await d.app.evaluate(
+            () => Reflect.get(globalThis, 'takeFrames')() as number[][],
+          )
+          const positions = frames.filter(([, , w]) => w === 320).map(([x]) => Math.round(x))
+          console.log('Mini Player horizontal travel', [...new Set(positions)])
+          expect(positions.at(-1)).toBe(target)
+          if (reduced) expect(positions.every((x) => Math.abs(x - target) < 2)).toBe(true)
+          else {
+            expect(new Set(positions).size).toBeGreaterThan(2)
+            expect(Math.min(...positions)).toBeLessThan(target - 30)
+          }
+          expect(await inPicture(d)).toBe(true)
+        } finally {
+          await win.dispose()
+        }
+        await panel.getByRole('button', { name: 'Back to Tab' }).click()
+        await d.ready('Hotel de Russie')
+        expect(await d.guest('document.querySelector("video").paused')).toBe(false)
+      },
+    )
+  }
   test('the AppKit video controls start at the imported width and corner with the current video aspect', async ({
     desktop: d,
   }) => {
