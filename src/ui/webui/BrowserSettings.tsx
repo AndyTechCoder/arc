@@ -31,6 +31,7 @@ import { execute } from '../browser/actions'
 import { guestAction, openSettingsRoute } from '../browser/navigation'
 import { useWebUI, WebDrawer, WebHeader } from './WebUI'
 import { Group, Jump, type SectionProps } from './Rows'
+import { Fonts } from './Fonts'
 import { Other } from './Other'
 import { ProfileSettings } from './ProfileSettings'
 import { SearchEngineSection } from './Search'
@@ -68,7 +69,10 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   clearBrowserData: 'clear cache history cookies delete browsing data',
   search: 'include search suggestions default google bing duckduckgo ecosia kagi perplexity brave',
   searchEngines: 'site search shortcut keyword edit add',
-  appearance: 'theme mode device dark light toolbar show full url customize space app icon page zoom',
+  appearance:
+    'theme mode device dark light toolbar show full url customize space app icon page zoom font size',
+  fonts:
+    'customize fonts size minimum serif fixed-width monospace sans-serif standard mathematical tiny huge',
   'content/zoomLevels': 'zoom exceptions site magnification reset',
   handlers: 'email mailto web calendar webcal links protocol sites default',
   'content/pdfDocuments': 'download pdfs open in arc viewer files',
@@ -87,6 +91,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
 function parent(route: SettingsRoute): SettingsRoute | undefined {
   if (route === 'manageProfile') return ''
   if (route === 'payments' || route === 'addresses' || route === 'passwords') return 'autofill'
+  if (route === 'fonts') return 'appearance'
   if (route === 'searchEngines') return 'search'
   if (route === 'content' || route === 'security' || route === 'clearBrowserData') return 'privacy'
   if (route === 'handlers' || route.startsWith('content/')) return 'content'
@@ -101,6 +106,7 @@ function Section(props: SectionProps & { pageId: string }) {
     return <ProfileSettings {...props} />
   if (props.route === 'search' || props.route === 'searchEngines')
     return <SearchEngineSection {...props} />
+  if (props.route === 'fonts') return <Fonts {...props} />
   if (props.route === 'privacy' || parent(props.route)) return <Privacy {...props} />
   return <Other {...props} />
 }

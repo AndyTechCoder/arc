@@ -7,7 +7,7 @@ export const switchCategories = [
   ['commands', 'Command Bar choices', 'Addresses previously picked in the same Profile.'],
   ['downloads', 'Download history', 'Names and source links. Files stay where you saved them.'],
   ['icons', 'Website icons', 'Saved icons from Arc, with no background requests.'],
-  ['profile', 'Profile preferences', 'Search, zoom, site restrictions and archive intervals.'],
+  ['profile', 'Profile preferences', 'Search, fonts, zoom, site restrictions and archive intervals.'],
   ['layout', 'Window and Sidebar', 'Sidebar width, visibility, expanded folders and the last Space.'],
   [
     'routes',

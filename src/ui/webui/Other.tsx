@@ -10,6 +10,7 @@ import { openURL } from '../browser/navigation'
 import { execute, settings } from '../browser/actions'
 import { preference } from '../settings/Fields'
 import { notifyError, request, useUI } from '../store'
+import { FontOptions } from './Fonts'
 import { editProfile, Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
 
 function DefaultBrowser() {
@@ -207,6 +208,7 @@ export function Other(props: SectionProps) {
           <Jump label="Customize the current Space" action={() => execute('theme')} />
           <Setting label="Show full URL when Toolbar is enabled" name="fullURL" />
           <Setting label="Allow websites to get your theme data" name="shareTheme" />
+          <FontOptions {...props} />
           <Row label="Page zoom">
             <select
               aria-label="Page zoom"

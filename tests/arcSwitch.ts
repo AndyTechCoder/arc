@@ -64,6 +64,14 @@ export function writeArcFolder(root: string, extra = 0) {
     profile: { info_cache: { Default: { name: 'Home' }, 'Profile 2': { name: 'Studio' } } },
   })
   write('User Data/Profile 2/Preferences', {
+    webkit: {
+      webprefs: {
+        default_font_size: 18,
+        default_fixed_font_size: 14,
+        minimum_font_size: 10,
+        fonts: { standard: { Zyyy: 'Georgia' }, fixed: { Zyyy: 'Menlo' } },
+      },
+    },
     profile: {
       name: 'Studio',
       default_content_setting_values: { automatic_downloads: 2 },

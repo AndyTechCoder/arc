@@ -36,6 +36,7 @@ export function separateWorkspace(
     profile.engine = parent.engine
     if (parent.defaultSearchId !== undefined) profile.defaultSearchId = parent.defaultSearchId
     profile.defaultZoom = parent.defaultZoom
+    if (parent.pageFonts) profile.pageFonts = structuredClone(parent.pageFonts)
     if (parent.blockedPermissions) profile.blockedPermissions = [...parent.blockedPermissions]
     profile.searches = structuredClone(parent.searches)
     profile.siteSearchSpace = parent.siteSearchSpace

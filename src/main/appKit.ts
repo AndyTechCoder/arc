@@ -21,6 +21,7 @@ type WindowAddon = {
   hasSpaces: () => boolean
   arcRunning: () => boolean
   maxDisabledByPolicy: () => boolean
+  fontFamilies?: () => string[]
   symbolImage: (name: string, points: number, weight: number, scale?: number) => Buffer | undefined
   menuEmoji: (glyph: string) => Buffer | undefined
   littlePanel: (view: Buffer) => boolean

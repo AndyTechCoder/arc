@@ -1206,3 +1206,15 @@ The choice to protect a live selection behind the Library is a safety decision. 
 [The card test](../tests/e2e/spaceMenu.spec.ts) switches between two Spaces with a form in progress. [The window test](../tests/e2e/windowSession.spec.ts) exercises two different foreground tabs in one Space. [The selection test](../tests/e2e/sidebarSelection.spec.ts) plays a local audio file while clearing the other rows.
 
 A drag between Space cards stays inside the window. Only the original pointer can place the row. The line follows the upper or lower half of a tab. Dropping on the middle of a folder puts the row first and preserves its disclosure state, following the [Arc folder drop observation](https://github.com/VictorKildahl/cra/issues/266). The precise scroll speeds at the edges are estimates. The browser tests hold a tab at the lower edge of a 35-row list, then at the far edge of a seven-Space strip. A separate [cross-Profile test](../tests/e2e/unload.spec.ts) cancels the move with a live draft, then confirms it and checks the new Profile got a fresh document.
+
+### 0.18.0 · Live Folders and reading preferences
+
+#### GitHub Live Folders
+
+Arc 1.178.2 includes a repository exclusion list and separate menu labels for updating, a failed fetch and the last successful refresh. The local menu filters cached rows while offline. The GitHub feed keeps manually edited or already open tabs, and it checks the Profile and the query again before applying a result. The switch retains supported names from the exclusion list. Reconnecting a feed remains an explicit choice. See the [Live Folder tests](../tests/e2e/pulls.spec.ts).
+
+#### Appearance and Fonts
+
+The macOS browser bundle lists five sizes in Appearance, 25 ticks for default type, 17 ticks for the minimum and five common-script families. The regular and fixed sizes differ by three pixels when changed together. [Switch from Arc](switch-from-arc.md) also preserves independently selected sizes. The math preview uses MathML so large operators, radicals, fractions and limits exercise the selected typeface.
+
+[Browser tests](../tests/e2e/pageFonts.spec.ts) measure text in a fresh frame, check a second Profile and retain an unsaved draft. These are Chromium creation preferences. Changing them does not reload live tabs. Open a new tab to use the new values.

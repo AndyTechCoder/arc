@@ -39,6 +39,7 @@ export const settingsPages = {
   clearBrowserData: 'Delete browsing data',
   performance: 'Performance',
   appearance: 'Appearance',
+  fonts: 'Fonts',
   search: 'Search engine',
   searchEngines: 'Manage search engines and site search',
   defaultBrowser: 'Default browser',

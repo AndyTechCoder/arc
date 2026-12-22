@@ -1,3 +1,4 @@
+import { webFontPreferences } from '../shared/pageFonts'
 import { backgroundVisibility } from './backgroundCPU'
 import { dismissExtensionPopup } from './extensionWindow'
 import { noteDownloadGesture } from './downloads'
@@ -243,7 +244,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     }
     if (nativeEnabled(ctx) && source && !popup && !peek && ctx.options.mode !== 'little') {
       const { profileId } = source
-      const prefs = nativePreferences(ctx, false, guest.session)
+      const prefs = nativePreferences(ctx, false, guest.session, profileId)
       return {
         action: 'allow',
         outlivesOpener: true,
@@ -356,7 +357,7 @@ export async function prepareGuest(ctx: WindowContext, launch: Launch) {
   if ('native' in slot && slot.native) return { source: '', ...slot }
   if (nativeEnabled(ctx)) {
     if (!ownsPage(ctx, launch) || ctx.window.isDestroyed()) return null
-    const prefs = nativePreferences(ctx, !!file, session)
+    const prefs = nativePreferences(ctx, !!file, session, launch.profileId)
     const native = nativeView(ctx, prefs, (guest) => {
       launches.set(guest, launch)
       return bindPage(ctx, guest, launch)
@@ -498,7 +499,7 @@ export function allowGuests(ctx: WindowContext) {
     // exact guest with its page ID. Even loading about:blank consumes the
     // one opportunity to call Chromium's navigationHistory.restore().
     params.src = ''
-    Object.assign(prefs, pagePreferences(ctx, !!file))
+    Object.assign(prefs, pagePreferences(ctx, !!file, launch.profileId))
   })
   shell.on('did-attach-webview', (_, guest) => {
     const launch = launches.get(guest)
@@ -506,8 +507,10 @@ export function allowGuests(ctx: WindowContext) {
     bindPage(ctx, guest, launch)()
   })
 }
-function pagePreferences(ctx: WindowContext, file: boolean): Electron.WebPreferences {
+function pagePreferences(ctx: WindowContext, file: boolean, profileId: string): Electron.WebPreferences {
+  const fonts = ctx.store.data.profiles.find((p) => p.id === profileId)?.pageFonts
   return {
+    ...webFontPreferences(fonts, mac),
     nodeIntegration: false,
     nodeIntegrationInSubFrames: false,
     nodeIntegrationInWorker: false,
@@ -533,8 +536,13 @@ function pagePreferences(ctx: WindowContext, file: boolean): Electron.WebPrefere
         : [],
   }
 }
-function nativePreferences(ctx: WindowContext, file: boolean, session: Electron.Session) {
-  const prefs = pagePreferences(ctx, file)
+function nativePreferences(
+  ctx: WindowContext,
+  file: boolean,
+  session: Electron.Session,
+  profileId: string,
+) {
+  const prefs = pagePreferences(ctx, file, profileId)
   prefs.session = session
   prefs.additionalArguments = [...(prefs.additionalArguments ?? []), '--arc-native-page']
   return prefs

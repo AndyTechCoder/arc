@@ -21,6 +21,7 @@ import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
 import { offersSuggestions } from '../shared/search'
+import { fontFamilies } from './pageFonts'
 import { browserInfo } from './browserInfo'
 import { showEssential } from './essential'
 import { openManager, openSettingsManager, closeManager } from './savedDataWindow'
@@ -217,6 +218,7 @@ export function serveIPC(
       if (ctx.options.mode === 'browser') setImmediate(syncUpdateChecks)
     },
     browserInfo,
+    fontFamilies,
     bootstrap: (ctx) => {
       return {
         ...ctx.store.snapshot(),

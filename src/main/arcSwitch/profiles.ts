@@ -6,6 +6,7 @@ import { type SwitchExtension } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
+import { familyName, fontSize, type PageFonts } from '../../shared/pageFonts'
 import { zoomSteps } from '../../shared/pageZoom'
 import { type SourceFolder, label, directoryName } from './files'
 
@@ -370,6 +371,33 @@ export function profilePreferences(
       if (name === 'sound') target.muted = true
     }
   }
+  const web = dict(dict(prefs.webkit).webprefs)
+  const fonts: PageFonts = {}
+  for (const [field, key] of [
+    ['size', 'default_font_size'],
+    ['fixed', 'default_fixed_font_size'],
+    ['minimum', 'minimum_font_size'],
+  ] as const) {
+    const size = fontSize(field, web[key])
+    if (size === undefined) continue
+    fonts[field] = size
+    count++
+  }
+  // These are the five common script (Zyyy) choices shown in Arc's Fonts
+  // pane. Language-specific overrides must not change all other scripts.
+  for (const [field, key] of [
+    ['standard', 'standard'],
+    ['serif', 'serif'],
+    ['sansSerif', 'sansserif'],
+    ['monospace', 'fixed'],
+    ['math', 'math'],
+  ] as const) {
+    const name = familyName(dict(dict(web.fonts)[key]).Zyyy)
+    if (!name) continue
+    ;(fonts.families ??= {})[field] = name
+    count++
+  }
+  if (Object.keys(fonts).length) changes.pageFonts = fonts
   const partition = dict(prefs.partition)
   const base = importedDefault(partition.default_zoom_level ?? profile.default_zoom_level)
   if (base !== undefined) {

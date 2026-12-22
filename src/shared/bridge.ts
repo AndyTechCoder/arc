@@ -314,6 +314,7 @@ export interface Requests {
   scriptReply: [{ ticket: string; ok: boolean; id?: string }, void]
   bootstrap: [undefined, Bootstrap]
   browserInfo: [undefined, BrowserInfo]
+  fontFamilies: [undefined, string[]]
   listening: [undefined, void]
   openSettingsManager: [ID, boolean]
   openManager: [{ profileId: ID; section: import('./savedData').ManagerSection }, void]

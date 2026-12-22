@@ -138,6 +138,8 @@ Apps that macOS allows to send Apple Events to Arc Rebuilt can inspect regular w
 
 ## DNS and internal settings
 
+Opening **Customize fonts** asks macOS for font family names. The browser keeps the chosen names and sizes in the Profile. The list stays on the device and is available only to the browser interface. Web pages do not gain local font access from these settings.
+
 The default is Chromium’s automatic mode. It uses your system’s resolver and can upgrade to DNS over HTTPS when supported. In `arc://settings/security`, choosing a specific provider sends lookups to that provider without a fallback to unencrypted DNS. An unreachable provider may prevent sites from loading. To undo the change, reopen the same settings page offline and select **OS default (when available)**.
 
 The choice affects every Profile and window, including Incognito. Only a regular window can change it. The address for a custom provider can contain private information. Arc stores it locally in the library database and leaves it out of the Sidebar and its backups. A settings link can open the page but cannot set the resolver. The chooser does not send test queries.

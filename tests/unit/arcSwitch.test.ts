@@ -154,6 +154,15 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.equal(skippedExt.data.profiles[1].extensionShortcuts, undefined)
   assert.equal(skippedExt.report.counts.extensionKeys, undefined)
   assert.equal(saved.profiles[1].defaultZoom, 0.9)
+  assert.equal(saved.profiles[0].pageFonts, undefined)
+  assert.deepEqual(saved.profiles[1].pageFonts, {
+    size: 18,
+    fixed: 14,
+    minimum: 10,
+    families: { standard: 'Georgia', monospace: 'Menlo' },
+  })
+  const plain = prepareSwitch(plan, { ...choice, categories: [] })
+  assert.equal(plain.data.profiles[1].pageFonts, undefined)
   assert.equal(saved.profiles[1].downloadPDFs, true)
   assert.equal(saved.profiles[0].downloadPDFs, undefined)
   assert.deepEqual(saved.profiles[1].blockedPermissions, ['automatic-downloads'])

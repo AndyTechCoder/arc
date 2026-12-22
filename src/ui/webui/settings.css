@@ -695,3 +695,107 @@
 .ws-avatars input:focus-visible + span {
   box-shadow: inset 0 0 0 2px var(--ws-accent);
 }
+
+.ws-fonts > .ws-row + .ws-row,
+.ws-font {
+  border-top: 1px solid var(--ws-line);
+}
+.ws-font {
+  padding: 14px 20px 12px;
+}
+.ws-font :is(select, .ws-font-sample) {
+  margin: 12px 0 0 20px;
+}
+.web-settings .ws-font select {
+  width: 200px;
+  max-width: calc(100% - 20px);
+}
+.ws-font-sample {
+  line-height: normal;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+  letter-spacing: normal;
+  padding-block: 4px;
+}
+.ws-font-minimum {
+  max-width: min(100%, 390px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: end;
+}
+.ws-font-size {
+  width: 292px;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  color: var(--ws-second);
+  gap: 12px;
+}
+.ws-font-size > div {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.ws-font-size input {
+  display: block;
+  appearance: none;
+  padding: 0;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  cursor: pointer;
+  touch-action: none;
+  --progress: calc(7px + var(--value) * (100% - 14px));
+}
+.ws-font-size input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--ws-accent) var(--progress),
+    var(--ws-line-button) var(--progress)
+  );
+}
+.ws-font-size input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--ws-accent);
+  transition: box-shadow 90ms;
+}
+.ws-font-size input:is(:hover, :focus-visible, :active)::-webkit-slider-thumb {
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--ws-accent) 15%, transparent);
+}
+.ws-font-size input + span {
+  position: absolute;
+  bottom: 100%;
+  left: calc(7px + var(--value) * (100% - 14px));
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: var(--ws-accent);
+  color: var(--ws-card);
+  pointer-events: none;
+  translate: -50% 0;
+  visibility: hidden;
+}
+.ws-font-size input:is(:active, :focus-visible) + span {
+  visibility: visible;
+}
+@container web-settings (width < 560px) {
+  .ws-fonts > .ws-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .ws-font-size,
+  .ws-font-minimum {
+    width: 100%;
+    max-width: 100%;
+  }
+  .ws-font {
+    padding-inline: 14px;
+  }
+}

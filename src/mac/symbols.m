@@ -55,8 +55,30 @@ static napi_value symbolImage(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Only the internal Fonts page asks for this list. Read it on each visit so a
+// family added or disabled in Font Book is visible without restarting.
+static napi_value fontFamilies(napi_env env, napi_callback_info info) {
+  napi_value result;
+  if (napi_create_array(env, &result) != napi_ok) return NULL;
+  if (!NSThread.isMainThread) return result;
+  @autoreleasepool {
+    uint32_t index = 0;
+    for (NSString *family in NSFontManager.sharedFontManager.availableFontFamilies) {
+      if (!family.length || [family hasPrefix:@"."]) continue;
+      const char *name = family.UTF8String;
+      if (!name) continue;
+      napi_value entry;
+      if (napi_create_string_utf8(env, name, NAPI_AUTO_LENGTH, &entry) != napi_ok ||
+          napi_set_element(env, result, index++, entry) != napi_ok) return NULL;
+    }
+  }
+  return result;
+}
+
 bool registerSymbols(napi_env env, napi_value exports) {
-  napi_property_descriptor property =
-      {"symbolImage", NULL, symbolImage, NULL, NULL, NULL, napi_default, NULL};
-  return napi_define_properties(env, exports, 1, &property) == napi_ok;
+  napi_property_descriptor properties[] = {
+      {"symbolImage", NULL, symbolImage, NULL, NULL, NULL, napi_default, NULL},
+      {"fontFamilies", NULL, fontFamilies, NULL, NULL, NULL, napi_default, NULL},
+  };
+  return napi_define_properties(env, exports, 2, properties) == napi_ok;
 }
