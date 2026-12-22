@@ -140,7 +140,7 @@ Under **Settings → Max**, enable **Tidy Tabs** to group your Today tabs. With 
 
 Enable **Tidy Tab Titles** to shorten the names of new pins. The Mac version can use Apple Intelligence on supported systems. The fallback uses local naming rules. Double-click a pinned name to edit it. The [site-specific formatting](docs/reference.md#page-names-in-the-sidebar) of ordinary page titles works with this setting off.
 
-Hover over **Library** for recent downloads. To include items from other apps, right-click **Library** and enable **Show Recent Items from Downloads on Hover** for the current Profile. The [folder option](docs/privacy.md#other-items-in-downloads) leaves the Downloads history unchanged.
+Direct downloads go to **Library**. When the initial response is a file, the temporary tab closes and the transfer continues. Hover over **Library** for recent downloads. To include items from other apps, right-click **Library** and enable **Show Recent Items from Downloads on Hover** for the current Profile. The [folder option](docs/privacy.md#other-items-in-downloads) leaves the Downloads history unchanged.
 
 Click a document or media transfer in the tray or **Library → Downloads** to set **Open when done** for that file. Click again to turn it off. Right-click a completed file to copy it for Finder, hide the entry or move the file to Trash. [Download actions](docs/privacy.md#download-actions) explains which transfers can open automatically and how the browser checks a file before moving it.
 

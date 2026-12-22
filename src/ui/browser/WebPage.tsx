@@ -93,6 +93,7 @@ function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
       runtime.color = undefined
     }
     runtime.hasDocument = true
+    delete runtime.openingTab
     delete runtime.resuming
     p.url = url
     p.title = localFile(url)?.title ?? (view.getTitle() || displayURL(url))
@@ -244,6 +245,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       runtime.forward = view.canGoForward()
       delete runtime.resuming
       delete runtime.waitingForFrame
+      delete runtime.openingTab
       runtime.error = { code: e.errorCode, reason: e.errorDescription, url: e.validatedURL }
       if (webURL(e.validatedURL) && page.url !== e.validatedURL) {
         page.url = e.validatedURL

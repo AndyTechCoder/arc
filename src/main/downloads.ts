@@ -17,6 +17,7 @@ import type { Download, ID } from '../shared/types'
 import { uid } from '../shared/workspace'
 import { hostOf } from '../shared/urls'
 import { onDevice } from './localModel'
+import { launches } from './guestInfo'
 import { archiveVersion } from './archiveResources'
 import { downloadName, fileStamp, moveDownload, nameInput, type NameInput } from './downloadRename'
 import type { BigIntStats } from 'node:fs'
@@ -185,7 +186,21 @@ export function listenForDownloads(ses: Session, profileId: ID) {
     const transfer: Transfer = { item, data, owner: ctx, source: guest.id }
     running.set(data.id, transfer)
     let launched = false
+    // A native download can replace the very first navigation. Chromium
+    // then has no page to show. A download made by an existing document
+    // must never close its source tab, even for an identical URL.
+    const launch = launches.get(guest)
+    let provisional =
+      !!launch &&
+      launch.profileId === profileId &&
+      (!guest.getURL() || guest.getURL() === 'about:blank') &&
+      item.getURLChain().some((url) => url.split('#')[0] === launch.url.split('#')[0])
     const report = (confirmed = true) => {
+      if (confirmed && provisional && launch) {
+        provisional = false
+        if (!guest.isDestroyed() && (!guest.getURL() || guest.getURL() === 'about:blank'))
+          send(ctx, 'downloadNavigation', { pageId: launch.pageId, guestId: guest.id })
+      }
       if (item.getSavePath()) {
         data.path = item.getSavePath()
         data.name = basename(data.path)

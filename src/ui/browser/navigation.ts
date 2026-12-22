@@ -47,6 +47,7 @@ import {
   get,
   followsSpace,
   hidePanel,
+  retireDownloadStep,
   liveViews,
   notifyError,
   organize,
@@ -531,7 +532,12 @@ export function openURL(
             groupId: tabById(s.data, opener)?.todayGroup?.id,
           }
         : dest
+    const previous = s.selected[target.id] === undefined ? target.activeId : s.selected[target.id]
     const added = addTab(s.data, created, position, !options.background)
+    if (!promoting && !split && position.zone === 'today' && webURL(created.url)) {
+      wake(s, created, target.profileId)
+      s.awake[created.id].openingTab = { id: added.id, spaceId: target.id, previous }
+    }
     if (opener) {
       added.referrerId = opener
       // ⌘Return in the Command Bar, dropped links and separated Favorites
@@ -896,6 +902,82 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
     toast(ids.length + ' tab' + (ids.length === 1 ? '' : 's') + ' archived', 'Undo', 'undo')
   focusContent()
   return true
+}
+
+// Only remove the uncommitted tab that this window just created. A
+// restored tab, a pin, an edited item or a split is never provisional.
+export function finishDownloadNavigation(pageId: ID, guestId: number) {
+  const view = liveViews.get(pageId)
+  if (view && view.getWebContentsId() !== guestId) return
+  const initial = get()
+  const active = current(initial).page?.id === pageId
+  const opening = initial.awake[pageId]?.openingTab
+  let fallback: ID | null | undefined
+  update((s) => {
+    const runtime = s.awake[pageId]
+    if (
+      !runtime ||
+      runtime.hasDocument ||
+      runtime.resuming ||
+      runtime.error ||
+      runtime.elsewhere ||
+      (runtime.guestId && runtime.guestId !== guestId)
+    )
+      return
+    if (s.peek?.id === pageId && s.peek.url === runtime.initialURL) {
+      s.peek = s.peekNew = s.peekOwner = undefined
+      s.peekClose = undefined
+      return
+    }
+    for (const [owner, peek] of Object.entries(s.parked)) {
+      if (peek.id === pageId && peek.url === runtime.initialURL) {
+        delete s.parked[owner]
+        return
+      }
+    }
+    if (!opening || runtime.openingTab?.id !== opening.id) return
+    const { id, spaceId, previous } = opening
+    const space = s.data.spaces.find((v) => v.id === spaceId)
+    const tab = tabById(s.data, id)
+    if (
+      !space ||
+      !tab ||
+      tab.name ||
+      tab.icon ||
+      tab.pages.length !== 1 ||
+      tab.pages[0].id !== pageId ||
+      tab.pages[0].url !== runtime.initialURL ||
+      tab.pages[0].home ||
+      s.editing?.id === id ||
+      s.drag
+    )
+      return
+    const index = space.today.indexOf(id)
+    if (index < 0) return
+    const selected = (s.selected[spaceId] === undefined ? space.activeId : s.selected[spaceId]) === id
+    space.today.splice(index, 1)
+    delete s.data.items[id]
+    const valid = new Set(tabsIn(s.data, space))
+    const available = (candidate: ID) => valid.has(candidate) && !tabById(s.data, candidate)?.sleeping
+    const next = previous && !available(previous) ? (s.mru.find(available) ?? null) : previous
+    // Chained downloads can resolve in either order. The next one must
+    // return to the last real tab, never to this discarded placeholder.
+    for (const other of Object.values(s.awake))
+      if (other.openingTab?.previous === id) other.openingTab.previous = next
+    fallback = next
+    if (space.activeId === id) space.activeId = next
+    if (selected) {
+      if (s.spaceId === spaceId && !s.library) selectInWindow(s, next)
+      else s.selected[spaceId] = next
+    }
+    if (s.sidebarReveal?.id === id) s.sidebarReveal = undefined
+    if (s.toast?.action === 'focus:' + id) s.toast = undefined
+    s.mru = s.mru.filter((item) => item !== id)
+  })
+  if (get().awake[pageId]) return
+  if (opening && fallback !== undefined && !get().data.items[opening.id])
+    retireDownloadStep(initial.data, opening.id, fallback)
+  if (active && !get().library) focusContent()
 }
 
 // Chromium has already accepted window.close(). A script can only

@@ -368,3 +368,39 @@ test('closing the window that armed Open when done disarms the transfer in its o
     expect(await openedFiles(d)).toEqual([])
   })
 })
+
+for (const trigger of ['Command Bar', 'target=_blank']) {
+  test(
+    'a ' + trigger + ' download can finish after its temporary page goes away',
+    async ({ desktop: d }) => {
+      await transfers(d, async (finish) => {
+        const first = await d.snapshot()
+        const url = await d.guest<string>('document.querySelector("#file").href')
+        if (trigger === 'Command Bar') await d.open(url)
+        else {
+          await d.guest('document.querySelector("#file").target="_blank"')
+          await d.guestClick('#file')
+        }
+        const bin = d.page.locator('.download-bin')
+        await expect(bin).toHaveAttribute('data-state', 'progressing')
+        await expect
+          .poll(async () => (await d.snapshot()).spaces[0].today)
+          .toEqual(first.spaces[0].today)
+        await d.ready('Hotel de Russie')
+        finish()
+        await expect
+          .poll(
+            async () =>
+              readFile(join(d.profile, 'Guide.txt'), 'utf8').then(
+                (data) => data === 'A'.repeat(64000) + 'B'.repeat(96000),
+                () => false,
+              ),
+            { timeout: 25000 },
+          )
+          .toBe(true)
+        await expect(bin).toHaveAttribute('data-file', 'Guide.txt')
+        expect((await d.snapshot()).archive).toEqual(first.archive)
+      })
+    },
+  )
+}

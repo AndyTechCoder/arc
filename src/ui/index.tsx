@@ -32,6 +32,7 @@ import { closePanel, execute, finishSwitcher, handleKey } from './browser/action
 import { nativeSwipe } from './browser/historySwipe'
 import {
   closeChildPage,
+  finishDownloadNavigation,
   closeTabs,
   separate,
   pin,
@@ -460,6 +461,7 @@ async function start() {
     const item = matchGuest(id)
     if (item && current().page?.id !== item.page.id) focusTab(item.tab.id, item.page.id)
   })
+  on('downloadNavigation', ({ pageId, guestId }) => finishDownloadNavigation(pageId, guestId))
   on('childClosed', (id) => {
     const item = matchGuest(id)
     if (item) closeChildPage(item.page.id)

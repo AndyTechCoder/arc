@@ -1,3 +1,4 @@
+import { retireNavigation } from '../shared/downloadNavigation'
 import { applyWorkspacePatches, archivePatches } from '../shared/archivePatches'
 import { canReopenFolder, type ClosedFolder } from '../shared/closedFolders'
 import { pruneListings } from '../shared/folderListing'
@@ -139,6 +140,7 @@ export interface GuestState {
   loading: boolean
   loadStart?: number
   hasDocument?: boolean
+  openingTab?: { id: ID; spaceId: ID; previous: ID | null }
   painted?: boolean
   darkCanvas?: boolean
   highlight?: boolean
@@ -631,6 +633,17 @@ export function organize(label: string, edit: Edit) {
   const before = state.data
   commit(edit, label)
   if (before !== state.data) for (const fn of edits) fn(before, state.data)
+}
+
+export function retireDownloadStep(data: Workspace, id: ID, previous: ID | null) {
+  try {
+    retireNavigation(past, data.spaces, id, previous, 'undo')
+    retireNavigation(future, data.spaces, id, previous, 'redo')
+  } catch {
+    // As with an incoming change from another window, stale indexes
+    // must not delete an unrelated tab on a later Undo.
+    past.length = future.length = 0
+  }
 }
 
 export function editLabels() {

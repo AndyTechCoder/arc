@@ -537,6 +537,7 @@ export interface Events {
   libraryMediaChanged: undefined
   download: Download
   downloadRenamed: { id: ID; profileId: ID; original: string; name: string }
+  downloadNavigation: { pageId: ID; guestId: number }
   downloadStarted: { id: ID; profileId: ID; point?: MenuPosition }
   removeDownload: string
   fullscreen: boolean
