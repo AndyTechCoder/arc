@@ -152,6 +152,7 @@ test('a subframe shows its destination and Little Arc sends a Shift-click to a r
   const second = d.app.waitForEvent('window')
   await d.guestClick('#link', [primary, 'alt'])
   d.page = await second
+  await d.page.locator('.app').waitFor({ timeout: 20_000 })
   await d.ready('Italian Gardens')
   await pointer(d, '#new')
   await expect(d.page.locator('.status-pill')).toHaveText(address + '/elsewhere')
@@ -160,6 +161,9 @@ test('a subframe shows its destination and Little Arc sends a Shift-click to a r
   const next = d.app.waitForEvent('window')
   await d.guestClick('#new', ['shift'])
   d.page = await next
+  // The new regular window has a separate renderer. Start the page
+  // navigation check after the browser interface is ready, as at launch.
+  await d.page.locator('.app').waitFor({ timeout: 20_000 })
   await d.ready('Around Rome')
   await expect(d.page.locator('.sidebar')).toBeVisible()
   await expect(d.page.locator('.page-frame.peek,.little-toolbar')).toHaveCount(0)

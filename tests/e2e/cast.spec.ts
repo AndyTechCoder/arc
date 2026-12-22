@@ -104,8 +104,11 @@ test('a real tab casts pictures and sound to a local test receiver and releases 
     await target.click()
     const stop = d.page.getByRole('button', { name: 'Stop casting' })
     await expect(stop).toBeVisible()
+    // A cold audio device can open well after the first video packet.
+    // Check device readiness and sustained delivery separately.
     await expect.poll(() => tv.frames.video.length).toBeGreaterThan(2)
-    await expect.poll(() => tv.frames.audio.length).toBeGreaterThan(15)
+    await expect.poll(() => tv.frames.audio.length, { message: 'First Opus packet' }).toBeGreaterThan(0)
+    await expect.poll(() => tv.frames.audio.length, { message: 'Continuous audio' }).toBeGreaterThan(15)
     await d.open(d.url + 'next')
     await d.ready('Italian Gardens')
     await expect(stop).toBeVisible()

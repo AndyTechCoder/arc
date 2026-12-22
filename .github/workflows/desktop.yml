@@ -336,6 +336,9 @@ jobs:
           SWIFT
           swiftc "$RUNNER_TEMP/CheckChooser.swift" -o "$RUNNER_TEMP/CheckChooser"
           python3 -c 'import subprocess,os; subprocess.run([os.environ["RUNNER_TEMP"] + "/CheckChooser"], timeout=32, check=True)'
+      - name: Check Cast startup and the new window from Little Arc
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        run: node_modules/.bin/playwright test cast.spec.ts linkPreview.spec.ts -g 'real tab casts|a subframe shows' --retries=0 --output=test-window
       - name: Check changing management restrictions while Max is running
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test instantLinks.spec.ts -g 'the managed Arc Max policy' --retries=0 --output=test-max
@@ -368,6 +371,7 @@ jobs:
         with:
           name: mac-checks
           path: |
+            test-window/**/error-context.md
             test-max/**/error-context.md
             test-max/**/managed-max.png
             test-sheet/**/error-context.md
