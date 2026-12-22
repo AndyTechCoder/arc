@@ -272,6 +272,15 @@
   -webkit-line-clamp: 3;
   overflow-wrap: anywhere;
 }
+.ex-review-link {
+  display: block;
+  color: var(--ws-accent);
+  font-weight: 500;
+  margin-bottom: 2px;
+}
+.ex-review-link:hover {
+  text-decoration: underline;
+}
 .ex-id {
   margin-top: 28px;
   overflow-wrap: anywhere;
@@ -420,6 +429,26 @@
 }
 .ex-enabled + .ex-detail-section {
   padding-top: 16px;
+}
+.ex-updates > p {
+  margin: 4px 0 0;
+  line-height: 1.55;
+}
+.ex-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.ex-update-actions .ws-button {
+  flex: none;
+  margin-left: auto;
+}
+.ex-update-actions [role='status'] {
+  min-width: 0;
+  flex: 1 1 160px;
 }
 .ex-detail-section ul {
   padding-left: 20px;

@@ -2,7 +2,7 @@ import { noteCallPermission } from './documentPicture'
 import { knownBlocker } from '../shared/contentBlocking'
 import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
 import { isDeviceType } from '../shared/devices'
-import { updateStore } from './extensionUpdate'
+import { storeUpdates } from './extensionSchedule'
 import { extensionWindow } from './extensionWindow'
 import { dialog, session, shell, type Session, type WebContents } from 'electron'
 import { enabledExtensions } from './extensionIndex'
@@ -224,6 +224,8 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
   await installed(ses)
   const api = ses.extensions
   const disabledKey = 'disabled-extensions-' + profileId
+  const updates = storeUpdates(ses)
+  if (id && (op === 'remove' || op === 'disable')) await updates.stop(id)
   const inactive = id && disabledExtensions(ctx, profileId).find((item) => item.id === id)
   function forgetDisabled(id: string) {
     const list = disabledExtensions(ctx, profileId)
@@ -233,6 +235,11 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
       list.filter((item) => item.id !== id),
     )
     broadcast(ctx.shared, 'extensionsChanged', profileId)
+  }
+  if (op === 'enableUpdates' || op === 'disableUpdates' || op === 'checkUpdate') {
+    if (!id) throw Error('Choose an extension.')
+    if (op === 'checkUpdate') await updates.manual(ctx, id)
+    else await updates.automatic(ctx, id, op === 'enableUpdates')
   }
   if (op === 'update') {
     // Match the developer command: reload unpacked extensions from their
@@ -246,7 +253,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
         failed = true
       }
     }
-    await updateStore(ctx, ses)
+    await updates.manual(ctx)
     if (failed) throw Error('An unpacked extension needs attention.')
   }
   if (op === 'add') {
@@ -301,10 +308,12 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
   if (op === 'enable' && id && inactive) {
     await enableExtension(ses, inactive)
     forgetDisabled(id)
+    updates.schedule()
   }
   if (op === 'remove' && id) {
     await removeExtension(ses, id, inactive || undefined)
     forgetDisabled(id)
+    updates.forget(ctx, id)
     if (!api.getExtension(id)) changeExtensionPin(ctx, profileId, id, false)
   }
   const all = await enabledExtensions(ses)
@@ -328,7 +337,10 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
       ...all,
       ...disabledExtensions(ctx, profileId).filter((item) => !all.some((entry) => entry.id === item.id)),
     ]
-      .map((ext) => ({ ...ext, unpacked: !storeExtension(ses, ext.path) }))
+      .map((ext) => {
+        const unpacked = !storeExtension(ses, ext.path)
+        return { ...ext, unpacked, updates: unpacked ? undefined : updates.status(ext.id) }
+      })
       .sort((a, b) => a.name.localeCompare(b.name))
   return all
 }

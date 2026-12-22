@@ -342,7 +342,10 @@ test('disabled store and unpacked scripts stay out of the session on restart, pr
     ({ session }, id) => session.fromPartition('persist:arc-' + id).getStoragePath()!,
     profileId,
   )
-  expect((await realpath(base)).startsWith(await realpath(d.profile))).toBe(true)
+  const sandbox = await realpath(d.profile)
+  await expect
+    .poll(async () => (await realpath(base).catch(() => '')).startsWith(sandbox + '/'))
+    .toBe(true)
   const make = async (name: string, store: boolean) => {
     const key = store
       ? generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({

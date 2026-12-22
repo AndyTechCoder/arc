@@ -62,7 +62,7 @@ After **Delete Folder**, press ⌘Z to bring back the folder and all its tabs to
 
 Open **Extensions → Manage Extensions…** to search, disable, pin or remove extensions for the current Profile. Right-click an icon in the toolbar or Site Control Center to see its own commands and requested site access. Hold ⌘ and tap E to cycle through extensions, then release ⌘ to open the selected one. You can also find extensions by name with ⌘T.
 
-In the manager, choose **Keyboard shortcuts** to assign keys to an extension or one of its commands. Turn on **Developer mode** to load an unpacked folder, pack an extension or check for updates. See [extension access and compatibility](docs/privacy.md#extensions) before loading code or sharing a package.
+In the manager, choose **Keyboard shortcuts** to assign keys to an extension or one of its commands. For a Chrome Web Store extension, open **Details → Check for updates** or turn on **Automatic updates** for that extension in this Profile. Use **Review update** if a new version requests more access. Turn on **Developer mode** to load an unpacked folder, pack an extension or check all enabled extensions at once. See [extension access and compatibility](docs/privacy.md#extensions) before loading code or sharing a package.
 
 Hover over a link and hold a modifier to see where it will open. ⌘-click opens it in the background, ⇧⌘-click switches to it, and ⌥-click adds a split. ⌘F searches the current pane, ⌘G repeats the search and ⇧⌘G goes back. On macOS, ⌘J scrolls to the current text selection.
 

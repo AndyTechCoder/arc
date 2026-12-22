@@ -2,9 +2,10 @@ import { dialog, type Extension, type Session } from 'electron'
 import { basename, dirname, join } from 'node:path'
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import type { WindowContext } from './windows'
-import { unpackUpdate } from './verifyExtension'
+import { Worker } from 'node:worker_threads'
+import type { unpackUpdate } from './verifyExtension'
 import { storeRootFor } from './extensionPaths'
-import { manifestAccess } from './extensionIndex'
+import { additionalAccess } from './extensionAccess'
 
 const endpoint = 'https://clients2.google.com/service/update2/crx'
 const allowed = new Set(['clients2.google.com', 'clients2.googleusercontent.com', 'dl.google.com'])
@@ -15,13 +16,41 @@ export function freshStorePackage(id: string) {
   return download({ id, version: '0.0.0.0' })
 }
 
-async function download(ext: Pick<Extension, 'id' | 'version'>) {
+async function openPackage(bytes: Uint8Array, id: string, version: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  type Package = ReturnType<typeof unpackUpdate>
+  return new Promise<Package>((resolve, reject) => {
+    const job = new Worker(join(__dirname, 'extension-package.cjs'), {
+      name: 'extension-package',
+      workerData: { bytes, id, version },
+      resourceLimits: { maxOldGenerationSizeMb: 256 },
+      transferList: [bytes.buffer as ArrayBuffer],
+    })
+    let done = false
+    const fail = () => finish(null)
+    function finish(output: { update: Package } | null) {
+      if (done) return
+      done = true
+      signal.removeEventListener('abort', fail)
+      void job.terminate()
+      if (output) resolve(output.update)
+      else reject(Error('Could not verify this extension package.'))
+    }
+    signal.addEventListener('abort', fail, { once: true })
+    job.once('message', finish)
+    job.once('error', fail)
+    job.once('exit', fail)
+  })
+}
+
+async function download(ext: Pick<Extension, 'id' | 'version'>, stop?: AbortSignal) {
   let url = new URL(endpoint)
   url.searchParams.set('response', 'redirect')
   url.searchParams.set('acceptformat', 'crx3')
   url.searchParams.set('x', new URLSearchParams({ id: ext.id, v: ext.version, uc: '' }).toString())
   url.searchParams.set('prodversion', process.versions.chrome)
-  const signal = AbortSignal.timeout(30000)
+  const timeout = AbortSignal.timeout(30000)
+  const signal = stop ? AbortSignal.any([stop, timeout]) : timeout
   for (let n = 0; n < 5; n++) {
     if (
       url.protocol !== 'https:' ||
@@ -53,37 +82,51 @@ async function download(ext: Pick<Extension, 'id' | 'version'>) {
       }
       chunks.push(value)
     }
-    return unpackUpdate(Buffer.concat(chunks), ext.id, ext.version)
+    const bytes = new Uint8Array(size)
+    let offset = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return openPackage(bytes, ext.id, ext.version, signal)
   }
   throw Error('Too many extension update redirects.')
 }
 
-function requested(manifest: Extension['manifest']) {
-  const { permissions, hosts } = manifestAccess(manifest)
-  return [...permissions, ...hosts]
+// An update_url or a manifest key alone does not make a local folder
+// eligible. Only operate on a version inside this Profile's store.
+export function updateDirectory(ses: Session, ext: Extension) {
+  const { path, id, version } = ext
+  const root = storeRootFor(ses, path)
+  if (!root || !/^[a-p]{32}$/.test(id) || !ext.manifest.key) return
+  const directory = join(root, id)
+  if (dirname(path) === directory && basename(path).split('_')[0] === version) return directory
+  return
 }
 
-async function update(ctx: WindowContext, ses: Session, ext: Extension) {
+type Result = { state: 'current' | 'updated' | 'review'; version: string }
+export async function updateStorePackage(
+  ctx: WindowContext,
+  ses: Session,
+  ext: Extension,
+  interactive: boolean,
+  signal: AbortSignal,
+  replacing: () => void,
+): Promise<Result | undefined> {
   const { id, path, version } = ext
   const api = ses.extensions
-  const root = storeRootFor(ses, path)
-  if (!root) return
-  const directory = join(root, id)
-  // Never update a developer folder, even if its manifest includes a key
-  // and an update_url. Only touch a package inside this Profile's store.
-  if (
-    !/^[a-p]{32}$/.test(id) ||
-    dirname(path) !== directory ||
-    basename(path).split('_')[0] !== version ||
-    !ext.manifest.key
-  )
-    return
-  const current = () => !ctx.window.isDestroyed() && api.getExtension(id)?.path === path
-  const next = await download(ext)
-  if (!next || !current()) return
-  const previous = new Set(requested(ext.manifest))
-  const added = requested(next.manifest).filter((p) => !previous.has(p))
+  const directory = updateDirectory(ses, ext)
+  if (!directory) return
+  const current = () =>
+    !signal.aborted && !ctx.window.isDestroyed() && api.getExtension(id)?.path === path
+  if (!current()) return
+  const next = await download(ext, signal)
+  if (!current()) return
+  if (!next) return { state: 'current', version }
+  const added = additionalAccess(ext.manifest, next.manifest)
   if (added.length) {
+    const review = { state: 'review', version: next.manifest.version } as const
+    if (!interactive) return review
     const detail = added
       .map((v) => v.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/gu, ' '))
       .join('\n')
@@ -96,7 +139,8 @@ async function update(ctx: WindowContext, ses: Session, ext: Extension) {
       message: 'Allow additional access for “' + ext.name + '”?',
       detail,
     })
-    if (response !== 1 || !current()) return
+    if (!current()) return
+    if (response !== 1) return review
   }
   const storage = await realpath(ses.getStoragePath()!)
   if ((await realpath(directory)) !== join(storage, 'Web Store Extensions', id))
@@ -105,6 +149,7 @@ async function update(ctx: WindowContext, ses: Session, ext: Extension) {
   const dest = join(directory, next.manifest.version + '_0')
   try {
     for (const [file, bytes] of Object.entries(next.files)) {
+      signal.throwIfAborted()
       const name = join(stage, file)
       await mkdir(dirname(name), { recursive: true })
       await writeFile(name, bytes, { flag: 'wx', mode: 0o600 })
@@ -115,6 +160,7 @@ async function update(ctx: WindowContext, ses: Session, ext: Extension) {
       await rm(dest, { recursive: true, force: true })
       return
     }
+    replacing()
     api.removeExtension(id)
     try {
       const installed = await api.loadExtension(dest)
@@ -132,28 +178,8 @@ async function update(ctx: WindowContext, ses: Session, ext: Extension) {
     // The store loader picks the newest version on launch. Delete only
     // the previous managed package, never external extension files.
     await rm(path, { recursive: true, force: true }).catch(() => {})
+    return { state: 'updated', version: next.manifest.version }
   } finally {
     await rm(stage, { recursive: true, force: true })
   }
-}
-
-const checking = new WeakMap<Session, Promise<void>>()
-export function updateStore(ctx: WindowContext, ses: Session) {
-  const checkingNow = checking.get(ses)
-  if (checkingNow) return checkingNow
-  const run = async () => {
-    let failed = false
-    for (const ext of ses.extensions.getAllExtensions()) {
-      if (ctx.window.isDestroyed()) break
-      try {
-        await update(ctx, ses, ext)
-      } catch {
-        failed = true
-      }
-    }
-    if (failed) throw Error('Some extension updates could not be installed.')
-  }
-  const task = run().finally(() => checking.delete(ses))
-  checking.set(ses, task)
-  return task
 }

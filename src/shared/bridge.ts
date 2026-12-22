@@ -119,7 +119,14 @@ export type WindowOp =
   | 'about'
   | 'startDrag'
 export type ClearKind = 'history' | 'cache' | 'cookies' | 'cookiesOnly'
+export interface StoreUpdateStatus {
+  automatic: boolean
+  checked?: number
+  state?: 'checking' | 'current' | 'updated' | 'review' | 'failed'
+  version?: string
+}
 export interface ExtensionInfo {
+  updates?: StoreUpdateStatus
   id: string
   name: string
   version: string
@@ -411,6 +418,9 @@ export interface Requests {
         | 'disable'
         | 'reload'
         | 'reveal'
+        | 'enableUpdates'
+        | 'disableUpdates'
+        | 'checkUpdate'
         | 'update'
       manager?: boolean
       id?: ID

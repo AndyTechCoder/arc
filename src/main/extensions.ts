@@ -1,4 +1,5 @@
 import { hostOfGuest, whenMoved } from './windows'
+import { watchStore } from './extensionSchedule'
 import { moveExtensionTab } from './extensionMenu'
 import { type BaseWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
 import { askSheet } from './sheets'
@@ -75,6 +76,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     )
     return candidates.find((c) => c.window.isFocused()) ?? candidates[0]
   }
+  const updates = watchStore(ses, ctx, profileId, owner)
   const extensions = new ElectronChromeExtensions({
     session: ses,
     createTab: async ({ url, active, windowId }) => {
@@ -141,11 +143,14 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   }
   const installing = new Set<string>()
   ses.extensions.on('extension-loaded', (_event, ext) => {
+    if (updates.applying(ext.id)) return
     if (installing.delete(ext.id) && storeExtension(ses, ext.path))
       changeExtensionPin(ctx, profileId, ext.id, true)
     changed()
   })
-  ses.extensions.on('extension-unloaded', (_event, ext) => changed(ext.id))
+  ses.extensions.on('extension-unloaded', (_event, ext) => {
+    if (!updates.applying(ext.id)) changed(ext.id)
+  })
   const extensionsPath = extensionPath(ses)
   const disabled = disabledExtensions(ctx, profileId)
   const task = installChromeWebStore({
@@ -252,6 +257,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   ready.set(
     ses,
     Promise.all([task, ...local]).then(() => {
+      updates.schedule(30000)
       if (ctx.shared.data.profiles.some((p) => p.id === profileId && p.useExtensionBlocker))
         restoreContentBlocker(
           ctx,

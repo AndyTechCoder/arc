@@ -5,25 +5,7 @@ import type { ExtensionInfo } from '../shared/bridge'
 import { extensionStroke } from '../shared/extensionActions'
 import type { WindowContext } from './windows'
 import { profileFor, spaceById } from '../shared/workspace'
-
-export function manifestAccess(manifest: Extension['manifest']) {
-  const strings = (value: unknown): string[] =>
-    Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : []
-  const permissions = strings(manifest.permissions)
-  const origins = (s: string) => s === '<all_urls>' || s.includes('://')
-  const access = permissions.filter((s) => !origins(s))
-  const scripts: { matches?: string[] }[] = Array.isArray(manifest.content_scripts)
-    ? manifest.content_scripts
-    : []
-  const hosts = [
-    ...new Set([
-      ...permissions.filter(origins),
-      ...strings(manifest.host_permissions),
-      ...scripts.flatMap((s) => strings(s?.matches)),
-    ]),
-  ].sort()
-  return { permissions: access, hosts }
-}
+import { manifestAccess } from './extensionAccess'
 
 async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
   const { manifest, id, name, version, path } = ext

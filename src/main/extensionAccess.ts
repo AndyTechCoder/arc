@@ -1,0 +1,89 @@
+import type { Extension } from 'electron'
+
+type Manifest = Extension['manifest']
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : []
+}
+type Script = {
+  matches?: string[]
+  all_frames?: boolean
+  match_about_blank?: boolean
+  match_origin_as_fallback?: boolean
+  world?: string
+  exclude_matches?: string[]
+  exclude_globs?: string[]
+  include_globs?: string[]
+}
+const scripts = (manifest: Manifest): Script[] =>
+  Array.isArray(manifest.content_scripts) ? manifest.content_scripts.filter(Boolean) : []
+
+export function manifestAccess(manifest: Manifest) {
+  const permissions = strings(manifest.permissions)
+  const origins = (s: string) => s === '<all_urls>' || s.includes('://')
+  const access = permissions.filter((s) => !origins(s))
+  const hosts = [
+    ...new Set([
+      ...permissions.filter(origins),
+      ...strings(manifest.host_permissions),
+      ...scripts(manifest).flatMap((s) => strings(s.matches)),
+    ]),
+  ].sort()
+  return { permissions: access, hosts }
+}
+
+// Display labels can combine overlapping site requests. For an update,
+// keep each kind of access distinct. Granting a content script access to a
+// site does not by itself approve a host permission for the same site.
+export function additionalAccess(before: Manifest, after: Manifest) {
+  const changes = new Set<string>()
+  for (const [field, label] of [
+    ['permissions', 'Permission'],
+    ['host_permissions', 'Site'],
+    ['optional_permissions', 'Optional permission'],
+    ['optional_host_permissions', 'Optional site'],
+  ] as const) {
+    const current = new Set(strings(before[field]))
+    for (const value of strings(after[field]))
+      if (!current.has(value)) changes.add(label + ' · ' + value)
+    // Non-string permissions such as USB device filters need review too.
+    const extra = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x !== 'string') : [])
+    if (
+      extra(after[field]).length &&
+      JSON.stringify(extra(after[field])) !== JSON.stringify(extra(before[field]))
+    )
+      changes.add(label + ' · device or service restrictions changed')
+  }
+  const earlier = new Map<string, Set<string>>()
+  function scope(s: Script) {
+    return JSON.stringify([
+      !!s.all_frames,
+      !!s.match_about_blank,
+      !!s.match_origin_as_fallback,
+      s.world || 'ISOLATED',
+      strings(s.exclude_matches).sort(),
+      strings(s.exclude_globs).sort(),
+      strings(s.include_globs).sort(),
+    ])
+  }
+  for (const script of scripts(before)) {
+    const key = scope(script)
+    const sites = earlier.get(key) ?? new Set<string>()
+    for (const site of strings(script.matches)) sites.add(site)
+    earlier.set(key, sites)
+  }
+  for (const script of scripts(after)) {
+    const sites = earlier.get(scope(script))
+    for (const site of strings(script.matches))
+      if (!sites?.has(site)) changes.add('Page script · ' + site)
+  }
+  for (const [field, label] of [
+    ['externally_connectable', 'Connections from websites or extensions'],
+    ['chrome_url_overrides', 'Built-in browser page overrides'],
+    ['chrome_settings_overrides', 'Browser settings overrides'],
+    ['oauth2', 'Account permissions'],
+  ] as const) {
+    if (after[field] && JSON.stringify(before[field]) !== JSON.stringify(after[field]))
+      changes.add(label)
+  }
+  return [...changes]
+}

@@ -1,0 +1,66 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { manifestAccess, additionalAccess } from '../../src/main/extensionAccess'
+
+const site = 'https://*.example.org/*'
+const another = 'https://*.example.net/*'
+const restricted = { matches: [site], exclude_matches: ['https://support.example.org/*'], js: ['v1.js'] }
+const current = { permissions: ['tabs', 'storage'], content_scripts: [restricted] }
+
+test('permission summaries combine hosts but update consent distinguishes scripts, hosts and optional requests', () => {
+  const after = {
+    ...current,
+    host_permissions: [site],
+    optional_permissions: ['clipboardRead'],
+    optional_host_permissions: [another],
+  }
+  assert.deepEqual(manifestAccess(after), { permissions: ['tabs', 'storage'], hosts: [site] })
+  assert.deepEqual(additionalAccess(current, after), [
+    'Site · ' + site,
+    'Optional permission · clipboardRead',
+    'Optional site · ' + another,
+  ])
+  assert.deepEqual(additionalAccess({ optional_permissions: ['tabs'] }, { permissions: ['tabs'] }), [
+    'Permission · tabs',
+  ])
+  assert.deepEqual(additionalAccess(after, current), [])
+})
+
+test('expanding a script to more sites, frames, or the page world requires a review', () => {
+  for (const change of [
+    { exclude_matches: [] },
+    { all_frames: true },
+    { world: 'MAIN' },
+    { match_about_blank: true },
+    { match_origin_as_fallback: true },
+  ]) {
+    const next = { content_scripts: [{ ...restricted, ...change }] }
+    assert.deepEqual(additionalAccess(current, next), ['Page script · ' + site])
+  }
+  assert.deepEqual(
+    additionalAccess(current, { content_scripts: [{ ...restricted, matches: [site, another] }] }),
+    ['Page script · ' + another],
+  )
+  const safe = {
+    permissions: ['storage', 'tabs'],
+    content_scripts: [{ ...restricted, js: ['v2.js'], all_frames: false, world: 'ISOLATED' }],
+  }
+  assert.deepEqual(additionalAccess(current, safe), [])
+})
+
+test('changes to external connections, overrides and account scopes require approval', () => {
+  const after = {
+    ...current,
+    externally_connectable: { matches: [another] },
+    chrome_settings_overrides: { homepage: 'https://example.net/' },
+    chrome_url_overrides: { newtab: 'start.html' },
+    oauth2: { scopes: ['profile'] },
+  }
+  assert.deepEqual(additionalAccess(current, after), [
+    'Connections from websites or extensions',
+    'Built-in browser page overrides',
+    'Browser settings overrides',
+    'Account permissions',
+  ])
+  assert.deepEqual(additionalAccess(after, after), [])
+})

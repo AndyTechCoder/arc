@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import { generateKeyPairSync } from 'node:crypto'
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -15,7 +16,7 @@ const manifest = (version: string, missing = false) => ({
   version,
   action: {},
   content_scripts: [{ matches: ['http://127.0.0.1/*'], js: [missing ? 'absent.js' : 'marker.js'] }],
-  permissions: version === '1.0.0' ? [] : ['storage'],
+  permissions: version.startsWith('1.') ? [] : ['storage'],
 })
 const contents = (version: string) => 'document.body.dataset.notebook="' + version + '"'
 async function start(d: Desktop) {
@@ -25,7 +26,12 @@ async function start(d: Desktop) {
     ({ session }, id) => session.fromPartition('persist:arc-' + id).getStoragePath()!,
     profileId,
   )
-  expect((await realpath(base)).startsWith(await realpath(d.profile))).toBe(true)
+  // Chromium can return the storage path before its file thread creates
+  // the directory on the first launch of a fresh Profile.
+  const sandbox = await realpath(d.profile)
+  await expect
+    .poll(async () => (await realpath(base).catch(() => '')).startsWith(sandbox + '/'))
+    .toBe(true)
   const key = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const pub = key.publicKey.export({ type: 'spki', format: 'der' })
   const id = publisherID(pub)
@@ -126,4 +132,185 @@ test('a signed but unloadable package rolls back to the earlier working version,
   await d.restart()
   await d.ready('Hotel de Russie')
   await expect.poll(() => d.guest('document.body.dataset.notebook')).toBe('1.0.0')
+})
+
+test('automatic updates are opt-in per installed extension and retain the working version until more access is approved', async ({
+  desktop: d,
+}, info) => {
+  const { root, stage, read } = await start(d)
+  await stage('2.0.0', false)
+  await d.open('arc://extensions')
+  const web = d.page.locator('.web-extensions')
+  const card = web.getByRole('article', { name: 'Notebook' })
+  await card.getByRole('button', { name: 'Details' }).click()
+  const toggle = web.getByRole('switch', { name: 'Automatic updates' })
+  await expect(toggle).not.toBeChecked()
+  expect(await read()).toEqual({ requests: [], prompts: [] })
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await expect(web.getByRole('status')).toContainText('Version 2.0.0 needs your approval')
+  expect((await read()).requests).toHaveLength(1)
+  expect((await read()).prompts).toEqual([])
+  await expect(readFile(join(root, '2.0.0_0', 'manifest.json'))).rejects.toThrow()
+  const review = web.getByRole('button', { name: 'Review update' })
+  await review.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('extension-auto-review.png'))
+  await web.getByRole('button', { name: 'Back to extensions' }).click()
+  await card.getByRole('button', { name: 'Review update' }).click()
+  await review.click()
+  await expect.poll(async () => (await read()).prompts).toHaveLength(1)
+  await expect(review).toBeEnabled()
+  await expect(web.locator('[data-section="Version"]')).toContainText('1.0.0')
+  await stage('2.0.0', true)
+  await review.click()
+  await expect(web.getByRole('status')).toContainText('Updated to 2.0.0')
+  await expect(web.locator('[data-section="Version"]')).toContainText('2.0.0')
+  await expect(toggle).toBeChecked()
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await d.restart()
+  const restored = d.page.locator('.web-extensions')
+  await expect(restored.getByRole('switch', { name: 'Automatic updates' })).not.toBeChecked()
+  await expect(restored.locator('[data-section="Version"]')).toContainText('2.0.0')
+})
+
+test('an opted-in store update with unchanged permissions is installed once, works on a real page and survives relaunch', async ({
+  desktop: d,
+}) => {
+  const { profileId, id, stage, read } = await start(d)
+  await stage('1.2.0', false)
+  await d.open('arc://extensions')
+  const web = d.page.locator('.web-extensions')
+  await web.getByRole('button', { name: 'Details' }).click()
+  const toggle = web.getByRole('switch', { name: 'Automatic updates' })
+  await toggle.click()
+  await expect(web.getByRole('status')).toContainText('Updated to 1.2.0')
+  await expect(toggle).toBeChecked()
+  expect((await read()).prompts).toEqual([])
+  expect((await read()).requests).toHaveLength(1)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const version = () => d.guest('document.body.dataset.notebook')
+  await expect.poll(version).toBe('1.2.0')
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  await expect.poll(version).toBe('1.2.0')
+  const list = () =>
+    d.page.evaluate(
+      async ({ profileId, id }) => {
+        const extensions = await window.arc.request('extensions', {
+          profileId,
+          manager: true,
+          op: 'list',
+        })
+        return extensions.find((item) => item.id === id)?.updates
+      },
+      { profileId, id },
+    )
+  await expect.poll(list).toMatchObject({ automatic: true, state: 'updated', version: '1.2.0' })
+})
+
+test('switching off automatic updates cancels a download and leaves no pending installation', async ({
+  desktop: d,
+}) => {
+  const { stage, read } = await start(d)
+  await stage('1.3.0', false)
+  await d.app.evaluate(() => {
+    const request = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      if (new URL(String(input)).hostname !== 'clients2.google.com') return request(input, init)
+      ;(globalThis as Fixtures).testUpdate.requests.push('pending')
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          'abort',
+          () => {
+            ;(globalThis as Fixtures).testUpdate.requests.push('aborted')
+            reject(new Error('Stopped'))
+          },
+          { once: true },
+        )
+      })
+    }
+  })
+  await d.open('arc://extensions')
+  const web = d.page.locator('.web-extensions')
+  await web.getByRole('button', { name: 'Details' }).click()
+  const toggle = web.getByRole('switch', { name: 'Automatic updates' })
+  await toggle.click()
+  await expect.poll(async () => (await read()).requests).toEqual(['pending'])
+  await expect(web.getByRole('status')).toContainText('Checking')
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  expect((await read()).requests).toEqual(['pending', 'aborted'])
+  await expect(web.locator('[data-section="Version"]')).toContainText('1.0.0')
+  await expect(web.getByRole('button', { name: 'Check for updates' })).toBeEnabled()
+})
+
+test('automatic checks honor the six-hour interval, pause while disabled and forget their settings at removal', async ({
+  desktop: d,
+}) => {
+  const { stage, read, profileId, id } = await start(d)
+  const action = (op: 'enableUpdates' | 'enable' | 'disable' | 'list' | 'remove') =>
+    d.page.evaluate(
+      async ({ op, profileId, id }) => {
+        const list = await window.arc.request('extensions', { op, profileId, id, manager: true })
+        return list.find((item) => item.id === id)
+      },
+      { op, profileId, id },
+    )
+  await stage('1.1.0', false)
+  await action('enableUpdates')
+  await expect
+    .poll(() => action('list'))
+    .toMatchObject({ version: '1.1.0', updates: { state: 'updated', automatic: true } })
+  await action('disable')
+  const early = await action('enable')
+  expect(early?.updates?.automatic).toBe(true)
+  expect((await read()).requests).toHaveLength(1)
+  await action('disable')
+  await stage('1.4.0', false)
+  await d.app.evaluate(() => {
+    const real = Date.now.bind(Date)
+    Date.now = () => real() + 7 * 3600_000
+  })
+  const off = await action('list')
+  expect(off?.disabled).toBe(true)
+  expect(off?.updates?.automatic).toBe(true)
+  expect((await read()).requests).toHaveLength(1)
+  await action('enable')
+  await expect
+    .poll(() => action('list'))
+    .toMatchObject({ version: '1.4.0', updates: { state: 'updated', automatic: true } })
+  expect((await read()).requests).toHaveLength(2)
+  await action('remove')
+  expect(await action('list')).toBeUndefined()
+  await d.restart()
+  expect(await action('list')).toBeUndefined()
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+  try {
+    const row = db.prepare('SELECT value FROM prefs WHERE key=?').get('store-updates-' + profileId)
+    expect(JSON.parse(row?.value as string)).toEqual({})
+  } finally {
+    db.close()
+  }
+})
+
+test('an invalid package from an automatic check leaves the installed extension active and offers a retry', async ({
+  desktop: d,
+}) => {
+  const { stage, read } = await start(d)
+  await d.open('arc://extensions')
+  const web = d.page.locator('.web-extensions')
+  await web.getByRole('button', { name: 'Details' }).click()
+  const toggle = web.getByRole('switch', { name: 'Automatic updates' })
+  await toggle.click()
+  await expect(web.getByRole('status')).toContainText('Couldn’t update')
+  await expect(web.locator('[data-section="Version"]')).toContainText('1.0.0')
+  await expect(toggle).toBeChecked()
+  expect((await read()).requests).toHaveLength(1)
+  await stage('1.3.0', false)
+  await web.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(web.getByRole('status')).toContainText('Updated to 1.3.0')
+  expect((await read()).requests).toHaveLength(2)
+  expect((await read()).prompts).toEqual([])
 })

@@ -516,6 +516,7 @@ export class LibraryDB {
     this.db.prepare('DELETE FROM downloads WHERE profile=?').run(id)
     this.put('extensions-' + id, [])
     this.put('disabled-extensions-' + id, [])
+    this.put('store-updates-' + id, {})
     this.put('directory-' + id, '')
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('tray-' + id)
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('protected-data-' + id)

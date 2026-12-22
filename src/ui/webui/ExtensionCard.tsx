@@ -114,6 +114,11 @@ export function ExtensionCard(props: ExtensionControls) {
             {dev && <span>{item.version}</span>}
           </div>
           <p className="ex-description" dir="auto">
+            {!item.disabled && item.updates?.state === 'review' && (
+              <button type="button" className="ex-review-link" onClick={() => go(item.id)}>
+                Review update
+              </button>
+            )}
             {item.description}
           </p>
           {dev && <div className="ex-id">ID: {item.id}</div>}
@@ -153,6 +158,57 @@ function Link({ children, action }: { children: ReactNode; action: () => void })
       {children}
       <ExternalLink size={16} />
     </button>
+  )
+}
+function StoreUpdates({ item, run, busy }: ExtensionControls) {
+  const update = item.updates
+  if (!update || item.unpacked) return null
+  const checking = update.state === 'checking'
+  const review = update.state === 'review'
+  const checked =
+    update.checked &&
+    new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
+      update.checked,
+    )
+  const label = checking
+    ? 'Checking for updates…'
+    : review
+      ? 'Version ' + update.version + ' needs your approval.'
+      : update.state === 'failed'
+        ? 'Couldn’t update. Try again.'
+        : update.state === 'updated'
+          ? 'Updated to ' + item.version + ' · ' + checked
+          : checked
+            ? 'Last checked ' + checked
+            : ''
+  return (
+    <div className="ex-detail-section ex-updates">
+      <ExtensionSwitch
+        label="Automatic updates"
+        value={update.automatic}
+        disabled={busy || (item.disabled && !update.automatic)}
+        toggle={() => run(update.automatic ? 'disableUpdates' : 'enableUpdates', item.id)}
+      >
+        Automatic updates
+      </ExtensionSwitch>
+      <p>
+        {item.disabled
+          ? 'Turn on the extension to check for updates.'
+          : 'Check the Chrome Web Store every six hours and install updates. Changes to access require approval.'}
+      </p>
+      {!item.disabled && (
+        <div className="ex-update-actions">
+          <span role="status">{label}</span>
+          <button
+            className="ws-button"
+            disabled={busy || checking}
+            onClick={() => run('checkUpdate', item.id)}
+          >
+            {review ? 'Review update' : 'Check for updates'}
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 export function ExtensionDetails(props: ExtensionControls) {
@@ -195,6 +251,7 @@ export function ExtensionDetails(props: ExtensionControls) {
         </Info>
       )}
       <Info label="Version">{item.version}</Info>
+      <StoreUpdates {...props} />
       <Info label="Size">{size || 'Calculating…'}</Info>
       {dev && <Info label="ID">{item.id}</Info>}
       {dev && item.worker && <Info label="Service worker">{item.worker}</Info>}
