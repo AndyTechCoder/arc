@@ -17,6 +17,8 @@ import type { Download, ID } from '../shared/types'
 import { uid } from '../shared/workspace'
 import { hostOf } from '../shared/urls'
 import { onDevice } from './localModel'
+import { downloadInteraction, multipleDownloadDecision, type AskDownload } from './automaticDownloads'
+import { chosenDownload, holdDownload, type DownloadTarget } from './downloadHolding'
 import { launches } from './guestInfo'
 import { archiveVersion } from './archiveResources'
 import { downloadName, fileStamp, moveDownload, nameInput, type NameInput } from './downloadRename'
@@ -35,7 +37,8 @@ import {
 } from '../shared/downloads'
 
 interface Transfer {
-  item: DownloadItem
+  item?: DownloadItem
+  discard?: () => void
   data: Download
   owner: WindowContext
   source: number
@@ -73,6 +76,7 @@ const pointerDown = new WeakMap<WebContents, number>()
 // Keep navigation-initiated transfers out of the pointer animation. The
 // actual coordinates are sampled at launch, even if the pointer has moved.
 export function noteDownloadGesture(guest: WebContents) {
+  downloadInteraction(guest)
   pointerDown.set(guest, Date.now())
 }
 
@@ -135,10 +139,41 @@ export function downloadAs(guest: WebContents, url: string) {
   prompted.set(guest, { url: url.split('#')[0], expires: Date.now() + 30_000 })
   guest.downloadURL(url)
 }
-export function listenForDownloads(ses: Session, profileId: ID) {
+// A burst of attachments gets one permission prompt. If this Profile
+// asks where to save each file, present only one Save sheet at a time.
+const panels = new WeakMap<WindowContext, Promise<void>>()
+function chooseHeldFile(ctx: WindowContext, destination: () => string, current: () => boolean) {
+  const panel = (panels.get(ctx) ?? Promise.resolve()).then(async () => {
+    if (!current() || ctx.window.isDestroyed()) return
+    const choice = await dialog.showSaveDialog(ctx.window, { defaultPath: destination() })
+    if (!choice.canceled && choice.filePath && current()) return chosenDownload(choice.filePath)
+    return
+  })
+  panels.set(
+    ctx,
+    panel.then(
+      () => {},
+      () => {},
+    ),
+  )
+  return panel
+}
+
+export function listenForDownloads(ses: Session, profileId: ID, askPermission: AskDownload) {
   ses.on('will-download', (event, item, guest: WebContents) => {
     const ctx = fromGuest(guest)
     if (!ctx) {
+      event.preventDefault()
+      return
+    }
+    const access = multipleDownloadDecision(
+      ctx,
+      guest,
+      profileId,
+      item.getInitiatorOrigin(),
+      askPermission,
+    )
+    if (access === false) {
       event.preventDefault()
       return
     }
@@ -146,7 +181,8 @@ export function listenForDownloads(ses: Session, profileId: ID) {
     const bounds = ctx.window.getContentBounds()
     const point = { x: pointer.x - bounds.x, y: pointer.y - bounds.y }
     const filename = item.getFilename()
-    const destination = availablePath(downloadsDirectory(ctx, profileId), filename)
+    const nextDestination = () => availablePath(downloadsDirectory(ctx, profileId), filename)
+    let destination = nextDestination()
     const pending = prompted.get(guest)
     const explicit =
       pending &&
@@ -160,13 +196,24 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       explicit ||
       (ctx.store.data.profiles.find((p) => p.id === profileId)?.askDownload ??
         ctx.store.data.settings.askDownload)
-    if (ask) item.setSaveDialogOptions({ defaultPath: destination })
+    let hold: ReturnType<typeof holdDownload> | undefined
+    if (access !== true) {
+      try {
+        hold = holdDownload(app.getPath('temp'), basename(destination))
+        item.setSavePath(hold.path)
+        item.pause()
+      } catch {
+        hold?.discard()
+        event.preventDefault()
+        return
+      }
+    } else if (ask) item.setSaveDialogOptions({ defaultPath: destination })
     else item.setSavePath(destination)
     const data: Download = {
       id: uid(),
       profileId,
       name: filename,
-      path: ask ? '' : destination,
+      path: ask || hold ? '' : destination,
       source: item.getURL(),
       bytes: 0,
       size: item.getTotalBytes(),
@@ -183,7 +230,7 @@ export function listenForDownloads(ses: Session, profileId: ID) {
             hostOf(guest.getURL()) || hostOf(item.getURL()),
           )
         : undefined
-    const transfer: Transfer = { item, data, owner: ctx, source: guest.id }
+    const transfer: Transfer = { item, data, owner: ctx, source: guest.id, discard: hold?.discard }
     running.set(data.id, transfer)
     let launched = false
     // A native download can replace the very first navigation. Chromium
@@ -195,13 +242,10 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       launch.profileId === profileId &&
       (!guest.getURL() || guest.getURL() === 'about:blank') &&
       item.getURLChain().some((url) => url.split('#')[0] === launch.url.split('#')[0])
-    const report = (confirmed = true) => {
-      if (confirmed && provisional && launch) {
-        provisional = false
-        if (!guest.isDestroyed() && (!guest.getURL() || guest.getURL() === 'about:blank'))
-          send(ctx, 'downloadNavigation', { pageId: launch.pageId, guestId: guest.id })
-      }
-      if (item.getSavePath()) {
+    let target: DownloadTarget | undefined
+    const current = () => running.get(data.id) === transfer
+    const snapshot = () => {
+      if (!hold && item.getSavePath()) {
         data.path = item.getSavePath()
         data.name = basename(data.path)
       }
@@ -209,6 +253,13 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       data.bytes = item.getReceivedBytes()
       if (data.state === 'progressing') data.bytesPerSecond = item.getCurrentBytesPerSecond()
       else delete data.bytesPerSecond
+    }
+    const report = (confirmed = true) => {
+      if (confirmed && provisional && launch) {
+        provisional = false
+        if (!guest.isDestroyed() && (!guest.getURL() || guest.getURL() === 'about:blank'))
+          send(ctx, 'downloadNavigation', { pageId: launch.pageId, guestId: guest.id })
+      }
       if (!confirmed || (!data.path && (ask || data.state === 'cancelled'))) return
       ctx.library.saveDownload(data)
       broadcast(ctx.store, 'download', data)
@@ -225,22 +276,31 @@ export function listenForDownloads(ses: Session, profileId: ID) {
     }
     let last = 0
     item.on('updated', (_, state) => {
-      if (!running.has(data.id)) return
+      if (!current() || (hold && !target)) return
       // Only a terminal interruption is a failure. A stalled item with
       // resumable data must keep its Resume action and progress ring.
       const next = item.isPaused() || (state === 'interrupted' && item.canResume()) ? 'paused' : state
       if (next === data.state && Date.now() - last < 100) return
       last = Date.now()
       data.state = next
+      snapshot()
       report()
     })
-    item.once('done', (_, state) => {
+    const finish = async () => {
+      if (hold && target && data.state === 'completed') {
+        try {
+          await hold.publish(target, data.bytes, current)
+        } catch {
+          data.state = 'interrupted'
+          if (current() && !ctx.window.isDestroyed()) send(ctx, 'toast', 'Could not save this download.')
+        }
+      }
+      hold?.discard()
       if (!running.delete(data.id)) return
       const open = transfer.open
       open?.clear()
-      data.state = state
       report()
-      if (state !== 'completed' || !data.path) return
+      if (data.state !== 'completed' || !data.path) return
       const tidy = !open && data.path === destination && !ctx.window.isDestroyed() ? input : undefined
       if (tidy) pendingNames.add(data.id)
       // Chromium can finalize a file long after the pointer flight began.
@@ -249,8 +309,41 @@ export function listenForDownloads(ses: Session, profileId: ID) {
       void finishDownload(ctx, data, tidy, landing, open)
         .catch(() => {})
         .finally(() => pendingNames.delete(data.id))
+    }
+    item.once('done', (_, state) => {
+      delete transfer.item
+      if (!current()) return hold?.discard()
+      data.state = state
+      snapshot()
+      if (!hold || target) void finish()
     })
-    report(!ask)
+    if (!hold) {
+      snapshot()
+      report(!ask)
+      return
+    }
+    const cancel = () => {
+      if (!running.delete(data.id)) return
+      transfer.item?.cancel()
+      hold?.discard()
+    }
+    const authorize = async () => {
+      if (!(await access) || !current() || ctx.window.isDestroyed()) return cancel()
+      const chosen = ask
+        ? await chooseHeldFile(ctx, nextDestination, current)
+        : { path: nextDestination() }
+      if (!chosen || !current() || inUse(chosen.path)) return cancel()
+      target = chosen
+      destination = data.path = chosen.path
+      data.name = basename(chosen.path)
+      if (!transfer.item) return finish()
+      item.resume()
+      if (transfer.item) {
+        snapshot()
+        report()
+      }
+    }
+    void authorize().catch(cancel)
   })
 }
 
@@ -364,7 +457,7 @@ export async function controlDownload(
       if (transfer) toggleOpen(ctx, transfer)
       break
     case 'remove':
-      if (item) return
+      if (transfer) return
       if (
         data.path &&
         data.state === 'completed' &&
@@ -453,11 +546,12 @@ export function downloadCloseCheck(privateWindow?: WindowContext) {
 // Only run once site prompts have also approved the close. A delayed
 // Chromium callback must not write through an already closed database.
 export function cancelDownloads(privateWindow?: WindowContext) {
-  for (const [id, { item, owner, data, open }] of running) {
+  for (const [id, { item, owner, data, open, discard }] of running) {
     if (privateWindow && owner !== privateWindow) continue
     running.delete(id)
     open?.clear()
-    item.cancel()
+    item?.cancel()
+    discard?.()
     if (data.path) {
       data.state = 'cancelled'
       delete data.bytesPerSecond

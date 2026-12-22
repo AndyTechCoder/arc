@@ -142,6 +142,8 @@ The **All Site Settings** Peek can also show Chromium’s count of bytes in quot
 
 ## Site access
 
+A click on a native web notification selects the originating live document if it still has permission. The browser does not keep a separate message history. macOS can keep notifications in Notification Center under its own settings.
+
 For a failed HTTPS navigation the browser can show the certificate’s subject, issuer and validity dates in **Advanced**. It reads them from the rejected top-level connection in memory. It neither contacts the site again to fetch them nor adds a trust exception. A new page navigation clears these details.
 
 Browser Reload checks whether the active document came from a form submission or an evicted cache entry. When it might repeat the action, the sheet identifies the origin. Continue requests a reload of that same document in Chromium. A browser window transfer, a changed active tab or navigation cancels a pending decision. The check remembers the request method in memory and doesn’t store form fields or upload contents. Chromium can keep submitted data in the live history entry until the tab is closed. Website scripts control their own requests.
@@ -252,6 +254,8 @@ Local files start off. **Library → Media → Show Media** lets the app list im
 The app stores switches and hashes for hidden file identities in `Media.json`. It keeps file locations in memory. Sync excludes these preferences and local files.
 
 ## Download actions
+
+**Automatic downloads** governs additional files from a site after the first download. A request may have already reached the server when this question appears. Chromium pauses those transfers and can buffer files in private system temporary directories. Approved transfers keep the original response. Declining, moving the page to another window or leaving while the prompt is open cancels the pending requests and discards their temporary files. Like other system temporary files, they can remain after an abrupt crash. The browser’s own Save As command has its own file picker.
 
 Quitting with a live or paused transfer asks whether to keep browsing. Closing an Incognito window asks about its own transfers. A cancelled quit, including a site asking you to stay, leaves downloads alone. Regular downloads can keep running after you close their window on Mac.
 

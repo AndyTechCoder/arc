@@ -18,6 +18,7 @@ const permissionKeys = new Map([
   ['images', 'images'],
   ['sound', 'sound'],
   ['popups', 'popups'],
+  ['automatic_downloads', 'automatic-downloads'],
   ['clipboard', 'clipboard-read'],
   ['background_sync', 'background-sync'],
   ['automatic_downloads', 'automatic-downloads'],

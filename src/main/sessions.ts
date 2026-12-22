@@ -12,6 +12,7 @@ import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkGrants, permissionKeys, setGrant } from '../shared/permissions'
 import { listenForDownloads } from './downloads'
+import { multipleFiles } from './automaticDownloads'
 import {
   installed,
   startExtensions,
@@ -29,6 +30,7 @@ import type { PermissionRequest, Requests } from '../shared/bridge'
 
 const initialized = new WeakSet<Session>()
 const permissionNames: Record<string, string> = {
+  [multipleFiles]: 'download multiple files',
   sensors: 'use motion sensors',
   'background-sync': 'sync in the background',
   notifications: 'send notifications',
@@ -157,7 +159,9 @@ export function profileSession(ctx: WindowContext, profileId: ID): Session {
     ses.setUserAgent(ses.getUserAgent().replace(/\s(?:arc-rebuilt|ArcRebuilt|Electron)\/\S+/gi, ''))
     ses.setSpellCheckerEnabled(ctx.store.data.settings.spellcheck)
     setupPermissions(ses, ctx, profileId)
-    listenForDownloads(ses, profileId)
+    listenForDownloads(ses, profileId, (owner, guest, origin, answer) =>
+      requestSitePermission(owner, profileId, guest, origin, [multipleFiles], answer),
+    )
     installBlocker(ses, ctx.shared, profileId)
     if (!isPrivate) startExtensions(ctx, ses, profileId)
   }

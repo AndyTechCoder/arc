@@ -85,7 +85,7 @@ test('recent Downloads are ordered, draggable and scoped to regular files in the
   const bin = p.locator('.download-bin')
   await expect(bin).toHaveAttribute('data-file', 'Rome.txt')
   await expect(p.locator('.download-flight')).toHaveCount(0)
-  await download(d)
+  await d.guestClick('#file')
   await expect(bin).toHaveAttribute('data-file', 'Rome (1).txt')
   const library = p.getByLabel('Library', { exact: true })
   await library.hover()
@@ -286,7 +286,7 @@ test('the four most recent items stay up while crossing the footer and close pro
   const p = d.page
   await p.emulateMedia({ reducedMotion: 'reduce' })
   for (let i = 0; i < 5; i++) {
-    await download(d)
+    await d.guestClick('#file')
     await expect(p.locator('.download-bin')).toHaveAttribute(
       'data-file',
       i ? 'Rome (' + i + ').txt' : 'Rome.txt',

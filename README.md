@@ -140,6 +140,8 @@ Under **Settings → Max**, enable **Tidy Tabs** to group your Today tabs. With 
 
 Enable **Tidy Tab Titles** to shorten the names of new pins. The Mac version can use Apple Intelligence on supported systems. The fallback uses local naming rules. Double-click a pinned name to edit it. The [site-specific formatting](docs/reference.md#page-names-in-the-sidebar) of ordinary page titles works with this setting off.
 
+When a site starts several downloads from one action, the first file can proceed. Choose **Allow**, **Allow Once** from Permission options, or **Not Now** for the others. Manage site exceptions at `arc://settings/content/automaticDownloads`.
+
 Direct downloads go to **Library**. When the initial response is a file, the temporary tab closes and the transfer continues. Hover over **Library** for recent downloads. To include items from other apps, right-click **Library** and enable **Show Recent Items from Downloads on Hover** for the current Profile. The [folder option](docs/privacy.md#other-items-in-downloads) leaves the Downloads history unchanged.
 
 Click a document or media transfer in the tray or **Library → Downloads** to set **Open when done** for that file. Click again to turn it off. Right-click a completed file to copy it for Finder, hide the entry or move the file to Trash. [Download actions](docs/privacy.md#download-actions) explains which transfers can open automatically and how the browser checks a file before moving it.
@@ -165,6 +167,8 @@ Under **More Settings → Performance**, Energy Saver turns on at 20% battery wh
 To use webmail or a calendar site, allow that provider when it asks to open those links. Type `arc://settings/handlers` to [change the default website](docs/privacy.md#protocol-handlers) for this Profile or review providers imported from Arc.
 
 When a site asks to open mail, phone or music links, choose **Open** for this request or **Always open** to remember the receiving app. You can [change your choice](docs/privacy.md#links-to-other-apps) under the site lock.
+
+Click a web notification to return to the live tab and split pane that sent it, even in a different Space or window. This uses the website’s notification permission and your system’s notification settings.
 
 Open **Site Control Center** beside the URL. Hover over **Settings** and click **More**, or choose **… → All Site Settings…**, to manage the current site in a Peek. The permissions and data controls work separately. Changes to JavaScript and images take effect on reload. Use **More Settings → Privacy and security → Site settings** to set defaults and exceptions for the Profile.
 

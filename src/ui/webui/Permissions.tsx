@@ -68,6 +68,12 @@ const categories: Permission[] = [
     icon: AppWindow,
   },
   {
+    route: 'content/automaticDownloads',
+    key: 'automatic-downloads',
+    description: 'automatically download multiple files',
+    icon: Download,
+  },
+  {
     route: 'content/backgroundSync',
     key: 'background-sync',
     description: 'sync in the background',

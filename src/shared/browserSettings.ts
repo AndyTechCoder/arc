@@ -17,6 +17,7 @@ export const settingsPages = {
   'content/javascript': 'JavaScript',
   'content/images': 'Images',
   'content/popups': 'Pop-ups',
+  'content/automaticDownloads': 'Automatic downloads',
   'content/backgroundSync': 'Background sync',
   'content/sound': 'Sound',
   'content/screenWakeLock': 'Screen wake lock',

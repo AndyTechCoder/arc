@@ -1,6 +1,7 @@
 import { backgroundVisibility } from './backgroundCPU'
 import { dismissExtensionPopup } from './extensionWindow'
 import { noteDownloadGesture } from './downloads'
+import { downloadInteraction } from './automaticDownloads'
 import { savePage } from './savePage'
 import { developerTools } from './devTools'
 import { watchVideoPicture } from './videoPicture'
@@ -151,6 +152,13 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       return
     }
     if (input.type !== 'keyDown' || input.isComposing) return
+    if (
+      !input.isAutoRepeat &&
+      !ctx.shieldPages &&
+      !event.defaultPrevented &&
+      !['Control', 'Meta', 'Shift', 'Alt'].includes(input.key)
+    )
+      downloadInteraction(guest)
     if (input.key === 'Escape' && ctx.state.menu?.switching) {
       event.preventDefault()
       send(ctx, 'cancelSwitcher', undefined)
@@ -554,6 +562,9 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       win.show()
       win.focus()
       send(ctx, 'notificationClicked', guest.id)
+    })
+    guest.on('did-start-navigation', (event) => {
+      if (event.isMainFrame && !event.isSameDocument && !event.initiator) downloadInteraction(guest)
     })
     watchAppLinks(guest, launch.profileId)
     handleNewWindow(ctx, guest)

@@ -66,8 +66,13 @@ export function writeArcFolder(root: string, extra = 0) {
   write('User Data/Profile 2/Preferences', {
     profile: {
       name: 'Studio',
+      default_content_setting_values: { automatic_downloads: 2 },
       content_settings: {
         exceptions: {
+          automatic_downloads: {
+            'https://work.example:443,*': { setting: 2 },
+            'https://nevergrant.example:443,*': { setting: 1 },
+          },
           notifications: {
             'https://work.example:443,*': { setting: 2 },
             'https://nevergrant.example:443,*': { setting: 1 },

@@ -155,8 +155,9 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.equal(saved.profiles[1].defaultZoom, 0.9)
   assert.equal(saved.profiles[1].downloadPDFs, true)
   assert.equal(saved.profiles[0].downloadPDFs, undefined)
+  assert.deepEqual(saved.profiles[1].blockedPermissions, ['automatic-downloads'])
   assert.deepEqual(saved.profiles[1].sites['https://work.example'], {
-    permissions: { notifications: 'deny' },
+    permissions: { notifications: 'deny', 'automatic-downloads': 'deny' },
     zoom: 1.2,
     developer: true,
   })

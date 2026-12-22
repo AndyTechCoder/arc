@@ -86,7 +86,7 @@ async function uniqueResources(folder: string, filename: string) {
 }
 
 const changed = 'The destination changed while saving. Choose it again.'
-async function publishNew(from: string, to: string) {
+export async function publishNew(from: string, to: string) {
   try {
     await link(from, to)
   } catch (error) {

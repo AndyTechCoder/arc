@@ -24,6 +24,7 @@ export const permissions = [
   ['images', 'Images'],
   ['sound', 'Sound'],
   ['popups', 'Pop-ups'],
+  ['automatic-downloads', 'Automatic downloads'],
   ['screen-wake-lock', 'Screen wake lock'],
   ['persistent-storage', 'Persistent storage'],
   ['background-sync', 'Background sync'],
