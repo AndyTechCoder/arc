@@ -85,6 +85,7 @@ export function DownloadFlights() {
         }
       }
       update((d) => {
+        d.libraryDownload = id
         d.downloadPopup = { id, profileId, landing: Date.now() + (trajectory?.duration ?? 0) }
       })
     })

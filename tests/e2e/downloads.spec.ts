@@ -51,7 +51,19 @@ test('the completed file travels to the Library and lands under the thumbnail', 
   await expect(p.locator('.download-bin')).toBeVisible()
   await p.getByLabel('Library', { exact: true }).click()
   await expect(p.locator('.library')).toBeVisible()
+  await expect(p.getByRole('button', { name: 'Downloads', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(p.locator('.download-row')).toContainText('Rome.txt')
   await expect(p.locator('.download-bin')).toHaveCount(0)
+  await p.getByRole('button', { name: 'Media', exact: true }).click()
+  await p.getByRole('button', { name: 'Back to Sidebar' }).click()
+  await p.getByLabel('Library', { exact: true }).click()
+  await expect(p.getByRole('button', { name: 'Media', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
 })
 
 test('recent Downloads are ordered, draggable and scoped to regular files in the active Profile', async ({

@@ -18,7 +18,15 @@ import {
   swipeSpeed,
   settleTarget,
 } from '../../shared/paging'
-import { current, get, followsSpace, present, showLibrary, type LibrarySection } from '../store'
+import {
+  current,
+  get,
+  followsSpace,
+  present,
+  libraryDestination,
+  showLibrary,
+  type LibrarySection,
+} from '../store'
 import { markSidebarSwipe } from '../browser/historySwipe'
 import { focusContent, focusSpace } from '../browser/navigation'
 
@@ -51,7 +59,7 @@ function destination(dx: number): Route {
   if (direction < 0)
     return {
       kind: 'library',
-      section: s.lastLibrary === 'boosts' ? 'media' : s.lastLibrary,
+      section: libraryDestination(s, true),
       opening: true,
       direction,
     }

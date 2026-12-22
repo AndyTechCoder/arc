@@ -182,6 +182,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   panel?: Panel
   library?: LibrarySection
   lastLibrary: LibrarySection
+  libraryDownload?: ID
   anchor?: Anchor
   editing?: { id: ID; space?: boolean; fresh?: boolean }
   themePreview?: Theme
@@ -852,6 +853,18 @@ export function dismiss() {
   present()
 }
 
+// A confirmed transfer affects just the window that started it. Keep the
+// last deliberate choice intact if the file is cancelled, hidden or removed.
+export function libraryDestination(s = state, swipe = false): LibrarySection {
+  const section = s.lastLibrary
+  if (s.libraryDownload && !s.library) {
+    const file = s.downloads.find((d) => d.id === s.libraryDownload)
+    if (file && file.state !== 'cancelled' && file.profileId === current(s).profile.id)
+      return 'downloads'
+  }
+  return swipe && section === 'boosts' ? 'media' : section
+}
+
 export function showLibrary(section?: LibrarySection) {
   update((s) => {
     hidePanel(s)
@@ -865,7 +878,10 @@ export function showLibrary(section?: LibrarySection) {
         : section
     s.edge = false
     s.library = offered
-    if (offered) s.lastLibrary = offered
+    if (offered) {
+      s.libraryDownload = undefined
+      s.lastLibrary = offered
+    }
   })
 }
 

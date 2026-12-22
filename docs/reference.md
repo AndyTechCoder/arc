@@ -464,6 +464,8 @@ Run `npm run test:e2e -- corners.spec.ts` to capture the browser masks. A hosted
 
 ## Library rail
 
+The November 30, 2023 Mac notes describe Downloads as the next Library section after downloading. The initiating window tracks this separately from the last section you chose. A cancelled or removed transfer, a different Profile or a later manual archive does not redirect that choice. Button, keyboard and swipe read the same destination. The priority between competing activities is an approximation.
+
 The [Library measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#library-rail-tiles-and-their-icons-arc-11740-20-nov-2026-arm64-disassembly-of-homebuttonpagesidebaritemswift-and-homepageview-and-a-2x-capture) put the rail divider at x 112, the tiles at x 8 and the icon center 31.5 pt below the top of a full-height tile. Pressing a tile insets its background by 2 pt. At 64 pt or less per slot, the icons keep their size and the labels give way to tooltips.
 
 The six reference clips in `ARC_HomeButton.bundle` were examined locally at frames 1, 11, 19, 24 and 30. The markers in 1.177.0 put selection at frames 1–35, or 1–45 for Boosts, at 60 fps. `RailIcon.tsx` draws new vector shapes, with approximate deformations for the brush, arrow and archive slot. `libraryMotion.ts` describes the measured offsets, rotation and timing. Transforms are applied in SVG coordinates on every repaint to keep the ink sharp on 1× and 2× displays. No Lottie files or player are bundled.

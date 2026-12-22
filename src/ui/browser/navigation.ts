@@ -52,6 +52,7 @@ import {
   organize,
   pageById,
   present,
+  libraryDestination,
   showLibrary,
   request,
   selectInWindow,
@@ -116,8 +117,7 @@ export function moveSpace(delta: number, wrap = true) {
   } = get()
   const next = spaces.findIndex((s) => s.id === spaceId) + delta
   if (!wrap && next < 0) {
-    const section = get().lastLibrary
-    showLibrary(section === 'boosts' ? 'media' : section)
+    showLibrary(libraryDestination(get(), true))
     return
   }
   // A discrete system swipe has no overscroll or hold. Creation at this
@@ -850,6 +850,7 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
                 tabsIn(s.data, space).includes(id) &&
                 !tabById(s.data, id)?.sleeping,
             )))
+      const previousArchive = s.data.archive[0]?.id
       for (const id of ids.slice().reverse()) {
         const item = s.data.items[id]
         const tree = item?.kind === 'folder' && rememberFolder(s.data, id, spaceId, s.layout)
@@ -871,6 +872,7 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
           if (s.closedFolders.length > 50) s.closedFolders.length = 50
         }
       }
+      if (s.libraryDownload && previousArchive !== s.data.archive[0]?.id) s.libraryDownload = undefined
       s.multi = []
       s.editing = undefined
       hidePanel(s)

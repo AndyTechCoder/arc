@@ -49,6 +49,7 @@ import {
   patchWorkspace,
   present,
   request,
+  libraryDestination,
   showLibrary,
   toast,
   showToast,
@@ -595,7 +596,11 @@ export function execute(binding: string) {
     ['history', 'archive', 'downloads', 'media', 'documents', 'boosts', 'extensions'].includes(id)
   ) {
     library(
-      (id === 'library' ? state.lastLibrary : id === 'manageSpaces' ? 'spaces' : id) as LibrarySection,
+      (id === 'library'
+        ? libraryDestination(state)
+        : id === 'manageSpaces'
+          ? 'spaces'
+          : id) as LibrarySection,
     )
     return
   }

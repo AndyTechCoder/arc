@@ -129,6 +129,13 @@ test('a direct URL has no pointer flight, and Cancel leaves the site and no file
     await button.hover()
     await expect(row.locator('small')).toHaveText('Cancelled · from 127.0.0.1')
     await d.snap(info.outputPath('download-cancelled.png'))
+    await button.click()
+    await expect(p.getByRole('button', { name: 'Archived Tabs', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await p.getByRole('button', { name: 'Back to Sidebar' }).click()
+    await button.hover()
     await pick(d, row, ['Remove from List'])
     await expect(row).toHaveCount(0)
   })
