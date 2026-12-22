@@ -56,6 +56,21 @@
   overflow: hidden;
   caret-color: var(--selection);
 }
+.easel-editor .rich-editor {
+  display: flow-root;
+  user-select: text;
+  cursor: text;
+}
+.rich-editor [data-marker] {
+  position: relative;
+}
+.rich-editor [data-marker]::before {
+  content: attr(data-marker);
+  position: absolute;
+  right: calc(100% + 0.35em);
+  user-select: none;
+}
+.rich-editor *::selection,
 .easel-title::selection,
 .canvas-text::selection {
   background: #488afe52;

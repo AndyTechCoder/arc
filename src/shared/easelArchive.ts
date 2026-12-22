@@ -4,6 +4,7 @@ import { easelWidth, defaultShade, shades, shadeColor, textFaces, textStyles, ty
 import type { Easel, EaselObject, ID } from './types'
 import { documentSource } from './documentLinks'
 import { webURL } from './urls'
+import { readFormats } from './easelText'
 
 // Archives are untrusted. Import data only. No scripts, pages, local IDs,
 // selectors, absolute file names, or previously authorized live sessions.
@@ -107,13 +108,16 @@ function itemFrom(o: Dict, asset: Asset, stats: ImportedEasels): EaselObject | u
   const color = typeof c.color === 'string' && /^#[a-f0-9]{6}$/i.test(c.color) ? c.color : undefined
   if (kind === 'text' || kind === 'sticky' || kind === 'richText') {
     const text = string(kind === 'text' && normalized ? c.string : c.text).slice(0, 100_000)
-    if (kind === 'richText') stats.flattened++
     const obj: EaselObject = {
       ...base,
       ...textOptions(c),
       kind: kind === 'sticky' || c.sticky === true ? 'sticky' : 'text',
       text,
       color: color ?? (kind === 'sticky' ? '#ffe580' : '#000000'),
+    }
+    if ((kind === 'richText' || (!normalized && c.formats)) && obj.kind === 'text') {
+      obj.formats = readFormats(text, c.formats)
+      if (obj.formats.length !== list(c.formats).length) stats.flattened++
     }
     if (kind !== 'sticky' && !color) obj.shade = 'black'
     if (shades.some((key) => key === c.shade)) obj.shade = choice(shades, c.shade, 'black')
@@ -220,6 +224,7 @@ function parseDocument(
       original &&
       !doc.titleFrame &&
       item.kind === 'text' &&
+      !item.formats &&
       item.text === title &&
       (value.role === 'title' || (item.style !== 'body' && d.titleFrame !== null))
     ) {

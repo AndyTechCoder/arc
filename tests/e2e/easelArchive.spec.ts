@@ -1,7 +1,7 @@
 import { readFile, writeFile, mkdir, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, mod, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 
 async function choose(d: Desktop, file: string, out: string) {
@@ -154,4 +154,98 @@ test('a standalone easel.json imports only regular local artwork and never follo
   const doc = (await saved(d)).find((o) => o.title === 'Other')!
   expect(doc.objects.find((o) => o.kind === 'image')?.href).toBeUndefined()
   expect(doc.objects.find((o) => o.kind === 'link')?.image).toBeUndefined()
+})
+test('formatted Easel text stays editable with headings, numbered items and links in both exports', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const input = join(d.profile, 'Arc.zip'),
+    out = join(d.profile, 'Travel.zip')
+  const text = '📍 Weekend in Rome\nVisit the gardens\nExplore the city\nSee the itinerary'
+  const span = (type: string, word: string, attrs = {}) => ({
+    type,
+    location: text.indexOf(word),
+    length: word.length,
+    ...attrs,
+  })
+  const formats = [
+    span('h1', 'Weekend'),
+    span('orderedList', 'Visit'),
+    span('orderedList', 'Explore'),
+    span('bold', 'gardens'),
+    span('italic', 'city'),
+    span('link', 'itinerary', { url: d.url + 'next' }),
+  ]
+  const title = 'Rome'
+  const objects = [
+    {
+      frame: { x: 0.16, y: 0.2, width: 0.56, height: 0.4 },
+      zIndex: 0,
+      content: { type: 'richText', text, formats },
+    },
+  ]
+  await writeFile(input, zipSync({ 'Trip/easel.json': strToU8(JSON.stringify({ title, objects })) }))
+  await choose(d, input, out)
+  await expect(p.getByRole('status')).toHaveText('1 Easel imported')
+  const item = async () => (await saved(d))[0].objects[0]
+  expect((await item()).formats).toEqual(formats)
+  await pick(d, p.locator('.document-tile'), ['Open in Tab'])
+  const canvas = p.getByLabel('Easel canvas')
+  await expect(canvas).toBeVisible()
+  const width = (await canvas.boundingBox())!.width
+  await d.snap(info.outputPath('rich-text.png'))
+  await canvas.dblclick({ position: { x: width * 0.34, y: width * 0.225 } })
+  const editor = p.getByRole('textbox', { name: 'Easel text' })
+  await expect(editor).toBeFocused()
+  expect(await editor.textContent()).toEqual(text)
+  await expect(editor.locator('[data-marker]')).toHaveCount(2)
+  await expect(editor.getByText('gardens', { exact: true })).toHaveCSS('font-weight', '700')
+  await expect(editor.getByText('city', { exact: true })).toHaveCSS('font-style', 'italic')
+  // Type a whole new paragraph, undo the typing session, then edit a
+  // styled word and follow its new geometry through export and restart.
+  await editor.locator('[title]').evaluate((node) => {
+    const s = window.getSelection()!
+    s.selectAllChildren(node)
+    s.collapseToEnd()
+  })
+  await editor.press('Enter')
+  await p.keyboard.insertText('Train 🛤')
+  await expect.poll(async () => (await item()).text).toBe(text + '\nTrain 🛤')
+  await editor.press(mod + '+z')
+  await expect.poll(async () => (await item()).text).toBe(text)
+  await expect(editor).toHaveCount(0)
+  await canvas.dblclick({ position: { x: width * 0.236, y: width * 0.232 } })
+  await expect(editor).toBeFocused()
+  expect(await p.evaluate(() => window.getSelection()?.toString())).toBe('Weekend')
+  const word = editor.getByText('city', { exact: true })
+  await word.evaluate((el) => window.getSelection()!.selectAllChildren(el))
+  await editor.press(mod + '+u')
+  await expect(word).toHaveCSS('text-decoration-line', 'underline')
+  await p.keyboard.type('town')
+  await expect.poll(async () => (await item()).text).toBe(text.replace('city', 'town'))
+  await expect(editor.getByText('town', { exact: true })).toHaveCSS('font-style', 'italic')
+  const link = editor.locator('[title]')
+  await expect(link).toHaveText('itinerary')
+  const rect = (await link.boundingBox())!
+  await d.snap(info.outputPath('rich-text-edit.png'))
+  await editor.press('Escape')
+  await expect(editor).toHaveCount(0)
+  await p.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
+  await expect(canvas).toHaveAttribute('title', d.url + 'next')
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Easels', exact: true }).click()
+  await p.getByText('Export All Easels', { exact: true }).click()
+  await expect(p.getByRole('status')).toHaveText('Easels exported')
+  const files = unzipSync(await readFile(out))
+  expect(strFromU8(files['Easel-1/index.html'])).toContain(d.url + 'next')
+  const rich = JSON.parse(strFromU8(files['Easel-1/easel.json'])).objects[0].content
+  expect(rich.type).toBe('richText')
+  expect(rich.text).toBe(text.replace('city', 'town'))
+  expect(rich.formats).toEqual((await item()).formats)
+  await choose(d, out, out)
+  await expect.poll(async () => (await saved(d)).length).toBe(2)
+  await d.restart()
+  const docs = await saved(d)
+  for (const doc of docs) expect(doc.objects[0].formats).toEqual(rich.formats)
 })

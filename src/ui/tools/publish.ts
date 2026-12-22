@@ -5,6 +5,7 @@ import { request, toast } from '../store'
 import { elements } from '../../shared/easel'
 import { portableBoard, references } from '../../shared/easelExport'
 import { easelPNG } from './easelDocument'
+import { richLinks } from './richText'
 
 function text(value: string) {
   return value
@@ -27,10 +28,24 @@ export function webpage(doc: Easel, image: string) {
   const { width, height, top, left } = bounds(doc)
   const name = text(doc.title || 'Untitled Easel')
   const links = doc.objects
+    .flatMap((o) =>
+      o.formats
+        ? richLinks(o).map((l) => ({ ...l, href: l.url }))
+        : [
+            {
+              x: o.x,
+              y: o.y,
+              width: o.width,
+              height: o.height,
+              text: o.text || o.source?.title,
+              href: o.kind === 'link' ? o.href : o.source?.url,
+            },
+          ],
+    )
     .map((o) => {
-      const href = o.kind === 'link' ? o.href : o.source?.url
+      const href = o.href
       if (!href || !webURL(href)) return ''
-      const label = text(o.text || o.source?.title || href)
+      const label = text(o.text || href)
       const x = (100 * (o.x - left)) / width,
         y = (100 * (o.y - top)) / height
       return (

@@ -289,6 +289,23 @@ export type Shade =
   | 'purple'
 export type EaselFace = 'clean' | 'hip' | 'fancy' | 'mono'
 export type EaselStyle = 'body' | 'h2' | 'h1' | 'h0' | 'ultra'
+export interface EaselFormat {
+  type:
+    | 'h1'
+    | 'h2'
+    | 'h3'
+    | 'orderedList'
+    | 'unorderedList'
+    | 'bold'
+    | 'italic'
+    | 'underline'
+    | 'strikethrough'
+    | 'link'
+  location: number
+  length: number
+  level?: number
+  url?: string
+}
 export type EaselObject = {
   id: ID
   kind: 'text' | 'sticky' | 'rectangle' | 'ellipse' | 'pen' | 'image' | 'link' | 'arrow'
@@ -298,6 +315,7 @@ export type EaselObject = {
   height: number
   color: string
   text?: string
+  formats?: EaselFormat[]
   href?: string
   points?: number[][]
   fontSize?: number

@@ -3,6 +3,7 @@ import { arrowHead, elements, ink, pointsOf, textMetrics, type Point } from '../
 import type { EaselObject, EaselPalette, Easel } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { references } from '../../shared/easelExport'
+import { paintRich, richLayout } from './richText'
 
 export type Images = ReadonlyMap<string, HTMLImageElement>
 interface Options {
@@ -181,6 +182,7 @@ export function wrapRows(ctx: CanvasRenderingContext2D, text: string, width: num
 let measurement: CanvasRenderingContext2D | undefined
 export function reflow(item: EaselObject) {
   if (item.kind !== 'text') return item
+  if (item.formats) return { ...item, height: richLayout(item).height }
   measurement ??= document.createElement('canvas').getContext('2d')!
   const { rows, metrics } = textRows(measurement, item)
   const height = Math.max(1, Math.ceil(rows.length * metrics.line) + (item.fontSize ? 20 : 0))
@@ -251,6 +253,11 @@ export function draw(ctx: CanvasRenderingContext2D, item: EaselObject, options: 
       ctx.beginPath()
       ctx.rect(x, y, w, h)
       ctx.clip()
+      if (item.formats) {
+        paintRich(ctx, item, palette, dark)
+        ctx.restore()
+        return
+      }
       const { rows, inset, metrics } = textRows(ctx, item)
       ctx.textAlign = metrics.center ? 'center' : 'left'
       ctx.textBaseline = 'middle'

@@ -110,7 +110,10 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
   const frame = view.closest('.page-frame')!
   function focusField(e: FocusEvent) {
     if (!frame.classList.contains('active') || !frame.classList.contains('visible')) return
-    if (e.target instanceof Element && e.target.closest('input,textarea,[contenteditable=true]'))
+    if (
+      e.target instanceof Element &&
+      e.target.closest('input,textarea,[contenteditable=true],[contenteditable=plaintext-only]')
+    )
       void send({ op: 'chrome' })
   }
   document.addEventListener('focusin', focusField)

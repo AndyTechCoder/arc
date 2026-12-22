@@ -41,6 +41,8 @@ import { useLiveCards } from './liveCards'
 import { useStage } from './easelStage'
 import { drawingMenu, drawingPNG, duplicate } from './drawingClipboard'
 import { illustrations, reflow, textStyle } from './easelDrawing'
+import { RichEditor } from './RichEditor'
+import { richLinkAt } from './richText'
 import { exportEasel, imageInfo, importImage, useEaselHistory } from './easelDocument'
 import { drawingKey, EaselTools, screenFrame, SelectionFrame, type Tool } from './EaselControls'
 import './easel.css'
@@ -104,11 +106,13 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   const [tool, setTool] = useState<Tool>('select')
   const [active, select] = useState<ID>()
   const [editing, edit] = useState<ID>()
+  const textPoint = useRef<Point | undefined>(undefined)
   const [preview, show] = useState<EaselObject>()
   const [guides, align] = useState<Guide[]>([])
   const [link, writeLink] = useState('')
   const [alt, describe] = useState<{ item: EaselObject; text: string }>()
   const [over, hover] = useState<ID>()
+  const [overLink, hoverLink] = useState<string>()
   const drag = useRef<Drag | null>(null)
   const state = useUI()
   const { space } = current(state)
@@ -274,8 +278,14 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   async function menu(p: Point) {
     const item = hit(p)
     select(item?.id)
+    const inline = item && richLinkAt(item, p)
     const action = await request('menu', {
-      items: easelMenu(doc, item, !!item && live.enabled.has(item.id), state.options.mode === 'browser'),
+      items: [
+        ...(inline
+          ? [{ id: 'open', label: 'Open Link in New Tab' }, { id: 'source', label: 'Copy Link' }, {}]
+          : []),
+        ...easelMenu(doc, item, !!item && live.enabled.has(item.id), state.options.mode === 'browser'),
+      ],
     })
     const present = history.latest()
     if (!action || !present) return
@@ -289,7 +299,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
         d.guides = d.guides === false
       })
     if (!item || !elements(present).some((o) => o.id === item.id)) return
-    const url = item.source?.url ?? item.href
+    const url = inline ?? item.source?.url ?? item.href
     if (action === 'live') live.toggle(item)
     if (action === 'open' && url && webURL(url)) openURL(url)
     if (action === 'source' && url && webURL(url)) {
@@ -325,6 +335,11 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     if (!item && !pan && tool === 'select') {
       select(undefined)
       edit(undefined)
+      return
+    }
+    const inline = item && !handle && richLinkAt(item, p)
+    if (inline && webURL(inline)) {
+      openURL(inline)
       return
     }
     if (
@@ -398,6 +413,8 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       const hitItem = tool === 'select' ? hit(p) : undefined
       const key = picked && cornerAt(picked, p, scale)
       hover(hitItem?.id)
+      const inline = hitItem && richLinkAt(hitItem, p)
+      hoverLink(inline)
       e.currentTarget.style.cursor =
         tool === 'hand' || spaceKey.current
           ? 'grab'
@@ -407,7 +424,8 @@ export function EaselEditor({ doc }: { doc: Easel }) {
               ? 'crosshair'
               : key
                 ? cursor(key)
-                : hitItem?.kind === 'link' ||
+                : inline ||
+                    hitItem?.kind === 'link' ||
                     (hitItem?.source &&
                       p.x > hitItem.x + hitItem.width - 40 / scale &&
                       p.y < hitItem.y + 36 / scale)
@@ -470,7 +488,10 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     else if ((k === 'backspace' || k === 'delete') && picked) remove(picked)
     else if (k === 'enter' && picked && (picked.kind === 'text' || picked.kind === 'sticky')) {
       if (picked.id === headingId) titleInput.current?.focus()
-      else edit(picked.id)
+      else {
+        textPoint.current = undefined
+        edit(picked.id)
+      }
     } else if (k === 'enter' && picked?.kind === 'link' && picked.href && webURL(picked.href))
       openURL(picked.href)
     else if (k.startsWith('arrow') && picked) {
@@ -511,6 +532,27 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   })
 
   function editor(item: EaselObject, title: boolean) {
+    const left = item.x * scale + Math.max(0, (width - scale * 1000) / 2)
+    if (item.formats)
+      return (
+        <RichEditor
+          key={item.id}
+          item={item}
+          dark={dark}
+          palette={doc.palette}
+          style={{ ...textStyle(item, scale, dark), left }}
+          leave={focus}
+          point={textPoint.current}
+          undo={revert}
+          change={(next) => history.put(reflow(next), true)}
+          end={() => {
+            const latest = history.latest()?.objects.find((o) => o.id === item.id)
+            if (latest && !latest.text?.trim()) history.remove(item.id, true)
+            edit(undefined)
+            history.endTyping()
+          }}
+        />
+      )
     return (
       <textarea
         key={item.id}
@@ -523,7 +565,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
         maxLength={title ? 200 : 100000}
         style={{
           ...textStyle(item, scale, dark),
-          left: item.x * scale + Math.max(0, (width - scale * 1000) / 2),
+          left,
           // Only the active editor floats above the canvas. At rest the
           // title participates in drawing, hit testing and dragging.
           opacity: editing === item.id ? 1 : 0,
@@ -611,7 +653,10 @@ export function EaselEditor({ doc }: { doc: Easel }) {
             onPointerUp={finish}
             onPointerCancel={clear}
             onLostPointerCapture={clear}
-            onPointerLeave={() => hover(undefined)}
+            onPointerLeave={() => {
+              hover(undefined)
+              hoverLink(undefined)
+            }}
             onKeyDown={key}
             onKeyUp={(e) => {
               if (e.key === ' ') spaceKey.current = false
@@ -625,7 +670,10 @@ export function EaselEditor({ doc }: { doc: Easel }) {
               if (item?.kind === 'text' || item?.kind === 'sticky') {
                 select(item.id)
                 if (item.id === headingId) titleInput.current?.focus({ preventScroll: true })
-                else edit(item.id)
+                else {
+                  textPoint.current = { x: e.clientX, y: e.clientY }
+                  edit(item.id)
+                }
               }
             }}
             onContextMenu={(e) => {
@@ -652,7 +700,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
             title={
               hovered?.kind === 'link'
                 ? [...new Set([hovered.text, hovered.href].filter(Boolean))].join('\n')
-                : undefined
+                : overLink
             }
           />
           {title && editor(title, true)}

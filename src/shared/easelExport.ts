@@ -1,6 +1,7 @@
 import { easelWidth, heading } from './easel'
 import type { Easel, EaselObject } from './types'
 import { webURL } from './urls'
+import { readFormats } from './easelText'
 
 export function references(board: Easel) {
   const refs = new Set<string>()
@@ -20,6 +21,18 @@ export function portableBoard(doc: Easel, images: ReadonlyMap<string, string>) {
   }
   function content(item: EaselObject) {
     const { kind, text } = item
+    if (kind === 'text' && item.formats) {
+      return {
+        type: 'richText',
+        text: text ?? '',
+        formats: readFormats(text ?? '', item.formats),
+        paragraphStyle: item.style,
+        fontFamily: item.face,
+        fontSize: item.fontSize,
+        color: item.color,
+        shade: item.shade,
+      }
+    }
     if (kind === 'text' || kind === 'sticky') {
       return {
         type: 'text',
