@@ -5,7 +5,7 @@ import { developerTools } from './devTools'
 import { watchVideoPicture } from './videoPicture'
 import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
 import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
-import { whenMoved } from './windows'
+import { whenDestroyed, whenMoved } from './windows'
 import { hostOfGuest } from './windows'
 import {
   app,
@@ -539,7 +539,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   guest.on('will-redirect', (event, url, _inPlace, main) => {
     if (main && (file || !webURL(url))) event.preventDefault()
   })
-  guest.once('destroyed', () => guestPreferences.delete(id))
+  whenDestroyed(guest, () => guestPreferences.delete(id))
   const fill =
     !file && ctx.options.mode !== 'incognito'
       ? trackField(ctx, guest, launch.profileId, () => {

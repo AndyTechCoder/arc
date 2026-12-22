@@ -1,4 +1,4 @@
-import { whenMoved } from './windows'
+import { whenDestroyed, whenMoved } from './windows'
 import { defaultPriorityFor } from '../shared/commands'
 import { browserFullScreen } from './fullscreen'
 import type { WebContents } from 'electron'
@@ -41,7 +41,7 @@ export function pageShortcuts(
   guest.on('did-start-navigation', (event) => {
     if (event.isMainFrame && !event.isSameDocument) reset()
   })
-  guest.once('destroyed', reset)
+  whenDestroyed(guest, reset)
 
   // Interrupting the web event here would prevent the website from ever
   // claiming its shortcut. Ignore the menu accelerator until we know.

@@ -8,7 +8,7 @@ import {
 } from '../shared/devices'
 import { checkGrants } from '../shared/permissions'
 import { uid } from '../shared/workspace'
-import { fromGuest, send, whenMoved, type WindowContext } from './windows'
+import { whenDestroyed, fromGuest, send, whenMoved, type WindowContext } from './windows'
 import { deviceKey, DeviceGrants, DeviceList, type Accessory } from './deviceList'
 
 type ProfileDevices = {
@@ -175,7 +175,7 @@ export function watchBluetooth(guest: WebContents) {
   const reset = () => {
     bluetooth.delete(guest)
   }
-  guest.once('destroyed', reset)
+  whenDestroyed(guest, reset)
   whenMoved(guest, () => {
     reset()
     deviceFocus(guest, false)

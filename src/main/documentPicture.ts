@@ -9,7 +9,7 @@ import {
 import { join } from 'node:path'
 import { headerHeight, validDocumentPicture, type DocumentPicture } from '../shared/documentPicture'
 import { webURL } from '../shared/urls'
-import { fromGuest, send } from './windows'
+import { whenDestroyed, fromGuest, send } from './windows'
 import { placeDocument, followDocument } from './documentMotion'
 
 type Ticket = DocumentPicture & { name: string; origin: string; expires: number; automatic: boolean }
@@ -171,7 +171,7 @@ export function watchDocumentPicture(guest: WebContents, visible: () => boolean)
     call.opportunity = undefined
     if (active?.guest === guest) active.close()
   }
-  guest.once('destroyed', reset)
+  whenDestroyed(guest, reset)
   guest.on('render-process-gone', reset)
   guest.on('did-start-navigation', (_event, _url, inPlace, main) => {
     if (main && !inPlace) reset()

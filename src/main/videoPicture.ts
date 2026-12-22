@@ -7,7 +7,7 @@ import {
   type Point,
 } from 'electron'
 import { join } from 'node:path'
-import { fromGuest, send } from './windows'
+import { whenDestroyed, fromGuest, send } from './windows'
 import { appKit } from './appKit'
 import { webURL } from '../shared/urls'
 import {
@@ -367,5 +367,5 @@ export function watchVideoPicture(guest: WebContents) {
       clear()
   })
   guest.on('did-navigate', clear)
-  guest.once('destroyed', clear)
+  whenDestroyed(guest, clear)
 }

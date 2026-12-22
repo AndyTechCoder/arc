@@ -29,6 +29,31 @@ export const windows = new Map<number, WindowContext>()
 // A native page has no DOM embedder. Only the trusted main process can
 // register an owner. Auxiliary windows never count as browser pages.
 const owners = new WeakMap<WebContents, WindowContext>()
+// Long-lived features register cleanup for the whole page, across
+// navigations and window moves. Keep one destruction listener per page.
+// Short-lived dialogs and pending requests still remove their own
+// listeners when they finish.
+const cleanup = new WeakMap<WebContents, (() => void)[]>()
+export function whenDestroyed(guest: WebContents, finish: () => void) {
+  const prior = cleanup.get(guest)
+  if (prior) {
+    prior.push(finish)
+    return
+  }
+  const callbacks = [finish]
+  cleanup.set(guest, callbacks)
+  guest.once('destroyed', () => {
+    cleanup.delete(guest)
+    for (const clear of callbacks) {
+      try {
+        clear()
+      } catch (error) {
+        console.error('Could not release a page resource', error)
+      }
+    }
+  })
+}
+
 const moves = new WeakMap<WebContents, ((target: WindowContext) => void)[]>()
 export function whenMoved(guest: WebContents, watch: (target: WindowContext) => void) {
   if (!owners.has(guest)) return () => {}

@@ -1,5 +1,5 @@
 import { deferDuringFocus } from './desktopFrame'
-import { whenMoved } from './windows'
+import { whenDestroyed, whenMoved } from './windows'
 import { app, dialog, type WebContents } from 'electron'
 import { cancelSheet, sheetActive } from './sheets'
 import { localFile } from '../shared/localFile'
@@ -47,7 +47,7 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
     entry.context = next
   })
   documents.set(guest, entry)
-  guest.once('destroyed', () => documents.delete(guest))
+  whenDestroyed(guest, () => documents.delete(guest))
   guest.on('did-navigate', () => {
     entry.interactive = false
     entry.edited = false

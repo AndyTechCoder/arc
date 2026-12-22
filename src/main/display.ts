@@ -1,5 +1,5 @@
 import { takePageLayer } from './nativePage'
-import { whenMoved } from './windows'
+import { whenDestroyed, whenMoved } from './windows'
 import {
   desktopCapturer,
   webContents,
@@ -183,7 +183,7 @@ export function watchDisplay(ctx: WindowContext, guest: WebContents, pageId: str
   })
   surfaces.set(guest, source)
   watchCasting(source)
-  guest.once('destroyed', () => surfaces.delete(guest))
+  whenDestroyed(guest, () => surfaces.delete(guest))
   guest.ipc.on('arc:request-display', (event, flags: unknown) => {
     if (event.senderFrame !== guest.mainFrame || typeof flags !== 'string' || !/^[01]{5}$/.test(flags))
       return

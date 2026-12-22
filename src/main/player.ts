@@ -1,4 +1,4 @@
-import { whenMoved } from './windows'
+import { whenDestroyed, whenMoved } from './windows'
 import type { Rectangle, WebContents } from 'electron'
 import type { WindowContext } from './windows'
 import { browserFullScreen, presentationFrame } from './fullscreen'
@@ -57,7 +57,7 @@ export function watchPlayer(ctx: WindowContext, guest: WebContents) {
     if (!guest.isDestroyed() && event.senderFrame === guest.mainFrame) clear()
   })
   guest.on('did-navigate', clear)
-  guest.once('destroyed', clear)
+  whenDestroyed(guest, clear)
 }
 
 export function exitPlayer(ctx: WindowContext, guest: WebContents) {

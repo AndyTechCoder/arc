@@ -1,4 +1,4 @@
-import { expect, test } from './browser'
+import { expect, test, primary } from './browser'
 test('Memory Saver keeps the editor document live, then Auto-Archive removes stale Today tabs on the Profile timer', async ({
   desktop: d,
 }) => {
@@ -47,4 +47,37 @@ test('Memory Saver keeps the editor document live, then Auto-Archive removes sta
   await expect(notion).toHaveCount(0)
   await expect(main.locator('.side-row.current')).toContainText('other.example')
   expect((await d.snapshot()).archive.filter((e) => e.reason === 'auto')).toHaveLength(2)
+})
+
+test('repeated navigation and closing a page leave no accumulated document observers', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const records = () =>
+    d.app.evaluate(
+      ({ webContents }, host) =>
+        webContents
+          .getAllWebContents()
+          .filter((w) => !w.isDestroyed() && w.getURL().startsWith(host))
+          .map((w) => ({
+            id: w.id,
+            closing: w.listenerCount('destroyed'),
+            navigating: w.listenerCount('did-start-navigation'),
+            changed: w.listenerCount('did-navigate'),
+          })),
+      d.url,
+    )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const [first] = await records()
+  for (let i = 0; i < 3; i++) {
+    await d.guestClick('#link')
+    await d.ready('Italian Gardens')
+    await d.guest('history.back()')
+    await d.ready('Hotel de Russie')
+  }
+  expect(await records()).toEqual([first])
+  expect(first.closing).toBeLessThanOrEqual(10)
+  await d.guestKey('W', [primary])
+  await expect.poll(records).toEqual([])
 })
