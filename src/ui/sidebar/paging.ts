@@ -1,3 +1,4 @@
+import { holdMediaHover } from '../library/mediaMotion'
 import { pulse } from '../common/haptics'
 import { observeSidebarInput } from './sidebarInput'
 import { useEffect, useRef, useState } from 'react'
@@ -46,6 +47,7 @@ interface Tracking {
   precise: boolean
   speed: number
   pull?: NewSpacePull
+  clearHover?: () => void
 }
 
 function destination(dx: number): Route {
@@ -99,13 +101,17 @@ export function usePaging() {
         : t.route.kind === 'library'
           ? libraryProgress(t.travel, t.width, t.route.opening, t.rail)
           : pageProgress(t.travel, t.width)
-    function begin(route: Route, track: Tracking) {
+    function begin(route: Route, track: Tracking, event: WheelEvent) {
+      track.clearHover?.()
+      track.clearHover = undefined
       flushSync(() => setStage(route))
       // Native phases identify continuous trackpad travel. Discrete
       // wheels and Shift-scroll still address the strip in CSS points.
       if (route.kind === 'library') {
         track.width = track.precise ? trackpadTravel : libraryTravel
-        track.rail = app!.querySelector<HTMLElement>('.library')?.offsetWidth || libraryTravel
+        const library = app!.querySelector<HTMLElement>('.library')
+        track.rail = library?.offsetWidth || libraryTravel
+        if (library && route.section === 'media') track.clearHover = holdMediaHover(library, event)
       } else {
         const width = Math.min(innerWidth / 2, get().layout.sidebarWidth)
         track.width = route.kind === 'space' && track.precise ? width * 2 : width
@@ -125,6 +131,7 @@ export function usePaging() {
       }
     }
     function clean() {
+      drag?.clearHover?.()
       for (const key of [
         '--library-fraction',
         '--sidebar-alpha',
@@ -306,7 +313,7 @@ export function usePaging() {
           travel: 0,
           speed: 0,
         }
-        begin(route, drag)
+        begin(route, drag, e)
       }
       if (!s.library && drag.travel + dx * drag.route.direction < 0) {
         const route = destination(dx)
@@ -315,7 +322,7 @@ export function usePaging() {
         drag.route = route
         drag.travel *= -1
         drag.speed = 0
-        begin(route, drag)
+        begin(route, drag, e)
       }
       const distance = dx * drag.route.direction
       drag.speed = swipeSpeed(drag.speed, distance, now - drag.last, drag.width)

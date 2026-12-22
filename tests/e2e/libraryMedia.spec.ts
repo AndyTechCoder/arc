@@ -217,3 +217,65 @@ test('a website cannot load a Library file, and a revoked preview address stops 
   await d.page.evaluate(() => window.arc.request('libraryMedia', { op: 'stop' }))
   expect(await d.page.evaluate(read, url + '?revoked')).toBe(false)
 })
+
+test('a Media swipe keeps the hover at the resting grid position while the rail slides underneath', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await picture(d)
+  await picture(d, 'Desktop', 'Bridge.png')
+  await show(d)
+  await p.getByRole('button', { name: 'Show Media', exact: true }).click()
+  const tiles = p.locator('.capture-tile')
+  const widths = () =>
+    tiles
+      .locator('img')
+      .evaluateAll((images) => images.map((image) => Math.round(image.getBoundingClientRect().width)))
+  const slide = (selector: string, deltaX: number) =>
+    p.locator(selector).evaluate((panel, deltaX) => {
+      const wheel = new WheelEvent('wheel', {
+        clientX: 141,
+        clientY: 170,
+        bubbles: true,
+        cancelable: true,
+        deltaX,
+      })
+      panel.dispatchEvent(wheel)
+      return wheel.defaultPrevented
+    }, deltaX)
+
+  await expect(tiles).toHaveCount(2)
+  await p.mouse.move(141, 170)
+  await expect.poll(widths).toEqual([120, 114])
+  await d.scrollPhase('begin')
+  expect(await slide('.library', -836)).toBe(true)
+  expect((await tiles.first().boundingBox())!.x).toBeGreaterThan(160)
+  await d.snap(info.outputPath('media-pull.png'))
+  expect(await widths()).toEqual([120, 114])
+  expect(
+    await p.locator('.library-button[aria-label="Downloads"]').evaluate((button) => {
+      return getComputedStyle(button, '::before').backgroundColor
+    }),
+  ).toBe('rgba(0, 0, 0, 0)')
+  await d.scrollPhase('cancel')
+  await expect(p.locator('.library-sliding')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.library')).toHaveCount(0)
+  await d.scrollPhase('begin')
+  expect(await slide('.sidebar', -520)).toBe(true)
+  await expect(tiles).toHaveCount(2)
+  // The second tile is under the stationary pointer during reveal.
+  const second = (await tiles.nth(1).boundingBox())!
+  expect(second.x).toBeLessThan(141)
+  expect(second.x + second.width).toBeGreaterThan(141)
+  await expect.poll(widths).toEqual([120, 114])
+  await d.snap(info.outputPath('media-slide.png'))
+  await d.scrollPhase('end')
+  await expect(p.locator('.library-sliding')).toHaveCount(0)
+  await expect.poll(widths).toEqual([120, 114])
+  await expect(p.locator('.library [data-held],.library[data-holding]')).toHaveCount(0)
+  await tiles.nth(1).hover()
+  await expect.poll(widths).toEqual([114, 120])
+})

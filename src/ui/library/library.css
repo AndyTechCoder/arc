@@ -88,7 +88,8 @@
 .library-button:active::before {
   inset: 2px;
 }
-.library-button:hover::before {
+:where(.library:not([data-holding])) .library-button:hover::before,
+.library-button[data-held]::before {
   background: rgb(0 0 0 / 5%);
 }
 .library-button[aria-pressed='true'] {
@@ -103,7 +104,8 @@
   color: rgb(255 255 255 / 60.2%);
   --rail-ink: var(--tone-light);
 }
-.light-ink .library-button:hover::before {
+.light-ink :where(.library:not([data-holding])) .library-button:hover::before,
+.light-ink .library-button[data-held]::before {
   background: rgb(255 255 255 / 4.3%);
 }
 .light-ink .library-button[aria-pressed='true'] {
@@ -500,7 +502,7 @@
   border: 3px solid white;
   background: #f6f6f6;
 }
-.collection-tile:hover {
+.document-tile:hover {
   transform: scale(1.06);
   background: #fff;
 }
@@ -965,7 +967,8 @@
   pointer-events: none;
   filter: drop-shadow(0 1px 4px #0006);
 }
-.capture-tile:hover {
+:where(.library:not([data-holding])) .capture-tile:hover,
+.capture-tile[data-held] {
   transform: scale(calc(120 / 114));
   background: rgb(var(--rgb) / 0.13);
 }

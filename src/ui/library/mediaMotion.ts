@@ -66,3 +66,49 @@ export function animateMedia(
     dim.cancel()
   }
 }
+
+// During a horizontal swipe Arc tracks the thumbnail under the pointer in
+// the open Library. The rail can move beyond that point without turning
+// off its highlight or briefly enlarging the other column.
+export function holdMediaHover(library: HTMLElement, { clientX, clientY }: WheelEvent) {
+  let held: Element | undefined
+  function target() {
+    const x = clientX + library.getBoundingClientRect().left
+    for (const selector of ['.rail-controls', '.collection-grid']) {
+      const group = library.querySelector(selector)
+      if (!group) continue
+      const bounds = (group.closest('.library-scroll') ?? group).getBoundingClientRect()
+      if (clientY < bounds.top || clientY >= bounds.bottom || x < bounds.left || x >= bounds.right)
+        continue
+      for (const tile of group.children) {
+        const box = tile.getBoundingClientRect()
+        if (box.top > clientY) break
+        if (clientY < box.bottom && x >= box.left && x < box.right) return tile
+      }
+    }
+    return undefined
+  }
+  function locate() {
+    const next = target()
+    if (held === next) return
+    held?.removeAttribute('data-held')
+    held = next
+    held?.setAttribute('data-held', '')
+  }
+  function moved(e: PointerEvent) {
+    if (e.clientX !== clientX || e.clientY !== clientY) clear()
+  }
+  function clear() {
+    observer.disconnect()
+    window.removeEventListener('pointermove', moved, true)
+    library.removeAttribute('data-holding')
+    held?.removeAttribute('data-held')
+  }
+  // The files arrive asynchronously on a reveal from the sidebar.
+  const observer = new MutationObserver(locate)
+  observer.observe(library, { childList: true, subtree: true })
+  window.addEventListener('pointermove', moved, true)
+  locate()
+  library.setAttribute('data-holding', '')
+  return clear
+}
