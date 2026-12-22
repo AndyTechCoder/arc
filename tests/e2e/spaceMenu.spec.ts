@@ -397,3 +397,61 @@ test('deactivation clears Space and Clear hover while the pointer is stationary'
     await windowHandle.dispose()
   }
 })
+
+test('Spaces shows Clear on each occupied card and archives only unused Today tabs in that Space', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await p.getByLabel('Switch to Work', { exact: true }).click()
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.querySelector('input').value = 'still here'")
+  const before = await d.snapshot()
+  const [personal, work] = before.spaces
+  expect(personal.today).toHaveLength(2)
+  expect(work.today).toHaveLength(2)
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Spaces', exact: true }).click()
+  const cards = p.locator('.manager-card')
+  const clear = cards.locator('.clear-button')
+  await expect(clear).toHaveCount(2)
+  await p.mouse.move(20, 200)
+  for (const button of await clear.all()) {
+    await expect(button).toBeVisible()
+    await expect(button).toHaveCSS('opacity', '1')
+    await expect(button.locator('svg,[data-system-symbol=clearToday]')).toHaveCount(1)
+  }
+  await d.snap(info.outputPath('library-card-clear.png'))
+  const first = cards.first().getByLabel('Clear unpinned tabs in Personal')
+  await first.click()
+  await expect(first).toHaveCount(0)
+  await expect(clear).toHaveCount(1)
+  const after = await d.snapshot()
+  expect(after.spaces[0].today).toEqual([])
+  expect(after.spaces[0].pinned).toEqual(personal.pinned)
+  expect(after.spaces[1].today).toEqual(work.today)
+  expect(after.archive.map((item) => item.tab.id)).toEqual(personal.today)
+  expect(
+    after.archive.every((item) => item.from.spaceId === personal.id && item.reason === 'cleared'),
+  ).toBe(true)
+  await p.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+  await expect(first).toBeVisible()
+  expect((await d.snapshot()).spaces[0].today).toEqual(personal.today)
+  await cards.last().getByLabel('Clear unpinned tabs in Work').click()
+  await expect(p.locator('.toast')).toContainText('1 tab archived')
+  const result = await d.snapshot()
+  expect(result.spaces[1].today).toEqual([work.activeId])
+  expect(result.spaces[0].today).toEqual(personal.today)
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.library')).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('still here')
+})

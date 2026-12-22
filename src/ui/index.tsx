@@ -6,7 +6,8 @@ import { createRoot } from 'react-dom/client'
 import { localFile } from '../shared/localFile'
 import { shortcutIndex } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
-import { pagesToSleep, tabsForPages } from '../shared/pageRetention'
+import { protectedHere } from './browser/protectedTabs'
+import { pagesToSleep } from '../shared/pageRetention'
 import { autoArchive, pageFor, findPage, locate, HOUR } from '../shared/workspace'
 import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
@@ -74,28 +75,6 @@ import './webui/extensions.css'
 import { observeBattery } from './browser/battery'
 import { savingPower } from '../shared/battery'
 
-function protectedHere(state = get()) {
-  const protectedIds = new Set<string>()
-  const { tab } = current(state)
-  if (tab) protectedIds.add(tab.id)
-  for (const share of state.sharing) {
-    for (const id of [share.requestingPage, share.sharedPage]) {
-      if (!id) continue
-      const target =
-        findPage(state.data, id)?.tab.id ?? (state.peek?.id === id ? state.peekOwner : undefined)
-      if (target) protectedIds.add(target)
-    }
-  }
-  for (const owner of Object.keys(state.parked)) protectedIds.add(owner)
-  const playing = new Set<string>()
-  for (const [id, runtime] of Object.entries(state.awake)) {
-    if (runtime.audible || runtime.media?.playing || runtime.media?.pip || runtime.media?.call)
-      playing.add(id)
-  }
-  for (const id of tabsForPages(state.data, playing)) protectedIds.add(id)
-  return protectedIds
-}
-
 function trackWindow() {
   let last: ReturnType<typeof get> | undefined
   let ids: string[] = []
@@ -121,6 +100,7 @@ function trackWindow() {
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.data.onboarded === previous.data.onboarded &&
       s.selected === previous.selected &&
+      s.multi === previous.multi &&
       s.sharing === previous.sharing &&
       s.parked === previous.parked &&
       s.spaceId === previous.spaceId &&

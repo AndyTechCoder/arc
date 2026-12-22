@@ -20,7 +20,8 @@ import {
 
 test('the Library and Spaces keep a fixed page footprint, and only the edge travel stretches', () => {
   assert.equal(libraryWidth(2, false), 'min(calc(100vw - 56px), 417px)')
-  assert.equal(libraryWidth(8, true), 'min(calc(100vw - 56px), 2320px)')
+  assert.equal(libraryWidth(2, true), 'min(calc(100vw - 56px), 744.5px)')
+  assert.equal(libraryWidth(8, true), 'min(calc(100vw - 56px), 2328.5px)')
   assert.equal(pageProgress(208.5, 417), 0.5)
   assert.equal(pageProgress(114, 228), 0.5)
   assert.ok(Math.abs(bandTravel(150) - 20.5) < 0.3)
@@ -114,7 +115,7 @@ test('flick velocity expires during a hold and never outweighs a reversal', () =
 })
 
 test('Library rail stretches by the same distance on the lists and the full-width strip', () => {
-  for (const width of [417, 736, 1440]) {
+  for (const width of [417, 744.5, 1440]) {
     assert.equal(libraryProgress(418, 836, true, width), 0.5)
     const x = libraryProgress(1136, 836, true, width)
     const y = libraryProgress(-300, 836, false, width)

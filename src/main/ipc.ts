@@ -271,9 +271,13 @@ export function serveIPC(
       ctx.library.put(key, true)
       send(target, 'archiveEducation', { profileId: profile.id, hours: profile.archiveHours })
     },
-    protectedTabs: (ctx) =>
+    protectedTabs: (ctx, scope) =>
       [...windows.values()]
-        .flatMap((win) => (win.store === ctx.store ? win.state.protectedIds : []))
+        .flatMap((win) =>
+          win.store === ctx.store && (scope !== 'otherWindows' || win !== ctx)
+            ? win.state.protectedIds
+            : [],
+        )
         .concat(activeEdits(ctx)),
     window: async (ctx, op) => {
       const win = ctx.window

@@ -148,3 +148,33 @@ test('dragging either selected row moves both and keeps nested tabs in their own
   await expect.poll(selected).toEqual([])
   await d.ready('Hotel de Russie')
 })
+
+test('Clear unselected Today tabs leaves a multiple selection and the playing tab in place', async ({
+  desktop: d,
+}) => {
+  const { p, row, today, selected } = await itinerary(d)
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  const music = (await d.snapshot()).spaces[0].activeId!
+  await d.guest(
+    "window.song = new Audio('/long.wav'); document.body.appendChild(window.song); window.song.loop = true; window.song.play().then(() => true)",
+  )
+  await expect.poll(() => d.guest('window.song.currentTime')).toBeGreaterThan(0)
+  await expect(row(music).locator('.tab-speaker')).toBeVisible()
+  await d.open(d.url + 'comment')
+  await d.ready('A postcard from Rome')
+  const other = (await d.snapshot()).spaces[0].activeId!
+  await d.open(d.url + 'journal')
+  await d.ready('A postcard from Rome')
+  const current = (await d.snapshot()).spaces[0].activeId!
+  await row(today).click({ modifiers: [mod] })
+  await expect.poll(selected).toEqual([current, today])
+  const clear = p.getByLabel('Clear Unpinned Tabs', { exact: true })
+  await expect(clear).toHaveAttribute('data-tip', 'Clear unselected Today tabs')
+  await clear.click()
+  await expect(p.locator('.toast')).toContainText('1 tab archived')
+  const after = await d.snapshot()
+  expect(after.spaces[0].today).toEqual([current, music, today])
+  expect(after.archive.map((item) => item.tab.id)).toEqual([other])
+  await expect(row(current)).toHaveClass(/current/)
+})

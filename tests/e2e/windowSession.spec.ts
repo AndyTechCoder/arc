@@ -305,3 +305,37 @@ test('a launch lights the window then its rim once, leaving the controls usable'
   await expect(another.locator('.command')).toBeVisible()
   expect(await count(another)).toBe(0)
 })
+
+test('Clear from the Library keeps tabs selected in either window while archiving other Today tabs', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const first = d.page
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  const unused = (await d.snapshot()).spaces[0].activeId
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const inFirst = (await d.snapshot()).spaces[0].activeId
+  await d.guest("document.querySelector('input').value = 'First window'")
+  const second = await create(d, 'browser')
+  await expect(second.locator('.command')).toBeVisible()
+  d.page = second
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const inSecond = (await d.snapshot()).spaces[0].activeId
+  await expect(first.locator('.side-row.current')).toContainText('Hotel de Russie')
+  await second.getByRole('button', { name: 'Library', exact: true }).click()
+  await second.getByRole('button', { name: 'Spaces', exact: true }).click()
+  await second.getByLabel('Clear unpinned tabs in Personal').click()
+  await expect(second.locator('.toast')).toContainText('1 tab archived')
+  const data = await d.snapshot()
+  expect(data.spaces[0].today).toEqual([inSecond, inFirst])
+  expect(data.archive.map((item) => item.tab.id)).toEqual([unused])
+  await expect(first.locator('.side-row.current')).toContainText('Hotel de Russie')
+  d.page = first
+  expect(await d.guest("document.querySelector('input').value")).toBe('First window')
+  d.page = second
+  await second.keyboard.press('Escape')
+  await d.ready('Italian Gardens')
+})

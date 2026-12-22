@@ -1,5 +1,6 @@
 import { SymbolMark } from '../common/SymbolMark'
 import { useState, type CSSProperties, type DragEvent } from 'react'
+import { ClearTodayButton } from '../sidebar/Today'
 import { SpaceDisc } from '../spaces/SpaceDisc'
 import { Ellipsis, GripHorizontal, Paintbrush } from 'lucide-react'
 import type { Position, Space } from '../../shared/types'
@@ -109,6 +110,7 @@ function Card({ space }: { space: Space }) {
     <section
       className="manager-card"
       style={colors.style as CSSProperties}
+      data-light-ink={colors.lightInk}
       data-id={space.id}
       aria-label={space.name + ' Space'}
       onDragOver={allow}
@@ -164,7 +166,10 @@ function Card({ space }: { space: Space }) {
       </header>
       <div className="manager-body">
         <CardList ids={space.pinned} pos={{ spaceId: space.id, zone: 'pinned' }} />
-        <hr />
+        <div className="manager-divider rule">
+          <i />
+          {space.today.length > 0 && <ClearTodayButton space={space} card />}
+        </div>
         <CardList ids={space.today} pos={{ spaceId: space.id, zone: 'today' }} />
       </div>
       <footer>

@@ -67,6 +67,7 @@ import {
   copyNavigation,
   closePeek,
   closeTabs,
+  clearToday,
   cycleTab,
   visitTab,
   focusContent,
@@ -724,7 +725,7 @@ export function execute(binding: string) {
       } else openBar('move')
       break
     case 'clearToday':
-      closeTabs(space.today, false, true)
+      void clearToday(space.id)
       break
     case 'reopen':
       restoreEntry()

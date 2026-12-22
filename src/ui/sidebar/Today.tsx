@@ -10,7 +10,7 @@ import {
   tidyMinimum,
 } from '../../shared/todayGroups'
 import { tabById, titleOf } from '../../shared/workspace'
-import { closeTabs, revealItem } from '../browser/navigation'
+import { clearToday, closeTabs, revealItem } from '../browser/navigation'
 import { execute } from '../browser/actions'
 import { get, organize, request, update, useUI, toast, notifyError } from '../store'
 import { IconButton } from '../common/Controls'
@@ -177,31 +177,49 @@ export function TodayDivider({ space }: { space: Space }) {
         </>
       )}
       {(!incognito || space.today.length > 0) && (
-        <IconButton
-          onClick={() => execute('clearToday')}
-          label="Clear Today tabs"
-          aria-label="Clear Unpinned Tabs"
-          action="clearToday"
-          className="clear-button"
-        >
-          {!incognito && !offer && (
-            <svg
-              width="9"
-              height="11"
-              viewBox="0 0 9 11"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.25"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M4.5 1v9M1 6.5l3.5 3.5L8 6.5" />
-            </svg>
-          )}
-          Clear
-        </IconButton>
+        <ClearTodayButton space={space} arrow={!incognito && !offer} />
       )}
     </div>
+  )
+}
+
+export function ClearTodayButton({
+  space,
+  card = false,
+  arrow = true,
+}: {
+  space: Space
+  card?: boolean
+  arrow?: boolean
+}) {
+  const selected = useUI((s) => s.multi.length > 0)
+  return (
+    <IconButton
+      onClick={() => (card ? void clearToday(space.id, true) : execute('clearToday'))}
+      label={card || selected ? 'Clear unselected Today tabs' : 'Clear Today tabs'}
+      aria-label={card ? 'Clear unpinned tabs in ' + space.name : 'Clear Unpinned Tabs'}
+      action={card ? undefined : 'clearToday'}
+      className="clear-button"
+    >
+      {arrow && (
+        <SystemSymbol name="clearToday">
+          <svg
+            width="9"
+            height="11"
+            viewBox="0 0 9 11"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.25"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M4.5 1v9M1 6.5l3.5 3.5L8 6.5" />
+          </svg>
+        </SystemSymbol>
+      )}
+      Clear
+    </IconButton>
   )
 }
 

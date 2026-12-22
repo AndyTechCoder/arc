@@ -1,3 +1,4 @@
+import { protectedHere } from './protectedTabs'
 import { maxEnabled } from '../../shared/max'
 import { noticeFrame } from '../webui/noticeSearch'
 import { rememberFolder, reopenFolder } from '../../shared/closedFolders'
@@ -818,9 +819,72 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
   if (!ids.length) return false
   const { spaceId } = get()
   if (!(await canCloseTabs(ids)) || get().spaceId !== spaceId) return false
+  return closeConfirmed(ids, spaceId, remove, clearing, returnTo)
+}
+
+const pendingClear = new Set<ID>()
+
+// Clear on a Space card targets that Space even when it isn't the one
+// behind the Library. Protect media, sharing, selections and tabs in other
+// windows. Keep the current view behind the Library alive too.
+export async function clearToday(spaceId: ID, card = false) {
+  const start = get()
+  const original = start.data.spaces.find((space) => space.id === spaceId)
+  if (!original?.today.length || pendingClear.has(spaceId)) return
+  pendingClear.add(spaceId)
+  const eligible = async (ids: ID[]) => {
+    const remote = await request('protectedTabs', 'otherWindows')
+    const s = get()
+    const space = s.data.spaces.find((space) => space.id === spaceId)
+    if (
+      !space ||
+      space.profileId !== original.profileId ||
+      s.spaceId !== start.spaceId ||
+      (card && s.library !== 'spaces') ||
+      (!card && current(s).tab?.id !== current(start).tab?.id)
+    )
+      return []
+    const keep = protectedHere(s, card || s.multi.length > 0)
+    for (const id of remote) keep.add(id)
+    const listed = new Set(space.today)
+    return ids.filter((id) => {
+      if (keep.has(id) || !listed.has(id)) return false
+      const before = tabById(start.data, id)
+      const now = tabById(s.data, id)
+      return (
+        before &&
+        now &&
+        before.pages.length === now.pages.length &&
+        before.pages.every((page, i) => page.id === now.pages[i].id && page.url === now.pages[i].url)
+      )
+    })
+  }
+  try {
+    const ids = await eligible(original.today)
+    if (!ids.length || !(await canCloseTabs(ids))) return
+    // A leave prompt can remain open while another window selects,
+    // moves, navigates or splits a tab. Never broaden the approved list.
+    const approved = await eligible(ids)
+    if (approved.length) closeConfirmed(approved, spaceId, false, true, undefined, card)
+  } catch (error) {
+    notifyError(error)
+  } finally {
+    pendingClear.delete(spaceId)
+  }
+}
+
+function closeConfirmed(
+  ids: ID[],
+  spaceId: ID,
+  remove: boolean,
+  clearing: boolean,
+  returnTo?: ID,
+  card = false,
+) {
   const active = current().tab?.id
   const affected = new Set(selectionContents(get().data, ids))
-  const singleFolder = ids.length === 1 && get().data.items[ids[0]]?.kind === 'folder'
+  const confirmedData = get().data
+  const singleFolder = ids.length === 1 && confirmedData.items[ids[0]]?.kind === 'folder'
   organize(
     singleFolder
       ? 'Delete Folder'
@@ -832,6 +896,9 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
             ? 'Remove Pin'
             : 'Close Tab',
     (s) => {
+      // A revision conflict can replay this edit on a newer sidebar. A
+      // confirmed batch must never follow a tab into a different Space.
+      if (clearing && get().data !== confirmedData) return
       const { tab, space, profile } = current(s)
       if (tab && ids.includes(tab.id) && !remove && !clearing && activePage(tab).home) {
         const pages = tab.pages.map((p) => ({ ...p, home: p.home ? { ...p.home } : undefined }))
@@ -883,10 +950,12 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
         }
       }
       if (s.libraryDownload && previousArchive !== s.data.archive[0]?.id) s.libraryDownload = undefined
-      s.multi = []
-      s.editing = undefined
-      hidePanel(s)
-      if (active && (!s.data.items[active] || ids.includes(active))) {
+      if (!card) {
+        s.multi = []
+        s.editing = undefined
+        hidePanel(s)
+      }
+      if (!card && active && (!s.data.items[active] || ids.includes(active))) {
         if (fallback === null) space.activeId = null
         const next = fallback && s.data.items[fallback] ? fallback : space.activeId
         selectInWindow(s, next)
@@ -895,6 +964,7 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
       s.mru = s.mru.filter((id) => !affected.has(id))
     },
   )
+  if (clearing && ids.some((id) => get().data.items[id])) return false
   if (singleFolder && !get().data.items[ids[0]]) {
     const key = shortcutText('Mod+Z', get().platform === 'darwin')
     showToast({
@@ -904,7 +974,7 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
     })
   } else if (clearing)
     toast(ids.length + ' tab' + (ids.length === 1 ? '' : 's') + ' archived', 'Undo', 'undo')
-  focusContent()
+  if (!card) focusContent()
   return true
 }
 

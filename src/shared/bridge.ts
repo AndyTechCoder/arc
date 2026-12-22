@@ -321,7 +321,7 @@ export interface Requests {
   window: [WindowOp, void]
   windowState: [WindowState, void]
   shieldPages: [boolean | 'zap', void]
-  protectedTabs: [undefined, ID[]]
+  protectedTabs: [undefined | 'otherWindows', ID[]]
   archivedAutomatically: [ID, void]
   pullDetails: [ID, import('./pulls').PullDetails | null]
   pulls: [{ id: ID; refresh?: boolean }, { pulls: PullRequest[]; error?: string }]

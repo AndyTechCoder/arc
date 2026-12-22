@@ -697,7 +697,7 @@
 .manager {
   display: flex;
   gap: 24px;
-  padding: 48px 24px;
+  padding: 48px 29.5px 48px 26px;
   flex: 1;
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -729,7 +729,7 @@
   padding: 0 10px;
 }
 .manager-card header {
-  margin-bottom: 9px;
+  margin-bottom: 14px;
 }
 .manager-emoji,
 .manager-name {
@@ -777,14 +777,14 @@
   scrollbar-width: none;
   display: flex;
   flex-direction: column;
-  padding: 0 7px;
+  padding: 0 8px;
 }
 .manager-list {
   min-height: 22px;
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 .manager-list .manager-list {
   padding-left: 16px;
@@ -792,12 +792,20 @@
 .manager-list:last-child {
   flex: 1;
 }
-.manager-body hr {
-  height: 1px;
-  border: 0;
-  background: rgb(var(--rgb) / 0.115);
-  margin: 9px 8px;
-  flex: none;
+.manager-body .manager-divider {
+  margin-block: 4px;
+}
+.manager-card .manager-divider.rule .clear-button {
+  opacity: 1;
+  display: flex;
+  color: rgb(var(--rgb) / 0.38);
+}
+.manager-card[data-light-ink='true'] .manager-divider.rule .clear-button {
+  color: rgb(var(--rgb) / 0.31);
+}
+.app:not(.inactive) .manager-card .manager-divider.rule .clear-button:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: var(--hover-fill);
 }
 .manager-item {
   display: flex;
@@ -838,6 +846,16 @@
   border-radius: 50%;
   flex: none;
   transition: transform 0.12s;
+}
+.manager-add .space-disc {
+  width: 29px;
+  height: 29px;
+  background: var(--tone-deep);
+  color: var(--tone-light);
+}
+.light-ink .manager-add .space-disc {
+  background: var(--tone-light);
+  color: var(--tone-deep);
 }
 .manager-add:hover {
   transform: scale(1.1);

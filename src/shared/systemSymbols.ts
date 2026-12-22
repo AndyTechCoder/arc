@@ -16,6 +16,7 @@ export const systemSymbols = {
   spaceDisclosure: ['chevron.down', 12.5, 'bold', 11.5, 6.5],
   spaceMore: ['ellipsis', 13, 'semibold', 12.5, 3],
   jumpUp: ['arrow.up', 13, 'semibold', 10, 12],
+  clearToday: ['arrow.down', 12, 'semibold', 9, 11],
   jumpDown: ['arrow.down', 13, 'semibold', 10, 12],
   previewSearch: ['magnifyingglass', 12, 'regular', 11.5, 11.5],
   librarySearch: ['magnifyingglass', 15, 'regular', 15, 14.5],
