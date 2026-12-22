@@ -89,7 +89,7 @@ test('Not Now and navigation discard waiting items, and a fresh click still work
   await expect.poll(waiting).toBe(0)
   await expect(prompt).toHaveCount(0)
   expect((await downloads()).map((f) => f.name).sort()).toEqual(['City.txt', 'Rome.txt'])
-  expect(await received()).toEqual(['City.txt', 'Rome.txt'])
+  await expect.poll(received).toEqual(['City.txt', 'Rome.txt'])
 })
 
 test('Allow Once keeps both files without replacing a preexisting download or granting future batches', async ({
@@ -115,7 +115,9 @@ test('Allow Once keeps both files without replacing a preexisting download or gr
   }, d.url)
   await d.guest('batch(["Blocked.txt"])')
   await expect.poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'downloadBlocked'))).toBe(true)
-  expect(await received()).toHaveLength(3)
+  // macOS may still have an unnamed staging file when will-download
+  // returns. Require it to disappear, and check every surviving name.
+  await expect.poll(received).toEqual(['Travel (1).txt', 'Travel (2).txt', 'Travel.txt'])
   await expect(prompt).toHaveCount(0)
   await d.open('arc://settings/content/automaticDownloads')
   const settings = d.page.locator('.web-settings')
@@ -208,6 +210,6 @@ test('Ask where to save serializes the approved batch, honors cancellation and k
   await prompt.getByRole('button', { name: 'Allow' }).click()
   await expect.poll(waiting).toBe(0)
   expect((await panels()).sort()).toEqual([join(files, 'First.txt'), join(files, 'Second.txt')])
-  expect(await received()).toEqual(['Hotel.txt', 'Selected.txt'])
+  await expect.poll(received).toEqual(['Hotel.txt', 'Selected.txt'])
   expect((await downloads()).map((f) => f.name).sort()).toEqual(['Hotel.txt', 'Selected.txt'])
 })
