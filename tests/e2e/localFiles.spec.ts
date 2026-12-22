@@ -39,6 +39,28 @@ test('Command Bar file choice stays local, remembers the document and asks again
   await d.page.getByRole('button', { name: 'Edit URL' }).click()
   const field = d.page.getByRole('combobox', { name: /Search or Enter URL/ })
   await expect(field).toHaveValue(url)
+  // Re-submitting the current address refreshes the same grant. Editing
+  // it to point at another file still requires the system picker.
+  await writeFile(path, 'Meeting notes\n5 pm today')
+  await d.app.evaluate(({ dialog }) => {
+    const original = dialog.showOpenDialog
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = original
+      Reflect.set(globalThis, 'askedAgain', true)
+      return { canceled: true, filePaths: [] }
+    }
+  })
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await content(d, '5 pm today')
+  expect(await d.guest('location.href')).toBe(documentURL)
+  const askedAgain = () => d.app.evaluate(() => Reflect.has(globalThis, 'askedAgain'))
+  expect(await askedAgain()).toBe(false)
+  await d.page.getByRole('button', { name: 'Edit URL' }).click()
+  await field.fill(url + '.other.txt')
+  await field.press('Enter')
+  await expect.poll(askedAgain).toBe(true)
+  expect(await d.guest('location.href')).toBe(documentURL)
   await field.press('Escape')
   await d.page.locator('.address').hover()
   await d.page.getByRole('button', { name: 'Site Control Center' }).click()

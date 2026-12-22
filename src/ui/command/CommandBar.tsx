@@ -27,6 +27,7 @@ import { Keys } from '../common/Controls'
 import { ChatGlyph } from './ChatGlyph'
 import { CommandGlyph } from './CommandGlyph'
 import { SuggestionsNotice } from './SuggestionsNotice'
+import { replacePage } from '../browser/navigation'
 import { startInstant } from './instant'
 import { runResult } from './run'
 import { useResultScroll } from './useResultScroll'
@@ -294,6 +295,25 @@ export function CommandBar({ bar }: { bar: Bar }) {
       step(e.key === 'ArrowDown' || e.key === 'n' ? 1 : -1)
     } else if (e.key === 'Enter') {
       e.preventDefault()
+      // The visible file URL is only a label for this tab's existing
+      // grant. Return can refresh that grant, but typing a different path
+      // or explicitly choosing Open File still goes to the system picker.
+      if (
+        location &&
+        !picked &&
+        !scope &&
+        !e.shiftKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        page &&
+        localFile(page.url) &&
+        value === initial &&
+        state.awake[page.id]?.fileURL === value
+      ) {
+        void replacePage(page.id, page.url)
+        return
+      }
       if (
         e.shiftKey &&
         !scope &&
