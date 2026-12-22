@@ -264,7 +264,11 @@ export class Desktop {
       .first()
       .evaluate((element) => (element as Electron.WebviewTag).getWebContentsId())
     await this.app.evaluate(
-      ({ webContents }, { id, keyCode, modifiers }) => {
+      async ({ webContents }, { id, keyCode, modifiers }) => {
+        // The inspector can interrupt a running main-process timer. Native
+        // focus and input can synchronously tear down that timer, so send
+        // the complete sequence together on a fresh event-loop turn.
+        await new Promise<void>((done) => setImmediate(done))
         const wc = webContents.fromId(id)!
         wc.focus()
         wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
@@ -294,7 +298,8 @@ export class Desktop {
         }
       }, selector)
     await this.app.evaluate(
-      ({ webContents }, { id, x, y, modifiers, button }) => {
+      async ({ webContents }, { id, x, y, modifiers, button }) => {
+        await new Promise<void>((done) => setImmediate(done))
         const wc = webContents.fromId(id)!
         wc.focus()
         wc.sendInputEvent({ type: 'mouseMove', x, y, modifiers })
