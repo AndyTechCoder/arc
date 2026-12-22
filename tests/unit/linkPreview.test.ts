@@ -39,6 +39,18 @@ test('modified click decisions are shared by the preview and page, including a s
   assert.equal(modifiedClick({ ...command, shift: true }, normal), 'foreground')
 })
 
+test('all three modifiers split and preserve the measured Peek wording', () => {
+  const keys = { primary: true, option: true, shift: true }
+  const link = new URL('https://example.com/film')
+  assert.equal(modifiedClick(keys, normal), 'split')
+  assert.equal(previewText(link, keys, normal).suffix, 'in Split View')
+  const peek = { ...normal, peekPage: true }
+  assert.equal(modifiedClick(keys, peek), 'split')
+  assert.equal(previewText(link, keys, peek).suffix, 'in a new tab and focus it')
+  assert.equal(previewText(link, option, peek).suffix, 'in Split View')
+  assert.equal(modifiedClick({ ...option, shift: true }, peek), 'window')
+})
+
 test('Little Arc follows 1.178 for shift, command, option and middle clicks', () => {
   const little = { ...normal, little: true }
   for (const keys of [shift, { ...shift, option: true }]) {

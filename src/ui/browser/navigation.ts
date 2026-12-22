@@ -682,6 +682,34 @@ export async function promote(destination?: ID, axis?: Axis) {
   }
 }
 
+async function splitLink(url: string, sourceId?: ID) {
+  const state = get()
+  const { tab, primary } = current(state)
+  // The split belongs to the underlying tab. Re-selecting that same tab
+  // with the Peek attached would leave the new pane hidden by the card.
+  if (sourceId && sourceId === state.peek?.id && tab && primary) {
+    if (tab.pages.length >= MAX_PANES) return toast('Cannot Add New Pane')
+    await closePeek()
+    const after = current()
+    if (
+      after.page?.id !== primary.id ||
+      after.tab?.id !== tab.id ||
+      after.space.id !== state.spaceId ||
+      after.primary?.url !== primary.url
+    )
+      return
+    sourceId = primary.id
+  }
+  // An unfocused pane can invoke the same action from its context menu.
+  // Leave the order, weights and stack direction of its siblings intact.
+  const owner = current().tab
+  const index = owner?.pages.findIndex((p) => p.id === sourceId) ?? -1
+  openURL(url, {
+    axis: owner && owner.pages.length > 1 ? owner.axis : 'horizontal',
+    insertAt: index < 0 ? undefined : index + 1,
+  })
+}
+
 export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { where: 'check' })) {
   if (
     !webURL(msg.url) &&
@@ -725,15 +753,8 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       openURL(msg.url, { destination, referrerId, page: child })
       break
     case 'split': {
-      // A context click may belong to an unfocused pane. Keep its stack
-      // direction and leave the order and weights of its siblings intact.
-      const { tab } = current(state)
-      if (sourceId && pos && pos.tab.id !== tab?.id) return
-      const index = tab?.pages.findIndex((p) => p.id === sourceId) ?? -1
-      openURL(msg.url, {
-        axis: tab && tab.pages.length > 1 ? tab.axis : 'horizontal',
-        insertAt: index < 0 ? undefined : index + 1,
-      })
+      if (pos && pos.tab.id !== current(state).tab?.id) return
+      void splitLink(msg.url, sourceId)
       break
     }
     case 'peek':

@@ -11,10 +11,11 @@ export interface LinkBehavior {
   little: boolean
 }
 
-// Use a single decision for the preview and the actual click. Ordinary
-// navigations (including target and pin handling) are left to the caller.
+// Use the same modifier priority on a normal tab, a pin and a Peek.
+// Ordinary navigations (including target and pin handling) stay with the caller.
 export function modifiedClick(keys: LinkKeys, behavior: LinkBehavior, middle = false) {
   const { primary, option, shift } = keys
+  if (primary && option && shift && !behavior.little) return 'split'
   if (primary && option && behavior.optionLittle) return 'little'
   if (behavior.little) {
     // Arc 1.178 changed Shift-click in Little Arc to open a regular
@@ -47,6 +48,11 @@ export function previewText(link: URL, keys: LinkKeys | undefined, behavior: Lin
     return { address }
   return {
     address: link.pathname === '/' && !link.search && !link.hash ? link.origin : link.href,
-    suffix: actions[action],
+    // Arc 1.178 uses the focused-tab wording for all three modifiers
+    // over a Peek even though the destination opens in a split.
+    suffix:
+      behavior.peekPage && action === 'split' && keys?.primary && keys.shift
+        ? actions.foreground
+        : actions[action],
   }
 }

@@ -263,3 +263,40 @@ test('the preview avoids the pointer even while moving within one link at the bo
   expect(page.y + page.height - box.y - box.height).toBe(40)
   await d.snap(info.outputPath('link-raised.png'))
 })
+
+test('an Option-click from Peek respects an unsaved draft before opening beside the owner', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('window.marker="owner";true')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const card = d.page.locator('.page-frame.visible.peek')
+  const panes = d.page.locator('.page-frame.visible.split')
+  await d.app.evaluate(({ dialog }) => {
+    const choices = [0, 1]
+    dialog.showMessageBoxSync = () => choices.shift() ?? 1
+  })
+  await d.guestClick('input')
+  await d.guest(`document.activeElement.value="Bring this back"
+    window.questions=0
+    window.onbeforeunload=()=>{window.questions++;return 'stay'}
+    true`)
+  await d.guestClick('#new', ['alt'])
+  await expect.poll(() => d.guest('window.questions')).toBe(1)
+  await expect(card).toBeVisible()
+  expect(await d.guest('document.querySelector("input").value')).toBe('Bring this back')
+  await expect(panes).toHaveCount(0)
+  await d.guestClick('#new', ['alt', 'shift', primary])
+  await expect(card).toHaveCount(0)
+  await expect(panes).toHaveCount(2)
+  await d.ready('Around Rome')
+  const owner = panes.first().locator('webview')
+  expect(
+    await owner.evaluate((node: Electron.WebviewTag) => node.executeJavaScript('window.marker')),
+  ).toBe('owner')
+  expect((await d.snapshot()).archive[0].reason).toBe('peek')
+  await d.snap(info.outputPath('link-from-peek.png'))
+})
