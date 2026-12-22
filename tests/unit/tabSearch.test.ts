@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freeze, produce } from 'immer'
 import { prepareTabSearch, tabIndex } from '../../src/shared/tabSearch'
-import { matches, resultKey } from '../../src/shared/ranking'
+import { matches, resultKey, TabScores } from '../../src/shared/ranking'
 import {
   createWorkspace,
   newProfile,
@@ -105,4 +105,47 @@ test('a late match from a duplicate-title host can win without using up the othe
   assert.equal(new Set(rows.map((r) => r.title)).size, 5)
   const last = 'https://figma.com/file/0'
   assert.equal(resultKey(run(data, 'Study', [], last)[0]), last)
+})
+
+test('late suggestions reuse text comparisons without losing a choice, pane or changed title', () => {
+  let data = createWorkspace()
+  const space = data.spaces[0]
+  for (let i = 0; i < 500; i++) {
+    const tab = tabFor(pageFor('https://example.test/reading/' + i, 'Notes ' + i))
+    if (i % 3 === 0) tab.name = 'Notebook ' + i
+    if (i % 5 === 0) {
+      tab.pages.push(pageFor('https://example.test/pane/' + i, 'Secondary ' + i))
+      tab.weights = [0.5, 0.5]
+    }
+    space.today.push(tab.id)
+    data.items[tab.id] = tab
+  }
+  freeze(data, true)
+  const comparisons = new TabScores()
+  for (const input of ['Note', 'Secondary', 'notebook', 'Notes 490', 'Sec 95', '1', 'Notes', '']) {
+    for (const mode of ['new', 'split', 'location'] as const) {
+      for (const loaded of [false, true]) {
+        const choice = loaded ? 'https://example.test/reading/490' : undefined
+        const options = {
+          data,
+          space: data.spaces[0],
+          currentId: space.today[loaded ? 1 : 0],
+          input,
+          mode,
+          actionsOnly: false,
+          recent: space.today.slice(280, 300),
+          history: loaded
+            ? [{ url: 'https://example.test/pane/95', title: 'Secondary 95', visits: 2, lastVisit: 200 }]
+            : [],
+          memory: { choice, usage: {} },
+          suggestions: loaded ? ['Notebook 123', 'More ' + input] : [],
+        }
+        assert.deepEqual(matches({ ...options, comparisons }), matches(options))
+      }
+    }
+    data = produce(data, (d) => {
+      const tab = d.items[space.today[1]]
+      if (tab.kind === 'tab') tab.name = input + ' just edited'
+    })
+  }
 })

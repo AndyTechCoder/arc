@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useExtensions } from '../browser/Utility'
 import { extensionKeys } from '../../shared/extensionActions'
-import { matches } from '../../shared/ranking'
+import { matches, TabScores } from '../../shared/ranking'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
 import { fileHint } from '../../shared/localFile'
 import { asAddress } from '../../shared/urls'
@@ -27,6 +27,7 @@ export function useResults(
   const [local, cache] = useState<LocalMatches>()
   const [remote, suggest] = useState<{ profileId: string; query: string; items: string[] }>()
   const query = text.trim()
+  const comparisons = useMemo(() => new TabScores(), [query, profile.id])
   const moving = bar.mode === 'move'
   const { items: extensions } = useExtensions(
     profile.id,
@@ -95,6 +96,7 @@ export function useResults(
       profile.extensionShortcuts,
     )
     return matches({
+      comparisons,
       data: state.data,
       space,
       input: text,
@@ -121,6 +123,7 @@ export function useResults(
       complete,
     })
   }, [
+    comparisons,
     local,
     remote,
     extensions,

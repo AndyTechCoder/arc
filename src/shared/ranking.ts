@@ -114,7 +114,27 @@ export function actionQuery(input: string, mode: ResultMode) {
   return prefix ? input.slice(prefix[0].length) : undefined
 }
 
+// During a single keystroke the extension list, remembered choice,
+// history and remote suggestions can arrive independently. Cache only
+// text comparisons. Each update still applies the current eligibility,
+// grouping and ranking rules. The Command Bar owns and drops this cache.
+export class TabScores {
+  private results = new WeakMap<
+    object,
+    { query: string; typed: string | null; score: Float64Array; named: Uint8Array }
+  >()
+  forSpace(index: ReturnType<typeof tabIndex>, query: string, typed: string | null) {
+    const previous = this.results.get(index)
+    if (previous && previous.query === query && previous.typed === typed) return previous
+    const n = index.rows.length
+    const next = { query, typed, score: new Float64Array(n).fill(NaN), named: new Uint8Array(n) }
+    this.results.set(index, next)
+    return next
+  }
+}
+
 interface Query {
+  comparisons?: TabScores
   data: Workspace
   space: Space
   currentId?: ID
@@ -400,7 +420,9 @@ function bestTabs(
     const here = target.id === space.id
     // Favorites are shared by the Profile and have already been visited
     // in the current Space. Each live pane can be a distinct switch target.
-    const { rows, favorites } = tabIndex(data, target)
+    const index = tabIndex(data, target)
+    const { rows, favorites } = index
+    const comparisons = q && rows.length >= 256 ? args.comparisons?.forSpace(index, q, typed) : undefined
     for (let i = here ? 0 : favorites; i < rows.length; i++) {
       const row = rows[i]
       const { tab, page, primary } = row
@@ -408,14 +430,22 @@ function bestTabs(
       const multiple = tab.pages.length > 1
       if (primary ? id === currentId : !q || (id === currentId && split)) continue
       if (split && (active?.pages.length ?? 1) + tab.pages.length > MAX_PANES) continue
-      const name = q && primary && row.name ? scoreText(q, row.name, tokens) : 0
-      const score = q
-        ? page.url === typed
-          ? 140
-          : scorePage(searchFields(row), q, tokens)
-        : (recency.get(id) ?? (tab.sleeping ? 8 : 19))
-      const byName = primary && name > 0 && name >= score
-      let rank = byName ? name + (name >= 90 ? 9 : 0) : score
+      let rank: number
+      let byName = false
+      if (!q) rank = recency.get(id) ?? (tab.sleeping ? 8 : 19)
+      else if (comparisons && !Number.isNaN(comparisons.score[i])) {
+        rank = comparisons.score[i]
+        byName = !!comparisons.named[i]
+      } else {
+        const name = primary && row.name ? scoreText(q, row.name, tokens) : 0
+        const score = page.url === typed ? 140 : scorePage(searchFields(row), q, tokens)
+        byName = primary && name > 0 && name >= score
+        rank = byName ? name + (name >= 90 ? 9 : 0) : score
+        if (comparisons) {
+          comparisons.score[i] = rank
+          comparisons.named[i] = Number(byName)
+        }
+      }
       if (!rank) continue
       if (needed.has(page.url)) used.add(page.url)
       if (rank < 0) continue
