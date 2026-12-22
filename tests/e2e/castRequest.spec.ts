@@ -65,7 +65,8 @@ test('a consented web presentation has an isolated receiver, bidirectional data 
     expect(await d.guest('document.cookie')).toContain('sender=only')
     await d.guest('link.send("ready");link.send(new Uint8Array([2,4,12]));true')
     await expect.poll(() => d.guest('results')).toEqual(['ready||connected', [2, 4, 12]])
-    expect(tv.frames.video.length).toBeGreaterThan(0)
+    // The data channel can respond before the first video packet arrives.
+    await expect.poll(() => tv.frames.video.length).toBeGreaterThan(0)
     await d.page.getByRole('button', { name: 'Stop casting' }).click()
     await expect.poll(() => d.guest('window.link.state')).toBe('terminated')
     await expect.poll(() => d.guest('results')).toContain('ended')

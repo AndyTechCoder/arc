@@ -95,10 +95,11 @@ test('Block Cookie Banners applies without accepting consent or reloading a draf
     const next = d.app.waitForEvent('window')
     await main.evaluate((mode) => window.arc.request('openWindow', { mode }), mode)
     d.page = await next
+    const handle = await d.app.browserWindow(d.page)
+    await expect.poll(() => handle.evaluate((w) => w.isVisible() && w.isFocused())).toBe(true)
     await d.enter(example(d))
     await d.ready('Filter test')
     await expect.poll(() => status(d)).toEqual(both)
-    const handle = await d.app.browserWindow(d.page)
     await handle.evaluate((w) => w.close())
     await handle.dispose()
     d.page = main
