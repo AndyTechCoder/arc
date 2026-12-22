@@ -156,13 +156,19 @@ test('Boost wheel, fonts, Zap, CSS, and per-site enablement survive restart', as
         deviceScaleFactor: 2,
       })
       await p.waitForFunction(() => devicePixelRatio === 2)
+      // A clipped CDP capture can transiently size the viewport to the
+      // 183 pt panel and move its right inset from 10 to the 6 pt minimum.
+      // Measure the real composition, then crop the resulting pixels.
       const { data } = await session.send('Page.captureScreenshot', {
         format: 'png',
         fromSurface: true,
-        captureBeyondViewport: true,
-        clip: { x: 831, y: 42, width: 183, height: 588, scale: 1 },
       })
-      const image = Buffer.from(data, 'base64')
+      const crop = await d.app.evaluate(({ nativeImage }, data) => {
+        const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'))
+        return image.crop({ x: 1662, y: 84, width: 366, height: 1176 }).toPNG().toString('base64')
+      }, data)
+      const image = Buffer.from(crop, 'base64')
+      expect(await panel.boundingBox()).toMatchObject({ x: 831, y: 42 })
       await writeFile(info.outputPath('boost-2x.png'), image)
       await checkWheelGrid(d, info.outputPath('boost-2x.png'))
       if (process.env.ARC_DETAIL_SAMPLES === '1') await sampleBoostLabels(p, session, info, 2)
