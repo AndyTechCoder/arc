@@ -1,4 +1,5 @@
 import { movieFixture } from './movieFixture'
+import { postcardPDF } from './pdfFixture'
 import { test, expect, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
 import { writeFile, rename } from 'node:fs/promises'
@@ -171,17 +172,7 @@ test('Finder opens a video in Little Arc which can be promoted into the sidebar'
 test('a chosen PDF opens in Chromium’s inline document viewer', async ({ desktop: d }, info) => {
   await d.skip()
   const path = join(d.profile, 'Downloads', 'Postcard.pdf')
-  const style = await d.page.addStyleTag({
-    content:
-      '@media print { #root{display:none !important} body::after{content:"";position:fixed;inset:0;background:rgb(11 143 115);print-color-adjust:exact}}',
-  })
-  const main = await d.app.browserWindow(d.page)
-  const pdf = await main.evaluate(async (win) =>
-    (await win.webContents.printToPDF({ printBackground: true })).toString('base64'),
-  )
-  await main.dispose()
-  await style.evaluate((node) => node.parentNode?.removeChild(node))
-  await writeFile(path, Buffer.from(pdf, 'base64'))
+  await writeFile(path, postcardPDF())
   await choose(d, path)
   await d.open('Open File')
   await expect(d.page.locator('.side-row.current')).toContainText('Postcard.pdf')

@@ -1,17 +1,13 @@
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { postcardPDF } from './pdfFixture'
 import { test, expect, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
 
 async function documents(d: Desktop) {
   await d.skip()
-  const main = await d.app.browserWindow(d.page)
-  const data = await main.evaluate(async (win) =>
-    (await win.webContents.printToPDF({ printBackground: true })).toString('base64'),
-  )
-  await main.dispose()
-  const pdf = Buffer.from(data, 'base64')
+  const pdf = postcardPDF()
   const requests: string[] = []
   const delayed = new Map<string, () => void>()
   const server = createServer((req, res) => {
