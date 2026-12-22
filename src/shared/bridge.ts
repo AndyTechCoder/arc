@@ -242,10 +242,11 @@ export interface SitePrompt {
 export const promptLimit = 64 * 1024
 export type SheetRequest =
   | SitePrompt
+  | { id: string; kind: 'stalled'; pageId: ID; guestId: number; title: string; origin: string }
   | { id: string; kind: 'quit' }
   | { id: string; kind: 'install'; name: string; icon?: string; access: string[]; guestId: number }
 export type SheetChoice = 'cancel' | 'accept' | 'suppress'
-export const installDelay = 500
+export const sheetActionDelay = 500
 export interface TabPointer {
   grab?: { dx: number; dy: number; rowWidth: number; tileWidth?: number }
   point: { x: number; y: number }

@@ -238,6 +238,30 @@
 .dialog-sheet .sheet-actions button:active::after {
   background: #0003;
 }
+.stalled-page {
+  display: grid;
+  gap: 3px;
+  margin-top: 16px;
+  padding: 11px 14px;
+  background: var(--sheet-tint);
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.stalled-page bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.stalled-page span {
+  color: var(--sheet-subtle);
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.dialog-sheet.stalled .sheet-actions button:disabled {
+  opacity: 0.5;
+}
 .dialog-sheet.rename {
   padding-top: 53px;
   padding-bottom: 26.5px;

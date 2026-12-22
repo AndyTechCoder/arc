@@ -1,6 +1,6 @@
 import { rendererProcesses } from './renderers'
 import { app, type WebContents } from 'electron'
-import { taskDocument } from './guests'
+import { taskDocument } from './guestInfo'
 import { fromGuest, send, type WindowContext } from './windows'
 import { observeTraffic, recentRate } from './taskTraffic'
 import type { Task } from '../shared/tasks'
@@ -98,6 +98,15 @@ function snapshot(ctx: WindowContext) {
     records.push(record)
   }
   return records
+}
+
+// Use the very same identity and process-sharing checks for a hung page
+// as for an explicit End Process in Task Manager.
+export function activeTaskKey(ctx: WindowContext, guest: WebContents) {
+  const match = snapshot(ctx).find(
+    (record) => record.guest === guest && record.owner === ctx && record.row.active && record.row.canEnd,
+  )
+  return match?.row.key
 }
 
 export function taskList(ctx: WindowContext) {

@@ -6,7 +6,7 @@ import {
   type SheetChoice,
   type SheetRequest,
   type SitePrompt,
-  installDelay,
+  sheetActionDelay,
   promptLimit,
 } from '../shared/bridge'
 import { send, type WindowContext } from './windows'
@@ -21,17 +21,18 @@ interface Pending {
 const pending = new WeakMap<WindowContext, Pending>()
 const selected = new WeakMap<WebContents, boolean>()
 
-export function checkPromptOwner(ctx: WindowContext) {
+export function checkSheetOwner(ctx: WindowContext) {
   const operation = pending.get(ctx)
-  if (operation?.sheet.kind === 'prompt' && ctx.state.activePageId !== operation.sheet.pageId)
+  if (operation && 'pageId' in operation.sheet && ctx.state.activePageId !== operation.sheet.pageId)
     operation.finish('cancel')
 }
 
 export function sheetActive(ctx: WindowContext) {
   return pending.has(ctx)
 }
-export function cancelSheet(ctx: WindowContext) {
-  pending.get(ctx)?.finish('cancel')
+export function cancelSheet(ctx: WindowContext, id?: string) {
+  const op = pending.get(ctx)
+  if (op && (id === undefined || op.sheet.id === id)) op.finish('cancel')
 }
 
 export function sheetFocus(ctx: WindowContext, guest: WebContents, active: boolean) {
@@ -57,7 +58,11 @@ export function answerSheet(
   if (choice !== 'cancel') {
     if (choice !== 'accept' && !(op.sheet.kind === 'quit' && choice === 'suppress')) return false
     if (op.shown === undefined || ctx.window.isDestroyed() || !ctx.window.isFocused()) return false
-    if (op.sheet.kind === 'install' && performance.now() - op.shown < installDelay) return false
+    if (
+      (op.sheet.kind === 'install' || op.sheet.kind === 'stalled') &&
+      performance.now() - op.shown < sheetActionDelay
+    )
+      return false
   }
   if (op.sheet.kind === 'prompt') {
     if (choice === 'accept' && (typeof value !== 'string' || value.length > promptLimit)) return false

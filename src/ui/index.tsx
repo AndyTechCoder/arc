@@ -221,7 +221,7 @@ async function start() {
         state.panel ||
         state.library ||
         state.drag ||
-        (sheet.kind === 'prompt' && page?.id !== sheet.pageId) ||
+        ('pageId' in sheet && page?.id !== sheet.pageId) ||
         ((sheet.kind === 'install' || status?.guestId !== undefined) &&
           status?.guestId !== sheet.guestId))
     ) {

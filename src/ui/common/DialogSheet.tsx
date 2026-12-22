@@ -1,19 +1,20 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Puzzle } from 'lucide-react'
-import { installDelay, promptLimit, type SheetRequest, type SheetChoice } from '../../shared/bridge'
+import { sheetActionDelay, promptLimit, type SheetRequest, type SheetChoice } from '../../shared/bridge'
 import { dismiss, notifyError, request, useUI } from '../store'
 import './dialogSheet.css'
 
 type Install = Extract<SheetRequest, { kind: 'install' }>
 interface Props {
-  variant: 'quit' | 'install' | 'delete' | 'rename' | 'export' | 'previews' | 'info' | 'prompt'
+  variant:
+    'quit' | 'install' | 'delete' | 'rename' | 'export' | 'previews' | 'info' | 'prompt' | 'stalled'
   title: string
   children?: ReactNode
   disabled?: boolean
   onCancel?: () => void
   onConfirm: (suppress: boolean) => void
   action: string
-  alternative?: { label: string; select: () => void }
+  alternative?: { label: string; select: () => void; disabled?: boolean }
   extension?: Install
 }
 
@@ -39,7 +40,13 @@ function Illustration({
   extension,
 }: Pick<Props, 'variant' | 'extension'> & { dark: boolean }) {
   const icon = useUI((s) => s.data.settings.icon)
-  if (variant === 'rename' || variant === 'previews' || variant === 'info' || variant === 'prompt')
+  if (
+    variant === 'rename' ||
+    variant === 'previews' ||
+    variant === 'info' ||
+    variant === 'prompt' ||
+    variant === 'stalled'
+  )
     return null
   const app = variant === 'quit' || variant === 'install'
   return (
@@ -93,7 +100,7 @@ export function DialogSheet({
   onCancel = dismiss,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
-  const single = variant === 'previews' || variant === 'info'
+  const single = variant === 'previews' || variant === 'info' || variant === 'stalled'
   const dark = useUI((s) =>
     s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
   )
@@ -141,7 +148,7 @@ export function DialogSheet({
           </button>
         )}
         {alternative && (
-          <button type="button" onClick={alternative.select}>
+          <button type="button" onClick={alternative.select} disabled={alternative.disabled}>
             {alternative.label}
           </button>
         )}
@@ -174,11 +181,12 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
     let live = true
     let timer: number | undefined
     // Start the delay after presentation. The main process checks the same
-    // deadline independently before it can approve an installation.
+    // deadline independently before approving a sensitive action.
     void request('sheetAnswer', { id: sheet.id, choice: 'shown' })
       .then((ok) => {
         if (!live || !ok) return
-        if (sheet.kind === 'install') timer = window.setTimeout(() => arm(true), installDelay)
+        if (sheet.kind === 'install' || sheet.kind === 'stalled')
+          timer = window.setTimeout(() => arm(true), sheetActionDelay)
         else arm(true)
       })
       .catch(notifyError)
@@ -204,6 +212,23 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
         notifyError(e)
       })
   }
+  if (sheet.kind === 'stalled')
+    return (
+      <DialogSheet
+        variant="stalled"
+        title="Page Unresponsive"
+        action="Wait"
+        onConfirm={() => answer('cancel')}
+        onCancel={() => answer('cancel')}
+        alternative={{ label: 'Exit Page', disabled: !armed, select: () => answer('accept') }}
+      >
+        <p>You can wait for it to become responsive or exit the page.</p>
+        <div className="stalled-page">
+          {sheet.title && <bdi dir="auto">{sheet.title}</bdi>}
+          <span dir="ltr">{sheet.origin}</span>
+        </div>
+      </DialogSheet>
+    )
   if (sheet.kind === 'prompt')
     return (
       <DialogSheet

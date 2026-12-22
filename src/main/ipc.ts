@@ -27,7 +27,7 @@ import { liveCapture, captureViewport } from './liveCapture'
 import { easelLink } from './easelLink'
 import { easelPreview } from './easelPreview'
 import { copyAnnotation, copyEaselItem, pasteAnnotation, pasteEaselItem } from './easelClipboard'
-import { answerSheet, checkPromptOwner, shieldPages } from './sheets'
+import { answerSheet, checkSheetOwner, shieldPages } from './sheets'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback, appKit, browserLightPosition } from './appKit'
 import { systemMasks } from './systemSymbols'
@@ -238,7 +238,7 @@ export function serveIPC(
     windowState: (ctx, state) => {
       if (ctx.options.mode === 'settings') return
       ctx.state = state
-      checkPromptOwner(ctx)
+      checkSheetOwner(ctx)
       syncViewMenu(ctx)
       ctx.windowChanged?.()
     },
