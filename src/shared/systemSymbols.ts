@@ -41,6 +41,7 @@ export const systemSymbols = {
   sitePhoto: ['camera', 16, 'medium', 19, 15],
   siteScan: ['text.viewfinder', 16, 'medium', 14.5, 18],
   siteHammer: ['hammer.fill', 13, 'medium', 16, 15],
+  sitePreview: ['eye.fill', 12, 'medium', 15, 10.5],
   siteShield: ['shield.fill', 12, 'medium', 10.5, 13],
   siteGear: ['gearshape.fill', 12, 'medium', 13.5, 13.5],
   sitePin: ['pin.fill', 9, 'medium', 8, 10],

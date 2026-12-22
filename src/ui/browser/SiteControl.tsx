@@ -1,3 +1,5 @@
+import { previewSource, previewApps } from '../../shared/appPreview'
+import { recentService } from '../../shared/preview'
 import { siteSettingsEntry } from '../../shared/browserSettings'
 import { localFile } from '../../shared/localFile'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -51,6 +53,7 @@ function Setting({
   onClick,
   children,
   disabled,
+  hint,
 }: {
   title: string
   subtitle: string
@@ -58,6 +61,7 @@ function Setting({
   onClick: () => void
   children: ReactNode
   disabled?: boolean
+  hint?: string
 }) {
   return (
     <button
@@ -65,6 +69,8 @@ function Setting({
       role="switch"
       aria-label={title}
       aria-checked={enabled}
+      title={hint}
+      aria-description={hint}
       onClick={onClick}
       disabled={disabled}
     >
@@ -151,6 +157,10 @@ function WebControls({ panel }: SiteProps) {
   const dev = developer(page, s)
   const blocking = (prefs.blockAds || prefs.blockTrackers) && !profile.useExtensionBlocker
   const blocked = blocking && site?.blockAds !== false
+  const preview =
+    s.options.mode === 'browser'
+      ? (previewSource(page.url)?.app ?? (recentService(page.url) ? 'recentPreview' : undefined))
+      : undefined
   const pip = prefs.pictureInPicture && site?.pictureInPicture !== false
   const secure = !!secureWebOrigin(page.url) && !status?.error
   const incognito = s.options.mode === 'incognito'
@@ -381,6 +391,27 @@ function WebControls({ panel }: SiteProps) {
                     }}
                   >
                     <SiteBadge name="siteShield" />
+                  </Setting>
+                )}
+                {preview && (
+                  <Setting
+                    title="Previews"
+                    hint={
+                      preview === 'recentPreview'
+                        ? 'Show recent pages for supported sites from this Profile’s History'
+                        : preview === 'gmailPreview'
+                          ? 'Check Gmail for unread messages when you hover over a pin'
+                          : 'Show ' + previewApps[preview] + ' previews from open tabs'
+                    }
+                    enabled={prefs[preview]}
+                    subtitle={prefs[preview] ? 'On' : 'Off'}
+                    onClick={() =>
+                      patchWorkspace((d) => {
+                        d.settings[preview] = !d.settings[preview]
+                      })
+                    }
+                  >
+                    <SiteBadge name="sitePreview" />
                   </Setting>
                 )}
                 <Setting

@@ -336,3 +336,42 @@ test('the floating sidebar stays with its mail card through the gap, releases bo
   await expect(app).not.toHaveClass(/\bedge\b/)
   expect((await feeds()).every((url) => url === mailBase + 'feed/atom')).toBe(true)
 })
+
+test('Site Control Center toggles the matching Preview and the change takes effect on the next hover', async ({
+  desktop: d,
+}, info) => {
+  const feeds = await fixture(d)
+  const p = d.page
+  const tile = await pin(d, mailBase + '#inbox')
+  const toggle = p.getByRole('switch', { name: 'Previews', exact: true })
+  const card = p.getByRole('dialog', { name: 'Gmail Preview' })
+  for (const on of [true, false]) {
+    await tile.click()
+    await d.ready('Inbox')
+    await p.locator('.sidebar .address').hover()
+    await p.locator('.sidebar .site-trigger').click()
+    await expect(toggle).toHaveAttribute('aria-checked', String(!on))
+    const before = (await feeds()).length
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-checked', String(on))
+    if (on) await d.snap(info.outputPath('site-previews.png'))
+    expect((await d.snapshot()).settings).toMatchObject({
+      gmailPreview: on,
+      googleCalendarPreview: false,
+    })
+    expect((await feeds()).length).toBe(before)
+    await p.keyboard.press('Escape')
+    await p.locator('.side-row.tab').filter({ hasText: 'Getting Started' }).click()
+    await tile.hover()
+    if (on) {
+      await expect(card).toBeVisible()
+      await expect(card.locator('.mail-letter')).toHaveCount(5)
+      await p.mouse.move(42, 560)
+      await expect(card).toHaveCount(0)
+    } else {
+      await p.waitForTimeout(425)
+      await expect(card).toHaveCount(0)
+      expect((await feeds()).length).toBe(before)
+    }
+  }
+})
