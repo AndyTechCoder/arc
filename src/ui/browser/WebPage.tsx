@@ -234,7 +234,14 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       const runtime = s.awake[id]
       const page = pageById(s, id)
       if (!runtime || !page) return
+      // A committed Chromium error page has its own Back/Forward entry
+      // but does not emit did-navigate. Keep that entry out of History.
       runtime.loading = false
+      runtime.guestId = view.getWebContentsId()
+      runtime.back = view.canGoBack()
+      runtime.forward = view.canGoForward()
+      delete runtime.resuming
+      delete runtime.waitingForFrame
       runtime.error = { code: e.errorCode, reason: e.errorDescription, url: e.validatedURL }
       if (webURL(e.validatedURL) && page.url !== e.validatedURL) {
         page.url = e.validatedURL

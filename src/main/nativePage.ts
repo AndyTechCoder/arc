@@ -221,7 +221,9 @@ class NativePage {
       load()
     } else {
       const g = this.guest
-      this.notify('did-navigate', { url: g.getURL(), isMainFrame: true })
+      // A failed navigation has a browser entry, but no successful visit.
+      // Replaying did-navigate would replace the last good title on handoff.
+      if (!this.failure) this.notify('did-navigate', { url: g.getURL(), isMainFrame: true })
       if (this.ready) this.notify('dom-ready')
       for (const [channel, value] of this.info)
         this.notify('ipc-message', { channel, args: [value] }, false)
