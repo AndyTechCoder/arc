@@ -322,3 +322,67 @@ test('a document slides straight in, restores its regular position and keeps pri
     db.close()
   }
 })
+
+test('the Meet header follows the floating chat toggle and leaves the conversation with the site', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  await d.app.evaluate(({ session }, id) => {
+    session
+      .fromPartition('persist:arc-' + id)
+      .protocol.handle(
+        'https',
+        () =>
+          new Response('<title>Call controls</title><p>Local call fixture</p>', {
+            headers: { 'Content-Type': 'text/html' },
+          }),
+      )
+  }, profile)
+  const open = async (host: string) => {
+    await d.open('https://' + host + '/abc-defg-hij')
+    await d.ready('Call controls')
+    await d.guest(`(async()=>{
+      const call=window.call=await documentPictureInPicture.requestWindow({width:375,height:270})
+      call.document.body.innerHTML='<button hidden aria-label="Show chat">Hidden</button>'+
+        '<form><button aria-label="Chat">Send</button></form>'+
+        '<button aria-label="Chat with everyone" id="toggle" aria-pressed="false">Messages</button>'+
+        '<section role="log" hidden>Stays in the site</section>'
+      const control=call.document.getElementById('toggle')
+      const log=call.document.querySelector('section')
+      control.onclick=()=>{
+        log.hidden=!log.hidden
+        control.setAttribute('aria-pressed',String(!log.hidden))
+      }
+      return true
+    })()`)
+    await expect.poll(() => !!panel(d)).toBe(true)
+    const header = panel(d)!
+    await expect(header.locator('#host')).toHaveText(host)
+    return header
+  }
+  const header = await open('meet.google.com')
+  const show = header.getByRole('button', { name: 'Show in-call messages' })
+  const hide = header.getByRole('button', { name: 'Hide in-call messages' })
+  await expect(show).toHaveAttribute('aria-pressed', 'false')
+  await expect(header.locator('body')).toHaveCSS('background-color', 'rgb(33, 33, 35)')
+  await show.click()
+  await expect(hide).toHaveAttribute('aria-pressed', 'true')
+  await expect(header.locator('body')).not.toContainText('Stays in the site')
+  expect(await d.guest(`call.document.querySelector('section').hidden`)).toBe(false)
+  await header.screenshot({
+    path: info.outputPath('meet-chat.png'),
+    clip: { x: 0, y: 0, width: 375, height: 32 },
+  })
+  await hide.click()
+  await expect(show).toBeVisible()
+  expect(await d.guest(`call.document.querySelector('section').hidden`)).toBe(true)
+  await d.guest(`call.document.getElementById('toggle').click();true`)
+  await expect(hide).toBeVisible()
+  await d.guest(`call.document.getElementById('toggle').disabled=true;true`)
+  await expect(header.locator('#chat')).toBeHidden()
+  await exitVia(header, 'Back to Tab')
+  const other = await open('meet.google.com.example.org')
+  await expect(other.locator('#chat')).toBeHidden()
+  await exitVia(other, 'Close Picture in Picture')
+})

@@ -1,6 +1,6 @@
 body {
   margin: 0;
-  background: #222226;
+  background: #212123;
   color: #fff;
   font:
     500 12px/16px system-ui,
@@ -15,6 +15,7 @@ header {
   padding: 0 5px;
   gap: 6px;
   grid-template-columns: 24px minmax(0, 1fr) 24px;
+  box-shadow: inset 0 -1px rgb(255 255 255 / 20%);
   -webkit-app-region: drag;
 }
 #host {
@@ -68,4 +69,30 @@ svg {
 header.manual-drag {
   -webkit-app-region: no-drag;
   touch-action: none;
+}
+
+@media (min-resolution: 2dppx) {
+  header {
+    box-shadow: inset 0 -0.5px rgb(255 255 255 / 20%);
+  }
+}
+#chat[hidden] {
+  display: none;
+}
+header:has(#chat:not([hidden])) {
+  grid-template-columns: 24px minmax(0, 1fr) 24px 24px;
+}
+header:has(#chat:not([hidden])) #host {
+  margin-left: 30px;
+}
+#chat svg {
+  stroke-linejoin: miter;
+  stroke-linecap: square;
+  stroke-width: 2;
+}
+#chat[aria-pressed='true'] path:first-child {
+  fill: currentColor;
+}
+#chat[aria-pressed='true'] path + path {
+  stroke: #212123;
 }

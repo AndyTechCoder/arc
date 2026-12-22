@@ -220,6 +220,8 @@ For video Picture in Picture on a Mac, the app attaches a sandboxed local contro
 
 With interactive Picture in Picture, the website owns the area **below** the strip showing its host. It keeps the site's session and can display live meeting content there. The browser leaves that content in the site. A separate sandboxed header shows the host and provides the exit controls. A site that already has an active camera or microphone can register a handler to open this window automatically when you switch tabs. It must have permission and both automatic switches must be on. The site controls what happens when you close its interface. Return to the call to check that you have left it. Closing or navigating the source page closes the floating document. Manually positioning this window in a regular tab saves its display identifier and coordinates in the local library. The position entry has no address or tab identifier. Incognito leaves that entry alone.
 
+For `https://meet.google.com` the floating document can show a chat shortcut in the header. An isolated script watches for an available chat button or menu item by its English control label. It reports whether the control is visible and selected. Pressing the shortcut invokes that control in the meeting. It does not read or store the conversation, type text or send a message. The shortcut may be absent on different Meet layouts and languages.
+
 The controls use the main frame. A site with a custom player, a player inside another frame, or its own media API overrides may offer fewer controls. To turn off automatic Picture in Picture, open **Settings → Advanced** or use the per-site switch.
 
 ## Screen sharing

@@ -11,6 +11,17 @@ window.addEventListener('DOMContentLoaded', () => {
   const back = document.getElementById('back')!
   back.hidden = args.get('back') !== '1'
   back.onclick = () => ipcRenderer.send('arc:document-control', 'back')
+  const chat = document.getElementById('chat')!
+  ipcRenderer.on('arc:meet-chat', (_, value) => {
+    const open = value === 'open'
+    chat.hidden = !open && value !== 'closed'
+    chat.setAttribute('aria-pressed', String(open))
+    chat.title = open ? 'Hide in-call messages' : 'Show in-call messages'
+    chat.setAttribute('aria-label', chat.title)
+  })
+  chat.onclick = (event) => {
+    if (event.isTrusted && !chat.hidden) ipcRenderer.send('arc:document-control', 'chat')
+  }
   document.getElementById('close')!.onclick = () => ipcRenderer.send('arc:document-control', 'close')
 })
 

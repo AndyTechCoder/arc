@@ -11,6 +11,7 @@ import { headerHeight, validDocumentPicture, type DocumentPicture } from '../sha
 import { webURL } from '../shared/urls'
 import { whenDestroyed, fromGuest, send } from './windows'
 import { placeDocument, followDocument } from './documentMotion'
+import { watchMeetChat } from './meetChat'
 
 type Ticket = DocumentPicture & { name: string; origin: string; expires: number; automatic: boolean }
 type Panel = { guest: WebContents; close: () => void; automatic: boolean }
@@ -71,7 +72,7 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
     autoHideMenuBar: true,
     acceptFirstMouse: true,
     title: 'Picture in Picture',
-    backgroundColor: '#222226',
+    backgroundColor: '#212123',
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -140,8 +141,10 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
         close()
       }
     })
+  let toggleChat: (() => void) | undefined
   header.ipc.on('arc:document-control', (event, action) => {
     if (closed || event.senderFrame !== header.mainFrame) return
+    if (action === 'chat') return toggleChat?.()
     if (action === 'back' && ticket.back) {
       const owner = fromGuest(guest)
       if (owner && !owner.window.isDestroyed()) {
@@ -157,7 +160,9 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
       query: { host, back: ticket.back ? '1' : '0' },
     })
     .then(() => {
-      if (!closed) win.showInactive()
+      if (closed) return
+      if (ticket.origin === 'https://meet.google.com') toggleChat = watchMeetChat(child, header)
+      win.showInactive()
     }, close)
 }
 
