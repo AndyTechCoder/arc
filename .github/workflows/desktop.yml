@@ -15,6 +15,7 @@ on:
         type: choice
         options:
           - macos-26-intel
+          - macos-15-intel
           - macos-latest
         default: macos-26-intel
 
@@ -106,7 +107,7 @@ jobs:
     # switching desktop Spaces. Test full-screen entry and exit in place
     # there. Apple Silicon continues to use the normal system transition.
     env: &mac-desktop
-      ARC_IN_PLACE_FULLSCREEN: ${{ (inputs.mac_runner == 'macos-26-intel' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[intel-mac]'))) && '1' || '0' }}
+      ARC_IN_PLACE_FULLSCREEN: ${{ (endsWith(inputs.mac_runner, '-intel') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[intel-mac]'))) && '1' || '0' }}
     steps:
       - uses: actions/checkout@v6
         with:
