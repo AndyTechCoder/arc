@@ -26,6 +26,9 @@ export function extensionsURL(view: string = 'list') {
 
 type Entry = PageHistory['entries'][number]
 export function webUIEntry(url: string): Entry | undefined {
+  if (/^arc:\/\/credits\/?$/i.test(url)) return { url: 'arc://credits', title: 'Credits' }
+  if (/^arc:\/\/acknowledgements\/?$/i.test(url))
+    return { url: 'arc://acknowledgements', title: 'Acknowledgements' }
   const origin = siteSettingsOrigin(url)
   if (origin) return siteSettingsEntry(origin)
   const settings = settingsRoute(url)

@@ -1106,3 +1106,9 @@ On the [macOS 15 check](https://github.com/AndyTechCoder/arc/actions/runs/510137
 ### Managed Arc Max
 
 The [March 28, 2024 notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) and Arc 1.178.2 identify the key `arcMaxDisabledByOrgPolicy`. Arc Rebuilt honors the [managed Boolean on macOS](privacy.md#managed-macs). The Mac test substitutes a changed result from the policy reader in a disposable browser process. It covers an in-flight search, a second request, opening Settings while restricted and restoration of two independent choices. No enterprise management profile is installed during testing.
+
+### Chromium credits and app acknowledgements
+
+Arc 1.178.2 includes an Acknowledgements document in `ARC_AboutWindow.bundle` with a heading and a preformatted notice per component. Arc Rebuilt generates its own list from its dependency graph and asset notices. The separate `arc://credits` page uses [Chromium’s BSD-licensed Credits styles](https://github.com/chromium/chromium/blob/main/components/webui/about/resources/about_credits.css) and the Chromium license document that ships with the installed version of Electron. Electron 45.8.2 supplies 501 entries on Linux.
+
+The build reads text from the notices and escapes it before generating either document. Each loads in a script-free frame. The parent handles disclosure keys, Print, Find, and deliberate navigation to project pages. Find searches visible text in the selected document. A one-letter query can match hundreds of thousands of places, so only 1,200 ranges and the current match are painted. Other results remain reachable with Return and Shift-Return.

@@ -7,6 +7,7 @@ import { Keys } from '../common/Controls'
 import { useUI } from '../store'
 import { Tour } from '../setup/tour/Tour'
 import { TaskManager } from './Utility'
+import { Notices } from '../webui/Notices'
 import { ExtensionsPage } from '../webui/Extensions'
 import { SharedPage } from '../sidebar/Share'
 import { SharedBoost } from '../tools/BoostShare'
@@ -88,6 +89,8 @@ export function InternalPage({ page, visible }: { page: Page; visible: boolean }
   if (page.url === 'arc://welcome' || page.url === 'arc://welcome/')
     return <Tour pageId={page.id} visible={visible} />
   if (page.url === 'arc://tasks') return <TaskManager />
+  if (page.url === 'arc://credits' || page.url === 'arc://acknowledgements')
+    return <Notices page={page} />
   if (doc) return <DocumentPage doc={doc} />
   if (page.url === 'arc://shortcuts')
     return (

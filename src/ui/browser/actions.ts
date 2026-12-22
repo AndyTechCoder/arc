@@ -1,6 +1,7 @@
 import { editableBoost, activeBoost } from '../../shared/boost'
 import { setFolderOpen } from '../../shared/folderListing'
 import { defaultZoom, pageZoom, setPageZoom, zoomForPage, zoomLabel } from '../../shared/pageZoom'
+import { noticeFrame } from '../webui/noticeSearch'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
 import { exportFile } from '../setup/Import'
 import { importEasels } from '../tools/importEasels'
@@ -873,7 +874,7 @@ export function execute(binding: string) {
       void request('resetPins', { spaceId: space.id }).catch(notifyError)
       break
     case 'find':
-      if (page && webUIEntry(page.url))
+      if (page && webUIEntry(page.url) && !noticeFrame(page.id))
         document
           .querySelector<HTMLElement>('[data-page="' + CSS.escape(page.id) + '"] .web-settings')
           ?.dispatchEvent(new Event('webui-find'))

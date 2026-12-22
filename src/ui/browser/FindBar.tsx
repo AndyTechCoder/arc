@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
 import type { ID } from '../../shared/types'
 import { current, get, liveViews, update, useUI } from '../store'
+import { clearNoticeSearch, noticeFrame, searchNotices } from '../webui/noticeSearch'
 import { IconButton } from '../common/Controls'
 import { focusContent, guestAction } from './navigation'
 
@@ -39,9 +40,20 @@ export function findInPage(next?: boolean, query?: string) {
   const { page, profile } = current()
   const view = page && liveViews.get(page.id)
   const last = get().find
-  if (!view || !page) return
+  if (!page) return
   const text = query ?? last?.query ?? previous.get(profile.id) ?? ''
   const continuing = next !== undefined && last?.pageId === page.id && last?.query === text
+  if (!view) {
+    const doc = noticeFrame(page.id)?.contentDocument
+    if (!doc) return
+    const counts = searchNotices(doc, text, continuing ? next : undefined)
+    if (text) previous.set(profile.id, text)
+    else previous.delete(profile.id)
+    update((s) => {
+      s.find = { pageId: page.id, query: text, pending: false, ...counts }
+    })
+    return
+  }
   let requestId: number | undefined
   if (text) {
     // Electron passes findNext to Blink's new_session flag. Reusing
@@ -102,6 +114,7 @@ export function FindBar({ id }: { id: ID }) {
     const view = liveViews.get(id)
     input.current?.focus()
     return () => {
+      if (!view) clearNoticeSearch(noticeFrame(id)?.contentDocument)
       if (view?.isConnected) view.stopFindInPage('clearSelection')
     }
   }, [id, open])

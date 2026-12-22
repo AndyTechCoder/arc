@@ -1,4 +1,5 @@
 import { maxEnabled } from '../../shared/max'
+import { noticeFrame } from '../webui/noticeSearch'
 import { rememberFolder, reopenFolder } from '../../shared/closedFolders'
 import { shortcutText } from '../../shared/commands'
 import { readArchive } from '../../shared/archivePatches'
@@ -237,6 +238,8 @@ function moveInWebUI(op: GuestOp, page: Page, index?: number) {
   const currentEntry = webUIEntry(page.url)!
   const stack = s.webUIHistory[page.id] ?? visitWebUI(undefined, currentEntry, currentEntry)
   if (op === 'history') return stack
+  if (op === 'print') return noticeFrame(page.id)?.contentWindow?.print()
+  if (op === 'selection') return noticeFrame(page.id)?.contentWindow?.getSelection()?.toString()
   if (op === 'reload' || op === 'hardReload') {
     update((draft) => {
       draft.webUIHistory[page.id] = { ...stack, reload: performance.now() }
