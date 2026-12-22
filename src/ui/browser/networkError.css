@@ -1,0 +1,188 @@
+.load-failed.network-error {
+  --error-paper: #fff;
+  --error-ink: #5f6368;
+  --error-heading: #202124;
+  --error-blue: #1a73e8;
+  --error-pressed: #1967d2;
+  --error-outline: #9aa0a6;
+  --error-hover: #f8f9fa;
+  display: block;
+  container: network-failure / size;
+  background: var(--error-paper);
+  color: var(--error-ink);
+  color-scheme: light;
+  user-select: text;
+  font:
+    15px/1.6 -apple-system,
+    BlinkMacSystemFont,
+    Arial,
+    sans-serif;
+  letter-spacing: normal;
+  overscroll-behavior: contain;
+}
+.network-error[data-dark] {
+  --error-paper: #202124;
+  --error-ink: #9aa0a6;
+  --error-heading: #9aa0a6;
+  --error-blue: #8ab4f8;
+  --error-pressed: #81a2d0;
+  --error-outline: #5f6368;
+  --error-hover: #303134;
+  color-scheme: dark;
+}
+.network-error > div {
+  padding: 0 0 50px;
+  max-width: 600px;
+  margin: 14cqh auto 0;
+}
+.network-error h1 {
+  font-size: 1.6em;
+  font-weight: normal;
+  line-height: 1.25;
+  letter-spacing: normal;
+  color: var(--error-heading);
+  margin: 0 0 16px;
+}
+.network-error h2 {
+  font-size: 1em;
+  font-weight: 700;
+  letter-spacing: normal;
+  margin: 18px 0 4px;
+}
+.network-error p {
+  font: inherit;
+  color: inherit;
+}
+.network-error small {
+  color: inherit;
+  font-size: 0.8em;
+  margin: 12px 0 0;
+}
+.network-symbol {
+  width: 72px;
+  height: 72px;
+  color: #535353;
+  display: flex;
+  align-items: flex-end;
+  margin-bottom: 40px;
+}
+[data-dark] .network-symbol {
+  color: #acacac;
+}
+.network-error .network-symbol svg {
+  color: inherit;
+  margin: 0;
+}
+.network-suggestions,
+.network-error p + p {
+  margin-top: 1em;
+}
+.network-error ul {
+  margin: 0;
+  padding-inline-start: 40px;
+}
+.network-error button {
+  user-select: none;
+  cursor: pointer;
+  white-space: normal;
+}
+.network-error .error-link {
+  text-align: left;
+  color: var(--error-blue);
+}
+.network-error .error-link:hover {
+  text-decoration: underline;
+}
+.network-error button:focus-visible {
+  outline: 2px solid var(--error-blue);
+  outline-offset: 3px;
+}
+.error-actions {
+  display: flex;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  align-items: center;
+  margin-top: 51px;
+  gap: 12px;
+}
+.error-actions button {
+  font:
+    0.875em/normal -apple-system,
+    BlinkMacSystemFont,
+    Arial,
+    sans-serif;
+  padding: 8px 16px;
+  border-radius: 20px;
+  transition: box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.error-reload {
+  background: var(--error-blue);
+  color: var(--error-paper);
+}
+.error-reload:active {
+  background: var(--error-pressed);
+}
+.error-actions .error-alternate {
+  border: 1px solid var(--error-outline);
+  color: var(--error-ink);
+}
+.error-alternate:hover {
+  border-color: var(--error-ink);
+  background: var(--error-hover);
+}
+.error-details {
+  margin-top: 20px;
+  scroll-margin-bottom: 24px;
+}
+.error-details .error-link {
+  display: block;
+  margin-top: 10px;
+}
+.certificate-dates {
+  scroll-margin-bottom: 20px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 16px;
+}
+.certificate-dates dt {
+  font-weight: 600;
+}
+.certificate-dates dd {
+  margin: 0;
+}
+@container network-failure (width <= 700px) {
+  .network-error > div {
+    padding-inline: 10%;
+  }
+}
+@container network-failure (width <= 420px) or (height <= 560px) {
+  .network-error > div {
+    margin-top: 7cqh;
+    padding-inline: 24px;
+    padding-bottom: 20px;
+  }
+  .network-symbol {
+    height: 48px;
+    margin-bottom: 5.69cqh;
+  }
+  .network-error h1 {
+    font-size: 1.5em;
+    margin-bottom: 8px;
+  }
+  .error-actions {
+    margin-top: 30px;
+  }
+  .network-error ul {
+    padding-inline-start: 24px;
+  }
+}
+@container network-failure (width <= 420px) {
+  .error-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .error-actions button {
+    padding-block: 14px;
+    border-radius: 24px;
+  }
+}

@@ -8,7 +8,8 @@ import { BoostZap } from '../tools/BoostZap'
 import { FindBar, foundInPage, findInPage } from './FindBar'
 import { useToolbarSample } from './toolbarColor'
 import { swipeHistory } from './historySwipe'
-import { ArrowLeft, CloudOff, LockKeyhole, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, TriangleAlert } from 'lucide-react'
+import { NetworkError } from './NetworkError'
 import { bookmark } from '../../shared/workspace'
 import { filePartition, localFile } from '../../shared/localFile'
 import { displayURL, documentURL, hostOf, webURL } from '../../shared/urls'
@@ -31,7 +32,7 @@ import {
 import { gripArea } from '../../shared/windowDrag'
 import { sampleGuest } from '../sidebar/useEdge'
 import { pressingRow } from '../sidebar/press'
-import { changeActivePage, guestAction, handleLink, openBar, openDocument } from './navigation'
+import { changeActivePage, guestAction, handleLink, openDocument } from './navigation'
 
 function boostStyle(boost?: Boost) {
   if (!boost?.enabled) return ''
@@ -879,44 +880,14 @@ function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']>
         </div>
       </div>
     )
-  const certificate = error.code <= -200 && error.code >= -299
-  const offline = error.code === -106
-  const Icon = certificate ? LockKeyhole : offline ? CloudOff : TriangleAlert
   return (
-    <div className="load-failed">
-      <div>
-        <Icon size={40} strokeWidth={1.5} />
-        <h1>
-          {certificate
-            ? 'Your connection isn’t private'
-            : offline
-              ? 'You’re offline'
-              : 'This site can’t be reached'}
-        </h1>
-        <p>
-          {certificate
-            ? 'The certificate for this site could not be verified.'
-            : offline
-              ? 'Check your internet connection, then try again.'
-              : 'Check the address for ' + displayURL(error.url) + ' and try again.'}
-        </p>
-        <small>{error.reason}</small>
-        <div className="row">
-          <button
-            className="primary"
-            onClick={() => {
-              // Chromium can start a new renderer on this same WebContents.
-              // Preserve its committed history and current navigation index.
-              void guestAction('reload', pageById(get(), id))
-            }}
-          >
-            Reload
-          </button>
-          <button className="secondary" onClick={() => openBar('location')}>
-            Edit Address
-          </button>
-        </div>
-      </div>
-    </div>
+    <NetworkError
+      key={error.code + error.url}
+      id={id}
+      error={error}
+      activate={() => {
+        if (current().page?.id !== id) engage(id)
+      }}
+    />
   )
 }

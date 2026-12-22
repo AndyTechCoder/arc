@@ -8,6 +8,7 @@ import { instantLinks, stopInstant } from './instantLinks'
 import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
 import { extensionMenu } from './extensionMenu'
+import { failedCertificate } from './failedCertificate'
 import { extensionMembershipChanged } from './extensionTabs'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { importArchive, cancelArchiveImport } from './archiveImport'
@@ -577,6 +578,8 @@ export function serveIPC(
       for (const { from, to } of pages) ctx.library.copyNavigation(profileId, from, to)
     },
     guest: operateGuest,
+    failedCertificate: (ctx, { id, origin, reason }) =>
+      failedCertificate(ownedGuest(ctx, id), origin, reason),
     cast,
     chooseDisplay,
     shareSources,

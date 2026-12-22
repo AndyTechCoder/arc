@@ -53,6 +53,7 @@ import { reservePage, attachPage, ownsPage, stageChild } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
 import { guestPreferences, launches, type Launch } from './guestInfo'
 import { watchResponsiveness } from './responsiveness'
+import { watchCertificateFailure } from './failedCertificate'
 
 const mac = process.platform === 'darwin'
 
@@ -561,6 +562,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   })
   watchDocument(ctx, guest, launch.pageId)
   watchResponsiveness(guest)
+  watchCertificateFailure(guest)
   if (!file) {
     watchDisplay(ctx, guest, launch.pageId)
     applyPageFilters(guest, ctx.shared, launch.profileId)

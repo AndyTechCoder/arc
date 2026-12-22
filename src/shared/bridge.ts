@@ -341,6 +341,10 @@ export interface Requests {
   siteCounts: [ID, { domain: string; count: number }[]]
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
   favicon: [{ id: number; url: string }, string | null]
+  failedCertificate: [
+    { id: number; origin: string; reason: string },
+    import('./networkFailure').CertificateInfo | undefined,
+  ]
   guest: [{ id: number; op: GuestOp; index?: number; expectedURL?: string }, PageHistory | string | void]
   linkImage: [
     { id: number; rect: { x: number; y: number; width: number; height: number } },
