@@ -458,7 +458,11 @@ test('a Little Arc move to another Profile can be cancelled and never takes cook
   expect(await d.guest('document.cookie')).toBe('signed=yes')
   expect((await d.snapshot()).spaces[1].today).toHaveLength(0)
   const closed = little.waitForEvent('close')
-  await work()
+  // An accepted transfer can dispose of the native panel before the
+  // final mouse-up acknowledgement reaches Playwright.
+  await work().catch((error) => {
+    if (!little.isClosed()) throw error
+  })
   await closed
   d.page = browser
   await d.ready('Hotel de Russie')
