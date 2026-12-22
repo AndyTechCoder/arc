@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { whenDestroyed, fromGuest, send } from './windows'
 import { appKit } from './appKit'
 import { webURL } from '../shared/urls'
+import { pictureOrigin, pictureTarget } from '../shared/arcPicture'
 import {
   placeVideo,
   resizeVideo,
@@ -125,7 +126,16 @@ class FloatingVideo {
       previous && validBox(previous.box) && validBox(previous.area)
         ? screen.getAllDisplays().find((d) => d.id === previous.screenId)
         : undefined
-    this.display = saved ?? screen.getDisplayMatching(ctx.window.getBounds())
+    const base = saved ?? screen.getDisplayMatching(ctx.window.getBounds())
+    const imported =
+      !previous && ctx.options.mode === 'browser' ? ctx.store.data.settings.videoPosition : undefined
+    const location = pictureTarget(
+      imported,
+      screen.getPrimaryDisplay().bounds.height,
+      screen.getAllDisplays(),
+      base,
+    )
+    this.display = location.display
     const prior =
       saved && previous
         ? {
@@ -134,12 +144,13 @@ class FloatingVideo {
             y: previous.box.y + saved.workArea.y - previous.area.y,
           }
         : undefined
-    return placeVideo(
+    const frame = placeVideo(
       this.display,
       this.aspect,
-      this.state.presentedWidth || this.frame?.width || 224,
+      location.width ?? (this.state.presentedWidth || this.frame?.width || 224),
       prior,
     )
+    return onScreen(pictureOrigin(frame, this.display.workArea, location), this.display)
   }
   private place(frame: Rectangle) {
     if (!this.attached || !validBox(frame)) return

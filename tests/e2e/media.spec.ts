@@ -385,6 +385,49 @@ test('the Command Bar and Extensions menu share the current video’s Picture in
 })
 
 if (process.platform === 'darwin') {
+  test('the AppKit video controls start at the imported width and corner with the current video aspect', async ({
+    desktop: d,
+  }) => {
+    await film(d)
+    await d.page.evaluate(async () => {
+      const { revision } = await window.arc.request('bootstrap', undefined)
+      window.arc.commit(revision, [
+        {
+          op: 'add',
+          path: ['settings', 'videoPosition'],
+          value: {
+            kind: 'corner',
+            corner: 'bottomLeft',
+            size: { width: 360, height: 270 },
+          },
+        },
+      ])
+    })
+    await start(d)
+    await expect.poll(() => inPicture(d)).toBe(true)
+    const control = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+    await expect.poll(() => !!control()).toBe(true)
+    const overlay = control()!
+    await expect(overlay.getByRole('button', { name: 'Pause' })).toBeVisible()
+    const area = await d.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+    const holder = await d.app.browserWindow(overlay)
+    const height = Math.round((360 * 166) / 300)
+    try {
+      await expect
+        .poll(() => holder.evaluate((win) => win.getBounds()))
+        .toEqual({
+          x: area.x + 10,
+          y: area.y + area.height - 10 - height,
+          width: 360,
+          height,
+        })
+    } finally {
+      await holder.dispose()
+    }
+    await overlay.getByRole('button', { name: 'Minimize' }).click()
+    await expect.poll(() => inPicture(d)).toBe(false)
+  })
+
   test('the AppKit video controls stay attached to Chromium, minimize without pausing and return to the source tab', async ({
     desktop: d,
   }, info) => {

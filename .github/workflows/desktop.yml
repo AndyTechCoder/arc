@@ -338,6 +338,12 @@ jobs:
       - name: Check Command-wheel on the attached video player
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test pictureControls.spec.ts media.spec.ts -g 'Command-wheel|AppKit video controls' --retries=0 --output=test-wheel
+      - name: Check the floating window preference after Switch
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        run: node_modules/.bin/playwright test arcSwitch.spec.ts -g 'Mini Player placement' --retries=0 --output=test-placement
+      - name: Check the JSON viewer with the native keyboard and site policy
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        run: node_modules/.bin/playwright test jsonFormatter.spec.ts --retries=0 --output=test-json
       - name: Check PDF preferences and attachment navigation
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test pdfDocuments.spec.ts --retries=0 --output=test-pdf
@@ -357,6 +363,8 @@ jobs:
             test-bg/**/error-context.md
             test-zoom/**/error-context.md
             test-wheel/**/error-context.md
+            test-placement/**/error-context.md
+            test-json/**/error-context.md
             test-pdf/**/error-context.md
             test-downloads/**/error-context.md
           retention-days: 7

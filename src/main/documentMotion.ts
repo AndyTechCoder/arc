@@ -15,6 +15,7 @@ import {
   type DocumentPicture,
 } from '../shared/documentPicture'
 import { appKit } from './appKit'
+import { pictureOrigin, pictureTarget } from '../shared/arcPicture'
 import { fromGuest, type WindowContext } from './windows'
 
 const key = 'LastDocumentPIPPosition'
@@ -36,12 +37,27 @@ export function placeDocument(
     saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)
       ? screen.getAllDisplays().find((d) => d.id === saved.display)
       : undefined
-  const work = (display ?? screen.getDisplayMatching(cached ?? ctx.window.getBounds())).workArea
+  const base = display ?? screen.getDisplayMatching(cached ?? ctx.window.getBounds())
+  const imported =
+    !request.initial && !cached && !saved && ctx.options.mode === 'browser'
+      ? ctx.store.data.settings.documentPosition
+      : undefined
+  const placement = pictureTarget(
+    imported,
+    screen.getPrimaryDisplay().bounds.height,
+    screen.getAllDisplays(),
+    base,
+  )
+  const work = placement.display.workArea
   const frame = documentFrame(work, request, cached)
   // A site keeps its own requested content size. Only a relative position,
   // without a host or tab ID, can follow a manually moved panel across tabs.
-  if (display && saved) {
-    const next = documentLanding({ ...frame, x: work.x + saved.x, y: work.y + saved.y }, work)
+  if ((display && saved) || imported) {
+    const desired =
+      display && saved
+        ? { ...frame, x: work.x + saved.x, y: work.y + saved.y }
+        : pictureOrigin(frame, work, placement)
+    const next = documentLanding(desired, work)
     frame.x = next.x
     frame.y = next.y
   }

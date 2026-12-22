@@ -238,6 +238,8 @@ export interface Preferences {
   portrait: { mode: 'site' | 'color' | 'theme' | 'wallpaper'; value: number; watermark: boolean }
   routes: Route[]
   pictureInPicture: boolean
+  videoPosition?: import('./arcPicture').ArcPicturePosition
+  documentPosition?: import('./arcPicture').ArcPicturePosition
   blockAds: boolean
   blockTrackers: boolean
   blockCookieBanners: boolean

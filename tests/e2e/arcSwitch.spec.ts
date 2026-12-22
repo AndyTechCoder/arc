@@ -984,3 +984,70 @@ test('reviewing saved sidebars changes only the preview and recovers from a dama
   expect(await readFile(join(root, broken), 'utf8')).toBe('{')
   expect(JSON.stringify(data)).not.toContain(root)
 })
+
+test('Switch previews Mini Player placement and opens a call in the imported corner at the site’s requested size', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Floating windows')
+  writeArcFolder(root)
+  const position = (corner: string) =>
+    Buffer.from(JSON.stringify({ screen: { _0: { [corner]: {} }, _1: [480, 270], _2: 0 } })).toString(
+      'base64',
+    )
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const raw =
+    '<plist version="1.0"><dict><key>LastVideoPIPPosition</key><data>' +
+    position('bottomLeft') +
+    '</data><key>LastDocumentPIPPosition</key><data>' +
+    position('topLeft') +
+    '</data></dict></plist>'
+  await writeFile(plist, raw)
+  await folderPicker(d, root)
+  const p = d.page
+  await p.getByLabel('Continue', { exact: true }).click()
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await expect(dialog.getByText('Choose your Profiles')).toBeVisible()
+  await button(d, 'Continue').click()
+  const pref = dialog.getByRole('checkbox', { name: /Arc preferences/ })
+  if (!(await pref.isChecked())) await pref.check()
+  const summary = dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' })
+  await summary.click()
+  await expect(dialog.getByText('Mini Video Player · Bottom left · 480 × 270 pt')).toBeVisible()
+  await expect(dialog.getByText('Floating call window · Top left · 480 × 270 pt')).toBeVisible()
+  expect((await d.snapshot()).settings.videoPosition).toBeUndefined()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  expect(await readFile(plist, 'utf8')).toBe(raw)
+  expect((await d.snapshot()).settings.videoPosition).toMatchObject({
+    kind: 'corner',
+    corner: 'bottomLeft',
+  })
+  await d.restart()
+  expect((await d.snapshot()).settings.documentPosition).toMatchObject({
+    kind: 'corner',
+    corner: 'topLeft',
+  })
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const area = await d.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+  const [panel] = await Promise.all([
+    d.app.waitForEvent('window', {
+      predicate: async (w) => {
+        await w.waitForURL(/document-picture\.html/, { timeout: 7000 })
+        return true
+      },
+    }),
+    d.guest('documentPictureInPicture.requestWindow({width:360,height:210}).then(()=>true)'),
+  ])
+  const holder = await d.app.browserWindow(panel)
+  try {
+    await expect
+      .poll(() => holder.evaluate((w) => w.getBounds()))
+      .toEqual({ x: area.x + 10, y: area.y + 10, width: 360, height: 242 })
+  } finally {
+    await holder.dispose()
+  }
+})

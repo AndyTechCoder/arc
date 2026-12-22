@@ -1,4 +1,5 @@
 import { archivePeriod } from '../../shared/workspace'
+import { pictureDescription, readArcPicture, type ArcPicturePosition } from '../../shared/arcPicture'
 import type { Preferences, Profile } from '../../shared/types'
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
@@ -42,6 +43,9 @@ const keys = new Set<string>([
   'windowRestorationSetting',
   'translateNeverHosts',
   'autoPipDisabledForHosts',
+  'LastVideoPIPPosition',
+  'LastDocumentPIPPosition',
+  'LastPiPPosition',
   'topAppsBadgingDisabledHosts',
   'defaultNoteDocumentApp',
 ])
@@ -51,6 +55,8 @@ const names: Partial<Record<keyof Preferences, string>> = {
   warnBeforeQuit: 'Warn before quitting',
   littleArc: 'Open external links in Little Arc',
   pictureInPicture: 'Automatic Picture in Picture',
+  videoPosition: 'Mini Video Player',
+  documentPosition: 'Floating call window',
   folderPreview: 'Folder previews',
   recentPreview: 'Recent page previews',
   dragFromTop: 'Drag from top edge',
@@ -85,6 +91,8 @@ const names: Partial<Record<keyof Preferences, string>> = {
 export function preferenceLabels(settings: Partial<Preferences>) {
   return Object.entries(settings).map(([k, value]) => {
     const name = names[k as keyof Preferences] ?? k
+    if ((k === 'videoPosition' || k === 'documentPosition') && value)
+      return name + ' · ' + pictureDescription(value as ArcPicturePosition)
     const detail =
       typeof value === 'boolean'
         ? value
@@ -152,6 +160,10 @@ export function decodePreferences(bytes?: Buffer) {
     const enabled = extra.get(name)
     if (typeof enabled === 'boolean') settings[key] = negative ? !enabled : enabled
   }
+  const videoPosition = readArcPicture(extra.get('LastVideoPIPPosition') ?? extra.get('LastPiPPosition'))
+  if (videoPosition) settings.videoPosition = videoPosition
+  const documentPosition = readArcPicture(extra.get('LastDocumentPIPPosition'))
+  if (documentPosition) settings.documentPosition = documentPosition
   const previews: Partial<Preferences> = {}
   for (const [k, v] of previewToggles) {
     const enabled = extra.get(v)
