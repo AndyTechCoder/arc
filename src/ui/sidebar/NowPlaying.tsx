@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Mic, MicOff, PictureInPicture2, Video, VideoOff, X } from 'lucide-react'
 import type { ID, Page } from '../../shared/types'
 import type { MediaStatus } from '../../shared/bridge'
 import { maxPlayers, playerStack, type PlaybackAction } from '../../shared/nowPlaying'
 import { findPage } from '../../shared/workspace'
-import { current, get, liveViews, pageById, update, type BrowserState } from '../store'
+import { current, get, liveViews, pageById, update, useUI, type BrowserState } from '../store'
 import { Favicon } from '../common/Icons'
 import { IconButton } from '../common/Controls'
 import { focusTab, guestAction } from '../browser/navigation'
@@ -203,6 +203,83 @@ function PlaybackButtons({
   )
 }
 
+function TrackTitle({ open, title, show }: { open: boolean; title: string; show: () => void }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const animate = useUI((s) => s.data.settings.animations)
+  useLayoutEffect(() => {
+    if (!open || !animate || !title) return
+    const box = button.current!
+    const label = box.querySelector('span')!
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+    let motion: Animation | undefined
+    let edges: Animation | undefined
+    let width = 0
+    function reset() {
+      motion?.cancel()
+      edges?.cancel()
+      motion = edges = undefined
+      delete label.dataset.repeat
+      label.style.removeProperty('--track-step')
+    }
+    function layout() {
+      const available = box.getBoundingClientRect().width
+      const natural = label.getBoundingClientRect().width
+      if (reduce.matches || !available || natural <= available) return reset()
+      // The stack changes width while it unfolds. A changing clip alone
+      // shouldn't restart the title, or interrupt its initial pause.
+      if (motion && width === natural) return
+      reset()
+      width = natural
+      const rtl = getComputedStyle(box).direction === 'rtl'
+      const distance = width + 28
+      const rest = 1200
+      const duration = rest + (1000 * distance) / 32
+      label.dataset.repeat = title
+      label.style.setProperty('--track-step', distance + 'px')
+      const start = { transform: 'translateX(0px)' }
+      motion = label.animate(
+        [
+          start,
+          { ...start, offset: rest / duration },
+          { transform: 'translateX(' + (rtl ? distance : -distance) + 'px)' },
+        ],
+        {
+          duration,
+          iterations: Infinity,
+          id: 'media-title',
+        },
+      )
+      // Keep the first character fully visible while the title rests.
+      const clear = { maskPosition: rtl ? '0% 0, 0% 0' : '100% 0, 100% 0' }
+      const both = { maskPosition: '0% 0, 100% 0' }
+      edges = box.animate(
+        [
+          clear,
+          { ...clear, offset: rest / duration },
+          { ...both, offset: (rest + 250) / duration },
+          { ...both, offset: 1 - 250 / duration },
+          clear,
+        ],
+        { duration, iterations: Infinity, id: 'media-edges' },
+      )
+    }
+    const observer = new ResizeObserver(layout)
+    observer.observe(box)
+    reduce.addEventListener('change', layout)
+    layout()
+    return () => {
+      observer.disconnect()
+      reduce.removeEventListener('change', layout)
+      reset()
+    }
+  }, [open, animate, title])
+  return (
+    <button className="truncate" ref={button} dir="auto" aria-label={title} onClick={show}>
+      <span>{title}</span>
+    </button>
+  )
+}
+
 export function NowPlaying({ players }: { players: Player[] }) {
   const [open, setOpen] = useState(false)
   const [drawer, setDrawer] = useState<ID>()
@@ -264,9 +341,7 @@ export function NowPlaying({ players }: { players: Player[] }) {
             data-page={id}
           >
             <div className="track-title" inert={!open}>
-              <button className="truncate" onClick={show}>
-                {page.title || media.title}
-              </button>
+              <TrackTitle open={open} title={page.title || media.title} show={show} />
               {media.video && !media.call && (
                 <IconButton
                   label="Open Picture in Picture"

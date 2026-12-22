@@ -337,7 +337,7 @@ jobs:
         run: node_modules/.bin/playwright test downloadProgress.spec.ts downloads.spec.ts automaticDownloads.spec.ts --retries=0 --output=test-downloads
       - name: Check Command-wheel on the attached video player
         if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test pictureControls.spec.ts media.spec.ts -g 'Command-wheel|AppKit video controls' --retries=0 --output=test-wheel
+        run: node_modules/.bin/playwright test pictureControls.spec.ts media.spec.ts -g 'Command-wheel|AppKit video controls|Mini Player scrolls|Mini Player remeasures' --retries=0 --output=test-wheel
       - name: Check the floating window preference after Switch
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test arcSwitch.spec.ts -g 'Mini Player placement' --retries=0 --output=test-placement

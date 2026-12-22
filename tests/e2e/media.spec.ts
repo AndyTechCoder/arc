@@ -538,3 +538,95 @@ if (process.platform === 'darwin') {
     expect(await d.guest('document.querySelector("video").paused')).toBe(false)
   })
 }
+
+test('Mini Player scrolls only overflowing titles, rests at the start and follows the original live tab', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await play(d)
+  const name = 'Night Train from Rome to Florence — the evening edition'
+  await d.guest('document.title=' + JSON.stringify(name))
+  await expect(p.locator('.side-row.current .row-title')).toContainText('Night Train from Rome')
+  await start(d)
+  const card = p.locator('.mini-player')
+  const title = card.locator('.track-title button.truncate')
+  const label = title.locator('span')
+  const animate = () => label.evaluate((el) => el.getAnimations().some((a) => a.id === 'media-title'))
+  const sample = (ms: number) =>
+    title.evaluate((el, ms) => {
+      const animations = el.getAnimations({ subtree: true }).filter((a) => a.id.startsWith('media-'))
+      for (const a of animations) {
+        a.pause()
+        const duration = Number(a.effect!.getTiming().duration)
+        a.currentTime = ms < 0 ? duration + ms : ms
+      }
+      const text = el.querySelector('span')!
+      const style = getComputedStyle(text)
+      return {
+        x: new DOMMatrixReadOnly(style.transform).m41,
+        gap: parseFloat(style.getPropertyValue('--track-step')) - text.getBoundingClientRect().width,
+        direction: style.direction,
+        animations: animations.length,
+      }
+    }, ms)
+  await expect.poll(animate).toBe(false)
+  await card.hover()
+  await expect(title).toHaveAccessibleName(name)
+  await expect.poll(animate).toBe(true)
+  expect(await sample(900)).toMatchObject({ x: 0, direction: 'ltr', animations: 2, gap: 28 })
+  await d.snap(info.outputPath('player-title-start.png'))
+  expect((await sample(2200)).x).toBeCloseTo(-32, 1)
+  await d.snap(info.outputPath('player-title-running.png'))
+  expect((await sample(-50)).x).toBeCloseTo(-(await label.boundingBox())!.width - 26.4, 1)
+  await d.snap(info.outputPath('player-title-ending.png'))
+  await p.mouse.move(900, 200)
+  await expect.poll(animate).toBe(false)
+  await card.hover()
+  await expect.poll(animate).toBe(true)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(animate).toBe(false)
+  await expect(title).toHaveCSS('text-overflow', 'ellipsis')
+  await expect(title).toHaveAccessibleName(name)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect.poll(animate).toBe(true)
+  const rtl = 'قطار الليل من روما إلى فلورنسا وإلى المدن الساحلية البعيدة'
+  await d.guest('document.title=' + JSON.stringify(rtl), '.page-frame.sleep webview')
+  await expect(title).toHaveAccessibleName(rtl)
+  await expect.poll(animate).toBe(true)
+  expect(await sample(2200)).toMatchObject({ direction: 'rtl', x: 32 })
+  await d.snap(info.outputPath('player-title-rtl.png'))
+  await title.click()
+  await d.ready(rtl)
+  await expect(card).toHaveCount(0)
+  expect(await d.guest('document.querySelector("audio").paused')).toBe(false)
+})
+
+test('Mini Player remeasures the title after sidebar resizing and track changes', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await play(d)
+  await start(d)
+  const card = p.locator('.mini-player')
+  const title = card.locator('.track-title button.truncate')
+  await card.hover()
+  await expect(title).toBeVisible()
+  await expect(title.locator('[data-repeat]')).toHaveCount(0)
+  const name = 'Night Train — Rome to Florence'
+  await d.guest('document.title=' + JSON.stringify(name), '.page-frame.sleep webview')
+  await expect(title.locator('[data-repeat]')).toHaveCount(1)
+  const grip = (await p.getByRole('separator', { name: 'Resize Sidebar' }).boundingBox())!
+  const x = grip.x + grip.width / 2
+  await p.mouse.move(x, 180)
+  await p.mouse.down()
+  await p.mouse.move(x + 150, 180, { steps: 10 })
+  await p.mouse.up()
+  await card.hover()
+  await expect(title).toHaveAccessibleName(name)
+  await expect(title.locator('[data-repeat]')).toHaveCount(0)
+  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
