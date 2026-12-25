@@ -82,7 +82,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   performance:
     'always keep these sites active exceptions sleep inactive tabs memory saver task manager energy battery saver mode power charging unplugged',
   languages:
-    'preferred languages add websites translate translation spell check spelling language packs',
+    'preferred languages add websites automatically translate pages translation never offer sites spell check spelling language packs',
   downloads: 'folder ask save location files',
   accessibility:
     'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs',

@@ -717,7 +717,9 @@ export function pageMenu(
       print,
       command('Cast…', 'cast'),
       {
-        label: 'Translate to ' + languageName(targetLanguage(ctx.store.data.settings, app.getLocale())),
+        label:
+          'Translate to ' +
+          languageName(targetLanguage(ctx.store.data.settings, app.getLocale(), profile)),
         enabled: !!webURL(url),
         click: () => {
           if (!guest.isDestroyed() && guest.getURL() === url)

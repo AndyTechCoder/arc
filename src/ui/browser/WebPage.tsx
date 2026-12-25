@@ -4,7 +4,7 @@ import { zoomForPage } from '../../shared/pageZoom'
 import { developer } from './site'
 import { mountPage, nativeBoost } from './nativePage'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { disposeTranslation, translateBatch } from './translate'
+import { considerTranslation, disposeTranslation, translateBatch } from './translate'
 import { HoverCard } from './HoverCard'
 import { PermissionCard } from './PermissionCard'
 import { BoostZap } from '../tools/BoostZap'
@@ -455,6 +455,19 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const pinned = !!page?.home
   const active = useUI((s) => current(s).page?.id === id)
   const focused = useUI((s) => (s.focused ? s.focusRevision : undefined))
+  const languageDocument = runtime?.language?.document
+  useEffect(() => {
+    if (
+      active &&
+      visible &&
+      doc &&
+      focused !== undefined &&
+      languageDocument &&
+      !runtime?.elsewhere &&
+      runtime?.hasDocument
+    )
+      considerTranslation(id, languageDocument)
+  }, [active, visible, doc, focused, id, languageDocument, runtime?.elsewhere, runtime?.hasDocument])
   const floating = useUI((s) => s.edge && visible)
   useEffect(() => {
     if (doc) void doc.view.send('floating-sidebar', floating).catch(() => {})

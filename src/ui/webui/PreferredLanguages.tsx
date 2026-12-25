@@ -127,7 +127,7 @@ export function LanguagePicker({ available, save, close, title = 'Add languages'
 
 export function PreferredLanguages({ profile }: Pick<SectionProps, 'profile'>) {
   const locale = navigator.language
-  const target = useUI((s) => targetLanguage(s.data.settings, locale))
+  const target = useUI((s) => targetLanguage(s.data.settings, locale, profile))
   const [open, show] = useState(false)
   const list = preferredLanguages(profile.webLanguages, locale)
   const available = webLanguages.filter((code) => !list.includes(code))

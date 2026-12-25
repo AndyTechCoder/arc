@@ -3,6 +3,7 @@ import {
   languageName,
   targetLanguage,
   translationRoute,
+  translationPolicy,
   type PageLanguage,
   type TranslationBatch,
   type TranslationTask,
@@ -123,25 +124,53 @@ export function original(id: string, announce = true) {
   if (announce) toast('Translated back to ' + languageName(language.code))
 }
 
-export function defaultLanguage(s: BrowserState = get()) {
-  return targetLanguage(s.data.settings, navigator.language)
+function profileForPage(s: BrowserState, page?: Page) {
+  const id = page && s.awake[page.id]?.profileId
+  return s.data.profiles.find((p) => p.id === id) ?? current(s).profile
+}
+export function defaultLanguage(s: BrowserState = get(), page = current(s).page) {
+  return targetLanguage(s.data.settings, navigator.language, profileForPage(s, page))
+}
+function policy(s: BrowserState, page: Page) {
+  const code = s.awake[page.id]?.language?.code
+  const host = webURL(page.url)?.hostname
+  if (code && host)
+    return translationPolicy(s.data.settings, profileForPage(s, page), code, host, navigator.language)
+  return undefined
 }
 export function translationAvailable(s: BrowserState, page?: Page) {
   const lang = page && s.awake[page.id]?.language
-  const host = page && webURL(page.url)?.hostname
-  return !!(
-    host &&
-    lang?.code &&
-    (lang.translated ||
-      lang.pending ||
-      (lang.code !== defaultLanguage(s) && !s.data.settings.translateNeverHosts.includes(host)))
-  )
+  return !!(page && lang && webURL(page.url) && (lang.translated || lang.pending || policy(s, page)))
 }
 
-export async function translate(page: Page, to = defaultLanguage()) {
+// A restored or background page has to become the active, visible
+// document first. Do this once per document so that Use Original, Cancel
+// and failed downloads stick across focus changes and tab switches.
+export function considerTranslation(id: string, document: string) {
+  const s = get()
+  const { page, status } = current(s)
+  const lang = status?.language
+  if (
+    page?.id !== id ||
+    !s.focused ||
+    lang?.document !== document ||
+    lang.checked ||
+    !lang.code ||
+    !profileForPage(s, page).translation?.automatic ||
+    status?.elsewhere ||
+    !liveViews.has(id)
+  )
+    return
+  const choice = policy(s, page)
+  set(id, document, { checked: true })
+  if (!lang.pending && !lang.translated && choice?.automatic && s.options.mode !== 'incognito')
+    void translate(page, choice.target, true)
+}
+
+export async function translate(page: Page, to = defaultLanguage(get(), page), automatic = false) {
   const lang = get().awake[page.id]?.language
   if (!lang || !webURL(page.url)) return toast('Translation error (page unavailable)')
-  if (get().panel?.kind === 'translate') dismiss()
+  if (!automatic && get().panel?.kind === 'translate') dismiss()
   let from = lang.code
   if (!from) {
     const { languages } = await import('../../shared/languages')
@@ -161,7 +190,7 @@ export async function translate(page: Page, to = defaultLanguage()) {
   disposeTranslation(page.id)
   const job = crypto.randomUUID()
   sessions.set(page.id, { job, document: lang.document, from, to })
-  set(page.id, lang.document, { pending: to, translated: undefined, code: from })
+  set(page.id, lang.document, { pending: to, translated: undefined, code: from, checked: true })
   void send(page.id, { op: 'begin', document: lang.document, job })
 }
 

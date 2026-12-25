@@ -178,6 +178,7 @@ export interface Profile {
   pageFonts?: import('./pageFonts').PageFonts
   activeSites?: string[]
   webLanguages?: string[]
+  translation?: import('./languages').TranslationRules
   blockedPermissions?: string[]
   allowPopups?: boolean
   ignoreCacheHosts?: string[]

@@ -204,6 +204,8 @@ To let sites adapt to your Space, enable **Settings → Advanced → Allow websi
 
 On a foreign-language page, choose **Translation Available** under the URL, then **Translate**. Use **Options** to change languages or stop seeing prompts for the site. **Use Original** restores the page. The browser downloads language packs from Mozilla on demand and translates locally. [How translation handles your data](docs/privacy.md#page-translation).
 
+In **More Settings → Languages**, choose the destination and add languages to **Automatically translate these languages** or **Never offer to translate these languages**. Each Profile has its own choices. New pages translate when you bring them forward. Choose **Use Original** to keep that document in its original language until the next load. Imported automatic pairs start off. Click **Enable** beside each pair you want to use.
+
 Use ⌃D or the Developer Mode switch in Site Settings. The choice follows that exact hostname through HTTP and HTTPS and across ports within the current Profile. Localhost, its subdomains and 127.0.0.1 start in Developer Mode. Site permissions stay separate for each origin.
 
 In Developer Mode, JSON responses open as a collapsible tree. **Raw** shows the original text. ⌘-click a disclosure triangle to expand or collapse siblings. Use **More Settings → System → JSON Formatter in Developer Mode** to choose a theme or turn it off for this Profile. While the viewer is active, the DevTools console has a `json` value for the response.

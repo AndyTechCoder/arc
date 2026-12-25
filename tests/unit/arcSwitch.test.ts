@@ -169,6 +169,14 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.deepEqual(saved.profiles[1].webLanguages, ['de-CH', 'fr-CA', 'it'])
   assert.equal(saved.profiles[0].webLanguages, undefined)
   assert.equal(plain.data.profiles[1].webLanguages, undefined)
+  assert.deepEqual(saved.profiles[1].translation, {
+    target: 'de',
+    never: ['de', 'it'],
+    sites: ['studio.example'],
+    suggestions: { fr: 'de' },
+  })
+  assert.equal(saved.profiles[0].translation, undefined)
+  assert.equal(plain.data.profiles[1].translation, undefined)
   assert.equal(saved.profiles[1].downloadPDFs, true)
   assert.equal(saved.profiles[0].downloadPDFs, undefined)
   assert.deepEqual(saved.profiles[1].blockedPermissions, ['automatic-downloads'])

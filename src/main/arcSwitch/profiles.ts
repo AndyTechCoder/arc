@@ -6,6 +6,7 @@ import { type SwitchExtension } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
+import { languageCode, type TranslationRules } from '../../shared/languages'
 import { languageOrder } from '../../shared/webLanguages'
 import { activeSites } from '../../shared/activeSites'
 import { familyName, fontSize, type PageFonts } from '../../shared/pageFonts'
@@ -263,6 +264,51 @@ export function validHost(value: unknown) {
     ? host
     : undefined
 }
+// Only accept complete language codes from Chromium's preferences. The
+// DOM detector is deliberately more forgiving of author-written markup.
+function modelCode(raw: unknown) {
+  const language = string(raw)
+  if (/^zh[-_]han[st]$/i.test(language)) return languageCode(language)
+  return languageCode(languageOrder([language])[0])
+}
+function translationPreferences(prefs: Dict) {
+  const rules: TranslationRules = {}
+  if (dict(prefs.translate).enabled === false) rules.disabled = true
+  const to = modelCode(prefs.translate_recent_target)
+  if (to) rules.target = to
+  const blocked = new Set<string>()
+  for (const raw of list(prefs.translate_blocked_languages).slice(0, 512)) {
+    const code = modelCode(raw)
+    if (code) blocked.add(code)
+  }
+  if (blocked.size) rules.never = [...blocked]
+  const exceptions = prefs.translate_site_blocklist_with_time
+  const sites = new Set<string>()
+  for (const raw of (exceptions === undefined
+    ? list(prefs.translate_site_blocklist)
+    : Object.keys(dict(exceptions))
+  ).slice(0, 2000)) {
+    const host = validHost(string(raw).toLowerCase())
+    if (host) sites.add(host)
+  }
+  if (sites.size) rules.sites = [...sites]
+  // These rules can start model downloads. Retain the requested pairs,
+  // but leave each off until the owner enables it in this Profile.
+  const ambiguous = new Set<string>()
+  const pairs: Record<string, string> = {}
+  for (const [source, destination] of Object.entries(dict(prefs.translate_allowlists)).slice(0, 512)) {
+    const from = modelCode(source),
+      target = modelCode(destination)
+    if (!from || !target || from === target || blocked.has(from) || ambiguous.has(from)) continue
+    if (pairs[from] && pairs[from] !== target) {
+      delete pairs[from]
+      ambiguous.add(from)
+    } else pairs[from] = target
+  }
+  if (Object.keys(pairs).length) rules.suggestions = pairs
+  if (Object.keys(rules).length) return rules
+  return undefined
+}
 export function profilePreferences(
   prefs: Dict,
   secure: Dict,
@@ -396,6 +442,11 @@ export function profilePreferences(
   )
   if (order.length) {
     changes.webLanguages = order
+    count++
+  }
+  const translation = translationPreferences(prefs)
+  if (translation) {
+    changes.translation = translation
     count++
   }
   const web = dict(dict(prefs.webkit).webprefs)

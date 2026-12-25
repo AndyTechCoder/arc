@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { CircleUserRound, ExternalLink, FolderOpen, X } from 'lucide-react'
+import { CircleUserRound, ExternalLink, FolderOpen } from 'lucide-react'
 import { defaultZoom, setDefaultZoom, zoomLabel, zoomSteps } from '../../shared/pageZoom'
 import { savingPower } from '../../shared/battery'
-import { languageName, languages, targetLanguage } from '../../shared/languages'
+import { TranslationOptions } from './TranslationRules'
 import type { Appearance } from '../../shared/types'
 import type { JsonDisplay } from '../../shared/jsonDocument'
 import { exportFile } from '../setup/Import'
@@ -82,7 +82,6 @@ function Downloads({ profile: p }: SectionProps) {
   )
 }
 function Languages({ profile }: SectionProps) {
-  const prefs = useUI((s) => s.data.settings)
   const [bytes, size] = useState(0)
   useEffect(() => {
     void request('translationStorage', {}).then(size, notifyError)
@@ -94,51 +93,7 @@ function Languages({ profile }: SectionProps) {
         <Setting label="Check for spelling errors when you type text on web pages" name="spellcheck" />
       </Group>
       <Group title="Translation">
-        <Row
-          label="Translate into this language"
-          detail="Translation runs on this device. Arc downloads language packs from Mozilla when you first use them."
-        >
-          <select
-            aria-label="Translate into this language"
-            value={prefs.translateTarget}
-            onChange={(e) => preference('translateTarget', e.target.value)}
-          >
-            <option value="">
-              Automatic ({languageName(targetLanguage({ translateTarget: '' }, navigator.language))})
-            </option>
-            {languages.map((code) => (
-              <option key={code} value={code}>
-                {languageName(code)}
-              </option>
-            ))}
-          </select>
-        </Row>
-        <Row
-          label="Never offer to translate these sites"
-          detail={!prefs.translateNeverHosts.length ? 'No sites added' : undefined}
-        >
-          {prefs.translateNeverHosts.length > 0 && (
-            <button className="ws-button" onClick={() => preference('translateNeverHosts', [])}>
-              Reset
-            </button>
-          )}
-        </Row>
-        {prefs.translateNeverHosts.map((site) => (
-          <Row key={site} label={site}>
-            <button
-              className="ws-round"
-              aria-label={'Remove ' + site}
-              onClick={() =>
-                preference(
-                  'translateNeverHosts',
-                  prefs.translateNeverHosts.filter((v) => v !== site),
-                )
-              }
-            >
-              <X size={18} />
-            </button>
-          </Row>
-        ))}
+        <TranslationOptions key={profile.id} profile={profile} />
         {bytes > 0 && (
           <Row
             label="Downloaded language packs"

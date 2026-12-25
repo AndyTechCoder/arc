@@ -71,6 +71,14 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect(data.spaces.every((s) => s.activeId === null)).toBe(true)
   expect(data.spaces[0].theme.colors).toEqual(['#f7a342', '#69b3de'])
   expect(data.profiles.map((p) => p.name)).toEqual(['Home', 'Studio'])
+  expect(data.profiles[0].translation).toBeUndefined()
+  expect(data.profiles[1].webLanguages).toEqual(['de-CH', 'fr-CA', 'it'])
+  expect(data.profiles[1].translation).toEqual({
+    target: 'de',
+    never: ['de', 'it'],
+    sites: ['studio.example'],
+    suggestions: { fr: 'de' },
+  })
   const search = (profileId: string) =>
     d.page.evaluate(
       (profileId) => window.arc.request('history', { profileId, query: 'Botanico' }),

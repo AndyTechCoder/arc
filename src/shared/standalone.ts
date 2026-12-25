@@ -38,6 +38,11 @@ export function separateWorkspace(
     profile.defaultZoom = parent.defaultZoom
     if (parent.pageFonts) profile.pageFonts = structuredClone(parent.pageFonts)
     if (parent.webLanguages?.length) profile.webLanguages = parent.webLanguages.slice(0, 1)
+    if (parent.translation) {
+      // Preserve exclusions but never fetch models automatically in a private window.
+      const { disabled, target, never, sites } = parent.translation
+      profile.translation = { disabled, target, never: never?.slice(), sites: sites?.slice() }
+    }
     if (parent.blockedPermissions) profile.blockedPermissions = [...parent.blockedPermissions]
     profile.searches = structuredClone(parent.searches)
     profile.siteSearchSpace = parent.siteSearchSpace

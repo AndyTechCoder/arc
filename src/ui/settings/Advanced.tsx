@@ -1,30 +1,43 @@
 import { useEffect, useState } from 'react'
 import { keyFor, shortcutText } from '../../shared/commands'
-import { languageName, languages, targetLanguage } from '../../shared/languages'
-import { isMac, notifyError, request, toast, useUI } from '../store'
+import { languageName, languages, targetLanguage, resetTranslationRules } from '../../shared/languages'
+import { current, patchWorkspace, isMac, notifyError, request, toast, useUI } from '../store'
 import { Toggle } from '../common/Controls'
 import { settings } from '../browser/actions'
 import { exportFile } from '../setup/Import'
 import { Card, Choice, preference, Row, Sheet } from './Fields'
 
-function LanguageSheet() {
+function LanguageSheet({ id }: { id?: string }) {
   const prefs = useUI((s) => s.data.settings)
+  const profile = useUI((s) => (id ? s.data.profiles.find((p) => p.id === id) : current(s).profile))
   const [bytes, setBytes] = useState(0)
   const close = () => settings('Advanced')
   useEffect(() => {
     void request('translationStorage', {}).then(setBytes, notifyError)
   }, [])
+  useEffect(() => {
+    if (!profile) settings('Advanced')
+  }, [profile])
+  if (!profile) return null
   return (
     <Sheet title="Language Settings" close={close} width={520}>
       <Card>
         <Row
           label="Translate pages to"
-          help="Translation runs on this device. On first use, Arc downloads language packs from Mozilla."
+          help={
+            profile.name +
+            ' · On first use, Arc downloads language packs from Mozilla. Translation runs on this device.'
+          }
         >
           <Choice
             label="Translate pages to"
-            value={prefs.translateTarget}
-            onChange={(value) => preference('translateTarget', value)}
+            value={profile.translation?.target ?? prefs.translateTarget}
+            onChange={(value) =>
+              patchWorkspace((d) => {
+                const p = d.profiles.find((p) => p.id === profile.id)
+                if (p) (p.translation ??= {}).target = value
+              })
+            }
           >
             <option value="">
               Automatic ({languageName(targetLanguage({ translateTarget: '' }, navigator.language))})
@@ -196,7 +209,10 @@ export function Advanced() {
         <button
           className="pref-button"
           onClick={() => {
-            preference('translateNeverHosts', [])
+            patchWorkspace((data) => {
+              data.settings.translateNeverHosts = []
+              for (const p of data.profiles) resetTranslationRules(p)
+            })
             toast('Translation prompts reset')
           }}
         >
@@ -206,7 +222,9 @@ export function Advanced() {
           Export Data
         </button>
       </div>
-      {s.settingsSection === 'Advanced/Languages' && <LanguageSheet />}
+      {s.settingsSection.split('/')[1] === 'Languages' && (
+        <LanguageSheet id={s.settingsSection.split('/')[2]} />
+      )}
     </>
   )
 }

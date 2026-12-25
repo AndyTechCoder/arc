@@ -95,7 +95,15 @@ export function settings(section = 'Account') {
     update((s) => {
       s.settingsSection = section
     })
-  else void request('openWindow', { mode: 'settings', section })
+  else {
+    // The Settings window is reused even after switching Spaces. Carry
+    // the Profile that opened this sheet with the destination.
+    if (section === 'Advanced/Languages' && get().options.mode !== 'incognito') {
+      const { status, profile } = current()
+      section += '/' + (status?.profileId ?? profile.id)
+    }
+    void request('openWindow', { mode: 'settings', section })
+  }
 }
 
 export function library(section: LibrarySection) {

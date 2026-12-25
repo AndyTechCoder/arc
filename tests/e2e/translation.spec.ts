@@ -1,5 +1,6 @@
-import { expect, test } from './browser'
-import { pick } from './nativeMenu'
+import { expect, test, type Desktop } from './browser'
+import { addStudioProfile } from './studio'
+import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { copyFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import models from '../../src/main/translation-models.json' with { type: 'json' }
@@ -26,14 +27,12 @@ test('Translation Available stays within the 36 point pill and can be suppressed
   await pick(d, bubble.getByText('Options'), ['Never Translate This Site'], false, 'left')
   await expect(button).toHaveCount(0)
   await expect(bubble).toHaveCount(0)
-  expect((await d.snapshot()).settings.translateNeverHosts).toEqual(['127.0.0.1'])
+  expect((await d.snapshot()).profiles[0].translation?.sites).toEqual(['127.0.0.1'])
   await d.restart()
   await d.ready('Jardin de Paris')
   await expect(d.page.locator('.translation-available')).toHaveCount(0)
 })
-test('a real local language pack translates, observes changes, then restores the live document', async ({
-  desktop: d,
-}, info) => {
+async function prepareModel(d: Desktop) {
   const fixture = process.env.ARC_TEST_MODELS
   test.skip(
     !fixture && !process.env.ARC_TEST_DOWNLOAD_MODEL,
@@ -51,6 +50,12 @@ test('a real local language pack translates, observes changes, then restores the
       }
     })
   }
+  return fixture
+}
+test('a real local language pack translates, observes changes, then restores the live document', async ({
+  desktop: d,
+}, info) => {
+  const fixture = await prepareModel(d)
   await d.skip()
   await d.open(d.url + 'fr')
   await d.ready('Jardin de Paris')
@@ -141,4 +146,160 @@ test('rejects a malformed language pack without changing the page or sharing its
       )
       .sort(),
   )
+})
+
+test('automatic translation waits for its Profile and honors Use Original until the next document', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const fixture = await prepareModel(d)
+  await d.open('arc://settings/languages')
+  const p = d.page
+  const web = p.locator('.web-settings')
+  const prompt = 'Add languages to automatically translate'
+  await web.getByRole('button', { name: prompt }).click()
+  const dialog = web.getByRole('dialog', { name: prompt })
+  await dialog.getByLabel('Search languages').fill('français')
+  await dialog.getByLabel('Add French', { exact: true }).check()
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  const list = web.getByRole('list', { name: 'Automatically translate these languages' })
+  await expect(list).toHaveText('French')
+  await list.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('translation-languages.png'))
+  const rules = async () => (await d.snapshot()).profiles[0].translation
+  await expect.poll(rules).toMatchObject({ automatic: { fr: '' } })
+  const title = () => d.guest('document.querySelector("h1").textContent')
+  const webTab = () => d.page.locator('.side-row').filter({ hasText: 'Jardin de Paris' })
+  await p.getByLabel('Switch to Work', { exact: true }).click()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await expect(p.locator('.translation-available')).toHaveText('Translation Available')
+  expect(await title()).toBe('La vie est belle.')
+  expect((await d.snapshot()).profiles[1].translation).toBeUndefined()
+  await p.getByLabel('Switch to Personal', { exact: true }).click()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await expect.poll(title, { timeout: fixture ? 16_000 : 125_000 }).toBe('Life is beautiful.')
+  await d.guest('window.keepMe = 42')
+  await p.locator('.translation-available').click()
+  await p.locator('.translate-bubble').getByText('Use Original').click()
+  await expect.poll(title).toBe('La vie est belle.')
+  await p.getByLabel('Switch to Work', { exact: true }).click()
+  await d.ready('Jardin de Paris')
+  await p.getByLabel('Switch to Personal', { exact: true }).click()
+  await d.ready('Jardin de Paris')
+  await expect(p.locator('.translation-available')).toHaveText('Translation Available')
+  expect(await d.guest('window.keepMe')).toBe(42)
+  expect(await title()).toBe('La vie est belle.')
+  await d.restart()
+  await expect(webTab()).toHaveCount(1)
+  await d.ready('Jardin de Paris')
+  await expect.poll(title, { timeout: 16_000 }).toBe('Life is beautiful.')
+})
+
+test('imported translation pairs remain inactive until enabled and never rules displace automatic ones', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.page.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      {
+        op: 'add',
+        path: ['profiles', 0, 'translation'],
+        value: {
+          suggestions: { fr: 'it', de: 'en' },
+          target: 'en',
+          sites: ['blocked.example'],
+        },
+      },
+    ])
+  })
+  await d.restart()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const p = d.page
+  await expect(p.locator('.translation-available')).toHaveText('Translation Available')
+  await d.open('arc://settings/languages')
+  const web = p.locator('.web-settings')
+  const rules = async () => (await d.snapshot()).profiles[0].translation
+  const enable = web.getByLabel('Enable French to Italian')
+  await expect(enable).toBeVisible()
+  expect((await rules())?.automatic).toBeUndefined()
+  await web.getByLabel('Dismiss German to English').click()
+  await enable.click()
+  await expect.poll(rules).toMatchObject({ automatic: { fr: 'it' }, suggestions: {} })
+  await expect(web.getByRole('list', { name: 'Automatically translate these languages' })).toContainText(
+    'Translate to Italian',
+  )
+  await web.getByRole('button', { name: 'Add languages to never offer translation' }).click()
+  const dialog = web.getByRole('dialog', { name: 'Add languages to never offer translation' })
+  await dialog.getByLabel('Add French', { exact: true }).check()
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect.poll(rules).toMatchObject({ automatic: {}, never: ['fr'] })
+  await web.getByLabel('Remove blocked.example').click()
+  await expect.poll(async () => (await rules())?.sites).toEqual([])
+  await p.locator('.side-row').filter({ hasText: 'Jardin de Paris' }).click()
+  await d.ready('Jardin de Paris')
+  await expect(p.locator('.translation-available')).toHaveCount(0)
+  await p
+    .locator('.side-row')
+    .filter({ hasText: /Settings|Languages/ })
+    .click()
+  await web.getByLabel('Remove French from never offer translation languages').click()
+  const toggle = web.getByRole('switch', { name: 'Offer to translate pages' })
+  await toggle.click()
+  await expect(web.getByLabel('Translate into this language')).toHaveCount(0)
+  await expect.poll(rules).toMatchObject({ disabled: true, never: [] })
+  await toggle.click()
+  await p.locator('.side-row').filter({ hasText: 'Jardin de Paris' }).click()
+  await expect(p.locator('.translation-available')).toHaveText('Translation Available')
+})
+
+test('Language Settings follows the caller in an already open Settings window and Reset clears rules', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const p = d.page
+  const [settings] = await Promise.all([
+    d.app.waitForEvent('window', {
+      predicate: async (w) =>
+        w
+          .locator('.settings-window')
+          .waitFor({ timeout: 8000 })
+          .then(
+            () => true,
+            () => false,
+          ),
+      timeout: 12000,
+    }),
+    applicationAction(d, 'settings'),
+  ])
+  await focusNativeWindow(d, p)
+  await p.getByLabel('Switch to Work', { exact: true }).click()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const button = p.locator('.translation-available')
+  const options = p.locator('.translate-bubble').getByText('Options')
+  await button.click()
+  await pick(d, options, ['Language Settings'], false, 'left')
+  const choice = settings.getByLabel('Translate pages to', { exact: true })
+  await expect(choice).toBeVisible()
+  await choice.selectOption('es')
+  await settings.getByRole('button', { name: 'Done', exact: true }).click()
+  const profile = async () => (await d.snapshot()).profiles[1].translation
+  await expect.poll(profile).toMatchObject({ target: 'es' })
+  expect((await d.snapshot()).profiles[0].translation).toBeUndefined()
+  await focusNativeWindow(d, p)
+  await button.click()
+  await expect(p.locator('.translate-bubble')).toContainText('Translate this page to Spanish?')
+  await pick(d, options, ['Never Translate This Site'], false, 'left')
+  await expect(button).toHaveCount(0)
+  await expect.poll(profile).toMatchObject({ sites: ['127.0.0.1'] })
+  await focusNativeWindow(d, settings)
+  await settings.getByRole('button', { name: 'Reset Translated-site Prompts' }).click()
+  await expect.poll(profile).toEqual({ target: 'es' })
+  await expect(button).toHaveText('Translation Available')
 })

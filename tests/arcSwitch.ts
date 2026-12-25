@@ -65,6 +65,10 @@ export function writeArcFolder(root: string, extra = 0) {
   })
   write('User Data/Profile 2/Preferences', {
     intl: { selected_languages: 'de-CH,fr-CA,it', accept_languages: 'es,de-CH,fr-CA,it' },
+    translate_recent_target: 'de',
+    translate_blocked_languages: ['de', 'it'],
+    translate_site_blocklist_with_time: { 'studio.example': '13370000000000000' },
+    translate_allowlists: { fr: 'de' },
     performance_tuning: {
       tab_discarding: { exceptions_with_time: { 'mail.studio.example': '13370000000000000' } },
     },

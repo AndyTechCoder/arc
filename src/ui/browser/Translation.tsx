@@ -62,7 +62,7 @@ export function TranslateBubble({ id }: { id: string }) {
     if (!available || !anchor) dismiss()
   }, [available, anchor])
   if (!page || !lang || !anchor || !available) return null
-  const target = lang.translated || lang.pending || defaultLanguage(state)
+  const target = lang.translated || lang.pending || defaultLanguage(state, page)
   const host = webURL(page.url)!.hostname
   async function options(event: MouseEvent) {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -84,8 +84,12 @@ export function TranslateBubble({ id }: { id: string }) {
     dismiss()
     if (selection === 'never') {
       if (lang?.translated || lang?.pending) original(id, false)
+      const profileId = get().awake[id]?.profileId
       patchWorkspace((d) => {
-        if (!d.settings.translateNeverHosts.includes(host)) d.settings.translateNeverHosts.push(host)
+        const profile = d.profiles.find((p) => p.id === profileId)
+        if (!profile) return
+        const sites = ((profile.translation ??= {}).sites ??= [])
+        if (!sites.includes(host)) sites.push(host)
       })
     } else if (selection === 'settings') settings('Advanced/Languages')
     else if (languages.includes(selection)) void translate(page!, selection)
