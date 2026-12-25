@@ -34,6 +34,13 @@ export class Stage<P extends Record<string, HTMLImageElement> = Photos> {
     draw()
     c.restore()
   }
+  layer(alpha: number, draw: () => void) {
+    if (alpha <= 0) return
+    this.ctx.save()
+    this.ctx.globalAlpha *= Math.min(1, alpha)
+    draw()
+    this.ctx.restore()
+  }
   shadow(radius: number, y: number, draw: () => void, alpha = 0.2) {
     const c = this.ctx
     c.save()
@@ -62,7 +69,7 @@ export class Stage<P extends Record<string, HTMLImageElement> = Photos> {
     x: number,
     y: number,
     size = 13,
-    weight = 500,
+    weight: number | 'italic' = 500,
     color = ink,
     align: CanvasTextAlign = 'left',
     font = 'Inter, -apple-system, sans-serif',
@@ -94,17 +101,22 @@ export class Stage<P extends Record<string, HTMLImageElement> = Photos> {
       h,
     )
   }
-  pointer({ x, y }: Point, scale: number) {
+  pointer({ x, y }: Point, scale: number, opacity: number) {
+    if (!opacity) return
     const c = this.ctx
     c.save()
+    c.globalAlpha *= opacity
     c.translate(x, y)
     c.scale(scale, scale)
+    // A mitered white rim extends past the tip. Keep the black
+    // triangle aligned to the point of contact as the cursor contracts.
     this.shadow(
-      4,
-      2,
-      () => this.path('M0 0V30L7.4 23L13.6 36.2L19.6 33.3L13.4 20.5H24Z', 'white', 2.4, '#080809'),
-      0.55,
+      2.5,
+      2.5,
+      () => this.path('M-2.2 -5.3 V31 L4.9 24.2 L10.5 36.6 L18.6 33 L13 21 H23.8 Z', '', 0, 'white'),
+      0.49,
     )
+    this.path('M0 0 V25.7 L5.65 20.4 L11.6 33.3 L15.6 31.5 L9.5 18.7 H18.4 Z', '', 0, 'black')
     c.restore()
   }
 }

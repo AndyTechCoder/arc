@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { expect, test } from './browser'
 
 test('the four offline lessons pause, resume from the same frame and offer replay', async ({
@@ -162,4 +163,69 @@ test('the narrow tutorial pane still exposes every lesson and its controls in a 
   await expect(guide.getByRole('heading', { name: 'Essential Keyboard Shortcuts' })).toBeVisible()
   await expect(guide.locator('dd')).toHaveCount(5)
   await expect(p.getByRole('dialog')).toHaveCount(0)
+})
+
+test('each lesson paints at the selected time, including the split reflow and Command‑T results', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.clock.install()
+  await d.skip()
+  const tour = p.locator('.arc-tour')
+  const canvas = tour.locator('canvas')
+  const elapsed = () =>
+    tour
+      .locator('.lesson circle')
+      .evaluate((circle) => (1 - Number((circle as SVGCircleElement).style.strokeDashoffset)) * 8500)
+  await expect.poll(elapsed).toBeGreaterThan(0)
+  await p.clock.pauseAt(await p.evaluate(() => Date.now() + 500))
+  const samples = process.env.ARC_DETAIL_SAMPLES === '1'
+  const frames = [
+    [44, 153, 212, 311, 399, 449],
+    [139, 143, 191, 292, 360],
+    [12, 98, 141, 168, 196, 197, 288, 400, 446],
+    [132, 167, 193, 244, 312, 345, 375, 418],
+  ]
+  const colorAt = (x: number, y: number) =>
+    canvas.evaluate(
+      (e, [x, y]) => {
+        const c = e as HTMLCanvasElement
+        const [r, g, b] = c
+          .getContext('2d')!
+          .getImageData(Math.floor((x * c.width) / 960), Math.floor((y * c.height) / 600), 1, 1).data
+        return [r, g, b]
+      },
+      [x, y],
+    )
+  for (const [i, framesToCheck] of frames.entries()) {
+    await tour
+      .locator('.lesson')
+      .nth(i)
+      .evaluate((e) => (e as HTMLButtonElement).click())
+    await p.clock.runFor(48)
+    // Align the last animation timestamp with the virtual clock after
+    // React's initial paint, even if pauseAt landed between ticks.
+    await p.clock.fastForward(24)
+    for (const frame of framesToCheck) {
+      // Seek using the progress ring. Use the middle of a 60 Hz frame
+      // so rounding the virtual clock to milliseconds stays deterministic.
+      const by = Math.round(((frame + 0.5) * 1000) / 60 - (await elapsed()))
+      if (by > 0) await p.clock.fastForward(by)
+      expect(Math.floor((await elapsed()) * 0.06)).toBe(frame)
+      if (samples) {
+        const image = await canvas.evaluate((e) => (e as HTMLCanvasElement).toDataURL().split(',')[1])
+        await writeFile(
+          info.outputPath('lesson-' + i + '-' + frame + '.png'),
+          Buffer.from(image, 'base64'),
+        )
+      }
+      if (i === 1 && frame === 191) expect(await colorAt(9, 220)).toEqual([221, 218, 219])
+      if (i === 2 && frame === 196) expect((await colorAt(350, 48))[0]).toBeGreaterThan(240)
+      if (i === 2 && frame === 197) expect((await colorAt(350, 48))[0]).toBeLessThan(110)
+      if (i === 3 && frame === 312) expect(await colorAt(672, 237)).toEqual([178, 157, 226])
+      if (i === 3 && frame === 418) expect((await colorAt(572, 83))[0]).toBeLessThan(110)
+    }
+  }
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(0)
 })

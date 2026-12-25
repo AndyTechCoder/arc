@@ -312,16 +312,18 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Check Profile links and collect browser, sidebar and Split View measurements
+      - name: Check Profiles and collect sidebar, tour and Split View measurements
         if: inputs.mac_checks
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
+          ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
           node_modules/.bin/playwright test sidebarDetails.spec.ts boosts.spec.ts about.spec.ts credits.spec.ts popups.spec.ts \
             browserInfo.spec.ts browserSettings.spec.ts pageFonts.spec.ts pulls.spec.ts commandActions.spec.ts savedData.spec.ts incognito.spec.ts spaceMenu.spec.ts sidebarSelection.spec.ts windowSession.spec.ts splitLayout.spec.ts splitDrop.spec.ts searchProvider.spec.ts arcSwitch.spec.ts settings.spec.ts libraryMedia.spec.ts refresh.spec.ts \
             linkPreview.spec.ts activeSites.spec.ts quotes.spec.ts folderListing.spec.ts documentPicture.spec.ts media.spec.ts menuBar.spec.ts gamut.spec.ts languages.spec.ts siteDetails.spec.ts \
-            -g 'languages.spec.ts|siteDetails.spec.ts|a same-origin embedded call|Developer toolbar uses the dark|Library and Developer menu verbs|Tabs menu (groups|and shortcut)|documentPicture.spec.ts|AppKit video controls stay attached|linkPreview.spec.ts|activeSites.spec.ts|address menu verbs|Paste as New Tab|the last Space|Boost wheel, fonts|pageFonts.spec.ts|repository menu|Live Folder menu shows|only reconnecting a GitHub|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches|Media swipe|refresh.spec.ts|incognito.spec.ts|Spaces shows Clear|Spaces drags|Clear unselected Today|Clear from the Library' \
+            tour.spec.ts translation.spec.ts sync.spec.ts \
+            -g 'tour.spec.ts|translation.spec.ts|two encrypted sidebars|languages.spec.ts|siteDetails.spec.ts|a same-origin embedded call|Developer toolbar uses the dark|Library and Developer menu verbs|Tabs menu (groups|and shortcut)|documentPicture.spec.ts|AppKit video controls stay attached|linkPreview.spec.ts|activeSites.spec.ts|address menu verbs|Paste as New Tab|the last Space|Boost wheel, fonts|pageFonts.spec.ts|repository menu|Live Folder menu shows|only reconnecting a GitHub|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches|Media swipe|refresh.spec.ts|incognito.spec.ts|Spaces shows Clear|Spaces drags|Clear unselected Today|Clear from the Library' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
