@@ -140,7 +140,7 @@ export function extensionStroke(source: unknown, mac: boolean) {
 
 // Match WebExtension origin patterns, including the apex of *.example.
 // A declaration of activeTab alone is a temporary grant on invocation.
-export function extensionAccess(item: ExtensionInfo, url: string) {
+export function extensionAccess(item: Pick<ExtensionInfo, 'hosts' | 'permissions'>, url: string) {
   const site = URL.parse(url)
   if (
     !site ||

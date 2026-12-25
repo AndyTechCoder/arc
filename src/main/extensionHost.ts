@@ -2,6 +2,10 @@ import type { MenuItem, Session } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown
+type ExtensionCaller = { extension: Electron.Extension } & (
+  | { type: 'frame'; sender: Electron.WebContents }
+  | { type: 'service-worker'; sender: Electron.ServiceWorkerMain }
+)
 
 // Adapt the pinned host implementation here. Its public API has no entry
 // points for action menus, binding a command or dispatching its event.
@@ -26,6 +30,11 @@ export function extensionHost(ses: Session) {
       }
       router: {
         handlers: Map<string, { callback: Handler; extensionContext: boolean; allowRemote: boolean }>
+        handle(
+          name: string,
+          callback: (event: ExtensionCaller, ...args: unknown[]) => unknown,
+          options: { extensionContext: true; allowRemote: false },
+        ): void
         broadcastEvent(event: string, ...args: unknown[]): void
         sendEvent(id: string, event: string, ...args: unknown[]): void
       }
@@ -90,4 +99,27 @@ export function handleBrowserRequest(
   if (!entry?.extensionContext || entry.allowRemote) return
   const original = entry.callback
   entry.callback = (...args) => invoke(original, ...args)
+}
+
+// For browser methods we add to the host, require an extension document
+// or a background worker under that extension's own origin.
+export function addTabMethod(
+  ses: Session,
+  name: string,
+  run: (extension: Electron.Extension, ...args: unknown[]) => unknown,
+) {
+  const router = extensionHost(ses)?.ctx?.router
+  if (!router || router.handlers.has(name)) return
+  router.handle(
+    name,
+    (event, ...args) => {
+      const ext = event.extension
+      const source = event.type === 'frame' ? event.sender.getURL() : event.sender.scope
+      const url = URL.parse(source)
+      if (!ext || url?.protocol !== 'chrome-extension:' || url.hostname !== ext.id)
+        throw Error('This command requires an extension page or worker.')
+      return run(ext, ...args)
+    },
+    { extensionContext: true, allowRemote: false },
+  )
 }

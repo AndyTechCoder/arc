@@ -2,6 +2,7 @@ import { screen, webContents, type BaseWindow, type Session, type WebContents } 
 import { webURL } from '../shared/urls'
 import { uid } from '../shared/workspace'
 import { extensionInsertion } from './extensionTabs'
+import { bindTabMethods } from './extensionTabMethods'
 import { extensionHost, handleBrowserRequest } from './extensionHost'
 import { restoreFrame, type Reopening } from './windowSession'
 import { fromGuest, hostOfGuest, send, windows, type WindowContext } from './windows'
@@ -39,6 +40,7 @@ function openTab(
   ses: Session,
   profileId: string,
   { url = 'about:blank', active, pinned, index }: chrome.tabs.CreateProperties,
+  duplicate?: number,
 ) {
   if (target.window.isDestroyed() || !validURL(url)) throw Error('This tab cannot be opened.')
   const pin = target.options.mode === 'browser' && pinned === true
@@ -51,6 +53,7 @@ function openTab(
       active: active !== false,
       pinned: pin,
       index: position,
+      duplicate,
     }),
   )
 }
@@ -192,6 +195,9 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
   function bind() {
     const store = extensionHost(ses)?.ctx?.store
     if (!store) return
+    bindTabMethods(ses, candidates, (context, guest) =>
+      openTab(context, ses, profileId, { url: guest.getURL(), active: true }, guest.id),
+    )
     store.on('window-added', (win) => {
       const id = win.id
       if (win.isFocused()) store.lastFocusedWindowId = id

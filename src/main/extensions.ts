@@ -74,6 +74,13 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     },
   })
   windowAPI.bind()
+  for (const type of ['frame', 'service-worker'] as const) {
+    ses.registerPreloadScript({
+      id: 'arc-extension-tabs-' + type,
+      type,
+      filePath: join(__dirname, 'extension-tabs.cjs'),
+    })
+  }
   // Both the browser and chrome.action.openPopup can create the window.
   // Only the matching extension's top frame receives a sizing request.
   ses.registerPreloadScript({

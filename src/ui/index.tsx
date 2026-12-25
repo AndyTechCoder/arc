@@ -4,6 +4,7 @@ import { runExtension } from './browser/site'
 import { runScriptAction } from './browser/scripting'
 import { createRoot } from 'react-dom/client'
 import { localFile } from '../shared/localFile'
+import type { Position } from '../shared/types'
 import { shortcutIndex } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
 import { protectedHere } from './browser/protectedTabs'
@@ -378,7 +379,7 @@ async function start() {
   })
   on('aboutLink', (page) => openURL(page === 'project' ? 'https://www.chromium.org/' : 'arc://' + page))
   on('link', handleLink)
-  on('extensionTab', ({ url, profileId, active, pinned, index, key }) => {
+  on('extensionTab', ({ url, profileId, active, pinned, index, key, duplicate }) => {
     const s = get()
     const space =
       current(s).profile.id === profileId
@@ -386,11 +387,27 @@ async function start() {
         : s.data.spaces.find((v) => v.profileId === profileId)
     if (!space) return
     const page = pageFor(url)
-    openURL(url, {
-      page,
-      background: !active,
-      destination: { zone: pinned ? 'pinned' : 'today', index, spaceId: space.id },
-    })
+    let destination: Position = { zone: pinned ? 'pinned' : 'today', index, spaceId: space.id }
+    if (duplicate !== undefined) {
+      // Preserve the source's Space and folder. A caller addressing one
+      // split pane gets only that document. Favorites copy into Today.
+      const source = matchGuest(duplicate)
+      const pos = source && locate(s.data, source.tab.id, s.spaceId)
+      if (!source || !pos || s.awake[source.page.id]?.profileId !== profileId) return
+      destination =
+        pos.zone === 'favorites'
+          ? { zone: 'today', spaceId: space.id }
+          : { ...pos, index: (pos.index ?? -1) + 1 }
+      if (source.page.url === url) {
+        page.title = source.page.title
+        page.favicon = source.page.favicon
+        void request('cloneHistory', {
+          profileId,
+          pages: [{ from: source.page.id, to: page.id }],
+        }).catch(notifyError)
+      }
+    }
+    openURL(url, { page, background: !active, destination })
     update((s) => {
       if (s.awake[page.id]) s.awake[page.id].ticket = key
     })

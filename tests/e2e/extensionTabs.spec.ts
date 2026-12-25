@@ -4,11 +4,12 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, type Desktop } from './browser'
 
-async function notebook(d: Desktop, secondProfile = false) {
+async function notebook(d: Desktop, secondProfile = false, worker?: string) {
   await d.skip()
   if (secondProfile) await addStudioProfile(d)
   const directory = join(d.profile, 'Notebook')
   await mkdir(directory)
+  if (worker) await writeFile(join(directory, 'worker.js'), worker)
   await writeFile(
     join(directory, 'manifest.json'),
     JSON.stringify({
@@ -17,6 +18,7 @@ async function notebook(d: Desktop, secondProfile = false) {
       version: '1.0',
       permissions: ['tabs'],
       options_page: 'options.html',
+      background: worker ? { service_worker: 'worker.js' } : undefined,
     }),
   )
   await writeFile(
@@ -342,4 +344,71 @@ test('while another Profile is selected, a background extension tab stays in its
   await d.ready('Document rules')
   await expect(d.page.locator('.space-name')).toHaveText('Personal')
   expect(await ids()).toEqual([added.id, first.id])
+})
+
+test('tabs.duplicate creates an independent document next to the original and keeps its pin', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  expect(await d.guest('typeof globalThis.chrome?.tabs?.duplicate')).toBe('undefined')
+  await d.guest('document.querySelector("input").value="keep this draft"')
+  await options.evaluate((id) => chrome.tabs.update(id!, { pinned: true }), first.id)
+  const copy = await options.evaluate((id) => chrome.tabs.duplicate(id!), first.id)
+  expect(copy?.id).toBeGreaterThan(0)
+  expect(copy?.id).not.toBe(first.id)
+  expect(copy).toMatchObject({ windowId: first.windowId, index: 1, pinned: true, active: true })
+  await d.ready('Hotel de Russie')
+  await expect
+    .poll(() =>
+      options.evaluate(async () =>
+        (await chrome.tabs.query({})).map(({ id, active, index, pinned }) => ({
+          id,
+          active,
+          index,
+          pinned,
+        })),
+      ),
+    )
+    .toEqual([
+      { id: first.id, active: false, index: 0, pinned: true },
+      { id: copy!.id, active: true, index: 1, pinned: true },
+    ])
+  expect(await d.guest('document.querySelector("input").value')).toBe('Testing')
+  await options.evaluate((id) => chrome.tabs.remove(id!), copy?.id)
+  await expect.poll(() => d.guest('document.querySelector("input").value')).toBe('keep this draft')
+})
+
+test('Manifest V3 workers can duplicate a tab through the callback API', async ({ desktop: d }) => {
+  const options = await notebook(
+    d,
+    false,
+    `chrome.runtime.onMessage.addListener((id, _, reply) => {
+    if(typeof chrome.tabs.duplicate !== 'function'){reply('unavailable');return}
+    chrome.tabs.duplicate(id, copy => reply(copy?.id || 'missing'))
+    return true
+  })`,
+  )
+  const result = await options.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true })
+    return { original: tab.id, copy: await chrome.runtime.sendMessage(tab.id) }
+  })
+  expect(result.copy).toBeGreaterThan(0)
+  expect(result.copy).not.toBe(result.original)
+})
+
+test('tabs.duplicate keeps separate Back lists and does not change the source page on Back', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  await d.guest('document.getElementById("link").click()')
+  await d.ready('Italian Gardens')
+  const copy = await options.evaluate((id) => chrome.tabs.duplicate(id!), first.id)
+  expect(copy?.id).toBeGreaterThan(0)
+  await d.ready('Italian Gardens')
+  await options.evaluate((id) => chrome.tabs.goBack(id!), copy?.id)
+  await d.ready('Hotel de Russie')
+  const original = await options.evaluate((id) => chrome.tabs.get(id!), first.id)
+  expect(original.url).toBe(d.url + 'next')
 })

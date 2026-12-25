@@ -566,6 +566,7 @@ export interface Events {
     active: boolean
     pinned: boolean
     index?: number
+    duplicate?: number
   }
   yieldPage: { id: ID; profileId: ID }
   nativePage: import('./nativePage').PageUpdate
