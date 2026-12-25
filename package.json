@@ -2,7 +2,7 @@
   "name": "arc-rebuilt",
   "productName": "Arc Rebuilt",
   "private": true,
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "An independent desktop browser recreating the Arc experience.",
   "author": "AndyTechCoder",
   "main": "dist/main.cjs",

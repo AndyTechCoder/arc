@@ -1279,6 +1279,10 @@ Arc 1.178.2’s language page includes “Automatically translate these language
 
 Arc Rebuilt uses on-device translation with 58 supported languages. The switch leaves each automatic pair off for review. Ambiguous regional pairs with different targets are omitted. An explicit translated pair retains its destination while a language added in this build follows the Profile’s chosen target. The test uses a real French-to-English model, changes Spaces with a loaded document and checks the text before and after a restart.
 
+### 0.21.0 · Command Bar, Getting Started and Profile controls
+
+The [Command Bar measurements](#command-bar-details) cover the updated Site Search, Actions and open-tab order. The [four lessons](#getting-started) use measured frame timings and replacement illustrations. A standard centered Command Bar appears and disappears in one frame. Entering a scope is a separate spring motion.
+
 ### Profile site restrictions
 
 Arc 1.178.2’s English strings 5952–5961 and 38227–38230 distinguish **Local network** from **Apps on device**. The Settings paths match [Chromium’s route table](https://github.com/chromium/chromium/blob/main/chrome/browser/resources/settings/route.ts). A combined request needs both decisions. A block for either destination stops it. If one destination already has an answer, the question asks about only the other.
@@ -1290,3 +1294,7 @@ The switch reads the [content setting names](https://github.com/chromium/chromiu
 The **Secure connections** group in Arc 1.178.2’s Settings resource 20515 puts **Always use secure connections** above two choices. The first is selected when the switch turns on. The labels come from the English strings 5576–5589 and the warning follows 38121–38124. We also expose the Incognito-only choice when the switch is off. The importer reads the explicit [Chromium preferences](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) for full, balanced and Incognito HTTPS-First Mode. It ignores automatic enrollment and policy data.
 
 This implementation uses the Profile’s main-frame request callback and Chromium’s normal TLS stack. It excludes potentially trustworthy loopback URLs. Public-only mode classifies the literal address or registrable domain without looking up its network destination. The one-document fallback, history handling and lack of an automatic HTTP retry are project decisions. The test uses an isolated hostname mapped to a loopback server and a separate untrusted certificate. It checks that an HTTP request waits for the button, a visit preserves its query and fragment, a new target gets another warning, going back reaches the approved entry and a certificate error stays blocked.
+
+### Duplicating a tab from an extension
+
+The [Chrome tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-duplicate) can address an individual document. When an extension calls `chrome.tabs.duplicate`, one live web page gets its own tab and a copy of the saved Back and Forward list in the same Profile. A pin stays next to the original, in its existing folder. A Favorite duplicates into Today. A split pane opens on its own. Test coverage includes a promise in an extension document, a callback in a Manifest V3 worker, independent Back navigation and the original form draft. Arc’s own sidebar Duplicate command continues to duplicate the whole item in the background.
