@@ -334,3 +334,36 @@ test('Site Control grows from the tip and a dismissed copy cannot take focus or 
   await expect(card).toHaveCount(0)
   await expect(leaving).toHaveCount(0)
 })
+
+test('Apps on device and Local network keep separate defaults and exact origin exceptions', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const origin = 'https://studio.example:8443'
+  const web = d.page.locator('.web-settings')
+  await d.open('arc://settings/content/loopbackNetwork')
+  await expect(web.getByRole('heading', { name: 'Apps on device' })).toBeVisible()
+  await web
+    .getByRole('radio', { name: 'Don’t allow sites to access other apps and services on this device' })
+    .check()
+  await web.getByRole('button', { name: 'Add blocked site' }).click()
+  const form = web.locator('form')
+  await form.getByLabel('Site').fill(origin)
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(web.getByLabel('Permission for ' + origin)).toHaveValue('deny')
+  await d.snap(info.outputPath('apps-on-device.png'))
+  await d.open('arc://settings/content/localNetwork')
+  await expect(
+    web.getByRole('radio', { name: 'Sites can ask to access other devices on your local network' }),
+  ).toBeChecked()
+  await expect(web.getByLabel('Permission for ' + origin)).toHaveCount(0)
+  await d.open(siteSettingsEntry(origin).url)
+  const choices = d.page.locator('.ws-site-details')
+  await expect(choices.getByLabel('Apps on device')).toHaveValue('deny')
+  await expect(choices.getByLabel('Local network')).toHaveValue('default')
+  await choices.getByLabel('Apps on device').selectOption('default')
+  await choices.getByLabel('Local network').selectOption('deny')
+  const profile = (await d.snapshot()).profiles[0]
+  expect(profile.blockedPermissions).toEqual(['loopback-network'])
+  expect(profile.sites[origin]?.permissions).toEqual({ 'local-network': 'deny' })
+})

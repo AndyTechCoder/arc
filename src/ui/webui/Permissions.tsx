@@ -19,7 +19,7 @@ import {
   MapPin,
   Mic,
   MousePointer2,
-  Network,
+  Router,
   Piano,
   SlidersHorizontal,
   Download,
@@ -123,8 +123,14 @@ const categories: Permission[] = [
   {
     route: 'content/localNetwork',
     key: 'local-network',
-    description: 'connect to devices on your network',
-    icon: Network,
+    description: 'access other devices on your local network',
+    icon: Router,
+  },
+  {
+    route: 'content/loopbackNetwork',
+    key: 'loopback-network',
+    description: 'access other apps and services on this device',
+    icon: Monitor,
   },
 ]
 function description(item: Permission, blocked?: boolean) {

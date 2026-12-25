@@ -73,6 +73,14 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect(data.profiles.map((p) => p.name)).toEqual(['Home', 'Studio'])
   expect(data.profiles[0].translation).toBeUndefined()
   expect(data.profiles[1].webLanguages).toEqual(['de-CH', 'fr-CA', 'it'])
+  expect(data.profiles[1].blockedPermissions).toEqual(['automatic-downloads', 'usb'])
+  expect(data.profiles[1].sites['https://work.example'].permissions).toMatchObject({
+    sensors: 'deny',
+    'local-fonts': 'deny',
+    'loopback-network': 'deny',
+  })
+  expect(data.profiles[1].sites['https://work.example'].permissions?.['local-network']).toBeUndefined()
+  expect(data.profiles[0].blockedPermissions).toBeUndefined()
   expect(data.profiles[1].translation).toEqual({
     target: 'de',
     never: ['de', 'it'],

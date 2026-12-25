@@ -1,0 +1,101 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { profilePreferences } from '../../src/main/arcSwitch/profiles'
+import { checkGrants } from '../../src/shared/permissions'
+
+function read(defaults: object, exceptions: object) {
+  return profilePreferences(
+    {
+      profile: { default_content_setting_values: defaults, content_settings: { exceptions } },
+    },
+    {},
+  )
+}
+test('device guards, sensors, fonts, mouse lock and durable storage bring over blocks without grants', () => {
+  const keys = new Map([
+    ['usb_guard', 'usb'],
+    ['hid_guard', 'hid'],
+    ['serial_guard', 'serial'],
+    ['bluetooth_guard', 'bluetooth'],
+    ['sensors', 'sensors'],
+    ['pointer_lock', 'pointerLock'],
+    ['local_fonts', 'local-fonts'],
+    ['durable_storage', 'persistent-storage'],
+  ])
+  for (const [source, destination] of keys) {
+    const { changes, skippedRestrictions } = read(
+      { [source]: 2 },
+      {
+        [source]: {
+          'https://work.example:443,*': { setting: 2, expiration: '0', model: 0 },
+          'https://ask.example:443,*': { setting: 3 },
+          'https://allow.example:443,*': { setting: 1 },
+        },
+        usb_chooser_data: {
+          'https://other.example:443,*': { setting: { objects: [{ id: 'unused' }] } },
+        },
+      },
+    )
+    assert.deepEqual(changes.blockedPermissions, [destination])
+    assert.deepEqual(changes.sites, {
+      'https://work.example': { permissions: { [destination]: 'deny' } },
+    })
+    assert.equal(checkGrants(undefined, [destination], changes.blockedPermissions).denied, true)
+    assert.equal(skippedRestrictions, 0)
+    assert.deepEqual(read({ [source]: 1 }, {}).changes, {})
+  }
+})
+test('modern network and apps rules stay independent, while a legacy block covers both', () => {
+  const { changes } = read(
+    { loopback_network: 2 },
+    {
+      local_network: { 'https://work.example:8443,*': { setting: 2 } },
+      loopback_network: { 'http://[::1]:8000,*': { setting: 2 } },
+      local_network_access: { 'https://older.example:443,*': { setting: 2 } },
+    },
+  )
+  assert.deepEqual(changes.blockedPermissions, ['loopback-network'])
+  assert.deepEqual(changes.sites, {
+    'https://work.example:8443': { permissions: { 'local-network': 'deny' } },
+    'http://[::1]:8000': { permissions: { 'loopback-network': 'deny' } },
+    'https://older.example': { permissions: { 'local-network': 'deny', 'loopback-network': 'deny' } },
+  })
+})
+test('combined location only imports a full block, preserving a warning for partial choices', () => {
+  const both = { approximate: 2, precise: 2 }
+  const { changes, skippedRestrictions } = read(
+    { geolocation_with_options: both },
+    {
+      geolocation_with_options: {
+        'https://full.example,*': { setting: both },
+        'https://partial.example,*': { setting: { approximate: 1, precise: 2 } },
+        'https://allowed.example,*': { setting: { approximate: 1, precise: 1 } },
+        'https://empty.example,*': { setting: {} },
+      },
+    },
+  )
+  assert.deepEqual(changes.blockedPermissions, ['geolocation'])
+  assert.deepEqual(changes.sites, { 'https://full.example': { permissions: { geolocation: 'deny' } } })
+  assert.equal(skippedRestrictions, 1)
+})
+test('a session rule, time limit or scoped exception cannot become a permanent origin block', () => {
+  const rows = {
+    'https://ephemeral.example,*': { setting: 2, model: 1 },
+    'https://once.example,*': { setting: 2, model: 2 },
+    'https://past.example,*': { setting: 2, expiration: '12' },
+    'https://limited.example,*': { setting: 2, lifetime: '12345' },
+    'https://[*.]all.example,*': { setting: 2 },
+    'https://domain.example,https://frame.example': { setting: 2 },
+    'https://part.example/path/..,*': { setting: 2 },
+    'https://user@scope.example,*': { setting: 2 },
+    'extension://scope,*': { setting: 2 },
+  }
+  const { changes, skippedRestrictions } = read(
+    {},
+    { sound: { ...rows, 'https://quiet.example,*': { setting: 2 } } },
+  )
+  assert.deepEqual(changes.sites, {
+    'https://quiet.example': { permissions: { sound: 'deny' }, muted: true },
+  })
+  assert.equal(skippedRestrictions, Object.keys(rows).length)
+})

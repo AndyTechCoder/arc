@@ -36,6 +36,7 @@ export const settingsPages = {
   'content/serialPorts': 'Serial ports',
   'content/bluetoothDevices': 'Bluetooth devices',
   'content/localNetwork': 'Local network',
+  'content/loopbackNetwork': 'Apps on device',
   clearBrowserData: 'Delete browsing data',
   performance: 'Performance',
   appearance: 'Appearance',

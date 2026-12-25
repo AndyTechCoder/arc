@@ -271,6 +271,11 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const original = arc.get(directory)
     const hours = prefs.hours.get(directory) ?? original?.hours ?? prefs.globalHours
     const profile = readProfile(files, directory, { ...original, hours }, developer)
+    if (profile.skippedRestrictions)
+      files.problem(
+        directory +
+          ' · Some site blocks could not be copied exactly. Review Site settings after switching.',
+      )
     if (prefs.provider) {
       profile.changes.noteProvider = prefs.provider
       profile.count++

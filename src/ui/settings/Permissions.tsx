@@ -19,6 +19,7 @@ export const permissions = [
   ['serial', 'Serial ports'],
   ['bluetooth', 'Bluetooth devices'],
   ['local-network', 'Local network'],
+  ['loopback-network', 'Apps on device'],
   ['sensors', 'Motion sensors'],
   ['javascript', 'JavaScript'],
   ['images', 'Images'],

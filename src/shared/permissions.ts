@@ -31,8 +31,15 @@ export function permissionKeys(name: string, mediaTypes?: string[]) {
     return types?.length ? [...new Set(types)].map((t) => 'media:' + t) : ['media:audio', 'media:video']
   }
   if (name === 'geolocation-approximate') return ['geolocation']
-  if (name === 'local-network-access') return ['local-network']
+  // Older Chromium builds issue a combined request. A decision about
+  // one destination can't grant access to the other.
+  if (name === 'local-network-access') return ['local-network', 'loopback-network']
   return [name]
+}
+
+export function promptPermission(unanswered: string[]) {
+  if (unanswered.length <= 1) return unanswered[0]
+  return unanswered.includes('loopback-network') ? 'local-network-access' : 'media'
 }
 
 export function siteGrant(grants: Record<string, Grant> | undefined, key: string) {

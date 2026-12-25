@@ -4,6 +4,7 @@ import { createWorkspace } from '../../src/shared/workspace'
 import {
   checkGrants,
   permissionKeys,
+  promptPermission,
   setGrant,
   profileDefault,
   popupRule,
@@ -87,4 +88,16 @@ test('automatic pop-ups are opt-in and site rules override both profile choices'
   assert.equal(popupRule(profile, 'https://other.example'), 'deny')
   profile.sites[origin] = { permissions: { popups: 'allow' } }
   assert.equal(popupRule(profile, origin), 'allow')
+})
+
+test('combined site requests respect separate local device blocks, including the outstanding half of a prompt', () => {
+  const keys = permissionKeys('local-network-access')
+  assert.equal(promptPermission(keys), 'local-network-access')
+  const allowDevices = { 'local-network': 'allow' } as const
+  assert.equal(checkGrants(allowDevices, keys).allowed, false)
+  assert.equal(promptPermission(checkGrants(allowDevices, keys).unanswered), 'loopback-network')
+  assert.equal(checkGrants(allowDevices, keys, ['loopback-network']).denied, true)
+  assert.equal(checkGrants(allowDevices, ['local-network'], ['loopback-network']).allowed, true)
+  assert.equal(promptPermission(permissionKeys('media')), 'media')
+  assert.equal(promptPermission(permissionKeys('media', ['video'])), 'media:video')
 })

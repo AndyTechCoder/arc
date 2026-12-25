@@ -12,7 +12,7 @@ import { produceWithPatches } from 'immer'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { checkGrants, permissionKeys, setGrant } from '../shared/permissions'
+import { checkGrants, permissionKeys, promptPermission, setGrant } from '../shared/permissions'
 import { listenForDownloads } from './downloads'
 import { multipleFiles } from './automaticDownloads'
 import {
@@ -45,7 +45,7 @@ const permissionNames: Record<string, string> = {
   pointerLock: 'lock your pointer',
   'local-fonts': 'use installed fonts',
   'local-network': 'connect to devices on your network',
-  'local-network-access': 'connect to devices on your network',
+  'local-network-access': 'connect to devices on your network and apps on this device',
   'loopback-network': 'connect to local apps',
   'persistent-storage': 'store data on this device',
   'screen-wake-lock': 'keep the screen awake',
@@ -78,7 +78,7 @@ export function requestSitePermission(
   const { denied, allowed, unanswered } = policy(store, profileId, origin, keys)
   if (denied || (app && !app.valid())) return callback(false)
   if (allowed && (!app || app.remember)) return callback(true)
-  const key = app ? keys[0] : unanswered.length > 1 ? 'media' : unanswered[0]
+  const key = app ? keys[0] : promptPermission(unanswered)
   askPermission(
     owner,
     guest,

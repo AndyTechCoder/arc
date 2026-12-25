@@ -82,9 +82,13 @@ export function writeArcFolder(root: string, extra = 0) {
     },
     profile: {
       name: 'Studio',
-      default_content_setting_values: { automatic_downloads: 2 },
+      default_content_setting_values: { automatic_downloads: 2, usb_guard: 2, hid_guard: 1 },
       content_settings: {
         exceptions: {
+          loopback_network: { 'https://work.example:443,*': { setting: 2 } },
+          local_network: { 'https://work.example:443,*': { setting: 1 } },
+          sensors: { 'https://work.example:443,*': { setting: 2 } },
+          local_fonts: { 'https://work.example:443,*': { setting: 2 } },
           automatic_downloads: {
             'https://work.example:443,*': { setting: 2 },
             'https://nevergrant.example:443,*': { setting: 1 },

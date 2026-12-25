@@ -194,7 +194,7 @@ Open **Site Control Center** beside the URL. Hover over **Settings** and click *
 
 When a page tries to open an unsolicited tab or window, select **Pop-ups Blocked** next to its address. Choose a destination to open just that page, or **Always Allow Pop-ups** and repeat the action on the site. Manage exceptions in `arc://settings/content/popups`. [How pop-ups work](docs/privacy.md#pop-ups)
 
-To connect a device to a site, choose it in the [device chooser](docs/privacy.md#site-access). Review or block USB, serial, HID and Bluetooth requests under **More Settings → Privacy and security → Site settings**. The lock in Site Control Center includes **Reset Permissions**.
+To connect a device to a site, choose it in the [device chooser](docs/privacy.md#site-access). Review or block USB, serial, HID and Bluetooth requests under **More Settings → Privacy and security → Site settings**. **Local network** manages access to other devices. **Apps on device** handles services on the same Mac. The lock in Site Control Center includes **Reset Permissions**.
 
 **Settings → General** has separate controls for ads, trackers and cookie banners. Use **Ad Block Settings…** to choose among four [bundled lists](assets/filters/NOTICE.txt) or download optional regional and privacy lists. To allow ads and trackers on one site, open **Site Control Center → Block Ads & Trackers**. See [filtering and downloads](docs/privacy.md) for what stays on your device.
 

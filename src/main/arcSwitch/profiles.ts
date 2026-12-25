@@ -1,4 +1,5 @@
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
+import { readRestrictions } from './restrictions'
 import { customSearch } from './engines'
 import { profileKey } from '../../shared/transfer'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
@@ -14,21 +15,6 @@ import { zoomSteps } from '../../shared/pageZoom'
 import { type SourceFolder, label, directoryName } from './files'
 
 const storeID = /^[a-p]{32}$/
-const permissionKeys = new Map([
-  ['notifications', 'notifications'],
-  ['media_stream_camera', 'media:video'],
-  ['media_stream_mic', 'media:audio'],
-  ['geolocation', 'geolocation'],
-  ['javascript', 'javascript'],
-  ['images', 'images'],
-  ['sound', 'sound'],
-  ['popups', 'popups'],
-  ['automatic_downloads', 'automatic-downloads'],
-  ['clipboard', 'clipboard-read'],
-  ['background_sync', 'background-sync'],
-  ['automatic_downloads', 'automatic-downloads'],
-  ['local_network_access', 'local-network'],
-])
 const engines = new Map<string, SearchEngine>([
   ['google.com', 'Google'],
   ['duckduckgo.com', 'DuckDuckGo'],
@@ -245,19 +231,6 @@ function importedDefault(raw: unknown) {
   )
   return factors.size === 1 ? [...factors][0] : undefined
 }
-export function normalizeSite(raw: string) {
-  const address = webURL(raw)
-  if (
-    !address ||
-    address.pathname !== '/' ||
-    address.search ||
-    address.hash ||
-    address.host.includes('*') ||
-    (address.host.includes('[') && !address.host.startsWith('['))
-  )
-    return
-  return address.origin
-}
 export function validHost(value: unknown) {
   const host = string(value)
   return host.length <= 253 && host === webURL('https://' + host)?.hostname && !host.includes('*')
@@ -366,7 +339,6 @@ export function profilePreferences(
   }
   const profile = dict(prefs.profile)
   const sites: Record<string, SitePreferences> = {}
-  const limits = new Set<string>()
   let siteCount = 0
   function site(origin: string) {
     if (!sites[origin]) {
@@ -405,20 +377,7 @@ export function profilePreferences(
       savedHandlers++
     }
   }
-  for (const [key, name] of permissionKeys) {
-    if (dict(profile.default_content_setting_values)[key] === 2) limits.add(name)
-    const exceptions = dict(dict(dict(profile.content_settings).exceptions)[key])
-    for (const [address, value] of Object.entries(exceptions)) {
-      // Never grant permission from an imported file. Only a block for an
-      // exact origin and every embedder can be represented without expansion.
-      if (dict(value).setting !== 2 || !address.endsWith(',*')) continue
-      const origin = normalizeSite(address.slice(0, -2))
-      const target = origin && site(origin)
-      if (!target) continue
-      ;(target.permissions ??= {})[name] = 'deny'
-      if (name === 'sound') target.muted = true
-    }
-  }
+  const { limits, skipped: skippedRestrictions } = readRestrictions(profile, site)
   const memory = dict(dict(prefs.performance_tuning).tab_discarding)
   // Older Profiles have a list. A present exceptions_with_time dictionary
   // supersedes that list, even if the user has since cleared it. Ignore
@@ -515,6 +474,7 @@ export function profilePreferences(
   return {
     changes,
     count: count + limits.size + siteCount,
+    skippedRestrictions,
     defaultSearch: engine ? undefined : customSearch(provider),
   }
 }
