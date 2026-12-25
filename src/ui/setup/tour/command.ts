@@ -11,7 +11,7 @@ const video: Result = [
   'youtube',
   'Arc Browser | Getting Started',
   undefined,
-  'youtube.com/playli…gettingstarted',
+  'youtube.com/playli…48zztnhcud99wndzzi',
 ]
 const history: Result = ['clock', 'Getting Started', undefined, 'arc.net/welcome-to-arc']
 const google: Result = ['google', 'Google', undefined, 'get.google.com']
@@ -86,20 +86,20 @@ export function search(s: Stage, f: number) {
   s.shadow(85, 25, () => s.box(0, 0, 718, 307, 11, '#f5f5f5', '#00000018'), 0.48)
   s.box(11, 59.5, 696, 0.6, 0, '#00000012')
   symbol(s, results ? list[0][0] : 'search', 29.5, 30, false, true)
-  s.text(text || 'Search or Enter URL...', 48, 30, 16, 540, text ? '#313133' : '#b8b8ba')
-  if (caret) s.box([49, 58, 67.5, 74, 80][text.length], 20, 1, 19, 0, '#141416')
+  s.text(text || 'Search or Enter URL...', 48.25, 30.5, 16, 550, text ? '#313133' : '#b8b8ba')
+  if (caret) s.box([48.75, 58, 67.5, 74, 79.5][text.length], 20.25, 1.15, 19.5, 0, '#141416')
   s.shadow(12, 2, () => s.box(675, 19, 22, 22, 11, '#fcfcfc'), 0.18)
-  s.box(680, 24, 12, 12, 6, 'transparent', '#67686c')
-  s.text('i', 686, 30.5, 9, 700, '#67686c', 'center')
+  s.box(679.75, 23.75, 12.5, 12.5, 6.25, 'transparent', '#67686c', 1.25)
+  s.text('i', 686, 30.5, 9, 800, '#67686c', 'center')
   s.box(9, 65.5, 700, 43, 5.5, '#b29de2')
   list.forEach(([glyph, title, action, detail], i) => {
     const y = 87 + 47 * i
     const selected = i === 0
     symbol(s, glyph, 29.5, y, selected)
-    s.text(title, 48, y + 0.5, 12.5, 565, selected ? 'white' : '#262629')
+    s.text(title, 48.5, y + 1, 12.5, 555, selected ? 'white' : '#2f2f32')
     if (detail) {
-      const after = 48 + s.ctx.measureText(title).width
-      s.text(' — ' + detail, after, y + 0.5, 12.5, 535, selected ? '#ffffff9c' : '#a6a6a6')
+      const after = 49.5 + s.ctx.measureText(title).width
+      s.text(' — ' + detail, after, y + 1, 12.5, 535, selected ? '#ffffff9c' : '#a6a6a6')
     }
     if (action) {
       s.text(action, 666, y + 0.5, 12, 535, selected ? 'white' : '#a7a7a7', 'right')

@@ -83,7 +83,7 @@ export function header(s: Stage, lesson: Lesson, f: number) {
 
 export function folders(s: Stage, opened: boolean, work = false) {
   s.text(work ? '🚀' : '🤠', 24.5, 154, 14, 500, ink, 'center')
-  s.text(work ? 'Work' : 'Personal', 41.5, 154.5, 12, 625, work ? '#979294' : gray)
+  s.text(work ? 'Work' : 'Personal', 41.5, 155, 12.2, 650, work ? '#979294' : gray)
   const names = work
     ? ['Milestone Planning', 'Active Projects', 'To-do']
     : ['Interesting Finds', 'Dinner Ideas', 'Family Trip']
@@ -92,21 +92,21 @@ export function folders(s: Stage, opened: boolean, work = false) {
     const color = work ? workAccent : accent
     const open = opened && i === 2
     s.ctx.save()
-    s.ctx.translate(24.5, y)
+    s.ctx.translate(24.5, y + 0.5)
     s.path(
       open ? 'M-8 -4q-.6-2 1.5-2h3l2 2H4q2 0 2 2V4H-5Z' : 'M-7.5 5V-6q0-2 2-2h4l2 2h5q2 0 2 2V5Z',
       color,
-      1.3,
+      1.48,
       work ? '#c89380' : '#beb1e6',
     )
     s.path(
       open ? 'M-5 7L-3 -1q.3-1 2-1H9L6.5 6q-.2 1-2 1Z' : 'M-7.5 -3H7.5V5q0 2-2 2h-11q-2 0-2-2Z',
       color,
-      1.3,
+      1.48,
       '#fffffff2',
     )
     s.ctx.restore()
-    s.text(name, 41.5, 189 + 38 * i, 13, 640, work ? '#301714' : ink)
+    s.text(name, 41.25, 188.75 + 38.5 * i, 13.25, 675, work ? '#2b1410' : ink)
   })
 }
 
@@ -157,8 +157,8 @@ export function newRow(
   }
   if (hover === 'over') s.box(8, y - 17, 198, 33.5, 10, '#0000000f')
   if (hover === 'active') surface(s, 8, y)
-  s.path('M19 ' + y + 'h10m-5-5v10', '#7b7a7c', 1.5)
-  s.text('New Tab', 41.5, y + 0.5, 13, 495, gray)
+  s.path('M18.8 ' + (y - 0.6) + 'h10.5m-5.25-5.25v10.5', '#78777b', 1.7)
+  s.text('New Tab', 41.5, y + 0.75, 12.85, 495, gray)
   if (hover === 'over') s.text('⌘T', 194, y, 12, 550, gray, 'right')
 }
 
@@ -214,7 +214,7 @@ export function row(
   const w = floating ? 198 : 198 - indent
   if (selected || floating) surface(s, x, y, w, floating)
   else if (action) s.box(x, y - 16.75, w, 33.5, 10, '#0000000d')
-  icon(s, site, x + 16.5, y)
+  icon(s, site, x + 16.5, y - 0.5)
   s.text(name, x + 33.5, y + 0.5, 13, 500, tint ?? ink, 'left', undefined, w - (action ? 71 : 42))
   if (action) {
     const x0 = x + w - 15

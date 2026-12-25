@@ -12,14 +12,23 @@ export class Stage<P extends Record<string, HTMLImageElement> = Photos> {
     readonly ctx: CanvasRenderingContext2D,
     readonly photos: P,
   ) {}
-  box(x: number, y: number, w: number, h: number, r: number, color: string, stroke?: string) {
+  box(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number,
+    color: string,
+    stroke?: string,
+    strokeWidth = 1,
+  ) {
     const c = this.ctx
     c.beginPath()
     c.roundRect(x, y, w, h, r)
     c.fillStyle = color
     c.fill()
     if (stroke) {
-      c.lineWidth = 1
+      c.lineWidth = strokeWidth
       c.strokeStyle = stroke
       c.stroke()
     }
