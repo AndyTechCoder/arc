@@ -1,5 +1,6 @@
 import { screen, webContents, type BaseWindow, type Session, type WebContents } from 'electron'
 import { webURL } from '../shared/urls'
+import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
 import { extensionInsertion } from './extensionTabs'
 import { bindTabMethods } from './extensionTabMethods'
@@ -176,14 +177,14 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
   // new state. Serialize requests per guest to prevent a batched render
   // from swallowing the first acknowledgement.
   const changes = new WeakMap<WebContents, Promise<unknown>>()
-  function change(tab: WebContents, pinned?: boolean, muted?: boolean) {
+  function change(tab: WebContents, details: TabChange) {
     const job = async () => {
       const context = fromGuest(tab)
       if (!context || context.shared !== ctx.shared || tab.session !== ses) return
       await requestTab(
         context,
         ses,
-        (key) => send(context, 'extensionTabState', { key, id: tab.id, pinned, muted }),
+        (key) => send(context, 'extensionTabState', { key, id: tab.id, ...details }),
         tab,
       )
     }
@@ -195,7 +196,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
   function bind() {
     const store = extensionHost(ses)?.ctx?.store
     if (!store) return
-    bindTabMethods(ses, candidates, (context, guest) =>
+    bindTabMethods(ses, candidates, change, (context, guest) =>
       openTab(context, ses, profileId, { url: guest.getURL(), active: true }, guest.id),
     )
     store.on('window-added', (win) => {
@@ -244,7 +245,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
       if (props?.url !== undefined && !validURL(props.url)) throw Error('This address cannot be opened.')
       const pin = typeof props?.pinned === 'boolean' ? props.pinned : undefined
       const mute = typeof props?.muted === 'boolean' ? props.muted : undefined
-      if (pin !== undefined || mute !== undefined) await change(tab, pin, mute)
+      if (pin !== undefined || mute !== undefined) await change(tab, { pinned: pin, muted: mute })
       if (tab.isDestroyed()) return
       // The page applies the effective sound policy, including blocked
       // sites. Never override that decision with a direct unmute.

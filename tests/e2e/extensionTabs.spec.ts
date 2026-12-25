@@ -412,3 +412,67 @@ test('tabs.duplicate keeps separate Back lists and does not change the source pa
   const original = await options.evaluate((id) => chrome.tabs.get(id!), first.id)
   expect(original.url).toBe(d.url + 'next')
 })
+
+test('tabs.move keeps a form alive, returns final positions and sends one onMoved per moved document', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const [a, b, c] = await options.evaluate(async (url) => {
+    const [first] = await chrome.tabs.query({ active: true })
+    const second = await chrome.tabs.create({ url: url + 'next', active: false, index: 1 })
+    const third = await chrome.tabs.create({ url: url + 'content-sample', active: false, index: 2 })
+    return [first.id!, second.id!, third.id!]
+  }, d.url)
+  await d.guest('document.querySelector("input").value="still editing"')
+  const result = await options.evaluate(async (a) => {
+    const moves: unknown[] = []
+    const report = (id: number, info: chrome.tabs.TabMoveInfo) =>
+      moves.push([id, info.fromIndex, info.toIndex])
+    chrome.tabs.onMoved.addListener(report)
+    chrome.tabs.onMoved.addListener(report)
+    const changed = await chrome.tabs.move(a, { index: -1 })
+    Object.assign(globalThis, { moves, report })
+    return { id: changed.id, index: changed.index, active: changed.active }
+  }, a)
+  expect(result).toEqual({ id: a, index: 2, active: true })
+  const reports = () => options.evaluate(() => Reflect.get(globalThis, 'moves'))
+  await expect.poll(reports).toEqual([[a, 0, 2]])
+  const order = () => options.evaluate(async () => (await chrome.tabs.query({})).map((t) => t.id))
+  expect(await order()).toEqual([b, c, a])
+  const group = await options.evaluate(
+    async (ids) => (await chrome.tabs.move(ids, { index: 0 })).map(({ id, index }) => [id, index]),
+    [a, c],
+  )
+  expect(group).toEqual([
+    [a, 0],
+    [c, 1],
+  ])
+  await expect.poll(reports).toEqual([
+    [a, 0, 2],
+    [a, 2, 0],
+  ])
+  expect(await order()).toEqual([a, c, b])
+  const off = await options.evaluate(async (b) => {
+    chrome.tabs.onMoved.removeListener(Reflect.get(globalThis, 'report'))
+    const last = await new Promise<chrome.tabs.Tab>((resolve) =>
+      chrome.tabs.move(b, { index: 0 }, resolve),
+    )
+    return { enabled: chrome.tabs.onMoved.hasListeners(), id: last.id, index: last.index }
+  }, b)
+  expect(off).toEqual({ enabled: false, id: b, index: 0 })
+  expect(await order()).toEqual([b, a, c])
+  expect(await reports()).toEqual([
+    [a, 0, 2],
+    [a, 2, 0],
+  ])
+  expect(await d.guest('document.querySelector("input").value')).toBe('still editing')
+  await options.evaluate(() => chrome.tabs.onMoved.addListener(Reflect.get(globalThis, 'report')))
+  await focusNativeWindow(d, d.page)
+  await applicationAction(d, 'pin')
+  await expect.poll(reports).toEqual([
+    [a, 0, 2],
+    [a, 2, 0],
+    [a, 1, 0],
+  ])
+  expect(await order()).toEqual([a, b, c])
+})

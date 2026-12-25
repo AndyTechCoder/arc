@@ -561,7 +561,7 @@ function dataOnly(patches: Patch[]) {
   return patches.filter((p) => p.path[0] === 'data').map((p) => ({ ...p, path: p.path.slice(1) }))
 }
 
-function commit(edit: Edit, label?: string) {
+function commit(edit: Edit, label?: string, moved?: ID[]) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const [next, patches, inverse] = produceWithPatches(state, (draft) => {
       edit(draft)
@@ -585,7 +585,7 @@ function commit(edit: Edit, label?: string) {
     if (!patches.length) return
     const changes = archivePatches(state.data, next.data, dataOnly(patches))
     if (changes.length) {
-      const conflict = window.arc.commit(revision, changes)
+      const conflict = window.arc.commit(revision, changes, moved)
       if (conflict) {
         state = reconciled({ ...state, data: conflict.data })
         revision = conflict.revision
@@ -640,9 +640,9 @@ export function observeEdits(fn: (before: Workspace, after: Workspace) => void) 
   edits.add(fn)
   return () => edits.delete(fn)
 }
-export function organize(label: string, edit: Edit) {
+export function organize(label: string, edit: Edit, moved?: ID[]) {
   const before = state.data
-  commit(edit, label)
+  commit(edit, label, moved)
   if (before !== state.data) for (const fn of edits) fn(before, state.data)
 }
 

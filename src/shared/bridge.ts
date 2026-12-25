@@ -305,6 +305,12 @@ export interface TabDestination {
   /** Omit the position when the user simply chose the window. */
   gap?: import('./standalone').DropGap
 }
+export interface TabChange {
+  pinned?: boolean
+  muted?: boolean
+  move?: import('./extensionMove').ExtensionMove
+}
+
 export interface CommandMemory {
   choice?: string
   usage: Record<string, number>
@@ -576,7 +582,7 @@ export interface Events {
   selectGuest: number
   notificationClicked: number
   closeGuest: number
-  extensionTabState: { id: number; key: string; pinned?: boolean; muted?: boolean }
+  extensionTabState: { id: number; key: string } & TabChange
   childClosed: number
   switchProgress: import('./arcSwitch').SwitchProgress
   switchReady: {
@@ -644,7 +650,7 @@ export interface ArcBridge {
   ): Promise<void>
   request<K extends keyof Requests>(name: K, args: Requests[K][0]): Promise<Requests[K][1]>
   on<K extends keyof Events>(name: K, listener: (data: Events[K]) => void): () => void
-  commit(revision: number, patches: Patch[]): Snapshot | null
+  commit(revision: number, patches: Patch[], moved?: ID[]): Snapshot | null
 }
 
 declare global {

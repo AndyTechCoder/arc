@@ -788,7 +788,7 @@ export function serveIPC(
       event.returnValue = -1
     }
   })
-  ipcMain.on('arc:commit', (event, revision: number, patches: Patch[]) => {
+  ipcMain.on('arc:commit', (event, revision: number, patches: Patch[], moved?: string[]) => {
     // A title, colour or visit update can be queued before the close
     // event and reach us after it. Always complete synchronous IPC, even
     // when there is no longer an authorized sender. Return no state.
@@ -801,7 +801,7 @@ export function serveIPC(
     event.returnValue = response
     if (!response) {
       broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
-      extensionMembershipChanged(ctx, patches)
+      extensionMembershipChanged(ctx, patches, moved)
       const languageEdits = new Set<number>()
       for (const { path } of patches)
         if (path[0] === 'profiles' && path[2] === 'webLanguages' && typeof path[1] === 'number')

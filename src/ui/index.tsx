@@ -9,12 +9,12 @@ import { shortcutIndex } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
 import { protectedHere } from './browser/protectedTabs'
 import { pagesToSleep } from '../shared/pageRetention'
-import { autoArchive, pageFor, findPage, locate, HOUR } from '../shared/workspace'
+import { autoArchive, pageFor, findPage, locate, listAt, moveItems, HOUR } from '../shared/workspace'
 import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
 import { moveLinkPreview } from './browser/LinkPreview'
 import { forgetSearch } from './browser/FindBar'
-import { pageById, present, dismiss, selectInWindow } from './store'
+import { pageById, present, dismiss, selectInWindow, organize } from './store'
 import { App } from './App'
 import {
   acceptRestore,
@@ -490,7 +490,7 @@ async function start() {
     if (item.tab.pages.length > 1) void separate(item.tab.id, item.page.id, true)
     else void closeTabs([item.tab.id])
   })
-  on('extensionTabState', ({ key, id, pinned, muted }) => {
+  on('extensionTabState', ({ key, id, pinned, muted, move }) => {
     const pageId = guestPageId(id)
     if (!pageId) return
     const here = get()
@@ -498,6 +498,20 @@ async function start() {
     const pos = item && locate(here.data, item.tab.id, here.spaceId)
     if (item && pos && here.options.mode === 'browser' && pinned !== (pos.zone !== 'today'))
       pin(item.tab, pos.spaceId)
+    if (move) {
+      const { ids, destination } = move
+      const space = here.data.spaces.find((s) => s.id === destination.spaceId)
+      const list = new Set(listAt(here.data, destination))
+      // If the user has moved a row in the meantime, don't bring it back.
+      if (space && space.profileId === here.awake[pageId]?.profileId && ids.every((id) => list.has(id)))
+        organize(
+          ids.length === 1 ? 'Move Tab' : 'Move Tabs',
+          (s) => {
+            moveItems(s.data, ids, destination, false)
+          },
+          ids,
+        )
+    }
     update((s) => {
       const live = s.awake[pageId]
       if (live?.guestId !== id) return

@@ -1,5 +1,7 @@
 import type { Session, WebContents } from 'electron'
 import type { Patch } from 'immer'
+import { descendants, tabById } from '../shared/workspace'
+import { extensionMove } from '../shared/extensionMove'
 import { enterTabWindow, extensionHost, moveExtensionTab } from './extensionHost'
 import { whenMoved, type WindowContext } from './windows'
 
@@ -155,7 +157,29 @@ export function extensionInsertion(
   return row
 }
 
-export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[]) {
+export function planExtensionMove(context: WindowContext, guests: WebContents[], index: number) {
+  const first = slots.get(guests[0])
+  if (!first || first.context !== context) return
+  const visible = [...(live.get(first.ses) ?? [])]
+    .filter((slot) => slot.context === context && !slot.guest.isDestroyed())
+    .sort((a, b) => a.index - b.index)
+  const pages: string[] = []
+  for (const guest of guests) {
+    const slot = slots.get(guest)
+    if (!slot || slot.context !== context || slot.ses !== first.ses) return
+    pages.push(slot.pageId)
+  }
+  return extensionMove(
+    context.store.data,
+    visible.map((slot) => slot.pageId),
+    pages,
+    index,
+    first.profileId,
+    context.state.spaceId,
+  )
+}
+
+export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[], moved?: string[]) {
   if (
     !patches.some(
       ({ path: [collection, , field, , property] }) =>
@@ -167,11 +191,34 @@ export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[])
     )
   )
     return
+  // Only announce rows moved directly, never the neighbors that slide
+  // one slot as a side effect. A folder or split may own several guests.
+  let pages: Set<string> | undefined
   for (const [ses, group] of live) {
     if (!enabled.has(ses)) continue
+    if (moved?.length && !pages) {
+      const data = ctx.store.data
+      pages = new Set(
+        descendants(data, moved).flatMap((id) => tabById(data, id)?.pages.map((p) => p.id) ?? []),
+      )
+    }
+    const before = new Map<Slot, number>()
     const found = new Set<WindowContext>()
-    for (const { context } of group) if (context.store === ctx.store) found.add(context)
+    for (const slot of group)
+      if (slot.context.store === ctx.store) {
+        found.add(slot.context)
+        if (pages?.has(slot.pageId)) before.set(slot, slot.index)
+      }
     for (const context of found) order(ses, context)
+    for (const [slot, fromIndex] of before) {
+      if (slot.index === fromIndex || slot.guest.isDestroyed() || slot.context.window.isDestroyed())
+        continue
+      extensionHost(ses)?.ctx?.router.broadcastEvent('tabs.onMoved', slot.guest.id, {
+        windowId: slot.context.window.id,
+        fromIndex,
+        toIndex: slot.index,
+      })
+    }
   }
 }
 

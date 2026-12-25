@@ -3,14 +3,64 @@ import { contextBridge, ipcRenderer } from 'electron'
 // Add a narrow set of methods alongside the installed extension host.
 // Every call has a fixed operation and the ID of this extension document
 // or worker. No bridge is installed on web pages or in content scripts.
-function install(api: { duplicate: (id: number) => Promise<unknown> }) {
+type Listener = (...args: unknown[]) => void
+type Signal = (receive: Listener) => () => void
+function install(api: {
+  duplicate: (id: number) => Promise<unknown>
+  move: (ids: number | number[], options: chrome.tabs.MoveProperties) => Promise<unknown>
+  moved: Signal
+  attached: Signal
+  detached: Signal
+}) {
   const tabs = globalThis.chrome?.tabs
   if (!tabs) return
   const invoke = <T>(result: Promise<T>, callback?: (tab: T | undefined) => void) => {
     if (!callback) return result
     return void result.then(callback, () => callback(undefined))
   }
+  function event(subscribe: Signal) {
+    const listeners = new Set<Listener>()
+    let stop: (() => void) | undefined
+    return {
+      addListener(listener: Listener) {
+        if (typeof listener !== 'function') throw new TypeError('Expected a function.')
+        listeners.add(listener)
+        stop ??= subscribe((...args) => {
+          for (const fn of [...listeners]) {
+            try {
+              fn(...args)
+            } catch (error) {
+              console.error(error)
+            }
+          }
+        })
+      },
+      removeListener(listener: Listener) {
+        listeners.delete(listener)
+        if (!listeners.size) {
+          stop?.()
+          stop = undefined
+        }
+      },
+      hasListener(listener: Listener) {
+        return listeners.has(listener)
+      },
+      hasListeners() {
+        return listeners.size > 0
+      },
+    }
+  }
   Object.assign(tabs, {
+    onMoved: event(api.moved),
+    onAttached: event(api.attached),
+    onDetached: event(api.detached),
+    move(
+      ids: number | number[],
+      options: chrome.tabs.MoveProperties,
+      callback?: (tab: unknown) => void,
+    ) {
+      return invoke(api.move(ids, options), callback)
+    },
     duplicate(id: number, callback?: (tab: unknown) => void) {
       return invoke(api.duplicate(id), callback)
     },
@@ -35,7 +85,23 @@ const extensionId: string | undefined =
       : identity()
 
 if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
+  const signal =
+    (name: string): Signal =>
+    (receive) => {
+      const send = (_event: Electron.IpcRendererEvent, ...args: unknown[]) => receive(...args)
+      ipcRenderer.on('crx-' + name, send)
+      ipcRenderer.send('crx-add-listener', extensionId, name)
+      return () => {
+        ipcRenderer.removeListener('crx-' + name, send)
+        ipcRenderer.send('crx-remove-listener', extensionId, name)
+      }
+    }
   const api = {
+    moved: signal('tabs.onMoved'),
+    attached: signal('tabs.onAttached'),
+    detached: signal('tabs.onDetached'),
+    move: (ids: number | number[], options: chrome.tabs.MoveProperties) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'tabs.move', ids, options),
     duplicate: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.duplicate', id),
   }
   if (process.contextIsolated) contextBridge.executeInMainWorld({ func: install, args: [api] })

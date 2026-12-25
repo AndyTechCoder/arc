@@ -1282,9 +1282,13 @@ export function copyNavigation(source: ID, copy: ID) {
 }
 
 export function pin(tab: Tab, spaceId = get().spaceId) {
-  organize(activePage(tab).home ? 'Unpin Tab' : 'Pin Tab', (s) => {
-    if (togglePin(s.data, tab.id, spaceId)) revealItem(s, tab.id, spaceId)
-  })
+  organize(
+    activePage(tab).home ? 'Unpin Tab' : 'Pin Tab',
+    (s) => {
+      if (togglePin(s.data, tab.id, spaceId)) revealItem(s, tab.id, spaceId)
+    },
+    [tab.id],
+  )
 }
 
 export function pinSelection() {
@@ -1293,12 +1297,16 @@ export function pinSelection() {
   const selection = selectionPins(data, spaceId, multi)
   if (!selection) return
   const pin = selection.action === 'pin'
-  organize(pin ? 'Pin Tabs' : 'Unpin Tabs', (s) => {
-    if (!moveItems(s.data, selection.ids, { spaceId, zone: pin ? 'pinned' : 'today' })) return
-    if (pin) revealItem(s, selection.ids[0], spaceId)
-    s.multi = []
-    s.multiAnchor = undefined
-  })
+  organize(
+    pin ? 'Pin Tabs' : 'Unpin Tabs',
+    (s) => {
+      if (!moveItems(s.data, selection.ids, { spaceId, zone: pin ? 'pinned' : 'today' })) return
+      if (pin) revealItem(s, selection.ids[0], spaceId)
+      s.multi = []
+      s.multiAnchor = undefined
+    },
+    selection.ids,
+  )
 }
 
 export async function moveTo(ids: ID[], dest: Position, follow = false, reveal = true) {
@@ -1339,6 +1347,7 @@ export async function moveTo(ids: ID[], dest: Position, follow = false, reveal =
       s.multi = []
       hidePanel(s)
     },
+    ids,
   )
   if (!moved)
     toast(dest.zone === 'favorites' ? 'You can keep up to 12 Favorites.' : 'Can’t move that item here.')

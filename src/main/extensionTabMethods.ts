@@ -1,4 +1,6 @@
 import type { Extension, Session, WebContents } from 'electron'
+import { planExtensionMove } from './extensionTabs'
+import type { TabChange } from '../shared/bridge'
 import { extensionAccess } from '../shared/extensionActions'
 import { addTabMethod, extensionHost } from './extensionHost'
 import { fromGuest, type WindowContext } from './windows'
@@ -17,6 +19,7 @@ function readable(ext: Extension, url: string) {
 export function bindTabMethods(
   ses: Session,
   candidates: () => WindowContext[],
+  change: (guest: WebContents, details: TabChange) => Promise<void>,
   duplicate: (context: WindowContext, guest: WebContents) => Promise<WebContents>,
 ) {
   const store = extensionHost(ses)?.ctx?.store
@@ -39,6 +42,43 @@ export function bindTabMethods(
     }
     return tab
   }
+  // Indices for the next move must be based on the completed sidebar
+  // mutation, including when two requests name different leading tabs.
+  let previous = Promise.resolve()
+  addTabMethod(ses, 'tabs.move', (extension, ids, options) => {
+    const run = async () => {
+      const requested = Array.isArray(ids) ? ids : [ids]
+      const { windowId, index } = (options ?? {}) as chrome.tabs.MoveProperties
+      if (
+        !requested.length ||
+        requested.length > store.tabs.size ||
+        new Set(requested).size !== requested.length ||
+        !Number.isSafeInteger(index) ||
+        index < -1
+      )
+        throw Error('Invalid tab move.')
+      const tabs = requested.map(liveTab)
+      const context = tabs[0].context
+      if (
+        tabs.some((t) => t.context !== context) ||
+        (windowId !== undefined &&
+          (windowId === -2 ? store.lastFocusedWindowId : windowId) !== context.window.id)
+      )
+        throw Error('Choose tabs in one window.')
+      const guests = tabs.map((t) => t.guest)
+      const move = planExtensionMove(context, guests, index)
+      if (!move) throw Error('Choose tabs in the same part of the sidebar.')
+      await change(guests[0], { move })
+      const moved = guests.map((guest) => describe(guest, extension))
+      return Array.isArray(ids) ? moved : moved[0]
+    }
+    const result = previous.then(run)
+    previous = result.then(
+      () => {},
+      () => {},
+    )
+    return result
+  })
   addTabMethod(ses, 'tabs.duplicate', async (extension, id) => {
     const { guest, context } = liveTab(id)
     const created = await duplicate(context, guest)
