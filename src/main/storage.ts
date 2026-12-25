@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
 import { localFile } from '../shared/localFile'
 import { downloadMatches, type DownloadPage, type DownloadQuery } from '../shared/downloads'
-import { hostOf } from '../shared/urls'
+import { hostOf, searchOrigin } from '../shared/urls'
 import type { ChosenFile } from './fileReader'
 import type { SavedResources } from './archiveResources'
 import { maxDefaults } from '../shared/max'
@@ -381,6 +381,27 @@ export class LibraryDB {
   visit(profile: ID, page: Bookmark, count = true, now = Date.now()) {
     // A final title or location can arrive after will-quit closed SQLite.
     if (this.db.isOpen) this.visits.record(profile, page, count, now)
+  }
+
+  // A custom engine need not have been used for a search yet. Sample a
+  // bounded range of the URL index, keeping the scheme and port. Never
+  // match a sibling host, a URL in another Profile, or a remote icon.
+  siteSearchIcon(profile: ID, template: string) {
+    const origin = searchOrigin(template)
+    if (!origin) return
+    const icon = this.db
+      .prepare(
+        `
+      SELECT favicon FROM (
+        SELECT url, lastVisit, favicon FROM history
+        WHERE profile=? AND url>=? AND url<? ORDER BY url LIMIT 64
+      )
+      WHERE length(favicon) <= 131072 AND favicon GLOB 'data:image/png;base64,*'
+      ORDER BY url=? DESC, lastVisit DESC LIMIT 1
+    `,
+      )
+      .get(profile, origin + '/', origin + '0', origin + '/')?.favicon
+    return typeof icon === 'string' ? icon : undefined
   }
 
   // History buttons should never contact a site for an icon. Reuse only

@@ -71,7 +71,45 @@ export function matchSite(list: SiteSearch[], query: string, chat = false) {
 export function siteColor(site: SiteSearch) {
   if (site === chatSite) return '#75a99c'
   const host = hostOf(site.template)
+  if (host === 'google.com' && !/^\/maps(?:\/|$)/.test(webURL(site.template)?.pathname ?? '')) return
   return engines.find(([, , template]) => host === hostOf(template))?.[3]
+}
+
+// Find a common ink rather than averaging distinct fields of color.
+// Downweight antialiasing and leave white backing tiles out of the vote.
+export function faviconColor(pixels: Uint8ClampedArray) {
+  const palette = new Map<number, { weight: number; channels: number[] }>()
+  for (let i = 0; i + 3 < pixels.length; i += 4) {
+    const r = pixels[i],
+      g = pixels[i + 1],
+      b = pixels[i + 2],
+      alpha = pixels[i + 3]
+    if (alpha < 96 || Math.min(r, g, b) > 230) continue
+    const key = (r >> 4) * 256 + (g >> 4) * 16 + (b >> 4)
+    const bin = palette.get(key) ?? { weight: 0, channels: [0, 0, 0] }
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b)
+    const weight = alpha * (1 + chroma / 85)
+    bin.weight += weight
+    for (let c = 0; c < 3; c++) bin.channels[c] += pixels[i + c] * weight
+    palette.set(key, bin)
+  }
+  const main = Array.from(palette.values()).sort((a, b) => b.weight - a.weight)[0]
+  if (!main) return
+  const rgb = main.channels.map((value) => value / main.weight)
+  // Keep the white type legible even with bright yellow or cyan artwork.
+  const [r, g, b] = rgb.map((x) => (x <= 10 ? x / 3294.6 : ((x / 255 + 0.055) / 1.055) ** 2.4))
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  const scale = luminance > 0.18 ? Math.sqrt(0.18 / luminance) : 1
+  return (
+    '#' +
+    rgb
+      .map((c) =>
+        Math.round(c * scale)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  )
 }
 
 // The first local build seeded exactly these four shortcuts. Leave edited

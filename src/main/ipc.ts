@@ -505,6 +505,7 @@ export function serveIPC(
     },
     openExternal: openProtocol,
     secureDNS,
+    siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),
     commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
     visits: (ctx, query) => ctx.library.visits.list(query),

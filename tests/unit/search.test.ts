@@ -4,6 +4,7 @@ import { createWorkspace, makeFolder, newProfile, openTab } from '../../src/shar
 import { calculate } from '../../src/shared/calculator'
 import {
   completeAddress,
+  faviconColor,
   matchSite,
   popularAddress,
   siteColor,
@@ -32,6 +33,8 @@ test('the active search keyword is independent of its colour and host completion
   const site = matchSite(p.searches, 'you')!
   site.keyword = 'yt'
   assert.equal(siteColor(site), '#ff0000')
+  assert.equal(siteColor(p.searches[2]), '#14845e')
+  assert.equal(siteColor({ ...site, template: 'https://www.google.com/search?q=%s' }), undefined)
   assert.equal(
     navigateTo('tea & coffee', p, site),
     'https://www.youtube.com/results?search_query=tea%20%26%20coffee',
@@ -439,4 +442,36 @@ test('a visited root wins as a single result and the literal search stays second
   const opened = matches(args)
   assert.equal(opened[0].kind, 'tab')
   assert.ok(!opened.some((r) => r.kind === 'address'))
+})
+
+test('the local Site Search palette ignores transparent pixels and the white backing of a multicolor mark', () => {
+  const pixels = new Uint8ClampedArray([
+    255, 255, 255, 255, 252, 252, 252, 255, 0, 0, 0, 0, 5, 0, 247, 40, 90, 10, 160, 255, 92, 12, 164,
+    255, 35, 35, 35, 255, 35, 35, 35, 255,
+  ])
+  assert.equal(faviconColor(pixels.subarray(0, 16)), undefined)
+  assert.equal(faviconColor(pixels), '#5b0ba2')
+  assert.notEqual(faviconColor(new Uint8ClampedArray([255, 255, 0, 255])), '#ffff00')
+})
+
+test('custom Site Search artwork comes only from the same origin and Profile and follows history removal', () => {
+  const db = new LibraryDB()
+  const template = 'https://garden.test/search?q=%s'
+  const icon = 'data:image/png;base64,abc'
+  for (const url of ['https://garden.test.evil/', 'http://garden.test/', 'https://garden.test:4100/'])
+    db.visit('a', { url, title: 'Garden', favicon: icon })
+  db.visit('b', { url: 'https://garden.test/', title: 'Garden', favicon: icon })
+  db.visit('a', {
+    url: 'https://garden.test/not-an-icon',
+    title: 'Garden',
+    favicon: 'https://garden.test/icon.ico',
+  })
+  assert.equal(db.siteSearchIcon('a', template), undefined)
+  assert.equal(db.siteSearchIcon('b', 'https://%s.garden.test/'), undefined)
+  db.visit('a', { url: 'https://garden.test/tours', title: 'Garden', favicon: icon })
+  assert.equal(db.siteSearchIcon('a', template), icon)
+  db.removeHistory('a', 'https://garden.test/tours')
+  assert.equal(db.siteSearchIcon('a', template), undefined)
+  assert.equal(db.siteSearchIcon('b', template), icon)
+  db.close()
 })

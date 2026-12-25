@@ -21,10 +21,11 @@ import { siteColors } from '../../shared/siteTheme'
 import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
 import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
-import { chatSite, completeAddress, matchSite, siteColor } from '../../shared/search'
+import { chatSite, completeAddress, matchSite } from '../../shared/search'
 import { current, dismiss, isMac, useUI } from '../store'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { Keys } from '../common/Controls'
+import { useSiteColor } from './useSiteColor'
 import { ChatGlyph } from './ChatGlyph'
 import { CommandGlyph } from './CommandGlyph'
 import { SuggestionsNotice } from './SuggestionsNotice'
@@ -402,7 +403,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const standard = !theme.colors.length || (theme.accent === '#1f2aff' && !theme.palette)
   const lilac = !theme.palette && theme.accent === '#6341cb'
   const focus = standard || lilac ? (dark ? '#464ddb' : lilac ? '#b29de2' : '#8989fb') : tones.focus
-  const color = chat && dark ? '#64ab9c' : site && siteColor(site)
+  const hue = useSiteColor(profile.id, site ?? siteHint)
+  const color = chat && dark ? '#64ab9c' : site && hue
   return (
     <div
       className={'command-layer ' + (bar.placement ?? 'centered') + (dark ? ' bar-dark' : '')}

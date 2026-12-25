@@ -383,6 +383,7 @@ export interface Requests {
     HistoryEntry[],
   ]
   visit: [{ profileId: ID; page: Bookmark; count: boolean }, void]
+  siteSearchIcon: [{ profileId: ID; template: string }, string | undefined]
   commandMemory: [{ profileId: ID; query: string }, { choice?: string; usage: Record<string, number> }]
   recordPick: [{ profileId: ID; query: string; choice: string }, void]
   forget: [{ profileId: ID; url: string }, void]

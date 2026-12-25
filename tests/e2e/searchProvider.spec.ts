@@ -159,3 +159,45 @@ test('Instant Links respects a custom provider without requesting fallback resul
     ),
   ).toEqual([])
 })
+
+test('a custom Site Search gets its pill and selected row color from a cached icon in the same Profile', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await create(d)
+  const p = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  await p.evaluate(
+    async ({ profileId, url }) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 32
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#803b6e'
+      ctx.fillRect(4, 4, 24, 24)
+      await window.arc.request('visit', {
+        profileId,
+        count: true,
+        page: { url: new URL('/guide', url).href, title: 'Maps', favicon: canvas.toDataURL() },
+      })
+    },
+    { profileId, url: d.url },
+  )
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('tour')
+  await field.press('Tab')
+  await expect(p.locator('.scope')).toHaveCSS('background-color', 'rgb(128, 59, 110)')
+  await field.fill('rome')
+  await expect(p.locator('.command .result.selected')).toHaveCSS('background-color', 'rgb(128, 59, 110)')
+  await p.evaluate(
+    ({ profileId, url }) =>
+      window.arc.request('forget', { profileId, url: new URL('/guide', url).href }),
+    { profileId, url: d.url },
+  )
+  await expect(p.locator('.scope')).not.toHaveCSS('background-color', 'rgb(128, 59, 110)')
+  await field.fill('')
+  await field.press('Backspace')
+  await field.fill('youtube')
+  await field.press('Tab')
+  await expect(p.locator('.scope')).toHaveCSS('background-color', 'rgb(255, 0, 0)')
+})
