@@ -26,7 +26,19 @@ async function settings(d: Desktop, folder: string) {
   }, folder)
   await focus(d, d.page)
   const [page] = await Promise.all([
-    d.app.waitForEvent('window', { timeout: 9000 }),
+    // A guest from startup can finish attaching while the native
+    // Settings window opens. Only accept the actual Settings surface.
+    d.app.waitForEvent('window', {
+      timeout: 12000,
+      predicate: (candidate) =>
+        candidate
+          .locator('.settings-window')
+          .waitFor({ timeout: 9500 })
+          .then(
+            () => true,
+            () => false,
+          ),
+    }),
     applicationAction(d, 'settings'),
   ])
   page.setDefaultTimeout(7000)
