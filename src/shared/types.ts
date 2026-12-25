@@ -177,6 +177,7 @@ export interface Profile {
   defaultZoom?: number
   pageFonts?: import('./pageFonts').PageFonts
   activeSites?: string[]
+  webLanguages?: string[]
   blockedPermissions?: string[]
   allowPopups?: boolean
   ignoreCacheHosts?: string[]

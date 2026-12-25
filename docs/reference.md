@@ -1254,3 +1254,9 @@ Check the native menu while switching between a regular page, a site with Develo
 ### Developer toolbar in an imported Space
 
 The [2× measurements of the JYSK Space](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#developer-bar-arc-1170-1-nov-2026-issue-42-live-window-captures-at-2x) put the base fill near sRGB (61, 67, 210). Arc uses the dark focus color even when the Space is light. Multiplying the reported extended sRGB (0.294, 0.329, 1.021) by 0.8075 over black gives (61, 68, 210) after rounding. Clipping blue before compositing loses four levels. The imported primary foreground colors the lock and text, with the secondary at 45% on dividers and 60% behind selected text. Spaces missing a saved dark palette still use derived tones.
+
+### 0.20.0 · Preferred website languages
+
+Arc 1.178.2’s English resources and More Settings page give the wording for Preferred languages, Add languages and the reorder menu. The picker reserves a 350-point list and keeps selections when the search changes. Move to the top appears below the first row and Move up below the second. Removing the last language is disabled. The dialog covers its own Settings surface, leaving other panes and the sidebar available. Check the same behavior in Site Settings inside Peek.
+
+The list uses [Chromium’s website languages](https://github.com/chromium/chromium/blob/main/ui/base/l10n/chromium_language_matcher.cc) without test locales. [The Profile preferences](https://github.com/chromium/chromium/blob/main/components/language/core/browser/pref_names.h) distinguish selected languages from a list that can include managed additions. A local HTTP test checks regional [language fallbacks](https://github.com/chromium/chromium/blob/main/net/http/http_util.cc), request order across Profiles, a live draft and restart. Electron updates the HTTP header while JavaScript language detection can still reflect the system locale.

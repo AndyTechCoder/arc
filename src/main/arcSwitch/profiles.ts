@@ -6,6 +6,7 @@ import { type SwitchExtension } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
+import { languageOrder } from '../../shared/webLanguages'
 import { activeSites } from '../../shared/activeSites'
 import { familyName, fontSize, type PageFonts } from '../../shared/pageFonts'
 import { zoomSteps } from '../../shared/pageZoom'
@@ -384,6 +385,18 @@ export function profilePreferences(
   if (active.length) {
     changes.activeSites = active
     count += active.length
+  }
+  // The selected list omits languages added by management policy.
+  // Use the effective list only for older Profiles without either key.
+  const intl = dict(prefs.intl)
+  const order = languageOrder(
+    Object.hasOwn(intl, 'selected_languages') || Object.hasOwn(intl, 'forced_languages')
+      ? intl.selected_languages
+      : intl.accept_languages,
+  )
+  if (order.length) {
+    changes.webLanguages = order
+    count++
   }
   const web = dict(dict(prefs.webkit).webprefs)
   const fonts: PageFonts = {}

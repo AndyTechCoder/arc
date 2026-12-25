@@ -64,6 +64,7 @@ export function writeArcFolder(root: string, extra = 0) {
     profile: { info_cache: { Default: { name: 'Home' }, 'Profile 2': { name: 'Studio' } } },
   })
   write('User Data/Profile 2/Preferences', {
+    intl: { selected_languages: 'de-CH,fr-CA,it', accept_languages: 'es,de-CH,fr-CA,it' },
     performance_tuning: {
       tab_discarding: { exceptions_with_time: { 'mail.studio.example': '13370000000000000' } },
     },

@@ -1,3 +1,4 @@
+import { networkLanguages } from '../shared/webLanguages'
 import { browserAgent } from './browserInfo'
 import { noteCallPermission } from './documentPicture'
 import { knownBlocker } from '../shared/contentBlocking'
@@ -5,7 +6,7 @@ import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
 import { isDeviceType } from '../shared/devices'
 import { storeUpdates } from './extensionSchedule'
 import { extensionWindow } from './extensionWindow'
-import { dialog, session, shell, type Session, type WebContents } from 'electron'
+import { app, dialog, session, shell, type Session, type WebContents } from 'electron'
 import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
@@ -150,6 +151,16 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
   ses.setDisplayMediaRequestHandler((_request, callback) => callback({}))
 }
 
+// Apply edits to the next HTTP request without reloading open forms or
+// starting extensions for a Profile that has no running session.
+export function refreshLanguages(ctx: WindowContext, index: number) {
+  const profile = ctx.store.data.profiles[index]
+  if (!profile || ctx.options.mode !== 'browser') return
+  const ses = session.fromPartition(partition(profile.id, false))
+  if (initialized.has(ses))
+    ses.setUserAgent(ses.getUserAgent(), networkLanguages(profile.webLanguages) ?? app.getLocale())
+}
+
 export function profileSession(ctx: WindowContext, profileId: ID): Session {
   const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
   if (!profile) throw Error('Unknown profile')
@@ -157,7 +168,10 @@ export function profileSession(ctx: WindowContext, profileId: ID): Session {
   const ses = session.fromPartition(partition(profileId, isPrivate))
   if (!initialized.has(ses)) {
     initialized.add(ses)
-    ses.setUserAgent(browserAgent(ses.getUserAgent()))
+    const agent = browserAgent(ses.getUserAgent())
+    const languages = networkLanguages(profile.webLanguages, isPrivate)
+    if (languages) ses.setUserAgent(agent, languages)
+    else ses.setUserAgent(agent)
     ses.setSpellCheckerEnabled(ctx.store.data.settings.spellcheck)
     setupPermissions(ses, ctx, profileId)
     listenForDownloads(ses, profileId, (owner, guest, origin, answer) =>

@@ -172,6 +172,8 @@ Open `arc://about` for the directory of internal pages. Choose `arc://version` t
 
 In **More Settings → Appearance**, choose the default **Page zoom** for this Profile. Use ⌘+ and ⌘− to change a site, or ⌘0 to return to the Profile default. **Zoom levels** lists the sites you’ve changed. A pinch on the page zooms in temporarily without changing the saved percentage.
 
+In **More Settings → Languages**, choose **Add languages** and search by name, local spelling or language code. Use the three dots beside a language to move it up or down. The next request in this Profile uses the new order, even from a tab that’s already open. Sites that use JavaScript to check your system language may still show a different language.
+
 Use **Appearance → Font size** or open `arc://settings/fonts` to choose type for new pages. **Customize fonts** previews the minimum size, regular text, fixed-width text and mathematical notation. Each Profile keeps its own choices. Existing tabs retain their current type until reopened.
 
 For web PDFs, choose **More Settings → Privacy and security → Site settings → PDF documents**. Each Profile can open PDFs in Arc or download them. Sites can still supply an attachment. You can always open a saved PDF from Finder.

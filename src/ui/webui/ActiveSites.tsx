@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { SettingsDialog } from './SettingsDialog'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { ChevronDown, EllipsisVertical } from 'lucide-react'
 import type { Profile } from '../../shared/types'
 import { activeSiteRule, activeSites, maxActiveSites, maxSiteLength } from '../../shared/activeSites'
@@ -20,7 +21,6 @@ function SiteDialog({
   editing: string
   close: () => void
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
   const [value, setValue] = useState(editing)
   const [current, update] = useState<string[]>()
   const [manual, choose] = useState<boolean | undefined>(editing ? true : undefined)
@@ -64,13 +64,7 @@ function SiteDialog({
       cancelled = true
     }
   }, [editing, id, focused, profile.activeSites])
-  const ready = manual !== undefined
-  useEffect(() => {
-    if (!ready) return
-    const dialog = ref.current
-    dialog?.showModal()
-    return () => dialog?.close()
-  }, [ready])
+  if (manual === undefined) return null
   function save() {
     if (disabled) return
     editProfile(id, (p) => {
@@ -83,16 +77,7 @@ function SiteDialog({
     close()
   }
   return (
-    <dialog
-      className="ws-active-dialog"
-      ref={ref}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault()
-        close()
-      }}
-      onKeyDown={(e) => e.stopPropagation()}
-    >
+    <SettingsDialog className="ws-active-dialog" title={title} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -115,7 +100,9 @@ function SiteDialog({
                   e.preventDefault()
                   const next = e.key === 'Home' ? false : e.key === 'End' ? true : !manual
                   choose(next)
-                  ref.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[Number(next)]?.focus()
+                  e.currentTarget.parentElement
+                    ?.querySelectorAll<HTMLButtonElement>('[role=tab]')
+                    [Number(next)]?.focus()
                 }}
               >
                 {name}
@@ -130,7 +117,6 @@ function SiteDialog({
               Site
               <input
                 autoComplete="off"
-                autoFocus={!!editing}
                 spellCheck={false}
                 aria-invalid={!!error}
                 value={value}
@@ -179,7 +165,7 @@ function SiteDialog({
           </button>
         </div>
       </form>
-    </dialog>
+    </SettingsDialog>
   )
 }
 

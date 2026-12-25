@@ -64,7 +64,13 @@ import { webURL } from '../shared/urls'
 import { grantFiles, chooseDocument, documentLocation, revealDocument } from './localDocuments'
 import { answerDevice, forgetDevices } from './deviceChooser'
 import { deviceOrigin } from '../shared/devices'
-import { extensionSize, extensions, profileSession, refreshPermissions } from './sessions'
+import {
+  extensionSize,
+  extensions,
+  profileSession,
+  refreshLanguages,
+  refreshPermissions,
+} from './sessions'
 import { switchArc } from './arcSwitch/coordinator'
 import { openEasels } from './easelFiles'
 import {
@@ -792,6 +798,11 @@ export function serveIPC(
     if (!response) {
       broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
       extensionMembershipChanged(ctx, patches)
+      const languageEdits = new Set<number>()
+      for (const { path } of patches)
+        if (path[0] === 'profiles' && path[2] === 'webLanguages' && typeof path[1] === 'number')
+          languageEdits.add(path[1])
+      for (const index of languageEdits) refreshLanguages(ctx, index)
       if (patches.some((p) => p.path[0] === 'profiles' && (!p.path[2] || p.path[2] === 'activeSites')))
         refreshActiveSites(ctx)
       if (

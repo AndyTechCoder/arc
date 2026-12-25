@@ -138,6 +138,8 @@ Apps that macOS allows to send Apple Events to Arc Rebuilt can inspect regular w
 
 ## DNS and internal settings
 
+When you choose website languages, Chromium sends the ordered list to sites in the `Accept-Language` request header. A distinctive list can make your browser easier to recognize. Incognito sends only the first selected tag. These preferences belong to the Profile. JavaScript’s `navigator.languages` continues to use the languages supplied by the system and Electron.
+
 Opening **Customize fonts** asks macOS for font family names. The browser keeps the chosen names and sizes in the Profile. The list stays on the device and is available only to the browser interface. Web pages do not gain local font access from these settings.
 
 The default is Chromium’s automatic mode. It uses your system’s resolver and can upgrade to DNS over HTTPS when supported. In `arc://settings/security`, choosing a specific provider sends lookups to that provider without a fallback to unencrypted DNS. An unreachable provider may prevent sites from loading. To undo the change, reopen the same settings page offline and select **OS default (when available)**.

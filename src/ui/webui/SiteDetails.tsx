@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SettingsDialog } from './SettingsDialog'
 import type { Profile } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { permissionDefault } from '../../shared/permissions'
@@ -16,7 +17,6 @@ export function SiteDetails({ profile, origin }: { profile: Profile; origin: str
   const [revision, refresh] = useState(0)
   const [busy, working] = useState(false)
   const [operation, ask] = useState<Operation>()
-  const dialog = useRef<HTMLDialogElement>(null)
   const focused = useUI((s) => s.focused)
   const policy = ['javascript', 'images']
     .map(
@@ -45,12 +45,6 @@ export function SiteDetails({ profile, origin }: { profile: Profile; origin: str
       cancelled = true
     }
   }, [focused, origin, profile.id, guestId, revision])
-  useEffect(() => {
-    if (!operation) return
-    const modal = dialog.current
-    modal?.showModal()
-    return () => modal?.close()
-  }, [operation])
   async function confirm() {
     if (!operation || busy) return
     working(true)
@@ -114,14 +108,12 @@ export function SiteDetails({ profile, origin }: { profile: Profile; origin: str
       )}
       <SitePermissionRows profile={profile} origin={origin} />
       {operation && (
-        <dialog
-          ref={dialog}
-          aria-label={operation === 'clear' ? 'Delete site data' : 'Reset permissions'}
-          onCancel={(e) => {
-            e.preventDefault()
+        <SettingsDialog
+          className="ws-site-confirm"
+          title={operation === 'clear' ? 'Delete site data' : 'Reset permissions'}
+          close={() => {
             if (!busy) ask(undefined)
           }}
-          onKeyDown={(e) => e.stopPropagation()}
         >
           <h2>
             {operation === 'clear'
@@ -141,7 +133,7 @@ export function SiteDetails({ profile, origin }: { profile: Profile; origin: str
               {operation === 'clear' ? 'Delete' : 'Reset'}
             </button>
           </div>
-        </dialog>
+        </SettingsDialog>
       )}
     </section>
   )

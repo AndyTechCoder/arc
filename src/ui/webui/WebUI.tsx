@@ -30,7 +30,8 @@ export function useWebUI(page: Page, breakpoint: number, blocked = false, before
     if (!surface || drawer || blocked) return
     return watchHistorySwipe(
       surface,
-      () => !!surface.closest('.page-frame.visible') && !get().panel,
+      () =>
+        !!surface.closest('.page-frame.visible') && !get().panel && !surface.querySelector('.ws-shade'),
       (distance, released) => swipeHistory(page.id, distance, released, surface),
       (notify) => window.arc.on('scrollPhase', notify),
     )
@@ -56,6 +57,13 @@ export function useWebUI(page: Page, breakpoint: number, blocked = false, before
   }
   const find = useEffectEvent(() => {
     if (blocked) return
+    const dialog = root.current?.querySelector('.ws-shade')
+    if (dialog) {
+      const field = dialog.querySelector<HTMLInputElement>('.ws-language-search input')
+      field?.focus()
+      field?.select()
+      return
+    }
     beforeFind?.()
     focusSearch()
   })

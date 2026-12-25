@@ -51,7 +51,7 @@ test('All Site Settings opens the current origin in a Peek and preserves the pag
   await expect(details.getByLabel('Camera')).toHaveValue('deny')
   const reset = details.getByRole('button', { name: 'Reset permissions' })
   await reset.click()
-  const modal = details.getByRole('dialog')
+  const modal = p.locator('.peek .web-settings').getByRole('dialog')
   await modal.getByText('Cancel').click()
   await expect(details.getByLabel('Camera')).toHaveValue('deny')
   await reset.click()

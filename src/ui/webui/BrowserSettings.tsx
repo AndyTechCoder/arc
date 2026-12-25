@@ -1,3 +1,4 @@
+import { SettingsSurface } from './SettingsDialog'
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
   Accessibility,
@@ -80,7 +81,8 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   onStartup: 'restore windows previous session warn before quitting',
   performance:
     'always keep these sites active exceptions sleep inactive tabs memory saver task manager energy battery saver mode power charging unplugged',
-  languages: 'translate translation spell check spelling language packs',
+  languages:
+    'preferred languages add websites translate translation spell check spelling language packs',
   downloads: 'folder ask save location files',
   accessibility:
     'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs',
@@ -229,48 +231,54 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
       <div className="ws-body">
         {!narrow && menu}
         <main ref={content} onScroll={(e) => scroll(e.currentTarget.scrollTop > 0)}>
-          <div className="ws-column">
-            {search ? (
-              <Results query={query} go={go} />
-            ) : up !== undefined ? (
-              <article className="ws-card ws-subpage">
-                <div className="ws-row ws-toprow">
-                  <button
-                    className="ws-round ws-up"
-                    aria-label={'Back to ' + settingsPages[up]}
-                    onClick={back}
-                  >
-                    <ArrowLeft size={20} />
-                  </button>
-                  <h2 title={origin}>{origin ? new URL(origin).host : settingsPages[route]}</h2>
-                  {!origin && (
-                    <button className="ws-round" aria-label="Help" onClick={() => execute('helpCenter')}>
-                      <CircleHelp size={18} />
+          <SettingsSurface value={root}>
+            <div className="ws-column">
+              {search ? (
+                <Results query={query} go={go} />
+              ) : up !== undefined ? (
+                <article className="ws-card ws-subpage">
+                  <div className="ws-row ws-toprow">
+                    <button
+                      className="ws-round ws-up"
+                      aria-label={'Back to ' + settingsPages[up]}
+                      onClick={back}
+                    >
+                      <ArrowLeft size={20} />
                     </button>
+                    <h2 title={origin}>{origin ? new URL(origin).host : settingsPages[route]}</h2>
+                    {!origin && (
+                      <button
+                        className="ws-round"
+                        aria-label="Help"
+                        onClick={() => execute('helpCenter')}
+                      >
+                        <CircleHelp size={18} />
+                      </button>
+                    )}
+                  </div>
+                  {origin ? (
+                    <SiteDetails key={origin + profile.id + reload} profile={profile} origin={origin} />
+                  ) : (
+                    <Section
+                      pageId={page.id}
+                      key={route + profile.id + reload}
+                      route={route}
+                      profile={profile}
+                      go={go}
+                    />
                   )}
-                </div>
-                {origin ? (
-                  <SiteDetails key={origin + profile.id + reload} profile={profile} origin={origin} />
-                ) : (
-                  <Section
-                    pageId={page.id}
-                    key={route + profile.id + reload}
-                    route={route}
-                    profile={profile}
-                    go={go}
-                  />
-                )}
-              </article>
-            ) : (
-              <Section
-                pageId={page.id}
-                key={route + profile.id + reload}
-                route={route}
-                profile={profile}
-                go={go}
-              />
-            )}
-          </div>
+                </article>
+              ) : (
+                <Section
+                  pageId={page.id}
+                  key={route + profile.id + reload}
+                  route={route}
+                  profile={profile}
+                  go={go}
+                />
+              )}
+            </div>
+          </SettingsSurface>
         </main>
       </div>
       <WebDrawer title="Settings" frame={frame}>

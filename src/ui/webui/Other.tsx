@@ -10,6 +10,7 @@ import { openURL } from '../browser/navigation'
 import { execute, settings } from '../browser/actions'
 import { preference } from '../settings/Fields'
 import { notifyError, request, useUI } from '../store'
+import { PreferredLanguages } from './PreferredLanguages'
 import { ActiveSites } from './ActiveSites'
 import { FontOptions } from './Fonts'
 import { editProfile, Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
@@ -80,7 +81,7 @@ function Downloads({ profile: p }: SectionProps) {
     </Group>
   )
 }
-function Languages() {
+function Languages({ profile }: SectionProps) {
   const prefs = useUI((s) => s.data.settings)
   const [bytes, size] = useState(0)
   useEffect(() => {
@@ -88,6 +89,7 @@ function Languages() {
   }, [])
   return (
     <>
+      <PreferredLanguages key={profile.id} profile={profile} />
       <Group title="Spell check">
         <Setting label="Check for spelling errors when you type text on web pages" name="spellcheck" />
       </Group>
@@ -341,7 +343,7 @@ export function Other(props: SectionProps) {
     case 'downloads':
       return <Downloads {...props} />
     case 'languages':
-      return <Languages />
+      return <Languages {...props} />
     case 'help':
       return (
         <Group title="About Arc Rebuilt">
