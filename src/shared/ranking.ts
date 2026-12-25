@@ -3,7 +3,7 @@ import { allowsPageCommand, type PageMenu } from './pageCommands'
 import { searchFields, tabIndex } from './tabSearch'
 import { pageCaption } from './tabTitles'
 import { activeBoost } from './boost'
-import type { ExtensionInfo } from './bridge'
+import type { CommandMemory, ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
 import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
@@ -155,7 +155,7 @@ interface Query {
   promotionTarget?: ID
   littleProfile?: ID
   layout?: { sidebarHidden: boolean; toolbar: boolean; collapsed?: Record<ID, boolean> }
-  memory?: { choice?: string; usage: Record<string, number> }
+  memory?: CommandMemory
   complete?: boolean
 }
 
@@ -588,14 +588,16 @@ export function matches(args: Query): Result[] {
   }
   if (moving) return ranked()
   if (!site && !split && (actionsOnly || q)) {
+    const learned = (id: string) =>
+      Math.log2(1 + (memory?.usage[id] ?? 0)) + (memory?.activity?.[id] ?? 0)
     if (args.windowMode !== 'incognito') {
       for (const item of args.extensions ?? []) {
         if (!item.action && !item.options) continue
         const title = 'Extension: ' + item.name
-        const count = memory?.usage['extension:' + item.id] ?? 0
+        const weight = learned('extension:' + item.id)
         const match = Math.max(matchScore(q, item.name), matchScore(q, title) * 0.95)
         if (!match) continue
-        const score = q ? match + Math.min(6, Math.log2(1 + count)) : count ? 11 + Math.log2(count) : 1
+        const score = q ? match + Math.min(6, weight) : weight ? 10 + weight : 1
         add(!actionsOnly && q.length < 3 ? Math.min(score, 58) : score, {
           kind: 'extension',
           item,
@@ -619,7 +621,7 @@ export function matches(args: Query): Result[] {
         !q.toLowerCase().startsWith(action.id + ' ')
       )
         continue
-      const count = memory?.usage[action.id] ?? 0
+      const weight = learned(action.id)
       const aliases =
         action.id === 'favorite'
           ? title === 'Unfavorite Tab'
@@ -636,10 +638,10 @@ export function matches(args: Query): Result[] {
       if (action.id.startsWith('create:') && !actionsOnly && !/^new\b/i.test(q))
         score = Math.min(score, 76)
       const priority = startingActions.indexOf(action.id)
-      if (!q) score += count ? 10 + Math.log2(count) : priority < 0 ? 0 : 5 - priority
+      if (!q) score += weight ? 9 + weight : priority < 0 ? 0 : 5 - priority
       else if (/^spl(?:i|it)?$/i.test(q) && splitActions.includes(action.id))
         score = 100 - splitActions.indexOf(action.id)
-      else if (q) score += Math.min(6, Math.log2(1 + count))
+      else if (q) score += Math.min(6, weight)
       // The default result of a short web query must not accidentally
       // execute a command like Close Window, Clear Archive or Quit.
       if (!actionsOnly && q.length < 3) score = Math.min(score, 58)

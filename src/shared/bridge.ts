@@ -305,6 +305,12 @@ export interface TabDestination {
   /** Omit the position when the user simply chose the window. */
   gap?: import('./standalone').DropGap
 }
+export interface CommandMemory {
+  choice?: string
+  usage: Record<string, number>
+  activity?: Record<string, number>
+}
+
 export interface Requests {
   chooseDocument: [string, { url: string; title: string } | null]
   documentLocation: [string, string | null]
@@ -384,7 +390,7 @@ export interface Requests {
   ]
   visit: [{ profileId: ID; page: Bookmark; count: boolean }, void]
   siteSearchIcon: [{ profileId: ID; template: string }, string | undefined]
-  commandMemory: [{ profileId: ID; query: string }, { choice?: string; usage: Record<string, number> }]
+  commandMemory: [{ profileId: ID; query: string }, CommandMemory]
   recordPick: [{ profileId: ID; query: string; choice: string }, void]
   forget: [{ profileId: ID; url: string }, void]
   siteUsage: [{ profileId: ID; origin: string; guestId?: number }, { cookies: number; bytes?: number }]

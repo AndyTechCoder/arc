@@ -169,3 +169,35 @@ test('the split conversion command names the resulting layout', async ({ desktop
   await choose(d, 'Convert to Horizontal Split View', true)
   await expect.poll(currentAxis).toBe('horizontal')
 })
+
+test('the Actions scope puts a more recent command first after reopening the browser', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  // History is earlier than Downloads in the menu. Use each once.
+  await d.page.evaluate(
+    (profileId) =>
+      window.arc.request('recordPick', {
+        profileId,
+        query: 'View History',
+        choice: 'action:history',
+      }),
+    profileId,
+  )
+  await choose(d, 'View Downloads')
+  await expect
+    .poll(() =>
+      d.page.evaluate(async (profileId) => {
+        const memory = await window.arc.request('commandMemory', { profileId, query: '' })
+        return memory.usage
+      }, profileId),
+    )
+    .toEqual({ history: 1, downloads: 1 })
+  await d.restart()
+  await d.page.keyboard.press(mod + '+t')
+  await d.page.locator('.command input').press('Tab')
+  await expect(d.page.locator('.command .scope')).toHaveText('Actions')
+  await expect(d.page.locator('.result.selected strong').first()).toHaveText('View Downloads')
+  await expect(d.page.locator('.result-main strong').nth(1)).toHaveText('View History')
+})

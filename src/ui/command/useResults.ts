@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useExtensions } from '../browser/Utility'
 import { extensionKeys } from '../../shared/extensionActions'
 import { matches, TabScores } from '../../shared/ranking'
+import type { CommandMemory } from '../../shared/bridge'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
 import { fileHint } from '../../shared/localFile'
 import { offersSuggestions } from '../../shared/search'
@@ -9,12 +10,10 @@ import { asAddress } from '../../shared/urls'
 import { current, editLabels, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
 
 export type Bar = Extract<Panel, { kind: 'bar' }>
-interface LocalMatches {
+interface LocalMatches extends CommandMemory {
   profileId: string
   query: string
   history: HistoryEntry[]
-  choice?: string
-  usage: Record<string, number>
 }
 export function useResults(
   bar: Bar,
@@ -113,6 +112,7 @@ export function useResults(
       memory: currentProfile && {
         choice: currentProfile.query === query ? currentProfile.choice : undefined,
         usage: currentProfile.usage,
+        activity: currentProfile.activity,
       },
       recent: state.mru,
       layout: state.layout,

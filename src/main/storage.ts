@@ -16,7 +16,7 @@ import { SidebarValidation } from './sidebarValidation'
 import { SidebarBackups } from './backups'
 import { join } from 'node:path'
 import { commandLimit, queryHash, type CommandChoice } from './commandChoices'
-import { commandsById } from '../shared/commands'
+import { actionHistory, prepareActions, recordAction } from './actionHistory'
 import { DatabaseSync } from 'node:sqlite'
 import { enablePatches, type Patch } from 'immer'
 import { applyWorkspacePatches } from '../shared/archivePatches'
@@ -290,6 +290,7 @@ export class LibraryDB {
         json_set(payload, '$.state', 'interrupted'), '$.bytesPerSecond', '$.openWhenDone')
       WHERE json_valid(payload) AND json_extract(payload, '$.state') IN ('progressing', 'paused')`)
     prepareSearch(this.db)
+    prepareActions(this.db)
     this.visits = new VisitLog(this.db)
     if (this.file && this.db.prepare('SELECT 1 FROM history LIMIT 1 OFFSET 4096').get()) {
       this.reader = new HistoryReader(this.file, (q) => historySearch(this.db, q))
@@ -310,20 +311,7 @@ export class LibraryDB {
   // Learn from a selection, never from a keystroke alone. An exact query
   // lookup only influences a row that independently matches this search.
   recordPick(profile: ID, query: string, choice: string, now = Date.now()) {
-    const action =
-      choice.startsWith('action:') && commandsById.has(choice.slice(7))
-        ? choice.slice(7)
-        : /^extension:[a-p]{32}$/.test(choice)
-          ? choice
-          : undefined
-    if (action) {
-      this.db
-        .prepare(
-          `INSERT INTO actionUsage VALUES(?,?,1,?)
-        ON CONFLICT(profile,id) DO UPDATE SET uses=uses+1,touched=excluded.touched`,
-        )
-        .run(profile, action, now)
-    }
+    recordAction(this.db, profile, choice, now)
     if (!query.trim() || query.length > 128 || !choice || choice.length > 2048) return
     this.db
       .prepare('INSERT OR REPLACE INTO picks VALUES(?,?,?,?)')
@@ -364,17 +352,16 @@ export class LibraryDB {
     }
   }
 
-  commandMemory(profile: ID, query: string) {
+  commandMemory(profile: ID, query: string, now = Date.now()) {
     const match =
       query.trim() && query.length <= 128
         ? this.db
             .prepare('SELECT choice FROM picks WHERE profile=? AND queryHash=?')
             .get(profile, queryHash(query))
         : undefined
-    const usage = this.db.prepare('SELECT id,uses FROM actionUsage WHERE profile=?').all(profile)
     return {
       choice: match ? String(match.choice) : undefined,
-      usage: Object.fromEntries(usage.map((r) => [String(r.id), Number(r.uses)])),
+      ...actionHistory(this.db, profile, now),
     }
   }
 
