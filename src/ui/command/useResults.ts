@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useExtensions } from '../browser/Utility'
 import { extensionKeys } from '../../shared/extensionActions'
+import { switchWeights } from '../../shared/tabActivity'
 import { matches, TabScores } from '../../shared/ranking'
 import type { CommandMemory } from '../../shared/bridge'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
@@ -33,6 +34,10 @@ export function useResults(
   }>()
   const query = text.trim()
   const comparisons = useMemo(() => new TabScores(), [query, profile.id])
+  const weights = useMemo(
+    () => switchWeights(state.tabActivity, profile.id, Date.now()),
+    [state.tabActivity, profile.id],
+  )
   const moving = bar.mode === 'move'
   const { items: extensions } = useExtensions(
     profile.id,
@@ -115,6 +120,7 @@ export function useResults(
         activity: currentProfile.activity,
       },
       recent: state.mru,
+      switchWeights: weights,
       layout: state.layout,
       windowMode: state.options.mode,
       menu: pageMenuState(state),
@@ -147,6 +153,7 @@ export function useResults(
     text,
     query,
     state.mru,
+    weights,
     state.layout,
     state.fullscreen,
     state.webUIHistory,

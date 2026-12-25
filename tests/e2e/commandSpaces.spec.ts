@@ -180,3 +180,43 @@ test('pressing the first visible part of a sliding tab selects it without archiv
   await row.hover()
   await expect(row.locator('.row-close')).toBeVisible()
 })
+
+test('switching to a lower pin puts it ahead of an equally named match, without reordering the sidebar', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const space = data.spaces[0]
+  for (const name of ['Catalog Alps', 'Catalog Alps Two', 'Guide']) {
+    const tab = openTab(
+      data,
+      d.url + encodeURIComponent(name),
+      { zone: 'pinned', spaceId: space.id },
+      name,
+      false,
+    )
+    tab.name = name
+    tab.sleeping = true
+  }
+  data.lastSpaceId = space.id
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const rows = p.locator('.side-row').filter({ hasText: 'Catalog Alps' })
+  await expect(rows).toHaveCount(2)
+  const names = await rows.locator('.row-title').allTextContents()
+  expect(names).toHaveLength(2)
+  await p.keyboard.press(mod + '+t')
+  await p.locator('.command input').fill('Catalog')
+  await expect(p.locator('.result.selected strong').first()).toHaveText(names[0])
+  await p.keyboard.press('Escape')
+  await rows.nth(1).click()
+  await expect(p.locator('.side-row.current')).toContainText(names[1])
+  await p.locator('.side-row').filter({ hasText: 'Guide' }).first().click()
+  await expect(p.locator('.side-row.current')).toContainText('Guide')
+  await p.evaluate(() => window.arc.request('command', { id: 'newTab' }))
+  await p.locator('.command input').fill('Catalog')
+  await expect(p.locator('.result.selected strong').first()).toHaveText(names[1])
+  await expect(rows.locator('.row-title')).toHaveText(names)
+})

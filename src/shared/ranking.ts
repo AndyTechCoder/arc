@@ -144,6 +144,7 @@ interface Query {
   mode: ResultMode
   history: HistoryEntry[]
   recent: ID[]
+  switchWeights?: ReadonlyMap<ID, number>
   suggestions: string[]
   extensions?: ExtensionInfo[]
   site?: SiteSearch
@@ -451,7 +452,7 @@ function bestTabs(
       if (!rank) continue
       if (needed.has(page.url)) used.add(page.url)
       if (rank < 0) continue
-      if (q) rank += 5 + (memory?.choice === page.url ? 155 : 0)
+      if (q) rank += 5 + (args.switchWeights?.get(id) ?? 0) + (memory?.choice === page.url ? 155 : 0)
       const eligible = best.length < limit || rank > best[limit - 1].score
       if (!eligible && !historyGroups.size) continue
       const caption = pageCaption(page)

@@ -269,8 +269,12 @@ async function start() {
   on('script', runScriptAction)
   on('historyChanged', (profileId) => {
     forgetSearch(profileId)
-    if (get().closedPins.some((pin) => pin.profileId === profileId))
+    if (
+      get().closedPins.some((pin) => pin.profileId === profileId) ||
+      get().tabActivity.some((row) => row.profileId === profileId)
+    )
       update((s) => {
+        s.tabActivity = s.tabActivity.filter((row) => row.profileId !== profileId)
         s.closedPins = s.closedPins.filter((pin) => pin.profileId !== profileId)
       })
   })

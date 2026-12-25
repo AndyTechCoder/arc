@@ -1,4 +1,5 @@
 import { maxEnabled } from '../shared/max'
+import { recordSwitch, type TabActivity } from '../shared/tabActivity'
 import { retireNavigation } from '../shared/downloadNavigation'
 import { applyWorkspacePatches, archivePatches } from '../shared/archivePatches'
 import { canReopenFolder, type ClosedFolder } from '../shared/closedFolders'
@@ -153,6 +154,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   spaceId: ID
   selected: Record<ID, ID | null>
   mru: ID[]
+  tabActivity: TabActivity[]
   previousTabs: { spaceId: ID; id?: ID }[]
   awake: Record<ID, GuestState>
   webUIHistory: Record<ID, PageHistory & { reload?: number }>
@@ -390,6 +392,10 @@ export function peekOn(s: BrowserState, id: ID) {
 }
 
 export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.spaceId) {
+  if (id && id !== s.selected[s.spaceId]) {
+    const target = spaceById(s.data, spaceId)
+    recordSwitch(s.tabActivity, target.profileId, id, Date.now())
+  }
   s.library = undefined
   s.spaceId = spaceId
   s.sidebarRing = undefined
@@ -736,6 +742,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       )
       s.awake = {}
       s.mru = []
+      s.tabActivity = []
       s.previousTabs = []
       s.multi = []
       s.closedPins = []
@@ -794,6 +801,7 @@ export function init(boot: Bootstrap) {
     selected,
     lastLibrary: ['blank', 'incognito'].includes(options.mode) ? 'media' : 'archive',
     previousTabs: [],
+    tabActivity: [],
     mru: [
       ...(id ? [id] : []),
       ...Object.values(data.items)

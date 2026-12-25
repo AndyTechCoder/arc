@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freeze, produce } from 'immer'
 import { prepareTabSearch, tabIndex } from '../../src/shared/tabSearch'
+import { recordSwitch, switchWeights, type TabActivity } from '../../src/shared/tabActivity'
 import { matches, resultKey, TabScores } from '../../src/shared/ranking'
 import {
   createWorkspace,
@@ -148,4 +149,47 @@ test('late suggestions reuse text comparisons without losing a choice, pane or c
       if (tab.kind === 'tab') tab.name = input + ' just edited'
     })
   }
+})
+
+test('recently selected tabs break text ties without changing the order for an empty field or a previous choice', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const [a, b] = ['a', 'b'].map((key) => {
+    const tab = tabFor(pageFor('https://tour.test/' + key, 'Travel map ' + key))
+    data.items[tab.id] = tab
+    space.today.push(tab.id)
+    return tab
+  })
+  const activity: TabActivity[] = []
+  recordSwitch(activity, space.profileId, a.id, 1)
+  recordSwitch(activity, space.profileId, b.id, 180_000)
+  const find = (input: string, weights: Map<string, number>, choice?: string) =>
+    matches({
+      data,
+      space,
+      input,
+      mode: 'new',
+      history: [],
+      actionsOnly: false,
+      recent: [a.id, b.id],
+      switchWeights: weights,
+      suggestions: [],
+      memory: { choice, usage: {} },
+    })
+      .filter((r) => r.kind === 'tab' && (r.id === a.id || r.id === b.id))
+      .map(resultKey)
+  const weights = switchWeights(activity, space.profileId, 180_000)
+  const urls = [a.pages[0].url, b.pages[0].url]
+  assert.deepEqual(find('Travel', weights), urls.toReversed())
+  assert.deepEqual(find('Travel', switchWeights(activity, 'other', 180_000)), urls)
+  assert.deepEqual(find('Travel', weights, urls[0]), urls)
+  assert.deepEqual(find('', weights), urls)
+  assert.deepEqual(find('invented', weights), [])
+  for (let i = 0; i < 20; i++) recordSwitch(activity, space.profileId, a.id, 180_000 + i)
+  assert.equal(activity.length, 2)
+  assert.equal(activity[0].times.length, 10)
+  assert.deepEqual(find('Travel', switchWeights(activity, space.profileId, 180_020)), urls)
+  for (let i = 0; i < 80; i++) recordSwitch(activity, space.profileId, String(i), 200_001 + i)
+  assert.equal(activity.length, 80)
+  assert.equal(switchWeights(activity, space.profileId, 200_100).has(a.id), false)
 })
