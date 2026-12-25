@@ -1,9 +1,6 @@
-import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { testCertificate } from './certificate'
 import { createServer } from 'node:http'
 import { createServer as secureServer } from 'node:https'
-import { join } from 'node:path'
-import { promisify } from 'node:util'
 import type { AddressInfo } from 'node:net'
 import { test, expect, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
@@ -109,25 +106,8 @@ test('moving an error page preserves its address and Back stack without logging 
 test('an untrusted certificate stays blocked and belongs only to the failed document', async ({
   desktop: d,
 }, info) => {
-  const key = join(d.profile, 'fixture.key')
-  const cert = join(d.profile, 'fixture.crt')
-  await promisify(execFile)('openssl', [
-    'req',
-    '-x509',
-    '-newkey',
-    'rsa:2048',
-    '-nodes',
-    '-days',
-    '1',
-    '-keyout',
-    key,
-    '-out',
-    cert,
-    '-subj',
-    '/CN=Fixture Railway',
-  ])
   let requests = 0
-  const server = secureServer({ key: await readFile(key), cert: await readFile(cert) }, (_, res) => {
+  const server = secureServer(await testCertificate(d.profile), (_, res) => {
     requests++
     res.end('Do not load')
   })

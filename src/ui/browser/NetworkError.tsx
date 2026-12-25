@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CloudOff } from 'lucide-react'
+import { CloudOff, TriangleAlert } from 'lucide-react'
 import { settingsURL, siteSettingsEntry } from '../../shared/browserSettings'
 import {
   certificateExplanation,
   networkFailure,
+  mayLackHTTPS,
   type CertificateInfo,
 } from '../../shared/networkFailure'
 import { webURL } from '../../shared/urls'
@@ -105,6 +106,21 @@ export function NetworkError({
   const { title, message: summary, help } = networkFailure(error.code, reason)
   const certificate = help === 'certificate'
   const offline = help === 'offline'
+  const guestId = useUI((s) => s.awake[id]?.guestId)
+  const [http, setHttp] = useState<{ id: number; host: string }>()
+  useEffect(() => {
+    if (!guestId || !mayLackHTTPS(error.code) || !error.url.startsWith('https:')) return
+    let live = true
+    void request('httpWarning', { id: guestId, url: error.url, code: error.code }).then(
+      (host) => {
+        if (live && host) setHttp({ id: guestId, host })
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [guestId, error])
   const [reconnected, setReconnected] = useState(false)
   const ready = useUI((s) => reconnected && s.focused && !s.panel && current(s).page?.id === id)
   useEffect(() => {
@@ -145,12 +161,57 @@ export function NetworkError({
   function proceed() {
     // A warning never offers a way around failed certificate verification.
     if (!certificate) void guestAction('reload', pageById(get(), id))
-    else if (get().awake[id]?.back) void guestAction('back', pageById(get(), id))
+    else leave()
+  }
+  function leave() {
+    if (get().awake[id]?.back) void guestAction('back', pageById(get(), id))
     else if (current().page?.id === id) closeCurrent()
   }
   useEffect(() => {
     if (expanded) details.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [expanded])
+  if (http && http.id === guestId && !certificate) {
+    const visit = () => {
+      if (get().awake[id]?.error !== error) return
+      void request('httpWarning', { id: http.id, url: error.url, code: error.code, proceed: true }).then(
+        () => setHttp(undefined),
+        () => setHttp(undefined),
+      )
+    }
+    return (
+      <div
+        className="load-failed network-error"
+        data-dark={dark || undefined}
+        onFocus={activate}
+        onPointerDown={activate}
+      >
+        <div>
+          <div role="alert">
+            <div className="network-symbol" aria-hidden="true">
+              <TriangleAlert size={48} strokeWidth={2.2} />
+            </div>
+            <h1>This site doesn’t support a secure connection</h1>
+            <p>
+              Attackers can see and change information you send to or receive from{' '}
+              <strong>
+                <bdi dir="ltr">{http.host}</bdi>
+              </strong>
+              .
+            </p>
+            <p>It’s safest to visit this site later if you’re using a public network.</p>
+          </div>
+          <div className="error-actions">
+            <button type="button" className="error-reload" onClick={leave}>
+              {back ? 'Go back' : 'Close Tab'}
+            </button>
+            <button type="button" className="error-alternate" onClick={visit}>
+              Continue to site
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div
       className="load-failed network-error"

@@ -53,11 +53,12 @@ import { watchPrompts } from './sitePrompt'
 import { watchDocument } from './unload'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
-import { startNavigation } from './navigationGuest'
+import { startNavigation, forgetNavigationEntry } from './navigationGuest'
 import { reservePage, attachPage, ownsPage, stageChild } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
 import { guestPreferences, launches, type Launch } from './guestInfo'
 import { watchResponsiveness } from './responsiveness'
+import { watchSecureConnection, returningFromWarning } from './secureConnection'
 import { watchCertificateFailure } from './failedCertificate'
 import { recoverConnection, reloadPage, watchSubmissions } from './resubmission'
 
@@ -509,8 +510,10 @@ export function allowGuests(ctx: WindowContext) {
       const guest = webContents.fromId(entry.id)
       if (!guest || hostOfGuest(guest) !== shell) continue
       const history = guest.navigationHistory
-      if (command === 'browser-backward' && history.canGoBack()) history.goBack()
-      else if (command === 'browser-forward' && history.canGoForward()) history.goForward()
+      if (command === 'browser-backward' && history.canGoBack()) {
+        returningFromWarning(guest, history.getActiveIndex() - 1)
+        history.goBack()
+      } else if (command === 'browser-forward' && history.canGoForward()) history.goForward()
       return
     }
   })
@@ -683,6 +686,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   watchCertificateFailure(guest)
   if (!file) {
     watchSubmissions(guest)
+    watchSecureConnection(guest, (index) => forgetNavigationEntry(guest, index))
     watchDisplay(ctx, guest, launch.pageId)
     applyPageFilters(guest, ctx.shared, launch.profileId)
     watchPrompts(guest, launch.pageId, () =>
@@ -795,8 +799,9 @@ export async function operateGuest(
       exitPlayer(ctx, guest)
       break
     case 'back':
-      if (history.canGoBack()) history.goBack()
-      else return 'noBackEntry'
+      if (!history.canGoBack()) return 'noBackEntry'
+      returningFromWarning(guest, history.getActiveIndex() - 1)
+      history.goBack()
       break
     case 'forward':
       if (history.canGoForward()) history.goForward()
@@ -849,8 +854,10 @@ export async function operateGuest(
         index >= 0 &&
         index < history.length() &&
         (expectedURL === undefined || history.getEntryAtIndex(index)?.url === expectedURL)
-      )
+      ) {
+        returningFromWarning(guest, index)
         history.goToIndex(index)
+      }
       break
     case 'print':
       guest.print()

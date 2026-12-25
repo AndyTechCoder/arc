@@ -43,6 +43,7 @@ export function separateWorkspace(
       const { disabled, target, never, sites } = parent.translation
       profile.translation = { disabled, target, never: never?.slice(), sites: sites?.slice() }
     }
+    profile.httpsFirst = parent.httpsFirst ?? (parent.httpsPrivate ? 'strict' : undefined)
     if (parent.blockedPermissions) profile.blockedPermissions = [...parent.blockedPermissions]
     profile.searches = structuredClone(parent.searches)
     profile.siteSearchSpace = parent.siteSearchSpace

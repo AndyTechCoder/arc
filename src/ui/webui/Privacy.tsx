@@ -5,7 +5,7 @@ import type { ClearKind } from '../../shared/bridge'
 import { execute } from '../browser/actions'
 import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
 import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
-import { Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
+import { editProfile, Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
 import { SecureDNS } from './SecureDNS'
 import { Permissions } from './Permissions'
 
@@ -18,6 +18,65 @@ function Protection({ name, label, detail }: { name: BlockingSwitch; label: stri
       value={value}
       change={(next) => patchWorkspace((d) => setBlocking(d.settings, name, next))}
     />
+  )
+}
+
+function SecureConnections({ profile }: SectionProps) {
+  const mode = profile.httpsFirst
+  return (
+    <>
+      <h3>Secure connections</h3>
+      <Switch
+        label="Always use secure connections"
+        detail="Use HTTPS whenever possible and get warned before loading sites that don’t support it"
+        value={!!mode}
+        change={(on) =>
+          editProfile(profile.id, (p) => {
+            if (on) p.httpsFirst = 'balanced'
+            else delete p.httpsFirst
+          })
+        }
+      />
+      {mode ? (
+        <div className="ws-radios" role="radiogroup" aria-label="Secure connections">
+          {(['balanced', 'strict'] as const).map((value) => (
+            <label key={value} className="ws-row">
+              <input
+                type="radio"
+                name="https-first"
+                checked={mode === value}
+                onChange={() =>
+                  editProfile(profile.id, (p) => {
+                    p.httpsFirst = value
+                  })
+                }
+              />
+              <span className="ws-name">
+                {value === 'balanced'
+                  ? 'Warns you for insecure public sites'
+                  : 'Warns you for insecure public & private sites'}
+                {value === 'strict' && (
+                  <span className="ws-detail">
+                    Private sites might include things like your company’s intranet
+                  </span>
+                )}
+              </span>
+            </label>
+          ))}
+        </div>
+      ) : (
+        <Switch
+          label="See warnings before going to insecure sites in Incognito mode"
+          value={!!profile.httpsPrivate}
+          change={(on) =>
+            editProfile(profile.id, (p) => {
+              if (on) p.httpsPrivate = true
+              else delete p.httpsPrivate
+            })
+          }
+        />
+      )}
+    </>
   )
 }
 
@@ -124,7 +183,7 @@ export function Privacy(props: SectionProps) {
           <Jump
             icon={LockKeyhole}
             label="Security"
-            detail="Secure DNS, ad blocking, and tracker protection"
+            detail="Secure connections, Secure DNS, ad blocking, and tracker protection"
             action={() => go('security')}
           />
           <Jump
@@ -164,6 +223,7 @@ export function Privacy(props: SectionProps) {
           name="boosts"
           detail="Apply your saved styles and changes when you open matching websites."
         />
+        <SecureConnections {...props} />
         <h3>Advanced</h3>
         <SecureDNS />
       </>

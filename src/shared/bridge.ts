@@ -390,6 +390,7 @@ export interface Requests {
   siteCounts: [ID, { domain: string; count: number }[]]
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
   favicon: [{ id: number; url: string }, string | null]
+  httpWarning: [{ id: number; url: string; code: number; proceed?: boolean }, string | undefined]
   failedCertificate: [
     { id: number; origin: string; reason: string },
     import('./networkFailure').CertificateInfo | undefined,

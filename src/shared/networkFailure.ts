@@ -111,3 +111,10 @@ export function certificateExplanation(reason: string) {
       return 'The certificate for this site could not be verified.'
   }
 }
+
+// Failures that can mean an ordinary HTTP server did not speak HTTPS.
+// Never offer an HTTP alternative to a certificate, policy or DNS error.
+const noSecureService = new Set([-7, -100, -101, -102, -103, -104, -107, -118, -324])
+export function mayLackHTTPS(error: number) {
+  return noSecureService.has(error)
+}

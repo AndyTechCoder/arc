@@ -16,6 +16,7 @@ import type {
 } from '../shared/nativePage'
 import type { WindowOptions } from '../shared/bridge'
 import { paintedFrame } from './paint'
+import { returningFromWarning } from './secureConnection'
 import { reloadPage } from './resubmission'
 import { canFocusChild, closingControls, focusChild, foreground } from './desktopFrame'
 import { webURL } from '../shared/urls'
@@ -438,6 +439,7 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
       g.stop()
       break
     case 'back':
+      returningFromWarning(g, g.navigationHistory.getActiveIndex() - 1)
       g.navigationHistory.goBack()
       break
     case 'forward':

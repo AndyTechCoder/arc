@@ -306,6 +306,16 @@ export function profilePreferences(
     changes.engine = engine
     count++
   }
+  // Only the user's choices. Do not copy policy exceptions, automatic
+  // enrollment, fallback decisions or per-site HTTP history.
+  if (prefs.https_only_mode_enabled === true || prefs.https_first_balanced_mode_enabled === true) {
+    changes.httpsFirst = prefs.https_only_mode_enabled === true ? 'strict' : 'balanced'
+    count++
+  }
+  if (prefs.https_first_mode_incognito_enabled === true) {
+    changes.httpsPrivate = true
+    count++
+  }
   if (typeof dict(prefs.download).prompt_for_download === 'boolean') {
     changes.askDownload = !!dict(prefs.download).prompt_for_download
     count++

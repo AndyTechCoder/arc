@@ -64,7 +64,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   addresses: 'autofill fill saved contact phone number email street shipping zip code',
   privacy: 'cookie banners ad blockers tracker',
   security:
-    'secure dns service provider https encryption ads trackers protection boosts cloudflare google',
+    'secure dns service provider always use secure connections https encryption insecure public private warnings incognito ads trackers protection boosts cloudflare google',
   content: 'site permissions devices',
   'content/all': 'cookies stored data delete reset permissions view sites',
   clearBrowserData: 'clear cache history cookies delete browsing data',

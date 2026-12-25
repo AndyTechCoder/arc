@@ -9,6 +9,10 @@ import { ReadingPositions, type ScrollOffset } from './navigation'
 type Launch = Requests['prepareGuest'][0]
 const live = new WeakMap<WebContents, { profileId: string; positions: ReadingPositions }>()
 
+export function forgetNavigationEntry(guest: WebContents, index: number) {
+  live.get(guest)?.positions.forget(index)
+}
+
 export function clearNavigation(ctx: WindowContext, profileId: string, urls?: Set<string>) {
   forgetTransfers(ctx, profileId)
   for (const guest of webContents.getAllWebContents()) {

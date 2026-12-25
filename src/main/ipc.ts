@@ -11,6 +11,7 @@ import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
 import { extensionMenu } from './extensionMenu'
 import { downloadMenu } from './downloadMenu'
+import { httpWarning } from './secureConnection'
 import { failedCertificate } from './failedCertificate'
 import { extensionMembershipChanged } from './extensionTabs'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
@@ -618,6 +619,8 @@ export function serveIPC(
       for (const { from, to } of pages) ctx.library.copyNavigation(profileId, from, to)
     },
     guest: operateGuest,
+    httpWarning: (ctx, { id, url, code, proceed }) =>
+      httpWarning(ownedGuest(ctx, id), url, code, proceed === true),
     failedCertificate: (ctx, { id, origin, reason }) =>
       failedCertificate(ownedGuest(ctx, id), origin, reason),
     cast,

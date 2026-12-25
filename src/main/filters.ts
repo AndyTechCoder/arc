@@ -1,4 +1,5 @@
 import { promptPolicy } from './sitePrompt'
+import { upgradeRequest } from './secureConnection'
 import { mainRequest } from './resubmission'
 import { FiltersEngine, Request } from '@ghostery/adblocker'
 import type { FeaturesUpdate } from '@ghostery/adblocker-content'
@@ -164,7 +165,9 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
     (request, callback) => {
       if (request.resourceType === 'mainFrame') {
         if (request.webContents) mainRequest(request.webContents, request.method)
-        return callback({})
+        const mode = store.data.profiles.find((p) => p.id === profileId)?.httpsFirst
+        const redirectURL = upgradeRequest(request.webContents, mode, request.url, request.method)
+        return callback(redirectURL ? { redirectURL } : {})
       }
       let cancel = false
       try {

@@ -138,6 +138,14 @@ The preview expires after ten minutes. The source is limited to a 1 GB regular f
 
 Apps that macOS allows to send Apple Events to Arc Rebuilt can inspect regular windows, titles and URLs and control tabs. The browser withholds Incognito tab and Space details. The optional **Allow JavaScript from Apple Events** switch applies only to this launch and requires a separate confirmation. It lets authorized apps read and change the selected website using JavaScript. A website may be signed in. Review [script permissions](applescript.md#permissions-and-limits) before enabling it.
 
+## Secure connections
+
+**Always use secure connections** is a per-Profile preference. It starts off in a fresh Profile. When enabled in `arc://settings/security`, the browser first tries HTTPS for ordinary top-level HTTP GET visits. The public setting covers registered public domains and public IP addresses. The stricter setting also covers private names and addresses. Localhost and loopback addresses remain available for local sites. The browser uses the destination name or IP without an extra DNS query. It leaves form submissions using POST, subresources and embedded frames to Chromium.
+
+If the server does not accept a secure connection, **Continue to site** can send the original HTTP request, including its path and query, over an unencrypted connection. Do this only if you understand the risk. There is no permanent list of exceptions. **Go back** from the next warning can return to the exact page you just approved in that tab. A new visit asks again. A direct HTTPS visit and a certificate error never get this option.
+
+When the main switch is off, the second switch can apply warnings only in newly opened Incognito windows. The Arc switch copies supported HTTPS preferences. Previous decisions to visit HTTP sites stay behind.
+
 ## DNS and internal settings
 
 When you choose website languages, Chromium sends the ordered list to sites in the `Accept-Language` request header. A distinctive list can make your browser easier to recognize. Incognito sends only the first selected tag. These preferences belong to the Profile. JavaScript’s `navigator.languages` continues to use the languages supplied by the system and Electron.

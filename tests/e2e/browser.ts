@@ -41,12 +41,16 @@ export class Desktop {
   constructor(
     readonly profile: string,
     readonly url: string,
+    private readonly mapSecureFixture = false,
   ) {}
   async launch(entry = '.', notificationBus?: string) {
     this.app = await electron.launch({
       // Playwright otherwise silently disables Chromium's sandbox on every Linux launch.
       chromiumSandbox: !isolatedLinux,
-      args: fixtureArgs(entry),
+      args: [
+        ...fixtureArgs(entry),
+        ...(this.mapSecureFixture ? ['--host-resolver-rules=MAP timetable.test 127.0.0.1'] : []),
+      ],
       // Let Electron change live sites’ color scheme with the Appearance menu.
       colorScheme: null,
       env: {
@@ -387,9 +391,10 @@ export class Desktop {
     }
   }
 }
-type Fixtures = { desktop: Desktop }
+type Fixtures = { desktop: Desktop; mapSecureFixture: boolean }
 export const test = base.extend<Fixtures>({
-  desktop: async ({}, use, testInfo) => {
+  mapSecureFixture: [false, { option: true }],
+  desktop: async ({ mapSecureFixture }, use, testInfo) => {
     const profile = await mkdtemp(join(tmpdir(), 'arc-e2e-'))
     let hits = 0
     const server = createServer((req, res) => {
@@ -549,6 +554,7 @@ export const test = base.extend<Fixtures>({
     const desktop = new Desktop(
       profile,
       'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/',
+      mapSecureFixture,
     )
     try {
       await desktop.launch()

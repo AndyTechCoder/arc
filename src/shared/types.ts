@@ -179,6 +179,8 @@ export interface Profile {
   activeSites?: string[]
   webLanguages?: string[]
   translation?: import('./languages').TranslationRules
+  httpsFirst?: 'balanced' | 'strict'
+  httpsPrivate?: boolean
   blockedPermissions?: string[]
   allowPopups?: boolean
   ignoreCacheHosts?: string[]

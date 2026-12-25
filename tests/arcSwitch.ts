@@ -104,6 +104,8 @@ export function writeArcFolder(root: string, extra = 0) {
       default_zoom_level: { x: Math.log(0.9) / Math.log(1.2) },
       per_host_zoom_levels: { x: { 'work.example': { zoom_level: 1 } } },
     },
+    https_first_balanced_mode_enabled: true,
+    https_first_mode_incognito_enabled: true,
     download: { prompt_for_download: true },
     plugins: { always_open_pdf_externally: true },
     extensions: {

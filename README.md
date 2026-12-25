@@ -190,6 +190,8 @@ Choose **Arc → About Arc Rebuilt** for the current build, Chromium version and
 
 Click a web notification to return to the live tab and split pane that sent it, even in a different Space or window. This uses the website’s notification permission and your system’s notification settings.
 
+In **More Settings → Privacy and security → Security**, turn on **Always use secure connections** to try HTTPS first. Choose public sites or include private sites like an intranet. If a site only speaks HTTP, review the warning before deciding whether to visit. [How the warnings work](docs/privacy.md#secure-connections)
+
 Open **Site Control Center** beside the URL. Hover over **Settings** and click **More**, or choose **… → All Site Settings…**, to manage the current site in a Peek. The permissions and data controls work separately. Changes to JavaScript and images take effect on reload. Use **More Settings → Privacy and security → Site settings** to set defaults and exceptions for the Profile.
 
 When a page tries to open an unsolicited tab or window, select **Pop-ups Blocked** next to its address. Choose a destination to open just that page, or **Always Allow Pop-ups** and repeat the action on the site. Manage exceptions in `arc://settings/content/popups`. [How pop-ups work](docs/privacy.md#pop-ups)
