@@ -151,7 +151,7 @@ test('the extension action opens a real panel, preserves the page, resizes and d
     // Chromium views still have to follow the resized native window.
     const size = await handle.evaluate((win) => win.getSize())
     const rightMargin = () =>
-      handle.evaluate((win) => {
+      handle.evaluate((win: Electron.BrowserWindow) => {
         const slot = win.contentView.children.find(
           (v) =>
             v.getVisible() &&
