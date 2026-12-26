@@ -304,3 +304,28 @@ test('offline host suggestions send no requests before Return and leave the type
   await d.ready('Music fixture')
   expect((await requests())[0]).toBe('https://bandcamp.com/')
 })
+
+test('Copy URL keeps the Command Bar draft selected and History gives the keys to the new tab', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.guestKey('T', [primary])
+  const field = p.locator('.command input')
+  await field.fill('where in rome')
+  await field.evaluate((input: HTMLInputElement) => input.setSelectionRange(9, 13))
+  await field.press(mod + '+Shift+c')
+  await expect.poll(() => p.evaluate(() => window.arc.request('clipboard', {}))).toBe(d.url + 'next')
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('where in rome')
+  expect(
+    await field.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd]),
+  ).toEqual([9, 13])
+  await field.press(mod + '+c')
+  await expect.poll(() => p.evaluate(() => window.arc.request('clipboard', {}))).toBe('rome')
+  await field.press(mod + '+y')
+  await expect(p.locator('.web-history')).toBeVisible()
+  await expect(field).toHaveCount(0)
+})

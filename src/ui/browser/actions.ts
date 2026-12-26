@@ -631,7 +631,11 @@ export function execute(binding: string) {
     return
   }
   const switching = id.startsWith('space:') || id === 'nextSpace' || id === 'previousSpace'
-  if (panel && !(switching && followsSpace(state))) dismiss()
+  // A shortcut that only copies the current address leaves the field,
+  // selection and undo stack intact. Enter on a Command Bar result
+  // already dismissed the panel before dispatching its action.
+  const copying = panel?.kind === 'bar' && (id === 'copy' || id === 'markdown' || id === 'quote')
+  if (panel && !copying && !(switching && followsSpace(state))) dismiss()
   if (id === 'pin' && state.multi.length) return pinSelection()
   if (id === 'duplicate' && state.multi.length && !state.peek) return duplicateItems(state.multi)
   if (

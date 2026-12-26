@@ -1512,3 +1512,5 @@ The [Air Traffic Control observations](https://github.com/VictorKildahl/cra/blob
 ### 0.26.0 · Links from another app
 
 The [empty window report](https://github.com/crabrowser/cra/issues/1296) and [focus comparison](https://github.com/crabrowser/cra/issues/1332) distinguish a drop on an empty window from a drop on an open page. The first opens and activates a new tab. On a regular web page, a single external web link can open a Peek without activating the window. An editor or a site's own drop target retains the drop. Files, HTML captions, synthetic events and drags that started in the same document are excluded. The tests use Chromium drag events, a separate foreground window and a live draft.
+
+[Command Bar shortcuts](https://github.com/crabrowser/cra/issues/1428) distinguish Copy URL from a command that switches tabs. Copy URL keeps the current draft and selection. History dismisses the field. The [app-switching follow-up](https://github.com/crabrowser/cra/issues/1427) also confirms that returning to the app accepts input in the preserved field.
