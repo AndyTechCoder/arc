@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include "historyTouch.h"
 
 bool arcVideoControl(NSWindow *window);
 uint32_t arcDocumentTarget(NSWindow *window, NSPoint point, bool magnify);
@@ -30,6 +31,77 @@ static NSMapTable<NSWindow *, ArcSidebarTarget *> *columns = nil;
 static id monitor = nil;
 static napi_threadsafe_function sink = NULL;
 static bool touching = false;
+static __weak NSWindow *touchWindow;
+static ArcHistoryTouch touchState;
+
+static void forgetTouch(void) {
+  touchWindow = nil;
+  touchState = (ArcHistoryTouch){0};
+}
+
+// Chromium's views already accept indirect touches. The monitor observes
+// this application's gesture events only. No touch, device identity or
+// screen position crosses the process boundary.
+static void observeTouch(NSEvent *event) {
+  NSWindow *window = event.window;
+  if (!window.isKeyWindow || (touchWindow && touchWindow != window)) forgetTouch();
+  if (!window.isKeyWindow) return;
+  NSPoint point = NSZeroPoint;
+  NSUInteger count = 0;
+  BOOL began = NO;
+  @try {
+    for (NSTouch *contact in [event touchesMatchingPhase:NSTouchPhaseAny inView:nil]) {
+      if (contact.type != NSTouchTypeIndirect) continue;
+      if (contact.phase == NSTouchPhaseCancelled) {
+        touchState.cancelled = true;
+        return;
+      }
+      if (!(contact.phase & NSTouchPhaseTouching)) continue;
+      if (contact.phase == NSTouchPhaseBegan) began = YES;
+      NSPoint p = contact.normalizedPosition;
+      point.x += p.x;
+      point.y += p.y;
+      count++;
+    }
+  } @catch (NSException *exception) {
+    forgetTouch();
+    return;
+  }
+  if (count > 2 || (began && touchState.linked)) {
+    touchState.cancelled = true;
+    return;
+  }
+  if (count != 2) {
+    if (!touchState.linked) forgetTouch();
+    return;
+  }
+  if (began) touchWindow = window;
+  if (touchWindow == window)
+    advanceHistoryTouch(&touchState, began, point.x / 2, point.y / 2, event.timestamp);
+}
+
+static void reportTravel(NSEvent *event, uintptr_t code) {
+  if (!sink || touchWindow != event.window || !touchState.valid) return;
+  if (code == 1 && !pairHistoryTouch(&touchState, event.timestamp)) {
+    forgetTouch();
+    return;
+  }
+  if (!touchState.linked || code > 2) return;
+  if (!touchState.sent && !touchState.cancelled && !touchState.travel && !touchState.vertical) return;
+  double fraction = historyProgress(&touchState, event.isDirectionInvertedFromDevice);
+  // One cancellation is enough for the entire vertical scroll. Keep a
+  // retreat all the way to zero, even when it retraces the exact path.
+  double amount = isfinite(fraction) ? fraction : 2;
+  if (touchState.sent && touchState.previous == amount) return;
+  WheelSample *sample = calloc(1, sizeof(WheelSample));
+  if (!sample) return;
+  sample->phase = 16;
+  sample->amount = amount;
+  if (napi_call_threadsafe_function(sink, sample, napi_tsfn_nonblocking) == napi_ok) {
+    touchState.sent = true;
+    touchState.previous = amount;
+  } else free(sample);
+}
 
 bool arcHasLiveScroll(void) {
   return NSThread.isMainThread && touching;
@@ -63,6 +135,7 @@ static void stopPhases(void *unused) {
   monitor = nil;
   columns = nil;
   touching = false;
+  forgetTouch();
   if (sink) napi_release_threadsafe_function(sink, napi_tsfn_abort);
   sink = NULL;
 }
@@ -141,9 +214,13 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
   napi_unref_threadsafe_function(env, sink);
   columns = [NSMapTable weakToStrongObjectsMapTable];
   NSEventMask events = NSEventMaskScrollWheel | NSEventMaskOtherMouseDown |
-    NSEventMaskOtherMouseUp | NSEventMaskMagnify;
+    NSEventMaskOtherMouseUp | NSEventMaskMagnify | NSEventMaskGesture;
   monitor = [NSEvent addLocalMonitorForEventsMatchingMask:events
     handler:^NSEvent *(NSEvent *event) {
+      if (event.type == NSEventTypeGesture) {
+        observeTouch(event);
+        return event;
+      }
       const bool zoom = event.type == NSEventTypeMagnify;
       if (!zoom && (event.type != NSEventTypeScrollWheel || !event.hasPreciseScrollingDeltas))
         return sidebarEvent(event) ? nil : event;
@@ -196,10 +273,15 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
       else if (event.phase & NSEventPhaseCancelled) code = 3;
       else if (event.momentumPhase & NSEventPhaseBegan) code = 4;
       else if (event.momentumPhase & (NSEventPhaseEnded | NSEventPhaseCancelled)) code = 5;
+      // Keep native samples inside their begin/end pair, even when the
+      // last position arrives together with finger-up. Never consume a wheel.
+      if (code != 1) reportTravel(event, code);
       if (code && sink) {
         touching = code == 1;
         napi_call_threadsafe_function(sink, (void *)code, napi_tsfn_nonblocking);
       }
+      if (code == 1) reportTravel(event, code);
+      else if (code) forgetTouch();
       return event;
     }];
   if (!monitor || napi_add_env_cleanup_hook(env, stopPhases, NULL) != napi_ok) {

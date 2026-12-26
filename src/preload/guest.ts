@@ -80,7 +80,10 @@ watchHistorySwipe(
   () => config.visible && !document.fullscreenElement,
   (distance, released) => post('history-swipe', { distance, released }),
   (notify) => {
-    const phase = (_: Electron.IpcRendererEvent, name: Events['scrollPhase']) => notify(name)
+    const phase = (
+      _: Electron.IpcRendererEvent,
+      name: Events['scrollPhase'] | Events['historyTravel'],
+    ) => notify(name)
     const hide = (_: Electron.IpcRendererEvent, next: typeof config) => {
       if (!next.visible) notify('cancel')
     }

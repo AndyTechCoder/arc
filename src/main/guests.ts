@@ -86,8 +86,9 @@ export function ownedGuest(ctx: WindowContext, id: number) {
 
 // A scrolling split need not own keyboard focus. Only visible panes in the
 // key window receive the boundary. The original wheel event chooses the pane.
-export function scrollPhase(ctx: WindowContext, phase: Events['scrollPhase']) {
-  send(ctx, 'scrollPhase', phase)
+export function scrollPhase(ctx: WindowContext, phase: Events['scrollPhase'] | Events['historyTravel']) {
+  if (typeof phase === 'string') send(ctx, 'scrollPhase', phase)
+  else send(ctx, 'historyTravel', phase)
   for (const entry of guestPreferences.values()) {
     if (!entry.visible) continue
     const guest = webContents.fromId(entry.id)

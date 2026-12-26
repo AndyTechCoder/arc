@@ -110,6 +110,59 @@ test('trackpad history waits for release, can retreat or cancel, and ignores a s
   await expect(arrow).toHaveCSS('opacity', '0')
 })
 
+test('native trackpad progress refines only a trusted wheel and cannot reverse direction in flight', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('history.pushState({}, "", "#first");history.pushState({}, "", "#next");history.back()')
+  const hash = () => d.guest<string>('location.hash')
+  await expect.poll(hash).toBe('#first')
+  const arrow = d.page.locator('.page-frame.visible .history-swipe')
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .evaluate((node) => (node as Electron.WebviewTag).getWebContentsId())
+  const travel = (amount: number | null) =>
+    d.app.evaluate(
+      ({ webContents }, { id, amount }) => webContents.fromId(id)!.send('history-phase', amount),
+      { id, amount },
+    )
+  const send = (v: Events['scrollPhase'] | number) => webGesture(d, v)
+  await send('begin')
+  await travel(-1)
+  await send('end')
+  await d.guest('1')
+  expect(await hash()).toBe('#first')
+  await expect(arrow).not.toHaveClass(/shown/)
+  await send('begin')
+  await travel(-0.5)
+  await send(106)
+  await expect(arrow).toHaveClass('history-swipe shown')
+  await expect(arrow).toHaveCSS('--distance', '35px')
+  await travel(-1)
+  await expect(arrow).toContainClass('shown ready')
+  await travel(1)
+  await send(-200)
+  await expect(arrow).not.toHaveClass(/shown/)
+  await send('end')
+  expect(await hash()).toBe('#first')
+  await send('begin')
+  await send(80)
+  await expect(arrow).toContainClass('shown ready')
+  await travel(null)
+  await expect(arrow).not.toHaveClass(/shown/)
+  await send('end')
+  expect(await hash()).toBe('#first')
+  await send('begin')
+  await send(-16)
+  await expect(arrow).toHaveClass(/shown/)
+  await travel(1)
+  await expect(arrow).toHaveClass(/ready/)
+  await send('end')
+  await expect.poll(hash).toBe('#next')
+})
+
 test('a script, a vertical start and a mid-gesture URL change cannot navigate on release', async ({
   desktop: d,
 }) => {

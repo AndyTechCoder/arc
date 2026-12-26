@@ -1,7 +1,16 @@
-import { historyDistance } from '../../shared/historySwipe'
+import { historyDistance, type HistoryPhase } from '../../shared/historySwipe'
 import { backToReferrer } from '../../shared/workspace'
 import { current, get, followsSpace, liveViews, pageById, showLibrary } from '../store'
 import { guestAction, moveSpace, focusContent } from './navigation'
+
+export function windowHistoryPhases(notify: (phase: HistoryPhase) => void) {
+  const phase = window.arc.on('scrollPhase', notify)
+  const travel = window.arc.on('historyTravel', notify)
+  return () => {
+    phase()
+    travel()
+  }
+}
 
 let lastGesture = -Infinity
 export function markSidebarSwipe() {

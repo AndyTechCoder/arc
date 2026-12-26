@@ -660,6 +660,7 @@ export interface Events {
   maxDisabledByPolicy: boolean
   appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent'>
   toast: string
+  historyTravel: number | null
   scrollPhase: 'begin' | 'end' | 'cancel' | 'momentum' | 'stop'
   swipe: { direction: 'left' | 'right'; x: number; y: number }
   focus: boolean
