@@ -16,6 +16,7 @@ export interface HistoryProgress {
 export interface HistoryImported extends HistoryProgress {
   stopped: boolean
   error?: string
+  suggestedSites?: string[]
 }
 
 export type HistorySelection = HistoryPreview | { error: string } | null

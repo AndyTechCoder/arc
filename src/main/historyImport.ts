@@ -93,7 +93,8 @@ class HistoryJob {
     try {
       this.progress.added += this.ctx.library.visits.merge(id, message.rows)
       this.progress.processed += message.rows.length
-      if (this.progress.processed >= this.count) return this.end(false)
+      if (this.progress.processed >= this.count)
+        return this.end(false, undefined, message.suggestedSites)
       if (performance.now() - this.lastProgress > 100) {
         send(this.ctx, 'historyImportProgress', this.progress)
         this.lastProgress = performance.now()
@@ -122,7 +123,7 @@ class HistoryJob {
 
   cancel = () => this.end(true)
 
-  private end(stopped: boolean, error?: string) {
+  private end(stopped: boolean, error?: string, suggestedSites?: string[]) {
     if (!this.active()) return
     jobs.delete(this.ctx)
     clearTimeout(this.timer)
@@ -133,7 +134,7 @@ class HistoryJob {
     }
     void this.worker?.terminate()
     this.selected?.(error ? { error } : null)
-    this.finished?.({ ...this.progress, stopped, error })
+    this.finished?.({ ...this.progress, stopped, error, suggestedSites })
     if (this.profileId && this.progress.added) broadcast(this.ctx.store, 'visitRecorded', this.profileId)
   }
 }

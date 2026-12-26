@@ -30,6 +30,10 @@ const engines = [
   ['open.spotify.com', 'Spotify', 'https://open.spotify.com/search/%s', '#13883e'],
 ] as const
 
+export function builtinSiteName(host: string) {
+  return engines.find(([keyword]) => host === keyword)?.[1]
+}
+
 export function siteSearches(): SiteSearch[] {
   return engines.map(([keyword, name, template]) => ({
     id: crypto.randomUUID(),

@@ -729,3 +729,71 @@
 .archive-import .source-label span {
   flex: none;
 }
+
+.dialog.import.history-sites {
+  width: min(500px, 95vw);
+  overflow-wrap: anywhere;
+}
+.history-site-list {
+  border-radius: 10px;
+  max-height: min(306px, max(110px, 100vh - 322px));
+  overflow: auto;
+  background: rgb(var(--panel-rgb) / 0.045);
+  padding: 3px 12px;
+}
+.history-site-list .row {
+  min-height: 50px;
+  gap: 6px;
+}
+.history-site-list .row + .row {
+  border-top: 1px solid rgb(var(--panel-rgb) / 0.07);
+}
+.history-site-name {
+  flex: 1;
+  min-width: 0;
+  margin-inline: 5px;
+  font-size: 13px;
+}
+.history-site-name span,
+.history-site-name strong {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.history-site-name span {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.history-site-list button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  height: 26px;
+  padding-inline: 8px;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 540;
+  background: rgb(var(--panel-rgb) / 0.06);
+  border-radius: 7px;
+}
+.history-site-list button:hover:not(:disabled) {
+  background: rgb(var(--panel-rgb) / 0.11);
+}
+.history-site-list button[aria-pressed='true'],
+.history-site-list button[aria-pressed='true']:hover {
+  background: var(--blue);
+  color: white;
+}
+.history-site-list button[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.history-sites .import-tip button {
+  color: var(--blue);
+  font-weight: 560;
+}
+.history-sites .actions {
+  margin-top: 14px;
+}

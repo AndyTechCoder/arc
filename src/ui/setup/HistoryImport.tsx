@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { CheckCircle, FolderOpen, History } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CheckCircle, FolderOpen, History, Star } from 'lucide-react'
 import type { HistoryImported, HistoryPreview, HistoryProgress } from '../../shared/historyImport'
 import { uid } from '../../shared/workspace'
 import { current, dismiss, request, useUI } from '../store'
 import { Modal } from '../common/Controls'
+import { suggestedTabs } from '../../shared/suggestedTabs'
+import { HistorySites } from './HistorySites'
 
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const count = (amount: number, noun: string) =>
@@ -16,10 +18,31 @@ export function HistoryImport({ back }: { back: () => void }) {
   const [preview, show] = useState<HistoryPreview>()
   const [progress, report] = useState<HistoryProgress>()
   const [result, finish] = useState<HistoryImported>()
+  const [review, reviewSites] = useState(false)
   const [reading, read] = useState(false)
   const [error, warn] = useState('')
   const ticket = useRef('')
   const target = s.data.profiles.find((p) => p.id === profileId)
+
+  const plan = useMemo(
+    () =>
+      result?.suggestedSites?.length && !result.stopped
+        ? suggestedTabs(s.data, profileId, result.suggestedSites)
+        : undefined,
+    [s.data, result, profileId],
+  )
+
+  useEffect(() => {
+    const stop = window.arc.on('historyChanged', (id) => {
+      if (id === profileId)
+        finish((previous) =>
+          previous?.suggestedSites ? { ...previous, suggestedSites: undefined } : previous,
+        )
+    })
+    return () => {
+      stop()
+    }
+  }, [profileId])
 
   useEffect(() => {
     const off = window.arc.on('historyImportProgress', (update) => {
@@ -71,6 +94,8 @@ export function HistoryImport({ back }: { back: () => void }) {
   }
 
   if (result) {
+    if (review && plan && result.suggestedSites)
+      return <HistorySites plan={plan} sites={result.suggestedSites} back={() => reviewSites(false)} />
     const skipped = result.processed - result.added
     return (
       <Modal label="History Import Result" className="import">
@@ -87,6 +112,11 @@ export function HistoryImport({ back }: { back: () => void }) {
             ? count(skipped, 'visit') + (skipped === 1 ? ' was' : ' were') + ' already in this Profile.'
             : ''}
         </p>
+        {plan && (
+          <button className="history-choice" onClick={() => reviewSites(true)}>
+            <Star size={15} /> Choose Favorites and Pinned Tabs…
+          </button>
+        )}
         <div className="actions">
           <button className="secondary" onClick={back}>
             Back to Import
