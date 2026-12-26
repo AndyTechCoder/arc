@@ -126,6 +126,14 @@ test('the extension action opens a real panel, preserves the page, resizes and d
   const { options, first, read, type, panel, run } = await panelFixture(d)
   await options.evaluate(() => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }))
   const p = d.page
+  // macOS includes the child options window when capturing its parent.
+  // Leave the options page running for event observations, out of the way.
+  const settings = await d.app.browserWindow(options)
+  try {
+    await settings.evaluate((win) => win.hide())
+  } finally {
+    await settings.dispose()
+  }
   const original = (await d.guest('window.article=23; innerWidth')) as number
   await p.locator('.sidebar .address').hover()
   await p.locator('.sidebar .address .site-trigger').click()

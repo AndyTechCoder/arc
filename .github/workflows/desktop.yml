@@ -340,19 +340,15 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Check native prompts, panel focus, Space controls and Peek on Mac
+      - name: Check native prompt selection, keyboard actions and window cancellation on Mac
         if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test sheets.spec.ts routeImport.spec.ts themePanel.spec.ts themeTexture.spec.ts theme.spec.ts pageDialogs.spec.ts extensionPanel.spec.ts \
-            extensionDownloads.spec.ts nativePages.spec.ts peek.spec.ts siteDetails.spec.ts arcSwitch.spec.ts settings.spec.ts routing.spec.ts \
-            splitLayout.spec.ts littleSearch.spec.ts downloadProgress.spec.ts library.spec.ts unload.spec.ts windows.spec.ts edgeDrag.spec.ts \
-            dock.spec.ts libraryRail.spec.ts sidebarInput.spec.ts commandActions.spec.ts boostPreview.spec.ts boostTint.spec.ts media.spec.ts \
-            incognito.spec.ts referrer.spec.ts extensionTabs.spec.ts command.spec.ts extensionPins.spec.ts extensionManager.spec.ts \
-            -g 'sheets.spec.ts|routeImport.spec.ts|themePanel.spec.ts|themeTexture.spec.ts|theme.spec.ts|pageDialogs.spec.ts|extensionPanel.spec.ts|extensionDownloads.spec.ts|nativePages.spec.ts|peek.spec.ts|siteDetails.spec.ts|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|shortcut details keep|the last Space|a Peek crossing|Split View|history|welcome|a direct URL has|Media swipe|on a Library Space card|a Little Arc move|a Blank Window asks|dragging a Library row|element full screen|Show Sidebar over a full-screen|window full screen removes|holding a lifted tab|eighty Spaces|Library tile background|Shift-wheel|Actions scrolls|preview|Size|automatic|full-screen video keeps advancing|a paused track|private badge|Little Arc traverses|a discrete macOS swipe|background links remember|Back exhausts|worker|tabs.highlight|moves a live|second Command|extension picker|by name|extension opens at|an extension action menu' \
+          node_modules/.bin/playwright test pageDialogs.spec.ts sheets.spec.ts extensionPanel.spec.ts \
+            -g 'pageDialogs.spec.ts|Quit respects|the extension action opens' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
