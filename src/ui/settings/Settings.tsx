@@ -1,3 +1,4 @@
+import { appIcons } from '../../shared/appIcons'
 import { General } from './General'
 import { useEffect } from 'react'
 import { Advanced } from './Advanced'
@@ -12,22 +13,12 @@ import { Profiles } from './Profiles'
 import { Shortcuts } from './Shortcuts'
 import { Links } from './Links'
 
-const choices = [
-  'The Original Arc',
-  'Candy Arc',
-  'Hologram',
-  'Neon',
-  'Fluted Glass',
-  'Schoolbook',
-  'Colorful',
-]
-
 function Icon() {
   const selected = useUI((s) => s.data.settings.icon)
   return (
     <>
       <div className="icons-list" role="radiogroup" aria-label="App icon">
-        {choices.map((title, i) => (
+        {appIcons.map(({ title }, i) => (
           <label className="app-icon-choice" key={title}>
             <input
               type="radio"

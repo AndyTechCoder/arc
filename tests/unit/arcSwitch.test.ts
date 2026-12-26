@@ -20,7 +20,7 @@ import { named, otherId, rule } from '../arcRoutes'
 import { fileAddress } from '../../src/shared/localFile'
 import { attachEasels, reconnectDocument, reconnectLocalFile } from '../../src/shared/documentLinks'
 import { readCollection } from '../../src/shared/easelArchive'
-import { decodePreferences } from '../../src/main/arcSwitch/preferences'
+import { decodePreferences, preferenceLabels } from '../../src/main/arcSwitch/preferences'
 import {
   arcMarkdown,
   addLocalFileLinks,
@@ -1607,4 +1607,36 @@ test('the browser accepts writes to an existing Profile between cancellation bat
   retry.copy()
   assert.equal(retry.tx.finish().profiles[0].id, target)
   assert.equal(lib.history(target).length, 2)
+})
+
+test('only the current Arc Dock choice selects one of the seven built-in icons', () => {
+  const read = (value: string) =>
+    decodePreferences(
+      Buffer.from(
+        '<plist version="1.0"><dict><key>availableAppIconNames</key><array><string>arc.neon</string></array>' +
+          '<key>currentAppIconName</key>' +
+          value +
+          '</dict></plist>',
+      ),
+    ).settings
+  for (const [index, name] of [
+    'original',
+    'candy',
+    'hologram',
+    'neon',
+    'flutedGlass',
+    'schoolbook',
+    'colorful',
+  ].entries()) {
+    assert.equal(read('<string>arc.' + name + '</string>').icon, index)
+  }
+  assert.deepEqual(preferenceLabels(read('<string>arc.schoolbook</string>')), ['App icon · Schoolbook'])
+  for (const value of [
+    '<integer>5</integer>',
+    '<string>../icon.png</string>',
+    '<string>dia.candy</string>',
+    '<string>arc.dev</string>',
+    '<false/>',
+  ])
+    assert.equal(read(value).icon, undefined)
 })

@@ -188,6 +188,7 @@ export function serveIPC(
         action,
         () => {
           applyAppearance(ctx.store.data.settings.appearance)
+          applyIcon(ctx.store.data.settings.icon)
           updateMenu()
         },
         open,

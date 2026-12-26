@@ -1079,7 +1079,7 @@ test('Switch previews Mini Player placement and opens a call in the imported cor
   const raw =
     '<plist version="1.0"><dict><key>LastVideoPIPPosition</key><data>' +
     position('bottomLeft') +
-    '</data><key>LastDocumentPIPPosition</key><data>' +
+    '</data><key>currentAppIconName</key><string>arc.schoolbook</string><key>LastDocumentPIPPosition</key><data>' +
     position('topLeft') +
     '</data></dict></plist>'
   await writeFile(plist, raw)
@@ -1095,6 +1095,8 @@ test('Switch previews Mini Player placement and opens a call in the imported cor
   if (!(await pref.isChecked())) await pref.check()
   const summary = dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' })
   await summary.click()
+  await expect(dialog.getByText('App icon · Schoolbook')).toBeVisible()
+  expect((await d.snapshot()).settings.icon).toBe(0)
   await expect(dialog.getByText('Mini Video Player · Bottom left · 480 × 270 pt')).toBeVisible()
   await expect(dialog.getByText('Floating call window · Top left · 480 × 270 pt')).toBeVisible()
   expect((await d.snapshot()).settings.videoPosition).toBeUndefined()
@@ -1102,11 +1104,13 @@ test('Switch previews Mini Player placement and opens a call in the imported cor
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await button(d, 'Done').click()
   expect(await readFile(plist, 'utf8')).toBe(raw)
+  expect((await d.snapshot()).settings.icon).toBe(5)
   expect((await d.snapshot()).settings.videoPosition).toMatchObject({
     kind: 'corner',
     corner: 'bottomLeft',
   })
   await d.restart()
+  expect((await d.snapshot()).settings.icon).toBe(5)
   expect((await d.snapshot()).settings.documentPosition).toMatchObject({
     kind: 'corner',
     corner: 'topLeft',

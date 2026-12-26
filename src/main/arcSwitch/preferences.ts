@@ -1,3 +1,4 @@
+import { appIconIndex, appIcons } from '../../shared/appIcons'
 import { panelWidth } from '../../shared/extensionPanel'
 import { archivePeriod } from '../../shared/workspace'
 import { pictureDescription, readArcPicture, type ArcPicturePosition } from '../../shared/arcPicture'
@@ -45,6 +46,7 @@ const keys = new Set<string>([
   'windowRestorationSetting',
   'currentThemeEditorPresetPage',
   'extensionSidePanelPreferredWidth',
+  'currentAppIconName',
   'translateNeverHosts',
   'autoPipDisabledForHosts',
   'LastVideoPIPPosition',
@@ -66,6 +68,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   recentPreview: 'Recent page previews',
   themePresetPage: 'Last Space color palette',
   extensionPanelWidth: 'Extension side panel width',
+  icon: 'App icon',
   dragFromTop: 'Drag from top edge',
   sharedQuotes: 'Share quotes',
   includeFavorites: 'Include Favorites in numbered shortcuts',
@@ -98,6 +101,8 @@ const names: Partial<Record<keyof Preferences, string>> = {
 export function preferenceLabels(settings: Partial<Preferences>) {
   return Object.entries(settings).map(([k, value]) => {
     const name = names[k as keyof Preferences] ?? k
+    if (k === 'icon' && typeof value === 'number' && appIcons[value])
+      return name + ' · ' + appIcons[value].title
     if (k === 'extensionPanelWidth') return name + ' · ' + value + ' pt'
     if ((k === 'videoPosition' || k === 'documentPosition') && value)
       return name + ' · ' + pictureDescription(value as ArcPicturePosition)
@@ -168,6 +173,8 @@ export function decodePreferences(bytes?: Buffer) {
     const enabled = extra.get(name)
     if (typeof enabled === 'boolean') settings[key] = negative ? !enabled : enabled
   }
+  const icon = appIconIndex(extra.get('currentAppIconName'))
+  if (icon !== undefined) settings.icon = icon
   const width = extra.get('extensionSidePanelPreferredWidth')
   if (typeof width === 'number' && Number.isFinite(width) && width > 0)
     settings.extensionPanelWidth = panelWidth(width)
