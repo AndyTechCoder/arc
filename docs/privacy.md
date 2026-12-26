@@ -146,6 +146,8 @@ Only a regular browser window can import a History file. Quit the source browser
 
 A visit already present at the same address and millisecond is skipped. The importer leaves out hidden entries, subframes, intermediate redirects, credentials in URLs and invalid times. Chromium stores one title per URL. Older visits can therefore show the page’s latest title. Importing does not change the title of a newer local visit.
 
+After a completed standalone import, **Choose Favorites and Pinned Tabs…** can suggest sites seen on at least two of the last 30 local dates. Ranking runs inside the local import worker. The review receives only HTTPS home addresses. It excludes local hostnames, IP addresses, nonstandard ports, common sign-in hosts and sites already in that Profile’s sidebar. Nothing is selected automatically. Pick a Space in the destination Profile for pins. Favorites appear across that Profile. Added tabs sleep until opened. Closing the review discards the suggestions. Clearing history removes the suggestions from an open review and leaves tabs you already chose to add in place.
+
 The preview expires after ten minutes. The source is limited to a 1 GB regular file, two million matching records, one million distinct visits and 64 MB of title and address text. Stop or dismiss the import to cancel subsequent batches. Visits already added remain available until you delete them or clear History.
 
 On Mac, Back and Forward gestures use local AppKit events from the active window. The browser keeps a two-finger gesture in memory to measure movement. Only a completion fraction or cancellation reaches the browser interface and the isolated page helper. The positions are neither saved nor sent to sites.

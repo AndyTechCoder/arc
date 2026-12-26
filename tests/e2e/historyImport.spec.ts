@@ -1,6 +1,8 @@
 import { join } from 'node:path'
 import { readFile, readdir, rename, writeFile } from 'node:fs/promises'
-import { createHistoryFile, garden } from '../chromiumHistory'
+import { DatabaseSync } from 'node:sqlite'
+import { createWorkspace, newProfile, newSpace, tabById } from '../../src/shared/workspace'
+import { chromiumTime, createHistoryFile, garden } from '../chromiumHistory'
 import { applicationAction } from './nativeMenu'
 import { test, expect, mod, type Desktop } from './browser'
 
@@ -47,6 +49,7 @@ test('a confirmed History file feeds the current Profile, History and the Comman
   await confirm.click()
   const done = p.getByRole('dialog', { name: 'History Import Result' })
   await expect(done).toContainText('Added 4 visits to Default')
+  await expect(done.locator('.history-choice')).toHaveCount(0)
   await done.getByRole('button', { name: 'Done' }).click()
   expect(await search()).toMatchObject([{ url: garden, visits: 2, title: 'Orto Botanico' }])
   await p.keyboard.press(mod + '+y')
@@ -140,8 +143,141 @@ test('clearing a Profile mid-import stops later batches and a ticket cannot be r
   expect(result.preview).toMatchObject({ visits: 24004 })
   expect(result.invalid).toMatchObject({ stopped: true, added: 0 })
   expect(result.progress.stopped).toBe(true)
+  expect(result.progress.suggestedSites).toBeUndefined()
   expect(result.progress.added).toBeGreaterThan(0)
   expect(result.progress.added).toBeLessThan(24004)
   expect(result.repeated).toMatchObject({ stopped: true, added: 0 })
   expect(result.remaining.total).toBe(0)
+})
+
+function frequentSites(path: string) {
+  createHistoryFile(path, 110)
+  const db = new DatabaseSync(path)
+  try {
+    const page = db.prepare('INSERT INTO urls(url,title) VALUES(?,?)')
+    const visit = db.prepare('INSERT INTO visits(url,visit_time,transition) VALUES(?,?,?)')
+    const now = new Date()
+    for (const host of [
+      'github.com',
+      'mail.google.com',
+      'www.youtube.com',
+      'calendar.google.com',
+      'developer.apple.com',
+      'www.reddit.com',
+      'accounts.google.com',
+    ]) {
+      const row = page.run('https://' + host + '/private-page?note=hidden', 'Personal title')
+      for (const day of [1, 2, 3]) {
+        const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day, 12)
+        visit.run(row.lastInsertRowid, chromiumTime(date.getTime()), 805306369)
+      }
+    }
+  } finally {
+    db.close()
+  }
+}
+
+test('reviewing frequent sites adds sleeping Favorites and pins only to the chosen Profile in one undoable edit', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const studio = newProfile('Studio')
+  data.profiles.push(studio)
+  const work = data.spaces[1]
+  work.profileId = studio.id
+  const research = newSpace('Research', studio.id)
+  data.spaces.push(research)
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const path = join(d.profile, 'Studio History')
+  frequentSites(path)
+  const original = await readFile(path)
+  await source(d, path)
+  const dialog = await open(d)
+  await dialog.getByRole('button', { name: 'Choose History File…' }).click()
+  await dialog.getByLabel('Destination Profile').selectOption({ label: 'Studio' })
+  await dialog.getByRole('button', { name: 'Import History', exact: true }).click()
+  const done = p.getByRole('dialog', { name: 'History Import Result' })
+  await expect(done).toContainText('Added 135 visits to Studio')
+  const review = done.getByRole('button', { name: 'Choose Favorites and Pinned Tabs…' })
+  await review.click()
+  const plan = p.getByRole('dialog', { name: 'Choose Favorites and Pinned Tabs' })
+  const pickSpace = plan.getByLabel('Destination Space')
+  await expect(pickSpace.locator('option')).toHaveText(['Work', 'Research'])
+  await expect(plan.getByRole('group')).toHaveCount(6)
+  await expect(plan).not.toContainText(/Personal title|private-page|hidden|accounts.google/)
+  const favorite = plan
+    .getByRole('group', { name: 'github.com' })
+    .getByRole('button', { name: 'Favorite' })
+  const mail = plan.getByRole('group', { name: 'mail.google.com' })
+  await favorite.click()
+  await plan.getByRole('button', { name: 'Back' }).click()
+  expect((await d.snapshot()).profiles[1].favorites).toEqual([])
+  await review.click()
+  await expect(plan.getByRole('button', { name: 'Add to Sidebar' })).toBeDisabled()
+  await pickSpace.selectOption(research.id)
+  await favorite.click()
+  await mail.getByRole('button', { name: 'Favorite' }).click()
+  await mail.getByRole('button', { name: 'Pin', exact: true }).click()
+  await expect(mail.getByRole('button', { name: 'Favorite' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(mail.getByRole('button', { name: 'Pin', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await p.mouse.move(20, 20)
+  await p.evaluate(
+    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  )
+  await d.snap(info.outputPath('history-favorites.png'))
+  await plan.getByRole('button', { name: 'Add 2 Tabs' }).click()
+  await expect(plan).toHaveCount(0)
+  await expect.poll(async () => (await d.snapshot()).spaces[2].pinned.length).toBe(1)
+  const now = await d.snapshot()
+  expect(now.lastSpaceId).toBe(data.lastSpaceId)
+  expect(now.profiles[0].favorites).toEqual([])
+  expect(now.spaces[1].pinned).toEqual([])
+  expect(tabById(now, now.profiles[1].favorites[0])).toMatchObject({
+    sleeping: true,
+    pages: [{ url: 'https://github.com/', title: 'GitHub' }],
+  })
+  expect(tabById(now, now.spaces[2].pinned[0])).toMatchObject({
+    sleeping: true,
+    pages: [{ url: 'https://mail.google.com/', title: 'Gmail' }],
+  })
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(async () => (await d.snapshot()).spaces[2].pinned).toEqual([])
+  expect((await d.snapshot()).profiles[1].favorites).toEqual([])
+  // History groups repeat visits to one URL on the same local date.
+  const { entries } = await p.evaluate(
+    (profileId) => window.arc.request('visits', { profileId }),
+    studio.id,
+  )
+  expect(entries.reduce((count, row) => count + row.visits, 0)).toBe(135)
+  expect(await readFile(path)).toEqual(original)
+})
+
+test('clearing imported history closes an open suggestion review before tabs can be added', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  const path = join(d.profile, 'Frequent History')
+  frequentSites(path)
+  await source(d, path)
+  const dialog = await open(d)
+  await dialog.getByRole('button', { name: 'Choose History File…' }).click()
+  await dialog.getByRole('button', { name: 'Import History', exact: true }).click()
+  await d.page.getByRole('button', { name: 'Choose Favorites and Pinned Tabs…' }).click()
+  const site = d.page.getByRole('group', { name: 'github.com' })
+  await site.getByRole('button', { name: 'Favorite' }).click()
+  await d.page.evaluate(
+    (profileId) => window.arc.request('clear', { profileId, kinds: ['history'] }),
+    profile,
+  )
+  await expect(d.page.getByRole('dialog', { name: 'History Import Result' })).toBeVisible()
+  await expect(d.page.locator('.history-choice')).toHaveCount(0)
+  expect((await d.snapshot()).profiles[0].favorites).toEqual([])
 })

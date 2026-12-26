@@ -147,18 +147,33 @@ test('Finder opens a video in Little Arc which can be promoted into the sidebar'
 }, info) => {
   await d.skip()
   const path = join(d.profile, 'Downloads', 'Trail.webm')
-  await writeFile(path, Buffer.from(await movieFixture(d.page)))
+  await writeFile(path, Buffer.from(await movieFixture(d.page, 190)))
   const main = d.page
-  const wait = d.app.waitForEvent('window')
+  const little = () => d.app.windows().find((w) => w !== main && w.url() === main.url())
   await d.app.evaluate(({ app }, path) => app.emit('open-file', { preventDefault() {} }, path), path)
-  const popup = (d.page = await wait)
+  await expect.poll(() => !!little()).toBe(true)
+  const popup = (d.page = little()!)
   await expect(popup.locator('.little-toolbar')).toBeVisible()
   await expect
     .poll(() => d.guest('document.querySelector("video")?.videoWidth').catch(() => 0))
     .toBe(160)
-  await d.guest('document.querySelector("video").play()')
+  await d.guest(`(async () => {
+    const player = document.querySelector("video")
+    player.loop = true
+    player.muted = true
+    player.volume = 0.4
+    player.playbackRate = 1.5
+    await player.play()
+  })()`)
   await expect.poll(() => d.guest('document.querySelector("video")?.currentTime')).toBeGreaterThan(0)
   await d.snap(info.outputPath('little-file.png'))
+  const media = () =>
+    d.guest(`(() => {
+    const v = document.querySelector("video")
+    return { controls:v.controls, loop:v.loop, muted:v.muted, volume:v.volume, speed:v.playbackRate, paused:v.paused }
+  })()`)
+  const playing = { controls: true, loop: true, muted: true, volume: 0.4, speed: 1.5, paused: false }
+  await expect.poll(media).toEqual(playing)
   const closed = popup.waitForEvent('close')
   await applicationAction(d, 'moveHere')
   await closed
@@ -167,6 +182,11 @@ test('Finder opens a video in Little Arc which can be promoted into the sidebar'
   await expect
     .poll(() => d.guest('document.querySelector("video")?.videoWidth').catch(() => 0))
     .toBe(160)
+  if (process.env.ARC_NATIVE_PAGES !== '0') {
+    await expect.poll(media).toEqual(playing)
+    const at = await d.guest('document.querySelector("video").currentTime')
+    await expect.poll(() => d.guest('document.querySelector("video").currentTime')).not.toBe(at)
+  }
   expect((await d.snapshot()).archive).toHaveLength(0)
 })
 test('a chosen PDF opens in Chromium’s inline document viewer', async ({ desktop: d }, info) => {

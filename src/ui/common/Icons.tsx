@@ -392,6 +392,7 @@ export function Favicon({
   if (url === 'arc://shortcuts') return <FileText size={size} />
   if (url.startsWith('arc://')) return <AppMark size={size} />
   const host = hostOf(url)
+  if (host === 'github.com') return <GithubMark size={size} />
   if (host === 'youtube.com')
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
