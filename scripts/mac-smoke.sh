@@ -112,7 +112,7 @@ if [[ "$kind" = packaged ]]; then
   ditto "$bundle" "$copy"
   stop_app
   if [[ -n "$pid" ]]; then echo "The mounted app did not quit."; exit 1; fi
-  hdiutil detach "$stage/mount"
+  bash scripts/detach-image.sh "$stage/mount"
   mounted=0
   codesign --verify --deep --strict "$copy"
   "$copy/Contents/MacOS/$app" >"$stage/installed.log" 2>&1 &

@@ -263,7 +263,7 @@ jobs:
             trap 'hdiutil detach "$mountpoint" -quiet || true' EXIT
             python3 ../scripts/verify-installer.py "$mountpoint"
             codesign --verify --deep --strict "$mountpoint/Arc Rebuilt.app"
-            hdiutil detach "$mountpoint"
+            bash ../scripts/detach-image.sh "$mountpoint"
             trap - EXIT
           done
           for bundle in mac*/"Arc Rebuilt.app"; do
