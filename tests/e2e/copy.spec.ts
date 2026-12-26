@@ -101,3 +101,92 @@ test('Copy URL and Site Control Center press a 28 pt wash without changing their
     await expect.poll(async () => (await sample())[2]).toBe(1)
   }
 })
+
+test('a right or upward swipe dismisses a notice without activating Share or passing scroll to the page', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const note = p.locator('.toast')
+  const copy = async () => {
+    await d.guestKey('C', [primary, 'shift'])
+    await expect(note).toHaveText('Copied Current URL')
+    await expect(note).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
+    await note.hover()
+  }
+  await d.guest("document.body.style.height='300vh';scrollTo(0,200);true")
+  await copy()
+  await note.evaluate((el) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: -250, bubbles: true })))
+  await p.mouse.wheel(115, 0)
+  await p.mouse.wheel(0, -95)
+  await p.waitForTimeout(205)
+  await expect(note).toBeVisible()
+  await p.mouse.wheel(-6, 0)
+  await expect(note).not.toContainClass('swiped')
+  await p.mouse.wheel(-13, 0)
+  await expect(note).toHaveCount(0)
+  await copy()
+  await p.mouse.wheel(0, 70)
+  await expect(note).toHaveCount(0)
+  expect(await d.guest('scrollY')).toBe(200)
+  await copy()
+  const share = note.getByLabel('Share')
+  await share.hover()
+  await share.evaluate((button) =>
+    button.addEventListener(
+      'click',
+      (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        document.body.dataset.activatedShare = 'yes'
+      },
+      true,
+    ),
+  )
+  const box = (await share.boundingBox())!
+  await p.mouse.down()
+  await p.mouse.move(box.x + box.width / 2, box.y - 18, { steps: 4 })
+  await p.mouse.up()
+  await expect(note).toHaveCount(0)
+  expect(await p.locator('body').getAttribute('data-activated-share')).toBeNull()
+  await d.ready('Hotel de Russie')
+})
+
+test('a new copy notification survives the previous dismissal and inertial scrolling', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const note = p.locator('.toast')
+  await d.guestKey('C', [primary, 'shift'])
+  await expect(note).toBeVisible()
+  await note.hover()
+  await note.evaluate((el) => {
+    el.addEventListener(
+      'animationstart',
+      (event) => {
+        if ((event as AnimationEvent).animationName !== 'toast-swipe') return
+        document.body.dataset.recopied = 'yes'
+        void window.arc.request('command', { id: 'copy' })
+      },
+      { once: true },
+    )
+  })
+  await p.mouse.wheel(-72, 0)
+  await expect(p.locator('body')).toHaveAttribute('data-recopied', 'yes')
+  await expect(note).not.toContainClass('leaving')
+  await d.scrollPhase('momentum')
+  await note.hover()
+  await p.mouse.wheel(-70, 0)
+  await p.waitForTimeout(210)
+  await expect(note).toBeVisible()
+  await d.scrollPhase('stop')
+  await d.scrollPhase('begin')
+  await p.mouse.wheel(-70, 0)
+  await expect(note).toHaveCount(0)
+  await d.scrollPhase('end')
+})

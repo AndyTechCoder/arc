@@ -887,6 +887,27 @@ body.grabbing * {
   max-width: min(85%, 460px);
   overflow-wrap: anywhere;
 }
+.toast[popover] {
+  position: fixed;
+  inset: auto 9px auto auto;
+  margin: 0;
+  border: none;
+  overflow: visible;
+  width: fit-content;
+  height: fit-content;
+}
+.toast.fullscreen-reminder {
+  min-width: min(207px, 85vw);
+  padding-inline: 9px;
+  justify-content: center;
+  letter-spacing: -0.01em;
+  animation: fullscreen-toast-in 400ms linear both;
+}
+.fullscreen-reminder svg {
+  display: inline-block;
+  vertical-align: -1px;
+  margin-inline: 1px;
+}
 .toast.deep {
   --sheen: linear-gradient(#0003, #0006);
   color: white;
@@ -1074,6 +1095,88 @@ body.grabbing * {
   }
   100% {
     transform: scale(1);
+  }
+}
+/* The first movement and release samples come from the 2× Escape
+   reminder. Motion and opacity settle at different times. */
+@keyframes fullscreen-toast-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.18);
+  }
+  8.33% {
+    opacity: 0.48;
+    transform: scale(0.39);
+  }
+  12.5% {
+    opacity: 0.62;
+    transform: scale(0.51);
+  }
+  16.67% {
+    opacity: 0.73;
+    transform: scale(0.62);
+  }
+  20.83% {
+    opacity: 0.88;
+    transform: scale(0.8);
+  }
+  25% {
+    opacity: 0.94;
+    transform: scale(0.87);
+  }
+  29.17% {
+    opacity: 0.97;
+    transform: scale(0.92);
+  }
+  33.33% {
+    opacity: 1;
+    transform: scale(0.97);
+  }
+  37.5% {
+    transform: scale(1);
+  }
+  45.83% {
+    transform: scale(1.034);
+  }
+  54.17% {
+    transform: scale(1.044);
+  }
+  70.83% {
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.toast.leaving.swiped {
+  pointer-events: none;
+  animation: toast-swipe 133.333ms linear forwards;
+}
+@keyframes toast-swipe {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  25% {
+    opacity: 0.99;
+    transform: scale(0.875);
+  }
+  50% {
+    opacity: 0.77;
+    transform: scale(0.67);
+  }
+  62.5% {
+    opacity: 0.67;
+    transform: scale(0.55);
+  }
+  75% {
+    opacity: 0.52;
+    transform: scale(0.435);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.2);
   }
 }
 @keyframes toast-out {

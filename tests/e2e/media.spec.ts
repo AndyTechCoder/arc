@@ -2,6 +2,7 @@ import { openSiteCard, serveSites } from './siteOrigin'
 import { test, expect, type Desktop, primary } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { buildFixture } from './macFixture'
+import { windowPixel } from './windowCapture'
 import { execFileSync } from 'node:child_process'
 
 const background = (d: Desktop) => d.page.locator('.page-frame.sleep webview')
@@ -876,8 +877,26 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
   await expect.poll(() => d.guest('document.fullscreenElement === movie')).toBe(true)
   await expect(p.locator('.panes.media-fullscreen')).toBeVisible()
   await p.mouse.move(656, 400)
+  const reminder = p.getByRole('status').filter({ hasText: 'To exit full screen' })
+  await expect(reminder).toBeVisible()
+  await expect.poll(() => reminder.evaluate((el) => el.matches(':popover-open'))).toBe(true)
+  await expect(p.getByRole('dialog', { name: 'Browser controls' })).not.toBeVisible()
+  await expect.poll(() => reminder.boundingBox()).toMatchObject({ y: 8, height: 42 })
+  // The purple Space tint must actually cover the blue movie or its
+  // black letterbox. The DOM can be correct beneath a native page.
+  const box = (await reminder.boundingBox())!
+  await expect
+    .poll(async () => {
+      const [red, green] = await windowPixel(d, box.x + 26, box.y + 7)
+      return red - green
+    })
+    .toBeGreaterThan(8)
+  await d.snap(info.outputPath('movie-escape.png'))
+  await expect(reminder).toHaveAccessibleName('To exit full screen, press Escape.')
+  expect(await d.guest('document.hasFocus() && document.fullscreenElement === movie')).toBe(true)
   const stamp = await d.guest<number>('movie.currentTime')
   await d.guestKey('S', [primary])
+  await expect(reminder).toHaveCount(0)
   await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5, y: 5 })
   await expect
     .poll(() => d.guest('document.fullscreenElement === movie && !movie.paused && movie.currentTime'))

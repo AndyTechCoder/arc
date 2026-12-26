@@ -1470,3 +1470,9 @@ Tests check both directions of the switch with an unsent draft, duplication thro
 [An Arc user reports](https://github.com/crabrowser/cra/issues/1171) that ⌘S can bring up the sidebar during full-screen playback. It now toggles the floating sidebar over the live page. The View menu, shortcut hint and Command Bar follow the overlay until the player exits. A second press, Escape or an outside click sends the overlay away. The three-second pause before it leaves an unattended pointer follows the existing Reveal Tab interaction and is an estimate. Clicking the docking control itself still leaves the player and docks the sidebar.
 
 Tests cover originally hidden and originally docked sidebars. A canvas stream plays in a video element in Chromium full screen. Its clock must advance with the overlay open. Selecting a different page must release the first element and restore the window.
+
+### 0.25.0 · Full-screen reminder and swipe dismissal
+
+In [this 2× recording of Arc](https://github.com/crabrowser/cra/issues/1966), the notice measures about 207 × 42 points at rest. It reaches 51% of its width after 50 ms, 97% after 133 ms and about 104.4% at 217 ms. The fade settles before the scale does. On dismissal the notice contracts to about 88%, 67% and 44% after 33, 67 and 100 ms respectively, disappearing by 133 ms. The corner offsets and the 16-point gesture threshold are estimates. Reduced motion skips the spring.
+
+The Escape reminder uses a nonmodal top layer. The browser test checks its color in the composed window, the video's focus and playback time, and dismissal when the sidebar appears. Tests for the other notices cover both swipe directions, a drag over Share, momentum, and a second copy arriving during dismissal.

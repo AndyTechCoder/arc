@@ -219,9 +219,11 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     restored?: ID
     deletedFolder?: ID
     undoHint?: boolean
+    fullscreenPage?: ID
     retry?: { pageId: ID; stroke: string }
     sequence: number
     leaving?: boolean
+    swiped?: boolean
   }
   status?: { pageId: ID; url: string; leaving?: boolean }
   linkKeys?: import('../shared/linkPreview').LinkKeys
@@ -616,6 +618,11 @@ function commit(edit: Edit, label?: string, moved?: ID[]) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const [next, patches, inverse] = produceWithPatches(state, (draft) => {
       edit(draft)
+      if (
+        draft.toast?.fullscreenPage &&
+        (draft.toast.fullscreenPage !== draft.mediaFullscreen || draft.edge || draft.panel)
+      )
+        draft.toast = undefined
       if (draft.editing && draft.pinRenames?.[draft.editing.id])
         delete draft.pinRenames[draft.editing.id]
       if (
@@ -991,25 +998,34 @@ export function toast(
 ) {
   showToast({ message, action, label, shareURL, retry })
 }
-export function showToast(content: Omit<NonNullable<BrowserState['toast']>, 'sequence' | 'leaving'>) {
+export function dismissToast(expected: number, swiped = false) {
+  const note = get().toast
+  if (note?.sequence !== expected || note.leaving) return
+  clearTimeout(timer)
+  update((s) => {
+    if (s.toast?.sequence !== expected) return
+    s.toast.leaving = true
+    if (swiped) s.toast.swiped = true
+  })
+  timer = setTimeout(
+    () =>
+      update((s) => {
+        if (s.toast?.sequence === expected) s.toast = undefined
+      }),
+    swiped ? 134 : 82,
+  )
+}
+
+export function showToast(
+  content: Omit<NonNullable<BrowserState['toast']>, 'sequence' | 'leaving' | 'swiped'>,
+) {
   clearTimeout(timer)
   const next = ++sequence
   update((s) => {
     s.toast = { ...content, sequence: next }
   })
   timer = setTimeout(
-    () => {
-      update((s) => {
-        if (s.toast?.sequence === next) s.toast.leaving = true
-      })
-      timer = setTimeout(
-        () =>
-          update((s) => {
-            if (s.toast?.sequence === next) s.toast = undefined
-          }),
-        82,
-      )
-    },
+    () => dismissToast(next),
     content.action || content.click || content.shareURL || content.message.startsWith('You can use')
       ? 4850
       : 2600,

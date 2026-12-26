@@ -25,7 +25,6 @@ import { AppPreview } from './sidebar/AppPreview'
 import { TabPreview } from './sidebar/TabPreview'
 import { ThemePicker } from './spaces/ThemePicker'
 import { Switcher } from './browser/Switcher'
-import { Toast } from './common/Toast'
 import { CreationMenu } from './sidebar/CreationMenu'
 import { removeDocument } from '../shared/workspace'
 import { current, hidePanel, irreversible, organize, useUI, type Panel } from './store'
@@ -172,12 +171,10 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
 
 export function Overlays({ navigating }: { navigating: boolean }) {
   const s = useUI()
-  const note = s.toast
   return (
     <>
       <SharingStatus />
       {s.panel && <PanelContent panel={s.panel} navigating={navigating} />}
-      {note && <Toast note={note} key={note.click ?? note.message} />}
     </>
   )
 }

@@ -4,11 +4,18 @@ import { shortcutText } from '../../shared/commands'
 import { themeStops } from '../../shared/themes'
 import { toastColors } from '../../shared/colors'
 import { webURL } from '../../shared/urls'
-import { current, update, useUI, type BrowserState, usesToolbar } from '../store'
+import { current, dismissToast, update, useUI, type BrowserState, usesToolbar } from '../store'
 import { execute, shareLink } from '../browser/actions'
 import { developer } from '../browser/site'
+import { toastSwipe } from './toastSwipe'
 
-export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
+export function Toast({
+  note,
+  floating,
+}: {
+  note: NonNullable<BrowserState['toast']>
+  floating: boolean
+}) {
   const state = useUI()
   const { page, space } = current(state)
   const little = state.options.mode === 'little'
@@ -20,7 +27,16 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
   const { raw, theme } = themeStops(state.themePreview ?? space.theme, systemDark)
   const { dark, rgb } = toastColors(raw, theme.extended)
   const bar = !little && page && !state.peek && developer(page, state) ? 40 : usesToolbar(state) ? 32 : 0
-  const top = little ? 8 : 18 + bar
+  const top = little || state.mediaFullscreen ? 8 : 18 + bar
+  const exit = note.swiped ? ' leaving swiped' : note.leaving ? ' leaving' : ''
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    // A nonmodal top-layer notice remains visible over a fullscreen
+    // guest without pulling focus from video controls or its keyboard.
+    if (floating && !el.matches(':popover-open')) el.showPopover()
+    return toastSwipe(el, () => dismissToast(note.sequence, true))
+  }, [note.sequence, floating])
   useLayoutEffect(() => {
     const el = ref.current
     let bump: Animation | undefined
@@ -59,9 +75,8 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
       <div
         ref={ref}
         role="status"
-        className={
-          'toast shortcut-hint' + (systemDark ? ' deep' : '') + (note.leaving ? ' leaving' : '')
-        }
+        popover={floating ? 'manual' : undefined}
+        className={'toast shortcut-hint' + (systemDark ? ' deep' : '') + exit}
         style={{ top }}
       >
         <kbd>{shortcutText(note.retry.stroke, state.platform === 'darwin')}</kbd>
@@ -77,13 +92,16 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
     <div
       ref={ref}
       role="status"
+      popover={floating ? 'manual' : undefined}
       className={
         'toast' +
         (note.undoHint ? ' undo-notice' : '') +
+        (note.fullscreenPage ? ' fullscreen-reminder' : '') +
         (dark ? ' deep' : '') +
-        (note.leaving ? ' leaving' : '') +
+        exit +
         (shareURL ? ' copied' : '')
       }
+      aria-label={note.fullscreenPage ? note.message : undefined}
       style={{ top, '--toast': rgb } as CSSProperties}
     >
       {note.undoHint ? (
@@ -94,6 +112,23 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
         <button className="toast-link" onClick={activate}>
           <span>{note.message}</span>
         </button>
+      ) : note.fullscreenPage ? (
+        <span aria-hidden>
+          To exit full screen, press{' '}
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.45"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M6.3 1A5 5 0 1 1 1 6M5.7 5.7 1.1 1.1M1.1 3.8V1.1H4" />
+          </svg>
+          .
+        </span>
       ) : (
         <span>{note.message}</span>
       )}

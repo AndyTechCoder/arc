@@ -17,6 +17,7 @@ import { DownloadFlights } from './sidebar/Downloads'
 import { Tooltips } from './common/Tooltips'
 import { BrowserSheet } from './common/DialogSheet'
 import { Overlays } from './Overlays'
+import { Toast } from './common/Toast'
 import { Library } from './library/Library'
 import { useLibraryTransition } from './library/transition'
 import { Intro } from './setup/Intro'
@@ -265,9 +266,18 @@ export function App() {
       journey={stage?.kind === 'space' || stage?.kind === 'end' ? stage : undefined}
     />
   )
+  const note = state.toast
+  const notification = note && (
+    <Toast
+      key={note.click ?? note.message}
+      note={note}
+      floating={!!state.mediaFullscreen && !playerPanel}
+    />
+  )
   const overlays = (
     <>
       <Overlays navigating={!!stage} />
+      {(!player || playerPanel) && notification}
       <Tooltips />
     </>
   )
@@ -332,6 +342,7 @@ export function App() {
         </>
       )}
       {!player && overlays}
+      {player && !playerPanel && notification}
       {state.sheet && <BrowserSheet key={state.sheet.id} sheet={state.sheet} />}
     </div>
   )
