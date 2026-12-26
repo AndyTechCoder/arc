@@ -95,20 +95,25 @@ export function watchHistorySwipe(
       blocked = true
       momentum = phase === 'momentum'
     }
+    // AppKit and the compositor use separate queues. A short gesture's
+    // only wheel may arrive after its end or cancellation. Keep even a
+    // gesture with no prior wheel closed through the quiet interval.
+    // An explicit new begin always reopens immediately.
+    if (!touching) last = Math.max(last, performance.now())
     if (touching || momentum) timer = setTimeout(reset, 10_000)
   })
   function scroll(event: Event) {
     const e = event as WheelEvent
     if (!e.isTrusted) return
     if (momentum) {
-      last = e.timeStamp
+      last = Math.max(last, e.timeStamp)
       return
     }
     if (!touching && e.timeStamp - last > 180) {
       if (direction) cancel()
       blocked = false
     }
-    last = e.timeStamp
+    last = Math.max(last, e.timeStamp)
     if (blocked) return
     if (pending?.defaultPrevented || !canSwipe(e) || !available()) return cancel()
     if (!e.deltaX && !e.deltaY) return
