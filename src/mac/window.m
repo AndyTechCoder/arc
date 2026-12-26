@@ -214,11 +214,12 @@ bool registerSymbols(napi_env env, napi_value exports);
 bool registerSavePage(napi_env env, napi_value exports);
 bool registerWindowButtons(napi_env env, napi_value exports);
 bool registerLittle(napi_env env, napi_value exports);
+bool registerThemeMaterial(napi_env env, napi_value exports);
 bool registerVideoPicture(napi_env env, napi_value exports);
 
 static napi_value init(napi_env env, napi_value exports) {
   if (!registerSavePage(env, exports) || !registerWindowButtons(env, exports) || !registerSymbols(env, exports) || !registerLittle(env, exports) || !registerAppleEvents(env, exports) || !registerDesktopPicture(env, exports) ||
-      !registerMedia(env, exports) || !registerVideoPicture(env, exports) || !registerScrollPhases(env, exports)) return NULL;
+      !registerMedia(env, exports) || !registerThemeMaterial(env, exports) || !registerVideoPicture(env, exports) || !registerScrollPhases(env, exports)) return NULL;
   napi_value handler;
   if (napi_create_function(env, "editMenu", NAPI_AUTO_LENGTH, editMenu, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "editMenu", handler) != napi_ok) return NULL;

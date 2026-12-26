@@ -33,6 +33,7 @@ type WindowAddon = {
   imagePreview: (fd: number, side: number) => Promise<Buffer | undefined> | undefined
   begin: (view: Buffer) => boolean
   feedback: (pattern: number) => boolean
+  themeMaterial: (view: Buffer, scale: number, pivot: number, flip: boolean, dark: boolean) => boolean
   sidebarArea: (
     view: Buffer,
     owner: number,
@@ -82,22 +83,23 @@ export const appKit = openAddon()
 
 const themeTicks = new WeakMap<WindowContext, number>()
 
+export function themeTick(ctx: WindowContext) {
+  // A fast turn can pass multiple marks in one frame. Coalesce them
+  // and keep this independent of the tab reordering preference.
+  const now = performance.now()
+  if (appKit && now - (themeTicks.get(ctx) ?? -Infinity) >= 44) {
+    themeTicks.set(ctx, now)
+    appKit.feedback(0)
+  }
+}
+
 export function feedback(ctx: WindowContext, kind: Requests['feedback'][0]) {
   if (!appKit || !ctx.window.isFocused()) return
   if (kind === 'createSpace') {
     appKit.feedback(2)
     return
   }
-  if (kind === 'theme') {
-    // A fast turn can pass multiple marks in one frame. Coalesce them
-    // and keep this independent of the tab reordering preference.
-    const now = performance.now()
-    if (now - (themeTicks.get(ctx) ?? -Infinity) >= 44) {
-      themeTicks.set(ctx, now)
-      appKit.feedback(0)
-    }
-    return
-  }
+  if (kind === 'theme') return themeTick(ctx)
   if (!ctx.store.data.settings.haptics) return
   if (kind === 'reorder') appKit.feedback(0)
   if (kind === 'snap') appKit.feedback(1)

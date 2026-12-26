@@ -639,6 +639,13 @@
     font-size: 12px;
   }
 }
+.app.palette-window {
+  background: transparent;
+}
+.app.palette-window::before,
+.app.palette-window::after {
+  content: none;
+}
 .theme-editor {
   --card-color: color-mix(in srgb, var(--key, var(--base)) 8%, white);
   position: absolute;
@@ -659,6 +666,9 @@
     0 0 0 0.8px #000a,
     0 9px 40px #0006,
     inset 0 0 0 0.8px #fff3;
+}
+.native-material .app.dark.palette-window .theme-editor {
+  background: color-mix(in srgb, var(--card-color) 42%, transparent);
 }
 .theme-container {
   display: flex;

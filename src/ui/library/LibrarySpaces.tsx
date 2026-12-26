@@ -137,7 +137,12 @@ function Card({ space }: { space: Space }) {
             const bounds = e.currentTarget.closest('section')!.getBoundingClientRect()
             present(
               { kind: 'theme', spaceId: space.id },
-              { x: bounds.right, y: bounds.top + 25, height: 0, width: 0 },
+              {
+                x: bounds.right,
+                y: e.detail ? e.clientY : bounds.top + 25,
+                height: 0,
+                width: bounds.width,
+              },
             )
           }}
         >

@@ -98,9 +98,12 @@ export function App() {
       })
   }, [newlyShown])
   const natural = state.data.settings.appearance
-  const theme = state.themePreview ?? (state.panel?.kind === 'newSpace' ? emptyTheme : space.theme)
+  const editingCard = state.panel?.kind === 'theme' && !!state.anchor?.width
+  const preview =
+    state.panel?.kind === 'theme' && state.panel.spaceId !== space.id ? undefined : state.themePreview
+  const theme = preview ?? (state.panel?.kind === 'newSpace' ? emptyTheme : space.theme)
   const appearanceDark = natural === 'auto' ? state.dark : natural === 'dark'
-  const environment = { systemDark: state.systemDark, focused: state.focused }
+  const environment = { systemDark: state.systemDark, focused: state.focused || editingCard }
   const colors = themeValues(theme, appearanceDark, environment)
   const incognito = state.options.mode === 'incognito'
   // The standard private window has an opaque, near-black background.
@@ -208,7 +211,7 @@ export function App() {
     hidden || (sliding && state.layout.sidebarHidden) ? 'sidebar-hidden' : '',
     edge || transition.floatingOrigin ? 'edge' : '',
     held ? 'hold-sidebar' : '',
-    state.focused ? '' : 'inactive',
+    environment.focused ? '' : 'inactive',
     little ? 'little' : '',
     little && !state.little && state.panel?.kind === 'bar' ? 'little-search' : '',
     state.options.mode === 'blank' ? 'standalone' : '',

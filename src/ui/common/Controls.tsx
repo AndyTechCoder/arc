@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ButtonHTMLAttributes,
-  type ReactNode,
-  type CSSProperties,
-} from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { Check, Minus, Plus, X } from 'lucide-react'
 import { keyFor, shortcutText } from '../../shared/commands'
 import { dismiss, isMac, request, update, useUI } from '../store'
@@ -17,26 +9,7 @@ export function Keys({ action, keys }: { action?: string; keys?: string }) {
   return text ? <kbd>{text}</kbd> : null
 }
 
-export function IconButton({
-  label,
-  action,
-  children,
-  className = '',
-  ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; action?: string }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      data-tip={label}
-      data-tip-action={action}
-      className={'icon-btn ' + className}
-      {...rest}
-    >
-      {children}
-    </button>
-  )
-}
+export { IconButton } from './IconButton'
 
 export function Lights({ custom = false }: { custom?: boolean } = {}) {
   const full = useUI((s) => s.fullscreen)

@@ -41,6 +41,7 @@ import { copyAnnotation, copyEaselItem, pasteAnnotation, pasteEaselItem } from '
 import { answerSheet, checkSheetOwner, confirmProfileMove, shieldPages } from './sheets'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback, appKit, browserLightPosition } from './appKit'
+import { themePanel } from './themePanel'
 import { systemMasks } from './systemSymbols'
 import { setGrip } from './windowDrag'
 import { pointer, trackEdge } from './edge'
@@ -253,6 +254,7 @@ export function serveIPC(
       }
     },
     feedback,
+    themePanel,
     grip: (ctx, { id, area }) => setGrip(ownedGuest(ctx, id), area),
     windowState: (ctx, state) => {
       if (ctx.options.mode === 'settings') return

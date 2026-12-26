@@ -326,6 +326,7 @@ export interface CommandMemory {
 }
 
 export interface Requests {
+  themePanel: [import('./themePanel').ThemePanelRequest, boolean]
   chooseDocument: [string, { url: string; title: string } | null]
   documentLocation: [string, string | null]
   revealDocument: [string, void]
@@ -564,6 +565,7 @@ export interface Requests {
 }
 
 export interface Events {
+  themePanel: import('./themePanel').ThemePanelEvent
   aboutLink: 'project' | 'credits' | 'acknowledgements'
   sidebarSync: import('./sidebarSync').SyncStatus
   buildNotice: BuildNotice | undefined
