@@ -42,7 +42,7 @@ import { validLayout } from '../../shared/capture'
 import { useLiveCards } from './liveCards'
 import { useStage } from './easelStage'
 import { drawingMenu, drawingPNG, duplicate } from './drawingClipboard'
-import { illustrations, reflow, textStyle } from './easelDrawing'
+import { illustrations, reflow, textOutline, textStyle } from './easelDrawing'
 import { RichEditor } from './RichEditor'
 import { richLinkAt } from './richText'
 import { exportEasel, imageInfo, importImage, useEaselHistory } from './easelDocument'
@@ -122,6 +122,8 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   const [guides, align] = useState<Guide[]>([])
   const [link, writeLink] = useState('')
   const [alt, describe] = useState<{ item: EaselObject; text: string }>()
+  const [spaceKey, holdSpace] = useState(false)
+  const lastPointer = useRef<{ clientX: number; clientY: number } | null>(null)
   const [over, hover] = useState<ID>()
   const [overLink, hoverLink] = useState<string>()
   const drag = useRef<Drag | null>(null)
@@ -143,6 +145,11 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   const { scale, width } = view
   const hovered = objects.find((o) => o.id === over)
   const hoverBox = hovered && screenFrame(hovered, view)
+  const outline =
+    hovered && hovered.id !== active && !preview && tool === 'select' && !spaceKey
+      ? textOutline(hovered)
+      : undefined
+  const hint = outline && screenFrame(outline, view)
   const live = useLiveCards(doc)
   useStage(canvas, view, doc, dark, preview, editing, guides, live.images)
   useLayoutEffect(() => {
@@ -180,6 +187,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     else if (item.href && webURL(item.href)) openURL(item.href)
   }
   function clear() {
+    if (drag.current && lastPointer.current) indicate(point(lastPointer.current))
     drag.current = null
     show(undefined)
     align([])
@@ -364,7 +372,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     e.preventDefault()
     e.stopPropagation()
     const p = point(e)
-    const pan = tool === 'hand' || e.button === 1 || spaceKey.current
+    const pan = tool === 'hand' || e.button === 1 || spaceKey
     const item = !pan && tool === 'select' ? (handle ? picked : hit(p)) : undefined
     focus()
     if (!item && !pan && tool === 'select') {
@@ -438,36 +446,58 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       interactive: !!item && active === item.id && !handle && live.images.has(item.id),
     }
     canvas.current!.setPointerCapture(e.pointerId)
+    if (pan || (item && !handle)) canvas.current!.style.cursor = 'grabbing'
+    if (pan) {
+      hover(undefined)
+      hoverLink(undefined)
+    }
     if (!pan) select(subject.id)
   }
 
+  function leave() {
+    lastPointer.current = null
+    hover(undefined)
+    hoverLink(undefined)
+  }
+
+  function indicate(p: Point) {
+    if (!canvas.current) return
+    const hitItem = tool === 'select' && !spaceKey ? hit(p) : undefined
+    const key = picked && cornerAt(picked, p, scale)
+    hover(hitItem?.id)
+    const inline = hitItem && richLinkAt(hitItem, p)
+    hoverLink(inline)
+    const link =
+      inline ||
+      hitItem?.kind === 'link' ||
+      (hitItem?.source && p.x > hitItem.x + hitItem.width - 40 / scale && p.y < hitItem.y + 36 / scale)
+    canvas.current.style.cursor =
+      tool === 'hand' || spaceKey
+        ? 'grab'
+        : tool === 'text'
+          ? 'text'
+          : tool !== 'select'
+            ? 'crosshair'
+            : key
+              ? cursor(key)
+              : link
+                ? 'pointer'
+                : hitItem
+                  ? 'grab'
+                  : 'default'
+  }
+
+  // Scroll, zoom or switch tools under a stationary pointer.
+  useLayoutEffect(() => {
+    if (!drag.current && lastPointer.current) indicate(point(lastPointer.current))
+  }, [tool, spaceKey, active, doc, preview, scale, view.offset.x, view.offset.y])
+
   function move(e: PointerEvent<HTMLCanvasElement>) {
+    lastPointer.current = { clientX: e.clientX, clientY: e.clientY }
     const g = drag.current,
       p = point(e)
     if (!g) {
-      const hitItem = tool === 'select' ? hit(p) : undefined
-      const key = picked && cornerAt(picked, p, scale)
-      hover(hitItem?.id)
-      const inline = hitItem && richLinkAt(hitItem, p)
-      hoverLink(inline)
-      e.currentTarget.style.cursor =
-        tool === 'hand' || spaceKey.current
-          ? 'grab'
-          : tool === 'text'
-            ? 'text'
-            : tool !== 'select'
-              ? 'crosshair'
-              : key
-                ? cursor(key)
-                : inline ||
-                    hitItem?.kind === 'link' ||
-                    (hitItem?.source &&
-                      p.x > hitItem.x + hitItem.width - 40 / scale &&
-                      p.y < hitItem.y + 36 / scale)
-                  ? 'pointer'
-                  : hitItem
-                    ? 'move'
-                    : 'default'
+      indicate(p)
       return
     }
     if (g.pan) {
@@ -502,7 +532,6 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     if (g.create && g.item.kind !== 'pen') setTool('select')
   }
 
-  const spaceKey = useRef(false)
   function key(e: KeyboardEvent) {
     if (e.nativeEvent.isComposing) return
     const primary = e.ctrlKey || e.metaKey
@@ -519,7 +548,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     else if (primary && !e.altKey && (k === 'x' || k === 'c') && picked)
       void copy(picked, k === 'x').catch(notifyError)
     else if (primary && !e.altKey && k === 'd' && picked) insert(duplicate(picked))
-    else if (!primary && k === ' ') spaceKey.current = true
+    else if (!primary && k === ' ') holdSpace(true)
     else if ((k === 'backspace' || k === 'delete') && picked) remove(picked)
     else if (k === 'enter' && picked && (picked.kind === 'text' || picked.kind === 'sticky')) {
       if (picked.id === headingId) titleInput.current?.focus()
@@ -687,20 +716,20 @@ export function EaselEditor({ doc }: { doc: Easel }) {
             onPointerDown={(e) =>
               start(e, tool === 'select' && picked ? cornerAt(picked, point(e), scale) : undefined)
             }
+            onPointerEnter={(e) => {
+              if (!drag.current) move(e)
+            }}
             onPointerMove={move}
             onPointerUp={finish}
             onPointerCancel={clear}
             onLostPointerCapture={clear}
-            onPointerLeave={() => {
-              hover(undefined)
-              hoverLink(undefined)
-            }}
+            onPointerLeave={leave}
             onKeyDown={key}
             onKeyUp={(e) => {
-              if (e.key === ' ') spaceKey.current = false
+              if (e.key === ' ') holdSpace(false)
             }}
             onBlur={() => {
-              spaceKey.current = false
+              holdSpace(false)
             }}
             onDoubleClick={(e) => {
               const item = hit(point(e))
@@ -745,6 +774,13 @@ export function EaselEditor({ doc }: { doc: Easel }) {
           {writing && editor(writing, false)}
         </div>
       </div>
+      {hint && (
+        <div
+          aria-hidden="true"
+          className="easel-text-hover"
+          style={{ left: hint.x, top: hint.y, width: hint.width, height: hint.height }}
+        />
+      )}
       {picked && tool === 'select' && (
         <SelectionFrame
           item={picked}

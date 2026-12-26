@@ -183,6 +183,41 @@ export function wrapRows(ctx: CanvasRenderingContext2D, text: string, width: num
   return rows
 }
 let measurement: CanvasRenderingContext2D | undefined
+// At rest a text field can be much wider than its contents. Use the same
+// lines as the canvas, including internal blank lines but not empty tails.
+export function textOutline(item: EaselObject) {
+  if (item.kind !== 'text') return
+  let width = 0,
+    height = 0,
+    center = false
+  if (item.formats) {
+    for (const piece of richLayout(item).pieces) {
+      if (!piece.text.trim() || piece.y >= item.height) continue
+      width = Math.max(width, piece.x + piece.width + 10)
+      height = Math.max(height, piece.y + piece.height + 8)
+    }
+  } else {
+    measurement ??= document.createElement('canvas').getContext('2d')!
+    const { rows, inset, metrics } = textRows(measurement, item)
+    const padding = item.fontSize ? 10 : 0
+    center = metrics.center
+    for (const [i, line] of rows.entries()) {
+      if (i * metrics.line + padding >= item.height) break
+      if (!line.trim()) continue
+      width = Math.max(width, measurement.measureText(line).width + 2 * inset)
+      height = (i + 1) * metrics.line + 2 * padding
+    }
+  }
+  if (!width || !height) return
+  width = Math.min(item.width, Math.ceil(width))
+  return {
+    x: item.x + (center ? (item.width - width) / 2 : 0),
+    y: item.y,
+    width,
+    height: Math.min(item.height, Math.ceil(height)),
+  }
+}
+
 export function reflow(item: EaselObject) {
   if (item.kind !== 'text') return item
   if (item.formats) return { ...item, height: richLayout(item).height }

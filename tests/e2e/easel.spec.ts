@@ -151,6 +151,72 @@ test('Easel text reflows horizontally, changes typeface and undoes typing in one
   await expect.poll(async () => (await current(d)).objects[0]?.text).toBe('Bake until golden.')
 })
 
+test('Easel hover hugs the writing until the full box is picked and its edges resize', async ({
+  desktop: d,
+}, info) => {
+  const { p, canvas, title, tool, frame, handle } = await easel(d)
+  const hint = p.locator('.easel-text-hover')
+  await title.fill('North')
+  const heading = await rect(frame)
+  const clear = async () => {
+    await canvas.click({ position: { x: 45, y: 145 } })
+    await expect(frame).toHaveCount(0)
+  }
+  await clear()
+  await p.mouse.move(heading.x + 32, heading.y + heading.height / 2)
+  await expect(hint).toBeVisible()
+  const label = await rect(hint)
+  expect(label.x + label.width / 2).toBeCloseTo(heading.x + heading.width / 2, 0)
+  expect(label.width).toBeLessThan(heading.width / 3)
+  await tool('Text').click()
+  await canvas.click({ position: { x: 135, y: 210 } })
+  const text = p.getByLabel('Easel text')
+  await text.fill('Pipe\n\nCopper and zinc\n\n\n')
+  await text.press('Tab')
+  await expect(frame).toHaveClass(/text/)
+  const before = await rect(frame)
+  await clear()
+  // Even the blank part of the text field belongs to its grab area.
+  await p.mouse.move(before.x + before.width - 18, before.y + before.height - 5)
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+  await expect(hint).toHaveCSS('pointer-events', 'none')
+  await expect(hint).toHaveCSS('border-radius', '5px')
+  await expect(hint).toHaveCSS('box-shadow', /rgb\(36, 124, 245\).*2px/)
+  const outline = await rect(hint)
+  expect(outline.x).toBeCloseTo(before.x, 0)
+  expect(outline.y).toBeCloseTo(before.y, 0)
+  expect(outline.width / before.width).toBeGreaterThan(0.27)
+  expect(outline.width / before.width).toBeLessThan(0.6)
+  expect(outline.height / before.height).toBeCloseTo(0.5, 1)
+  await d.snap(info.outputPath('text-hover.png'))
+  await p.keyboard.down('Space')
+  await expect(hint).toHaveCount(0)
+  await p.keyboard.up('Space')
+  await expect(hint).toBeVisible()
+  const x = before.x + 1,
+    y = before.y + before.height / 2
+  await p.mouse.move(x, y)
+  await p.mouse.down()
+  await expect(canvas).toHaveCSS('cursor', 'grabbing')
+  await p.mouse.move(x + 75, y + 30, { steps: 6 })
+  await p.mouse.up()
+  await expect(hint).toHaveCount(0)
+  const moved = await rect(frame)
+  expect(moved.x - before.x).toBeCloseTo(75, 0)
+  expect(moved.width).toBeCloseTo(before.width, 0)
+  await expect(handle('w')).toHaveCSS('cursor', 'ew-resize')
+  await drag(p, handle('w'), 45, 0)
+  expect((await rect(frame)).width).toBeCloseTo(before.width - 45, 0)
+  await clear()
+  await p.mouse.move(moved.x + 55, moved.y + 4)
+  await expect(hint).toBeVisible()
+  await p.locator('.easel-scroll').evaluate((el) => {
+    el.scrollTop = 190
+  })
+  await expect(hint).toHaveCount(0)
+  await expect(canvas).toHaveCSS('cursor', 'default')
+})
+
 test('Easel pointer, native context menus, Cut and Paste preserve editable arrow endpoints and layer order', async ({
   desktop: d,
 }, info) => {
@@ -236,6 +302,10 @@ test('Easel headings share the canvas with objects, and image descriptions and t
   await drag(p, handle('se'), 56, 24)
   const image = await rect(frame)
   expect(image.width / image.height).toBeCloseTo(280 / 150, 2)
+  await canvas.click({ position: { x: 35, y: 145 } })
+  await p.mouse.move(image.x + image.width / 2, image.y + image.height / 2)
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+  await expect(p.locator('.easel-text-hover, .easel-frame')).toHaveCount(0)
   const area = await rect(canvas)
   const menu = () =>
     canvas.click({ button: 'right', position: { x: area.width / 2, y: area.height / 2 } })

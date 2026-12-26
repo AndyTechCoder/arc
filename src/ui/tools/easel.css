@@ -143,12 +143,14 @@
 .easel-share.icon-btn:hover {
   background: color-mix(in srgb, var(--tools-color) 89%, var(--tools-ink));
 }
+.easel-text-hover,
 .easel-frame {
   position: absolute;
   z-index: 1;
   pointer-events: none;
   box-shadow: 0 0 0 2px var(--selection);
 }
+.easel-text-hover,
 .easel-frame.text {
   border-radius: 5px;
 }
