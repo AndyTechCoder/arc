@@ -358,7 +358,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check native action routing, Library choices, sidebar labels and selection paint on Mac
+      - name: Check extension zoom, tab retention, Library and Portrait switches and native sidebar labels
         if: ${{ inputs.mac_checks && !cancelled() && steps.build-checks.outcome == 'success' }}
         env:
           ARC_TYPE_SAMPLES: '1'
@@ -366,8 +366,8 @@ jobs:
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
           node_modules/.bin/playwright test extensionButtons.spec.ts libraryRail.spec.ts arcSwitch.spec.ts sidebarDetails.spec.ts commandPaint.spec.ts extensionPins.spec.ts extensionPanel.spec.ts \
-            historySwipe.spec.ts \
-            -g 'extensionButtons.spec.ts|last Library page|tile background|last Library page|calendar choices|last Space fills|narrow sidebar|black, graphite|launches by name|dynamic popup size|extension action opens|historySwipe' \
+            historySwipe.spec.ts extensionTabs.spec.ts site.spec.ts \
+            -g 'extensionButtons.spec.ts|last Library page|tile background|last Library page|Portrait Capture|calendar choices|last Space fills|narrow sidebar|black, graphite|launches by name|dynamic popup size|extension action opens|historySwipe|zoom|autoDiscardable|Memory Saver choice|portrait captures' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
