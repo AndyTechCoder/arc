@@ -166,7 +166,18 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       row.location !== 8 &&
       (row.from_webstore === true ||
         manifest.update_url === 'https://clients2.google.com/service/update2/crx')
-    result.push({ id, name, version, enabled, pinned: order.has(id), store })
+    // Chromium stores the action preference on the extension entry, not
+    // inside its private storage. A newly installed copy must still
+    // declare sidePanel and be enabled to use the preference.
+    result.push({
+      id,
+      name,
+      version,
+      enabled,
+      pinned: order.has(id),
+      store,
+      ...(row.open_side_panel_on_icon_click === true && { openPanel: true }),
+    })
     if (result.length >= 256) {
       files.problem(directory + ' · Only the first 256 extensions were listed.')
       break

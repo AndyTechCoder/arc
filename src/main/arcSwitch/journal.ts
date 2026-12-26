@@ -102,6 +102,14 @@ export class SwitchTransaction {
         'The Back and Forward lists were incomplete. The import has been rolled back.',
       )
     if (navigation.length) library.stageNavigation(navigation)
+    for (const profile of report.profiles) {
+      const actions = profile.extensions.filter((item) => item.openPanel)
+      if (actions.length)
+        library.put(
+          'panel-action-' + profile.id,
+          Object.fromEntries(actions.map((item) => [item.id, true])),
+        )
+    }
     const revision = store.revision
     const next = combine(store.data, { ...bundle, settings: availableSettings(bundle.settings) })
     if (!store.flush())

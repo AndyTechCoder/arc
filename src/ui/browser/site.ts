@@ -77,6 +77,12 @@ export function runExtension(
   dismiss()
   if (ext.action && tabId) {
     void window.arc.runExtension(profileId, ext.id, tabId, anchor).catch(notifyError)
+  } else if (tabId && ext.permissions?.includes('sidePanel')) {
+    void request('extensionPanel', { op: 'open', profileId, id: ext.id, tabId })
+      .then((opened) => {
+        if (!opened) toast('This extension has no side panel on this page.')
+      })
+      .catch(notifyError)
   } else if (ext.popup || ext.options) {
     void request('extensions', {
       op: ext.popup ? 'open' : 'options',

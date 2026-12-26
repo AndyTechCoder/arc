@@ -293,6 +293,11 @@ async function start() {
         s.closedPins = s.closedPins.filter((pin) => pin.profileId !== profileId)
       })
   })
+  on('extensionPanel', (panel) =>
+    update((s) => {
+      s.extensionPanel = panel ?? undefined
+    }),
+  )
   on('extensionAction', (id) => {
     if (modal() || get().shortcutRecording) return
     const { profile } = current()

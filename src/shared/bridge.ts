@@ -537,9 +537,10 @@ export interface Requests {
   ]
   packSource: [{ kind: 'root' | 'key' }, { label: string; ticket: string } | null]
   packExtension: [{ root: string; key?: string }, { path: string; pem?: string } | null]
+  extensionPanel: [import('./extensionPanel').ExtensionPanelRequest, boolean]
   extensionMenu: [
     { profileId: ID; id: ID; tabId?: number },
-    'pin' | 'manage' | 'permissions' | 'help' | 'store' | null,
+    'pin' | 'manage' | 'permissions' | 'help' | 'store' | 'panel' | null,
   ]
   extensionSize: [{ profileId: ID; id: ID }, number]
   tasks: [import('./tasks').TaskAction, import('./tasks').TaskUpdate]
@@ -590,6 +591,7 @@ export interface Events {
   script: { ticket: string; action: ScriptAction }
   sidebarInput: { type: 'wheel' | 'button'; x: number; y: number; time: number; amount: number }
   edgePoint: { x: number; y: number }
+  extensionPanel: import('./extensionPanel').PanelHeading | null
   extensionAction: ID
   extensionsChanged: ID
   extensionTab: {

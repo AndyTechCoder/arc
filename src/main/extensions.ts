@@ -1,3 +1,4 @@
+import { bindExtensionPanels } from './extensionPanels'
 import { bindExtensionDownloads } from './extensionDownloads'
 import { extensionWindows } from './extensionWindows'
 import { watchStore } from './extensionSchedule'
@@ -50,6 +51,13 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   const windowAPI = extensionWindows(ctx, ses, profileId)
   const { owner } = windowAPI
   const updates = watchStore(ses, ctx, profileId, owner)
+  for (const type of ['frame', 'service-worker'] as const) {
+    ses.registerPreloadScript({
+      id: 'arc-extension-namespaces-' + type,
+      type,
+      filePath: join(__dirname, 'extension-namespaces.cjs'),
+    })
+  }
   const extensions = new ElectronChromeExtensions({
     session: ses,
     assignTabDetails,
@@ -76,6 +84,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   })
   windowAPI.bind()
   bindExtensionDownloads(ses, library, profileId, owner)
+  bindExtensionPanels(ses, library, profileId)
   for (const type of ['frame', 'service-worker'] as const) {
     ses.registerPreloadScript({
       id: 'arc-extension-tabs-' + type,

@@ -746,6 +746,7 @@ function Receipt({
                   <small>
                     {[
                       e.pinned && 'Pinned',
+                      e.openPanel && 'Opens side panel',
                       !e.enabled && 'Was disabled',
                       e.store ? e.version : 'Install manually',
                     ]

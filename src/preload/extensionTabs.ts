@@ -13,6 +13,15 @@ function install(api: {
   downloadsPause: (id: number) => Promise<void>
   downloadsResume: (id: number) => Promise<void>
   downloadsCancel: (id: number) => Promise<void>
+  panelGet: (options: unknown) => Promise<unknown>
+  panelSet: (options: unknown) => Promise<void>
+  panelBehavior: () => Promise<unknown>
+  panelConfigure: (options: unknown) => Promise<void>
+  panelLayout: () => Promise<unknown>
+  panelOpen: (options: unknown) => Promise<void>
+  panelClose: (options: unknown) => Promise<void>
+  panelOpened: Signal
+  panelClosed: Signal
   highlighted: Signal
   zoomChanged: Signal
   getZoom: (id?: number) => Promise<number>
@@ -80,6 +89,24 @@ function install(api: {
       resume: method(api.downloadsResume),
       cancel: method(api.downloadsCancel),
     })
+  }
+  const manifest = chrome.runtime.getManifest()
+  if (manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel')) {
+    const sidePanel = {
+      getLayout: (callback?: (value: unknown) => void) => invoke(api.panelLayout(), callback),
+      getPanelBehavior: (callback?: (value: unknown) => void) => invoke(api.panelBehavior(), callback),
+      setPanelBehavior: (options: unknown, callback?: () => void) =>
+        invoke(api.panelConfigure(options), callback),
+      setOptions: (options: unknown, callback?: () => void) => invoke(api.panelSet(options), callback),
+      getOptions: (options: unknown, callback?: (value: unknown) => void) =>
+        invoke(api.panelGet(options), callback),
+      open: (options: unknown, callback?: () => void) => invoke(api.panelOpen(options), callback),
+      close: (options: unknown, callback?: () => void) => invoke(api.panelClose(options), callback),
+      onOpened: event(api.panelOpened),
+      onClosed: event(api.panelClosed),
+    }
+    if (chrome.sidePanel) Object.assign(chrome.sidePanel, sidePanel)
+    else if (Object.isExtensible(chrome)) Object.assign(chrome, { sidePanel })
   }
   Object.assign(tabs, {
     detectLanguage: read(api.detectLanguage),
@@ -152,6 +179,20 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     downloadsPause: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.pause', id),
     downloadsResume: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.resume', id),
     downloadsCancel: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.cancel', id),
+    panelGet: (options: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'sidePanel.getOptions', options),
+    panelSet: (options: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'sidePanel.setOptions', options),
+    panelBehavior: () => ipcRenderer.invoke('crx-msg', extensionId, 'sidePanel.getPanelBehavior'),
+    panelConfigure: (options: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'sidePanel.setPanelBehavior', options),
+    panelLayout: () => ipcRenderer.invoke('crx-msg', extensionId, 'sidePanel.getLayout'),
+    panelOpen: (options: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'sidePanel.open', options),
+    panelClose: (options: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'sidePanel.close', options),
+    panelOpened: signal('sidePanel.onOpened'),
+    panelClosed: signal('sidePanel.onClosed'),
     highlighted: signal('tabs.onHighlighted'),
     zoomChanged: signal('tabs.onZoomChange'),
     getZoom: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.getZoom', id),

@@ -1,5 +1,6 @@
 import { hostOfGuest } from './windows'
 import { Menu, MenuItem, dialog, webContents, type Session } from 'electron'
+import { panelController } from './extensionPanels'
 import { extensionHost } from './extensionHost'
 import { extensionAccess } from '../shared/extensionActions'
 import { shortcutText } from '../shared/commands'
@@ -52,6 +53,7 @@ export function invokeCommand(ctx: WindowContext, profileId: string, ext: Extens
       ? { ...host.store.tabDetailsCache.get(guest.id), ...summary, url, title: guest.getTitle() }
       : summary
   }
+  panelController(ses)?.gesture(ctx, ext.id)
   host.router.sendEvent(ext.id, 'commands.onCommand', name, tab)
 }
 
@@ -118,6 +120,8 @@ export async function extensionMenu(
         ],
       })
     divider()
+    if (tabId !== undefined && panelController(ses)?.available(ctx, id, tabId))
+      row('Open side panel', 'panel')
     if (item.options) row('Options', 'options')
     row('Remove from Arc', 'remove')
     row(pinned ? 'Unpin' : 'Pin', 'pin')
@@ -127,6 +131,9 @@ export async function extensionMenu(
     menu.popup({ window: ctx.window, callback: () => setImmediate(() => resolve(null)) })
   })
   if (ctx.window.isDestroyed() || ses.extensions.getExtension(id)?.path !== item.path) return null
+  if (choice === 'panel') {
+    return tabId !== undefined && panelController(ses)?.action(ctx, id, tabId, true) ? 'panel' : null
+  }
   if (choice === 'options') {
     await extensions(ctx, { profileId, id, op: 'options' })
     return null

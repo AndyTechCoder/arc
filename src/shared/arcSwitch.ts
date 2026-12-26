@@ -126,6 +126,7 @@ export interface SwitchExtension {
   pinned: boolean
   enabled: boolean
   store: boolean
+  openPanel?: boolean
 }
 export interface SwitchDestination {
   id: ID

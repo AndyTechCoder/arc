@@ -259,6 +259,12 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.equal(saved.profiles[1].archiveHours, 720)
   assert.equal(saved.profiles[1].engine, 'DuckDuckGo')
   assert.deepEqual(saved.profiles[1].pinnedExtensions, [arcAddon])
+  assert.deepEqual(lib.get('panel-action-' + saved.profiles[1].id, {}), { [arcAddon]: true })
+  assert.deepEqual(lib.get('panel-action-' + saved.profiles[0].id, {}), {})
+  assert.deepEqual(
+    report.profiles.flatMap((p) => p.extensions.filter((e) => e.openPanel).map((e) => e.id)),
+    [arcAddon],
+  )
   assert.equal(saved.profiles[1].pinNewExtensions, true)
   assert.deepEqual(saved.profiles[1].extensionShortcuts, {
     [arcAddon]: 'Mod+Shift+9',
@@ -269,6 +275,7 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   const skippedExt = prepareSwitch(plan, { ...choice, categories: ['extensionKeys'] })
   assert.equal(skippedExt.data.profiles[1].extensionShortcuts, undefined)
   assert.equal(skippedExt.report.counts.extensionKeys, undefined)
+  assert.equal(skippedExt.report.profiles.flatMap((p) => p.extensions).length, 0)
   assert.equal(saved.profiles[1].defaultZoom, 0.9)
   assert.equal(saved.profiles[0].pageFonts, undefined)
   assert.deepEqual(saved.profiles[1].pageFonts, {
@@ -492,6 +499,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
     assert.equal(store.data, prior)
     assert.equal(existsSync(file), false)
     assert.equal(lib.history(keep).length, 1)
+    for (const p of plan.profiles) assert.deepEqual(lib.get('panel-action-' + p.id, {}), {})
     assert.equal(lib.history(target.id).length, 0)
     assert.equal(lib.downloads(target.id).length, 0)
     assert.equal(readReport(lib, store.data), undefined)

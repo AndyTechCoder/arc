@@ -72,6 +72,8 @@ After **Delete Folder**, press ⌘Z to bring back the folder and all its tabs to
 
 Open **Extensions → Manage Extensions…** to search, disable, pin or remove extensions for the current Profile. Right-click an icon in the toolbar or Site Control Center to see its own commands and requested site access. Hold ⌘ and tap E to cycle through extensions, then release ⌘ to open the selected one. You can also find extensions by name with ⌘T.
 
+For a compatible extension, right-click its icon and choose **Open side panel**. Some extensions also open it when you click their icon or press their shortcut. Drag the divider to resize. Double-click it to restore the default width. A panel can follow a single tab or stay open across tabs in one window and Profile.
+
 A download manager with the **downloads** permission can track web transfers in its Profile, pause, resume or cancel a transfer, and remove an individual finished entry from the tray and Library. Removing the entry leaves the file on disk.
 
 In the manager, choose **Keyboard shortcuts** to assign keys to an extension or one of its commands. For a Chrome Web Store extension, open **Details → Check for updates** or turn on **Automatic updates** for that extension in this Profile. Use **Review update** if a new version requests more access. Turn on **Developer mode** to load an unpacked folder, pack an extension or check all enabled extensions at once. See [extension access and compatibility](docs/privacy.md#extensions) before loading code or sharing a package.

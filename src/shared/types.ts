@@ -244,6 +244,7 @@ export interface Preferences {
   folderPreview: boolean
   recentPreview: boolean
   themePresetPage: number
+  extensionPanelWidth?: number
   gmailPreview: boolean
   googleCalendarPreview: boolean
   notionCalendarPreview: boolean

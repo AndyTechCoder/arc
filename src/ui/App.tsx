@@ -12,6 +12,7 @@ import { emptyTheme, incognitoBase, themeValues } from '../shared/themes'
 import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
 import { LittleToolbar } from './browser/LittleArc'
+import { ExtensionPanel } from './browser/ExtensionPanel'
 import { Panes } from './browser/Panes'
 import { DownloadFlights } from './sidebar/Downloads'
 import { Tooltips } from './common/Tooltips'
@@ -70,7 +71,7 @@ export function App() {
       cancelAnimationFrame(handle)
     }
   }, [root])
-  const { space, page, primary, tab } = current(state)
+  const { space, page, primary, tab, profile } = current(state)
   const data = state.data
   const canPrepare = state.options.mode === 'browser' && !state.intro && state.focused
   useEffect(() => {
@@ -336,6 +337,9 @@ export function App() {
             />
           )}
           <Panes />
+          {state.extensionPanel?.profileId === profile.id && !player && !showingLibrary && !drafting && (
+            <ExtensionPanel key={state.extensionPanel.key} heading={state.extensionPanel} />
+          )}
           {hidden && !edge && <div className="edge-sensor" />}
           <DragPreview />
           <DownloadFlights />

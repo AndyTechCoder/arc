@@ -1,3 +1,4 @@
+import { panelWidth } from '../../shared/extensionPanel'
 import { archivePeriod } from '../../shared/workspace'
 import { pictureDescription, readArcPicture, type ArcPicturePosition } from '../../shared/arcPicture'
 import type { Preferences, Profile } from '../../shared/types'
@@ -43,6 +44,7 @@ const keys = new Set<string>([
   'appearance',
   'windowRestorationSetting',
   'currentThemeEditorPresetPage',
+  'extensionSidePanelPreferredWidth',
   'translateNeverHosts',
   'autoPipDisabledForHosts',
   'LastVideoPIPPosition',
@@ -63,6 +65,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   folderPreview: 'Folder previews',
   recentPreview: 'Recent page previews',
   themePresetPage: 'Last Space color palette',
+  extensionPanelWidth: 'Extension side panel width',
   dragFromTop: 'Drag from top edge',
   sharedQuotes: 'Share quotes',
   includeFavorites: 'Include Favorites in numbered shortcuts',
@@ -95,6 +98,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
 export function preferenceLabels(settings: Partial<Preferences>) {
   return Object.entries(settings).map(([k, value]) => {
     const name = names[k as keyof Preferences] ?? k
+    if (k === 'extensionPanelWidth') return name + ' · ' + value + ' pt'
     if ((k === 'videoPosition' || k === 'documentPosition') && value)
       return name + ' · ' + pictureDescription(value as ArcPicturePosition)
     const detail =
@@ -164,6 +168,9 @@ export function decodePreferences(bytes?: Buffer) {
     const enabled = extra.get(name)
     if (typeof enabled === 'boolean') settings[key] = negative ? !enabled : enabled
   }
+  const width = extra.get('extensionSidePanelPreferredWidth')
+  if (typeof width === 'number' && Number.isFinite(width) && width > 0)
+    settings.extensionPanelWidth = panelWidth(width)
   const page = extra.get('currentThemeEditorPresetPage')
   if (typeof page === 'number' && Number.isInteger(page) && page >= 0 && page < 5)
     settings.themePresetPage = page

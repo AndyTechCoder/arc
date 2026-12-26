@@ -1082,3 +1082,84 @@ webview[data-native-page] {
     left 190ms var(--ease),
     top 190ms var(--ease);
 }
+
+/* The right-hand extension document has a separate Chromium surface.
+   Keep the page's full scroll range and the middle drag gap accessible. */
+.app:has(> .extension-panel) {
+  --panel-room: max(1px, calc(100vw - var(--width) - 262px));
+  --panel-span: min(var(--extension-width, 360px), var(--panel-room));
+}
+.app.sidebar-hidden:has(> .extension-panel) {
+  --panel-room: max(1px, calc(100vw - 272px));
+}
+.app:has(> .extension-panel) :is(.panes, .empty-lift) {
+  right: calc(20px + var(--panel-span));
+}
+.extension-panel {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  bottom: 10px;
+  width: var(--panel-span);
+  border-radius: 6px;
+  box-shadow: 0 0.8px 7.2px rgb(0 0 0 / 0.26);
+}
+.extension-panel header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 6px 0 11px;
+  border-radius: 6px 6px 0 0;
+  background: rgb(255 255 255 / 0.36);
+}
+.light-ink .extension-panel header {
+  background: rgb(255 255 255 / 0.085);
+}
+.extension-panel header > svg {
+  flex: none;
+  opacity: 0.72;
+}
+.extension-panel-title {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 550;
+}
+.extension-panel header .icon-btn {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.extension-panel-divider {
+  position: absolute;
+  left: -10px;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.extension-panel-divider::after {
+  content: '';
+  position: absolute;
+  width: 3px;
+  height: 30px;
+  top: calc(50% - 15px);
+  left: 3.5px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.16;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+.extension-panel-divider:hover::after,
+.extension-panel-divider:focus-visible::after,
+.extension-panel-divider:active::after {
+  opacity: 0.46;
+  transform: scaleY(1.25);
+}

@@ -98,6 +98,12 @@ function binary(data: Buffer, found: Found, extra?: Selection) {
     const type = data[index] >> 4
     if (type === 0) return data[index] === 8 ? false : data[index] === 9 ? true : undefined
     if (type === 1 && (data[index] & 15) < 3) return uint(index + 1, 2 ** (data[index] & 15))
+    if (type === 2) {
+      const width = 2 ** (data[index] & 15)
+      if ((width !== 4 && width !== 8) || index + 1 + width > table) return
+      const value = width === 4 ? data.readFloatBE(index + 1) : data.readDoubleBE(index + 1)
+      return Number.isFinite(value) ? value : undefined
+    }
     if (type >= 4 && type <= 7) {
       const { at: start, length: n } = sized(index, type === 6 ? 2 : 1)
       if (n > maxSetting || (budget -= n) < 0) return
@@ -165,6 +171,10 @@ function xml(data: Buffer, found: Found, extra?: Selection) {
     if (tag === 'key' || tag === 'string') return text
     if (tag === 'true' || tag === 'false') return tag === 'true'
     if (tag === 'integer' && /^\d{1,8}$/.test(text)) return Number(text)
+    if (tag === 'real' && text.length <= 48 && /^[+-]?\d+(\.\d*)?([eE][+-]?\d+)?$/.test(text)) {
+      const value = Number(text)
+      return Number.isFinite(value) ? value : undefined
+    }
     if (tag === 'data') return metadata(Buffer.from(text, 'base64'))
     if (tag === 'array') return children
     if (tag !== 'dict') return

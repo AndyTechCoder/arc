@@ -92,6 +92,7 @@ const [, , main, ui] = await Promise.all([
       guest: 'src/preload/guest.ts',
       receiver: 'src/preload/receiver.ts',
       'extension-popup': 'src/preload/extensionPopup.ts',
+      'extension-namespaces': 'src/preload/extensionNamespaces.ts',
       'extension-tabs': 'src/preload/extensionTabs.ts',
     },
     platform: 'node',

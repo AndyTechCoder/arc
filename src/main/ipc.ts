@@ -9,6 +9,7 @@ import { maxDisabledByPolicy } from './maxPolicy'
 import { instantLinks, stopInstant } from './instantLinks'
 import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
+import { controlExtensionPanel, panelController, selectPanel } from './extensionPanels'
 import { extensionMenu } from './extensionMenu'
 import { downloadMenu } from './downloadMenu'
 import { libraryDownloadIcon, previewDownload } from './previewDownload'
@@ -262,6 +263,7 @@ export function serveIPC(
       const previous = ctx.state.highlighted
       ctx.state = state
       extensionSelectionChanged(ctx, previous)
+      selectPanel(ctx)
       checkSheetOwner(ctx)
       syncViewMenu(ctx)
       ctx.windowChanged?.()
@@ -748,6 +750,19 @@ export function serveIPC(
     extensions,
     extensionSize,
     extensionMenu,
+    extensionPanel: (ctx, input) => {
+      if (input.op === 'action' || input.op === 'open') {
+        const { id, profileId, tabId } = input
+        if (
+          !['browser', 'blank'].includes(ctx.options.mode) ||
+          !ctx.store.data.profiles.some((p) => p.id === profileId)
+        )
+          return false
+        const panels = panelController(profileSession(ctx, profileId))
+        return panels?.action(ctx, id, tabId, input.op === 'open') ?? false
+      }
+      return controlExtensionPanel(ctx, input)
+    },
     packSource,
     packExtension: savePackage,
     tasks: taskRequest,

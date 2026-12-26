@@ -5,6 +5,7 @@ import { knownBlocker } from '../shared/contentBlocking'
 import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
 import { isDeviceType } from '../shared/devices'
 import { storeUpdates } from './extensionSchedule'
+import { panelController } from './extensionPanels'
 import { extensionWindow } from './extensionWindow'
 import { app, dialog, session, shell, type Session, type WebContents } from 'electron'
 import { enabledExtensions } from './extensionIndex'
@@ -325,7 +326,10 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     await removeExtension(ses, id, inactive || undefined)
     forgetDisabled(id)
     updates.forget(ctx, id)
-    if (!api.getExtension(id)) changeExtensionPin(ctx, profileId, id, false)
+    if (!api.getExtension(id)) {
+      changeExtensionPin(ctx, profileId, id, false)
+      panelController(ses)?.forget(id)
+    }
   }
   const all = await enabledExtensions(ses)
   if (op === 'activeBlockers') return all.filter(knownBlocker)

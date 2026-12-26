@@ -186,6 +186,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   intro: boolean
   archiveEducation?: { profileId: ID; hours: number }
   sheet?: Events['sheet']
+  extensionPanel?: NonNullable<Events['extensionPanel']>
   panel?: Panel
   library?: LibrarySection
   lastLibrary: LibrarySection

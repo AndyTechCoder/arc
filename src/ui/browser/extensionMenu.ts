@@ -13,6 +13,7 @@ export function extensionMenu(e: MouseEvent, profileId: string, item: ExtensionI
       if (!op || current().profile.id !== profileId) return
       if (op === 'pin') return pinExtension(profileId, item.id)
       dismiss()
+      if (op === 'panel') return
       if (op === 'store') openURL('https://chromewebstore.google.com/detail/' + item.id)
       else if (op === 'help') openURL('https://support.google.com/chrome?p=enable_extensions')
       else openURL(extensionsURL(item.id) + (op === 'permissions' ? '#permissions' : ''))

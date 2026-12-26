@@ -1,6 +1,8 @@
 import { hostOfGuest } from './windows'
 import { BrowserWindow, screen, webContents, type Session } from 'electron'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
+import { panelController } from './extensionPanels'
+import { extensionPage } from '../shared/extensionPanel'
 import { extensionPosition } from '../shared/extensionActions'
 import { webURL } from '../shared/urls'
 import { send, windows, type WindowContext } from './windows'
@@ -61,16 +63,6 @@ export function positionActionPopup(
     () => {
       if (!win.isDestroyed()) win.destroy()
     },
-  )
-}
-
-function extensionPage(id: string, value: URL | null) {
-  return (
-    value?.protocol === 'chrome-extension:' &&
-    value.hostname === id &&
-    !value.port &&
-    !value.username &&
-    !value.password
   )
 }
 
@@ -147,6 +139,13 @@ async function presentExtension(
   const wc = win.webContents
   const ses = wc.session
   const options = openOptions.get(ses)
+  const panel = panelController(ses)
+  wc.on('before-mouse-event', (_e, input) => {
+    if (input.type === 'mouseDown' && win.isFocused()) panel?.gesture(ctx, id)
+  })
+  wc.on('before-input-event', (_e, input) => {
+    if (input.type === 'keyDown' && !input.isAutoRepeat && win.isFocused()) panel?.gesture(ctx, id)
+  })
   const own = (value: URL | null) => extensionPage(id, value)
   if (popup) {
     if (process.platform === 'darwin') wc.on('page-title-updated', (e) => e.preventDefault())
