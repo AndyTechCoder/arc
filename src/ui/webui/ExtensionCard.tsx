@@ -282,6 +282,40 @@ export function ExtensionDetails(props: ExtensionControls) {
           </p>
         </div>
       )}
+      {item.bookmarksAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow access to bookmarks"
+            value={item.bookmarksAccess}
+            disabled={props.busy || (!!item.disabled && !item.bookmarksAccess)}
+            toggle={() => run(item.bookmarksAccess ? 'revokeBookmarks' : 'grantBookmarks', item.id)}
+          >
+            Allow access to bookmarks
+          </ExtensionSwitch>
+          <p>
+            Read bookmark titles, addresses and folders in this Profile, including imported bookmarks.
+            Sidebar pins stay separate.
+          </p>
+        </div>
+      )}
+      {item.bookmarksAccess && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow changes to bookmarks"
+            value={!!item.bookmarksEdit}
+            disabled={props.busy || !!item.disabled}
+            toggle={() =>
+              run(item.bookmarksEdit ? 'revokeBookmarkEdits' : 'grantBookmarkEdits', item.id)
+            }
+          >
+            Allow changes to bookmarks
+          </ExtensionSwitch>
+          <p>
+            This extension can add, edit, move and permanently delete bookmarks and folders without
+            asking each time.
+          </p>
+        </div>
+      )}
       {item.topSitesAccess !== undefined && (
         <div className="ex-detail-section">
           <ExtensionSwitch

@@ -2,6 +2,7 @@ import { askApplication } from './browserQuestions'
 import { resources } from './extensionResources'
 import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
+import { bindExtensionBookmarks } from './extensionBookmarks'
 import { bindExtensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
 import { extensionWindows } from './extensionWindows'
@@ -92,6 +93,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionMenus(ses, library, profileId)
   bindExtensionDownloads(ses, library, profileId, owner)
   bindExtensionHistory(ses, library, profileId, owner)
+  bindExtensionBookmarks(ses, library, profileId)
   bindExtensionPanels(ses, library, profileId)
   for (const type of ['frame', 'service-worker'] as const) {
     ses.registerPreloadScript({

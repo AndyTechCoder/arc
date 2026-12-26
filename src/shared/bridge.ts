@@ -169,6 +169,8 @@ export interface StoreUpdateStatus {
 export interface ExtensionInfo {
   historyAccess?: boolean
   topSitesAccess?: boolean
+  bookmarksAccess?: boolean
+  bookmarksEdit?: boolean
   updates?: StoreUpdateStatus
   id: string
   name: string
@@ -547,6 +549,10 @@ export interface Requests {
         | 'reveal'
         | 'grantHistory'
         | 'revokeHistory'
+        | 'grantBookmarks'
+        | 'grantBookmarkEdits'
+        | 'revokeBookmarkEdits'
+        | 'revokeBookmarks'
         | 'grantTopSites'
         | 'revokeTopSites'
         | 'enableUpdates'

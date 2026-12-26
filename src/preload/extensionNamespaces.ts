@@ -11,6 +11,8 @@ function reserve() {
   const manifest = api.runtime.getManifest()
   if (!api.search && manifest.permissions?.includes('search')) Object.assign(api, { search: {} })
   if (!api.topSites && manifest.permissions?.includes('topSites')) Object.assign(api, { topSites: {} })
+  if (!api.bookmarks && manifest.permissions?.includes('bookmarks'))
+    Object.assign(api, { bookmarks: {} })
   if (!api.history && manifest.permissions?.includes('history')) Object.assign(api, { history: {} })
   if (!api.sidePanel && manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel'))
     Object.assign(api, { sidePanel: {} })

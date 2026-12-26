@@ -7,6 +7,7 @@ import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
 import { isDeviceType } from '../shared/devices'
 import { storeUpdates } from './extensionSchedule'
 import { forgetExtensionMenus } from './extensionPageMenus'
+import { extensionBookmarks } from './extensionBookmarks'
 import { extensionHistory } from './extensionHistory'
 import { panelController } from './extensionPanels'
 import { showOptions } from './extensionOptions'
@@ -253,6 +254,17 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
   if (
+    op === 'grantBookmarks' ||
+    op === 'revokeBookmarks' ||
+    op === 'grantBookmarkEdits' ||
+    op === 'revokeBookmarkEdits'
+  ) {
+    const access = extensionBookmarks(ses)
+    if (!id || !access) throw Error('Choose an extension.')
+    access.change(id, op === 'revokeBookmarks' ? 'off' : op === 'grantBookmarkEdits' ? 'write' : 'read')
+    broadcast(ctx.shared, 'extensionsChanged', profileId)
+  }
+  if (
     op === 'grantHistory' ||
     op === 'revokeHistory' ||
     op === 'grantTopSites' ||
@@ -348,6 +360,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
       panelController(ses)?.forget(id)
       extensionHistory(ses)?.change(id, false)
       extensionHistory(ses)?.change(id, false, 'topSites')
+      extensionBookmarks(ses)?.change(id, 'off')
       forgetExtensionMenus(ses, id)
     }
   }
@@ -371,6 +384,8 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     ]
       .map((ext) => {
         const unpacked = !storeExtension(ses, ext.path)
+        const declaredBookmarks = ext.permissions?.includes('bookmarks')
+        const bookmarkGrant = declaredBookmarks ? extensionBookmarks(ses)?.read(ext) : undefined
         const historyAccess = ext.permissions?.includes('history')
           ? extensionHistory(ses)?.allowed(ext.id, ext.path)
           : undefined
@@ -382,6 +397,8 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
           unpacked,
           historyAccess,
           topSitesAccess,
+          bookmarksAccess: declaredBookmarks ? !!bookmarkGrant : undefined,
+          bookmarksEdit: declaredBookmarks ? !!bookmarkGrant?.edit : undefined,
           updates: unpacked ? undefined : updates.status(ext.id),
         }
       })

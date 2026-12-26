@@ -14,6 +14,26 @@ function install(api: {
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
   searchQuery: (query: chrome.search.QueryInfo) => Promise<void>
+  bookmarks: {
+    get: (ids: unknown) => Promise<unknown>
+    getTree: () => Promise<unknown>
+    getSubTree: (id: unknown) => Promise<unknown>
+    getRecent: (count: unknown) => Promise<unknown>
+    getChildren: (id: unknown) => Promise<unknown>
+    search: (query: unknown) => Promise<unknown>
+    create: (entry: unknown) => Promise<unknown>
+    update: (id: string, details: unknown) => Promise<unknown>
+    move: (id: string, details: unknown) => Promise<unknown>
+    remove: (id: string) => Promise<void>
+    removeTree: (id: string) => Promise<void>
+    onCreated: Signal
+    onChanged: Signal
+    onRemoved: Signal
+    onMoved: Signal
+    onChildrenReordered: Signal
+    onImportBegan: Signal
+    onImportEnded: Signal
+  }
   topSites: () => Promise<chrome.topSites.MostVisitedURL[]>
   searchHistory: (query: chrome.history.HistoryQuery) => Promise<chrome.history.HistoryItem[]>
   getVisits: (details: chrome.history.Url) => Promise<chrome.history.VisitItem[]>
@@ -115,6 +135,35 @@ function install(api: {
   // methods backed by the browser's real transfer list.
   function method<T, R>(fn: (value: T) => Promise<R>) {
     return (value: T, callback?: (result: R | undefined) => void) => invoke(fn(value), callback)
+  }
+  if (chrome.bookmarks && chrome.runtime.getManifest().permissions?.includes('bookmarks')) {
+    const bookmark = api.bookmarks
+    type Callback = (result: unknown) => void
+    const edit =
+      (change: typeof bookmark.update) => (id: string, details: unknown, callback?: Callback) =>
+        invoke(change(id, details), callback)
+    const remove = (op: typeof bookmark.remove) => (id: string, callback?: () => void) =>
+      invoke(op(id), callback ? () => callback() : undefined)
+    Object.assign(chrome.bookmarks, {
+      get: method(bookmark.get),
+      getTree: (callback?: Callback) => invoke(bookmark.getTree(), callback),
+      getChildren: method(bookmark.getChildren),
+      getSubTree: method(bookmark.getSubTree),
+      getRecent: method(bookmark.getRecent),
+      search: method(bookmark.search),
+      create: method(bookmark.create),
+      update: edit(bookmark.update),
+      move: edit(bookmark.move),
+      remove: remove(bookmark.remove),
+      removeTree: remove(bookmark.removeTree),
+      onCreated: event(bookmark.onCreated),
+      onChanged: event(bookmark.onChanged),
+      onRemoved: event(bookmark.onRemoved),
+      onMoved: event(bookmark.onMoved),
+      onChildrenReordered: event(bookmark.onChildrenReordered),
+      onImportBegan: event(bookmark.onImportBegan),
+      onImportEnded: event(bookmark.onImportEnded),
+    })
   }
   if (chrome.topSites && chrome.runtime.getManifest().permissions?.includes('topSites')) {
     Object.assign(chrome.topSites, {
@@ -420,6 +469,31 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
     searchQuery: (query: chrome.search.QueryInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'search.query', query),
+    bookmarks: {
+      get: (ids: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.get', ids),
+      getTree: () => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.getTree'),
+      getSubTree: (id: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.getSubTree', id),
+      getChildren: (id: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.getChildren', id),
+      getRecent: (count: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.getRecent', count),
+      search: (query: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.search', query),
+      create: (entry: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.create', entry),
+      update: (id: string, details: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.update', id, details),
+      move: (id: string, details: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.move', id, details),
+      remove: (id: string) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.remove', id),
+      removeTree: (id: string) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.removeTree', id),
+      onCreated: signal('bookmarks.onCreated'),
+      onChanged: signal('bookmarks.onChanged'),
+      onMoved: signal('bookmarks.onMoved'),
+      onRemoved: signal('bookmarks.onRemoved'),
+      onChildrenReordered: signal('bookmarks.onChildrenReordered'),
+      onImportBegan: signal('bookmarks.onImportBegan'),
+      onImportEnded: signal('bookmarks.onImportEnded'),
+    },
     topSites: () => ipcRenderer.invoke('crx-msg', extensionId, 'topSites.get'),
     searchHistory: (query: chrome.history.HistoryQuery) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'history.search', query),
