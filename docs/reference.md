@@ -1782,3 +1782,9 @@ Arc 1.178.2's public scripting dictionary lists three values for `loca`. The app
 ### 0.34.0 · Interrupting a sidebar reveal
 
 A keyboard or accessibility scroll can change a list's position without firing a pointer or wheel event. An automatic reveal now yields if the committed offset changes between frames. The test pauses the normal 200 ms return at 112 ms, changes the position and checks that the current-tab button reappears there.
+
+### 0.34.0 · Command Bar placement while moving
+
+The compact field follows its sidebar anchor. A click 85 ms into the floating sidebar's entrance used to leave the field against the window edge after its anchor reached x = 13.5. The test stops at that frame, clicks the exposed address and compares the two positions at 130 ms, 170 ms and rest.
+
+The centered Command Bar carries its shadow as the window changes size. The [window resize observation](https://github.com/crabrowser/cra/issues/2747) informs the check. It measures the first composed frame showing the selected result at its new position. At 1,024 × 640 the check samples all 19 points from the shadow profile above. At 824 × 550, 948 × 598 and 764 × 576 it uses the subset over the white page.

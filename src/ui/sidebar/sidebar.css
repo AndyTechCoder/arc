@@ -166,6 +166,7 @@
   padding-bottom: 8px;
 }
 .address {
+  anchor-name: --sidebar-address;
   display: flex;
   align-items: center;
   position: relative;

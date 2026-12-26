@@ -26,6 +26,10 @@
   translate: -50% 0;
   max-height: calc(100vh - 40px);
 }
+.command-layer.compact .command-position {
+  /* Use the same containing block as the moving sidebar anchor. */
+  position: fixed;
+}
 .command-position[style] {
   translate: none;
 }

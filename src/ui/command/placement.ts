@@ -41,9 +41,13 @@ export function usePlacement(placement: Bar['placement'] | 'split' | 'pane', ini
         return
       }
       position({
-        top: y,
-        left: Math.max(0, x),
-        width: Math.min(dev ? width : natural, innerWidth - Math.max(0, x) - 6),
+        // A floating sidebar is still translating when it first accepts
+        // clicks. ResizeObserver alone would freeze the opening position.
+        top: dev ? y : 'anchor(--sidebar-address top, ' + y + 'px)',
+        left: dev ? Math.max(0, x) : 'max(0px, anchor(--sidebar-address left, ' + x + 'px))',
+        width: dev ? Math.min(width, innerWidth - Math.max(0, x) - 6) : 'auto',
+        maxWidth: dev ? undefined : natural,
+        right: dev ? undefined : 6,
         maxHeight: innerHeight - y - 8,
       })
     }
