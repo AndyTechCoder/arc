@@ -1,4 +1,5 @@
 import { HistoryShield } from './HistoryShield'
+import { useAutomaticPicture } from './useAutomaticPicture'
 import { maxEnabled } from '../../shared/max'
 import { sitePermission } from '../../shared/permissions'
 import { defaultZoom } from '../../shared/pageZoom'
@@ -555,7 +556,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       stale = true
     }
   }, [visible, focused, elsewhere, id, runtime?.profileId, page?.url])
-  const autoPip = settings.pictureInPicture && site?.pictureInPicture !== false
+  const pictureStatus = useAutomaticPicture(site)
+  const autoPip = settings.pictureInPicture && pictureStatus === 'allowed'
   // A paused session can stay in a card once it has reached the shelf.
   // Visiting the tab retires that card until playback starts again.
   const media = runtime?.media

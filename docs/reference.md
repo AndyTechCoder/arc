@@ -1938,3 +1938,9 @@ Switch begins with the original extension selection. Narrowing the blocker list 
 ### 0.39.0 · Capture and Easel colors
 
 The [Mac Capture recording](https://github.com/crabrowser/cra/issues/2154) shows a 182 × 71 pt palette and 272 × 44 pt editing strip. The usual palette stays centered on the selection, with room for its pointer. A tall rectangle in the browser test previously put the palette at y = 510 and the strip at 534, covering several drawing tools. The palette now tries above, below, then either side, with a final placement that protects the fixed controls. The fallback sequence is inferred. The same test draws on a full-height Easel with the document toolbar fixed in place.
+
+### 0.39.0 · Daily Mini Player exceptions
+
+[Arc's Mac release notes](https://resources.arc.net/hc/en-us/articles/20498463803799) describe turning the Mini Player off for the day or indefinitely and reversing the choice from site settings. The current app names `autoPipDisabledDeadlines` and `autoPipDisabledForHosts`. Its PictureInPicture bundle names “Open automatically” and “Keep Window on Top.” The daily menu wording and local midnight cutoff here are inferred from the earlier behavior.
+
+Switch recognizes a host map with plist dates or Swift timestamps. This shape is inferred and tested with generated files. It discards expired dates, dates more than 26 hours ahead, and entries already covered by a permanent block. A live test uses a simulated call to check automatic entry before and after restoring the option in Site Control Center.

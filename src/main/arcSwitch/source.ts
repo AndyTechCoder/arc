@@ -317,14 +317,19 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       profile.changes.badgingDisabledHosts = prefs.badging
       profile.count += prefs.badging.length
     }
-    if (prefs.pip.length) {
+    if (prefs.pip.length || prefs.picturePauses.size) {
       const sites = (profile.changes.sites ??= {})
       for (const host of prefs.pip)
         for (const scheme of ['https://', 'http://']) {
           const site = (sites[scheme + host] ??= {})
           site.pictureInPicture = false
         }
-      profile.count += prefs.pip.length
+      for (const [host, until] of prefs.picturePauses)
+        for (const scheme of ['https://', 'http://']) {
+          const site = (sites[scheme + host] ??= {})
+          site.picturePausedUntil = until
+        }
+      profile.count += prefs.pip.length + prefs.picturePauses.size
     }
     const local = names.get(directory)
     const name =

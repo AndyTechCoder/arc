@@ -2441,3 +2441,33 @@ test('an unavailable global shortcut leaves local commands intact and does not l
   assert.equal(report.counts.preferences, 1)
   assert.ok(report.skipped.some((line) => line.includes('Little Arc shortcut')))
 })
+
+test('only Profile preferences restore a temporary Picture in Picture pause', (t) => {
+  const { root, read } = fixture(t)
+  const until = Date.now() + 3600000
+  const pause =
+    '<key>autoPipDisabledDeadlines</key><dict><key>film.example</key><date>' +
+    new Date(until).toISOString() +
+    '</date></dict>'
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    localXml.toString().replace('</dict></plist>', pause + '</dict></plist>'),
+  )
+  const plan = read()
+  assert.doesNotMatch(JSON.stringify(plan.preview), /film\.example/)
+  const restore = (profile: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: profile ? ['profile'] : ['preferences'],
+      reopen: false,
+    }).data.profiles
+  for (const p of restore(false)) assert.equal(p.sites['https://film.example'], undefined)
+  const profiles = restore(true)
+  assert.equal(profiles.length, 2)
+  for (const p of profiles)
+    for (const scheme of ['http://', 'https://']) {
+      assert.deepEqual(p.sites[scheme + 'film.example'], { picturePausedUntil: until })
+      assert.equal(p.sites[scheme + 'example.test']?.pictureInPicture, false)
+    }
+})

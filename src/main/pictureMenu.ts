@@ -1,5 +1,6 @@
 import { Menu, type BrowserWindow, type WebContents } from 'electron'
 import { produceWithPatches } from 'immer'
+import { automaticPicture, changeAutomaticPicture } from '../shared/picture'
 import { webURL } from '../shared/urls'
 import { launches } from './guestInfo'
 import { fromGuest, broadcast } from './windows'
@@ -17,12 +18,24 @@ export function pictureMenu(guest: WebContents, win: BrowserWindow, pin: (enable
     const profileId = launches.get(guest)?.profileId
     const profile = owner?.store.data.profiles.find((item) => item.id === profileId)
     const available = !!(origin && profile && owner?.store.data.settings.pictureInPicture)
-    const auto = available && profile.sites[origin]?.pictureInPicture !== false
+    const status = available ? automaticPicture(profile.sites[origin]) : 'blocked'
+    const auto = status === 'allowed'
     const valid = () =>
       !win.isDestroyed() &&
       !guest.isDestroyed() &&
       fromGuest(guest) === owner &&
       webURL(guest.getURL())?.origin === origin
+    const setAutomatic = (choice: typeof status) => {
+      if (!owner || !origin || !valid() || !owner.store.data.settings.pictureInPicture) return
+      const store = owner.store
+      const [, patches] = produceWithPatches(store.data, (data) => {
+        const profile = data.profiles.find((item) => item.id === profileId)
+        if (!profile || automaticPicture(profile.sites[origin]) !== status) return
+        changeAutomaticPicture((profile.sites[origin] ??= {}), choice)
+      })
+      if (patches.length && !store.commit(store.revision, patches))
+        broadcast(store, 'patch', { revision: store.revision, patches })
+    }
     Menu.buildFromTemplate([
       {
         label: 'Keep Window on Top',
@@ -37,18 +50,14 @@ export function pictureMenu(guest: WebContents, win: BrowserWindow, pin: (enable
         type: 'checkbox',
         checked: auto,
         enabled: available,
-        click: () => {
-          if (!owner || !origin || !valid() || !owner.store.data.settings.pictureInPicture) return
-          const store = owner.store
-          const [, patches] = produceWithPatches(store.data, (data) => {
-            const profile = data.profiles.find((item) => item.id === profileId)
-            if (!profile) return
-            const site = (profile.sites[origin] ??= {})
-            site.pictureInPicture = !auto
-          })
-          if (patches.length && !store.commit(store.revision, patches))
-            broadcast(store, 'patch', { revision: store.revision, patches })
-        },
+        click: () => setAutomatic(auto ? 'blocked' : 'allowed'),
+      },
+      {
+        label: 'Turn Off for Today',
+        type: 'checkbox',
+        checked: status === 'paused',
+        enabled: available && status !== 'blocked',
+        click: () => setAutomatic(auto ? 'paused' : 'allowed'),
       },
     ]).popup({ window: win })
   })

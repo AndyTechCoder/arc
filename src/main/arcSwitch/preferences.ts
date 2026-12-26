@@ -61,6 +61,7 @@ const keys = new Set<string>([
   'whatsAppBadgeEnabled',
   'twitterBadgeEnabled',
   'autoPipDisabledForHosts',
+  'autoPipDisabledDeadlines',
   'LastVideoPIPPosition',
   'LastDocumentPIPPosition',
   'LastPiPPosition',
@@ -239,7 +240,31 @@ function favoritesInvitation(extra: Map<string, unknown>) {
   }
   return { values, unlisted: undefined }
 }
-export function decodePreferences(bytes?: Buffer) {
+// Older versions of Arc could turn automatic entry off for one day.
+// Accept a plist Date or the corresponding Swift Codable value. A stale
+// backup or a mismatched time base must never create a permanent exception.
+function picturePauses(raw: unknown, blocked: string[], now: number) {
+  const deadlines = new Map<string, number>()
+  const permanent = new Set(blocked)
+  for (const [key, value] of pairs(raw).slice(0, 2000)) {
+    const host = validHost(string(key).toLowerCase())
+    if (!host || permanent.has(host)) continue
+    const saved = unwrap(value)
+    const until =
+      saved instanceof Date
+        ? saved.getTime()
+        : typeof saved === 'number'
+          ? Math.round((saved + 978307200) * 1000)
+          : typeof saved === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/.test(saved)
+            ? Date.parse(saved)
+            : NaN
+    if (Number.isSafeInteger(until) && until > now && until - now <= 26 * 3600000)
+      deadlines.set(host, until)
+  }
+  return deadlines
+}
+
+export function decodePreferences(bytes?: Buffer, now = Date.now()) {
   const extra = new Map<string, unknown>()
   const value = bytes && readArcPreferences(bytes, { names: keys, values: extra })
   const settings: SwitchPreferences = value?.values ?? {}
@@ -311,6 +336,7 @@ export function decodePreferences(bytes?: Buffer) {
     'Word Doc',
   ]
   const provider = choices.find((name) => name === app)
+  const pip = hostList(extra.get('autoPipDisabledForHosts'))
   return {
     settings,
     optional: Object.keys(optional).length
@@ -321,7 +347,8 @@ export function decodePreferences(bytes?: Buffer) {
     globalHours,
     provider,
     archiveNoticeSeen: extra.get('eligibleToSeeAutoArchiveEducationBanner') === false,
-    pip: hostList(extra.get('autoPipDisabledForHosts')),
+    pip,
+    picturePauses: picturePauses(extra.get('autoPipDisabledDeadlines'), pip, now),
     badging,
     calendars: calendarChoices(extra, hostList(extra.get('topAppsSubtitleDisabledHosts'))),
     languages: arcLanguageChoices(extra.get('translateSourceLanguagesAlwaysOrNever')),

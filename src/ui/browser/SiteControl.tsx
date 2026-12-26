@@ -1,3 +1,5 @@
+import { useAutomaticPicture } from './useAutomaticPicture'
+import { changeAutomaticPicture } from '../../shared/picture'
 import { visualBoost } from './boost'
 import { defaultZoom } from '../../shared/pageZoom'
 import { requestedZoom } from '../../shared/extensionZoom'
@@ -197,6 +199,7 @@ function WebControls({ panel }: SiteProps) {
     }
   }, [panel.released, chosen, profile.id, busy])
   const url = page && webURL(page.url)
+  const pictureStatus = useAutomaticPicture(url ? profile.sites[url.origin] : undefined)
   if (!url || !page) return null
   const prefs = s.data.settings
   const origin = url.origin
@@ -209,11 +212,12 @@ function WebControls({ panel }: SiteProps) {
     s.options.mode === 'browser'
       ? (previewSource(page.url)?.app ?? (recentService(page.url) ? 'recentPreview' : undefined))
       : undefined
-  const pip = prefs.pictureInPicture && site?.pictureInPicture !== false
+  const pip = prefs.pictureInPicture && pictureStatus === 'allowed'
+  const paused = prefs.pictureInPicture && pictureStatus === 'paused'
   const secure = url.protocol === 'https:' && !status?.error
   // A local HTTP page can be a trustworthy origin for web APIs without
   // having an encrypted connection. Keep a previous choice reversible.
-  const showPip = secure || site?.pictureInPicture !== undefined
+  const showPip = secure || site?.pictureInPicture !== undefined || paused
   const incognito = s.options.mode === 'incognito'
   const percent = Math.round(
     100 * requestedZoom(status?.tabZoom, profile, page, visualBoost(s, profile.id, page)),
@@ -477,14 +481,14 @@ function WebControls({ panel }: SiteProps) {
                   <Setting
                     title="Automatic Picture-In-Picture"
                     enabled={pip}
-                    subtitle={pip ? 'Allowed' : 'Blocked'}
+                    subtitle={pip ? 'Allowed' : paused ? 'Off for Today' : 'Blocked'}
                     onClick={() => {
                       if (!prefs.pictureInPicture) {
                         toast('Turn on Picture in Picture in Advanced Settings.')
                         return
                       }
                       siteEdit(profile.id, origin, (v) => {
-                        v.pictureInPicture = !pip
+                        changeAutomaticPicture(v, pip ? 'blocked' : 'allowed')
                       })
                     }}
                   >

@@ -422,3 +422,41 @@ test('the document menu unpins only this window and changes automatic entry only
   await exitVia(second, 'Back to Tab')
   await secondWindow.dispose()
 })
+
+test('Turn Off for Today pauses automatic entry for this site and Site Control can resume it', async ({
+  desktop: d,
+}) => {
+  await installCall(d, true)
+  await capture(d)
+  const p = d.page
+  const origin = new URL(secureSite).origin
+  const pref = async () => (await d.snapshot()).profiles[0].sites[origin]
+  await d.guest('documentPictureInPicture.requestWindow().then(()=>true)')
+  const header = await floating(d, secureSite)
+  const before = Date.now()
+  await pick(d, header.getByLabel('Back to Tab'), ['Turn Off for Today'])
+  await expect.poll(async () => (await pref())?.picturePausedUntil).toBeGreaterThan(before)
+  const until = (await pref()).picturePausedUntil!
+  expect([new Date(before).setHours(24, 0, 0, 0), new Date().setHours(24, 0, 0, 0)]).toContain(until)
+  expect((await pref()).pictureInPicture).not.toBe(false)
+  await exitVia(header, 'Back to Tab')
+  await away(d)
+  await expect(p.locator('.mini-player')).toBeVisible()
+  expect(await hidden(d, 'window.events')).toEqual([])
+  expect(panel(d)).toBeUndefined()
+  await back(d)
+  await openSiteCard(d)
+  const card = p.locator('.site-card')
+  const setting = card.getByRole('switch', { name: 'Automatic Picture-In-Picture' })
+  await expect(card).toContainText('Off for Today')
+  await expect(setting).toHaveAttribute('aria-checked', 'false')
+  await setting.click()
+  await expect(setting).toHaveAttribute('aria-checked', 'true')
+  await expect.poll(async () => (await pref()).picturePausedUntil).toBeUndefined()
+  await p.keyboard.press('Escape')
+  await away(d)
+  const again = await floating(d, secureSite)
+  await back(d)
+  await expect.poll(() => again.isClosed()).toBe(true)
+  await d.guest('stream.getTracks().forEach(t=>t.stop())')
+})

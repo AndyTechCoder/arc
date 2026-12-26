@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  automaticPicture,
+  changeAutomaticPicture,
   fitVideo,
   onScreen,
   placeVideo,
@@ -123,4 +125,31 @@ test('manual video entry starts under its button, remains in the work area and s
     width: 320,
     height: 180,
   })
+})
+
+test('a daily pause expires at local midnight and never replaces an explicit block', () => {
+  for (const date of [
+    [2026, 2, 8],
+    [2026, 10, 1],
+    [2026, 11, 31],
+  ] as const) {
+    const [y, m, d] = date
+    const site: import('../../src/shared/types').SitePreferences = { muted: true }
+    const now = new Date(y, m, d, 0, 1).getTime()
+    const midnight = new Date(y, m, d + 1).getTime()
+    assert.equal(automaticPicture(undefined, now), 'allowed')
+    changeAutomaticPicture(site, 'paused', now)
+    assert.equal(site.picturePausedUntil, midnight)
+    assert.equal(automaticPicture(site, midnight - 1), 'paused')
+    assert.equal(automaticPicture(site, midnight), 'allowed')
+    changeAutomaticPicture(site, 'blocked', now)
+    changeAutomaticPicture(site, 'paused', now)
+    assert.equal(automaticPicture(site, midnight), 'blocked')
+    assert.deepEqual(site, { muted: true, pictureInPicture: false })
+    changeAutomaticPicture(site, 'allowed', now)
+    changeAutomaticPicture(site, 'paused', now)
+    assert.equal(automaticPicture(site, now), 'paused')
+    changeAutomaticPicture(site, 'allowed', now)
+    assert.deepEqual(site, { muted: true, pictureInPicture: true })
+  }
 })

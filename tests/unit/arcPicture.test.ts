@@ -121,3 +121,42 @@ test('malformed, ambiguous or offscreen positions never turn into native window 
   ])
     assert.equal(readArcPicture(value), undefined)
 })
+
+test('Switch reads active daily pauses from bounded plist dates and Swift metadata', () => {
+  const now = Date.parse('2026-12-26T17:00:00Z')
+  const until = Date.parse('2026-12-27T00:00:00Z')
+  // plistlib.FMT_BINARY with a Date object for video.test
+  const binary = Buffer.from(
+    'YnBsaXN0MDDRAQJfEBhhdXRvUGlwRGlzYWJsZWREZWFkbGluZXPRAwRadmlkZW8udGVzdDNByHBGQAAAAAgLJik0AAAAAAAAAQEAAAAAAAAABQAAAAAAAAAAAAAAAAAAAD0=',
+    'base64',
+  )
+  const read = (xml: string) =>
+    decodePreferences(
+      Buffer.from(
+        '<plist version="1.0"><dict><key>autoPipDisabledForHosts</key><array><string>blocked.test</string></array><key>autoPipDisabledDeadlines</key>' +
+          xml +
+          '</dict></plist>',
+      ),
+      now,
+    )
+  const expected = new Map([['video.test', until]])
+  assert.deepEqual(decodePreferences(binary, now).picturePauses, expected)
+  assert.equal(decodePreferences(binary, until).picturePauses.size, 0)
+  assert.deepEqual(
+    read('<dict><key>VIDEO.test</key><date>2026-12-27T00:00:00Z</date></dict>').picturePauses,
+    expected,
+  )
+  const json = JSON.stringify({
+    'video.test': until / 1000 - 978307200,
+    'blocked.test': until / 1000 - 978307200,
+    'old.test': '2026-12-24T11:00:00Z',
+    'none.test': false,
+    'long.test': '2028-12-31T23:59:59Z',
+    'bad.test/path': '2026-12-27T00:00:00Z',
+    '*.test': '2026-12-27T00:00:00Z',
+    'epoch.test': until / 1000,
+  })
+  const prefs = read('<data>' + Buffer.from(json).toString('base64') + '</data>')
+  assert.deepEqual(prefs.picturePauses, expected)
+  assert.deepEqual(prefs.pip, ['blocked.test'])
+})
