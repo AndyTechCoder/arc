@@ -13,6 +13,7 @@ import { ArchiveIcon, Favicon, FolderIcon } from '../common/Icons'
 import { IconButton, LineEdit } from '../common/Controls'
 import { openSpaceMenu } from '../spaces/menu'
 import { moveSpaceAt } from '../spaces/Spaces'
+import { CardStrip } from './CardStrip'
 import { beginCardDrag } from './cardDrag'
 
 function CardList({ ids, pos }: { ids: string[]; pos: Position }) {
@@ -180,13 +181,13 @@ function Card({ space }: { space: Space }) {
 export function LibrarySpaces() {
   const spaces = useUI((s) => s.data.spaces)
   return (
-    <div className="manager">
+    <CardStrip count={spaces.length}>
       {spaces.map((space) => (
         <Card key={space.id} space={space} />
       ))}
       <button className="manager-add" aria-label="New Space" onClick={() => execute('newSpace')}>
         <SpaceDisc />
       </button>
-    </div>
+    </CardStrip>
   )
 }

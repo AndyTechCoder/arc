@@ -22,10 +22,14 @@ export function libraryRelease(progress: number, speed: number, width: number) {
   }
   return progress > 0.5 ? 1 : 0
 }
-export function libraryWidth(spaces: number, manage: boolean) {
+export function spaceCardsWidth(spaces: number) {
   // The first card starts at x=139. Every card adds 264 points, with
   // room after the last for the New Space control and its outer inset.
-  const ideal = manage ? 139 + spaces * (240 + 24) + 48 + 29.5 : 417
+  return 139 + spaces * (240 + 24) + 48 + 29.5
+}
+
+export function libraryWidth(spaces: number, manage: boolean) {
+  const ideal = manage ? spaceCardsWidth(spaces) : 417
   return 'min(calc(100vw - 56px), ' + ideal + 'px)'
 }
 export function bandTravel(points: number) {

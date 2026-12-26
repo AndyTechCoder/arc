@@ -1,3 +1,4 @@
+import { cardScroll } from '../library/cardScroll'
 import { holdMediaHover } from '../library/mediaMotion'
 import { pulse } from '../common/haptics'
 import { observeSidebarInput } from './sidebarInput'
@@ -79,6 +80,7 @@ export function usePaging() {
     let idle: number | undefined
     let animation = 0
     let lastScroll = 0
+    const cards = cardScroll()
     let scrollingCards = false
     let momentum = false
     let priorDelta = 0
@@ -146,6 +148,8 @@ export function usePaging() {
       drag = undefined
     }
     function cancel() {
+      cards.stop()
+      scrollingCards = false
       if (!drag) return
       clean()
       setStage(undefined)
@@ -275,7 +279,7 @@ export function usePaging() {
       // A reversal or a strong new impulse starts a fresh gesture even
       // before the previous momentum tail would have expired.
       const fresh =
-        now - lastScroll > 175 ||
+        (!touching && now - lastScroll > 175) ||
         (momentum &&
           !animation &&
           (priorDelta * dx < 0 || Math.abs(dx) > Math.max(20, Math.abs(priorDelta) * 1.8)))
@@ -291,9 +295,14 @@ export function usePaging() {
         return
       }
       if (s.library === 'spaces' && !drag) {
-        const strip = target.closest('.manager')
+        const strip = target.closest('.manager-viewport')?.querySelector<HTMLElement>('.manager')
         if (!strip) return
         if (scrollingCards || dx < 0 || strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1) {
+          if (strip.scrollWidth > strip.clientWidth) {
+            e.preventDefault()
+            markSidebarSwipe()
+            cards.move(strip, dx, touching && !shift && !noMotion())
+          }
           scrollingCards = true
           return
         }
@@ -339,6 +348,7 @@ export function usePaging() {
     // retains hit testing and the wheel deltas for each gesture.
     const stop = window.arc.on('scrollPhase', (phase) => {
       if (phase === 'begin') {
+        cards.stop()
         touching = true
         coasting = momentum = scrollingCards = false
         resumeEdge(performance.now())
@@ -350,8 +360,10 @@ export function usePaging() {
         coasting = touching = false
         cancel()
       } else if (phase === 'stop') {
+        cards.end()
         touching = coasting = false
       } else {
+        cards.end()
         touching = false
         coasting = phase === 'momentum' && (!!drag || momentum)
         if (drag) settle(performance.now())
@@ -369,6 +381,7 @@ export function usePaging() {
     return () => {
       stop()
       input.stop()
+      cards.stop()
       clean()
       app.removeEventListener('wheel', wheel)
       window.removeEventListener('pointerdown', cancel, true)

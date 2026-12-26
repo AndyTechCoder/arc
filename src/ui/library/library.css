@@ -724,12 +724,54 @@
   background: #555;
   box-shadow: 0 1px 1px #fff;
 }
+.manager-viewport {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  overflow: clip;
+}
+.library-rail:has(+ .manager-viewport[data-overflow]) {
+  width: 112px;
+}
+.manager-viewport[data-overflow] .manager {
+  padding-inline: 24px;
+}
+.manager-track {
+  position: absolute;
+  inset: auto 19px 7px;
+  height: 17px;
+  border-radius: 9px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms;
+}
+.manager-track:is([data-visible], :hover, :focus-visible, :active) {
+  pointer-events: auto;
+  opacity: 1;
+  transition-duration: 70ms;
+}
+.manager-track i {
+  position: absolute;
+  left: 2px;
+  top: 6.5px;
+  height: 4px;
+  background: rgb(var(--rgb) / 0.42);
+  border-radius: 5px;
+}
+.manager-track:is(:hover, :focus-visible, :active) {
+  background: rgb(var(--rgb) / 0.045);
+}
+.manager-track:is(:hover, :focus-visible, :active) i {
+  background: rgb(var(--rgb) / 0.58);
+}
 .manager {
   display: flex;
   gap: 24px;
   padding: 48px 29.5px 48px 26px;
-  flex: 1;
+  height: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   overscroll-behavior-x: contain;
   align-items: stretch;
 }

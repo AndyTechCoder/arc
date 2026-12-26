@@ -72,7 +72,7 @@ export function observeSidebarInput(app: HTMLElement, tracking: () => boolean) {
     if (get().library === 'spaces') {
       const strip = app.querySelector('.manager')
       if (strip && strip.scrollWidth > strip.clientWidth) {
-        if (!target.closest('.manager')) return
+        if (!target.closest('.manager-viewport')) return
         if (amount < 0 || strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1) {
           strip.scrollLeft += amount * 10
           return
