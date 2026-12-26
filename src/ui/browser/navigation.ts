@@ -49,6 +49,7 @@ import {
   separateSavedTab,
 } from '../../shared/workspace'
 import { localFile } from '../../shared/localFile'
+import { optionsId } from '../../shared/extensionOptions'
 import {
   displayURL,
   documentURL,
@@ -316,6 +317,17 @@ export async function guestAction(
       return
     result = moveInWebUI(op, page, index)
   } else {
+    if (!id && optionsId(page.url) && (op === 'reload' || op === 'hardReload')) {
+      update((s) => {
+        const live = s.awake[page.id]
+        if (live) {
+          live.loading = true
+          delete live.error
+          live.retryOptions = (live.retryOptions ?? 0) + 1
+        }
+      })
+      return
+    }
     if (!id) return
     if ((op === 'reload' || op === 'hardReload') && webURL(page.url))
       update((s) => {
@@ -356,7 +368,8 @@ export async function replacePage(id: ID, url: string, title = '', transition?: 
   if (entry) title = entry.title
   const reload = previous.url === url
   const live = !reload && !!get().awake[id]?.hasDocument && liveViews.has(id)
-  const changeSession = localFile(previous.url)?.id !== localFile(url)?.id
+  const changeSession =
+    localFile(previous.url)?.id !== localFile(url)?.id || optionsId(previous.url) !== optionsId(url)
   if (live && (internalURL(url) || changeSession)) {
     if (!(await canLeave([id])) || pageById(get(), id)?.url !== previous.url) return
   }

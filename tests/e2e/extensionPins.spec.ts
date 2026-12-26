@@ -512,7 +512,7 @@ test('chrome.action.openPopup keeps a single document at the browser corner as i
       name: 'Timetable',
       version: '1.0.0',
       action: { default_popup: 'panel.html' },
-      options_page: 'options.html',
+      options_ui: { page: 'options.html', open_in_tab: false },
     }),
   )
   await writeFile(join(dir, 'options.html'), '<button>Start</button><script src="options.js"></script>')

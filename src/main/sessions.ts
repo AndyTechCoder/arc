@@ -9,6 +9,7 @@ import { storeUpdates } from './extensionSchedule'
 import { forgetExtensionMenus } from './extensionPageMenus'
 import { extensionHistory } from './extensionHistory'
 import { panelController } from './extensionPanels'
+import { showOptions } from './extensionOptions'
 import { extensionWindow } from './extensionWindow'
 import { app, dialog, session, shell, type Session, type WebContents } from 'electron'
 import { enabledExtensions } from './extensionIndex'
@@ -360,7 +361,8 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     )
   if (op === 'open' || op === 'options') {
     const ext = all.find((e) => e.id === id)
-    if (ext) await extensionWindow(ctx, ses, ext, args)
+    if (ext && op === 'options') await showOptions(ses, ext.id, ctx)
+    else if (ext) await extensionWindow(ctx, ses, ext, args)
   }
   if (args.manager)
     return [

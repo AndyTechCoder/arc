@@ -1,3 +1,4 @@
+import { currentOptions } from './extensionDocuments'
 import { askApplicationSync } from './browserQuestions'
 import { trackBackgroundPage, resumeBackgroundPage } from './backgroundCPU'
 import { deferDuringFocus } from './desktopFrame'
@@ -25,7 +26,8 @@ let quitting = false
 function decide(entry: Document, timeout = false, context = entry.context) {
   const { guest } = entry
   if (guest.isDestroyed() || context.window.isDestroyed()) return true
-  const origin = webURL(guest.getURL())?.origin ?? localFile(guest.getURL())?.title
+  const origin =
+    webURL(guest.getURL())?.origin ?? localFile(guest.getURL())?.title ?? currentOptions(guest)?.name
   if (!origin) return true
   if (context.window.isMinimized()) context.window.restore()
   if (!context.window.isVisible()) context.window.show()
@@ -78,7 +80,7 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
       send(context, 'stayedOnPage', {
         pageId,
         id: guest.id,
-        url: guest.getURL(),
+        url: currentOptions(guest)?.address ?? guest.getURL(),
         title: guest.getTitle(),
       })
   })
@@ -115,7 +117,12 @@ function wantsToStay() {
 
 async function inspect(entry: Document) {
   const { guest } = entry
-  if (guest.isDestroyed() || !documentURL(guest.getURL()) || guest.isCrashed()) return false
+  if (
+    guest.isDestroyed() ||
+    guest.isCrashed() ||
+    (!documentURL(guest.getURL()) && !currentOptions(guest))
+  )
+    return false
   let timer: NodeJS.Timeout | undefined
   try {
     return await Promise.race([

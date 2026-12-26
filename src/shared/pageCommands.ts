@@ -59,13 +59,14 @@ const easelActions = new Set(['zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload'
 export const pageCommands = [...documentActions, 'back', 'forward', 'stop']
 export function allowsPageCommand(id: string, page?: PageMenu) {
   if (id === 'back' || id === 'forward')
-    return !!(page && (page.web || page.file || page.webUI) && page[id])
+    return !!(page && (page.web || page.file || page.webUI || page.extension) && page[id])
   if (page?.zoomDisabled && (id === 'zoomIn' || id === 'zoomOut' || id === 'resetZoom')) return false
-  if (id === 'stop') return !!((page?.web || page?.file) && page.loading)
+  if (id === 'stop') return !!((page?.web || page?.file || page?.extension) && page.loading)
   if (!documentActions.has(id)) return true
   return !!(
     page?.web ||
     (page?.file && fileActions.has(id)) ||
+    (page?.extension && fileActions.has(id) && id !== 'save' && id !== 'pictureInPicture') ||
     (page?.webUI && settingsActions.has(id)) ||
     (page?.easel && easelActions.has(id))
   )

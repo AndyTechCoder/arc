@@ -11,7 +11,7 @@ async function extension(d: Desktop, name: string, worker?: string) {
     name,
     version: '1.0',
     permissions: ['contextMenus'],
-    options_page: 'options.html',
+    options_ui: { page: 'options.html', open_in_tab: false },
     background: worker ? { service_worker: 'worker.js' } : undefined,
   }
   await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest))

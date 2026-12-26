@@ -11,7 +11,7 @@ async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
   const { manifest, id, name, version, path } = ext
   const action = manifest.action ?? manifest.browser_action
   const popup = action?.default_popup
-  const options = manifest.options_page ?? manifest.options_ui?.page
+  const options = manifest.options_ui?.page ?? manifest.options_page
   const result: ExtensionInfo = { id, name, version, path, action: !!action, popup, options }
   Object.assign(result, manifestAccess(manifest))
   if (typeof manifest.description === 'string') result.description = manifest.description

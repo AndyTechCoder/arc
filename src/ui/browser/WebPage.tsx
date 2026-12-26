@@ -16,6 +16,8 @@ import { swipeHistory } from './historySwipe'
 import { TriangleAlert } from 'lucide-react'
 import { NetworkError } from './NetworkError'
 import { bookmark } from '../../shared/workspace'
+import { optionsId } from '../../shared/extensionOptions'
+import { extensionPage } from '../../shared/extensionPanel'
 import { filePartition, localFile } from '../../shared/localFile'
 import { displayURL, documentURL, hostOf, webURL } from '../../shared/urls'
 import { visualBoost } from './boost'
@@ -39,7 +41,7 @@ import {
 import { gripArea } from '../../shared/windowDrag'
 import { sampleGuest } from '../sidebar/useEdge'
 import { pressingRow } from '../sidebar/press'
-import { changeActivePage, guestAction, handleLink, openDocument } from './navigation'
+import { changeActivePage, guestAction, handleLink, openDocument, openURL } from './navigation'
 
 function boostStyle(boost?: Boost) {
   if (!boost) return ''
@@ -88,7 +90,17 @@ function engage(id: ID) {
   })
 }
 
-function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
+// Extension tabs keep a path-free sidebar address for every internal
+// route. A fragment or query in the options UI can contain private state.
+function sidebarAddress(id: ID, url: string) {
+  if (!url.startsWith('chrome-extension://')) return url
+  const address = get().awake[id]?.initialURL
+  const extension = address && optionsId(address)
+  return address && extension && extensionPage(extension, URL.parse(url)) ? address : url
+}
+
+function updateLocation(view: Electron.WebviewTag, id: ID, target: string) {
+  const url = sidebarAddress(id, target)
   if (!documentURL(url) || get().awake[id]?.elsewhere) return
   const { resuming, pendingVisit } = get().awake[id] ?? {}
   update((s) => {
@@ -106,7 +118,8 @@ function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
     delete runtime.openingTab
     delete runtime.resuming
     p.url = url
-    p.title = localFile(url)?.title ?? (view.getTitle() || displayURL(url))
+    p.title =
+      localFile(url)?.title ?? (view.getTitle() || (optionsId(url) && p.title) || displayURL(url))
     runtime.back = view.canGoBack()
     runtime.forward = view.canGoForward()
     s.status = undefined
@@ -120,7 +133,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   // did-start-loading also fires when a subframe starts long after the
   // document is usable. Only full main-frame navigations own the Stop button.
   view.addEventListener('did-start-navigation', (e) => {
-    if (!connected() || !e.isMainFrame || e.isInPlace || !documentURL(e.url)) return
+    if (!connected() || !e.isMainFrame || e.isInPlace || !documentURL(sidebarAddress(id, e.url))) return
     change(id, (runtime) => {
       if (!runtime.loading || runtime.hasDocument) runtime.loadStart = performance.now()
       runtime.loading = true
@@ -199,7 +212,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
         update((s) => {
           // Only a committed new address closes Find. A reload keeps the
           // field mounted but invalidates the old document's result IDs.
-          if (pageById(s, id)?.url !== e.url) s.find = undefined
+          if (pageById(s, id)?.url !== sidebarAddress(id, e.url)) s.find = undefined
           else if (s.find?.query) {
             s.find.requestId = undefined
             s.find.current = 0
@@ -222,7 +235,13 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     if (e.isMainFrame && connected()) updateLocation(view, id, e.url)
   })
   view.addEventListener('page-title-updated', (event) => {
-    if (!event.title || !connected() || get().awake[id]?.error || !documentURL(view.getURL())) return
+    if (
+      !event.title ||
+      !connected() ||
+      get().awake[id]?.error ||
+      !documentURL(sidebarAddress(id, view.getURL()))
+    )
+      return
     update((s) => {
       const page = pageById(s, id)
       if (!page) return
@@ -620,7 +639,14 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
         )
           view.focus()
       })
-      .catch(notifyError)
+      .catch((error) => {
+        if (removed) return
+        if (!optionsId(info.initialURL)) return notifyError(error)
+        change(id, (r) => {
+          r.loading = false
+          r.error = { code: -20, reason: 'Extension unavailable', url: info.initialURL }
+        })
+      })
     return () => {
       removed = true
       disposeTranslation(id)
@@ -628,7 +654,14 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       unmount?.()
       view.remove()
     }
-  }, [id, runtime?.profileId, elsewhere, localFile(runtime?.initialURL ?? '')?.id])
+  }, [
+    id,
+    runtime?.profileId,
+    elsewhere,
+    localFile(runtime?.initialURL ?? '')?.id,
+    optionsId(runtime?.initialURL ?? ''),
+    runtime?.retryOptions,
+  ])
 
   useEffect(() => {
     const view = liveViews.get(id)
@@ -952,6 +985,27 @@ function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']>
             the page?
           </h1>
           {Number.isInteger(error.exitCode) && <small>Error code {error.exitCode}</small>}
+        </div>
+      </div>
+    )
+  if (optionsId(get().awake[id]?.initialURL ?? ''))
+    return (
+      <div className="load-failed" role="alert">
+        <div>
+          <TriangleAlert size={40} strokeWidth={1.5} />
+          <h1>Extension options unavailable</h1>
+          <p>Check that this extension is installed and turned on in this Profile.</p>
+          <div className="row">
+            <button className="primary" onClick={() => openURL('arc://extensions')}>
+              Manage Extensions
+            </button>
+            <button
+              className="secondary"
+              onClick={() => void guestAction('reload', pageById(get(), id))}
+            >
+              Reload
+            </button>
+          </div>
         </div>
       </div>
     )

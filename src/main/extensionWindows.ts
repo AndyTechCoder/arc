@@ -1,4 +1,6 @@
 import { screen, webContents, type BaseWindow, type Session, type WebContents } from 'electron'
+import { optionsAddress } from '../shared/extensionOptions'
+import { bindOptions } from './extensionOptions'
 import { searchURL, webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
@@ -222,6 +224,18 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     if (!store) return
     const highlight = bindTabMethods(ses, candidates, owner, change, (context, guest) =>
       openTab(context, ses, profileId, { url: guest.getURL(), active: true }, guest.id),
+    )
+    bindOptions(ses, profileId, owner, candidates, store.tabs, (target, ext) =>
+      requestTab(target, ses, (key) =>
+        send(target, 'extensionTab', {
+          key,
+          profileId,
+          url: optionsAddress(ext.id),
+          optionsTitle: ext.name,
+          active: true,
+          pinned: false,
+        }),
+      ),
     )
     addExtensionMethod(ses, 'search.query', async (extension, raw) => {
       if (

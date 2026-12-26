@@ -48,6 +48,7 @@ export interface WindowState {
   menu?: {
     web: boolean
     file?: boolean
+    extension?: boolean
     easel?: boolean
     webUI?: boolean
     zoomDisabled?: boolean
@@ -615,6 +616,7 @@ export interface Events {
     pinned: boolean
     index?: number
     duplicate?: number
+    optionsTitle?: string
   }
   yieldPage: { id: ID; profileId: ID }
   nativePage: import('./nativePage').PageUpdate

@@ -17,7 +17,7 @@ async function panelFixture(d: Desktop, worker = false, profiles = false) {
       name: 'Side notes',
       version: '1.0',
       permissions: ['tabs', 'sidePanel'],
-      options_page: 'options.html',
+      options_ui: { page: 'options.html', open_in_tab: false },
       action: { default_title: 'Side notes' },
       side_panel: { default_path: 'panel.html' },
       background: worker ? { service_worker: 'worker.js' } : undefined,

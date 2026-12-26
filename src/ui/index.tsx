@@ -417,14 +417,37 @@ async function start() {
   })
   on('aboutLink', (page) => openURL(page === 'project' ? 'https://www.chromium.org/' : 'arc://' + page))
   on('link', handleLink)
-  on('extensionTab', ({ url, profileId, active, pinned, index, key, duplicate }) => {
+  on('extensionTab', ({ url, profileId, active, pinned, index, key, duplicate, optionsTitle }) => {
     const s = get()
     const space =
       current(s).profile.id === profileId
         ? current(s).space
         : s.data.spaces.find((v) => v.profileId === profileId)
     if (!space) return
-    const page = pageFor(url)
+    if (optionsTitle !== undefined) {
+      // The Profile may have a sleeping options tab in a different Space.
+      // Waking it keeps the original sidebar position after a relaunch.
+      for (const tab of Object.values(s.data.items)) {
+        if (tab.kind !== 'tab') continue
+        const options = tab.pages.find((p) => p.url === url)
+        if (!options) continue
+        const pos = locate(s.data, tab.id, space.id)
+        if (!pos || s.data.spaces.find((v) => v.id === pos.spaceId)?.profileId !== profileId) continue
+        focusTab(tab.id, options.id, pos.spaceId)
+        update((s) => {
+          const live = s.awake[options.id]
+          if (!live) return
+          live.ticket = key
+          if (!live.guestId && live.error) {
+            live.loading = true
+            delete live.error
+            live.retryOptions = (live.retryOptions ?? 0) + 1
+          }
+        })
+        return
+      }
+    }
+    const page = pageFor(url, optionsTitle)
     let destination: Position = { zone: pinned ? 'pinned' : 'today', index, spaceId: space.id }
     if (duplicate !== undefined) {
       // Preserve the source's Space and folder. A caller addressing one

@@ -14,7 +14,7 @@ async function fixture(d: Desktop, name: string) {
     version: '1.0.2',
     description,
     action: { default_popup: 'popup.html' },
-    options_page: 'options.html',
+    options_ui: { page: 'options.html', open_in_tab: false },
     permissions: ['storage', 'activeTab'],
     host_permissions: ['https://*.example/*'],
     content_scripts: [{ matches: ['http://127.0.0.1/*'], js: ['marker.js'] }],

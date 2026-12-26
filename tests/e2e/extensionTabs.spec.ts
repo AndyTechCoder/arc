@@ -17,7 +17,7 @@ async function notebook(d: Desktop, secondProfile = false, worker?: string, sear
       name: 'Notebook',
       version: '1.0',
       permissions: search ? ['tabs', 'search'] : ['tabs'],
-      options_page: 'options.html',
+      options_ui: { page: 'options.html', open_in_tab: false },
       background: worker ? { service_worker: 'worker.js' } : undefined,
     }),
   )
@@ -1278,4 +1278,152 @@ test('a live tab keeps its Memory Saver choice while changing windows and releas
   await expect
     .poll(() => reopened()?.evaluate(async (id) => (await chrome.tabs.get(id)).autoDiscardable, id))
     .toBe(true)
+})
+
+async function optionsTab(d: Desktop, ui = false) {
+  await d.skip()
+  if (ui) await addStudioProfile(d)
+  const directory = join(d.profile, 'Options Tab')
+  await mkdir(directory)
+  await writeFile(
+    join(directory, 'manifest.json'),
+    JSON.stringify({
+      manifest_version: 3,
+      name: 'Options Tab',
+      version: '1.0',
+      permissions: ['tabs'],
+      ...(ui
+        ? { options_ui: { page: 'settings.html', open_in_tab: true } }
+        : { options_page: 'settings.html' }),
+      background: { service_worker: 'worker.js' },
+    }),
+  )
+  await writeFile(
+    join(directory, 'settings.html'),
+    '<!doctype html><title>Tab settings</title><p>Options</p><input>',
+  )
+  await writeFile(
+    join(directory, 'worker.js'),
+    [
+      'chrome.tabs.onUpdated.addListener((id,change,tab)=> {',
+      '  if (change.status === "complete" && tab.url?.endsWith("?settings")) {',
+      '    chrome.runtime.openOptionsPage()',
+      '    chrome.runtime.openOptionsPage()',
+      '  }',
+      '})',
+    ].join('\n'),
+  )
+  await d.app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  }, directory)
+  const add = (profileId: string) =>
+    d.page.evaluate(async (profileId) => {
+      const list = await window.arc.request('extensions', { op: 'add', profileId })
+      return list.find((item) => item.name === 'Options Tab')!.id
+    }, profileId)
+  const profiles = (await d.snapshot()).profiles
+  const id = await add(profiles[0].id)
+  const open = (index = 0) =>
+    d.page.evaluate(
+      async (args) => {
+        await window.arc.request('extensions', { op: 'options', ...args })
+      },
+      { id, profileId: profiles[index].id },
+    )
+  return { profiles, id, add, open }
+}
+
+test('runtime.openOptionsPage from a worker reuses one live tab across Spaces and preserves its form state', async ({
+  desktop: d,
+}) => {
+  const { id, open } = await optionsTab(d)
+  await d.open(d.url + '?settings')
+  await d.ready('Tab settings')
+  expect(await d.guest('location.href')).toBe('chrome-extension://' + id + '/settings.html')
+  await d.guest(`document.querySelector('input').value = 'unsaved changes'
+    history.replaceState(null,'','#section')`)
+  const copies = () =>
+    d.guest<number[]>(
+      'chrome.tabs.query({}).then(tabs=>tabs.filter(t=>t.url?.startsWith("chrome-extension://")).map(t=>t.id))',
+    )
+  await expect.poll(copies).toHaveLength(1)
+  const [first] = await copies()
+  await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(d.page.locator('.space-name')).toHaveText('Work')
+  await d.open(d.url + 'next?settings')
+  await expect(d.page.locator('.space-name')).toHaveText('Personal')
+  await d.ready('Tab settings')
+  expect(await d.guest("document.querySelector('input').value")).toBe('unsaved changes')
+  await open()
+  await d.guest('chrome.runtime.openOptionsPage()')
+  expect(await copies()).toEqual([first])
+  const data = await d.snapshot()
+  expect(data.spaces[0].today).toHaveLength(2)
+  expect(data.spaces[1].today).toHaveLength(1)
+  expect(JSON.stringify(data.items)).not.toContain('settings.html')
+  await d.guestClick('input')
+  await d.guest('window.onbeforeunload=()=>"draft";true')
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = (...args: unknown[]) => {
+      const options = args.at(-1) as Electron.MessageBoxOptions
+      Object.assign(globalThis, { optionDialog: options.detail })
+      return 0
+    }
+  })
+  try {
+    await applicationAction(d, 'close')
+    await expect
+      .poll(() => d.app.evaluate(() => (globalThis as { optionDialog?: string }).optionDialog))
+      .toContain('Options Tab')
+    expect(await d.guest('document.querySelector("input").value')).toBe('unsaved changes')
+  } finally {
+    await d.app.evaluate(({ dialog }) => {
+      dialog.showMessageBoxSync = () => 1
+    })
+  }
+  await d.guest('window.onbeforeunload=null;true')
+  await applicationAction(d, 'reload')
+  await expect
+    .poll(() => d.guest('document.querySelector("input").value').catch(() => undefined))
+    .toBe('')
+  await d.ready('Tab settings')
+})
+
+test('options_ui open_in_tab is scoped to the Profile and the declared extension page', async ({
+  desktop: d,
+}) => {
+  const { profiles, id, add, open } = await optionsTab(d, true)
+  expect(await add(profiles[1].id)).toBe(id)
+  await open()
+  await d.ready('Tab settings')
+  await d.guest('document.querySelector("input").value = "personal"')
+  await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await open(1)
+  await d.ready('Tab settings')
+  await expect(d.page.locator('.space-name')).toHaveText('Work')
+  expect(await d.guest('document.querySelector("input").value')).toBe('')
+  await d.guest('document.querySelector("input").value = "work"')
+  await open()
+  await expect(d.page.locator('.space-name')).toHaveText('Personal')
+  await d.ready('Tab settings')
+  expect(await d.guest('document.querySelector("input").value')).toBe('personal')
+  await d.restart()
+  await d.ready('Tab settings')
+  await open(1)
+  await expect(d.page.locator('.space-name')).toHaveText('Work')
+  await d.ready('Tab settings')
+  const data = await d.snapshot()
+  expect(data.spaces[0].today).toHaveLength(1)
+  expect(data.spaces[1].today).toHaveLength(1)
+  await d.page.evaluate(
+    async (args) => {
+      await window.arc.request('extensions', { ...args, op: 'disable' })
+    },
+    { profileId: profiles[1].id, id },
+  )
+  await expect.poll(async () => (await d.snapshot()).spaces[1].today.length).toBe(0)
+  await open()
+  await expect(d.page.locator('.space-name')).toHaveText('Personal')
+  await d.ready('Tab settings')
 })

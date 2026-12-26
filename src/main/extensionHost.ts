@@ -133,6 +133,16 @@ export function handleBrowserRequest(
   entry.callback = (...args) => invoke(original, ...args)
 }
 
+export function extensionCaller(event: unknown) {
+  const call = event as ExtensionCaller
+  const ext = call.extension
+  const source = call.type === 'frame' ? call.sender.getURL() : call.sender.scope
+  const url = URL.parse(source)
+  if (!ext || url?.protocol !== 'chrome-extension:' || url.hostname !== ext.id)
+    throw Error('This command requires an extension page or worker.')
+  return ext
+}
+
 // For browser methods we add to the host, require an extension document
 // or a background worker under that extension's own origin.
 export function addExtensionMethod(
@@ -142,16 +152,8 @@ export function addExtensionMethod(
 ) {
   const router = extensionHost(ses)?.ctx?.router
   if (!router || router.handlers.has(name)) return
-  router.handle(
-    name,
-    (event, ...args) => {
-      const ext = event.extension
-      const source = event.type === 'frame' ? event.sender.getURL() : event.sender.scope
-      const url = URL.parse(source)
-      if (!ext || url?.protocol !== 'chrome-extension:' || url.hostname !== ext.id)
-        throw Error('This command requires an extension page or worker.')
-      return run(ext, ...args)
-    },
-    { extensionContext: true, allowRemote: false },
-  )
+  router.handle(name, (event, ...args) => run(extensionCaller(event), ...args), {
+    extensionContext: true,
+    allowRemote: false,
+  })
 }
