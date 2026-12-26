@@ -1626,3 +1626,9 @@ Closing the [empty Favorites card](https://github.com/crabrowser/cra/blob/main/d
 [Electron’s JavaScript dialog handler](https://github.com/electron/electron/blob/v45.8.2/lib/browser/api/web-contents.ts) normally opens a message box, which [creates an NSAlert on macOS](https://github.com/electron/electron/blob/v45.8.2/shell/browser/ui/message_box_mac.mm). The browser keeps Chromium’s `alert` and `confirm` entry points and presents their requests through the same attached sheet as a prompt. This gives the three APIs a shared origin label and suppression choice. Only a text prompt has an editor.
 
 The per-guest adapter depends on the internal `-run-dialog` and `-cancel-dialogs` events in Electron 45. Recheck both on upgrades. The browser test leaves DevTools dialogs unanswered so it sees the actual sheet. It exercises all three questions in one task, checks the JavaScript return types, then navigates and checks the new document can ask again. These tests cover active documents, a same-origin frame, a restricted document and a background tab.
+
+### 0.30.0 · Audio after an interrupted Cast
+
+[Chromium’s Opus encoder](https://github.com/chromium/chromium/blob/main/media/audio/audio_opus_encoder.cc) bases output time on the first input timestamp and a count of the samples encoded. A pause in capture can leave every later packet outside the sender’s 800 ms window, even while video continues. The sender now remembers where the audio timeline skips so packets already in the encoder keep their old times and later packets return to the live video clock.
+
+The loopback test interrupts capture for 1.2 seconds without stopping the track. It checks continuous delivery before and after the gap, the jump on the 48 kHz RTP clock and decoded sound from the recovered packets. Unit tests also cover an interruption halfway through a packet, an input clock reset, a backed-up encoder and rounding with 128-sample inputs.

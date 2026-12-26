@@ -1,5 +1,6 @@
 import { ipcRenderer } from 'electron'
 import type { CastEncoding, CastFrame } from '../shared/cast'
+import { CastAudioClock } from '../shared/castAudio'
 
 // Source frames never go to the displayed site. The sandboxed browser
 // window encodes them with Chromium WebCodecs. Only VP8 and Opus access
@@ -38,11 +39,15 @@ function createCapture(id: string, audio: boolean) {
     close()
     ipcRenderer.send('arc:cast-sample', id)
   }
-  function emit(kind: CastFrame['kind'], chunk: EncodedVideoChunk | EncodedAudioChunk) {
+  function emit(
+    kind: CastFrame['kind'],
+    chunk: EncodedVideoChunk | EncodedAudioChunk,
+    timestamp = chunk.timestamp,
+  ) {
     if (closed) return
     const data = new Uint8Array(chunk.byteLength)
     chunk.copyTo(data)
-    const time = chunk.timestamp / 1000
+    const time = timestamp / 1000
     const sample: CastFrame = { kind, key: chunk.type === 'key', time, data }
     ipcRenderer.send('arc:cast-sample', id, sample, performance.now())
   }
@@ -139,21 +144,22 @@ function createCapture(id: string, audio: boolean) {
       if (closed) return
       track = output.stream.getAudioTracks()[0]
     }
+    const clock = new CastAudioClock()
     const encoder = (sound = new AudioEncoder({
-      output: (chunk) => emit('audio', chunk),
+      output: (chunk) => {
+        const timestamp = clock.output(chunk.timestamp)
+        if (timestamp !== undefined) emit('audio', chunk, timestamp)
+      },
       error: failed,
     }))
     encoder.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 2, bitrate })
     const reader = read(track)
-    let origin: number | undefined
     while (!closed) {
       const { value, done } = await reader.read()
       if (done) break
       try {
         if (closed || !(value instanceof AudioData) || encoder.encodeQueueSize > 18) continue
         const now = performance.now() * 1000
-        if (origin === undefined || Math.abs(now - origin - value.timestamp) > 180000)
-          origin = now - value.timestamp
         const data = new Float32Array(value.numberOfFrames * 2)
         for (let channel = 0; channel < 2; channel++) {
           const planeIndex = Math.min(channel, value.numberOfChannels - 1)
@@ -168,7 +174,7 @@ function createCapture(id: string, audio: boolean) {
           numberOfChannels: 2,
           numberOfFrames: value.numberOfFrames,
           sampleRate: 48000,
-          timestamp: Math.round(origin + value.timestamp),
+          timestamp: clock.input(value.numberOfFrames, value.timestamp, now),
         })
         try {
           encoder.encode(part)
