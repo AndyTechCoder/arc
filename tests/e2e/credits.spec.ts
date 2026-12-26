@@ -39,7 +39,11 @@ test('Chromium credits open locally with keyboard disclosures, printing and app 
   await p.locator('iframe[title="Credits"]').evaluate((frame: HTMLIFrameElement) => {
     frame.contentWindow!.print = () => (frame.dataset.printed = 'true')
   })
-  await frame.getByText('Print', { exact: true }).click()
+  // Scope the lookup to the header. Walking every license for a text
+  // match can stall a Mac runner just after expanding the entire list.
+  const print = frame.locator('#print-link')
+  await expect(print).toHaveText('Print')
+  await print.click()
   await expect(p.locator('iframe[title="Credits"]')).toHaveAttribute('data-printed', 'true')
   await p.keyboard.press(mod + '+r')
   await expect(p.locator('iframe[title="Credits"]')).not.toHaveAttribute('data-printed', 'true')
