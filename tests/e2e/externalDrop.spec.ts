@@ -1,4 +1,6 @@
 import type { Locator } from '@playwright/test'
+import { virtualDisplay } from './windowCapture'
+import { virtualPointer } from './virtualPointer'
 import { test, expect, mod, type Desktop } from './browser'
 import { DatabaseSync } from 'node:sqlite'
 import { writeFile } from 'node:fs/promises'
@@ -260,3 +262,60 @@ test('a mixed document drop adds web shortcuts as links and commits grants only 
   expect(tabById(data, data.spaces[0].today[1])?.pages[0].url).toBe(d.url + 'next')
   expect(JSON.stringify(data)).not.toContain('Gardens.webloc')
 })
+
+if (virtualDisplay) {
+  test('two desktop file drags from the tray reach the live site, including under the copy notice', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await d.app.evaluate(({ app }, profile) => app.setPath('downloads', profile), d.profile)
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const p = d.page
+    const win = await d.app.browserWindow(p)
+    const area = await win.evaluate((w) => w.getContentBounds())
+    await win.dispose()
+    const original = await d.app.evaluate(({ screen }) => screen.getCursorScreenPoint())
+    const pointer = virtualPointer(area)
+    const center = async (item: Locator) => {
+      const box = (await item.boundingBox())!
+      return { x: box.x + box.width * 0.42, y: box.y + box.height * 0.52 }
+    }
+    await d.guest(`window.received = []
+      for (const name of ['dragenter','dragover','drop']) addEventListener(name, async e=>{
+        e.preventDefault()
+        e.dataTransfer.dropEffect='copy'
+        if(name==='drop' && e.isTrusted)
+          for(const f of e.dataTransfer.files) window.received.push([f.name,await f.text()])
+      })
+      document.querySelector('#file').click()
+      true`)
+    await expect(p.locator('.download-bin')).toHaveAttribute('data-file', 'Rome.txt', { timeout: 25000 })
+    const trigger = p.getByRole('button', { name: 'Library', exact: true })
+    const row = p.locator('.recent-download .file-label')
+    const guest = p.locator('.page-frame.active webview')
+    const files: string[][] = []
+    try {
+      for (const notice of [false, true]) {
+        pointer(await center(trigger))
+        await expect(row).toBeVisible()
+        const source = await center(row)
+        pointer(source)
+        await expect(row).toHaveJSProperty('draggable', true)
+        const dest = await center(guest)
+        if (notice) {
+          await p.evaluate(() => window.arc.request('command', { id: 'copy' }))
+          await expect(p.locator('.toast')).toBeVisible()
+          dest.y = (await guest.boundingBox())!.y + 10
+        }
+        pointer(source, dest)
+        files.push(['Rome.txt', 'Travel journal'])
+        await expect.poll(() => d.guest('window.received')).toEqual(files)
+        await expect(p.locator('.today .side-row.tab')).toHaveCount(1)
+        await expect(p.locator('.sidebar .drop-zone')).toHaveCount(0)
+      }
+    } finally {
+      pointer({ x: original.x - area.x, y: original.y - area.y })
+    }
+  })
+}
