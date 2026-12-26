@@ -1430,3 +1430,7 @@ The menu bar, shortcut, Command Bar and plus menu wait for Create. Cancel leaves
 [The comparison in issue 2290](https://github.com/crabrowser/cra/issues/2290) and the December 22 observation of Arc 1.178.2 show the inactive window at 60% over its own Space. Both the toolbar and the page are dimmed. The address shows the host and the toolbar has no extension pins. Different window shapes leave dark margins in the inactive pane.
 
 The switcher thumbnail can fill the gap while the destination attaches the running document. After 120 ms the inactive pane requests a single full-size image from the same selected tab. Large captures are scaled within 3200 × 2400 and compressed. The two-window test uses a high-contrast live link, samples the two sides of the edge, then verifies that a press on the inactive copy just brings it forward and a second press follows the link.
+
+### 0.24.0 · Library rail in a short window
+
+The [December rail measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) put the first tile at y = 57 in a 420-point window, y = 85 at 760. The [Downloads recording](https://github.com/crabrowser/cra/issues/2320) gives the same center for a taller window, about 265 points down at 840 points high. The six-page rail now keeps two points between short tiles, drops its labels at 506 points and restores them at 507. The 100 ms fade and 140 ms return are estimates.

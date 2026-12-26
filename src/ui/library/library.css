@@ -40,7 +40,8 @@
 }
 .rail-controls {
   display: grid;
-  align-items: center;
+  margin-top: 8px;
+  align-items: start;
   grid-auto-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
@@ -51,7 +52,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
+  height: calc(100% - 2px);
+  margin-top: 1px;
   max-height: 80px;
   color: rgb(0 0 0 / 70%);
   font-size: 11px;
@@ -128,11 +130,12 @@
   padding-top: 4px;
   height: 17px;
   transition:
-    height 0.16s var(--ease),
-    padding-top 0.16s var(--ease),
-    opacity 95ms;
+    height 140ms var(--ease),
+    padding-top 140ms var(--ease),
+    opacity 140ms;
 }
 .rail-compact .library-button span {
+  transition-duration: 100ms;
   padding-top: 0;
   height: 0;
   opacity: 0;

@@ -481,7 +481,9 @@ export function Library({ section, movingLights }: { section: LibrarySection; mo
   }, [section, s.library])
   const limited = ['blank', 'incognito'].includes(s.options.mode)
   const shown = limited ? pages.slice(0, 3) : pages
-  const short = '(max-height: ' + (96 + 64 * shown.length) + 'px)'
+  // A 67 pt slot includes the two-point gap and a point for the
+  // label's baseline. The title and footer reserve another 104 pt.
+  const short = '(max-height: ' + (104 + 67 * shown.length) + 'px)'
   const [compact, setCompact] = useState(() => matchMedia(short).matches)
   useLayoutEffect(() => {
     const media = matchMedia(short)
