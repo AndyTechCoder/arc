@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { archivePatches } from '../shared/archivePatches'
 import { existsSync, mkdirSync } from 'node:fs'
+import { flushExtensionMenus } from './extensionMenuState'
 import { startExtensionIcons } from './extensions'
 import { setExtensionOpener } from './extensionWindows'
 import { appKit, browserLightPosition } from './appKit'
@@ -695,6 +696,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
       app.on('will-quit', () => {
         globalShortcut.unregisterAll()
         workspace.flush()
+        flushExtensionMenus()
         library.close()
       })
     })

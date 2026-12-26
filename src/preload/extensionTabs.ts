@@ -6,6 +6,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 type Listener = (...args: unknown[]) => void
 type Signal = (receive: Listener) => () => void
 function install(api: {
+  editMenu: (op: string, id?: string | number, settings?: unknown) => Promise<void>
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
   searchHistory: (query: chrome.history.HistoryQuery) => Promise<chrome.history.HistoryItem[]>
@@ -44,9 +45,26 @@ function install(api: {
 }) {
   const tabs = globalThis.chrome?.tabs
   if (!tabs) return
+  // For callback-style calls Chrome exposes the error only for the
+  // duration of that callback. Preserve Chromium's own descriptor (and
+  // leave a sealed runtime alone). Promise callers get the rejection.
+  function onError(error: unknown, callback: () => void) {
+    const runtime = chrome.runtime
+    const prior = Object.getOwnPropertyDescriptor(runtime, 'lastError')
+    const reason = error instanceof Error ? error.message : String(error)
+    const message = reason.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    if ((prior && !prior.configurable) || (!prior && !Object.isExtensible(runtime))) return callback()
+    Object.defineProperty(runtime, 'lastError', { value: { message }, configurable: true })
+    try {
+      callback()
+    } finally {
+      if (prior) Object.defineProperty(runtime, 'lastError', prior)
+      else Reflect.deleteProperty(runtime, 'lastError')
+    }
+  }
   const invoke = <T>(result: Promise<T>, callback?: (tab: T | undefined) => void) => {
     if (!callback) return result
-    return void result.then(callback, () => callback(undefined))
+    return void result.then(callback, (error) => onError(error, () => callback(undefined)))
   }
   function event(subscribe: Signal) {
     const listeners = new Set<Listener>()
@@ -113,6 +131,65 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
+  if (chrome.contextMenus && manifest.permissions?.includes('contextMenus')) {
+    type Key = string | number
+    type Handler = NonNullable<chrome.contextMenus.CreateProperties['onclick']>
+    const handlers = new Map<Key, Handler>()
+    const parents = new Map<Key, Key>()
+    let next = 0
+    let listening = false
+    const remove = (id: Key) => {
+      handlers.delete(id)
+      parents.delete(id)
+      for (const [child, parent] of parents) if (parent === id) remove(child)
+    }
+    function edit(op: 'create' | 'update', id: Key, settings: chrome.contextMenus.CreateProperties) {
+      // Extension functions stay in the document or worker that supplied them.
+      const { onclick, ...properties } = settings
+      return api.editMenu(op, id, properties).then(() => {
+        if (typeof onclick === 'function') {
+          if (!listening) {
+            chrome.contextMenus.onClicked.addListener((info, tab) => {
+              if (tab) handlers.get(info.menuItemId)?.(info, tab)
+            })
+            listening = true
+          }
+          handlers.set(id, onclick)
+        } else if (op === 'create' || onclick === null) handlers.delete(id)
+        if (properties.parentId !== undefined) parents.set(id, properties.parentId)
+        else if (op === 'create') parents.delete(id)
+      })
+    }
+    Object.assign(chrome.contextMenus, {
+      ACTION_MENU_TOP_LEVEL_LIMIT: 6,
+      create(settings: chrome.contextMenus.CreateProperties, callback?: () => void) {
+        const id = settings.id ?? ++next
+        void edit('create', id, settings).then(callback, (error) => {
+          if (callback) onError(error, callback)
+          else console.warn(error)
+        })
+        return id
+      },
+      update(id: Key, settings: chrome.contextMenus.CreateProperties, callback?: () => void) {
+        return invoke(edit('update', id, settings), callback)
+      },
+      remove(id: Key, callback?: () => void) {
+        return invoke(
+          api.editMenu('remove', id).then(() => remove(id)),
+          callback,
+        )
+      },
+      removeAll(callback?: () => void) {
+        return invoke(
+          api.editMenu('removeAll').then(() => {
+            handlers.clear()
+            parents.clear()
+          }),
+          callback,
+        )
+      },
+    })
+  }
   if (manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel')) {
     const sidePanel = {
       getLayout: (callback?: (value: unknown) => void) => invoke(api.panelLayout(), callback),
@@ -190,6 +267,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       }
     }
   const api = {
+    editMenu: (op: string, id?: string | number, settings?: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'contextMenus.change', op, id, settings),
     detectLanguage: (id?: number) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
     highlight: (options: chrome.tabs.HighlightInfo) =>

@@ -1576,3 +1576,9 @@ The `--cancel` option stops the switch after staging every visit and verifies th
 ### 0.28.0 · Returning a Favorite to its saved page
 
 [The Mac behavior report](https://github.com/crabrowser/cra/issues/1460) records two different outcomes in Arc 1.176.1. Double-clicking an away Favorite dismisses that tab’s Peek and returns to the saved URL. At the saved URL, a double-click leaves the current document and any open Peek intact. The [split tile report](https://github.com/crabrowser/cra/issues/264) identifies the affected pane. A pending call or unsaved-changes prompt still takes priority. Cancelling leaves the draft and the page underneath untouched.
+
+### 0.28.0 · Extension menus
+
+[Chrome’s menu API](https://developer.chrome.com/docs/extensions/reference/api/contextMenus) covers the six top-level action commands, updates, selection substitution and click arguments. [Chromium’s matcher](https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/extensions/context_menu_matcher.cc) and [menu manager](https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/extensions/menu_manager.cc) also describe how radio groups, checkbox clicks and deferred worker registrations behave.
+
+The page, frame, selected text and link or media target come from the actual native click. A command loses its target if that frame or tab goes away. The extension must declare `contextMenus`. Each Profile retains a separate tree for each Manifest V3 worker, checked against the installed package path and version on load. The local limits are 1,000 items, 16 levels and 524,288 UTF-16 code units of serialized item text per extension. A callback function stays in the extension document that registered it. Background workers can use the regular click event after a restart.

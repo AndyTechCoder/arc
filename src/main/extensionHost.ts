@@ -1,4 +1,4 @@
-import { BrowserWindow, type MenuItem, type Session } from 'electron'
+import { BrowserWindow, type Session } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import type { WindowContext } from './windows'
 
@@ -32,7 +32,6 @@ export function extensionHost(ses: Session) {
   type Host = {
     ctx?: {
       store: {
-        buildMenuItems?(id: string, context: 'action' | 'browser_action'): MenuItem[]
         getActiveTabFromWindow(win: Electron.BaseWindow): Electron.WebContents | undefined
         on(event: 'active-tab-changed', callback: () => void): void
         on(event: 'window-added', callback: (win: Electron.BaseWindow) => void): void

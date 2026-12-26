@@ -5,6 +5,7 @@ import { knownBlocker } from '../shared/contentBlocking'
 import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
 import { isDeviceType } from '../shared/devices'
 import { storeUpdates } from './extensionSchedule'
+import { forgetExtensionMenus } from './extensionPageMenus'
 import { extensionHistory } from './extensionHistory'
 import { panelController } from './extensionPanels'
 import { extensionWindow } from './extensionWindow'
@@ -337,6 +338,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
       changeExtensionPin(ctx, profileId, id, false)
       panelController(ses)?.forget(id)
       extensionHistory(ses)?.change(id, false)
+      forgetExtensionMenus(ses, id)
     }
   }
   const all = await enabledExtensions(ses)

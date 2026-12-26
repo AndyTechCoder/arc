@@ -1,7 +1,8 @@
 import { hostOfGuest } from './windows'
-import { Menu, MenuItem, dialog, webContents, type Session } from 'electron'
+import { Menu, MenuItem, dialog, webContents } from 'electron'
 import { panelController } from './extensionPanels'
 import { extensionHost } from './extensionHost'
+import { extensionPageMenus } from './extensionPageMenus'
 import { extensionAccess } from '../shared/extensionActions'
 import { shortcutText } from '../shared/commands'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
@@ -57,18 +58,6 @@ export function invokeCommand(ctx: WindowContext, profileId: string, ext: Extens
   host.router.sendEvent(ext.id, 'commands.onCommand', name, tab)
 }
 
-// Retain the original MenuItems, including submenus, so their events go to
-// the installing extension and the selected tab.
-function actionItems(ses: Session, id: string) {
-  const store = extensionHost(ses)?.ctx?.store
-  try {
-    const items = store?.buildMenuItems?.(id, 'action')
-    return items?.length ? items : (store?.buildMenuItems?.(id, 'browser_action') ?? [])
-  } catch {
-    return []
-  }
-}
-
 export async function extensionMenu(
   ctx: WindowContext,
   { profileId, id, tabId }: Requests['extensionMenu'][0],
@@ -94,7 +83,7 @@ export async function extensionMenu(
     row(item.name.replaceAll('&', '&&'), item.unpacked ? 'manage' : 'store')
     divider()
     if (guest) {
-      const actions = actionItems(ses, id)
+      const actions = extensionPageMenus(guest, undefined, id)
       for (const action of actions) menu.append(action)
       if (actions.length) divider()
     }
