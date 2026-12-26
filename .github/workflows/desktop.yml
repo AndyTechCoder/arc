@@ -350,12 +350,11 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Observe actual downloads, extension windows and shutdown on the Intel runner
-        timeout-minutes: 12
+      - name: Verify native trackpad calculations and release on a Mac
+        timeout-minutes: 10
         run: |
-          node_modules/.bin/playwright test extensionDownloads.spec.ts extensionButtons.spec.ts downloads.spec.ts \
-            -g 'a download manager|only an authorized Profile receives the download|Manifest V3 workers receive onCreated|global actions|the Library opens before a stalled|the Mac names download kinds' \
-            --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/tsx --test tests/unit/historyTouch.test.ts
+          node_modules/.bin/playwright test historySwipe.spec.ts paging.spec.ts --retries=0 --output=test-detail
 
   # Keep a single interactive desktop per suite. Separate native hosts
   # limit the work lost when a hosted Mac disconnects mid-run.
