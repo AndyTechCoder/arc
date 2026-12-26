@@ -286,7 +286,7 @@ function actionTitle(args: Query, action: Command) {
     if (!label || args.menu?.easel) return
     return action.title + ' ' + label
   }
-  if (args.menu && !allowsPageCommand(id, args.menu, args.windowMode === 'little')) return
+  if (args.menu && !allowsPageCommand(id, args.menu)) return
   if (id === 'newTab' || id === 'location' || (id === 'gptMessage' && !maxEnabled(args, 'chatGPT')))
     return
   if (

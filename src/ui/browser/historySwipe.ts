@@ -39,7 +39,7 @@ export function nativeSwipe({ x, y, direction }: { x: number; y: number; directi
   if (s.library || s.panel) return
   const id = target?.closest<HTMLElement>('.page-frame.visible')?.dataset.page
   const page = id ? pageById(s, id) : current(s).page
-  if (page) void guestAction(direction === 'right' ? 'back' : 'forward', page)
+  if (page) void guestAction(direction === 'right' ? 'pageBack' : 'forward', page)
 }
 
 export function swipeHistory(id: string, distance: number, released: boolean, internal?: HTMLElement) {
@@ -75,7 +75,7 @@ export function swipeHistory(id: string, distance: number, released: boolean, in
   if (released) {
     if (progress >= 1 && now - lastGesture > 250) {
       lastGesture = now
-      void guestAction(back ? 'back' : 'forward', page)
+      void guestAction(back ? 'swipeBack' : 'forward', page)
     }
     return
   }

@@ -96,6 +96,24 @@
 .little-toolbar .lights:not(:hover) .zoom-light {
   box-shadow: 0 0 0 var(--little-line) #35c7596e;
 }
+.little-toolbar .little-back {
+  /* The button starts 3 points after the lights. It adds 30 points
+     to the pill's inset, keeping 5 points clear on its right. */
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin: 0 -3px 0 -5px;
+  border-radius: 8px;
+  color: var(--little-icon);
+  app-region: no-drag;
+}
+.little-toolbar .little-back:hover {
+  background: var(--little-wash);
+  color: var(--little-host);
+}
+.little-toolbar .little-back:active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
 .little-address {
   display: flex;
   align-items: center;

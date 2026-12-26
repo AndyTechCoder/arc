@@ -24,6 +24,7 @@ import type { SplitDrop } from '../shared/splitDrop'
 import type { ID, Page, Position, Theme, Workspace } from '../shared/types'
 import {
   activePage,
+  backToReferrer,
   findPage,
   locate,
   pageFor,
@@ -341,7 +342,10 @@ export function pageMenuState(s: BrowserState): PageMenu {
     peek: !!s.peek,
     peekTarget: s.peek ? promotionSpace(s).id : undefined,
     loading: !!status?.loading,
-    back: !!status?.back || !!stack?.index || !!tab?.referrerId,
+    back:
+      !!status?.back ||
+      !!stack?.index ||
+      !!(tab?.referrerId && page && backToReferrer(s.data, page.id, s.spaceId)),
     forward: !!status?.forward || (!!stack && stack.index < stack.entries.length - 1),
   }
 }

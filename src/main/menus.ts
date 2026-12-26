@@ -148,7 +148,7 @@ export function syncViewMenu(ctx: WindowContext) {
       id === 'devMode'
         ? 'Turn ' + (active?.developer ? 'off' : 'on') + ' Developer Mode for this site'
         : undefined
-    command(id, allowsPageCommand(id, active, !!little), label)
+    command(id, allowsPageCommand(id, active), label)
   }
   const library = active?.library
   command('library', true, library ? 'Close Library' : 'Open Library')

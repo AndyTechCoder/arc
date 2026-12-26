@@ -72,9 +72,9 @@ test('background links remember their opener through pin, relaunch, unpin and un
   expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
 })
 
-test('Little Arc traverses history before a second Back closes its own window', async ({
+test('Little Arc traverses its page history and stays open when keyboard Back reaches the first entry', async ({
   desktop: d,
-}) => {
+}, info) => {
   await d.skip()
   const original = d.page
   const wait = d.app.waitForEvent('window')
@@ -82,15 +82,38 @@ test('Little Arc traverses history before a second Back closes its own window', 
   d.page = await wait
   await d.enter(d.url)
   await d.ready('Hotel de Russie')
+  const bar = d.page.locator('.little-toolbar')
+  const pill = bar.locator('.little-address')
+  const back = bar.getByLabel('Back', { exact: true })
+  const menuBack = () =>
+    d.app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('back')?.enabled)
+  await expect(back).toHaveCount(0)
+  await expect.poll(menuBack).toBe(false)
+  expect(await pill.boundingBox()).toMatchObject({ x: 83 })
   await d.guestClick('#link')
   await d.ready('Italian Gardens')
-  // Little Arc keeps history actions in the page menu. Its compact
-  // strip does not have the main window's navigation buttons.
-  await expect(d.page.locator('.little-toolbar').getByLabel('Back', { exact: true })).toHaveCount(0)
+  await expect(back).toBeEnabled()
+  await expect.poll(menuBack).toBe(true)
+  expect(await back.boundingBox()).toEqual({ x: 78, y: 8, width: 30, height: 30 })
+  expect(await pill.boundingBox()).toMatchObject({ x: 113 })
+  await d.snap(info.outputPath('little-back.png'))
+  await back.click()
+  await d.ready('Hotel de Russie')
+  await expect(back).toHaveCount(0)
+  await expect(bar.getByLabel('Forward', { exact: true })).toHaveCount(0)
+  await expect.poll(menuBack).toBe(false)
+  expect(await pill.boundingBox()).toMatchObject({ x: 83 })
+  await d.guestKey(']', [primary])
+  await d.ready('Italian Gardens')
   await pick(d, () => d.guestClick('h1', [], undefined, 'right'), ['Back'])
   await d.ready('Hotel de Russie')
-  const closed = d.page.waitForEvent('close')
   await d.guestKey('[', [primary])
+  await d.guestKey(']', [primary])
+  await d.ready('Italian Gardens')
+  await d.guestKey('[', [primary])
+  await d.ready('Hotel de Russie')
+  const closed = d.page.waitForEvent('close')
+  await d.guestKey('W', [primary])
   await closed
   d.page = original
   await expect(original.locator('.side-row.current')).toContainText('Getting Started')
@@ -311,4 +334,41 @@ test('native mouse history commands stay within the current page, even at the op
   await d.ready('Italian Gardens')
   expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
   expect((await d.snapshot()).archive).toHaveLength(0)
+})
+
+test('a discrete macOS swipe goes through the child history without crossing into its opener', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#new')
+  await d.ready('Around Rome')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  const owner = await d.app.browserWindow(d.page)
+  try {
+    const bounds = (await d.page.locator('.page-frame.active webview').boundingBox())!
+    const swipe = (direction: 'right' | 'left') =>
+      owner.evaluate(
+        (w, gesture) => {
+          w.webContents.send('arc:notice:swipe', gesture)
+        },
+        { direction, x: bounds.x + 104, y: bounds.y + 134 },
+      )
+    await swipe('right')
+    await d.ready('Around Rome')
+    await swipe('right')
+    await swipe('left')
+    await d.ready('Italian Gardens')
+    expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
+    expect((await d.snapshot()).archive).toHaveLength(0)
+    await swipe('right')
+    await d.ready('Around Rome')
+    await d.guestKey('[', [primary])
+    await d.ready('Hotel de Russie')
+    expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
+  } finally {
+    await owner.dispose()
+  }
 })

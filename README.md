@@ -86,7 +86,7 @@ Use **Mute All Tabs** or **Unmute All Tabs** from ⌘T to control loaded tabs in
 
 Right-click Arc Rebuilt in the Mac Dock for **New Window**, **New Incognito Window**, **Show Little Arc Windows** and **Close Little Arc Windows**. If a page asks to stay, choosing **Cancel** keeps the group open.
 
-Press ⌥⌘N for Little Arc. A fresh Mac install also listens for this shortcut in other apps when the key is free. Change it in **Settings → Shortcuts → New Little Arc Window**. Turn off system-wide use under **Settings → Links**.
+Press ⌥⌘N for Little Arc. A fresh Mac install also listens for this shortcut in other apps when the key is free. Change it in **Settings → Shortcuts → New Little Arc Window**. Turn off system-wide use under **Settings → Links**. Follow a link to reveal the Back arrow. At the first page, ⌘[ leaves Little Arc open and a two-finger swipe back closes it.
 
 Under **Settings → Links → Air Traffic Control…**, send matching addresses to a named Space. The first matching rule wins. A new address typed into ⌘T and the Restore arrow in Archived Tabs follow matching Space and Little Arc rules. An address opened from Peek with ⌘O can follow a Space rule. The default destination is for links from other apps.
 

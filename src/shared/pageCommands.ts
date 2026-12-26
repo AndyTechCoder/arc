@@ -53,9 +53,9 @@ const fileActions = new Set([
 const settingsActions = new Set(['reload', 'forceReload', 'find'])
 const easelActions = new Set(['zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload'])
 export const pageCommands = [...documentActions, 'back', 'forward', 'stop']
-export function allowsPageCommand(id: string, page?: PageMenu, little = false) {
+export function allowsPageCommand(id: string, page?: PageMenu) {
   if (id === 'back' || id === 'forward')
-    return !!(page && (page.web || page.file || page.webUI) && (page[id] || (little && id === 'back')))
+    return !!(page && (page.web || page.file || page.webUI) && page[id])
   if (id === 'stop') return !!((page?.web || page?.file) && page.loading)
   if (!documentActions.has(id)) return true
   return !!(

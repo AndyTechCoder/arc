@@ -262,17 +262,7 @@ function moveInWebUI(op: GuestOp, page: Page, index?: number) {
   const next = op === 'restore' ? index : stack.index + (op === 'back' ? -1 : 1)
   if (next === undefined || !Number.isInteger(next)) return
   const entry = stack.entries[next]
-  if (!entry) {
-    if (op === 'back' && current().page?.id === page.id) {
-      if (s.little?.id === page.id) void request('window', 'close')
-      else {
-        const { tab } = current()
-        const parent = backToReferrer(s.data, page.id, s.spaceId)
-        if (tab && parent) void closeTabs([tab.id], false, false, parent.id)
-      }
-    }
-    return
-  }
+  if (!entry) return op === 'back' ? 'noBackEntry' : undefined
   update((draft) => {
     const p = pageById(draft, page.id)
     if (!p || p.url !== page.url) return
@@ -283,13 +273,25 @@ function moveInWebUI(op: GuestOp, page: Page, index?: number) {
   return undefined
 }
 
+// A discrete macOS swipe (including a mouse driver's Back gesture)
+// traverses just the page's history. A two-finger scroll can also
+// dismiss Little Arc. Keyboard/menu Back can return a Today tab to its
+// opener, but must never close Little Arc at its first entry.
 export async function guestAction(
-  op: GuestOp,
+  action: GuestOp | 'pageBack' | 'swipeBack',
   page = current().page,
   index?: number,
   expectedURL?: string,
 ) {
   if (!page) return
+  const op =
+    action === 'pageBack' || action === 'swipeBack'
+      ? 'back'
+      : action === 'reload' && ignoresCache(page)
+        ? 'hardReload'
+        : action
+  let result
+  const id = get().awake[page.id]?.guestId
   if (webUIEntry(page.url)) {
     if (
       op === 'restore' &&
@@ -298,26 +300,23 @@ export async function guestAction(
       get().webUIHistory[page.id]?.entries[index]?.url !== expectedURL
     )
       return
-    return moveInWebUI(op, page, index)
+    result = moveInWebUI(op, page, index)
+  } else {
+    if (!id) return
+    result = await request('guest', { id, op, index, expectedURL }).catch(notifyError)
   }
-  const id = get().awake[page.id]?.guestId
-  if (!id) return
-  if (op === 'reload' && ignoresCache(page)) op = 'hardReload'
-  const result = await request('guest', { id, op, index, expectedURL }).catch(notifyError)
-  if (op === 'back' && result === 'noBackEntry') {
-    const s = get()
-    const { page: active, tab } = current(s)
-    if (active?.id !== page.id || s.awake[page.id]?.guestId !== id) return
-    if (s.little?.id === page.id) {
-      await request('window', 'close')
-      return
-    }
-    if (!tab) return
-    const parent = backToReferrer(s.data, page.id, s.spaceId)
-    if (parent) closeTabs([tab.id], false, false, parent.id)
+  if (op !== 'back' || result !== 'noBackEntry') return result
+  if (action === 'pageBack') return
+  const s = get()
+  const { page: active, tab } = current(s)
+  if (active?.id !== page.id || active.url !== page.url || s.awake[page.id]?.guestId !== id) return
+  if (s.little?.id === page.id) {
+    if (action === 'swipeBack') await request('window', 'close')
     return
   }
-  return result
+  if (!tab) return
+  const parent = backToReferrer(s.data, page.id, s.spaceId)
+  if (parent) void closeTabs([tab.id], false, false, parent.id)
 }
 
 function loadInGuest(id: ID, url: string) {

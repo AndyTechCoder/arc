@@ -129,11 +129,10 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
     () => (page && !forward && referrer ? backToReferrer(workspace, page.id, spaceId) : undefined),
     [workspace, spaceId, referrer, page?.id, forward],
   )
-  const little = useUI((s) => !!page && s.little?.id === page.id)
   const stack = useUI((s) => page && s.webUIHistory[page.id])
   const enabled = forward
     ? status?.forward || (stack && stack.index < stack.entries.length - 1)
-    : status?.back || !!stack?.index || !!parent || little
+    : status?.back || !!stack?.index || !!parent
   const op = forward ? 'forward' : 'back'
   const Icon = forward ? ForwardIcon : BackIcon
   const expanded = useUI(

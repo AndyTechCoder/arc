@@ -38,7 +38,7 @@ test('page commands use the same surface capabilities as the menu', () => {
     assert.ok(allowsPageCommand(direction, { ...web, [direction]: true }))
     assert.ok(!allowsPageCommand(direction, { ...empty, [direction]: true }))
   }
-  assert.ok(allowsPageCommand('back', web, true))
+  assert.ok(!allowsPageCommand('back', { ...web, forward: true }))
   assert.ok(!allowsPageCommand('stop', file))
   assert.ok(allowsPageCommand('stop', { ...file, loading: true }))
 })

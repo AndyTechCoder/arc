@@ -23,7 +23,7 @@ import {
 } from '../store'
 import { pageFor } from '../../shared/workspace'
 import { addressMenu, QuoteButton, BlockedPopups } from './Toolbar'
-import { openBar, promote } from './navigation'
+import { openBar, promote, guestAction } from './navigation'
 import { swipeHistory } from './historySwipe'
 import { closePanel, copyPages } from './actions'
 import { openControl } from './site'
@@ -178,6 +178,7 @@ export function LittleToolbar() {
   const space = promotionSpace(state)
   const bar = useRef<HTMLDivElement>(null)
   const id = state.little?.id
+  const back = id && (state.awake[id]?.back || !!state.webUIHistory[id]?.index)
   useEffect(() => {
     if (!bar.current || !id) return
     return watchHistorySwipe(
@@ -191,6 +192,25 @@ export function LittleToolbar() {
   return (
     <div className="little-toolbar" ref={bar}>
       <Lights custom />
+      {back && (
+        <IconButton
+          className="little-back"
+          label="Back"
+          action="back"
+          data-tip="Go Back"
+          onClick={() => void guestAction('pageBack', state.little)}
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden fill="none">
+            <path
+              d="M8.25 2 3.75 6l4.5 4"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </IconButton>
+      )}
       <LittleAddress />
       <div className="open-in" style={spaceColors(space)}>
         <button onClick={() => promote()} disabled={!id} data-shortcut={shortcut || undefined}>
