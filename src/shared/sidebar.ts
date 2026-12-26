@@ -139,7 +139,7 @@ export function spaceDock(width: number, count: number) {
   const squeezed = count * 22 > room
   // Avoid merging the 4 pt dots for extreme imports. At that point the
   // strip can scroll, with the wide cell kept visible.
-  const small = squeezed ? Math.max(6, half((room - wide) / (count - 1))) : wide
+  const small = squeezed ? Math.max(8, half((room - wide) / (count - 1))) : wide
   function left(index: number, expanded: number) {
     return small * index + (index > expanded ? wide - small : 0)
   }
@@ -149,5 +149,5 @@ export function spaceDock(width: number, count: number) {
     if (x < start + wide) return expanded
     return Math.min(count - 1, expanded + 1 + Math.floor((x - start - wide) / small))
   }
-  return { small, wide, squeezed, left, hit }
+  return { small, wide, squeezed, overflow: left(count, 0) > room, left, hit }
 }

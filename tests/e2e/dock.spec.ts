@@ -140,7 +140,7 @@ test('the creation menu opens at the dock, aligns all six rows and skips disable
   await expect(p.getByLabel('Folder name')).toBeFocused()
 })
 
-async function crowded(d: Desktop, count = 12) {
+async function crowded(d: Desktop, count = 12, selected = 0) {
   const data = createWorkspace()
   data.onboarded = true
   data.settings.sidebarWidth = 300
@@ -148,6 +148,7 @@ async function crowded(d: Desktop, count = 12) {
     const i = data.spaces.length + 1
     data.spaces.push(newSpace('Space ' + i, data.profiles[0].id, undefined, i % 2 ? '🌊' : ''))
   }
+  data.lastSpaceId = data.spaces[selected].id
   await d.shutdown()
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
   await d.launch()
@@ -283,4 +284,44 @@ test('a crowded dock slides its opening continuously with a Space swipe', async 
   await expect(regular.locator('.space-dot')).toHaveCount(12)
   await expect(regular.locator('.space-dot.current')).toHaveCSS('width', '26px')
   expect((await regular.locator('i').first().boundingBox())!.width).toBe(8)
+})
+
+test('eighty Spaces stop at eight-point cells, scroll independently and center a new selection', async ({
+  desktop: d,
+}, info) => {
+  const dock = await crowded(d, 80, 40)
+  const p = d.page
+  const cells = dock.locator('.space-dot')
+  const target = cells.nth(41)
+  await expect(cells).toHaveCount(80)
+  await expect(target).toHaveCSS('flex-basis', '8px')
+  expect(await dock.evaluate((node) => [node.scrollWidth, node.clientWidth])).toEqual([654, 217])
+  expect(await dock.evaluate((node) => node.scrollLeft)).toBe(0)
+  const bounds = (await dock.boundingBox())!
+  expect(bounds.x).toBe(40)
+  await p.mouse.move(bounds.x + bounds.width / 2, bounds.y + 16)
+  await p.mouse.wheel(250, 0)
+  await expect.poll(() => dock.evaluate((node) => node.scrollLeft)).toBe(250)
+  await expect(cells.nth(40)).toHaveAttribute('aria-pressed', 'true')
+  await expect(dock.locator('.expanded')).toHaveAttribute('aria-pressed', 'true')
+  await target.click()
+  await p.mouse.move(640, 350)
+  await expect(target).toHaveAttribute('aria-pressed', 'true')
+  await expect(target).toHaveCSS('flex-basis', '22px')
+  await expect
+    .poll(async () => {
+      const rect = (await target.boundingBox())!
+      return rect.x + rect.width / 2
+    })
+    .toBe(143)
+  await d.snap(info.outputPath('space-dots-eighty.png'))
+  const plus = p.getByRole('button', { name: 'Create', exact: true })
+  const library = p.getByRole('button', { name: 'Library', exact: true })
+  expect((await library.boundingBox())!.x + 32).toBeLessThanOrEqual(bounds.x)
+  expect((await plus.boundingBox())!.x).toBeGreaterThanOrEqual(bounds.x + bounds.width)
+  await plus.click()
+  await expect(p.getByRole('menuitem', { name: 'New Space' })).toBeVisible()
+  await p.keyboard.press('Escape')
+  await library.click()
+  await expect(p.locator('.library')).toBeVisible()
 })

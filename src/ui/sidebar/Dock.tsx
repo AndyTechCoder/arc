@@ -49,6 +49,8 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
   const held = grabbed?.id
   const [windowWidth, resize] = useState(innerWidth)
   const [pointed, point] = useState<ID>()
+  const opened = useRef(s.spaceId)
+  const followSelection = useRef(false)
   useEffect(() => {
     const resized = () => resize(innerWidth)
     window.addEventListener('resize', resized)
@@ -147,17 +149,23 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
   }
   useLayoutEffect(() => {
     const rail = root.current
-    const selected = rail?.querySelector<HTMLElement>('.space-dot.current')
-    if (!rail || !selected || held || rail.scrollWidth <= rail.clientWidth) return
-    function scrollIntoView() {
-      const rect = selected!.getBoundingClientRect()
-      const frame = rail!.getBoundingClientRect()
-      if (rect.left < frame.left) rail!.scrollLeft += rect.left - frame.left
-      else if (rect.right > frame.right) rail!.scrollLeft += rect.right - frame.right
+    if (opened.current !== s.spaceId) {
+      opened.current = s.spaceId
+      followSelection.current = true
     }
-    const observer = new ResizeObserver(scrollIntoView)
+    const index = spaces.findIndex((space) => space.id === s.spaceId)
+    if (!followSelection.current || !rail || index < 0 || held || rail.scrollWidth <= rail.clientWidth)
+      return
+    // The initial strip stays at its start. After a selection Arc centers
+    // a full 34-point cell even when the visible opening is only 22 points.
+    // A user scrolling across the dots keeps that offset until selection
+    // or the available width changes.
+    const center = () => {
+      rail.scrollLeft = Math.floor(index * dock.small + (34 - rail.clientWidth) / 2)
+    }
+    const observer = new ResizeObserver(center)
     observer.observe(rail)
-    scrollIntoView()
+    center()
     return () => observer.disconnect()
   }, [s.spaceId, spaces.length, held, dock.small, s.layout.sidebarWidth, windowWidth])
   useEffect(() => {
@@ -204,10 +212,14 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
         className={
           'space-dots' +
           (dock.squeezed ? ' squeezed' : '') +
+          (dock.overflow ? ' overflowing' : '') +
           (drag ? ' dragging-space' : '') +
           (incoming ? ' switching' : '')
         }
         style={layout}
+        onScroll={(e) => {
+          if (!e.currentTarget.querySelector('.space-dot:focus-visible')) point(undefined)
+        }}
         onPointerLeave={() => point(undefined)}
         onPointerMove={move}
         onPointerUp={end}
@@ -229,7 +241,9 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
               s.drag?.target?.spaceId === space.id && s.spaceId !== space.id ? 'drag-over' : '',
             ].join(' ')}
             style={drag ? { translate: shift(i) + 'px 0' } : undefined}
-            onPointerEnter={() => point(space.id)}
+            onPointerMove={() => {
+              if (!held && pointed !== space.id) point(space.id)
+            }}
             onFocus={(e) => {
               if (e.currentTarget.matches(':focus-visible')) point(space.id)
             }}

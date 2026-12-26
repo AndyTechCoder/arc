@@ -644,6 +644,9 @@
 .space-dots.squeezed {
   max-width: calc(100% - 67px);
 }
+.space-dots.overflowing {
+  margin-right: auto;
+}
 
 .squeezed > .space-dot {
   --open: 0;

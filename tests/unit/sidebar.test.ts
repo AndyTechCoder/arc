@@ -156,7 +156,8 @@ test('the dock fits the side controls and rounds each shared pitch down to half 
   }
   assert.equal(spaceDock(303, 10).squeezed, false)
   assert.equal(spaceDock(302, 10).squeezed, true)
-  assert.equal(spaceDock(164, 40).small, 6)
+  assert.equal(spaceDock(164, 40).small, 8)
+  assert.equal(spaceDock(300, 80).left(80, 52), 654)
 })
 
 test('a crowded dock keeps the pointer in the enlarged cell and hits all reorder slots', () => {
