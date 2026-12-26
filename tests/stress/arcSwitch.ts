@@ -117,11 +117,12 @@ async function main() {
     let tx: SwitchTransaction | undefined,
       visitCount = 0
     const batches: number[] = []
+    let checkpoints = 0
     log('source ready')
     await new Promise<void>((done, fail) => {
       worker.once('error', fail)
       worker.once('exit', () => fail(Error('Worker exited before acknowledgement.')))
-      worker.on('message', (m: SwitchMessage) => {
+      worker.on('message', async (m: SwitchMessage) => {
         try {
           if ('error' in m) throw Error(m.error)
           if ('progress' in m) return
@@ -157,7 +158,12 @@ async function main() {
           } else if ('rows' in m) {
             const t = performance.now()
             tx!.stage(m.profile, m.rows)
+            const checkpoint = lib!.afterHistoryBatch()
             batches.push(performance.now() - t)
+            if (checkpoint) {
+              await checkpoint
+              checkpoints++
+            }
             visitCount += m.rows.length
           } else if ('picture' in m) {
             tx!.picture(m.picture, m.bytes)
@@ -167,7 +173,7 @@ async function main() {
             const percentile = (fraction: number) =>
               batches[Math.ceil(fraction * batches.length) - 1].toFixed(1)
             log(
-              `staged ${visitCount} visits in ${batches.length} batches (ms): p50 ${percentile(0.5)}, p95 ${percentile(0.95)}, p99 ${percentile(0.99)}, max ${percentile(1)}`,
+              `staged ${visitCount} visits in ${batches.length} batches with ${checkpoints} background checkpoints (ms): p50 ${percentile(0.5)}, p95 ${percentile(0.95)}, p99 ${percentile(0.99)}, max ${percentile(1)}`,
             )
             const report = tx!.finish()
             assert.equal(report.counts.history, nvis)

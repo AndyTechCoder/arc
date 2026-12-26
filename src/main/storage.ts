@@ -11,6 +11,7 @@ import { VisitLog } from './visits'
 import { historySearch, prepareSearch, type SearchQuery } from './historySearch'
 import { historyAnswer, type HistoryRequest } from './extensionHistoryQuery'
 import { HistoryReader } from './historyReader'
+import { HistoryCheckpoint } from './historyCheckpoint'
 import { atomicWrite, atomicWriteInParts } from './atomic'
 import { forgetSwitch } from './arcSwitch/receipts'
 import { SidebarChunks } from './sidebarChunks'
@@ -245,6 +246,7 @@ export class WorkspaceStore {
 export class LibraryDB {
   private db: DatabaseSync
   private reader?: HistoryReader
+  private checkpoint?: HistoryCheckpoint
   private readonly transfers = new Map<ID, (before?: Download, after?: Download) => void>()
   private file?: string
   readonly firstDay?: string
@@ -687,7 +689,14 @@ export class LibraryDB {
     this.db.prepare('INSERT OR REPLACE INTO prefs VALUES(?,?)').run(key, JSON.stringify(value))
   }
 
+  afterHistoryBatch() {
+    if (!this.file) return
+    this.checkpoint ??= new HistoryCheckpoint(this.db, this.file)
+    return this.checkpoint.afterBatch()
+  }
+
   close() {
+    this.checkpoint?.close()
     this.reader?.close()
     this.db.close()
   }

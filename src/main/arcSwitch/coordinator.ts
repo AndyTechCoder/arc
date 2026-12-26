@@ -277,6 +277,8 @@ class Job {
       if ('rows' in message) {
         this.tx.stage(message.profile, message.rows)
         this.copied += message.rows.length
+        await library.afterHistoryBatch()
+        if (!this.live()) return
         label =
           'Copying visits from ' +
           this.tx.bundle.report.profiles.find((p) => p.id === message.profile)?.name

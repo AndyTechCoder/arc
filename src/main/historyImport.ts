@@ -76,7 +76,7 @@ class HistoryJob {
     }
   }
 
-  private receive = (message: HistoryMessage) => {
+  private receive = async (message: HistoryMessage) => {
     if (!this.active()) return
     if ('error' in message) return this.end(true, message.error)
     if ('preview' in message) {
@@ -99,6 +99,7 @@ class HistoryJob {
         this.lastProgress = performance.now()
         this.expire(120_000)
       }
+      await this.ctx.library.afterHistoryBatch()
       // A worker can deliver another message in the same event-loop turn.
       // Yield between commits so input, window timers and Stop can run.
       setImmediate(() => {

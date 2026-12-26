@@ -37,6 +37,9 @@ app
     for (const name of [
       'main.cjs',
       'arc-switch.cjs',
+      'history-worker.cjs',
+      'history-checkpoint.cjs',
+      'history-import.cjs',
       'index.html',
       'shell.cjs',
       'manager.html',

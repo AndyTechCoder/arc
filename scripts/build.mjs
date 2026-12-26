@@ -81,6 +81,7 @@ const [, , main, ui] = await Promise.all([
       'theme-panel': 'src/preload/themePanel.ts',
       main: 'src/main/index.ts',
       'history-worker': 'src/main/historyWorker.ts',
+      'history-checkpoint': 'src/main/checkpointWorker.ts',
       'filter-worker': 'src/main/filterWorker.ts',
       'history-import': 'src/main/historyImportWorker.ts',
       'arc-switch': 'src/main/arcSwitch/worker.ts',

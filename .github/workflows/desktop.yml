@@ -75,6 +75,11 @@ jobs:
           /usr/bin/python3 -c 'from gi.repository import GLib, Gio; import ctypes; ctypes.CDLL("libnotify.so.4")'
       - run: npm run build
         id: linux-build
+      - &switch-fixture
+        name: Verify the history writer, restart and unchanged Arc source
+        run: |
+          node --import tsx --test tests/stress/checkpoint.test.ts
+          node_modules/.bin/tsx tests/stress/arcSwitch.ts standard
       # An unmanaged X display can revert the outer frame mid-transition
       # while Chromium stays at display size. Run the entire windows suite
       # with a real window manager, including minimize and reactivation.
@@ -340,6 +345,7 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
+      - *switch-fixture
       - name: Check history extension grants, migration and Live Calendar on Mac
         if: ${{ inputs.mac_checks }}
         env:
