@@ -969,6 +969,15 @@ body.grabbing * {
 .toast.shortcut-hint.deep {
   background: linear-gradient(#222, #1b1b1b);
 }
+.toast.undo-notice {
+  padding: 9px 12px;
+}
+.toast.undo-notice > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.toast.undo-notice kbd,
 .toast.shortcut-hint kbd {
   display: grid;
   place-items: center;
@@ -982,6 +991,7 @@ body.grabbing * {
   font-size: 13px;
   letter-spacing: 0;
 }
+.toast.undo-notice.deep kbd,
 .toast.shortcut-hint.deep kbd {
   background: rgb(255 255 255 / 0.08);
 }

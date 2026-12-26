@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newSpace, openTab } from '../../src/shared/workspace'
-import { test, expect, mod } from './browser'
+import { test, expect, mod, primary } from './browser'
 import { pick } from './nativeMenu'
 
 test('the Space header changes symbols without shifting rows and renames in place', async ({
@@ -86,6 +86,10 @@ test('the dock renames the correct inactive Space and its destructive sheet can 
   await del.getByRole('button', { name: /Delete/ }).click()
   await expect(updated).toHaveCount(0)
   expect((await d.snapshot()).spaces.map((s) => s.name)).toEqual(['Personal'])
+  await expect(p.locator('.toast.undo-notice')).toContainText('Space deleted! Use')
+  await p.keyboard.press(mod + '+z')
+  await expect(updated).toHaveCount(1)
+  await expect(p.locator('.space-name')).toHaveText('Personal')
 })
 
 test('Space export preserves live fields, moves nested items and can be undone', async ({
@@ -570,4 +574,39 @@ test('holding a dragged Library tab at the edge scrolls a tall card and reaches 
   await expect.poll(async () => (await d.snapshot()).spaces.at(-1)?.today).toEqual([space.today[0]])
   await expect(deck).toBeVisible()
   expect((await d.snapshot()).spaces[0].today).toEqual(space.today.slice(1))
+})
+
+test('deleting the active empty Space offers Undo and restores the original identity, theme and position', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const work = p.getByLabel('Switch to Work', { exact: true })
+  await work.click()
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  const before = await d.snapshot()
+  expect(before.spaces[1].today).toEqual([])
+  expect(before.spaces[1].pinned).toEqual([])
+  await pick(d, work, ['Delete Space'])
+  const dialog = p.getByRole('dialog', { name: 'Delete your “Work” Space?' })
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  const notice = p.locator('.toast.undo-notice')
+  await expect(notice).toContainText('Space deleted! Use')
+  await expect(notice.locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌘Z' : 'Ctrl+Z')
+  await expect(notice).toContainText('to undo.')
+  await d.snap(info.outputPath('space-delete-undo.png'))
+  await d.ready('Hotel de Russie')
+  await d.guestKey('Z', [primary])
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  let restored = await d.snapshot()
+  expect(restored.spaces.map((space) => space.id)).toEqual(before.spaces.map((space) => space.id))
+  expect(restored.spaces[1]).toEqual(before.spaces[1])
+  await p.keyboard.press(mod + '+Shift+z')
+  await expect(work).toHaveCount(0)
+  await d.guestKey('Z', [primary])
+  await expect(work).toHaveCount(1)
+  restored = await d.snapshot()
+  expect(restored.spaces[1]).toEqual(before.spaces[1])
 })

@@ -8,7 +8,17 @@ import {
 } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
 import type { ID, Space } from '../../shared/types'
-import { dismiss, hidePanel, organize, selectInWindow, toast, useUI, type Panel } from '../store'
+import {
+  dismiss,
+  get,
+  hidePanel,
+  organize,
+  selectInWindow,
+  showToast,
+  toast,
+  useUI,
+  type Panel,
+} from '../store'
 import { canCloseTabs } from '../browser/navigation'
 import { Keys, Modal } from '../common/Controls'
 import { DialogSheet } from '../common/DialogSheet'
@@ -76,6 +86,7 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
     )
       return
     let exported = false
+    let removed = false
     organize(editing ? 'Rename Space' : removing ? 'Delete Space' : 'Convert Space to Folder', (s) => {
       hidePanel(s)
       const current = s.data.spaces.find((sp) => sp.id === p.id)
@@ -86,7 +97,8 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
       }
       if (removing) {
         const index = s.data.spaces.indexOf(current)
-        if (removeSpace(s.data, p.id) && s.spaceId === p.id) {
+        removed = removeSpace(s.data, p.id)
+        if (removed && s.spaceId === p.id) {
           const next = s.data.spaces[Math.max(0, index - 1)]
           s.data.lastSpaceId = next.id
           s.spaceId = next.id
@@ -108,6 +120,8 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
         exported = true
       }
     })
+    if (removed && !get().data.spaces.some((space) => space.id === p.id))
+      showToast({ message: 'Space deleted!', undoHint: true })
     if (exported) toast('Space turned into folder')
   }
   return (

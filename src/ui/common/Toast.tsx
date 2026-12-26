@@ -78,11 +78,19 @@ export function Toast({ note }: { note: NonNullable<BrowserState['toast']> }) {
       ref={ref}
       role="status"
       className={
-        'toast' + (dark ? ' deep' : '') + (note.leaving ? ' leaving' : '') + (shareURL ? ' copied' : '')
+        'toast' +
+        (note.undoHint ? ' undo-notice' : '') +
+        (dark ? ' deep' : '') +
+        (note.leaving ? ' leaving' : '') +
+        (shareURL ? ' copied' : '')
       }
       style={{ top, '--toast': rgb } as CSSProperties}
     >
-      {standalone ? (
+      {note.undoHint ? (
+        <span>
+          {note.message} Use <kbd>{shortcutText('Mod+Z', state.platform === 'darwin')}</kbd> to undo.
+        </span>
+      ) : standalone ? (
         <button className="toast-link" onClick={activate}>
           <span>{note.message}</span>
         </button>

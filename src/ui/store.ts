@@ -215,6 +215,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     shareURL?: string
     restored?: ID
     deletedFolder?: ID
+    undoHint?: boolean
     retry?: { pageId: ID; stroke: string }
     sequence: number
     leaving?: boolean
