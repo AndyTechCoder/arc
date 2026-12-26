@@ -744,10 +744,11 @@ export function execute(binding: string) {
       break
     case 'clearArchive':
       confirm(
-        'Clear Archive?',
-        'This permanently removes archived tabs from this profile.',
+        "Are you sure you'd like to Clear Archive?",
+        'This action is permanent.',
         'Clear Archive',
         'archive',
+        current(state).profile.id,
       )
       break
     case 'newFolder':

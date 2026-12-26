@@ -26,7 +26,7 @@ import { Switcher } from './browser/Switcher'
 import { Toast } from './common/Toast'
 import { CreationMenu } from './sidebar/CreationMenu'
 import { removeDocument } from '../shared/workspace'
-import { current, hidePanel, organize, useUI, type Panel } from './store'
+import { current, hidePanel, irreversible, organize, useUI, type Panel } from './store'
 import { CommandBar } from './command/CommandBar'
 import { closeTabs } from './browser/navigation'
 import { ExtensionMenu, ClearData } from './browser/Utility'
@@ -39,13 +39,13 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
     }
     organize(
       p.action === 'archive'
-        ? 'Clear Archive'
+        ? irreversible
         : p.action === 'document'
           ? 'Delete Document'
           : 'Delete Boost',
       (s) => {
         const profileId = current(s).profile.id
-        if (p.action === 'archive')
+        if (p.action === 'archive' && p.target === profileId)
           s.data.archive = readArchive(s.data).filter((a) => a.profileId !== profileId)
         if (p.action === 'document' && p.target) removeDocument(s.data, p.target)
         if (p.action === 'boost' && p.target)
@@ -55,7 +55,12 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
     )
   }
   return (
-    <DialogSheet variant="delete" title={p.title} action={p.label} onConfirm={accept}>
+    <DialogSheet
+      variant={p.action === 'archive' ? 'archive' : 'delete'}
+      title={p.title}
+      action={p.label}
+      onConfirm={accept}
+    >
       <p>{p.description}</p>
     </DialogSheet>
   )

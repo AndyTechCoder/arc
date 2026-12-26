@@ -653,14 +653,14 @@ export function observeEdits(fn: (before: Workspace, after: Workspace) => void) 
   edits.add(fn)
   return () => edits.delete(fn)
 }
-// A confirmed Profile transfer has no inverse that could bring the
-// original documents back. A prior positional undo must not cross it.
-export const profileTransfer = Symbol('profileTransfer')
-export function organize(label: string | typeof profileTransfer, edit: Edit, moved?: ID[]) {
+// Positional Undo must never revive a cleared archive or move a document
+// back across a Profile boundary without confirmation.
+export const irreversible = Symbol('irreversible')
+export function organize(label: string | typeof irreversible, edit: Edit, moved?: ID[]) {
   const before = state.data
-  commit(edit, label === profileTransfer ? undefined : label, moved)
+  commit(edit, label === irreversible ? undefined : label, moved)
   if (before !== state.data) {
-    if (label === profileTransfer) past.length = future.length = 0
+    if (label === irreversible) past.length = future.length = 0
     for (const fn of edits) fn(before, state.data)
   }
 }

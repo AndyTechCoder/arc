@@ -1,7 +1,9 @@
 import { readArchive } from '../../shared/archivePatches'
-import { textIcon } from '../../shared/symbols'
+import { SymbolMark } from '../common/SymbolMark'
+import { ArchiveMark } from '../common/ArchiveMark'
+import { DialogSheet } from '../common/DialogSheet'
 import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { ArrowLeft, Gift, PackageOpen, Undo2, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Gift, Undo2, Trash2, X } from 'lucide-react'
 import { downloadMatches, type DownloadCursor } from '../../shared/downloads'
 import type { ArchiveEntry, Download } from '../../shared/types'
 import { activePage, titleOf } from '../../shared/workspace'
@@ -75,6 +77,41 @@ export function Empty({
 
 type Filter = { query: string; choices: string[] }
 
+function EmptyArchive({ query }: { query: string }) {
+  const [more, explain] = useState(false)
+  const close = () => explain(false)
+  return (
+    <>
+      <Empty icon={<ArchiveMark size={60} />} title={query ? 'No matching tabs' : undefined}>
+        {query ? (
+          'Try another search or filter.'
+        ) : (
+          <>
+            Hover your mouse over a tab and press the × to archive it.
+            <button className="archive-learn" onClick={() => explain(true)}>
+              Learn more
+            </button>
+          </>
+        )}
+      </Empty>
+      {more && (
+        <DialogSheet
+          variant="info"
+          title="Archived Tabs"
+          action="Done"
+          onCancel={close}
+          onConfirm={close}
+        >
+          <p>
+            Closed Today tabs go to the Archive. Click a title to preview a page or use the arrow to
+            restore it. You can change when inactive tabs are archived in Settings under Profiles.
+          </p>
+        </DialogSheet>
+      )}
+    </>
+  )
+}
+
 const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
   const archive = useUI((s) => s.data.archive)
   const profile = useUI((s) => current(s).profile.id)
@@ -108,17 +145,7 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
     if (answer === 'restore') restoreEntry(entry.id)
     if (answer === 'remove') remove(entry.id)
   }
-  if (!items.length)
-    return (
-      <Empty
-        icon={<PackageOpen size={40} />}
-        title={query || choices.length ? 'No matching tabs' : 'Nothing here yet!'}
-      >
-        {query || choices.length
-          ? 'Try another search or filter.'
-          : 'Come back after you’ve closed a few tabs.'}
-      </Empty>
-    )
+  if (!items.length) return <EmptyArchive query={query} />
   return (
     <ArchiveRows key={JSON.stringify([profile, query, choices])} items={items} day={day}>
       {(item) => {
@@ -282,16 +309,21 @@ function Filters({
   close: () => void
 }) {
   const state = useUI()
-  function chip(id: string, label: string) {
+  function chip(id: string, label: string, icon?: string) {
     const active = choices.includes(id)
     return (
       <button
         key={id}
         aria-pressed={active}
         className="filter-chip"
-        onClick={() => change(active ? choices.filter((c) => c !== id) : [...choices, id])}
+        onClick={() => {
+          if (active) return change(choices.filter((c) => c !== id))
+          const opposite = archive && (id === 'auto' ? 'manual' : id === 'manual' ? 'auto' : undefined)
+          change([...choices.filter((c) => c !== opposite), id])
+        }}
       >
-        {label}
+        {icon && <SymbolMark icon={icon} size={13} />}
+        <span className="truncate">{label}</span>
       </button>
     )
   }
@@ -300,7 +332,14 @@ function Filters({
       <div className="row">
         <strong>{archive ? 'Filter Archived Tabs' : 'Filter Downloads…'}</strong>
         <i className="spacer" />
-        <button onClick={close}>Done</button>
+        {!!choices.length && archive && (
+          <button className="clear-choices" onClick={() => change([])}>
+            Reset Filters
+          </button>
+        )}
+        <button className="filters-done" onClick={close}>
+          Done
+        </button>
       </div>
       {archive ? (
         <>
@@ -314,7 +353,7 @@ function Filters({
             {chip('little', 'Little Arc')}
             {state.data.spaces
               .filter((space) => space.profileId === current(state).profile.id)
-              .map((sp) => chip(sp.id, (textIcon(sp.icon) + ' ' + sp.name).trim()))}
+              .map((sp) => chip(sp.id, sp.name, sp.icon))}
           </div>
         </>
       ) : (
@@ -325,7 +364,7 @@ function Filters({
           </div>
         </>
       )}
-      {!!choices.length && (
+      {!!choices.length && !archive && (
         <button className="filter-reset" onClick={() => change([])}>
           Reset Filters
         </button>

@@ -3,16 +3,7 @@ import { Info, Plus } from 'lucide-react'
 import { closeItem, moveItems, newProfile, newSpace, selectTab, tabsIn } from '../../shared/workspace'
 import { emptyTheme as startTheme } from '../../shared/themes'
 import type { ID, Theme } from '../../shared/types'
-import {
-  current,
-  get,
-  hidePanel,
-  organize,
-  profileTransfer,
-  selectInWindow,
-  update,
-  useUI,
-} from '../store'
+import { current, get, hidePanel, organize, irreversible, selectInWindow, update, useUI } from '../store'
 import { IconButton } from '../common/Controls'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { WindowHeader } from '../browser/Toolbar'
@@ -125,7 +116,7 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
       setCreating(false)
       return
     }
-    organize(approval ? profileTransfer : 'New Space', (d) => {
+    organize(approval ? irreversible : 'New Space', (d) => {
       const profile = newAccount
         ? newProfile(profileName.trim())
         : d.data.profiles.find((p) => p.id === profileId)

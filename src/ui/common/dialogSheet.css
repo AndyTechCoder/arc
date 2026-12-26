@@ -68,6 +68,20 @@
   align-items: center;
   gap: 11px;
 }
+.dialog-sheet.archive .sheet-art {
+  width: 62px;
+  margin-left: 0;
+  justify-content: center;
+  background: #e7e9f2;
+  border-radius: 14px;
+  corner-shape: var(--continuous);
+}
+.dialog-sheet.archive.night .sheet-art {
+  background: #393e59;
+}
+.dialog-sheet.archive .sheet-submit {
+  width: 141px;
+}
 .sheet-art .sheet-app {
   width: 63px;
   height: 63px;
@@ -192,6 +206,9 @@
 }
 .dialog-sheet.delete.night .sheet-submit {
   --sheet-primary-lip: #41232a;
+}
+.dialog-sheet.archive.delete .sheet-submit {
+  --sheet-primary: #f73813;
 }
 .sheet-actions kbd {
   display: grid;

@@ -8,6 +8,7 @@ import {
   type SheetChoice,
 } from '../../shared/bridge'
 import { dismiss, notifyError, request, useUI } from '../store'
+import { ArchiveMark } from './ArchiveMark'
 import './dialogSheet.css'
 
 type Install = Extract<SheetRequest, { kind: 'install' }>
@@ -17,6 +18,7 @@ interface Props {
     | 'profileMove'
     | 'install'
     | 'delete'
+    | 'archive'
     | 'rename'
     | 'export'
     | 'previews'
@@ -57,6 +59,12 @@ function Illustration({
   extension,
 }: Pick<Props, 'variant' | 'extension'> & { dark: boolean }) {
   const icon = useUI((s) => s.data.settings.icon)
+  if (variant === 'archive')
+    return (
+      <div className="sheet-art" aria-hidden="true">
+        <ArchiveMark />
+      </div>
+    )
   if (variant === 'profileMove')
     return (
       <svg className="move-profile-mark" aria-hidden="true" width="62" height="62" viewBox="0 0 62 62">
@@ -181,7 +189,9 @@ export function DialogSheet({
     <dialog
       ref={ref}
       aria-label={title}
-      className={'dialog-sheet ' + variant + (dark ? ' night' : '')}
+      className={
+        'dialog-sheet ' + variant + (variant === 'archive' ? ' delete' : '') + (dark ? ' night' : '')
+      }
       onCancel={(e) => {
         e.preventDefault()
         onCancel()

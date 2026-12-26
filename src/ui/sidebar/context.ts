@@ -18,7 +18,7 @@ import {
   current,
   get,
   organize,
-  profileTransfer,
+  irreversible,
   present,
   request,
   selectInWindow,
@@ -175,7 +175,7 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     if (!target || target.id === space.profileId) return
     const approval = await approveProfileMove([id], target.name, 'profile')
     if (!approval) return
-    organize(profileTransfer, (d) => {
+    organize(irreversible, (d) => {
       if (!approval.valid() || d.data.profiles.find((p) => p.id === target.id)?.name !== target.name)
         return
       if (changeFavoriteProfile(d.data, id, target.id) && approval.skip)

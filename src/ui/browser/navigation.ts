@@ -55,7 +55,7 @@ import {
   liveViews,
   notifyError,
   organize,
-  profileTransfer,
+  irreversible,
   pageById,
   present,
   libraryDestination,
@@ -518,13 +518,7 @@ export function openURL(
   const created = options.page && !changeProfile ? { ...options.page } : pageFor(url, options.title)
   let addedId = ''
   organize(
-    changeProfile
-      ? profileTransfer
-      : split
-        ? 'Add Split View'
-        : promoting
-          ? 'Open Peek in Tab'
-          : 'New Tab',
+    changeProfile ? irreversible : split ? 'Add Split View' : promoting ? 'Open Peek in Tab' : 'New Tab',
     (s) => {
       if (changeProfile) {
         if (
@@ -1425,7 +1419,7 @@ export async function moveTo(ids: ID[], dest: Position, follow = false, reveal =
   let moved = false
   organize(
     changesProfile
-      ? profileTransfer
+      ? irreversible
       : dest.zone === 'favorites'
         ? 'Favorite Tab'
         : ids.length === 1 && locate(data, ids[0], spaceId)?.zone === 'favorites'
