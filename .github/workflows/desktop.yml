@@ -321,12 +321,12 @@ jobs:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test siteDetails.spec.ts site.spec.ts captureText.spec.ts tooltip.spec.ts sidebarDetails.spec.ts todayGroups.spec.ts spaceMenu.spec.ts \
-            handoff.spec.ts sidebarSelection.spec.ts peek.spec.ts extensionPins.spec.ts profileMove.spec.ts libraryMedia.spec.ts arcSwitch.spec.ts \
-            settings.spec.ts routing.spec.ts splitLayout.spec.ts littleSearch.spec.ts downloadProgress.spec.ts library.spec.ts unload.spec.ts \
-            windows.spec.ts edgeDrag.spec.ts dock.spec.ts libraryRail.spec.ts sidebarInput.spec.ts commandActions.spec.ts boostPreview.spec.ts \
-            boostTint.spec.ts media.spec.ts incognito.spec.ts \
-            -g 'siteDetails.spec.ts|site.spec.ts|captureText.spec.ts|tooltip.spec.ts|sidebarDetails.spec.ts|todayGroups.spec.ts|spaceMenu.spec.ts|handoff.spec.ts|sidebarSelection.spec.ts|peek.spec.ts|extensionPins.spec.ts|profileMove.spec.ts|libraryMedia.spec.ts|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|shortcut details keep|the last Space|a Peek crossing|Split View|history|welcome|a direct URL has|Media swipe|on a Library Space card|a Little Arc move|a Blank Window asks|dragging a Library row|native Little Arc close|a new window inherits|holding a lifted tab|eighty Spaces|Library tile background|Shift-wheel|Actions scrolls|preview|Size|automatic|private badge' \
+          node_modules/.bin/playwright test themePanel.spec.ts themeTexture.spec.ts siteDetails.spec.ts site.spec.ts captureText.spec.ts tooltip.spec.ts sidebarDetails.spec.ts \
+            todayGroups.spec.ts spaceMenu.spec.ts handoff.spec.ts sidebarSelection.spec.ts peek.spec.ts extensionPins.spec.ts profileMove.spec.ts \
+            libraryMedia.spec.ts arcSwitch.spec.ts settings.spec.ts routing.spec.ts splitLayout.spec.ts littleSearch.spec.ts downloadProgress.spec.ts \
+            library.spec.ts unload.spec.ts windows.spec.ts edgeDrag.spec.ts dock.spec.ts libraryRail.spec.ts sidebarInput.spec.ts \
+            commandActions.spec.ts boostPreview.spec.ts boostTint.spec.ts media.spec.ts incognito.spec.ts \
+            -g 'themePanel.spec.ts|themeTexture.spec.ts|siteDetails.spec.ts|site.spec.ts|captureText.spec.ts|tooltip.spec.ts|sidebarDetails.spec.ts|todayGroups.spec.ts|spaceMenu.spec.ts|handoff.spec.ts|sidebarSelection.spec.ts|peek.spec.ts|extensionPins.spec.ts|profileMove.spec.ts|libraryMedia.spec.ts|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|shortcut details keep|the last Space|a Peek crossing|Split View|history|welcome|a direct URL has|Media swipe|on a Library Space card|a Little Arc move|a Blank Window asks|dragging a Library row|native Little Arc close|a new window inherits|holding a lifted tab|eighty Spaces|Library tile background|Shift-wheel|Actions scrolls|preview|Size|automatic|private badge' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
