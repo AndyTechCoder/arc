@@ -49,8 +49,9 @@ export const ReloadIcon = (props: Shape) => (
   </Symbol>
 )
 export const IgnoreCacheIcon = (props: Shape) => (
-  <Symbol {...props}>
-    <path d="M11.15 4.1a6.35 6.35 0 1 0 5.73 6.32M8.2 1.1l3 3-3 3m4.2-6 3 3-3 3" />
+  <Symbol className="nav-glyph" {...props}>
+    <path d="M15.9 11.55a6.35 6.35 0 1 1-4-5.9" strokeWidth="1.55" />
+    <path d="M9.22 2.12l3.12 3.19-3.12 3.18M12.93 2.12l3.12 3.19-3.12 3.18" strokeWidth="1.55" />
   </Symbol>
 )
 export const LinkIcon = (props: Shape) => {

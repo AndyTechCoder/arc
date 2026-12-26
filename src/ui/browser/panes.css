@@ -283,9 +283,6 @@ webview {
   font-size: 13px;
   font-weight: 600;
   line-height: 16px;
-  letter-spacing: 0;
-}
-.app:not(.mac) .sad-tab {
   letter-spacing: -0.24px;
 }
 .sad-tab > div {

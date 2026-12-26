@@ -1,6 +1,7 @@
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, primary } from './browser'
+import { pick } from './nativeMenu'
 
 // Hand the response back to the test so timings describe the UI, independent
 // of network speed and Mac runner load.
@@ -243,6 +244,133 @@ test('Developer Mode follows a same-tab link at commit, before the document fini
     await expect(frame).toHaveAttribute('data-page', pageId!)
     result.end()
     await d.ready('New edition')
+  } finally {
+    server.close()
+  }
+})
+
+test('Reload stops immediately but draws the cross only after half a second on an ordinary page', async ({
+  desktop: d,
+}) => {
+  const server = await controlled()
+  const p = d.page
+  try {
+    await d.skip()
+    await d.open(server.url + '/rotate')
+    const first = await server.response('/rotate')
+    first.end('<!doctype html><title>Quarter Turn</title><body>First')
+    await d.ready('Quarter Turn')
+    const button = p.locator('.window-header .refresh-button')
+    const mark = button.locator('.reload-glyph')
+    const command = (id: string) => p.evaluate((id) => window.arc.request('command', { id }), id)
+    await command('devMode')
+    await expect(p.getByLabel('Reload Options')).toHaveCount(0)
+    await expect(mark).toHaveAttribute('data-icon', 'reload')
+    const trace = await button.evaluateHandle((button) => {
+      const events: { time: number; icon?: string; action: string | null }[] = []
+      new MutationObserver(() => {
+        const icon = button.querySelector<HTMLElement>('.reload-glyph')?.dataset.icon
+        events.push({ time: performance.now(), icon, action: button.getAttribute('aria-label') })
+      }).observe(button, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ['aria-label', 'data-icon'],
+      })
+      return events
+    })
+    await command('reload')
+    const pending = await server.response('/rotate')
+    await expect(button).toHaveAccessibleName('Stop Loading')
+    await expect(mark).toHaveAttribute('data-icon', 'stop')
+    const [active, cross] = await trace.jsonValue()
+    expect(active).toMatchObject({ action: 'Stop Loading', icon: 'reload' })
+    expect(cross).toMatchObject({ action: 'Stop Loading', icon: 'stop' })
+    expect(cross.time - active.time).toBeGreaterThanOrEqual(450)
+    pending.end('<!doctype html><title>Quarter Turn</title><body>Second')
+    await expect(button).toHaveAccessibleName('Reload')
+    await expect(mark).toHaveAttribute('data-icon', 'reload')
+    await command('reload')
+    const next = await server.response('/rotate')
+    await expect(button).toHaveAccessibleName('Stop Loading')
+    await button.click()
+    await expect.poll(() => next.destroyed).toBe(true)
+    await expect(mark).toHaveAttribute('data-icon', 'reload')
+    await trace.dispose()
+  } finally {
+    server.close()
+  }
+})
+
+test('Developer Mode keeps its arrow during a request and turns twice when ignoring cache', async ({
+  desktop: d,
+}, info) => {
+  const server = await controlled()
+  const p = d.page
+  try {
+    await d.skip()
+    await p.emulateMedia({ reducedMotion: 'no-preference' })
+    await d.open(server.url + '/turn')
+    const ready = await server.response('/turn')
+    ready.end('<!doctype html><title>Clockwise</title><body>Ready')
+    await d.ready('Clockwise')
+    const rail = p.locator('.window-header')
+    const button = rail.locator('.refresh-button')
+    const mark = button.locator('.reload-glyph')
+    await button.click()
+    const ordinary = await server.response('/turn')
+    await expect(button).toHaveAccessibleName('Stop Loading')
+    await p.waitForTimeout(650)
+    await expect(mark).toHaveAttribute('data-icon', 'reload')
+    await expect(mark.locator('.reload-cross')).toHaveCount(0)
+    ordinary.end('<!doctype html><title>Clockwise</title><body>One')
+    await expect(button).toHaveAccessibleName('Reload')
+    const trace = await rail.evaluateHandle((rail) => {
+      const turns: { from: string; to: string; easing: string; duration: number }[] = []
+      rail.addEventListener('transitionrun', (evt) => {
+        const e = evt as TransitionEvent
+        if (e.propertyName !== 'rotate' || !(e.target instanceof Element)) return
+        const turning = e.target
+          .getAnimations()
+          .find((a) => a instanceof CSSTransition && a.transitionProperty === 'rotate')
+        if (!(turning?.effect instanceof KeyframeEffect)) return
+        const frames = turning.effect.getKeyframes()
+        const timing = turning.effect.getComputedTiming()
+        turns.push({
+          from: String(frames[0].rotate),
+          to: String(frames.at(-1)?.rotate),
+          easing: timing.easing ?? '',
+          duration: Number(timing.duration),
+        })
+      })
+      return turns
+    })
+    await pick(d, button, ['Refresh (Ignore Cache)'])
+    const held = await server.response('/turn')
+    await expect(button).toHaveAccessibleName('Stop Loading')
+    await expect(mark).toHaveAttribute('data-icon', 'double')
+    const arrow = mark.locator('.reload-arrow')
+    await expect(arrow).toHaveCSS('rotate', '360deg')
+    await d.snap(info.outputPath('ignore-cache.png'))
+    await button.click()
+    await expect.poll(() => held.destroyed).toBe(true)
+    await expect(arrow).toHaveCSS('rotate', '0deg')
+    const turns = await trace.jsonValue()
+    expect(turns).toHaveLength(2)
+    expect(turns[0]).toMatchObject({ from: '0deg', to: '360deg', duration: 650 })
+    expect(turns[1]).toMatchObject({ from: '360deg', to: '0deg', duration: 650 })
+    const samples = turns[0].easing
+      .slice(7, -1)
+      .split(',')
+      .map((x) => parseFloat(x))
+    expect(360 * Math.max(...samples)).toBeCloseTo(392, 0)
+    expect(turns[1].easing).toBe(turns[0].easing)
+    await trace.dispose()
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await button.click()
+    const reduced = await server.response('/turn')
+    await expect(arrow).toHaveCSS('transition-duration', '0s')
+    await button.click()
+    await expect.poll(() => reduced.destroyed).toBe(true)
   } finally {
     server.close()
   }

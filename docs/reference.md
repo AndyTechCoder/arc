@@ -1988,3 +1988,9 @@ Arc 1.178.2 includes the labels `autoPIPOnAppSwitchDisabled` and `autoPictureInP
 The first [Arc capture in #2360](https://github.com/crabrowser/cra/issues/2360) has an 811 × 649 pt page. The background is #222222. The eye pixels center 68 pt above the page center. The reload line spans 227 pt, centered 82 pt below the page center. The final digit of the process code ends about 20 pt from the right edge. The earlier placeholder used the ordinary page color and stacked the code under the message.
 
 The reconstruction uses a 96 pt face height, 64 pt gap and 16 pt line. It keeps the actual exit code reported by Electron. The fixed charcoal background in light appearance and the short-pane fallback are inferred. End the background tab from Task Manager, reload it by link and go Back. In a split, press ⌘R after selecting the stopped pane and check the other pane’s draft survives.
+
+### 0.40.0 · Reload and Stop
+
+The original Mac recordings in [#942](https://github.com/crabrowser/cra/issues/942) and the [refresh discussion](https://github.com/crabrowser/cra/issues/1733) show separate hit targets for Reload and its menu. In the 262 pt sidebar the 19 × 32 pt button starts at (223, 8), followed by the 14 × 32 pt chevron. The double arrow gets a wider target. The menu opens at the click location.
+
+On a regular page Stop works immediately. Its cross appears after half a second and springs back to the arrow on completion. In Developer Mode, the single arrow stays visible. With Ignore Cache the double arrow turns on both edges of loading. A fit to twelve recorded turns gave a 0.395 s response and 0.61 damping fraction, reaching about 392° at 245 ms. The return is slightly bouncier in the recording. The reconstruction shares one curve across both directions and suppresses travel under Reduce Motion.
