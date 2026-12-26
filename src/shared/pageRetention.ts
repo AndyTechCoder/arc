@@ -3,6 +3,7 @@ import { documentURL, webURL } from './urls'
 import type { ID, Tab, Workspace } from './types'
 
 interface Runtime {
+  autoDiscardable?: boolean
   profileId: ID
   lastUsed: number
 }
@@ -137,6 +138,7 @@ export function pagesToSleep(
         !runtime ||
         runtime.profileId !== owner ||
         runtime.lastUsed > before ||
+        runtime.autoDiscardable === false ||
         keepAlive(page.url, rules.get(owner))
       )
         continue

@@ -365,33 +365,6 @@ jobs:
             launchctl bootstrap "$gui" "$source"
             exit 1
           fi
-      - name: Check native file icons, alerts and chooser without Electron
-        timeout-minutes: 3
-        run: |
-          cat >"$RUNNER_TEMP/TestAppKit.swift" <<'SWIFT'
-          import AppKit
-          import UniformTypeIdentifiers
-          let app = NSApplication.shared
-          app.setActivationPolicy(.accessory)
-          let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
-            var start = Date()
-            let icon = NSWorkspace.shared.icon(for: .plainText)
-            print("Text icon", icon.size, Date().timeIntervalSince(start))
-            start = Date()
-            let alert = NSAlert()
-            print("Alert", alert.messageText, Date().timeIntervalSince(start))
-            start = Date()
-            let choose = NSOpenPanel()
-            print("Open panel", type(of: choose), Date().timeIntervalSince(start))
-            start = Date()
-            let save = NSSavePanel()
-            print("Save panel", type(of: save), Date().timeIntervalSince(start))
-            exit(0)
-          }
-          app.run()
-          SWIFT
-          swiftc "$RUNNER_TEMP/TestAppKit.swift" -o "$RUNNER_TEMP/TestAppKit"
-          python3 -c 'import subprocess,os; subprocess.run([os.environ["RUNNER_TEMP"] + "/TestAppKit"], timeout=32, check=True)'
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -402,10 +375,29 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Exercise all Save Page formats, dismissal and real alerts
-        timeout-minutes: 8
+      - name: Check Electron SQLite and the Mac checkpoint worker
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
         run: |
-          node_modules/.bin/playwright test savePage.spec.ts pageDialogs.spec.ts --retries=0 --output=test-detail
+          node_modules/.bin/electron -p "'SQLite ' + process.versions.sqlite"
+          node_modules/.bin/electron --import tsx --test tests/stress/checkpoint.test.ts
+      - name: Check native alerts with and without icons, the chooser, tray motion and sidebar
+        if: ${{ !cancelled() }}
+        timeout-minutes: 14
+        env:
+          ARC_DETAIL_SAMPLES: '1'
+        run: |
+          node_modules/.bin/playwright test savePage.spec.ts pageDialogs.spec.ts spaceMenu.spec.ts downloads.spec.ts \
+            -g 'pageDialogs.spec.ts|savePage.spec.ts|iconless Space names|one spring|a direct URL|under the thumbnail|unviewed completed|a tucked sidebar|the four most recent' \
+            --retries=0 --output=test-detail
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
+        with:
+          name: macOS-native-questions
+          path: |
+            test-detail/**/*.png
+            test-detail/**/error-context.md
+          retention-days: 4
 
   # Keep a single interactive desktop per suite. Separate native hosts
   # limit the work lost when a hosted Mac disconnects mid-run.

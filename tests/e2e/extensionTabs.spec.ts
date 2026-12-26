@@ -932,3 +932,350 @@ test('an extension cannot redirect a search into another Profile and worker call
   expect(await worker({ text: 'query' })).toMatch(/No active browser/)
   expect(await d.guest('location.href')).toBe(d.url + 'content-sample')
 })
+test('per-tab zoom keeps a live sibling at the site setting and returns to it on a new document', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const ratio = () => d.guest<number>('devicePixelRatio')
+  const baseline = await ratio()
+  const origin = new URL(d.url).origin
+  const recorded = async () => (await d.snapshot()).profiles[0].sites[origin]?.zoom
+  const { first, other } = await options.evaluate(async (url) => {
+    const first = (await chrome.tabs.query({ active: true }))[0].id!
+    await chrome.tabs.setZoom(first, 1.25)
+    const other = (await chrome.tabs.create({ active: false, url })).id!
+    return { first, other }
+  }, d.url + 'next')
+  const applied = (id: number) =>
+    d.app.evaluate(({ webContents }, id) => webContents.fromId(id)?.getZoomFactor(), id)
+  const read = (id = first) =>
+    options.evaluate(
+      async (id) => [await chrome.tabs.getZoom(id), await chrome.tabs.getZoomSettings(id)],
+      id,
+    )
+  const site = { mode: 'automatic', scope: 'per-origin', defaultZoomFactor: 1 }
+  const scoped = { ...site, scope: 'per-tab' }
+  await expect.poll(() => applied(other)).toBeCloseTo(1.25, 4)
+  await options.evaluate(async (id) => {
+    await chrome.tabs.setZoomSettings(id, { scope: 'per-tab' })
+    await chrome.tabs.setZoom(id, 1.5)
+  }, first)
+  expect(await read()).toEqual([1.5, scoped])
+  await expect.poll(ratio).toBeCloseTo(baseline * 1.5, 3)
+  expect(await read(other)).toEqual([1.25, site])
+  expect(await applied(other)).toBeCloseTo(1.25, 4)
+  await focusNativeWindow(d, d.page)
+  await applicationAction(d, 'zoomIn')
+  await expect.poll(ratio).toBeCloseTo(baseline * 1.75, 3)
+  expect(await recorded()).toBe(1.25)
+  await options.evaluate((id) => chrome.tabs.setZoom(id, 0.9), other)
+  await expect.poll(() => applied(other)).toBeCloseTo(0.9, 4)
+  expect(await ratio()).toBeCloseTo(baseline * 1.75, 3)
+  await d.guest("history.pushState(null,'','#section')")
+  expect(await read()).toEqual([1.75, scoped])
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  await expect.poll(() => read()).toEqual([0.9, site])
+  await expect.poll(ratio).toBeCloseTo(baseline * 0.9, 3)
+  expect(await recorded()).toBe(0.9)
+  await options.evaluate(async (id) => {
+    await chrome.tabs.setZoomSettings(id, { scope: 'per-tab' })
+    await chrome.tabs.setZoom(id, 2)
+    await new Promise<void>((resolve) => chrome.tabs.setZoomSettings(id, {}, resolve))
+  }, first)
+  expect(await read()).toEqual([0.9, site])
+  expect(await applied(other)).toBeCloseTo(0.9, 4)
+  expect(await recorded()).toBe(0.9)
+})
+
+test('manual zoom reports requests once without magnifying and disabled zoom blocks further changes', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const ratio = () => d.guest<number>('devicePixelRatio')
+  const baseline = await ratio()
+  const origin = new URL(d.url).origin
+  const id = await options.evaluate(async () => {
+    const [active] = await chrome.tabs.query({ active: true })
+    const changes: unknown[] = []
+    chrome.tabs.onZoomChange.addListener((event) => changes.push(event))
+    Object.assign(globalThis, { changes })
+    await new Promise<void>((resolve) => chrome.tabs.setZoomSettings({ mode: 'manual' }, resolve))
+    await chrome.tabs.setZoom(1.25)
+    return active.id!
+  })
+  const manual = { mode: 'manual', scope: 'per-tab', defaultZoomFactor: 1 }
+  const disabled = { ...manual, mode: 'disabled' }
+  const read = () =>
+    options.evaluate(
+      async (id) => [await chrome.tabs.getZoom(id), await chrome.tabs.getZoomSettings(id)],
+      id,
+    )
+  const changes = () => options.evaluate(() => Reflect.get(globalThis, 'changes'))
+  const first = { tabId: id, oldZoomFactor: 1, newZoomFactor: 1.25, zoomSettings: manual }
+  await expect.poll(changes).toEqual([first])
+  expect(await ratio()).toBeCloseTo(baseline, 4)
+  await focusNativeWindow(d, d.page)
+  await applicationAction(d, 'zoomIn')
+  await expect.poll(read).toEqual([1.5, manual])
+  expect(await ratio()).toBeCloseTo(baseline, 4)
+  await options.evaluate(() => chrome.tabs.setZoomSettings({ mode: 'disabled' }))
+  expect(await read()).toEqual([1, disabled])
+  const enabled = () =>
+    d.app.evaluate(({ Menu }) =>
+      ['zoomIn', 'zoomOut', 'resetZoom'].map(
+        (id) => Menu.getApplicationMenu()?.getMenuItemById(id)?.enabled,
+      ),
+    )
+  await expect.poll(enabled).toEqual([false, false, false])
+  const failures = await options.evaluate(
+    async (id) =>
+      Promise.all(
+        [
+          chrome.tabs.setZoom(id, 1.5),
+          chrome.tabs.setZoomSettings(id, { mode: 'manual', scope: 'per-origin' }),
+          chrome.tabs.setZoomSettings(id, { mode: 'typo' }),
+          chrome.tabs.setZoomSettings(id, { scope: 'other' }),
+          chrome.tabs.setZoomSettings(-17, { scope: 'per-tab' }),
+        ].map((p) =>
+          p.then(
+            () => false,
+            () => true,
+          ),
+        ),
+      ),
+    id,
+  )
+  expect(failures).toEqual([true, true, true, true, true])
+  await expect
+    .poll(changes)
+    .toEqual([
+      first,
+      { ...first, oldZoomFactor: 1.25, newZoomFactor: 1.5 },
+      { ...first, oldZoomFactor: 1.5, newZoomFactor: 1, zoomSettings: disabled },
+    ])
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  expect(await read()).toEqual([1, disabled])
+  expect((await d.snapshot()).profiles[0].sites[origin]?.zoom).toBeUndefined()
+  await options.evaluate(() => chrome.tabs.setZoomSettings({}))
+  await expect.poll(enabled).toEqual([true, true, true])
+  await applicationAction(d, 'zoomOut')
+  await expect.poll(ratio).toBeCloseTo(baseline * 0.9, 3)
+})
+
+test('a worker can control manual zoom on a background tab with a nonstandard Profile default', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(
+    d,
+    false,
+    `chrome.runtime.onMessage.addListener(({id,mode},_,send)=>{
+    chrome.tabs.setZoomSettings(id,{mode},async ()=>{
+      try {
+        if(mode==='manual')await chrome.tabs.setZoom(id,2)
+        send([await chrome.tabs.getZoomSettings(id),await chrome.tabs.getZoom(id)])
+      } catch(e){send(String(e))}
+    })
+    return true
+  })`,
+  )
+  const id = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0].id!)
+  const physical = () =>
+    d.app.evaluate(({ webContents }, id) => webContents.fromId(id)?.getZoomFactor(), id)
+  await options.evaluate((id) => chrome.tabs.setZoom(id, 1.25), id)
+  await focusNativeWindow(d, d.page)
+  await d.open('arc://settings/appearance')
+  const control = d.page.getByRole('combobox', { name: 'Page zoom' })
+  await control.selectOption({ label: '90%' })
+  await expect
+    .poll(() =>
+      options.evaluate(async (id) => (await chrome.tabs.getZoomSettings(id)).defaultZoomFactor, id),
+    )
+    .toBe(0.9)
+  const set = (mode: string) =>
+    options.evaluate((args) => chrome.runtime.sendMessage(args), { id, mode })
+  const base = { scope: 'per-tab', defaultZoomFactor: 0.9 }
+  expect(await set('manual')).toEqual([{ ...base, mode: 'manual' }, 2])
+  await expect.poll(physical).toBeCloseTo(0.9, 4)
+  expect(await set('disabled')).toEqual([{ ...base, mode: 'disabled' }, 0.9])
+  await control.selectOption({ label: '110%' })
+  await expect.poll(physical).toBeCloseTo(1.1, 4)
+  expect(await options.evaluate((id) => chrome.tabs.getZoom(id), id)).toBe(1.1)
+  await set('automatic')
+  await expect.poll(physical).toBeCloseTo(1.25, 4)
+  await expect(control).toBeVisible()
+})
+
+test('temporary zoom travels with a live tab and disabling the extension restores normal magnification', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Live transfers require a native view')
+  const options = await notebook(d)
+  const main = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  const ext = new URL(options.url()).hostname
+  await focusNativeWindow(d, main)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const baseline = await d.guest<number>('devicePixelRatio')
+  const id = await options.evaluate(async () => {
+    const [active] = await chrome.tabs.query({ active: true })
+    await chrome.tabs.setZoomSettings(active.id!, { scope: 'per-tab' })
+    await chrome.tabs.setZoom(active.id!, 1.75)
+    return active.id!
+  })
+  const ratio = () => d.guest<number>('devicePixelRatio')
+  await expect.poll(ratio).toBeCloseTo(baseline * 1.75, 4)
+  const opening = d.app.waitForEvent('window')
+  await options.evaluate((tabId) => chrome.windows.create({ tabId }), id)
+  d.page = await opening
+  await d.ready('Italian Gardens')
+  await expect
+    .poll(() =>
+      options.evaluate(
+        async (id) => [await chrome.tabs.getZoom(id), (await chrome.tabs.getZoomSettings(id)).scope],
+        id,
+      ),
+    )
+    .toEqual([1.75, 'per-tab'])
+  expect(await ratio()).toBeCloseTo(baseline * 1.75, 4)
+  await main.evaluate((args) => window.arc.request('extensions', { ...args, op: 'disable' }), {
+    id: ext,
+    profileId,
+  })
+  await expect.poll(ratio).toBeCloseTo(baseline, 4)
+  expect(Object.values((await d.snapshot()).profiles[0].sites).every((s) => s.zoom === undefined)).toBe(
+    true,
+  )
+})
+
+test('a queued zoom change obeys the mode requested immediately before it', async ({ desktop: d }) => {
+  const options = await notebook(d)
+  const result = await options.evaluate(async () => {
+    const [active] = await chrome.tabs.query({ active: true })
+    const id = active.id!
+    const send = (mode: string, factor: number) =>
+      Promise.all([
+        chrome.tabs.setZoomSettings(id, { mode, scope: 'per-tab' }).then(
+          () => true,
+          () => false,
+        ),
+        chrome.tabs.setZoom(id, factor).then(
+          () => true,
+          () => false,
+        ),
+      ])
+    const locked = await send('disabled', 1.25)
+    const free = await send('automatic', 1.5)
+    return { locked, free, zoom: await chrome.tabs.getZoom(id) }
+  })
+  expect(result).toEqual({ locked: [true, false], free: [true, true], zoom: 1.5 })
+})
+
+test('autoDiscardable protects just one live tab from Memory Saver until the extension releases it', async ({
+  desktop: d,
+}) => {
+  const main = d.page
+  await main.clock.install({ time: Date.now() })
+  await main.reload()
+  const options = await notebook(d)
+  const id = await options.evaluate(async () => {
+    const [active] = await chrome.tabs.query({ active: true })
+    const flags: boolean[][] = []
+    chrome.tabs.onUpdated.addListener((tabId, changed, tab) => {
+      if (tabId === active.id && changed.autoDiscardable !== undefined)
+        flags.push([changed.autoDiscardable, tab.autoDiscardable])
+    })
+    Object.assign(globalThis, { flags })
+    return active.id!
+  })
+  const kept = () =>
+    options.evaluate(async () => (await chrome.tabs.query({ autoDiscardable: false })).map((t) => t.id))
+  const flags = () => options.evaluate(() => Reflect.get(globalThis, 'flags'))
+  const update = (autoDiscardable: boolean) =>
+    options.evaluate(
+      async ({ id, autoDiscardable }) =>
+        (await chrome.tabs.update(id, { autoDiscardable }))?.autoDiscardable,
+      { id, autoDiscardable },
+    )
+  expect(await kept()).toEqual([])
+  expect(await update(false)).toBe(false)
+  expect(await update(false)).toBe(false)
+  await expect.poll(kept).toEqual([id])
+  await expect.poll(flags).toEqual([[false, false]])
+  await focusNativeWindow(d, main)
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  expect(await kept()).toEqual([id])
+  await d.guest("window.liveNote='retained'")
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const count = () => options.evaluate(async () => (await chrome.tabs.query({})).length)
+  await expect.poll(count).toBe(3)
+  await main.clock.fastForward(31 * 60_000)
+  await expect.poll(count).toBe(2)
+  expect(await kept()).toEqual([id])
+  expect(
+    await d.app.evaluate(
+      ({ webContents }, id) => webContents.fromId(id)?.executeJavaScript('liveNote'),
+      id,
+    ),
+  ).toBe('retained')
+  expect(await update(true)).toBe(true)
+  await expect.poll(flags).toEqual([
+    [false, false],
+    [true, true],
+  ])
+  await expect.poll(kept).toEqual([])
+  await main.clock.fastForward(2 * 60_000)
+  await expect.poll(count).toBe(1)
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(3)
+})
+
+test('a live tab keeps its Memory Saver choice while changing windows and releases it on extension removal', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Live transfers require a native view')
+  const options = await notebook(d)
+  const main = d.page
+  await focusNativeWindow(d, main)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const id = await options.evaluate(async () => {
+    const [active] = await chrome.tabs.query({ active: true })
+    await new Promise<void>((resolve) =>
+      chrome.tabs.update(active.id!, { autoDiscardable: false }, () => resolve()),
+    )
+    return active.id!
+  })
+  const opening = d.app.waitForEvent('window')
+  await options.evaluate((tabId) => chrome.windows.create({ tabId }), id)
+  d.page = await opening
+  await d.ready('Italian Gardens')
+  await expect
+    .poll(() => options.evaluate(async (id) => (await chrome.tabs.get(id)).autoDiscardable, id))
+    .toBe(false)
+  const profileId = (await d.snapshot()).profiles[0].id
+  const ext = new URL(options.url()).hostname
+  await main.evaluate((args) => window.arc.request('extensions', { ...args, op: 'disable' }), {
+    profileId,
+    id: ext,
+  })
+  const next = await main.evaluate(
+    async (args) => {
+      await window.arc.request('extensions', { ...args, op: 'enable' })
+      await window.arc.request('extensions', { ...args, op: 'options' })
+      return args.id
+    },
+    { id: ext, profileId },
+  )
+  const reopened = () =>
+    d.app.windows().find((p) => p.url() === 'chrome-extension://' + next + '/options.html')
+  await expect.poll(() => !!reopened()).toBe(true)
+  await expect
+    .poll(() => reopened()?.evaluate(async (id) => (await chrome.tabs.get(id)).autoDiscardable, id))
+    .toBe(true)
+})

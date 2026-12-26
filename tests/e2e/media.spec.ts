@@ -996,6 +996,9 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
   await p.mouse.move(656, 400)
   const reminder = p.getByRole('status').filter({ hasText: 'To exit full screen' })
   await expect(reminder).toBeVisible()
+  // Verify the transient notice before asking the window server for
+  // two captures. Under load it can expire while it writes the PNG.
+  await expect(reminder).toHaveAccessibleName('To exit full screen, press Escape.')
   await expect.poll(() => reminder.evaluate((el) => el.matches(':popover-open'))).toBe(true)
   await expect(p.getByRole('dialog', { name: 'Browser controls' })).not.toBeVisible()
   await expect.poll(() => reminder.boundingBox()).toMatchObject({ y: 8, height: 42 })
@@ -1009,7 +1012,6 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
     })
     .toBeGreaterThan(8)
   await d.snap(info.outputPath('movie-escape.png'))
-  await expect(reminder).toHaveAccessibleName('To exit full screen, press Escape.')
   expect(await d.guest('document.hasFocus() && document.fullscreenElement === movie')).toBe(true)
   const stamp = await d.guest<number>('movie.currentTime')
   await d.guestKey('S', [primary])

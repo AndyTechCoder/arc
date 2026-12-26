@@ -3,12 +3,14 @@ import { appKit } from './appKit'
 import { macEditing } from './editMenu'
 import { showSpaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
-import { hostOfGuest } from './windows'
+import { hostOfGuest, partition } from './windows'
+import { actionEnabled, activeExtensionTab } from './extensionButtons'
 import { focusedFrameState } from './fullscreen'
 import {
   app,
   Menu,
   MenuItem,
+  session,
   webContents,
   nativeImage,
   clipboard,
@@ -259,7 +261,18 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
     const key = suggested.get(ext.id)
     const click = () => {
       const ctx = focusedBrowser()
-      if (ctx && currentExtensions(ctx).includes(ext)) send(ctx, 'extensionAction', ext.id)
+      if (!ctx || !prefs || !currentExtensions(ctx).includes(ext)) return
+      // An extension can enable itself while the renderer is waiting for
+      // its list. A disabled click must never become a future activation.
+      const ses = session.fromPartition(partition(prefs.id, false))
+      const guestId = activeExtensionTab(ses, ctx)?.id
+      if (ext.action && !actionEnabled(ses, ext.id, guestId)) return
+      send(ctx, 'extensionAction', {
+        id: ext.id,
+        profileId: prefs.id,
+        pageId: ctx.state.activePageId,
+        guestId,
+      })
     }
     if (key) extensionBindings.set(key, click)
     const icon = ext.icon && nativeImage.createFromDataURL(ext.icon)

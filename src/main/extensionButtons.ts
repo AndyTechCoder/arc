@@ -2,7 +2,21 @@ import type { Extension, Session } from 'electron'
 import type { WorkspaceStore } from './storage'
 import { extensionPage } from '../shared/extensionPanel'
 import { extensionHost, addExtensionMethod, handleBrowserRequest } from './extensionHost'
-import { fromGuest } from './windows'
+import { taskDocument } from './guestInfo'
+import { fromGuest, type WindowContext } from './windows'
+
+// The host's last selection can lag focus during a split or window move.
+// Keep actions and panels bound to the same live document.
+export function activeExtensionTab(ses: Session, ctx: WindowContext) {
+  const store = extensionHost(ses)?.ctx?.store
+  const page = ctx.state.activePageId
+  if (!page || !store) return
+  const current = store.getActiveTabFromWindow(ctx.window)
+  const matches = (guest: Electron.WebContents) =>
+    !guest.isDestroyed() && fromGuest(guest) === ctx && taskDocument(guest)?.pageId === page
+  if (current && matches(current)) return current
+  return [...store.tabs].find(matches)
+}
 
 function declares(ext?: Extension | null) {
   return ext?.manifest.manifest_version === 3 && !!ext.manifest.action

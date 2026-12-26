@@ -209,7 +209,7 @@ test('imported translation pairs remain inactive until enabled and never rules d
         op: 'add',
         path: ['profiles', 0, 'translation'],
         value: {
-          suggestions: { fr: 'it', de: 'en' },
+          suggestions: { fr: 'it', de: 'en', es: '' },
           target: 'en',
           sites: ['blocked.example'],
         },
@@ -228,6 +228,12 @@ test('imported translation pairs remain inactive until enabled and never rules d
   await expect(enable).toBeVisible()
   expect((await rules())?.automatic).toBeUndefined()
   await web.getByLabel('Dismiss German to English').click()
+  await web.getByLabel('Enable Spanish to your preferred language').click()
+  await expect.poll(rules).toMatchObject({ automatic: { es: '' } })
+  await web.getByLabel('Translate into this language').selectOption('pt')
+  await expect.poll(rules).toMatchObject({ automatic: { es: '' }, target: 'pt' })
+  await web.getByLabel('Remove Spanish from automatically translated languages').click()
+  await web.getByLabel('Translate into this language').selectOption('en')
   await enable.click()
   await expect.poll(rules).toMatchObject({ automatic: { fr: 'it' }, suggestions: {} })
   await expect(web.getByRole('list', { name: 'Automatically translate these languages' })).toContainText(

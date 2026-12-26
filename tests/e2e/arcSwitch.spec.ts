@@ -18,10 +18,11 @@ import {
   writeArcFolder,
   addTabVisits,
   addRecentSwitches,
+  addCalendarFixture,
 } from '../arcSwitch'
 import { boostFolder } from '../arcBoostCache'
 import { garden } from '../chromiumHistory'
-import { applicationAction } from './nativeMenu'
+import { applicationAction, pick } from './nativeMenu'
 import { test, expect, type Desktop } from './browser'
 
 export async function folderPicker(d: Desktop, path: string) {
@@ -1357,4 +1358,141 @@ test('Stop during a large switch waits for rollback before an immediate second p
   }, chosen.ticket)
   expect(report).toMatchObject({ stage: 'done', report: { counts: { history: 60004 } } })
   expect((await d.snapshot()).profiles).toHaveLength(before.profiles.length + 2)
+})
+
+test('Switch restores the calendar choices of a sleeping Favorite without opening a service', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addCalendarFixture(root)
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const choices = dialog.getByRole('checkbox', { name: /Live Calendar settings/ })
+  const services = dialog.getByRole('checkbox', { name: /Mail and calendar previews/ })
+  await expect(choices).toBeChecked()
+  await expect(services).not.toBeChecked()
+  await services.click()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await dialog.getByText('What was copied').click()
+  await expect(dialog.locator('details > div').filter({ hasText: /Home · Default/ })).toContainText(
+    'Live Calendar settings (1)',
+  )
+  await button(d, 'Done').click()
+  const favorite = async () => {
+    const data = await d.snapshot()
+    return data.items[data.profiles[0].favorites[0]]
+  }
+  await expect
+    .poll(favorite)
+    .toMatchObject({ sleeping: true, calendar: { hover: false, countdown: false, lead: 5 } })
+  await d.restart()
+  const data = await d.snapshot()
+  expect(data.settings.googleCalendarPreview).toBe(true)
+  expect(data.settings.outlookCalendarPreview).toBe(false)
+  // The saved window opens on Client work, which uses the Outlook pin.
+  await d.page.locator('.space-dot').first().click()
+  const tile = d.page.locator('.favorite[data-item="' + data.profiles[0].favorites[0] + '"]')
+  await pick(d, tile, ['Live Calendar', 'Show Time to Next Meeting'])
+  await expect
+    .poll(favorite)
+    .toMatchObject({ sleeping: true, calendar: { hover: false, countdown: true, lead: 5 } })
+  await pick(d, tile, ['Live Calendar', 'Show Next Meeting Link', 'Two Minutes Before'])
+  await expect.poll(favorite).toMatchObject({ sleeping: true, calendar: { lead: 2 } })
+  expect((await d.snapshot()).profiles[1].favorites).toHaveLength(1)
+})
+
+test('Switch restores the last Library page without granting media access, then remembers a new choice after relaunch', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  await writeFile(
+    join(root, 'StorableLibrary.json'),
+    JSON.stringify({
+      lastSelectedHomePage: 'screenshotsAndCaptures',
+      folderToPermissions: { downloads: true },
+      hasEnabledMedia: true,
+    }),
+  )
+  await folderPicker(d, root)
+  const p = d.page
+  await p.getByLabel('Continue', { exact: true }).click()
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  await expect(dialog.getByRole('checkbox', { name: /Arc preferences/ })).toBeChecked()
+  await dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' }).click()
+  await expect(dialog.getByText('Last Library page · Media', { exact: true })).toBeVisible()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const open = () => d.page.getByRole('button', { name: 'Library', exact: true }).click()
+  const tile = (name: string) =>
+    d.page.locator('.library-rail').getByRole('button', { name, exact: true })
+  await open()
+  await expect(tile('Media')).toHaveAttribute('aria-pressed', 'true')
+  await expect(p.getByText('Your Media in the Library')).toBeVisible()
+  await tile('Easels').click()
+  await expect(tile('Easels')).toHaveAttribute('aria-pressed', 'true')
+  await d.restart()
+  await open()
+  await expect(tile('Easels')).toHaveAttribute('aria-pressed', 'true')
+  await tile('Media').click()
+  await expect(d.page.getByText('Your Media in the Library')).toBeVisible()
+})
+
+test('Switch previews Portrait Capture controls and restores them in the capture popover after restart', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const raw = `<plist version="1.0"><dict>
+    <key>portraitCaptureBackground</key><integer>1</integer>
+    <key>portraitCaptureColorPercentage</key><real>0.225</real>
+    <key>portraitCaptureHidesWatermark</key><true/>
+  </dict></plist>`
+  await writeFile(plist, raw)
+  await folderPicker(d, root)
+  const p = d.page
+  await p.getByLabel('Continue', { exact: true }).click()
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  await dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' }).click()
+  await expect(
+    dialog.getByText('Portrait Capture · Custom Color, Color slider 22.5%, Watermark off', {
+      exact: true,
+    }),
+  ).toBeVisible()
+  expect((await d.snapshot()).settings.portrait.watermark).toBe(true)
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  expect((await d.snapshot()).settings.portrait).toEqual({
+    mode: 'color',
+    value: 0.225,
+    watermark: false,
+  })
+  expect(await readFile(plist, 'utf8')).toBe(raw)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await applicationAction(d, 'portrait')
+  const portrait = d.page.locator('.portrait')
+  await expect(portrait.getByLabel('Watermark')).toHaveAttribute('aria-pressed', 'false')
+  await expect(portrait.getByLabel('Portrait Color')).toHaveValue('0.225')
+  await expect(portrait.getByLabel('Use Website Color')).toHaveAttribute('aria-pressed', 'false')
+  await portrait.getByLabel('Use Website Color').click()
+  await expect(portrait.getByLabel('Use Website Color')).toHaveAttribute('aria-pressed', 'true')
+  await expect(portrait.getByLabel('Portrait Color')).toHaveValue('0.225')
 })

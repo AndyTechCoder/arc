@@ -34,16 +34,7 @@ export interface PageHistory {
   index: number
 }
 
-export type LibrarySection =
-  | 'archive'
-  | 'downloads'
-  | 'documents'
-  | 'media'
-  | 'boosts'
-  | 'spaces'
-  | 'history'
-  | 'extensions'
-  | 'tasks'
+export type LibrarySection = import('./libraryPages').LibraryPage | 'history' | 'extensions' | 'tasks'
 
 export type WindowSelections = Record<ID, ID | null>
 export interface WindowState {
@@ -59,6 +50,7 @@ export interface WindowState {
     file?: boolean
     easel?: boolean
     webUI?: boolean
+    zoomDisabled?: boolean
     switching?: boolean
     // Omitted unless a page element owns the screen. In this case the
     // menu reflects the temporary overlay, independently of docking.
@@ -98,6 +90,7 @@ export interface BrowserInfo {
   profilePath?: string
 }
 export interface Bootstrap extends Snapshot {
+  initialLibrary?: import('./libraryPages').LibraryPage
   options: WindowOptions
   restoredPageId?: ID
   selected?: WindowSelections
@@ -325,7 +318,9 @@ export interface TabDestination {
 }
 export interface TabChange {
   highlight?: { pages: ID[]; spaceId: ID }
-  zoom?: { host: string; factor: number }
+  zoom?:
+    | { host: string; factor: number }
+    | { host: string; mode: import('./extensionZoom').ZoomMode; owner: string }
   pinned?: boolean
   muted?: boolean
   move?: import('./extensionMove').ExtensionMove
@@ -373,6 +368,7 @@ export interface Requests {
   shieldPages: [boolean | 'zap', void]
   protectedTabs: [undefined | 'otherWindows', ID[]]
   archivedAutomatically: [ID, void]
+  rememberLibrary: [import('./libraryPages').LibraryPage, void]
   pullDetails: [ID, import('./pulls').PullDetails | null]
   pulls: [{ id: ID; refresh?: boolean }, { pulls: PullRequest[]; error?: string; fetched?: number }]
   previews: [{ ids: ID[]; refreshVisible?: boolean }, Record<ID, string>]
@@ -470,6 +466,7 @@ export interface Requests {
       peekPage: boolean
       confirmingPeek: boolean
       zoom: number
+      tabZoom?: import('./extensionZoom').TabZoom
       defaultZoom: number
       language?: { document: string; code: string }
       retry?: string
@@ -607,7 +604,7 @@ export interface Events {
   sidebarInput: { type: 'wheel' | 'button'; x: number; y: number; time: number; amount: number }
   edgePoint: { x: number; y: number }
   extensionPanel: import('./extensionPanel').PanelHeading | null
-  extensionAction: ID
+  extensionAction: { id: ID; profileId: ID; pageId?: ID; guestId?: number }
   extensionsChanged: ID
   extensionTab: {
     key: string
@@ -620,7 +617,16 @@ export interface Events {
   }
   yieldPage: { id: ID; profileId: ID }
   nativePage: import('./nativePage').PageUpdate
-  guestReady: { pageId: ID; profileId: ID; id: number; fileURL?: string | null }
+  guestReady: {
+    pageId: ID
+    profileId: ID
+    id: number
+    fileURL?: string | null
+    tabZoom?: import('./extensionZoom').TabZoom
+    autoDiscardable?: boolean
+  }
+  tabRetention: { id: number; autoDiscardable: boolean }
+  clearTabZoom: { id: number; owner: string }
   guestPopups: { pageId: ID; id: number; count: number }
   guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number

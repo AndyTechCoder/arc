@@ -21,7 +21,9 @@ export function canUseMax(ctx: WindowContext, feature: MaxFeature) {
 }
 
 // Avoid overwriting a user's inactive choices when importing preferences.
-export function availableSettings<T extends Partial<Preferences>>(values: T) {
+export function availableSettings<T extends Partial<Pick<Preferences, MaxFeature | 'maxAutoOptIn'>>>(
+  values: T,
+) {
   if (!maxDisabledByPolicy()) return values
   const allowed = { ...values }
   for (const [key] of maxFeatures) delete allowed[key]

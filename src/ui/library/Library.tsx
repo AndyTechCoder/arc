@@ -18,6 +18,7 @@ import {
 } from '../store'
 import { IconButton, Lights } from '../common/Controls'
 import { SystemSymbol } from '../common/SystemSymbol'
+import { libraryPages as pages } from '../../shared/libraryPages'
 import { RailIcon } from './RailIcon'
 import { Favicon } from '../common/Icons'
 import { DownloadRow } from './DownloadRow'
@@ -29,15 +30,6 @@ import { LibrarySpaces } from './LibrarySpaces'
 import { BoostList, Documents } from './Collections'
 import { Media } from './Media'
 import { sourceMenu } from './mediaSources'
-
-const pages = [
-  ['media', 'Media'],
-  ['downloads', 'Downloads'],
-  ['documents', 'Easels'],
-  ['spaces', 'Spaces'],
-  ['boosts', 'Boosts'],
-  ['archive', 'Archived Tabs'],
-] as const
 
 function close() {
   showLibrary()

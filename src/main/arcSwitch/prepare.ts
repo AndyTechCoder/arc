@@ -167,6 +167,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     spaceId: '',
     backup: '',
     skipped: issues,
+    ...(use('preferences') && Object.keys(plan.device).length && { device: plan.device }),
   }
   const choices = new Map<ID, CommandChoice[]>()
   const activity: TabActivity[] = []
@@ -288,6 +289,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           )
             explicit = true
         }
+        const calendar = use('calendars') && p.calendar?.get(source)
+        if (calendar) tab.calendar = { ...calendar }
         const times = use('switches') && p.switches.get(source)
         if (times) {
           latest = Math.max(latest, times[0])
@@ -497,6 +500,7 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
     settings: {
       ...current.settings,
       ...settings,
+      portrait: { ...current.settings.portrait, ...settings.portrait },
       shortcuts: { ...current.settings.shortcuts },
       priorities: { ...current.settings.priorities },
     },
@@ -523,7 +527,10 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
   // takes precedence, then the global toolbar preference applies immediately.
   if (settings.toolbar !== undefined && report.layout?.toolbar === undefined)
     report.layout = { ...report.layout, toolbar: settings.toolbar }
-  const appliedSettings = Object.keys(settings).length - (report.counts.previews ?? 0)
+  const appliedSettings =
+    Object.keys(settings).length -
+    (report.counts.previews ?? 0) +
+    Object.keys(report.device ?? {}).length
   if (appliedSettings) report.counts.preferences = appliedSettings
   if (keys) {
     // A global action is bound separately in macOS. Leave it unchanged.

@@ -8,6 +8,9 @@
   flex: none;
 }
 .icon-btn.library-trigger {
+  /* The incoming bottom row passes through the button's hit area. */
+  position: relative;
+  z-index: 6;
   width: 32px;
   height: 32px;
   --library-ease: linear(
@@ -221,20 +224,22 @@
   animation: library-receive 250ms 150ms ease-in-out;
 }
 @keyframes library-bounce {
-  0%,
+  0% {
+    translate: 0 -3px;
+  }
+  37.5% {
+    translate: 0 6px;
+  }
+  72% {
+    translate: 0 -1px;
+  }
   100% {
     translate: 0 0;
-  }
-  37% {
-    translate: 0 3px;
-  }
-  73% {
-    translate: 0 -0.75px;
   }
 }
 @keyframes library-receive {
   54% {
-    scale: 1.19;
+    scale: 1.23;
   }
 }
 .download-ring {
@@ -401,8 +406,9 @@
   height: 56px;
   padding: 0 24px 0 8px;
   position: relative;
-  animation: download-row-enter 0.12s ease-out backwards;
-  animation-delay: calc(25ms + var(--order) * 25ms);
+  animation:
+    download-row-rise var(--tray-rise) backwards,
+    download-row-appear 110ms calc(var(--order) * 15ms) ease-in-out backwards;
 }
 .recent-download.transferring {
   padding-right: 18px;
@@ -423,23 +429,28 @@
   pointer-events: none;
 }
 .recent-files.closing .recent-download {
-  animation: download-row-leave 50ms ease-in both;
-  animation-delay: calc(var(--order) * 12ms);
+  animation: download-row-leave 110ms calc(var(--order) * 15ms) ease-in-out both;
 }
-@keyframes download-row-enter {
+@keyframes download-row-rise {
+  from {
+    transform: translateY(calc(24px + 42px * var(--order)));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes download-row-appear {
   from {
     opacity: 0;
-    transform: translateY(5px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 @keyframes download-row-leave {
   to {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(56px);
   }
 }
 .file-label {
@@ -467,6 +478,14 @@
   to {
     visibility: visible;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recent-files .recent-download {
+    animation-delay: 0s !important;
+  }
+}
+.reduce-motion .recent-files .recent-download {
+  animation-delay: 0s !important;
 }
 .recent-files.closing .recent-download.carried.transferring .recent-thumbnail {
   animation: none;
@@ -524,7 +543,7 @@
     rgb(0 0 0 / var(--tray-alpha)) var(--tray-stop),
     black calc(var(--tray-stop) + var(--tray-mask))
   );
-  transition: --tray-alpha 0.13s 48ms ease;
+  transition: --tray-alpha 180ms 110ms ease;
 }
 .sidebar.with-files .space-deck {
   --tray-alpha: 0;
@@ -537,10 +556,10 @@
   }
 }
 .sidebar.display-files > :is(.shelf, .build-banner, .meeting-card) {
-  transition: opacity 0.13s 50ms;
+  transition: opacity 180ms 110ms ease;
 }
 .sidebar.with-files > :is(.shelf, .build-banner, .meeting-card) {
-  transition: opacity 0.085s;
+  transition: opacity 140ms;
   opacity: 0;
   pointer-events: none;
 }

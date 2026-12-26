@@ -129,30 +129,39 @@ test('black, graphite and gold Spaces use a separate selection color even over a
     expect(await row.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(selected)
     await expect(field).toHaveCSS('color', 'rgb(230, 231, 233)')
     const shot = info.outputPath('selection-' + space.name + '.png')
-    await d.snap(shot)
-    // Check the composited suffix too. A transparent selection can yield
-    // different colors over the sidebar and the live site underneath it.
-    const box = (await field.boundingBox())!
-    const matches = await d.app.evaluate(
-      ({ nativeImage }, { shot, box, target }) => {
-        const image = nativeImage.createFromPath(shot)
-        const scale = image.getSize().width / 1024
-        const area = image.crop({
-          x: Math.round(box.x * scale),
-          y: Math.round(box.y * scale),
-          width: Math.round(140 * scale),
-          height: Math.round(box.height * scale),
-        })
-        const pixels = area.toBitmap()
-        let count = 0
-        for (let i = 0; i < pixels.length; i += 4) {
-          if (target.every((v, c) => Math.abs(pixels[i + 2 - c] - v) <= 4)) count++
-        }
-        return count / (scale * scale)
-      },
-      { shot, box, target: space === gold ? [125, 119, 97] : [119, 119, 119] },
-    )
-    expect(matches).toBeGreaterThan(320)
+    await expect
+      .poll(() =>
+        field.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd]),
+      )
+      .toEqual([4, 9])
+    // A Mac window capture can still show the first keystroke after
+    // Chromium reports the full selection. Wait for the composed suffix,
+    // keeping the same pixel count and color tolerance in every Space.
+    await expect
+      .poll(async () => {
+        await d.snap(shot)
+        const box = (await field.boundingBox())!
+        return d.app.evaluate(
+          ({ nativeImage }, { shot, box, target }) => {
+            const image = nativeImage.createFromPath(shot)
+            const scale = image.getSize().width / 1024
+            const area = image.crop({
+              x: Math.round(box.x * scale),
+              y: Math.round(box.y * scale),
+              width: Math.round(140 * scale),
+              height: Math.round(box.height * scale),
+            })
+            const pixels = area.toBitmap()
+            let count = 0
+            for (let i = 0; i < pixels.length; i += 4) {
+              if (target.every((v, c) => Math.abs(pixels[i + 2 - c] - v) <= 4)) count++
+            }
+            return count / (scale * scale)
+          },
+          { shot, box, target: space === gold ? [125, 119, 97] : [119, 119, 119] },
+        )
+      })
+      .toBeGreaterThan(320)
     await field.press('Escape')
     await expect(field).toHaveCount(0)
   }

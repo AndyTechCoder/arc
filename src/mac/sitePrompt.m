@@ -115,9 +115,9 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
   return button;
 }
 
-// On Intel Tahoe even a standalone NSAlert can stop the main thread in
-// initWithCoder: loading the system nib. Construct the same controls
-// directly. Keep the question attached to just its own browser window.
+// When IconServices stops responding, NSAlert can also stop the main
+// thread loading the system nib. Construct the same controls directly
+// for the duration of the outage.
 - (void)preparePanel:(NSString *)title detail:(NSString *)detail area:(NSView *)area
                field:(NSTextField *)field suppression:(NSString *)suppression
               action:(NSString *)action cancel:(NSString *)cancelLabel
@@ -154,7 +154,7 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
     y = NSMaxY(body.frame) + 8;
   }
   [heading setFrameOrigin:NSMakePoint(16, y)];
-  // Looking up the stock caution image can itself load the alert nib on Intel Tahoe.
+  // Looking up the stock caution image can itself load the alert nib.
   NSImage *image = nil;
   if (warning) {
     NSImage *symbol = [NSImage imageWithSystemSymbolName:@"exclamationmark.triangle.fill"
@@ -171,6 +171,7 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
       styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView
       backing:NSBackingStoreBuffered defer:NO];
   sheet.releasedWhenClosed = NO;
+  sheet.identifier = @"ArcQuestionPanel";
   sheet.hidesOnDeactivate = NO;
   sheet.titlebarAppearsTransparent = YES;
   sheet.titleVisibility = NSWindowTitleHidden;
@@ -187,20 +188,18 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
 }
 
 - (void)prepare:(NSString *)title message:(NSString *)message field:(NSTextField *)field
-         repeat:(BOOL)repeat alertOnly:(BOOL)alertOnly {
+         repeat:(BOOL)repeat alertOnly:(BOOL)alertOnly usePanel:(BOOL)usePanel {
   BOOL brief = message.length <= 240 &&
     [message componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].count <= 5;
   NSView *area = responseArea(brief ? nil : message, field);
   NSString *suppression = repeat ? @"Prevent this page from asking again" : nil;
   field.action = @selector(performClick:);
-#if defined(__x86_64__)
-  if (@available(macOS 26.0, *)) {
+  if (usePanel) {
     [self preparePanel:title detail:brief ? message : nil area:area field:field
            suppression:suppression action:@"OK" cancel:alertOnly ? nil : @"Cancel"
           preferCancel:NO warning:NO];
     return;
   }
-#endif
   NSAlert *alert = [[NSAlert alloc] init];
   alert.alertStyle = NSAlertStyleInformational;
   alert.messageText = title;
@@ -223,16 +222,17 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
 @end
 
 static napi_value sitePrompt(napi_env env, napi_callback_info info) {
-  size_t count = 7, size;
-  napi_value args[7], fallback, label, promise;
+  size_t count = 8, size;
+  napi_value args[8], fallback, label, promise;
   napi_get_undefined(env, &fallback);
   void *buffer = NULL, *handle = NULL;
-  bool repeat;
+  bool repeat, usePanel;
   if (!NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 7 ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 8 ||
       napi_get_buffer_info(env, args[0], &buffer, &size) != napi_ok ||
       size != sizeof(void *) || !buffer ||
-      napi_get_value_bool(env, args[5], &repeat) != napi_ok) return fallback;
+      napi_get_value_bool(env, args[5], &repeat) != napi_ok ||
+      napi_get_value_bool(env, args[7], &usePanel) != napi_ok) return fallback;
   memcpy(&handle, buffer, sizeof(handle));
   NSWindow *owner = nil;
   for (NSWindow *window in NSApp.windows) {
@@ -269,7 +269,7 @@ static napi_value sitePrompt(napi_env env, napi_callback_info info) {
     field.stringValue = initial;
   }
   [question prepare:[origin stringByAppendingString:@" says"] message:message field:field
-             repeat:repeat alertOnly:alertOnly];
+             repeat:repeat alertOnly:alertOnly usePanel:usePanel];
   if (field) question.sheet.initialFirstResponder = field;
   if (!prompts) prompts = [NSMutableDictionary dictionary];
   prompts[token] = question;

@@ -2,7 +2,8 @@ import { visualBoost } from './boost'
 import { editableBoost, activeBoost, originalBoostEdits } from '../../shared/boost'
 import { selectedPages } from '../../shared/sidebarSelection'
 import { setFolderOpen } from '../../shared/folderListing'
-import { defaultZoom, pageZoom, setPageZoom, zoomForPage, zoomLabel } from '../../shared/pageZoom'
+import { defaultZoom, pageZoom, setPageZoom, zoomLabel } from '../../shared/pageZoom'
+import { requestedZoom } from '../../shared/extensionZoom'
 import { noticeFrame } from '../webui/noticeSearch'
 import { settingsURL } from '../../shared/browserSettings'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
@@ -297,19 +298,24 @@ export function editBoost(id?: ID) {
 }
 
 export function zoom(delta: number) {
-  const { page, profile } = current()
-  if (!page || !documentURL(page.url)) return
+  const { page, profile, status } = current()
+  if (!page || !documentURL(page.url) || status?.tabZoom?.mode === 'disabled') return
   const view = liveViews.get(page.id)
   const url = webURL(page.url)
-  const now = zoomForPage(profile, page, visualBoost(get(), profile.id, page))
+  const now = requestedZoom(status?.tabZoom, profile, page, visualBoost(get(), profile.id, page))
   const level = pageZoom(now, delta, url ? defaultZoom(profile) : 1)
   update((s) => {
     const p = pageById(s, page.id)
     if (!p) return
+    const local = s.awake[page.id]?.tabZoom
+    if (local) {
+      local.factor = level
+      return
+    }
     p.zoom = level
     if (url) setPageZoom(current(s).profile, url, level, visualBoost(s, profile.id, p))
   })
-  view?.setZoomFactor(level)
+  if (!status?.tabZoom) view?.setZoomFactor(level)
   showToast({ message: zoomLabel(level), click: 'dismiss' })
 }
 

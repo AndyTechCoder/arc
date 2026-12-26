@@ -24,6 +24,7 @@ import { decodePreferences, preferenceLabels } from '../../src/main/arcSwitch/pr
 import {
   arcMarkdown,
   addLocalFileLinks,
+  addCalendarFixture,
   addWebsiteIcons,
   addTabVisits,
   addRecentSwitches,
@@ -1907,4 +1908,293 @@ test('the full switch counts list records and keeps each folder and its pins in 
   assert.ok(!next.items[next.archiveFolders![0].id])
   assert.equal(existing.archiveFolders, undefined)
   assert.deepEqual(hash(), before)
+})
+
+test('Mac source-language choices follow each Profile, respect blocks and wait for approval', (t) => {
+  const { root, read } = fixture(t)
+  const choices = [
+    'fr-CA',
+    'always',
+    'pt_BR',
+    { always: {} },
+    'it',
+    'always',
+    'es',
+    { never: {} },
+    'ES-mx',
+    'always',
+    'ja',
+    { always: { unexpected: true } },
+    'uk',
+    { always: {}, never: {} },
+    'zh-Hant',
+    'never',
+    'unknown-language',
+    'always',
+    'nl',
+    0,
+    'sv',
+    false,
+  ]
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    '<plist version="1.0"><dict><key>translateSourceLanguagesAlwaysOrNever</key><data>' +
+      Buffer.from(JSON.stringify(choices)).toString('base64') +
+      '</data></dict></plist>',
+  )
+  const plan = read()
+  const accepted = (preferences: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: preferences ? ['profile'] : [],
+      reopen: false,
+    }).data.profiles.map((p) => p.translation)
+  assert.deepEqual(accepted(false), [undefined, undefined])
+  const [home, studio] = accepted(true)
+  assert.deepEqual(home?.never, ['es', 'zh-Hant'])
+  assert.deepEqual(home?.suggestions, { fr: '', pt: '', it: '' })
+  assert.deepEqual(studio?.never, ['de', 'it', 'es', 'zh-Hant'])
+  assert.deepEqual(studio?.suggestions, { fr: 'de', pt: '' })
+  assert.equal(home?.automatic, undefined)
+  assert.equal(studio?.automatic, undefined)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /translateSourceLanguages|unknown-language/)
+  const single = decodePreferences(
+    Buffer.from(
+      '<plist><dict><key>translateSourceLanguagesAlwaysOrNever</key><dict><key>de</key><string>never</string><key>fr</key><string>always</string></dict></dict></plist>',
+    ),
+  )
+  assert.deepEqual(
+    [...single.languages],
+    [
+      ['de', 'never'],
+      ['fr', 'always'],
+    ],
+  )
+})
+
+test('old Developer Mode and badge settings are fallbacks only when their replacements are missing', (t) => {
+  const { root, read } = fixture(t)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const state = join(root, 'StorableDeveloperModeState.json')
+  const xml = (more: string) =>
+    '<plist><dict>' +
+    '<key>developerModeEnabledForHosts</key><array><string>Build.Test</string><string>somewhere:443</string><string>*.test</string></array>' +
+    '<key>whatsAppBadgeEnabled</key><false/><key>twitterBadgeEnabled</key><false/>' +
+    '<key>commandBarSearchSuggestionsPrivacyHasBeenExplicitlyDismissed</key><true/>' +
+    more +
+    '</dict></plist>'
+  const changes = () => read().profiles[0].profile.changes
+  writeFileSync(plist, xml(''))
+  assert.deepEqual(decodePreferences(readFileSync(plist)).settings, { suggestionsNoticeDismissed: true })
+  assert.deepEqual(changes().developerHosts, { 'work.example': true, localhost: false })
+  const badges = changes().badgingDisabledHosts ?? []
+  assert.ok(
+    badges.includes('web.whatsapp.com') && badges.includes('x.com') && badges.includes('twitter.com'),
+  )
+  assert.equal(badges.includes('mail.google.com'), false)
+  writeFileSync(state, '{}')
+  writeFileSync(plist, xml('<key>topAppsBadgingDisabledHosts</key><array/>'))
+  assert.equal(changes().developerHosts, undefined)
+  assert.equal(changes().badgingDisabledHosts, undefined)
+  writeFileSync(state, 'bad')
+  assert.equal(changes().developerHosts, undefined)
+  rmSync(state)
+  assert.deepEqual(changes().developerHosts, { 'build.test': true })
+})
+
+test('current Live Calendar IDs and host choices restore on the matching pins independently of service access', (t) => {
+  const { root, read, hash } = fixture(t)
+  addCalendarFixture(root)
+  const before = hash()
+  const plan = read()
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.counts.calendars),
+    [1, 2],
+  )
+  assert.ok(plan.preview.defaults.includes('calendars'))
+  assert.ok(!plan.preview.defaults.includes('previews'))
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /live-(home|studio)|calendar\.google\.com|fiveMinutesBefore/,
+  )
+  const copy = (enabled: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: enabled ? ['calendars'] : ['previews'],
+      reopen: false,
+    })
+  const { data, report } = copy(true)
+  assert.equal(report.counts.calendars, 3)
+  assert.equal(data.settings.googleCalendarPreview, false)
+  const pins = data.profiles.map((p) => tabById(data, p.favorites[0]))
+  assert.deepEqual(pins[0]?.calendar, { hover: false, countdown: false, lead: 5 })
+  assert.deepEqual(pins[1]?.calendar, { hover: true, countdown: false, lead: 0 })
+  assert.equal(pins[0]?.sleeping, true)
+  assert.deepEqual(tabById(data, data.spaces[1].pinned[0])?.calendar, { lead: -1 })
+  assert.doesNotMatch(JSON.stringify(data), /live-(home|studio|pin)|liveItemID/)
+  const skipped = copy(false)
+  assert.equal(skipped.report.counts.calendars, undefined)
+  assert.ok(Object.values(skipped.data.items).every((item) => item.kind !== 'tab' || !item.calendar))
+  assert.deepEqual(hash(), before)
+})
+
+test('repeated calendar IDs cannot connect preferences between Profiles', (t) => {
+  const { root, read } = fixture(t)
+  addCalendarFixture(root)
+  const path = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(path, 'utf8'))
+  raw.sidebar.containers[1].items.studio.data.tab.liveItemID = 'live-home'
+  writeFileSync(path, JSON.stringify(raw))
+  const plan = read()
+  const { data } = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    categories: ['calendars'],
+    reopen: false,
+  })
+  const [first, second] = data.profiles.map((p) => tabById(data, p.favorites[0])?.calendar)
+  assert.deepEqual(first, { countdown: false, lead: -1 })
+  assert.deepEqual(second, { hover: true })
+})
+
+test('Switch restores Library and dismissed Archive education only after publication and survives an interrupted receipt', async (t) => {
+  const { root, read, lib, store, home, hash } = fixture(t)
+  writeFileSync(
+    join(root, 'StorableHome.json'),
+    JSON.stringify({
+      currentPreferences: { lastSelectedHomePage: { _0: { easelsAndNotes: {} } } },
+      folderToPermissions: { '/no-access': true },
+    }),
+  )
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    '<plist version="1.0"><dict><key>eligibleToSeeAutoArchiveEducationBanner</key><false/></dict></plist>',
+  )
+  const before = hash()
+  lib.put('library-page', 'boosts')
+  const bundle = (on = true) => {
+    const plan = read()
+    assert.ok(plan.preview.settings.includes('Last Library page · Easels'))
+    assert.ok(plan.preview.settings.includes('Auto-Archive introduction · Already shown'))
+    assert.equal(JSON.stringify(plan.preview).includes('/no-access'), false)
+    return prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: on ? ['preferences'] : [],
+      reopen: false,
+    })
+  }
+  assert.equal(bundle(false).report.device, undefined)
+  const staged = bundle()
+  assert.deepEqual(staged.report.device, { libraryPage: 'documents', archiveNoticeSeen: true })
+  const cancelled = new SwitchTransaction(home, store, lib, staged)
+  await cancelled.cancel()
+  assert.equal(lib.get('library-page', null), 'boosts')
+  assert.equal(lib.get('auto-archive-education', null), null)
+  const tx = new SwitchTransaction(home, store, lib, bundle())
+  const put = lib.put.bind(lib)
+  lib.put = (key, value) => {
+    if (key === 'auto-archive-education') throw Error('lost power')
+    put(key, value)
+  }
+  const done = tx.finish()
+  lib.put = put
+  assert.equal(lib.get('library-page', null), 'documents')
+  assert.equal(lib.get('auto-archive-education', null), null)
+  const reopened = new WorkspaceStore(home)
+  recoverSwitch(home, reopened, lib)
+  assert.equal(readReport(lib, reopened.data)?.id, done.id)
+  assert.equal(lib.get('library-page', null), 'documents')
+  assert.equal(lib.get('auto-archive-education', null), true)
+  assert.deepEqual(hash(), before)
+})
+
+test('Library page decoding limits accepted names and leaves conflicting choices alone', (t) => {
+  const { root, read } = fixture(t)
+  const path = join(root, 'StorableLibrary.json')
+  for (const [input, expected] of [
+    ['screenshotsAndCaptures', 'media'],
+    [{ rawValue: 'downloads' }, 'downloads'],
+    [{ spaces: {} }, 'spaces'],
+    ['archive', 'archive'],
+    ['history', undefined],
+    ['__proto__', undefined],
+    [{ archive: {}, boosts: {} }, undefined],
+    [{ archive: { media: true } }, undefined],
+  ] as const) {
+    writeFileSync(
+      path,
+      JSON.stringify({
+        lastSelectedHomePage: input,
+        dataSourcePreferences: { lastSelectedHomePage: 'boosts' },
+      }),
+    )
+    assert.equal(read().device.libraryPage, expected)
+  }
+  writeFileSync(path, JSON.stringify({ preferences: { lastSelectedHomePage: 'boosts' } }))
+  writeFileSync(join(root, 'StorableHome.json'), JSON.stringify({ lastSelectedHomePage: 'spaces' }))
+  const plan = read()
+  assert.equal(plan.device.libraryPage, undefined)
+  assert.ok(plan.preview.problems.some((s) => s.includes('different Library pages')))
+})
+
+test('Switch previews only recorded Portrait Capture choices and merges them into the latest controls at commit', (t) => {
+  const { root, read, store } = fixture(t)
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    `<plist version="1.0"><dict>
+    <key>portraitCaptureBackground</key><integer>2</integer>
+    <key>portraitCaptureHidesWatermark</key><false/>
+  </dict></plist>`,
+  )
+  const plan = read()
+  assert.ok(plan.preview.settings.includes('Portrait Capture · Desktop Wallpaper, Watermark on'))
+  const stage = (apply: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: apply ? ['preferences'] : [],
+      reopen: false,
+    })
+  const keep = stage(false)
+  const apply = stage(true)
+  store.data.settings.portrait = { mode: 'color', value: 0.62, watermark: false }
+  const current = store.data.settings.portrait
+  assert.deepEqual(combine(store.data, keep).settings.portrait, current)
+  assert.equal(keep.report.counts.preferences, undefined)
+  assert.deepEqual(combine(store.data, apply).settings.portrait, {
+    mode: 'wallpaper',
+    value: 0.62,
+    watermark: true,
+  })
+  assert.equal(apply.report.counts.preferences, plan.preview.settings.length)
+  assert.deepEqual(current, { mode: 'color', value: 0.62, watermark: false })
+})
+
+test('Portrait Capture rejects malformed keys independently and preserves both endpoints of the color slider', () => {
+  const decode = (mode: string, value: string, hidden: string) =>
+    decodePreferences(
+      Buffer.from(`<plist version="1.0"><dict>
+      <key>portraitCaptureBackground</key>${mode}
+      <key>portraitCaptureColorPercentage</key>${value}
+      <key>portraitCaptureHidesWatermark</key>${hidden}
+    </dict></plist>`),
+    ).settings.portrait
+  assert.deepEqual(decode('<integer>0</integer>', '<real>0.0</real>', '<true/>'), {
+    mode: 'site',
+    value: 0,
+    watermark: false,
+  })
+  assert.deepEqual(decode('<integer>1</integer>', '<integer>1</integer>', '<false/>'), {
+    mode: 'color',
+    value: 1,
+    watermark: true,
+  })
+  assert.deepEqual(decode('<true/>', '<real>0.2525</real>', '<string>false</string>'), { value: 0.2525 })
+  assert.deepEqual(decode('<integer>2</integer>', '<real>-0.1</real>', '<integer>0</integer>'), {
+    mode: 'wallpaper',
+  })
+  assert.equal(decode('<integer>3</integer>', '<real>50</real>', '<integer>1</integer>'), undefined)
 })

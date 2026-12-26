@@ -51,6 +51,7 @@ export type ImportItem =
       type: 'tab'
       todayGroup?: { id: string; title: string }
       sourceIds?: string[]
+      liveItemId?: string
       referrer?: string
       unread?: boolean
       pages: (Bookmark & { muted?: boolean; document?: ArcDocumentLink })[]
@@ -378,6 +379,11 @@ export function readSidebar(
         )
         if (link?.type === 'tab') {
           paneIDs?.push(key)
+          if (switchDetails && source.liveItemID) {
+            const raw = unwrap(source.liveItemID)
+            const live = string(raw) || string(unwrap(dict(raw).rawValue ?? dict(raw).id))
+            if (/^[A-Za-z0-9_-]{1,128}$/.test(live)) link.liveItemId = live
+          }
           const mute = source.savedMuteStatus
           if (mute === true || mute === 'muted' || Object.hasOwn(dict(mute), 'muted'))
             link.pages[0].muted = true

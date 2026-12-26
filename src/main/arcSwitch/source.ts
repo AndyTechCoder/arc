@@ -23,6 +23,8 @@ import { localProfiles, profileInfo, readProfile } from './profiles'
 import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
 import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
+import { readDeviceChoices } from './device'
+import { calendarPins } from './calendars'
 import { boundPages, boundSwitches, readBindings } from './tabBindings'
 import { readTabVisits } from './tabVisits'
 import { documentLinks } from './documents'
@@ -212,8 +214,14 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       available.set(directory, arc.get(directory)?.name || names.get(directory) || directory)
   const { plan, times, sidebarSource, sidebarFile, versions } = sidebarInput(files, available, where)
   const prefs = preferences(files, where)
+  const device = readDeviceChoices(files, prefs.archiveNoticeSeen)
   const settings = { ...performancePreferences(localState), ...prefs.settings }
-  const developer = files.json(['StorableDeveloperModeState.json'])
+  const developerFile = 'StorableDeveloperModeState.json'
+  const developer = files.optional(developerFile, () =>
+    // Only fall back when the newer file is absent. A reset, unreadable
+    // file or deliberately empty list must not revive obsolete settings.
+    files.path([developerFile]) ? files.json([developerFile]) : { enabledHosts: prefs.developerHosts },
+  )
   const layout = readLayout(files.json(['StorableWindows.json']))
   // A dated recovery or export can refer to an older generation of the same item.
   const bindings =
@@ -270,6 +278,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     )
   if (groups.size > 100)
     throw new SwitchError('More than 100 Profiles were found. Choose a smaller copy of the Arc folder.')
+  const calendars = sidebarSource ? undefined : calendarPins(groups, prefs.calendars)
   const ids = new Map([...groups.keys()].map((directory) => [directory, uid()]))
   const { boosts, sharedBoosts } = readBoosts(files, ids, where.boostCache ? where.standard : undefined)
   const captures = readCaptures(files, ids)
@@ -280,7 +289,12 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     progress({ stage: 'scanning', label: directory, step: step++, total: groups.size })
     const original = arc.get(directory)
     const hours = prefs.hours.get(directory) ?? original?.hours ?? prefs.globalHours
-    const profile = readProfile(files, directory, { ...original, hours }, developer)
+    const profile = readProfile(
+      files,
+      directory,
+      { ...original, hours, languages: prefs.languages },
+      developer,
+    )
     if (profile.skippedRestrictions)
       files.problem(
         directory +
@@ -378,6 +392,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const ranking = commands?.sources.find((s) => s.name === directory)
     const choices = ranking?.choices ?? []
     const switches = boundSwitches(ranking?.switches, spaces)
+    const calendar = calendars?.get(directory)
     const favorites = spaces[0].favorites.length
     if (favorites > MAX_FAVORITES)
       files.problem(
@@ -411,6 +426,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         bookmarks: bookmarks ? counts(bookmarks).links : 0,
         commands: choices.length,
         switches: switches.size,
+        ...(calendar && { calendars: calendar.size }),
         history: history?.preview.visits ?? 0,
         navigation: navigation?.size ?? 0,
         downloads: tables.downloads.length,
@@ -433,6 +449,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       summary,
       choices,
       switches,
+      calendar,
       profile,
       tables,
       history,
@@ -447,7 +464,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     routes: routes?.entries.length ?? 0,
     layout: layout.count ? 1 : 0,
     shortcuts: keys.labels.length,
-    preferences: Object.keys(settings).length,
+    preferences: Object.keys(settings).length + device.labels.length,
     previews: Object.keys(prefs.previews).length,
   }
   const defaults = switchCategories.flatMap(([k]) =>
@@ -506,7 +523,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     counts: shared,
     problems: files.problems,
     setup,
-    settings: preferenceLabels(settings),
+    settings: [...preferenceLabels(settings), ...device.labels],
     previews: preferenceLabels(prefs.previews),
     shortcuts: keys.labels,
     defaults,
@@ -519,6 +536,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     archive,
     routes,
     settings,
+    device: device.choices,
     previews: prefs.previews,
     layout,
     times,

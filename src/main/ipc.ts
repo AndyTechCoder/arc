@@ -3,6 +3,7 @@ import { answerPermission } from './permissionPrompts'
 import { filterStorage } from './filters'
 import { appearance } from './appearance'
 import { closingControls } from './desktopFrame'
+import { isLibraryPage } from '../shared/libraryPages'
 import { libraryMedia } from './libraryMedia'
 import { syncRequest } from './sync/service'
 import { browserFullScreen, setBrowserFullScreen } from './fullscreen'
@@ -247,7 +248,10 @@ export function serveIPC(
     fontFamilies,
     activeSiteChoices,
     bootstrap: (ctx) => {
+      const libraryPage =
+        ctx.options.mode === 'browser' && ctx.library.get<unknown>('library-page', null)
       return {
+        initialLibrary: isLibraryPage(libraryPage) ? libraryPage : undefined,
         ...ctx.store.snapshot(),
         options: ctx.options,
         restoredPageId: ctx.restoredLittle?.pageId,
@@ -287,6 +291,10 @@ export function serveIPC(
     shieldPages,
     confirmPages,
     confirmProfileMove,
+    rememberLibrary: (ctx, page) => {
+      if (ctx.options.mode === 'browser' && ctx.store === ctx.shared && isLibraryPage(page))
+        ctx.library.put('library-page', page)
+    },
     archivedAutomatically: (ctx, id) => {
       // Only a freshly committed automatic archive can show this once.
       // Keep the flag on this device, outside shared sidebar backups.

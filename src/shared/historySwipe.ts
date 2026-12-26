@@ -31,6 +31,7 @@ export function watchHistorySwipe(
   let wheel = 0
   let direction = 0
   let travel: number | undefined
+  let pending: WheelEvent | undefined
   let blocked = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let href = ''
@@ -47,6 +48,7 @@ export function watchHistorySwipe(
   function stop() {
     direction = wheel = distance = 0
     travel = undefined
+    pending = undefined
     blocked = true
   }
   function cancel() {
@@ -56,7 +58,7 @@ export function watchHistorySwipe(
   }
   function finish() {
     clearTimeout(timer)
-    if (!available() || href !== location.href) return cancel()
+    if (pending?.defaultPrevented || !available() || href !== location.href) return cancel()
     if (distance) report(distance, true)
     stop()
   }
@@ -71,6 +73,7 @@ export function watchHistorySwipe(
     if (typeof phase !== 'string') {
       if (!touching || momentum || blocked) return
       if (phase === null || !Number.isFinite(phase) || Math.abs(phase) > 1) return cancel()
+      if (pending?.defaultPrevented) return cancel()
       travel = phase
       if (direction) {
         if (!available() || href !== location.href) return cancel()
@@ -107,12 +110,29 @@ export function watchHistorySwipe(
     }
     last = e.timeStamp
     if (blocked) return
-    if (!canSwipe(e) || !available()) return cancel()
+    if (pending?.defaultPrevented || !canSwipe(e) || !available()) return cancel()
+    if (!e.deltaX && !e.deltaY) return
     if (!direction) {
-      if (!e.deltaX || Math.abs(e.deltaY) * 1.5 > Math.abs(e.deltaX) || handlesScroll(e)) return cancel()
+      const sideways = travel === undefined ? 1.5 : 1
+      if (!e.deltaX || Math.abs(e.deltaY) * sideways > Math.abs(e.deltaX) || handlesScroll(e))
+        return cancel()
       href = location.href
       direction = Math.sign(e.deltaX)
-    } else if (href !== location.href || Math.abs(e.deltaY) > Math.abs(wheel) + 8) return cancel()
+    } else if (
+      href !== location.href ||
+      (travel === undefined && Math.abs(e.deltaY) > Math.abs(wheel) + 8)
+    )
+      return cancel()
+    // A site may install a later listener on window itself. Its cancellation
+    // becomes visible only after this listener returns. Respect it on the next
+    // frame, before a subsequent delta and on release, whichever comes first.
+    pending = e.cancelable ? e : undefined
+    if (pending)
+      requestAnimationFrame(() => {
+        if (pending !== e) return
+        pending = undefined
+        if (e.defaultPrevented) cancel()
+      })
     wheel += e.deltaX
     present()
     clearTimeout(timer)

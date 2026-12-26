@@ -4,6 +4,8 @@ import { readPlayback, resumePlayback, type PlaybackPoint } from './playbackHand
 import type { Requests } from '../shared/bridge'
 import type { PageKey } from '../shared/nativePage'
 import { webURL } from '../shared/urls'
+import { tabZoom } from './extensionZoom'
+import { autoDiscardable } from './extensionRetention'
 import { findPage, locate, spaceById } from '../shared/workspace'
 import { send, type WindowContext } from './windows'
 import { canFocusChild } from './desktopFrame'
@@ -152,6 +154,8 @@ function resumeNative(context: WindowContext, source: Source, guest: WebContents
     profileId: source.profileId,
     id: guest.id,
     fileURL: documentLocation(context, source.url, source.profileId),
+    tabZoom: tabZoom(guest),
+    autoDiscardable: autoDiscardable(guest),
   })
   send(context, 'guestAudio', {
     pageId: source.pageId,

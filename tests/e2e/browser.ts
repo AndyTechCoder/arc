@@ -2,7 +2,6 @@ import { sound } from './sound'
 import { captureNative, captureViews } from './windowCapture'
 import { test as base, expect } from '@playwright/test'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
-import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -66,44 +65,21 @@ export class Desktop {
       timeout: 20_000,
     })
     this.child = this.app.process()
-    const pid = this.child.pid!
-    const sample = setTimeout(() => {
-      if (!this.child || this.child.exitCode!==null || this.child.pid!==pid) return
-      console.log('ECHO long-lived fixture', Date.now(),pid)
-      execFile('/usr/bin/sample',[String(pid),'1','10','-file','/tmp/arc-fixture-'+pid+'.txt'], {timeout: 6500},async error=>{
-        if(error) {console.log('sampling unavailable',error.message.slice(0,120));return}
-        const {readFile}=await import('node:fs/promises')
-        const raw=await readFile('/tmp/arc-fixture-'+pid+'.txt','utf8')
-        const lines=raw.split('Call graph:').pop()!.split('Binary Images:')[0].split('\n')
-        const selected=lines.slice(0,72).concat(lines.filter(l=>/FileIcon|IconService|_LSC|LSApplication|_LS(D|M)|_xpc_connection_send_message_with_reply_sync|NSFile|UTType|NSWorkspace|NSDocument|SavePanel|QuickLook|NSImage|NSApplication (runModal|terminate)/.test(l)).slice(0,30))
-        console.log('ECHO sampled host functions',selected.map(l=>l.trim().slice(0,155)).join('\n'))
-      })
-    },13500)
-    this.child.once('exit',()=>clearTimeout(sample))
-    this.child.once('exit',()=>console.log('ECHO exit',Date.now(),pid))
-    console.log('ECHO launched', Date.now(),pid)
     this.child.stderr?.on('data', (data) => {
       const message = String(data)
       if (/Failed to save the sidebar|Uncaught exception/.test(message))
         this.errors.push(message.slice(0, 800))
-      if (/ECHO|Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
+      if (/Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
         console.log(message.slice(0, 1200))
     })
     this.app.on('window', (page) =>
       page.on('pageerror', (error) => this.errors.push(error.stack ?? error.message)),
     )
     this.page = await this.app.firstWindow()
-    await this.app.evaluate(({app})=>{
-      let tick=Date.now()
-      setInterval(()=>{if(Date.now()-tick>650)console.error('ECHO missed tick',Date.now()-tick);tick=Date.now()},200).unref()
-      app.on('will-quit',()=>console.error('ECHO will quit'))
-      app.on('before-quit',()=>console.error('ECHO before quit'))
-    })
-    // Tests that replace Electron's question methods must make the same
-    // decision on Tahoe. Keep the actual panel when no mock is installed.
-    if (process.platform === 'darwin' && process.arch === 'x64')
+    // A test's simulated answer also applies during an icon provider
+    // outage. Keep the actual panel when no mock is installed.
+    if (process.platform === 'darwin')
       await this.app.evaluate(({ BaseWindow, dialog }) => {
-        if (parseInt(process.getSystemVersion(), 10) < 26) return
         const local = process
           .getBuiltinModule('node:module')!
           .createRequire(process.cwd() + '/question.cjs')
@@ -381,7 +357,6 @@ export class Desktop {
     locator = '.page-frame.active webview',
     button: 'left' | 'right' | 'middle' = 'left',
   ) {
-    console.log('ECHO guestClick start',Date.now())
     const { id, x, y } = await this.page
       .locator(locator)
       .first()
@@ -405,14 +380,12 @@ export class Desktop {
         await new Promise<void>((done) => setImmediate(done))
         const wc = webContents.fromId(id)!
         wc.focus()
-        console.error('ECHO mouse input',Date.now(),wc.isFocused(),wc.id)
         wc.sendInputEvent({ type: 'mouseMove', x, y, modifiers })
         wc.sendInputEvent({ type: 'mouseDown', button, clickCount: 1, x, y, modifiers })
         wc.sendInputEvent({ type: 'mouseUp', button, clickCount: 1, x, y, modifiers })
       },
       { id, x, y, modifiers, button },
     )
-    console.log('ECHO click sent',Date.now())
   }
   async guest<T = unknown>(script: string, locator = '.page-frame.active webview'): Promise<T> {
     return this.page

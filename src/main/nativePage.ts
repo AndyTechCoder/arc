@@ -378,6 +378,11 @@ export function prepareNativeMove(guest: WebContents, owner: WindowContext) {
     return page.key
   }
 }
+// Refresh the renderer's copy of the physical scale after the native
+// controller changes it independently (for example, extension zoom).
+export function notifyPageZoom(guest: WebContents) {
+  pages.get(guest.id)?.notify('zoom-updated')
+}
 export function moveNativePage(guest: WebContents, owner: WindowContext) {
   return prepareNativeMove(guest, owner)?.()
 }

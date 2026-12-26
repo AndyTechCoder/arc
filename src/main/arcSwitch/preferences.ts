@@ -1,3 +1,4 @@
+import { calendarChoices } from './calendars'
 import { appIconIndex, appIcons } from '../../shared/appIcons'
 import { panelWidth } from '../../shared/extensionPanel'
 import { archivePeriod } from '../../shared/workspace'
@@ -6,7 +7,7 @@ import type { Preferences, Profile } from '../../shared/types'
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
 import { readRegular, type SourceFolder } from './files'
-import { archiveHours, profileDirectory, validHost } from './profiles'
+import { arcLanguageChoices, archiveHours, profileDirectory, validHost } from './profiles'
 import type { Location } from './source'
 
 const toggles = [
@@ -18,6 +19,7 @@ const toggles = [
   ['littleArc', 'openExternalLinksInLittleBrowserEnabled'],
   ['pictureInPicture', 'autoPipGloballyDisabled', true],
   ['folderPreview', 'folderPreviewEnabled'],
+  ['suggestionsNoticeDismissed', 'commandBarSearchSuggestionsPrivacyHasBeenExplicitlyDismissed'],
   ['recentPreview', 'recentPagesPreviewEnabled'],
   ['dragFromTop', 'contentWindowDraggingEnabled'],
   ['sharedQuotes', 'shareQuoteLinkEnabled'],
@@ -40,6 +42,7 @@ const previewToggles = [
 const keys = new Set<string>([
   ...previewToggles.map(([, key]) => key),
   ...toggles.map(([, key]) => key),
+  'eligibleToSeeAutoArchiveEducationBanner',
   'autoArchiveTimeThresholdsPerProfile',
   'autoArchiveTimeThreshold',
   'autoArchiveLittleArcTimeThreshold',
@@ -47,13 +50,24 @@ const keys = new Set<string>([
   'windowRestorationSetting',
   'currentThemeEditorPresetPage',
   'extensionSidePanelPreferredWidth',
+  'portraitCaptureBackground',
+  'portraitCaptureColorPercentage',
+  'portraitCaptureHidesWatermark',
   'currentAppIconName',
   'translateNeverHosts',
+  'translateSourceLanguagesAlwaysOrNever',
+  'developerModeEnabledForHosts',
+  'whatsAppBadgeEnabled',
+  'twitterBadgeEnabled',
   'autoPipDisabledForHosts',
   'LastVideoPIPPosition',
   'LastDocumentPIPPosition',
   'LastPiPPosition',
   'topAppsBadgingDisabledHosts',
+  'topAppsSubtitleDisabledHosts',
+  'liveCalendarPreviewPreferences',
+  'liveCalendarBadgePreferences',
+  'liveCalendarNotificationPreferences',
   'topAppsEmptyStateDismissedForProfiles',
   'topAppsEmptyStateDismissed',
   'defaultNoteDocumentApp',
@@ -69,6 +83,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   videoPosition: 'Mini Video Player',
   documentPosition: 'Floating call window',
   folderPreview: 'Folder previews',
+  suggestionsNoticeDismissed: 'Hide the Search Suggestions info button',
   recentPreview: 'Recent page previews',
   themePresetPage: 'Last Space color palette',
   extensionPanelWidth: 'Extension side panel width',
@@ -78,6 +93,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   includeFavorites: 'Include Favorites in numbered shortcuts',
   ninthItem: 'Jump to ninth tab',
   captureGesture: 'Capture gesture',
+  portrait: 'Portrait Capture',
   sounds: 'Interface sounds',
   haptics: 'Haptic feedback',
   boosts: 'Enable Boosts',
@@ -102,11 +118,42 @@ const names: Partial<Record<keyof Preferences, string>> = {
   hoverCards: '5-Second Previews',
   instantLinks: 'Instant Links',
 }
-export function preferenceLabels(settings: Partial<Preferences>) {
+// Arc saves each control as it changes. A missing key says nothing about
+// the corresponding control in the destination browser.
+type SwitchPreferences = Omit<Partial<Preferences>, 'portrait'> & {
+  portrait?: Partial<Preferences['portrait']>
+}
+function portraitChoices(extra: Map<string, unknown>) {
+  const choices: Partial<Preferences['portrait']> = {}
+  const mode = extra.get('portraitCaptureBackground')
+  if (mode === 0 || mode === 1 || mode === 2)
+    choices.mode = (['site', 'color', 'wallpaper'] as const)[mode]
+  const value = extra.get('portraitCaptureColorPercentage')
+  if (typeof value === 'number' && value >= 0 && value <= 1) choices.value = value
+  const hidden = extra.get('portraitCaptureHidesWatermark')
+  if (typeof hidden === 'boolean') choices.watermark = !hidden
+  return Object.keys(choices).length ? choices : undefined
+}
+
+export function preferenceLabels(settings: SwitchPreferences) {
   return Object.entries(settings).map(([k, value]) => {
     const name = names[k as keyof Preferences] ?? k
     if (k === 'icon' && typeof value === 'number' && appIcons[value])
       return name + ' · ' + appIcons[value].title
+    if (k === 'portrait' && settings.portrait) {
+      const { mode, value, watermark } = settings.portrait
+      const backgrounds = {
+        site: 'Website Color',
+        color: 'Custom Color',
+        wallpaper: 'Desktop Wallpaper',
+        theme: 'Space Theme',
+      }
+      const parts = []
+      if (mode) parts.push(backgrounds[mode])
+      if (value !== undefined) parts.push('Color slider ' + Math.round(value * 10000) / 100 + '%')
+      if (watermark !== undefined) parts.push(watermark ? 'Watermark on' : 'Watermark off')
+      return name + ' · ' + parts.join(', ')
+    }
     if (k === 'extensionPanelWidth') return name + ' · ' + value + ' pt'
     if ((k === 'videoPosition' || k === 'documentPosition') && value)
       return name + ' · ' + pictureDescription(value as ArcPicturePosition)
@@ -191,7 +238,9 @@ function favoritesInvitation(extra: Map<string, unknown>) {
 export function decodePreferences(bytes?: Buffer) {
   const extra = new Map<string, unknown>()
   const value = bytes && readArcPreferences(bytes, { names: keys, values: extra })
-  const settings: Partial<Preferences> = value?.values ?? {}
+  const settings: SwitchPreferences = value?.values ?? {}
+  const portrait = portraitChoices(extra)
+  if (portrait) settings.portrait = portrait
   // System-wide shortcuts and features that contact a service require
   // separate opt-in. The single-file preferences screen offers those.
   delete settings.globalLittle
@@ -238,6 +287,13 @@ export function decodePreferences(bytes?: Buffer) {
     const h = archiveHours(unwrap(v))
     if (profile && h !== undefined) hours.set(profile, h)
   }
+  // A present host list, even if empty, supersedes the older switches.
+  const badging = hostList(extra.get('topAppsBadgingDisabledHosts'))
+  if (!extra.has('topAppsBadgingDisabledHosts')) {
+    if (extra.get('whatsAppBadgeEnabled') === false) badging.push('web.whatsapp.com')
+    if (extra.get('twitterBadgeEnabled') === false)
+      for (const host of ['twitter.com', 'x.com']) badging.push(host, 'www.' + host, 'mobile.' + host)
+  }
   const app = extra.get('defaultNoteDocumentApp')
   const choices: NonNullable<Profile['noteProvider']>[] = [
     'Confluence Page',
@@ -252,8 +308,12 @@ export function decodePreferences(bytes?: Buffer) {
     hours,
     globalHours,
     provider,
+    archiveNoticeSeen: extra.get('eligibleToSeeAutoArchiveEducationBanner') === false,
     pip: hostList(extra.get('autoPipDisabledForHosts')),
-    badging: hostList(extra.get('topAppsBadgingDisabledHosts')),
+    badging,
+    calendars: calendarChoices(extra, hostList(extra.get('topAppsSubtitleDisabledHosts'))),
+    languages: arcLanguageChoices(extra.get('translateSourceLanguagesAlwaysOrNever')),
+    developerHosts: hostList(extra.get('developerModeEnabledForHosts')),
     favoritesInvitation: favoritesInvitation(extra),
   }
 }

@@ -7,6 +7,7 @@ import { nativeCaptureAvailable } from './windowCapture'
 
 type Question = {
   labels: string[]
+  panel: boolean
   field: boolean
   cancel: boolean
   repeat: boolean
@@ -54,6 +55,9 @@ export async function pageQuestion(d: Desktop) {
   }
   if (fixture) cleanup.set(d, () => native('cancel'))
   return {
+    async usesPanel() {
+      return (await native())?.panel
+    },
     async check(message: string, initial: string, repeat = false, url = d.url) {
       const title = new URL(url).origin + ' says'
       if (fixture) {

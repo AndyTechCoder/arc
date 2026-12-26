@@ -2,6 +2,7 @@ import { latestActivity } from '../shared/tabActivity'
 import { visualBoost } from './browser/boost'
 import { highlightedPages, extensionHighlight } from '../shared/extensionHighlight'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
+import { requestedZoom } from '../shared/extensionZoom'
 import { webURL } from '../shared/urls'
 import { sidebarCommand } from '../shared/pageCommands'
 import { watchSidebarDrops } from './sidebar/externalDrop'
@@ -200,6 +201,10 @@ async function start() {
       if (!space || s.options.mode !== 'browser') return
       s.intro = false
       s.downloads = downloads
+      if (report.device?.libraryPage) {
+        s.lastLibrary = report.device.libraryPage
+        s.libraryDownload = undefined
+      }
       if (activity.length) s.tabActivity = latestActivity([...s.tabActivity, ...activity])
       if (frame) {
         Object.assign(s.selected, frame.selection)
@@ -300,14 +305,25 @@ async function start() {
       s.extensionPanel = panel ?? undefined
     }),
   )
-  on('extensionAction', (id) => {
-    if (modal() || get().shortcutRecording) return
-    const { profile } = current()
-    if (get().options.mode === 'incognito') return
-    void request('extensions', { profileId: profile.id, op: 'list' }).then((items) => {
-      const found = items.find((item) => item.id === id)
-      if (found && profile.id === current().profile.id) runExtension(profile.id, found)
-    })
+  on('extensionAction', ({ id, profileId, pageId, guestId }) => {
+    function matches() {
+      const { profile, page, status } = current()
+      return (
+        !modal() &&
+        !get().shortcutRecording &&
+        get().options.mode !== 'incognito' &&
+        profile.id === profileId &&
+        page?.id === pageId &&
+        status?.guestId === guestId
+      )
+    }
+    if (!matches()) return
+    void request('extensions', { profileId, op: 'list' })
+      .then((items) => {
+        const found = items.find((item) => item.id === id)
+        if (found && matches()) runExtension(profileId, found)
+      })
+      .catch(notifyError)
   })
   on('littleTarget', (spaceId) =>
     update((s) => {
@@ -442,11 +458,31 @@ async function start() {
     const pageId = guestPageId(id)
     return pageId ? findPage(get().data, pageId) : undefined
   }
-  on('guestReady', ({ pageId, profileId, id, fileURL }) => {
+  on('clearTabZoom', ({ id, owner }) => {
+    const pageId = guestPageId(id)
+    if (!pageId) return
+    update((s) => {
+      const live = s.awake[pageId]
+      if (live?.tabZoom?.owner === owner) delete live.tabZoom
+    })
+  })
+  on('tabRetention', ({ id, autoDiscardable }) => {
+    const pageId = guestPageId(id)
+    if (!pageId) return
+    update((s) => {
+      const live = s.awake[pageId]
+      if (live?.guestId === id && !live.elsewhere) live.autoDiscardable = autoDiscardable
+    })
+  })
+  on('guestReady', ({ pageId, profileId, id, fileURL, tabZoom, autoDiscardable }) => {
     update((s) => {
       const runtime = s.awake[pageId]
       if (runtime && !runtime.elsewhere && runtime.profileId === profileId) {
-        if (runtime.guestId !== id) delete runtime.blockedPopups
+        if (runtime.guestId !== id) {
+          delete runtime.blockedPopups
+          runtime.tabZoom = tabZoom
+          runtime.autoDiscardable = autoDiscardable
+        }
         runtime.guestId = id
         if (fileURL && localFile(runtime.initialURL)) runtime.fileURL = fileURL
       }
@@ -559,8 +595,23 @@ async function start() {
         const url = webURL(page.url)
         // Navigation can win the race with a queued change.
         if (profile && url?.hostname === zoom.host) {
-          page.zoom = zoom.factor || defaultZoom(profile)
-          setPageZoom(profile, url, page.zoom, visualBoost(s, profile.id, page))
+          const design = visualBoost(s, profile.id, page)
+          if ('mode' in zoom) {
+            if (zoom.mode === 'default') delete live.tabZoom
+            else {
+              const factor =
+                zoom.mode === 'disabled'
+                  ? defaultZoom(profile)
+                  : requestedZoom(live.tabZoom, profile, page, design)
+              live.tabZoom = { owner: zoom.owner, mode: zoom.mode, factor }
+            }
+          } else if (live.tabZoom) {
+            if (live.tabZoom.mode !== 'disabled')
+              live.tabZoom.factor = zoom.factor || defaultZoom(profile)
+          } else {
+            page.zoom = zoom.factor || defaultZoom(profile)
+            setPageZoom(profile, url, page.zoom, design)
+          }
         }
       }
       live.ticket = key

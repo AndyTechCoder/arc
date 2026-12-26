@@ -1,6 +1,6 @@
 // Electron entry point used only by backgroundPage.spec.ts. Keeping
 // automation off the page preserves Chromium's native visibility state.
-const { app, BaseWindow, nativeImage, webContents } = require('electron')
+const { app, BaseWindow, BrowserWindow, nativeImage, webContents } = require('electron')
 const { resolve } = require('node:path')
 const { setTimeout: pause } = require('node:timers/promises')
 const {
@@ -116,6 +116,26 @@ app
 // Keep the actual browser clock, process ownership and lifecycle events.
 // Substitute only CPU samples to avoid burning a core for a minute in CI.
 async function highCPU(guest, loaded, select, shell) {
+  const ext = await guest.session.extensions.loadExtension(resolve(ARC_TEST_PROFILE, 'State reporter'))
+  const reporter = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      session: guest.session,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  })
+  await reporter.loadURL('chrome-extension://' + ext.id + '/state.html')
+  const state = (source) => reporter.webContents.executeJavaScript(source)
+  await state(`window.tabSignals=[]
+    chrome.tabs.onUpdated.addListener((id, change,tab) => {
+      if(id===${guest.id} && typeof change.frozen==='boolean')
+        tabSignals.push([change.frozen,tab.frozen])
+    })
+    true`)
+  const listed = () =>
+    state(`chrome.tabs.query({frozen:true}).then(tabs=>tabs.some(t=>t.id===${guest.id}))`)
   const events = `window.events=[]
   for(const name of ['freeze','resume'])document.addEventListener(name,()=>{
     events.push(name)
@@ -177,6 +197,7 @@ async function highCPU(guest, loaded, select, shell) {
   const editorEvents = await Promise.race([editing.executeJavaScript('events'), pause(500, 'frozen')])
   const activeEvents = await active.executeJavaScript('events')
   const keptEvents = await Promise.race([exempt.executeJavaScript('events'), pause(500, 'frozen')])
+  const foundFrozen = await until(listed, 'frozen tab in the extension')
   // Adding a site resumes a previously frozen page without selecting it.
   await shell.executeJavaScript(`(async () => {
     const {revision}=await window.arc.request('bootstrap')
@@ -188,12 +209,19 @@ async function highCPU(guest, loaded, select, shell) {
   ])
   await select(first)
   await until(() => guest.executeJavaScript('!document.hidden'), 'resumed page')
+  await until(() => state('tabSignals.length>=2'), 'both extension transitions')
+  const tabSignals = await state('tabSignals')
+  const stillFrozen = await listed()
+  reporter.destroy()
   const retained =
     (await pending) && (await guest.executeJavaScript('scrollY===600 && typeof marker==="symbol"'))
   console.log(
     'ARC-VISIBILITY ' +
       JSON.stringify({
         counter,
+        tabSignals,
+        foundFrozen,
+        stillFrozen,
         waited,
         samples,
         still,

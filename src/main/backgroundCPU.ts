@@ -19,10 +19,20 @@ interface Activity {
   edited: () => boolean
   history?: CPUHistory
   frozen?: Promise<boolean>
+  paused?: boolean
   resuming?: Promise<void>
 }
 
 const pages = new WeakMap<WebContents, Activity>()
+export const backgroundFrozen = (guest: WebContents) => !!pages.get(guest)?.paused
+
+// Only publish confirmed freezes. A requested transition can fail, or
+// the tab can return to the foreground before Chromium acknowledges it.
+function publish(guest: WebContents, page: Activity, paused: boolean) {
+  if (guest.isDestroyed() || pages.get(guest) !== page || !!page.paused === paused) return
+  page.paused = paused
+  guest.emit('tab-updated')
+}
 const hidden = new Set<WebContents>()
 let timer: NodeJS.Timeout | undefined
 
@@ -63,6 +73,7 @@ export function resumeBackgroundPage(guest: WebContents) {
   page.resuming = frozen
     .then(async (ok) => {
       if (ok) await lifecycle(guest, 'active')
+      publish(guest, page, false)
     })
     .finally(() => {
       page.resuming = undefined
@@ -243,7 +254,9 @@ function sample() {
       const pending = lifecycle(guest, 'frozen')
       page.frozen = pending
       void pending.then((ok) => {
-        if (!ok && page.frozen === pending) page.frozen = undefined
+        if (page.frozen !== pending) return
+        if (ok) publish(guest, page, true)
+        else page.frozen = undefined
       })
     } catch {
       // Closing, crashing or changing processes can invalidate a sample.

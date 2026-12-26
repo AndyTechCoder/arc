@@ -1,5 +1,6 @@
 import { uid } from '../shared/workspace'
 import { appKit } from './appKit'
+import { iconServiceUnavailable } from './fileIcons'
 import { focusChild } from './desktopFrame'
 import { hostOfGuest } from './windows'
 import { type WebContents } from 'electron'
@@ -203,6 +204,7 @@ function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
           sheet.initial.replace(/[\r\n]/g, ''),
           sheet.repeat,
           sheet.mode,
+          iconServiceUnavailable(),
         )
         if (!response) return cancel()
         void response.then((answer) => {

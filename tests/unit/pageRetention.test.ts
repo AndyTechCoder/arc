@@ -99,6 +99,13 @@ test('Memory Saver uses both page and tab recency and leaves older Today items e
     }),
   )
   assert.deepEqual(pagesToSleep(data, awake, protectedIds, now), [today[0].pages[0].id])
+  const keep = today[0].pages[0].id
+  const runtime = { ...awake[keep], autoDiscardable: false }
+  const retained = { ...awake, [keep]: runtime }
+  assert.deepEqual(pagesToSleep(data, retained, protectedIds, now), [])
+  assert.deepEqual(pagesToSleep(data, retained, protectedIds, now, true), [])
+  runtime.autoDiscardable = true
+  assert.deepEqual(pagesToSleep(data, retained, protectedIds, now), [keep])
   data.settings.sleepMinutes = 0
   assert.deepEqual(pagesToSleep(data, awake, protectedIds, now), [])
   assert.deepEqual(

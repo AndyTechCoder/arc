@@ -93,6 +93,13 @@ test('disabled worker actions keep a context menu, report pin changes and accept
   await field.hover()
   await expect(pin).toHaveAttribute('aria-disabled', 'true')
   await expect(pin.locator('.action-icon')).toHaveCSS('filter', 'grayscale(1)')
+  // Observe the point the native menu hands off to the renderer. The
+  // worker can finish enabling the tab before an old IPC reply arrives.
+  await p.evaluate(() => {
+    window.arc.on('extensionAction', ({ id, guestId }) => {
+      document.body.dataset.activation = id + ':' + guestId
+    })
+  })
   await pin.click({ force: true })
   await applicationAction(d, 'extension:' + id)
   const changed = await options.evaluate(() => chrome.runtime.sendMessage('enable'))
@@ -109,8 +116,12 @@ test('disabled worker actions keep a context menu, report pin changes and accept
     .poll(() => pin.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBe(32)
   await d.snap(info.outputPath('extension-worker-badge.png'))
+  expect(await p.locator('body').getAttribute('data-activation')).toBeNull()
   await pin.click()
   await expect.poll(events).toMatchObject({ clicks: [changed.tabId] })
+  await applicationAction(d, 'extension:' + id)
+  await expect(p.locator('body')).toHaveAttribute('data-activation', id + ':' + changed.tabId)
+  await expect.poll(events).toMatchObject({ clicks: [changed.tabId, changed.tabId] })
   await d.guest("history.pushState(null,'','#section')")
   await expect(badge).toHaveText('7')
   await d.guestClick('#link')
@@ -120,7 +131,7 @@ test('disabled worker actions keep a context menu, report pin changes and accept
   await expect(badge).toHaveCount(0)
   await pick(d, () => pin.click({ button: 'right', force: true }), ['Unpin'])
   await expect(pin).toHaveCount(0)
-  await expect.poll(events).toEqual({ clicks: [changed.tabId], pins: [true, false] })
+  await expect.poll(events).toEqual({ clicks: [changed.tabId, changed.tabId], pins: [true, false] })
   expect(await user()).toEqual({ isOnToolbar: false })
 })
 

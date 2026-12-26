@@ -1,7 +1,8 @@
 import { HistoryShield } from './HistoryShield'
 import { maxEnabled } from '../../shared/max'
 import { permissionDefault } from '../../shared/permissions'
-import { defaultZoom, zoomForPage } from '../../shared/pageZoom'
+import { defaultZoom } from '../../shared/pageZoom'
+import { requestedZoom } from '../../shared/extensionZoom'
 import { developer } from './site'
 import { mountPage, nativeBoost } from './nativePage'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -550,7 +551,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   }, [id, visible, autoPip, media])
   const blockSound = site?.permissions?.sound ?? permissionDefault('sound', profile?.blockedPermissions)
   const muted = !!(page?.muted || site?.muted || blockSound === 'deny')
-  const zoom = zoomForPage(profile, page, design)
+  const zoom = requestedZoom(runtime?.tabZoom, profile, page, design)
   const baseZoom = defaultZoom(profile)
   const jsonDisplay = profile && page && developer(page) ? (profile.jsonDisplay ?? 'device') : 'off'
 
@@ -658,11 +659,12 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       active,
       muted,
       zoom,
+      tabZoom: runtime.tabZoom,
       defaultZoom: baseZoom,
       language: languageDocument ? { document: languageDocument, code: languageCode ?? '' } : undefined,
       ticket: runtime.ticket,
     }).catch(() => false)
-    if (Math.abs(view.getZoomFactor() - zoom) > 0.0001) view.setZoomFactor(zoom)
+    if (!runtime.tabZoom && Math.abs(view.getZoomFactor() - zoom) > 0.0001) view.setZoomFactor(zoom)
     const waiting = get().awake[id]?.waitingForPicture
     if (!visible && waiting !== undefined) {
       const release = () => {
@@ -687,6 +689,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     visible,
     active,
     runtime?.ticket,
+    runtime?.tabZoom,
     settings.sleepMinutes,
     settings.peek,
     settings.optionLittle,

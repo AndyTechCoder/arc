@@ -1,5 +1,5 @@
 import { test, expect, fixtureArgs, type Desktop } from './browser'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -19,6 +19,21 @@ async function backgroundFixture(d: Desktop, cpu = false) {
   if (cpu) data.profiles[0].activeSites = [d.url + 'keep']
   const executable = d.app.process().spawnfile
   await d.shutdown()
+  if (cpu) {
+    const folder = join(d.profile, 'State reporter')
+    await mkdir(folder)
+    await writeFile(
+      join(folder, 'manifest.json'),
+      JSON.stringify({
+        manifest_version: 3,
+        name: 'State reporter',
+        version: '1.0',
+        permissions: ['tabs'],
+        options_page: 'state.html',
+      }),
+    )
+    await writeFile(join(folder, 'state.html'), '<title>State reporter</title>')
+  }
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
   const { stdout } = await promisify(execFile)(executable, fixtureArgs('tests/e2e/backgroundPage.cjs'), {
     env: {
@@ -56,6 +71,12 @@ test('sustained CPU pauses only an eligible background page and resumes its own 
     counter: true,
     still: true,
     events: ['hidden', 'freeze', 'resume', 'visible'],
+    tabSignals: [
+      [true, true],
+      [false, false],
+    ],
+    foundFrozen: true,
+    stillFrozen: false,
     editorEvents: [],
     keptEvents: [],
     resumedHidden: true,

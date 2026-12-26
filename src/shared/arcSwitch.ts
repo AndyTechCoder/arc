@@ -30,6 +30,11 @@ export const switchCategories = [
     'Apply supported switches for Peek, Little Arc and related behavior.',
   ],
   [
+    'calendars',
+    'Live Calendar settings',
+    'Keep hover previews, countdowns and meeting link timing on matching pins. This leaves service access unchanged.',
+  ],
+  [
     'previews',
     'Mail and calendar previews',
     'Restore these settings across Profiles. Hovering can contact the service and show messages or meetings after sign-in.',
@@ -148,7 +153,12 @@ export interface SwitchWindow {
   selection: Record<ID, ID | null>
   layout: Partial<import('./bridge').WindowLayout>
 }
+export interface SwitchDeviceChoices {
+  libraryPage?: import('./libraryPages').LibraryPage
+  archiveNoticeSeen?: true
+}
 export interface SwitchReport {
+  device?: SwitchDeviceChoices
   id: ID
   when: number
   profiles: SwitchDestination[]
