@@ -137,8 +137,8 @@ test('a Mac sees its native installer, including under Rosetta, from this workfl
     macInstaller(payload, build, 'x64', now)?.url,
     'https://github.com/AndyTechCoder/arc/actions/runs/247/artifacts/45',
   )
+  assert.equal(macInstaller({ artifacts: [mac, { ...mac, id: 92 }] }, build, 'arm64', now), undefined)
   for (const change of [
-    { ...mac },
     { id: '12' },
     { expired: true },
     { expires_at: new Date(now).toISOString() },
@@ -154,7 +154,7 @@ test('a Mac sees its native installer, including under Rosetta, from this workfl
     ].map((fields) => ({ workflow_run: { ...run, ...fields } })),
   ]) {
     const artifact = { ...mac, ...change }
-    const artifacts = change.id === 34 ? [mac, artifact] : [artifact]
+    const artifacts = [artifact]
     assert.equal(macInstaller({ artifacts }, build, 'arm64', now), undefined)
   }
   assert.equal(macInstaller({ artifacts: [x64] }, build, 'arm64', now), undefined)

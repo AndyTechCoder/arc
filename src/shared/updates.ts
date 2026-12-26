@@ -143,7 +143,7 @@ export type MacInstaller = {
 export function macInstallerArch(platform: string, arch: string, translated: boolean) {
   if (platform !== 'darwin') return
   if (arch === 'arm64' || (arch === 'x64' && translated)) return 'arm64'
-  if (arch === 'x64') return 'x64'
+  return arch === 'x64' ? 'x64' : undefined
 }
 export function installerFeed(build: PublicBuild) {
   return (
