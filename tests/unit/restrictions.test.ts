@@ -67,7 +67,7 @@ test('combined location only imports a full block, preserving a warning for part
     { geolocation_with_options: both },
     {
       geolocation_with_options: {
-        'https://full.example,*': { setting: both },
+        'https://full.example:443,*': { setting: both },
         'https://partial.example,*': { setting: { approximate: 1, precise: 2 } },
         'https://allowed.example,*': { setting: { approximate: 1, precise: 1 } },
         'https://empty.example,*': { setting: {} },
@@ -84,7 +84,7 @@ test('a session rule, time limit or scoped exception cannot become a permanent o
     'https://once.example,*': { setting: 2, model: 2 },
     'https://past.example,*': { setting: 2, expiration: '12' },
     'https://limited.example,*': { setting: 2, lifetime: '12345' },
-    'https://[*.]all.example,*': { setting: 2 },
+    'https://[*.]all.example,https://frame.example': { setting: 2 },
     'https://domain.example,https://frame.example': { setting: 2 },
     'https://part.example/path/..,*': { setting: 2 },
     'https://user@scope.example,*': { setting: 2 },
@@ -92,10 +92,45 @@ test('a session rule, time limit or scoped exception cannot become a permanent o
   }
   const { changes, skippedRestrictions } = read(
     {},
-    { sound: { ...rows, 'https://quiet.example,*': { setting: 2 } } },
+    { sound: { ...rows, 'https://quiet.example:443,*': { setting: 2 } } },
   )
   assert.deepEqual(changes.sites, {
     'https://quiet.example': { permissions: { sound: 'deny' }, muted: true },
   })
   assert.equal(skippedRestrictions, Object.keys(rows).length)
+})
+
+test('Switch preserves Chromium patterns, implicit wildcard ports and limits on named schemes', () => {
+  const { changes, count, skippedRestrictions } = read(
+    {},
+    {
+      sound: {
+        'https://quiet.example,*': { setting: 2 },
+        'http://loud.example:80,*': { setting: 2 },
+        'https://[*.]all.example,*': { setting: 2 },
+        '[*.]both.example:8080,*': { setting: 2 },
+        'http://[*.]once.example,*': { setting: 2, expiration: '77' },
+        'https://[*.]grant.example,*': { setting: 1 },
+      },
+      notifications: {
+        'https://[*.]all.example:*,*': { setting: 2 },
+        'https://[*.]all.example:443,https://embed.example': { setting: 2 },
+      },
+      media_stream_camera: { '*://camera.example:443,*': { setting: 2 } },
+      local_network_access: { 'network.example,*': { setting: 2 } },
+      local_network: { 'network.example,*': { setting: 2 } },
+    },
+  )
+  assert.equal(skippedRestrictions, 2)
+  assert.equal(count, 6)
+  assert.deepEqual(changes.sites, {
+    'http://loud.example': { permissions: { sound: 'deny' }, muted: true },
+  })
+  assert.deepEqual(changes.blockedSitePatterns, {
+    'https://quiet.example:*': ['sound'],
+    'https://[*.]all.example:*': ['notifications', 'sound'],
+    '*://[*.]both.example:8080': ['sound'],
+    '*://camera.example:443': ['media:video'],
+    '*://network.example:*': ['local-network', 'loopback-network'],
+  })
 })

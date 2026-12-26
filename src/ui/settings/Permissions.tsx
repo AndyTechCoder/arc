@@ -76,9 +76,9 @@ export function SitePermissions({
               }
             >
               <option value="ask">
-                {profileDefault(profile, key) === 'deny'
+                {profileDefault(profile, key, origin) === 'deny'
                   ? 'Block (default)'
-                  : profileDefault(profile, key) === 'allow'
+                  : profileDefault(profile, key, origin) === 'allow'
                     ? 'Allow (default)'
                     : 'Ask'}
               </option>

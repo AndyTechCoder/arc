@@ -1820,3 +1820,9 @@ Removing a system file from the top of the hover list used to invalidate every v
 ### 0.35.0 · Resizing over a live page
 
 At 948 × 598 the centered bar had already moved when one window capture still showed the 824 × 550 page’s right and bottom edges. A layout change now submits the native view's new bounds in ResizeObserver, before rendering the new controls. A small marker outside the sampled paths identifies the resized guest surface independently of the controls. Both must be in the frame used to compare against the original shadow intensities. The comparison distances, target values and tolerance are unchanged.
+
+### 0.36.0 · Site rules in Switch
+
+Chromium’s [content settings parser](https://github.com/chromium/chromium/blob/main/components/content_settings/core/common/content_settings_pattern_parser.cc) treats an omitted port as a wildcard. An explicit `:443` on an HTTPS origin targets just its ordinary port. A domain prefixed with `[*.]` also matches the apex. The reader retains these distinctions for persistent blocks. An embedder-specific exception cannot be promoted to a full site restriction. Grants and limited-duration exceptions stay out of the copy.
+
+The Site settings tests check the same rule across two live hosts, the default entry in the site controls, an exact override, restoring the broader block and removing it. Profile preferences tests remove just the notification block from a rule used by more than one category. A request matches the host and its label suffixes directly, without scanning the imported list.

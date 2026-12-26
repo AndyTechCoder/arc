@@ -38,6 +38,7 @@ import { removeZoom, zoomExceptions, zoomLabel } from '../../shared/pageZoom'
 import { isDeviceType } from '../../shared/devices'
 import { setGrant, siteGrant, permissionDefault, profileDefault } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
+import { contentPattern, matchingBlocks, patternLimit, setPatternBlock } from '../../shared/sitePatterns'
 import { asAddress, webURL } from '../../shared/urls'
 import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
 import { siteEdit } from '../settings/Permissions'
@@ -150,6 +151,9 @@ function exceptions(p: Profile, key: string) {
 function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permission }) {
   const blocked = profileDefault(p, item.key) === 'deny'
   const sites = exceptions(p, item.key)
+  const patterns = Object.keys(p.blockedSitePatterns ?? {})
+    .filter((site) => p.blockedSitePatterns?.[site].includes(item.key))
+    .sort()
   const [draft, add] = useState<Grant>()
   const [input, edit] = useState('')
   const [error, fail] = useState('')
@@ -202,6 +206,7 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
               : 'Allowed to '
             : 'Not allowed to ') + item.description
         const list = sites.filter((site) => siteGrant(p.sites[site]?.permissions, item.key) === grant)
+        const rules = grant === 'deny' ? patterns : []
         return (
           <section className="ws-site-list" key={grant}>
             <Row label={label}>
@@ -222,6 +227,20 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
                 className="ws-editor"
                 onSubmit={(e) => {
                   e.preventDefault()
+                  if (input.includes('*')) {
+                    if (grant !== 'deny') return fail('Enter a single site to allow access.')
+                    const scope = contentPattern(input.trim().replace(/^(https?:\/\/)?\*\./i, '$1[*.]'))
+                    if (!scope || !('pattern' in scope))
+                      return fail('Enter a site or a pattern such as [*.]example.com.')
+                    if (
+                      !p.blockedSitePatterns?.[scope.pattern] &&
+                      Object.keys(p.blockedSitePatterns ?? {}).length >= patternLimit
+                    )
+                      return fail('Remove another rule before adding a site pattern.')
+                    editProfile(p.id, (q) => setPatternBlock(q, scope.pattern, item.key, true))
+                    add(undefined)
+                    return
+                  }
                   const url = webURL(asAddress(input) ?? '')
                   if (!url || url.pathname !== '/' || url.search || url.hash)
                     return fail('Enter a site address without a path, such as https://example.com.')
@@ -242,6 +261,12 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
                   placeholder="https://example.com"
                   autoFocus
                 />
+                {grant === 'deny' && (
+                  <span className="ws-explanation">
+                    Use [*.]example.com to include subdomains on HTTP and HTTPS, or https://example.com:*
+                    for all HTTPS ports.
+                  </span>
+                )}
                 {error && <p role="alert">{error}</p>}
                 <div className="ws-actions">
                   <button type="button" className="ws-button" onClick={() => add(undefined)}>
@@ -251,7 +276,30 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
                 </div>
               </form>
             )}
-            {!list.length && <span className="ws-explanation">No sites added</span>}
+            {!list.length && !rules.length && <span className="ws-explanation">No sites added</span>}
+            {rules.map((pattern) => (
+              <Row
+                key={pattern}
+                label={pattern}
+                detail={
+                  [
+                    pattern.includes('[*.]') ? 'Includes subdomains' : '',
+                    pattern.startsWith('*://') ? 'HTTP and HTTPS' : '',
+                    pattern.endsWith(':*') ? 'All ports' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'Site rule'
+                }
+              >
+                <button
+                  className="ws-round"
+                  aria-label={'Remove ' + pattern}
+                  onClick={() => editProfile(p.id, (q) => setPatternBlock(q, pattern, item.key, false))}
+                >
+                  <X size={18} />
+                </button>
+              </Row>
+            ))}
             {list.map((site) => (
               <Row key={site} label={site}>
                 <select
@@ -276,35 +324,46 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
 
 export function SitePermissionRows({ profile: p, origin }: { profile: Profile; origin: string }) {
   const grants = p.sites[origin]?.permissions
-  return categories.map((item) => (
-    <Row key={item.key} label={settingsPages[item.route]} icon={item.icon}>
-      <select
-        aria-label={settingsPages[item.route]}
-        value={siteGrant(grants, item.key) ?? 'default'}
-        onChange={(e) => {
-          const value = e.target.value
-          siteEdit(p.id, origin, (s) =>
-            setGrant(
-              (s.permissions ??= {}),
-              item.key,
-              value === 'default' ? undefined : (value as Grant),
-            ),
-          )
-        }}
+  const rules = matchingBlocks(p.blockedSitePatterns, origin)
+  return categories.map((item) => {
+    const rule = rules.find(([, keys]) => keys.includes(item.key))
+    return (
+      <Row
+        key={item.key}
+        label={settingsPages[item.route]}
+        icon={item.icon}
+        detail={rule && !siteGrant(grants, item.key) ? 'Blocked by ' + rule[0] : undefined}
       >
-        <option value="default">
-          {profileDefault(p, item.key) === 'deny'
-            ? 'Block'
-            : profileDefault(p, item.key) === 'allow'
-              ? 'Allow'
-              : 'Ask'}{' '}
-          (default)
-        </option>
-        <option value="allow">{isDeviceType(item.key) ? 'Can ask' : 'Allow'}</option>
-        <option value="deny">Block</option>
-      </select>
-    </Row>
-  ))
+        <select
+          aria-label={settingsPages[item.route]}
+          value={siteGrant(grants, item.key) ?? 'default'}
+          onChange={(e) => {
+            const value = e.target.value
+            siteEdit(p.id, origin, (s) =>
+              setGrant(
+                (s.permissions ??= {}),
+                item.key,
+                value === 'default' ? undefined : (value as Grant),
+              ),
+            )
+          }}
+        >
+          <option value="default">
+            {rule
+              ? 'Block'
+              : profileDefault(p, item.key) === 'deny'
+                ? 'Block'
+                : profileDefault(p, item.key) === 'allow'
+                  ? 'Allow'
+                  : 'Ask'}{' '}
+            {rule ? '(site rule)' : '(default)'}
+          </option>
+          <option value="allow">{isDeviceType(item.key) ? 'Can ask' : 'Allow'}</option>
+          <option value="deny">Block</option>
+        </select>
+      </Row>
+    )
+  })
 }
 
 // List actual cookie domains alongside saved permission origins. Never infer
@@ -333,8 +392,12 @@ function AllSites({ profile: p }: SectionProps) {
     const origin = 'https://' + domain
     map.set(origin, count)
   }
+  const matches = (site: string) => site.toLowerCase().includes(query.trim().toLowerCase())
+  const patterns = Object.keys(p.blockedSitePatterns ?? {})
+    .filter(matches)
+    .sort()
   const sites = Array.from(map.keys())
-    .filter((site) => site.toLowerCase().includes(query.trim().toLowerCase()))
+    .filter(matches)
     .sort((a, b) => new URL(a).host.localeCompare(new URL(b).host))
   async function clear(site: string) {
     setBusy(true)
@@ -362,7 +425,40 @@ function AllSites({ profile: p }: SectionProps) {
       <span className="ws-explanation">
         Sites with cookies or saved settings in {p.name}. Cookie counts are grouped by domain.
       </span>
-      {!sites.length && <Row label={query ? 'No results found' : 'No saved sites'} />}
+      {!sites.length && !patterns.length && (
+        <Row label={query ? 'No results found' : 'No saved sites'} />
+      )}
+      {patterns.map((pattern) => {
+        const blocked = categories.filter(({ key }) => p.blockedSitePatterns?.[pattern].includes(key))
+        return (
+          <section key={pattern} className="ws-site-list">
+            <Jump
+              label={pattern}
+              icon={SlidersHorizontal}
+              detail={'Blocked · ' + blocked.map(({ route }) => settingsPages[route]).join(', ')}
+              action={() => {
+                select(pattern === active ? '' : pattern)
+                ask(false)
+              }}
+            />
+            {active === pattern && (
+              <div className="ws-expanded">
+                {blocked.map(({ key, route, icon }) => (
+                  <Row key={key} label={settingsPages[route]} icon={icon}>
+                    <button
+                      className="ws-button"
+                      aria-label={'Remove block for ' + settingsPages[route]}
+                      onClick={() => editProfile(p.id, (q) => setPatternBlock(q, pattern, key, false))}
+                    >
+                      Remove
+                    </button>
+                  </Row>
+                ))}
+              </div>
+            )}
+          </section>
+        )
+      })}
       {sites.map((site) => {
         const count = map.get(site)!
         const saved = p.sites[site]

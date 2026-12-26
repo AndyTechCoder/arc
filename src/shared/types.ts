@@ -186,6 +186,7 @@ export interface Profile {
   httpsFirst?: 'balanced' | 'strict'
   httpsPrivate?: boolean
   blockedPermissions?: string[]
+  blockedSitePatterns?: import('./sitePatterns').PatternBlocks
   allowPopups?: boolean
   ignoreCacheHosts?: string[]
   developerHosts?: Record<string, boolean>

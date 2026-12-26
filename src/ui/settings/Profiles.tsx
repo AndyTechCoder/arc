@@ -28,7 +28,8 @@ import {
 } from '../store'
 import { IconButton, Toggle } from '../common/Controls'
 import { Card, Choice, InfoButton, Row, Sheet } from './Fields'
-import { SitePermissions } from './Permissions'
+import { SitePermissions, permissions } from './Permissions'
+import { setPatternBlock } from '../../shared/sitePatterns'
 
 function change(id: string, edit: (p: Profile) => void) {
   patchWorkspace((d) => {
@@ -167,6 +168,9 @@ function Privacy({
   close: () => void
 }) {
   const [selected, select] = useState('')
+  const blocks = Object.entries(p.blockedSitePatterns ?? {}).filter(
+    ([, keys]) => !notifications || keys.includes('notifications'),
+  )
   const available = Object.entries(p.sites).filter(
     ([, site]) => !notifications || site.permissions?.notifications,
   )
@@ -177,10 +181,44 @@ function Privacy({
           ? 'Sites that requested permission to send notifications.'
           : 'Manage permissions and custom settings for sites in ' + p.name + '.'}
       </p>
-      {available.length === 0 ? (
+      {available.length + blocks.length === 0 ? (
         <div className="pref-none">No exceptions saved</div>
       ) : (
         <Card className="site-list">
+          {blocks.map(([pattern, keys]) => (
+            <section key={pattern}>
+              <button
+                className="pref-action"
+                aria-expanded={selected === pattern}
+                onClick={() => select(pattern === selected ? '' : pattern)}
+              >
+                <span>{pattern}</span>
+                <small>Blocked</small>
+                <ChevronRight size={14} style={{ rotate: selected === pattern ? '90deg' : '0deg' }} />
+              </button>
+              {pattern === selected && (
+                <div className="site-permissions">
+                  {keys
+                    .filter((k) => !notifications || k === 'notifications')
+                    .map((key) => {
+                      const label = permissions.find(([id]) => id === key)?.[1] ?? key
+                      return (
+                        <div key={key} className="permission-choice">
+                          <span>{label}</span>
+                          <button
+                            className="pref-button"
+                            aria-label={'Remove block for ' + label}
+                            onClick={() => change(p.id, (q) => setPatternBlock(q, pattern, key, false))}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )
+                    })}
+                </div>
+              )}
+            </section>
+          ))}
           {available.map(([origin, site]) => (
             <section key={origin}>
               <button className="pref-action" onClick={() => select(origin === selected ? '' : origin)}>

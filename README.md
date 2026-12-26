@@ -218,6 +218,8 @@ In **More Settings → Privacy and security → Security**, turn on **Always use
 
 Open **Site Control Center** beside the URL. Hover over **Settings** and click **More**, or choose **… → All Site Settings…**, to manage the current site in a Peek. The permissions and data controls work separately. Changes to JavaScript and images take effect on reload. Use **More Settings → Privacy and security → Site settings** to set defaults and exceptions for the Profile.
 
+To block a permission across a site and its subdomains, choose **Add** in the blocked list and enter `[*.]example.com`. Use `https://[*.]example.com:443` to limit the rule to HTTPS on one port. An explicit choice for a single site takes precedence. Choose the default again to follow the broader rule.
+
 When a page tries to open an unsolicited tab or window, select **Pop-ups Blocked** next to its address. Choose a destination to open just that page, or **Always Allow Pop-ups** and repeat the action on the site. Manage exceptions in `arc://settings/content/popups`. [How pop-ups work](docs/privacy.md#pop-ups)
 
 To connect a device to a site, choose it in the [device chooser](docs/privacy.md#site-access). Review or block USB, serial, HID and Bluetooth requests under **More Settings → Privacy and security → Site settings**. **Local network** manages access to other devices. **Apps on device** handles services on the same Mac. The lock in Site Control Center includes **Reset Permissions**.

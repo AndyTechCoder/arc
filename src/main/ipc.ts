@@ -863,9 +863,13 @@ export function serveIPC(
         patches.some(
           (p) =>
             p.path[0] === 'profiles' &&
-            ['sites', 'blockedPermissions', 'allowPopups', 'blockProtocolHandlers'].includes(
-              String(p.path[2]),
-            ),
+            [
+              'sites',
+              'blockedPermissions',
+              'blockedSitePatterns',
+              'allowPopups',
+              'blockProtocolHandlers',
+            ].includes(String(p.path[2])),
         )
       )
         refreshPermissions(ctx)

@@ -1,0 +1,88 @@
+import type { Profile } from './types'
+import { webURL } from './webURL'
+
+export type PatternBlocks = Record<string, string[]>
+export const patternLimit = 10_000
+
+// Chromium's preference format differs from entering a URL in Settings.
+// An omitted scheme or port in the preference is a wildcard. Keep this
+// distinction explicit in the canonical keys and in the exception list.
+export function contentPattern(input: string): { origin: string } | { pattern: string } | undefined {
+  if (!input || input.length > 2048 || /[\\?#,%@\s\p{Cc}\p{Bidi_Control}]/u.test(input)) return
+  const match =
+    /^(?:(https?|\*):\/\/)?(\[\*\.\])?(\*|\[[a-f\d:.]+\]|[^/:*\[\]]+)(?::(\*|\d{1,5}))?\/?$/i.exec(input)
+  if (!match) return
+  const scheme = match[1]?.toLowerCase() ?? '*'
+  const family = !!match[2]
+  const port = match[4] ?? '*'
+  if (port !== '*' && (Number(port) > 65535 || String(Number(port)) !== port)) return
+  const any = match[3] === '*'
+  if (any && (family || (scheme === '*' && port === '*'))) return
+  const host = any ? '*' : webURL('https://' + match[3])?.hostname.replace(/\.+$/, '')
+  if (!host || host.length > 253 || host.startsWith('.') || host.includes('..')) return
+  const ipv6 = host.startsWith('[')
+  const ipv4 = /^\d+\.\d+\.\d+\.\d+$/.test(host)
+  if (family && (ipv4 || ipv6)) return
+  if (!any && !ipv6 && host.split('.').some((label) => !/^[a-z0-9_-]{1,63}$/.test(label))) return
+  if (ipv4 && host !== match[3]) return
+  if (!any && !family && scheme !== '*' && port !== '*') {
+    const url = webURL(scheme + '://' + host + ':' + port)
+    if (url) return { origin: url.origin }
+    return
+  }
+  return { pattern: scheme + '://' + (family ? '[*.]' : '') + host + ':' + port }
+}
+
+// Look up host suffixes on label boundaries. Work per request depends on
+// the number of labels in the address, even with thousands of exceptions.
+export function matchingBlocks(rules: PatternBlocks | undefined, origin: string) {
+  if (!rules) return []
+  const url = webURL(origin)
+  if (!url || url.hostname.length > 254) return []
+  const host = url.hostname.replace(/\.+$/, '')
+  const port = url.port || (url.protocol === 'https:' ? '443' : '80')
+  const scheme = url.protocol.slice(0, -1)
+  const matched: [string, string[]][] = []
+  function match(name: string) {
+    for (const p of [port, '*']) {
+      for (const s of [scheme, '*']) {
+        const key = s + '://' + name + ':' + p
+        const blocks = rules?.[key]
+        if (Array.isArray(blocks)) matched.push([key, blocks])
+      }
+    }
+  }
+  match(host)
+  if (!host.startsWith('[') && !/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    let suffix = host
+    while (suffix) {
+      match('[*.]' + suffix)
+      const dot = suffix.indexOf('.')
+      if (dot === -1) break
+      suffix = suffix.slice(dot + 1)
+    }
+  }
+  match('*')
+  return matched
+}
+
+export function blockedAt(p: Profile | undefined, origin: string) {
+  const defaults = p?.blockedPermissions
+  if (!p?.blockedSitePatterns) return defaults
+  const rows = matchingBlocks(p.blockedSitePatterns, origin)
+  return rows.length ? [...(defaults ?? []), ...rows.flatMap(([, blocks]) => blocks)] : defaults
+}
+
+export function setPatternBlock(p: Profile, pattern: string, key: string, block: boolean) {
+  if (block) {
+    const names = ((p.blockedSitePatterns ??= {})[pattern] ??= [])
+    if (!names.includes(key)) names.push(key)
+    return
+  }
+  const rules = p.blockedSitePatterns
+  if (!rules?.[pattern]) return
+  const rest = rules[pattern].filter((name) => name !== key)
+  if (rest.length) rules[pattern] = rest
+  else delete rules[pattern]
+  if (!Object.keys(rules).length) delete p.blockedSitePatterns
+}

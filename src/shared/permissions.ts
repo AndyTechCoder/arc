@@ -1,4 +1,5 @@
 import type { Grant, Profile } from './types'
+import { blockedAt } from './sitePatterns'
 
 // Chromium content switches allow ordinary page behavior until blocked.
 // Access to devices, private data and sensors still needs a permission.
@@ -10,17 +11,28 @@ export function permissionDefault(name: string, blocked?: string[]): Grant | und
 
 // Pop-ups are blocked by default. Allow is an explicit choice, so a
 // previously saved Profile never starts allowing background requests.
-export function profileDefault(profile: Profile, name: string) {
-  if (name === 'popups' && profile.allowPopups && !profile.blockedPermissions?.includes(name))
-    return 'allow'
-  return permissionDefault(name, profile.blockedPermissions)
+export function profileDefault(profile: Profile, name: string, origin?: string) {
+  const blocks = origin ? blockedAt(profile, origin) : profile.blockedPermissions
+  if (name === 'popups' && profile.allowPopups && !blocks?.includes(name)) return 'allow'
+  return permissionDefault(name, blocks)
+}
+
+export function sitePermission(profile: Profile | undefined, origin: string, key: string) {
+  return (
+    siteGrant(profile?.sites[origin]?.permissions, key) ??
+    permissionDefault(key, blockedAt(profile, origin))
+  )
+}
+
+export function checkSiteGrants(profile: Profile | undefined, origin: string, keys: string[]) {
+  return checkGrants(profile?.sites[origin]?.permissions, keys, blockedAt(profile, origin))
 }
 
 export function popupRule(profile: Profile | undefined, origin: string | undefined) {
   if (!profile || !origin) return
   const site = profile.sites[origin]?.permissions?.popups
   if (site) return site
-  if (profile.blockedPermissions?.includes('popups')) return 'deny'
+  if (blockedAt(profile, origin)?.includes('popups')) return 'deny'
   // No rule means that only a user-initiated window may open.
   return profile.allowPopups === true ? 'allow' : undefined
 }

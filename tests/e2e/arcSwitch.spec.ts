@@ -98,6 +98,10 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect(data.profiles[1].httpsPrivate).toBe(true)
   expect(data.profiles[0].httpsFirst).toBeUndefined()
   expect(data.profiles[1].blockedPermissions).toEqual(['automatic-downloads', 'usb'])
+  expect(data.profiles[0].blockedSitePatterns).toBeUndefined()
+  expect(data.profiles[1].blockedSitePatterns).toEqual({
+    'https://[*.]studio.example:*': ['javascript', 'images'],
+  })
   expect(data.profiles[1].sites['https://work.example'].permissions).toMatchObject({
     sensors: 'deny',
     'local-fonts': 'deny',

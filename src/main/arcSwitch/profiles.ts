@@ -441,7 +441,13 @@ export function profilePreferences(
       savedHandlers++
     }
   }
-  const { limits, skipped: skippedRestrictions } = readRestrictions(profile, site)
+  const {
+    limits,
+    patterns,
+    patternCount,
+    skipped: skippedRestrictions,
+  } = readRestrictions(profile, site)
+  if (patternCount) changes.blockedSitePatterns = patterns
   const memory = dict(dict(prefs.performance_tuning).tab_discarding)
   // Older Profiles have a list. A present exceptions_with_time dictionary
   // supersedes that list, even if the user has since cleared it. Ignore
@@ -537,7 +543,7 @@ export function profilePreferences(
   if (siteCount) changes.sites = sites
   return {
     changes,
-    count: count + limits.size + siteCount,
+    count: count + limits.size + siteCount + patternCount,
     skippedRestrictions,
     defaultSearch: engine ? undefined : customSearch(provider),
   }

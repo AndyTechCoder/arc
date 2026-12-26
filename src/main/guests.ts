@@ -34,7 +34,7 @@ import {
   extensionDocumentURL,
 } from './extensionDocuments'
 import { documentURL, secureWebOrigin, webURL } from '../shared/urls'
-import { checkGrants, popupRule } from '../shared/permissions'
+import { checkSiteGrants, popupRule } from '../shared/permissions'
 import { popupGesture, takePopupGesture, watchPopups, recordPopup, refreshBlockedPopups } from './popups'
 import { filePartition, localFile } from '../shared/localFile'
 import { documentSession, documentLocation } from './localDocuments'
@@ -639,12 +639,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       const origin = secureWebOrigin(guest.getURL())
       if (!origin || secureWebOrigin(guest.mainFrame.url) !== origin) return
       const profile = ctx.shared.data.profiles.find((p) => p.id === launch.profileId)
-      if (
-        !profile ||
-        !checkGrants(profile.sites[origin]?.permissions, ['notifications'], profile.blockedPermissions)
-          .allowed
-      )
-        return
+      if (!profile || !checkSiteGrants(profile, origin, ['notifications']).allowed) return
       const win = ctx.window
       if (win.isMinimized()) win.restore()
       win.show()

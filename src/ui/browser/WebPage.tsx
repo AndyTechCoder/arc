@@ -1,6 +1,6 @@
 import { HistoryShield } from './HistoryShield'
 import { maxEnabled } from '../../shared/max'
-import { permissionDefault } from '../../shared/permissions'
+import { sitePermission } from '../../shared/permissions'
 import { defaultZoom } from '../../shared/pageZoom'
 import { requestedZoom } from '../../shared/extensionZoom'
 import { developer } from './site'
@@ -454,7 +454,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   // committed a document. Keep DOM readiness tied to the actual element.
   const [doc, setDoc] = useState<{ view: Electron.WebviewTag }>()
   const styleKey = useRef<string>('')
-  const site = profile?.sites[webURL(page?.url ?? '')?.origin ?? '']
+  const siteOrigin = webURL(page?.url ?? '')?.origin ?? ''
+  const site = profile?.sites[siteOrigin]
   const lastFilters = useRef<{ view: Electron.WebviewTag; revision: string } | undefined>(undefined)
   const revision = [
     settings.blockAds,
@@ -569,7 +570,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       else delete r.waitingForPicture
     })
   }, [id, visible, autoPip, media])
-  const blockSound = site?.permissions?.sound ?? permissionDefault('sound', profile?.blockedPermissions)
+  const blockSound = sitePermission(profile, siteOrigin, 'sound')
   const muted = !!(page?.muted || site?.muted || blockSound === 'deny')
   const zoom = requestedZoom(runtime?.tabZoom, profile, page, design)
   const baseZoom = defaultZoom(profile)

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { compileOffThread, downloadRules } from './filterDownload'
 import type { WindowContext } from './windows'
-import { permissionDefault } from '../shared/permissions'
+import { sitePermission } from '../shared/permissions'
 import { applies } from '../shared/contentBlocking'
 import { availableSources, filterSources } from '../shared/filterSources'
 import type { Preferences } from '../shared/types'
@@ -138,9 +138,7 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
           : undefined
       const origin = top ?? webURL(request.url)?.origin
       if (!origin) return callback({})
-      const rules = profile.sites[origin]?.permissions
-      const blocked = (key: string) =>
-        (rules?.[key] ?? permissionDefault(key, profile.blockedPermissions)) === 'deny'
+      const blocked = (key: string) => sitePermission(profile, origin, key) === 'deny'
       const policy = []
       if (blocked('javascript')) policy.push("script-src 'none'", "worker-src 'none'")
       if (blocked('images')) policy.push("img-src 'none'")

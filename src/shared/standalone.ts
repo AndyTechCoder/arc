@@ -46,6 +46,8 @@ export function separateWorkspace(
     }
     profile.httpsFirst = parent.httpsFirst ?? (parent.httpsPrivate ? 'strict' : undefined)
     if (parent.blockedPermissions) profile.blockedPermissions = [...parent.blockedPermissions]
+    if (parent.blockedSitePatterns)
+      profile.blockedSitePatterns = structuredClone(parent.blockedSitePatterns)
     profile.searches = structuredClone(parent.searches)
     profile.siteSearchSpace = parent.siteSearchSpace
     profile.askDownload = parent.askDownload

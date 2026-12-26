@@ -18,7 +18,7 @@ import { produceWithPatches } from 'immer'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { checkGrants, permissionKeys, promptPermission, setGrant } from '../shared/permissions'
+import { checkSiteGrants, permissionKeys, promptPermission, setGrant } from '../shared/permissions'
 import { listenForDownloads } from './downloads'
 import { multipleFiles } from './automaticDownloads'
 import {
@@ -66,7 +66,7 @@ export function refreshPermissions(ctx: WindowContext) {
 
 function policy(store: WindowContext['store'], profileId: ID, origin: string, keys: string[]) {
   const p = store.data.profiles.find((p) => p.id === profileId)
-  return checkGrants(p?.sites[origin]?.permissions, keys, p?.blockedPermissions)
+  return checkSiteGrants(p, origin, keys)
 }
 
 type Application = NonNullable<PermissionRequest['application']> & { name: string; valid: () => boolean }

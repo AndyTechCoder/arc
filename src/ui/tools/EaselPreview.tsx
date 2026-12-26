@@ -1,3 +1,4 @@
+import { sitePermission } from '../../shared/permissions'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Globe2, Play, RotateCw, X } from 'lucide-react'
 import type { EaselObject } from '../../shared/types'
@@ -117,8 +118,7 @@ function bindSurface(node: HTMLElement, selection: Selection, token: string, lea
       ? JSON.stringify([
           box,
           site?.muted,
-          site?.permissions?.sound,
-          profile && profile.blockedPermissions,
+          profile && sitePermission(profile, new URL(selection.target).origin, 'sound'),
         ])
       : 'hidden'
     if (key === last) return

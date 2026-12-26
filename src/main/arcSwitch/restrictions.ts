@@ -1,6 +1,6 @@
 import type { SitePreferences } from '../../shared/types'
 import { dict, type Dict } from '../../shared/arcFormat'
-import { webURL } from '../../shared/urls'
+import { contentPattern, patternLimit, type PatternBlocks } from '../../shared/sitePatterns'
 
 // Chromium's WebsiteSettingsInfo replaces hyphens with underscores in
 // preference names. A device guard says whether a site may *ask*. Never
@@ -42,15 +42,6 @@ function restriction(key: string, value: unknown) {
   return approximate === 2 || precise === 2 ? 'partial' : undefined
 }
 
-function exactSite(address: string) {
-  // A setting for one embedder, a path or a family of subdomains must
-  // never turn into a site-wide rule. Accept Chromium's explicit ports.
-  if (address.length > 2048 || !/^https?:\/\/[^/\\*?,#\s@]+\/?,\*$/i.test(address)) return
-  const url = webURL(address.slice(0, -2))
-  if (!url || url.host.includes('*') || url.host.includes(',')) return
-  return url.origin
-}
-
 function lasting(rule: Dict) {
   const unset = (v: unknown) => v === undefined || v === 0 || v === '0'
   return (rule.model === undefined || rule.model === 0) && unset(rule.expiration) && unset(rule.lifetime)
@@ -60,6 +51,8 @@ export function readRestrictions(profile: Dict, site: (origin: string) => SitePr
   const defaults = dict(profile.default_content_setting_values)
   const exceptions = dict(dict(profile.content_settings).exceptions)
   const limits = new Set<string>()
+  const patterns: PatternBlocks = {}
+  let patternCount = 0
   let skipped = 0
   for (const [key, ...names] of rules) {
     const fallback = restriction(key, defaults[key])
@@ -69,8 +62,26 @@ export function readRestrictions(profile: Dict, site: (origin: string) => SitePr
       const row = dict(value)
       const action = restriction(key, row.setting)
       if (!action) continue
-      const origin = exactSite(address)
-      const target = action === 'block' && origin && lasting(row) && site(origin)
+      // A secondary origin restricts the exception to one embedder.
+      // Never replace that restriction with a general site rule.
+      const scope =
+        action === 'block' && lasting(row) && address.endsWith(',*')
+          ? contentPattern(address.slice(0, -2))
+          : undefined
+      if (scope && 'pattern' in scope) {
+        if (!patterns[scope.pattern]) {
+          if (patternCount >= patternLimit) {
+            skipped++
+            continue
+          }
+          patterns[scope.pattern] = []
+          patternCount++
+        }
+        const keys = patterns[scope.pattern]
+        for (const name of names) if (!keys.includes(name)) keys.push(name)
+        continue
+      }
+      const target = scope && site(scope.origin)
       if (!target) {
         skipped++
         continue
@@ -80,5 +91,5 @@ export function readRestrictions(profile: Dict, site: (origin: string) => SitePr
       if (key === 'sound') target.muted = true
     }
   }
-  return { limits, skipped }
+  return { limits, skipped, patterns, patternCount }
 }
