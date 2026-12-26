@@ -6,6 +6,7 @@ import { downloadInteraction } from './automaticDownloads'
 import { savePage } from './savePage'
 import { developerTools } from './devTools'
 import { markPlayerOrigin, watchVideoPicture } from './videoPicture'
+import { updateWindowPicture } from './windowPicture'
 import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
 import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
 import { whenDestroyed, whenMoved, whenMainNavigation } from './windows'
@@ -113,12 +114,12 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   if (settings.muted !== undefined) updateGuestSound(guest, settings.muted)
   configureExtensionTab(guest, settings)
   if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
-  let automaticVideo: Promise<boolean> | undefined
+  let automaticVideo = updateWindowPicture(guest, settings)
   if (prior && prior.visible !== settings.visible) {
     const auto = settings.autoPip && ctx.store.data.settings.pictureInPicture
     const handled = documentPictureFocus(guest, settings.visible, auto)
     if (settings.visible) void picture(guest, 'return')
-    else if (auto && !handled) automaticVideo = picture(guest, 'leave')
+    else if (auto && !handled) automaticVideo ??= picture(guest, 'leave')
   } else if (prior?.autoPip && !settings.autoPip) {
     documentPictureFocus(guest, settings.visible, false)
     void picture(guest, 'return')

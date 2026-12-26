@@ -295,9 +295,9 @@ export function readArcPreferences(
     invalid()
   }
   const values: ArcSwitches = {}
-  for (const [name, key] of arcSwitches) {
+  for (const [name, key, negative] of arcSwitches) {
     const value = found.get(key)
-    if (typeof value === 'boolean') values[name] = value
+    if (typeof value === 'boolean') values[name] = negative ? !value : value
   }
   const inferredShift =
     !found.has('shiftClickModalEntryPointEnabled') && typeof found.get(reversed) === 'boolean'

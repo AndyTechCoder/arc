@@ -289,6 +289,7 @@ async function videoAction(
   documents: typeof mediaDocuments,
   action: PictureAction,
   url: string,
+  windowSwitch: boolean,
 ) {
   if (location.href !== url) return false
   const key = 'arcAutomaticVideo'
@@ -311,6 +312,9 @@ async function videoAction(
     .flatMap((owner) =>
       owner.pictureInPictureEnabled ? Array.from(owner.querySelectorAll('video')) : [],
     )
+    // Never float a camera, screen share or other live capture over a
+    // different application. Recheck after the eligibility probe, too.
+    .filter((el) => !windowSwitch || !el.srcObject)
     .filter((el) => !el.ended && el.videoWidth > 0 && (el.duration > 5 || !Number.isFinite(el.duration)))
   const item =
     videos.find((el) => !el.paused) ??
@@ -353,11 +357,15 @@ async function videoAction(
 // The browser gets the gesture when switching tabs. The video page's
 // previous click has usually expired. Check eligibility without activation
 // and only invoke PiP for the same document in that guest.
-export function picture(guest: WebContents, action: Exclude<PictureAction, 'eligible'>) {
+export function picture(
+  guest: WebContents,
+  action: Exclude<PictureAction, 'eligible'>,
+  covered?: () => boolean,
+) {
   const url = guest.getURL()
   async function run(op: PictureAction) {
     if (guest.isDestroyed() || guest.getURL() !== url || guest.isLoadingMainFrame()) return false
-    const code = `(${videoAction.toString()})(${requestVideo.toString()},${mediaDocuments.toString()},...${JSON.stringify([op, url])})`
+    const code = `(${videoAction.toString()})(${requestVideo.toString()},${mediaDocuments.toString()},...${JSON.stringify([op, url, !!covered])})`
     return (
       (await guest.executeJavaScriptInIsolatedWorld(
         218,
@@ -370,7 +378,7 @@ export function picture(guest: WebContents, action: Exclude<PictureAction, 'elig
   if (action === 'return' && !prior) return Promise.resolve(false)
   const next = (prior ?? Promise.resolve(false))
     .then(async (active) => {
-      if (action === 'leave' && !(await run('eligible'))) return false
+      if (action === 'leave' && (!(await run('eligible')) || (covered && !covered()))) return false
       if (action === 'return' && !active) return false
       return run(action)
     })

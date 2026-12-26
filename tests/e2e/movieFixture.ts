@@ -1,7 +1,7 @@
 import type { Page } from 'playwright'
 
-export function movieFixture(p: Page) {
-  return p.evaluate(async () => {
+export function movieFixture(p: Page, spacing = 65) {
+  return p.evaluate(async (spacing) => {
     const c = document.createElement('canvas')
     c.width = 160
     c.height = 96
@@ -15,11 +15,11 @@ export function movieFixture(p: Page) {
     for (let n = 0; n < 8; n++) {
       paint.fillStyle = 'hsl(' + n * 29 + ' 63% 53%)'
       paint.fillRect(0, 0, c.width, c.height)
-      await new Promise((r) => setTimeout(r, 65))
+      await new Promise((r) => setTimeout(r, spacing))
     }
     recorder.stop()
     await complete
     stream.getTracks().forEach((t) => t.stop())
     return Array.from(new Uint8Array(await new Blob(pieces).arrayBuffer()))
-  })
+  }, spacing)
 }

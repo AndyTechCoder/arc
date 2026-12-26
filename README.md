@@ -50,6 +50,8 @@ In **Library → Spaces**, use **Clear** on a card to archive its unused Today t
 
 Type a slash followed by a space to enter Actions. Try **Favorite Tab**, **Undo**, **New Google Sheet** or **Manage Search Settings**. Selecting a document provider opens its creation page in the active Profile. The service may ask you to sign in. Set the default for **New Note** under **Settings → Profiles → New documents**.
 
+To keep watching when you hide or minimize a browser window, enable **Use Picture in Picture over other apps** at `arc://settings/system`. On Mac this also works when another window fully covers the video’s window. A partially covered window stays inline. This option starts off and applies to regular browsing windows.
+
 Right-click a control on the floating video or the header of a floating document. Uncheck **Keep Window on Top** to let other windows cover it. Use **Open automatically** to change the site’s preference in this Profile. Choose **Turn Off for Today** to pause automatic entry until local midnight. You can resume early in Site Control Center. Both options follow **Settings → Advanced → Enable Picture in Picture when you leave a video tab**.
 
 During a call, a compatible site can bring its meeting controls into a [floating window](docs/privacy.md#playback-and-calls) when you switch tabs. Use **Back to Tab** beside the site name to return. For HTTPS pages, change **Automatic Picture-In-Picture** between **Allowed** and **Blocked** in Site Control Center. Local HTTP pages show **Insecure** and only display this switch if you already made a choice for that site. On Google Meet, **Show in-call messages** appears in the strip when the floating document offers a recognized chat control. Live Meet sessions have not been verified.

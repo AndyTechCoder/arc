@@ -32,6 +32,12 @@ export function useSettingLabels(preview: Omit<ArcSettingsPreview, 'ticket'>) {
       'Tidy Tab Titles',
       preview.values.tidyTitles ? 'Rename tabs when you pin them.' : undefined,
     ],
+    pictureOnAppSwitch: [
+      'Picture in Picture over other apps',
+      preview.values.pictureOnAppSwitch
+        ? 'A playing video can appear when its window is fully covered or minimized.'
+        : undefined,
+    ],
     tidyDownloads: [
       'Tidy Downloads',
       preview.values.tidyDownloads ? 'Rename new automatic downloads on disk.' : undefined,

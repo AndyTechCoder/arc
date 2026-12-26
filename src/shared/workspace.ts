@@ -95,6 +95,7 @@ export function defaults(): Preferences {
     littleArchiveHours: 6,
     routes: [{ id: uid(), match: 'contains', pattern: 'meet.google.com', target: 'current' }],
     pictureInPicture: true,
+    pictureOnAppSwitch: false,
     blockAds: true,
     blockTrackers: true,
     blockCookieBanners: false,

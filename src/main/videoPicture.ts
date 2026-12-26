@@ -464,6 +464,10 @@ class FloatingVideo {
   }
 }
 
+export function hasFloatingVideo() {
+  return !!active
+}
+
 export function videoScroll(phase: number, x = 0, y = 0, time = 0) {
   active?.scroll(phase, x, y, time)
 }

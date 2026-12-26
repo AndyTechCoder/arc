@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify idle extensions after a Mac relaunch and update
+      - name: Verify automatic Picture in Picture with Mac window visibility
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test arcSwitch.spec.ts extensionLifecycle.spec.ts extensionUpdate.spec.ts media.spec.ts -g 'Review in order|the Update button|unloadable package|a clock extension|a disabled worker|AppKit video controls travel' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test media.spec.ts -g 'window Picture in Picture|AppKit video controls stay attached|automatic picture in picture follows' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
