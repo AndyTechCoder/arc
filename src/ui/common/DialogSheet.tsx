@@ -14,6 +14,7 @@ type Install = Extract<SheetRequest, { kind: 'install' }>
 interface Props {
   variant:
     | 'quit'
+    | 'profileMove'
     | 'install'
     | 'delete'
     | 'rename'
@@ -24,6 +25,7 @@ interface Props {
     | 'stalled'
     | 'resubmit'
   title: string
+  heading?: ReactNode
   children?: ReactNode
   disabled?: boolean
   onCancel?: () => void
@@ -55,6 +57,45 @@ function Illustration({
   extension,
 }: Pick<Props, 'variant' | 'extension'> & { dark: boolean }) {
   const icon = useUI((s) => s.data.settings.icon)
+  if (variant === 'profileMove')
+    return (
+      <svg className="move-profile-mark" aria-hidden="true" width="62" height="62" viewBox="0 0 62 62">
+        <circle
+          cx="31"
+          cy="31"
+          r="30"
+          fill="none"
+          stroke="var(--sheet-subtle)"
+          strokeOpacity=".24"
+          strokeWidth="1.25"
+          strokeDasharray="3 3.08"
+        />
+        <circle
+          cx="31"
+          cy="31"
+          r="25"
+          fill="var(--sheet-secondary)"
+          stroke="var(--sheet-edge)"
+          strokeWidth="3.25"
+        />
+        <path
+          d="M24 18.5V28M38 18.5V28M20.5 40Q31 45.7 41.5 40"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeWidth="5.6"
+        />
+        <circle cx="53" cy="53" r="9.5" fill="currentColor" stroke="var(--move-hole)" strokeWidth="2" />
+        <path
+          d="M49 53h8m-5.3-2.7L49 53l2.7 2.7m2.6-5.4L57 53l-2.7 2.7"
+          fill="none"
+          stroke="var(--sheet-secondary)"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    )
   if (
     variant === 'rename' ||
     variant === 'previews' ||
@@ -107,6 +148,7 @@ function Illustration({
 export function DialogSheet({
   variant,
   title,
+  heading,
   action,
   alternative,
   children,
@@ -116,6 +158,8 @@ export function DialogSheet({
   onCancel = dismiss,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const skip = useRef<HTMLInputElement>(null)
+  const accept = () => onConfirm(skip.current?.checked === true)
   const single =
     variant === 'previews' || variant === 'info' || variant === 'stalled' || variant === 'resubmit'
   const dark = useUI((s) =>
@@ -126,7 +170,7 @@ export function DialogSheet({
   useLayoutEffect(() => {
     const el = ref.current!
     el.showModal()
-    const input = el.querySelector('input')
+    const input = el.querySelector<HTMLInputElement>('input:not([type="checkbox"])')
     if (input) {
       input.focus()
       input.select()
@@ -151,14 +195,30 @@ export function DialogSheet({
         } else if (e.key === 'Enter') {
           if (!e.repeat && e.target instanceof HTMLButtonElement) return
           e.preventDefault()
-          if (!disabled && !e.repeat) onConfirm(false)
+          if (!disabled && !e.repeat) accept()
         }
       }}
     >
       <Illustration variant={variant} dark={dark} extension={extension} />
-      <h2 tabIndex={-1}>{title}</h2>
+      <h2 tabIndex={-1}>{heading ?? title}</h2>
       {children}
       <div className="sheet-actions">
+        {variant === 'profileMove' && (
+          <label className="move-profile-always">
+            <input ref={skip} type="checkbox" />
+            <svg width="16" height="16" aria-hidden="true" viewBox="0 0 16 16">
+              <path
+                d="M3.3 8.7l3.2 3.4 6.1-8.3"
+                stroke="white"
+                fill="none"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            Don’t ask again
+          </label>
+        )}
         {variant === 'quit' && (
           <button type="button" className="sheet-suppress" onClick={() => onConfirm(true)}>
             Quit, and don’t ask again
@@ -178,7 +238,7 @@ export function DialogSheet({
           type="button"
           className="sheet-submit"
           disabled={disabled}
-          onClick={() => onConfirm(false)}
+          onClick={accept}
           aria-keyshortcuts="Enter"
         >
           {action}
@@ -227,6 +287,47 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
         deciding.current = false
         notifyError(e)
       })
+  }
+  if (sheet.kind === 'profileMove') {
+    const many = sheet.count > 1
+    const lead = many ? 'Move tabs to ' : 'Move tab to '
+    const destination = sheet.name || (sheet.destination === 'profile' ? 'this Profile' : 'this Space')
+    return (
+      <DialogSheet
+        variant="profileMove"
+        title={lead + destination + '?'}
+        heading={
+          <>
+            {lead}
+            <strong>
+              <bdi>{destination}</bdi>
+            </strong>
+            ?
+          </>
+        }
+        action={many ? 'Move them' : 'Move it'}
+        onCancel={() => answer('cancel')}
+        disabled={!armed}
+        onConfirm={(skip) => answer(skip ? 'suppress' : 'accept')}
+      >
+        <p>
+          {sheet.destination === 'profile' ? (
+            <>Each Profile has different browser data</>
+          ) : (
+            <>
+              <strong>
+                <bdi>{destination}</bdi>
+              </strong>{' '}
+              is using a different Profile
+            </>
+          )}
+          , so you might get logged out or lose your progress in {many ? 'these tabs' : 'this tab'}.
+          <br />
+          <br />
+          This can't be undone!
+        </p>
+      </DialogSheet>
+    )
   }
   if (sheet.kind === 'resubmit')
     return (

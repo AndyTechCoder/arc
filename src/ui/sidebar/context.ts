@@ -18,6 +18,7 @@ import {
   current,
   get,
   organize,
+  profileTransfer,
   present,
   request,
   selectInWindow,
@@ -26,7 +27,7 @@ import {
   update,
 } from '../store'
 import {
-  canCloseTabs,
+  approveProfileMove,
   closeTabs,
   editItem,
   focusContent,
@@ -170,9 +171,15 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     return
   }
   if (result.startsWith('profile:')) {
-    if (!(await canCloseTabs([id]))) return
-    organize('Change Favorite Profile', (d) => {
-      changeFavoriteProfile(d.data, id, result.slice(8))
+    const target = state.data.profiles.find((p) => p.id === result.slice(8))
+    if (!target || target.id === space.profileId) return
+    const approval = await approveProfileMove([id], target.name, 'profile')
+    if (!approval) return
+    organize(profileTransfer, (d) => {
+      if (!approval.valid() || d.data.profiles.find((p) => p.id === target.id)?.name !== target.name)
+        return
+      if (changeFavoriteProfile(d.data, id, target.id) && approval.skip)
+        d.data.settings.warnBeforeProfileMove = false
     })
     return
   }

@@ -280,11 +280,17 @@ export interface SitePrompt {
   repeat: boolean
 }
 export const promptLimit = 64 * 1024
+export interface ProfileMove {
+  name: string
+  count: number
+  destination?: 'profile'
+}
 export type SheetRequest =
   | SitePrompt
   | { id: string; kind: 'stalled'; pageId: ID; guestId: number; title: string; origin: string }
   | { id: string; kind: 'resubmit'; pageId: ID; guestId: number; origin: string }
   | { id: string; kind: 'quit' }
+  | ({ id: string; kind: 'profileMove' } & ProfileMove)
   | { id: string; kind: 'install'; name: string; icon?: string; access: string[]; guestId: number }
 export type SheetChoice = 'cancel' | 'accept' | 'suppress'
 export const sheetActionDelay = 500
@@ -432,6 +438,7 @@ export interface Requests {
   cloneHistory: [{ profileId: ID; pages: { from: ID; to: ID }[] }, void]
   feedback: ['snap' | 'reorder' | 'createSpace' | 'theme', void]
   grip: [{ id: number; area?: import('./windowDrag').Grip }, void]
+  confirmProfileMove: [ProfileMove, SheetChoice]
   confirmPages: [ID[], boolean]
   guestInfo: [
     {

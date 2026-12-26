@@ -1478,3 +1478,18 @@ test('ambiguous tab numbers and malformed bindings cannot attach visits to a dif
   assert.equal(inspect([original[0], 32, original[2], 31]), 0)
   assert.equal(inspect([original[0], 31, original[2]]), 0)
 })
+
+test('the Profile move warning defaults to on and understands Arc’s inverted preference', () => {
+  assert.equal(createWorkspace().settings.warnBeforeProfileMove, true)
+  const value = (encoded: string) =>
+    decodePreferences(
+      Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>shouldBypassConfirmInterProfileMoveDialog</key>' +
+          encoded +
+          '</dict></plist>',
+      ),
+    ).settings.warnBeforeProfileMove
+  assert.equal(value('<false/>'), true)
+  assert.equal(value('<true/>'), false)
+  assert.equal(value('<string>true</string>'), undefined)
+})

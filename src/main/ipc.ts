@@ -37,7 +37,7 @@ import { liveCapture, captureViewport } from './liveCapture'
 import { easelLink } from './easelLink'
 import { easelPreview } from './easelPreview'
 import { copyAnnotation, copyEaselItem, pasteAnnotation, pasteEaselItem } from './easelClipboard'
-import { answerSheet, checkSheetOwner, shieldPages } from './sheets'
+import { answerSheet, checkSheetOwner, confirmProfileMove, shieldPages } from './sheets'
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback, appKit, browserLightPosition } from './appKit'
 import { systemMasks } from './systemSymbols'
@@ -262,6 +262,7 @@ export function serveIPC(
     },
     shieldPages,
     confirmPages,
+    confirmProfileMove,
     archivedAutomatically: (ctx, id) => {
       // Only a freshly committed automatic archive can show this once.
       // Keep the flag on this device, outside shared sidebar backups.

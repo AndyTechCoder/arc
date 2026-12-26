@@ -331,3 +331,74 @@
     animation: none;
   }
 }
+
+.dialog-sheet.profileMove {
+  border-radius: calc(16px * var(--continuous-scale));
+  --move-hole: #fafbff;
+  --move-ink: #6063a1;
+}
+.dialog-sheet.profileMove.night {
+  --move-hole: #161c2f;
+  --move-ink: #c3c4dc;
+}
+.move-profile-mark {
+  display: block;
+  margin-bottom: 14px;
+  color: var(--move-ink);
+}
+.dialog-sheet.profileMove strong {
+  font-weight: 730;
+}
+.dialog-sheet.profileMove p {
+  line-height: 18px;
+}
+.dialog-sheet.profileMove .sheet-actions {
+  margin-top: 36.5px;
+  margin-left: 0;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.dialog-sheet.profileMove .sheet-submit {
+  min-width: 103px;
+}
+.move-profile-always {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sheet-subtle);
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: -0.016em;
+  margin-right: auto;
+}
+.move-profile-always input {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4.5px;
+  background: rgb(0 0 0 / 9%);
+}
+.night .move-profile-always input {
+  background: rgb(255 255 255 / 11%);
+}
+.move-profile-always input:checked {
+  background: var(--system-accent, #007aff);
+}
+.move-profile-always svg {
+  position: absolute;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.move-profile-always input:checked + svg {
+  opacity: 1;
+}
+.move-profile-always input:focus-visible {
+  outline: 2px solid var(--system-accent, #007aff);
+  outline-offset: 2px;
+}

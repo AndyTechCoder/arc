@@ -237,6 +237,7 @@ export interface Preferences {
   optionLittle: boolean
   autoCheckUpdates: boolean
   warnBeforeQuit: boolean
+  warnBeforeProfileMove: boolean
   folderPreview: boolean
   recentPreview: boolean
   gmailPreview: boolean

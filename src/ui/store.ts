@@ -653,10 +653,16 @@ export function observeEdits(fn: (before: Workspace, after: Workspace) => void) 
   edits.add(fn)
   return () => edits.delete(fn)
 }
-export function organize(label: string, edit: Edit, moved?: ID[]) {
+// A confirmed Profile transfer has no inverse that could bring the
+// original documents back. A prior positional undo must not cross it.
+export const profileTransfer = Symbol('profileTransfer')
+export function organize(label: string | typeof profileTransfer, edit: Edit, moved?: ID[]) {
   const before = state.data
-  commit(edit, label, moved)
-  if (before !== state.data) for (const fn of edits) fn(before, state.data)
+  commit(edit, label === profileTransfer ? undefined : label, moved)
+  if (before !== state.data) {
+    if (label === profileTransfer) past.length = future.length = 0
+    for (const fn of edits) fn(before, state.data)
+  }
 }
 
 export function retireDownloadStep(data: Workspace, id: ID, previous: ID | null) {

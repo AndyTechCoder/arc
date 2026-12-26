@@ -3,11 +3,20 @@ import { Info, Plus } from 'lucide-react'
 import { closeItem, moveItems, newProfile, newSpace, selectTab, tabsIn } from '../../shared/workspace'
 import { emptyTheme as startTheme } from '../../shared/themes'
 import type { ID, Theme } from '../../shared/types'
-import { current, hidePanel, organize, selectInWindow, update, useUI } from '../store'
+import {
+  current,
+  get,
+  hidePanel,
+  organize,
+  profileTransfer,
+  selectInWindow,
+  update,
+  useUI,
+} from '../store'
 import { IconButton } from '../common/Controls'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { WindowHeader } from '../browser/Toolbar'
-import { canCloseTabs, focusSpace } from '../browser/navigation'
+import { approveProfileMove, focusSpace } from '../browser/navigation'
 import { IconPicker } from './IconPicker'
 import { SymbolMark } from '../common/SymbolMark'
 import { ThemeCard } from './ThemePicker'
@@ -95,7 +104,7 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
   }, [])
   useEffect(() => {
     function escape(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || drawer || e.isComposing) return
+      if (e.key !== 'Escape' || drawer || e.isComposing || get().sheet) return
       e.preventDefault()
       e.stopImmediatePropagation()
       if (!creating) motion.close()
@@ -103,8 +112,20 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
     window.addEventListener('keydown', escape, true)
     return () => window.removeEventListener('keydown', escape, true)
   }, [drawer, creating])
-  function finish() {
-    organize('New Space', (d) => {
+  function finish(approval?: Awaited<ReturnType<typeof approveProfileMove>>) {
+    const live = get()
+    const source = convert && live.data.items[convert]
+    const hasItems = source && source.kind === 'folder' ? source.children.length : move?.length
+    if (
+      (approval && !approval.valid()) ||
+      (!newAccount && !live.data.profiles.some((p) => p.id === profileId)) ||
+      (convert && live.data.items[convert]?.kind !== 'folder') ||
+      (!approval && hasItems && current(live).profile.id !== profileId)
+    ) {
+      setCreating(false)
+      return
+    }
+    organize(approval ? profileTransfer : 'New Space', (d) => {
       const profile = newAccount
         ? newProfile(profileName.trim())
         : d.data.profiles.find((p) => p.id === profileId)
@@ -115,11 +136,13 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
       const old = current(d)
       const group = convert ? d.data.items[convert] : undefined
       const ids = group?.kind === 'folder' ? [...group.children] : (move ?? [])
-      if (ids.length)
-        moveItems(d.data, ids, {
+      if (ids.length) {
+        const moved = moveItems(d.data, ids, {
           spaceId: space.id,
           zone: ids.every((k) => old.space.today.includes(k)) ? 'today' : 'pinned',
         })
+        if (moved && approval?.skip) d.data.settings.warnBeforeProfileMove = false
+      }
       if (group?.kind === 'folder' && !group.children.length)
         closeItem(d.data, group.id, d.spaceId, 'removed')
       d.data.lastSpaceId = space.id
@@ -134,13 +157,15 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
     e.preventDefault()
     if (!valid || drawer || creating) return
     const ids = folder?.children ?? move
-    if (ids?.length && profileId !== current(s).profile.id && !(await canCloseTabs(ids))) return
+    const changing = ids?.length && profileId !== current(s).profile.id
+    const approval = changing ? await approveProfileMove(ids, name.trim()) : undefined
+    if (changing && (!approval || get().panel?.kind !== 'newSpace')) return
     if (!s.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      finish()
+      finish(approval)
       return
     }
     setCreating(true)
-    finishTimer.current = window.setTimeout(finish, 2370)
+    finishTimer.current = window.setTimeout(() => finish(approval), 2370)
   }
   const width = Math.min(innerWidth / 2, s.layout.sidebarWidth)
   return (

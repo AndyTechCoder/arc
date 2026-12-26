@@ -207,6 +207,7 @@ async function start() {
     const { page, status } = current(state)
     if (
       sheet.kind !== 'quit' &&
+      sheet.kind !== 'profileMove' &&
       (state.intro ||
         state.panel ||
         state.library ||

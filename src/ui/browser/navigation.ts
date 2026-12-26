@@ -55,6 +55,7 @@ import {
   liveViews,
   notifyError,
   organize,
+  profileTransfer,
   pageById,
   present,
   libraryDestination,
@@ -427,6 +428,7 @@ export function openURL(
     axis?: Axis
     before?: boolean
     insertAt?: number
+    suppressProfileWarning?: boolean
   } = {},
 ) {
   const state = get()
@@ -515,66 +517,88 @@ export function openURL(
   const changeProfile = promoting && spaceById(state.data, dest.spaceId).profileId !== space.profileId
   const created = options.page && !changeProfile ? { ...options.page } : pageFor(url, options.title)
   let addedId = ''
-  organize(split ? 'Add Split View' : promoting ? 'Open Peek in Tab' : 'New Tab', (s) => {
-    if (!options.background || s.panel?.kind !== 'bar') hidePanel(s)
-    const target = spaceById(s.data, dest.spaceId)
-    if (promoting) {
-      s.peek = undefined
-      s.peekOwner = undefined
-      s.peekNew = undefined
-    }
-    const opener =
-      options.referrerId &&
-      !split &&
-      dest.zone === 'today' &&
-      tabsIn(s.data, target).includes(options.referrerId)
-        ? options.referrerId
-        : undefined
-    const position =
-      opener && dest.index === undefined
-        ? {
-            ...dest,
-            index: nextLinkIndex(s.data, target, opener),
-            groupId: tabById(s.data, opener)?.todayGroup?.id,
-          }
-        : dest
-    const previous = s.selected[target.id] === undefined ? target.activeId : s.selected[target.id]
-    const added = addTab(s.data, created, position, !options.background)
-    if (!promoting && !split && position.zone === 'today' && webURL(created.url)) {
-      wake(s, created, target.profileId)
-      s.awake[created.id].openingTab = { id: added.id, spaceId: target.id, previous }
-    }
-    if (opener) {
-      added.referrerId = opener
-      // ⌘Return in the Command Bar, dropped links and separated Favorites
-      // also open behind the selection, but Arc saves those as read.
-      if (options.background) added.unread = true
-    }
-    if (dest.zone === 'pinned') revealItem(s, added.id, dest.spaceId)
-    addedId = added.id
-    if (options.background) {
-      if (!s.layout.sidebarHidden && s.spaceId === target.id && dest.zone !== 'favorites')
-        s.sidebarReveal = { spaceId: target.id, id: added.id }
-      wake(s, created, target.profileId)
-      return
-    }
-    if (
-      split &&
-      options.axis &&
-      combine(
-        s.data,
-        tab.id,
-        added.id,
-        options.axis,
-        !!options.before,
-        space.id,
-        options.insertAt === undefined ? undefined : { kind: 'insert', index: options.insertAt },
-      )
-    ) {
-      selectInWindow(s, spaceById(s.data, space.id).activeId, space.id)
-    } else selectInWindow(s, added.id, target.id)
-    s.editing = undefined
-  })
+  organize(
+    changeProfile
+      ? profileTransfer
+      : split
+        ? 'Add Split View'
+        : promoting
+          ? 'Open Peek in Tab'
+          : 'New Tab',
+    (s) => {
+      if (changeProfile) {
+        if (
+          s.peek?.id !== state.peek?.id ||
+          s.peek?.url !== url ||
+          !s.data.spaces.some(
+            (next) =>
+              next.id === dest.spaceId &&
+              next.profileId === spaceById(state.data, dest.spaceId).profileId,
+          )
+        )
+          return
+        if (options.suppressProfileWarning) s.data.settings.warnBeforeProfileMove = false
+      }
+      if (!options.background || s.panel?.kind !== 'bar') hidePanel(s)
+      const target = spaceById(s.data, dest.spaceId)
+      if (promoting) {
+        s.peek = undefined
+        s.peekOwner = undefined
+        s.peekNew = undefined
+      }
+      const opener =
+        options.referrerId &&
+        !split &&
+        dest.zone === 'today' &&
+        tabsIn(s.data, target).includes(options.referrerId)
+          ? options.referrerId
+          : undefined
+      const position =
+        opener && dest.index === undefined
+          ? {
+              ...dest,
+              index: nextLinkIndex(s.data, target, opener),
+              groupId: tabById(s.data, opener)?.todayGroup?.id,
+            }
+          : dest
+      const previous = s.selected[target.id] === undefined ? target.activeId : s.selected[target.id]
+      const added = addTab(s.data, created, position, !options.background)
+      if (!promoting && !split && position.zone === 'today' && webURL(created.url)) {
+        wake(s, created, target.profileId)
+        s.awake[created.id].openingTab = { id: added.id, spaceId: target.id, previous }
+      }
+      if (opener) {
+        added.referrerId = opener
+        // ⌘Return in the Command Bar, dropped links and separated Favorites
+        // also open behind the selection, but Arc saves those as read.
+        if (options.background) added.unread = true
+      }
+      if (dest.zone === 'pinned') revealItem(s, added.id, dest.spaceId)
+      addedId = added.id
+      if (options.background) {
+        if (!s.layout.sidebarHidden && s.spaceId === target.id && dest.zone !== 'favorites')
+          s.sidebarReveal = { spaceId: target.id, id: added.id }
+        wake(s, created, target.profileId)
+        return
+      }
+      if (
+        split &&
+        options.axis &&
+        combine(
+          s.data,
+          tab.id,
+          added.id,
+          options.axis,
+          !!options.before,
+          space.id,
+          options.insertAt === undefined ? undefined : { kind: 'insert', index: options.insertAt },
+        )
+      ) {
+        selectInWindow(s, spaceById(s.data, space.id).activeId, space.id)
+      } else selectInWindow(s, added.id, target.id)
+      s.editing = undefined
+    },
+  )
   if (options.background && state.layout.sidebarHidden)
     showToast({
       message:
@@ -659,23 +683,36 @@ export async function promote(destination?: ID, axis?: Axis) {
     const target = state.data.spaces.find((space) => space.id === spaceId)
     if (!target) return
     if (closing === page.id) return
+    let suppressProfileWarning = false
     if (current(state).profile.id !== target.profileId) {
+      if (localFile(page.url)) return toast('Open this file again in the destination Profile.')
+      const valid = () => {
+        const next = get()
+        const space = next.data.spaces.find((s) => s.id === spaceId)
+        return (
+          next.peek?.id === page.id &&
+          next.peek.url === page.url &&
+          next.awake[page.id]?.guestId === state.awake[page.id]?.guestId &&
+          space?.profileId === target.profileId &&
+          space.name === target.name &&
+          (!!destination || promotionSpace(next).id === spaceId)
+        )
+      }
       closing = page.id
-      const approved = await canLeave([page.id])
-      if (closing === page.id) closing = undefined
-      const next = get()
-      if (
-        !approved ||
-        next.peek?.id !== page.id ||
-        next.peek.url !== page.url ||
-        next.awake[page.id]?.guestId !== state.awake[page.id]?.guestId ||
-        next.data.spaces.find((space) => space.id === spaceId)?.profileId !== target.profileId ||
-        (!destination && promotionSpace(next).id !== spaceId)
-      )
+      try {
+        const answer = await request('confirmProfileMove', { name: target.name, count: 1 })
+        if (answer === 'cancel' || !valid() || !(await canLeave([page.id])) || !valid()) return
+        suppressProfileWarning = answer === 'suppress'
+      } catch (error) {
+        notifyError(error)
         return
+      } finally {
+        if (closing === page.id) closing = undefined
+      }
     }
     openURL(page.url, {
       page,
+      suppressProfileWarning,
       destination: { spaceId, zone: 'today' },
       axis,
       referrerId: state.peekOwner,
@@ -1309,30 +1346,105 @@ export function pinSelection() {
   )
 }
 
+// The destination and all affected documents must still be the ones
+// the user agreed to move, including a Peek parked on a selected tab.
+export async function approveProfileMove(ids: ID[], name: string, destination?: 'profile') {
+  const before = get()
+  const origin = before.spaceId
+  const roots = selectionRoots(before.data, ids)
+  const sources = roots.map((id) => locate(before.data, id, origin))
+  const tree = selectionContents(before.data, roots)
+  const tabs = tree.flatMap((id) => tabById(before.data, id) ?? [])
+  const pages = tabs.flatMap((tab) => {
+    const peek = before.peekOwner === tab.id ? before.peek : before.parked[tab.id]
+    return [...tab.pages, ...(peek ? [peek] : [])]
+  })
+  if (pages.some((page) => localFile(page.url) || (page.home && localFile(page.home.url)))) {
+    toast('Open this file again in the destination Profile.')
+    return
+  }
+  const valid = () => {
+    const now = get()
+    if (
+      now.spaceId !== origin ||
+      roots.some((id, i) => {
+        const pos = locate(now.data, id, origin),
+          old = sources[i]
+        return (
+          !pos ||
+          !old ||
+          pos.spaceId !== old.spaceId ||
+          pos.zone !== old.zone ||
+          pos.folderId !== old.folderId ||
+          spaceById(now.data, pos.spaceId).profileId !== spaceById(before.data, old.spaceId).profileId
+        )
+      })
+    )
+      return false
+    const current = selectionContents(now.data, roots)
+    if (current.length !== tree.length || tree.some((id, i) => current[i] !== id)) return false
+    return (
+      tabs.every((tab) => {
+        const live = tabById(now.data, tab.id)
+        if (
+          !live ||
+          live.pages.length !== tab.pages.length ||
+          tab.pages.some((page, i) => live.pages[i].id !== page.id || live.pages[i].url !== page.url)
+        )
+          return false
+        const peek = now.peekOwner === tab.id ? now.peek : now.parked[tab.id]
+        const old = before.peekOwner === tab.id ? before.peek : before.parked[tab.id]
+        return peek?.id === old?.id && peek?.url === old?.url
+      }) && pages.every((p) => now.awake[p.id]?.guestId === before.awake[p.id]?.guestId)
+    )
+  }
+  if (!tabs.length) return { valid, skip: false }
+  try {
+    const choice = await request('confirmProfileMove', { name, count: tabs.length, destination })
+    if (choice !== 'cancel' && valid() && (await canCloseTabs(roots)) && valid())
+      return { valid, skip: choice === 'suppress' }
+  } catch (error) {
+    notifyError(error)
+  }
+  return undefined
+}
+
 export async function moveTo(ids: ID[], dest: Position, follow = false, reveal = true) {
   const { data, spaceId } = get()
-  const target = spaceById(data, dest.spaceId)
+  const target = data.spaces.find((s) => s.id === dest.spaceId)
+  if (!target) return
   const changesProfile = ids.some((id) => {
     const from = locate(data, id, spaceId)
     return from && spaceById(data, from.spaceId).profileId !== target.profileId
   })
   const fromLibrary = get().library === 'spaces' && !follow
-  if (changesProfile && !(await canCloseTabs(ids))) return
-  if (fromLibrary && (get().library !== 'spaces' || get().data !== data)) return
+  const approval = changesProfile ? await approveProfileMove(ids, target.name) : undefined
+  if (changesProfile && !approval) return
+  if (fromLibrary && (get().library !== 'spaces' || (!approval && get().data !== data))) return
   const active = follow && ids.length === 1 && tabById(data, ids[0]) ? ids[0] : current().tab?.id
   let moved = false
   organize(
-    dest.zone === 'favorites'
-      ? 'Favorite Tab'
-      : ids.length === 1 && locate(data, ids[0], spaceId)?.zone === 'favorites'
-        ? 'Unfavorite Tab'
-        : ids.length > 1
-          ? 'Move Items'
-          : 'Move Tab',
+    changesProfile
+      ? profileTransfer
+      : dest.zone === 'favorites'
+        ? 'Favorite Tab'
+        : ids.length === 1 && locate(data, ids[0], spaceId)?.zone === 'favorites'
+          ? 'Unfavorite Tab'
+          : ids.length > 1
+            ? 'Move Items'
+            : 'Move Tab',
     (s) => {
-      if (fromLibrary && get().data !== data) return
+      if (fromLibrary && !approval && get().data !== data) return
+      const currentTarget = s.data.spaces.find((sp) => sp.id === dest.spaceId)
+      if (
+        !currentTarget ||
+        currentTarget.profileId !== target.profileId ||
+        (approval && (currentTarget.name !== target.name || !approval.valid()))
+      )
+        return
       moved = moveItems(s.data, ids, dest, reveal)
       if (!moved) return
+      if (approval?.skip) s.data.settings.warnBeforeProfileMove = false
       if (reveal && dest.zone === 'pinned' && ids.length) revealItem(s, ids[0], dest.spaceId)
       if (active && ids.includes(active) && (dest.spaceId === s.spaceId || follow)) {
         if (dest.spaceId !== s.spaceId) {

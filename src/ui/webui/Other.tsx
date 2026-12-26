@@ -264,6 +264,7 @@ export function Other(props: SectionProps) {
         <Group title="On startup">
           <Setting label="When opening Arc, restore windows from previous session" name="restoreTabs" />
           <Setting label="Warn before quitting" name="warnBeforeQuit" />
+          <Setting label="Warn before moving tabs between Profiles" name="warnBeforeProfileMove" />
         </Group>
       )
     case 'accessibility':

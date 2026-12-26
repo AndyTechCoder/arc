@@ -301,7 +301,7 @@ jobs:
   mac-checks:
     if: inputs.mac_checks || !inputs.reference_check
     runs-on: ${{ inputs.mac_checks && inputs.mac_runner || 'macos-15-intel' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     env: *mac-desktop
     steps:
       - uses: actions/checkout@v6
@@ -325,8 +325,8 @@ jobs:
             browserInfo.spec.ts browserSettings.spec.ts pageFonts.spec.ts pulls.spec.ts commandActions.spec.ts savedData.spec.ts incognito.spec.ts spaceMenu.spec.ts sidebarSelection.spec.ts windowSession.spec.ts splitLayout.spec.ts splitDrop.spec.ts searchProvider.spec.ts arcSwitch.spec.ts settings.spec.ts libraryMedia.spec.ts refresh.spec.ts \
             linkPreview.spec.ts activeSites.spec.ts quotes.spec.ts folderListing.spec.ts documentPicture.spec.ts media.spec.ts menuBar.spec.ts gamut.spec.ts languages.spec.ts siteDetails.spec.ts \
             tour.spec.ts translation.spec.ts sync.spec.ts secureConnections.spec.ts \
-            switcher.spec.ts \
-            -g 'switcher.spec.ts|the recording chip|shortcut details keep|Switch resolves content|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|spell check follows|the Actions scope puts|secureConnections.spec.ts|tour.spec.ts|translation.spec.ts|two encrypted sidebars|languages.spec.ts|siteDetails.spec.ts|a same-origin embedded call|Developer toolbar uses the dark|Library and Developer menu verbs|Tabs menu (groups|and shortcut)|documentPicture.spec.ts|AppKit video controls stay attached|linkPreview.spec.ts|activeSites.spec.ts|address menu verbs|Paste as New Tab|the last Space|Boost wheel, fonts|Boost sliders activate|pageFonts.spec.ts|repository menu|Live Folder menu shows|only reconnecting a GitHub|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches|Media swipe|refresh.spec.ts|incognito.spec.ts|Spaces shows Clear|Spaces drags|Clear unselected Today|Clear from the Library' \
+            profileMove.spec.ts routing.spec.ts switcher.spec.ts \
+            -g 'profileMove.spec.ts|a Peek crossing|switcher.spec.ts|the recording chip|shortcut details keep|Switch resolves content|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|spell check follows|the Actions scope puts|secureConnections.spec.ts|tour.spec.ts|translation.spec.ts|two encrypted sidebars|languages.spec.ts|siteDetails.spec.ts|a same-origin embedded call|Developer toolbar uses the dark|Library and Developer menu verbs|Tabs menu (groups|and shortcut)|documentPicture.spec.ts|AppKit video controls stay attached|linkPreview.spec.ts|activeSites.spec.ts|address menu verbs|Paste as New Tab|the last Space|Boost wheel, fonts|Boost sliders activate|pageFonts.spec.ts|repository menu|Live Folder menu shows|only reconnecting a GitHub|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches|Media swipe|refresh.spec.ts|incognito.spec.ts|Spaces shows Clear|Spaces drags|Clear unselected Today|Clear from the Library' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}

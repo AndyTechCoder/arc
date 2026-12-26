@@ -1,3 +1,4 @@
+import { uid } from '../shared/workspace'
 import { focusChild } from './desktopFrame'
 import { hostOfGuest } from './windows'
 import { type WebContents } from 'electron'
@@ -57,7 +58,11 @@ export function answerSheet(
     return true
   }
   if (choice !== 'cancel') {
-    if (choice !== 'accept' && !(op.sheet.kind === 'quit' && choice === 'suppress')) return false
+    if (
+      choice !== 'accept' &&
+      !((op.sheet.kind === 'quit' || op.sheet.kind === 'profileMove') && choice === 'suppress')
+    )
+      return false
     if (op.shown === undefined || ctx.window.isDestroyed() || !ctx.window.isFocused()) return false
     if (delayedSheet(op.sheet) && performance.now() - op.shown < sheetActionDelay) return false
   }
@@ -66,6 +71,24 @@ export function answerSheet(
     op.finish(choice, choice === 'accept' ? value : undefined, op.sheet.repeat && silence === true)
   } else op.finish(choice)
   return true
+}
+
+// A Profile switch recreates the document, even on pages that don't
+// install a beforeunload handler. Only a completed move may remember the
+// user's choice. The caller still has to recheck the original documents.
+export function confirmProfileMove(
+  ctx: WindowContext,
+  { name, count, destination }: Requests['confirmProfileMove'][0],
+): Promise<SheetChoice> {
+  if (
+    !['browser', 'blank', 'little'].includes(ctx.options.mode) ||
+    typeof name !== 'string' ||
+    !Number.isSafeInteger(count) ||
+    count < 1
+  )
+    return Promise.resolve('cancel')
+  if (ctx.shared.data.settings.warnBeforeProfileMove === false) return Promise.resolve('accept')
+  return askSheet(ctx, { id: uid(), kind: 'profileMove', name: name.slice(0, 256), count, destination })
 }
 
 export function askSheet(
@@ -117,6 +140,7 @@ function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
     return Promise.resolve<Decision>({ choice: 'cancel' })
   if (
     sheet.kind !== 'quit' &&
+    sheet.kind !== 'profileMove' &&
     (!guest ||
       (sheet.kind === 'prompt'
         ? sheet.pageId !== ctx.state.activePageId || selected.get(guest) === false

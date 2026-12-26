@@ -115,6 +115,7 @@ export function defaults(): Preferences {
     optionLittle: true,
     autoCheckUpdates: false,
     warnBeforeQuit: false,
+    warnBeforeProfileMove: true,
     folderPreview: true,
     recentPreview: true,
     gmailPreview: false,

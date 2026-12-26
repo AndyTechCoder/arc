@@ -1,4 +1,5 @@
 import { screen } from 'electron'
+import { confirmProfileMove } from './sheets'
 import { confirmPages } from './unload'
 import { produceWithPatches } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
@@ -47,16 +48,21 @@ export async function promoteLittle(
   }
   const request = { pageId, url: page.url, profileId }
   const live = sameProfile && store.data.onboarded && canMovePage(source, request)
+  const original = source.options.profileId
+  const choice = sameProfile
+    ? 'accept'
+    : await confirmProfileMove(source, { name: space.name, count: 1 })
   if (!live) {
-    if (
-      !(await confirmPages(source, [pageId])) ||
-      source.window.isDestroyed() ||
-      source.promoted ||
-      source.state.little?.id !== pageId ||
-      source.state.little.url !== page.url ||
-      targetSpace()?.profileId !== profileId ||
-      findPage(store.data, pageId)
-    )
+    const current = () =>
+      !source.window.isDestroyed() &&
+      !source.promoted &&
+      source.options.profileId === original &&
+      source.state.little?.id === pageId &&
+      source.state.little.url === page.url &&
+      targetSpace()?.profileId === profileId &&
+      targetSpace()?.name === space.name &&
+      !findPage(store.data, pageId)
+    if (choice === 'cancel' || !current() || !(await confirmPages(source, [pageId])) || !current())
       return false
   }
   const target = main(spaceId)
@@ -65,6 +71,7 @@ export async function promoteLittle(
   let focus = ''
   const [, patches, undo] = produceWithPatches(store.data, (d) => {
     focus = addTab(d, entry, { spaceId, zone: 'today' }).id
+    if (choice === 'suppress') d.settings.warnBeforeProfileMove = false
   })
   if (store.commit(store.revision, patches)) return false
   if (live && !stagePages(source, target, [request])) {
@@ -161,14 +168,23 @@ export async function transferTabs(
     return false
   }
   const closing = pages.filter((page) => !movable(page)).map((p) => p.pageId)
-  if (closing.length) {
+  const changing = profileId !== plan.profileId
+  const name = destination()?.name ?? ''
+  const choice = changing
+    ? await confirmProfileMove(source, { name, count: plan.tabs.length })
+    : 'accept'
+  if (closing.length || changing) {
+    const valid = () =>
+      !source.window.isDestroyed() &&
+      source.state.spaceId === space.id &&
+      (!dropped || (!dropped.window.isDestroyed() && dropped.state.spaceId === visibleSpace)) &&
+      fits() &&
+      (!receiver || (destination()?.profileId === profileId && destination()?.name === name))
     if (
-      !(await confirmPages(source, closing)) ||
-      source.window.isDestroyed() ||
-      source.state.spaceId !== space.id ||
-      (dropped && (dropped.window.isDestroyed() || dropped.state.spaceId !== visibleSpace)) ||
-      !fits() ||
-      (receiver && destination()?.profileId !== profileId)
+      choice === 'cancel' ||
+      !valid() ||
+      (closing.length && !(await confirmPages(source, closing))) ||
+      !valid()
     )
       return false
     // A dialog must not authorize the loss of a pane or URL which
@@ -179,6 +195,12 @@ export async function transferTabs(
       fresh.tabs.length !== plan.tabs.length ||
       fresh.originals.some((id, i) => id !== plan.originals[i]) ||
       fresh.profileId !== plan.profileId ||
+      (changing &&
+        fresh.tabs.some(
+          (tab, i) =>
+            tab.pages.length !== plan.tabs[i].pages.length ||
+            tab.pages.some((page, j) => page.url !== plan.tabs[i].pages[j].url),
+        )) ||
       updated.length !== pages.length ||
       updated.some((p, i) => p.pageId !== pages[i].pageId || p.url !== pages[i].url) ||
       updated.some((p) => !closing.includes(p.pageId) && !movable(p))
@@ -196,7 +218,7 @@ export async function transferTabs(
     target = open({ mode: 'blank', profileId })
     target.window.setBounds(rect)
   }
-  return finishDrop({
+  const moved = finishDrop({
     source,
     target,
     plan,
@@ -208,6 +230,17 @@ export async function transferTabs(
     moving: pages.filter((p) => !closing.includes(p.pageId)),
     freshWindow: !dropped && !requested,
   })
+  if (moved && choice === 'suppress') {
+    // A Blank Window's private sidebar is discarded after its last tab
+    // moves. Keep this explicit decision in the user's regular settings.
+    const store = source.shared
+    const [, patches] = produceWithPatches(store.data, (d) => {
+      d.settings.warnBeforeProfileMove = false
+    })
+    if (patches.length && !store.commit(store.revision, patches))
+      broadcast(store, 'patch', { revision: store.revision, patches })
+  }
+  return moved
 }
 
 // A Chrome window-to-window move promises to keep the very same tab

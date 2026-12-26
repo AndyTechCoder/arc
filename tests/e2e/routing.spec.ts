@@ -132,11 +132,17 @@ test('a Peek crossing Profiles honors an unload veto and opens only the address 
   document.activeElement.value="In progress"
   window.onbeforeunload=()=>{window.questions++;return 'stay'}
   true`)
+  const prompt = p.getByRole('dialog', { name: 'Move tab to Work?' })
+  const skip = prompt.getByRole('checkbox')
   await expand.click()
+  await skip.check()
+  await prompt.getByRole('button', { name: 'Move it' }).click()
   await expect.poll(() => d.guest('window.questions')).toBe(1)
   await expect(expand).toBeVisible()
   expect(await d.guest('document.querySelector("input").value')).toBe('In progress')
   await expand.click()
+  await expect(skip).not.toBeChecked()
+  await prompt.getByRole('button', { name: 'Move it' }).click()
   await expect(p.locator('.space-name')).toHaveText('Work')
   await d.ready('Italian Gardens')
   await expect.poll(() => today(d)).toEqual([[''], ['next']])
