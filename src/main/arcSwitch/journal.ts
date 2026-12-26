@@ -80,7 +80,7 @@ export class SwitchTransaction {
     writeFileSync(join(dir, id + '.png'), bytes, { mode: 0o600, flag: 'wx' })
     this.assets.add(id)
   }
-  finish() {
+  finish(registerLittle?: (enabled: boolean) => boolean) {
     if (!this.active) throw new Error('Switch was closed.')
     const { store, library, bundle } = this
     const { report, choices, downloads, navigation } = bundle
@@ -141,9 +141,23 @@ export class SwitchTransaction {
     if (!backup)
       throw new SwitchError('Couldn’t save the sidebar backup. Your current sidebar is unchanged.')
     report.backup = backup
-    this.marker.report = report
-    library.put(pending, this.marker)
-    store.publishSwitch(next, revision)
+    // A global shortcut is a machine resource, separate from the sidebar.
+    // Bind only after the backup, and undo the binding if publication fails.
+    const changed = before.settings.globalLittle !== next.settings.globalLittle
+    const registered = changed && registerLittle?.(next.settings.globalLittle)
+    if (changed && !registered) {
+      next.settings.globalLittle = before.settings.globalLittle
+      report.skipped.push('The Little Arc shortcut could not be changed. Check its key in Settings.')
+      if (report.counts.preferences) report.counts.preferences--
+    }
+    try {
+      this.marker.report = report
+      library.put(pending, this.marker)
+      store.publishSwitch(next, revision)
+    } catch (error) {
+      if (registered) registerLittle?.(before.settings.globalLittle)
+      throw error
+    }
     this.active = false
     try {
       rememberSwitch(library, report)

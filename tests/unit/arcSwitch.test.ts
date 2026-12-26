@@ -2334,3 +2334,110 @@ test('card designs use the four catalog names, drop unsafe titles and reject amb
     assert.equal(decode({ unrelated: item }), undefined)
   }
 })
+test('Switch keeps extra settings independent, limits keys to the reviewed file and preserves old Shift-click choices', (t) => {
+  const { root, read, store } = fixture(t)
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    `<plist version="1.0"><dict>
+  <key>gptSiteSearchEnabled</key><true/>
+  <key>arcMaxAutoOptInEnabled</key><true/>
+  <key>disableShiftClickToOpenLinksInModal</key><true/>
+  <key>themeToCSSSharingAllowed</key><true/>
+  <key>globalLittleBrowserHotkeyEnabled</key><false/>
+  <key>instantLinksEnabled</key><false/>
+  <key>hoverCardsEnabled</key><true/>
+  <key>unknown</key><true/>
+  </dict></plist>`,
+  )
+  const src = read()
+  assert.deepEqual(src.preview.optional, {
+    values: {
+      chatGPT: true,
+      maxAutoOptIn: true,
+      shiftPeek: false,
+      shareTheme: true,
+      globalLittle: false,
+      hoverCards: true,
+    },
+    inferredShift: true,
+  })
+  const base: SwitchChoice = {
+    ticket: src.preview.ticket,
+    profiles: [src.profiles[0].id],
+    categories: ['preferences'],
+    reopen: false,
+  }
+  const defaultSettings = prepareSwitch(src, base).settings
+  assert.equal(defaultSettings.instantLinks, false)
+  for (const name of Object.keys(src.preview.optional!.values))
+    assert.ok(!Object.hasOwn(defaultSettings, name))
+  const bundle = prepareSwitch(src, {
+    ...base,
+    categories: [],
+    optional: ['shareTheme', 'chatGPT', 'shiftPeek'],
+  })
+  assert.deepEqual(bundle.settings, { shareTheme: true, chatGPT: true, shiftPeek: false })
+  const merged = combine(store.data, bundle)
+  assert.equal(merged.settings.shareTheme, true)
+  assert.equal(merged.settings.shiftPeek, false)
+  assert.equal(merged.settings.chatGPT, true)
+  assert.equal(merged.settings.maxAutoOptIn, false)
+  assert.equal(merged.settings.hoverCards, false)
+  for (const optional of [
+    ['shareTheme', 'shareTheme'],
+    ['instantLinks'],
+    ['__proto__'],
+    ['unknown'],
+    true,
+    'chatGPT',
+  ])
+    assert.throws(
+      () => prepareSwitch(src, { ...base, optional: optional as SwitchChoice['optional'] }),
+      /additional Arc settings/,
+    )
+})
+
+test('global Little Arc import binds only at publication and rolls back a failed save', async (t) => {
+  const { home, lib, store, stage } = fixture(t)
+  const calls: boolean[] = []
+  const selected: Partial<SwitchChoice> = { categories: [], optional: ['globalLittle'] }
+  const failed = stage(selected)
+  const publish = store.publishSwitch
+  store.publishSwitch = () => {
+    throw Error('Storage unavailable')
+  }
+  assert.throws(
+    () =>
+      failed.tx.finish((enabled) => {
+        calls.push(enabled)
+        return true
+      }),
+    /Storage unavailable/,
+  )
+  store.publishSwitch = publish
+  assert.deepEqual(calls, [true, false])
+  assert.equal(store.data.settings.globalLittle, false)
+  await failed.tx.cancel()
+  const fresh = stage(selected)
+  const report = fresh.tx.finish((enabled) => {
+    calls.push(enabled)
+    return true
+  })
+  assert.equal(report.counts.preferences, 1)
+  assert.deepEqual(calls, [true, false, true])
+  assert.equal(store.data.settings.globalLittle, true)
+  assert.equal(new WorkspaceStore(home).data.settings.globalLittle, true)
+  assert.equal(readReport(lib, store.data, report.id)?.id, report.id)
+})
+
+test('an unavailable global shortcut leaves local commands intact and does not lose the switch', (t) => {
+  const { stage, store } = fixture(t)
+  const source = store.data.settings.shortcuts
+  const { tx } = stage({ categories: [], optional: ['globalLittle', 'tidyTitles'] })
+  const report = tx.finish(() => false)
+  assert.equal(store.data.settings.globalLittle, false)
+  assert.deepEqual(store.data.settings.shortcuts, source)
+  assert.equal(store.data.settings.tidyTitles, true)
+  assert.equal(report.counts.preferences, 1)
+  assert.ok(report.skipped.some((line) => line.includes('Little Arc shortcut')))
+})

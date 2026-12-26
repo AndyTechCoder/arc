@@ -127,6 +127,7 @@ export interface SwitchPreview {
   settings: string[]
   card?: import('./cardDesign').SwitchedCard
   previews?: string[]
+  optional?: Omit<import('./arcPreferences').ArcSettingsPreview, 'ticket'>
   shortcuts: string[]
   archiveGroups: { index: number; label: string; count: number; icons?: number; folders?: number }[]
   markdownSpaces?: (SwitchSpace & { favorites: number })[]
@@ -145,6 +146,7 @@ export interface SwitchChoice {
   keepSync?: boolean
   boostTarget?: ID
   defaultSearchProfiles?: ID[]
+  optional?: import('./arcPreferences').ArcSwitch[]
   otherWindows?: boolean
   pinBookmarks?: boolean
   spaceTargets?: (ID | null)[]

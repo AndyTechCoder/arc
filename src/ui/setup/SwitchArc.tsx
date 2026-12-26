@@ -39,10 +39,13 @@ import type { SwitchedCard } from '../../shared/cardDesign'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList, themeValues } from '../../shared/themes'
 import { CheckBox, Modal } from '../common/Controls'
+import { switchChanges } from '../../shared/arcPreferences'
+import { littleShortcut } from '../../shared/commands'
+import { useSettingLabels } from './SettingsImport'
 import { SymbolMark } from '../common/SymbolMark'
 import { openURL } from '../browser/navigation'
 import { locate } from '../../shared/workspace'
-import { dismiss, get, present, request, useUI } from '../store'
+import { dismiss, get, isMac, present, request, useUI } from '../store'
 import { chooseCollection, saveCollection } from '../tools/importEasels'
 import type { ImportedEasels } from '../../shared/easelArchive'
 import { assignEasels, remainingDocuments } from '../../shared/documentLinks'
@@ -190,6 +193,49 @@ function ProfileRow({
   )
 }
 
+function AdditionalSettings({
+  optional,
+  choice,
+  update,
+}: {
+  optional: NonNullable<SwitchPreview['optional']>
+  choice: SwitchChoice
+  update: (choice: SwitchChoice) => void
+}) {
+  const current = useUI((s) => s.data.settings)
+  const labels = useSettingLabels(optional)
+  const changes = switchChanges(current, optional.values)
+  if (!changes.length) return null
+  return (
+    <>
+      <p className="switch-fine">These settings apply across Profiles. Choose each change you want.</p>
+      <section aria-label="Additional Arc settings" className="switch-card switch-list">
+        {changes.map((key) => {
+          const [name, help] = labels[key]
+          const on = optional.values[key]
+          return (
+            <CheckBox
+              key={key}
+              disabled={key === 'globalLittle' && on && !littleShortcut(current.shortcuts, isMac())}
+              checked={choice.optional?.includes(key) ?? false}
+              onChange={() => update({ ...choice, optional: change(choice.optional ?? [], key) })}
+              label={
+                <>
+                  <span>
+                    <strong>{name}</strong>
+                    {help && <small>{help}</small>}
+                  </span>
+                  <b>{on ? 'On in Arc' : 'Off in Arc'}</b>
+                </>
+              }
+            />
+          )
+        })}
+      </section>
+    </>
+  )
+}
+
 function Options({
   preview,
   choice,
@@ -334,6 +380,9 @@ function Options({
               ),
           )}
         </section>
+      )}
+      {preview.optional && (
+        <AdditionalSettings optional={preview.optional} choice={choice} update={update} />
       )}
       {choice.categories.includes('preferences') && (
         <Notes items={preview.settings} summary="Arc preferences to apply" />

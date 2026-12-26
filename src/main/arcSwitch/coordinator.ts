@@ -20,6 +20,7 @@ import { receipts } from './receipts'
 import { readReport, SwitchTransaction } from './journal'
 import { SourceFolder, SwitchError, readRegular, MB, label } from './files'
 import { isStarter } from './prepare'
+import { availableSettings } from '../maxPolicy'
 import { reviewExtension } from './storeExtension'
 
 type Open = (options: WindowOptions, state: Reopening) => WindowContext
@@ -88,6 +89,7 @@ class Job {
     readonly location: Location,
     private refresh: () => void,
     private open: Open,
+    private registerLittle: (enabled: boolean) => boolean,
   ) {
     jobs.set(ctx.store, this)
     ctx.window.once('closed', this.cancel)
@@ -208,6 +210,8 @@ class Job {
         return
       }
       if ('preview' in message && (this.state === 'scanning' || this.state === 'comparing')) {
+        const optional = message.preview.optional
+        if (optional) optional.values = availableSettings(optional.values)
         this.location.ticket = message.preview.ticket
         this.state = 'preview'
         this.expire(15 * 60_000)
@@ -243,7 +247,7 @@ class Job {
         const commit = (paused: boolean) => {
           const before = store.data
           if (paused) tx.bundle.report.pausedSync = true
-          const report = tx.finish()
+          const report = tx.finish(this.registerLittle)
           lastSource.set(store, { ticket: report.id, root: this.location.root })
           this.tx = undefined
           return { before, report }
@@ -333,6 +337,7 @@ export async function switchArc(
   action: SwitchRequest,
   refresh: () => void,
   open: Open,
+  registerLittle: (enabled: boolean) => boolean,
 ): Promise<SwitchResult> {
   if (ctx.options.mode !== 'browser' || ctx.shared !== ctx.store || ctx.window.isDestroyed())
     return error('Use a regular window to switch from Arc.')
@@ -394,6 +399,7 @@ export async function switchArc(
         },
         refresh,
         open,
+        registerLittle,
       )
       return { stage: 'chosen', ticket }
     }

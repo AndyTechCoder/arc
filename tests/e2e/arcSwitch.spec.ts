@@ -1883,3 +1883,64 @@ test('Switch shows the saved membership cutout and title before consent and rest
   await page.mouse.move(2, 118)
   await page.screenshot({ path: info.outputPath('member-restored.png') })
 })
+test('Switch offers additional Arc settings one at a time and only applies the checked changes', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'More settings')
+  writeArcFolder(root)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const original = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+  <key>account</key><string>Private field</string>
+  <key>modalEnabled</key><false/>
+  <key>disableShiftClickToOpenLinksInModal</key><true/>
+  <key>themeToCSSSharingAllowed</key><true/>
+  <key>arcMaxAutoOptInEnabled</key><true/>
+  <key>gptSiteSearchEnabled</key><true/>
+  <key>instantLinksEnabled</key><true/>
+  <key>renamePinnedTabsEnabled</key><true/>
+  <key>renameDownloadsEnabled</key><true/>
+  <key>hoverCardsEnabled</key><true/>
+  <key>globalLittleBrowserHotkeyEnabled</key><true/>
+  </dict></plist>`
+  await writeFile(plist, original)
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await expect(dialog.getByRole('checkbox', { name: /Studio/ })).toBeChecked()
+  await button(d, 'Continue').click()
+  const more = dialog.getByRole('region', { name: 'Additional Arc settings' })
+  const pick = (name: RegExp) => more.getByRole('checkbox', { name })
+  await expect(dialog).not.toContainText('Private field')
+  await expect(more).toContainText('Estimated from an older setting')
+  await expect(more.getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await expect(pick(/Tidy Downloads/)).not.toBeChecked()
+  await expect(pick(/Instant Links/)).not.toBeChecked()
+  await expect(pick(/Automatically enable new Max features/)).not.toBeChecked()
+  await expect(pick(/Share Space colors/)).not.toBeChecked()
+  await pick(/Tidy Tab Titles/).click()
+  await pick(/ChatGPT in the Command Bar/).click()
+  await more.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await d.snap(info.outputPath('switch-additional.png'))
+  expect((await d.snapshot()).settings).toMatchObject({ chatGPT: false, tidyTitles: false })
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const expected = {
+    peek: false,
+    shiftPeek: true,
+    tidyTitles: true,
+    chatGPT: true,
+    shareTheme: false,
+    instantLinks: false,
+    hoverCards: false,
+    tidyDownloads: false,
+    maxAutoOptIn: false,
+  }
+  expect((await d.snapshot()).settings).toMatchObject(expected)
+  await d.restart()
+  expect((await d.snapshot()).settings).toMatchObject(expected)
+  expect(await readFile(plist, 'utf8')).toEqual(original)
+})

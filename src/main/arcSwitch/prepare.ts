@@ -84,6 +84,11 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
     : []
   if (choice.boostTarget !== undefined && !choice.profiles.includes(choice.boostTarget))
     throw new SwitchError('Choose a selected Profile for your Boosts.')
+  if (
+    choice.optional !== undefined &&
+    !only(choice.optional, Object.keys(plan.preview.optional?.values ?? {}))
+  )
+    throw new SwitchError('Review the additional Arc settings again.')
   if (choice.defaultSearchProfiles !== undefined && !only(choice.defaultSearchProfiles, candidates))
     throw new SwitchError('Review the selected search engines again.')
   if (plan.detached.length) {
@@ -449,6 +454,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   if (card) report.counts.card = 1
   if (use('previews') && Object.keys(plan.previews).length)
     report.counts.previews = Object.keys(plan.previews).length
+  const optional: SourcePlan['settings'] = {}
+  for (const key of choice.optional ?? []) optional[key] = plan.preview.optional!.values[key]
   numberUnnamedSpaces(data.spaces)
   validateWorkspace(data)
   return {
@@ -466,6 +473,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     settings: {
       ...(use('preferences') ? plan.settings : {}),
       ...(use('previews') ? plan.previews : {}),
+      ...optional,
     },
     setup: plan.preview.setup,
   }
@@ -562,9 +570,9 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
   if (keys) {
     // A global action is bound separately in macOS. Leave it unchanged.
     const incoming = { ...keys, shortcuts: { ...keys.shortcuts } }
-    if (current.settings.globalLittle && incoming.shortcuts.little) {
+    if ((current.settings.globalLittle || next.settings.globalLittle) && incoming.shortcuts.little) {
       delete incoming.shortcuts.little
-      report.skipped.push('Little Arc already uses a global shortcut. Change it in Settings.')
+      report.skipped.push('Little Arc uses a global shortcut. Change its key in Settings.')
     }
     report.counts.shortcuts = applyShortcuts(next.settings, incoming)
     const skipped = keys.labels.length - report.counts.shortcuts

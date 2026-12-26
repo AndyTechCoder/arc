@@ -216,6 +216,7 @@ export function serveIPC(
           updateMenu()
         },
         open,
+        registerLittle,
       ),
     sidebarSync: syncRequest,
     sheetAnswer: answerSheet,

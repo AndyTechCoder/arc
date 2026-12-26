@@ -531,6 +531,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     settings: [...preferenceLabels(settings), ...device.labels],
     ...(card && { card }),
     previews: preferenceLabels(prefs.previews),
+    ...(prefs.optional && { optional: prefs.optional }),
     shortcuts: keys.labels,
     defaults,
   }

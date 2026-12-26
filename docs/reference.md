@@ -1898,3 +1898,9 @@ History’s bundled router defaults to a two-second interval for combining chang
 ### 0.38.0 · Download file identity
 
 During verification a filesystem reused the file number of an unlinked file before the next timestamp tick. Two different six-byte files appeared identical to the rename checks. Tidy Downloads now keeps the original file open through the suggestion and Revert period. It inspects only file metadata and still rejects hard links, symbolic links, changed paths and occupied destinations. A regression test deliberately supplies colliding metadata for a replacement file.
+
+### 0.38.0 · Optional settings during Switch
+
+Arc 1.178.2 names `gptSiteSearchEnabled`, `arcMaxAutoOptInEnabled` and `themeToCSSSharingAllowed` beside its existing preview, renaming and shortcut preferences. The two import paths read only actual top-level Boolean values for these switches. Enabling each requires an individual choice. The guided switch also separates older inferred Shift-click preferences and both states of the global Little Arc shortcut.
+
+The switch worker checks each selection against the file it reviewed. The main process rechecks managed Max restrictions at publication. The shortcut keeps its local key. The browser attempts registration only after saving the previous workspace, keeps the old setting if registration fails and reverses the registration if publishing the new workspace fails.
