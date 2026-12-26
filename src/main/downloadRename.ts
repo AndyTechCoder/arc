@@ -1,5 +1,5 @@
-import { lstat, link, unlink } from 'node:fs/promises'
-import type { BigIntStats } from 'node:fs'
+import { lstat, link, open, unlink, type FileHandle } from 'node:fs/promises'
+import { constants, type BigIntStats } from 'node:fs'
 import { basename, dirname, parse, join } from 'node:path'
 import { plainLabel, pinNames } from '../shared/tidy'
 
@@ -101,9 +101,32 @@ function sameFile(reference: BigIntStats, value: BigIntStats | undefined, count:
   )
 }
 
+export interface DownloadReference {
+  stamp: BigIntStats
+  handle: FileHandle
+}
+
+// File numbers can be reused before the next filesystem timestamp tick.
+// Keep the original open from the start of Tidy Downloads through Revert.
+// Only inspect metadata. Never read or pass the contents to the name model.
+export async function retainDownload(
+  path: string,
+  bytes?: number,
+): Promise<DownloadReference | undefined> {
+  const stamp = await fileStamp(path, bytes)
+  if (!stamp) return
+  const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  const handle = await open(path, flags).catch(() => undefined)
+  if (!handle) return
+  const held = await handle.stat({ bigint: true }).catch(() => undefined)
+  if (held && sameFile(stamp, held, 1n) && held.ctimeNs === stamp.ctimeNs) return { stamp, handle }
+  await handle.close()
+  return undefined
+}
+
 export interface RenamedFile {
   path: string
-  stamp?: BigIntStats
+  reference?: DownloadReference
 }
 
 // fs.rename would silently overwrite a file that arrived during the
@@ -111,7 +134,7 @@ export interface RenamedFile {
 // keep the original. This preserves inode, quarantine and Finder metadata.
 export async function moveDownload(
   path: string,
-  reference: BigIntStats,
+  file: DownloadReference,
   filename: string,
   current: () => boolean,
   inUse: (path: string) => boolean,
@@ -119,8 +142,18 @@ export async function moveDownload(
 ): Promise<RenamedFile | undefined> {
   const { name, ext } = parse(filename)
   if (!nameInput(filename, '', '') || parse(path).ext !== ext) return
-  const source = await fileStamp(path)
-  if (!source || !sameFile(reference, source, 1n) || source.ctimeNs !== reference.ctimeNs) return
+  const { stamp: reference, handle } = file
+  const [source, held] = await Promise.all([
+    fileStamp(path),
+    handle.stat({ bigint: true }).catch(() => undefined),
+  ])
+  if (
+    !source ||
+    !sameFile(reference, source, 1n) ||
+    source.ctimeNs !== reference.ctimeNs ||
+    !sameFile(reference, held, 1n)
+  )
+    return
   const inspect = (file: string) => lstat(file, { bigint: true }).catch(() => undefined)
   for (let i = 0; i <= (revert ? 0 : 100); i++) {
     const to = join(dirname(path), i ? name + ' (' + i + ')' + ext : filename)
@@ -146,7 +179,10 @@ export async function moveDownload(
       await unlink(path)
       committed = true
       const stamp = await fileStamp(to)
-      return { path: to, stamp: sameFile(reference, stamp, 1n) ? stamp : undefined }
+      return {
+        path: to,
+        reference: stamp && sameFile(reference, stamp, 1n) ? { stamp, handle } : undefined,
+      }
     } catch {
       return
     } finally {

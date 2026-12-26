@@ -3,7 +3,14 @@ import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
 import { link, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { downloadName, fileStamp, moveDownload, nameInput } from '../../src/main/downloadRename'
+import {
+  downloadName,
+  fileStamp,
+  moveDownload,
+  nameInput,
+  retainDownload,
+  type DownloadReference,
+} from '../../src/main/downloadRename'
 
 test('download labels use identifying words, keep the suffix and leave simple names alone', () => {
   const name = (file: string, title = '', host = 'example.test') =>
@@ -66,37 +73,46 @@ test('file extensions and untrusted model text cannot select new paths or change
 
 async function fixture(t: TestContext) {
   const dir = await mkdtemp(join(tmpdir(), 'arc-rename-'))
-  t.after(() => rm(dir, { force: true, recursive: true }))
+  const references: DownloadReference[] = []
+  t.after(async () => {
+    await Promise.all(references.map((r) => r.handle.close()))
+    await rm(dir, { force: true, recursive: true })
+  })
+  async function retain(path: string, bytes?: number) {
+    const ref = await retainDownload(path, bytes)
+    assert.ok(ref)
+    references.push(ref)
+    return ref
+  }
   const file = (name: string) => join(dir, name)
   const read = (name: string) => readFile(file(name), 'utf8')
   const path = file('a.pdf')
   await writeFile(path, 'paper')
-  const stamp = await fileStamp(path, 5)
-  assert.ok(stamp)
-  return { file, read, path, stamp }
+  const originalRef = await retain(path, 5)
+  return { file, read, path, originalRef, retain }
 }
 
 test('exclusive rename preserves the file identity and skips names reserved by active transfers', async (t) => {
-  const { file, read, path, stamp } = await fixture(t)
+  const { file, read, path, originalRef } = await fixture(t)
   await writeFile(file('New.pdf'), 'saved')
   const moved = await moveDownload(
     path,
-    stamp,
+    originalRef,
     'New.pdf',
     () => true,
     (p) => p === file('New (1).pdf'),
   )
   assert.equal(moved?.path, file('New (2).pdf'))
-  assert.equal(moved?.stamp?.ino, stamp.ino)
+  assert.equal(moved?.reference?.stamp.ino, originalRef.stamp.ino)
   assert.equal(await read('New.pdf'), 'saved')
   assert.equal(await read('New (2).pdf'), 'paper')
   await assert.rejects(read('a.pdf'), { code: 'ENOENT' })
-  assert.ok(moved?.stamp)
+  assert.ok(moved?.reference)
   await writeFile(path, 'other')
   assert.equal(
     await moveDownload(
       moved.path,
-      moved.stamp,
+      moved.reference,
       'a.pdf',
       () => true,
       () => false,
@@ -108,12 +124,13 @@ test('exclusive rename preserves the file identity and skips names reserved by a
   assert.equal(await read('New (2).pdf'), 'paper')
 })
 test('refuse changed files, ambiguous links and canceled renames including after taking a new name', async (t) => {
-  const { path, file, read, stamp } = await fixture(t)
+  const { path, file, read, originalRef, retain } = await fixture(t)
   assert.equal(await fileStamp(path, 6), undefined)
+  assert.equal(await retainDownload(path, 6), undefined)
   assert.equal(
     await moveDownload(
       path,
-      stamp,
+      originalRef,
       'a.txt',
       () => true,
       () => false,
@@ -124,7 +141,7 @@ test('refuse changed files, ambiguous links and canceled renames including after
   assert.equal(
     await moveDownload(
       path,
-      stamp,
+      originalRef,
       'Other.pdf',
       () => ++checks === 1,
       () => false,
@@ -133,7 +150,7 @@ test('refuse changed files, ambiguous links and canceled renames including after
   )
   assert.equal(await read('a.pdf'), 'paper')
   await assert.rejects(read('Other.pdf'), { code: 'ENOENT' })
-  const original = (await fileStamp(path))!
+  const original = await retain(path)
   await writeFile(path, 'longer')
   assert.equal(
     await moveDownload(
@@ -147,12 +164,28 @@ test('refuse changed files, ambiguous links and canceled renames including after
   )
   await link(path, file('link.pdf'))
   assert.equal(await fileStamp(path), undefined)
+  assert.equal(await retainDownload(path), undefined)
   await unlink(file('link.pdf'))
   await symlink(path, file('pointer.pdf'))
   assert.equal(await fileStamp(file('pointer.pdf')), undefined)
-  const reference = (await fileStamp(path))!
+  assert.equal(await retainDownload(file('pointer.pdf')), undefined)
+  const reference = await retain(path)
   await unlink(path)
   await writeFile(path, 'second')
+  // Simulate a filesystem where every observed stat field on the new
+  // pathname collides. The open reference must still identify the old file.
+  const second = await fileStamp(path)
+  assert.ok(second)
+  assert.equal(
+    await moveDownload(
+      path,
+      { ...reference, stamp: second },
+      'Other.pdf',
+      () => true,
+      () => false,
+    ),
+    undefined,
+  )
   assert.equal(
     await moveDownload(
       path,
