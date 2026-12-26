@@ -66,6 +66,7 @@ export function matchesBookmark(item: Pick<BookmarkNode, 'title' | 'url'>, words
 
 export type BookmarkOperation =
   | { kind: 'read' }
+  | { kind: 'icons'; ids: string[] }
   | { kind: 'edit'; edits: BookmarkEdit[]; revision: number }
   | { kind: 'copy'; ids: string[]; destination: BookmarkPosition; revision: number }
   | { kind: 'sort'; parentId: string; revision: number }
@@ -78,6 +79,27 @@ export interface BookmarkReply {
   snapshot?: BookmarkSnapshot
   canceled?: boolean
   imported?: number
+  icons?: Record<string, string>
   skipped?: number
   changedIds?: string[]
+}
+
+// Bookmark files can contain ICON and ICON_URI attributes. Only keep a
+// bounded inline PNG with an ordinary favicon-sized IHDR. A remote
+// address, SVG or other active content must never enter the icon cache.
+export const bookmarkIconBudget = 12 * 1024 * 1024
+export function bookmarkPNG(value: unknown): value is string {
+  const marker = 'data:image/png;base64,'
+  if (typeof value !== 'string' || value.length > marker.length + 43692 || !value.startsWith(marker))
+    return false
+  const body = value.slice(marker.length)
+  if (body.length < 44 || body.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body)) return false
+  const header = atob(body.slice(0, 32))
+  if (header.slice(0, 16) !== '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') return false
+  for (const start of [16, 20]) {
+    if (header.slice(start, start + 3) !== '\x00\x00\x00') return false
+    const size = header.charCodeAt(start + 3)
+    if (!size || size > 128) return false
+  }
+  return true
 }

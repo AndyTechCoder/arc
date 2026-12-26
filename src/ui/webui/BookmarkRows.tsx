@@ -12,6 +12,7 @@ import {
 import { ChevronRight, EllipsisVertical, Folder, FolderOpen } from 'lucide-react'
 import { bookmarkAncestors, type BookmarkIndex } from '../../shared/bookmarkTree'
 import type { BookmarkNode } from '../../shared/bookmarks'
+import { request } from '../store'
 import { Favicon } from '../common/Icons'
 
 export interface BookmarkDrag {
@@ -206,7 +207,40 @@ export function BookmarkFolders({
   )
 }
 
+function useBookmarkImages(profileId: string, revision: number, visible: string[]) {
+  const [images, setImages] = useState<{ revision: number; values: Record<string, string> }>()
+  const key = visible.join(',')
+  useLayoutEffect(() => {
+    let active = true
+    if (!key) return
+    let frame: number | undefined
+    const load = () => {
+      if (frame !== undefined) return
+      frame = requestAnimationFrame(() => {
+        frame = undefined
+        void request('bookmarks', { profileId, op: { kind: 'icons', ids: key.split(',') } })
+          .then((reply) => {
+            if (active && reply.icons) setImages({ revision, values: reply.icons })
+          })
+          .catch(() => {})
+      })
+    }
+    const off = window.arc.on('visitRecorded', (p) => {
+      if (p === profileId) load()
+    })
+    load()
+    return () => {
+      active = false
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      off()
+    }
+  }, [key, profileId, revision])
+  return images?.revision === revision ? images.values : undefined
+}
+
 export function BookmarkList({
+  profileId,
+  revision,
   view,
   rows,
   cursor,
@@ -218,6 +252,8 @@ export function BookmarkList({
   prefix,
   cut,
 }: {
+  profileId: string
+  revision: number
   view: RefObject<HTMLElement | null>
   rows: BookmarkNode[]
   cursor: number
@@ -230,6 +266,11 @@ export function BookmarkList({
   cut?: Set<string>
 }) {
   const indices = useRows(view, rows.length, 40, cursor, 32)
+  const icons = useBookmarkImages(
+    profileId,
+    revision,
+    indices.flatMap((i) => (rows[i].url ? [rows[i].id] : [])).slice(0, 192),
+  )
   return (
     <div className="bm-card" style={{ height: rows.length * 40 + 16 }}>
       {indices.map((i) => {
@@ -265,7 +306,7 @@ export function BookmarkList({
           >
             <span className="bm-icon">
               {item.url ? (
-                <Favicon size={16} url={item.url} />
+                <Favicon size={16} url={item.url} favicon={icons?.[item.id]} />
               ) : (
                 <Folder size={20} fill="currentColor" strokeWidth={1.4} />
               )}

@@ -282,7 +282,7 @@ This is an independent reconstruction in development. The Browser Company has no
 
 - **Settings → Profiles → Passwords** and **Credit Cards** manage [encrypted local entries](docs/privacy.md#saved-passwords-and-cards) protected by a separate passphrase. Find **Addresses** in the Passwords manager menu. Right-click a compatible field in a regular HTTPS tab, review the site and confirm Fill. There is no recovery service. Use sample data while testing this unaudited build.
 - A shared tab can be active in one normal window at a time. Selecting it in another window of the same workspace moves the running document with the tab, including unsent edits and playback. If a transfer needs a reload, it may lose drafts. For troubleshooting, launch with `ARC_NATIVE_PAGES=0` to use the reload path. See [how tabs move](docs/privacy.md#moving-a-tab-between-windows).
-- Sidebar state, documents and preferences live in `Sidebar.json`. History and downloads use SQLite. These files are readable by the local account. Private windows use in-memory browser state. Files explicitly downloaded remain on disk.
+- Sidebar state, documents and preferences live in `Sidebar.json`. History, downloads and Profile bookmarks use SQLite. These files are readable by the local account. Private windows use in-memory browser state. Files explicitly downloaded remain on disk.
 - Page contents are sandboxed with context isolation. Only the trusted interface gets the browser's IPC bridge. Optional extensions and custom Boost JavaScript can change sites and read page data. Only use code you trust.
 - [Online search suggestions](docs/privacy.md) are off by default. Turning them on sends search text to the configured provider. Browsing and extensions can contact external services.
 

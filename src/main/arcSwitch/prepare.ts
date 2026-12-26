@@ -36,6 +36,7 @@ import { restoreLayouts } from './windows'
 import { sourcePageKey } from './tabBindings'
 import type { ImportedNavigation } from '../navigation'
 
+type StagedBookmarks = { items: ImportItem[]; icons?: ReadonlyMap<string, string> }
 export type StagedSwitch = {
   data: Workspace
   report: SwitchReport
@@ -43,7 +44,7 @@ export type StagedSwitch = {
   activity: TabActivity[]
   downloads: Download[]
   navigation: ImportedNavigation[]
-  bookmarks: Map<ID, ImportItem[]>
+  bookmarks: Map<ID, StagedBookmarks>
   routes?: RoutePlan
   settings: SourcePlan['settings']
   keys?: SourcePlan['keys']
@@ -175,7 +176,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   const activity: TabActivity[] = []
   const downloads: Download[] = []
   const navigation: ImportedNavigation[] = []
-  const bookmarks = new Map<ID, ImportItem[]>()
+  const bookmarks = new Map<ID, StagedBookmarks>()
   const destinations = new Map<ID, SwitchDestination>()
   const spaces = new Map(selected.flatMap((p) => p.spaces.map((space) => [space, p] as const)))
   const targetIds = new Map(
@@ -248,7 +249,11 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       counts,
       extensions: use('extensions') ? p.profile.extensions : [],
     }
-    if (use('bookmarks') && p.bookmarks?.pinned.length) bookmarks.set(p.id, p.bookmarks.pinned)
+    if (use('bookmarks') && p.bookmarks?.pinned.length)
+      bookmarks.set(p.id, {
+        items: p.bookmarks.pinned,
+        icons: use('icons') ? p.tables.icons : undefined,
+      })
     destinations.set(p.id, destination)
     report.profiles.push(destination)
     if (use('commands') && p.choices.length) choices.set(p.id, p.choices)

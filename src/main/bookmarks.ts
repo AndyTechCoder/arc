@@ -6,6 +6,8 @@ import {
   bookmarkDepth,
   bookmarkKey,
   bookmarkLimit,
+  bookmarkPNG,
+  bookmarkIconBudget,
   bookmarkRoots,
   bookmarkTitle,
   bookmarkWords,
@@ -80,7 +82,9 @@ export class BookmarkStore {
     db.exec(
       'CREATE TABLE IF NOT EXISTS bookmarkState(profile TEXT PRIMARY KEY,sequence INTEGER NOT NULL,revision INTEGER NOT NULL);' +
         'CREATE TABLE IF NOT EXISTS bookmarks(profile TEXT NOT NULL,id INTEGER NOT NULL,parent INTEGER,slot INTEGER,title TEXT NOT NULL,url TEXT,added INTEGER,modified INTEGER,used INTEGER,PRIMARY KEY(profile,id)) WITHOUT ROWID;' +
-        'CREATE INDEX IF NOT EXISTS bookmarkOrder ON bookmarks(profile,parent,slot);',
+        'CREATE INDEX IF NOT EXISTS bookmarkOrder ON bookmarks(profile,parent,slot);' +
+        'CREATE INDEX IF NOT EXISTS bookmarkAddress ON bookmarks(profile,url) WHERE url IS NOT NULL;' +
+        'CREATE TABLE IF NOT EXISTS bookmarkImages(profile TEXT NOT NULL,url TEXT NOT NULL,image TEXT NOT NULL,PRIMARY KEY(profile,url)) WITHOUT ROWID;',
     )
   }
   forProfile(profile: string) {
@@ -96,6 +100,7 @@ export class BookmarkStore {
     this.models.delete(profile)
     this.db.prepare('DELETE FROM bookmarks WHERE profile=?').run(profile)
     this.db.prepare('DELETE FROM bookmarkState WHERE profile=?').run(profile)
+    this.db.prepare('DELETE FROM bookmarkImages WHERE profile=?').run(profile)
   }
 }
 
@@ -200,6 +205,34 @@ export class BookmarkModel {
     if (!root) throw missing()
     for (const n of nodes) if (n.parentId) byId.get(n.parentId)?.children?.push(n)
     return root
+  }
+  // Keep the images in a separate table so tree reads, especially by
+  // extensions, never serialize a bitmap. There is no network fallback.
+  images(urls?: string[]) {
+    const images = new Map<string, string>()
+    if (urls) {
+      const lookup = this.sql('SELECT image FROM bookmarkImages WHERE profile=? AND url=?')
+      for (const url of new Set(urls)) {
+        const image = lookup.get(this.profile, url)?.image
+        if (typeof image === 'string') images.set(url, image)
+      }
+    } else {
+      const rows = this.sql('SELECT url,image FROM bookmarkImages WHERE profile=?').iterate(this.profile)
+      for (const row of rows) images.set(row.url as string, row.image as string)
+    }
+    return images
+  }
+  private putImages(icons: Map<string, string>) {
+    if (!icons.size) return
+    let size = Number(
+      this.sql('SELECT sum(length(image)) AS n FROM bookmarkImages WHERE profile=?').get(this.profile)
+        ?.n ?? 0,
+    )
+    const insert = this.sql('INSERT OR IGNORE INTO bookmarkImages VALUES (?,?,?)')
+    for (const [url, icon] of icons) {
+      if (icon.length + size > bookmarkIconBudget || !bookmarkPNG(icon)) continue
+      if (insert.run(this.profile, url, icon).changes) size += icon.length
+    }
   }
   snapshot(): BookmarkSnapshot {
     return { root: this.tree('0'), revision: this.revision }
@@ -403,6 +436,15 @@ export class BookmarkModel {
       if (expected !== undefined && expected !== this.revision)
         throw Error('Bookmarks changed. Review the current selection and try again.')
       const answer = fn(events)
+      if (
+        events.some(
+          (event) =>
+            event.type === 'onChanged' || event.type === 'onRemoved' || event.type === 'onImportBegan',
+        )
+      )
+        this.sql(
+          'DELETE FROM bookmarkImages WHERE profile=? AND NOT EXISTS (SELECT 1 FROM bookmarks b WHERE b.profile=bookmarkImages.profile AND b.url=bookmarkImages.url)',
+        ).run(this.profile)
       if (events.length)
         this.sql('UPDATE bookmarkState SET revision=revision+1 WHERE profile=?').run(this.profile)
       return answer
@@ -506,7 +548,7 @@ export class BookmarkModel {
   }
   // Undo receives a main-process snapshot of this Profile. Never restore
   // a renderer-supplied tree or reuse its sequence for new identifiers.
-  restore(before: BookmarkSnapshot, expected: number) {
+  restore(before: BookmarkSnapshot, expected: number, icons?: Map<string, string>) {
     if (before.revision + 1 !== expected) throw Error('This change can no longer be undone.')
     return this.apply((events) => {
       const prior = this.list()
@@ -549,6 +591,10 @@ export class BookmarkModel {
         item.children?.forEach(visit)
       }
       visit(before.root)
+      if (icons) {
+        this.sql('DELETE FROM bookmarkImages WHERE profile=?').run(this.profile)
+        this.putImages(icons)
+      }
       for (const item of prior) {
         if (!replacement.has(item.id) && item.parentId && replacement.has(item.parentId)) {
           const { parentId, index, ...removed } = item
@@ -579,11 +625,20 @@ export class BookmarkModel {
   // payload or source ordering number as a local database key.
   import(
     items: ImportItem[],
-    expectedLinks?: number,
-    expectedRevision?: number,
-    expectedItems?: number,
+    {
+      expectedLinks,
+      revision,
+      expectedItems,
+      icons,
+    }: {
+      expectedLinks?: number
+      revision?: number
+      expectedItems?: number
+      icons?: ReadonlyMap<string, string>
+    } = {},
   ) {
     return this.apply((events) => {
+      const images = new Map<string, string>()
       const now = Date.now()
       let sequence = Number(
         this.sql('SELECT sequence FROM bookmarkState WHERE profile=?').get(this.profile)!.sequence,
@@ -613,6 +668,10 @@ export class BookmarkModel {
           item.bookmark?.title ?? (item.type === 'tab' ? item.pages[0].title : item.name),
         )
         const url = item.type === 'tab' ? address(item.pages[0].url) : undefined
+        if (url) {
+          const image = icons?.get(url) ?? item.bookmark?.icon
+          if (image) images.set(url, image)
+        }
         const slot = next.get(parent) ?? this.size(parent)
         next.set(parent, slot + 1)
         this.insert(id, parent, slot, title, url, {
@@ -640,7 +699,8 @@ export class BookmarkModel {
         events.unshift({ type: 'onImportBegan', args: [] })
         events.push({ type: 'onImportEnded', args: [] })
       }
+      this.putImages(images)
       return links
-    }, expectedRevision)
+    }, revision)
   }
 }

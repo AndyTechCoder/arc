@@ -1,4 +1,6 @@
 import { join } from 'node:path'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { mkdir, readFile, realpath, rename, utimes, writeFile } from 'node:fs/promises'
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -1728,4 +1730,64 @@ test('Switch can keep Profile bookmark folders without duplicating them in the s
   await view.getByRole('treeitem', { name: 'Other bookmarks' }).click()
   await expect(view.getByRole('option', { name: 'Archive' })).toBeVisible()
   expect(await readFile(backup, 'utf8')).toBe(original)
+})
+
+test('Switch restores bookmark icons offline after declining History and a pinned copy', async ({
+  desktop: d,
+}) => {
+  const hits: string[] = []
+  const server = createServer((req, res) => {
+    hits.push(req.url ?? '')
+    res.writeHead(204)
+    res.end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const url = origin + '/notes'
+    const source = join(d.profile, 'Bookmarks with icons')
+    writeArcFolder(source)
+    const { saved } = addWebsiteIcons(source)
+    const bookmarks = join(source, 'User Data', 'Default', 'Bookmarks')
+    const original = (await readFile(bookmarks, 'utf8')).replace('https://notes.example/reading', url)
+    await writeFile(bookmarks, original)
+    const icons = new DatabaseSync(join(source, 'User Data', 'Default', 'Favicons'))
+    icons
+      .prepare('UPDATE icon_mapping SET page_url=? WHERE page_url=?')
+      .run(url, 'https://notes.example/reading')
+    icons.close()
+    await folderPicker(d, source)
+    await d.page.getByLabel('Continue', { exact: true }).click()
+    await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+    await button(d, 'Choose Arc Folder…').click()
+    const dialog = modal(d)
+    await dialog.getByRole('checkbox', { name: /Studio/ }).click()
+    await button(d, 'Continue').click()
+    for (const option of [/Pin a copy of my bookmarks/, /Browsing history/]) {
+      const box = dialog.getByRole('checkbox', { name: option })
+      await expect(box).toBeChecked()
+      await box.click()
+    }
+    await expect(dialog.getByRole('checkbox', { name: /Website icons/ })).toBeChecked()
+    await button(d, 'Start Switch').click()
+    await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+    await button(d, 'Done').click()
+    await expect(dialog).toHaveCount(0)
+    await d.restart()
+    await d.open('arc://bookmarks')
+    const row = d.page.getByRole('option', { name: 'Field notes' })
+    const icon = row.locator('img')
+    await expect(icon).toHaveAttribute('src', saved)
+    await expect.poll(() => icon.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(32)
+    await row.click()
+    await d.page.keyboard.press('Delete')
+    await expect(row).toHaveCount(0)
+    await d.page.locator('.web-bookmarks').getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(icon).toHaveAttribute('src', saved)
+    expect(hits).toEqual([])
+    expect(await readFile(bookmarks, 'utf8')).toBe(original)
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
 })

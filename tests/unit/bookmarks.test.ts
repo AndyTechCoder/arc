@@ -183,10 +183,10 @@ test('switch preserves root identity independently of language and strips privat
   assert.equal(input.skipped, 1)
   const model = db.bookmarks.forProfile('mac')
   const rows = input.spaces[0].pinned
-  assert.throws(() => model.import(rows, 4), /missing/)
+  assert.throws(() => model.import(rows, { expectedLinks: 4 }), /missing/)
   assert.equal(model.revision, 0)
   assert.equal(model.read('getChildren', '1').length, 0)
-  assert.equal(model.import(rows, 3), 3)
+  assert.equal(model.import(rows, { expectedLinks: 3 }), 3)
   const [folder, page] = model.read('getChildren', '1')
   assert.equal(folder.dateGroupModified, 120)
   assert.equal(folder.dateAdded, 100)
@@ -342,17 +342,17 @@ test('folder-only imports keep empty nested folders through JSON, HTML, and the 
     }),
   )
   const items = data.spaces[0].pinned
-  assert.throws(() => book.import(items, undefined, 0, 3), /missing/)
+  assert.throws(() => book.import(items, { revision: 0, expectedItems: 3 }), /missing/)
   assert.equal(book.revision, 0)
   assert.equal(events.length, 0)
-  assert.equal(book.import(items, undefined, 0, 2), 0)
+  assert.equal(book.import(items, { revision: 0, expectedItems: 2 }), 0)
   assert.deepEqual(
     events.map((event) => event.type),
     ['onImportBegan', 'onCreated', 'onCreated', 'onImportEnded'],
   )
   const html = exportBookmarkTree(book.snapshot().root)
   const plan = parseImport(html)
-  second.import(plan.spaces[0].pinned, undefined, 0, 2)
+  second.import(plan.spaces[0].pinned, { revision: 0, expectedItems: 2 })
   assert.deepEqual(
     second.read('search', 'Vides').map((node) => node.title),
     ['Vides'],
@@ -361,4 +361,39 @@ test('folder-only imports keep empty nested folders through JSON, HTML, and the 
     second.read('getSubTree', '2')[0].children?.map((node) => node.title),
     ['Dessins'],
   )
+})
+
+test('HTML saves just embedded bookmark PNGs, scopes them by address and never exposes them to extension reads', (t) => {
+  const { book, second } = shelf(t)
+  const png =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lGIASUVORK5CYII='
+  const files = [
+    png,
+    'data:image/svg+xml;base64,ABCD',
+    'https://remote.test/icon.png',
+    'data:image/png;base64,iVBORw0KGgoAAAA',
+    'data:image/png;base64,' + Buffer.alloc(50000, 255).toString('base64'),
+  ]
+  const html =
+    '<DL>' +
+    files
+      .map((icon, i) => '<DT><A HREF="https://a.test/' + i + '" ICON="' + icon + '">Site</A>')
+      .join('') +
+    '</DL>'
+  const plan = parseImport(html)
+  book.import(plan.spaces[0].pinned)
+  assert.deepEqual(book.images(), new Map([['https://a.test/0', png]]))
+  assert.deepEqual(book.images(['https://a.test/1']), new Map())
+  assert.deepEqual(second.images(), new Map())
+  assert.equal(JSON.stringify(book.read('getTree')).includes('data:image/'), false)
+  const out = exportBookmarkTree(book.snapshot().root, book.images())
+  assert.equal((out.match(/ ICON="/g) ?? []).length, 1)
+  second.import(parseImport(out).spaces[0].pinned)
+  assert.deepEqual(second.images(), book.images())
+  const id = book.read('search', { url: 'https://a.test/0' })[0].id
+  book.edit({ kind: 'update', id, changes: { url: 'https://a.test/new' } })
+  assert.deepEqual(book.images(), new Map())
+  assert.equal(second.images().size, 1)
+  second.edit({ kind: 'remove', id })
+  assert.deepEqual(second.images(), new Map())
 })

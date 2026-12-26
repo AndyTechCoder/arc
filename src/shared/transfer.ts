@@ -37,6 +37,8 @@ import { importedFilename } from './localFile'
 import { webUIEntry } from './webUI'
 import {
   bookmarkLimit,
+  bookmarkPNG,
+  bookmarkIconBudget,
   bookmarkTitle,
   type BookmarkDates,
   type BookmarkRoot,
@@ -44,7 +46,7 @@ import {
 } from './bookmarks'
 import { repositoryNames } from './pulls'
 
-type ImportedBookmark = BookmarkDates & { root?: BookmarkRoot; title?: string }
+type ImportedBookmark = BookmarkDates & { root?: BookmarkRoot; title?: string; icon?: string }
 
 export type ImportItem =
   | {
@@ -252,6 +254,7 @@ function readHtml(body: string) {
   const reader = new Reader('Bookmarks')
   const root = reader.space('Bookmarks').pinned
   let folders = 0
+  let imageBudget = bookmarkIconBudget
   const stack: ImportItem[][] = [root]
   let next: ImportItem[] | undefined
   let attributes: Record<string, string> = {}
@@ -309,6 +312,11 @@ function readHtml(body: string) {
         } else if (name === 'a') {
           const link = reader.link(url, label)
           if (link) {
+            const image = attributes.icon
+            if (image && image.length <= imageBudget && bookmarkPNG(image)) {
+              bookmark.icon = image
+              imageBudget -= image.length
+            }
             stack.at(-1)!.push(withBookmark(link, bookmark))
           }
         }
@@ -939,16 +947,22 @@ function bookmarkHeader() {
   ]
 }
 
-export function exportBookmarkTree(root: BookmarkNode) {
+export function exportBookmarkTree(root: BookmarkNode, icons?: ReadonlyMap<string, string>) {
   const out = bookmarkHeader()
+  let budget = bookmarkIconBudget
   const date = (key: string, ms?: number) => (ms ? ' ' + key + '="' + Math.floor(ms / 1000) + '"' : '')
   function write(item: BookmarkNode, level: number) {
     const pad = '    '.repeat(level)
     const title = escapeHTML(item.title)
     const added = date('ADD_DATE', item.dateAdded)
     if (item.url !== undefined) {
+      const icon = icons?.get(item.url)
+      const attribute = icon && icon.length <= budget && bookmarkPNG(icon) ? ' ICON="' + icon + '"' : ''
+      if (attribute) budget -= icon!.length
       if (webURL(item.url))
-        out.push(pad + '<DT><A HREF="' + escapeHTML(item.url) + '"' + added + '>' + title + '</A>')
+        out.push(
+          pad + '<DT><A HREF="' + escapeHTML(item.url) + '"' + added + attribute + '>' + title + '</A>',
+        )
       return
     }
     const kind =

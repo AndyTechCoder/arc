@@ -1800,3 +1800,7 @@ The extension implementation follows the [Chrome bookmarks API](https://develope
 ### 0.35.0 · Downloads after Cancel
 
 A hosted Mac left a cancelled row on screen after the pointer moved into the page. The cancel button had disappeared. The regression test moves the pointer while suppressing just that missing `mouseout` event and reproduces the stuck row on the previous build. The dock observes the next pointer sample while open. A move across the footer still has 480 ms of grace and an ordinary departure starts closing after 70 ms.
+
+### 0.35.0 · Offline bookmark icons
+
+Switch can keep checked website icons with a bookmark even when both History and the pinned copy are off. Images are filtered to exact imported addresses in the same Profile. A separate table avoids serializing image data in tree reads and extension events. The manager asks for its rendered rows together and can reuse the matching History image locally. The HTML reader accepts only bounded inline PNG icons and ignores remote icon locations. A loopback test checks for zero requests across launch, opening the manager, deleting a bookmark and undoing the deletion.

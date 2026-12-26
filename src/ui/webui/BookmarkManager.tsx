@@ -478,6 +478,8 @@ function ProfileBookmarks({ page, view, visible, profileId }: Props & { profileI
             >
               {rows.length ? (
                 <BookmarkList
+                  profileId={profileId}
+                  revision={revision}
                   view={body}
                   rows={rows}
                   cursor={cursor}

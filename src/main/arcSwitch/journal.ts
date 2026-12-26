@@ -103,13 +103,17 @@ export class SwitchTransaction {
       )
     if (navigation.length) library.stageNavigation(navigation)
     for (const profile of report.profiles) {
-      const items = bundle.bookmarks.get(profile.id)
-      if (items || profile.counts.bookmarks) {
-        if (!items || !this.marker.profiles.includes(profile.id))
+      const collection = bundle.bookmarks.get(profile.id)
+      if (collection || profile.counts.bookmarks) {
+        if (!collection || !this.marker.profiles.includes(profile.id))
           throw new SwitchError('The bookmark copy was incomplete. The import has been rolled back.')
         library.bookmarks
           .forProfile(profile.id)
-          .import(items, undefined, 0, profile.counts.bookmarks ?? 0)
+          .import(collection.items, {
+            revision: 0,
+            expectedItems: profile.counts.bookmarks ?? 0,
+            icons: collection.icons,
+          })
       }
       const actions = profile.extensions.filter((item) => item.openPanel)
       if (actions.length)
