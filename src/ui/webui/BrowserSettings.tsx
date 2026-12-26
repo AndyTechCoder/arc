@@ -1,3 +1,4 @@
+import { HistoryShield } from '../browser/HistoryShield'
 import { SettingsSurface } from './SettingsDialog'
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -224,9 +225,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
         }
       }}
     >
-      <div className="history-swipe" aria-hidden="true">
-        <ArrowLeft size={22} strokeWidth={2.25} />
-      </div>
+      <HistoryShield />
       <WebHeader title="Settings" frame={frame} raised={scrolled || (!search && up !== undefined)} />
       <div className="ws-body">
         {!narrow && menu}

@@ -1,3 +1,4 @@
+import { HistoryShield } from '../browser/HistoryShield'
 import {
   useCallback,
   useEffect,
@@ -7,7 +8,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
-import { ArrowLeft, ExternalLink, History, LaptopMinimal, List, Route, Trash2 } from 'lucide-react'
+import { ExternalLink, History, LaptopMinimal, List, Route, Trash2 } from 'lucide-react'
 import type { Page } from '../../shared/types'
 import { historyURL, type HistoryView } from '../../shared/webUI'
 import { hostOf } from '../../shared/urls'
@@ -182,9 +183,7 @@ function ProfileHistory({
       tabIndex={-1}
       onKeyDown={key}
     >
-      <div className="history-swipe" aria-hidden="true">
-        <ArrowLeft size={22} strokeWidth={2.25} />
-      </div>
+      <HistoryShield />
       <div className="wh-area" inert={!!prompt || drawer}>
         {selected.length ? (
           <SelectedHeader

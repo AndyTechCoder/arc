@@ -68,8 +68,21 @@ export function swipeHistory(id: string, distance: number, released: boolean, in
     !status?.loading &&
     (!s.peek || s.peek.id === id) &&
     !!indicator.closest('.page-frame.visible')
-  const progress = Math.abs(distance) / historyDistance
-  indicator.classList.toggle('shown', !!allowed && !released)
+  const progress = Math.min(1, Math.abs(distance) / historyDistance)
+  if (allowed && !released) {
+    indicator.classList.remove('fading')
+    indicator.classList.add('shown')
+  } else if (indicator.classList.contains('shown')) {
+    indicator.classList.remove('shown')
+    // Keep the live page behind the transparent window until the ellipse
+    // has faded out in place. Reduce Motion has no transition to wait for.
+    const fade = indicator.getAnimations().find((a) => a.playState === 'running')
+    if (fade) {
+      indicator.classList.add('fading')
+      const clear = () => indicator.classList.remove('fading')
+      void fade.finished.then(clear, clear)
+    }
+  }
   if (!allowed) return
   const now = performance.now()
   if (released) {
@@ -79,7 +92,8 @@ export function swipeHistory(id: string, distance: number, released: boolean, in
     }
     return
   }
-  const x = Math.min(progress, 1) * 64 + 10 * (1 - Math.exp(-Math.max(0, progress - 1)))
+  const x = progress * 70
+  indicator.style.setProperty('--shade', String(Math.min(0.65, Math.max(0.25, progress))))
   indicator.classList.toggle('reverse', !back)
   indicator.classList.toggle('ready', progress >= 1)
   indicator.style.setProperty('--distance', x + 'px')

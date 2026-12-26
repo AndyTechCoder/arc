@@ -38,6 +38,30 @@ test('trackpad history waits for release, can retreat or cancel, and ignores a s
   const arrow = d.page.locator('.page-frame.visible .history-swipe')
   const hash = () => d.guest<string>('location.hash')
   const send = (v: Events['scrollPhase'] | number) => webGesture(d, v)
+  const shape = () =>
+    arrow.evaluate((node) => {
+      const clip = node.getBoundingClientRect()
+      const shade = node.querySelector('span')!
+      const body = shade.getBoundingClientRect()
+      const art = node.querySelector('svg')!.getBoundingClientRect()
+      const back = !node.classList.contains('reverse')
+      return {
+        diameter: body.width,
+        height: body.height,
+        exposed: Math.round(back ? body.right - clip.left : clip.right - body.left),
+        offset: Math.round((body.top + body.bottom - clip.top - clip.bottom) / 2),
+        arrow: [art.width, Math.round(back ? body.right - art.right : art.left - body.left)],
+        color: getComputedStyle(shade).backgroundColor,
+      }
+    })
+  const ready = {
+    diameter: 140,
+    height: 150,
+    exposed: 70,
+    offset: 0,
+    arrow: [50, 10],
+    color: 'rgba(0, 0, 0, 0.75)',
+  }
   await send('begin')
   await send(86)
   await expect(arrow).toContainClass('shown ready')
@@ -45,8 +69,10 @@ test('trackpad history waits for release, can retreat or cancel, and ignores a s
   await d.page.waitForTimeout(285)
   await expect(arrow).toContainClass('shown ready')
   expect(await hash()).toBe('#two')
+  expect(await shape()).toEqual(ready)
   await send(-54)
   await expect(arrow).toHaveClass('history-swipe shown')
+  expect(await shape()).toEqual({ ...ready, height: 140, exposed: 35, color: 'rgba(0, 0, 0, 0.5)' })
   await send('end')
   await expect(arrow).not.toHaveClass(/shown/)
   expect(await hash()).toBe('#two')
@@ -76,8 +102,12 @@ test('trackpad history waits for release, can retreat or cancel, and ignores a s
   await send(-90)
   await expect(arrow).toHaveClass(/reverse/)
   await expect(arrow).toHaveClass(/ready/)
+  expect(await shape()).toEqual(ready)
+  await d.snap(info.outputPath('history-forward.png'))
   await send('end')
   await expect.poll(hash).toBe('#two')
+  await expect(arrow).not.toHaveClass(/fading|shown/)
+  await expect(arrow).toHaveCSS('opacity', '0')
 })
 
 test('a script, a vertical start and a mid-gesture URL change cannot navigate on release', async ({
