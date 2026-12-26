@@ -213,3 +213,39 @@ test('Ask where to save serializes the approved batch, honors cancellation and k
   await expect.poll(received).toEqual(['Hotel.txt', 'Selected.txt'])
   expect((await downloads()).map((f) => f.name).sort()).toEqual(['Hotel.txt', 'Selected.txt'])
 })
+
+test('discard download when navigation starts during target selection', async ({ desktop: d }) => {
+  const { waiting, prompt, received } = await prepare(d)
+  const profile = (await d.snapshot()).profiles[0].id
+  // Trigger main-frame navigation during will-download, before Chromium's
+  // file task has necessarily finished creating its private directory.
+  await d.app.evaluate(
+    ({ session }, { profile, url }) => {
+      const ses = session.fromPartition('persist:arc-' + profile)
+      let n = 0
+      ses.on('will-download', (_e, item, guest) => {
+        if (item.getFilename() === 'pending.txt') {
+          const target = url + 'next?round=' + ++n
+          setImmediate(() => {
+            void guest.loadURL(target)
+          })
+        }
+      })
+    },
+    { profile, url: d.url },
+  )
+  for (let i = 1; i <= 4; i++) {
+    await d.guest(`(() => {
+      for(const filename of ['first.txt','pending.txt']){
+        const a=document.createElement('a')
+        a.download=filename
+        a.href=URL.createObjectURL(new Blob(['Postcard']))
+        a.click()
+      }
+    })()`)
+    await expect.poll(() => d.guest('location.search').catch(() => undefined)).toBe('?round=' + i)
+    await expect(prompt).toHaveCount(0)
+    await expect.poll(waiting).toBe(0)
+    expect(await received()).not.toContain('pending.txt')
+  }
+})

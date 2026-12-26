@@ -47,9 +47,23 @@ export function holdDownload(root: string, filename: string) {
   const directory = mkdtempSync(join(root, 'arc-pending-'))
   holding.add(directory)
   const path = join(directory, filename)
-  const discard = () => discardDirectory(directory)
+  let retiring = false
+  function discard(cancelled = false) {
+    if (retiring || !holding.has(directory)) return
+    if (!cancelled) return discardDirectory(directory)
+    // Electron emits "done" synchronously on cancellation. Chromium's
+    // file task can still be creating the target directory. Leave the
+    // private directory in place until the writer has drained, so that
+    // cleanup never needs to remove a newly created path by name.
+    retiring = true
+    const retire = (remaining: number) => {
+      discardDirectory(directory)
+      if (remaining && holding.has(directory)) setTimeout(() => retire(remaining - 1), 500).unref()
+    }
+    setTimeout(() => retire(3), 250).unref()
+  }
   async function publish(target: DownloadTarget, bytes: number, current: () => boolean) {
-    if (!(await fileStamp(path, bytes)) || !current()) throw Error('Download unavailable.')
+    if (retiring || !(await fileStamp(path, bytes)) || !current()) throw Error('Download unavailable.')
     if (!target.replace) {
       await publishNew(path, target.path)
       return

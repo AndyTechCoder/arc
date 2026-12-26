@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac address handoff with editing composition and click away
+      - name: Check restored windows with live pages and sheet focus on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test site.spec.ts command.spec.ts commandEditing.spec.ts tooltip.spec.ts automaticDownloads.spec.ts extensionOmnibox.spec.ts -g 'Developer URL|Developer bar|neutral developer|background Return|keyword labels|Not Now and navigation|editor undo' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test arcSwitch.spec.ts extensionPins.spec.ts pageDialogs.spec.ts -g 'different folder state|resolves content IDs|disabled store and unpacked|prompt cancellations' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

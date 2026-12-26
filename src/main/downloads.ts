@@ -48,7 +48,7 @@ import {
 
 interface Transfer {
   item?: DownloadItem
-  discard?: () => void
+  discard?: (cancelled: boolean) => void
   data: Download
   owner: WindowContext
   source: number
@@ -338,7 +338,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
           if (current() && !ctx.window.isDestroyed()) send(ctx, 'toast', 'Could not save this download.')
         }
       }
-      hold?.discard()
+      hold?.discard(data.state === 'cancelled')
       if (!running.delete(data.id)) return
       const open = transfer.open
       open?.clear()
@@ -357,7 +357,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
     item.once('done', (_, state) => {
       clearTimeout(trailing)
       delete transfer.item
-      if (!current()) return hold?.discard()
+      if (!current()) return hold?.discard(true)
       data.state = state
       data.finished = Date.now()
       snapshot()
@@ -372,7 +372,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       request?.fail()
       if (!running.delete(data.id)) return
       transfer.item?.cancel()
-      hold?.discard()
+      hold?.discard(true)
     }
     const authorize = async () => {
       if (!(await access) || !current() || ctx.window.isDestroyed()) return cancel()
@@ -639,7 +639,7 @@ export function cancelDownloads(privateWindow?: WindowContext) {
     running.delete(id)
     open?.clear()
     item?.cancel()
-    discard?.()
+    discard?.(true)
     if (data.path) {
       data.state = 'cancelled'
       data.finished = Date.now()

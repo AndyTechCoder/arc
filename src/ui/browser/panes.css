@@ -965,7 +965,7 @@ webview {
 .load-track i {
   position: absolute;
   inset: 0;
-  background: rgb(var(--rgb) / 0.71);
+  background: rgb(var(--rgb));
 }
 .little .load-track {
   top: -5px;

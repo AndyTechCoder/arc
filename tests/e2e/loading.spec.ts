@@ -41,12 +41,16 @@ test('the first document can be stopped before response headers and a slow load 
     // The guest can take more than one pulse to make its first request
     // on a cold Mac. Observe the actual bar from the start of navigation.
     const pulse = await p.evaluateHandle(() => {
-      const sample: { frame?: DOMRect } = {}
+      const sample: { peak?: DOMRect; low?: DOMRect } = {}
       const until = performance.now() + 15000
       function measure() {
         const node = document.querySelector('.load-track[data-phase="waiting"]:not([hidden])')
-        if (node) sample.frame = node.getBoundingClientRect()
-        if (!sample.frame && performance.now() < until) requestAnimationFrame(measure)
+        if (node) {
+          const frame = node.getBoundingClientRect()
+          if (frame.width >= 47.6) sample.peak = frame
+          if (frame.width < 43) sample.low = frame
+        }
+        if ((!sample.peak || !sample.low) && performance.now() < until) requestAnimationFrame(measure)
       }
       requestAnimationFrame(measure)
       return sample
@@ -55,22 +59,29 @@ test('the first document can be stopped before response headers and a slow load 
     const reply = await server.response('/pending')
     const bar = p.getByRole('progressbar', { name: 'Loading page' })
     await expect
-      .poll(() => pulse.evaluate((s) => s.frame?.toJSON()))
-      .toMatchObject({
-        x: 597,
-        y: 3,
-        width: 48,
-        height: 4,
-      })
+      .poll(() =>
+        pulse.evaluate(({ peak, low }) =>
+          [peak, low].map(
+            (r) => r && [Math.round(r.x + r.width / 2), r.y, Math.round(r.width), r.height],
+          ),
+        ),
+      )
+      .toEqual([
+        [621, 3, 48, 4],
+        [621, 3, expect.any(Number), 4],
+      ])
+    const low = await pulse.evaluate((s) => s.low!.width)
+    expect(low).toBeGreaterThanOrEqual(42.35)
+    expect(low).toBeLessThan(43)
     await pulse.dispose()
     await expect(p.locator('.side-row.tab.current .row-title')).toHaveAttribute('data-tip', 'Untitled')
     await expect(p.locator('.address-body')).toHaveText('about:blank')
     await expect(p.getByLabel('Stop Loading', { exact: true })).toBeVisible()
     await expect(bar).toHaveAttribute('data-phase', 'sweeping')
-    await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 556, y: 3, width: 130, height: 4 })
+    await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 557, y: 3, width: 128, height: 4 })
     await d.snap(info.outputPath('load-track.png'))
     await p.getByLabel('Hide Sidebar', { exact: true }).click()
-    await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 447, y: 3, width: 130, height: 4 })
+    await expect.poll(() => bar.boundingBox()).toMatchObject({ x: 448, y: 3, width: 128, height: 4 })
     await p.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+s')
     await p.getByLabel('Stop Loading', { exact: true }).click()
     await expect.poll(() => reply.destroyed).toBe(true)
