@@ -1,5 +1,27 @@
 import type { Point, Rectangle } from 'electron'
 
+import type { SitePreferences } from './types'
+
+export function automaticPicture(site?: SitePreferences, now = Date.now()) {
+  if (site?.pictureInPicture === false) return 'blocked'
+  const until = site?.picturePausedUntil
+  return typeof until === 'number' && Number.isSafeInteger(until) && until > now ? 'paused' : 'allowed'
+}
+
+export function changeAutomaticPicture(
+  site: SitePreferences,
+  choice: 'allowed' | 'blocked' | 'paused',
+  now = Date.now(),
+) {
+  if (choice === 'paused') {
+    // The local day can be shorter or longer than 24 hours.
+    if (site.pictureInPicture !== false) site.picturePausedUntil = new Date(now).setHours(24, 0, 0, 0)
+    return
+  }
+  delete site.picturePausedUntil
+  site.pictureInPicture = choice === 'allowed'
+}
+
 export type VideoStatus = {
   token: string
   width: number
@@ -89,6 +111,29 @@ export function placeVideo(
       height,
       x: prior?.x ?? r.x + r.width - width - pictureInset,
       y: prior?.y ?? r.y + pictureInset,
+    },
+    display,
+  )
+}
+
+// A corner stays ten points in, including when a display moves, its work
+// area changes or a new video changes the frame's aspect ratio. A deliberate
+// position away from the edges keeps its offset from the old work area.
+export function restoreVideo(display: PictureDisplay, aspect: number, box: Rectangle, area: Rectangle) {
+  const next = display.workArea
+  const { width, height } = fitVideo(display, aspect, box.width)
+  const offset = (start: number, end: number, available: number) => {
+    if (Math.abs(end - pictureInset) <= 1 && end < start) return available - pictureInset
+    return start
+  }
+  const left = box.x - area.x
+  const top = box.y - area.y
+  return onScreen(
+    {
+      x: next.x + offset(left, area.width - left - box.width, next.width - width),
+      y: next.y + offset(top, area.height - top - box.height, next.height - height),
+      width,
+      height,
     },
     display,
   )

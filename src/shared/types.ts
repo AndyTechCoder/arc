@@ -158,6 +158,7 @@ export interface SitePreferences {
   // Read only for workspaces saved before host-scoped Developer Mode.
   developer?: boolean
   pictureInPicture?: boolean
+  picturePausedUntil?: number
   muted?: boolean
 }
 

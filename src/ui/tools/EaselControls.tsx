@@ -25,6 +25,7 @@ import {
   type Point,
   type Handle,
 } from '../../shared/easel'
+import { drawingColors, textTools } from '../../shared/easelControls'
 import { IconButton } from '../common/Controls'
 import { request, isMac, notifyError, useUI } from '../store'
 import { shareEasel } from './easelDocument'
@@ -209,7 +210,8 @@ export function SelectionFrame({
   change,
   start,
 }: Controls) {
-  const { x, y, width: w, height: h } = screenFrame(item, view)
+  const frame = screenFrame(item, view)
+  const { x, y, width: w, height: h } = frame
   if (x + w < 0 || y + h < 0 || x > view.width || y > view.height) return null
   const arrow = item.kind === 'arrow',
     link = item.kind === 'link',
@@ -221,15 +223,9 @@ export function SelectionFrame({
       : []
   const colorPicker = shape(item.kind) && !moving
   const selected = item.shade ?? shades.find((key) => shadeColor(key, doc.palette, dark) === item.color)
-  // In the image editor controls can float over the surrounding scrim.
-  const dx = floating ? (innerWidth - view.width) / 2 : 0
-  const dy = floating ? (innerHeight - view.height) / 2 : 0
-  const radius = floating ? 91 : 90
-  const colorsLeft = Math.min(view.width + dx - 2 * radius - 8, Math.max(8 - dx, x + w / 2 - radius))
-  const below = y + dy < 88
-  const colorsTop = below
-    ? Math.min(view.height + dy - 130, y + h + 13)
-    : Math.min(view.height + dy - 84, y - (floating ? 85 : 82))
+  const screen = floating ? { width: innerWidth, height: innerHeight } : undefined
+  const colors = drawingColors(frame, view, screen)
+  const font = textTools(frame, view, screen)
   const chosen = item.style ?? 'body'
   const step = textStyles.indexOf(chosen)
   const next = (dir: 1 | -1) =>
@@ -282,15 +278,23 @@ export function SelectionFrame({
       {colorPicker && (
         <div
           role="group"
-          className={'easel-colors' + (below ? ' below' : '')}
+          className={'easel-colors ' + colors.side}
           aria-label="Drawing Color"
-          style={{ left: colorsLeft, top: Math.max(6 - dy, colorsTop) }}
+          style={{
+            left: colors.x,
+            top: colors.y,
+            ...(colors.scale < 1 && { scale: colors.scale, transformOrigin: 'top left' }),
+          }}
           onPointerDown={(e) => e.preventDefault()}
         >
           {floating && (
             <span
               className="color-tip"
-              style={{ left: Math.max(13, Math.min(169, x + w / 2 - colorsLeft)) }}
+              style={
+                colors.side === 'right' || colors.side === 'left'
+                  ? { top: Math.max(13, Math.min(58, y + h / 2 - colors.y)) }
+                  : { left: Math.max(13, Math.min(169, x + w / 2 - colors.x)) }
+              }
             />
           )}
           {shades.map((name) => {
@@ -332,10 +336,7 @@ export function SelectionFrame({
           className="easel-font"
           role="group"
           aria-label={item.id === headingId ? 'Title style' : 'Text style'}
-          style={{
-            left: Math.max(4 - dx, x - (floating ? 48 : 41)),
-            top: Math.max(7 - dy, Math.min(view.height + dy - 98, y + h / 2 - (floating ? 40 : 43))),
-          }}
+          style={{ left: font.x, top: font.y }}
           onPointerDown={(e) => e.preventDefault()}
         >
           <IconButton

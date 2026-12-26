@@ -3,6 +3,8 @@ import { test, expect, type Desktop, primary } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { buildFixture } from './macFixture'
 import { windowPixel } from './windowCapture'
+import { DatabaseSync } from 'node:sqlite'
+import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
 const background = (d: Desktop) => d.page.locator('.page-frame.sleep webview')
@@ -677,6 +679,52 @@ if (process.platform === 'darwin') {
       },
     )
   }
+  test('the AppKit video controls restore the saved corner and width when a display is disconnected', async ({
+    desktop: d,
+  }) => {
+    await film(d)
+    const area = await d.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+    // An external screen above and to the left of the current desktop.
+    // Its last 16:9 player was ten points in from the lower right.
+    const previous = {
+      screenId: -71299,
+      area: { x: -1920, y: -1040, width: 1920, height: 1040 },
+      box: { x: -410, y: -235, width: 400, height: 225 },
+    }
+    const db = new DatabaseSync(join(d.profile, 'Library.sqlite'))
+    const key = 'LastVideoPIPPosition'
+    try {
+      db.prepare('INSERT OR REPLACE INTO prefs VALUES(?,?)').run(key, JSON.stringify(previous))
+      await start(d)
+      await expect.poll(() => inPicture(d)).toBe(true)
+      const control = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+      await expect.poll(() => !!control()).toBe(true)
+      const overlay = control()!
+      await expect(overlay.getByRole('button', { name: 'Pause' })).toBeVisible()
+      const holder = await d.app.browserWindow(overlay)
+      const height = Math.round((400 * 166) / 300)
+      try {
+        await expect
+          .poll(() => holder.evaluate((win) => win.getBounds()))
+          .toEqual({
+            x: area.x + area.width - 10 - 400,
+            y: area.y + area.height - 10 - height,
+            width: 400,
+            height,
+          })
+      } finally {
+        await holder.dispose()
+      }
+      await overlay.getByRole('button', { name: 'Minimize' }).click()
+      await expect.poll(() => inPicture(d)).toBe(false)
+      // Just opening the video on a fallback screen is not a user move.
+      expect(db.prepare('SELECT value FROM prefs WHERE key=?').get(key)?.value).toBe(
+        JSON.stringify(previous),
+      )
+    } finally {
+      db.close()
+    }
+  })
   test('the AppKit video controls start at the imported width and corner with the current video aspect', async ({
     desktop: d,
   }) => {

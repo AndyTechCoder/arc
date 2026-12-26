@@ -3,6 +3,7 @@ import type { EaselObject } from '../../shared/types'
 import { uid } from '../../shared/workspace'
 import type { Box } from '../../shared/capture'
 import { captureMotion } from './captureMotion'
+import { captureToolbar } from '../../shared/easelControls'
 import {
   contains,
   cornerAt,
@@ -80,6 +81,7 @@ export function CaptureEdit({
     ? Math.min(1, (innerWidth - 84) / base.naturalWidth, (innerHeight - 100) / base.naturalHeight)
     : 1
   const size = { width: (base?.naturalWidth ?? 1) * scale, height: (base?.naturalHeight ?? 1) * scale }
+  const toolbar = captureToolbar(size)
   const density = Math.min(devicePixelRatio, 1 / scale)
   const picked = draft ?? writing ?? items.find((item) => item.id === selected)
   const focus = () => ref.current?.focus({ preventScroll: true })
@@ -547,11 +549,7 @@ export function CaptureEdit({
             className="easel-bar"
             role="toolbar"
             aria-label="Capture tools"
-            style={{
-              left: size.width < 296 ? '50%' : 12,
-              translate: size.width < 296 ? '-50% 0' : 'none',
-              bottom: size.height < 68 ? -52 : 12,
-            }}
+            style={{ left: toolbar.x, top: toolbar.y, bottom: 'auto' }}
           >
             <DrawingButtons tool={tool} choose={choose} />
           </div>

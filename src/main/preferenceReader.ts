@@ -104,6 +104,13 @@ function binary(data: Buffer, found: Found, extra?: Selection) {
       const value = width === 4 ? data.readFloatBE(index + 1) : data.readDoubleBE(index + 1)
       return Number.isFinite(value) ? value : undefined
     }
+    if (data[index] === 0x33 && index + 9 <= table) {
+      // Preserve the plist Date type. Other settings must not interpret a
+      // timestamp as a numeric preference, name or address.
+      const seconds = data.readDoubleBE(index + 1)
+      if (Number.isFinite(seconds)) return new Date(Math.round((seconds + 978307200) * 1000))
+      return
+    }
     if (type >= 4 && type <= 7) {
       const { at: start, length: n } = sized(index, type === 6 ? 2 : 1)
       if (n > maxSetting || (budget -= n) < 0) return
@@ -175,6 +182,8 @@ function xml(data: Buffer, found: Found, extra?: Selection) {
       const value = Number(text)
       return Number.isFinite(value) ? value : undefined
     }
+    if (tag === 'date' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/.test(text))
+      return new Date(text)
     if (tag === 'data') return metadata(Buffer.from(text, 'base64'))
     if (tag === 'array') return children
     if (tag !== 'dict') return

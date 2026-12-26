@@ -258,7 +258,7 @@ For `https://meet.google.com` the floating document can show a chat shortcut in 
 
 The Mini Player and automatic video window can follow HTML media in the main document and accessible same-origin frames. Cross-origin players, custom players and sites that override media APIs may offer fewer controls. The browser respects the document’s Picture in Picture permissions policy. If the video element requests inline presentation with `disablePictureInPicture`, the browser temporarily clears that hint on the selected video while floating it. It restores the value on exit or a failed request, leaving any replacement value set by the site alone.
 
-To turn off automatic Picture in Picture, open **Settings → Advanced** or use the per-site switch on HTTPS pages. The floating window’s **Open automatically** command also saves a per-site preference. Existing per-site choices remain editable in Site Control on HTTP pages.
+To turn off automatic Picture in Picture, open **Settings → Advanced** or use the per-site switch on HTTPS pages. The floating window’s **Open automatically** command also saves a per-site preference. **Turn Off for Today** stores a local deadline with the site in this Profile. The player can still be opened manually. Existing per-site choices remain editable in Site Control on HTTP pages.
 
 ## Screen sharing
 
