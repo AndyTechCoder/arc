@@ -92,6 +92,21 @@ const comparable = new Set<string>([
   'paused',
   'endTime',
 ])
+export function iconSize(options: unknown) {
+  if (options === undefined) return 32
+  if (
+    options &&
+    typeof options === 'object' &&
+    !Array.isArray(options) &&
+    Object.keys(options).every((k) => k === 'size')
+  ) {
+    const { size } = options as chrome.downloads.GetFileIconOptions
+    if (size === undefined || size === 32) return 32
+    if (size === 16) return 16
+  }
+  throw Error('Expected icon size 16 or 32.')
+}
+
 function invalid(): never {
   throw Error('Unsupported downloads query.')
 }

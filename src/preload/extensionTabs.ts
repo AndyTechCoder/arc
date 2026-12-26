@@ -26,6 +26,7 @@ function install(api: {
   downloadsDownload: (options: chrome.downloads.DownloadOptions) => Promise<number>
   downloadsSearch: (query: chrome.downloads.DownloadQuery) => Promise<chrome.downloads.DownloadItem[]>
   downloadsErase: (query: chrome.downloads.DownloadQuery) => Promise<number[]>
+  downloadsGetFileIcon: (id: number, options?: chrome.downloads.GetFileIconOptions) => Promise<string>
   downloadsPause: (id: number) => Promise<void>
   downloadsResume: (id: number) => Promise<void>
   downloadsCancel: (id: number) => Promise<void>
@@ -137,6 +138,14 @@ function install(api: {
       download: method(api.downloadsDownload),
       search: method(api.downloadsSearch),
       erase: method(api.downloadsErase),
+      getFileIcon: (
+        id: number,
+        options?: chrome.downloads.GetFileIconOptions | ((url?: string) => void),
+        callback?: (url?: string) => void,
+      ) =>
+        typeof options === 'function'
+          ? invoke(api.downloadsGetFileIcon(id), options)
+          : invoke(api.downloadsGetFileIcon(id, options), callback),
       pause: method(api.downloadsPause),
       resume: method(api.downloadsResume),
       cancel: method(api.downloadsCancel),
@@ -418,6 +427,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'downloads.search', query),
     downloadsErase: (query: chrome.downloads.DownloadQuery) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'downloads.erase', query),
+    downloadsGetFileIcon: (id: number, options?: chrome.downloads.GetFileIconOptions) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'downloads.getFileIcon', id, options),
     downloadsPause: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.pause', id),
     downloadsResume: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.resume', id),
     downloadsCancel: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.cancel', id),

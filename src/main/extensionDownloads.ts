@@ -9,11 +9,13 @@ import {
   downloadFile,
   downloadsDirectory,
 } from './downloads'
+import { extensionTypeIcon } from './fileIcons'
 import { beginExtensionDownload } from './extensionDownloadRequest'
 import {
   describeTransfer,
   downloadFilter,
   extensionDownload,
+  iconSize,
   transferDelta,
   visibleTransfer,
 } from './extensionDownloadItems'
@@ -125,6 +127,18 @@ export function bindExtensionDownloads(
       ses.extensions.off('extension-unloaded', invalidate)
       requesting = false
     }
+  })
+
+  addExtensionMethod(ses, 'downloads.getFileIcon', async (ext, id, options) => {
+    requirePermission(ext)
+    const size = iconSize(options)
+    const row = get(id)
+    if (!row) throw Error('No such download.')
+    const url = await extensionTypeIcon(row.name, size).catch(() => undefined)
+    requirePermission(ext)
+    if (get(id)?.id !== row.id) throw Error('No such download.')
+    if (!url) throw Error('Unable to get the file icon.')
+    return url
   })
 
   addExtensionMethod(ses, 'downloads.search', async (ext, query) => {

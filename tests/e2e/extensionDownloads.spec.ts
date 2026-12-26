@@ -45,7 +45,8 @@ async function manager(d: Desktop, profileId: string, allowed = true, worker = f
     const seen = []
     chrome.downloads.onCreated.addListener(item => seen.push(item.id))
     chrome.runtime.onMessage.addListener((id, _, reply) => {
-      if (id?.url) chrome.downloads.download(id, value => reply(value))
+      if (id?.icon) chrome.downloads.getFileIcon(id.icon, {size:16}, reply)
+      else if (id?.url) chrome.downloads.download(id, value => reply(value))
       else chrome.downloads.search({ id }, rows => reply({seen, rows}))
       return true
     })
@@ -67,6 +68,13 @@ async function manager(d: Desktop, profileId: string, allowed = true, worker = f
     { profileId, name },
   )
   return { id, options: await openSettings(d, profileId, id) }
+}
+
+function checkIcon(url: string, size: number) {
+  expect(url).toMatch(/^data:image\/png;base64,/)
+  const png = Buffer.from(url.split(',')[1], 'base64')
+  expect(png.toString('ascii', 1, 4)).toBe('PNG')
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size])
 }
 
 const events = (p: Page) => p.evaluate(() => Reflect.get(window, 'transfers'))
@@ -96,6 +104,17 @@ test('a download manager can pause, resume, cancel and erase a transfer from the
       ])
     const [{ id }] = await search(options)
     expect(id).toBeGreaterThan(0)
+    const icons = await options.evaluate(
+      async (id) => ({
+        direct: await chrome.downloads.getFileIcon(id),
+        callback: await new Promise<string>((resolve) => chrome.downloads.getFileIcon(id, resolve)),
+        small: await chrome.downloads.getFileIcon(id, { size: 16 }),
+      }),
+      id,
+    )
+    checkIcon(icons.direct, 32)
+    checkIcon(icons.small, 16)
+    expect(icons.callback).toEqual(icons.direct)
     await expect.poll(() => events(options)).toContainEqual(['created', expect.objectContaining({ id })])
     expect(await options.evaluate((id) => chrome.downloads.erase({ id }), id)).toEqual([])
     await options.evaluate((id) => chrome.downloads.pause(id), id)
@@ -113,6 +132,9 @@ test('a download manager can pause, resume, cancel and erase a transfer from the
       erased: [id],
     })
     await expect.poll(() => events(options)).toContainEqual(['erased', id])
+    await expect(options.evaluate((id) => chrome.downloads.getFileIcon(id), id)).rejects.toThrow(
+      /No such download/,
+    )
     expect(await events(options)).toContainEqual([
       'changed',
       expect.objectContaining({ id, paused: { previous: false, current: true } }),
@@ -154,6 +176,16 @@ test('only an authorized Profile receives the download and erasing a row after r
   const [record] = await search(first.options)
   expect(JSON.stringify(record)).not.toContain(d.profile)
   expect(await search(other.options, record.id)).toEqual([])
+  const failure = await other.options.evaluate(
+    (id) =>
+      new Promise((resolve) =>
+        chrome.downloads.getFileIcon(id, (url) => {
+          resolve([url ?? null, chrome.runtime.lastError?.message])
+        }),
+      ),
+    record.id,
+  )
+  expect(failure).toEqual([null, expect.stringContaining('No such download')])
   expect(await other.options.evaluate((id) => chrome.downloads.erase({ id }), record.id)).toEqual([])
   expect(await events(other.options)).toEqual([])
   expect(await events(unrelated.options)).toEqual([])
@@ -162,6 +194,7 @@ test('only an authorized Profile receives the download and erasing a row after r
   await d.ready('Hotel de Russie')
   const restored = await openSettings(d, personal.id, first.id)
   expect(await search(restored, record.id)).toEqual([record])
+  checkIcon(await restored.evaluate((id) => chrome.downloads.getFileIcon(id), record.id), 32)
   const result = await restored.evaluate(async (id) => {
     const no = await chrome.downloads.erase({ id, state: 'interrupted' })
     const yes = await new Promise<number[]>((resolve) => chrome.downloads.erase({ id }, resolve))
@@ -186,6 +219,8 @@ test('Manifest V3 workers receive onCreated and can search the same transfer thr
     await expect
       .poll(() => request(id))
       .toMatchObject({ seen: [id], rows: [{ id, filename: 'Guide.txt', state: 'in_progress' }] })
+    const icon = await options.evaluate((id) => chrome.runtime.sendMessage({ icon: id }), id)
+    checkIcon(icon, 16)
     finish()
     await expect
       .poll(() => request(id))

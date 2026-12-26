@@ -4,6 +4,7 @@ import {
   describeTransfer,
   downloadFilter,
   extensionDownload,
+  iconSize,
   transferDelta,
   visibleTransfer,
 } from '../../src/main/extensionDownloadItems'
@@ -169,4 +170,20 @@ test('a requested extension download can only suggest one visible file and a web
     ].map((filename) => ({ filename })),
   ])
     assert.throws(() => extensionDownload({ url, ...patch }))
+})
+
+test('download type icons accept Chrome’s square sizes only', () => {
+  for (const options of [undefined, {}, { size: 32 }, { size: undefined }])
+    assert.equal(iconSize(options), 32)
+  assert.equal(iconSize({ size: 16 }), 16)
+  for (const options of [
+    null,
+    [],
+    16,
+    { size: 24 },
+    { size: '16' },
+    { size: null },
+    { path: 'item.txt' },
+  ])
+    assert.throws(() => iconSize(options), /16 or 32/)
 })
