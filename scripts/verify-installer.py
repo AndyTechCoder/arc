@@ -32,6 +32,15 @@ def finder_layout(store, app_name):
 
 if __name__ == "__main__":
     mount = Path(sys.argv[1])
-    assert (mount / "Arc Rebuilt.app").is_dir()
+    app = mount / "Arc Rebuilt.app"
+    assert app.is_dir()
+    info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    supported = {
+        uti
+        for item in info["CFBundleDocumentTypes"]
+        if item.get("CFBundleTypeRole") == "Viewer"
+        for uti in item.get("LSItemContentTypes", [])
+    }
+    assert {"public.html", "public.xhtml", "com.adobe.pdf"} <= supported, supported
     assert (mount / "Applications").resolve(strict=True) == Path("/Applications").resolve(strict=True)
     finder_layout((mount / ".DS_Store").read_bytes(), "Arc Rebuilt.app")

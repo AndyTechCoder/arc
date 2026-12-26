@@ -264,3 +264,28 @@ test('a Finder location follows external link routing and an Internet Shortcut s
   expect(data.spaces[0].today).toHaveLength(1)
   expect(JSON.stringify(data)).not.toContain(d.profile)
 })
+
+test('a chosen XHTML document uses the XML renderer and keeps local content in its own tab', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const path = join(d.profile, 'Downloads', 'A page.xhtml')
+  await writeFile(
+    path,
+    `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Field Notes</title></head>
+<body><p id="entry">Autumn in Québec</p><a id="open" href="${d.url}">Open journal</a></body></html>`,
+  )
+  await choose(d, path)
+  await d.open('Open File')
+  await content(d, 'Autumn in Québec')
+  expect(
+    await d.guest(
+      '[document.contentType,document.documentElement.namespaceURI,document.getElementById("entry").localName]',
+    ),
+  ).toEqual(['application/xhtml+xml', 'http://www.w3.org/1999/xhtml', 'p'])
+  await expect(d.page.locator('.side-row.current')).toContainText('A page.xhtml')
+  await d.guestClick('#open')
+  await content(d, 'Hotel de Russie')
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
+})

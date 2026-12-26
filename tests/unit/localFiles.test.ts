@@ -7,7 +7,13 @@ import { selectFile, readDocument } from '../../src/main/fileReader'
 import { readWebLocation } from '../../src/main/webLocation'
 import { LibraryDB } from '../../src/main/storage'
 import { project } from '../../src/main/sync/sidebar'
-import { localFile, fileAddress, filePartition, fileHint } from '../../src/shared/localFile'
+import {
+  localFile,
+  fileAddress,
+  filePartition,
+  fileHint,
+  importedFilename,
+} from '../../src/shared/localFile'
 import { displayURL, documentURL, webURL, navigateTo, asAddress } from '../../src/shared/urls'
 import { matches } from '../../src/shared/ranking'
 import { exportBookmarks, exportMarkdown } from '../../src/shared/transfer'
@@ -233,5 +239,21 @@ test('a failed batch leaves no new document grants in the library', async (t) =>
     assert.equal(db.document('Private', file.id), undefined)
   } finally {
     db.close()
+  }
+})
+
+test('XHTML keeps its XML MIME type and Switch retains only the filename', async (t) => {
+  const { home } = await fixture(t)
+  for (const name of ['Chapter 2.XHTML', 'Index.xht']) {
+    const path = join(home, name)
+    const page = '<html xmlns="http://www.w3.org/1999/xhtml"><body>Hello</body></html>'
+    await writeFile(path, page)
+    const selected = await selectFile(path)
+    assert.ok(selected)
+    const response = await readDocument(new Request(selected.address.url), selected.file)
+    assert.equal(response.headers.get('Content-Type'), 'application/xhtml+xml')
+    assert.match(response.headers.get('Content-Security-Policy')!, /default-src 'none'/)
+    assert.equal(await response.text(), page)
+    assert.equal(importedFilename('file:///Older/Folder/' + encodeURIComponent(name)), name)
   }
 })

@@ -142,7 +142,7 @@ Right-click a Space name, its bottom icon, or the empty sidebar for Space action
 
 Press ⇧⌘S for **Save Page As**. Choose **Webpage, Complete** to keep the HTML and a folder of resources, **Webpage, Single File** to carry an offline copy in one file, or **Webpage, HTML Only** for just the markup. Keep Complete saves and their resource folders together. Reopen a Single File save with **Open File** for an offline view with scripts and external requests disabled. [How saving works](docs/privacy.md#local-documents)
 
-To open a local document, press ⌘T, type **Open File** and choose a file. You can also drop files onto the sidebar or use **Open With** in Finder. Typing a path or file URL starts the file picker at that location. Try a PDF, image, text file, supported audio or video, a web archive (.mhtml or .mht), or self-contained HTML. [Local documents](docs/privacy.md#local-documents) open in their own sessions. Click the site controls for zoom and **Show in Finder**.
+To open a local document, press ⌘T, type **Open File** and choose a file. You can also drop files onto the sidebar or use **Open With** in Finder. Typing a path or file URL starts the file picker at that location. Try a PDF, image, text file, supported audio or video, a web archive (.mhtml or .mht), or self-contained HTML or XHTML. [Local documents](docs/privacy.md#local-documents) open in their own sessions. Click the site controls for zoom and **Show in Finder**.
 
 Press **⇧⌘L** to open the Library. Each regular window remembers its section. New windows and the next launch start on the most recent section you opened on this Mac. Blank and Incognito windows start on Media and keep their selection separate.
 
