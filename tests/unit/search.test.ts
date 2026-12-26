@@ -555,3 +555,38 @@ test('Pin to lists every destination under the web search and recognizes the rea
     false,
   )
 })
+
+test('Developer addresses keep navigation first and offer a deliberate search for the full text', () => {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  profile.engine = 'DuckDuckGo'
+  const input = 'https://example.test/garden?page=1&query=rome#day'
+  const query = {
+    space: data.spaces[0],
+    data,
+    input,
+    mode: 'location' as const,
+    actionsOnly: false,
+    history: [],
+    recent: [],
+    suggestions: [],
+    developer: true,
+  }
+  const url = 'https://duckduckgo.com/?q=' + encodeURIComponent(input)
+  const rows = matches({ ...query, memory: { choice: url, usage: {} } })
+  assert.deepEqual(
+    rows.slice(0, 2).map((r) => [r.kind, r.title, 'url' in r && r.url, r.trailing]),
+    [
+      ['address', input, input, undefined],
+      ['search', input, url, 'DuckDuckGo'],
+    ],
+  )
+  for (const other of [
+    { ...query, developer: false },
+    { ...query, mode: 'new' as const },
+    { ...query, input: 'arc://settings' },
+    { ...query, input: 'file:///notes.txt' },
+  ]) {
+    assert.ok(!matches(other).some((r) => r.kind === 'search'))
+  }
+})

@@ -509,6 +509,10 @@
 .developer .command {
   border-radius: 6px;
 }
+.developer .selected .result-icon.result-address {
+  background: none;
+  color: white;
+}
 .developer .command-input {
   height: 41px;
   margin: 0;

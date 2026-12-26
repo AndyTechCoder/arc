@@ -173,6 +173,7 @@ export function useResults(
       space,
       input: text,
       mode: bar.mode,
+      developer: bar.placement === 'developer',
       extensions: extensions.map((item) => ({ ...item, shortcut: keys.get(item.id) })),
       history: currentProfile?.query === query ? currentProfile.history : [],
       memory: currentProfile && {
@@ -213,6 +214,7 @@ export function useResults(
     state.maxDisabledByPolicy,
     space,
     bar.mode,
+    bar.placement,
     text,
     query,
     state.mru,

@@ -12,7 +12,16 @@ import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
 import { chatSite, completeAddress, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
-import { searchProvider, asAddress, displayURL, hostOf, isShareURL, navigateTo, webURL } from './urls'
+import {
+  searchProvider,
+  searchURL,
+  asAddress,
+  displayURL,
+  hostOf,
+  isShareURL,
+  navigateTo,
+  webURL,
+} from './urls'
 import {
   activePage,
   MAX_PANES,
@@ -185,6 +194,7 @@ interface Query {
   layout?: { sidebarHidden: boolean; toolbar: boolean; collapsed?: Record<ID, boolean> }
   memory?: CommandMemory
   complete?: boolean
+  developer?: boolean
 }
 
 export function resultKey(result: Result) {
@@ -784,6 +794,22 @@ export function matches(args: Query): Result[] {
         (r) => r.kind === 'space' && r.trailing?.toLowerCase().startsWith(q.toLowerCase()),
       )
       if (focus > 0) result.unshift(...result.splice(focus, 1))
+    }
+  }
+  // Developer Mode offers Search for a literal URL. Add it after ranking,
+  // so past search choices can never send an address to the provider by
+  // default. Only selecting the second row will open its generated URL.
+  if (
+    args.developer &&
+    mode === 'location' &&
+    first?.kind === 'address' &&
+    first.url === address &&
+    webURL(q)
+  ) {
+    const url = searchURL(q, profile)
+    if (url && url !== address) {
+      result[0] = { ...first, trailing: undefined }
+      result.splice(1, 0, { kind: 'search', title: q, url, trailing: searchProvider(profile)?.name })
     }
   }
   const whatYouTyped = result.findIndex((r) => r.kind === 'search' && r.title === q)
