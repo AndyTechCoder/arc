@@ -536,8 +536,21 @@
 }
 @media (min-resolution: 1.5dppx) {
   .favorite-icon {
+    /* Match the tile's even/odd dimensions so Chrome doesn't round the
+       inner SVG and then translate it by a second physical pixel. */
+    width: calc(40px + mod(round(down, 100%, 1px), 2px));
+    height: 41px;
     left: calc(round(down, 100%, 1px) / 2);
     top: 50%;
+  }
+  .favorite-icon svg[data-tray-icon='gmail'] path {
+    transform: translateY(-0.66px);
+    transform-origin: center;
+    scale: 0.97 1;
+  }
+  .favorite-icon [data-tray-icon='chatgpt'] svg path {
+    transform-origin: center;
+    scale: 0.97;
   }
 }
 .recording-dot {
@@ -1149,18 +1162,33 @@
   -webkit-text-stroke-width: 0.03px;
 }
 @media (min-resolution: 1.5dppx) {
+  .space-heading {
+    --space-symbol: rgb(var(--rgb) / 0.57);
+  }
   .mac .space-name {
-    font-weight: 660;
+    padding-inline: 5px 6px;
+    font-weight: 620;
+    letter-spacing: -0.005em;
     -webkit-text-stroke-width: 0;
+  }
+  /* SF's 14pt text sits one device pixel higher than the AppKit label.
+     Move just the ink, preserving the row height and hit area. */
+  .mac .side-row.tab:not(.developer, .pull-row) > .row-title.truncate,
+  .mac .side-row.folder > .row-title,
+  .mac .new-tab-label {
+    translate: 0 0.5px;
   }
   .mac .side-row.tab:not(.developer, .pull-row) .row-title {
     -webkit-text-stroke-width: 0.1px;
   }
   .app .side-row.new-tab {
-    --new-tab-stroke: 1.75;
+    --new-tab-stroke: 1.7;
+  }
+  .side-row.new-tab .row-icon svg path {
+    transform: translateY(-0.45px);
   }
   .mac .side-row.new-tab {
-    font-weight: 465;
+    font-weight: 455;
   }
 }
 /* A 1× panel snaps the same SF glyphs to whole pixels. The Space

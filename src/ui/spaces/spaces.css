@@ -1010,6 +1010,13 @@
   top: 35%;
   left: 23%;
 }
+@media (min-resolution: 1.5dppx) {
+  .folder-symbol > span {
+    width: 52%;
+    height: 52%;
+    left: 24%;
+  }
+}
 .light-ink .folder-symbol {
   color: var(--tone-light);
 }

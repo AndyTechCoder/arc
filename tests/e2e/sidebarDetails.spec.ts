@@ -148,7 +148,12 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
         '.rule': [18, 222, 128, 22],
         '.new-tab': [8, 244, 148, 36],
         '.side-row.current': [8, 285, 148, 36],
-        '.side-row.current .row-title': [44, 293, 80, 20],
+        '.side-row.current .row-title': [
+          44,
+          process.platform === 'darwin' && scale === 2 ? 293.5 : 293,
+          80,
+          20,
+        ],
         '.peek-badge': [126, 291, 24, 24],
       })
       if (process.platform === 'darwin') {
@@ -158,7 +163,7 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
             return (parseFloat(style.letterSpacing) || 0) / parseFloat(style.fontSize)
           }),
         )
-        expect(tracking[0]).toBeCloseTo(scale === 1 ? -0.017 : -0.01, 4)
+        expect(tracking[0]).toBeCloseTo(scale === 1 ? -0.017 : -0.005, 4)
         expect(tracking[1]).toBeCloseTo(scale === 1 ? -0.005 : -0.01, 4)
         expect(tracking[2]).toBeCloseTo(scale === 1 ? 0.0015 : 0, 4)
         await expect(row.locator('.row-title')).toHaveCSS('text-indent', scale === 1 ? '-0.25px' : '0px')
@@ -797,20 +802,41 @@ test('a Retina sidebar keeps the palette title on all three folders and the sele
         return b.y + b.height / 2
       }),
     )
-    const peak = await d.app.evaluate(
+    const { peak, offsets } = await d.app.evaluate(
       ({ nativeImage }, { png, rows }) => {
         const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
         if (image.getSize().width !== 456) throw Error('Expected a two-pixel-per-point sidebar')
-        return rows.map((y) => {
+        // Layout boxes remain centered even if the nested SVG's paint
+        // origin snaps a full pixel away. Check the center of the ink on
+        // each of the four 94-pixel squares against the tile background.
+        const offsets = [63, 173, 283, 393].map((center) => {
+          const pixels = image.crop({ x: center - 24, y: 135 - 24, width: 48, height: 48 }).toBitmap()
+          let total = 0
+          let dx = 0
+          let dy = 0
+          for (let i = 0; i < 48 * 48; i++) {
+            let ink = 0
+            for (let c = 0; c < 3; c++)
+              ink += Math.max(0, pixels[4 * i + c] - pixels[c]) / (255 - pixels[c])
+            total += ink
+            dx += ((i % 48) + 0.5 - 24) * ink
+            dy += (Math.floor(i / 48) + 0.5 - 24) * ink
+          }
+          return [dx / total, dy / total]
+        })
+        const peak = rows.map((y) => {
           const area = image.crop({ x: 88, y: y * 2 - 18, width: 190, height: 36 }).toBitmap()
           let brightest = 0
           for (let off = 4; off < area.length; off += 4)
             if (area[off + 2] > area[brightest + 2]) brightest = off
           return Array.from<number>(area.subarray(brightest, brightest + 3)).reverse()
         })
+        return { peak, offsets }
       },
       { png, rows },
     )
+    for (const offset of offsets)
+      expect(Math.max(...offset.map(Math.abs)), String(offset)).toBeLessThan(0.65)
     for (const rgb of peak) {
       for (const [channel, value] of [221, 223, 255].entries())
         expect(Math.abs(rgb[channel] - value), String(rgb)).toBeLessThan(6)
