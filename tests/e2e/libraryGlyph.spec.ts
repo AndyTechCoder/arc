@@ -50,11 +50,39 @@ test('Library keeps a 32 pt hit area, animates each piece once and turns off the
         return image.toPNG({ scaleFactor: image.getScaleFactors().at(-1) }).toString('base64')
       }, box)
       await writeFile(info.outputPath('library-glyph-' + stage + '.png'), Buffer.from(data, 'base64'))
+      return data
     } finally {
       await window.dispose()
     }
   }
-  await take('rest')
+  // Changing the backing color above starts the box's own fade. Wait
+  // for it before measuring the resting artwork, even on a fast GPU.
+  await button.evaluate(async (node) => {
+    await Promise.allSettled(node.getAnimations({ subtree: true }).map((a) => a.finished))
+  })
+  const rest = await take('rest')
+  const ink = await d.app.evaluate(({ nativeImage }, data) => {
+    const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64'))
+    if (image.getSize().width !== 32) return
+    const pixels = image.toBitmap()
+    const value = (x: number, y: number) => pixels[(32 * y + x) * 4 + 1]
+    const base = value(5, 5)
+    const alpha = (x: number, y: number) => (value(x, y) - base) / (255 - base)
+    return {
+      dot: [7, 8, 9, 10].map((y) => alpha(17, y) > 0.3 && alpha(18, y) > 0.3),
+      star: alpha(9, 13),
+      triangle: alpha(22, 12),
+      gap: Math.max(...Array.from({ length: 16 }, (_, x) => alpha(x + 8, 14))),
+      box: alpha(12, 15),
+    }
+  }, rest)
+  if (ink) {
+    expect(ink.dot).toEqual([false, true, true, false])
+    expect(ink.star).toBeGreaterThan(0.25)
+    expect(ink.triangle).toBeGreaterThan(0.3)
+    expect(ink.gap).toBeLessThan(0.14)
+    expect(ink.box).toBeCloseTo(0.54, 1)
+  }
   await p.mouse.move(x + 15, y)
   const dot = button.locator('.library-dot circle')
   await expect(dot).toHaveCSS('opacity', '0')

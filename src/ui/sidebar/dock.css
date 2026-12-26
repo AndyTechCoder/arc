@@ -104,6 +104,18 @@
     translate: 0 1px;
     filter: blur(0.34px);
   }
+  /* Resting pieces are rasterized separately on standard-density displays.
+     Center the dot on the seam between two rows. The raised positions are
+     shared with Retina and take precedence over these transforms. */
+  .library-star {
+    transform: translate(13.56px, 13.75px) rotate(-8deg) scale(1.02);
+  }
+  .library-dot {
+    transform: translate(18px, 9px) scale(1.09);
+  }
+  .library-triangle {
+    transform: translate(21.48px, 12.36px) rotate(-13deg) scale(0.92);
+  }
   .light-ink .library-trigger:is(:hover, :focus-visible) .library-figures {
     filter: blur(0.34px) drop-shadow(0 0 1.25px rgb(var(--rgb) / 0.52));
   }
