@@ -2,9 +2,6 @@
   container-name: page;
   container-type: inline-size;
 }
-.page-frame:has(.dev-results) {
-  z-index: 9;
-}
 .app:not(.fullscreen, .little, .with-library) .panes::before {
   content: '';
   position: absolute;
@@ -127,6 +124,7 @@
   opacity: 0.6;
 }
 .page-toolbar.dev-toolbar {
+  padding-left: 7.5px;
   /* The developer bar always uses this Space's dark focus over black. */
   --developer-focus: color-mix(in srgb, var(--tone-deep) 78.5%, var(--tone-light));
   background-color: var(--dev-surface, color-mix(in srgb, var(--developer-focus) 80.75%, black));
@@ -174,7 +172,8 @@
   height: 28px;
   display: flex;
   align-items: center;
-  margin: 0 7px;
+  margin: 0 7px 0 5.5px;
+  min-width: 0;
   flex: 1;
   app-region: no-drag;
 }
@@ -183,59 +182,20 @@
   border: none;
   outline: none;
   padding: 0;
+  min-width: 0;
   flex: 1;
-  font:
-    12px ui-monospace,
-    'SFMono-Regular',
-    'Menlo',
-    monospace;
-  letter-spacing: 0.005em;
 }
 .dev-field input::selection {
   background: color-mix(in srgb, var(--dev-secondary, var(--tone-mid)) 60%, transparent);
   color: var(--dev-ink, var(--tone-light));
 }
-.dev-results {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
-  max-height: min(340px, 43vh);
-  background: var(--panel);
-  color: var(--ui);
-  padding: 6px;
-  box-shadow: var(--panel-shadow);
-  border-radius: 0 0 10px 10px;
-  app-region: no-drag;
+.developer-lock,
+.developer-warning {
+  display: grid;
+  place-items: center;
 }
-.dev-results button {
-  display: flex;
-  height: 35px;
-  flex: none;
-  align-items: center;
-  text-align: left;
-  gap: 15px;
-  padding-inline: 12px;
-  border-radius: 6px;
-  font:
-    12px ui-monospace,
-    'SFMono-Regular',
-    monospace;
-}
-.dev-results small {
-  color: var(--muted);
-  max-width: 48%;
-  font:
-    12px -apple-system,
-    BlinkMacSystemFont,
-    'Inter',
-    sans-serif;
-}
-.dev-results button[aria-selected='true'] {
-  background: color-mix(in srgb, var(--tint) 13%, transparent);
+.developer-warning {
+  color: #ff453a;
 }
 .bar-pins:empty {
   display: none;

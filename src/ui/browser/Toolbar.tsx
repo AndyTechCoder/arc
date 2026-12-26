@@ -9,27 +9,26 @@ import {
   useState,
   type MouseEvent,
 } from 'react'
-import {
-  Quote,
-  ChevronDown,
-  Columns2,
-  Ellipsis,
-  RefreshCw,
-  LockKeyhole,
-  LockKeyholeOpen,
-  X,
-} from 'lucide-react'
+import { Quote, ChevronDown, Columns2, Ellipsis, RefreshCw, X } from 'lucide-react'
 import { springTiming } from '../../shared/spring'
 import { webUIEntry } from '../../shared/webUI'
 import { holdHistory, historyRows } from '../../shared/backForward'
 import { toolbarStyle } from './toolbarColor'
-import type { HistoryEntry, Page, Profile } from '../../shared/types'
+import { ConnectionIcon, DeveloperInfo } from '../common/ConnectionIcon'
+import type { Page } from '../../shared/types'
 import { TranslationButton } from './Translation'
 import { translationAvailable } from './translate'
 import { shareQuote } from './quote'
 import { permitsQuote } from '../../shared/quotes'
 import { activeBoost } from '../../shared/boost'
-import { cleanURL, displayURL, navigateTo, webURL, documentURL } from '../../shared/urls'
+import {
+  cleanURL,
+  displayURL,
+  navigateTo,
+  webURL,
+  documentURL,
+  secureWebOrigin,
+} from '../../shared/urls'
 import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
 import {
   current,
@@ -43,6 +42,7 @@ import {
   update,
   useUI,
   usesToolbar,
+  type DeveloperEdit,
 } from '../store'
 import { NARROW_WIDTH } from '../../shared/sidebar'
 import { chooseReload, developer, ignoresCache, openControl } from './site'
@@ -65,7 +65,7 @@ import {
   SiteIcon,
 } from '../common/Icons'
 import { IconButton, Lights, Keys, Popover } from '../common/Controls'
-import { changeActivePage, guestAction, openBar, openURL, replacePage, focusContent } from './navigation'
+import { changeActivePage, guestAction, openBar, openURL, focusContent } from './navigation'
 import { copyPages, dockSidebar, execute } from './actions'
 import { CopyButton } from './CopyButton'
 import { siteEdit } from '../settings/Permissions'
@@ -552,7 +552,7 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
         : displayURL(page.url)
   function edit() {
     activate(page)
-    openBar(page ? 'location' : 'new', undefined, undefined, undefined, true)
+    openBar(page ? 'location' : 'new', undefined, { compact: true })
   }
   const quoting = !!(page && status?.highlight && s.data.settings.sharedQuotes && permitsQuote(page.url))
   return (
@@ -570,6 +570,11 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
         void addressMenu(page)
       }}
     >
+      {page?.url.startsWith('http:') && !secureWebOrigin(page.url) && (
+        <i className="address-warning" role="img" aria-label="Insecure connection">
+          <ConnectionIcon secure={false} />
+        </i>
+      )}
       <button
         className="address-body"
         {...addressDrag(page)}
@@ -604,97 +609,101 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
   )
 }
 
-function DeveloperAddress({ page, profile }: { page: Page; profile: Profile }) {
-  const overlay = useUI((s) => s.panel?.kind === 'bar' && s.panel.placement === 'developer')
+function DeveloperAddress({ page }: { page: Page }) {
+  const active = useUI((s) => current(s).page?.id === page.id)
+  const overlay = useUI((s) => active && s.panel?.kind === 'bar' && s.panel.placement === 'developer')
   const elsewhere = useUI((s) => s.awake[page.id]?.elsewhere)
-  const [text, edit] = useState<string>()
-  const [rows, list] = useState<HistoryEntry[]>([])
-  const [highlight, choose] = useState(-1)
+  const draft = useUI((s) => (active ? s.developerDraft : undefined))
+  const [marked, setMarked] = useState<string>()
   const field = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (text === undefined || text === page.url) {
-      list([])
-      return
+  const before = useRef<DeveloperEdit['before']>(undefined)
+  const address = draft ?? page.url
+  useLayoutEffect(() => {
+    const input = field.current!
+    function remember(event: InputEvent) {
+      // Composition can replace a succession of provisional strings. Only
+      // the selection before its first replacement is an undo boundary.
+      if (event.isComposing && before.current) return
+      before.current = {
+        text: input.value,
+        start: input.selectionStart ?? input.value.length,
+        end: input.selectionEnd ?? input.value.length,
+      }
     }
-    let closed = false
-    void request('history', { profileId: profile.id, query: text, limit: 7, ranked: true }).then(
-      (entries) => {
-        if (!closed) list(entries.filter((entry) => entry.url !== text))
-      },
-    )
-    return () => {
-      closed = true
+    input.addEventListener('beforeinput', remember)
+    return () => input.removeEventListener('beforeinput', remember)
+  }, [])
+  useLayoutEffect(() => {
+    if (!active) {
+      field.current?.blur()
+      setMarked(undefined)
+      before.current = undefined
     }
-  }, [text, page.url, profile.id])
-  function submit(value: string) {
-    const next = navigateTo(value, profile)
-    if (!next) return
-    field.current?.blur()
-    if (current().page?.id === page.id) openURL(next, { replace: true })
-    else replacePage(page.id, next)
-    focusContent()
+  }, [active, page.url])
+
+  function complete(input: HTMLInputElement, inputType: string) {
+    if (get().panel?.kind === 'bar' || elsewhere || current().page?.id !== page.id) return
+    const text = input.value
+    const edit = {
+      start: input.selectionStart ?? text.length,
+      end: input.selectionEnd ?? text.length,
+      inputType,
+      before: before.current ?? { text: address, start: 0, end: address.length },
+    }
+    before.current = undefined
+    setMarked(undefined)
+    openBar('location', text, { developerEdit: edit })
   }
   return (
-    <div className="dev-field" aria-hidden={overlay}>
+    <div className="dev-field" inert={overlay}>
       <input
         ref={field}
         role="combobox"
         aria-label="Developer URL"
-        aria-expanded={rows.length > 0}
-        aria-autocomplete="list"
+        aria-expanded={false}
+        aria-description={
+          draft !== undefined ? 'Edited address. Current page is ' + page.url : undefined
+        }
+        aria-autocomplete="both"
         spellCheck="false"
         autoComplete="off"
-        value={elsewhere ? displayURL(page.url) : (text ?? page.url)}
-        onFocus={(e) => {
-          edit(page.url)
-          e.currentTarget.select()
-          choose(-1)
+        value={elsewhere ? displayURL(page.url) : (marked ?? address)}
+        onFocus={() => {
+          if (!active) activate(page)
         }}
         onBlur={(e) => {
-          edit(undefined)
-          choose(-1)
-          list([])
+          before.current = undefined
+          setMarked(undefined)
           e.currentTarget.scrollLeft = 0
         }}
         onChange={(e) => {
-          edit(e.target.value)
-          choose(-1)
+          const event = e.nativeEvent as InputEvent
+          if (event.isComposing) setMarked(e.currentTarget.value)
+          else complete(e.currentTarget, event.inputType)
+        }}
+        onCompositionEnd={(e) => {
+          if (e.currentTarget.value !== address) complete(e.currentTarget, 'insertCompositionText')
+          else {
+            before.current = undefined
+            setMarked(undefined)
+          }
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
-          if (['ArrowDown', 'ArrowUp', 'Escape', 'Enter'].includes(e.key)) {
+          if (e.key === 'Escape' || e.key === 'Enter') {
             e.preventDefault()
             e.stopPropagation()
-            if (e.key === 'Escape') {
-              e.currentTarget.blur()
-              focusContent()
-            } else if (e.key === 'Enter') submit(rows[highlight]?.url ?? e.currentTarget.value)
-            else
-              choose(
-                Math.min(rows.length - 1, Math.max(-1, highlight + (e.key === 'ArrowDown' ? 1 : -1))),
-              )
+            const next = e.key === 'Enter' && navigateTo(e.currentTarget.value, current().profile)
+            if (e.key === 'Enter' && !next) return
+            update((s) => {
+              s.developerDraft = undefined
+            })
+            e.currentTarget.blur()
+            if (next) openURL(next, { replace: true })
+            focusContent()
           }
         }}
       />
-      {!!rows.length && (
-        <div role="listbox" className="dev-results">
-          {rows.map((entry, i) => (
-            <button
-              role="option"
-              aria-selected={highlight === i}
-              key={entry.url}
-              onMouseEnter={() => choose(i)}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                submit(entry.url)
-              }}
-            >
-              <span className="truncate">{entry.url}</span>
-              <small className="truncate">{entry.title}</small>
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   )
 }
@@ -799,7 +808,9 @@ export function PageToolbar({
     </IconButton>
   )
   const secure = page.url.startsWith('https:') && !runtime?.error
-  const Lock = secure ? LockKeyhole : LockKeyholeOpen
+  const draft =
+    s.developerDraft !== undefined && current(s).page?.id === page.id && s.developerDraft !== page.url
+  const local = !secure && !runtime?.error && !!secureWebOrigin(page.url)
   if (dev)
     return (
       <div className="page-toolbar dev-toolbar" inert={runtime?.elsewhere}>
@@ -811,9 +822,15 @@ export function PageToolbar({
             openControl()
           }}
         >
-          <Lock size={15} />
+          {draft || local ? (
+            <DeveloperInfo />
+          ) : (
+            <i className={secure ? 'developer-lock' : 'developer-warning'}>
+              <ConnectionIcon secure={secure} />
+            </i>
+          )}
         </IconButton>
-        <DeveloperAddress page={page} profile={profile} />
+        <DeveloperAddress key={page.id} page={page} />
         <BlockedPopups page={page} />
         {runtime?.highlight && get().data.settings.sharedQuotes && permitsQuote(page.url) && (
           <QuoteButton page={page} />

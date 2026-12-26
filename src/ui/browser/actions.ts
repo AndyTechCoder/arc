@@ -366,6 +366,10 @@ export function escape() {
     return
   }
   if (s.panel) {
+    if (s.panel.kind === 'bar' && s.panel.placement === 'developer')
+      update((state) => {
+        state.developerDraft = undefined
+      })
     closePanel()
     return
   }
@@ -864,7 +868,7 @@ export function execute(binding: string) {
       const before = id === 'splitTop' || id === 'splitLeft'
       if (state.peek) promote(space.id, horizontal ? 'horizontal' : 'vertical')
       else if (tab && tab.pages.length < MAX_PANES)
-        openBar(horizontal ? 'split' : 'vertical', undefined, undefined, before)
+        openBar(horizontal ? 'split' : 'vertical', undefined, { before })
       else toast(tab ? 'Cannot Add New Pane' : 'Open a tab to start a Split View.')
       break
     }

@@ -87,6 +87,7 @@ import {
   update,
   wake,
   type BarMode,
+  type DeveloperEdit,
   type BrowserState,
 } from '../store'
 
@@ -196,9 +197,17 @@ export function cycleTab(delta: number) {
 export function openBar(
   mode: BarMode | 'chat' = 'new',
   text?: string,
-  destination?: Position,
-  before?: boolean,
-  compact = false,
+  {
+    destination,
+    before,
+    compact,
+    developerEdit,
+  }: {
+    destination?: Position
+    before?: boolean
+    compact?: boolean
+    developerEdit?: DeveloperEdit
+  } = {},
 ) {
   const compose = mode === 'chat' && maxEnabled(get(), 'chatGPT')
   if (mode === 'chat') mode = 'new'
@@ -206,7 +215,7 @@ export function openBar(
   const placement = compact
     ? 'compact'
     : mode === 'location' &&
-        !text &&
+        (!text || developerEdit) &&
         !get().library &&
         !get().peek &&
         document.querySelector('.page-frame.active.visible .dev-toolbar')
@@ -222,7 +231,8 @@ export function openBar(
       s.find = undefined
       s.multi = []
       hidePanel(s)
-      s.panel = { kind: 'bar', mode, text, destination, before, placement, compose }
+      if (placement === 'developer' && developerEdit) s.developerDraft = text
+      s.panel = { kind: 'bar', mode, text, destination, before, placement, compose, developerEdit }
     })
   }
 }
