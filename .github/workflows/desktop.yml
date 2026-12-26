@@ -79,7 +79,7 @@ jobs:
         name: Verify the history writer, restart and unchanged Arc source
         run: |
           node --import tsx --test tests/stress/checkpoint.test.ts
-          node_modules/.bin/tsx tests/stress/arcSwitch.ts standard
+          node_modules/.bin/tsx tests/stress/arcSwitch.ts standard --folders
           node_modules/.bin/tsx tests/stress/arcSwitch.ts standard --cancel
       # An unmanaged X display can revert the outer frame mid-transition
       # while Chromium stays at display size. Run the entire windows suite
@@ -352,15 +352,15 @@ jobs:
       - *install-electron
       - run: npm run build
       - *switch-fixture
-      - name: Check archived and deleted folders, Profile isolation, and background audio recovery
+      - name: Check Command Bar positioning, local address completion and translation of selected text
         if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test archiveImport.spec.ts closedFolders.spec.ts cast.spec.ts appPreview.spec.ts pageDialogs.spec.ts archiveScale.spec.ts archiveActions.spec.ts \
-            -g 'archiveImport.spec.ts|closedFolders.spec.ts|real tab casts|the Calendar grid|application panel|native website alerts|full archive|Archive closure filters' \
+          node_modules/.bin/playwright test commandEditing.spec.ts translation.spec.ts pageMenu.spec.ts commandPaint.spec.ts appPreview.spec.ts cast.spec.ts \
+            -g 'commandEditing.spec.ts|Translate Selection|selection translation|same-language selection|native page menus|Focus on a Space|the Calendar grid|real tab casts' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
