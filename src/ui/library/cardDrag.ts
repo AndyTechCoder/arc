@@ -4,7 +4,7 @@ import { descendants, listAt, locate } from '../../shared/workspace'
 import { moveTo } from '../browser/navigation'
 import { pulse } from '../common/haptics'
 import { suppressDragClick } from '../common/suppressDragClick'
-import { moveSpaceAt } from '../spaces/Spaces'
+import { liftSpace } from './cardOrder'
 import { get, notifyError } from '../store'
 
 type Proposal = {
@@ -19,19 +19,12 @@ function proposal(
   card: HTMLElement,
   hit: Element,
   y: number,
-  entry: ID | undefined,
-  source: ID,
+  entry: ID,
   excluded: Set<ID>,
 ): Proposal | undefined {
   const { data } = get()
   const spaceId = card.dataset.id!
-  const target = data.spaces.findIndex((s) => s.id === spaceId)
-  if (target < 0) return
-  if (!entry) {
-    const index = data.spaces.findIndex((s) => s.id === source)
-    if (index < 0 || target === index) return
-    return { node: card, mark: index < target ? 'right' : 'left', destination: target }
-  }
+  if (!data.spaces.some((s) => s.id === spaceId)) return
   const moving = data.items[entry]
   if (!moving) return
   const list = hit.closest<HTMLElement>('.manager-list')
@@ -119,6 +112,7 @@ export function beginCardDrag(e: ReactPointer<HTMLButtonElement>, entry?: ID) {
   let x = startX,
     y = startY
   let preview: HTMLElement | undefined
+  let order: ReturnType<typeof liftSpace> | undefined
   let target: Proposal | undefined
   let frame = 0
   let last = 0
@@ -136,9 +130,14 @@ export function beginCardDrag(e: ReactPointer<HTMLButtonElement>, entry?: ID) {
   function tick(now: number) {
     frame = 0
     if (!source.isConnected || get().library !== 'spaces') return finish()
-    const hit = document.elementFromPoint(x, y)
-    const over = hit?.closest<HTMLElement>('.manager-card')
-    mark(hit && over && deck.contains(over) ? proposal(over, hit, y, entry, from, excluded) : undefined)
+    if (order && !order.valid()) return finish()
+    const hit = entry && document.elementFromPoint(x, y)
+    const over = hit && hit.closest<HTMLElement>('.manager-card')
+    mark(
+      entry && hit && over && deck.contains(over)
+        ? proposal(over, hit, y, entry, excluded)
+        : order?.propose(x, y),
+    )
     if (!now) return
     const rect = deck.getBoundingClientRect()
     if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return
@@ -147,7 +146,7 @@ export function beginCardDrag(e: ReactPointer<HTMLButtonElement>, entry?: ID) {
     const left = deck.scrollLeft
     deck.scrollLeft += speed(x, rect.left, rect.right) * dt
     let scrolled = left !== deck.scrollLeft
-    const body = entry && over?.querySelector<HTMLElement>('.manager-body')
+    const body = over && over.querySelector<HTMLElement>('.manager-body')
     if (body) {
       const area = body.getBoundingClientRect()
       const top = body.scrollTop
@@ -164,14 +163,25 @@ export function beginCardDrag(e: ReactPointer<HTMLButtonElement>, entry?: ID) {
       if (Math.hypot(x - startX, y - startY) < 4) return
       if (!source.isConnected || get().library !== 'spaces') return finish()
       source.setPointerCapture(pointerId)
+      if (!entry) order = liftSpace(deck, card)
       preview = lift(source, card)
+      if (order) {
+        const rect = card.getBoundingClientRect()
+        preview.style.transformOrigin = startX - rect.left + 'px ' + (startY - rect.top) + 'px'
+      }
       deck.classList.add('lifting')
     }
     ev.preventDefault()
-    preview.style.transform = 'translate3d(' + (x - startX) + 'px,' + (y - startY) + 'px,0)'
+    const outside = x < 0 || y < 0 || x >= innerWidth || y >= innerHeight
+    const scale = outside && order ? order.scale : 1
+    preview.style.transform =
+      'translate3d(' + (x - startX) + 'px,' + (y - startY) + 'px,0) scale(' + scale + ')'
     if (!frame) frame = requestAnimationFrame(tick)
   }
   function finish() {
+    done(false)
+  }
+  function done(commit: boolean) {
     if (controller.signal.aborted) return
     controller.abort()
     cancelAnimationFrame(frame)
@@ -180,6 +190,7 @@ export function beginCardDrag(e: ReactPointer<HTMLButtonElement>, entry?: ID) {
       suppressDragClick(pointerId)
       if (source.hasPointerCapture(pointerId)) source.releasePointerCapture(pointerId)
       delete source.dataset.lifted
+      order?.finish(preview, commit)
       deck.classList.remove('lifting')
       preview.remove()
     }
@@ -192,9 +203,14 @@ export function beginCardDrag(e: ReactPointer<HTMLButtonElement>, entry?: ID) {
     cancelAnimationFrame(frame)
     tick(0)
     const destination = target?.destination
-    finish()
-    if (typeof destination === 'number') moveSpaceAt(from, destination)
-    else if (destination && entry && locate(get().data, entry, from)?.spaceId === from)
+    if (controller.signal.aborted) return
+    done(typeof destination === 'number')
+    if (
+      destination &&
+      typeof destination !== 'number' &&
+      entry &&
+      locate(get().data, entry, from)?.spaceId === from
+    )
       void moveTo([entry], destination, false, !destination.folderId).catch(notifyError)
   }
   window.addEventListener(

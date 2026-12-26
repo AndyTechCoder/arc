@@ -989,11 +989,14 @@
 .manager [data-drop='after']::after {
   bottom: -6px;
 }
-.manager-card[data-drop='left'] {
-  box-shadow: -3px 0 var(--accent);
+.manager.lifting .manager-card {
+  transition: translate 180ms ease-out;
 }
-.manager-card[data-drop='right'] {
-  box-shadow: 3px 0 var(--accent);
+.manager .manager-card[data-lifted] {
+  opacity: 0;
+}
+.manager-card.manager-lift {
+  opacity: 0.9;
 }
 .manager-add {
   width: 48px;

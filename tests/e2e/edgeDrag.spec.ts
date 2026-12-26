@@ -3,8 +3,9 @@ import { test, expect, type Desktop } from './browser'
 async function lift(d: Desktop) {
   const p = d.page
   const row = p.locator('.side-row.current')
+  // The new tab can still be sliding into Today after a fast local navigation.
+  await row.hover({ position: { x: 63, y: 18 } })
   const box = (await row.boundingBox())!
-  await p.mouse.move(box.x + 63, box.y + 18)
   await p.mouse.down()
   await p.mouse.move(box.x + 77, box.y + 18)
   await expect(p.locator('.drag-preview')).toBeVisible()

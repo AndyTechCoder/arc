@@ -742,3 +742,81 @@ test('Space card close controls distinguish folders, sleeping pins and tabs in o
   })
   await expect(deck).toBeVisible()
 })
+
+test('Space cards open a gap under the pointer before release and glide back or reorder once', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Spaces', exact: true }).click()
+  const deck = p.locator('.manager')
+  const personal = deck.getByLabel('Personal Space', { exact: true })
+  const work = deck.getByLabel('Work Space', { exact: true })
+  const handle = deck.getByLabel('Move Personal', { exact: true })
+  const order = async () => (await d.snapshot()).spaces.map((s) => s.name)
+  const lift = p.locator('.manager-lift')
+  await handle.hover()
+  const card = (await personal.boundingBox())!
+  const grip = (await handle.boundingBox())!
+  const left = grip.x + grip.width / 2
+  const bottom = grip.y + grip.height / 2
+  const workX = async () => Math.round((await work.boundingBox())!.x - card.x)
+  await p.mouse.down()
+  await p.mouse.move(left + 210, bottom - 76, { steps: 5 })
+  await expect(lift).toHaveCSS('opacity', '0.9')
+  await expect(personal).toHaveCSS('opacity', '0')
+  expect(await workX()).toBe(264)
+  const edge = await p.evaluate(() => innerHeight)
+  await p.mouse.move(left + 12, edge - 4)
+  expect((await lift.boundingBox())!.height).toBe(card.height)
+  await p.mouse.move(left + 12, edge + 4)
+  await expect.poll(async () => Math.round((await lift.boundingBox())!.height)).toBe(200)
+  await p.mouse.move(left + 270, bottom - 76)
+  expect((await lift.boundingBox())!.height).toBe(card.height)
+  await expect.poll(workX).toBe(0)
+  expect(await order()).toEqual(['Personal', 'Work'])
+  await d.snap(info.outputPath('space-card-reorder.png'))
+  await p.mouse.move(left + 104, bottom - 76)
+  await expect.poll(workX).toBe(264)
+  const release = await personal.evaluateHandle((node) => {
+    const value: number[] = []
+    window.addEventListener('pointerup', released, { once: true })
+    return value
+    function released() {
+      const a = node.getAnimations().find((a) => a.id === 'space-card-settle')
+      if (!a) return
+      const rect = () => node.getBoundingClientRect()
+      const duration = Number(a.effect!.getTiming().duration)
+      a.pause()
+      a.currentTime = 0
+      const start = rect()
+      a.finish()
+      value.push(duration, Math.round(start.left - rect().left), Math.round(start.top - rect().top))
+    }
+  })
+  await p.mouse.up()
+  expect(await release.jsonValue()).toEqual([300, 104, -76])
+  expect(await order()).toEqual(['Personal', 'Work'])
+  await handle.hover()
+  await p.mouse.down()
+  await p.mouse.move(left + 270, bottom - 76, { steps: 4 })
+  await expect.poll(workX).toBe(0)
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await expect.poll(workX).toBe(264)
+  expect(await order()).toEqual(['Personal', 'Work'])
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await handle.hover()
+  await p.mouse.down()
+  await p.mouse.move(left + 270, bottom - 76, { steps: 4 })
+  await expect.poll(workX).toBe(0)
+  await p.mouse.up()
+  await expect.poll(order).toEqual(['Work', 'Personal'])
+  expect(
+    await personal.evaluate((node) => node.getAnimations().some((a) => a.id === 'space-card-settle')),
+  ).toBe(false)
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(order).toEqual(['Personal', 'Work'])
+})
