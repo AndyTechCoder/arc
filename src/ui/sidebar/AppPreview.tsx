@@ -124,9 +124,9 @@ export function PreviewAction({
       {children ?? (
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
           <path
-            d="M2.625 8.28h10.15M7.7 3.205v10.15"
+            d="M2.125 8h10.15M7.2 2.925v10.15"
             stroke="currentColor"
-            strokeWidth="1.85"
+            strokeWidth="1.8"
             strokeLinecap="round"
           />
         </svg>
@@ -268,7 +268,7 @@ function CalendarPreview({ id, source }: CardTarget) {
         onClick={(e) => void openGear(e, id)}
       >
         <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
-          <g transform="translate(8.875 9.625)">
+          <g transform="translate(8.875 9.125)">
             <path
               fillRule="evenodd"
               d="M-5.95 0a5.95 5.95 0 1 0 11.9 0a5.95 5.95 0 1 0-11.9 0M-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"
