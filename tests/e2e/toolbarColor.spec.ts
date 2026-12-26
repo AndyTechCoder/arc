@@ -14,6 +14,28 @@ async function fixtures(
       held = res
       return
     }
+    if (req.url === '/fade-in') {
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' })
+      res.end(`<!doctype html><title>Dawn</title>
+        <style>
+          body { opacity:0; margin:0; transition:opacity .1s ease-in }
+          main { min-height:100vh; background:#183059; color:white }
+          .awake { opacity:1 }
+        </style>
+        <body><main>Welcome back</main><img src="/wait">
+        <script>
+          const root = document.body
+          const initial = getComputedStyle(root).opacity
+          setTimeout(() => {
+            const start = performance.now()
+            root.addEventListener('transitionend', () => {
+              window.fade = { initial, state:document.readyState, elapsed:performance.now() - start }
+            }, { once:true })
+            root.classList.add('awake')
+          }, 100)
+        </script>`)
+      return
+    }
     if (req.url === '/opt-in') {
       res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' })
       res.end(
@@ -240,5 +262,24 @@ test('a slow replacement in the same tab covers the stale page until the new doc
     await release()
     await d.ready('Starting')
     await expect(canvas).toHaveCount(0)
+  })
+})
+
+test('a transparent document body finishes its CSS fade before a slow image loads', async ({
+  desktop: d,
+}, info) => {
+  await fixtures(d, async (base, release) => {
+    await d.open(base + '/fade-in')
+    // Read the displayed pixels first. Executing script through WebContents
+    // can block until the pending resource finishes.
+    await expect(d.page.locator('.side-row.current')).toContainText('Dawn')
+    await expect(d.page.locator('.page-frame.active .page-canvas')).toHaveCount(0)
+    await expect.poll(() => canvasPixel(d)).toEqual([24, 48, 89])
+    await d.snap(info.outputPath('page-fade-in.png'))
+    await release()
+    await d.ready('Dawn')
+    const fade = await d.guest<{ initial: string; state: string; elapsed: number }>('window.fade')
+    expect(fade).toMatchObject({ initial: '0', state: 'interactive' })
+    expect(fade.elapsed).toBeLessThan(2500)
   })
 })
