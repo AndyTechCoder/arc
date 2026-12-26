@@ -742,49 +742,58 @@
   flex: none;
   position: relative;
   box-shadow:
-    0 1px 4px #0001,
+    0 0 20px rgb(0 0 0 / 0.14),
     0 0 0 0.5px #0001,
-    0 4px 14px #0000000d,
     inset 0 0.7px 0 #fff4;
   border-radius: 15px;
   overflow: hidden;
 }
 .manager-card header,
 .manager-card footer {
-  height: 50px;
   display: flex;
   align-items: center;
   flex: none;
   gap: 5px;
-  padding: 0 10px;
 }
 .manager-card header {
-  margin-bottom: 14px;
+  height: 36px;
+  margin: 7px 8px 21px;
+  border-radius: 9px;
+  padding: 0 6px;
+  transition: background-color 100ms;
+}
+.manager:not(.lifting) .manager-card header:is(:hover, :focus-within, :has([aria-expanded='true'])) {
+  background: rgb(var(--rgb) / 0.072);
 }
 .manager-emoji,
-.manager-name {
+.manager-name,
+.manager-card header .line-edit {
   font-size: 14px;
   font-weight: 650;
 }
 .manager-emoji {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
   position: relative;
+  border-radius: 6px;
+  transition: background-color 100ms;
 }
-.manager-emoji:is(:hover, :focus-visible, [aria-expanded='true'])::after {
+.manager-emoji::after {
   position: absolute;
   content: '';
   inset: 0;
   border: 1px dashed rgb(var(--rgb) / 0.46);
-  border-radius: 6px;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 100ms;
 }
-.manager-card header .line-edit {
-  flex: 1;
-  font-size: 14px;
-  font-weight: 650;
+.manager:not(.lifting)
+  header:is(:hover, :focus-within, :has([aria-expanded='true']))
+  .manager-emoji::after {
+  opacity: 1;
 }
 .manager-emoji i {
   display: block;
@@ -794,12 +803,29 @@
   margin: auto;
   background: rgb(var(--rgb) / 0.48);
 }
-.manager-name {
+.manager-name,
+.manager-card header .line-edit {
   text-align: left;
+  min-width: 0;
   flex: 1;
 }
-.manager-card .icon-btn {
-  opacity: 0.59;
+.manager-name {
+  height: 100%;
+}
+.manager-card .icon-btn,
+.manager-card .grip {
+  color: rgb(var(--rgb) / 0.59);
+}
+.manager-card header .icon-btn {
+  width: 27px;
+  height: 24px;
+  border-radius: 6px;
+}
+.manager:not(.lifting)
+  .manager-card
+  :is(.icon-btn, .manager-emoji, .grip):is(:hover, :focus-visible, [aria-expanded='true']) {
+  color: var(--ink);
+  background: rgb(var(--rgb) / 0.1);
 }
 .manager-body {
   overflow: auto;
@@ -851,17 +877,18 @@
   background: rgb(var(--rgb) / 0.08);
 }
 .manager-card footer {
-  height: 43px;
-  justify-content: center;
-  position: relative;
+  height: 44px;
+  justify-content: space-between;
+  padding: 0 8px;
 }
-.manager-card footer .icon-btn {
-  position: absolute;
-  right: 8px;
-}
-.grip {
+.manager-card .grip {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   cursor: grab;
-  opacity: 0.48;
+  transition: background-color 100ms;
 }
 .grip:active {
   cursor: grabbing;
@@ -947,20 +974,38 @@
   filter: drop-shadow(0 1.5px 3px #0003);
   border-radius: 50%;
   flex: none;
-  transition: transform 0.12s;
 }
 .manager-add .space-disc {
-  width: 29px;
-  height: 29px;
-  background: var(--tone-deep);
-  color: var(--tone-light);
+  --rest: var(--tone-deep);
+  --over: var(--tone-light);
+  width: 30px;
+  height: 30px;
+  background: var(--rest);
+  color: var(--over);
 }
 .light-ink .manager-add .space-disc {
-  background: var(--tone-light);
-  color: var(--tone-deep);
+  --rest: black;
+  --over: var(--tone-light);
 }
-.manager-add:hover {
-  transform: scale(1.1);
+.manager:not(.lifting) .manager-add:is(:hover, :focus-visible) .space-disc {
+  animation: space-add-enter 210ms ease-out both;
+}
+@keyframes space-add-enter {
+  0% {
+    scale: 1;
+    color: var(--over);
+    box-shadow: inset 0 0 0 0 var(--over);
+  }
+  48% {
+    scale: 1.13333333;
+    color: var(--rest);
+    box-shadow: inset 0 0 0 15px var(--over);
+  }
+  100% {
+    scale: 1;
+    color: var(--rest);
+    box-shadow: inset 0 0 0 15px var(--over);
+  }
 }
 @media (max-height: 500px) {
   .manager {

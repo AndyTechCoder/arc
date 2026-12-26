@@ -1225,7 +1225,7 @@ The sidebar holds the two previous rows for 13 frames’ worth of time after rel
 
 #### Managing Spaces without losing an active page
 
-The [Spaces and Library measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) put the first card 139 points from the left edge. Each additional card adds 240 points plus a 24-point gap. Two cards occupy a 744.5-point Library, with 48 points of space above and below each card. The 29-point plus uses the same palette as the selected rail icon. The rail and the active page still move together, including at the halfway position of the 836-point swipe.
+The [Spaces and Library measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) put the first card 139 points from the left edge. Each additional card adds 240 points plus a 24-point gap. Two cards occupy a 744.5-point Library, with 48 points of space above and below each card. Later measurements on Arc 1.177 put the Space name inside a 224 × 36 point hover target, with a dashed 24-point icon box and a separate 27 × 24 point brush. The footer controls sit 22 points in from the corners. The 30-point New Space disc fills in from the rim, peaks at 34 points and settles by 210 ms, then resets immediately on exit. The rail and the active page still move together, including at the halfway position of the 836-point swipe.
 
 The December 1 observation of Arc 1.176.0 shows Clear on every occupied card at once. The arrow and label use white at 31% or black at 38%, according to the ink on that individual card. The control brightens under the pointer. The two tooltips in the app distinguish all Today tabs from unselected Today tabs.
 

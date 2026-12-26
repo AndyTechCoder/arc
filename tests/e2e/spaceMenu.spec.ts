@@ -610,3 +610,72 @@ test('deleting the active empty Space offers Undo and restores the original iden
   restored = await d.snapshot()
   expect(restored.spaces[1]).toEqual(before.spaces[1])
 })
+
+test('Library Space cards shade the whole header, keep controls in the corners and pulse New Space only on entry', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Spaces', exact: true }).click()
+  const card = p.locator('.manager-card').first()
+  await p.mouse.move(900, 600)
+  await expect(card).toBeVisible()
+  expect(
+    await card.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      return ['header', '.manager-emoji', 'header .icon-btn', '.grip', 'footer .icon-btn'].map(
+        (selector) => {
+          const r = node.querySelector(selector)!.getBoundingClientRect()
+          return [
+            r.left - box.left,
+            selector.includes('grip') || selector.includes('footer')
+              ? box.bottom - r.bottom
+              : r.top - box.top,
+            r.width,
+            r.height,
+          ].map(Math.round)
+        },
+      )
+    }),
+  ).toEqual([
+    [8, 7, 224, 36],
+    [14, 13, 24, 24],
+    [199, 13, 27, 24],
+    [8, 8, 28, 28],
+    [204, 8, 28, 28],
+  ])
+  const icon = card.locator('.manager-emoji')
+  const border = () => icon.evaluate((node) => getComputedStyle(node, '::after').opacity)
+  await expect.poll(border).toBe('0')
+  await card.locator('.manager-name').hover()
+  await expect.poll(border).toBe('1')
+  await expect(card.locator('header')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(icon).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await d.snap(info.outputPath('space-card.png'))
+  await icon.hover()
+  await expect(icon).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  const plus = p.locator('.manager-add .space-disc')
+  const rest = await plus.evaluate((node) => getComputedStyle(node).color)
+  await plus.hover()
+  expect(
+    await plus.evaluate((node) => {
+      const a = node
+        .getAnimations()
+        .find((a) => (a as CSSAnimation).animationName === 'space-add-enter')!
+      a.pause()
+      return [0, 100.8, 210].map((t) => {
+        a.currentTime = t
+        return Math.round(node.getBoundingClientRect().width)
+      })
+    }),
+  ).toEqual([30, 34, 30])
+  await expect(plus).not.toHaveCSS('color', rest)
+  await p.mouse.move(900, 600)
+  await expect(plus).toHaveCSS('color', rest)
+  expect(await plus.evaluate((node) => node.getAnimations().length)).toBe(0)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await plus.hover()
+  await expect(plus).toHaveCSS('animation-duration', '0.001s')
+})
