@@ -48,6 +48,7 @@ export type LibrarySection =
 export type WindowSelections = Record<ID, ID | null>
 export interface WindowState {
   activePageId?: ID
+  highlighted?: ID[]
   selected?: WindowSelections
   layout: WindowLayout
   spaceId: ID
@@ -316,6 +317,7 @@ export interface TabDestination {
   gap?: import('./standalone').DropGap
 }
 export interface TabChange {
+  highlight?: { pages: ID[]; spaceId: ID }
   zoom?: { host: string; factor: number }
   pinned?: boolean
   muted?: boolean

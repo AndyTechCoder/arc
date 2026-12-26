@@ -209,7 +209,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
   function bind() {
     const store = extensionHost(ses)?.ctx?.store
     if (!store) return
-    bindTabMethods(ses, candidates, change, (context, guest) =>
+    const highlight = bindTabMethods(ses, candidates, owner, change, (context, guest) =>
       openTab(context, ses, profileId, { url: guest.getURL(), active: true }, guest.id),
     )
     store.on('window-added', (win) => {
@@ -256,6 +256,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
       const props = (typeof first === 'number' ? second : first) as
         chrome.tabs.UpdateProperties | undefined
       if (props?.url !== undefined && !validURL(props.url)) throw Error('This address cannot be opened.')
+      if (typeof props?.highlighted === 'boolean') await highlight?.(tab, props.highlighted)
       const pin = typeof props?.pinned === 'boolean' ? props.pinned : undefined
       const mute = typeof props?.muted === 'boolean' ? props.muted : undefined
       if (pin !== undefined || mute !== undefined) await change(tab, { pinned: pin, muted: mute })

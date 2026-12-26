@@ -14,7 +14,7 @@ import { downloadMenu } from './downloadMenu'
 import { libraryDownloadIcon, previewDownload } from './previewDownload'
 import { httpWarning } from './secureConnection'
 import { failedCertificate } from './failedCertificate'
-import { extensionMembershipChanged } from './extensionTabs'
+import { extensionMembershipChanged, extensionSelectionChanged } from './extensionTabs'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { importArchive, cancelArchiveImport } from './archiveImport'
 import { importChoices, cancelChoiceImport } from './commandImport'
@@ -258,7 +258,9 @@ export function serveIPC(
     grip: (ctx, { id, area }) => setGrip(ownedGuest(ctx, id), area),
     windowState: (ctx, state) => {
       if (ctx.options.mode === 'settings') return
+      const previous = ctx.state.highlighted
       ctx.state = state
+      extensionSelectionChanged(ctx, previous)
       checkSheetOwner(ctx)
       syncViewMenu(ctx)
       ctx.windowChanged?.()

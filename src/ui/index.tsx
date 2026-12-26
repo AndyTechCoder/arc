@@ -1,4 +1,5 @@
 import { visualBoost } from './browser/boost'
+import { highlightedPages, extensionHighlight } from '../shared/extensionHighlight'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
 import { webURL } from '../shared/urls'
 import { sidebarCommand } from '../shared/pageCommands'
@@ -86,6 +87,7 @@ function trackWindow() {
   let ids: string[] = []
   let previousCount = 0
   let previousPage: string | undefined
+  let previousHighlights: string[] = []
   let menuSignature = ''
   function report() {
     const s = get()
@@ -122,6 +124,7 @@ function trackWindow() {
       return
     const { page, tab } = current(s)
     const paneCount = tab?.pages.length ?? 0
+    const highlighted = highlightedPages(s.data, page?.id, tab, s.multi)
     const menu = pageMenuState(s)
     const signature = JSON.stringify(menu)
     const active = [...protectedHere(s)]
@@ -129,6 +132,8 @@ function trackWindow() {
       previous &&
       paneCount === previousCount &&
       page?.id === previousPage &&
+      highlighted.length === previousHighlights.length &&
+      highlighted.every((id, i) => previousHighlights[i] === id) &&
       menuSignature === signature &&
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.data.onboarded === previous.data.onboarded &&
@@ -143,10 +148,12 @@ function trackWindow() {
     ids = active
     previousCount = paneCount
     previousPage = page?.id
+    previousHighlights = highlighted
     menuSignature = signature
     void request('windowState', {
       menu,
       activePageId: page?.id,
+      highlighted,
       paneCount,
       selected: s.options.mode === 'browser' ? s.selected : undefined,
       layout: s.layout,
@@ -498,10 +505,25 @@ async function start() {
     if (item.tab.pages.length > 1) void separate(item.tab.id, item.page.id, true)
     else void closeTabs([item.tab.id])
   })
-  on('extensionTabState', ({ key, id, pinned, muted, move, zoom }) => {
+  on('extensionTabState', ({ key, id, pinned, muted, move, zoom, highlight }) => {
     const pageId = guestPageId(id)
     if (!pageId) return
     const here = get()
+    if (highlight && !here.drag && !here.sheet && !here.permissions.length && !here.editing) {
+      const { pages, spaceId } = highlight
+      const profile = here.awake[pageId]?.profileId
+      if (
+        profile &&
+        pages[0] === pageId &&
+        pages.every((p) => {
+          const live = here.awake[p]
+          return live?.profileId === profile && live.guestId && !live.elsewhere
+        })
+      ) {
+        const target = extensionHighlight(here.data, pages, profile, spaceId)
+        if (target?.spaceId === spaceId) focusTab(target.ids[0], pageId, spaceId, { rows: target.ids })
+      }
+    }
     const item = pinned === undefined ? undefined : findPage(here.data, pageId)
     const pos = item && locate(here.data, item.tab.id, here.spaceId)
     if (item && pos && here.options.mode === 'browser' && pinned !== (pos.zone !== 'today'))

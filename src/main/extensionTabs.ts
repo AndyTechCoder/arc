@@ -25,13 +25,67 @@ const slots = new WeakMap<WebContents, Slot>()
 const live = new Map<Session, Set<Slot>>()
 const observing = new WeakSet<Session>()
 const enabled = new WeakSet<Session>()
+const visibleSelection = new WeakMap<string[], Set<string>>()
+const announced = new WeakMap<WindowContext, WeakMap<Session, string>>()
+
+function selectedPages(context: WindowContext) {
+  const ids = context.state.highlighted
+  if (!ids) return
+  let pages = visibleSelection.get(ids)
+  if (!pages) visibleSelection.set(ids, (pages = new Set(ids)))
+  return pages
+}
+
+export function extensionRows(ses: Session, context: WindowContext) {
+  return [...(live.get(ses) ?? [])]
+    .filter((slot) => slot.context === context && !slot.guest.isDestroyed())
+    .sort((a, b) => a.index - b.index)
+}
+
+function publishHighlights(ses: Session, context: WindowContext) {
+  if (!enabled.has(ses) || context.window.isDestroyed()) return
+  const host = extensionHost(ses)?.ctx
+  const selected = selectedPages(context)
+  if (!selected || !host) return
+  const tabIds: number[] = []
+  for (const { guest, pageId } of extensionRows(ses, context)) {
+    const highlighted = selected.has(pageId)
+    const details = host.store.tabDetailsCache.get(guest.id)
+    if (details) details.highlighted = highlighted
+    if (highlighted) tabIds.push(guest.id)
+  }
+  const windowId = context.window.id
+  host.store.windowDetailsCache.delete(windowId)
+  const sent = announced.get(context) ?? new WeakMap<Session, string>()
+  // Moving tabs, or changing the focused pane in a split, does not
+  // change which tabs are highlighted. Deliver the IDs in sidebar order.
+  const signature = [...tabIds].sort((a, b) => a - b).join(',')
+  if ((sent.get(ses) ?? '') === signature) return
+  sent.set(ses, signature)
+  announced.set(context, sent)
+  if (tabIds.length) host.router.broadcastEvent('tabs.onHighlighted', { windowId, tabIds })
+}
+
+export function extensionSelectionChanged(context: WindowContext, previous?: string[]) {
+  const pages = context.state.highlighted
+  if (!pages || (pages.length === previous?.length && pages.every((p, i) => previous[i] === p))) return
+  for (const [ses, group] of live) {
+    if (!enabled.has(ses)) continue
+    for (const slot of group)
+      if (slot.context === context) {
+        publishHighlights(ses, context)
+        break
+      }
+  }
+}
 
 function apply(slot: Slot, details: object) {
   const { context, guest, ses, pageId, pinned, creating } = slot
   const active = creating
     ? context.state.activePageId === pageId
     : extensionHost(ses)?.ctx?.store.getActiveTabFromWindow(context.window) === guest
-  Object.assign(details, { active, selected: active, highlighted: active, pinned })
+  const highlighted = selectedPages(context)?.has(pageId) ?? active
+  Object.assign(details, { active, selected: active, highlighted, pinned })
 }
 
 export function assignTabDetails(details: chrome.tabs.Tab, guest: WebContents) {
@@ -193,9 +247,7 @@ export function changeTabWindow(
 export function planExtensionMove(context: WindowContext, guests: WebContents[], index: number) {
   const first = slots.get(guests[0])
   if (!first || first.context !== context) return
-  const visible = [...(live.get(first.ses) ?? [])]
-    .filter((slot) => slot.context === context && !slot.guest.isDestroyed())
-    .sort((a, b) => a.index - b.index)
+  const visible = extensionRows(first.ses, context)
   const pages: string[] = []
   for (const guest of guests) {
     const slot = slots.get(guest)
@@ -300,12 +352,15 @@ export function registerExtensionTab(
     slot.creating = false
   }
   sortTabs(ses)
+  publishHighlights(ses, context)
   whenMoved(guest, (next) => {
     const old = slot.context
     slot.context = next
     moveExtensionTab(guest, next.window, () => {
       order(ses, old)
       order(ses, next)
+      publishHighlights(ses, old)
+      publishHighlights(ses, next)
     })
   })
   guest.on('did-navigate', () => {
@@ -318,6 +373,7 @@ export function registerExtensionTab(
     slots.delete(guest)
     if (!group.size) live.delete(ses)
     order(ses, slot.context)
+    publishHighlights(ses, slot.context)
   })
 }
 

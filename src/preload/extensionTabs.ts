@@ -7,6 +7,8 @@ type Listener = (...args: unknown[]) => void
 type Signal = (receive: Listener) => () => void
 function install(api: {
   detectLanguage: (id?: number) => Promise<string>
+  highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
+  highlighted: Signal
   zoomChanged: Signal
   getZoom: (id?: number) => Promise<number>
   getZoomSettings: (id?: number) => Promise<chrome.tabs.ZoomSettings>
@@ -69,6 +71,10 @@ function install(api: {
         ? invoke(api.setZoom(id, factor), callback)
         : invoke(api.setZoom(undefined, id), factor)
     },
+    highlight(options: chrome.tabs.HighlightInfo, callback?: (window: unknown) => void) {
+      return invoke(api.highlight(options), callback)
+    },
+    onHighlighted: event(api.highlighted),
     onZoomChange: event(api.zoomChanged),
     onMoved: event(api.moved),
     onAttached: event(api.attached),
@@ -118,6 +124,9 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
   const api = {
     detectLanguage: (id?: number) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
+    highlight: (options: chrome.tabs.HighlightInfo) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
+    highlighted: signal('tabs.onHighlighted'),
     zoomChanged: signal('tabs.onZoomChange'),
     getZoom: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.getZoom', id),
     getZoomSettings: (id?: number) =>

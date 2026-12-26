@@ -88,7 +88,7 @@ export function focusContent() {
   })
 }
 
-export function focusTab(id: ID, pageId?: ID, spaceId?: ID, source?: 'command') {
+export function focusTab(id: ID, pageId?: ID, spaceId?: ID, source?: 'command' | { rows: ID[] }) {
   const state = get()
   const pos = locate(state.data, id, spaceId ?? state.spaceId)
   if (!pos || !tabById(state.data, id)) return
@@ -98,6 +98,13 @@ export function focusTab(id: ID, pageId?: ID, spaceId?: ID, source?: 'command') 
     selectTab(s.data, id, pos.spaceId, pageId)
     if (source === 'command' && pos.folderId) listCommandTab(s.data, s.layout, id, pos.spaceId)
     selectInWindow(s, id, pos.spaceId)
+    if (typeof source === 'object') {
+      for (const row of source.rows) listCommandTab(s.data, s.layout, row, pos.spaceId)
+      if (source.rows.length > 1) {
+        s.multi = source.rows
+        s.multiAnchor = id
+      }
+    }
     const tab = tabById(s.data, id)!
     for (const page of tab.pages) if (s.awake[page.id]) s.awake[page.id].lastUsed = Date.now()
   })

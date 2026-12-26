@@ -1,5 +1,6 @@
 import type { Extension, Session, WebContents } from 'electron'
 import { changeTabWindow, detectTabLanguage, planExtensionMove, zoomSettings } from './extensionTabs'
+import { bindHighlights } from './extensionSelection'
 import { guestPreferences } from './guestInfo'
 import { webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
@@ -21,6 +22,7 @@ function readable(ext: Extension, url: string) {
 export function bindTabMethods(
   ses: Session,
   candidates: () => WindowContext[],
+  owner: () => WindowContext | undefined,
   change: (guest: WebContents, details: TabChange) => Promise<void>,
   duplicate: (context: WindowContext, guest: WebContents) => Promise<WebContents>,
 ) {
@@ -116,4 +118,5 @@ export function bindTabMethods(
     const created = await duplicate(context, guest)
     return describe(created, extension)
   })
+  return bindHighlights(ses, candidates, owner, change, describe)
 }

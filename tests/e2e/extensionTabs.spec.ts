@@ -701,3 +701,136 @@ test('a worker sees the Profile default and can reset a background tab without s
   await expect(zoom).toBeVisible()
   expect((await d.snapshot()).profiles[0].sites[new URL(d.url).origin]?.zoom).toBeUndefined()
 })
+
+test('tabs.highlight selects in sidebar order, changes the live active tab and reports each selection once', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  await d.guest("document.querySelector('input').value='an unsent note'")
+  const hotel = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  const gardens = await options.evaluate(
+    (url) => chrome.tabs.create({ url, active: false }),
+    d.url + 'next',
+  )
+  const letter = await options.evaluate(
+    (url) => chrome.tabs.create({ url, active: false }),
+    d.url + 'postcard',
+  )
+  const { windowId } = hotel
+  const get = () =>
+    options.evaluate(async () =>
+      (await chrome.tabs.query({ highlighted: true })).map(({ id, active }) => [id, active]),
+    )
+  await expect.poll(get).toEqual([[hotel.id, true]])
+  await options.evaluate(() => {
+    const events: chrome.tabs.TabHighlightInfo[] = []
+    Reflect.set(window, 'selections', events)
+    chrome.tabs.onHighlighted.addListener((info) => events.push(info))
+  })
+  const events = () => options.evaluate(() => Reflect.get(window, 'selections'))
+  const selected = await options.evaluate(async (windowId) => {
+    return chrome.tabs.highlight({ windowId, tabs: [1, 0, 1] })
+  }, windowId)
+  expect(selected.id).toBe(windowId)
+  expect(selected.tabs?.map((t) => [t.id, t.active, t.highlighted])).toEqual([
+    [letter.id, false, true],
+    [gardens.id, true, true],
+    [hotel.id, false, false],
+  ])
+  await d.ready('Italian Gardens')
+  const rows = d.page.locator('.today .side-row.tab.multi')
+  await expect(rows).toHaveCount(2)
+  await expect.poll(get).toEqual([
+    [letter.id, false],
+    [gardens.id, true],
+  ])
+  await expect.poll(events).toEqual([{ windowId, tabIds: [letter.id, gardens.id] }])
+  await options.evaluate(() => chrome.tabs.highlight({ tabs: [0, 1] }))
+  await d.ready('A postcard from Rome')
+  await expect.poll(get).toEqual([
+    [letter.id, true],
+    [gardens.id, false],
+  ])
+  await options.evaluate(async (id) => chrome.tabs.update(id!, { highlighted: false }), letter.id)
+  await d.ready('Italian Gardens')
+  await expect(rows).toHaveCount(0)
+  await expect.poll(get).toEqual([[gardens.id, true]])
+  await options.evaluate(async (id) => chrome.tabs.update(id!, { highlighted: true }), hotel.id)
+  await d.ready('Hotel de Russie')
+  await expect(rows).toHaveCount(2)
+  expect(await d.guest("document.querySelector('input').value")).toBe('an unsent note')
+  await expect.poll(events).toEqual([
+    { windowId, tabIds: [letter.id, gardens.id] },
+    { windowId, tabIds: [gardens.id] },
+    { windowId, tabIds: [gardens.id, hotel.id] },
+  ])
+  await focusNativeWindow(d, d.page)
+  await d.page.locator('.today .side-row.tab').filter({ hasText: 'A postcard from Rome' }).click()
+  await d.ready('A postcard from Rome')
+  await expect.poll(get).toEqual([[letter.id, true]])
+  expect((await events()).at(-1)).toEqual({ windowId, tabIds: [letter.id] })
+})
+
+test('a worker highlights a split through one pane without replacing either live page', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(
+    d,
+    false,
+    `chrome.runtime.onMessage.addListener((index,_,reply)=>{
+    chrome.tabs.highlight({tabs:index},win=>reply(win?.tabs?.map(t=>[t.id,t.active,t.highlighted])))
+    return true
+  })`,
+  )
+  await focusNativeWindow(d, d.page)
+  await d.guest("document.querySelector('input').value='First pane'")
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const split = await options.evaluate(() => chrome.tabs.query({}))
+  expect(split).toHaveLength(2)
+  expect(split.every((t) => t.highlighted)).toBe(true)
+  const hot = split.find((t) => t.url === d.url)!
+  const tabs = await options.evaluate((index) => chrome.runtime.sendMessage(index), hot.index)
+  expect(tabs).toEqual(split.map((t) => [t.id, t.id === hot.id, true]))
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('First pane')
+  await expect(d.page.locator('.page-frame.visible')).toHaveCount(2)
+})
+
+test('a bad highlight index leaves the current selection intact and later requests still work', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const hotel = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  const gardens = await options.evaluate(
+    (url) => chrome.tabs.create({ url, active: false }),
+    d.url + 'next',
+  )
+  const ids = () =>
+    options.evaluate(async () => (await chrome.tabs.query({ highlighted: true })).map(({ id }) => id))
+  const results = await options.evaluate(async () => {
+    const attempts = await Promise.allSettled([
+      chrome.tabs.highlight({ tabs: [] }),
+      chrome.tabs.highlight({ tabs: [0, 12] }),
+      chrome.tabs.highlight({ tabs: 0, windowId: -1 }),
+    ])
+    return attempts.map((r) => r.status)
+  })
+  expect(results).toEqual(['rejected', 'rejected', 'rejected'])
+  expect(await ids()).toEqual([hotel.id])
+  await options.evaluate(() => chrome.tabs.highlight({ tabs: [0] }))
+  await d.ready('Italian Gardens')
+  expect(await ids()).toEqual([gardens.id])
+  await focusNativeWindow(d, d.page)
+  await d.page
+    .locator('.today .side-row.tab')
+    .filter({ hasText: 'Hotel de Russie' })
+    .click({ modifiers: ['Shift'] })
+  await expect.poll(ids).toEqual([gardens.id, hotel.id])
+  // Arc keeps a multi-selection through Escape. A plain click releases it.
+  await d.page.keyboard.press('Escape')
+  await expect.poll(ids).toEqual([gardens.id, hotel.id])
+  await d.page.locator('.today .side-row.tab.current').click()
+  await expect.poll(ids).toEqual([gardens.id])
+})
