@@ -405,6 +405,36 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     expect(Math.abs(icon.ink / ink - 1), sample).toBeLessThan(0.14)
     expect(Math.abs(icon.peak - peak), sample).toBeLessThan(0.05)
   }
+  if (!retina) {
+    // Use all four corners, not just the bounding box. The first four
+    // pixels in Arc 1.178.2's 14 pt icon rise to the same ink as its center.
+    const square = await d.app.evaluate(({ nativeImage }, filename) => {
+      const sample = nativeImage
+        .createFromPath(filename)
+        .crop({ x: 16, y: 194, width: 20, height: 20 })
+        .toBitmap()
+      const value = (x: number, y: number) => {
+        const i = (20 * y + x) * 4
+        return (sample[i] + sample[i + 1] + sample[i + 2]) / 3
+      }
+      const bg = Array.from({ length: 14 }, (_, x) => value(3 + x, 1)).reduce((a, b) => a + b) / 14
+      const edge = [0.006, 0.136, 0.217, 0.246]
+      let error = 0,
+        center = 0
+      for (let y = 0; y < 14; y++)
+        for (let x = 0; x < 14; x++) {
+          const dx = Math.min(x, 13 - x),
+            dy = Math.min(y, 13 - y)
+          const expected = Math.min(dx, dy) === 0 ? (edge[Math.max(dx, dy)] ?? 0.258) : 0.258
+          const ink = (value(x + 3, y + 3) - bg) / (255 - bg)
+          error += (ink - expected) ** 2
+          if (dx >= 3 && dy >= 3) center += ink / 64
+        }
+      return { center, error: Math.sqrt(error / 196) }
+    }, file)
+    expect(square.center).toBeCloseTo(0.258, 1)
+    expect(square.error).toBeLessThan(0.015)
+  }
   expect(await rail.locator('.pinned .favicon-placeholder').boundingBox()).toEqual({
     x: 19,
     y: 197,

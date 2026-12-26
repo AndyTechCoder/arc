@@ -1547,6 +1547,17 @@
   background: white;
   opacity: 0.26;
 }
+/* The 14 pt fallback square has a short round edge at standard
+   density. Keep the larger previews and the Retina curve independent. */
+@media (resolution < 1.5dppx) {
+  .side-row.tab > .row-icon > .favicon-placeholder {
+    border-radius: 25%;
+    corner-shape: round;
+  }
+  .app.mac.light-ink .side-row.tab > .row-icon > .favicon-placeholder {
+    opacity: 0.275;
+  }
+}
 .peek-badge {
   display: grid;
   place-items: center;
