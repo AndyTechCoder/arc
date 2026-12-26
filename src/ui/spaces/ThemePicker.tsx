@@ -218,10 +218,22 @@ type Props = {
   x: number
   y: number
 }
-let remembered = 0
+// All five pages move as one strip. The gradient palette uses the same
+// base colors as the first, with two more stops on the analogous wheel.
+const palettes = paints.map((colors, page) =>
+  colors.map((color) => {
+    const fill = arrangeFill(color, page === 1 ? 3 : 1)
+    const list = fill.colors.map((c, i) => displayColor(c, fill.extended?.[i]))
+    const background =
+      page === 1 ? 'linear-gradient(135deg in oklab,' + list.slice(0, 2).join(',') + ')' : color
+    return { color, fill, background }
+  }),
+)
+
 export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
   const global = useUI((s) => s.data.settings.appearance)
-  const [page, setPage] = useState(remembered)
+  const savedPage = useUI((s) => s.data.settings.themePresetPage)
+  const page = Number.isInteger(savedPage) && palettes[savedPage] ? savedPage : 0
   const [history] = useState(() => new ThemeEdits())
   const dark = useUI((s) => s.dark)
   const fill = themeStops(value, global === 'auto' ? dark : global === 'dark').theme
@@ -341,8 +353,11 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
     }
   })
   function turnPage(delta: number) {
-    remembered = (page + delta + paints.length) % paints.length
-    setPage(remembered)
+    const next = page + delta
+    if (!palettes[next]) return
+    update((s) => {
+      s.data.settings.themePresetPage = next
+    })
   }
   return (
     <div
@@ -497,32 +512,33 @@ export function ThemeCard({ value, change, onClose, x, y, navigating }: Props) {
             </div>
           </div>
           <div className="paint-strip">
-            <IconButton label="Previous colors" onClick={() => turnPage(-1)}>
+            <IconButton label="Previous colors" disabled={page === 0} onClick={() => turnPage(-1)}>
               <ChevronLeft size={16} />
             </IconButton>
-            <div className="paint-swatches" key={page}>
-              {paints[page].map((color, index) => {
-                const fill = arrangeFill(color, page === 1 ? 3 : 1)
-                const list = fill.colors.map((c, i) => displayColor(c, fill.extended?.[i]))
-                return (
-                  <button
-                    key={color}
-                    type="button"
-                    title={color}
-                    aria-label={'Preset ' + (index + 1)}
-                    aria-pressed={chosen === color && count === list.length}
-                    style={{
-                      background:
-                        page === 1
-                          ? 'linear-gradient(135deg in oklab,' + list.slice(0, 2).join(',') + ')'
-                          : color,
-                    }}
-                    onClick={() => colorsWith(fill, 'analogous')}
-                  />
-                )
-              })}
+            <div className="palette-viewport">
+              <div className="palette-track" style={{ transform: 'translateX(' + -page * 100 + '%)' }}>
+                {palettes.map((palette, number) => (
+                  <div key={number} className="paint-swatches" inert={number !== page}>
+                    {palette.map(({ color, fill, background }, index) => (
+                      <button
+                        key={color}
+                        type="button"
+                        title={color}
+                        aria-label={number === page ? 'Preset ' + (index + 1) : undefined}
+                        aria-pressed={chosen === color && count === fill.colors.length}
+                        style={{ background }}
+                        onClick={() => colorsWith(fill, 'analogous')}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
             </div>
-            <IconButton label="Next colors" onClick={() => turnPage(1)}>
+            <IconButton
+              label="Next colors"
+              disabled={page === palettes.length - 1}
+              onClick={() => turnPage(1)}
+            >
               <ChevronRight size={16} />
             </IconButton>
           </div>

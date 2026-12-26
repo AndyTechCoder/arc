@@ -1493,3 +1493,19 @@ test('the Profile move warning defaults to on and understands Arc’s inverted p
   assert.equal(value('<true/>'), false)
   assert.equal(value('<string>true</string>'), undefined)
 })
+
+test('the last palette choice is a bounded Arc preset page, independent of the Space color', () => {
+  const page = (encoded: string) =>
+    decodePreferences(
+      Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>currentThemeEditorPresetPage</key>' +
+          encoded +
+          '</dict></plist>',
+      ),
+    ).settings.themePresetPage
+  assert.equal(page('<integer>0</integer>'), 0)
+  assert.equal(page('<integer>4</integer>'), 4)
+  assert.equal(page('<integer>5</integer>'), undefined)
+  assert.equal(page('<integer>-1</integer>'), undefined)
+  assert.equal(page('<string>3</string>'), undefined)
+})

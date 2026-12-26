@@ -42,6 +42,7 @@ const keys = new Set<string>([
   'autoArchiveLittleArcTimeThreshold',
   'appearance',
   'windowRestorationSetting',
+  'currentThemeEditorPresetPage',
   'translateNeverHosts',
   'autoPipDisabledForHosts',
   'LastVideoPIPPosition',
@@ -61,6 +62,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   documentPosition: 'Floating call window',
   folderPreview: 'Folder previews',
   recentPreview: 'Recent page previews',
+  themePresetPage: 'Last Space color palette',
   dragFromTop: 'Drag from top edge',
   sharedQuotes: 'Share quotes',
   includeFavorites: 'Include Favorites in numbered shortcuts',
@@ -162,6 +164,9 @@ export function decodePreferences(bytes?: Buffer) {
     const enabled = extra.get(name)
     if (typeof enabled === 'boolean') settings[key] = negative ? !enabled : enabled
   }
+  const page = extra.get('currentThemeEditorPresetPage')
+  if (typeof page === 'number' && Number.isInteger(page) && page >= 0 && page < 5)
+    settings.themePresetPage = page
   const videoPosition = readArcPicture(extra.get('LastVideoPIPPosition') ?? extra.get('LastPiPPosition'))
   if (videoPosition) settings.videoPosition = videoPosition
   const documentPosition = readArcPicture(extra.get('LastDocumentPIPPosition'))

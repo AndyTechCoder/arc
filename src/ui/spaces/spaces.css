@@ -788,7 +788,7 @@
   display: flex;
   align-items: center;
   height: 49px;
-  gap: 8px;
+  gap: 5.25px;
   flex: none;
 }
 .paint-strip .icon-btn {
@@ -797,17 +797,51 @@
   width: 32px;
   height: 32px;
 }
+.paint-strip .icon-btn:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+.palette-viewport {
+  flex: none;
+  width: 265.5px;
+  overflow: clip;
+  mask-image: linear-gradient(90deg, transparent, black 7px, black calc(100% - 7px), transparent);
+}
+.palette-track {
+  display: flex;
+  /* Displacement of nine circles measured every 1/30 s. Reversing
+     during the slide starts at the currently displayed position. */
+  transition: transform 366.667ms
+    linear(
+      0,
+      0.037 4.545%,
+      0.12 9.091%,
+      0.374 18.182%,
+      0.586 27.273%,
+      0.745 36.364%,
+      0.852 45.455%,
+      0.918 54.545%,
+      0.958 63.636%,
+      0.979 72.727%,
+      0.991 81.818%,
+      0.997 90.909%,
+      1
+    );
+}
 .paint-swatches {
   display: flex;
-  gap: 5.5px;
-  animation: appear 0.14s ease;
+  align-items: center;
+  justify-content: space-around;
+  flex: 0 0 100%;
+  height: 36px;
 }
 .paint-swatches button {
   width: 24px;
   height: 24px;
   border-radius: 50%;
   box-shadow:
-    inset 0 0 0 0.65px #0001,
+    inset 0 0 0 1px #00000017,
+    inset 0 0 3px #0002,
     0 0.5px 2px #0001;
   transition: transform 0.11s ease-out;
 }

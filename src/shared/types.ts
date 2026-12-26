@@ -240,6 +240,7 @@ export interface Preferences {
   warnBeforeProfileMove: boolean
   folderPreview: boolean
   recentPreview: boolean
+  themePresetPage: number
   gmailPreview: boolean
   googleCalendarPreview: boolean
   notionCalendarPreview: boolean

@@ -1380,3 +1380,9 @@ The [December capture, item 17](https://github.com/crabrowser/cra/issues/2320) s
 In [items 19–22](https://github.com/crabrowser/cra/issues/2320), deleting a Space shows **Space deleted! Use ⌘Z to undo.** Undo restores the original ID, order and appearance, including for an empty Space. A live Space’s symbol changes immediately while its picker stays in place. The draft form returns to its name field after a choice. On a Space, a plain click on a supported hand or person opens six variants. The strip fits below the first row and flips above lower rows to stay in the picker. Tab icons retain their hold, right-click and keyboard shortcuts. The English tags include both “scared” and “fearful” for 😨. The new-Space subtitle follows Arc 1.178.2’s English text.
 
 The 272 pt popover uses the system accent for its segment and search ring. The 114 pt segment group centers with the remove button when an icon is present. The variant strip is 196 × 37 pt. Grid positions are independent of selection.
+
+### 0.23.0 · Color palette motion
+
+In [item 23](https://github.com/crabrowser/cra/issues/2320), the nine swatches moved 285 recording pixels between frames 62 and 73. The first three 30 Hz samples cover 12%, 37% and 59% of the distance. The strip lands in about 367 ms. Here the circles sit 29.5 pt apart and fade at each edge. Hover and press scale only the targeted circle. Reduced Motion changes pages immediately. Only the visible nine choices are accessible to the keyboard.
+
+Arc 1.178.2 names the preference `currentThemeEditorPresetPage`. We assume zero-based indices for the five pages. Switching palettes keeps the theme and the editor’s Undo history intact.

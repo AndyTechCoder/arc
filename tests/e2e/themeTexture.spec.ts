@@ -121,9 +121,9 @@ test('the intensity wave flattens at zero and the thumb keeps its grab point for
   await expect(wave).toHaveAttribute('aria-valuenow', '100')
   await p.mouse.move(70, 80)
   await p.getByRole('button', { name: 'Dark', exact: true }).click()
-  await p.getByLabel('Previous colors').click()
+  for (let page = 0; page < 4; page++) await p.getByLabel('Next colors').click()
   await p.getByLabel('Preset 7').click()
-  await p.getByLabel('Next colors').click()
+  for (let page = 4; page > 0; page--) await p.getByLabel('Previous colors').click()
   await p.getByRole('slider', { name: 'Grain' }).press('Home')
   await wave.press('Home')
   for (let i = 0; i < 7; i++) await wave.press('Shift+ArrowRight')
@@ -141,7 +141,7 @@ test('a dark swatch uses light glass while docked and a darker floating sidebar,
   await d.ready('Hotel de Russie')
   await openTheme(d)
   await p.getByRole('button', { name: 'Dark', exact: true }).click()
-  await p.getByLabel('Previous colors').click()
+  for (let page = 0; page < 4; page++) await p.getByLabel('Next colors').click()
   await p.getByLabel('Preset 8').click()
   await p.getByRole('slider', { name: 'Intensity' }).press('End')
   await p.getByRole('slider', { name: 'Grain' }).press('Home')
@@ -172,4 +172,77 @@ test('a dark swatch uses light glass while docked and a darker floating sidebar,
   await expect(app()).toHaveClass(/\bedge\b/)
   await expect(d.page.locator('.sidebar').first()).toHaveCSS('background-image', /rgb\(29, 29, 29\)/)
   await d.snap(info.outputPath('gray-floating.png'))
+})
+
+test('palette paging slides one strip of nine swatches at the recorded pace and leaves the theme untouched', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const theme = (await d.snapshot()).spaces[0].theme
+  await openTheme(d)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const track = p.locator('.palette-track')
+  const previous = p.getByLabel('Previous colors')
+  const next = p.getByLabel('Next colors')
+  const first = p.getByLabel('Preset 1', { exact: true })
+  const second = p.getByLabel('Preset 2', { exact: true })
+  await expect(previous).toBeDisabled()
+  await expect(p.getByRole('button', { name: /^Preset / })).toHaveCount(9)
+  const origin = (await first.boundingBox())!
+  const adjacent = (await second.boundingBox())!
+  expect(adjacent.x - origin.x).toBe(29.5)
+  await first.hover()
+  await expect.poll(async () => (await first.boundingBox())!.width).toBeGreaterThan(26)
+  expect(await second.boundingBox()).toEqual(adjacent)
+  await p.mouse.down()
+  await expect.poll(async () => (await first.boundingBox())!.width).toBeLessThan(23)
+  await p.mouse.move(50, 60)
+  await p.mouse.up()
+  await track.evaluate((el) => {
+    // A swatch finishing its press also sends a bubbling transitionrun.
+    function freeze(event: Event) {
+      if (event.target !== el) return
+      el.removeEventListener('transitionrun', freeze)
+      const animation = el.getAnimations()[0]
+      animation.pause()
+      animation.currentTime = 100
+    }
+    el.addEventListener('transitionrun', freeze)
+  })
+  await next.click()
+  await expect.poll(() => track.evaluate((el) => el.getAnimations()[0]?.playState)).toBe('paused')
+  const sample = (frame: number) =>
+    track.evaluate((el, frame) => {
+      const animation = el.getAnimations()[0]
+      animation.currentTime = (frame * 1000) / 30
+      return -new DOMMatrix(getComputedStyle(el).transform).m41 / el.getBoundingClientRect().width
+    }, frame)
+  for (const [frame, px] of [
+    [1, 34.1],
+    [2, 106.6],
+    [3, 167.1],
+    [4, 212.4],
+    [5, 242.7],
+    [6, 261.7],
+    [7, 272.9],
+    [8, 279.2],
+    [9, 282.5],
+    [10, 284.1],
+  ]) {
+    expect(Math.abs((await sample(frame)) * 285 - px)).toBeLessThan(0.5)
+  }
+  await sample(3)
+  await d.snap(info.outputPath('palette-100ms.png'))
+  await track.evaluate((el) => el.getAnimations()[0].finish())
+  await expect.poll(async () => (await first.boundingBox())!.x).toBe(origin.x)
+  await expect(first).toHaveCSS('background-image', /linear-gradient/)
+  await expect(p.getByRole('button', { name: /^Preset / })).toHaveCount(9)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await previous.click()
+  await expect(previous).toBeDisabled()
+  expect(await track.evaluate((el) => el.getAnimations().length)).toBe(0)
+  expect(await first.boundingBox()).toEqual(origin)
+  await p.keyboard.press('Escape')
+  expect((await d.snapshot()).spaces[0].theme).toEqual(theme)
 })

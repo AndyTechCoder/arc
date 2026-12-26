@@ -118,6 +118,7 @@ export function defaults(): Preferences {
     warnBeforeProfileMove: true,
     folderPreview: true,
     recentPreview: true,
+    themePresetPage: 0,
     gmailPreview: false,
     googleCalendarPreview: false,
     notionCalendarPreview: false,
