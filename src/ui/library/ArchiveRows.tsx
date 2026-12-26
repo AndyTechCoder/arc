@@ -36,11 +36,13 @@ function positions<T extends Row>(items: T[]) {
 export function ArchiveRows<T extends Row>({
   label = 'Archived Tabs',
   items,
+  selected,
   day,
   children,
 }: {
   items: T[]
   label?: string
+  selected?: string
   day: (ms: number) => string
   children: (item: T) => ReactNode
 }) {
@@ -78,10 +80,10 @@ export function ArchiveRows<T extends Row>({
     }
   }, [items, layout])
 
-  const focused = useMemo(
-    () => (focus ? items.findIndex((item) => item.id === focus) : -1),
-    [items, focus],
-  )
+  // Keyboard navigation between distant image downloads needs the next
+  // thumbnail mounted before the preview can scroll to it and fly back.
+  const held = selected ?? focus
+  const focused = useMemo(() => (held ? items.findIndex((item) => item.id === held) : -1), [items, held])
   const visible = layout.rows.slice(range.start, range.end)
   // With keyboard focus on a row the user may still scroll by trackpad.
   // Retain the actual buttons and the adjacent Tab destinations.

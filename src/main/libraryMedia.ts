@@ -5,6 +5,7 @@ import { trayDragImage } from './trayDrag'
 import { byteStream } from './byteStream'
 import type { MediaRequest, LibraryMedia } from '../shared/libraryMedia'
 import { appKit } from './appKit'
+import { openMedia } from './openMedia'
 import { MediaIndex } from './mediaIndex'
 import { send, windows, type WindowContext } from './windows'
 
@@ -74,6 +75,11 @@ export async function libraryMedia(ctx: WindowContext, request: MediaRequest): P
     case 'copy': {
       const path = await requireMedia(request.id)
       if (!appKit?.copyFile(path)) await clipboard.writeText(path)
+      break
+    }
+    case 'viewer': {
+      const path = await requireMedia(request.id)
+      await openMedia(path, /\.(mov|mp4|m4v|webm)$/i.test(path))
       break
     }
     case 'open': {

@@ -1,6 +1,7 @@
 import { Ellipsis, File } from 'lucide-react'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import {
+  imageDownload,
   libraryProgress,
   openableDownload,
   runningDownload,
@@ -58,10 +59,19 @@ function detail(d: Download, file?: DownloadFile) {
   if (d.state !== 'completed') return libraryProgress(d)
   if (file?.unavailable === 'missing') return 'File deleted or moved'
   if (file?.unavailable === 'changed') return 'File changed'
+  if (imageDownload(d)) return 'Image'
   return (d.imported ? 'From Arc · ' : '') + sizeText(d.bytes) + ' · ' + displayURL(d.source)
 }
 
-export const DownloadRow = memo(function DownloadRow({ item: d }: { item: Download }) {
+export const DownloadRow = memo(function DownloadRow({
+  item: d,
+  preview,
+  origin,
+}: {
+  item: Download
+  preview: (id: string) => void
+  origin?: RefObject<HTMLButtonElement | null>
+}) {
   const { holder, file, refresh } = useFile(d)
   const active = runningDownload(d)
   const available = d.state === 'completed' && !!d.path && !d.imported && !file?.unavailable
@@ -87,9 +97,18 @@ export const DownloadRow = memo(function DownloadRow({ item: d }: { item: Downlo
     >
       <button
         className="row-info"
+        ref={
+          origin
+            ? (el) => {
+                if (el) origin.current = el
+              }
+            : undefined
+        }
+        aria-haspopup={
+          available && imageDownload(d) ? 'dialog' : !available && !canSchedule ? 'menu' : undefined
+        }
         title={canSchedule ? 'Open when done' : d.path || d.source}
         aria-pressed={canSchedule ? !!d.openWhenDone : undefined}
-        aria-haspopup={!available && !canSchedule ? 'menu' : undefined}
         draggable={available}
         onDragStart={(e) => {
           e.preventDefault()
@@ -97,6 +116,7 @@ export const DownloadRow = memo(function DownloadRow({ item: d }: { item: Downlo
         }}
         onClick={() => {
           if (canSchedule) run('toggleOpen')
+          else if (available && imageDownload(d)) preview(d.id)
           else if (available) run('open')
           else menu()
         }}

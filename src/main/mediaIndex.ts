@@ -4,6 +4,7 @@ import { lstat, open, readdir } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, parse, resolve } from 'node:path'
 import { atomicWrite } from './atomic'
 import {
+  imageFormats,
   sourceNames,
   type ComputerSource,
   type LibraryMedia,
@@ -12,22 +13,13 @@ import {
 } from '../shared/libraryMedia'
 
 type Preferences = { enabled: boolean; sources: MediaSource[]; hidden: string[] }
-const formats = new Map(
-  Object.entries({
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    gif: 'image/gif',
-    webp: 'image/webp',
-    avif: 'image/avif',
-    heic: 'image/heic',
-    heif: 'image/heif',
-    mp4: 'video/mp4',
-    m4v: 'video/mp4',
-    mov: 'video/quicktime',
-    webm: 'video/webm',
-  }),
-)
+const formats = new Map([
+  ...imageFormats,
+  ['mp4', 'video/mp4'],
+  ['m4v', 'video/mp4'],
+  ['mov', 'video/quicktime'],
+  ['webm', 'video/webm'],
+])
 export interface MediaLocations {
   folders: () => Partial<Record<ComputerSource, string>>
   isScreenshot?: (path: string) => boolean

@@ -87,7 +87,7 @@ test('Show Media is opt-in, watches direct files, opens a scaled preview, hides 
   const preview = p.getByRole('dialog', { name: 'Preview Image' })
   await expect(preview.locator('img:not(.blurred)')).toHaveJSProperty('naturalWidth', 864)
   await expect(preview.locator('header')).toHaveCSS('height', '46px')
-  await expect.poll(async () => Math.round((await preview.boundingBox())?.width ?? 0)).toBe(788)
+  await expect.poll(async () => Math.round((await preview.boundingBox())?.width ?? 0)).toBe(769)
   await d.snap(info.outputPath('media-preview.png'))
   await preview.hover()
   await p.mouse.wheel(300, 0)

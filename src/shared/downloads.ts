@@ -1,5 +1,6 @@
 import type { Download } from './types'
 import { hostOf } from './urls'
+import { imageFormats } from './libraryMedia'
 export interface DownloadFile {
   image?: string
   unavailable?: 'missing' | 'changed'
@@ -119,6 +120,12 @@ export function openableDownload(d: Pick<Download, 'path' | 'imported'>) {
     !d.imported &&
     /\.(?:txt|pdf|jpe?g|png|gif|webp|heic|avif|mov|mp4|m4v|mp3|wav|m4a|flac)$/i.test(d.path)
   )
+}
+
+export function imageDownload(d: Download) {
+  if (d.state !== 'completed' || d.imported || !d.path) return
+  const extension = /\.([a-z0-9]+)$/i.exec(d.path)?.[1]?.toLowerCase()
+  return extension && imageFormats.get(extension)
 }
 
 export function downloadFraction(d: Pick<Download, 'size' | 'bytes'>) {

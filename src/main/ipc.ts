@@ -11,6 +11,7 @@ import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
 import { extensionMenu } from './extensionMenu'
 import { downloadMenu } from './downloadMenu'
+import { libraryDownloadIcon, previewDownload } from './previewDownload'
 import { httpWarning } from './secureConnection'
 import { failedCertificate } from './failedCertificate'
 import { extensionMembershipChanged } from './extensionTabs'
@@ -108,7 +109,6 @@ import {
   controlDownload,
   downloadImages,
   recentFolder,
-  downloadIcon,
   downloadsDirectory,
   revertDownloadName,
 } from './downloads'
@@ -698,7 +698,8 @@ export function serveIPC(
     download: (ctx, { id, op, trayOrder }) => controlDownload(ctx, id, op, trayOrder),
     revertDownloadName: (ctx, id) => revertDownloadName(ctx, id),
     recentFolder,
-    downloadIcon,
+    downloadIcon: libraryDownloadIcon,
+    previewDownload,
     downloadImages: (ctx, { profileId, ids, namesOnly }) =>
       downloadImages(ctx, profileId, ids, namesOnly),
     permission: answerPermission,

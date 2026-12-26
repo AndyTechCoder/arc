@@ -1,3 +1,15 @@
+export const imageFormats = new Map(
+  Object.entries({
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+    avif: 'image/avif',
+    heic: 'image/heic',
+    heif: 'image/heif',
+  }),
+)
 export const mediaSources = {
   documents: 'Documents',
   desktop: 'Desktop',
@@ -25,7 +37,11 @@ export interface LibraryMedia {
 export type MediaRequest =
   | { op: 'read' | 'show' | 'stop' | 'resetHidden' }
   | { op: 'toggle'; source: MediaSource }
-  | { op: 'hide' | 'trash' | 'open' | 'showInFolder' | 'drag' | 'copy'; id: string; trayOrder?: number }
+  | {
+      op: 'hide' | 'trash' | 'open' | 'viewer' | 'showInFolder' | 'drag' | 'copy'
+      id: string
+      trayOrder?: number
+    }
 
 export const screenshotLifetime = 86_400_000
 export function recentScreenshots(files: LocalMedia[], now: number) {

@@ -587,20 +587,23 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: #0008;
+  background: #000b;
   z-index: 84;
+  app-region: no-drag;
 }
 .library:has(.media-layer) {
   z-index: 65;
 }
 .media-layer article {
-  width: 77%;
-  height: 75.5%;
+  /* The 1200 and 1728 pt windows leave about 10% + 25 pt on each side. */
+  width: calc(80% - 50px);
+  height: max(240px, calc(80% - 50px));
   overflow: hidden;
   display: flex;
   flex-direction: column;
   box-shadow: 0 12px 64px #0007;
-  border-radius: 13px;
+  border-radius: calc(16px * var(--continuous-scale));
+  corner-shape: var(--continuous);
   outline: none;
   background: #f8f8f8a8;
   backdrop-filter: blur(27px);
@@ -608,35 +611,60 @@
   --rgb: var(--panel-rgb);
 }
 .media-layer header {
+  background: #f8f8f8a8;
+  position: relative;
+  z-index: 1;
+  font-size: 14px;
   display: flex;
   gap: 4px;
   align-items: center;
   height: 46px;
-  padding: 0 11px;
+  padding: 0 8px 0 11px;
   flex: none;
+}
+.dark .media-layer header {
+  background: #06112b52;
+  color: #ffffffc4;
+}
+.media-layer header .icon-btn:first-child {
+  margin-right: 5px;
 }
 .media-layer header span {
   font-weight: 610;
-  margin-right: 8px;
+  margin-right: 5px;
 }
 .media-layer small {
-  color: var(--muted);
+  color: rgb(var(--rgb) / 0.41);
+  font-size: 14px;
   flex: none;
 }
 .media-layer .secondary {
-  height: 27px;
-  font-size: 12px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 590;
 }
 .media-layer article > div {
   flex: 1;
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  container-type: size;
   min-height: 0;
   display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 15px;
 }
-.media-layer img,
+.media-layer img:not(.blurred) {
+  width: min(100%, 100cqh * var(--image-ratio, 10));
+  height: min(100%, 100cqw / var(--image-ratio, 0.01));
+  object-fit: contain;
+  border-radius: 6px;
+  outline: 1px solid #fff1;
+  outline-offset: -1px;
+}
+.media-layer img.blurred,
 .media-layer video {
   width: 100%;
   height: 100%;
@@ -644,12 +672,14 @@
 }
 .media-layer img.blurred {
   position: absolute;
-  inset: 0;
+  inset: -46px 0 0;
+  height: calc(100% + 46px);
   z-index: -1;
   transform: scale(1.15);
   filter: blur(30px);
   object-fit: cover;
-  opacity: 0.7;
+  pointer-events: none;
+  opacity: 0.91;
 }
 .boost-list {
   padding: 0 8px 10px;
@@ -1043,7 +1073,8 @@
   background: #ffffff80;
 }
 .dark .media-layer header .secondary {
-  background: #596069b2;
+  background: #ffffff1f;
+  color: #ffffffed;
 }
 .media-layer header .secondary:hover {
   filter: brightness(1.08);

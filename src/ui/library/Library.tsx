@@ -4,7 +4,7 @@ import { ArchiveMark } from '../common/ArchiveMark'
 import { DialogSheet } from '../common/DialogSheet'
 import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft, Gift, Undo2, Trash2, X } from 'lucide-react'
-import { downloadMatches, type DownloadCursor } from '../../shared/downloads'
+import { imageDownload, downloadMatches, type DownloadCursor } from '../../shared/downloads'
 import type { ArchiveEntry, Download } from '../../shared/types'
 import { activePage, titleOf } from '../../shared/workspace'
 import {
@@ -21,6 +21,7 @@ import { SystemSymbol } from '../common/SystemSymbol'
 import { RailIcon } from './RailIcon'
 import { Favicon } from '../common/Icons'
 import { DownloadRow } from './DownloadRow'
+import { useMediaPreview } from './MediaPreview'
 import { execute } from '../browser/actions'
 import { focusContent, previewArchive, restoreEntry } from '../browser/navigation'
 import { ArchiveRows } from './ArchiveRows'
@@ -214,6 +215,15 @@ function DownloadList({ query, choices }: Filter) {
     const seen = new Set(recent.map((d) => d.id))
     return [...recent, ...older.filter((d) => !seen.has(d.id))]
   }, [s.downloads, choices, query, older])
+  const images = useMemo(() => items.filter(imageDownload), [items])
+  const { selected, select, preview, origin } = useMediaPreview(
+    images,
+    (item) => void request('downloadMenu', item.id).catch(notifyError),
+    ({ id, profileId }, op) => {
+      if (op === 'drag') void request('download', { id, op }).catch(notifyError)
+      else void request('previewDownload', { id, profileId, open: true }).catch(notifyError)
+    },
+  )
   useEffect(
     () =>
       window.arc.on('removeDownload', (id) => {
@@ -293,10 +303,13 @@ function DownloadList({ query, choices }: Filter) {
     )
   return (
     <>
-      <ArchiveRows items={items} day={day} label="Downloads">
-        {(item) => <DownloadRow item={item} />}
+      <ArchiveRows items={items} day={day} label="Downloads" selected={selected}>
+        {(item) => (
+          <DownloadRow item={item} preview={select} origin={selected === item.id ? origin : undefined} />
+        )}
       </ArchiveRows>
       {more}
+      {preview}
     </>
   )
 }

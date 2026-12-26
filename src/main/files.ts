@@ -3,6 +3,7 @@ import { readFile, stat, writeFile, unlink, mkdir } from 'node:fs/promises'
 import { unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Requests, ImportFile } from '../shared/bridge'
+import { openMedia } from './openMedia'
 import { cancelArchiveImport, previewArchive } from './archiveImport'
 import { previewChoices, cancelChoiceImport } from './commandImport'
 import { previewSettings, cancelSettings } from './preferenceImport'
@@ -169,6 +170,9 @@ export async function mediaAction(ctx: WindowContext, { id, op }: Requests['medi
           'image/png': new Blob([new Uint8Array(await readFile(path))], { type: 'image/png' }),
         }),
       ])
+      break
+    case 'viewer':
+      await openMedia(path)
       break
     case 'open':
       await shell.openPath(path)

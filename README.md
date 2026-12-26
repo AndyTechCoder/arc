@@ -154,6 +154,8 @@ When a site starts several downloads from one action, the first file can proceed
 
 Direct downloads go to **Library**. When the initial response is a file, the temporary tab closes and the transfer continues. Hover over **Library** for recent downloads. To include items from other apps, right-click **Library** and enable **Show Recent Items from Downloads on Hover** for the current Profile. The [folder option](docs/privacy.md#other-items-in-downloads) leaves the Downloads history unchanged.
 
+Click a finished image in **Library → Downloads** to preview it. Use ← and → to move through images in the filtered list, Escape to return, or **Open in Preview** on Mac. This works even when Media folders are off.
+
 Click a document or media transfer in the tray or **Library → Downloads** to set **Open when done** for that file. Click again to turn it off. Right-click a completed file to copy it for Finder, hide the entry or move the file to Trash. [Download actions](docs/privacy.md#download-actions) explains which transfers can open automatically and how the browser checks a file before moving it.
 
 With **Tidy Downloads** enabled, Arc Rebuilt can give automatically saved documents, media and ZIP files clearer names. Click the undo arrow above the Library icon to restore the original name. In Little Arc the arrow appears above the file at the bottom left. The feature ignores Save As and Incognito downloads. See [how it handles files](docs/privacy.md#tidy-features).

@@ -470,6 +470,10 @@ export interface Requests {
   revertDownloadName: [ID, boolean]
   recentFolder: [import('./downloads').FolderRequest, import('./downloads').FolderResult]
   downloadIcon: [ID, import('./downloads').DownloadFile | undefined]
+  previewDownload: [
+    { id: ID; profileId: ID; open?: boolean },
+    { mime: string; data: Uint8Array<ArrayBuffer> } | undefined,
+  ]
   downloadImages: [
     { profileId: ID; ids: ID[]; namesOnly?: boolean },
     { id: ID; image?: string; thumbnail?: boolean; modified?: number }[],
@@ -497,7 +501,7 @@ export interface Requests {
   copyPortrait: [Uint8Array, void]
   capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]
   libraryMedia: [import('./libraryMedia').MediaRequest, import('./libraryMedia').LibraryMedia]
-  media: [{ id: ID; op: 'copy' | 'open' | 'show' | 'save' | 'remove' | 'drag' }, void]
+  media: [{ id: ID; op: 'copy' | 'open' | 'viewer' | 'show' | 'save' | 'remove' | 'drag' }, void]
   extensions: [
     {
       profileId: ID

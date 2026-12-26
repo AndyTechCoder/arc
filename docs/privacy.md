@@ -289,6 +289,10 @@ The app stores switches and hashes for hidden file identities in `Media.json`. I
 
 ## Download actions
 
+Clicking a downloaded PNG, JPEG, GIF, WebP, AVIF or HEIF image opens a local preview. The arrows stay within the same Profile and the filtered set of loaded downloads. The browser checks the saved file version and image signature before reading it. A changed or missing file, a symbolic link or a record imported from Arc cannot supply a preview. The interface releases its temporary image URL when you change images or close the viewer. The Mac can draw small thumbnails from the same files for the list. Neither action enables access to Media folders.
+
+The viewer can open an image in Preview or a video in QuickTime Player on your Mac. Open from the file menu continues to use the default app. Only the image types listed above have in-place previews from Downloads. Some very large files and formats that need a native decoder may have no preview on other systems.
+
 **Automatic downloads** governs additional files from a site after the first download. A request may have already reached the server when this question appears. Chromium pauses those transfers and can buffer files in private system temporary directories. Approved transfers keep the original response. Declining, moving the page to another window or leaving while the prompt is open cancels the pending requests and discards their temporary files. Like other system temporary files, they can remain after an abrupt crash. The browser’s own Save As command has its own file picker.
 
 Quitting with a live or paused transfer asks whether to keep browsing. Closing an Incognito window asks about its own transfers. A cancelled quit, including a site asking you to stay, leaves downloads alone. Regular downloads can keep running after you close their window on Mac.
