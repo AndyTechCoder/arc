@@ -236,13 +236,26 @@ test('two Recent Tabs use the neutral Space palette and preserve the screenshot 
           deviceScaleFactor: scale,
         })
       await expect.poll(() => p.evaluate(() => devicePixelRatio)).toBe(scale)
-      await expect.poll(() => panel.boundingBox()).toEqual({ x: 314, y: 225, width: 395, height: 190 })
+      await expect
+        .poll(() => panel.boundingBox())
+        .toEqual({ x: 314, y: 225, width: scale === 2 ? 395.5 : 395, height: 190 })
       const image = cards.first().locator('img')
       await expect(image).toHaveCount(1)
       await expect
         .poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0))
         .toBe(true)
-      expect(await image.boundingBox()).toMatchObject({ x: 341.5, y: 253, width: 158, height: 105 })
+      expect(await image.boundingBox()).toMatchObject({
+        x: scale === 2 ? 342 : 341.5,
+        y: 253,
+        width: scale === 2 ? 157.5 : 158,
+        height: 105,
+      })
+      expect(await cards.first().locator('.preview-icon').boundingBox()).toMatchObject({
+        x: scale === 2 ? 344 : 343.5,
+        y: scale === 2 ? 370 : 370.5,
+        width: 16,
+        height: 16,
+      })
       expect(await cards.last().locator('.preview-icon').boundingBox()).toMatchObject({
         x: 525.5,
         y: scale === 2 ? 370 : 370.5,
@@ -273,8 +286,17 @@ test('two Recent Tabs use the neutral Space palette and preserve the screenshot 
               0,
               3,
             )
-          return { top: at(115, 49), bottom: at(115, 144), fill: at(252, 185) }
+          return {
+            top: at(115, 49),
+            bottom: at(115, 144),
+            fill: at(252, 185),
+            rim:
+              devicePixelRatio === 2
+                ? [816, 817, 818, 819, 820].map((x) => at(x / 2, 85)[0])
+                : undefined,
+          }
         }, png)
+        if (scale === 2) expect(sample.rim).toEqual([25, 77, 77, 25, 1])
         expect(sample.top[0] - sample.top[1]).toBeGreaterThan(65)
         for (const value of sample.bottom) expect(Math.abs(value - 34)).toBeLessThan(5)
         for (const value of sample.fill) expect(Math.abs(value - 55)).toBeLessThanOrEqual(2)

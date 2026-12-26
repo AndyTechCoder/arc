@@ -88,7 +88,7 @@ export function Switcher({ panel }: { panel: Selection }) {
   const [visible, show] = useState(false)
   const [images, setImages] = useState<Record<ID, string>>({})
   const [frame, measure] = useState({ w: innerWidth, h: innerHeight })
-  const { scale, x, y } = switcherSize(panel.ids.length, frame.w, frame.h)
+  const { scale, x, y } = switcherSize(panel.ids.length, frame.w, frame.h, devicePixelRatio)
   const { space } = current(state)
   const appearance = state.data.settings.appearance
   const highlight = switcherHighlight(
