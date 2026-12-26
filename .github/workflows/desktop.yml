@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check the Retina sidebar and measured Mac labels after calibration
+      - name: Measure the tuned Retina ink and verify extension review on a short Mac window
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test windowButtons.spec.ts sidebarDetails.spec.ts extensionManager.spec.ts -g 'windowButtons.spec.ts|a Retina sidebar|Site permissions groups|last Space fills|narrow sidebar' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test windowButtons.spec.ts sidebarDetails.spec.ts extensionManager.spec.ts sheets.spec.ts arcSwitch.spec.ts -g 'windowButtons.spec.ts|a Retina sidebar|Site permissions groups|last Space fills|narrow sidebar|Review in order|explicitly approved publisher|a local store page' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

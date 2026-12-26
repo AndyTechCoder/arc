@@ -169,6 +169,7 @@ export interface StoreUpdateStatus {
   version?: string
 }
 export interface ExtensionInfo {
+  nativeMessaging?: boolean
   keyword?: string
   historyAccess?: boolean
   topSitesAccess?: boolean
@@ -312,7 +313,15 @@ export type SheetRequest =
   | { id: string; kind: 'resubmit'; pageId: ID; guestId: number; origin: string }
   | { id: string; kind: 'quit' }
   | ({ id: string; kind: 'profileMove' } & ProfileMove)
-  | { id: string; kind: 'install'; name: string; icon?: string; access: string[]; guestId: number }
+  | {
+      id: string
+      kind: 'install'
+      name: string
+      icon?: string
+      access: string[]
+      nativeMessaging?: boolean
+      guestId: number
+    }
 export type SheetChoice = 'cancel' | 'accept' | 'suppress'
 export const sheetActionDelay = 500
 export function delayedSheet(sheet: SheetRequest) {

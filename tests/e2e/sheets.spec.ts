@@ -275,6 +275,7 @@ test('a local store page shows the full permission list, delays Add and drops a 
       ...(access
         ? {
             permissions: ['activeTab', 'storage'],
+            optional_permissions: ['nativeMessaging'],
             host_permissions: Array.from({ length: 47 }, (_, i) => 'https://site-' + i + '.example/*'),
             content_scripts: [
               {
@@ -307,9 +308,20 @@ test('a local store page shows the full permission list, delays Add and drops a 
   await attempt(true)
   const access = card.locator('li')
   await expect(access).toHaveCount(50)
+  await expect(card).toContainText('Arc Rebuilt doesn’t support native messaging')
   await expect(access.last()).toHaveText('https://only-in-scripts.example/*')
   await expect(add).toBeEnabled()
   await d.snap(info.outputPath('install-permissions.png'))
+  const win = await d.app.browserWindow(d.page)
+  await win.evaluate((w) => w.setContentSize(582, 460))
+  await win.dispose()
+  await expect.poll(() => d.page.evaluate(() => innerHeight)).toBeLessThanOrEqual(480)
+  await expect.poll(() => card.evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0)
+  await expect(add).toBeInViewport({ ratio: 1 })
+  await expect(
+    card.getByText('Arc Rebuilt doesn’t support native messaging', { exact: false }),
+  ).toBeInViewport({ ratio: 1 })
+  await d.snap(info.outputPath('install-short.png'))
   await d.guest("location.href='/detail/left';true")
   await expect(card).toHaveCount(0)
   await expect.poll(() => d.guest('location.pathname')).toBe('/detail/left')

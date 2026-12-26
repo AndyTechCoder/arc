@@ -1178,8 +1178,17 @@
   .mac .new-tab-label {
     translate: 0 0.5px;
   }
+  .mac .side-row.folder,
+  .mac .side-row.new-tab,
   .mac .side-row.tab:not(.developer, .pull-row) .row-title {
-    -webkit-text-stroke-width: 0.1px;
+    letter-spacing: -0.005em;
+  }
+  .mac .side-row.folder {
+    font-weight: 620;
+  }
+  .mac .side-row.tab:not(.developer, .pull-row) .row-title {
+    font-weight: 415;
+    -webkit-text-stroke-width: 0.06px;
   }
   .app .side-row.new-tab {
     --new-tab-stroke: 1.7;
@@ -1188,7 +1197,7 @@
     transform: translateY(-0.45px);
   }
   .mac .side-row.new-tab {
-    font-weight: 455;
+    font-weight: 425;
   }
 }
 /* A 1× panel snaps the same SF glyphs to whole pixels. The Space

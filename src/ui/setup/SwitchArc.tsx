@@ -1,12 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
-  BadgeCheck,
   BookOpen,
   Check,
   ChevronRight,
   CircleAlert,
-  ExternalLink,
   FileText,
   GitPullRequest,
   Folder,
@@ -15,7 +13,6 @@ import {
   LockKeyhole,
   MapPin,
   PanelsTopLeft,
-  Puzzle,
   ShieldCheck,
   Star,
 } from 'lucide-react'
@@ -43,7 +40,7 @@ import { switchChanges } from '../../shared/arcPreferences'
 import { littleShortcut } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
 import { SymbolMark } from '../common/SymbolMark'
-import { openURL } from '../browser/navigation'
+import { ReviewExtensions } from './ReviewExtensions'
 import { locate } from '../../shared/workspace'
 import { dismiss, get, isMac, present, request, useUI } from '../store'
 import { chooseCollection, saveCollection } from '../tools/importEasels'
@@ -570,8 +567,6 @@ function Receipt({
   useEffect(() => {
     if (notice) status.current?.scrollIntoView({ block: 'nearest' })
   }, [notice])
-  type InstallState = Record<string, 'off' | 'on'>
-  const [installed, mark] = useState<InstallState>({})
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -579,32 +574,6 @@ function Receipt({
       alive.current = false
     }
   }, [])
-  const [checking, check] = useState('')
-  const [expanded, expand] = useState('')
-  useEffect(() => {
-    if (!expanded) return
-    let active = true
-    const refresh = async () => {
-      try {
-        const items = await request('extensions', { profileId: expanded, op: 'list', manager: true })
-        if (active)
-          mark((list) => {
-            const next = { ...list }
-            for (const key of Object.keys(next)) if (key.startsWith(expanded)) delete next[key]
-            for (const e of items) next[expanded + e.id] = e.disabled ? 'off' : 'on'
-            return next
-          })
-      } catch {}
-    }
-    void refresh()
-    const off = window.arc.on('extensionsChanged', (profile) => {
-      if (profile === expanded) void refresh()
-    })
-    return () => {
-      active = false
-      off()
-    }
-  }, [expanded])
   const p = report.profiles.find((p) => p.id === id)!
   const data = useUI((s) => s.data)
   const remaining = useMemo(() => remainingDocuments(data, id), [data, id])
@@ -679,42 +648,6 @@ function Receipt({
       working(false)
     }
   }
-  const pendingExtensions = p.extensions.filter((e) => e.store && !installed[id + e.id])
-  async function reviewExtensions(ids: string[]) {
-    if (busy) return
-    warn('')
-    inform('')
-    working(true)
-    try {
-      let n = 0
-      // Only request the next package after the current native dialog
-      // succeeds. Cancelling or closing the receipt ends the sequence.
-      for (const ext of ids) {
-        if (!alive.current) break
-        check(ext)
-        const result = await request('switchArc', {
-          op: 'extension',
-          ticket: report.id,
-          profileId: id,
-          id: ext,
-        })
-        if (result.stage === 'error') warn(result.message)
-        if (result.stage !== 'installed') break
-        mark((list) => ({ ...list, [id + ext]: result.disabled ? 'off' : 'on' }))
-        n++
-        inform(
-          ids.length > 1
-            ? n + ' of ' + ids.length + ' extensions installed.'
-            : result.name + (result.disabled ? ' is installed and off.' : ' is installed.'),
-        )
-      }
-    } catch {
-      warn('Couldn’t open the extension review. Try again in a regular browser window.')
-    } finally {
-      working(false)
-      check('')
-    }
-  }
   async function follow(task: 'easels' | 'passwords' | 'addresses') {
     if (busy) return
     working(true)
@@ -748,7 +681,6 @@ function Receipt({
       warn('Couldn’t open this item. Try again in a regular browser window.')
     } finally {
       working(false)
-      check('')
     }
   }
   return (
@@ -899,89 +831,14 @@ function Receipt({
             </button>
           )
         })}
-        {p.extensions.length > 0 && (
-          <details key={p.id} onToggle={(e) => expand(e.currentTarget.open ? p.id : '')}>
-            <summary>
-              <Puzzle size={17} />
-              <span>
-                Extensions ({p.extensions.length})
-                <small>Review access and reinstall from the Chrome Web Store</small>
-              </span>
-              <ChevronRight size={14} />
-            </summary>
-            <p className="switch-extension-info">
-              Review requests a signed package from Google using the extension ID. Each needs your
-              approval. Extensions that were off stay off. Data and sign-ins stay in Arc.
-            </p>
-            {pendingExtensions.length > 1 && (
-              <div>
-                <span>
-                  Review in order<small>Cancel any prompt to stop.</small>
-                </span>
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => reviewExtensions(pendingExtensions.map((e) => e.id))}
-                >
-                  Review {pendingExtensions.length}…
-                </button>
-              </div>
-            )}
-            {p.extensions.map((e) => (
-              <div key={e.id}>
-                <span>
-                  <strong className="truncate">{e.name}</strong>
-                  <small>
-                    {[
-                      e.pinned && 'Pinned',
-                      e.openPanel && 'Opens side panel',
-                      !e.enabled && 'Was disabled',
-                      e.store ? e.version : 'Install manually',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </small>
-                </span>
-                {e.store && (
-                  <button
-                    title="Open in Chrome Web Store"
-                    aria-label={'Store page for ' + e.name}
-                    disabled={busy}
-                    onClick={() => {
-                      const target =
-                        get().data.spaces.find((s) => s.id === p.spaceId && s.profileId === p.id) ??
-                        get().data.spaces.find((s) => s.profileId === p.id)
-                      if (!target) return warn('This Profile has no Spaces.')
-                      dismiss()
-                      openURL('https://chromewebstore.google.com/detail/' + e.id, {
-                        destination: { spaceId: target.id, zone: 'today' },
-                      })
-                    }}
-                  >
-                    <ExternalLink size={14} />
-                  </button>
-                )}
-                {installed[id + e.id] ? (
-                  installed[id + e.id] === 'off' ? (
-                    <small aria-label="Installed and off">Off</small>
-                  ) : (
-                    <BadgeCheck aria-label="Installed" size={18} />
-                  )
-                ) : (
-                  e.store && (
-                    <button
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() => reviewExtensions([e.id])}
-                    >
-                      {checking === e.id ? 'Checking…' : 'Review…'}
-                    </button>
-                  )
-                )}
-              </div>
-            ))}
-          </details>
-        )}
+        <ReviewExtensions
+          ticket={report.id}
+          profile={p}
+          busy={busy}
+          working={working}
+          warn={warn}
+          inform={inform}
+        />
       </section>
       <Warning>{error}</Warning>
       <p className="switch-fine">

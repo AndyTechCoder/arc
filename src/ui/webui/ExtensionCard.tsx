@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronRight, ExternalLink, RotateCw, Settings } from 'lucide-react'
+import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
 import type { ExtensionInfo, Requests } from '../../shared/bridge'
 import type { Profile } from '../../shared/types'
 import { request } from '../store'
@@ -271,6 +272,7 @@ export function ExtensionDetails(props: ExtensionControls) {
           'No special permissions'
         )}
       </Info>
+      {item.nativeMessaging && <Info label="Desktop app">{nativeMessagingNotice}</Info>}
       {item.historyAccess !== undefined && (
         <div className="ex-detail-section">
           <ExtensionSwitch

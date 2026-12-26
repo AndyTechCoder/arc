@@ -3,6 +3,7 @@ import { timePeriod } from '../../shared/browsingData'
 import { readRestrictions } from './restrictions'
 import { customSearch } from './engines'
 import { profileKey } from '../../shared/transfer'
+import { requestsNativeMessaging } from '../../shared/extensionCompatibility'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
 import { type SwitchExtension } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
@@ -178,6 +179,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       pinned: order.has(id),
       store,
       ...(row.open_side_panel_on_icon_click === true && { openPanel: true }),
+      ...(requestsNativeMessaging(manifest) && { nativeMessaging: true }),
     })
     if (result.length >= 256) {
       files.problem(directory + ' · Only the first 256 extensions were listed.')

@@ -1920,3 +1920,11 @@ The usual manager keeps its two navigation items. In this build, extension Detai
 ### 0.38.0 · Retina sidebar with the Toolbar on
 
 [The 228 pt sidebar](https://github.com/crabrowser/cra/issues/2290) has four 47 pt Favorites beginning at y = 44. The three folders and current tab have centers at 158, 199, 240 and 339 pt. Using a 46 pt header with and without the address moved all four rows down by 2 pt. The toolbar layout now keeps the same control centers above a shorter header. The ChatGPT Favorite uses the local Command Bar mark at 14 pt. The browser check measures rendered title color and all four centers with two device pixels per point.
+
+The two original Gmail marks have their centers 110 points apart. The regression test measures the light in all four symbols over the tile background, including the calendar date. A centered layout rectangle alone can hide a one-pixel error when Chromium rounds an SVG inside an odd-width tile. The two folding faces of a folder share the same 18-point drawing grid.
+
+### 0.38.0 · Extension review during Switch
+
+The saved extension list and a fresh package can declare different permissions. The switch labels requests for native messaging on the saved list and evaluates the new package independently at review time. Electron’s [supported extension APIs](https://github.com/electron/electron/blob/v45.8.2/docs/api/extensions.md#chromeruntime) do not provide this desktop integration. The warning also appears on Web Store installs, update prompts and extension Details.
+
+A [three-package test](../tests/e2e/arcSwitch.spec.ts) exercises an unavailable package, cancellation, an extension that must stay off and a successful install. Each request waits for the previous approval. Selection changes and retry flags stay in memory and remain separate by Profile.

@@ -73,3 +73,20 @@ test('adding or changing a scoped keyword requires a review, dropping it does no
   assert.deepEqual(additionalAccess(keyword('go'), keyword('GO')), [])
   assert.deepEqual(additionalAccess(keyword('go'), {}), [])
 })
+
+test('native messaging warnings match only exact required or optional API declarations', () => {
+  for (const field of ['permissions', 'optional_permissions']) {
+    assert.equal(manifestAccess({ [field]: ['nativeMessaging'] }).nativeMessaging, true)
+    for (const value of [
+      'nativeMessaging',
+      ['nativeMessagingProxy'],
+      [null],
+      ['https://nativeMessaging/*'],
+    ])
+      assert.equal(manifestAccess({ [field]: value }).nativeMessaging, undefined)
+  }
+  assert.equal(manifestAccess({ host_permissions: ['nativeMessaging'] }).nativeMessaging, undefined)
+  assert.deepEqual(additionalAccess({}, { optional_permissions: ['nativeMessaging'] }), [
+    'Optional permission · nativeMessaging',
+  ])
+})

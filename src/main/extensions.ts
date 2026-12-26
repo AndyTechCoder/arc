@@ -1,3 +1,4 @@
+import { requestsNativeMessaging } from '../shared/extensionCompatibility'
 import { shortcutAccess } from './extensionAccess'
 import { askApplication } from './browserQuestions'
 import { resources } from './extensionResources'
@@ -182,6 +183,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
           icon:
             icon?.isEmpty() === false ? icon.resize({ width: 128, height: 128 }).toDataURL() : undefined,
           access: [...access].map(clean),
+          nativeMessaging: requestsNativeMessaging(manifest),
         },
         guest,
       )

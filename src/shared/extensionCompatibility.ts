@@ -1,0 +1,10 @@
+// Review the saved and fresh manifests independently. A publisher can
+// change either list between the last Arc launch and the store download.
+export function requestsNativeMessaging(manifest: Record<string, unknown>) {
+  return [manifest.permissions, manifest.optional_permissions].some(
+    (list) => Array.isArray(list) && list.includes('nativeMessaging'),
+  )
+}
+
+export const nativeMessagingNotice =
+  'Arc Rebuilt doesn’t support native messaging. Features that connect to a companion desktop app may be unavailable.'

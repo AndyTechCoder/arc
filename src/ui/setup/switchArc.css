@@ -480,6 +480,21 @@
   margin: 0 12px 12px 40px;
   font-size: 12px;
 }
+.switch-extension-row > .checkbox {
+  flex: 1;
+  min-width: 0;
+}
+.switch-follow details > .switch-extension-row:has(> .checkbox) {
+  padding-left: 18px;
+}
+.switch-extension-row small {
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.switch-follow .switch-retry {
+  color: var(--ui);
+  font-weight: 550;
+}
 .switch-follow [aria-label='Installed'] {
   color: #24945e;
 }
