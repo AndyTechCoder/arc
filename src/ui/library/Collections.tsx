@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, FileText, PenLine, Plus } from 'lucide-react'
 import type { Boost, Easel, Note } from '../../shared/types'
 import { tabById, tabsIn } from '../../shared/workspace'
@@ -75,6 +75,45 @@ async function docMenu(doc: Easel | Note) {
     }).catch(notifyError)
 }
 
+type Progress = { task: AbortController; title: string; index: number; total: number }
+
+function SavingEasels({ task, title, index, total }: Progress) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  return (
+    <dialog
+      ref={dialog}
+      className="saving-easels"
+      aria-labelledby="saving-easels-heading"
+      onCancel={(e) => {
+        e.preventDefault()
+        task.abort()
+      }}
+    >
+      <EaselIcon size={34} />
+      <strong id="saving-easels-heading">Saving your Easels…</strong>
+      <div className="row">
+        <span className="truncate">
+          {title
+            ? 'Exporting “' + title + '”'
+            : index === total
+              ? 'Preparing ZIP…'
+              : 'Gathering your Easels…'}
+        </span>
+        <span>
+          {index} of {total}
+        </span>
+      </div>
+      <progress max={total} value={index} aria-label="Easels exported" />
+      <button onClick={() => task.abort()}>Cancel</button>
+    </dialog>
+  )
+}
+
 export function Documents({ query }: { query: string }) {
   const s = useUI()
   const profile = current(s).profile.id
@@ -85,15 +124,23 @@ export function Documents({ query }: { query: string }) {
     (doc.title + ' ' + (doc.type === 'note' ? doc.body : '')).toLowerCase().includes(query),
   )
   const easels = docs.filter((doc): doc is Easel => doc.type === 'easel')
-  const [exporting, setExport] = useState(false)
+  const [exporting, setExport] = useState<Progress>()
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [profile])
   async function save() {
-    setExport(true)
+    if (pending.current) return
+    const task = new AbortController()
+    pending.current = task
+    const report = (title: string, index: number, total: number) =>
+      setExport({ task, title, index, total })
+    report('', 0, easels.length)
     try {
-      await exportCollection(easels)
+      await exportCollection(easels, { signal: task.signal, report })
     } catch (e) {
-      notifyError(e)
+      if (!task.signal.aborted) notifyError(e)
     } finally {
-      setExport(false)
+      setExport(undefined)
+      pending.current = null
     }
   }
   return (
@@ -112,7 +159,8 @@ export function Documents({ query }: { query: string }) {
         <div className="easel-export">
           <EaselIcon size={23} />
           <strong>Your Easels are yours to keep</strong>
-          <button className="export-all" onClick={() => void save()} disabled={exporting}>
+          {exporting && <SavingEasels {...exporting} />}
+          <button className="export-all" onClick={() => void save()} disabled={!!exporting}>
             <Download size={14} />
             {exporting ? 'Preparing…' : 'Export All Easels'}
           </button>

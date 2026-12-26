@@ -316,3 +316,40 @@ test('viewer recovery needs exactly one Arc JSON data block and never treats exe
     /Duplicate/,
   )
 })
+
+test('export gallery rows restore dates and sharing only for unambiguous sibling boards', () => {
+  const row = (folder: string) =>
+    '<li data-created="1546300800.5" data-edited="1700000000000" data-shared="true"><a class="row" href="' +
+    folder +
+    '/index.html">Board</a></li>'
+  const result = zip({
+    'My export/index.html': strToU8(
+      '<ul>' +
+        [
+          row('Winter%20trip'),
+          row('With%20dates'),
+          row('Duplicate'),
+          row('Duplicate'),
+          row('..%2FOther'),
+        ].join('') +
+        '</ul>',
+    ),
+    'My export/Winter trip/easel.json': encoded({ title: 'January', objects: [] }),
+    'My export/With dates/easel.json': encoded({
+      title: 'My plan',
+      objects: [],
+      updated: 1600000000000,
+      shared: false,
+    }),
+    'My export/Duplicate/easel.json': encoded({ title: 'Duplicate', objects: [] }),
+    'Other/easel.json': encoded({ title: 'No matching metadata', objects: [] }),
+  })
+  const [first, second, third, fourth] = result.documents
+  assert.equal(first.created, 1546300800500)
+  assert.equal(first.updated, 1700000000000)
+  assert.equal(first.wasShared, true)
+  assert.equal(second.updated, 1600000000000)
+  assert.equal(second.wasShared, undefined)
+  assert.equal(third.created, undefined)
+  assert.equal(fourth.wasShared, undefined)
+})

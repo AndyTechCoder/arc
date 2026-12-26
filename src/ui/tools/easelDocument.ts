@@ -4,7 +4,7 @@ import { elements, headingId } from '../../shared/easel'
 import type { Easel, EaselObject, ID, Workspace } from '../../shared/types'
 import { get, patchWorkspace, request, toast } from '../store'
 import { loadImage, illustrations, drawEasel } from './easelDrawing'
-import { bounds, webpage } from './publish'
+import { bounds, exportWebPage } from './publish'
 
 export function rename(data: Workspace, id: ID, name: string) {
   const doc = data.docs[id]
@@ -156,14 +156,13 @@ export async function easelPNG(doc: Easel, max = 8192) {
   return canvas.toDataURL('image/png')
 }
 export async function exportEasel(doc: Easel, html = false) {
+  if (html) return exportWebPage(doc)
   const url = await easelPNG(doc)
   const name = doc.title || 'Untitled Easel'
-  if (html) await request('saveFile', { name: name + '.html', data: webpage(doc, url) })
-  else
-    await request('saveFile', {
-      name: name + '.png',
-      data: Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0)),
-    })
+  await request('saveFile', {
+    name: name + '.png',
+    data: Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0)),
+  })
 }
 export async function importImage(file: File) {
   return imageInfo(await storePicture(file, 3200))

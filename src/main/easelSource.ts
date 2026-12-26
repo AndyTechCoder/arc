@@ -1,3 +1,4 @@
+import { galleryMetadata, type BoardMetadata } from '../shared/easelGallery'
 import { lstat, open, opendir, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -12,9 +13,44 @@ import {
   embeddedEasel,
   namedPictures,
   readableEasel,
+  viewerData,
   type EaselInput,
   type LooseBoard,
 } from '../shared/easelArchive'
+
+// Single-page exports contain a separate, inert map of the local PNGs.
+// Only decode images the validated document actually uses. A standalone
+// export must never resolve a missing image against a neighboring folder.
+function bundledPictures(body: string, names: Set<string>) {
+  const selected: [string, Uint8Array][] = []
+  let raw: unknown
+  try {
+    raw = JSON.parse(body)
+  } catch {
+    return selected
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return selected
+  if (names.size >= MAX_FILES) throw Error('Too many pictures in this Easel.')
+  for (const name of names) {
+    if (!Object.hasOwn(raw, name)) continue
+    const encoded = (raw as Record<string, unknown>)[name]
+    if (
+      typeof encoded !== 'string' ||
+      encoded.length > 4 * Math.ceil(MAX_IMAGE / 3) ||
+      !encoded.startsWith('iVBORw0KGgo') ||
+      !/^[a-zA-Z0-9+/]+=*$/.test(encoded)
+    )
+      continue
+    const bytes = Buffer.from(encoded, 'base64')
+    if (
+      bytes.byteLength <= MAX_IMAGE &&
+      bytes.byteLength >= 8 &&
+      bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
+    )
+      selected.push([name, new Uint8Array(bytes)])
+  }
+  return selected
+}
 
 // The chosen root can live under a macOS alias such as /var. Resolve its
 // ancestors once. Never follow links within it or read a file that was
@@ -67,6 +103,7 @@ class Collection {
   private count = 0
   private json = 0
   readonly boards: LooseBoard[] = []
+  private labels = new Map<string, BoardMetadata>()
 
   private async read(path: string, max: number, selected = false) {
     const stat = await lstat(path).catch(() => undefined)
@@ -83,16 +120,24 @@ class Collection {
     return regular(path, stat.size, selected)
   }
 
-  async board(dir: string, selection?: string) {
+  async board(dir: string, selection?: string, collectionRoot = false) {
     const html = selection && /\.html?$/i.test(selection)
     let data = html
       ? undefined
       : await this.read(selection ?? join(dir, 'easel.json'), MAX_JSON, !!selection)
     let recovered = false
+    let bundle: string | undefined
     if ((!selection || html) && !readableEasel(data)) {
-      const page = await this.read(selection ?? join(dir, 'index.html'), MAX_VIEWER, !!selection)
-      const copy = page && embeddedEasel(page)
-      if (copy) {
+      const page = await this.read(
+        selection ?? join(dir, 'index.html'),
+        selection ? MAX_ARCHIVE : MAX_VIEWER,
+        !!selection,
+      )
+      const source = page && new TextDecoder().decode(page)
+      const copy = source && embeddedEasel(source)
+      if (collectionRoot && source && !copy) this.labels = galleryMetadata(source)
+      if (copy && source) {
+        bundle = viewerData(source, 'easel-pictures')
         data = copy
         recovered = true
       }
@@ -105,7 +150,7 @@ class Collection {
       selection && !/^(?:index\.html?|easel\.json)$/i.test(basename(selection))
         ? basename(selection)
         : basename(dir)
-    const board: LooseBoard = { name, data, recovered }
+    const board: LooseBoard = { name, data, recovered, metadata: this.labels.get(name) }
     this.boards.push(board)
     let raw: unknown
     try {
@@ -115,6 +160,10 @@ class Collection {
       return true
     }
     const pictures = namedPictures(raw)
+    if (bundle !== undefined) {
+      board.images = bundledPictures(bundle, pictures)
+      return true
+    }
     if (!pictures.size || !(await folder(join(dir, 'images')))) return true
     board.images = []
     for (const key of pictures) {
@@ -132,7 +181,7 @@ export async function readEaselSource(selected: string): Promise<EaselInput> {
   if (await folder(path)) {
     // The exported layout is <collection>/<board>/easel.json. A selected
     // board folder stands alone. No recursive search or viewer execution.
-    if (!(await collection.board(path))) {
+    if (!(await collection.board(path, undefined, true))) {
       const names: string[] = []
       let scanned = 0
       for await (const entry of await opendir(path)) {

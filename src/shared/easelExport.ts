@@ -112,7 +112,9 @@ export function portableBoard(doc: Easel, images: ReadonlyMap<string, string>) {
   if (title) objects.push(entry(title, -1))
   return {
     title: doc.title,
+    created: doc.created,
     updated: doc.updated,
+    shared: doc.wasShared || undefined,
     palette: doc.palette ?? 'vibrant',
     guides: doc.guides,
     thumbnail: doc.thumbnail ? doc.objects.findIndex((o) => o.id === doc.thumbnail) : undefined,

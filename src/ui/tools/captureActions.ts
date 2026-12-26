@@ -50,6 +50,7 @@ export async function sendToEasel(image: string, page: Page, id?: string, layout
     type: 'easel',
     id: docId,
     title: 'Untitled Easel',
+    created: Date.now(),
     updated: Date.now(),
     profileId,
     objects: [],

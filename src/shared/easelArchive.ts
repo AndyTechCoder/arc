@@ -5,6 +5,7 @@ import type { Easel, EaselObject, ID } from './types'
 import { documentSource } from './documentLinks'
 import { webURL } from './urls'
 import { readFormats } from './easelText'
+import { galleryMetadata, type BoardMetadata } from './easelGallery'
 import { videoPlayer } from './easelEmbed'
 
 // Archives are untrusted. Import data only. No scripts, pages, local IDs,
@@ -22,6 +23,7 @@ export interface LooseBoard {
   data: Uint8Array
   images?: [string, Uint8Array][]
   recovered?: boolean
+  metadata?: BoardMetadata
 }
 
 export type EaselInput = (LooseBoard & { zip: boolean }) | { name: string; boards: LooseBoard[] }
@@ -217,6 +219,8 @@ function parseDocument(
     id: id(),
     title,
     profileId,
+    created: finite(d.created) && d.created > 0 && d.created <= Date.now() ? d.created : undefined,
+    wasShared: d.shared === true || undefined,
     updated: bounded(d.updated, 0, Date.now(), Date.now()),
     palette: d.palette === 'chill' || (original && d.palette !== 'vibrant') ? 'chill' : 'vibrant',
     objects: [],
@@ -266,16 +270,21 @@ function parseDocument(
 // Arc 1.178.2's EaselExportViewer.html includes a second copy of the
 // document. Read only the non-executable JSON element. Never instantiate
 // a DOM, interpret JS or CSS, or fetch anything named in the markup.
-export function embeddedEasel(bytes: Uint8Array) {
-  if (bytes.byteLength > MAX_VIEWER) return
-  const html = strFromU8(bytes)
-  const tag = '<script id="easel-data" type="application/json">'
+export function viewerData(html: string, id: 'easel-data' | 'easel-pictures') {
+  const tag = '<script id="' + id + '" type="application/json">'
   const start = html.indexOf(tag)
   if (start < 0 || html.indexOf(tag, start + tag.length) !== -1) return
   const end = html.indexOf('</script>', start + tag.length)
   if (end < 0) return
   const text = html.slice(start + tag.length, end).trim()
   if (!text.startsWith('{') || !text.endsWith('}')) return
+  return text
+}
+
+export function embeddedEasel(bytes: Uint8Array | string) {
+  if (bytes.length > MAX_ARCHIVE) return
+  const text = viewerData(typeof bytes === 'string' ? bytes : strFromU8(bytes), 'easel-data')
+  if (!text || text.length > MAX_JSON) return
   const data = new TextEncoder().encode(text)
   return readableEasel(data) ? data : undefined
 }
@@ -289,7 +298,7 @@ export function readableEasel(data: Uint8Array | undefined) {
   }
 }
 
-function files(input: EaselInput, recovered: Set<string>) {
+function files(input: EaselInput, recovered: Set<string>, labels: Map<string, BoardMetadata>) {
   if ('boards' in input || !input.zip) {
     const boards = 'boards' in input ? input.boards : [input]
     const entries = new Map<string, Uint8Array>()
@@ -301,6 +310,7 @@ function files(input: EaselInput, recovered: Set<string>) {
       const name = root + 'easel.json'
       entries.set(name, board.data)
       if (board.recovered) recovered.add(name)
+      if (board.metadata) labels.set(name, board.metadata)
       size += board.data.byteLength
       for (const [key, image] of board.images ?? []) {
         if (imagePath(key) !== key || image.byteLength > MAX_IMAGE) continue
@@ -383,8 +393,17 @@ function files(input: EaselInput, recovered: Set<string>) {
       },
     })
     for (const [viewer, markup] of Object.entries(copies)) {
-      const body = embeddedEasel(markup)
-      if (!body) continue
+      const raw = strFromU8(markup)
+      const body = embeddedEasel(raw)
+      if (!body) {
+        const base = viewer.slice(0, viewer.lastIndexOf('/') + 1)
+        for (const [folder, metadata] of galleryMetadata(raw)) {
+          const dir = base + folder + '/'
+          const file = boards.get(dir) ?? dir + 'easel.json'
+          labels.set(file, metadata)
+        }
+        continue
+      }
       const key = needed.get(viewer)!
       entries.set(key, body)
       recovered.add(key)
@@ -394,7 +413,8 @@ function files(input: EaselInput, recovered: Set<string>) {
 }
 export function readCollection(input: EaselInput, profileId: ID): ImportedEasels {
   const recovered = new Set<string>()
-  const entries = files(input, recovered)
+  const labels = new Map<string, BoardMetadata>()
+  const entries = files(input, recovered, labels)
   const stats: ImportedEasels = { documents: [], images: [], missing: 0, skipped: 0, flattened: 0 }
   const seen = new Map<string, string>()
   let total = 0,
@@ -430,6 +450,8 @@ export function readCollection(input: EaselInput, profileId: ID): ImportedEasels
       continue
     }
     const fallback = dir.split('/').at(-2) ?? input.name.replace(/\.(?:zip|json)$/i, '')
+    const meta = labels.get(name)
+    if (meta) raw = { ...meta, ...dict(raw) }
     const doc = parseDocument(raw, fallback, profileId, asset, stats)
     if (!doc) {
       stats.skipped++

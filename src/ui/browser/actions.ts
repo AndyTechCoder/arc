@@ -245,7 +245,10 @@ export function makeDocument(type: 'note' | 'easel', split = false) {
   const title = type === 'note' ? 'Untitled Note' : 'Untitled Easel'
   const base = { id, title, profileId: current().profile.id, updated: Date.now() }
   patchWorkspace((data) => {
-    data.docs[id] = type === 'note' ? { ...base, type, body: '' } : { ...base, type, objects: [] }
+    data.docs[id] =
+      type === 'note'
+        ? { ...base, type, body: '' }
+        : { ...base, type, created: base.updated, objects: [] }
   })
   openURL('arc://' + type + '/' + id, {
     title,

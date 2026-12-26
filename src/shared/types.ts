@@ -387,6 +387,8 @@ export type EaselObject = {
 
 export type Easel = {
   arcSource?: string
+  created?: number
+  wasShared?: boolean
   id: ID
   type: 'easel'
   title: string

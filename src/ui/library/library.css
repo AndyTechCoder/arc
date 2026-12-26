@@ -581,6 +581,58 @@
   background: var(--paper);
   font-weight: 600;
 }
+.saving-easels {
+  color: var(--ink);
+  background: var(--paper);
+  width: min(355px, 85vw);
+  border: 1px solid #8884;
+  border-radius: 20px;
+  padding: 21px;
+  box-shadow: 0 16px 48px #0003;
+}
+.saving-easels[open] {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.saving-easels::backdrop {
+  background: #0002;
+}
+.saving-easels > svg {
+  color: #ff4173;
+}
+.saving-easels > strong {
+  font-size: 15px;
+}
+.saving-easels > .row {
+  grid-column: 1/-1;
+  gap: 15px;
+  min-width: 0;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.saving-easels .row span:last-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.saving-easels progress {
+  grid-column: 1/-1;
+  width: 100%;
+  height: 8px;
+  accent-color: AccentColor;
+}
+.saving-easels button {
+  grid-column: 1/-1;
+  justify-self: end;
+  font-size: 13px;
+  border-radius: 7px;
+  min-width: 78px;
+  padding: 5px 14px;
+  background: var(--tile-fill);
+  box-shadow: 0 1px 3px #0002;
+}
+.saving-easels button:hover,
 .document-links button:hover,
 .export-all:hover {
   background: var(--pressed-fill);
