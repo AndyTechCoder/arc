@@ -351,6 +351,21 @@ test('Peek follows the measured springs and returns to the exact link in the uns
   expect((near.page.x - original.x) / 9).toBeCloseTo(0.957, 2)
   expect(near.tools.opacity).toBe(1)
   expect(rest.page.opacity).toBeCloseTo(0.3, 3)
+  const checkBounds = (frame: typeof early) => {
+    const { width, height, y } = frame.link
+    const u = (width - start.link.width) / (rest.link.width - start.link.width)
+    const center = (b: typeof frame.link) => b.y + b.height / 2
+    const mix = (a: number, b: number) => a + u * (b - a)
+    const ratio = mix(start.link.height / start.link.width, rest.link.height / rest.link.width)
+    expect(Math.abs(height - width * ratio)).toBeLessThan(0.65)
+    expect(Math.abs(y + height / 2 - mix(center(start.link), center(rest.link)))).toBeLessThan(0.65)
+    expect(frame.shadow.y).toBeCloseTo(y, 1)
+    expect(frame.shadow.height).toBeCloseTo(height, 1)
+    expect(frame.card.y).toBeCloseTo(y, 1)
+    expect(frame.card.width).toBeCloseTo(width, 1)
+  }
+  checkBounds(early)
+  checkBounds(near)
   const over = await sample(245)
   expect((over.card.x - link.x) / (rest.card.x - link.x)).toBeCloseTo(1.0044, 3)
   await finish()
@@ -361,6 +376,7 @@ test('Peek follows the measured springs and returns to the exact link in the uns
   const mid = await sample(76)
   expect(mid.link.opacity).toBe(0)
   expect(mid.tools.opacity).toBe(0)
+  checkBounds(mid)
   const closing = await sample(119)
   expect(closing.link.opacity).toBeCloseTo(0.531, 2)
   await d.snap(info.outputPath('peek-close-119.png'))

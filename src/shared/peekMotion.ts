@@ -16,6 +16,25 @@ export function peekProgress(ms: number, closing: boolean) {
   return { card, backdrop, image: clamp(image), tools: clamp(tools) }
 }
 
+type Box = { x: number; y: number; width: number; height: number }
+
+// The card's center, uniform zoom and clip bounds move on the same spring.
+// Scale the changing bounds *after* interpolating them. For a wide link the
+// visible height initially trails the width, even though neither is delayed.
+export function peekAperture(link: Box, card: Box, value: number): Box {
+  const mix = (a: number, b: number) => a + (b - a) * value
+  const initial = Math.max(link.width / card.width, link.height / card.height)
+  const scale = mix(initial, 1)
+  const width = Math.max(1, scale * mix(link.width / initial, card.width))
+  const height = Math.max(1, scale * mix(link.height / initial, card.height))
+  return {
+    x: mix(link.x + link.width / 2, card.x + card.width / 2) - width / 2,
+    y: mix(link.y + link.height / 2, card.y + card.height / 2) - height / 2,
+    width,
+    height,
+  }
+}
+
 // Denser near the start, where acceleration is greatest. The last visible
 // part of a close is the source link, so release the page sooner on return.
 function keyframes(closing: boolean) {

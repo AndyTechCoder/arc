@@ -1,5 +1,5 @@
 import { get, liveViews, request, type Anchor } from '../store'
-import { peekClose, peekOpen, peekProgress } from '../../shared/peekMotion'
+import { peekAperture, peekClose, peekOpen, peekProgress } from '../../shared/peekMotion'
 import type { ID } from '../../shared/types'
 
 type Source = { rect: Anchor; image?: Promise<string | null> }
@@ -96,14 +96,6 @@ export function expandPeek(area: HTMLElement, id: ID) {
 
 const lerp = (a: number, b: number, value: number) => a + (b - a) * value
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
-function interpolate(a: Anchor, b: Anchor, value: number) {
-  return {
-    x: lerp(a.x, b.x, value),
-    y: lerp(a.y, b.y, value),
-    width: Math.max(1, lerp(a.width, b.width, value)),
-    height: Math.max(1, lerp(a.height, b.height, value)),
-  }
-}
 
 const active = new WeakMap<HTMLElement, { stop: () => void; visible: () => Anchor }>()
 export function stopPeekMotion(area: HTMLElement) {
@@ -140,7 +132,7 @@ export async function animatePeek(id: ID, closing = false) {
   const box = card.getBoundingClientRect()
   if (!box.width || !box.height) return
   const start = from ?? box
-  const rect = (progress: number) => interpolate(link, start, closing ? 1 - progress : progress)
+  const rect = (progress: number) => peekAperture(link, start, closing ? 1 - progress : progress)
   const frames: Keyframe[] = []
   const controls: Keyframe[] = []
   const pictures: Keyframe[] = []

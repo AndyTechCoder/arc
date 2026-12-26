@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spring } from '../../src/shared/spring'
-import { peekClose, peekOpen, peekProgress } from '../../src/shared/peekMotion'
+import { peekAperture, peekClose, peekOpen, peekProgress } from '../../src/shared/peekMotion'
 
 test('a row can reverse during a press with its presented position and velocity', () => {
   const pressed = spring(0.2, 0.5, 1, 0.992)
@@ -28,6 +28,44 @@ test('Peek passes the measured 95% marks and retains the small overshoot in each
     assert.equal(frames.at(-1)!.offset, 1)
     assert.ok(frames.every((f, i) => !i || f.offset > frames[i - 1].offset))
   }
+})
+
+test('Peek follows the observed strip of visible page at each measured width on open and close', () => {
+  const link = { x: 628, y: 611, width: 82, height: 18 }
+  const card = { x: 345, y: 43, width: 656, height: 621 }
+  assert.deepEqual(peekAperture(link, card, 0), link)
+  assert.deepEqual(peekAperture(link, card, 1), card)
+  // Two openings of the same Learn more link and an Escape in Arc 1.178.2.
+  for (const [width, height, top] of [
+    [449, 308, 295],
+    [496, 370, 242],
+    [566, 472, 159],
+    [611, 543, 103],
+    [631, 578, 76],
+    [363, 204, 385],
+    [472, 337, 270],
+    [534, 423, 199],
+    [579, 492, 143],
+    [611, 542, 104],
+    [629, 573, 80],
+    [502, 375, 239],
+    [395, 245, 352],
+  ]) {
+    const p = (width - link.width) / (card.width - link.width)
+    const box = peekAperture(link, card, p)
+    assert.ok(Math.abs(box.width - width) < 0.001)
+    assert.ok(Math.abs(box.height - height) < 5)
+    assert.ok(Math.abs(box.y - top) < 4)
+    // Interrupting an open and reversing it must retrace the same bounds.
+    const back = peekAperture(link, box, 0.5)
+    const half = peekAperture(link, card, p * 0.5)
+    assert.ok(Math.abs(half.y - back.y) < 0.001)
+    assert.ok(Math.abs(half.height - back.height) < 0.001)
+  }
+  const tall = peekAperture({ ...link, width: 18, height: 82 }, card, 0.5)
+  assert.equal(tall.height, 351.5)
+  assert.ok(tall.width < (18 + 656) / 2)
+  assert.equal(tall.x + tall.width / 2, (628 + 9 + 345 + 328) / 2)
 })
 
 test('the link fades on its own spring, delayed by 35% of the response on close', () => {
