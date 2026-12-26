@@ -13,6 +13,7 @@ function install(api: {
   editMenu: (op: string, id?: string | number, settings?: unknown) => Promise<void>
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
+  searchQuery: (query: chrome.search.QueryInfo) => Promise<void>
   searchHistory: (query: chrome.history.HistoryQuery) => Promise<chrome.history.HistoryItem[]>
   getVisits: (details: chrome.history.Url) => Promise<chrome.history.VisitItem[]>
   visited: Signal
@@ -135,6 +136,13 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
+  if (chrome.search && manifest.permissions?.includes('search')) {
+    Object.assign(chrome.search, {
+      Disposition: { CURRENT_TAB: 'CURRENT_TAB', NEW_TAB: 'NEW_TAB', NEW_WINDOW: 'NEW_WINDOW' },
+      query: (options: chrome.search.QueryInfo, callback?: () => void) =>
+        invoke(api.searchQuery(options), callback),
+    })
+  }
   if (manifest.manifest_version === 3 && manifest.action && chrome.action) {
     type Done = (value: unknown) => void
     const toggle = (op: string) => (id?: number | Done, callback?: Done) =>
@@ -381,6 +389,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
     highlight: (options: chrome.tabs.HighlightInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
+    searchQuery: (query: chrome.search.QueryInfo) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'search.query', query),
     searchHistory: (query: chrome.history.HistoryQuery) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'history.search', query),
     getVisits: (details: chrome.history.Url) =>
