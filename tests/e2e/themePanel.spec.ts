@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace } from '../../src/shared/workspace'
 import { test, expect, mod } from './browser'
+import { captureNative } from './windowCapture'
 import { themePanelFrame } from '../../src/shared/themePanel'
 
 test('the Library brush opens beyond the owner, edits only its own card and keeps Undo inside the palette', async ({
@@ -50,6 +51,8 @@ test('the Library brush opens beyond the owner, edits only its own card and keep
     expect(await editor.boundingBox()).toMatchObject({ x: 14, y: 14, width: 355, height: 508 })
     if (process.platform === 'darwin') await expect(panel.locator('body')).toHaveClass(/native-material/)
     await d.snap(info.outputPath('space-palette.png'), panel)
+    if (process.platform === 'darwin')
+      await captureNative(handle, info.outputPath('space-palette-panel.png'), true)
     const style = () => card.evaluate((el) => el.getAttribute('style'))
     const themeBefore = await style()
     await editor.getByLabel('Next colors').click()
@@ -105,6 +108,14 @@ test('a dark reduced-motion palette follows appearance, commits on click-away an
   await expect(panel.locator('.palette-window')).toHaveClass(/dark/)
   expect(await editor.evaluate((el) => el.getAnimations().length)).toBe(0)
   await d.snap(info.outputPath('dark-palette.png'), panel)
+  if (process.platform === 'darwin') {
+    const handle = await d.app.browserWindow(panel)
+    try {
+      await captureNative(handle, info.outputPath('dark-palette-panel.png'), true)
+    } finally {
+      await handle.dispose()
+    }
+  }
   await editor.getByRole('button', { name: 'Light', exact: true }).click()
   await expect(panel.locator('.palette-window')).not.toHaveClass(/dark/)
   await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('light')
