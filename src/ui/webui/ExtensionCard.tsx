@@ -251,6 +251,11 @@ export function ExtensionDetails(props: ExtensionControls) {
         </Info>
       )}
       <Info label="Version">{item.version}</Info>
+      {item.keyword && (
+        <Info label="Command Bar shortcut">
+          Type <b>{item.keyword}</b> and press Tab to send your next search to this extension.
+        </Info>
+      )}
       <StoreUpdates {...props} />
       <Info label="Size">{size || 'Calculating…'}</Info>
       {dev && <Info label="ID">{item.id}</Info>}

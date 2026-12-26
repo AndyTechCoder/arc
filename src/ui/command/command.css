@@ -688,3 +688,22 @@
     0 15px 52px #00000024,
     0 25px 95px #00000042;
 }
+
+.extension-hint {
+  max-width: min(47%, 275px);
+}
+.extension-hint :is(kbd, svg) {
+  flex-shrink: 0;
+}
+.extension-hint b {
+  font-weight: inherit;
+}
+.result-main strong .keyword-match {
+  font-weight: 730;
+}
+.result-main strong .keyword-dim {
+  opacity: 0.72;
+}
+.result:not(.selected) .keyword-url {
+  color: color-mix(in srgb, var(--focus) 52%, currentColor);
+}

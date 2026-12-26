@@ -14,6 +14,7 @@ import { panelController } from './extensionPanels'
 import { showOptions } from './extensionOptions'
 import { extensionWindow } from './extensionWindow'
 import { app, dialog, session, shell, type Session, type WebContents } from 'electron'
+import { forgetKeyword } from './extensionOmnibox'
 import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
@@ -392,6 +393,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
       extensionHistory(ses)?.change(id, false)
       extensionHistory(ses)?.change(id, false, 'topSites')
       extensionBookmarks(ses)?.change(id, 'off')
+      forgetKeyword(ses, id)
       contentControls.get(ses)?.change(id, false)
       forgetExtensionMenus(ses, id)
     }

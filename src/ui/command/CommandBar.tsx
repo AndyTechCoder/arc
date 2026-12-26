@@ -1,3 +1,5 @@
+import { matchKeyword, type Keyword, type KeywordScope } from '../../shared/extensionOmnibox'
+import { useKeyword } from './useKeyword'
 import { maxEnabled } from '../../shared/max'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { SymbolMark } from '../common/SymbolMark'
@@ -93,7 +95,7 @@ function ResultIcon({
     )
   if (r.kind === 'folder') return <FolderIcon size={size + 2} />
   if (r.kind === 'answer') return <Calculator size={size} />
-  if (r.kind === 'extension')
+  if (r.kind === 'extension' || r.kind === 'keyword')
     return r.item.icon ? (
       <img src={r.item.icon} width={size} height={size} alt="" />
     ) : (
@@ -114,6 +116,7 @@ function ResultIcon({
 }
 
 function identity(result: Result) {
+  if (result.kind === 'keyword') return 'keyword:' + (result.content ?? '')
   return (
     result.kind +
     ':' +
@@ -164,16 +167,37 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const previousScope = useRef('')
   const selectAll = useRef(location)
   const query = text.trim()
-  const scope = site?.name ?? (actions ? 'Actions' : '')
-  const { results, forget, remoteEnabled } = useResults(bar, text, actions, completion, site)
+  const [keyword, setKeyword] = useState<KeywordScope>()
+  const scope = keyword?.name ?? site?.name ?? (actions ? 'Actions' : '')
+  const {
+    results: standardResults,
+    forget,
+    remoteEnabled,
+    extensions,
+  } = useResults(bar, text, actions, completion, site, !!keyword)
+  const extension = useKeyword(profile.id, keyword, text)
+  const results = keyword ? extension.results : standardResults
   // A late history or network response may move an explicitly chosen
   // result. Follow that result without running a new query for its preview.
   const match = picked ? results.findIndex((row) => identity(row) === picked) : -1
   const selected = match >= 0 ? match : Math.min(index, Math.max(0, results.length - 1))
   const top = results[selected]
   const preview = match >= 0 && top && !moving ? resultPreview(top) : undefined
-  const siteHint =
+  const shortcut =
     !scope && !moving && !preview ? matchSite(profile.searches, text, permitted) : undefined
+  // A Profile's exact Site Search always owns its shortcut. Unlike a
+  // site, an extension must never capture a prefix or the next word.
+  const keywordHint =
+    !scope &&
+    !moving &&
+    !split &&
+    !preview &&
+    !notice &&
+    (state.options.mode === 'browser' || state.options.mode === 'blank') &&
+    (!shortcut || (shortcut !== chatSite && shortcut.keyword.toLowerCase() !== text.toLowerCase()))
+      ? matchKeyword(extensions, text)
+      : undefined
+  const siteHint = keywordHint ? undefined : shortcut
   const hint = moving
     ? 'Move to…'
     : chat
@@ -219,6 +243,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
     !littleSearch &&
     !developer &&
     !siteHint &&
+    !keywordHint &&
     !scope &&
     !notice &&
     !state.data.settings.suggestionsNoticeDismissed
@@ -284,6 +309,11 @@ export function CommandBar({ bar }: { bar: Bar }) {
     scope,
     change,
   )
+  function enterKeyword(item: Keyword) {
+    before.current = text
+    setKeyword({ ...item, key: crypto.randomUUID(), profileId: profile.id })
+    change('')
+  }
   function enterScope(search?: SiteSearch) {
     before.current = text
     setSite(search)
@@ -291,13 +321,28 @@ export function CommandBar({ bar }: { bar: Bar }) {
     change('')
   }
   function leaveScope(restoreInitial = false) {
+    setKeyword(undefined)
     setActions(false)
     setSite(undefined)
     selectAll.current = restoreInitial && location
     change(restoreInitial ? initial : before.current)
   }
   function run(result?: Result, background = false, force = false) {
-    runResult(bar, result, text, site, actions, background, force)
+    if (keyword) {
+      const disposition = background ? 'newBackgroundTab' : location ? 'currentTab' : 'newForegroundTab'
+      if (
+        !extension.enter(disposition, !force && result?.kind === 'keyword' ? result.content : undefined)
+      )
+        return
+      if (!background) {
+        dismiss()
+        return
+      }
+      // A background submission ends the Chrome keyword session.
+      // Keep the bar open, without re-sending the previous search.
+      setKeyword({ ...keyword, key: crypto.randomUUID() })
+      change('')
+    } else runResult(bar, result, text, site, actions, background, force)
     if (background) {
       input.current?.focus()
       input.current?.select()
@@ -376,7 +421,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
       enterScope(siteHint)
     } else if (e.key === 'Tab') {
       e.preventDefault()
-      if (siteHint && !e.shiftKey) enterScope(siteHint)
+      if (keywordHint && !e.shiftKey) enterKeyword(keywordHint)
+      else if (siteHint && !e.shiftKey) enterScope(siteHint)
       else if (!scope && !query && !moving && !split && !e.shiftKey) enterScope()
       else step(e.shiftKey ? -1 : 1)
     } else if (e.key === 'Backspace' && !text && scope) {
@@ -415,15 +461,17 @@ export function CommandBar({ bar }: { bar: Bar }) {
       allowCompletion(false)
     } else if (e.key === 'Backspace' && (isMac() ? e.metaKey : e.ctrlKey) && e.altKey && !e.shiftKey) {
       e.preventDefault()
-      if (top?.kind === 'history' && !e.repeat) remove(top.url, selected)
+      if (top && !e.repeat) remove(top, selected)
     }
   }
-  function remove(url: string, i: number) {
+  function remove(row: Result, i: number) {
+    if (row.kind === 'history') forget(row.url)
+    else if (row.kind === 'keyword' && row.content && row.deletable) extension.forget(row.content)
+    else return
     pick(undefined)
     hover(undefined)
     setIndex(Math.max(0, Math.min(i < selected ? selected - 1 : selected, results.length - 2)))
     allowCompletion(false)
-    forget(url)
     input.current?.focus()
   }
   // The bar follows the browser appearance, including in a Space with
@@ -452,12 +500,12 @@ export function CommandBar({ bar }: { bar: Bar }) {
       }
     >
       <div className="command-position" style={placement}>
-        {site && <div className="site-haze" />}
+        {(site || keyword) && <div className="site-haze" />}
         <div
           ref={panel}
           className={
             'command' +
-            (site ? ' scoped-site' : '') +
+            (site || keyword ? ' scoped-site' : '') +
             (siteSuffix && (suffix || preview) ? ' site-completion' : '') +
             (chat ? ' compose-message' : '') +
             (notice ? ' show-notice' : '')
@@ -469,14 +517,20 @@ export function CommandBar({ bar }: { bar: Bar }) {
           }}
         >
           <div className="command-input">
-            {(!scope || site || (actions && value)) && (
+            {(!scope || site || keyword || (actions && value)) && (
               <div
                 className={
                   'command-leading' +
                   (value && top?.kind === 'command' && !developer && !chat ? ' command-symbol' : '')
                 }
               >
-                {site ? (
+                {keyword ? (
+                  keyword.icon ? (
+                    <img src={keyword.icon} width={16} height={16} alt="" />
+                  ) : (
+                    <Puzzle size={15} />
+                  )
+                ) : site ? (
                   <Search size={14} strokeWidth={2.4} />
                 ) : developer ? (
                   page?.url.startsWith('https:') ? (
@@ -546,6 +600,18 @@ export function CommandBar({ bar }: { bar: Bar }) {
               onKeyDown={key}
             />
             {!compact && !developer && <span hidden aria-hidden className="command-caret" ref={point} />}
+            {keywordHint && (
+              <button
+                className="site-hint extension-hint"
+                onClick={() => enterKeyword(keywordHint)}
+                aria-label={'Search with extension ' + keywordHint.name}
+                title={'Send what you type next to ' + keywordHint.name}
+              >
+                <Puzzle size={14} />
+                <b className="truncate">{keywordHint.name}</b>
+                <kbd>Tab</kbd>
+              </button>
+            )}
             {siteHint && (
               <button className="site-hint" onClick={() => enterScope(siteHint)}>
                 {siteHint === chatSite ? 'Ask' : 'Search'} {siteHint.name}
@@ -618,7 +684,22 @@ export function CommandBar({ bar }: { bar: Bar }) {
                         : '')
                     }
                   >
-                    {result.kind === 'folder' && result.folderName && !moving ? (
+                    {result.kind === 'keyword' && result.runs.length ? (
+                      <strong>
+                        {result.runs.map((run, i) => (
+                          <span
+                            key={i}
+                            className={
+                              (run.match ? 'keyword-match ' : '') +
+                              (run.dim ? 'keyword-dim ' : '') +
+                              (run.url ? 'keyword-url' : '')
+                            }
+                          >
+                            {run.text}
+                          </span>
+                        ))}
+                      </strong>
+                    ) : result.kind === 'folder' && result.folderName && !moving ? (
                       <>
                         <strong>{result.title.slice(0, -result.folderName.length)}</strong>
                         <span className="move-target">
@@ -654,7 +735,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                       <span className="result-trailing">{result.trailing}</span>
                     )
                   )}
-                  {result.kind === 'history' && (
+                  {(result.kind === 'history' || (result.kind === 'keyword' && result.deletable)) && (
                     <button
                       className="delete-suggestion"
                       aria-label="Delete Suggestion"
@@ -664,7 +745,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                       tabIndex={-1}
                       onClick={(e) => {
                         e.stopPropagation()
-                        remove(result.url, i)
+                        remove(result, i)
                       }}
                     >
                       <SystemSymbol name="commandRemove">
@@ -682,7 +763,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 </div>
               )}
             </ResultRows>
-            {!results.length && !site && (
+            {!results.length && !site && !keyword && (
               <div className="no-result">
                 {actions
                   ? 'No matching actions'

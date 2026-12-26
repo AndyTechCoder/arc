@@ -15,6 +15,15 @@ function install(api: {
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
   searchQuery: (query: chrome.search.QueryInfo) => Promise<void>
+  keyword: {
+    start: Signal
+    change: Signal
+    enter: Signal
+    cancel: Signal
+    delete: Signal
+    set: (value: unknown) => Promise<void>
+    suggest: (token: string, values: unknown[]) => Promise<void>
+  }
   sites: {
     categories: string[]
     get: (type: string, value: unknown) => Promise<unknown>
@@ -143,6 +152,32 @@ function install(api: {
   // methods backed by the browser's real transfer list.
   function method<T, R>(fn: (value: T) => Promise<R>) {
     return (value: T, callback?: (result: R | undefined) => void) => invoke(fn(value), callback)
+  }
+  if (chrome.omnibox && chrome.runtime.getManifest().omnibox?.keyword) {
+    const keyword = api.keyword
+    Object.assign(chrome.omnibox, {
+      OnInputEnteredDisposition: {
+        CURRENT_TAB: 'currentTab',
+        NEW_FOREGROUND_TAB: 'newForegroundTab',
+        NEW_BACKGROUND_TAB: 'newBackgroundTab',
+      },
+      setDefaultSuggestion: method(keyword.set),
+      onInputStarted: event(keyword.start),
+      onInputCancelled: event(keyword.cancel),
+      onInputEntered: event(keyword.enter),
+      onDeleteSuggestion: event(keyword.delete),
+      onInputChanged: event((receive) =>
+        keyword.change((text, ticket) => {
+          if (typeof ticket !== 'string') return
+          let sent = false
+          receive(text, (suggestions: unknown[]) => {
+            if (sent || !Array.isArray(suggestions)) return
+            sent = true
+            void keyword.suggest(ticket, suggestions.slice(0, 32)).catch(() => {})
+          })
+        }),
+      ),
+    })
   }
   if (chrome.contentSettings && chrome.runtime.getManifest().permissions?.includes('contentSettings')) {
     const sites = api.sites
@@ -502,6 +537,17 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
     searchQuery: (query: chrome.search.QueryInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'search.query', query),
+    keyword: {
+      start: signal('omnibox.onInputStarted'),
+      change: signal('omnibox.onInputChanged'),
+      enter: signal('omnibox.onInputEntered'),
+      cancel: signal('omnibox.onInputCancelled'),
+      delete: signal('omnibox.onDeleteSuggestion'),
+      set: (value: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'omnibox.setDefaultSuggestion', value),
+      suggest: (ticket: string, values: unknown[]) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'omnibox.sendSuggestions', ticket, values),
+    },
     sites: {
       categories: Object.keys(contentTypes),
       get: (type: string, value: unknown) =>

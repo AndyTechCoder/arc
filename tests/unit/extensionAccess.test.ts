@@ -64,3 +64,12 @@ test('changes to external connections, overrides and account scopes require appr
   ])
   assert.deepEqual(additionalAccess(after, after), [])
 })
+
+test('adding or changing a scoped keyword requires a review, dropping it does not', () => {
+  const keyword = (keyword: string) => ({ omnibox: { keyword } })
+  const notice = ['Command Bar searches after typing “go” and pressing Tab']
+  assert.deepEqual(additionalAccess({}, keyword('GO')), notice)
+  assert.deepEqual(additionalAccess(keyword('old'), keyword('go')), notice)
+  assert.deepEqual(additionalAccess(keyword('go'), keyword('GO')), [])
+  assert.deepEqual(additionalAccess(keyword('go'), {}), [])
+})

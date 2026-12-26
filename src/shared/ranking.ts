@@ -27,6 +27,13 @@ type Base = { title: string; subtitle?: string; trailing?: string }
 export type Result = Base &
   (
     | { kind: 'extension'; item: ExtensionInfo }
+    | {
+        kind: 'keyword'
+        item: import('./extensionOmnibox').Keyword
+        runs: import('./extensionOmnibox').DescriptionRun[]
+        content?: string
+        deletable?: boolean
+      }
     | { kind: 'command'; action: Command }
     | { kind: 'space' | 'move'; id: ID; icon: string }
     | { kind: 'tab'; id: ID; page: Page; icon?: string; spaceId: ID }
@@ -58,6 +65,7 @@ export function suggestionAddress(url: string, short = false) {
 }
 
 export function resultPreview(row: Result) {
+  if (row.kind === 'keyword') return row.content
   if (row.kind === 'search' && row.siteTerm) return row.siteTerm
   if (row.kind === 'tab') return suggestionAddress(row.page.url)
   if (row.kind === 'history' || row.kind === 'address') return suggestionAddress(row.url)

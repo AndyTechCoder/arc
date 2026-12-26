@@ -2,6 +2,7 @@ import type { Extension, Session } from 'electron'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import type { ExtensionInfo } from '../shared/bridge'
+import { extensionKeyword } from '../shared/extensionOmnibox'
 import { extensionStroke } from '../shared/extensionActions'
 import type { WindowContext } from './windows'
 import { profileFor, spaceById } from '../shared/workspace'
@@ -14,6 +15,7 @@ async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
   const options = manifest.options_ui?.page ?? manifest.options_page
   const result: ExtensionInfo = { id, name, version, path, action: !!action, popup, options }
   Object.assign(result, manifestAccess(manifest))
+  result.keyword = extensionKeyword(manifest.omnibox?.keyword)
   if (typeof manifest.description === 'string') result.description = manifest.description
   if (typeof manifest.background?.service_worker === 'string')
     result.worker = manifest.background.service_worker

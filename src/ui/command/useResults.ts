@@ -71,6 +71,7 @@ export function useResults(
   actions: boolean,
   complete: boolean,
   site?: SiteSearch,
+  keyword = false,
 ) {
   const state = useUI()
   const { tab, profile, space, status } = current(state)
@@ -81,7 +82,7 @@ export function useResults(
     engine: string
     items: string[]
   }>()
-  const query = text.trim()
+  const query = keyword ? '' : text.trim()
   const comparisons = useMemo(() => new TabScores(), [query, profile.id])
   const weights = useMemo(
     () => switchWeights(state.tabActivity, profile.id, Date.now()),
@@ -106,7 +107,7 @@ export function useResults(
     (profile.suggest ?? state.data.settings.suggest) &&
     offersSuggestions(profile)
   useEffect(() => {
-    if (site || moving || /^arc:\/\/share\//i.test(query)) return
+    if (keyword || site || moving || /^arc:\/\/share\//i.test(query)) return
     const profileId = profile.id
     let generation = 0
     async function read() {
@@ -129,7 +130,7 @@ export function useResults(
       generation++
       stop()
     }
-  }, [query, profile.id, site, actions, moving])
+  }, [query, profile.id, site, actions, moving, keyword])
   useEffect(() => {
     if (
       !remoteEnabled ||
@@ -157,6 +158,7 @@ export function useResults(
     }
   }, [query, profile.id, profile.engine, site, actions, moving, remoteEnabled])
   const results = useMemo(() => {
+    if (keyword) return []
     const currentProfile = local?.profileId === profile.id ? local : undefined
     const keys = extensionKeys(
       extensions,
@@ -205,6 +207,7 @@ export function useResults(
     local,
     remote,
     extensions,
+    keyword,
     profile.id,
     state.data,
     state.maxDisabledByPolicy,
@@ -238,5 +241,5 @@ export function useResults(
     if (local)
       cache({ ...local, choice: undefined, history: local.history.filter((row) => row.url !== url) })
   }
-  return { results, forget, remoteEnabled }
+  return { results, forget, remoteEnabled, extensions }
 }

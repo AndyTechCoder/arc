@@ -167,6 +167,7 @@ export interface StoreUpdateStatus {
   version?: string
 }
 export interface ExtensionInfo {
+  keyword?: string
   historyAccess?: boolean
   topSitesAccess?: boolean
   siteRulesAccess?: boolean
@@ -541,6 +542,7 @@ export interface Requests {
   libraryMedia: [import('./libraryMedia').MediaRequest, import('./libraryMedia').LibraryMedia]
   media: [{ id: ID; op: 'copy' | 'open' | 'viewer' | 'show' | 'save' | 'remove' | 'drag' }, void]
   siteRestrictions: [{ profileId: ID; origin: string }, import('./extensionContent').ContentOwners]
+  keywordInput: [import('./extensionOmnibox').KeywordInput, boolean]
   extensions: [
     {
       profileId: ID
@@ -635,6 +637,7 @@ export interface Events {
   edgePoint: { x: number; y: number }
   extensionPanel: import('./extensionPanel').PanelHeading | null
   extensionAction: { id: ID; profileId: ID; pageId?: ID; guestId?: number }
+  keywordUpdate: import('./extensionOmnibox').KeywordUpdate
   extensionsChanged: ID
   extensionTab: {
     key: string

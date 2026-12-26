@@ -9,6 +9,7 @@ function reserve() {
   const api = globalThis.chrome
   if (api?.runtime?.id !== url.hostname || !Object.isExtensible(api)) return
   const manifest = api.runtime.getManifest()
+  if (!api.omnibox && manifest.omnibox?.keyword) Object.assign(api, { omnibox: {} })
   if (!api.search && manifest.permissions?.includes('search')) Object.assign(api, { search: {} })
   if (!api.topSites && manifest.permissions?.includes('topSites')) Object.assign(api, { topSites: {} })
   if (!api.contentSettings && manifest.permissions?.includes('contentSettings'))

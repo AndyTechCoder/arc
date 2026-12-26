@@ -126,6 +126,7 @@ import {
   revertDownloadName,
 } from './downloads'
 import { installed } from './extensions'
+import { keywordInput } from './extensionOmnibox'
 import { nativeMenu, syncViewMenu, windowAction } from './menus'
 import { muteTabs, resetPins } from './tabBatch'
 import { promoteLittle, restoreLittle, focusRestoredLittle, transferTabs } from './standalone'
@@ -802,6 +803,7 @@ export function serveIPC(
     libraryMedia,
     filterStorage,
     extensions,
+    keywordInput: (ctx, args) => keywordInput(ctx, args, profileSession),
     siteRestrictions,
     extensionSize,
     extensionMenu,
