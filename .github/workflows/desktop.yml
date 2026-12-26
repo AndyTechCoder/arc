@@ -385,7 +385,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check trackpad release, window handoff, scoped search and Profile settings
+      - name: Check extension keywords, gesture boundaries and Profile imports on Mac
         if: ${{ inputs.mac_checks && !cancelled() && steps.build-checks.outcome == 'success' }}
         env:
           ARC_TYPE_SAMPLES: '1'
@@ -393,9 +393,9 @@ jobs:
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
           node_modules/.bin/playwright test historySwipe.spec.ts handoff.spec.ts commandScope.spec.ts searchProvider.spec.ts extensionContent.spec.ts browsingData.spec.ts libraryGlyph.spec.ts \
-            nativePages.spec.ts bookmarks.spec.ts arcSwitch.spec.ts sidebarDetails.spec.ts command.spec.ts commandPaint.spec.ts downloadProgress.spec.ts \
-            downloads.spec.ts siteDetails.spec.ts extensionDownloads.spec.ts \
-            -g 'historySwipe.spec.ts|handoff.spec.ts|commandScope.spec.ts|searchProvider.spec.ts|extensionContent.spec.ts|browsingData.spec.ts|libraryGlyph.spec.ts|nativePages.spec.ts|bookmarks.spec.ts|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|keep Profile bookmark|Switch from Arc during setup|bookmark icons|last Space fills|narrow sidebar|the sidebar field anchors|floating sidebar entrance|Command Bar shadow falls|direct URL has no pointer|first move after Cancel|live ring moves|four most recent|tray fans out|optional Downloads folder|a site pattern blocks|site content preferences|Apps on device|deleting download history|only an authorized Profile receives' \
+            nativePages.spec.ts bookmarks.spec.ts extensionOmnibox.spec.ts member.spec.ts arcSwitch.spec.ts sidebarDetails.spec.ts command.spec.ts \
+            commandPaint.spec.ts downloadProgress.spec.ts downloads.spec.ts siteDetails.spec.ts extensionDownloads.spec.ts \
+            -g 'historySwipe.spec.ts|handoff.spec.ts|commandScope.spec.ts|searchProvider.spec.ts|extensionContent.spec.ts|browsingData.spec.ts|libraryGlyph.spec.ts|nativePages.spec.ts|bookmarks.spec.ts|extensionOmnibox.spec.ts|member.spec.ts|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|keep Profile bookmark|Switch from Arc during setup|bookmark icons|last Space fills|narrow sidebar|the sidebar field anchors|floating sidebar entrance|Command Bar shadow falls|direct URL has no pointer|first move after Cancel|live ring moves|four most recent|tray fans out|optional Downloads folder|a site pattern blocks|site content preferences|Apps on device|deleting download history|only an authorized Profile receives' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
