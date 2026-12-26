@@ -14,8 +14,8 @@ type Options = {
   path: string
   url: URL
   tabId?: number
-  gesture: () => void
-  close: () => void
+  gesture: (ctx: WindowContext) => void
+  close: (ctx: WindowContext, view: ExtensionPanelView) => void
 }
 
 // A panel belongs to its extension process. It is not a browser tab and
@@ -32,10 +32,12 @@ export class ExtensionPanelView {
   readonly event: { windowId: number; path: string; tabId?: number }
 
   constructor(private options: Options) {
-    const { ctx, profileId, session, extension, path, tabId, url, close, gesture } = options
+    const { profileId, session, extension, path, tabId, url } = options
+    const close = () => options.close(options.ctx, this)
+    const gesture = () => options.gesture(options.ctx)
     const id = extension.id
     this.heading = { key: uid(), profileId, id, name: extension.name, title: '', tabId }
-    this.event = { windowId: ctx.window.id, path, ...(tabId !== undefined && { tabId }) }
+    this.event = { windowId: options.ctx.window.id, path, ...(tabId !== undefined && { tabId }) }
     this.view = new WebContentsView({
       webPreferences: {
         session,
@@ -49,13 +51,13 @@ export class ExtensionPanelView {
     this.clip.setBorderRadius(6)
     this.clip.setVisible(false)
     this.clip.addChildView(this.view)
-    ctx.window.contentView.addChildView(this.clip)
+    options.ctx.window.contentView.addChildView(this.clip)
     const page = this.view.webContents
     const own = (href: string) => extensionPage(id, URL.parse(href))
     const link = (href: string) => {
       const value = webURL(href)
       if (value && this.visible && !this.disposed && this.frame && !this.frame.covered)
-        send(ctx, 'link', { where: 'foreground', url: value.href })
+        send(options.ctx, 'link', { where: 'foreground', url: value.href })
     }
     page.setWindowOpenHandler(({ url }) => {
       link(url)
@@ -89,7 +91,7 @@ export class ExtensionPanelView {
     page.on('page-title-updated', (_e, title) => {
       if (this.disposed) return
       this.heading.title = title.startsWith('chrome-extension:') ? '' : title.trim().slice(0, 160)
-      if (this.visible) send(ctx, 'extensionPanel', this.heading)
+      if (this.visible) send(options.ctx, 'extensionPanel', this.heading)
     })
     page.once('render-process-gone', close)
     page.once('destroyed', close)
@@ -99,9 +101,19 @@ export class ExtensionPanelView {
     })
     void page.loadURL(url.href).catch(() => {
       if (this.disposed) return
-      if (this.visible) send(ctx, 'toast', 'This extension’s side panel could not open.')
+      if (this.visible) send(options.ctx, 'toast', 'This extension’s side panel could not open.')
       close()
     })
+  }
+  move(ctx: WindowContext) {
+    // Hand the existing view to its new window. Ignore any final resize or
+    // close still in flight from an earlier attachment, even on a round trip.
+    this.hide()
+    this.heading.key = uid()
+    this.options.ctx = ctx
+    this.event.windowId = ctx.window.id
+    this.clip.setVisible(false)
+    ctx.window.contentView.addChildView(this.clip)
   }
   show(focus: boolean) {
     if (this.disposed) return

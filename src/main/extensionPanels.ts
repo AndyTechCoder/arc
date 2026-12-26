@@ -88,7 +88,30 @@ class Panels {
         if (panel) this.close(ctx, panel)
       }
     }
-    whenMoved(tab, remove)
+    whenMoved(tab, (target) => {
+      for (const [source, entries] of this.entries) {
+        const panel = entries.get(id)
+        if (!panel || target === source) continue
+        if (
+          source.shared !== target.shared ||
+          target.library !== this.library ||
+          target.window.isDestroyed() ||
+          (target.options.mode !== 'browser' &&
+            !(target.options.mode === 'blank' && target.options.profileId === this.profile))
+        )
+          return this.close(source, panel)
+        // The global panel belongs to its window. Only the tab-specific
+        // page goes with the live tab and its extension ID stays unchanged.
+        entries.delete(id)
+        selectPanel(source)
+        this.event(panel, 'onClosed')
+        panel.move(target)
+        this.attach(target).set(id, panel)
+        selectPanel(target)
+        this.event(panel, 'onOpened')
+        return
+      }
+    })
     whenDestroyed(tab, () => {
       remove()
       for (const pref of this.options.values()) pref.forget(id)
@@ -126,7 +149,7 @@ class Panels {
   private event(view: View, type: 'onOpened' | 'onClosed') {
     const id = view.heading.id
     if (allowsPanel(this.ses.extensions.getExtension(id)))
-      extensionHost(this.ses)?.ctx?.router.sendEvent(id, 'sidePanel.' + type, view.event)
+      extensionHost(this.ses)?.ctx?.router.sendEvent(id, 'sidePanel.' + type, { ...view.event })
   }
   private attach(ctx: WindowContext) {
     let entries = this.entries.get(ctx)
@@ -168,8 +191,8 @@ class Panels {
       path,
       url,
       tabId,
-      gesture: () => this.gesture(ctx, ext.id),
-      close: () => this.close(ctx, panel),
+      gesture: (owner) => this.gesture(owner, ext.id),
+      close: (owner, view) => this.close(owner, view),
     })
     entries.set(tabId, panel)
     if (old) {

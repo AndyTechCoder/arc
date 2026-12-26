@@ -336,3 +336,66 @@ test('Open side panel dismisses Site Control, sends web links to a tab and resto
   await expect(restored).toContainText('Shared journal')
   await expect(restored).toHaveCSS('width', '400px')
 })
+
+test('a tab-local panel and its unfinished draft travel with a live tab while the shared panel stays in its window', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Reparenting requires a native page view')
+  const { options, first, run, read, type, panel } = await panelFixture(d)
+  const main = d.page
+  await options.evaluate(() => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }))
+  await run()
+  await expect(panel).toContainText('Shared journal')
+  await type('Remains here')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const second = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  await options.evaluate(
+    (tabId) => chrome.sidePanel.setOptions({ tabId, path: 'local.html' }),
+    second.id!,
+  )
+  await expect(panel).toHaveCount(0)
+  await run(second.id!)
+  await expect(panel).toContainText('Page notes')
+  await type('Going with the tab', 'local.html')
+  const before = await read('local.html')
+  const opening = d.app.waitForEvent('window')
+  const away = await options.evaluate((tabId) => chrome.windows.create({ tabId }), second.id!)
+  d.page = await opening
+  await d.ready('Italian Gardens')
+  const moved = d.page.getByRole('complementary', { name: 'Side notes side panel' })
+  await expect(moved).toContainText('Page notes')
+  await expect
+    .poll(() => read('local.html'))
+    .toMatchObject({ id: before!.id, text: 'Going with the tab' })
+  await expect(panel).toContainText('Shared journal')
+  await expect.poll(() => read()).toMatchObject({ text: 'Remains here' })
+  await type(' and back', 'local.html')
+  await options.evaluate(({ id, windowId }) => chrome.tabs.move(id!, { windowId, index: 0 }), {
+    id: second.id,
+    windowId: first.windowId,
+  })
+  await options.evaluate((id) => chrome.tabs.update(id, { active: true }), second.id!)
+  d.page = main
+  await d.ready('Italian Gardens')
+  await expect(panel).toContainText('Page notes')
+  await expect
+    .poll(() => read('local.html'))
+    .toMatchObject({ id: before!.id, text: 'Going with the tab and back' })
+  const event = (windowId: number) => ({ windowId, tabId: second.id, path: 'local.html' })
+  await expect
+    .poll(() => options.evaluate(() => Reflect.get(window, 'seen')))
+    .toEqual([
+      ['onOpened', { windowId: first.windowId, path: 'panel.html' }],
+      ['onOpened', event(first.windowId)],
+      ['onClosed', event(first.windowId)],
+      ['onOpened', event(away.id!)],
+      ['onClosed', event(away.id!)],
+      ['onOpened', event(first.windowId)],
+    ])
+  await options.evaluate((tabId) => Reflect.get(chrome.sidePanel, 'close')({ tabId }), second.id!)
+  await expect.poll(() => read('local.html')).toBeNull()
+  await options.evaluate((id) => chrome.tabs.update(id, { active: true }), first.id!)
+  await expect(panel).toContainText('Shared journal')
+  await expect.poll(() => read()).toMatchObject({ text: 'Remains here' })
+})
