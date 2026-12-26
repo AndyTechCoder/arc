@@ -385,17 +385,16 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check extension settings tabs, Retina previews and scrolling on Mac
+      - name: Check offline Easel exports, extension documents and tab switching on Mac
         if: ${{ inputs.mac_checks && !cancelled() && steps.build-checks.outcome == 'success' }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test extensionButtons.spec.ts switcher.spec.ts libraryRail.spec.ts arcSwitch.spec.ts sidebarDetails.spec.ts commandPaint.spec.ts extensionPins.spec.ts \
-            extensionPanel.spec.ts historySwipe.spec.ts extensionTabs.spec.ts site.spec.ts downloads.spec.ts spaceMenu.spec.ts pageDialogs.spec.ts \
-            sidebarScroll.spec.ts extensionManager.spec.ts \
-            -g 'extensionButtons.spec.ts|switcher.spec.ts|last Library page|tile background|download history|reconnects local downloads|searches download matches|last Library page|Portrait Capture|calendar choices|last Space fills|narrow sidebar|black, graphite|launches by name|dynamic popup size|extension action opens|historySwipe|zoom|autoDiscardable|Memory Saver choice|runtime.openOptionsPage|options_ui|portrait captures|one spring|under the thumbnail|iconless Space names|native website|system alert until|a site prompt shows|closing a long folder|only tab rows move|options|Options' \
+          node_modules/.bin/playwright test easelArchive.spec.ts switcher.spec.ts sidebarDetails.spec.ts sidebarScroll.spec.ts extensionManager.spec.ts spaceMenu.spec.ts extensionPanel.spec.ts \
+            arcSwitch.spec.ts library.spec.ts extensionTabs.spec.ts \
+            -g 'easelArchive.spec.ts|switcher.spec.ts|last Space fills|narrow sidebar|closing a long folder|only tab rows move|options|Options|iconless Space names|extension action opens|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|Notes, Easel objects|zoom|autoDiscardable|Memory Saver choice|runtime.openOptionsPage|options_ui|package tab|package document|bundled welcome' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
