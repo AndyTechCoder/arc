@@ -45,6 +45,7 @@ export async function buildMacWindow() {
         'src/mac/window.m',
         'src/mac/windowButtons.m',
         'src/mac/savePage.m',
+        'src/mac/sitePrompt.m',
         'src/mac/edit.m',
         'src/mac/symbols.m',
         'src/mac/events.m',

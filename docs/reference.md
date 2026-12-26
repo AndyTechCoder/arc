@@ -1027,6 +1027,8 @@ The English ArcCore strings for Arc 1.178.2 give the three Mac save choices as *
 
 A synchronous website prompt shows the top-level page’s origin above its text. The tests cover early prompts before DOM readiness, the empty-string result, Cancel, a repeated prompt in the same task, suppression and a sandboxed page. Check both WebContentsView and the compatibility renderer. Native alert and confirmation dialogs still use Electron.
 
+[Arc’s Mac text prompts](https://github.com/crabrowser/cra/issues/951) use an AppKit sheet. As of 0.27.0, an NSAlert attached to the requesting window owns the response field on Mac. The browser cancels it on navigation, close or loss of the selected page. Only the system sheet can return an answer while it is active. The field’s initial selection and edits use UTF-16 ranges, and a long question gets a scrolling text view. The isolated test fixture uses its own key window to check button clicks, typing, Return, Escape and suppression. Other platforms and local builds without the native module use the browser’s modal.
+
 The [0.6.0 Intel build](https://github.com/AndyTechCoder/arc/actions/runs/50949582202) captured 74 views with visible resting window buttons. Their leftmost center was (20, 24) in all 74. The mounted and installed welcome captures matched exactly at 1280 × 800. The title and Continue masks overlapped the Arc reference by 99.06% and 99.16%. These measurements describe the sampled views only.
 
 ### 0.8.0 · Mac labels and browser extensions

@@ -11,6 +11,15 @@ export function browserLightPosition() {
 }
 
 type WindowAddon = {
+  sitePrompt: (
+    view: Buffer,
+    token: string,
+    origin: string,
+    message: string,
+    initial: string,
+    repeat: boolean,
+  ) => Promise<{ value: string | null; silence: boolean } | null> | undefined
+  dismissSitePrompt: (token: string) => void
   savePagePanel: (
     view: Buffer,
     path: string,

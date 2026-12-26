@@ -1,3 +1,4 @@
+import { pageQuestion } from './pageQuestion'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, type Desktop } from './browser'
@@ -14,21 +15,13 @@ test('a site prompt shows the actual origin, selects the default and returns onl
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
-  const p = d.page
-  const dialog = p.getByRole('dialog', { name: new URL(d.url).origin + ' says' })
+  const dialog = pageQuestion(d)
   await ask(d)
-  await expect(dialog).toBeVisible()
-  const input = dialog.getByRole('textbox', { name: 'Your response' })
-  await expect(input).toHaveValue('Roma')
-  await expect(input).toBeFocused()
-  expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([
-    0, 4,
-  ])
-  await expect(dialog.getByRole('checkbox')).toHaveCount(0)
-  await d.snap(info.outputPath('site-prompt.png'))
-  await p.keyboard.type('Via del Corso')
-  await p.keyboard.press('Enter')
-  await expect(dialog).toHaveCount(0)
+  await dialog.check('Where to next?', 'Roma')
+  await dialog.snapshot(info.outputPath('site-prompt.png'))
+  await dialog.type('Via del Corso')
+  await dialog.act('enter')
+  await dialog.hidden()
   expect(await d.guest('window.answer')).toBe('Via del Corso')
   await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
 })
@@ -39,27 +32,24 @@ test('prompt cancellations, empty answers and the repeat control stay distinct a
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
-  const p = d.page
-  const dialog = p.locator('dialog.prompt')
+  const dialog = pageQuestion(d)
   await ask(d, '<img alt="never rendered">', '')
-  await expect(dialog.locator('p')).toHaveText('<img alt="never rendered">')
-  await expect(dialog.locator('img')).toHaveCount(0)
-  await dialog.getByRole('button', { name: 'OK' }).click()
+  await dialog.check('<img alt="never rendered">', '')
+  await dialog.act('accept')
   expect(await d.guest('window.answer')).toBe('')
   await ask(d)
-  const quiet = dialog.getByRole('checkbox')
-  await quiet.check()
-  await d.snap(info.outputPath('site-prompt-repeat.png'))
-  await p.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
+  await dialog.check('Where to next?', 'Roma', true)
+  await dialog.suppress()
+  await dialog.snapshot(info.outputPath('site-prompt-repeat.png'))
+  await dialog.act('escape')
+  await dialog.hidden()
   expect(await d.guest('window.answer')).toBe(null)
   expect(await d.guest("prompt('again')")).toBe(null)
   await d.guest('location.assign("/next"); void 0')
   await d.ready('Italian Gardens')
   await ask(d)
-  await expect(dialog).toBeVisible()
-  await expect(quiet).toHaveCount(0)
-  await dialog.locator('.sheet-cancel').click()
+  await dialog.check('Where to next?', 'Roma')
+  await dialog.act('cancel')
   expect(await d.guest('window.answer')).toBe(null)
 })
 
@@ -69,16 +59,15 @@ test('a top-level navigation cancels a prompt before committing the next documen
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
-  const p = d.page
-  const dialog = p.locator('dialog.prompt')
+  const dialog = pageQuestion(d)
   await ask(d)
-  await expect(dialog).toBeVisible()
-  await p.keyboard.type('pending answer')
+  await dialog.check('Where to next?', 'Roma')
+  await dialog.type('pending answer')
   await d.app.evaluate(({ webContents }, url) => {
     const guest = webContents.getAllWebContents().find((w) => w.getURL() === url)!
     void guest.loadURL(url + 'next')
   }, d.url)
-  await expect(dialog).toHaveCount(0)
+  await dialog.hidden()
   await d.ready('Italian Gardens')
   expect(await d.guest('typeof window.answer')).toBe('undefined')
 })
@@ -116,28 +105,17 @@ test('two synchronous questions in one page task cannot reuse a response', async
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
-  const dialog = d.page.locator('dialog.prompt')
+  const dialog = pageQuestion(d)
   await d.guest(`setTimeout(() => {
     const first = prompt('First question')
     const second = prompt('Second question')
     window.responseList = [first, second]
   }, 50); void 0`)
-  await expect(dialog).toContainText('First question')
-  const field = dialog.getByRole('textbox')
-  const submit = dialog.getByRole('button', { name: 'OK' })
-  // Visibility can precede the native window's acknowledgement. A
-  // Return while the button is disabled must not answer a prompt.
-  await expect(field).toBeFocused()
-  await expect(submit).toBeEnabled()
-  await d.page.keyboard.type('One')
-  await expect(field).toHaveValue('One')
-  await d.page.keyboard.press('Enter')
-  await expect(dialog).toContainText('Second question')
-  await expect(field).toBeFocused()
-  await expect(submit).toBeEnabled()
-  await expect(field).toHaveValue('')
-  await expect(dialog.getByRole('checkbox')).not.toBeChecked()
-  await d.page.keyboard.press('Escape')
+  await dialog.check('First question', '')
+  await dialog.type('One')
+  await dialog.act('enter')
+  await dialog.check('Second question', '', true)
+  await dialog.act('escape')
   expect(await d.guest('window.responseList')).toEqual(['One', null])
 })
 
@@ -156,13 +134,31 @@ test('an early inline question in an active document can complete before first p
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   try {
     await d.skip()
-    await d.open('http://127.0.0.1:' + (server.address() as AddressInfo).port + '/')
-    const card = d.page.locator('dialog.prompt')
-    await expect(card).toContainText('Which city?')
-    await card.locator('.sheet-submit').click()
+    const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/'
+    const dialog = pageQuestion(d)
+    await d.open(url)
+    await dialog.check('Which city?', 'Madrid', false, url)
+    await dialog.act('accept')
     await d.ready('Madrid')
   } finally {
     server.close()
     server.closeAllConnections()
   }
+})
+
+test('long website questions keep an editable single line and return the selected replacement in Unicode', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const dialog = pageQuestion(d)
+  const message = 'Which city?\n'.repeat(46) + '旅の目的地'
+  await ask(d, message, 'Rom\ra\n🌿')
+  await dialog.check(message, 'Roma🌿')
+  await dialog.snapshot(info.outputPath('site-prompt-long.png'))
+  await dialog.type('日本・東京 🌏')
+  await dialog.act('accept')
+  await dialog.hidden()
+  expect(await d.guest('window.answer')).toBe('日本・東京 🌏')
 })

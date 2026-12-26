@@ -1,4 +1,5 @@
 import { uid } from '../shared/workspace'
+import { appKit } from './appKit'
 import { focusChild } from './desktopFrame'
 import { hostOfGuest } from './windows'
 import { type WebContents } from 'electron'
@@ -18,6 +19,7 @@ interface Pending {
   sheet: SheetRequest
   shown?: number
   guest?: WebContents
+  native?: boolean
   finish: (choice: SheetChoice, value?: string, silence?: boolean) => void
 }
 const pending = new WeakMap<WindowContext, Pending>()
@@ -52,7 +54,7 @@ export function answerSheet(
   { id, choice, value, silence }: Requests['sheetAnswer'][0],
 ) {
   const op = pending.get(ctx)
-  if (!op || op.sheet.id !== id) return false
+  if (!op || op.native || op.sheet.id !== id) return false
   if (choice === 'shown') {
     op.shown ??= performance.now()
     return true
@@ -154,6 +156,7 @@ function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
     return Promise.resolve<Decision>({ choice: 'cancel' })
   return new Promise<Decision>((resolve) => {
     const chrome = win.webContents
+    const native = sheet.kind === 'prompt' && !!appKit?.sitePrompt
     const cancel = () => finish('cancel')
     const navigate = (event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => {
       if (event.isMainFrame) cancel()
@@ -172,11 +175,12 @@ function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
       guest?.off('destroyed', cancel)
       guest?.off('render-process-gone', cancel)
       guest?.off('did-start-navigation', navigate)
-      if (!win.isDestroyed() && !chrome.isDestroyed() && !chrome.isCrashed())
+      if (native) appKit?.dismissSitePrompt(sheet.id)
+      else if (!win.isDestroyed() && !chrome.isDestroyed() && !chrome.isCrashed())
         send(ctx, 'sheetClosed', sheet.id)
       resolve({ choice, value, silence })
     }
-    pending.set(ctx, { sheet, finish, guest })
+    pending.set(ctx, { sheet, finish, guest, native })
     win.once('closed', cancel)
     win.once('hide', cancel)
     chrome.once('render-process-gone', cancel)
@@ -184,6 +188,33 @@ function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
     guest?.once('destroyed', cancel)
     guest?.once('render-process-gone', cancel)
     guest?.on('did-start-navigation', navigate)
+    if (native && sheet.kind === 'prompt') {
+      // The OS sheet owns keyboard focus. A page, extension or renderer
+      // reply must never accept it. Keep the same document lifetime and
+      // cancellation hooks as the cross-platform prompt.
+      clearTimeout(acknowledged)
+      try {
+        const response = appKit!.sitePrompt(
+          win.getNativeWindowHandle(),
+          sheet.id,
+          sheet.origin,
+          sheet.message,
+          sheet.initial.replace(/[\r\n]/g, ''),
+          sheet.repeat,
+        )
+        if (!response) return cancel()
+        void response.then((answer) => {
+          const silence = sheet.repeat && answer?.silence === true
+          const text = answer?.value
+          if (typeof text !== 'string' || text.length > promptLimit)
+            return finish('cancel', undefined, silence)
+          finish('accept', text.replace(/[\r\n]/g, ''), silence)
+        }, cancel)
+      } catch {
+        cancel()
+      }
+      return
+    }
     focusChild(win, chrome)
     send(ctx, 'sheet', sheet)
   })

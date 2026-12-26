@@ -336,8 +336,75 @@ static napi_value editProbe(napi_env env, napi_callback_info info) {
   return value;
 }
 
+// Only the synthetic document's AppKit response field in this test
+// process. No production code exposes a reader or a way to send a key.
+static napi_value pageQuestion(napi_env env, napi_callback_info info) {
+  napi_value args[2], result;
+  napi_get_null(env, &result);
+  size_t count = 2;
+  char command[24] = {0}, text[256] = {0};
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
+      napi_get_value_string_utf8(env, args[0], command, sizeof command, NULL) != napi_ok ||
+      napi_get_value_string_utf8(env, args[1], text, sizeof text, NULL) != napi_ok) return result;
+  NSWindow *sheet = NSApp.keyWindow;
+  if (!sheet.sheetParent || !sheet.visible || !sheet.contentView) return result;
+  NSTextField *field = nil;
+  NSButton *accept = nil, *cancel = nil, *quiet = nil;
+  NSMutableArray<NSString *> *labels = [NSMutableArray array];
+  NSMutableArray<NSView *> *views = [NSMutableArray arrayWithObject:sheet.contentView];
+  while (views.count) {
+    NSView *view = views.lastObject;
+    [views removeLastObject];
+    if (view.hidden) continue;
+    if ([view isKindOfClass:NSButton.class]) {
+      NSButton *button = (NSButton *)view;
+      if ([button.title isEqualToString:@"OK"]) accept = button;
+      if ([button.title isEqualToString:@"Cancel"]) cancel = button;
+      if ([button.title isEqualToString:@"Prevent this page from asking again"]) quiet = button;
+    } else if ([view isKindOfClass:NSTextField.class]) {
+      NSTextField *item = (NSTextField *)view;
+      if ([item.identifier isEqualToString:@"ArcSiteResponse"]) field = item;
+      else if (!item.editable && item.stringValue.length) [labels addObject:item.stringValue];
+    } else if ([view isKindOfClass:NSTextView.class] && !((NSTextView *)view).editable)
+      [labels addObject:((NSTextView *)view).string];
+    [views addObjectsFromArray:view.subviews];
+  }
+  if (!field || !accept || !cancel) return result;
+  NSText *editor = field.currentEditor;
+  NSRange range = editor ? editor.selectedRange : NSMakeRange(0, 0);
+  NSDictionary *sample = @{
+    @"labels": labels, @"repeat": @(quiet != nil), @"checked": @(quiet.state == NSControlStateValueOn),
+    @"focused": @(editor && editor == sheet.firstResponder),
+    @"selection": @[@(range.location), @(range.length)],
+    @"value": editor.string ?: field.stringValue,
+    @"window": @(sheet.windowNumber),
+    @"height": @(sheet.frame.size.height), @"screenHeight": @(sheet.screen.visibleFrame.size.height)
+  };
+  NSData *json = [NSJSONSerialization dataWithJSONObject:sample options:0 error:nil];
+  if (!json || napi_create_string_utf8(env, json.bytes, json.length, &result) != napi_ok) return result;
+  NSString *action = [NSString stringWithUTF8String:command];
+  if ([action isEqualToString:@"quiet"]) [quiet performClick:nil];
+  if ([action isEqualToString:@"cancel"]) [cancel performClick:nil];
+  if ([action isEqualToString:@"accept"]) [accept performClick:nil];
+  if ([action isEqualToString:@"type"] && editor && editor == sheet.firstResponder)
+    [(id<NSTextInputClient>)editor insertText:[NSString stringWithUTF8String:text] replacementRange:range];
+  BOOL enter = [action isEqualToString:@"enter"];
+  if (enter || [action isEqualToString:@"escape"]) {
+    NSString *key = enter ? @"\r" : @"\e";
+    NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
+                            timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:sheet.windowNumber
+                            context:nil characters:key charactersIgnoringModifiers:key
+                            isARepeat:NO keyCode:enter ? 36 : 53];
+    [NSApp sendEvent:event];
+  }
+  return result;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
+  napi_create_function(env, "pageQuestion", NAPI_AUTO_LENGTH, pageQuestion, NULL, &fn);
+  napi_set_named_property(env, exports, "pageQuestion", fn);
   napi_create_function(env, "editProbe", NAPI_AUTO_LENGTH, editProbe, NULL, &fn);
   napi_set_named_property(env, exports, "editProbe", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);
