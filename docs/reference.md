@@ -1774,3 +1774,11 @@ Arc’s `EaselExportViewer` resources use a 1,000 pt canvas, an extra quarter of
 The standalone export includes its pictures and fonts. The ZIP shares font files between boards and places each board’s images beside its JSON. Both include font notices. A worker prepares the web pages and compresses the archive. The Library sheet shows progress and allows cancellation until the system save panel opens. Reference strings in Arc 1.178.2 supply the sheet title and initial progress text. The layout, swatch colors and offline instructions are estimates. This viewer waits for a click before loading a live site. A host that disallows framing may require the separate page link.
 
 The [viewer tests](../tests/e2e/easelArchive.spec.ts) serve both formats to Chromium, check image dimensions and text selection, exercise the gallery and count requests made before and after a click. They also import the standalone HTML and cancel and repeat an export.
+
+### 0.34.0 · Placing tabs with Apple Events
+
+Arc 1.178.2's public scripting dictionary lists three values for `loca`. The app uses that vocabulary for both tab properties and creation. A relative insertion inherits the anchor's folder or Today group. At the beginning or end of a collection the default destination is Today. These insertion rules are reconstruction choices. The Mac fixture sends real `typeInsertionLoc` and `typeRelativeDescriptor` records to its own window, then changes and reads the new tab's location. The package check compiles clients against the installed dictionary.
+
+### 0.34.0 · Interrupting a sidebar reveal
+
+A keyboard or accessibility scroll can change a list's position without firing a pointer or wheel event. An automatic reveal now yields if the committed offset changes between frames. The test pauses the normal 200 ms return at 112 ms, changes the position and checks that the current-tab button reappears there.

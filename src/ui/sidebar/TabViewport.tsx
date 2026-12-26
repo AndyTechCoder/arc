@@ -25,7 +25,7 @@ function frameOf(view: HTMLElement, row: HTMLElement) {
   return { top, bottom: top + row.offsetHeight }
 }
 
-export function showSidebarRow(row: HTMLElement, instant = false, duration = 220) {
+export function showSidebarRow(row: HTMLElement, instant = false, duration = 220, settled?: () => void) {
   const view = row.closest<HTMLElement>('.space-scroll')
   if (!view) return
   cancel(view)
@@ -42,11 +42,21 @@ export function showSidebarRow(row: HTMLElement, instant = false, duration = 220
     return
   }
   const begin = performance.now()
+  let previous = start
+  const finish = () => {
+    animations.delete(view)
+    settled?.()
+  }
   const draw = (time: number) => {
+    // A native scrollbar, keyboard or accessibility action can move the
+    // list between frames without sending a wheel or pointer event.
+    if (view.scrollTop !== previous) return finish()
     const fraction = Math.max(0, Math.min(1, (time - begin) / duration))
     view.scrollTop = end + (start - end) * (1 - fraction) ** 4
-    if (fraction < 1) animations.set(view, requestAnimationFrame(draw))
-    else animations.delete(view)
+    // Read back the offset Chromium actually committed at this scale.
+    previous = view.scrollTop
+    if (fraction < 1 && previous !== end) animations.set(view, requestAnimationFrame(draw))
+    else finish()
   }
   animations.set(view, requestAnimationFrame(draw))
 }
@@ -189,7 +199,7 @@ export function TabViewport({ space, active, adding, positions, children }: Prop
           onClick={() => {
             returning.current = true
             setJump(undefined)
-            if (shown.current) showSidebarRow(shown.current, false, 200)
+            if (shown.current) showSidebarRow(shown.current, false, 200, refresh.current)
           }}
         >
           <SystemSymbol name={jump.direction === 'up' ? 'jumpUp' : 'jumpDown'}>

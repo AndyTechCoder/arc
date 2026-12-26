@@ -526,6 +526,17 @@ test('the current-tab disc follows the row title, changes size under the pointer
   expect(await top()).toBeGreaterThan(end * 0.83)
   await p.clock.runFor(120)
   expect(await top()).toBe(end)
+  // Keyboard, scrollbar and assistive actions may change the offset
+  // without a wheel or pointerdown on the sidebar.
+  await box.evaluate((el) => (el.scrollTop = 0))
+  await expect(jump).toHaveCount(1)
+  await jump.evaluate((el) => (el as HTMLElement).click())
+  await p.clock.runFor(112)
+  expect(await top()).toBeGreaterThan(end * 0.83)
+  await box.evaluate((el) => (el.scrollTop = 7))
+  await p.clock.runFor(120)
+  expect(await top()).toBe(7)
+  await expect(jump).toHaveCount(1)
   await p.clock.resume()
   await box.evaluate((el) => (el.scrollTop = 0))
   await expect(jump).toHaveCount(1)
