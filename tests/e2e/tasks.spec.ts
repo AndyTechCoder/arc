@@ -121,8 +121,32 @@ test('ending one background task keeps its sidebar entry and other tabs alive un
   await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
   const failure = d.page.locator('.page-frame.visible .load-failed')
   await expect(failure.locator('h1')).toHaveText('Tab crashed. Maybe reload the page?')
-  await expect(failure.locator('small')).toHaveText(/^Error code -?\d+$/)
+  const status = failure.locator('small')
+  await expect(status).toHaveText(/^Error code: -?\d+$/)
+  await expect(failure).toHaveCSS('background-color', 'rgb(34, 34, 34)')
+  const page = (await failure.boundingBox())!
+  const code = (await status.boundingBox())!
+  expect(page.x + page.width - code.x - code.width).toBeCloseTo(20, 0)
+  expect(page.y + page.height - code.y - code.height).toBeCloseTo(20, 0)
+  const face = (await failure.locator('svg').boundingBox())!
+  const text = (await failure.locator('h1').boundingBox())!
+  expect(face.height).toBe(96)
+  expect(text.height).toBe(16)
+  expect(text.y - face.y - face.height).toBe(64)
+  expect(face.y + 88 - page.y).toBeCloseTo(page.height / 2, 0)
   await d.snap(info.outputPath('ended-tab.png'))
+  if (process.env.ARC_TYPE_SAMPLES === '1') {
+    // Match the source pane independently of its sidebar and developer bar.
+    const win = await d.app.browserWindow(d.page)
+    const gap = await failure.evaluate((node) => [
+      innerWidth - node.clientWidth,
+      innerHeight - node.clientHeight,
+    ])
+    await win.evaluate((w, gap) => w.setContentSize(811 + gap[0], 649 + gap[1]), gap)
+    await expect.poll(() => failure.boundingBox()).toMatchObject({ width: 811, height: 649 })
+    await d.snap(info.outputPath('ended-tab-arc.png'))
+    await win.dispose()
+  }
   await failure.getByRole('button', { name: 'Reload' }).click()
   await d.ready('Hotel de Russie')
   await expect(failure).toHaveCount(0)
@@ -131,6 +155,41 @@ test('ending one background task keeps its sidebar entry and other tabs alive un
   await d.page.locator('.side-row.tab').filter({ hasText: 'Italian Gardens' }).click()
   await d.ready('Italian Gardens')
   expect(await d.guest('window.untouched')).toBe('still loaded')
+})
+
+test('a stopped split pane accepts keyboard Reload without disturbing its live neighbor', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.guest('document.querySelector("input").value = "Unsaved"')
+  const result = await p.evaluate(async () => {
+    const { rows } = await window.arc.request('tasks', { kind: 'list' })
+    const row = rows?.find((r) => r.name === 'Tab: Hotel de Russie' && r.canEnd)
+    if (!row) return
+    return (await window.arc.request('tasks', { kind: 'end', keys: [row.key] })).message
+  })
+  expect(result).toBe('Task ended')
+  const stopped = p.locator('.page-frame.visible.split').filter({ has: p.locator('.sad-tab') })
+  await expect(stopped).toHaveCount(1)
+  await expect(stopped).not.toHaveClass(/active/)
+  await stopped.locator('.sad-tab svg').click()
+  await expect(stopped).toHaveClass(/active/)
+  await d.snap(info.outputPath('ended-split.png'))
+  await p.keyboard.press(mod + '+r')
+  await expect(stopped).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  expect(
+    await d.guest(
+      'document.querySelector("input").value',
+      '.page-frame.visible.split:not(.active) webview',
+    ),
+  ).toBe('Unsaved')
 })
 
 test('Task Manager protects browser processes, ignores stale selections and keeps Incognito titles private', async ({
