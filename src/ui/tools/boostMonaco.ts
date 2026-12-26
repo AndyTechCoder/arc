@@ -34,6 +34,7 @@ editor.defineTheme('boost-light', {
   rules: [{ token: 'tag.css', foreground: 'f53714' }],
   colors: {
     'editor.background': '#fcfcfc',
+    'scrollbarSlider.background': '#00000028',
     'editor.foreground': '#1e1e1e',
     'editorLineNumber.foreground': '#6f6f6f',
     'editorLineNumber.activeForeground': '#3438b2',
@@ -73,13 +74,15 @@ export function start(node: HTMLElement, initial: Options) {
   const code = editor.create(node, {
     model: null,
     automaticLayout: true,
+    // A docked editor can sit anywhere in its much wider browser window.
+    allowOverflow: !!node.closest('.boost-utility'),
     theme: theme(initial.dark),
     // Use the native textarea input also for assistive technology and IMEs.
     editContext: false,
     fontFamily: 'Menlo, Monaco, Consolas, monospace',
     fontSize: 14,
     lineHeight: 21,
-    padding: { top: 11, bottom: 11 },
+    padding: { top: 12, bottom: 12 },
     letterSpacing: 0,
     tabSize: 2,
     detectIndentation: false,
@@ -87,7 +90,7 @@ export function start(node: HTMLElement, initial: Options) {
     minimap: { enabled: false },
     stickyScroll: { enabled: false },
     folding: false,
-    lineDecorationsWidth: 25,
+    lineDecorationsWidth: 26,
     links: false,
     colorDecoratorsActivatedOn: 'clickAndHover',
     suggestLineHeight: 21,
@@ -97,7 +100,8 @@ export function start(node: HTMLElement, initial: Options) {
     scrollBeyondLastLine: false,
     renderLineHighlight: 'line',
     bracketPairColorization: { enabled: false },
-    scrollbar: { verticalScrollbarSize: 14, horizontalScrollbarSize: 10 },
+    overviewRulerBorder: false,
+    scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
   })
   let current = initial
   let changing = false
@@ -109,7 +113,11 @@ export function start(node: HTMLElement, initial: Options) {
     let doc = buffers.get(js)
     if (!doc) {
       const model = editor.createModel(value, js ? 'javascript' : 'css')
-      model.updateOptions({ tabSize: 2, insertSpaces: true })
+      model.updateOptions({
+        tabSize: 2,
+        insertSpaces: true,
+        bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false },
+      })
       doc = { model, view: null }
       buffers.set(js, doc)
     }

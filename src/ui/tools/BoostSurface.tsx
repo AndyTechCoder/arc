@@ -162,6 +162,7 @@ export function BoostSurface({
   const codes = code ? (
     <BoostCode
       model={model}
+      masks={masks}
       back={() => {
         widen(false)
         if (editingZap) zap()
@@ -367,6 +368,7 @@ export function BoostSurface({
               data-tip="Code"
               onClick={() => {
                 if (editingZap) zap()
+                startGesture()
                 widen(true)
               }}
             >
