@@ -1904,3 +1904,9 @@ During verification a filesystem reused the file number of an unlinked file befo
 Arc 1.178.2 names `gptSiteSearchEnabled`, `arcMaxAutoOptInEnabled` and `themeToCSSSharingAllowed` beside its existing preview, renaming and shortcut preferences. The two import paths read only actual top-level Boolean values for these switches. Enabling each requires an individual choice. The guided switch also separates older inferred Shift-click preferences and both states of the global Little Arc shortcut.
 
 The switch worker checks each selection against the file it reviewed. The main process rechecks managed Max restrictions at publication. The shortcut keeps its local key. The browser attempts registration only after saving the previous workspace, keeps the old setting if registration fails and reverses the registration if publishing the new workspace fails.
+
+### 0.38.0 · Quiet window buttons
+
+[An original 1× sidebar](https://github.com/crabrowser/cra/issues/2206) and [two windows on a Retina display](https://github.com/crabrowser/cra/issues/2290) show centers at 20, 43 and 66 pt across and 24 pt down. At rest the neutral center reaches about 6 pt from the middle. The active window has a soft colored edge, with a much narrower transition at 2×. The inactive group stays neutral. The previous half-point stroke put too much color around all three buttons, including in the background.
+
+On Tahoe the background view now shades that edge according to focus and display scale. AppKit continues to handle clicks, tiling, keyboard navigation and the full-color hover state. The hosted Mac check samples only the test window and compares the three centers and rims before and after a second browser window takes focus.
