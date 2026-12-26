@@ -1,3 +1,5 @@
+import { defaultZoom, setPageZoom } from '../shared/pageZoom'
+import { webURL } from '../shared/urls'
 import { watchSidebarDrops } from './sidebar/externalDrop'
 import { watchPins } from './sidebar/renameOnPin'
 import { runExtension } from './browser/site'
@@ -490,7 +492,7 @@ async function start() {
     if (item.tab.pages.length > 1) void separate(item.tab.id, item.page.id, true)
     else void closeTabs([item.tab.id])
   })
-  on('extensionTabState', ({ key, id, pinned, muted, move }) => {
+  on('extensionTabState', ({ key, id, pinned, muted, move, zoom }) => {
     const pageId = guestPageId(id)
     if (!pageId) return
     const here = get()
@@ -517,6 +519,15 @@ async function start() {
       if (live?.guestId !== id) return
       const page = pageById(s, pageId)
       if (page && muted !== undefined) page.muted = muted
+      if (page && zoom) {
+        const profile = s.data.profiles.find((p) => p.id === live.profileId)
+        const url = webURL(page.url)
+        // Navigation can win the race with a queued change.
+        if (profile && url?.hostname === zoom.host) {
+          page.zoom = zoom.factor || defaultZoom(profile)
+          setPageZoom(profile, url, page.zoom)
+        }
+      }
       live.ticket = key
     })
   })

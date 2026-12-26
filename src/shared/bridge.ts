@@ -306,6 +306,7 @@ export interface TabDestination {
   gap?: import('./standalone').DropGap
 }
 export interface TabChange {
+  zoom?: { host: string; factor: number }
   pinned?: boolean
   muted?: boolean
   move?: import('./extensionMove').ExtensionMove
@@ -440,6 +441,8 @@ export interface Requests {
       shiftPeek: boolean
       peekPage: boolean
       confirmingPeek: boolean
+      zoom: number
+      defaultZoom: number
       retry?: string
       autoPip: boolean
       visible: boolean

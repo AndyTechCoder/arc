@@ -1,5 +1,7 @@
 import type { Extension, Session, WebContents } from 'electron'
-import { changeTabWindow, planExtensionMove } from './extensionTabs'
+import { changeTabWindow, planExtensionMove, zoomSettings } from './extensionTabs'
+import { guestPreferences } from './guestInfo'
+import { webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
 import { extensionAccess } from '../shared/extensionActions'
 import { addTabMethod, extensionHost } from './extensionHost'
@@ -30,6 +32,29 @@ export function bindTabMethods(
     if (!guest || !context || !candidates().includes(context)) throw Error('Tab is no longer available.')
     return { guest, context }
   }
+  const zoomTarget = (id: unknown) =>
+    liveTab(id === undefined || id === -1 ? store.getActiveTabOfCurrentWindow()?.id : id).guest
+  addTabMethod(ses, 'tabs.getZoom', (_, id) => {
+    const guest = zoomTarget(id)
+    return guestPreferences.get(guest.id)?.zoom ?? guest.getZoomFactor()
+  })
+  addTabMethod(ses, 'tabs.getZoomSettings', (_, id) =>
+    zoomSettings(guestPreferences.get(zoomTarget(id).id)?.defaultZoom),
+  )
+  addTabMethod(ses, 'tabs.setZoom', async (_, id, factor) => {
+    const guest = zoomTarget(id)
+    const host = webURL(guest.getURL())?.hostname
+    if (!host || host === 'chromewebstore.google.com') throw Error('Zoom is unavailable on this page.')
+    if (
+      typeof factor !== 'number' ||
+      !Number.isFinite(factor) ||
+      !(factor <= 0 || (factor >= 0.25 && factor <= 5))
+    )
+      throw Error('Choose a zoom factor from 0.25 to 5, or 0 to reset.')
+    await change(guest, { zoom: { host, factor: Math.max(factor, 0) } })
+    if (guest.isDestroyed() || webURL(guest.getURL())?.hostname !== host)
+      throw Error('The tab changed before zoom could be set.')
+  })
   const describe = (guest: WebContents, ext: Extension) => {
     const details = store.tabDetailsCache.get(guest.id)
     if (!details || guest.isDestroyed()) throw Error('Tab is no longer available.')

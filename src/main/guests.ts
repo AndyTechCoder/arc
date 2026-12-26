@@ -103,7 +103,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   if (settings.active && !prior?.active) selectGuest(guest)
   if (settings.muted !== undefined && settings.muted !== guest.audioMuted)
     guest.setAudioMuted(settings.muted)
-  configureExtensionTab(guest, settings.pinned, settings.active)
+  configureExtensionTab(guest, settings)
   if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
   if (prior && prior.visible !== settings.visible) {
     const auto = settings.autoPip && ctx.store.data.settings.pictureInPicture

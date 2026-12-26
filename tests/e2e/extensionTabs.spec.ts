@@ -569,3 +569,67 @@ test('tabs.move can hand a live document to a regular window sharing the same wo
     ])
   d.page = main
 })
+
+test('extension zoom follows Profile site zoom, callbacks, keyboard changes and reset', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const ratio = () => d.guest<number>('devicePixelRatio')
+  const baseline = await ratio()
+  const origin = new URL(d.url).origin
+  const recorded = async () => (await d.snapshot()).profiles[0].sites[origin]?.zoom
+  const id = await options.evaluate(async () => {
+    const id = (await chrome.tabs.query({ active: true }))[0].id!
+    const changes: unknown[] = []
+    chrome.tabs.onZoomChange.addListener((event) => changes.push(event))
+    Object.assign(globalThis, { changes })
+    await chrome.tabs.setZoom(1.25)
+    return id
+  })
+  const changes = () => options.evaluate(() => Reflect.get(globalThis, 'changes'))
+  const zoomSettings = { mode: 'automatic', scope: 'per-origin', defaultZoomFactor: 1 }
+  await expect.poll(ratio).toBeCloseTo(baseline * 1.25, 3)
+  await expect.poll(recorded).toBe(1.25)
+  await expect
+    .poll(changes)
+    .toEqual([{ tabId: id, oldZoomFactor: 1, newZoomFactor: 1.25, zoomSettings }])
+  expect(
+    await options.evaluate(
+      async (id) => [
+        await chrome.tabs.getZoom(id),
+        await new Promise<number>((resolve) => chrome.tabs.getZoom(resolve)),
+        await chrome.tabs.getZoomSettings(),
+        await new Promise<chrome.tabs.ZoomSettings>((resolve) =>
+          chrome.tabs.getZoomSettings(id, resolve),
+        ),
+      ],
+      id,
+    ),
+  ).toEqual([1.25, 1.25, zoomSettings, zoomSettings])
+  await focusNativeWindow(d, d.page)
+  await applicationAction(d, 'zoomOut')
+  await expect.poll(() => options.evaluate(() => chrome.tabs.getZoom(-1))).toBe(1.1)
+  await options.evaluate((id) => new Promise<void>((resolve) => chrome.tabs.setZoom(id, 0, resolve)), id)
+  await expect.poll(ratio).toBeCloseTo(baseline, 3)
+  await expect.poll(recorded).toBeUndefined()
+  await expect.poll(changes).toEqual([
+    { tabId: id, oldZoomFactor: 1, newZoomFactor: 1.25, zoomSettings },
+    { tabId: id, oldZoomFactor: 1.25, newZoomFactor: 1.1, zoomSettings },
+    { tabId: id, oldZoomFactor: 1.1, newZoomFactor: 1, zoomSettings },
+  ])
+  expect(
+    await options.evaluate(
+      async (id) =>
+        Promise.all(
+          [chrome.tabs.setZoom(id, 6), chrome.tabs.setZoom(-9, 1.2), chrome.tabs.setZoom(0.1)].map((p) =>
+            p.then(
+              () => false,
+              () => true,
+            ),
+          ),
+        ),
+      id,
+    ),
+  ).toEqual([true, true, true])
+  expect(await recorded()).toBeUndefined()
+})

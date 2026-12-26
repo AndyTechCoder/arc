@@ -1,5 +1,7 @@
 import type { Session, WebContents } from 'electron'
 import type { Patch } from 'immer'
+import type { Requests } from '../shared/bridge'
+import { guestPreferences } from './guestInfo'
 import { descendants, findPage, tabById } from '../shared/workspace'
 import { moveLiveTabs } from './standalone'
 import { extensionMove } from '../shared/extensionMove'
@@ -312,11 +314,25 @@ export function registerExtensionTab(
   })
 }
 
-export function configureExtensionTab(guest: WebContents, pinned: boolean, active: boolean) {
+export function zoomSettings(defaultZoomFactor = 1) {
+  return { mode: 'automatic', scope: 'per-origin', defaultZoomFactor } as const
+}
+
+export function configureExtensionTab(guest: WebContents, settings: Requests['guestInfo'][0]) {
   const slot = slots.get(guest)
   if (!slot) return
-  const store = extensionHost(slot.ses)?.ctx?.store
-  if (!store) return
+  const host = extensionHost(slot.ses)?.ctx
+  if (!host) return
+  const { store } = host
+  const { pinned, active, zoom } = settings
+  const prior = guestPreferences.get(guest.id)
+  if (prior && prior.zoom !== zoom)
+    host.router.broadcastEvent('tabs.onZoomChange', {
+      tabId: guest.id,
+      oldZoomFactor: prior.zoom,
+      newZoomFactor: zoom,
+      zoomSettings: zoomSettings(settings.defaultZoom),
+    })
   if (!active && store.getActiveTabFromWindow(slot.context.window) === guest)
     store.windowToActiveTab.delete(slot.context.window)
   const details = store.tabDetailsCache.get(guest.id)

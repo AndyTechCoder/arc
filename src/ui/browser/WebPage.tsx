@@ -1,6 +1,6 @@
 import { maxEnabled } from '../../shared/max'
 import { permissionDefault } from '../../shared/permissions'
-import { zoomForPage } from '../../shared/pageZoom'
+import { defaultZoom, zoomForPage } from '../../shared/pageZoom'
 import { developer } from './site'
 import { mountPage, nativeBoost } from './nativePage'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -517,6 +517,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const blockSound = site?.permissions?.sound ?? permissionDefault('sound', profile?.blockedPermissions)
   const muted = !!(page?.muted || site?.muted || blockSound === 'deny')
   const zoom = zoomForPage(profile, page)
+  const baseZoom = defaultZoom(profile)
   const jsonDisplay = profile && page && developer(page) ? (profile.jsonDisplay ?? 'device') : 'off'
 
   // Keep one guest per page ID. Reordering pins and splitting a tab changes
@@ -622,6 +623,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       visible,
       active,
       muted,
+      zoom,
+      defaultZoom: baseZoom,
       ticket: runtime.ticket,
     }).catch(() => {})
     if (Math.abs(view.getZoomFactor() - zoom) > 0.0001) view.setZoomFactor(zoom)
@@ -647,6 +650,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     id,
     muted,
     zoom,
+    baseZoom,
   ])
 
   const grip = useUI(

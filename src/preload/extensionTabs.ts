@@ -6,6 +6,10 @@ import { contextBridge, ipcRenderer } from 'electron'
 type Listener = (...args: unknown[]) => void
 type Signal = (receive: Listener) => () => void
 function install(api: {
+  zoomChanged: Signal
+  getZoom: (id?: number) => Promise<number>
+  getZoomSettings: (id?: number) => Promise<chrome.tabs.ZoomSettings>
+  setZoom: (id: number | undefined, factor: number) => Promise<void>
   duplicate: (id: number) => Promise<unknown>
   move: (ids: number | number[], options: chrome.tabs.MoveProperties) => Promise<unknown>
   moved: Signal
@@ -50,7 +54,20 @@ function install(api: {
       },
     }
   }
+  function read<T>(request: (id?: number) => Promise<T>) {
+    type Callback = (value: T | undefined) => void
+    return (id?: number | Callback, callback?: Callback) =>
+      typeof id === 'function' ? invoke(request(), id) : invoke(request(id), callback)
+  }
   Object.assign(tabs, {
+    getZoom: read(api.getZoom),
+    getZoomSettings: read(api.getZoomSettings),
+    setZoom(id: number, factor?: number | (() => void), callback?: () => void) {
+      return typeof factor === 'number'
+        ? invoke(api.setZoom(id, factor), callback)
+        : invoke(api.setZoom(undefined, id), factor)
+    },
+    onZoomChange: event(api.zoomChanged),
     onMoved: event(api.moved),
     onAttached: event(api.attached),
     onDetached: event(api.detached),
@@ -97,6 +114,12 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       }
     }
   const api = {
+    zoomChanged: signal('tabs.onZoomChange'),
+    getZoom: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.getZoom', id),
+    getZoomSettings: (id?: number) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'tabs.getZoomSettings', id),
+    setZoom: (id: number | undefined, factor: number) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'tabs.setZoom', id, factor),
     moved: signal('tabs.onMoved'),
     attached: signal('tabs.onAttached'),
     detached: signal('tabs.onDetached'),
