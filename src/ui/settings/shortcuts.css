@@ -5,7 +5,7 @@
   --sc-rule: #e8e8e8;
   --sc-outer: #dedede;
   --sc-accent: var(--system-accent, #007aff);
-  --sc-active: color-mix(in srgb, var(--sc-accent) 9.5%, var(--pref-bg));
+  --sc-active: color-mix(in srgb, var(--sc-accent) 9%, var(--pref-bg));
   padding-bottom: 27px;
   display: flex;
   flex-direction: column;
@@ -23,7 +23,7 @@
   --sc-search: #2d2d2d;
   --sc-rule: #303030;
   --sc-outer: #333;
-  --sc-active: var(--pref-current);
+  --sc-active: color-mix(in srgb, var(--sc-accent) 9%, var(--pref-bg));
 }
 .shortcut-basics {
   display: flex;
@@ -248,6 +248,13 @@
   padding: 0 2px;
   letter-spacing: 0.02em;
   flex: none;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s,
+    outline-color 0.15s;
 }
 .app:not(.mac) .shortcut-row .keycap {
   letter-spacing: -0.018em;
@@ -289,6 +296,49 @@
 .dark .shortcut-row .keycap.recording {
   background: #ccc;
 }
+.shortcut-row .keycap.recording::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--sc-accent);
+  border-radius: 6px;
+  pointer-events: none;
+  opacity: 0;
+  animation: shortcut-ring 1.2s linear 0.5s infinite;
+}
+/* Measure outwards from the 64 × 24 pt chip. Equal scale factors on
+   both axes would make the long sides of the wave lag behind. */
+@keyframes shortcut-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  8.333% {
+    opacity: 0.53;
+    transform: scale(1.034, 1.086);
+  }
+  25% {
+    opacity: 0.235;
+    transform: scale(1.075, 1.19);
+  }
+  41.667% {
+    opacity: 0.098;
+    transform: scale(1.101, 1.257);
+  }
+  58.333%,
+  100% {
+    opacity: 0;
+    transform: scale(1.1212, 1.3077);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shortcut-row .keycap.recording::after {
+    animation: none;
+  }
+}
+.reduce-motion .shortcut-row .keycap.recording::after {
+  animation: none;
+}
 .shortcut-row.menu-open::after {
   inset: 0 -4px;
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--sc-accent) 72%, transparent);
@@ -302,7 +352,7 @@
   flex: none;
 }
 .shortcut-row:has(.shortcut-conflict).selected::after {
-  background: color-mix(in srgb, #ff353c 16%, var(--pref-bg));
+  background: color-mix(in srgb, var(--sc-accent) 17.5%, var(--pref-bg));
 }
 .tip.tip-conflict {
   height: auto;

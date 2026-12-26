@@ -914,3 +914,60 @@ test('Archive tabs after preserves imported intervals and waits for a decision b
     '7 days',
   )
 })
+
+test('the recording chip pulses in the accent color after a pause and restarts on pointer crossings', async ({
+  desktop: d,
+}, info) => {
+  const p = await open(d)
+  await p.getByRole('tab', { name: 'Shortcuts' }).click()
+  const chip = p.getByRole('button', { name: 'Record Archive Tab' })
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  const ringAt = (time?: number) =>
+    chip.evaluate((el, time) => {
+      const ring = el
+        .getAnimations({ subtree: true })
+        .find((a) => a instanceof CSSAnimation && a.animationName === 'shortcut-ring')
+      if (!ring) return null
+      if (time !== undefined) {
+        ring.pause()
+        ring.currentTime = time
+      }
+      const style = getComputedStyle(el, '::after')
+      const transform = new DOMMatrixReadOnly(style.transform)
+      return {
+        time: ring.currentTime,
+        opacity: Number(style.opacity),
+        dx: 33 * (transform.a - 1),
+        dy: 13 * (transform.d - 1),
+        color: style.borderTopColor,
+      }
+    }, time)
+  expect(await ringAt(499)).toMatchObject({ opacity: 0 })
+  const crest = await ringAt(600)
+  expect(crest?.opacity).toBeCloseTo(0.53, 2)
+  expect(crest?.dx).toBeCloseTo(1.12, 1)
+  expect(crest?.dy).toBeCloseTo(1.12, 1)
+  await expect(chip).toHaveCSS('color', crest!.color)
+  const middle = await ringAt(800)
+  expect(middle?.dx).toBeCloseTo(2.475, 1)
+  expect(middle?.dy).toBeCloseTo(2.47, 1)
+  expect((await ringAt(1200))?.opacity).toBeCloseTo(0, 2)
+  expect((await ringAt(1800))?.opacity).toBeCloseTo(0.53, 2)
+  await p.mouse.move(60, 134)
+  expect(await ringAt()).toMatchObject({ time: 0, opacity: 0 })
+  await ringAt(785)
+  await chip.hover()
+  expect(await ringAt()).toMatchObject({ time: 0, opacity: 0 })
+  await ringAt(650)
+  if (process.env.ARC_DETAIL_SAMPLES)
+    await p.screenshot({ path: info.outputPath('shortcut-recording.png') })
+  await p.keyboard.press('Escape')
+  await expect(chip).toHaveAttribute('aria-pressed', 'false')
+  expect(await ringAt()).toBeNull()
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  expect(await ringAt()).toBeNull()
+  await p.keyboard.press('Escape')
+})

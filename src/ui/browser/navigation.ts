@@ -976,7 +976,7 @@ function closeConfirmed(
       if (!card) {
         s.multi = []
         s.editing = undefined
-        hidePanel(s)
+        if (s.panel?.kind !== 'switcher') hidePanel(s)
       }
       if (!card && active && (!s.data.items[active] || ids.includes(active))) {
         if (fallback === null) space.activeId = null

@@ -1,3 +1,4 @@
+import { recentTabs } from '../shared/switcher'
 import { maxEnabled } from '../shared/max'
 import { recordSwitch, type TabActivity } from '../shared/tabActivity'
 import { retireNavigation } from '../shared/downloadNavigation'
@@ -104,7 +105,7 @@ export type Panel =
       mode: 'area' | 'image' | 'full' | 'visible' | 'portrait'
       box?: { x: number; y: number; width: number; height: number }
     }
-  | { kind: 'switcher'; ids: ID[]; index: number; started: number; modifier: string }
+  | { kind: 'switcher'; ids: ID[]; index: number; keyIndex: number; started: number; modifier: string }
   | { kind: 'openIn' }
   | { kind: 'switchArc' }
   | { kind: 'import'; setup?: boolean }
@@ -486,11 +487,23 @@ function reconcile(s: BrowserState) {
     const remaining = panel.ids.filter(
       (id) => data.items[id]?.kind === 'tab' && !tabById(data, id)?.sleeping,
     )
-    if (!remaining.length) hidePanel(s)
-    else if (remaining.length !== panel.ids.length) {
-      const selected = remaining.indexOf(panel.ids[panel.index])
-      panel.index = selected >= 0 ? selected : Math.min(panel.index, remaining.length - 1)
-      panel.ids = remaining
+    if (remaining.length !== panel.ids.length) {
+      // Preserve the original order while Control is held. Closing the
+      // foreground tab can also change the workspace's most recent tab.
+      for (const id of recentTabs(data, selection(s, data).tab?.id, s.mru)) {
+        if (remaining.length === 5) break
+        if (!remaining.includes(id)) remaining.push(id)
+      }
+      if (!remaining.length) hidePanel(s)
+      else {
+        const after = (i: number) => {
+          const next = remaining.indexOf(panel.ids[i])
+          return next >= 0 ? next : Math.min(i, remaining.length - 1)
+        }
+        panel.keyIndex = after(panel.keyIndex)
+        panel.index = after(panel.index)
+        panel.ids = remaining
+      }
     }
   }
   if (s.toast?.deletedFolder && data.items[s.toast.deletedFolder]) s.toast = undefined

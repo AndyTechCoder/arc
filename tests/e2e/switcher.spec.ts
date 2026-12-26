@@ -289,3 +289,118 @@ test('two Recent Tabs use the neutral Space palette and preserve the screenshot 
   await p.keyboard.up('Control')
   await d.ready('Hotel de Russie')
 })
+
+test('hover previews independently of the keyboard cursor, Return waits and Control-up commits the hover', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  for (const [path, title] of [
+    ['', 'Hotel de Russie'],
+    ['next', 'Italian Gardens'],
+    ['elsewhere', 'Around Rome'],
+  ]) {
+    await d.open(d.url + path)
+    await d.ready(title)
+  }
+  await pressControlTab(d)
+  const cards = p.getByRole('option')
+  const picked = p.locator('.preview-card.picked')
+  await expect(picked).toHaveAccessibleName('Italian Gardens')
+  await p.keyboard.press('Enter')
+  await expect(picked).toHaveAccessibleName('Italian Gardens')
+  await cards.first().hover()
+  await expect(picked).toHaveAccessibleName('Around Rome')
+  await p.keyboard.press('Tab')
+  await expect(picked).toHaveAccessibleName('Hotel de Russie')
+  await cards.nth(1).hover()
+  await expect(picked).toHaveAccessibleName('Italian Gardens')
+  await p.mouse.move(50, 550)
+  await p.keyboard.up('Control')
+  await d.ready('Italian Gardens')
+})
+
+test('closing a highlighted card slides only later contents and admits the sixth most recent tab', async ({
+  desktop: d,
+}) => {
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  for (const item of Object.values(data.items)) if (item.kind === 'tab') item.sleeping = true
+  const spaceId = data.spaces[0].id
+  for (let i = 6; i >= 1; i--) {
+    const t = openTab(data, i === 1 ? d.url : d.url + '?card=' + i, { spaceId, zone: 'today' })
+    t.name = 'Card ' + i
+    t.lastActive = Date.now() - i * 1000
+  }
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await d.ready('Hotel de Russie')
+  await p.mouse.move(28, 544)
+  await pressControlTab(d)
+  const panel = p.locator('.switcher'),
+    picked = panel.locator('.picked')
+  const cards = panel.getByRole('option')
+  await expect(cards).toHaveText(['Card 1', 'Card 2', 'Card 3', 'Card 4', 'Card 5'])
+  await expect(picked).toHaveAccessibleName('Card 2')
+  await panel.evaluate((panel) => {
+    const observer = new MutationObserver(() => {
+      const motions = panel.getAnimations({ subtree: true }).filter((m) => m.id === 'switcher-slide')
+      if (motions.length) {
+        for (const m of motions) {
+          m.pause()
+          m.currentTime = 0
+        }
+        observer.disconnect()
+      }
+    })
+    observer.observe(panel, { childList: true, subtree: true })
+  })
+  await p.keyboard.press('w')
+  await expect(cards).toHaveText(['Card 1', 'Card 3', 'Card 4', 'Card 5', 'Card 6'])
+  await expect(picked).toHaveAccessibleName('Card 3')
+  const sample = await panel.evaluate((el) => {
+    const first = el.querySelector('.preview-card')!
+    const tile = el.querySelector('.picked')!
+    const image = tile.querySelector('.preview-screen')!
+    const slides = el.getAnimations({ subtree: true }).filter((m) => m.id === 'switcher-slide')
+    const left = tile.getBoundingClientRect().left
+    const frames = [
+      0,
+      25,
+      (1000 * 7) / 120,
+      100,
+      (1000 * 16) / 120,
+      (1000 * 20) / 120,
+      (1000 * 25) / 120,
+    ].map((time) => {
+      for (const m of slides) m.currentTime = time
+      return (image.getBoundingClientRect().left - left - 12) / 182
+    })
+    const summary = {
+      frames,
+      count: slides.length,
+      first: first.getAnimations({ subtree: true }).length,
+      still: tile.getBoundingClientRect().left === left,
+      clip: getComputedStyle(el).overflow,
+    }
+    for (const m of slides) m.finish()
+    return summary
+  })
+  expect(sample).toMatchObject({ count: 8, first: 0, still: true, clip: 'clip' })
+  const measured = [318, 204, 78, 25, 2, 1, 0].map((x) => x / 318)
+  sample.frames.forEach((value, i) => expect(Math.abs(value - measured[i])).toBeLessThan(0.002))
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await command(d, 'close')
+  await expect(cards).toHaveText(['Card 1', 'Card 4', 'Card 5', 'Card 6'])
+  expect((await panel.boundingBox())?.width).toBe(759)
+  expect(
+    await panel.evaluate(
+      (el) => el.getAnimations({ subtree: true }).filter((m) => m.id === 'switcher-slide').length,
+    ),
+  ).toBe(0)
+  await p.keyboard.up('Control')
+  await expect(panel).toHaveCount(0)
+  await expect(d.page.locator('.side-row.current')).toContainText('Card 4')
+})

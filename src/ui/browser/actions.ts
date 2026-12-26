@@ -405,7 +405,7 @@ export function switcher(direction: number) {
   const previous = panel?.kind === 'switcher' ? panel : undefined
   const ids = previous?.ids ?? recentTabs(data, tab?.id, mru)
   if (!ids.length || (!previous && ids.length === 1 && tab)) return
-  const index = switcherIndex(ids.length, direction, previous?.index ?? (tab ? 0 : undefined))
+  const index = switcherIndex(ids.length, direction, previous?.keyIndex ?? (tab ? 0 : undefined))
   const key = keyFor(direction > 0 ? 'switcher' : 'reverseSwitcher', data.settings.shortcuts)
   const modifier = key.includes('Ctrl+')
     ? 'Control'
@@ -420,6 +420,7 @@ export function switcher(direction: number) {
     kind: 'switcher',
     ids,
     index,
+    keyIndex: index,
     started: previous?.started ?? performance.now(),
     modifier: previous?.modifier ?? modifier,
   })
@@ -433,9 +434,9 @@ export function finishSwitcher(key?: string) {
 export async function closeSwitcherCard() {
   const p = get().panel
   if (p?.kind !== 'switcher') return
-  if (!(await closeTabs([p.ids[p.index]]))) return
-  const ids = p.ids.filter((id) => id !== p.ids[p.index] && !!tabById(get().data, id))
-  if (ids.length) present({ ...p, ids, index: Math.min(p.index, ids.length - 1) })
+  // Reconciliation removes the card in place. If Control was released
+  // during a page's unload question, never reopen the old switcher.
+  await closeTabs([p.ids[p.index]])
 }
 export function confirm(
   title: string,
@@ -1096,8 +1097,19 @@ export function handleKey(event: KeyboardEvent) {
   }
   if (panel?.kind === 'switcher' && ['Enter', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(event.key)) {
     event.preventDefault()
-    if (event.key === 'Enter') finishSwitcher()
-    else switcher(event.key === 'ArrowRight' || (event.key === 'Tab' && !event.shiftKey) ? 1 : -1)
+    if (event.key !== 'Enter')
+      switcher(event.key === 'ArrowRight' || (event.key === 'Tab' && !event.shiftKey) ? 1 : -1)
+    return
+  }
+  // Inside the switcher the W key follows its held modifier (⌃W by
+  // default), independently of the shortcut bound to Archive Tab.
+  if (
+    panel?.kind === 'switcher' &&
+    (event.code === 'KeyW' || event.key.toLowerCase() === 'w') &&
+    event.getModifierState(panel.modifier)
+  ) {
+    event.preventDefault()
+    if (!event.repeat) void closeSwitcherCard()
     return
   }
   if (!cmd || cmd === 'findReplace') return

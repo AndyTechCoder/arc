@@ -102,6 +102,13 @@ const shake = [
   [434, 0],
 ]
 
+function restartRing(event: { currentTarget: HTMLButtonElement }) {
+  // Crossing the edge of a recording chip restarts the quiet half second.
+  for (const motion of event.currentTarget.getAnimations({ subtree: true }))
+    if (motion instanceof CSSAnimation && motion.animationName === 'shortcut-ring')
+      motion.currentTime = 0
+}
+
 export function Shortcuts() {
   const target = useUI((s) => s.settingsSection.split('/')[1])
   const spaces = useUI((s) => s.data.spaces)
@@ -346,6 +353,8 @@ export function Shortcuts() {
           }
           data-tip={capturing ? undefined : collision}
           data-tip-conflict={collision ? '' : undefined}
+          onPointerEnter={capturing ? restartRing : undefined}
+          onPointerLeave={capturing ? restartRing : undefined}
           onClick={() => record(c)}
         >
           {display}

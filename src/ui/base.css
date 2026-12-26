@@ -724,6 +724,7 @@ body.grabbing * {
   --empty: #ededee;
   --missing: #00000021;
   position: absolute;
+  overflow: clip;
   transform-origin: 0 0;
   background: #f7f6f5;
   color: #131313;

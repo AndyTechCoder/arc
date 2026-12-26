@@ -10,6 +10,26 @@ import { focusTab } from './navigation'
 
 type Selection = Extract<Panel, { kind: 'switcher' }>
 
+// Frame positions from a 120 Hz recording. The card pitch in that
+// capture is 318 pixels. Join the measured samples with a continuous
+// velocity so the slide stays smooth at intermediate refresh rates.
+const slide = [
+  [0, 318, 0.333, 0.698],
+  [3, 204, 0.365, 0.832],
+  [7, 78, 0.499, 0.766],
+  [12, 25, 0.432, 0.972],
+  [16, 2, 0.639, 0.704],
+  [20, 1, 0.37, 1],
+  [25, 0, 0, 1],
+]
+function previewSlide(distance: number) {
+  return slide.map(([frame, x, a, b]) => ({
+    offset: frame / 25,
+    transform: 'translateX(' + (x / 318) * distance + 'px)',
+    easing: 'cubic-bezier(.333,' + a + ',.667,' + b + ')',
+  }))
+}
+
 function PreviewIcon({ page, icon }: { page: Page; icon?: string }) {
   if (page.favicon || icon || page.url.startsWith('arc://'))
     return <Favicon {...page} icon={icon} size={16} />
@@ -78,6 +98,33 @@ export function Switcher({ panel }: { panel: Selection }) {
   )
   const pages = panel.ids.flatMap((id) => tabById(state.data, id)?.pages.map((p) => p.id) ?? [])
   const pageKey = pages.join(',')
+  const prior = useRef(panel.ids)
+  useLayoutEffect(() => {
+    const before = prior.current
+    prior.current = panel.ids
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    if (!state.data.settings.animations || reduced.matches || before === panel.ids) return
+    const motions: Animation[] = []
+    // The panel recenters immediately. Only the image and caption travel
+    // over the stationary selection, clipped to the new panel bounds.
+    layer.current?.querySelectorAll<HTMLElement>('.preview-card').forEach((card, i) => {
+      const previous = before.indexOf(panel.ids[i])
+      const places = (previous === -1 ? before.length : previous) - i
+      if (places <= 0) return
+      for (const child of card.children) {
+        const motion = child.animate(previewSlide(places * card.offsetWidth), 25000 / 120)
+        motion.id = 'switcher-slide'
+        motions.push(motion)
+      }
+    })
+    if (!motions.length) return
+    const stop = () => motions.forEach((m) => m.cancel())
+    reduced.addEventListener('change', stop)
+    return () => {
+      reduced.removeEventListener('change', stop)
+      stop()
+    }
+  }, [panel.ids, state.data.settings.animations])
   useLayoutEffect(() => {
     layer.current?.focus({ preventScroll: true })
     const resize = () => measure({ w: innerWidth, h: innerHeight })
