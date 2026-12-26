@@ -240,9 +240,17 @@ function DownloadList({ query, choices }: Filter) {
   )
   useEffect(
     () =>
-      window.arc.on('removeDownload', (id) => {
-        removed.current.add(id)
-        append((rows) => rows.filter((d) => d.id !== id))
+      window.arc.on('downloadLinks', (updates) => {
+        const byId = new Map(updates.map((item) => [item.id, item]))
+        append((rows) => rows.map((row) => byId.get(row.id) ?? row))
+      }),
+    [],
+  )
+  useEffect(
+    () =>
+      window.arc.on('removeDownload', (ids) => {
+        for (const id of Array.isArray(ids) ? ids : [ids]) removed.current.add(id)
+        append((rows) => rows.filter((d) => !removed.current.has(d.id)))
       }),
     [],
   )

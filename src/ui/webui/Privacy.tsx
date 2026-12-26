@@ -1,11 +1,9 @@
 import { useState } from 'react'
 import { Cookie, LockKeyhole, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
-import { HOUR } from '../../shared/workspace'
-import type { ClearKind } from '../../shared/bridge'
 import { execute } from '../browser/actions'
-import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
+import { patchWorkspace, useUI } from '../store'
 import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
-import { editProfile, Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
+import { editProfile, Group, Jump, Setting, Switch, type SectionProps } from './Rows'
 import { SecureDNS } from './SecureDNS'
 import { Permissions } from './Permissions'
 import { SettingsDialog } from './SettingsDialog'
@@ -118,88 +116,6 @@ function SecureConnections({ profile }: SectionProps) {
   )
 }
 
-function DeleteData({ profile, go }: SectionProps) {
-  const [items, change] = useState<ClearKind[]>(['history', 'cache'])
-  const [range, choose] = useState(0)
-  const [busy, wait] = useState(false)
-  async function remove() {
-    if (busy || !items.length) return
-    wait(true)
-    try {
-      await request('clear', {
-        profileId: profile.id,
-        kinds: items,
-        since: range ? Date.now() - range * HOUR : 0,
-      })
-      toast('Browsing data cleared')
-      go('privacy')
-    } catch (e) {
-      notifyError(e)
-    } finally {
-      wait(false)
-    }
-  }
-  return (
-    <>
-      <h3>Delete browsing data from {profile.name}</h3>
-      <Row label="History range">
-        <select
-          aria-label="History range"
-          value={range}
-          onChange={(e) => choose(Number(e.target.value))}
-        >
-          <option value={1}>Last hour</option>
-          <option value={24}>Last 24 hours</option>
-          <option value={168}>Last 7 days</option>
-          <option value={672}>Last 4 weeks</option>
-          <option value={0}>All time</option>
-        </select>
-      </Row>
-      {(
-        [
-          ['history', 'Browsing history', 'Keep archived tabs and the items in your Sidebar.'],
-          [
-            'cookies',
-            'Cookies and other site data',
-            'Sign out of most sites and clear local data, including unsaved drafts, for all time.',
-          ],
-          [
-            'cache',
-            'Cached images and files',
-            'Clear the full cache. Some sites may load more slowly on your next visit.',
-          ],
-        ] as const
-      ).map(([key, label, note]) => (
-        <label key={key} className="ws-row">
-          <input
-            type="checkbox"
-            disabled={busy}
-            checked={items.includes(key)}
-            aria-label={label}
-            onChange={(e) => change(e.target.checked ? [...items, key] : items.filter((v) => v !== key))}
-          />
-          <span className="ws-name">
-            {label}
-            <span className="ws-detail">{note}</span>
-          </span>
-        </label>
-      ))}
-      <div className="ws-actions">
-        <button disabled={busy} className="ws-button" onClick={() => go('privacy')}>
-          Cancel
-        </button>
-        <button
-          disabled={busy || !items.length}
-          className="ws-button main"
-          onClick={() => void remove()}
-        >
-          {busy ? 'Deleting…' : 'Delete data'}
-        </button>
-      </div>
-    </>
-  )
-}
-
 export function Privacy(props: SectionProps) {
   const { route, go } = props
   if (route === 'privacy')
@@ -242,7 +158,6 @@ export function Privacy(props: SectionProps) {
         </Group>
       </>
     )
-  if (route === 'clearBrowserData') return <DeleteData {...props} />
   if (route === 'security')
     return (
       <>

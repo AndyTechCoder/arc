@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, makeFolder, MAX_FAVORITES, openTab } from '../../src/shared/workspace'
 import { buildFixture } from './macFixture'
 import { applicationAction } from './nativeMenu'
 import { test, expect, type Desktop } from './browser'
@@ -79,6 +82,109 @@ test('scripts read the selected Space first, create, change, select and close us
   expect((await d.snapshot()).archive[0].tab.pages[0].url).toBe(d.url + 'elsewhere')
 })
 
+const insertion = (kpos: string, kobj: Spec) => ({ $: 'insl', kpos, kobj })
+function make(d: Desktop, insh: Spec, suffix: string, location?: string) {
+  return send(d, 'corecrel', null, {
+    kocl: 'tAbB',
+    insh,
+    prdt: { $: 'reco', 'URL ': d.url + suffix, loca: location },
+  })
+}
+
+test('scripts place new tabs around a stable anchor and move the live tab through each sidebar location', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const work = space('Work')
+  const rows = spec('tAbB', 'all ', work)
+  const create = async (position: string, anchor: Spec, suffix: string, location?: string) => {
+    const reply = await make(d, insertion(position, anchor), suffix, location)
+    expect(reply.error).toBeUndefined()
+    return asSpec(reply.value)
+  }
+  const original = await create('end ', rows, '')
+  await d.ready('Hotel de Russie')
+  await d.guest('window.testAppleTab = 24')
+  await create('afte', original, 'next')
+  await create('befo', original, 'elsewhere')
+  await create('bgng', work, 'first')
+  await create('end ', rows, 'last')
+  const urls = prop('URL ', rows)
+  const order = ['first', 'elsewhere', '', 'next', 'last'].map((p) => d.url + p)
+  expect(await get(d, urls)).toEqual(order)
+  expect(await get(d, prop('URL ', spec('tAbB', 'prev', original, 'rele')))).toBe(d.url + 'elsewhere')
+  expect(await get(d, prop('URL ', spec('tAbB', 'next', original, 'rele')))).toBe(d.url + 'next')
+  await send(d, 'CrSelect', original)
+  await d.ready('Hotel de Russie')
+  const move = async (data: string) => {
+    expect(await send(d, 'coresetd', prop('loca', original), { data })).not.toHaveProperty('error')
+    expect(await get(d, prop('loca', original))).toBe(data)
+    expect(await get(d, prop('ID  ', tab))).toBe(original.seld)
+    expect(await d.guest('window.testAppleTab')).toBe(24)
+  }
+  await move('pinned')
+  await move('topApp')
+  await move('topApp')
+  expect(await get(d, prop('URL ', spec('tAbB', 'all ', space('Personal'))))).toContain(d.url)
+  expect((await d.snapshot()).profiles[0].favorites).toEqual([original.seld])
+  await move('unpinned')
+  await create('end ', rows, 'pinned', 'pinned')
+  expect(await get(d, prop('loca', rows))).toEqual(['pinned', ...order.map(() => 'unpinned')])
+  const prior = await get(d, urls)
+  expect(await send(d, 'coresetd', prop('loca', original), { data: 'archived' })).toMatchObject({
+    code: -1700,
+  })
+  expect(await make(d, insertion('befo', original), 'bad', 'pinned')).toHaveProperty('error')
+  expect(await make(d, insertion('afte', spec('tAbB', 99, work)), 'bad')).toMatchObject({ code: -1728 })
+  expect(await make(d, insertion('rplc', original), 'bad')).toHaveProperty('error')
+  expect(await get(d, urls)).toEqual(prior)
+})
+
+test('insertion honors closed folder boundaries, Today groups and a full Favorites grid', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  const personal = data.spaces[0]
+  const spaceId = personal.id
+  data.onboarded = true
+  const folderId = makeFolder(data, { spaceId, zone: 'pinned' }, 'Films')!
+  const pin = openTab(data, d.url + 'next', { spaceId, folderId, zone: 'pinned' }, 'Fountain', false)
+  Object.assign(data.items[folderId], { open: false })
+  for (let i = 0; i < MAX_FAVORITES; i++) {
+    openTab(
+      data,
+      d.url + 'favorite/' + i,
+      { spaceId, zone: 'favorites' },
+      'Saved ' + i,
+      false,
+    ).sleeping = true
+  }
+  const today = openTab(data, d.url, { spaceId, zone: 'today' })
+  today.todayGroup = { id: 'trip', title: 'Rome' }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const byID = (id: string) => spec('tAbB', id, front, 'ID  ')
+  const count = Object.keys(data.items).length
+  expect(await make(d, front, 'over', 'topApp')).toHaveProperty('error')
+  expect(await send(d, 'coresetd', prop('loca', tab), { data: 'topApp' })).toHaveProperty('error')
+  expect(Object.keys((await d.snapshot()).items)).toHaveLength(count)
+  const reply = await make(d, insertion('afte', byID(pin.id)), 'elsewhere')
+  expect(reply.error).toBeUndefined()
+  await expect(d.page.locator('[data-item="' + folderId + '"]')).toHaveAttribute('aria-expanded', 'true')
+  await expect(d.page.locator('[data-item="' + pin.id + '"]')).toBeVisible()
+  expect((await d.snapshot()).items[folderId]).toMatchObject({
+    open: false,
+    children: [pin.id, asSpec(reply.value).seld],
+  })
+  const grouped = await make(d, insertion('befo', byID(today.id)), 'next')
+  expect(grouped.error).toBeUndefined()
+  const after = await d.snapshot()
+  expect(after.spaces[0].today).toEqual([asSpec(grouped.value).seld, today.id])
+  expect(after.items[after.spaces[0].today[0]]).toMatchObject({ todayGroup: today.todayGroup })
+})
+
 test('scripts reject unsafe destinations and unapproved page code, hide Incognito contents and distinguish Little Arc', async ({
   desktop: d,
 }) => {
@@ -129,6 +235,9 @@ test('scripts reject unsafe destinations and unapproved page code, hide Incognit
   const littleTab = asSpec(created.value)
   await expect.poll(() => get(d, prop('pnam', littleTab))).toBe('Around Rome')
   expect(await get(d, prop('URL ', littleTab))).toBe(d.url + 'elsewhere')
+  expect(await send(d, 'coresetd', prop('loca', littleTab), { data: 'pinned' })).toMatchObject({
+    code: -1708,
+  })
   await send(d, 'coreclos', littleTab)
   await expect.poll(() => little.isClosed()).toBe(true)
   expect(await get(d, prop('URL ', prop('acTa', home)))).toBe(d.url)
@@ -147,6 +256,12 @@ if (process.platform === 'darwin') {
       return req(path).readPage()
     }, fixture)
     expect(result).toBe('Personal / Hotel de Russie')
+    const placed = await d.app.evaluate(async (_electron, path) => {
+      const req = process.getBuiltinModule('node:module')!.createRequire(path)
+      return req(path).readPage(true)
+    }, fixture)
+    expect(placed).toBe('Hotel de Russie / pinned')
+    expect(await get(d, prop('loca', tab))).toBe('pinned')
   })
 
   test('JavaScript permission requires an affirmative menu choice and ends at quit', async ({

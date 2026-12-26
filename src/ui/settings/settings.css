@@ -616,6 +616,32 @@
 .gift-row svg:last-child {
   color: var(--muted);
 }
+.member-saved {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 15px;
+}
+.member-saved img {
+  width: 128px;
+  height: 192px;
+  object-fit: contain;
+}
+.saved-member-print {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.pref-sheet .member-file {
+  margin-right: auto;
+}
+.member-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
 .member-editions,
 .member-actions,
 .member-actions button {
@@ -684,6 +710,16 @@
   );
   opacity: 0;
   transition: opacity 0.8s ease-out;
+}
+.member-light.cutout {
+  inset: 16px auto auto 16px;
+  width: 208px;
+  height: 192px;
+  background: radial-gradient(
+    ellipse 185px 230px at calc(var(--light-x, 50%) - 16px) calc(var(--light-y, 50%) - 16px),
+    #fffad967,
+    #fff0
+  );
 }
 .membership-card:hover .member-light {
   opacity: 1;

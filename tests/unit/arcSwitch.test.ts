@@ -381,6 +381,11 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.equal(saved.profiles[1].downloadPDFs, true)
   assert.equal(saved.profiles[0].downloadPDFs, undefined)
   assert.deepEqual(saved.profiles[1].blockedPermissions, ['automatic-downloads', 'usb'])
+  assert.deepEqual(saved.profiles[1].blockedSitePatterns, {
+    'https://[*.]studio.example:*': ['javascript', 'images'],
+  })
+  assert.equal(plain.data.profiles[1].blockedSitePatterns, undefined)
+  assert.equal(saved.profiles[0].blockedSitePatterns, undefined)
   assert.deepEqual(saved.profiles[1].sites['https://work.example'], {
     permissions: {
       notifications: 'deny',
@@ -547,6 +552,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
   const keep = prior.profiles[0].id
   const [target] = plan.profiles
   lib.visit(keep, { url: garden, title: 'Keep me' })
+  lib.bookmarks.forProfile(keep).edit({ kind: 'create', entry: { title: 'Keep me', url: garden } })
   const file = join(home, 'Captures', plan.captures[0].data.id + '.png')
   for (const action of ['cancel', 'crash', 'failed', 'short']) {
     const { tx, copy } = stage()
@@ -564,6 +570,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
           throw Error('Storage unavailable')
         }
         assert.throws(() => tx.finish(), /Storage unavailable/)
+        assert.equal(lib.bookmarks.forProfile(target.id).read('getChildren', '1').length, 1)
         store.publishSwitch = original
       }
       await tx.cancel()
@@ -571,6 +578,8 @@ test('cancellation or interrupted staging discards only new rows and images, and
     assert.equal(store.data, prior)
     assert.equal(existsSync(file), false)
     assert.equal(lib.history(keep).length, 1)
+    assert.equal(lib.bookmarks.forProfile(keep).read('getChildren', '2').length, 1)
+    assert.equal(lib.bookmarks.forProfile(target.id).read('getChildren', '1').length, 0)
     for (const p of plan.profiles) assert.deepEqual(lib.get('panel-action-' + p.id, {}), {})
     assert.equal(lib.history(target.id).length, 0)
     assert.equal(lib.downloads(target.id).length, 0)
@@ -890,6 +899,41 @@ test('window content maps, split focus and unique per-window bindings survive wi
   front.contents.splitViewState.windowContentIDs = ['first']
   writeFileSync(path, JSON.stringify(raw))
   assert.equal(read().layout.active, '')
+})
+
+test('an explicit collapsed item in a saved window follows its Today header through Switch', (t) => {
+  const { root, read } = fixture(t)
+  multipleLayouts(root)
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(file, 'utf8'))
+  const items = sidebar.sidebar.containers[1].items
+  items.topic = { data: { tabGroup: { title: 'Design' } }, childrenIds: items.today.childrenIds }
+  items.today.childrenIds = ['topic']
+  writeFileSync(file, JSON.stringify(sidebar))
+  const path = join(root, 'StorableWindows.json')
+  const saved = JSON.parse(readFileSync(path, 'utf8'))
+  saved.windows.find((w: { id: string }) => w.id === 'second').expandedItems = [
+    'topic',
+    { collapsed: {} },
+    'absent',
+    { collapsed: {} },
+  ]
+  writeFileSync(path, JSON.stringify(saved))
+  const plan = read()
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: plan.preview.profiles.map((p) => p.id),
+    categories: ['layout'],
+    reopen: true,
+    otherWindows: true,
+  }
+  const { data, windows } = prepareSwitch(plan, choice)
+  const first = tabById(data, data.spaces[0].today[0])!.todayGroup!
+  assert.equal(first.title, 'Design')
+  assert.notEqual(first.id, 'topic')
+  assert.equal(windows[0].layout.foldedGroups, undefined)
+  assert.deepEqual(windows[1].layout.foldedGroups, { [first.id]: true })
+  assert.equal(prepareSwitch(plan, { ...choice, categories: [], otherWindows: false }).windows.length, 0)
 })
 
 test('two regular windows sharing a Space keep separate saved selections and disclosure overrides, and reopening is opt-in', (t) => {
@@ -2197,4 +2241,203 @@ test('Portrait Capture rejects malformed keys independently and preserves both e
     mode: 'wallpaper',
   })
   assert.equal(decode('<integer>3</integer>', '<real>50</real>', '<integer>1</integer>'), undefined)
+})
+
+test('bookmark manager import is independent of pinning a copy and remains scoped to its exact Profile', (t) => {
+  for (const [categories, pinBookmarks] of [
+    [['bookmarks'], undefined],
+    [['bookmarks'], false],
+    [[], true],
+  ] as const) {
+    const { lib, plan, stage, hash, before } = fixture(t)
+    const { tx, bundle } = stage({ categories: [...categories], pinBookmarks })
+    tx.finish()
+    const [main, other] = plan.profiles
+    const pins = Object.values(bundle.data.items).filter(
+      (item) => item.kind === 'folder' && item.name === 'Bookmarks',
+    )
+    assert.equal(pins.length, Number(categories.length > 0 && pinBookmarks !== false))
+    const links = lib.bookmarks.forProfile(main.id).read('search', 'notes.example')
+    assert.equal(links.length, categories.length)
+    if (links.length) assert.equal(links[0].title, 'Field notes')
+    assert.deepEqual(lib.bookmarks.forProfile(other.id).read('search', 'notes.example'), [])
+    assert.deepEqual(hash(), before)
+  }
+})
+
+test('Switch previews card art separately and accepts only known settings without any account identity', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'StorableMembershipCard.json')
+  const existing = createWorkspace()
+  Object.assign(existing.settings, {
+    accountName: 'Local Name',
+    memberSince: '2021-08-03',
+    memberNickname: 'Earlier',
+    memberArt: 5,
+  })
+  const card = {
+    shapeName: 'Shape2',
+    paletteNumber: 4,
+    title: 'The Birdwatcher',
+    createdAt: '2020-06-11',
+    name: 'Other Person',
+    email: 'private@example.org',
+    backgroundBlobInfo: ['private'],
+  }
+  writeFileSync(path, JSON.stringify({ version: 1, membershipCardState: { _0: card } }))
+  const before = hash()
+  const plan = read()
+  assert.deepEqual(plan.preview.card, { design: { shape: 'Leaf', palette: 4 }, title: card.title })
+  assert.equal(plan.preview.counts.card, 1)
+  assert.ok(!plan.preview.defaults.includes('card'))
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /private@example|Other Person|2020-06-11|backgroundBlobInfo/,
+  )
+  const stage = (on: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: on ? ['card'] : ['preferences'],
+      reopen: false,
+    })
+  const kept = combine(existing, stage(false))
+  assert.equal(kept.settings.memberNickname, 'Earlier')
+  assert.equal(kept.settings.memberDesign, undefined)
+  const bundle = stage(true)
+  const next = combine(existing, bundle)
+  assert.equal(next.settings.memberNickname, card.title)
+  assert.equal(next.settings.memberArt, 5)
+  assert.deepEqual(next.settings.memberDesign, plan.preview.card.design)
+  assert.equal(next.settings.accountName, 'Local Name')
+  assert.equal(next.settings.memberSince, '2021-08-03')
+  assert.equal(bundle.report.counts.card, 1)
+  assert.equal(bundle.report.counts.preferences, undefined)
+  assert.doesNotMatch(JSON.stringify(bundle.report), /The Birdwatcher|2021-08-03/)
+  assert.deepEqual(hash(), before)
+})
+
+test('card designs use the four catalog names, drop unsafe titles and reject ambiguous or partial files', (t) => {
+  const { root, read } = fixture(t)
+  const path = join(root, 'StorableMembershipCard.json')
+  const decode = (value: unknown) => {
+    writeFileSync(path, JSON.stringify(value))
+    return read().preview.card
+  }
+  for (const [index, shape] of ['Squiggle', 'Leaf', 'Curve', 'Arch'].entries()) {
+    const item = { shapeName: 'Shape' + (index + 1), paletteNumber: index + 5, title: 'bad\u202etitle' }
+    assert.deepEqual(decode({ value: item }), { design: { shape, palette: index + 5 } })
+    assert.deepEqual(decode(item), { design: { shape, palette: index + 5 } })
+    assert.equal(decode({ ...item, paletteNumber: 9 }), undefined)
+    assert.equal(decode({ ...item, shapeName: 'Unknown' }), undefined)
+    assert.equal(decode({ ...item, membershipCardState: { ...item, paletteNumber: 1 } }), undefined)
+    assert.equal(decode({ unrelated: item }), undefined)
+  }
+})
+test('Switch keeps extra settings independent, limits keys to the reviewed file and preserves old Shift-click choices', (t) => {
+  const { root, read, store } = fixture(t)
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    `<plist version="1.0"><dict>
+  <key>gptSiteSearchEnabled</key><true/>
+  <key>arcMaxAutoOptInEnabled</key><true/>
+  <key>disableShiftClickToOpenLinksInModal</key><true/>
+  <key>themeToCSSSharingAllowed</key><true/>
+  <key>globalLittleBrowserHotkeyEnabled</key><false/>
+  <key>instantLinksEnabled</key><false/>
+  <key>hoverCardsEnabled</key><true/>
+  <key>unknown</key><true/>
+  </dict></plist>`,
+  )
+  const src = read()
+  assert.deepEqual(src.preview.optional, {
+    values: {
+      chatGPT: true,
+      maxAutoOptIn: true,
+      shiftPeek: false,
+      shareTheme: true,
+      globalLittle: false,
+      hoverCards: true,
+    },
+    inferredShift: true,
+  })
+  const base: SwitchChoice = {
+    ticket: src.preview.ticket,
+    profiles: [src.profiles[0].id],
+    categories: ['preferences'],
+    reopen: false,
+  }
+  const defaultSettings = prepareSwitch(src, base).settings
+  assert.equal(defaultSettings.instantLinks, false)
+  for (const name of Object.keys(src.preview.optional!.values))
+    assert.ok(!Object.hasOwn(defaultSettings, name))
+  const bundle = prepareSwitch(src, {
+    ...base,
+    categories: [],
+    optional: ['shareTheme', 'chatGPT', 'shiftPeek'],
+  })
+  assert.deepEqual(bundle.settings, { shareTheme: true, chatGPT: true, shiftPeek: false })
+  const merged = combine(store.data, bundle)
+  assert.equal(merged.settings.shareTheme, true)
+  assert.equal(merged.settings.shiftPeek, false)
+  assert.equal(merged.settings.chatGPT, true)
+  assert.equal(merged.settings.maxAutoOptIn, false)
+  assert.equal(merged.settings.hoverCards, false)
+  for (const optional of [
+    ['shareTheme', 'shareTheme'],
+    ['instantLinks'],
+    ['__proto__'],
+    ['unknown'],
+    true,
+    'chatGPT',
+  ])
+    assert.throws(
+      () => prepareSwitch(src, { ...base, optional: optional as SwitchChoice['optional'] }),
+      /additional Arc settings/,
+    )
+})
+
+test('global Little Arc import binds only at publication and rolls back a failed save', async (t) => {
+  const { home, lib, store, stage } = fixture(t)
+  const calls: boolean[] = []
+  const selected: Partial<SwitchChoice> = { categories: [], optional: ['globalLittle'] }
+  const failed = stage(selected)
+  const publish = store.publishSwitch
+  store.publishSwitch = () => {
+    throw Error('Storage unavailable')
+  }
+  assert.throws(
+    () =>
+      failed.tx.finish((enabled) => {
+        calls.push(enabled)
+        return true
+      }),
+    /Storage unavailable/,
+  )
+  store.publishSwitch = publish
+  assert.deepEqual(calls, [true, false])
+  assert.equal(store.data.settings.globalLittle, false)
+  await failed.tx.cancel()
+  const fresh = stage(selected)
+  const report = fresh.tx.finish((enabled) => {
+    calls.push(enabled)
+    return true
+  })
+  assert.equal(report.counts.preferences, 1)
+  assert.deepEqual(calls, [true, false, true])
+  assert.equal(store.data.settings.globalLittle, true)
+  assert.equal(new WorkspaceStore(home).data.settings.globalLittle, true)
+  assert.equal(readReport(lib, store.data, report.id)?.id, report.id)
+})
+
+test('an unavailable global shortcut leaves local commands intact and does not lose the switch', (t) => {
+  const { stage, store } = fixture(t)
+  const source = store.data.settings.shortcuts
+  const { tx } = stage({ categories: [], optional: ['globalLittle', 'tidyTitles'] })
+  const report = tx.finish(() => false)
+  assert.equal(store.data.settings.globalLittle, false)
+  assert.deepEqual(store.data.settings.shortcuts, source)
+  assert.equal(store.data.settings.tidyTitles, true)
+  assert.equal(report.counts.preferences, 1)
+  assert.ok(report.skipped.some((line) => line.includes('Little Arc shortcut')))
 })

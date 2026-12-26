@@ -102,6 +102,12 @@
   app-region: drag;
   color: rgb(var(--rgb) / 0.57);
 }
+/* Moving the address to the toolbar saves another 2 pt above
+   Favorites. The control centers stay at y = 24 in both layouts. */
+.sidebar > .window-header:not(:has(+ .url-wrap)) {
+  height: 44px;
+  padding-top: 4px;
+}
 .window-header .icon-btn {
   height: 29px;
   width: 28px;
@@ -166,6 +172,7 @@
   padding-bottom: 8px;
 }
 .address {
+  anchor-name: --sidebar-address;
   display: flex;
   align-items: center;
   position: relative;
@@ -1545,6 +1552,17 @@
 .light-ink .row-icon .favicon-placeholder {
   background: white;
   opacity: 0.26;
+}
+/* The 14 pt fallback square has a short round edge at standard
+   density. Keep the larger previews and the Retina curve independent. */
+@media (resolution < 1.5dppx) {
+  .side-row.tab > .row-icon > .favicon-placeholder {
+    border-radius: 25%;
+    corner-shape: round;
+  }
+  .app.mac.light-ink .side-row.tab > .row-icon > .favicon-placeholder {
+    opacity: 0.275;
+  }
 }
 .peek-badge {
   display: grid;

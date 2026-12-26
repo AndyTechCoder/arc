@@ -4,27 +4,49 @@ import type { Page } from '../../shared/types'
 import { watchHistorySwipe } from '../../shared/historySwipe'
 import { swipeHistory, windowHistoryPhases } from '../browser/historySwipe'
 import { AppMark } from '../common/Icons'
-import { get, useUI } from '../store'
+import { get, pageAddress, useUI } from '../store'
+import { maxInternalSearch, webSearch } from '../../shared/webUI'
+import { openWebUI } from '../browser/navigation'
 
-export function useWebUI(page: Page, breakpoint: number, blocked = false, beforeFind?: () => void) {
+export function useWebUI(
+  page: Page,
+  breakpoint: number,
+  blocked = false,
+  beforeFind?: () => void,
+  routeSearch?: (text: string) => string,
+) {
   const dark = useUI((s) =>
     s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
   )
   const reload = useUI((s) => s.webUIHistory[page.id]?.reload)
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const [query, setQuery] = useState('')
+  const [local, setLocal] = useState('')
+  const address = useUI((s) => (routeSearch ? pageAddress(page, s) : ''))
+  const query = routeSearch ? (webSearch(address)?.query ?? '') : local
+  function setQuery(value: string) {
+    if (!routeSearch) setLocal(value)
+    else if (query !== value) openWebUI(page, routeSearch(value), true)
+  }
   const [expanded, expand] = useState(false)
   const [pendingFocus, focus] = useState(false)
   const [drawer, show] = useState(false)
   const [narrow, collapse] = useState(false)
   const search = !!query.trim()
-  function reset() {
-    setQuery('')
+  function collapseSearch() {
     focus(false)
     expand(false)
     show(false)
   }
+  function reset() {
+    setQuery('')
+    collapseSearch()
+  }
+  useLayoutEffect(() => {
+    // A compact header reached by Back or a pasted link must make room
+    // for the restored search field, even when it did not receive focus.
+    if (routeSearch && query) expand(true)
+  }, [address])
   useLayoutEffect(() => {
     const surface = root.current
     if (!surface || drawer || blocked) return
@@ -97,6 +119,8 @@ export function useWebUI(page: Page, breakpoint: number, blocked = false, before
     narrow,
     search,
     reset,
+    collapseSearch,
+    maxLength: routeSearch ? maxInternalSearch : undefined,
     focusSearch,
   }
 }
@@ -156,6 +180,7 @@ export function WebHeader({
             spellCheck={false}
             autoComplete="off"
             value={query}
+            maxLength={frame.maxLength}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {

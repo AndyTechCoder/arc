@@ -1,0 +1,98 @@
+import { writeFile } from 'node:fs/promises'
+import { release } from 'node:os'
+import { join } from 'node:path'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { emptyTheme } from '../../src/shared/themes'
+import { expect, mod, test } from './browser'
+import { captureNative, nativeCaptureAvailable } from './windowCapture'
+
+test.skip(
+  process.platform !== 'darwin' || parseInt(release()) < 25 || !nativeCaptureAvailable,
+  'Requires a disposable Mac desktop on Tahoe or newer',
+)
+
+test('the quiet window buttons lose their colored edges when another window takes focus', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  data.lastSpaceId = space.id
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.settings.devLocalhost = false
+  space.theme = { ...emptyTheme, appearance: 'dark', intensity: 1, colors: ['#454545'] }
+  openTab(data, d.url, { spaceId: space.id, zone: 'today' })
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const win = await d.app.browserWindow(p)
+  await p.mouse.move(260, 360)
+  const buttons = async (label: string) => {
+    const file = info.outputPath('buttons-' + label + '.png')
+    expect(await captureNative(win, file, true)).toBe(true)
+    const width = await win.evaluate((w) => w.getContentSize()[0])
+    return d.app.evaluate(
+      ({ nativeImage }, { file, width }) => {
+        const image = nativeImage.createFromPath(file)
+        const scale = image.getSize().width / width
+        const w = Math.round(80 * scale)
+        const h = Math.round(40 * scale)
+        const bytes = image.crop({ x: 0, y: 0, width: w, height: h }).toBitmap()
+        return [20, 43, 66].map((center, i) => {
+          let tint = 0,
+            n = 0,
+            centerSum = 0,
+            count = 0,
+            base = 0,
+            edgeCount = 0
+          for (let y = 0; y < h; ++y) {
+            for (let x = 0; x < w; ++x) {
+              const r = Math.hypot((x + 0.5) / scale - center, (y + 0.5) / scale - 24)
+              if (r > 10) continue
+              const off = (y * w + x) * 4
+              const [blue, green, red] = bytes.subarray(off, off + 3)
+              if (r < 4) {
+                centerSum += green
+                count++
+              } else if (r >= 6 && r < 7) {
+                tint += i === 0 ? red - green : i === 1 ? green - blue : green - red
+                n++
+              } else if (r >= 9) {
+                base += green
+                edgeCount++
+              }
+            }
+          }
+          const bg = base / edgeCount
+          return { alpha: (centerSum / count - bg) / (255 - bg), tint: tint / n }
+        })
+      },
+      { file, width },
+    )
+  }
+  async function check(active: boolean, label: string) {
+    await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(active)
+    await expect(async () => {
+      for (const { alpha, tint } of await buttons(label)) {
+        expect(alpha).toBeGreaterThan(0.23)
+        expect(alpha).toBeLessThan(0.38)
+        if (active) expect(tint).toBeGreaterThan(7)
+        else expect(Math.abs(tint)).toBeLessThan(6)
+      }
+    }).toPass({ timeout: 6000 })
+  }
+  try {
+    await check(true, 'on')
+    const wait = d.app.waitForEvent('window')
+    await p.keyboard.press(mod + '+n')
+    const second = await wait
+    await expect(second.getByRole('dialog', { name: 'Command Bar' })).toBeVisible()
+    await check(false, 'dim')
+    await win.evaluate((w) => w.focus())
+    await check(true, 'again')
+  } finally {
+    await win.dispose()
+  }
+})

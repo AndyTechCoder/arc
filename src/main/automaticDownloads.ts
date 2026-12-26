@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
-import { checkGrants } from '../shared/permissions'
+import { extensionBlock } from './extensionLimits'
+import { checkSiteGrants } from '../shared/permissions'
 import { webURL } from '../shared/urls'
 import type { WindowContext } from './windows'
 
@@ -36,8 +37,8 @@ export function multipleDownloadDecision(
   }
   if (webURL(guest.getURL())?.origin !== origin) return false
   const p = owner.shared.data.profiles.find((p) => p.id === profileId)
-  if (!p) return false
-  const decision = checkGrants(p.sites[origin]?.permissions, [multipleFiles], p.blockedPermissions)
+  if (!p || extensionBlock(guest.session, origin, multipleFiles)) return false
+  const decision = checkSiteGrants(p, origin, [multipleFiles])
   if (decision.denied || decision.allowed) return decision.allowed
   const current = prompts.get(guest)
   if (current) {

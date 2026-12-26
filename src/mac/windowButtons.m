@@ -6,6 +6,65 @@
 // The buttons themselves stay in AppKit's title bar. Draw the quiet state
 // behind them, so option-click, long press, tiling, accessibility and hit
 // rectangles remain those of the three standard window buttons.
+// The quiet button has a 12 pt neutral center. Its colored edge fades
+// into the sidebar over roughly one physical pixel on either side. Use
+// point radii so moving between displays doesn't change the hit area.
+typedef struct {
+  CGFloat radius;
+  CGFloat alpha;
+  CGFloat tint;
+  CGFloat inactiveAlpha;
+} ArcButtonStop;
+
+static void drawQuietButton(CGContextRef context, CGPoint center, int index,
+                            BOOL lightInk, BOOL active, BOOL retina) {
+  static const ArcButtonStop standard[] = {
+    {5.25, 0.300, 0,    0.308},
+    {5.70, 0.300, 0.16, 0.230},
+    {6.05, 0.300, 0.39, 0.170},
+    {6.50, 0.282, 0.61, 0.090},
+    {7.05, 0.146, 0.66, 0.030},
+    {7.70, 0,     0.66, 0},
+  };
+  static const ArcButtonStop highDensity[] = {
+    {5.50, 0.30, 0,    0.30},
+    {5.75, 0.30, 0.06, 0.29},
+    {6.00, 0.30, 0.35, 0.19},
+    {6.35, 0.29, 0.78, 0.04},
+    {6.65, 0.29, 0.96, 0.04},
+    {6.90, 0.28, 0.80, 0.03},
+    {7.30, 0,    0.80, 0},
+  };
+  // A standard-density outline has a different blended hue from a
+  // two-pixel rim, especially on the zoom button.
+  static const CGFloat standardHues[3][3] = {
+    {1, 0.32, 0.24}, {1, 0.80, 0.02}, {0.38, 0.80, 0.05}
+  };
+  static const CGFloat highDensityHues[3][3] = {
+    {1, 0.26, 0.24}, {1, 0.81, 0}, {0.22, 0.81, 0.24}
+  };
+  const CGFloat *hue = retina ? highDensityHues[index] : standardHues[index];
+  const ArcButtonStop *stops = retina ? highDensity : standard;
+  size_t count = (retina ? sizeof(highDensity) : sizeof(standard)) / sizeof(ArcButtonStop);
+  CGFloat outer = stops[count - 1].radius;
+  CGFloat locations[count], colors[4 * count];
+  for (size_t j = 0; j < count; ++j) {
+    ArcButtonStop stop = stops[j];
+    locations[j] = stop.radius / outer;
+    CGFloat mix = active ? stop.tint : 0;
+    for (int c = 0; c < 3; ++c) {
+      colors[4 * j + c] = (lightInk ? 1 - mix : 0) + mix * hue[c];
+    }
+    colors[4 * j + 3] = (active ? stop.alpha : stop.inactiveAlpha) * (lightInk ? 1 : 1.0 / 3);
+  }
+  CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceDisplayP3);
+  CGGradientRef gradient = CGGradientCreateWithColorComponents(space, colors, locations, count);
+  CGContextDrawRadialGradient(context, gradient, center, 0, center, outer,
+                              kCGGradientDrawsBeforeStartLocation);
+  CGGradientRelease(gradient);
+  CGColorSpaceRelease(space);
+}
+
 @interface ArcRestingButtons : NSView
 @property(nonatomic, weak) NSButton *closeButton;
 @property(nonatomic, weak) NSButton *miniButton;
@@ -65,6 +124,10 @@
   [self alignButtons];
 }
 
+- (void)windowFocusChanged:(NSNotification *)note {
+  self.needsDisplay = YES;
+}
+
 - (void)setTracking:(BOOL)tracking {
   _tracking = tracking;
   // A nonzero alpha keeps the native views available to hit testing.
@@ -93,22 +156,19 @@
   if (self.tracking) return;
   NSColor *ink = self.lightInk ? [NSColor colorWithWhite:1 alpha:0.30]
                               : [NSColor colorWithWhite:0 alpha:0.10];
-  CGFloat diameter = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? 14 : 12;
+  BOOL tahoe = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26;
+  BOOL retina = self.window.backingScaleFactor >= 2;
   for (int i = 0; i < 3; i++) {
     NSButton *button = i == 0 ? self.closeButton : i == 1 ? self.miniButton : self.zoomButton;
     if (!button || button.window != self.window || button.hidden) continue;
     NSRect rect = [self convertRect:button.bounds fromView:button];
-    NSRect disc = NSMakeRect(NSMidX(rect) - diameter / 2, NSMidY(rect) - diameter / 2,
-                             diameter, diameter);
-    NSBezierPath *path = [NSBezierPath bezierPathWithOvalInRect:disc];
-    [ink setFill];
-    [path fill];
-    if (diameter > 12) {
-      NSColor *rim = i == 0 ? NSColor.systemRedColor : i == 1 ? NSColor.systemYellowColor : NSColor.systemGreenColor;
-      [[rim colorWithAlphaComponent:0.45] setStroke];
-      path = [NSBezierPath bezierPathWithOvalInRect:NSInsetRect(disc, 0.25, 0.25)];
-      path.lineWidth = 0.5;
-      [path stroke];
+    NSPoint center = NSMakePoint(NSMidX(rect), NSMidY(rect));
+    if (tahoe) {
+      drawQuietButton(NSGraphicsContext.currentContext.CGContext, center, i, self.lightInk,
+                      self.window.isKeyWindow, retina);
+    } else {
+      [ink setFill];
+      [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(center.x - 6, center.y - 6, 12, 12)] fill];
     }
   }
 }
@@ -145,6 +205,11 @@ static void install(NSWindow *window, BOOL visible, BOOL lightInk) {
   [group alignButtons];
   [NSNotificationCenter.defaultCenter addObserver:group selector:@selector(windowUpdated:)
                                              name:NSWindowDidUpdateNotification object:window];
+  for (NSNotificationName name in @[NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification,
+                                    NSWindowDidChangeBackingPropertiesNotification]) {
+    [NSNotificationCenter.defaultCenter addObserver:group selector:@selector(windowFocusChanged:)
+                                               name:name object:window];
+  }
   NSPoint point = [group convertPoint:window.mouseLocationOutsideOfEventStream fromView:nil];
   group.tracking = NSPointInRect(point, group.bounds);
   NSTrackingAreaOptions options = NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways |

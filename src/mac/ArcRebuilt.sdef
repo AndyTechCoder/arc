@@ -69,7 +69,7 @@
       <property name="title" code="pnam" type="text" access="r"/>
       <property name="URL" code="URL " type="text"/>
       <property name="loading" code="ldng" type="boolean" access="r"/>
-      <property name="location" code="loca" type="text" access="r" description="topApp, pinned or unpinned"/>
+      <property name="location" code="loca" type="text" access="rw" description="topApp, pinned or unpinned"/>
     </class>
     <class name="space" code="sPaC" plural="spaces">
       <property name="id" code="ID  " type="text" access="r"/>

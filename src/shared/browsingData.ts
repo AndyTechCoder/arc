@@ -1,0 +1,31 @@
+import type { Profile } from './types'
+
+// Chromium stores these numbers in browser.clear_data.time_period. Five
+// was an older range with no equivalent in the current Mac time picker.
+export const timePeriods = [
+  { id: 6, minutes: 15, label: 'Last 15 minutes' },
+  { id: 0, minutes: 60, label: 'Last hour' },
+  { id: 1, minutes: 1440, label: 'Last 24 hours' },
+  { id: 2, minutes: 10080, label: 'Last 7 days' },
+  { id: 3, minutes: 40320, label: 'Last 4 weeks' },
+  { id: 4, minutes: 0, label: 'All time' },
+] as const
+
+export type TimePeriod = (typeof timePeriods)[number]['id']
+export const timePeriod = (value: unknown) => timePeriods.find((t) => t.id === value)
+export function periodStart(value: TimePeriod, now = Date.now()) {
+  const { minutes } = timePeriod(value) ?? timePeriods[1]
+  return minutes ? Math.max(0, now - minutes * 60_000) : 0
+}
+
+export function resetSitePermissions(p: Profile) {
+  // Keep the Profile defaults, display and development preferences,
+  // translation rules, Boosts and extension-managed policies.
+  delete p.blockedSitePatterns
+  for (const [origin, site] of Object.entries(p.sites)) {
+    if (!site.permissions && !site.handlers) continue
+    delete site.permissions
+    delete site.handlers
+    if (!Object.keys(site).length) delete p.sites[origin]
+  }
+}

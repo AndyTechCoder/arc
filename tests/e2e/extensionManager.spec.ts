@@ -14,7 +14,7 @@ async function fixture(d: Desktop, name: string) {
     version: '1.0.2',
     description,
     action: { default_popup: 'popup.html' },
-    options_page: 'options.html',
+    options_ui: { page: 'options.html', open_in_tab: false },
     permissions: ['storage', 'activeTab'],
     host_permissions: ['https://*.example/*'],
     content_scripts: [{ matches: ['http://127.0.0.1/*'], js: ['marker.js'] }],
@@ -527,4 +527,53 @@ test('an installed non-blocker left in the saved blocker preference restores fil
   )
   expect(enabled.map((ext) => ext.id)).toEqual([id])
   expect((await d.snapshot()).profiles[0].useExtensionBlocker).toBeUndefined()
+})
+
+test('Site permissions groups requests in this Profile and follows real enable changes', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open('chrome://extensions/sitePermissions')
+  const web = p.locator('.web-extensions')
+  await expect(web).toHaveAttribute('data-view', 'sitePermissions')
+  await expect(web.getByRole('status')).toHaveText('No sites added')
+  const { loaded } = await add(d, ['Journal', 'Postcards'])
+  const list = web.locator('.ex-sites')
+  await expect(list.getByRole('button', { name: /Specific sites 2 extensions/ })).toBeVisible()
+  await list.getByRole('button', { name: /When you click the extension/ }).click()
+  await expect(list.getByText('activeTab')).toHaveCount(2)
+  await list.getByText('See extension permissions for other sites').click()
+  await expect(web).toHaveAttribute('data-view', 'allSites')
+  await expect(list.getByRole('button', { name: /127\.0\.0\.1 2 extensions/ })).toBeVisible()
+  const domain = list.getByRole('button', { name: /example - includes subdomains/ })
+  await domain.click()
+  await expect(list.getByText('https://*.example/*')).toHaveCount(2)
+  await d.snap(info.outputPath('extension-site-permissions.png'))
+  await p.keyboard.press(mod + '+f')
+  const input = web.getByRole('searchbox')
+  await expect(input).toBeFocused()
+  await input.fill('journal')
+  await expect(domain).toContainText('1 extension')
+  await expect(list.getByText('Postcards')).toHaveCount(0)
+  await list.getByText('Journal').click()
+  await expect(web).toHaveAttribute('data-view', loaded[0].id)
+  const enabled = web.getByRole('switch', { name: 'Enable Journal' })
+  await enabled.click()
+  await expect(enabled).toHaveAttribute('aria-checked', 'false')
+  await p.getByRole('button', { name: 'Back', exact: true }).first().click()
+  await expect(web).toHaveAttribute('data-view', 'allSites')
+  await expect(domain).toContainText('1 extension')
+  await domain.click()
+  await expect(list.getByText('Postcards')).toBeVisible()
+  await expect(list.getByText('Journal')).toHaveCount(0)
+  await list.getByLabel('Back to site permissions').click()
+  await expect(web).toHaveAttribute('data-view', 'sitePermissions')
+  await list.getByLabel('Back to extensions').click()
+  await expect(web).toHaveAttribute('data-view', 'list')
+  await web.getByRole('article', { name: 'Journal' }).getByText('Details').click()
+  await enabled.click()
+  await expect(enabled).toHaveAttribute('aria-checked', 'true')
+  await web.getByRole('button', { name: 'Site permissions', exact: true }).click()
+  await expect(list.getByRole('button', { name: /Specific sites 2 extensions/ })).toBeVisible()
 })

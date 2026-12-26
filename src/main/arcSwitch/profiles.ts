@@ -1,4 +1,5 @@
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
+import { timePeriod } from '../../shared/browsingData'
 import { readRestrictions } from './restrictions'
 import { customSearch } from './engines'
 import { profileKey } from '../../shared/transfer'
@@ -365,6 +366,13 @@ export function profilePreferences(
     changes.askDownload = !!dict(prefs.download).prompt_for_download
     count++
   }
+  // A range preference is safe to show again. Never import a request
+  // to delete anything or preselect destructive categories from disk.
+  const range = timePeriod(dict(dict(prefs.browser).clear_data).time_period)
+  if (range) {
+    changes.dataTimePeriod = range.id
+    count++
+  }
   const spelling = dict(prefs.browser).enable_spellchecking
   if (typeof spelling === 'boolean') {
     changes.spellcheck = spelling
@@ -441,7 +449,13 @@ export function profilePreferences(
       savedHandlers++
     }
   }
-  const { limits, skipped: skippedRestrictions } = readRestrictions(profile, site)
+  const {
+    limits,
+    patterns,
+    patternCount,
+    skipped: skippedRestrictions,
+  } = readRestrictions(profile, site)
+  if (patternCount) changes.blockedSitePatterns = patterns
   const memory = dict(dict(prefs.performance_tuning).tab_discarding)
   // Older Profiles have a list. A present exceptions_with_time dictionary
   // supersedes that list, even if the user has since cleared it. Ignore
@@ -537,7 +551,7 @@ export function profilePreferences(
   if (siteCount) changes.sites = sites
   return {
     changes,
-    count: count + limits.size + siteCount,
+    count: count + limits.size + siteCount + patternCount,
     skippedRestrictions,
     defaultSearch: engine ? undefined : customSearch(provider),
   }

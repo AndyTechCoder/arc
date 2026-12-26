@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { contentTypes } from '../shared/extensionContent'
 
 // Add a narrow set of methods alongside the installed extension host.
 // Every call has a fixed operation and the ID of this extension document
@@ -14,6 +15,42 @@ function install(api: {
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
   searchQuery: (query: chrome.search.QueryInfo) => Promise<void>
+  keyword: {
+    start: Signal
+    change: Signal
+    enter: Signal
+    cancel: Signal
+    delete: Signal
+    set: (value: unknown) => Promise<void>
+    suggest: (token: string, values: unknown[]) => Promise<void>
+  }
+  sites: {
+    categories: string[]
+    get: (type: string, value: unknown) => Promise<unknown>
+    set: (type: string, value: unknown) => Promise<void>
+    clear: (type: string, value: unknown) => Promise<void>
+    resources: (type: string) => Promise<unknown>
+  }
+  bookmarks: {
+    get: (ids: unknown) => Promise<unknown>
+    getTree: () => Promise<unknown>
+    getSubTree: (id: unknown) => Promise<unknown>
+    getRecent: (count: unknown) => Promise<unknown>
+    getChildren: (id: unknown) => Promise<unknown>
+    search: (query: unknown) => Promise<unknown>
+    create: (entry: unknown) => Promise<unknown>
+    update: (id: string, details: unknown) => Promise<unknown>
+    move: (id: string, details: unknown) => Promise<unknown>
+    remove: (id: string) => Promise<void>
+    removeTree: (id: string) => Promise<void>
+    onCreated: Signal
+    onChanged: Signal
+    onRemoved: Signal
+    onMoved: Signal
+    onChildrenReordered: Signal
+    onImportBegan: Signal
+    onImportEnded: Signal
+  }
   topSites: () => Promise<chrome.topSites.MostVisitedURL[]>
   searchHistory: (query: chrome.history.HistoryQuery) => Promise<chrome.history.HistoryItem[]>
   getVisits: (details: chrome.history.Url) => Promise<chrome.history.VisitItem[]>
@@ -39,6 +76,18 @@ function install(api: {
   panelClose: (options: unknown) => Promise<void>
   panelOpened: Signal
   panelClosed: Signal
+  groups: {
+    group: (options: unknown) => Promise<number>
+    ungroup: (ids: unknown) => Promise<void>
+    get: (id: number) => Promise<unknown>
+    query: (options: unknown) => Promise<unknown>
+    update: (id: number, options: unknown) => Promise<unknown>
+    move: (id: number, options: unknown) => Promise<unknown>
+    created: Signal
+    removed: Signal
+    moved: Signal
+    updated: Signal
+  }
   highlighted: Signal
   zoomChanged: Signal
   getZoom: (id?: number) => Promise<number>
@@ -116,6 +165,86 @@ function install(api: {
   function method<T, R>(fn: (value: T) => Promise<R>) {
     return (value: T, callback?: (result: R | undefined) => void) => invoke(fn(value), callback)
   }
+  if (chrome.omnibox && chrome.runtime.getManifest().omnibox?.keyword) {
+    const keyword = api.keyword
+    Object.assign(chrome.omnibox, {
+      OnInputEnteredDisposition: {
+        CURRENT_TAB: 'currentTab',
+        NEW_FOREGROUND_TAB: 'newForegroundTab',
+        NEW_BACKGROUND_TAB: 'newBackgroundTab',
+      },
+      setDefaultSuggestion: method(keyword.set),
+      onInputStarted: event(keyword.start),
+      onInputCancelled: event(keyword.cancel),
+      onInputEntered: event(keyword.enter),
+      onDeleteSuggestion: event(keyword.delete),
+      onInputChanged: event((receive) =>
+        keyword.change((text, ticket) => {
+          if (typeof ticket !== 'string') return
+          let sent = false
+          receive(text, (suggestions: unknown[]) => {
+            if (sent || !Array.isArray(suggestions)) return
+            sent = true
+            void keyword.suggest(ticket, suggestions.slice(0, 32)).catch(() => {})
+          })
+        }),
+      ),
+    })
+  }
+  if (chrome.contentSettings && chrome.runtime.getManifest().permissions?.includes('contentSettings')) {
+    const sites = api.sites
+    Object.assign(chrome.contentSettings, {
+      Scope: { REGULAR: 'regular', INCOGNITO_SESSION_ONLY: 'incognito_session_only' },
+    })
+    for (const type of sites.categories) {
+      const prefix =
+        type === 'automaticDownloads'
+          ? 'MultipleAutomaticDownloads'
+          : type[0].toUpperCase() + type.slice(1)
+      const ask = !['images', 'javascript', 'popups', 'sound'].includes(type)
+      const write = (op: typeof sites.set) => (details: unknown, callback?: () => void) =>
+        invoke(op(type, details), callback ? () => callback() : undefined)
+      Object.assign(chrome.contentSettings, {
+        [type]: {
+          get: method((details: unknown) => sites.get(type, details)),
+          set: write(sites.set),
+          clear: write(sites.clear),
+          getResourceIdentifiers: (callback?: (ids: unknown) => void) =>
+            invoke(sites.resources(type), callback),
+        },
+        [prefix + 'ContentSetting']: { ALLOW: 'allow', BLOCK: 'block', ...(ask ? { ASK: 'ask' } : {}) },
+      })
+    }
+  }
+  if (chrome.bookmarks && chrome.runtime.getManifest().permissions?.includes('bookmarks')) {
+    const bookmark = api.bookmarks
+    type Callback = (result: unknown) => void
+    const edit =
+      (change: typeof bookmark.update) => (id: string, details: unknown, callback?: Callback) =>
+        invoke(change(id, details), callback)
+    const remove = (op: typeof bookmark.remove) => (id: string, callback?: () => void) =>
+      invoke(op(id), callback ? () => callback() : undefined)
+    Object.assign(chrome.bookmarks, {
+      get: method(bookmark.get),
+      getTree: (callback?: Callback) => invoke(bookmark.getTree(), callback),
+      getChildren: method(bookmark.getChildren),
+      getSubTree: method(bookmark.getSubTree),
+      getRecent: method(bookmark.getRecent),
+      search: method(bookmark.search),
+      create: method(bookmark.create),
+      update: edit(bookmark.update),
+      move: edit(bookmark.move),
+      remove: remove(bookmark.remove),
+      removeTree: remove(bookmark.removeTree),
+      onCreated: event(bookmark.onCreated),
+      onChanged: event(bookmark.onChanged),
+      onRemoved: event(bookmark.onRemoved),
+      onMoved: event(bookmark.onMoved),
+      onChildrenReordered: event(bookmark.onChildrenReordered),
+      onImportBegan: event(bookmark.onImportBegan),
+      onImportEnded: event(bookmark.onImportEnded),
+    })
+  }
   if (chrome.topSites && chrome.runtime.getManifest().permissions?.includes('topSites')) {
     Object.assign(chrome.topSites, {
       get: (callback?: (sites?: chrome.topSites.MostVisitedURL[]) => void) =>
@@ -153,6 +282,32 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
+  if (manifest.permissions?.includes('tabGroups')) {
+    const groups = api.groups
+    const edit =
+      (fn: typeof groups.update) =>
+      (id: number, options: unknown, callback?: (result: unknown) => void) =>
+        invoke(fn(id, options), callback)
+    const tabGroups = {
+      TAB_GROUP_ID_NONE: -1,
+      ColorEnum: Object.fromEntries(
+        ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'].map((k) => [
+          k.toUpperCase(),
+          k,
+        ]),
+      ),
+      get: method(groups.get),
+      query: method(groups.query),
+      update: edit(groups.update),
+      move: edit(groups.move),
+      onCreated: event(groups.created),
+      onRemoved: event(groups.removed),
+      onMoved: event(groups.moved),
+      onUpdated: event(groups.updated),
+    }
+    if (chrome.tabGroups) Object.assign(chrome.tabGroups, tabGroups)
+    else if (Object.isExtensible(chrome)) Object.assign(chrome, { tabGroups })
+  }
   if (chrome.search && manifest.permissions?.includes('search')) {
     Object.assign(chrome.search, {
       Disposition: { CURRENT_TAB: 'CURRENT_TAB', NEW_TAB: 'NEW_TAB', NEW_WINDOW: 'NEW_WINDOW' },
@@ -357,6 +512,8 @@ function install(api: {
     highlight(options: chrome.tabs.HighlightInfo, callback?: (window: unknown) => void) {
       return invoke(api.highlight(options), callback)
     },
+    group: method(api.groups.group),
+    ungroup: method(api.groups.ungroup),
     onHighlighted: event(api.highlighted),
     onZoomChange: event(api.zoomChanged),
     onMoved: event(api.moved),
@@ -420,6 +577,53 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
     searchQuery: (query: chrome.search.QueryInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'search.query', query),
+    keyword: {
+      start: signal('omnibox.onInputStarted'),
+      change: signal('omnibox.onInputChanged'),
+      enter: signal('omnibox.onInputEntered'),
+      cancel: signal('omnibox.onInputCancelled'),
+      delete: signal('omnibox.onDeleteSuggestion'),
+      set: (value: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'omnibox.setDefaultSuggestion', value),
+      suggest: (ticket: string, values: unknown[]) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'omnibox.sendSuggestions', ticket, values),
+    },
+    sites: {
+      categories: Object.keys(contentTypes),
+      get: (type: string, value: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'contentSettings.get', type, value),
+      set: (type: string, value: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'contentSettings.set', type, value),
+      clear: (type: string, value: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'contentSettings.clear', type, value),
+      resources: (type: string) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'contentSettings.getResourceIdentifiers', type),
+    },
+    bookmarks: {
+      get: (ids: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.get', ids),
+      getTree: () => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.getTree'),
+      getSubTree: (id: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.getSubTree', id),
+      getChildren: (id: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.getChildren', id),
+      getRecent: (count: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.getRecent', count),
+      search: (query: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.search', query),
+      create: (entry: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.create', entry),
+      update: (id: string, details: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.update', id, details),
+      move: (id: string, details: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.move', id, details),
+      remove: (id: string) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.remove', id),
+      removeTree: (id: string) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.removeTree', id),
+      onCreated: signal('bookmarks.onCreated'),
+      onChanged: signal('bookmarks.onChanged'),
+      onMoved: signal('bookmarks.onMoved'),
+      onRemoved: signal('bookmarks.onRemoved'),
+      onChildrenReordered: signal('bookmarks.onChildrenReordered'),
+      onImportBegan: signal('bookmarks.onImportBegan'),
+      onImportEnded: signal('bookmarks.onImportEnded'),
+    },
     topSites: () => ipcRenderer.invoke('crx-msg', extensionId, 'topSites.get'),
     searchHistory: (query: chrome.history.HistoryQuery) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'history.search', query),
@@ -459,6 +663,21 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'sidePanel.close', options),
     panelOpened: signal('sidePanel.onOpened'),
     panelClosed: signal('sidePanel.onClosed'),
+    groups: {
+      group: (options: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.group', options),
+      ungroup: (ids: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.ungroup', ids),
+      get: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabGroups.get', id),
+      query: (options: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'tabGroups.query', options),
+      update: (id: number, options: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'tabGroups.update', id, options),
+      move: (id: number, options: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'tabGroups.move', id, options),
+      created: signal('tabGroups.onCreated'),
+      removed: signal('tabGroups.onRemoved'),
+      moved: signal('tabGroups.onMoved'),
+      updated: signal('tabGroups.onUpdated'),
+    },
     highlighted: signal('tabs.onHighlighted'),
     zoomChanged: signal('tabs.onZoomChange'),
     getZoom: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.getZoom', id),

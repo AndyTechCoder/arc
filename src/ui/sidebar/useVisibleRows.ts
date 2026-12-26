@@ -36,7 +36,17 @@ export function useVisibleRows(
         layout,
         active,
       ),
-    [data.items, pinned, today, layout.folders, layout.peeked, active, collapsed, showPin],
+    [
+      data.items,
+      pinned,
+      today,
+      layout.folders,
+      layout.peeked,
+      layout.foldedGroups,
+      active,
+      collapsed,
+      showPin,
+    ],
   )
   const large = index.lines.length > maximumFullList
   const [window, setWindow] = useState(() => band(positions.get(space.id) ?? 0, 800))

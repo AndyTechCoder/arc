@@ -14,10 +14,14 @@ async function decode(input: EaselInput, profile: string) {
         if (event.data.result) resolve(event.data.result)
         else reject(Error(event.data.error || 'This file is not a readable Easel.'))
       }
-      reader.postMessage({ input, profile }, [
-        input.data.buffer,
-        ...(input.images ?? []).map(([, data]) => data.buffer),
-      ])
+      const boards = 'boards' in input ? input.boards : [input]
+      reader.postMessage(
+        { input, profile },
+        boards.flatMap((board) => [
+          board.data.buffer,
+          ...(board.images ?? []).map(([, data]) => data.buffer),
+        ]),
+      )
     })
   } finally {
     clearTimeout(timer)
@@ -114,6 +118,8 @@ export async function saveCollection(selection: ImportedEasels, targets: string[
   if (documents.some((doc) => !get().data.docs[doc.id])) throw Error('The Easels could not be saved.')
   const notes = [documents.length + ' Easel' + (documents.length === 1 ? '' : 's') + ' imported']
   if (attached) notes.push(attached + ' reconnected')
+  const recovered = documents.filter((doc) => selection.recovered?.includes(doc.id)).length
+  if (recovered) notes.push(recovered + ' recovered from HTML')
   if (skipped) notes.push(skipped + ' skipped')
   if (lost) notes.push(lost + ' missing ' + (lost === 1 ? 'picture' : 'pictures'))
   if (flattened) notes.push(flattened + ' simplified')

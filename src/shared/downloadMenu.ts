@@ -1,5 +1,5 @@
 import type { NativeMenuItem } from './bridge'
-import { runningDownload } from './downloads'
+import { runningDownload, openableDownload } from './downloads'
 import type { Download } from './types'
 import { webURL } from './urls'
 
@@ -31,15 +31,27 @@ export function downloadItems(data: Download, mac: boolean, systemKind?: string)
       data.state === 'paused' ? { label: 'Resume', id: 'resume' } : { label: 'Pause', id: 'pause' },
       { label: 'Cancel Download', id: 'cancel' },
     ]
+  const disconnect = { label: 'Disconnect File', id: 'disconnect' }
   if (data.state !== 'completed' || !data.path || data.imported)
-    return [...(link ? [{ label: 'Copy Download Link', id: 'link' }, {}] : []), hide]
+    return [
+      ...(data.imported && !data.path && data.bytes > 0
+        ? [{ label: 'Locate Download…', id: 'locate' }]
+        : []),
+      ...(data.arcDownload?.linked ? [disconnect] : []),
+      ...(link ? [{ label: 'Copy Download Link', id: 'link' }, {}] : []),
+      hide,
+    ]
   const kind = downloadKind(data.name, systemKind)
   return [
-    { label: 'Open ' + kind, id: 'open' },
+    ...(!data.arcDownload?.linked || openableDownload(data)
+      ? [{ label: 'Open ' + kind, id: 'open' }]
+      : []),
     { label: mac ? 'Copy ' + kind : 'Copy File Path', id: 'copy', optionId: link ? 'link' : undefined },
     show,
     {},
     hide,
-    { label: 'Move to Trash', id: 'trash', disabled: !data.fileVersion },
+    data.arcDownload?.linked
+      ? disconnect
+      : { label: 'Move to Trash', id: 'trash', disabled: !data.fileVersion },
   ]
 }

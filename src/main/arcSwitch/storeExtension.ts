@@ -7,7 +7,7 @@ import { type WindowContext, broadcast } from '../windows'
 import { profileSession } from '../sessions'
 import { disabledExtensions, installed } from '../extensions'
 import { freshStorePackage } from '../extensionUpdate'
-import { manifestAccess } from '../extensionAccess'
+import { manifestAccess, shortcutAccess } from '../extensionAccess'
 import { shortcutText } from '../../shared/commands'
 import { validExtensionStroke } from '../../shared/extensionActions'
 import { dict } from '../../shared/arcFormat'
@@ -76,7 +76,7 @@ export async function reviewExtension(
     if (!live() || !ctx.window.isFocused() || api.getExtension(id) || inactive()) return cancelled
     const title = packageTitle(next.manifest, next.files)
     const { permissions, hosts } = manifestAccess(next.manifest)
-    const access = [...new Set([...permissions, ...hosts])]
+    const access = [...new Set([...shortcutAccess(next.manifest), ...permissions, ...hosts])]
     const shortcuts = ctx.store.data.profiles.find((p) => p.id === dest.id)?.extensionShortcuts
     const bindings = Object.entries(shortcuts ?? {})
       .filter(

@@ -9,8 +9,15 @@ function reserve() {
   const api = globalThis.chrome
   if (api?.runtime?.id !== url.hostname || !Object.isExtensible(api)) return
   const manifest = api.runtime.getManifest()
+  if (!api.tabGroups && manifest.permissions?.includes('tabGroups'))
+    Object.assign(api, { tabGroups: {} })
+  if (!api.omnibox && manifest.omnibox?.keyword) Object.assign(api, { omnibox: {} })
   if (!api.search && manifest.permissions?.includes('search')) Object.assign(api, { search: {} })
   if (!api.topSites && manifest.permissions?.includes('topSites')) Object.assign(api, { topSites: {} })
+  if (!api.contentSettings && manifest.permissions?.includes('contentSettings'))
+    Object.assign(api, { contentSettings: {} })
+  if (!api.bookmarks && manifest.permissions?.includes('bookmarks'))
+    Object.assign(api, { bookmarks: {} })
   if (!api.history && manifest.permissions?.includes('history')) Object.assign(api, { history: {} })
   if (!api.sidePanel && manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel'))
     Object.assign(api, { sidePanel: {} })

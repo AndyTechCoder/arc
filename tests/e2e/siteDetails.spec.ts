@@ -393,3 +393,66 @@ test('Apps on device and Local network keep separate defaults and exact origin e
   expect(profile.blockedPermissions).toEqual(['loopback-network'])
   expect(profile.sites[origin]?.permissions).toEqual({ 'local-network': 'deny' })
 })
+
+test('a site pattern blocks an entire host family and an exact site can opt back in', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const web = p.locator('.web-settings')
+  const url = d.url.replace('127.0.0.1', 'localhost') + 'content-sample'
+  const origin = new URL(url).origin
+  const setting = 'arc://settings/content/javascript'
+  const pattern = 'http://[*.]localhost:*'
+  await d.open(setting)
+  await web.getByRole('button', { name: 'Add blocked site' }).click()
+  const form = web.locator('form')
+  await form.getByLabel('Site').fill('http://[*.]localhost/one')
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(form.getByRole('alert')).toContainText('pattern')
+  await form.getByLabel('Site').fill('http://[*.]localhost')
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(web.getByRole('button', { name: 'Remove ' + pattern, exact: true })).toBeVisible()
+  expect((await d.snapshot()).profiles[0].blockedSitePatterns).toEqual({ [pattern]: ['javascript'] })
+  await web.getByRole('button', { name: 'Add allowed site' }).click()
+  await form.getByLabel('Site').fill(pattern)
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(form.getByRole('alert')).toContainText('single site')
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  await d.snap(info.outputPath('site-pattern.png'))
+  await d.open('arc://settings/content/all')
+  await web.getByLabel('Search sites').fill('localhost')
+  await web.getByRole('button', { name: pattern, exact: true }).click()
+  await expect(web.getByRole('button', { name: 'Remove block for JavaScript' })).toBeVisible()
+  const check = async (target: string, allowed: boolean) => {
+    await d.open(target)
+    await d.ready('Document rules')
+    // Opening the exact URL again can select the previous, still live
+    // tab. Its document policy lasts until the next navigation.
+    if (allowed) await d.guest('location.reload()')
+    await expect
+      .poll(() =>
+        d.guest('document.readyState === "complete" && (window.loads ?? [])').catch(() => null),
+      )
+      .toEqual(allowed ? ['inline', '/ordinary.js'] : [])
+  }
+  await check(url, false)
+  await check(d.url + 'content-sample', true)
+  const details = p.locator('.ws-site-details')
+  await d.open(siteSettingsEntry(origin).url)
+  await expect(details.getByText('Blocked by ' + pattern)).toBeVisible()
+  const js = details.getByLabel('JavaScript', { exact: true })
+  await expect(js).toHaveValue('default')
+  await expect(js.locator('option:checked')).toHaveText('Block (site rule)')
+  await js.selectOption('allow')
+  await expect(details.getByText('Blocked by ' + pattern)).toHaveCount(0)
+  await check(url, true)
+  await d.open(siteSettingsEntry(origin).url)
+  await js.selectOption('default')
+  await expect(details.getByText('Blocked by ' + pattern)).toBeVisible()
+  await d.open(setting)
+  await web.getByRole('button', { name: 'Remove ' + pattern, exact: true }).click()
+  await expect(web.getByRole('button', { name: 'Remove ' + pattern, exact: true })).toHaveCount(0)
+  expect((await d.snapshot()).profiles[0].blockedSitePatterns).toBeUndefined()
+  await check(url, true)
+})

@@ -146,3 +146,49 @@ test('whose filters apply only to scriptable properties and reject arbitrary obj
   }
   await assert.rejects(read(root, { $: 'file', name: 'unknown' }), EventError)
 })
+
+test('relative objects stay within their owner, reject out-of-range neighbors and retain IDs', async () => {
+  const { root, fave, selected } = sample()
+  const current = attribute('acTa', first)
+  const pin = spec('tAbB', 'rele', 'prev', current)
+  assert.equal(await read(root, attribute('loca', pin)), 'pinned')
+  assert.equal(await read(root, attribute('ID  ', spec('tAbB', 'rele', 'prev', pin))), fave.id)
+  assert.equal(await read(root, attribute('ID  ', spec('tAbB', 'rele', 'next', pin))), selected.id)
+  for (const entry of [
+    spec('tAbB', 'rele', 'next', current),
+    spec('WiND', 'rele', 'prev', current),
+    spec('tAbB', 'rele', 'prev', spec('tAbB', 'indx', 1, first)),
+  ]) {
+    await assert.rejects(read(root, entry), (e) => e instanceof EventError && e.code === -1728)
+  }
+})
+
+test('insertion resolves an owner or a stable neighbor without silently replacing objects', async () => {
+  const { root, work, selected } = sample()
+  const target = spec('sPaC', 'name', 'Work', first)
+  const collection = spec('tAbB', 'indx', 'all ', target)
+  const anchor = attribute('acTa', first)
+  const dispatch = (kpos: string, kobj: unknown) =>
+    handleEvent(
+      root,
+      {
+        command: 'corecrel',
+        token: 1,
+        kocl: 'tAbB',
+        insh: { $: 'insl', kobj, kpos },
+      },
+      async (owner, action) => [owner.id, action.placement ?? null],
+    )
+  assert.deepEqual(await dispatch('bgng', collection), [work.id, 'first'])
+  assert.deepEqual(await dispatch('end ', target), [work.id, 'last'])
+  assert.deepEqual(await dispatch('befo', anchor), [selected.id, 'before'])
+  assert.deepEqual(await dispatch('afte', anchor), [selected.id, 'after'])
+  for (const [key, object] of [
+    ['rplc', anchor],
+    ['befo', first],
+    ['afte', collection],
+    ['end ', anchor],
+  ] as const) {
+    await assert.rejects(dispatch(key, object), (e) => e instanceof EventError && e.code === -1700)
+  }
+})

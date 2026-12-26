@@ -4,6 +4,7 @@ import { dict, records, string, unwrap } from '../../shared/arcFormat'
 import {
   counts,
   fullSidebar,
+  bookmarkItemCount,
   isLiveFolder,
   parseImport,
   readSidebar,
@@ -23,6 +24,7 @@ import { localProfiles, profileInfo, readProfile } from './profiles'
 import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
 import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
+import { readMembershipCard } from './membership'
 import { readDeviceChoices } from './device'
 import { calendarPins } from './calendars'
 import { boundPages, boundSwitches, readBindings } from './tabBindings'
@@ -215,6 +217,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const { plan, times, sidebarSource, sidebarFile, versions } = sidebarInput(files, available, where)
   const prefs = preferences(files, where)
   const device = readDeviceChoices(files, prefs.archiveNoticeSeen)
+  const card = readMembershipCard(files)
   const settings = { ...performancePreferences(localState), ...prefs.settings }
   const developerFile = 'StorableDeveloperModeState.json'
   const developer = files.optional(developerFile, () =>
@@ -423,7 +426,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       counts: {
         notes: documents.notes.size,
         profile: profile.count + tables.searches.length,
-        bookmarks: bookmarks ? counts(bookmarks).links : 0,
+        bookmarks: bookmarks ? bookmarkItemCount(bookmarks.pinned) : 0,
         commands: choices.length,
         switches: switches.size,
         ...(calendar && { calendars: calendar.size }),
@@ -465,9 +468,11 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     layout: layout.count ? 1 : 0,
     shortcuts: keys.labels.length,
     preferences: Object.keys(settings).length + device.labels.length,
+    ...(card && { card: 1 }),
     previews: Object.keys(prefs.previews).length,
   }
   const defaults = switchCategories.flatMap(([k]) =>
+    k === 'card' ||
     k === 'previews' ||
     (!setup && ['routes', 'preferences', 'shortcuts', 'layout', 'extensionKeys'].includes(k))
       ? []
@@ -524,7 +529,9 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     problems: files.problems,
     setup,
     settings: [...preferenceLabels(settings), ...device.labels],
+    ...(card && { card }),
     previews: preferenceLabels(prefs.previews),
+    ...(prefs.optional && { optional: prefs.optional }),
     shortcuts: keys.labels,
     defaults,
   }

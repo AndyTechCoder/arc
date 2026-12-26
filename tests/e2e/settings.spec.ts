@@ -971,3 +971,36 @@ test('the recording chip pulses in the accent color after a pause and restarts o
   expect(await ringAt()).toBeNull()
   await p.keyboard.press('Escape')
 })
+
+test('Profile notification preferences remove only the selected site pattern block', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const pattern = 'https://[*.]studio.example:*'
+  const web = d.page.locator('.web-settings')
+  for (const page of ['notifications', 'images']) {
+    await d.open('arc://settings/content/' + page)
+    await web.getByRole('button', { name: 'Add blocked site' }).click()
+    await web.getByLabel('Site', { exact: true }).fill(pattern)
+    await web.locator('form').getByRole('button', { name: 'Add' }).click()
+    await expect(web.getByRole('button', { name: 'Remove ' + pattern, exact: true })).toBeVisible()
+  }
+  const wait = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await wait
+  await settings.getByRole('tab', { name: 'Profiles' }).click()
+  await settings.getByRole('button', { name: 'Notifications' }).click()
+  await settings.getByRole('button', { name: pattern }).click()
+  await expect(settings.getByRole('button', { name: 'Remove block for Images' })).toHaveCount(0)
+  await settings.getByRole('button', { name: 'Remove block for Notifications' }).click()
+  await expect(settings.getByRole('button', { name: pattern })).toHaveCount(0)
+  await expect
+    .poll(() => d.snapshot().then((s) => s.profiles[0].blockedSitePatterns))
+    .toEqual({ [pattern]: ['images'] })
+  await settings.getByRole('button', { name: 'Done', exact: true }).click()
+  await settings.getByRole('button', { name: 'Privacy and Security' }).click()
+  const row = settings.getByRole('button', { name: pattern })
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click()
+  await settings.getByRole('button', { name: 'Remove block for Images' }).click()
+  await expect.poll(() => d.snapshot().then((s) => s.profiles[0].blockedSitePatterns)).toBeUndefined()
+})

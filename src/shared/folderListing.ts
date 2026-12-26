@@ -2,7 +2,7 @@ import type { WindowLayout } from './bridge'
 import type { Folder, ID, Workspace } from './types'
 import { descendants, locate, tabById } from './workspace'
 
-export type FolderLayout = Pick<WindowLayout, 'folders' | 'collapsed' | 'peeked'>
+export type FolderLayout = Pick<WindowLayout, 'folders' | 'collapsed' | 'peeked' | 'foldedGroups'>
 
 // The extra listed rows belong to a particular window. They are references
 // into the real tree, never copies and never children of a new folder.
@@ -49,7 +49,28 @@ export function listCommandTab(data: Workspace, layout: FolderLayout, tab: ID, s
   if (!rows.includes(tab)) rows.push(tab)
 }
 
+export function setGroupFolded(layout: FolderLayout, id: ID, folded: boolean) {
+  if (folded) (layout.foldedGroups ??= {})[id] = true
+  else if (layout.foldedGroups?.[id]) {
+    delete layout.foldedGroups[id]
+    if (!Object.keys(layout.foldedGroups).length) delete layout.foldedGroups
+  }
+}
+
 export function pruneListings(data: Workspace, layout: FolderLayout) {
+  if (layout.foldedGroups) {
+    const stale = new Set(Object.keys(layout.foldedGroups))
+    for (const space of data.spaces) {
+      if (!stale.size) break
+      for (const id of space.today) {
+        const group = tabById(data, id)?.todayGroup
+        if (group) stale.delete(group.id)
+        if (!stale.size) break
+      }
+    }
+    for (const key of stale) delete layout.foldedGroups[key]
+    if (!Object.keys(layout.foldedGroups).length) delete layout.foldedGroups
+  }
   if (!layout.peeked) return
   for (const [id, rows] of Object.entries(layout.peeked)) {
     const folder = data.items[id]

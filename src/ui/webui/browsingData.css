@@ -1,0 +1,174 @@
+/* Mac Chromium's Delete Browsing Data dialog puts the time chips above
+   an independently scrolling stack, with the buttons kept in view. */
+.ws-shade [role='dialog'].ws-delete {
+  --field: #f0f3fa;
+  --selected: #c2e7ff;
+  --ink-selected: #041e49;
+  --edge: #c4c7c5;
+  margin: auto;
+  width: min(512px, calc(100% - 32px));
+  max-height: min(600px, calc(100% - 28px));
+  --side: min(20px, 5cqw);
+  border-radius: 20px;
+  background: var(--ws-card);
+  color: var(--ws-fg);
+  box-shadow:
+    0 12px 32px #0004,
+    0 4px 8px #0002;
+  padding: 0 var(--side);
+  display: flex;
+  flex-direction: column;
+}
+.web-settings[data-dark='true'] .ws-delete {
+  --field: #36393f;
+  --selected: #004a77;
+  --ink-selected: #c2e7ff;
+  --edge: #75797b;
+}
+.web-settings .ws-delete h2 {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+  padding: 20px 0 14px;
+  margin: 0;
+}
+.ws-period {
+  display: flex;
+  position: relative;
+  gap: 5px;
+  margin-bottom: 16px;
+  align-items: center;
+  max-width: 512px;
+}
+.web-settings button.ws-chip {
+  flex: none;
+  height: 28px;
+  border-radius: 8px;
+  padding: 0 8px;
+  background: transparent;
+  border: 1px solid var(--edge);
+  color: var(--ws-fg);
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  white-space: nowrap;
+  font-weight: 500;
+  gap: 4px;
+}
+.ws-chip[aria-haspopup] svg {
+  color: var(--ws-accent);
+}
+.web-settings .ws-chip[aria-pressed='true'] {
+  background: var(--selected);
+  border-color: var(--selected);
+  color: var(--ink-selected);
+}
+.ws-period-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  border-radius: 12px;
+  z-index: 2;
+  min-width: 128px;
+  padding: 8px 0;
+  background: var(--ws-card);
+  box-shadow:
+    0 4px 16px #0003,
+    0 2px 6px #0002;
+}
+.ws-period-menu button {
+  display: block;
+  padding: 4px 16px;
+  width: 100%;
+  min-height: 32px;
+}
+.ws-period-menu button:hover,
+.ws-period-menu button:focus-visible {
+  background: var(--ws-hover);
+}
+.ws-delete-scroll {
+  max-height: 400px;
+  min-height: 60px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ws-delete-options {
+  background: var(--field);
+  border-radius: 12px;
+  padding: 8px var(--side) 12px;
+}
+.ws-delete-options:has(+ .ws-show-more) {
+  margin-bottom: 2px;
+  border-bottom-left-radius: 4px;
+  border-bottom-right-radius: 4px;
+}
+.ws-delete-options label {
+  cursor: pointer;
+  min-height: 40px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 8px;
+  line-height: 20px;
+}
+.ws-delete-options .ws-detail {
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 18px;
+}
+.web-settings .ws-show-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--field);
+  width: 100%;
+  font-weight: 500;
+  border-radius: 4px 4px 12px 12px;
+  padding: 12px 16px;
+}
+.ws-chip:hover,
+.ws-show-more:hover {
+  box-shadow: inset 0 0 0 100px var(--ws-hover);
+}
+.ws-delete .ws-actions {
+  padding: 20px 0;
+  flex: none;
+}
+.ws-delete .ws-button {
+  flex: none;
+}
+.ws-delete-profile {
+  line-height: 20px;
+  color: var(--ws-second);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-inline-end: auto;
+}
+@container (height < 370px) {
+  .web-settings .ws-delete h2 {
+    padding: 10px 0;
+  }
+  .ws-period {
+    margin-bottom: 10px;
+  }
+  .ws-delete .ws-actions {
+    padding: 10px 0;
+  }
+}
+@container (width < 340px) {
+  .ws-delete .ws-button {
+    padding-inline: 10px;
+  }
+  .ws-delete-options label {
+    gap: 6px;
+  }
+}
+@container (width < 248px) {
+  .ws-period,
+  .ws-delete .ws-actions {
+    flex-wrap: wrap;
+  }
+}

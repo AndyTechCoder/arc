@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import type { Bookmark } from '../../shared/types'
 import { hostOf, webURL } from '../../shared/urls'
+import { ChatGlyph } from '../common/ChatGlyph'
 import { Favicon, GithubMark } from '../common/Icons'
 
 // Favorites have a small set of service-specific drawings. A pinned tab,
@@ -16,6 +17,13 @@ export function FavoriteIcon({ home, icon }: { home: Bookmark; icon?: string }) 
 
 function TrayMark({ home, host }: { home: Bookmark; host: string }) {
   switch (host) {
+    case 'chatgpt.com':
+    case 'chat.openai.com':
+      return (
+        <span data-tray-icon="chatgpt" style={{ display: 'grid', color: 'rgb(var(--rgb))' }}>
+          <ChatGlyph size={14} />
+        </span>
+      )
     case 'github.com':
       return (
         <span data-tray-icon="github">

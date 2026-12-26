@@ -8,7 +8,7 @@ import { buildFixture } from './macFixture'
 
 // Use the same two Favorites, three folders, two tabs and window size
 // as the pinning film. The actual page and its title come from loopback.
-async function journal(d: Desktop, more = 0) {
+async function journal(d: Desktop, more = 0, insideFolder = 0) {
   const data = createWorkspace()
   const space = data.spaces[0]
   const spaceId = space.id
@@ -29,6 +29,18 @@ async function journal(d: Desktop, more = 0) {
     folder.open = name === 'Family Trip'
     data.items[folder.id] = folder
     space.pinned.push(folder.id)
+    if (name === 'Interesting Finds' && insideFolder) {
+      for (let i = 0; i < insideFolder; i++) {
+        openTab(
+          data,
+          d.url + 'saved/' + i,
+          { spaceId, zone: 'pinned', folderId: folder.id },
+          'Saved article ' + i,
+          false,
+        ).sleeping = true
+      }
+      folder.open = false
+    }
   }
   const today = { spaceId, zone: 'today' as const }
   openTab(data, d.url, today, 'Hotel de Russie', false)
@@ -98,6 +110,42 @@ test('the sidebar keeps the measured address, tile and tab frames before and aft
   expect(await nested.boundingBox()).toEqual({ x: 24, y: 309, width: 196, height: 36 })
   expect((await p.locator('.new-tab').boundingBox())?.y).toBe(367)
   expect(await web.boundingBox()).toEqual({ x: 228, y: 10, width: 786, height: 620 })
+})
+
+test('closing a long folder clears both scroll hairlines and the extra space below the last row', async ({
+  desktop: d,
+}) => {
+  const p = await journal(d, 0, 24)
+  const folder = p.locator('.side-row.folder').filter({ hasText: 'Interesting Finds' })
+  const box = p.locator('.space-scroll')
+  const viewport = p.locator('.tab-viewport')
+  const edges = () =>
+    viewport.evaluate((el) =>
+      ['::before', '::after'].map((pseudo) => getComputedStyle(el, pseudo).opacity),
+    )
+  const fits = async () => {
+    await expect.poll(edges).toEqual(['0', '0'])
+    await expect(box).not.toHaveClass(/overflowing/)
+    await expect
+      .poll(() => box.evaluate((el) => [el.scrollTop, el.scrollHeight - el.clientHeight]))
+      .toEqual([0, 0])
+    await expect(viewport).not.toHaveClass(/above|below/)
+  }
+  await fits()
+  for (const scrolled of [false, true]) {
+    await folder.click()
+    await expect(box).toHaveClass(/overflowing/)
+    await expect.poll(edges).toEqual(['0', '1'])
+    if (scrolled) {
+      // Keep enough of the folder visible to collapse it with the mouse.
+      await box.evaluate((el) => {
+        el.scrollTop = 9
+      })
+      await expect.poll(edges).toEqual(['1', '1'])
+    }
+    await folder.click()
+    await fits()
+  }
 })
 
 test('only tab rows move, New Tab takes and returns the selection, and a manual gesture interrupts the reveal', async ({
@@ -478,6 +526,17 @@ test('the current-tab disc follows the row title, changes size under the pointer
   expect(await top()).toBeGreaterThan(end * 0.83)
   await p.clock.runFor(120)
   expect(await top()).toBe(end)
+  // Keyboard, scrollbar and assistive actions may change the offset
+  // without a wheel or pointerdown on the sidebar.
+  await box.evaluate((el) => (el.scrollTop = 0))
+  await expect(jump).toHaveCount(1)
+  await jump.evaluate((el) => (el as HTMLElement).click())
+  await p.clock.runFor(112)
+  expect(await top()).toBeGreaterThan(end * 0.83)
+  await box.evaluate((el) => (el.scrollTop = 7))
+  await p.clock.runFor(120)
+  expect(await top()).toBe(7)
+  await expect(jump).toHaveCount(1)
   await p.clock.resume()
   await box.evaluate((el) => (el.scrollTop = 0))
   await expect(jump).toHaveCount(1)

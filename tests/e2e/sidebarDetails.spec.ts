@@ -1,8 +1,9 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, newSpace, openTab } from '../../src/shared/workspace'
+import { primaryPalette } from '../../src/shared/colors'
+import { createWorkspace, newFolder, newSpace, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
-import { expect, test } from './browser'
+import { expect, mod, test } from './browser'
 
 test('the narrow sidebar holds its row pitch and replaces a Peek badge with the close target at both scales', async ({
   desktop: d,
@@ -405,6 +406,36 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     expect(Math.abs(icon.ink / ink - 1), sample).toBeLessThan(0.14)
     expect(Math.abs(icon.peak - peak), sample).toBeLessThan(0.05)
   }
+  if (!retina) {
+    // Use all four corners, not just the bounding box. The first four
+    // pixels in Arc 1.178.2's 14 pt icon rise to the same ink as its center.
+    const square = await d.app.evaluate(({ nativeImage }, filename) => {
+      const sample = nativeImage
+        .createFromPath(filename)
+        .crop({ x: 16, y: 194, width: 20, height: 20 })
+        .toBitmap()
+      const value = (x: number, y: number) => {
+        const i = (20 * y + x) * 4
+        return (sample[i] + sample[i + 1] + sample[i + 2]) / 3
+      }
+      const bg = Array.from({ length: 14 }, (_, x) => value(3 + x, 1)).reduce((a, b) => a + b) / 14
+      const edge = [0.006, 0.136, 0.217, 0.246]
+      let error = 0,
+        center = 0
+      for (let y = 0; y < 14; y++)
+        for (let x = 0; x < 14; x++) {
+          const dx = Math.min(x, 13 - x),
+            dy = Math.min(y, 13 - y)
+          const expected = Math.min(dx, dy) === 0 ? (edge[Math.max(dx, dy)] ?? 0.258) : 0.258
+          const ink = (value(x + 3, y + 3) - bg) / (255 - bg)
+          error += (ink - expected) ** 2
+          if (dx >= 3 && dy >= 3) center += ink / 64
+        }
+      return { center, error: Math.sqrt(error / 196) }
+    }, file)
+    expect(square.center).toBeCloseTo(0.258, 1)
+    expect(square.error).toBeLessThan(0.015)
+  }
   expect(await rail.locator('.pinned .favicon-placeholder').boundingBox()).toEqual({
     x: 19,
     y: 197,
@@ -675,4 +706,122 @@ test('the empty Favorites border wraps from the right and the first tile replace
   await p.mouse.up()
   await expect(p.locator('.favorite')).toHaveCount(1)
   await expect(card).toHaveCount(0)
+})
+
+test('a Retina sidebar keeps the palette title on all three folders and the selected tab', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  data.onboarded = true
+  data.settings.toolbar = true
+  data.settings.devLocalhost = false
+  data.settings.appearance = 'dark'
+  data.settings.animations = false
+  space.theme = {
+    ...emptyTheme,
+    palette: primaryPalette(),
+    appearance: 'dark',
+    colors: ['#0f0f1d'],
+    intensity: 1,
+  }
+  space.name = 'Space'
+  space.icon = 'symbol:planet'
+  for (const id of space.pinned.splice(0)) {
+    const item = data.items[id]
+    if (item.kind === 'folder') for (const child of item.children) delete data.items[child]
+    delete data.items[id]
+  }
+  for (const [name, icon] of [
+    ['Tools', 'symbol:flash'],
+    ['Repos', ''],
+    ['Very Interesting', 'symbol:heart'],
+  ]) {
+    const folder = newFolder(name)
+    if (icon) folder.icon = icon
+    folder.open = false
+    data.items[folder.id] = folder
+    space.pinned.push(folder.id)
+  }
+  const spaceId = space.id
+  for (const site of [
+    'mail.google.com/mail/u/0/',
+    'calendar.google.com/',
+    'mail.google.com/mail/u/1/',
+    'chatgpt.com/',
+  ]) {
+    openTab(data, 'https://' + site, { spaceId, zone: 'favorites' }, '', false).sleeping = true
+  }
+  const tab = openTab(data, d.url, { spaceId, zone: 'today' })
+  tab.name = 'Google'
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  if (await p.locator('.sidebar .address').isVisible()) await p.keyboard.press(mod + '+Shift+d')
+  await expect(p.locator('.sidebar .address')).toHaveCount(0)
+  await p.mouse.move(650, 300)
+  const session = await p.context().newCDPSession(p)
+  try {
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      mobile: false,
+      width: 1010,
+      height: 695,
+      deviceScaleFactor: 2,
+    })
+    await expect.poll(() => p.evaluate(() => devicePixelRatio)).toBe(2)
+    const sidebar = p.locator('.sidebar')
+    await expect(sidebar).toHaveCSS('width', '228px')
+    const folders = sidebar.locator('.side-row.folder')
+    await expect(folders).toHaveText(['Tools', 'Repos', 'Very Interesting'])
+    const row = sidebar.locator('.side-row.tab.current')
+    await expect(row).toHaveText('Google')
+    await expect(sidebar.locator('.favorite')).toHaveCount(4)
+    expect(await sidebar.locator('[data-tray-icon="chatgpt"]').boundingBox()).toEqual({
+      x: 189.5,
+      y: 60.5,
+      width: 14,
+      height: 14,
+    })
+    const { data: png } = await session.send('Page.captureScreenshot', {
+      format: 'png',
+      fromSurface: true,
+      captureBeyondViewport: true,
+      clip: { x: 0, y: 0, width: 228, height: 370, scale: 1 },
+    })
+    await writeFile(info.outputPath('sidebar-retina.png'), Buffer.from(png, 'base64'))
+    const rows = await sidebar.locator('.side-row.folder, .side-row.tab.current').evaluateAll((rs) =>
+      rs.map((r) => {
+        const b = r.getBoundingClientRect()
+        return b.y + b.height / 2
+      }),
+    )
+    const peak = await d.app.evaluate(
+      ({ nativeImage }, { png, rows }) => {
+        const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
+        if (image.getSize().width !== 456) throw Error('Expected a two-pixel-per-point sidebar')
+        return rows.map((y) => {
+          const area = image.crop({ x: 88, y: y * 2 - 18, width: 190, height: 36 }).toBitmap()
+          let brightest = 0
+          for (let off = 4; off < area.length; off += 4)
+            if (area[off + 2] > area[brightest + 2]) brightest = off
+          return Array.from<number>(area.subarray(brightest, brightest + 3)).reverse()
+        })
+      },
+      { png, rows },
+    )
+    for (const rgb of peak) {
+      for (const [channel, value] of [221, 223, 255].entries())
+        expect(Math.abs(rgb[channel] - value), String(rgb)).toBeLessThan(6)
+    }
+    expect(rows).toEqual([158, 199, 240, 339])
+    if (process.env.ARC_DETAIL_SAMPLES === '1') {
+      const { sampleRetinaRows } = await import('./sidebarLabels')
+      await sampleRetinaRows(p, session, info)
+    }
+  } finally {
+    await session.send('Emulation.clearDeviceMetricsOverride')
+    await session.detach()
+  }
 })

@@ -6,7 +6,7 @@ import {
   type DeviceQuestion,
   type DeviceType,
 } from '../shared/devices'
-import { checkGrants } from '../shared/permissions'
+import { checkSiteGrants } from '../shared/permissions'
 import { uid } from '../shared/workspace'
 import {
   whenDestroyed,
@@ -203,7 +203,7 @@ export function setupDevices(ses: Session, ctx: WindowContext, profileId: string
     grants: new DeviceGrants(),
     allowed(origin, type) {
       const p = store.data.profiles.find((p) => p.id === profileId)
-      return !!p && !checkGrants(p.sites[origin]?.permissions, [type], p.blockedPermissions).denied
+      return !!p && !checkSiteGrants(p, origin, [type]).denied
     },
   }
   const set = profiles.get(store) ?? new Set<ProfileDevices>()

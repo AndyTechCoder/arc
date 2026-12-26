@@ -823,12 +823,23 @@ body.grabbing * {
     -webkit-text-stroke-width: 0.08px;
   }
   .dark .switcher {
+    background: transparent;
     box-shadow:
-      inset 0 0 0 0.5px #020202,
-      inset 0 0 0 1px #191818,
-      inset 0 0 0 2px #4d4d4e,
       0 15px 54px #0007,
       0 3px 16px #0004;
+  }
+  .dark .switcher::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    corner-shape: inherit;
+    background: #191818;
+    box-shadow:
+      inset 0 0 0 0.5px #010101,
+      inset 0 0 0 1px #191818,
+      inset 0 0 0 2px #4d4d4e;
   }
   /* Blink rounds the leading padding before it rasterizes a button.
      Retain the half-point inset as an offset on the backing surface. */
@@ -837,6 +848,23 @@ body.grabbing * {
   }
   .preview-card {
     translate: -0.5px 0;
+  }
+  /* The two-card panel spans 791 backing pixels. Blink paints both the
+     frame and first image at whole-point widths. Snap just those two
+     surfaces, keeping the labels and the slide animation unscaled. */
+  .switcher:has(> :nth-child(2):last-child) {
+    padding-right: 15.5px;
+  }
+  .dark .switcher:has(> :nth-child(2):last-child)::before {
+    transform-origin: left center;
+    scale: calc(791 / 792) 1;
+  }
+  .preview-card:first-child:nth-last-child(2) {
+    translate: none;
+  }
+  .preview-card:first-child:nth-last-child(2) .preview-screen {
+    transform-origin: left center;
+    scale: calc(315 / 316) 1;
   }
   .preview-title > :first-child,
   .preview-icons > * {

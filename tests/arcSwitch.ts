@@ -86,6 +86,11 @@ export function writeArcFolder(root: string, extra = 0) {
       default_content_setting_values: { automatic_downloads: 2, usb_guard: 2, hid_guard: 1 },
       content_settings: {
         exceptions: {
+          javascript: {
+            'https://[*.]studio.example,*': { setting: 2 },
+            'https://[*.]approved.example,*': { setting: 1 },
+          },
+          images: { 'https://[*.]studio.example:*,*': { setting: 2 } },
           loopback_network: { 'https://work.example:443,*': { setting: 2 } },
           local_network: { 'https://work.example:443,*': { setting: 1 } },
           sensors: { 'https://work.example:443,*': { setting: 2 } },

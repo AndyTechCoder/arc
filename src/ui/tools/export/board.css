@@ -1,0 +1,326 @@
+/* One point on a board is one thousandth of the viewport width. */
+html {
+  font-size: 0.1vw;
+  color-scheme: light dark;
+  --bg: #fefdfe;
+  --front: #000;
+  --card: white;
+  --muted: #0008;
+  --line: #0000001a;
+  --overlay: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  html {
+    --bg: #201f2e;
+    --front: white;
+    --card: black;
+    --muted: #fff8;
+    --line: #686a6b;
+    --overlay: #252832;
+  }
+}
+body {
+  margin: 0;
+  color: var(--front);
+  background: var(--bg);
+  font:
+    16px -apple-system,
+    BlinkMacSystemFont,
+    Inter,
+    'Segoe UI',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  isolation: isolate;
+  position: relative;
+  min-height: 100vh;
+  overflow: clip;
+}
+.item {
+  position: absolute;
+  color: var(--light);
+}
+@media (prefers-color-scheme: dark) {
+  .item {
+    color: var(--dark);
+  }
+}
+.item > * {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+.text,
+.rich {
+  overflow: hidden;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  padding-inline: 5rem;
+}
+.sticky {
+  background: currentColor;
+  border-radius: 4rem;
+  box-shadow: 0 3rem 12rem #0002;
+  padding: 10rem;
+}
+.sticky span {
+  color: #23212b;
+}
+.rich {
+  padding: 8rem 10rem;
+  font:
+    14rem/1.4 -apple-system,
+    BlinkMacSystemFont,
+    Inter,
+    sans-serif;
+}
+.rich a {
+  color: #3139fb;
+}
+.rich h1,
+.rich h2,
+.rich h3,
+.rich p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.rich h1 {
+  font-size: 1.7em;
+  line-height: 1.25;
+  margin-top: 0.4em;
+}
+.rich h2 {
+  font-size: 1.4em;
+  line-height: 1.3;
+  margin-top: 0.4em;
+}
+.rich h3 {
+  font-size: 1.15em;
+  line-height: 1.35;
+  font-weight: 600;
+  margin-top: 0.3em;
+}
+.rich ol,
+.rich ul {
+  margin: 0;
+  padding-left: 1.6em;
+}
+img {
+  display: block;
+  object-fit: cover;
+}
+.shape {
+  display: block;
+  pointer-events: none;
+  overflow: visible;
+}
+.missing,
+.play {
+  display: grid;
+  place-content: center;
+  font: 12rem system-ui;
+  color: var(--muted);
+  background: var(--line);
+  overflow-wrap: anywhere;
+  text-align: center;
+  padding: 10rem;
+}
+.missing {
+  border-radius: 8rem;
+}
+.card {
+  display: flex;
+  position: relative;
+  border-radius: 10rem;
+  border: 1rem solid var(--line);
+  overflow: hidden;
+  color: var(--front);
+  background: var(--card);
+  text-decoration: none;
+}
+.link {
+  border-radius: 8rem;
+}
+.link > img,
+.link > .filler {
+  height: 100%;
+  aspect-ratio: 1;
+  background: var(--line);
+  flex: none;
+}
+.copy {
+  min-width: 0;
+  padding: 10rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4rem;
+}
+.copy > * {
+  -webkit-box-orient: vertical;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+.copy strong {
+  font-weight: 500;
+  font-size: 14rem;
+}
+.copy span {
+  -webkit-line-clamp: 3;
+  opacity: 0.9;
+  font-size: 12rem;
+}
+.copy small {
+  font-size: 11rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.media {
+  flex-direction: column;
+}
+.media > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.bar {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8rem;
+  height: 28rem;
+  padding: 0 10rem;
+  font-size: 12rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.bar a,
+.bar span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.bar a {
+  flex: 1;
+}
+.bar img {
+  width: 16rem;
+  height: 16rem;
+  border-radius: 4rem;
+}
+.capture .bar {
+  position: absolute;
+  inset: auto 6px 6px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  border: none;
+  height: 36px;
+  background: var(--overlay);
+  padding: 0 7px;
+  font-size: 13px;
+  box-shadow: 0 2px 9px #0002;
+  color: var(--front);
+  border-radius: 9px;
+  z-index: 1;
+  gap: 8px;
+}
+.capture .bar img {
+  width: 16px;
+  height: 16px;
+}
+.capture:hover .bar,
+.capture:focus-within .bar,
+.capture.active .bar {
+  opacity: 1;
+}
+.frame {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  place-items: stretch;
+}
+.frame iframe,
+.frame img,
+.frame button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.frame iframe {
+  background: #fff;
+}
+.frame img {
+  object-fit: contain;
+}
+.play {
+  cursor: pointer;
+  background: transparent;
+}
+.play span,
+.bar button {
+  background: var(--overlay);
+  color: var(--front);
+  border: 1px solid var(--line);
+  border-radius: 6rem;
+  padding: 5rem 9rem;
+  cursor: pointer;
+  font: inherit;
+}
+.play span {
+  font-weight: 500;
+  box-shadow: 0 1rem 5rem #0002;
+}
+.play:hover span,
+.bar button:hover {
+  filter: brightness(0.95);
+}
+.bar button {
+  font-size: max(11px, 12rem);
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.video {
+  border-radius: 6rem;
+}
+.video > .bar {
+  height: auto;
+  padding: 8rem 10rem;
+  font-size: clamp(14px, 1.5vw, 20px);
+  font-weight: 600;
+  color: var(--front);
+}
+.video .frame {
+  background: #17161d;
+}
+.video img {
+  object-fit: cover;
+}
+.video .play span {
+  font-size: 18px;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .capture .bar {
+    transition: none;
+  }
+}
+[hidden] {
+  display: none !important;
+}
+.bar a svg {
+  vertical-align: -0.12em;
+  margin-left: 0.4em;
+}

@@ -8,10 +8,19 @@ async function webGesture(d: Desktop, value: Events['scrollPhase'] | number, del
     .locator('.page-frame.active webview')
     .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
   await d.app.evaluate(
-    ({ webContents }, { id, value, deltaY }) => {
+    async ({ webContents }, { id, value, deltaY }) => {
       const guest = webContents.fromId(id)!
       guest.focus()
       if (typeof value === 'number') {
+        // Chromium delivers wheel input and the Mac phase channel through
+        // different queues. Keep distinct physical gestures distinct even
+        // when this test can send two complete swipes in a single frame.
+        await guest.executeJavaScript(`
+          window.wheelReceived = new Promise(resolve => addEventListener('wheel', event => {
+            if (event.isTrusted) resolve(true)
+          }, { passive: true, capture: true, once: true }))
+          void 0
+        `)
         guest.sendInputEvent({
           type: 'mouseWheel',
           x: 140,
@@ -21,6 +30,7 @@ async function webGesture(d: Desktop, value: Events['scrollPhase'] | number, del
           canScroll: true,
           hasPreciseScrollingDeltas: true,
         })
+        await guest.executeJavaScript('window.wheelReceived')
       } else guest.send('history-phase', value)
     },
     { id, value, deltaY },
@@ -177,6 +187,32 @@ test('native trackpad progress refines only a trusted wheel and cannot reverse d
   await expect(arrow).toHaveClass(/ready/)
   await send('end')
   await expect.poll(hash).toBe('#next')
+})
+
+test('a late first wheel after a Mac phase ends cannot revive a disabled gesture', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('history.pushState({}, "", "#detail")')
+  await expect(d.page.getByRole('button', { name: 'Back', exact: true }).first()).toBeEnabled()
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  await webGesture(d, 'begin')
+  await d.app.evaluate(({ webContents }, id) => {
+    const page = webContents.fromId(id)!
+    page.send('history-phase', null)
+    page.send('history-phase', 'end')
+  }, id)
+  // The disabled swipe has already ended when its only wheel reaches Blink.
+  await webGesture(d, 113)
+  await d.page.waitForTimeout(245)
+  expect(await d.guest('location.hash')).toBe('#detail')
+  // An independent wheel without Mac phase information must still work.
+  await webGesture(d, 113)
+  await expect.poll(() => d.guest('location.hash')).toBe('')
 })
 
 test('a script, a vertical start and a mid-gesture URL change cannot navigate on release', async ({

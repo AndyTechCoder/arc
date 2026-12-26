@@ -12,7 +12,7 @@ import { ExternalLink, History, LaptopMinimal, List, Route, Trash2 } from 'lucid
 import type { Page } from '../../shared/types'
 import { historyURL, type HistoryView } from '../../shared/webUI'
 import { hostOf } from '../../shared/urls'
-import { toggleVisits, visitGroups, visitKey, type Visit } from '../../shared/visits'
+import { historyFilter, toggleVisits, visitGroups, visitKey, type Visit } from '../../shared/visits'
 import { current, get, notifyError, present, request, useUI } from '../store'
 import { openURL, openWebUI } from '../browser/navigation'
 import { useWebUI, WebDrawer, WebHeader } from './WebUI'
@@ -52,16 +52,21 @@ function ProfileHistory({
   const [selection, select] = useState(new Set<string>())
   const anchor = useRef<string>(undefined)
   const body = useRef<HTMLElement>(null)
-  const frame = useWebUI(page, 1024, !!prompt || !!menu, () => {
-    clear()
-    if (view === 'syncedTabs') openWebUI(page, historyURL('date'))
-  })
+  const frame = useWebUI(
+    page,
+    1024,
+    !!prompt || !!menu,
+    () => {
+      clear()
+      if (view === 'syncedTabs') openWebUI(page, historyURL('date'))
+    },
+    (text) => historyURL(view === 'syncedTabs' ? 'date' : view, text),
+  )
   const { root, query, narrow, drawer, reload, input, reset, dark } = frame
-  const text = query.trim()
-  const [filter, restrict] = useState<string>()
-  const site = filter && text === filter ? filter : undefined
+  const search = query.trim()
+  const text = historyFilter(search).label
   const synced = view === 'syncedTabs'
-  const { entries, total, loading, sentinel } = useHistoryData(profileId, text, site, reload, !synced)
+  const { entries, total, loading, sentinel } = useHistoryData(profileId, search, reload, !synced)
   const groups = useMemo(
     () => visitGroups(entries, view === 'grouped', text, total),
     [entries, view, text, total],
@@ -73,10 +78,10 @@ function ProfileHistory({
     anchor.current = undefined
     select(new Set())
   }
-  function go(destination: HistoryView) {
+  function go(destination: HistoryView, term = query) {
     frame.show(false)
-    if (destination === 'syncedTabs' || synced) reset()
-    openWebUI(page, historyURL(destination))
+    if (destination === 'syncedTabs' || !term) frame.collapseSearch()
+    openWebUI(page, historyURL(destination, term))
   }
   function forget(items: Visit[]) {
     void request('forgetVisits', {
@@ -103,8 +108,7 @@ function ProfileHistory({
     ask(undefined)
     closeMenu()
     body.current?.scrollTo(0, 0)
-    if (text !== filter) restrict(undefined)
-  }, [text, view, reload])
+  }, [search, view, reload])
   useLayoutEffect(() => {
     if (current().page?.id !== page.id || get().panel || !get().focused) return
     if ((root.current?.clientWidth ?? 0) >= 1024) input.current?.focus({ preventScroll: true })
@@ -146,13 +150,7 @@ function ProfileHistory({
 
   const navigation = (
     <nav className="ws-nav wh-nav" aria-label="History sections">
-      <button
-        aria-current={!synced && !text ? 'page' : undefined}
-        onClick={() => {
-          reset()
-          go('date')
-        }}
-      >
+      <button aria-current={!synced && !text ? 'page' : undefined} onClick={() => go('date', '')}>
         <History size={19} />
         Arc history
       </button>
@@ -288,8 +286,7 @@ function ProfileHistory({
             const host = hostOf(menu.row.url)
             closeMenu()
             clear()
-            restrict(host)
-            frame.setQuery(host)
+            openWebUI(page, historyURL(view, 'host:' + host))
             frame.focusSearch()
           }}
           forget={() => {

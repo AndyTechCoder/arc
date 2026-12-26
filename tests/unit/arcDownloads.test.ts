@@ -1,0 +1,171 @@
+import test, { type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import {
+  chmodSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import type { Download } from '../../src/shared/types'
+import { downloadItems } from '../../src/shared/downloadMenu'
+import { readDownloads } from '../../src/main/arcSwitch/chromium'
+import {
+  disconnect,
+  folderDownloads,
+  matchesFile,
+  reconnect,
+  selectedDownload,
+} from '../../src/main/arcSwitch/downloadFiles'
+import { visibleTransfer } from '../../src/main/extensionDownloadItems'
+import { LibraryDB } from '../../src/main/storage'
+import { base, chromiumTime } from '../chromiumHistory'
+import { writeArcFolder } from '../arcSwitch'
+
+const ok = () => true
+const bytes = Buffer.alloc(1300, 42)
+const digest = createHash('sha256').update(bytes).digest()
+function files(t: TestContext) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'arc-downloads-')))
+  const folder = join(root, 'Files')
+  mkdirSync(folder)
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const put = (name: string, contents = bytes) => {
+    const path = join(folder, name)
+    writeFileSync(path, contents)
+    utimesSync(path, base / 1000, base / 1000)
+    return path
+  }
+  const row: Download = {
+    id: 'a',
+    profileId: 'one',
+    source: 'https://example.test/guide',
+    name: 'Guide.pdf',
+    path: '',
+    state: 'completed',
+    started: base,
+    bytes: bytes.length,
+    size: bytes.length,
+    imported: true,
+  }
+  return { row, root, folder, put }
+}
+
+test('Switch reads only the stored digest and completion metadata, never a path that authorizes a file', async (t) => {
+  const { root, folder, put } = files(t)
+  const source = join(root, 'Arc')
+  writeArcFolder(source)
+  const dbPath = join(source, 'User Data', 'Default', 'History')
+  const history = new DatabaseSync(dbPath)
+  history.exec(
+    'ALTER TABLE downloads ADD COLUMN hash BLOB; ALTER TABLE downloads ADD COLUMN end_time INTEGER; ALTER TABLE downloads ADD COLUMN received_bytes INTEGER;',
+  )
+  history
+    .prepare('UPDATE downloads SET hash=?, end_time=?,total_bytes=-1,received_bytes=? WHERE id=1')
+    .run(digest, chromiumTime(base + 5734), bytes.length)
+  history.close()
+  const records = readDownloads(dbPath, 'one')
+  assert.equal(records.length, 1)
+  assert.deepEqual(records[0].arcDownload, { sha256: digest.toString('hex'), completed: base + 5734 })
+  assert.equal(records[0].path, '')
+  assert.equal(records[0].bytes, bytes.length)
+  assert.ok(!JSON.stringify(records).includes('private'))
+  const path = put('Guide.pdf')
+  const plan = await folderDownloads(folder, records, ok)
+  assert.equal(plan?.matches.length, 1)
+  assert.equal(plan?.matches[0].proof, 'content')
+  const file = plan!.matches[0]
+  assert.equal(file.path, path)
+  assert.equal(await matchesFile(file), true)
+  const linked = reconnect(file)
+  assert.equal(visibleTransfer(linked), false)
+  assert.equal(visibleTransfer({ ...linked, mime: 'application/pdf' }), false)
+  assert.equal(downloadItems(linked, true).at(-1)?.id, 'disconnect')
+  assert.deepEqual(disconnect(linked), records[0])
+  renameSync(path, path + '.original')
+  put('Guide.pdf')
+  assert.equal(await matchesFile(file), false)
+})
+
+test('the folder check rejects duplicates, links, packages, nested files, scripts and substitutions', async (t) => {
+  const { row, folder, put } = files(t)
+  const path = put('Guide.pdf')
+  const exact = { ...row, arcDownload: { sha256: digest.toString('hex'), completed: base } }
+  const wrong = { ...row, arcDownload: { sha256: 'c'.repeat(64), completed: base } }
+  const check = async (items: Download[]) =>
+    assert.deepEqual((await folderDownloads(folder, items, ok))?.matches, [])
+  await check([exact, { ...exact, id: 'b' }])
+  await check([wrong])
+  await check([row])
+  await check([{ ...exact, bytes: row.bytes + 1 }])
+  await check([{ ...exact, imported: undefined }])
+  await check([{ ...exact, path }])
+  assert.equal(await selectedDownload(path, wrong, ok), undefined)
+  assert.equal(await selectedDownload(path, { ...row, name: '../Guide.pdf' }, ok), undefined)
+  assert.equal((await selectedDownload(path, row, ok))?.proof, 'choice')
+  assert.equal(await folderDownloads(folder, [exact], () => false), undefined)
+  chmodSync(path, 0o755)
+  await check([exact])
+  chmodSync(path, 0o644)
+  linkSync(path, join(folder, 'other'))
+  await check([exact])
+  rmSync(join(folder, 'other'))
+  mkdirSync(join(folder, 'sub'))
+  const nested = join(folder, 'sub', 'Guide.pdf')
+  renameSync(path, nested)
+  await check([exact])
+  symlinkSync(nested, path)
+  await check([exact])
+  assert.equal(await selectedDownload(path, exact, ok), undefined)
+  rmSync(path)
+  mkdirSync(path)
+  await check([exact])
+  put('.hidden')
+  await check([{ ...exact, name: '.hidden' }])
+})
+
+test('a details match needs a close date and one unambiguous record, and disconnect never removes the file', async (t) => {
+  const { row, root, folder, put } = files(t)
+  const renamed = 'Café.pdf'
+  const path = put(renamed.normalize('NFD'))
+  const detail = { ...row, name: renamed, arcDownload: { completed: base + 2000 } }
+  const older = { ...detail, id: 'old', arcDownload: { completed: base + 2001 } }
+  const plan = await folderDownloads(folder, [older, detail], ok)
+  const file = plan!.matches[0]
+  assert.equal(file.record.id, detail.id)
+  assert.equal(file.proof, 'details')
+  assert.equal((await folderDownloads(folder, [older], ok))?.matches.length, 0)
+  assert.equal((await folderDownloads(folder, [detail, { ...detail, id: 'b' }], ok))?.matches.length, 0)
+  const lib = new LibraryDB(root)
+  try {
+    lib.stageDownloads([detail, older])
+    const changes = { before: detail, after: reconnect(file) }
+    assert.deepEqual(lib.updateArcFiles([changes]), [changes.after])
+    assert.equal(lib.download(detail.id)?.path, path)
+    assert.deepEqual(lib.updateArcFiles([changes]), [])
+    assert.throws(() =>
+      lib.updateArcFiles([
+        { before: changes.after, after: detail },
+        { before: older, after: changes.after },
+      ]),
+    )
+    assert.equal(lib.download(detail.id)?.path, path)
+    lib.updateArcFiles([{ before: changes.after, after: disconnect(changes.after) }])
+    assert.deepEqual(lib.download(detail.id), detail)
+    assert.equal(await matchesFile(file), true)
+    lib.forgetDownload(detail.id)
+    assert.deepEqual(lib.updateArcFiles([changes]), [])
+    assert.equal(lib.download(detail.id), undefined)
+  } finally {
+    lib.close()
+  }
+})

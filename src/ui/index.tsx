@@ -1,5 +1,6 @@
 import { latestActivity } from '../shared/tabActivity'
 import { visualBoost } from './browser/boost'
+import { applyGroup } from '../shared/extensionGroups'
 import { highlightedPages, extensionHighlight } from '../shared/extensionHighlight'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
 import { requestedZoom } from '../shared/extensionZoom'
@@ -80,6 +81,7 @@ import './tools/boostShare.css'
 import './tools/zap.css'
 import './webui/settings.css'
 import './webui/history.css'
+import './webui/bookmarks.css'
 import './webui/extensions.css'
 import { observeBattery } from './browser/battery'
 import { savingPower } from '../shared/battery'
@@ -208,11 +210,12 @@ async function start() {
       if (activity.length) s.tabActivity = latestActivity([...s.tabActivity, ...activity])
       if (frame) {
         Object.assign(s.selected, frame.selection)
-        const { folders, collapsed, peeked, ...layout } = frame.layout
+        const { folders, collapsed, peeked, foldedGroups, ...layout } = frame.layout
         Object.assign(s.layout, layout)
         if (folders) Object.assign(s.layout.folders, folders)
         if (collapsed) Object.assign(s.layout.collapsed, collapsed)
         if (peeked) Object.assign((s.layout.peeked ??= {}), peeked)
+        if (foldedGroups) Object.assign((s.layout.foldedGroups ??= {}), foldedGroups)
       }
       selectInWindow(s, frame?.selection[space.id] ?? space.activeId, space.id)
       if (report.layout) Object.assign(s.layout, report.layout)
@@ -417,14 +420,37 @@ async function start() {
   })
   on('aboutLink', (page) => openURL(page === 'project' ? 'https://www.chromium.org/' : 'arc://' + page))
   on('link', handleLink)
-  on('extensionTab', ({ url, profileId, active, pinned, index, key, duplicate }) => {
+  on('extensionTab', ({ url, profileId, active, pinned, index, key, duplicate, optionsTitle }) => {
     const s = get()
     const space =
       current(s).profile.id === profileId
         ? current(s).space
         : s.data.spaces.find((v) => v.profileId === profileId)
     if (!space) return
-    const page = pageFor(url)
+    if (optionsTitle !== undefined) {
+      // The Profile may have a sleeping options tab in a different Space.
+      // Waking it keeps the original sidebar position after a relaunch.
+      for (const tab of Object.values(s.data.items)) {
+        if (tab.kind !== 'tab') continue
+        const options = tab.pages.find((p) => p.url === url)
+        if (!options) continue
+        const pos = locate(s.data, tab.id, space.id)
+        if (!pos || s.data.spaces.find((v) => v.id === pos.spaceId)?.profileId !== profileId) continue
+        focusTab(tab.id, options.id, pos.spaceId)
+        update((s) => {
+          const live = s.awake[options.id]
+          if (!live) return
+          live.ticket = key
+          if (!live.guestId && live.error) {
+            live.loading = true
+            delete live.error
+            live.retryOptions = (live.retryOptions ?? 0) + 1
+          }
+        })
+        return
+      }
+    }
+    const page = pageFor(url, optionsTitle)
     let destination: Position = { zone: pinned ? 'pinned' : 'today', index, spaceId: space.id }
     if (duplicate !== undefined) {
       // Preserve the source's Space and folder. A caller addressing one
@@ -548,7 +574,7 @@ async function start() {
     if (item.tab.pages.length > 1) void separate(item.tab.id, item.page.id, true)
     else void closeTabs([item.tab.id])
   })
-  on('extensionTabState', ({ key, id, pinned, muted, move, zoom, highlight }) => {
+  on('extensionTabState', ({ key, id, pinned, muted, move, group, zoom, highlight }) => {
     const pageId = guestPageId(id)
     if (!pageId) return
     const here = get()
@@ -571,6 +597,22 @@ async function start() {
     const pos = item && locate(here.data, item.tab.id, here.spaceId)
     if (item && pos && here.options.mode === 'browser' && pinned !== (pos.zone !== 'today'))
       pin(item.tab, pos.spaceId)
+    if (
+      group &&
+      !here.drag &&
+      !here.editing &&
+      !here.sheet &&
+      !here.permissions.length &&
+      group.profileId === here.awake[pageId]?.profileId
+    ) {
+      organize(
+        group.label,
+        (s) => {
+          applyGroup(s.data, s.layout, group)
+        },
+        group.order ? group.rows : undefined,
+      )
+    }
     if (move) {
       const { ids, destination } = move
       const space = here.data.spaces.find((s) => s.id === destination.spaceId)
@@ -636,12 +678,22 @@ async function start() {
       else s.downloads[index] = d
     })
   })
-  on('removeDownload', (id) =>
+  on('downloadLinks', (items) => {
+    const byId = new Map(items.map((item) => [item.id, item]))
     update((s) => {
-      s.downloads = s.downloads.filter((d) => d.id !== id)
-      if (s.downloadPopup?.id === id) s.downloadPopup = undefined
-    }),
-  )
+      s.downloads.forEach((item, index) => {
+        const replacement = byId.get(item.id)
+        if (replacement) s.downloads[index] = replacement
+      })
+    })
+  })
+  on('removeDownload', (removed) => {
+    const ids = new Set(Array.isArray(removed) ? removed : [removed])
+    update((s) => {
+      s.downloads = s.downloads.filter((d) => !ids.has(d.id))
+      if (s.downloadPopup && ids.has(s.downloadPopup.id)) s.downloadPopup = undefined
+    })
+  })
   on('linkPoint', moveLinkPreview)
   on('linkKeys', (keys) =>
     update((s) => {

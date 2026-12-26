@@ -481,3 +481,292 @@ test('a video opens the chosen player, plays inside the board and keeps the sepa
   await d.ready('Italian Gardens')
   expect(await d.guest('location.href')).toBe(d.url + 'next')
 })
+
+function viewer(doc: unknown) {
+  return (
+    '<!doctype html><main id="easel"></main><script id="easel-data" type="application/json">' +
+    JSON.stringify(doc) +
+    '</script><script>window.arc.request("command",{id:"newTab"})</script>'
+  )
+}
+
+test('an unzipped Arc collection reads each board once, recovers a viewer and skips linked folders', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const folder = join(d.profile, 'Exported Easels')
+  const png = await picture(d)
+  const data = board(d.url)
+  for (const name of ['One', 'Two', 'Three', 'Outside']) {
+    const dir = name === 'Outside' ? join(d.profile, name) : join(folder, name)
+    await mkdir(join(dir, 'images'), { recursive: true })
+    await writeFile(join(dir, 'images', 'postcard.png'), png)
+    await writeFile(join(dir, 'index.html'), viewer({ ...data, title: name + ' viewer' }))
+  }
+  await writeFile(
+    join(folder, 'index.html'),
+    '<ul><li data-created="1591182230" data-edited="1700000000" data-shared="true"><a class="row" href="Two/index.html">Two viewer</a></li></ul>',
+  )
+  await writeFile(join(folder, 'One', 'easel.json'), JSON.stringify({ ...data, title: 'One' }))
+  await writeFile(join(folder, 'Two', 'easel.json'), '{')
+  await symlink(join(d.profile, 'Outside'), join(folder, 'Alias'))
+  await choose(d, folder, '')
+  await expect(d.page.getByRole('status')).toHaveText('3 Easels imported · 2 recovered from HTML')
+  await expect(d.page.locator('.document-tile')).toHaveCount(3)
+  const docs = await saved(d)
+  expect(docs.map((doc) => doc.title).sort()).toEqual(['One', 'Three viewer', 'Two viewer'])
+  expect(docs.find((doc) => doc.title === 'Two viewer')).toMatchObject({
+    created: 1591182230000,
+    updated: 1700000000000,
+    wasShared: true,
+  })
+  expect(docs.find((doc) => doc.title === 'One')?.wasShared).toBeUndefined()
+  for (const doc of docs) {
+    // These boards were renamed after adding their first heading. It
+    // remains an independent text item, not the document title.
+    expect(doc.objects[0]).toMatchObject({ kind: 'text', text: 'Venice in May' })
+    const image = doc.objects.find((item) => item.kind === 'image')?.href
+    expect(image).toMatch(/^arc-media:\/\//)
+    expect(doc.objects.find((item) => item.kind === 'link')?.image).toBe(image)
+  }
+  await expect(d.page.getByRole('combobox')).toHaveCount(0)
+})
+
+test('a single exported HTML board restores editable contents and only its adjacent named artwork', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const dir = join(d.profile, 'A saved page')
+  await mkdir(join(dir, 'images'), { recursive: true })
+  const file = join(dir, 'index.html')
+  await writeFile(file, viewer(board(d.url)))
+  await writeFile(join(dir, 'images', 'postcard.png'), await picture(d))
+  await choose(d, file, '')
+  await expect(d.page.getByRole('status')).toHaveText('1 Easel imported · 1 recovered from HTML')
+  const [doc] = await saved(d)
+  expect(doc.title).toBe('Venice in May')
+  expect(doc.objects.map((o) => o.kind)).toEqual(['image', 'ellipse', 'text', 'link'])
+  expect(doc.objects[0].href).toMatch(/^arc-media:\/\//)
+  await d.page.locator('.document-tile').click()
+  await expect(d.page.getByLabel('Easel canvas')).toBeVisible()
+})
+
+async function serveExport() {
+  let visits = 0
+  const files = new Map<string, Uint8Array>()
+  const server = createServer((req, res) => {
+    const path = req.url?.slice(1) ?? ''
+    if (path === 'site') {
+      visits++
+      res.writeHead(200, { 'Content-Type': 'text/html' })
+      res.end('<title>Booking times</title><p>Open Monday</p>')
+      return
+    }
+    const asset = files.get(path)
+    if (!asset) {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    const type = path.endsWith('.html')
+      ? 'text/html'
+      : path.endsWith('.woff2')
+        ? 'font/woff2'
+        : 'image/png'
+    res.writeHead(200, { 'Content-Type': type })
+    res.end(asset)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/'
+  return {
+    files,
+    url,
+    visits: () => visits,
+    close: () => {
+      server.close()
+      server.closeAllConnections()
+    },
+  }
+}
+
+test('standalone Easel web pages contain editable pictures and selectable text but wait for a click before loading websites', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const source = await serveExport()
+  try {
+    const input = join(d.profile, 'Trip.zip')
+    const out = join(d.profile, 'Trip.html')
+    const doc = board(source.url + 'site')
+    const literal = 'Maps </script><script>window.unwanted=true</script>'
+    await writeFile(
+      input,
+      zipSync({
+        'Trip/easel.json': strToU8(
+          JSON.stringify({
+            ...doc,
+            objects: [
+              ...doc.objects,
+              {
+                frame: { x: 0.5, y: 0.15, width: 0.45, height: 0.28 },
+                content: { type: 'browser', url: source.url + 'site', title: 'Visit Venice' },
+              },
+              {
+                frame: { x: 0.03, y: 0.65, width: 0.92, height: 0.1 },
+                content: { type: 'text', string: literal },
+              },
+            ],
+          }),
+        ),
+        'Trip/images/postcard.png': await picture(d),
+      }),
+    )
+    await choose(d, input, out)
+    await expect(d.page.locator('.document-tile')).toHaveCount(1)
+    await pick(d, d.page.locator('.document-tile'), ['Export as Web Page…'])
+    await expect
+      .poll(async () => (await readFile(out, 'utf8').catch(() => '')).endsWith('</html>'))
+      .toBe(true)
+    source.files.set('Trip.html', await readFile(out))
+    await choose(d, out, out)
+    await expect.poll(async () => (await saved(d)).length).toBe(2)
+    for (const copy of await saved(d)) {
+      expect(copy.objects.find((i) => i.kind === 'image')?.href).toMatch(/^arc-media:\/\//)
+      expect(copy.objects.some((i) => i.text === literal)).toBe(true)
+    }
+    await d.page.keyboard.press('Escape')
+    await d.open(source.url + 'Trip.html')
+    await d.ready('Venice in May')
+    expect(await d.guest('document.body.innerText.includes(' + JSON.stringify(literal) + ')')).toBe(true)
+    expect(await d.guest('typeof window.unwanted')).toBe('undefined')
+    expect(
+      await d.guest(`(()=>{
+      const selection=getSelection()
+      selection.selectAllChildren(document.querySelector('.text'))
+      const text=selection.toString()
+      selection.removeAllRanges()
+      return text
+    })()`),
+    ).toBe('Venice in May')
+    await expect.poll(() => d.guest('document.querySelector("main img").naturalWidth')).toBe(230)
+    const frame = await d.guest<number[]>(
+      '(()=>{const el=document.querySelector("main img").closest(".item"), box=el.getBoundingClientRect();return [box.x,box.y,box.width,box.height].map(n=>Math.round(n*1000/innerWidth))})()',
+    )
+    expect(frame).toEqual([100, 130, 345, 300])
+    expect(await d.guest('document.querySelectorAll("iframe").length')).toBe(0)
+    expect(source.visits()).toBe(0)
+    await d.snap(info.outputPath('standalone-viewer.png'))
+    await d.guest('document.querySelector("button.play").click()')
+    await expect.poll(source.visits).toBe(1)
+    expect(await d.guest('document.querySelector("iframe").src')).toBe(source.url + 'site')
+    await d.guest('document.querySelector(".bar button").click()')
+    expect(await d.guest('document.querySelectorAll("iframe").length')).toBe(0)
+  } finally {
+    source.close()
+  }
+})
+
+test('the exported Easels gallery sorts and filters offline, and its viewer reads adjacent picture files', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const source = await serveExport()
+  try {
+    const input = join(d.profile, 'Multiple.zip')
+    const out = join(d.profile, 'Gallery.zip')
+    const data = board(source.url + 'site')
+    await writeFile(
+      input,
+      zipSync({
+        'A/easel.json': strToU8(
+          JSON.stringify({ ...data, updated: 1700000000000, created: 1500000000000, shared: true }),
+        ),
+        'A/images/postcard.png': await picture(d),
+        'B/easel.json': strToU8(
+          JSON.stringify({
+            title: 'Arrivals',
+            objects: [],
+            created: 1550000000000,
+            updated: 1600000000000,
+          }),
+        ),
+      }),
+    )
+    await choose(d, input, out)
+    await expect(d.page.locator('.document-tile')).toHaveCount(2)
+    await d.page.getByText('Export All Easels', { exact: true }).click()
+    await expect(d.page.getByRole('status')).toHaveText('Easels exported')
+    const archive = unzipSync(await readFile(out))
+    for (const [key, value] of Object.entries(archive)) source.files.set(key, value)
+    expect(strFromU8(archive['FONT-LICENSES.txt'])).toContain('SIL OPEN FONT LICENSE')
+    expect(archive['README.md']).toBeTruthy()
+    await d.page.keyboard.press('Escape')
+    await d.open(source.url + 'index.html')
+    await d.ready('My Easels')
+    const rows = () =>
+      d.guest('Array.from(document.querySelectorAll("li:not([hidden])"),item=>item.dataset.title)')
+    const change = async (id: string, value: string) =>
+      d.guest(
+        '(()=>{const field=document.getElementById("' +
+          id +
+          '");field.value="' +
+          value +
+          '";field.dispatchEvent(new Event("change",{bubbles:true}))})()',
+      )
+    expect(await rows()).toEqual(['Venice in May', 'Arrivals'])
+    await d.snap(info.outputPath('export-gallery.png'))
+    await change('sort', 'title')
+    expect(await rows()).toEqual(['Arrivals', 'Venice in May'])
+    await change('filter', 'private')
+    expect(await rows()).toEqual(['Arrivals'])
+    await change('filter', 'shared')
+    expect(await rows()).toEqual(['Venice in May'])
+    await d.guest('document.querySelector("li:not([hidden]) a").click()')
+    await d.ready('Venice in May')
+    await expect.poll(() => d.guest('document.querySelector("main img").naturalWidth')).toBe(230)
+    expect(await d.guest('document.querySelector("main img").getAttribute("src")')).toBe('images/1.png')
+    expect(await d.guest('document.querySelector(".text").innerText')).toBe('Venice in May')
+    expect(source.visits()).toBe(0)
+  } finally {
+    source.close()
+  }
+})
+
+test('cancelling the export sheet releases the publisher and a second export can save normally', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const input = join(d.profile, 'Boards.zip')
+  const out = join(d.profile, 'Cancelled.zip')
+  await writeFile(
+    input,
+    zipSync({ 'Trip/easel.json': strToU8(JSON.stringify({ title: 'Trips', objects: [] })) }),
+  )
+  await choose(d, input, out)
+  const p = d.page
+  const save = p.getByText('Export All Easels', { exact: true })
+  await expect(save).toBeVisible()
+  // Hold just the first compression request so even a fast runner can
+  // exercise cancellation after the pictures have been collected.
+  await p.evaluate(() => {
+    const send = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (this: Worker, data, ...rest: unknown[]) {
+      if (Array.isArray(data?.boards)) {
+        Worker.prototype.postMessage = send
+        return
+      }
+      Reflect.apply(send, this, [data, ...rest])
+    }
+  })
+  await save.click()
+  const dialog = p.getByRole('dialog', { name: 'Saving your Easels…' })
+  await expect(dialog).toContainText('Preparing ZIP…')
+  await expect(dialog.getByRole('progressbar')).toHaveAttribute('value', '1')
+  await d.snap(info.outputPath('saving-easels.png'))
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await readFile(out).catch(() => null)).toBeNull()
+  await save.click()
+  await expect(p.getByRole('status')).toHaveText('Easels exported')
+  expect(unzipSync(await readFile(out))['Easel-1/easel.json']).toBeTruthy()
+})

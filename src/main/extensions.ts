@@ -1,6 +1,11 @@
+import { shortcutAccess } from './extensionAccess'
 import { askApplication } from './browserQuestions'
+import { resources } from './extensionResources'
 import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
+import { bindExtensionBookmarks } from './extensionBookmarks'
+import { bindExtensionOmnibox } from './extensionOmnibox'
+import { bindExtensionContent } from './extensionContent'
 import { bindExtensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
 import { extensionWindows } from './extensionWindows'
@@ -91,6 +96,9 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionMenus(ses, library, profileId)
   bindExtensionDownloads(ses, library, profileId, owner)
   bindExtensionHistory(ses, library, profileId, owner)
+  bindExtensionBookmarks(ses, library, profileId)
+  bindExtensionContent(ses, ctx, profileId)
+  bindExtensionOmnibox(ses, library, profileId)
   bindExtensionPanels(ses, library, profileId)
   for (const type of ['frame', 'service-worker'] as const) {
     ses.registerPreloadScript({
@@ -152,6 +160,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
       // Some extensions declare access only under content_scripts. Include
       // those match patterns even without an explicit host_permissions list.
       const access = new Set([
+        ...shortcutAccess(manifest),
         ...(manifest.permissions ?? []),
         ...(manifest.host_permissions ?? []),
         ...(manifest.content_scripts ?? []).flatMap((script) => script.matches ?? []),
@@ -289,6 +298,7 @@ export async function removeExtension(ses: Session, id: string, disabled?: Exten
   if (storeExtension(ses, ext.path))
     await uninstallExtension(id, { session: ses, extensionsPath: extensionPath(ses) })
   else if (!disabled) ses.extensions.removeExtension(id)
+  resources(ses)?.forget(id)
 }
 
 export function trackGuest(ctx: WindowContext, guest: WebContents, pageId: string, profileId: string) {

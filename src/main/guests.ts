@@ -26,8 +26,16 @@ import { menuHistoryLimit } from '../shared/backForward'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
 import { quoteSelection } from '../shared/quotes'
+import { extensionDocumentId } from '../shared/extensionOptions'
+import { extensionPage } from '../shared/extensionPanel'
+import {
+  hasExtensionDocument,
+  launchExtensionDocument,
+  extensionDocumentURL,
+} from './extensionDocuments'
 import { documentURL, secureWebOrigin, webURL } from '../shared/urls'
-import { checkGrants, popupRule } from '../shared/permissions'
+import { extensionBlock, updateGuestSound } from './extensionLimits'
+import { checkSiteGrants, popupRule } from '../shared/permissions'
 import { popupGesture, takePopupGesture, watchPopups, recordPopup, refreshBlockedPopups } from './popups'
 import { filePartition, localFile } from '../shared/localFile'
 import { documentSession, documentLocation } from './localDocuments'
@@ -102,8 +110,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   if (!guest) return
   const prior = guestPreferences.get(settings.id)
   if (settings.active && !prior?.active) selectGuest(guest)
-  if (settings.muted !== undefined && settings.muted !== guest.audioMuted)
-    guest.setAudioMuted(settings.muted)
+  if (settings.muted !== undefined) updateGuestSound(guest, settings.muted)
   configureExtensionTab(guest, settings)
   if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
   let automaticVideo: Promise<boolean> | undefined
@@ -280,7 +287,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     const popup = features && disposition === 'new-window'
     const profile = source && ctx.shared.data.profiles.find((p) => p.id === source.profileId)
     const site = webURL(guest.getURL())?.origin
-    const grant = popupRule(profile, site)
+    const grant = extensionBlock(guest.session, site, 'popups') ? 'deny' : popupRule(profile, site)
     const floating = picture(details)
     // An automatic call has its own single-use media permission. An
     // explicit site restriction on separate windows still takes precedence.
@@ -399,6 +406,12 @@ export async function prepareGuest(ctx: WindowContext, launch: Launch) {
     ? documentSession(ctx, launch.profileId, launch.url)
     : profileSession(ctx, launch.profileId)
   if (!file) await installed(session)
+  const extension = extensionDocumentId(launch.url)
+  if (
+    extension &&
+    (!['browser', 'blank'].includes(ctx.options.mode) || !extensionDocumentURL(session, launch.url))
+  )
+    throw Error('This extension is unavailable in this Profile.')
   const slot = await reservePage(ctx, launch)
   if (!slot) return null
   if ('native' in slot && slot.native) return { source: '', ...slot }
@@ -604,6 +617,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
     guestPreferences.delete(id)
   })
   const file = localFile(launch.url)
+  const extension = extensionDocumentId(launch.url)
   if (!file) trackGuest(ctx, guest, launch.pageId, launch.profileId)
   observeKeys(ctx, guest)
   watchBluetooth(guest)
@@ -627,8 +641,8 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       const profile = ctx.shared.data.profiles.find((p) => p.id === launch.profileId)
       if (
         !profile ||
-        !checkGrants(profile.sites[origin]?.permissions, ['notifications'], profile.blockedPermissions)
-          .allowed
+        extensionBlock(guest.session, origin, 'notifications') ||
+        !checkSiteGrants(profile, origin, ['notifications']).allowed
       )
         return
       const win = ctx.window
@@ -638,6 +652,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       popupGesture(guest, true)
       send(ctx, 'notificationClicked', guest.id)
     })
+    guest.on('did-navigate', () => updateGuestSound(guest))
     guest.on('did-start-navigation', (event) => {
       if (event.isMainFrame && !event.isSameDocument && !event.initiator) downloadInteraction(guest)
     })
@@ -658,13 +673,21 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       if (localFile(url)?.url !== file.url) event.preventDefault()
       return
     }
+    if (extension) {
+      if (extensionPage(extension, URL.parse(url))) return
+      event.preventDefault()
+      if (webURL(url) && guestPreferences.get(id)?.visible)
+        send(ctx, 'link', { where: 'foreground', url, id })
+      return
+    }
     if (webURL(url)) return
     event.preventDefault()
     if (!event.initiator || event.initiator === guest.mainFrame)
       openAppLink(guest, launch.profileId, url)
   })
   guest.on('will-redirect', (event, url, _inPlace, main) => {
-    if (main && (file || !webURL(url))) event.preventDefault()
+    if (main && (extension ? !extensionPage(extension, URL.parse(url)) : file || !webURL(url)))
+      event.preventDefault()
   })
   whenDestroyed(guest, () => guestPreferences.delete(id))
   const fill =
@@ -730,7 +753,10 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
     fileURL: documentLocation(ctx, launch.url, launch.profileId),
   })
   if (!file) watchPreview(ctx, guest, launch, !!handoff)
-  return () => startNavigation(ctx, guest, launch, handoff, adopted)
+  return () => {
+    if (!launchExtensionDocument(guest, launch.url))
+      startNavigation(ctx, guest, launch, handoff, adopted)
+  }
 }
 
 export async function fetchIcon(ctx: WindowContext, id: number, url: string) {
@@ -818,7 +844,7 @@ export async function operateGuest(
       // Chromium has nothing to reload after cancelling its first request
       // before headers. Retry that launch in the same Profile and guest.
       const launch = launches.get(guest)
-      if (launch && !documentURL(guest.getURL())) {
+      if (launch && !hasExtensionDocument(guest) && !documentURL(guest.getURL())) {
         void guest
           .loadURL(launch.url, op === 'hardReload' ? { extraHeaders: 'Cache-Control: no-cache\n' } : {})
           .catch(() => {})

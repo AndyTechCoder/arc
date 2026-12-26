@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SettingsDialog } from './SettingsDialog'
 import type { Profile } from '../../shared/types'
 import { webURL } from '../../shared/urls'
-import { permissionDefault } from '../../shared/permissions'
+import { sitePermission } from '../../shared/permissions'
 import { closePeek, guestAction } from '../browser/navigation'
 import { current, get, notifyError, request, toast, useUI } from '../store'
 import { siteEdit } from '../settings/Permissions'
@@ -18,11 +18,7 @@ export function SiteDetails({ profile, origin }: { profile: Profile; origin: str
   const [busy, working] = useState(false)
   const [operation, ask] = useState<Operation>()
   const focused = useUI((s) => s.focused)
-  const policy = ['javascript', 'images']
-    .map(
-      (k) => profile.sites[origin]?.permissions?.[k] ?? permissionDefault(k, profile.blockedPermissions),
-    )
-    .join(':')
+  const policy = ['javascript', 'images'].map((k) => sitePermission(profile, origin, k)).join(':')
   const initial = useRef(policy)
   async function reload() {
     const { page, primary } = current()

@@ -6,7 +6,7 @@ import { webURL } from '../../shared/urls'
 import { focusContent, openURL } from '../browser/navigation'
 import { current, get, organize, selectInWindow } from '../store'
 
-export function openVisits(rows: Visit[]) {
+export function openVisits(rows: Pick<Visit, 'url' | 'title'>[]) {
   if (!rows.length) return
   if (rows.length === 1 || get().little) {
     const row = rows[0]

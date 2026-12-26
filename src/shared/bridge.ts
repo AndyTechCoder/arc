@@ -12,6 +12,7 @@ import type {
   Page,
   SearchEngine,
   Workspace,
+  Zone,
 } from './types'
 
 export interface Snapshot {
@@ -27,6 +28,7 @@ export interface WindowLayout {
   folders: Record<ID, boolean>
   peeked?: Record<ID, ID[]>
   collapsed: Record<ID, boolean>
+  foldedGroups?: Record<ID, boolean>
 }
 
 export interface PageHistory {
@@ -48,6 +50,7 @@ export interface WindowState {
   menu?: {
     web: boolean
     file?: boolean
+    extension?: boolean
     easel?: boolean
     webUI?: boolean
     zoomDisabled?: boolean
@@ -112,6 +115,7 @@ export interface Bootstrap extends Snapshot {
   downloads: Download[]
   defaultBrowser: boolean
   firstDay?: string
+  hasCardPrint?: boolean
 }
 
 export type GuestOp =
@@ -157,7 +161,7 @@ export type WindowOp =
   | 'copyInfo'
   | 'about'
   | 'startDrag'
-export type ClearKind = 'history' | 'cache' | 'cookies' | 'cookiesOnly'
+export type ClearKind = 'history' | 'downloads' | 'permissions' | 'cache' | 'cookies' | 'cookiesOnly'
 export interface StoreUpdateStatus {
   automatic: boolean
   checked?: number
@@ -165,8 +169,13 @@ export interface StoreUpdateStatus {
   version?: string
 }
 export interface ExtensionInfo {
+  keyword?: string
   historyAccess?: boolean
   topSitesAccess?: boolean
+  siteRulesAccess?: boolean
+  siteRuleCount?: number
+  bookmarksAccess?: boolean
+  bookmarksEdit?: boolean
   updates?: StoreUpdateStatus
   id: string
   name: string
@@ -268,7 +277,14 @@ export interface MenuPosition {
 }
 
 export type ScriptAction =
-  | { type: 'create'; spaceId: string; url: string }
+  | {
+      type: 'create'
+      spaceId: string
+      url: string
+      zone?: Zone
+      placement?: { edge: 'first' | 'last' } | { side: 'before' | 'after'; anchor: string }
+    }
+  | { type: 'move'; spaceId: string; tabId: string; zone: Zone }
   | { type: 'focus'; spaceId: string }
   | { type: 'set'; spaceId: string; tabId: string; url: string }
   | { type: 'close' | 'select' | 'back' | 'forward' | 'reload' | 'stop'; spaceId: string; tabId: string }
@@ -324,6 +340,7 @@ export interface TabChange {
   pinned?: boolean
   muted?: boolean
   move?: import('./extensionMove').ExtensionMove
+  group?: import('./extensionGroups').GroupEdit
 }
 
 export interface CommandMemory {
@@ -408,6 +425,10 @@ export interface Requests {
   pasteEaselItem: [ID, { item?: import('./types').EaselObject; text?: string; image?: Uint8Array }]
   copyQuote: [{ address: string; title: string; text: string; image: string }, string]
   openExternal: [string, void]
+  bookmarks: [
+    { profileId: ID; op: import('./bookmarks').BookmarkOperation },
+    import('./bookmarks').BookmarkReply,
+  ]
   visits: [import('./visits').HistoryPageQuery, import('./visits').HistoryPageResults]
   forgetVisits: [{ profileId: ID; rows: import('./visits').VisitRange[] }, void]
   history: [
@@ -419,11 +440,16 @@ export interface Requests {
     void,
   ]
   siteSearchIcon: [{ profileId: ID; template: string }, string | undefined]
+  siteSearchHistory: [{ profileId: ID; id: ID; template: string }, import('./siteHistory').SiteVisit[]]
   commandMemory: [{ profileId: ID; query: string }, CommandMemory]
   recordPick: [{ profileId: ID; query: string; choice: string }, void]
   forget: [{ profileId: ID; url: string }, void]
   siteUsage: [{ profileId: ID; origin: string; guestId?: number }, { cookies: number; bytes?: number }]
   siteCounts: [ID, { domain: string; count: number }[]]
+  browsingCounts: [
+    { profileId: ID; since: number },
+    { pages: number; downloads: number; cache?: number; hasResources?: boolean },
+  ]
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
   favicon: [{ id: number; url: string }, string | null]
   httpWarning: [{ id: number; url: string; code: number; proceed?: boolean }, string | undefined]
@@ -481,6 +507,7 @@ export interface Requests {
   suggestion: [{ profileId: ID; query: string; engine: SearchEngine }, string[]]
   downloadPage: [import('./downloads').DownloadQuery, import('./downloads').DownloadPage]
   downloadMenu: [ID, void]
+  reconnectDownloads: [import('./arcSwitch').DownloadChoice, import('./arcSwitch').DownloadResult]
   download: [{ id: ID; op: DownloadOp; trayOrder?: number }, void]
   revertDownloadName: [ID, boolean]
   recentFolder: [import('./downloads').FolderRequest, import('./downloads').FolderResult]
@@ -512,11 +539,14 @@ export interface Requests {
   cancelHistoryImport: [ID, void]
   openEasels: [undefined, import('./easelArchive').EaselInput | null]
   easelPicture: [{ doc: ID; ref: string }, Uint8Array | null]
+  cardPrint: [{ op: 'get' } | { op: 'set'; image: string | null }, string | null]
   saveFile: [{ name: string; data: string | Uint8Array }, boolean]
   copyPortrait: [Uint8Array, void]
   capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]
   libraryMedia: [import('./libraryMedia').MediaRequest, import('./libraryMedia').LibraryMedia]
   media: [{ id: ID; op: 'copy' | 'open' | 'viewer' | 'show' | 'save' | 'remove' | 'drag' }, void]
+  siteRestrictions: [{ profileId: ID; origin: string }, import('./extensionContent').ContentOwners]
+  keywordInput: [import('./extensionOmnibox').KeywordInput, boolean]
   extensions: [
     {
       profileId: ID
@@ -533,6 +563,12 @@ export interface Requests {
         | 'reveal'
         | 'grantHistory'
         | 'revokeHistory'
+        | 'grantSiteRules'
+        | 'revokeSiteRules'
+        | 'grantBookmarks'
+        | 'grantBookmarkEdits'
+        | 'revokeBookmarkEdits'
+        | 'revokeBookmarks'
         | 'grantTopSites'
         | 'revokeTopSites'
         | 'enableUpdates'
@@ -605,6 +641,7 @@ export interface Events {
   edgePoint: { x: number; y: number }
   extensionPanel: import('./extensionPanel').PanelHeading | null
   extensionAction: { id: ID; profileId: ID; pageId?: ID; guestId?: number }
+  keywordUpdate: import('./extensionOmnibox').KeywordUpdate
   extensionsChanged: ID
   extensionTab: {
     key: string
@@ -614,6 +651,7 @@ export interface Events {
     pinned: boolean
     index?: number
     duplicate?: number
+    optionsTitle?: string
   }
   yieldPage: { id: ID; profileId: ID }
   nativePage: import('./nativePage').PageUpdate
@@ -644,6 +682,7 @@ export interface Events {
   historyImportProgress: import('./historyImport').HistoryProgress
   historyChanged: ID
   visitRecorded: ID
+  bookmarksChanged: { profileId: ID; revision: number }
   patch: { revision: number; patches: Patch[] }
   littleTarget: ID
   muteTabs: { profileId: ID; mute: boolean }
@@ -658,10 +697,12 @@ export interface Events {
   recentFolderChanged: ID
   libraryMediaChanged: undefined
   download: Download
+  downloadCheck: import('./arcSwitch').DownloadCheck
+  downloadLinks: Download[]
   downloadRenamed: { id: ID; profileId: ID; original: string; name: string }
   downloadNavigation: { pageId: ID; guestId: number }
   downloadStarted: { id: ID; profileId: ID; point?: MenuPosition }
-  removeDownload: string
+  removeDownload: string | string[]
   fullscreen: boolean
   maxDisabledByPolicy: boolean
   appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent'>

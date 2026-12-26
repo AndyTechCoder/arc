@@ -178,7 +178,7 @@ The same pair and [this 263 pt sidebar](https://github.com/VictorKildahl/cra/iss
 
 [Arc’s editor](https://github.com/crabrowser/cra/issues/2363) saves a light translucency style even for a black swatch. On macOS Dark the estimated base behind a single color is 64 plus 51.5% of the desktop channel in front, 207 behind another window. Gradients retain the separate fit from black and white backdrops. The switch reads the saved material independently of the appearance for text and icons. The [floating sidebar](https://github.com/crabrowser/cra/issues/1304) has its own dark base. With a #1A1A1A swatch at full intensity, Arc Rebuilt estimates 29 in front and 27 behind another app. The reference reads 27 floating and 72 docked. The docked result depends on the desktop.
 
-A neutral dark Space has tab labels near RGB 224 in both captures. Colored dark Spaces can have lighter lettering. The transition between them is estimated from the channel spread of the first color stop. The foreground and background can vary with the display profile and desktop behind the window.
+A neutral dark Space has tab labels near RGB 224 in both captures. The [blue example at 2×](https://github.com/crabrowser/cra/issues/2290) has folder and tab titles at Display P3 222, 223, 253. This agrees with the dark title tone, 15% of the deepest palette color over white, including the out-of-gamut blue. The light counterpart uses 30% over black. Saved title colors from Arc take precedence. Older illustrated gray presets without a stored palette keep their neutral label.
 
 On a 1× Mac display, the occupied address field starts at x = 21 pt with its centerline at y = 64 pt. Measuring the same host as [the reference sidebar](https://github.com/VictorKildahl/cra/issues/2206) at 13 pt gave a weight of 600 and tracking of −0.03 em. With the background subtracted, root mean square error on a 0–255 scale fell from 9.87 to 6.76. In a separate frame with the controls visible, it fell from 11.94 to 7.33. The placeholder and Retina setting retain their own typography.
 
@@ -322,7 +322,7 @@ In the [Arc 1.178.2 pointer check](https://github.com/crabrowser/cra/issues/2247
 
 The type choices use system fonts, Inter, EB Garamond and Space Mono. Text wrapping and baseline placement can vary with font metrics. The [later toolbar observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#easel-toolbar-measured-arc-11731-17-nov-2026) specify a divider and Duplicate after Freehand. The bar is 313 × 44 with Duplicate and 272 × 44 without. Hover and selection reveal the tool letters. The image context menu retains access to captures, Sticky Note, Link and Pan. Cloud collaboration and presence are unavailable. Share offers an image or a local web page.
 
-The importer follows the layout in `ARC_EaselUI.bundle`'s export README and viewer and [Arc's export instructions](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc). The tests use synthetic archives with the viewer's normalized frames, z-order and object fields. They verify edit, export, independent re-import and restart, and reject path traversal and linked files. Files created by every version of Arc have not been tested. A formatted object retains UTF-16 ranges for headings, lists, bold, italics, underline, strikethrough and web links. The canvas and exported HTML use the same positions for inline link targets. Tests cover emoji, overlapping ranges, word selection, replacing a word, undo, a new paragraph and reimporting the exported archive. Browser objects retain their web address. Video objects keep the source page distinct from the video address and optional playback dimensions. A selected preview uses a separate Chromium view. Arc’s export viewer uses an iframe. The size of the interactive surface, controls and click-to-load behavior here are independent choices. The importer counts discarded styles, unsupported players and missing files.
+The importer follows the layout in `ARC_EaselUI.bundle`'s export README and viewer and [Arc's export instructions](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc). The tests use synthetic archives with the viewer's normalized frames, z-order and object fields. They verify edit, export, independent re-import and restart, and reject path traversal and linked files. Files created by every version of Arc have not been tested. A formatted object retains UTF-16 ranges for headings, lists, bold, italics, underline, strikethrough and web links. The canvas uses measured hit areas for inline links. Exported web pages use selectable text and ordinary anchors. Tests cover emoji, overlapping ranges, word selection, replacing a word, undo, a new paragraph and reimporting the exported archive. Browser objects retain their web address. Video objects keep the source page distinct from the video address and optional playback dimensions. A selected preview uses a separate Chromium view. Arc’s export viewer uses an iframe. The size of the interactive surface, controls and click-to-load behavior here are independent choices. The importer counts discarded styles, unsupported players and missing files.
 
 ### Live Capture
 
@@ -788,7 +788,7 @@ The [Use Both recording](https://github.com/user-attachments/assets/3f47f061-d8f
 
 ## Tab switcher
 
-Control-Tab crosses Spaces, opens on the previous tab and switches immediately on a short tap. The [1.177 recording and 2× screenshot](https://github.com/VictorKildahl/cra/issues/1526) show two cards on a dark Space. The panel spans about 395 × 190 pt, with 182 pt between cards. The highlight covers a full pitch. The thumbnail is 158 × 105 pt with its top 12 pt inside the tile. The 16 pt icon starts 129.5 pt down. The panel, inner rim and selection measure close to #191818, #4d4d4e and #373737. Imported Spaces keep their light and dark semantic hover colors when available. Otherwise the switcher estimates the selection from the Space’s tones. The light materials remain estimates.
+Control-Tab crosses Spaces, opens on the previous tab and switches immediately on a short tap. The [1.177 recording and 2× screenshot](https://github.com/VictorKildahl/cra/issues/1526) show two cards on a dark Space. At Retina density the two-card panel spans 791 × 380 px. The thumbnail starts are 56 and 419 px from the left edge, the icons start at 60 and 423 px, and the second highlight spans 364 px. The first screenshot is 315 px wide, the second is 316 px wide. Both are 210 px tall and start 24 px inside the tile. The frame and first image use independent horizontal rounding so text and the moving cards keep their natural size. Standard density and the wider panels use a 182 pt pitch and 158 × 105 pt thumbnails. The 16 pt icon starts 129.5 pt down. The panel, inner rim and selection measure close to #191818, #4d4d4e and #373737. Imported Spaces keep their light and dark semantic hover colors when available. Otherwise the switcher estimates the selection from the Space’s tones. The light materials remain estimates.
 
 The keyboard position stays separate from a hovered card, as in [the keyboard comparison](https://github.com/crabrowser/cra/issues/2320) items 11 and 12. Return keeps the switcher open. Releasing the modifier activates the highlight. A [follow-up recording](https://github.com/crabrowser/cra/issues/2473) shows W with the held modifier closing the selected page. In the 2610 × 1680 recording the panel shrinks and recenters between frames 29 and 30. The second card’s image moves from x = 1342 to 1024 px. It has 204, 78, 25, 2, 1 and 0 px left to travel after 25, 58⅓, 100, 133⅓, 166⅔ and 208⅓ ms. The browser interpolates these samples with a continuous velocity. The selection stays still. A sixth tab, described in the report but absent from the capture, enters from the right.
 
@@ -1341,7 +1341,7 @@ Between windows, `tabs.move` and `windows.create({ tabId })` reuse the native tr
 
 ### Zoom from a browser extension
 
-The [tabs zoom methods](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-setZoom) use the same host levels as the View menu. An extension page or service worker can read the automatic zoom settings, set 25–500% or reset to the Profile default. The change follows the host across ports. A queued request cannot set zoom for a different host if the tab navigates. `onZoomChange` also reports changes from the keyboard, including both factors and the Profile default. Manual and isolated per-tab zoom modes are unavailable.
+The [tabs zoom methods](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-setZoom) use the same host levels as the View menu. An extension page or service worker can read the automatic zoom settings, set 25–500% or reset to the Profile default. The change follows the host across ports. A queued request cannot set zoom for a different host if the tab navigates. `onZoomChange` also reports changes from the keyboard, including both factors and the Profile default. Version 0.33.0 adds per-tab modes, described below.
 
 ### Detecting a document’s language
 
@@ -1687,4 +1687,236 @@ The panel here uses the same local Bergamot models as page translation. Source c
 
 The Mac resources in Arc 1.178.2 include both heavy arrows and the newer rounded pair. The latter occupy 212 × 204 pixels of a 256 px canvas. The browser draws a rounded arrow with the same proportions in a 50 pt slot, ten points from the end of the ellipse. The [browser tests](../tests/e2e/historySwipe.spec.ts) check the visible width, symmetry, shade and cancellation on a live page.
 
-When AppKit supplies two indirect touches alongside a precise wheel, [HistorySwiper](https://github.com/chromium/chromium/blob/main/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm) measures travel against 8% of the physical trackpad width. We use its direction and cumulative vertical movement checks. A 150 ms pairing window is an estimate. A trusted wheel over an eligible target is still required. Crossing the starting point withdraws the arrow. A second page in the opposite direction needs its own gesture. Devices without these touch samples keep the wheel-distance fallback. Native calculation tests and simulated phase events cover these rules. Physical travel and release timing still need checking on a real trackpad.
+When AppKit supplies two indirect touches alongside a precise wheel, [HistorySwiper](https://github.com/chromium/chromium/blob/main/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_history_swiper.mm) measures travel against 8% of the physical trackpad width. We use its direction and cumulative vertical movement checks. A 150 ms pairing window is an estimate. A trusted wheel over an eligible target is still required. Crossing the starting point withdraws the arrow. A second page in the opposite direction needs its own gesture. Phased devices without these touches, such as a Magic Mouse, use 200 pt of accumulated Cocoa movement. A vertical excursion above 30 pt and 1.5 times the horizontal distance cancels that gesture. Both paths respect the system’s Swipe between pages setting. Space paging still receives the phases. Unphased wheels retain the 64 pt fallback. Browser tests also cover a site cancelling the wheel from a later listener on the window. Native calculation tests and simulated phase events cover these rules. Physical travel and release timing still need checking on a real trackpad and Magic Mouse.
+
+### 0.32.0 · Older Mac preferences
+
+The 1.178.2 Mac preferences include `translateSourceLanguagesAlwaysOrNever`, `developerModeEnabledForHosts`, separate badge switches and `commandBarSearchSuggestionsPrivacyHasBeenExplicitlyDismissed`. The latter hides only the information button. It grants no permission to contact a search provider. A modern host list or Developer Mode file takes priority, including when empty.
+
+The importer recognizes language codes paired with explicit always/never strings and matching empty enum cases. These encodings are inferred from the setting names and tested with generated files. Unrecognized or numeric choices are ignored. A language block in the Mac list or a Chromium Profile overrides an automatic rule. A pair with a specified destination takes priority over a rule that follows the current destination. Both automatic forms await approval.
+
+### 0.32.0 · Live Calendar choices
+
+The 1.178.2 Mac app names `liveCalendarPreviewPreferences`, `liveCalendarBadgePreferences`, `liveCalendarNotificationPreferences`, `liveItemID` and `topAppsSubtitleDisabledHosts`. Its Live Calendar choices include On Start, Two Minutes Before, Five Minutes Before and Ten Minutes Before. The switch accepts explicit on/off values and the named link intervals, including Never. Unknown values stay behind.
+
+The importer checks a matching live item first, then a matching sidebar ID. It ignores repeated IDs and skips joins to historical sidebars and Markdown. A hidden subtitle for a hostname is a fallback for Favorites. These relationships and dictionary encodings are inferred and tested with generated records. The review counts affected pins per Profile. Service toggles are a separate choice, unchecked by default. Importing these settings does not require opening an account or receiving an event.
+
+### 0.32.0 · Remembering Library
+
+Arc 1.178.2 names `lastSelectedHomePage`, `eligibleToSeeAutoArchiveEducationBanner` and the six Library sections. Swift’s storage names for Media and Easels are `screenshotsAndCaptures` and `easelsAndNotes`. The two JSON filenames, string and enum encodings and scope of the selection are inferred. Tests use synthetic saves with both matching and conflicting fields. The switch skips conflicts, reads only the page name from Home and Library files and keeps the dismissed banner state only when Arc explicitly marked it ineligible.
+
+The last chosen section survives a relaunch. Other open windows retain their own selection. The two device choices are recorded after a successful switch, including the recovery path if the Library write is interrupted. Neither can turn on folder monitoring or site access.
+
+### 0.32.0 · Sidebar titles at standard density
+
+The [263 pt sidebar in issue 2206](https://github.com/crabrowser/cra/issues/2206) has a 106 × 14 px short pinned title and a 192 × 14 px active title. On [macOS 15](https://github.com/AndyTechCoder/arc/actions/runs/51942955704), I compared the same labels at 900 combinations of weight, tracking, word spacing and starting position. Each variant reused the live font size, inner padding, smoothing, box width and foreground. The score is the sum of squared differences in foreground coverage divided by the reference label’s total coverage.
+
+The best combined trial for the two titles used a weight of 380, 0.0015 em of tracking and an inset reduced by a quarter point. It measured 0.01485 and 0.01528, down from 0.01985 and 0.03433. These trial scores apply only to those two labels. The Space name has its own tracking and keeps the original total padding. The New Tab sample showed little change so its spacing stays as measured previously. Retina styling is unchanged.
+
+### 0.33.0 · Extension zoom settings
+
+[Chrome’s tab API](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-setZoomSettings) distinguishes an automatic site level from automatic, manual and disabled settings confined to one tab. The [Chromium implementation](https://github.com/chromium/chromium/blob/main/chrome/browser/extensions/api/tabs/tabs_api.cc) rejects a per-origin scope in manual or disabled mode. [ZoomController](https://github.com/chromium/chromium/blob/main/components/zoom/zoom_controller.cc) clears isolated and manual settings when a new main document commits. A same-document change keeps the setting, as does a tab handoff between windows.
+
+[Electron 45’s isolated mode](https://github.com/electron/electron/blob/v45.8.2/shell/browser/web_contents_zoom_controller.cc) separates the physical scale of one WebContents from the other pages of its host. The extension sees the requested factor in manual mode while the underlying page uses the Profile default. This also handles a nonstandard default such as 90%. Disabled mode locks the View and site controls, rejects extension changes to the factor and keeps following the Profile default. Leaving a temporary mode restores the existing site value or Boost. Disabling the extension releases its overrides.
+
+The native tests compare `devicePixelRatio`, the reported extension factors and the saved Profile exception. They exercise the foreground and background tabs together, a worker callback, consecutive settings and zoom requests, a real navigation, temporary changes during handoff and extension removal. The physical scale stays independent of whether a site has a saved exception.
+
+### 0.33.0 · Live tab state for extensions
+
+Chrome’s [`autoDiscardable` and `frozen` properties](https://developer.chrome.com/docs/extensions/reference/api/tabs#type-Tab) represent two separate states. A tab can be exempt from automatic unloading and still participate in resource controls. The recreation reports suspension once Chromium acknowledges it. The background test opens a real extension page, observes both transitions through `tabs.onUpdated`, checks `tabs.query({ frozen: true })` and verifies that the page resumes with its JavaScript and scroll position intact. The test substitutes CPU samples only.
+
+A call to `tabs.update` can change Memory Saver eligibility within the extension’s Profile. Updating a tab twice to the same value sends one change. The setting is kept on the running page. A sleeping pin has no live tab ID.
+
+### 0.33.0 · Portrait Capture choices
+
+The Mac defaults in Arc 1.178.2 name `portraitCaptureBackground`, `portraitCaptureColorPercentage` and `portraitCaptureHidesWatermark`. The [Portrait Capture measurements in Arc 1.176.1](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#capture-in-portrait-mode-arc-11761-7-dec-2026-github-1295-offline-arc-on-a-fake-home-2x) identify 2 as wallpaper. The website and slider positions (0 and 1) follow the control order and still need comparison with defaults recorded for those choices. Accept a fractional slider value from 0 to 1, keep its full precision and invert the hide switch. Preview only recorded values and merge them separately when committing the switch. No desktop image is part of an import.
+
+### 0.33.0 · Downloads in the open sidebar
+
+In the [original Arc recordings](https://github.com/crabrowser/cra/issues/1747), seven short throws in two 502 × 592 pt crops fit a parabola with an apex near (179.5, 89), horizontal speed of 243–244 pt/s and gravity of about 2,580 pt/s². At x = 33 the center passes through the thumbnail near y = 556. It keeps falling beyond the button. The browser interpolates between these short throws and the longer measurements above, then continues the curve until the ring is fully outside the window. The hidden sidebar retains its corner rebound.
+
+In the 314 × 430 pt recording the pointer reaches Library at 3.04 s. The tray begins to appear around 3.15 s. At 3.20 s the two lower titles are 8 and 35 pt below their resting positions. The four rows fan out from a 14 pt pitch to a 56 pt pitch using a shared critically damped spring with angular frequency 45 rad/s. Fade each row 15 ms after the preceding one. On exit the rows drop one pitch over 110 ms. The trigger remains clickable while they cross its bounds. The thumbnail’s 30-second hold runs from the badge’s appearance, including the flight and transfer time. Active transfers stay available.
+
+### 0.33.0 · System dialogs and the Mac test machines
+
+A [Metal failure on the hosted Intel macOS 26 image](https://github.com/actions/runner-images/issues/14751) repeatedly stopped IconServices. [An independent AppKit test on that image](https://github.com/AndyTechCoder/arc/actions/runs/51949000286) with the documented runner workaround returned a text icon in 3 ms, initialized NSAlert in 113 ms and created the Save panel in 607 ms. The same run exercised the native Save Page As sheet, including switching formats and cancelling. The workflow applies the workaround in disposable GitHub-hosted Intel Tahoe sessions only. The installer and browser leave the Mac’s services and environment alone.
+
+On a healthy Mac, including Intel Tahoe, the browser uses the system alert. When the Library has just timed out on a file icon, website questions and browser confirmations use the direct AppKit panel for that provider’s one-minute retry interval. This keeps the original title, buttons, default and cancellation behavior without waiting on IconServices again.
+
+### 0.33.0 · Reconnecting download history
+
+Chromium’s [download records](https://github.com/chromium/chromium/blob/main/components/history/core/browser/download_database.cc) include optional completion times, received byte counts and a binary hash. [DownloadItem](https://github.com/chromium/chromium/blob/main/components/download/public/common/download_item.h) identifies a completed hash as SHA-256. Switch keeps the available metadata, drops the absolute path and leaves the record disconnected. The review and reconnect flow is specific to this app.
+
+A folder comparison starts from a native selection. It uses actual directory entries and compares their names in NFC. Files must be regular, have one link, lack executable bits and match a positive saved byte count. One exact digest takes precedence. Without a recorded hash, a unique modification time within two seconds of completion suggests a match in a separate unchecked group. Metadata alone cannot prove identity. The browser checks the file and database row again before linking. The [file tests](../tests/unit/arcDownloads.test.ts) exercise ambiguous names, replaced files, stale records and cancellation. The [app tests](../tests/e2e/arcSwitch.spec.ts) change a file while the review is visible, limit a multi-page selection with search, restart and disconnect rows beyond the recent shelf.
+
+### 0.34.0 · Extension options across Spaces
+
+The [Arc 1.171 observation under “Extensions per profile, options pages and the proxy”](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#extensions-per-profile-options-pages-and-the-proxy-arc-1171-2-nov-2026-issue-107) records a second request from an extension’s worker returning to its original Space. [Chrome’s options documentation](https://developer.chrome.com/docs/extensions/develop/ui/options-page) distinguishes a full-page tab from an embedded configuration page.
+
+The app resolves the manifest in the calling Profile, opens a single tab for a full-page request and keeps the loaded page alive between Spaces. A second request can also select a sleeping copy after a restart. Embedded options still open in a separate sandboxed window here. The [browser checks](../tests/e2e/extensionTabs.spec.ts) cover both legacy and modern declarations, a worker requesting settings twice, unsaved input, reload, two Profiles with the same extension and disabling one of the copies.
+
+### 0.34.0 · Bundled extension tabs
+
+Chrome documents package-relative URLs for [creating a tab](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-create) and [creating a window](https://developer.chrome.com/docs/extensions/reference/api/windows#method-create). The app accepts HTML documents relative to the installed package and the corresponding addresses returned by `runtime.getURL`. Manifest options retain their own single-tab behavior. Other package tabs can coexist, including background pins, and the calling extension can update a package tab or duplicate its current route. An ordinary site cannot navigate to a packaged document.
+
+The [tests](../tests/e2e/extensionTabs.spec.ts) run a real Manifest V3 worker, mix an extension page with a web tab in a new window, and reopen two different views of one HTML file. The [local reference list](privacy.md) omits transient routes and is limited to 512 documents per Profile. Only HTML files are supported here. An extension cannot use `tabs.update` to turn a normal web tab into a package tab.
+
+### 0.34.0 · Easels from exported web pages
+
+[Arc’s export instructions](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc) describe an archive with a local gallery. The `EaselExportREADME.md` included in Arc 1.178.2 identifies one folder per board, its images, `easel.json` and an equivalent copy in `index.html`. The bundled viewer template places the latter in an `application/json` element named `easel-data`.
+
+The picker accepts a ZIP, an unzipped collection on a Mac or an individual board. The importer prefers a readable manifest and can recover the same board from the embedded data. This leaves both copies of a healthy board represented by one document. The Switch review identifies recovered boards before the user assigns a destination. Tests cover a renamed board, invalid JSON, a viewer-only page, duplicate elements, separately stored pictures and a symbolic link outside the collection.
+
+### 0.34.0 · Offline Easel viewer and gallery
+
+Arc’s `EaselExportViewer` resources use a 1,000 pt canvas, an extra quarter of a viewport width below the last object and a separate layer for each object. The exported viewer in [tools/export](../src/ui/tools/export) scales both axes with the viewport width. Plain text fits its box after fonts load. The gallery uses a 760 px column, a 560 px narrow breakpoint, two filters for the former sharing status and three sort orders. Board dates and sharing badges can come from the parent gallery. Missing creation dates stay empty.
+
+The standalone export includes its pictures and fonts. The ZIP shares font files between boards and places each board’s images beside its JSON. Both include font notices. A worker prepares the web pages and compresses the archive. The Library sheet shows progress and allows cancellation until the system save panel opens. Reference strings in Arc 1.178.2 supply the sheet title and initial progress text. The layout, swatch colors and offline instructions are estimates. This viewer waits for a click before loading a live site. A host that disallows framing may require the separate page link.
+
+The [viewer tests](../tests/e2e/easelArchive.spec.ts) serve both formats to Chromium, check image dimensions and text selection, exercise the gallery and count requests made before and after a click. They also import the standalone HTML and cancel and repeat an export.
+
+### 0.34.0 · Placing tabs with Apple Events
+
+Arc 1.178.2's public scripting dictionary lists three values for `loca`. The app uses that vocabulary for both tab properties and creation. A relative insertion inherits the anchor's folder or Today group. At the beginning or end of a collection the default destination is Today. These insertion rules are reconstruction choices. The Mac fixture sends real `typeInsertionLoc` and `typeRelativeDescriptor` records to its own window, then changes and reads the new tab's location. The package check compiles clients against the installed dictionary.
+
+### 0.34.0 · Interrupting a sidebar reveal
+
+A keyboard or accessibility scroll can change a list's position without firing a pointer or wheel event. An automatic reveal now yields if the committed offset changes between frames. The test pauses the normal 200 ms return at 112 ms, changes the position and checks that the current-tab button reappears there.
+
+### 0.34.0 · Command Bar placement while moving
+
+The compact field follows its sidebar anchor. A click 85 ms into the floating sidebar's entrance used to leave the field against the window edge after its anchor reached x = 13.5. The test stops at that frame, clicks the exposed address and compares the two positions at 130 ms, 170 ms and rest.
+
+The centered Command Bar carries its shadow as the window changes size. The [window resize observation](https://github.com/crabrowser/cra/issues/2747) informs the check. It measures the first composed frame showing the selected result at its new position. At 1,024 × 640 the check samples all 19 points from the shadow profile above. At 824 × 550, 948 × 598 and 764 × 576 it uses the subset over the white page.
+
+### 0.35.0 · Profile bookmarks
+
+[Dia’s migration notes](https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia) distinguish saved bookmarks from sidebar tabs. Arc Rebuilt keeps the three local Chromium roots in one collection per Profile. A pin created by Switch has its own identity. The count in the preview includes custom folders. Selecting Bookmarks in Switch preserves available creation, use and folder modification times from the Chromium JSON file. The browser imports only recognized fields and assigns new local IDs. The source remains read-only. The ordinary manager and file chooser also accept Netscape bookmark HTML.
+
+For the manager, the Chromium resources in Arc 1.178.2 build 93916 give a 56 pt toolbar, 256 pt minimum rail, 40% maximum width, 15 pt splitter, 33 pt folder rows with 15 pt indentation, and 40 pt item rows. The list starts at 24 pt plus 8 pt of card padding. The first icon sits in a 20 pt cell. The URL appears when selected. The two-pane view switches to a drawer when the rail would crowd the list. That breakpoint and the compact padding are local layout choices.
+
+The extension implementation follows the [Chrome bookmarks API](https://developer.chrome.com/docs/extensions/reference/api/bookmarks) for local folders, reads, changes and events. New access controls are described in [Privacy](privacy.md). A move uses the insertion gap before removing its source. Tests exercise every gap in a six-row folder with nine selections and a seventh item from a different folder. A small import reports newly created items between the import events. For a bulk change over 256 events the manager can publish one import bracket and listeners should refresh after `onImportEnded`. Account sync, managed enterprise roots, bookmarklets and extension access to sidebar pins are outside this model.
+
+### 0.35.0 · Downloads after Cancel
+
+A hosted Mac left a cancelled row on screen after the pointer moved into the page. The cancel button had disappeared. The regression test moves the pointer while suppressing just that missing `mouseout` event and reproduces the stuck row on the previous build. The dock observes the next pointer sample while open. A move across the footer still has 480 ms of grace and an ordinary departure starts closing after 70 ms.
+
+### 0.35.0 · Offline bookmark icons
+
+Switch can keep checked website icons with a bookmark even when both History and the pinned copy are off. Images are filtered to exact imported addresses in the same Profile. A separate table avoids serializing image data in tree reads and extension events. The manager asks for its rendered rows together and can reuse the matching History image locally. The HTML reader accepts only bounded inline PNG icons and ignores remote icon locations. A loopback test checks for zero requests across launch, opening the manager, deleting a bookmark and undoing the deletion.
+
+### 0.35.0 · Moving long bookmark ranges
+
+The manager now writes each changed slot once per action. In a local in-memory SQLite fixture with 10,000 siblings, moving the first 100 links to the end took 119–123 ms, down from 1,933 ms. Removing the first 100 after undo took 64–89 ms, down from 2,047 ms. The times cover the model operation including tree lookup. They exclude UI rendering and disk flushes.
+
+The unit suite also moves 1,251 noncontiguous bookmarks in reverse order, checks every remaining index and restores the tree after a delete. Small changes replay as individual events. The observer tests check the source index and destination index at each step, including selections from three folders.
+
+### 0.35.0 · Library and Downloads at rest
+
+On a standard-density display, the resting dot in [the 263 pt sidebar](https://github.com/crabrowser/cra/issues/2206) straddles the boundary between the ninth and tenth rows in a 32 pt button. The star reaches the left edge of column ten. Four further recordings confirm the position of the triangle. On the 22 × 23 px crop around the icon the root mean square error in normalized ink coverage fell from 0.051 in the [0.34 Mac sample](https://github.com/AndyTechCoder/arc/actions/runs/51968495103) to 0.019 in the local render. The test samples the actual dot, star, triangle, slot and the gap above the box at rest. The Retina artwork and raised positions are unchanged.
+
+Removing a system file from the top of the hover list used to invalidate every visible folder reference. The other rows disappeared while the folder was reread. Chromium also sent `pointerover` to an exposed sidebar label while the mouse was still. The tray now keeps the remaining references, revokes the dismissed one and waits for movement or an exit.
+
+### 0.35.0 · Resizing over a live page
+
+At 948 × 598 the centered bar had already moved when one window capture still showed the 824 × 550 page’s right and bottom edges. A layout change now submits the native view's new bounds in ResizeObserver, before rendering the new controls. A small marker outside the sampled paths identifies the resized guest surface independently of the controls. Both must be in the frame used to compare against the original shadow intensities. The comparison distances, target values and tolerance are unchanged.
+
+### 0.36.0 · Site rules in Switch
+
+Chromium’s [content settings parser](https://github.com/chromium/chromium/blob/main/components/content_settings/core/common/content_settings_pattern_parser.cc) treats an omitted port as a wildcard. An explicit `:443` on an HTTPS origin targets just its ordinary port. A domain prefixed with `[*.]` also matches the apex. The reader retains these distinctions for persistent blocks. An embedder-specific exception cannot be promoted to a full site restriction. Grants and limited-duration exceptions stay out of the copy.
+
+The Site settings tests check the same rule across two live hosts, the default entry in the site controls, an exact override, restoring the broader block and removing it. Profile preferences tests remove just the notification block from a rule used by more than one category. A request matches the host and its label suffixes directly, without scanning the imported list.
+
+### 0.36.0 · Extension site restrictions
+
+The [Chrome content settings API](https://developer.chrome.com/docs/extensions/reference/api/contentSettings) and [extension pattern parser](https://github.com/chromium/chromium/blob/main/extensions/browser/api/content_settings/content_settings_helpers.cc) use `*.example.com` and a path of `/*`. An explicit scheme with no port selects its normal port. A missing port in an imported Chromium site preference has different semantics.
+
+Extensions with approval can use the callback and Promise forms of get, set, clear and getResourceIdentifiers from a package page or Manifest V3 worker. Each extension’s more specific rule overrides its own broader rule. Site grants and private browsing remain under user control. The scope and differences from Chromium are listed in [Extensions](privacy.md#extensions). Tests exercise live policy, audio muting, separate Profiles, permission checks, removal, disable and re-enable, updates, restart and restoring the user’s default.
+
+### 0.36.0 · Delete browsing data
+
+Arc 1.178.2’s Mac Chromium resources define six time periods in this display order. Last 15 min, Last hour, Last 24 hours, Last 7 days, Last 4 weeks, All time. The stored values are 6, 0, 1, 2, 3 and 4. The picker reserves one of four visible slots for the selection and moves more periods into the menu as width runs out. The 28 px chips have 8 px corners, a 5 px gap and 12 px labels. The options scroll up to 400 px inside a dialog capped at 600 px. The two stacked surfaces have 12 px outer and 4 px inner corners with a 2 px gap.
+
+The Profile sheet uses the same range and count queries. Electron has no date filter for clearing website storage or cache. Those choices and the site-settings reset say “All time” and start unchecked. A test downloads a real file, deletes just its record through the Settings tab, reads the file again and checks the range after restart. A separate extension test clears the list during a live transfer and after it completes. SQLite coverage reaches beyond the first 500 downloads, including records from Switch.
+
+### 0.36.0 · Fallback website icon
+
+The inactive pinned tab in [the 263 pt reference](https://github.com/crabrowser/cra/issues/2206) has a 14 × 14 pt fallback square. At standard density, the first four pixels along its top edge carry about 0.6%, 13.6%, 21.7% and 24.6% white against a 25.8% center. A quarter-width round corner keeps the same bounds and brings the outline closer to those samples. This correction leaves split previews, the larger drag preview and Retina displays on their existing curves.
+
+### 0.36.0 · Site Search history
+
+[Two Arc 1.167.1 recordings](https://github.com/crabrowser/cra/issues/2478) show GitHub Site Search. On entry the last search appears under its page title. Typing “s” selects “wi” in “swi”, with “swift” and the typed “s” below. Typing the second letter switches the completion to “swift”. An exact “swi” comes first without a duplicate. The leading magnifier remains visible, the pill starts 54 pt from the left edge and the selection uses the site accent.
+
+The ranking approximates those examples with exact matches, a bounded frequency bonus for a single letter and recency for longer prefixes. There is no separate query log. Tests cover a regular link, repeated searches, accepting and replacing a suffix, erasing it, switching Profiles, imported keyword visits and clearing History while the bar is open.
+
+### 0.37.0 · Extension keywords
+
+Arc 1.178.2 identifies an extension search separately from a site keyword and takes an extension ID, input text and navigation disposition on submission. Chromium’s [omnibox API](https://developer.chrome.com/docs/extensions/reference/api/omnibox) documents the five scoped events, the default suggestion and the nested match, dim and url styles. A local extension loaded in Electron 45.8.2 had no omnibox namespace in its options document or worker.
+
+The reconstruction uses Arc’s Site Search controls for the pill and list. The extension’s icon and the Tab hint identify the destination. The exact presentation of extension results is unverified. ⌘T, ⌘L and background Return request a foreground tab, current tab and background tab respectively. The extension chooses how to handle the request. The browser never treats returned content as a navigable address. Each callback applies to a single edit in one window and Profile. Tests install an unpacked worker, run a search immediately after restart, ignore a late reply, display styled text and handle deletion from both the keyboard and pointer.
+
+### 0.37.0 · Membership card in Switch
+
+The Mac 1.178.2 membership catalog associates Shape1 through Shape4 with Squiggle, Leaf, Curve and Arch respectively. The shapes measure 208 × 192 pt, with a second 416 × 384 rendition. Arc also provides eight 478 × 386 fallback gradients. The local drawing uses original curves and a few representative colors for each palette. The same cutout clips the light effect and the printed image.
+
+Switch recognizes a supported palette number and shape name in `StorableMembershipCard.json`, with an optional short title. It does not interpret opaque blob configurations, inspect account state or derive a join date. The exact numbering of saved cards and the file wrappers are inferred from the public app’s resource names and fields. The tests use synthetic files, including conflicting designs, and verify opt-in behavior, the receipt, unchanged source files, a restart, the settings editor and the printed anniversary. Comparison against a real member’s export remains open.
+
+The separate PNG option in Account preserves a user’s exported design as a static print. The editor previews the selection before saving. It checks the PNG header and bounds before decoding, redraws the pixels on a new surface and passes a bounded PNG through Settings. The library stores that image separately from sidebar snapshots. Changing back to the editable card deletes the print on Save. An end-to-end test checks every rendered pixel after restart, drops a file comment, rejects an invalid file, cancels a preview and checks removal. Only the editable design updates the printed date, name and anniversary.
+
+### 0.37.0 · Today headers in each window
+
+The [group measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L5199) describe the heading's position, 41 pt row pitch, text weight, action buttons and contextual menu. The 1.178.2 resource labels include `TabGroupExpansionState` and `tabGroupToggled`. Clicking the title folds or unfolds its rows for this window. A folded heading keeps both existing hover buttons. Selecting one of its tabs reveals it.
+
+Switch accepts an explicit collapsed state for a Today header within a window’s `expandedItems` map when Window and Sidebar is selected. An absent entry leaves the group expanded. The test uses a synthetic window with a collapsed entry and another window with the same Space expanded. The saved representation for a collapsed group is inferred. The source group ID is mapped to a fresh local ID, as for expanded folders.
+
+### 0.37.0 · Extension groups
+
+The 1.178.2 app names `ExtensionTabGroupProperties`, `ExtensionTabGroupResult`, `ExtensionTabGroupInfo` and `extensionGroupIdLookup`, alongside create, add, remove, update, move, get and get-all callbacks. A test extension on the Electron runtime found `chrome.tabGroups` and `tabs.group` absent in both a document and a worker, with every query returning group ID −1.
+
+The bridge follows the [tabs](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group) and [tabGroups](https://developer.chrome.com/docs/extensions/reference/api/tabGroups) APIs. It keeps stable numbers for live headers, routes changes through normal undoable sidebar edits and sends events to the owning Profile. Title queries follow the [Chromium pattern rules](https://github.com/chromium/chromium/blob/main/base/strings/pattern.h), including a zero-or-one-character question mark. The nine color values are available to extensions. A narrow color mark for an explicit choice and a disclosure indicator on folded headers are local design choices.
+
+Moves use live pane positions, with insertion at the start of a neighboring split or group. Rows cannot leave their Space or become pinned via this API. A group can include sleeping members, but the extension needs a live tab in that group to address it. Groups consisting entirely of sleeping rows have no entry. Tests cover worker and document access, permission scope, query filters, events, folding, concurrent edits, form state and membership of live splits.
+
+### 0.37.0 · Download from Check for Updates
+
+Arc’s 1.178.2 updater includes a download action and Later. This project’s Mac panel identifies the chip and archive size from a matching public Actions artifact. An Intel build under Rosetta selects the native Apple Silicon download. The version line opens the workflow run. If the file list is ambiguous, incomplete, expired or unavailable, the panel keeps its existing build page link. It ignores supplied download URLs and constructs links for this repository only. A GitHub sign-in is required and installation remains manual. There is no signing identity for unattended updates.
+
+The selectors were checked against both files of [0.36.0](https://github.com/AndyTechCoder/arc/actions/runs/51984747479). Tests cover both architectures, duplicate files, different repositories and commits, expired artifacts, the available and current panels, cancellation and dismissal.
+
+### 0.37.0 · First input and Peek timing
+
+An Intel Mac run exposed a missing first keyword query, a hover that never revealed the suggestion action, and a fourth capture during a Peek. A worker fixture that delays registration reproduces the first problem. This build holds the scope’s early edits in memory for up to 3.2 seconds while the background worker registers. Cancelling a pending scope drops its buffer. The suggestion button now follows a first mouse position even on a zero-delta entry event.
+
+Holding the first valid frame for 340 ms after two simulated compositor errors also reproduced the extra capture in both local runs. The 260 ms backup now reuses the active overlay’s pending image. A different overlay never inherits it. Four repeats with that delay returned exactly three capture attempts and verified both the still’s color and the transition to live video.
+
+### 0.38.0 · Search addresses in History, Settings and Bookmarks
+
+The 1.178.2 bundle’s History and Bookmarks routers use `q`. Settings reads `search`. In Arc’s History interface, **More from this site** sets a `host:` token. Chromium’s [History handler](https://github.com/chromium/chromium/blob/main/chrome/browser/ui/webui/history/browsing_history_handler.cc) takes the first domain separately and applies the remaining words to the results. A match includes subdomains and respects label boundaries.
+
+History’s bundled router defaults to a two-second interval for combining changes. Bookmarks sets 200 ms. We apply those intervals to consecutive edits and use the longer interval for Settings. Choosing another view or going Back ends a typing sequence. The displayed address can be copied or opened explicitly. Each window keeps the terms in memory. The sidebar, archive and Command Bar’s learned choices omit them. Moving to a different Profile discards the stack. A Bookmarks search leaves the selected folder intact.
+
+### 0.38.0 · Download file identity
+
+During verification a filesystem reused the file number of an unlinked file before the next timestamp tick. Two different six-byte files appeared identical to the rename checks. Tidy Downloads now keeps the original file open through the suggestion and Revert period. It inspects only file metadata and still rejects hard links, symbolic links, changed paths and occupied destinations. A regression test deliberately supplies colliding metadata for a replacement file.
+
+### 0.38.0 · Optional settings during Switch
+
+Arc 1.178.2 names `gptSiteSearchEnabled`, `arcMaxAutoOptInEnabled` and `themeToCSSSharingAllowed` beside its existing preview, renaming and shortcut preferences. The two import paths read only actual top-level Boolean values for these switches. Enabling each requires an individual choice. The guided switch also separates older inferred Shift-click preferences and both states of the global Little Arc shortcut.
+
+The switch worker checks each selection against the file it reviewed. The main process rechecks managed Max restrictions at publication. The shortcut keeps its local key. The browser attempts registration only after saving the previous workspace, keeps the old setting if registration fails and reverses the registration if publishing the new workspace fails.
+
+### 0.38.0 · Quiet window buttons
+
+[An original 1× sidebar](https://github.com/crabrowser/cra/issues/2206) and [two windows on a Retina display](https://github.com/crabrowser/cra/issues/2290) show centers at 20, 43 and 66 pt across and 24 pt down. At rest the neutral center reaches about 6 pt from the middle. The active window has a soft colored edge, with a much narrower transition at 2×. The inactive group stays neutral. The previous half-point stroke put too much color around all three buttons, including in the background.
+
+On Tahoe the background view now shades that edge according to focus and display scale. AppKit continues to handle clicks, tiling, keyboard navigation and the full-color hover state. The hosted Mac check samples only the test window and compares the three centers and rims before and after a second browser window takes focus.
+
+### 0.38.0 · Extension site requests
+
+ArcCore resource 17741 recognizes `/sitePermissions`, `/sitePermissions/allSites` and the older `/configureCommands` shortcut route. The extension strings 6829–6849 include the group count, subdomain indicator, page headings and the link to All sites. In [Chromium](https://github.com/chromium/chromium/blob/main/extensions/common/extension_features.cc) the enhanced site controls are disabled by default on desktop.
+
+The usual manager keeps its two navigation items. In this build, extension Details and the developer navigation also offer a local review of the active Profile’s requests. Site groups keep the exact declared patterns and separate extensions that use the same domain. Electron lacks selective host access controls. The review links to the working Profile-wide switch in Details.
+
+### 0.38.0 · Retina sidebar with the Toolbar on
+
+[The 228 pt sidebar](https://github.com/crabrowser/cra/issues/2290) has four 47 pt Favorites beginning at y = 44. The three folders and current tab have centers at 158, 199, 240 and 339 pt. Using a 46 pt header with and without the address moved all four rows down by 2 pt. The toolbar layout now keeps the same control centers above a shorter header. The ChatGPT Favorite uses the local Command Bar mark at 14 pt. The browser check measures rendered title color and all four centers with two device pixels per point.

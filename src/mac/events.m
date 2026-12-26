@@ -30,7 +30,7 @@ static id readValue(NSAppleEventDescriptor *value, int depth, int *remaining) {
     case 'long': case 'shor': return @(value.int32Value);
     case 'type': return tag(value.typeCodeValue);
     case 'enum': return tag(value.enumCodeValue);
-    case 'prop': case 'abso': case 'rele': case 'kpos': {
+    case 'prop': case 'abso': case 'rele': case 'rel ': case 'kpos': case 'posi': {
       uint32_t code = 0;
       if (value.data.length != 4) return nil;
       [value.data getBytes:&code length:4];

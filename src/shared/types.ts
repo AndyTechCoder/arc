@@ -78,6 +78,8 @@ export interface GitHubFeed {
 export interface TodayGroup {
   id: ID
   title: string
+  color?: chrome.tabGroups.ColorEnum
+  unnamed?: true
 }
 export interface Tab extends Item {
   todayGroup?: TodayGroup
@@ -186,6 +188,7 @@ export interface Profile {
   httpsFirst?: 'balanced' | 'strict'
   httpsPrivate?: boolean
   blockedPermissions?: string[]
+  blockedSitePatterns?: import('./sitePatterns').PatternBlocks
   allowPopups?: boolean
   ignoreCacheHosts?: string[]
   developerHosts?: Record<string, boolean>
@@ -197,6 +200,7 @@ export interface Profile {
   pinNewExtensions?: boolean
   extensionShortcuts?: Record<string, string>
   suggest?: boolean
+  dataTimePeriod?: import('./browsingData').TimePeriod
   askDownload?: boolean
   blockProtocolHandlers?: boolean
   downloadPDFs?: boolean
@@ -273,6 +277,8 @@ export interface Preferences {
   accountName: string
   memberNickname?: string
   memberArt?: number
+  memberDesign?: import('./cardDesign').CardDesign
+  memberSince?: string
   icon: number
   priorities: Record<string, 'web' | 'both' | 'browser'>
   defaultSpace?: ID
@@ -387,6 +393,8 @@ export type EaselObject = {
 
 export type Easel = {
   arcSource?: string
+  created?: number
+  wasShared?: boolean
   id: ID
   type: 'easel'
   title: string
@@ -464,8 +472,14 @@ export interface Download {
   // Bind file operations to the version that actually finished downloading.
   fileVersion?: string
   openWhenDone?: true
-  // A record from a former browser has no local file capability.
+  // A record from a former browser has no local file capability until
+  // the user selects a local file or reviews matches in a chosen folder.
   imported?: true
+  arcDownload?: {
+    sha256?: string
+    completed?: number
+    linked?: true
+  }
   id: ID
   profileId: ID
   name: string

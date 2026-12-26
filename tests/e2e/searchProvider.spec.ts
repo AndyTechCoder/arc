@@ -201,3 +201,47 @@ test('a custom Site Search gets its pill and selected row color from a cached ic
   await field.press('Tab')
   await expect(p.locator('.scope')).toHaveCSS('background-color', 'rgb(255, 0, 0)')
 })
+
+test('a custom Site Search repeats the selected past query on Return and preserves the literal choice on ArrowDown', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await create(d)
+  const p = d.page
+  const open = async () => {
+    await p.keyboard.press(mod + '+t')
+    const field = p.locator('.command input')
+    await field.fill('tour')
+    await field.press('Tab')
+    await expect(p.locator('.command .scope')).toHaveText('Garden tours')
+    return field
+  }
+  let field = await open()
+  await field.fill('olive trees')
+  await field.press('Enter')
+  await d.ready('A postcard from Rome')
+  const profile = (await d.snapshot()).profiles[0]
+  const site = profile.searches.find((s) => s.keyword === 'tour')!
+  const terms = () =>
+    p.evaluate((site) => window.arc.request('siteSearchHistory', site), {
+      profileId: profile.id,
+      id: site.id,
+      template: site.template,
+    })
+  await expect.poll(terms).toMatchObject([{ term: 'olive trees', count: 1 }])
+  field = await open()
+  await field.press('o')
+  await expect(field).toHaveValue('olive trees')
+  await field.press('Enter')
+  await expect.poll(terms).toMatchObject([{ term: 'olive trees', count: 2 }])
+  field = await open()
+  await field.press('o')
+  await expect(field).toHaveValue('olive trees')
+  await field.press('ArrowDown')
+  await expect(field).toHaveValue('o')
+  await field.press('Enter')
+  await expect.poll(terms).toMatchObject([
+    { term: 'o', count: 1 },
+    { term: 'olive trees', count: 2 },
+  ])
+})

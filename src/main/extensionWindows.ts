@@ -1,4 +1,8 @@
 import { screen, webContents, type BaseWindow, type Session, type WebContents } from 'electron'
+import { optionsAddress, packageId } from '../shared/extensionOptions'
+import { currentExtensionDocument } from './extensionDocuments'
+import { bindResources, packagePage, resources } from './extensionResources'
+import { bindOptions } from './extensionOptions'
 import { searchURL, webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
@@ -8,6 +12,7 @@ import { tabZoom } from './extensionZoom'
 import { setDiscardable, watchRetention } from './extensionRetention'
 import {
   extensionHost,
+  extensionCaller,
   handleBrowserRequest,
   addExtensionMethod,
   selectedExtensionProfile,
@@ -50,7 +55,8 @@ function openTab(
   { url = 'about:blank', active, pinned, index }: chrome.tabs.CreateProperties,
   duplicate?: number,
 ) {
-  if (target.window.isDestroyed() || !validURL(url)) throw Error('This tab cannot be opened.')
+  if (target.window.isDestroyed() || !(validURL(url) || resources(ses)?.requested(url)))
+    throw Error('This tab cannot be opened.')
   const pin = target.options.mode === 'browser' && pinned === true
   const position = extensionInsertion(target, ses, profileId, pin, index)
   return requestTab(target, ses, (key) =>
@@ -105,6 +111,7 @@ function validURL(url: unknown): url is string {
 }
 
 export function extensionWindows(ctx: WindowContext, ses: Session, profileId: string) {
+  const packages = bindResources(ses, ctx.library, profileId)
   const candidates = () =>
     [...windows.values()].filter(
       (c) =>
@@ -142,7 +149,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         (details.url !== undefined || !Number.isSafeInteger(details.tabId))) ||
       (details.type && details.type !== 'normal' && details.type !== 'popup') ||
       urls.length > 32 ||
-      !urls.every(validURL)
+      !urls.every((url) => validURL(url) || packages.requested(url))
     )
       throw Error('This window cannot be opened.')
     const guest =
@@ -220,9 +227,57 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
   function bind() {
     const store = extensionHost(ses)?.ctx?.store
     if (!store) return
-    const highlight = bindTabMethods(ses, candidates, owner, change, (context, guest) =>
-      openTab(context, ses, profileId, { url: guest.getURL(), active: true }, guest.id),
+    const highlight = bindTabMethods(ses, candidates, owner, change, async (context, guest, caller) => {
+      const current = currentExtensionDocument(guest)
+      if (!current)
+        return openTab(context, ses, profileId, { url: guest.getURL(), active: true }, guest.id)
+      if (packageId(current.address) !== caller.id) throw Error('This tab cannot be duplicated.')
+      const url = packages.request(caller.id, guest.getURL())
+      try {
+        return await openTab(context, ses, profileId, { url, active: true }, guest.id)
+      } finally {
+        packages.release(url)
+      }
+    })
+    bindOptions(ses, profileId, owner, candidates, store.tabs, (target, ext) =>
+      requestTab(target, ses, (key) =>
+        send(target, 'extensionTab', {
+          key,
+          profileId,
+          url: optionsAddress(ext.id),
+          optionsTitle: ext.name,
+          active: true,
+          pinned: false,
+        }),
+      ),
     )
+    // Resolve package-relative addresses before the host normalizes them.
+    // Forward only newly issued handles. A direct arc:// address, even
+    // one pointing at another live request, is not a package document.
+    for (const method of ['tabs.create', 'windows.create']) {
+      handleBrowserRequest(ses, method, async (original, event, raw) => {
+        const details = raw as chrome.windows.CreateData | undefined
+        const url = details?.url
+        if (!url || validURL(url)) return original(event, raw)
+        if (Array.isArray(url) && (method !== 'windows.create' || url.length > 32))
+          throw Error('Invalid URL list.')
+        const { id } = extensionCaller(event)
+        if (!ses.extensions.getExtension(id)) throw Error('This extension is unavailable.')
+        const issued: string[] = []
+        const resolve = (value: string) => {
+          if (validURL(value)) return value
+          const address = packages.request(id, value)
+          issued.push(address)
+          return address
+        }
+        try {
+          const addresses = Array.isArray(url) ? url.map(resolve) : resolve(url)
+          return await original(event, { ...details, url: addresses })
+        } finally {
+          for (const address of issued) packages.release(address)
+        }
+      })
+    }
     addExtensionMethod(ses, 'search.query', async (extension, raw) => {
       if (
         !Array.isArray(extension.manifest.permissions) ||
@@ -313,7 +368,14 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
       if (!tab || tab.isDestroyed()) return
       const props = (typeof first === 'number' ? second : first) as
         chrome.tabs.UpdateProperties | undefined
-      if (props?.url !== undefined && !validURL(props.url)) throw Error('This address cannot be opened.')
+      let url = props?.url
+      if (url !== undefined && !validURL(url)) {
+        const { id } = extensionCaller(event)
+        const current = currentExtensionDocument(tab)
+        const destination = current && packageId(current.address) === id && packagePage(id, url)
+        if (!destination) throw Error('This address cannot be opened.')
+        url = destination.href
+      }
       if (props?.autoDiscardable !== undefined && typeof props.autoDiscardable !== 'boolean')
         throw Error('Expected a boolean autoDiscardable value.')
       if (typeof props?.highlighted === 'boolean') await highlight?.(tab, props.highlighted)
@@ -331,7 +393,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
       }
       // The page applies the effective sound policy, including blocked
       // sites. Never override that decision with a direct unmute.
-      return original(event, tab.id, { url: props?.url, active: props?.active === true })
+      return original(event, tab.id, { url, active: props?.active === true })
     })
     handleBrowserRequest(ses, 'tabs.remove', (_original, _event, ids) => {
       for (const id of new Set(Array.isArray(ids) ? ids : [ids])) {

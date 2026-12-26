@@ -5,7 +5,7 @@ import { recordSwitch, type TabActivity } from '../shared/tabActivity'
 import { retireNavigation } from '../shared/downloadNavigation'
 import { applyWorkspacePatches, archivePatches } from '../shared/archivePatches'
 import { canReopenFolder, type ClosedFolder } from '../shared/closedFolders'
-import { pruneListings } from '../shared/folderListing'
+import { pruneListings, setGroupFolded } from '../shared/folderListing'
 import { useSyncExternalStore } from 'react'
 import { livePages, departingPages } from '../shared/pageRetention'
 import { isDraft, original, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
@@ -41,9 +41,10 @@ import { cloneTheme } from '../shared/themes'
 import { developerMode } from '../shared/developerMode'
 import { selectedPages, selectionPins } from '../shared/sidebarSelection'
 import type { PageMenu } from '../shared/pageCommands'
-import { webUIEntry } from '../shared/webUI'
+import { webUIEntry, webDocumentURL } from '../shared/webUI'
 import { documentURL, routedSpace, webURL } from '../shared/urls'
 import { localFile } from '../shared/localFile'
+import { extensionDocumentKey } from '../shared/extensionOptions'
 
 enablePatches()
 export type { LibrarySection } from '../shared/bridge'
@@ -138,6 +139,7 @@ export interface GuestState {
   blockedPopups?: number
   elsewhere?: boolean
   waitingForFrame?: boolean
+  retryOptions?: number
   resuming?: boolean
   ticket?: string
   back: boolean
@@ -168,7 +170,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   tabActivity: TabActivity[]
   previousTabs: { spaceId: ID; id?: ID }[]
   awake: Record<ID, GuestState>
-  webUIHistory: Record<ID, PageHistory & { reload?: number }>
+  webUIHistory: Record<ID, PageHistory & { reload?: number; typedAt?: number; profileId?: ID }>
   multi: ID[]
   multiAnchor?: ID
   instant?: { ticket: ID; spaceId: ID; profileId: ID; query: string; active: boolean; failed?: boolean }
@@ -350,6 +352,7 @@ export function pageMenuState(s: BrowserState): PageMenu {
     mediaSidebar: s.mediaFullscreen ? !!s.edge : undefined,
     web: !!page && !!webURL(page.url),
     file: !!page && !!localFile(page.url),
+    extension: !!page && !!extensionDocumentKey(page.url),
     easel: !!page?.url.startsWith('arc://easel/'),
     pinned: !!page?.home,
     peek: !!s.peek,
@@ -393,6 +396,12 @@ export function pendingSplit(s: BrowserState) {
     return bar
   return undefined
 }
+export function pageAddress(page: Page, s = state) {
+  const stack = s.webUIHistory[page.id]
+  const url = stack?.entries[stack.index]?.url
+  return url && webDocumentURL(url, page.url) === page.url ? url : page.url
+}
+
 export function pageById(s: BrowserState, id: ID) {
   if (s.peek?.id === id) return s.peek
   if (s.little?.id === id) return s.little
@@ -426,6 +435,8 @@ export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.space
   s.spaceId = spaceId
   s.sidebarRing = undefined
   s.selected[spaceId] = id
+  const group = id && tabById(s.data, id)?.todayGroup
+  if (group) setGroupFolded(s.layout, group.id, false)
   if (s.instant) s.instant.active = false
   syncPeeks(s, id)
   s.find = undefined
@@ -450,7 +461,9 @@ export function wake(s: BrowserState, page: Page, profileId: ID) {
   const runtime = s.awake[page.id]
   if (
     documentURL(page.url) &&
-    (runtime?.profileId !== profileId || localFile(runtime.initialURL)?.id !== localFile(page.url)?.id)
+    (runtime?.profileId !== profileId ||
+      localFile(runtime.initialURL)?.id !== localFile(page.url)?.id ||
+      extensionDocumentKey(runtime.initialURL) !== extensionDocumentKey(page.url))
   )
     s.awake[page.id] = guestState(page, profileId)
 }
@@ -581,7 +594,17 @@ function reconcile(s: BrowserState) {
     if (remaining.length !== s.closedPins.length) s.closedPins = remaining
   }
   for (const [id, history] of Object.entries(s.webUIHistory)) {
-    if (pageById(s, id)?.url !== history.entries[history.index]?.url) delete s.webUIHistory[id]
+    const page = pageById(s, id)
+    if (!page || page.url !== webDocumentURL(history.entries[history.index].url, page.url)) {
+      delete s.webUIHistory[id]
+    } else if (history.profileId) {
+      // A moved page can keep its identity. Do not carry searches across
+      // Profiles, including searches further back in the navigation list.
+      const owner = findPage(data, id)
+      const position = owner && locate(data, owner.tab.id, s.spaceId)
+      const profileId = position ? spaceById(data, position.spaceId).profileId : profile.id
+      if (profileId !== history.profileId) delete s.webUIHistory[id]
+    }
   }
   const live = livePages(data, isDraft(s.awake) ? original(s.awake)! : s.awake)
   if (s.libraryPreview?.under) live.add(s.libraryPreview.under.id)
@@ -846,6 +869,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       s.layout.folders = {}
       delete s.layout.peeked
       s.layout.collapsed = {}
+      delete s.layout.foldedGroups
       s.permissions = []
       s.status = undefined
     }

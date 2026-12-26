@@ -5,6 +5,10 @@ import {
   desktopFeed,
   desktopWorkflow,
   latestBuild,
+  macInstaller,
+  macInstallerArch,
+  installerFeed,
+  selectBuild,
   type Stamp,
   type UpdatePanel,
 } from '../shared/updates'
@@ -13,8 +17,11 @@ declare const ARC_BUILD: Stamp
 export const installedBuild = ARC_BUILD
 let active: BrowserWindow | undefined
 
-export async function desktopRuns(signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(desktopFeed, {
+export function desktopRuns(signal: AbortSignal) {
+  return publicJSON(desktopFeed, signal)
+}
+async function publicJSON(url: string, signal: AbortSignal): Promise<unknown> {
+  const response = await fetch(url, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Arc-Rebuilt-Update-Check' },
     signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
     credentials: 'omit',
@@ -67,6 +74,7 @@ export function checkForUpdates(icon: number, open: (url: string) => void) {
   const controller = new AbortController()
   const view: UpdatePanel = { version: buildVersion(), state: 'checking', icon }
   let url = desktopWorkflow
+  let installerURL: string | undefined
   win.once('closed', () => {
     controller.abort()
     if (active === win) active = undefined
@@ -83,9 +91,13 @@ export function checkForUpdates(icon: number, open: (url: string) => void) {
   web.ipc.on('arc:update-action', (event, action: unknown) => {
     if (win.isDestroyed() || event.senderFrame !== web.mainFrame || !win.isFocused()) return
     if (action === 'close') win.close()
-    else if (action === 'open' && view.state !== 'checking' && view.state !== 'current') {
+    else if (
+      (action === 'open' || action === 'build') &&
+      view.state !== 'checking' &&
+      view.state !== 'current'
+    ) {
       win.close()
-      open(url)
+      open(action === 'open' && installerURL ? installerURL : url)
     }
   })
   win.once('ready-to-show', () => {
@@ -94,10 +106,37 @@ export function checkForUpdates(icon: number, open: (url: string) => void) {
   web.once('did-finish-load', async () => {
     web.send('arc:update', view)
     try {
-      const result = latestBuild(await desktopRuns(controller.signal), ARC_BUILD)
+      const feed = await desktopRuns(controller.signal)
+      const result = latestBuild(feed, ARC_BUILD)
       view.state = result.state
       view.number = result.number
       url = result.url
+      const arch = macInstallerArch(
+        process.platform,
+        process.arch,
+        mac && app.runningUnderARM64Translation,
+      )
+      if (
+        arch &&
+        (result.state === 'available' || result.state === 'source') &&
+        !controller.signal.aborted
+      ) {
+        try {
+          const build = selectBuild(feed)
+          const artifacts = await publicJSON(
+            installerFeed(build),
+            AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
+          )
+          const selected = macInstaller(artifacts, build, arch)
+          if (selected) {
+            const { chip, size, version } = selected
+            view.installer = { chip, size, version }
+            installerURL = selected.url
+          }
+        } catch {
+          // The run page stays available when its artifact list isn't.
+        }
+      }
     } catch {
       view.state = 'failed'
     }

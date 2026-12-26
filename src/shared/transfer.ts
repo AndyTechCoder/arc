@@ -11,9 +11,10 @@ import {
   readLocalTheme,
   type Dict,
 } from './arcFormat'
+import { groupColor } from './groupColors'
 import { originalSpace, readArcRoutes, type RoutePlan } from './arcRoutes'
 import { Parser } from 'htmlparser2'
-import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme } from './types'
+import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme, TodayGroup } from './types'
 import { displayURL, webURL } from './urls'
 import { themeList, emptyTheme } from './themes'
 import {
@@ -35,11 +36,23 @@ import type { ArcDocumentLink } from './types'
 import { documentSource } from './documentLinks'
 import { importedFilename } from './localFile'
 import { webUIEntry } from './webUI'
+import {
+  bookmarkLimit,
+  bookmarkPNG,
+  bookmarkIconBudget,
+  bookmarkTitle,
+  type BookmarkDates,
+  type BookmarkRoot,
+  type BookmarkNode,
+} from './bookmarks'
 import { repositoryNames } from './pulls'
+
+type ImportedBookmark = BookmarkDates & { root?: BookmarkRoot; title?: string; icon?: string }
 
 export type ImportItem =
   | {
       type: 'group'
+      bookmark?: ImportedBookmark
       name: string
       children: ImportItem[]
       icon?: string
@@ -49,7 +62,8 @@ export type ImportItem =
     }
   | {
       type: 'tab'
-      todayGroup?: { id: string; title: string }
+      bookmark?: ImportedBookmark
+      todayGroup?: TodayGroup
       sourceIds?: string[]
       liveItemId?: string
       referrer?: string
@@ -134,8 +148,13 @@ class Reader {
       this.plan.skipped++
       return
     }
-    if (++this.count > MAX_LINKS)
-      throw Error('This file contains more than 30,000 links. Import a smaller selection.')
+    const limit = this.plan.source === 'Bookmarks' ? bookmarkLimit : MAX_LINKS
+    if (++this.count > limit)
+      throw Error(
+        'This file contains more than ' +
+          limit.toLocaleString('en-US') +
+          ' links. Import a smaller selection.',
+      )
     return { type: 'tab', pages: [{ url: url.href, title: title(label) || displayURL(url.href) }] }
   }
   reserveDocument() {
@@ -148,6 +167,12 @@ class Reader {
     return space
   }
   finish() {
+    if (this.plan.source === 'Bookmarks') {
+      const size = bookmarkItemCount(this.plan.spaces[0].pinned)
+      if (size > bookmarkLimit)
+        throw Error('There are too many bookmark folders and links in this file.')
+      if (size) return this.plan
+    }
     if (!this.count && !(this.plan.source === 'Arc sidebar' && this.plan.spaces.length))
       throw Error('No web links were found. Choose an Arc export, an Arc sidebar, or browser bookmarks.')
     return this.plan
@@ -202,11 +227,41 @@ function readMarkdown(body: string) {
   return reader.finish()
 }
 
+// Keep ordinary sidebar import items compact. A bookmark can have a
+// longer (or intentionally empty) title than its sidebar representation.
+function withBookmark(item: ImportItem, details: ImportedBookmark) {
+  const shown = item.type === 'tab' ? item.pages[0].title : item.name
+  if (details.title === shown) delete details.title
+  const fields = Object.entries(details).filter(([, v]) => v !== undefined)
+  if (fields.length) item.bookmark = Object.fromEntries(fields)
+  return item
+}
+
+// Switch counts every user-created folder, even when it contains no links.
+// Chromium's permanent roots already exist in every destination Profile.
+export function bookmarkItemCount(items: ImportItem[]) {
+  let total = 0
+  function visit(item: ImportItem, level: number) {
+    const root = item.type === 'group' && level === 1 && item.bookmark?.root
+    if (level > MAX_DEPTH) throw Error('This bookmarks file is nested too deeply.')
+    if (!root) total++
+    if (item.type === 'group') for (const child of item.children) visit(child, root ? 1 : level + 1)
+  }
+  for (const item of items) visit(item, 1)
+  return total
+}
+
 function readHtml(body: string) {
   const reader = new Reader('Bookmarks')
   const root = reader.space('Bookmarks').pinned
+  let folders = 0
+  let imageBudget = bookmarkIconBudget
   const stack: ImportItem[][] = [root]
   let next: ImportItem[] | undefined
+  let attributes: Record<string, string> = {}
+  function stamp(value: string) {
+    return /^[1-9]\d{0,11}$/.test(value) ? Number(value) * 1000 : undefined
+  }
   let capturing = '',
     label = '',
     url = ''
@@ -214,7 +269,7 @@ function readHtml(body: string) {
     {
       onopentag(name, attrs) {
         if (name === 'dl') {
-          if (stack.length > MAX_DEPTH) throw Error('This bookmarks file is nested too deeply.')
+          if (stack.length > MAX_DEPTH + 2) throw Error('This bookmarks file is nested too deeply.')
           stack.push(next ?? stack.at(-1)!)
           next = undefined
         }
@@ -222,21 +277,49 @@ function readHtml(body: string) {
           label = ''
           capturing = name
           url = attrs.href
+          attributes = attrs
         }
       },
       ontext(text) {
-        if (capturing && label.length < 512) label += text
+        if (capturing && label.length < 4096) label += text
       },
       onclosetag(name) {
         if (name === 'dl' && stack.length > 1) stack.pop()
         if (name !== capturing) return
         capturing = ''
+        const bookmark: ImportedBookmark = {
+          title: bookmarkTitle(label),
+          dateAdded: stamp(attributes.add_date),
+        }
         if (name === 'h3') {
+          if (++folders > bookmarkLimit + 3)
+            throw Error('There are too many bookmark folders in this file.')
           next = []
-          stack.at(-1)!.push({ type: 'group', name: title(label) || 'Untitled', children: next })
+          bookmark.dateGroupModified = stamp(attributes.last_modified)
+          if (stack.at(-1) === root) {
+            const hint = attributes['data-bookmarks-root']
+            if (attributes.personal_toolbar_folder?.toLowerCase() === 'true')
+              bookmark.root = 'bookmarks-bar'
+            else if (hint === 'other' || hint === 'mobile') bookmark.root = hint
+          }
+          stack
+            .at(-1)!
+            .push(
+              withBookmark(
+                { type: 'group', name: title(label) || 'Untitled', children: next },
+                bookmark,
+              ),
+            )
         } else if (name === 'a') {
           const link = reader.link(url, label)
-          if (link) stack.at(-1)!.push(link)
+          if (link) {
+            const image = attributes.icon
+            if (image && image.length <= imageBudget && bookmarkPNG(image)) {
+              bookmark.icon = image
+              imageBudget -= image.length
+            }
+            stack.at(-1)!.push(withBookmark(link, bookmark))
+          }
         }
       },
     },
@@ -246,23 +329,59 @@ function readHtml(body: string) {
   return reader.finish()
 }
 
+// Chrome serializes microseconds since 1601 as decimal strings. Truncate
+// before conversion to avoid rounding a date across a millisecond boundary.
+function bookmarkDate(raw: unknown) {
+  if (typeof raw !== 'string' || !/^[0-9]{16,19}$/.test(raw)) return
+  const n = Number(raw.slice(0, -3)) - 11_644_473_600_000
+  return n > 0 && n <= 8_640_000_000_000_000 ? n : undefined
+}
+
 function readBookmarkJson(data: Dict) {
   const reader = new Reader('Bookmarks')
   const space = reader.space('Bookmarks')
-  function visit(value: unknown, into: ImportItem[], level: number) {
+  let size = 0
+  function visit(value: unknown, into: ImportItem[], level: number, root?: BookmarkRoot) {
+    if (++size > bookmarkLimit + 3)
+      throw Error('There are too many bookmark folders and links in this file.')
     if (level > MAX_DEPTH) throw Error('This bookmarks file is nested too deeply.')
     const item = dict(value)
+    const raw = item.name ?? item.title
+    const name = title(item.name) || title(item.title)
+    const bookmark: ImportedBookmark = {
+      title: typeof raw === 'string' ? bookmarkTitle(raw) : undefined,
+      dateAdded: bookmarkDate(item.date_added),
+    }
     if (Array.isArray(item.children)) {
+      bookmark.root = root
+      bookmark.dateGroupModified = bookmarkDate(item.date_modified)
       const children: ImportItem[] = []
       for (const child of item.children) visit(child, children, level + 1)
-      if (children.length)
-        into.push({ type: 'group', name: title(item.name) || title(item.title) || 'Untitled', children })
+      // Empty custom folders are meaningful. Do not copy empty permanent
+      // roots into the sidebar just because Chrome always writes them.
+      if (children.length || !root)
+        into.push(withBookmark({ type: 'group', name: name || 'Untitled', children }, bookmark))
     } else if (item.url || item.uri) {
-      const link = reader.link(item.url ?? item.uri, item.name ?? item.title)
-      if (link) into.push(link)
+      const link = reader.link(item.url ?? item.uri, raw)
+      if (link) {
+        bookmark.dateLastUsed = bookmarkDate(item.date_last_used)
+        into.push(withBookmark(link, bookmark))
+      }
     }
   }
-  for (const root of values(data.roots ?? data.children)) visit(root, space.pinned, 0)
+  for (const [key, root] of Object.entries(
+    data.roots && !Array.isArray(data.roots) ? dict(data.roots) : values(data.roots ?? data.children),
+  )) {
+    const kind =
+      key === 'bookmark_bar'
+        ? 'bookmarks-bar'
+        : key === 'other'
+          ? 'other'
+          : key === 'synced'
+            ? 'mobile'
+            : undefined
+    visit(root, space.pinned, 0, kind)
+  }
   return reader.finish()
 }
 
@@ -564,7 +683,16 @@ function readLocalSidebar(data: Dict) {
           name: title(item.name) || undefined,
           icon: icon(item.icon),
           sourceIds: [id],
-          ...(groupName && groupId ? { todayGroup: { title: groupName, id: groupId } } : {}),
+          ...(groupName && groupId
+            ? {
+                todayGroup: {
+                  title: groupName,
+                  id: groupId,
+                  ...(groupColor(group.color) ? { color: group.color } : {}),
+                  ...(group.unnamed === true ? { unnamed: true as const } : {}),
+                },
+              }
+            : {}),
           referrer: string(item.referrerId) || undefined,
           unread: item.unread === true || undefined,
           ...splitLayout(
@@ -696,9 +824,9 @@ export function importInto(
     const tab = addTab(data, first, pos, false)
     if (item.unread === true) tab.unread = true
     if (zone === 'today' && item.todayGroup) {
-      const { id, title } = item.todayGroup
+      const { id } = item.todayGroup
       if (!groups.has(id)) groups.set(id, uid())
-      tab.todayGroup = { id: groups.get(id)!, title }
+      tab.todayGroup = { ...item.todayGroup, id: groups.get(id)! }
     }
     for (const page of rest) {
       if (zone !== 'today') page.home = bookmark(page)
@@ -819,14 +947,60 @@ function escapeHTML(s: string) {
     .replaceAll('"', '&quot;')
 }
 
-export function exportBookmarks(data: Workspace) {
-  const out = [
+function bookmarkHeader() {
+  return [
     '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
     '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
     '<TITLE>Bookmarks</TITLE>',
     '<H1>Bookmarks</H1>',
     '<DL><p>',
   ]
+}
+
+export function exportBookmarkTree(root: BookmarkNode, icons?: ReadonlyMap<string, string>) {
+  const out = bookmarkHeader()
+  let budget = bookmarkIconBudget
+  const date = (key: string, ms?: number) => (ms ? ' ' + key + '="' + Math.floor(ms / 1000) + '"' : '')
+  function write(item: BookmarkNode, level: number) {
+    const pad = '    '.repeat(level)
+    const title = escapeHTML(item.title)
+    const added = date('ADD_DATE', item.dateAdded)
+    if (item.url !== undefined) {
+      const icon = icons?.get(item.url)
+      const attribute = icon && icon.length <= budget && bookmarkPNG(icon) ? ' ICON="' + icon + '"' : ''
+      if (attribute) budget -= icon!.length
+      if (webURL(item.url))
+        out.push(
+          pad + '<DT><A HREF="' + escapeHTML(item.url) + '"' + added + attribute + '>' + title + '</A>',
+        )
+      return
+    }
+    const kind =
+      item.folderType === 'bookmarks-bar'
+        ? ' PERSONAL_TOOLBAR_FOLDER="true"'
+        : item.folderType
+          ? ' DATA-BOOKMARKS-ROOT="' + item.folderType + '"'
+          : ''
+    out.push(
+      pad +
+        '<DT><H3' +
+        added +
+        date('LAST_MODIFIED', item.dateGroupModified) +
+        kind +
+        '>' +
+        title +
+        '</H3>',
+      pad + '<DL><p>',
+    )
+    for (const child of item.children ?? []) write(child, level + 1)
+    out.push(pad + '</DL><p>')
+  }
+  for (const item of root.children ?? []) write(item, 1)
+  return [...out, '</DL><p>', ''].join('\n')
+}
+
+export function exportBookmarks(data: Workspace) {
+  const out = bookmarkHeader()
   function group(name: string, depth: number, contents: () => void) {
     const pad = '    '.repeat(depth)
     out.push(pad + '<DT><H3>' + escapeHTML(name) + '</H3>', pad + '<DL><p>')

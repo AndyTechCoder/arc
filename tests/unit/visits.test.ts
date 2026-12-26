@@ -7,7 +7,14 @@ import { join } from 'node:path'
 import { LibraryDB } from '../../src/main/storage'
 import { toggleVisits, visitGroups, visitKey } from '../../src/shared/visits'
 import { asAddress, internalURL } from '../../src/shared/urls'
-import { historyView } from '../../src/shared/webUI'
+import {
+  historyView,
+  historyURL,
+  webDocumentURL,
+  webSearch,
+  visitWebUI,
+  webUIEntry,
+} from '../../src/shared/webUI'
 
 const url = 'https://www.raven.example/browse'
 const then = new Date(2026, 10, 1, 23, 57).getTime()
@@ -115,13 +122,38 @@ test('old libraries retain the known time and weight without inventing earlier d
   }
 })
 
-test('canonical History routes accept only the three local views and never store search terms', () => {
+test('canonical History routes accept the three local views and bounded local searches', () => {
   assert.equal(historyView('ARC://HISTORY/'), 'date')
   assert.equal(historyView('arc://history/grouped/'), 'grouped')
   assert.equal(asAddress('chrome://history/'), 'arc://history')
   assert.equal(asAddress('chrome://history/Grouped'), 'arc://history/grouped')
   assert.equal(asAddress('arc://HISTORY/syncedtabs'), 'arc://history/syncedTabs')
-  for (const path of ['/?q=hello', '#hidden', '/remote', '/grouped/page', 'evil', '/%2e%2e']) {
+  assert.equal(asAddress('chrome://history?q=C%2B%2B%20tips'), 'arc://history/?q=C%2B%2B+tips')
+  assert.equal(
+    asAddress('arc://history/grouped/?q=host:raven.example'),
+    'arc://history/grouped?q=host%3Araven.example',
+  )
+  assert.equal(historyView('arc://history/grouped?q=bird'), 'grouped')
+  assert.equal(historyURL('date', 'winter garden'), 'arc://history/?q=winter+garden')
+  assert.equal(
+    asAddress('chrome://settings/?search=caf%C3%A9+%26+tea'),
+    'arc://settings/?search=caf%C3%A9+%26+tea',
+  )
+  for (const path of [
+    '/?q=bad%',
+    '/?q=%00',
+    '/?q=%0d',
+    '?q=%FF',
+    '?q=1&q=2',
+    '/syncedTabs?q=test',
+    '?search=x',
+    '?q=' + 'a'.repeat(2049),
+    '#hidden',
+    '/remote',
+    '/grouped/page',
+    'evil',
+    '/%2e%2e',
+  ]) {
     assert.equal(historyView('arc://history' + path), undefined)
     assert.equal(internalURL('arc://history' + path), false)
     assert.equal(asAddress('chrome://history' + path), null)
@@ -186,5 +218,54 @@ test('moving across time zones regroups the timestamps, including the repeated h
     db.close()
     if (initial === undefined) delete process.env.TZ
     else process.env.TZ = initial
+  }
+})
+test('internal searches coalesce in the window stack and never enter the document address', () => {
+  for (const [base, param] of [
+    ['history', 'q'],
+    ['history/grouped', 'q'],
+    ['settings', 'search'],
+  ]) {
+    const current = webUIEntry('arc://' + base)!
+    const first = webUIEntry(current.url + '?' + param + '=a')!
+    const second = webUIEntry(current.url + '?' + param + '=a%2B+%F0%9F%9A%B2')!
+    assert.equal(webDocumentURL(second.url), current.url)
+    assert.equal(webSearch(second.url)?.query, 'a+ 🚲')
+    const typed = visitWebUI(visitWebUI(undefined, current, first), first, second, true)
+    assert.deepEqual(typed.entries, [current, second])
+    assert.deepEqual(visitWebUI({ ...typed, index: 0 }, current, first).entries, [current, first])
+  }
+})
+
+test('History host searches limit title and address terms to a domain and its subdomains', () => {
+  const db = new LibraryDB()
+  try {
+    const urls = [
+      'raven.example',
+      'red.raven.example',
+      'www.raven.example',
+      'unraven.example',
+      'raven.example.invalid',
+      'example.org',
+    ]
+    for (const [i, host] of urls.entries()) {
+      db.visit(
+        profileId,
+        { url: 'https://' + host + '/raven.example', title: i === 1 ? 'Red bird' : 'Sunlight' },
+        true,
+        now + i,
+      )
+    }
+    const matches = (query: string) =>
+      db.visits.list({ profileId, query }).entries.map((row) => new URL(row.url).hostname)
+    assert.deepEqual(matches('host:Raven.Example'), urls.slice(0, 3).reverse())
+    assert.deepEqual(matches('bird host:raven.example red'), [urls[1]])
+    assert.deepEqual(matches('host:www.raven.example'), [urls[2]])
+    assert.deepEqual(matches('host:.raven.example'), [urls[2], urls[1]])
+    assert.deepEqual(matches('host:*.example'), [])
+    assert.deepEqual(matches('host:%.example'), [])
+    assert.equal(matches('raven.example').length, 6)
+  } finally {
+    db.close()
   }
 })

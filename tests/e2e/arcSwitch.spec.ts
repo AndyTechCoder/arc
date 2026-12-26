@@ -1,6 +1,9 @@
 import { join } from 'node:path'
-import { readFile, realpath, rename, writeFile } from 'node:fs/promises'
-import { generateKeyPairSync } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { mkdir, readFile, realpath, rename, utimes, writeFile } from 'node:fs/promises'
+import { createHash, generateKeyPairSync } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
 import { zipSync, strToU8 } from 'fflate'
 import { signedExtension } from '../../src/main/crx'
 import { publisherID } from '../../src/main/verifyExtension'
@@ -21,7 +24,7 @@ import {
   addCalendarFixture,
 } from '../arcSwitch'
 import { boostFolder } from '../arcBoostCache'
-import { garden } from '../chromiumHistory'
+import { base, chromiumTime, garden } from '../chromiumHistory'
 import { applicationAction, pick } from './nativeMenu'
 import { test, expect, type Desktop } from './browser'
 
@@ -43,6 +46,24 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
   addRecentSwitches(root)
+  const otherHistory = new DatabaseSync(join(root, 'User Data/Profile 2/History'))
+  try {
+    otherHistory.exec(`
+      CREATE TABLE urls(id INTEGER PRIMARY KEY,url TEXT,title TEXT,hidden INTEGER);
+      CREATE TABLE visits(id INTEGER PRIMARY KEY,url INTEGER,visit_time INTEGER,transition INTEGER);
+      INSERT INTO urls VALUES(1,'https://work.example/search?q=arc+design','Studio results',0);
+      INSERT INTO urls VALUES(2,'https://work.example/search?q=link','Just a link',0);
+    `)
+    const insert = otherHistory.prepare('INSERT INTO visits(url,visit_time,transition) VALUES (?,?,?)')
+    insert.run(1, chromiumTime(base + 10), 9)
+    insert.run(2, chromiumTime(base + 30), 0)
+  } finally {
+    otherHistory.close()
+  }
+  const preferences = join(root, 'User Data/Profile 2/Preferences')
+  const former = JSON.parse(await readFile(preferences, 'utf8'))
+  former.browser.clear_data = { time_period: 6, download_history: true }
+  await writeFile(preferences, JSON.stringify(former))
   const { historyIcon, saved } = addWebsiteIcons(root)
   const original = await readFile(join(root, 'StorableSidebar.json'))
   await folderPicker(d, root)
@@ -95,6 +116,10 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect(data.profiles[1].httpsPrivate).toBe(true)
   expect(data.profiles[0].httpsFirst).toBeUndefined()
   expect(data.profiles[1].blockedPermissions).toEqual(['automatic-downloads', 'usb'])
+  expect(data.profiles[0].blockedSitePatterns).toBeUndefined()
+  expect(data.profiles[1].blockedSitePatterns).toEqual({
+    'https://[*.]studio.example:*': ['javascript', 'images'],
+  })
   expect(data.profiles[1].sites['https://work.example'].permissions).toMatchObject({
     sensors: 'deny',
     'local-fonts': 'deny',
@@ -117,6 +142,18 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
     { url: garden, visits: 2, favicon: historyIcon },
   ])
   expect(await search(data.profiles[1].id)).toEqual([])
+  const shortcut = data.profiles[1].searches.find((site) => site.keyword === 'work')!
+  const terms = (profileId: string) =>
+    d.page.evaluate((args) => window.arc.request('siteSearchHistory', args), {
+      profileId,
+      id: shortcut.id,
+      template: shortcut.template,
+    })
+  expect(data.profiles[1].dataTimePeriod).toBe(6)
+  expect(await terms(data.profiles[1].id)).toMatchObject([
+    { term: 'arc design', title: 'Studio results' },
+  ])
+  expect(await terms(data.profiles[0].id)).toEqual([])
   const [home, studio] = data.profiles.map((p) => data.items[p.favorites[0]])
   expect(home).toMatchObject({ kind: 'tab', pages: [{ favicon: saved, home: { favicon: saved } }] })
   expect(studio.kind === 'tab' && studio.pages[0].favicon).toBeUndefined()
@@ -126,6 +163,9 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect((await d.snapshot()).spaces.map((s) => s.id)).toEqual(data.spaces.map((s) => s.id))
   expect(await search(data.profiles[0].id)).toMatchObject([
     { url: garden, visits: 2, favicon: historyIcon },
+  ])
+  expect(await terms(data.profiles[1].id)).toMatchObject([
+    { term: 'arc design', title: 'Studio results' },
   ])
   await applicationAction(d, 'switchArc')
   await button(d, 'View last switch').click()
@@ -412,11 +452,19 @@ test('the official collection picker reconnects board positions and imports a se
       'My export/Board/easel.json': strToU8(
         JSON.stringify({ title: 'Moodboard', easelID: 'sample-board', objects: [] }),
       ),
-      'My export/Calendar/easel.json': strToU8(JSON.stringify({ title: 'Work plan', objects: [] })),
+      'My export/Calendar/index.html': strToU8(
+        '<script id="easel-data" type="application/json">{"title":"Work plan","objects":[]}</script>',
+      ),
     }),
   )
   await folderPicker(d, zip)
   await report.getByRole('button', { name: /Import Easels/ }).click()
+  await expect(report.locator('.switch-easel').filter({ hasText: 'Work plan' })).toContainText(
+    'From HTML',
+  )
+  await expect(report.locator('.switch-easel').filter({ hasText: 'Moodboard' })).not.toContainText(
+    'From HTML',
+  )
   const select = report.getByLabel('Profile for Moodboard')
   await expect(select).toHaveValue('')
   await select.selectOption({ label: 'Home · Default' })
@@ -698,6 +746,129 @@ test('download history scrolls past the recent shelf and searches older records 
     studio.id,
   )
   expect(found.items).toHaveLength(0)
+
+  // This hit is outside both the recent shelf and all loaded pages. A
+  // reconnect has to replace it in place without reordering or reloading.
+  const path = join(d.profile, 'Study 1398.pdf')
+  const original = Buffer.alloc(1300, 7)
+  await writeFile(path, original)
+  await folderPicker(d, path)
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  })
+  await pick(d, old, ['Locate Download…'])
+  await expect(old.locator('.row-info')).toHaveAttribute('draggable', 'true')
+  await expect(old.locator('.row-info')).toHaveAttribute('title', path)
+  await pick(d, old, ['Disconnect File'])
+  await expect(old.locator('.row-info')).not.toHaveAttribute('draggable', 'true')
+  expect(await readFile(path)).toEqual(original)
+})
+
+test('Switch reconnects local downloads by content, keeps unverified matches optional and never moves a file', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const folder = join(d.profile, 'Local downloads')
+  await mkdir(folder)
+  const pdf = join(folder, 'Guide.pdf')
+  const plain = join(folder, 'Guide.txt')
+  const original = Buffer.alloc(1300, 42)
+  await writeFile(pdf, original)
+  await writeFile(plain, 'text')
+  const time = base + 5000
+  await utimes(plain, time / 1000, time / 1000)
+  const db = new DatabaseSync(join(root, 'User Data/Default/History'))
+  try {
+    db.exec(
+      'ALTER TABLE downloads ADD COLUMN hash BLOB; ALTER TABLE downloads ADD COLUMN end_time INTEGER',
+    )
+    db.prepare('UPDATE downloads SET hash=? WHERE id=1').run(
+      createHash('sha256').update(original).digest(),
+    )
+    db.prepare('INSERT INTO downloads VALUES(2,?,4,?,1,NULL,?)').run(
+      '/private/fixture/Guide.txt',
+      chromiumTime(base + 4000),
+      chromiumTime(time),
+    )
+    db.prepare('INSERT INTO downloads_url_chains VALUES(2,0,?)').run(garden + '?two')
+  } finally {
+    db.close()
+  }
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const receipt = modal(d)
+  await expect(receipt.getByText('Your Spaces are ready')).toBeVisible()
+  await receipt.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  const downloads = () =>
+    d.page.evaluate(async () =>
+      (await window.arc.request('downloadPage', { profiles: [], query: 'Guide' })).items.map(
+        ({ name, path }) => [name, path],
+      ),
+    )
+  expect(await downloads()).toEqual([
+    ['Guide.txt', ''],
+    ['Guide.pdf', ''],
+  ])
+  await folderPicker(d, folder)
+  const choose = () => receipt.getByRole('button', { name: /^Reconnect Downloads…/ }).click()
+  const check = (name: string) => receipt.getByRole('checkbox', { name: new RegExp(name) })
+  await choose()
+  await expect(check('Guide.pdf')).toBeChecked()
+  await expect(check('Guide.txt')).not.toBeChecked()
+  await expect(receipt.getByText('1 of 2 selected')).toBeVisible()
+  await d.snap(info.outputPath('switch-downloads.png'))
+  await check('Guide.pdf').click()
+  await expect(button(d, 'Reconnect Selected')).toBeDisabled()
+  await button(d, 'Cancel').click()
+  expect(await downloads()).toEqual([
+    ['Guide.txt', ''],
+    ['Guide.pdf', ''],
+  ])
+  await choose()
+  await button(d, 'Reconnect Selected').click()
+  await expect(receipt.getByText(/1 download reconnected.*Locate Download/)).toBeVisible()
+  expect(await downloads()).toEqual([
+    ['Guide.txt', ''],
+    ['Guide.pdf', await realpath(pdf)],
+  ])
+  await choose()
+  await expect(button(d, 'Reconnect Selected')).toBeDisabled()
+  await check('Guide.txt').click()
+  // Swapping the file while the review is open must revoke this match.
+  await writeFile(plain, 'swap')
+  await button(d, 'Reconnect Selected').click()
+  await expect(receipt.getByText(/1 file or record changed during review/)).toBeVisible()
+  expect((await downloads())[0]).toEqual(['Guide.txt', ''])
+  await writeFile(plain, 'text')
+  await utimes(plain, time / 1000, time / 1000)
+  await choose()
+  await check('Guide.txt').click()
+  await button(d, 'Reconnect Selected').click()
+  await expect(receipt.getByText('1 download reconnected.', { exact: true })).toBeVisible()
+  expect(await downloads()).toEqual([
+    ['Guide.txt', await realpath(plain)],
+    ['Guide.pdf', await realpath(pdf)],
+  ])
+  await button(d, 'Done').click()
+  await d.restart()
+  const p = d.page
+  await p.getByLabel('Library', { exact: true }).click()
+  await p.getByRole('button', { name: 'Downloads', exact: true }).click()
+  const row = p.locator('.download-row').filter({ hasText: 'Guide.pdf' })
+  await expect(row.locator('.row-info')).toHaveAttribute('draggable', 'true')
+  await expect(row).toContainText('From Arc')
+  await pick(d, row, ['Disconnect File'])
+  await expect(row.locator('.row-info')).toHaveAttribute('title', garden)
+  expect(await readFile(pdf)).toEqual(original)
+  await folderPicker(d, pdf)
+  await pick(d, row, ['Locate Download…'])
+  await expect(row.locator('.row-info')).toHaveAttribute('draggable', 'true')
+  expect(await readFile(plain, 'utf8')).toBe('text')
 })
 
 test('a separate sidebar backup restores missing Spaces against the selected User Data folder', async ({
@@ -1495,4 +1666,281 @@ test('Switch previews Portrait Capture controls and restores them in the capture
   await portrait.getByLabel('Use Website Color').click()
   await expect(portrait.getByLabel('Use Website Color')).toHaveAttribute('aria-pressed', 'true')
   await expect(portrait.getByLabel('Portrait Color')).toHaveValue('0.225')
+})
+
+test('Switch searches download matches across result pages and reconnects only the filtered selection', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const count = 88
+  addOlderDownloads(root, count)
+  const folder = join(d.profile, 'Long set of downloads')
+  await mkdir(folder)
+  const db = new DatabaseSync(join(root, 'User Data/Default/History'))
+  try {
+    db.exec('ALTER TABLE downloads ADD COLUMN end_time INTEGER')
+    db.prepare('UPDATE downloads SET end_time=?').run(chromiumTime(base))
+  } finally {
+    db.close()
+  }
+  for (let i = 1; i <= count; i++) {
+    const file = join(folder, 'Study ' + i + '.pdf')
+    await writeFile(file, Buffer.alloc(1300, i))
+    await utimes(file, base / 1000, base / 1000)
+  }
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const receipt = modal(d)
+  await expect(receipt.getByText('Your Spaces are ready')).toBeVisible()
+  await receipt.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  await folderPicker(d, folder)
+  await receipt.getByRole('button', { name: /^Reconnect Downloads/ }).click()
+  await expect(receipt.getByRole('checkbox')).toHaveCount(60)
+  await d.snap(info.outputPath('switch-many-downloads.png'))
+  await button(d, 'Show more downloads').click()
+  await expect(receipt.getByRole('checkbox')).toHaveCount(count)
+  const search = receipt.getByLabel('Find a download')
+  await search.fill('STUDY 8')
+  await expect(receipt.getByRole('checkbox')).toHaveCount(10)
+  await button(d, 'Select All Results').click()
+  await expect(receipt.getByText('10 of 88 selected')).toBeVisible()
+  await button(d, 'Reconnect Selected').click()
+  await expect(receipt.getByRole('status')).toContainText('10 downloads reconnected')
+  const rows = await d.page.evaluate(
+    async () => (await window.arc.request('downloadPage', { profiles: [], query: 'Study' })).items,
+  )
+  const linked = rows.filter((r) => r.path)
+  expect(linked).toHaveLength(10)
+  expect(linked.every((r) => r.name.startsWith('Study 8') && r.arcDownload?.linked)).toBe(true)
+  expect(rows.filter((r) => r.imported)).toHaveLength(78)
+})
+
+test('Switch can keep Profile bookmark folders without duplicating them in the sidebar, even without links', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Bookmarks on Mac')
+  writeArcFolder(root)
+  const backup = join(root, 'User Data', 'Default', 'Bookmarks')
+  const original = JSON.stringify({
+    roots: {
+      bookmark_bar: {
+        name: 'Lesezeichenleiste',
+        children: [{ name: 'Next trip', children: [{ name: 'Hotels', children: [] }] }],
+      },
+      other: { name: 'Sonstiges', children: [{ name: 'Archive', children: [] }] },
+    },
+  })
+  await writeFile(backup, original)
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const studio = dialog.getByRole('checkbox', { name: /Studio/ })
+  await expect(studio).toBeChecked()
+  await studio.click()
+  await button(d, 'Continue').click()
+  const pin = dialog.getByRole('checkbox', { name: /Pin a copy of my bookmarks/ })
+  await expect(pin).toBeChecked()
+  await pin.click()
+  await expect(pin).not.toBeChecked()
+  await d.snap(info.outputPath('switch-bookmark-folders.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const data = await d.snapshot()
+  expect(
+    Object.values(data.items).filter((item) => item.kind === 'folder' && item.name === 'Bookmarks'),
+  ).toHaveLength(0)
+  await d.restart()
+  await d.open('arc://bookmarks')
+  const view = d.page.locator('.web-bookmarks')
+  await expect(view.getByRole('option', { name: 'Next trip' })).toBeVisible()
+  await view.getByRole('option', { name: 'Next trip' }).dblclick()
+  await expect(view.getByRole('option', { name: 'Hotels' })).toBeVisible()
+  await view.getByRole('treeitem', { name: 'Other bookmarks' }).click()
+  await expect(view.getByRole('option', { name: 'Archive' })).toBeVisible()
+  expect(await readFile(backup, 'utf8')).toBe(original)
+})
+
+test('Switch restores bookmark icons offline after declining History and a pinned copy', async ({
+  desktop: d,
+}) => {
+  const hits: string[] = []
+  const server = createServer((req, res) => {
+    hits.push(req.url ?? '')
+    res.writeHead(204)
+    res.end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const url = origin + '/notes'
+    const source = join(d.profile, 'Bookmarks with icons')
+    writeArcFolder(source)
+    const { saved } = addWebsiteIcons(source)
+    const bookmarks = join(source, 'User Data', 'Default', 'Bookmarks')
+    const original = (await readFile(bookmarks, 'utf8')).replace('https://notes.example/reading', url)
+    await writeFile(bookmarks, original)
+    const icons = new DatabaseSync(join(source, 'User Data', 'Default', 'Favicons'))
+    icons
+      .prepare('UPDATE icon_mapping SET page_url=? WHERE page_url=?')
+      .run(url, 'https://notes.example/reading')
+    icons.close()
+    await folderPicker(d, source)
+    await d.page.getByLabel('Continue', { exact: true }).click()
+    await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+    await button(d, 'Choose Arc Folder…').click()
+    const dialog = modal(d)
+    await dialog.getByRole('checkbox', { name: /Studio/ }).click()
+    await button(d, 'Continue').click()
+    for (const option of [/Pin a copy of my bookmarks/, /Browsing history/]) {
+      const box = dialog.getByRole('checkbox', { name: option })
+      await expect(box).toBeChecked()
+      await box.click()
+    }
+    await expect(dialog.getByRole('checkbox', { name: /Website icons/ })).toBeChecked()
+    await button(d, 'Start Switch').click()
+    await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+    await button(d, 'Done').click()
+    await expect(dialog).toHaveCount(0)
+    await d.restart()
+    await d.open('arc://bookmarks')
+    const row = d.page.getByRole('option', { name: 'Field notes' })
+    const icon = row.locator('img')
+    await expect(icon).toHaveAttribute('src', saved)
+    await expect.poll(() => icon.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(32)
+    await row.click()
+    await d.page.keyboard.press('Delete')
+    await expect(row).toHaveCount(0)
+    await d.page.locator('.web-bookmarks').getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(icon).toHaveAttribute('src', saved)
+    expect(hits).toEqual([])
+    expect(await readFile(bookmarks, 'utf8')).toBe(original)
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('Switch shows the saved membership cutout and title before consent and restores the design in Account', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Card on Mac')
+  writeArcFolder(root)
+  const card = join(root, 'StorableMembershipCard.json')
+  const original = JSON.stringify({
+    shapeName: 'Shape2',
+    paletteNumber: 4,
+    title: 'The Rambler',
+    createdAt: '2023-02-01',
+    name: 'Original Name',
+  })
+  await writeFile(card, original)
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await expect(dialog.getByRole('checkbox', { name: /Studio/ })).toBeChecked()
+  await button(d, 'Continue').click()
+  const pick = dialog.getByRole('checkbox', { name: /Membership card/ })
+  await expect(pick).not.toBeChecked()
+  await pick.click()
+  await expect(dialog.locator('.switch-member')).toHaveText('Leaf · Pool · The Rambler')
+  await d.snap(info.outputPath('switch-membership.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await dialog.locator('summary').filter({ hasText: 'What was copied' }).click()
+  await expect(dialog.getByText('Membership card (1)', { exact: true })).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  expect(await readFile(card, 'utf8')).toBe(original)
+  await d.restart()
+  const next = d.app.waitForEvent('window')
+  await d.page.evaluate(() => window.arc.request('openWindow', { mode: 'settings', section: 'Account' }))
+  const page = await next
+  const face = page.getByRole('img', { name: /Membership Card, Arc Member, The Rambler/ })
+  await expect(face).toBeVisible()
+  await expect(face).not.toHaveAttribute('aria-label', /February 1, 2023/)
+  await expect(page.locator('.member-light.cutout')).toHaveCSS('width', '208px')
+  const edit = page.getByRole('button', { name: 'Edit Name…' })
+  await edit.click()
+  await expect(page.getByLabel('Card design')).toHaveValue('Leaf')
+  await expect(page.getByRole('button', { name: 'Pool' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByLabel('Display Name', { exact: true }).fill('Mara Ito')
+  await page.getByLabel('Date joined').fill('2023-02-01')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(
+    page.getByRole('img', { name: /Mara Ito, The Rambler, joined February 1, 2023/ }),
+  ).toBeVisible()
+  await page.mouse.move(2, 118)
+  await page.screenshot({ path: info.outputPath('member-restored.png') })
+})
+test('Switch offers additional Arc settings one at a time and only applies the checked changes', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'More settings')
+  writeArcFolder(root)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const original = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+  <key>account</key><string>Private field</string>
+  <key>modalEnabled</key><false/>
+  <key>disableShiftClickToOpenLinksInModal</key><true/>
+  <key>themeToCSSSharingAllowed</key><true/>
+  <key>arcMaxAutoOptInEnabled</key><true/>
+  <key>gptSiteSearchEnabled</key><true/>
+  <key>instantLinksEnabled</key><true/>
+  <key>renamePinnedTabsEnabled</key><true/>
+  <key>renameDownloadsEnabled</key><true/>
+  <key>hoverCardsEnabled</key><true/>
+  <key>globalLittleBrowserHotkeyEnabled</key><true/>
+  </dict></plist>`
+  await writeFile(plist, original)
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await expect(dialog.getByRole('checkbox', { name: /Studio/ })).toBeChecked()
+  await button(d, 'Continue').click()
+  const more = dialog.getByRole('region', { name: 'Additional Arc settings' })
+  const pick = (name: RegExp) => more.getByRole('checkbox', { name })
+  await expect(dialog).not.toContainText('Private field')
+  await expect(more).toContainText('Estimated from an older setting')
+  await expect(more.getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await expect(pick(/Tidy Downloads/)).not.toBeChecked()
+  await expect(pick(/Instant Links/)).not.toBeChecked()
+  await expect(pick(/Automatically enable new Max features/)).not.toBeChecked()
+  await expect(pick(/Share Space colors/)).not.toBeChecked()
+  await pick(/Tidy Tab Titles/).click()
+  await pick(/ChatGPT in the Command Bar/).click()
+  await more.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await d.snap(info.outputPath('switch-additional.png'))
+  expect((await d.snapshot()).settings).toMatchObject({ chatGPT: false, tidyTitles: false })
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const expected = {
+    peek: false,
+    shiftPeek: true,
+    tidyTitles: true,
+    chatGPT: true,
+    shareTheme: false,
+    instantLinks: false,
+    hoverCards: false,
+    tidyDownloads: false,
+    maxAutoOptIn: false,
+  }
+  expect((await d.snapshot()).settings).toMatchObject(expected)
+  await d.restart()
+  expect((await d.snapshot()).settings).toMatchObject(expected)
+  expect(await readFile(plist, 'utf8')).toEqual(original)
 })

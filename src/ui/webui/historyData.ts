@@ -6,12 +6,10 @@ const empty: HistoryPageResults = { entries: [], total: 0 }
 const limit = 125
 export function useHistoryData(
   profileId: string,
-  text: string,
-  site: string | undefined,
+  query: string,
   reload: number | undefined,
   enabled: boolean,
 ) {
-  const query = site ? '' : text
   const [result, display] = useState(empty)
   const [loading, load] = useState(true)
   const [revision, refresh] = useState(0)
@@ -47,7 +45,7 @@ export function useHistoryData(
     page(0)
     display(empty)
     load(true)
-  }, [profileId, query, site, reload, enabled])
+  }, [profileId, query, reload, enabled])
 
   useEffect(() => {
     if (!enabled) return
@@ -63,7 +61,6 @@ export function useHistoryData(
         const data = await request('visits', {
           profileId,
           query,
-          site,
           limit: Math.min(500, target - cursor),
           offset: cursor,
         })
@@ -97,7 +94,7 @@ export function useHistoryData(
       clearTimeout(timer)
       generation.current++
     }
-  }, [profileId, query, site, offset, reload, revision, enabled])
+  }, [profileId, query, offset, reload, revision, enabled])
 
   useEffect(() => {
     if (!enabled || !sentinel.current || loading || result.entries.length >= result.total) return

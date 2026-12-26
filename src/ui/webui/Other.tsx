@@ -139,6 +139,9 @@ export function Other(props: SectionProps) {
               icon={CircleUserRound}
               action={() => go('manageProfile')}
             />
+            <Jump label="Bookmark manager" action={() => openURL('arc://bookmarks')}>
+              <ExternalLink size={17} />
+            </Jump>
             <Jump label="Import bookmarks and settings" action={() => execute('import')} />
             <Jump label="Export bookmarks as HTML" action={() => void exportFile('html')} />
             <Jump label="Privacy and security" action={() => go('privacy')} />

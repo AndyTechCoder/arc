@@ -25,7 +25,7 @@ import {
   MAX_FAVORITES,
 } from '../../shared/workspace'
 import { suggestRoutes, importRoutes, type RoutePlan } from '../../shared/arcRoutes'
-import { importInto } from '../../shared/transfer'
+import { importInto, type ImportItem } from '../../shared/transfer'
 import { chooseEngine, setSearchActive, upsertSearch, validateSearch } from '../../shared/search'
 import type { Download, ID, Workspace } from '../../shared/types'
 import { mergeArchive } from '../arcArchive'
@@ -36,6 +36,7 @@ import { restoreLayouts } from './windows'
 import { sourcePageKey } from './tabBindings'
 import type { ImportedNavigation } from '../navigation'
 
+type StagedBookmarks = { items: ImportItem[]; icons?: ReadonlyMap<string, string> }
 export type StagedSwitch = {
   data: Workspace
   report: SwitchReport
@@ -43,8 +44,10 @@ export type StagedSwitch = {
   activity: TabActivity[]
   downloads: Download[]
   navigation: ImportedNavigation[]
+  bookmarks: Map<ID, StagedBookmarks>
   routes?: RoutePlan
   settings: SourcePlan['settings']
+  card?: SourcePlan['preview']['card']
   keys?: SourcePlan['keys']
   setup: boolean
   windows: ReturnType<typeof restoreLayouts>
@@ -71,6 +74,7 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
       switchCategories.map(([k]) => k),
     ) ||
     typeof choice.reopen !== 'boolean' ||
+    (choice.pinBookmarks !== undefined && typeof choice.pinBookmarks !== 'boolean') ||
     (choice.otherWindows !== undefined && typeof choice.otherWindows !== 'boolean')
   )
     throw new SwitchError('Review the selected Profiles and categories again.')
@@ -80,6 +84,11 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
     : []
   if (choice.boostTarget !== undefined && !choice.profiles.includes(choice.boostTarget))
     throw new SwitchError('Choose a selected Profile for your Boosts.')
+  if (
+    choice.optional !== undefined &&
+    !only(choice.optional, Object.keys(plan.preview.optional?.values ?? {}))
+  )
+    throw new SwitchError('Review the additional Arc settings again.')
   if (choice.defaultSearchProfiles !== undefined && !only(choice.defaultSearchProfiles, candidates))
     throw new SwitchError('Review the selected search engines again.')
   if (plan.detached.length) {
@@ -173,12 +182,14 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   const activity: TabActivity[] = []
   const downloads: Download[] = []
   const navigation: ImportedNavigation[] = []
+  const bookmarks = new Map<ID, StagedBookmarks>()
   const destinations = new Map<ID, SwitchDestination>()
   const spaces = new Map(selected.flatMap((p) => p.spaces.map((space) => [space, p] as const)))
   const targetIds = new Map(
     selected.flatMap((p) => p.spaces.map((s, i) => [s, p.summary.spaces[i].id] as const)),
   )
   const folders = new Map<string, ID>()
+  const todayGroups = new Map<string, ID>()
   const mapped = new Map<string, { id: ID; profile: ID; page?: ID }>()
   const links = new Map<ID, { source: string; profile: ID }>()
   const selectedTabs = new Map<ID, { id: ID; when: number }>()
@@ -245,6 +256,11 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       counts,
       extensions: use('extensions') ? p.profile.extensions : [],
     }
+    if (use('bookmarks') && p.bookmarks?.pinned.length)
+      bookmarks.set(p.id, {
+        items: p.bookmarks.pinned,
+        icons: use('icons') ? p.tables.icons : undefined,
+      })
     destinations.set(p.id, destination)
     report.profiles.push(destination)
     if (use('commands') && p.choices.length) choices.set(p.id, p.choices)
@@ -271,6 +287,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       target.id,
       (source, id) => {
         const tab = tabById(data, id)!
+        if (source.todayGroup && tab.todayGroup && use('layout'))
+          todayGroups.set(itemKey(source.todayGroup.id), tab.todayGroup.id)
         let latest = 0,
           explicit = false
         for (const raw of source.sourceIds ?? []) {
@@ -345,7 +363,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     }
     for (const tab of space.pinned) importer.add(tab, 'pinned')
     for (const tab of space.today) importer.add(tab, 'today')
-    if (first && use('bookmarks') && p.bookmarks?.pinned.length)
+    if (first && use('bookmarks') && choice.pinBookmarks !== false && p.bookmarks?.pinned.length)
       importer.add({ type: 'group', name: 'Bookmarks', children: p.bookmarks.pinned }, 'pinned')
     dest.pages += importer.count()
     if (space.arcSpaceId && use('layout')) target.collapsed = plan.layout.collapsed.has(space.arcSpaceId)
@@ -415,7 +433,15 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   }
   if (use('media'))
     data.media = plan.captures.filter((c) => destinations.has(c.data.profileId)).map((c) => c.data)
-  const windows = restoreLayouts(data, frames, report.spaceId, choice.reopen, mapped, folders)
+  const windows = restoreLayouts(
+    data,
+    frames,
+    report.spaceId,
+    choice.reopen,
+    mapped,
+    folders,
+    todayGroups,
+  )
   if (frames.length > 0) {
     report.layout = plan.layout.layout
     if (frames.length > windows.length)
@@ -424,8 +450,12 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       )
   }
   report.counts = countSwitch(report.profiles.map((v) => v.counts))
+  const card = use('card') ? plan.preview.card : undefined
+  if (card) report.counts.card = 1
   if (use('previews') && Object.keys(plan.previews).length)
     report.counts.previews = Object.keys(plan.previews).length
+  const optional: SourcePlan['settings'] = {}
+  for (const key of choice.optional ?? []) optional[key] = plan.preview.optional!.values[key]
   numberUnnamedSpaces(data.spaces)
   validateWorkspace(data)
   return {
@@ -435,12 +465,15 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     activity: latestActivity(activity),
     downloads,
     navigation,
+    bookmarks,
     windows,
     routes: use('routes') ? plan.routes : undefined,
     keys: use('shortcuts') ? plan.keys : undefined,
+    card,
     settings: {
       ...(use('preferences') ? plan.settings : {}),
       ...(use('previews') ? plan.previews : {}),
+      ...optional,
     },
     setup: plan.preview.setup,
   }
@@ -500,6 +533,8 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
     settings: {
       ...current.settings,
       ...settings,
+      ...(bundle.card && { memberDesign: bundle.card.design }),
+      ...(bundle.card?.title && { memberNickname: bundle.card.title }),
       portrait: { ...current.settings.portrait, ...settings.portrait },
       shortcuts: { ...current.settings.shortcuts },
       priorities: { ...current.settings.priorities },
@@ -535,9 +570,9 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
   if (keys) {
     // A global action is bound separately in macOS. Leave it unchanged.
     const incoming = { ...keys, shortcuts: { ...keys.shortcuts } }
-    if (current.settings.globalLittle && incoming.shortcuts.little) {
+    if ((current.settings.globalLittle || next.settings.globalLittle) && incoming.shortcuts.little) {
       delete incoming.shortcuts.little
-      report.skipped.push('Little Arc already uses a global shortcut. Change it in Settings.')
+      report.skipped.push('Little Arc uses a global shortcut. Change its key in Settings.')
     }
     report.counts.shortcuts = applyShortcuts(next.settings, incoming)
     const skipped = keys.labels.length - report.counts.shortcuts

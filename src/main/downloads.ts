@@ -24,8 +24,15 @@ import { chosenDownload, holdDownload, type DownloadTarget } from './downloadHol
 import { claimExtensionDownload } from './extensionDownloadRequest'
 import { launches } from './guestInfo'
 import { archiveVersion } from './archiveResources'
-import { downloadName, fileStamp, moveDownload, nameInput, type NameInput } from './downloadRename'
-import type { BigIntStats } from 'node:fs'
+import {
+  downloadName,
+  fileStamp,
+  retainDownload,
+  moveDownload,
+  nameInput,
+  type NameInput,
+  type DownloadReference,
+} from './downloadRename'
 import { setTimeout as wait } from 'node:timers/promises'
 import { broadcast, fromGuest, send, windows, type WindowContext } from './windows'
 import { trayDragImage } from './trayDrag'
@@ -390,8 +397,14 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
 const pendingNames = new Set<ID>()
 const reversible = new Map<
   ID,
-  { ctx: WindowContext; original: string; path: string; stamp: BigIntStats }
+  { ctx: WindowContext; original: string; path: string; reference: DownloadReference }
 >()
+function expireName(id: ID) {
+  const pending = reversible.get(id)
+  if (!pending) return
+  reversible.delete(id)
+  void pending.reference.handle.close().catch(() => {})
+}
 const inUse = (path: string) => Array.from(running.values()).some(({ data }) => data.path === path)
 function record(ctx: WindowContext, data: Download, path: string) {
   const updated = { ...data, name: basename(path), path }
@@ -407,42 +420,54 @@ async function finishDownload(
   open?: Transfer['open'],
 ) {
   const { id, path, profileId } = data
-  const stamp = await fileStamp(path, data.bytes)
-  if (!stamp || ctx.library.download(id)?.path !== path) return
-  data.fileVersion = archiveVersion(stamp)
-  ctx.library.saveDownload(data)
-  if (open && open.path === path && !open.ctx.window.isDestroyed()) {
-    // A one-shot choice belongs to this exact transfer, never the source
-    // site or a future file with the same name. Preserve the chosen name.
-    try {
-      const current = await checkDownload(open.ctx, data)
-      if (!openableDownload(data) || current.mode & 0o111n || (await shell.openPath(path)))
-        throw Error('Could not open this download.')
-    } catch {
-      if (!open.ctx.window.isDestroyed()) send(open.ctx, 'toast', 'Could not open this download.')
+  const reference = input && !open ? await retainDownload(path, data.bytes) : undefined
+  let retained = false
+  try {
+    const stamp = reference?.stamp ?? (await fileStamp(path, data.bytes))
+    if (!stamp || ctx.library.download(id)?.path !== path) return
+    data.fileVersion = archiveVersion(stamp)
+    ctx.library.saveDownload(data)
+    if (open && open.path === path && !open.ctx.window.isDestroyed()) {
+      // A one-shot choice belongs to this exact transfer, never the source
+      // site or a future file with the same name. Preserve the chosen name.
+      try {
+        const current = await checkDownload(open.ctx, data)
+        if (!openableDownload(data) || current.mode & 0o111n || (await shell.openPath(path)))
+          throw Error('Could not open this download.')
+      } catch {
+        if (!open.ctx.window.isDestroyed()) send(open.ctx, 'toast', 'Could not open this download.')
+      }
+      return
     }
-    return
+    if (!input || !reference) return
+    const valid = () =>
+      pendingNames.has(id) &&
+      !ctx.window.isDestroyed() &&
+      canUseMax(ctx, 'tidyDownloads') &&
+      ctx.store.data.profiles.some((p) => p.id === profileId) &&
+      ctx.library.download(id)?.path === path
+    if (!valid()) return
+    const filename = downloadName(input, await onDevice('filename', input, valid))
+    if (!filename || !valid()) return
+    const delay = Math.max(data.started + 2600, landing) - Date.now()
+    if (delay > 0) await wait(delay)
+    if (!valid()) return
+    const result = await moveDownload(path, reference, filename, valid, inUse)
+    if (!result || ctx.library.download(id)?.path !== path) return
+    record(ctx, data, result.path)
+    if (!result.reference || ctx.window.isDestroyed()) return
+    reversible.set(id, { ctx, original: path, path: result.path, reference: result.reference })
+    retained = true
+    setTimeout(() => expireName(id), 15_000).unref()
+    send(ctx, 'downloadRenamed', {
+      id,
+      profileId,
+      original: basename(path),
+      name: basename(result.path),
+    })
+  } finally {
+    if (reference && !retained) await reference.handle.close()
   }
-  if (!input) return
-  const valid = () =>
-    pendingNames.has(id) &&
-    !ctx.window.isDestroyed() &&
-    canUseMax(ctx, 'tidyDownloads') &&
-    ctx.store.data.profiles.some((p) => p.id === profileId) &&
-    ctx.library.download(id)?.path === path
-  if (!valid()) return
-  const filename = downloadName(input, await onDevice('filename', input, valid))
-  if (!filename || !valid()) return
-  const delay = Math.max(data.started + 2600, landing) - Date.now()
-  if (delay > 0) await wait(delay)
-  if (!valid()) return
-  const result = await moveDownload(path, stamp, filename, valid, inUse)
-  if (!result || ctx.library.download(id)?.path !== path) return
-  record(ctx, data, result.path)
-  if (!result.stamp || ctx.window.isDestroyed()) return
-  reversible.set(id, { ctx, original: path, path: result.path, stamp: result.stamp })
-  setTimeout(() => reversible.delete(id), 15_000).unref()
-  send(ctx, 'downloadRenamed', { id, profileId, original: basename(path), name: basename(result.path) })
 }
 
 // Only the initiating window can undo, once. The renderer never specifies
@@ -451,19 +476,24 @@ export async function revertDownloadName(ctx: WindowContext, id: ID) {
   const pending = reversible.get(id)
   if (!pending || pending.ctx !== ctx) return false
   reversible.delete(id)
-  const { path, original, stamp } = pending
-  const data = ctx.library.download(id)
-  const valid = () => !ctx.window.isDestroyed() && ctx.library.download(id)?.path === path
-  if (!data || !valid()) return false
-  const result = await moveDownload(path, stamp, basename(original), valid, inUse, true)
-  if (!result || !valid()) return false
-  record(ctx, data, result.path)
-  return true
+  const { path, original, reference } = pending
+  try {
+    const data = ctx.library.download(id)
+    const valid = () => !ctx.window.isDestroyed() && ctx.library.download(id)?.path === path
+    if (!data || !valid()) return false
+    const result = await moveDownload(path, reference, basename(original), valid, inUse, true)
+    if (!result || !valid()) return false
+    record(ctx, data, result.path)
+    return true
+  } finally {
+    await reference.handle.close()
+  }
 }
 
 export async function downloadFile(data: Download) {
   const stamp = !data.imported && data.path ? await fileStamp(data.path) : undefined
   if (!stamp) return 'missing' as const
+  if (data.arcDownload?.linked && (!data.fileVersion || stamp.mode & 0o111n)) return 'changed' as const
   if (data.fileVersion && archiveVersion(stamp) !== data.fileVersion) return 'changed' as const
   return stamp
 }
@@ -480,6 +510,20 @@ export async function checkDownload(ctx: WindowContext, data: Download) {
   return stamp
 }
 
+export function browsingCounts(ctx: WindowContext, profile: ID, since: number) {
+  return ctx.library.browsingCounts(profile, since, [...running.keys()])
+}
+
+export function forgetDownloads(ctx: WindowContext, profile: ID, since: number) {
+  const ids = ctx.library.forgetDownloads(profile, since, [...running.keys()])
+  if (!ids.length) return
+  for (const id of ids) {
+    pendingNames.delete(id)
+    expireName(id)
+  }
+  broadcast(ctx.store, 'removeDownload', ids)
+}
+
 export async function controlDownload(
   ctx: WindowContext,
   id: ID,
@@ -489,7 +533,7 @@ export async function controlDownload(
   const data = ctx.library.download(id)
   if (!data || !ctx.store.data.profiles.some((p) => p.id === data.profileId)) return
   if (['open', 'show', 'drag', 'remove'].includes(action)) pendingNames.delete(id)
-  if (action === 'remove') reversible.delete(id)
+  if (action === 'remove') expireName(id)
   const transfer = running.get(id)
   const item = transfer?.item
   switch (action) {
@@ -522,12 +566,18 @@ export async function controlDownload(
       break
     case 'show':
       if (data.path && !data.imported) {
+        if (data.arcDownload?.linked) await checkDownload(ctx, data)
         const part = data.path + '.crdownload'
         shell.showItemInFolder(item && existsSync(part) ? part : data.path)
       }
       break
     case 'open':
-      if (data.state !== 'completed' || !data.path) return
+      if (data.state !== 'completed' || !data.path || data.imported) return
+      if (data.arcDownload?.linked && !openableDownload(data)) {
+        await checkDownload(ctx, data)
+        shell.showItemInFolder(data.path)
+        return
+      }
       if (
         /\.(?:exe|app|dmg|pkg|bat|cmd|com|msi|sh|command|desktop|js|mjs|ps1|vbs|run|appimage)$/i.test(
           data.path,
@@ -683,7 +733,11 @@ function saveTray(ctx: WindowContext, profileId: ID, prefs: FolderPreferences) {
   ctx.library.put('tray-' + profileId, prefs)
   for (const frame of windows.values()) {
     if (frame.library !== ctx.library) continue
-    if (trays.get(frame)?.profileId === profileId) closeTray(frame)
+    const live = trays.get(frame)
+    if (live?.profileId === profileId) {
+      if (prefs.enabled) live.folder.hide(new Set(prefs.hidden))
+      else closeTray(frame)
+    }
     send(frame, 'recentFolderChanged', profileId)
   }
 }

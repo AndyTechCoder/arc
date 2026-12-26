@@ -46,8 +46,13 @@ export function switcherIndex(count: number, direction: number, previous?: numbe
   const start = previous ?? (direction < 0 ? 0 : -1)
   return (start + direction + count) % count
 }
-export function switcherSize(count: number, windowWidth: number, windowHeight: number) {
-  const width = 31 + count * 182
+export function switcherSize(
+  count: number,
+  windowWidth: number,
+  windowHeight: number,
+  pixelRatio: number,
+) {
+  const width = 31 + count * 182 + (count === 2 && pixelRatio >= 1.5 ? 0.5 : 0)
   const scale = Math.min(1, (windowWidth - 24) / width, (windowHeight - 24) / 190)
   return {
     scale,

@@ -34,7 +34,7 @@ async function manager(d: Desktop, profileId: string, allowed = true, worker = f
     name,
     version: '1.0',
     permissions: allowed ? ['downloads'] : [],
-    options_page: 'options.html',
+    options_ui: { page: 'options.html', open_in_tab: false },
     background: worker ? { service_worker: 'worker.js' } : undefined,
   }
   await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest))
@@ -387,4 +387,34 @@ test('an extension cannot publish a file from a different origin after the user 
   expect(result).toBe('declined')
   expect(await readFile(output, 'utf8')).toBe('Keep this text')
   expect(await search(options)).toEqual([])
+})
+
+test('deleting download history notifies the manager once and leaves a live transfer running', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    const profileId = (await d.snapshot()).profiles[0].id
+    const { options } = await manager(d, profileId)
+    await d.guestClick('#file')
+    await expect
+      .poll(() => search(options))
+      .toMatchObject([{ state: 'in_progress', bytesReceived: 64000 }])
+    const [{ id }] = await search(options)
+    const remove = () =>
+      d.page.evaluate(
+        (profileId) => window.arc.request('clear', { profileId, kinds: ['downloads'] }),
+        profileId,
+      )
+    await remove()
+    expect(await search(options, id)).toMatchObject([{ state: 'in_progress' }])
+    finish()
+    await expect.poll(() => search(options, id)).toMatchObject([{ state: 'complete', fileSize: 160000 }])
+    await remove()
+    await remove()
+    await expect
+      .poll(async () => (await events(options)).filter(([kind]: [string]) => kind === 'erased'))
+      .toEqual([['erased', id]])
+    expect(await search(options, id)).toEqual([])
+    expect((await readFile(join(d.profile, 'Guide.txt'))).length).toBe(160000)
+  })
 })

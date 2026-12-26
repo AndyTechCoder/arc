@@ -2,12 +2,14 @@ import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'nod
 import { localFile } from '../shared/localFile'
 import { downloadMatches, type DownloadPage, type DownloadQuery } from '../shared/downloads'
 import { hostOf, searchOrigin } from '../shared/urls'
+import { webSearch } from '../shared/webUI'
 import type { ChosenFile } from './fileReader'
 import type { SavedResources } from './archiveResources'
 import { maxDefaults } from '../shared/max'
 import { localDay } from '../shared/membership'
 import type { VisitKind } from '../shared/historyImport'
 import { VisitLog } from './visits'
+import { BookmarkStore } from './bookmarks'
 import { historySearch, prepareSearch, type SearchQuery } from './historySearch'
 import { historyAnswer, type HistoryRequest } from './extensionHistoryQuery'
 import { HistoryReader } from './historyReader'
@@ -278,6 +280,12 @@ export class WorkspaceStore {
   }
 }
 
+const finished =
+  "json_valid(payload) AND json_extract(payload,'$.state') IN ('completed','cancelled','interrupted')"
+// A final write to disk can outlive the last Chromium progress event.
+const clearable = `profile=? AND started>=? AND ${finished}
+  AND id NOT IN (SELECT value FROM json_each(?))`
+
 export class LibraryDB {
   private db: DatabaseSync
   private reader?: HistoryReader
@@ -289,6 +297,7 @@ export class LibraryDB {
   private file?: string
   readonly firstDay?: string
   readonly visits: VisitLog
+  readonly bookmarks: BookmarkStore
   constructor(directory?: string) {
     this.file = directory ? join(directory, 'Library.sqlite') : undefined
     this.db = new DatabaseSync(this.file ?? ':memory:')
@@ -304,6 +313,7 @@ export class LibraryDB {
       CREATE INDEX IF NOT EXISTS history_date ON history(profile,lastVisit DESC);
       CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY, profile TEXT, started INTEGER, payload TEXT);
       CREATE INDEX IF NOT EXISTS ordered_downloads ON downloads(started DESC,id DESC);
+      CREATE INDEX IF NOT EXISTS finished_downloads ON downloads(profile,started) WHERE ${finished};
       CREATE TABLE IF NOT EXISTS downloadNumbers(number INTEGER PRIMARY KEY AUTOINCREMENT, download TEXT UNIQUE NOT NULL);
       CREATE TABLE IF NOT EXISTS savedPages(download TEXT PRIMARY KEY, profile TEXT, document TEXT, payload TEXT);
       CREATE INDEX IF NOT EXISTS saved_documents ON savedPages(profile,document);
@@ -336,6 +346,7 @@ export class LibraryDB {
     prepareSearch(this.db)
     prepareActions(this.db)
     this.visits = new VisitLog(this.db)
+    this.bookmarks = new BookmarkStore(this.db)
     if (this.file && this.db.prepare('SELECT 1 FROM history LIMIT 1 OFFSET 4096').get()) {
       this.reader = new HistoryReader(this.file, (q) => historySearch(this.db, q))
       this.reader.start()
@@ -355,6 +366,9 @@ export class LibraryDB {
   // Learn from a selection, never from a keystroke alone. An exact query
   // lookup only influences a row that independently matches this search.
   recordPick(profile: ID, query: string, choice: string, now = Date.now()) {
+    // Editable local search addresses belong only to a window's Back list.
+    // Even a hashed input would otherwise retain its plain-text destination.
+    if ([query, choice].some((value) => webSearch(value.trim().replace(/^chrome:/i, 'arc:')))) return
     recordAction(this.db, profile, choice, now)
     if (!query.trim() || query.length > 128 || !choice || choice.length > 2048) return
     this.db
@@ -453,7 +467,8 @@ export class LibraryDB {
   }
 
   search(windowId: number, args: SearchQuery) {
-    if (!this.file || !args.ranked || !args.query?.trim()) return historySearch(this.db, args)
+    if (!this.file || (!args.keywordOrigin && (!args.ranked || !args.query?.trim())))
+      return historySearch(this.db, args)
     // Small profiles can return in less time than a thread round trip.
     if (!this.reader) {
       const large = this.db
@@ -620,6 +635,7 @@ export class LibraryDB {
 
   clearProfile(id: ID) {
     forgetSwitch(this, id)
+    this.bookmarks.clear(id)
     this.db.prepare('DELETE FROM littleProfiles WHERE profile=?').run(id)
     this.visits.watch(id)
     this.removeHistory(id)
@@ -637,7 +653,16 @@ export class LibraryDB {
     this.put('panel-action-' + id, {})
     this.put('extension-history-' + id, {})
     this.put('extension-topSites-' + id, {})
+    this.put('extension-bookmarks-' + id, {})
+    this.put('extension-omnibox-' + id, {})
+    // Content restrictions have one record per package. Match the entire
+    // Profile prefix before a fixed-width extension ID, even for imported
+    // identifiers containing dashes or SQL wildcard characters.
+    this.db
+      .prepare('DELETE FROM prefs WHERE substr(key,1,length(key)-32)=?')
+      .run('extension-content-' + id + '-')
     this.put('extension-menus-' + id, {})
+    this.put('extension-pages-' + id, [])
     this.put('store-updates-' + id, {})
     this.put('directory-' + id, '')
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('tray-' + id)
@@ -674,6 +699,45 @@ export class LibraryDB {
       throw error
     }
   }
+  // Linking is a change to an imported history row, not a transfer.
+  // Never recreate a row removed since the user reviewed it, allocate
+  // a Chromium transfer ID or send a local path to extension listeners.
+  updateArcFiles(changes: { before: Download; after: Download }[]) {
+    const changed: Download[] = []
+    const update = this.db.prepare(
+      'UPDATE downloads SET payload=? WHERE id=? AND profile=? AND payload=?',
+    )
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const { before, after } of changes) {
+        if (
+          before.id !== after.id ||
+          before.profileId !== after.profileId ||
+          before.started !== after.started ||
+          before.mime !== undefined ||
+          after.mime !== undefined ||
+          !(
+            (before.imported && after.arcDownload?.linked) ||
+            (before.arcDownload?.linked && after.imported)
+          )
+        )
+          throw Error('Invalid imported download change.')
+        const result = update.run(
+          JSON.stringify(after),
+          before.id,
+          before.profileId,
+          JSON.stringify(before),
+        )
+        if (result.changes) changed.push(after)
+      }
+      this.db.exec('COMMIT')
+      return changed
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   watchDownloads(profile: ID, listener?: (before?: Download, after?: Download) => void) {
     if (listener) this.transfers.set(profile, listener)
     else this.transfers.delete(profile)
@@ -765,6 +829,59 @@ export class LibraryDB {
     return { items }
   }
 
+  browsingCounts(profile: ID, since: number, active: ID[] = []) {
+    const pages = this.db
+      .prepare('SELECT count(*) AS n FROM history WHERE profile=? AND lastVisit>=?')
+      .get(profile, since)
+    const downloads = this.db
+      .prepare('SELECT count(*) AS n FROM downloads WHERE ' + clearable)
+      .get(profile, since, JSON.stringify(active))
+    const saved = this.db
+      .prepare(
+        'SELECT 1 FROM savedPages WHERE profile=? AND EXISTS (SELECT 1 FROM downloads WHERE id=savedPages.download AND ' +
+          clearable +
+          ') LIMIT 1',
+      )
+      .get(profile, profile, since, JSON.stringify(active))
+    return {
+      pages: Number(pages?.n),
+      downloads: Number(downloads?.n),
+      ...(saved ? { hasResources: true } : {}),
+    }
+  }
+
+  // The Library shelf is only the first 500 rows. Use the same timestamp
+  // predicate for the preview and removal, including older imported pages.
+  // Never open, move or delete the downloaded files.
+  forgetDownloads(profile: ID, since: number, active: ID[] = []) {
+    const changed = this.transfers.get(profile)
+    const args = [profile, since, JSON.stringify(active)]
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const notify = changed
+        ? ",CASE WHEN json_type(payload,'$.mime')='text' THEN payload END AS previous"
+        : ''
+      const rows = this.db
+        .prepare('DELETE FROM downloads WHERE ' + clearable + ' RETURNING id' + notify)
+        .all(...args)
+      const ids = rows.map((row) => String(row.id))
+      const gone = JSON.stringify(ids)
+      this.db
+        .prepare('DELETE FROM savedPages WHERE download IN (SELECT value FROM json_each(?))')
+        .run(gone)
+      // Let the extension router look up the original transfer numbers.
+      if (changed) for (const row of rows) if (row.previous) changed(JSON.parse(String(row.previous)))
+      this.db
+        .prepare('DELETE FROM downloadNumbers WHERE download IN (SELECT value FROM json_each(?))')
+        .run(gone)
+      this.db.exec('COMMIT')
+      return ids
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   forgetDownload(id: ID) {
     const previous = this.download(id)
     this.db.prepare('DELETE FROM savedPages WHERE download=?').run(id)
@@ -773,6 +890,13 @@ export class LibraryDB {
     this.db.prepare('DELETE FROM downloadNumbers WHERE download=?').run(id)
   }
 
+  hasMemberPrint() {
+    return !!this.db.prepare('SELECT 1 FROM prefs WHERE key=?').get('member-print')
+  }
+  saveMemberPrint(image: string | null) {
+    if (image) this.put('member-print', image)
+    else this.db.prepare('DELETE FROM prefs WHERE key=?').run('member-print')
+  }
   get<T>(key: string, fallback: T): T {
     const row = this.db.prepare('SELECT value FROM prefs WHERE key=?').get(key)
     return row ? JSON.parse(row.value as string) : fallback

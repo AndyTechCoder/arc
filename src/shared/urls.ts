@@ -1,5 +1,6 @@
 import { webURL } from './webURL'
 import { fileHint, localFile } from './localFile'
+import { optionsId, extensionDocumentId, packageId } from './extensionOptions'
 import { webUIEntry } from './webUI'
 import { getDomain } from 'tldts'
 import type { Bookmark, Profile, Route, SearchEngine, SiteSearch, Workspace } from './types'
@@ -17,7 +18,7 @@ export const ENGINES: Record<SearchEngine, string> = {
 export function documentURL(input: string) {
   // An ordinary window.open() can start synchronously with a blank
   // document, then receive content or a destination from its opener.
-  if (input === 'about:blank') return new URL(input)
+  if (input === 'about:blank' || extensionDocumentId(input)) return new URL(input)
   return webURL(input) ?? (localFile(input) ? URL.parse(input) : null)
 }
 
@@ -69,6 +70,8 @@ export function secureWebOrigin(address: string) {
 export function displayURL(url: string) {
   const file = localFile(url)
   if (file) return file.title
+  if (packageId(url)) return 'Extension page'
+  if (optionsId(url)) return 'Extension options'
   if (isBoostShareURL(url)) return 'Shared Boost'
   if (isShareURL(url)) return 'Shared Links'
   if (url.startsWith('arc://')) return url.replace(/\/$/, '')

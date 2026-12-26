@@ -1,5 +1,7 @@
 import { maxEnabled } from '../../shared/max'
-import { EyeOff, FolderPlus, X } from 'lucide-react'
+import { groupColors } from '../../shared/groupColors'
+import { setGroupFolded } from '../../shared/folderListing'
+import { ChevronRight, EyeOff, FolderPlus, X } from 'lucide-react'
 import { type MouseEvent } from 'react'
 import type { ID, Space, TodayGroup, Workspace } from '../../shared/types'
 import {
@@ -222,6 +224,13 @@ export function ClearTodayButton({
 }
 
 export function GroupHeading({ first, group, spaceId }: { first: ID; group: TodayGroup; spaceId: ID }) {
+  const folded = useUI((s) => s.layout.foldedGroups?.[group.id] === true)
+  function toggle() {
+    update((s) => {
+      if (tabById(s.data, first)?.todayGroup?.id !== group.id) return
+      setGroupFolded(s.layout, group.id, !folded)
+    })
+  }
   function folder() {
     organize('Create Folder', (s) => {
       const space = s.data.spaces.find((x) => x.id === spaceId)
@@ -254,7 +263,17 @@ export function GroupHeading({ first, group, spaceId }: { first: ID; group: Toda
   return (
     <div className="today-group" onContextMenu={context} data-first={first}>
       <span className="truncate" role="heading" aria-level={3}>
-        {group.title}
+        {group.color && (
+          <i
+            aria-hidden
+            className="group-swatch"
+            style={{ backgroundColor: groupColors[group.color] }}
+          />
+        )}
+        <button className="truncate" aria-expanded={!folded} onClick={toggle}>
+          {folded && <ChevronRight size={12} strokeWidth={2.25} aria-hidden />}
+          {group.title}
+        </button>
       </span>
       <IconButton label="Create Folder" onClick={folder}>
         <FolderPlus size={16} />

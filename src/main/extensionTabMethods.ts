@@ -2,6 +2,7 @@ import type { Extension, Session, WebContents } from 'electron'
 import { changeTabWindow, detectTabLanguage, planExtensionMove } from './extensionTabs'
 import { zoomSettings, readZoomMode } from '../shared/extensionZoom'
 import { tabZoom, watchZoomOwners, zoomHost } from './extensionZoom'
+import { bindGroups } from './extensionGroups'
 import { bindHighlights } from './extensionSelection'
 import { guestPreferences } from './guestInfo'
 import { webURL } from '../shared/urls'
@@ -26,7 +27,7 @@ export function bindTabMethods(
   candidates: () => WindowContext[],
   owner: () => WindowContext | undefined,
   change: (guest: WebContents, details: TabChange) => Promise<void>,
-  duplicate: (context: WindowContext, guest: WebContents) => Promise<WebContents>,
+  duplicate: (context: WindowContext, guest: WebContents, caller: Extension) => Promise<WebContents>,
 ) {
   const store = extensionHost(ses)?.ctx?.store
   if (!store) return
@@ -90,6 +91,15 @@ export function bindTabMethods(
   // Indices for the next move must be based on the completed sidebar
   // mutation, including when two requests name different leading tabs.
   let previous = Promise.resolve()
+  function enqueue<T>(job: () => Promise<T>) {
+    const result = previous.then(job)
+    previous = result.then(
+      () => {},
+      () => {},
+    )
+    return result
+  }
+  bindGroups(ses, candidates, owner, change, enqueue)
   addExtensionMethod(ses, 'tabs.move', (extension, ids, options) => {
     const run = async () => {
       const requested = Array.isArray(ids) ? ids : [ids]
@@ -119,16 +129,11 @@ export function bindTabMethods(
       const moved = guests.map((guest) => describe(guest, extension))
       return Array.isArray(ids) ? moved : moved[0]
     }
-    const result = previous.then(run)
-    previous = result.then(
-      () => {},
-      () => {},
-    )
-    return result
+    return enqueue(run)
   })
   addExtensionMethod(ses, 'tabs.duplicate', async (extension, id) => {
     const { guest, context } = liveTab(id)
-    const created = await duplicate(context, guest)
+    const created = await duplicate(context, guest, extension)
     return describe(created, extension)
   })
   return bindHighlights(ses, candidates, owner, change, describe)

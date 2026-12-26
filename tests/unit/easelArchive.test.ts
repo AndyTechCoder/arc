@@ -258,3 +258,98 @@ test('browser, video and unsupported players retain addresses and sizes through 
     board = json(portableBoard(board, new Map())).documents[0]
   }
 })
+
+test('ZIP recovery prefers intact boards, uses the inert viewer data and keeps picture paths local to each board', () => {
+  const image = { frame, content: { type: 'image', src: 'images/local.png' } }
+  const page = (name: string) =>
+    strToU8(
+      '<!doctype html><script id="easel-data" type="application/json">' +
+        JSON.stringify({ title: name, objects: [image] }) +
+        '</script><script src="unused.js"></script>',
+    )
+  const result = zip({
+    'index.html': strToU8('Collection'),
+    'A/easel.json': encoded({ title: 'Original', objects: [] }),
+    'A/index.html': page('Outdated'),
+    'B/easel.json': strToU8('{"objects":'),
+    'B/index.html': page('Recovered'),
+    'B/images/local.png': new Uint8Array([5]),
+    'C/index.html': page('Viewer only'),
+    'C/images/local.png': new Uint8Array([9]),
+    'D/other.html': page('Unused'),
+    '../index.html': page('No'),
+  })
+  assert.deepEqual(
+    result.documents.map((d) => d.title),
+    ['Original', 'Recovered', 'Viewer only'],
+  )
+  assert.deepEqual(
+    result.recovered,
+    result.documents.slice(1).map((d) => d.id),
+  )
+  assert.deepEqual(
+    result.documents.slice(1).map((d) => d.objects[0].href),
+    ['picture:0', 'picture:1'],
+  )
+  assert.deepEqual(
+    result.images.map((b) => b[0]),
+    [5, 9],
+  )
+  assert.equal(result.skipped, 0)
+})
+
+test('viewer recovery needs exactly one Arc JSON data block and never treats executable scripts as boards', () => {
+  const obj = '{"title":"Test","objects":[]}'
+  const element = '<script id="easel-data" type="application/json">' + obj + '</script>'
+  for (const markup of [
+    obj,
+    element + element,
+    element.replace('application/json', 'text/javascript'),
+    element.replace('easel-data', 'data'),
+    element.replace('</script>', ''),
+    element.replace(obj, '{"title":"Test"}'),
+    element.replace(obj, 'throw Error("Not JSON")'),
+  ])
+    assert.throws(() => zip({ 'Board/index.html': strToU8(markup) }), /No readable Easels/)
+  assert.throws(
+    () => zip({ 'A/index.html': strToU8(element), 'A/INDEX.HTML': strToU8(element) }),
+    /Duplicate/,
+  )
+})
+
+test('export gallery rows restore dates and sharing only for unambiguous sibling boards', () => {
+  const row = (folder: string) =>
+    '<li data-created="1546300800.5" data-edited="1700000000000" data-shared="true"><a class="row" href="' +
+    folder +
+    '/index.html">Board</a></li>'
+  const result = zip({
+    'My export/index.html': strToU8(
+      '<ul>' +
+        [
+          row('Winter%20trip'),
+          row('With%20dates'),
+          row('Duplicate'),
+          row('Duplicate'),
+          row('..%2FOther'),
+        ].join('') +
+        '</ul>',
+    ),
+    'My export/Winter trip/easel.json': encoded({ title: 'January', objects: [] }),
+    'My export/With dates/easel.json': encoded({
+      title: 'My plan',
+      objects: [],
+      updated: 1600000000000,
+      shared: false,
+    }),
+    'My export/Duplicate/easel.json': encoded({ title: 'Duplicate', objects: [] }),
+    'Other/easel.json': encoded({ title: 'No matching metadata', objects: [] }),
+  })
+  const [first, second, third, fourth] = result.documents
+  assert.equal(first.created, 1546300800500)
+  assert.equal(first.updated, 1700000000000)
+  assert.equal(first.wasShared, true)
+  assert.equal(second.updated, 1600000000000)
+  assert.equal(second.wasShared, undefined)
+  assert.equal(third.created, undefined)
+  assert.equal(fourth.wasShared, undefined)
+})

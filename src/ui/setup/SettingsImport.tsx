@@ -10,22 +10,8 @@ import {
 import { dismiss, get, isMac, notifyError, request, toast, useUI } from '../store'
 import { CheckBox, Modal } from '../common/Controls'
 
-export function SettingsImport({
-  file,
-  preview,
-  choose,
-}: {
-  file: string
-  preview: ArcSettingsPreview
-  choose: () => void
-}) {
-  const current = useUI((s) => s.data.settings)
-  const key = littleShortcut(current.shortcuts, isMac())
-  const changes = switchChanges(current, preview.values)
-  const [selection, select] = useState(() => suggestedSwitches(current, preview))
-  const [pending, wait] = useState(false)
-  const selected = changes.filter((key) => selection.includes(key))
-  const same = Object.keys(preview.values).length - changes.length
+export function useSettingLabels(preview: Omit<ArcSettingsPreview, 'ticket'>) {
+  const key = useUI((s) => littleShortcut(s.data.settings.shortcuts, isMac()))
   const labels: Record<ArcSwitch, [string, string?]> = {
     peek: ['Peek at links to other sites', 'From Favorites and Pinned Tabs'],
     shiftPeek: [
@@ -60,7 +46,38 @@ export function SettingsImport({
         ? 'Shift-Return opens results and may send searches to Bing.'
         : undefined,
     ],
+    chatGPT: [
+      'ChatGPT in the Command Bar',
+      preview.values.chatGPT ? 'Send messages to ChatGPT when you use its shortcut.' : undefined,
+    ],
+    maxAutoOptIn: [
+      'Automatically enable new Max features',
+      preview.values.maxAutoOptIn ? 'Future features may contact online services.' : undefined,
+    ],
+    shareTheme: [
+      'Share Space colors with websites',
+      preview.values.shareTheme ? 'Websites can read the colors of the current Space.' : undefined,
+    ],
   }
+  return labels
+}
+
+export function SettingsImport({
+  file,
+  preview,
+  choose,
+}: {
+  file: string
+  preview: ArcSettingsPreview
+  choose: () => void
+}) {
+  const current = useUI((s) => s.data.settings)
+  const changes = switchChanges(current, preview.values)
+  const [selection, select] = useState(() => suggestedSwitches(current, preview))
+  const [pending, wait] = useState(false)
+  const selected = changes.filter((key) => selection.includes(key))
+  const same = Object.keys(preview.values).length - changes.length
+  const labels = useSettingLabels(preview)
   const active = () => {
     const panel = get().panel
     return panel?.kind === 'importPreview' && panel.preferences?.ticket === preview.ticket
@@ -114,6 +131,9 @@ export function SettingsImport({
                         {label}
                         {help && <small>{help}</small>}
                       </span>
+                    }
+                    disabled={
+                      key === 'globalLittle' && on && !littleShortcut(current.shortcuts, isMac())
                     }
                     checked={selected.includes(key)}
                     onChange={(checked) => {

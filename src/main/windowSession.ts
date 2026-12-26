@@ -87,10 +87,12 @@ export function restoreWindows(raw: unknown, data: Workspace, displays: Rectangl
         selected[id] = value
     }
     const active = selected[space.id] === undefined ? space.activeId : selected[space.id]
-    const { sidebarWidth, toolbar, sidebarHidden, folders, collapsed, peeked } = item.layout
+    const { sidebarWidth, toolbar, sidebarHidden, folders, collapsed, peeked, foldedGroups } =
+      item.layout
     const rowState = {
       folders: flags(folders, (id) => data.items[id]?.kind === 'folder'),
       collapsed: flags(collapsed, (id) => tabs.has(id)),
+      ...(object(foldedGroups) ? { foldedGroups: flags(foldedGroups, () => true) } : {}),
       ...(object(peeked) ? { peeked: { ...peeked } as Record<ID, ID[]> } : {}),
     }
     pruneListings(data, rowState)

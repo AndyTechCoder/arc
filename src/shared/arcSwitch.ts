@@ -1,7 +1,28 @@
 import type { ID, Theme } from './types'
 
+export interface DownloadReview {
+  stage: 'review'
+  ticket: ID
+  profileId: ID
+  folder: string
+  files: { id: ID; name: string; bytes: number; verified: boolean }[]
+}
+export interface DownloadCheck {
+  profileId: ID
+  current: number
+  total: number
+  percent?: number
+}
+export type DownloadChoice =
+  { op: 'choose' | 'cancel'; profileId: ID } | { op: 'link'; profileId: ID; ticket: ID; ids: ID[] }
+export type DownloadResult = DownloadReview | { stage: 'done'; linked: number; remaining: number } | null
+
 export const switchCategories = [
-  ['bookmarks', 'Bookmarks', 'Nested under Bookmarks in the first Space of each Profile.'],
+  [
+    'bookmarks',
+    'Bookmarks',
+    'Keep links and folders, including empty folders, in each Profile’s bookmark manager.',
+  ],
   ['history', 'Browsing history', 'Visits, dates, page titles and local address suggestions.'],
   [
     'navigation',
@@ -11,7 +32,11 @@ export const switchCategories = [
   ['archive', 'Archived tabs', 'Tabs, Splits and folders keep their closure dates in matching Spaces.'],
   ['commands', 'Command Bar choices', 'Addresses previously picked in the same Profile.'],
   ['switches', 'Recent tab switches', 'Keep the order and recent use of matching tabs in each Profile.'],
-  ['downloads', 'Download history', 'Names and source links. Files stay where you saved them.'],
+  [
+    'downloads',
+    'Download history',
+    'File details and source links. Reconnect originals after switching.',
+  ],
   ['icons', 'Website icons', 'Saved icons from Arc, with no background requests.'],
   [
     'profile',
@@ -33,6 +58,11 @@ export const switchCategories = [
     'calendars',
     'Live Calendar settings',
     'Keep hover previews, countdowns and meeting link timing on matching pins. This leaves service access unchanged.',
+  ],
+  [
+    'card',
+    'Membership card',
+    'Use this design and title on your local card. Your name and join date stay unchanged.',
   ],
   [
     'previews',
@@ -95,7 +125,9 @@ export interface SwitchPreview {
   problems: string[]
   setup: boolean
   settings: string[]
+  card?: import('./cardDesign').SwitchedCard
   previews?: string[]
+  optional?: Omit<import('./arcPreferences').ArcSettingsPreview, 'ticket'>
   shortcuts: string[]
   archiveGroups: { index: number; label: string; count: number; icons?: number; folders?: number }[]
   markdownSpaces?: (SwitchSpace & { favorites: number })[]
@@ -114,7 +146,9 @@ export interface SwitchChoice {
   keepSync?: boolean
   boostTarget?: ID
   defaultSearchProfiles?: ID[]
+  optional?: import('./arcPreferences').ArcSwitch[]
   otherWindows?: boolean
+  pinBookmarks?: boolean
   spaceTargets?: (ID | null)[]
   archiveTargets?: (ID | null)[]
 }

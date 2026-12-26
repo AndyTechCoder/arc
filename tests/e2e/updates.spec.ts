@@ -134,6 +134,8 @@ test('daily checks are opt-in and share one dismissible notice across regular wi
     let count = 0
     Object.assign(globalThis, { updateChecks: count })
     globalThis.fetch = async (input, init) => {
+      if (String(input).endsWith('/runs/88888888/artifacts?per_page=100'))
+        return Response.json({ artifacts: [] })
       if (input !== url) return real(input, init)
       Object.assign(globalThis, { updateChecks: ++count })
       if (init?.credentials !== 'omit' || init.redirect !== 'error') throw Error('Unexpected request')
@@ -433,4 +435,78 @@ test('the update action presses inside its hit area and Update Complete keeps bo
   await expect.poll(() => news.evaluate((el) => el.getAnimations().length)).toBe(0)
   await dismiss.click()
   await expect(box).toHaveCount(0)
+})
+
+test('the manual update panel identifies the correct Mac installer and Later keeps the workspace untouched', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const chip = await d.app.evaluate(({ app }, url) => {
+    const arm = process.arch === 'arm64' || app.runningUnderARM64Translation
+    const real = globalThis.fetch
+    const run = {
+      id: 34567890,
+      run_number: 999999,
+      head_sha: '2'.repeat(40),
+      head_branch: 'main',
+      event: 'push',
+      status: 'completed',
+      conclusion: 'success',
+      created_at: new Date().toISOString(),
+      repository_id: 1499590603,
+      head_repository_id: 1499590603,
+    }
+    globalThis.fetch = async (input, init) => {
+      if (input === url) return Response.json({ workflow_runs: [run] })
+      if (
+        input ===
+        'https://api.github.com/repos/AndyTechCoder/arc/actions/runs/34567890/artifacts?per_page=100'
+      ) {
+        if (init?.credentials !== 'omit' || init?.redirect !== 'error')
+          throw Error('Unexpected artifact request')
+        return Response.json({
+          artifacts: ['x64', 'arm64'].map((arch, i) => ({
+            name: 'Arc-Rebuilt-1.42.3-mac-' + arch + '.dmg',
+            expired: false,
+            expires_at: new Date(Date.now() + 86400000).toISOString(),
+            id: 501 + i,
+            size_in_bytes: 135119888,
+            workflow_run: run,
+          })),
+        })
+      }
+      return real(input, init)
+    }
+    return arm ? 'Apple Silicon' : 'Intel'
+  }, desktopFeed)
+  const win = await panel(d)
+  await expect(win.getByRole('status')).toHaveText(/Latest build|new version/)
+  if (process.platform !== 'darwin') {
+    await expect(win.locator('#build')).toBeHidden()
+    const target = await d.app.browserWindow(win)
+    await target.evaluate(
+      (w, chip) =>
+        w.webContents.send('arc:update', {
+          version: '0.36.0 (223)',
+          state: 'available',
+          icon: 1,
+          number: 999999,
+          installer: { chip, version: '1.42.3', size: 136 },
+        }),
+      chip,
+    )
+    await target.dispose()
+  }
+  const build = win.locator('#build')
+  await expect(build).toHaveText('1.42.3 · ' + chip + ' · 136 MB')
+  await expect(build).toHaveAttribute('title', 'View build 999999 on GitHub')
+  await expect(win.locator('#primary')).toContainText('GitHub sign-in required')
+  await expect(win.locator('#primary')).toHaveText(/Download/)
+  const bounds = (await build.boundingBox())!
+  expect(bounds.x).toBeGreaterThan(0)
+  expect(bounds.x + bounds.width).toBeLessThan(270)
+  expect(bounds.y + bounds.height).toBeLessThan(256)
+  await win.screenshot({ path: info.outputPath('update-installer.png') })
+  await dismissPanel(d, win, win.getByText('Later'))
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(0)
 })

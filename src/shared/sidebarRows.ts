@@ -48,7 +48,7 @@ export function sidebarIndex(
     if (heading && previous !== heading.id)
       lines.push({ id, parent: -1, depth: 0, end: lines.length + 1, children: 0, heading })
     previous = heading?.id
-    add(id)
+    if (!heading || layout.foldedGroups?.[heading.id] !== true) add(id)
   }
   return { lines, byID, divider }
 }

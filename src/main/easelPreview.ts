@@ -1,7 +1,7 @@
 import { WebContentsView } from 'electron'
 import { previewTarget, type PreviewBox, type PreviewRequest } from '../shared/easelEmbed'
 import { webURL } from '../shared/urls'
-import { permissionDefault } from '../shared/permissions'
+import { sitePermission } from '../shared/permissions'
 import { closingControls, focusChild } from './desktopFrame'
 import { easelPreferences, isolatedSession, release } from './easelSession'
 import { send, type WindowContext } from './windows'
@@ -95,7 +95,7 @@ export function easelPreview(ctx: WindowContext, action: PreviewRequest): string
     if (!visible && wc.isFocused()) focusChild(window, chrome)
     const profileData = store.data.profiles.find((p) => p.id === profile)
     const site = profileData?.sites[siteOrigin]
-    const rule = site?.permissions?.sound ?? permissionDefault('sound', profileData?.blockedPermissions)
+    const rule = sitePermission(profileData, siteOrigin, 'sound')
     wc.setAudioMuted(!visible || !!site?.muted || rule === 'deny')
     view.setVisible(visible)
   }

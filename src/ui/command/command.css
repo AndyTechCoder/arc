@@ -26,6 +26,10 @@
   translate: -50% 0;
   max-height: calc(100vh - 40px);
 }
+.command-layer.compact .command-position {
+  /* Use the same containing block as the moving sidebar anchor. */
+  position: fixed;
+}
 .command-position[style] {
   translate: none;
 }
@@ -88,6 +92,9 @@
 .command-input input::selection {
   color: inherit;
   background-color: var(--scope-color, var(--field-selection));
+}
+.site-completion .command-input input::selection {
+  background-color: color-mix(in srgb, var(--scope-color, var(--focus)) 40%, transparent);
 }
 .command-caret {
   position: absolute;
@@ -654,7 +661,7 @@
   }
 }
 
-.centered .compose-message .command-input {
+.centered .scoped-site .command-input {
   gap: 10px;
 }
 .centered .compose-message .scope {
@@ -680,4 +687,23 @@
     0 0 0 1px #000a,
     0 15px 52px #00000024,
     0 25px 95px #00000042;
+}
+
+.extension-hint {
+  max-width: min(47%, 275px);
+}
+.extension-hint :is(kbd, svg) {
+  flex-shrink: 0;
+}
+.extension-hint b {
+  font-weight: inherit;
+}
+.result-main strong .keyword-match {
+  font-weight: 730;
+}
+.result-main strong .keyword-dim {
+  opacity: 0.72;
+}
+.result:not(.selected) .keyword-url {
+  color: color-mix(in srgb, var(--focus) 52%, currentColor);
 }

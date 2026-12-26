@@ -36,7 +36,7 @@ async function reviewer(
     name,
     version: '1.0',
     permissions: [...(permission ? ['history'] : []), ...(topSites ? ['topSites'] : [])],
-    options_page: 'options.html',
+    options_ui: { page: 'options.html', open_in_tab: false },
     background: worker ? { service_worker: 'worker.js' } : undefined,
   }
   await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest))

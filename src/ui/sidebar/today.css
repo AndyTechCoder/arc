@@ -83,6 +83,7 @@
 }
 
 .today-group {
+  position: relative;
   display: flex;
   align-items: center;
   flex: none;
@@ -101,6 +102,24 @@
 }
 .today-group > span {
   flex: 1;
+}
+.today-group .group-swatch {
+  position: absolute;
+  margin-left: -7px;
+  margin-top: 10px;
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+}
+.today-group > span button {
+  width: 100%;
+  height: 32px;
+  text-align: left;
+  border-radius: 6px;
+}
+.today-group > span svg {
+  vertical-align: -1.5px;
+  margin-right: 4px;
 }
 .today-group .icon-btn {
   width: 26px;

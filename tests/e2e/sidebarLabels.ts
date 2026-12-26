@@ -204,3 +204,68 @@ async function sampleRowPairs(page: Page, info: TestInfo) {
     }
   }
 }
+
+// Sample the same five labels and physical origins on a 2× desktop.
+// Keep each label's fractional left inset, line height and stroke width.
+export async function sampleRetinaRows(
+  page: Page,
+  session: import('playwright').CDPSession,
+  info: TestInfo,
+) {
+  const sources = [
+    ['space', '.space-name', 0, 570],
+    ['new', '.new-tab-label', 0, 370],
+    ['short', '.side-row.folder .row-title', 0, 540],
+    ['long', '.side-row.folder .row-title', 2, 540],
+    ['title', '.side-row.tab.current .row-title', 0, 345],
+  ] as const
+  for (const [name, selector, index, start] of sources) {
+    await page.evaluate(
+      ({ selector, index, start }) => {
+        const source = document.querySelectorAll<HTMLElement>('.sidebar ' + selector)[index]
+        const style = getComputedStyle(source)
+        const box = source.getBoundingClientRect()
+        const origin = box.x + parseFloat(style.paddingLeft) - 40
+        const grid = document.createElement('div')
+        grid.id = 'sidebar-retina-samples'
+        grid.style.cssText =
+          'position:fixed;inset:0;pointer-events:none;z-index:10000;background:#0f0f1d'
+        const item = document.createElement('div')
+        item.style.cssText =
+          'position:absolute;width:148px;height:24px;line-height:24px;white-space:nowrap;overflow:hidden;text-align:left'
+        for (const field of [
+          'font-family',
+          'font-size',
+          'color',
+          '-webkit-font-smoothing',
+          '-webkit-text-stroke-width',
+        ]) {
+          item.style.setProperty(field, style.getPropertyValue(field))
+        }
+        item.textContent = source.textContent
+        for (let i = 0; i < 162; i++) {
+          const span = item.cloneNode(true) as HTMLElement
+          span.style.left = 160 * (i % 6) + origin + 'px'
+          span.style.top = 24 * Math.floor(i / 6) + 'px'
+          span.style.fontWeight = String(start + Math.floor(i / 6) * 5)
+          span.style.letterSpacing = -0.02 + 0.005 * (i % 6) + 'em'
+          grid.append(span)
+        }
+        document.body.append(grid)
+      },
+      { selector, index, start },
+    )
+    try {
+      const { data } = await session.send('Page.captureScreenshot', {
+        format: 'png',
+        fromSurface: true,
+        captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width: 960, height: 648, scale: 1 },
+      })
+      const { writeFile } = await import('node:fs/promises')
+      await writeFile(info.outputPath('retina-' + name + '.png'), Buffer.from(data, 'base64'))
+    } finally {
+      await page.evaluate(() => document.querySelector('#sidebar-retina-samples')?.remove())
+    }
+  }
+}

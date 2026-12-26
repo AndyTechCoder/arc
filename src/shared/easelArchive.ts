@@ -5,6 +5,7 @@ import type { Easel, EaselObject, ID } from './types'
 import { documentSource } from './documentLinks'
 import { webURL } from './urls'
 import { readFormats } from './easelText'
+import { galleryMetadata, type BoardMetadata } from './easelGallery'
 import { videoPlayer } from './easelEmbed'
 
 // Archives are untrusted. Import data only. No scripts, pages, local IDs,
@@ -13,18 +14,26 @@ export const MAX_ARCHIVE = 128_000_000
 export const MAX_JSON = 8_000_000
 export const MAX_IMAGE = 20_000_000
 export const MAX_FILES = 2048
-export interface EaselInput {
+export const MAX_VIEWER = MAX_JSON + 65_536
+export const MAX_BOARDS = 250
+export const MAX_COLLECTION_JSON = 24_000_000
+
+export interface LooseBoard {
   name: string
-  zip: boolean
   data: Uint8Array
   images?: [string, Uint8Array][]
+  recovered?: boolean
+  metadata?: BoardMetadata
 }
+
+export type EaselInput = (LooseBoard & { zip: boolean }) | { name: string; boards: LooseBoard[] }
 export interface ImportedEasels {
   documents: Easel[]
   images: Uint8Array[]
   skipped: number
   missing: number
   flattened: number
+  recovered?: ID[]
 }
 type ImportItem = EaselObject['kind']
 type Asset = (value: unknown) => string | undefined
@@ -210,6 +219,8 @@ function parseDocument(
     id: id(),
     title,
     profileId,
+    created: finite(d.created) && d.created > 0 && d.created <= Date.now() ? d.created : undefined,
+    wasShared: d.shared === true || undefined,
     updated: bounded(d.updated, 0, Date.now(), Date.now()),
     palette: d.palette === 'chill' || (original && d.palette !== 'vibrant') ? 'chill' : 'vibrant',
     objects: [],
@@ -256,13 +267,64 @@ function parseDocument(
   return doc
 }
 
-function files(input: EaselInput) {
-  if (!input.zip) {
-    if (input.data.byteLength > MAX_JSON) throw Error('Easel JSON is larger than 8 MB.')
-    const entries = new Map(input.images ?? [])
-    entries.set('easel.json', input.data)
+// Arc 1.178.2's EaselExportViewer.html includes a second copy of the
+// document. Read only the non-executable JSON element. Never instantiate
+// a DOM, interpret JS or CSS, or fetch anything named in the markup.
+export function viewerData(html: string, id: 'easel-data' | 'easel-pictures') {
+  const tag = '<script id="' + id + '" type="application/json">'
+  const start = html.indexOf(tag)
+  if (start < 0 || html.indexOf(tag, start + tag.length) !== -1) return
+  const end = html.indexOf('</script>', start + tag.length)
+  if (end < 0) return
+  const text = html.slice(start + tag.length, end).trim()
+  if (!text.startsWith('{') || !text.endsWith('}')) return
+  return text
+}
+
+export function embeddedEasel(bytes: Uint8Array | string) {
+  if (bytes.length > MAX_ARCHIVE) return
+  const text = viewerData(typeof bytes === 'string' ? bytes : strFromU8(bytes), 'easel-data')
+  if (!text || text.length > MAX_JSON) return
+  const data = new TextEncoder().encode(text)
+  return readableEasel(data) ? data : undefined
+}
+
+export function readableEasel(data: Uint8Array | undefined) {
+  if (!data || data.byteLength > MAX_JSON) return false
+  try {
+    return Array.isArray(JSON.parse(strFromU8(data).replace(/^\uFEFF/, ''))?.objects)
+  } catch {
+    return false
+  }
+}
+
+function files(input: EaselInput, recovered: Set<string>, labels: Map<string, BoardMetadata>) {
+  if ('boards' in input || !input.zip) {
+    const boards = 'boards' in input ? input.boards : [input]
+    const entries = new Map<string, Uint8Array>()
+    let size = 0
+    if (boards.length > MAX_BOARDS) throw Error('Choose a smaller collection of Easels.')
+    for (const [i, board] of boards.entries()) {
+      if (board.data.byteLength > MAX_JSON) throw Error('Easel JSON is larger than 8 MB.')
+      const root = i + '/' + board.name.replace(/[\\/]/g, '-').replace(/\.(?:json|html?)$/i, '') + '/'
+      const name = root + 'easel.json'
+      entries.set(name, board.data)
+      if (board.recovered) recovered.add(name)
+      if (board.metadata) labels.set(name, board.metadata)
+      size += board.data.byteLength
+      for (const [key, image] of board.images ?? []) {
+        if (imagePath(key) !== key || image.byteLength > MAX_IMAGE) continue
+        size += image.byteLength
+        entries.set(root + key, image)
+      }
+      if (size > MAX_ARCHIVE || entries.size > MAX_FILES)
+        throw Error('Choose a smaller collection of Easels.')
+    }
     return entries
   }
+  if (input.data.byteLength > MAX_ARCHIVE) throw Error('Choose an Easel archive smaller than 128 MB.')
+  const viewers = new Map<string, string>()
+  const boards = new Map<string, string>()
   let decoded = 0,
     count = 0
   const members = new Set<string>()
@@ -287,7 +349,18 @@ function files(input: EaselInput) {
           )
       )
         return false
+      const dir = name.slice(0, name.lastIndexOf('/') + 1)
+      if (/(?:^|\/)index\.html$/i.test(name)) {
+        if (viewers.has(dir)) throw Error('Duplicate viewers in this Easel archive.')
+        viewers.set(dir, name)
+        if (viewers.size > MAX_FILES) throw Error('Too many files in this Easel archive.')
+        return false
+      }
       const json = /(?:^|\/)easel\.json$/i.test(name)
+      if (json) {
+        if (boards.has(dir)) throw Error('Duplicate entries in this Easel archive.')
+        boards.set(dir, name)
+      }
       if (!json && !/(?:^|\/)images\/[^/]+$/.test(name)) return false
       if (members.has(name)) throw Error('Duplicate entries in this Easel archive.')
       members.add(name)
@@ -299,11 +372,49 @@ function files(input: EaselInput) {
       return true
     },
   })
-  return new Map(Object.entries(data))
+  const entries = new Map(Object.entries(data))
+  // Skip the typically much larger HTML copies when ordinary JSON is
+  // intact. A collection's own index has no easel-data block.
+  const needed = new Map<string, string>()
+  for (const [dir, viewer] of viewers) {
+    const key = boards.get(dir) ?? dir + 'easel.json'
+    if (!readableEasel(entries.get(key))) needed.set(viewer, key)
+  }
+  if (needed.size) {
+    const copies = unzipSync(input.data, {
+      filter({ name, originalSize, size, compression }) {
+        if (!needed.has(name)) return false
+        const bytes = Math.max(originalSize, size)
+        if (bytes > MAX_VIEWER || (compression !== 0 && compression !== 8)) return false
+        decoded += bytes
+        if (++count > MAX_FILES || decoded > MAX_ARCHIVE)
+          throw Error('Choose a smaller collection of Easels.')
+        return true
+      },
+    })
+    for (const [viewer, markup] of Object.entries(copies)) {
+      const raw = strFromU8(markup)
+      const body = embeddedEasel(raw)
+      if (!body) {
+        const base = viewer.slice(0, viewer.lastIndexOf('/') + 1)
+        for (const [folder, metadata] of galleryMetadata(raw)) {
+          const dir = base + folder + '/'
+          const file = boards.get(dir) ?? dir + 'easel.json'
+          labels.set(file, metadata)
+        }
+        continue
+      }
+      const key = needed.get(viewer)!
+      entries.set(key, body)
+      recovered.add(key)
+    }
+  }
+  return entries
 }
 export function readCollection(input: EaselInput, profileId: ID): ImportedEasels {
-  if (input.data.byteLength > MAX_ARCHIVE) throw Error('Choose an Easel archive smaller than 128 MB.')
-  const entries = files(input)
+  const recovered = new Set<string>()
+  const labels = new Map<string, BoardMetadata>()
+  const entries = files(input, recovered, labels)
   const stats: ImportedEasels = { documents: [], images: [], missing: 0, skipped: 0, flattened: 0 }
   const seen = new Map<string, string>()
   let total = 0,
@@ -311,7 +422,7 @@ export function readCollection(input: EaselInput, profileId: ID): ImportedEasels
   for (const [name, bytes] of entries) {
     if (!/(?:^|\/)easel\.json$/i.test(name)) continue
     jsonBytes += bytes.byteLength
-    if (jsonBytes > 24_000_000 || stats.documents.length >= 250)
+    if (jsonBytes > MAX_COLLECTION_JSON || stats.documents.length >= MAX_BOARDS)
       throw Error('Choose a smaller collection of Easels.')
     const dir = name.slice(0, name.lastIndexOf('/') + 1)
     const asset = (value: unknown) => {
@@ -339,6 +450,8 @@ export function readCollection(input: EaselInput, profileId: ID): ImportedEasels
       continue
     }
     const fallback = dir.split('/').at(-2) ?? input.name.replace(/\.(?:zip|json)$/i, '')
+    const meta = labels.get(name)
+    if (meta) raw = { ...meta, ...dict(raw) }
     const doc = parseDocument(raw, fallback, profileId, asset, stats)
     if (!doc) {
       stats.skipped++
@@ -346,9 +459,10 @@ export function readCollection(input: EaselInput, profileId: ID): ImportedEasels
     }
     total += doc.objects.length
     if (total > 20_000) throw Error('Choose a smaller collection of Easels.')
+    if (recovered.has(name)) (stats.recovered ??= []).push(doc.id)
     stats.documents.push(doc)
   }
   if (!stats.documents.length)
-    throw Error('No readable Easels were found. Choose an Arc Easels ZIP or easel.json.')
+    throw Error('No readable Easels were found. Choose an Easels export or an individual board.')
   return stats
 }

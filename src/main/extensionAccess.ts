@@ -1,4 +1,5 @@
 import type { Extension } from 'electron'
+import { extensionKeyword } from '../shared/extensionOmnibox'
 
 type Manifest = Extension['manifest']
 function strings(value: unknown): string[] {
@@ -16,6 +17,11 @@ type Script = {
 }
 const scripts = (manifest: Manifest): Script[] =>
   Array.isArray(manifest.content_scripts) ? manifest.content_scripts.filter(Boolean) : []
+
+export function shortcutAccess(manifest: Manifest) {
+  const keyword = extensionKeyword(manifest.omnibox?.keyword)
+  return keyword ? ['Command Bar searches after typing “' + keyword + '” and pressing Tab'] : []
+}
 
 export function manifestAccess(manifest: Manifest) {
   const permissions = strings(manifest.permissions)
@@ -36,6 +42,8 @@ export function manifestAccess(manifest: Manifest) {
 // site does not by itself approve a host permission for the same site.
 export function additionalAccess(before: Manifest, after: Manifest) {
   const changes = new Set<string>()
+  if (extensionKeyword(before.omnibox?.keyword) !== extensionKeyword(after.omnibox?.keyword))
+    for (const shortcut of shortcutAccess(after)) changes.add(shortcut)
   for (const [field, label] of [
     ['permissions', 'Permission'],
     ['host_permissions', 'Site'],

@@ -18,7 +18,7 @@ function plist(content: string) {
 <plist version="1.0"><dict>${content}</dict></plist>`)
 }
 
-test('binary preferences keep only the nine matching top-level Booleans and favor explicit Shift-click', () => {
+test('binary preferences keep only matching top-level Booleans and favor explicit Shift-click', () => {
   const read = readArcPreferences(allSwitches)
   assert.deepEqual(read, {
     values: {
@@ -31,11 +31,12 @@ test('binary preferences keep only the nine matching top-level Booleans and favo
       tidyDownloads: true,
       hoverCards: true,
       instantLinks: true,
+      maxAutoOptIn: true,
     },
     inferredShift: false,
   })
   const preview = { ticket: '', ...read }
-  assert.equal(switchChanges(defaults(), preview.values).length, 9)
+  assert.equal(switchChanges(defaults(), preview.values).length, 10)
   assert.deepEqual(suggestedSwitches(defaults(), preview), [
     'peek',
     'shiftPeek',

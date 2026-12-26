@@ -1,4 +1,5 @@
 import { HistoryShield } from '../browser/HistoryShield'
+import { DeleteBrowsingData } from './DeleteBrowsingData'
 import { SettingsSurface } from './SettingsDialog'
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -31,6 +32,7 @@ import type { Page } from '../../shared/types'
 import { current, get, useUI } from '../store'
 import { execute } from '../browser/actions'
 import { guestAction, openSettingsRoute } from '../browser/navigation'
+import { webSearchURL } from '../../shared/webUI'
 import { useWebUI, WebDrawer, WebHeader } from './WebUI'
 import { Group, Jump, type SectionProps } from './Rows'
 import { Fonts } from './Fonts'
@@ -68,7 +70,8 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
     'secure dns service provider always use secure connections https encryption insecure public private warnings incognito ads trackers protection boosts cloudflare google',
   content: 'site permissions devices',
   'content/all': 'cookies stored data delete reset permissions view sites',
-  clearBrowserData: 'clear cache history cookies delete browsing data',
+  clearBrowserData:
+    'clear cache history download history cookies site settings permissions delete browsing data',
   search: 'include search suggestions default google bing duckduckgo ecosia kagi perplexity brave',
   searchEngines: 'site search shortcut keyword edit add',
   appearance:
@@ -142,15 +145,16 @@ function Results({ query, go }: { query: string; go: SectionProps['go'] }) {
 export function BrowserSettings({ page, route }: { page: Page; route: SettingsRoute }) {
   const mode = useUI((s) => s.options.mode)
   const profile = useUI((s) => current(s).profile)
-  const frame = useWebUI(page, 981)
+  const frame = useWebUI(page, 981, false, undefined, (text) => webSearchURL('arc://settings', text))
   const { dark, root, input, reload, narrow, search, reset, query, drawer, expanded } = frame
   const content = useRef<HTMLElement>(null)
   const [scrolled, scroll] = useState(false)
   const origin = siteSettingsOrigin(page.url)
+  const deleting = route === 'clearBrowserData'
   const up = origin ? 'content/all' : parent(route)
   const active = origin ? 'privacy' : up !== undefined ? (parent(up) ?? up) : route
   function go(next: SettingsRoute) {
-    reset()
+    frame.collapseSearch()
     openSettingsRoute(page, next)
   }
   function back() {
@@ -160,7 +164,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
     else go(up)
   }
   useLayoutEffect(() => {
-    reset()
+    if (!query) frame.collapseSearch()
     content.current?.scrollTo(0, 0)
     if (current().page?.id !== page.id || get().panel || !get().focused) return
     if (up !== undefined)
@@ -234,7 +238,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
             <div className="ws-column">
               {search ? (
                 <Results query={query} go={go} />
-              ) : up !== undefined ? (
+              ) : up !== undefined && !deleting ? (
                 <article className="ws-card ws-subpage">
                   <div className="ws-row ws-toprow">
                     <button
@@ -271,12 +275,13 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
                 <Section
                   pageId={page.id}
                   key={route + profile.id + reload}
-                  route={route}
+                  route={deleting ? 'privacy' : route}
                   profile={profile}
                   go={go}
                 />
               )}
             </div>
+            {deleting && <DeleteBrowsingData key={profile.id + reload} profile={profile} close={back} />}
           </SettingsSurface>
         </main>
       </div>

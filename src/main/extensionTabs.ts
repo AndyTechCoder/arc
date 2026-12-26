@@ -9,6 +9,7 @@ import { zoomSettings } from '../shared/extensionZoom'
 import { guestPreferences } from './guestInfo'
 import { descendants, findPage, tabById } from '../shared/workspace'
 import { moveLiveTabs } from './standalone'
+import { scanGroups, dropGroupIndex } from './extensionGroupIndex'
 import { extensionMove } from '../shared/extensionMove'
 import { enterTabWindow, extensionHost, moveExtensionTab } from './extensionHost'
 import { whenMoved, type WindowContext } from './windows'
@@ -20,6 +21,7 @@ interface Slot {
   profileId: string
   pageId: string
   pinned: boolean
+  groupId?: number
   index: number
   position?: { spaceId: string; index: number }
   creating: boolean
@@ -93,6 +95,7 @@ function apply(slot: Slot, details: object) {
   Object.assign(details, {
     active,
     selected: active,
+    groupId: slot.groupId ?? -1,
     highlighted,
     pinned,
     autoDiscardable: autoDiscardable(guest),
@@ -130,19 +133,21 @@ function activeTabs(ses: Session) {
   }
 }
 
-function order(ses: Session, context: WindowContext) {
+function order(ses: Session, context: WindowContext, moved?: Set<string>) {
   const group = live.get(ses)
-  if (!group || !enabled.has(ses) || context.window.isDestroyed()) return
+  if (!enabled.has(ses) || context.window.isDestroyed()) return
+  const headers = scanGroups(ses, context, moved)
+  if (!group) return headers.finish()
   const visible = new Map<string, Slot>()
   for (const slot of group)
     if (slot.context === context && !slot.guest.isDestroyed()) visible.set(slot.pageId, slot)
   const first = visible.values().next().value
-  if (!first) return
+  if (!first) return headers.finish()
   const data = context.store.data
   let index = 0
   // Include only live pages belonging to this Profile and window. Each
   // pane has a separate Chromium tab ID. Shared Favorites appear once.
-  const repinned: WebContents[] = []
+  const changed: WebContents[] = []
   function visit(ids: string[], pinned: boolean, spaceId?: string, parent?: number) {
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i]
@@ -155,7 +160,13 @@ function order(ses: Session, context: WindowContext) {
           if (!slot) continue
           slot.index = index++
           slot.position = spaceId === undefined ? undefined : { spaceId, index: parent ?? i }
-          if (pinned !== slot.pinned && !slot.creating) repinned.push(slot.guest)
+          const groupId =
+            !pinned && spaceId && item.todayGroup
+              ? headers.visit(item.todayGroup, spaceId, slot.guest, slot.index, page.id)
+              : -1
+          if ((pinned !== slot.pinned || (slot.groupId ?? -1) !== groupId) && !slot.creating)
+            changed.push(slot.guest)
+          slot.groupId = groupId
           slot.pinned = pinned
           visible.delete(page.id)
         }
@@ -172,8 +183,11 @@ function order(ses: Session, context: WindowContext) {
   for (const slot of visible.values()) {
     slot.index = index++
     slot.position = undefined
+    if (slot.groupId !== undefined && slot.groupId !== -1) changed.push(slot.guest)
+    slot.groupId = -1
   }
-  for (const guest of repinned) guest.emit('tab-updated')
+  headers.finish()
+  for (const guest of changed) guest.emit('tab-updated')
   if (!first.creating) sortTabs(ses)
   activeTabs(ses)
 }
@@ -284,7 +298,10 @@ export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[],
           (!field || ['profileId', 'pinned', 'today'].includes(String(field)))) ||
         (collection === 'profiles' && (!field || field === 'favorites')) ||
         (collection === 'items' &&
-          (!field || field === 'children' || (field === 'pages' && (!property || property === 'id')))),
+          (!field ||
+            field === 'children' ||
+            field === 'todayGroup' ||
+            (field === 'pages' && (!property || property === 'id')))),
     )
   )
     return
@@ -306,7 +323,7 @@ export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[],
         found.add(slot.context)
         if (pages?.has(slot.pageId)) before.set(slot, slot.index)
       }
-    for (const context of found) order(ses, context)
+    for (const context of found) order(ses, context, pages)
     for (const [slot, fromIndex] of before) {
       if (slot.index === fromIndex || slot.guest.isDestroyed() || slot.context.window.isDestroyed())
         continue
@@ -322,6 +339,7 @@ export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[],
 export function extensionAccessChanged(ses: Session) {
   if (!ses.extensions.getAllExtensions().length) {
     enabled.delete(ses)
+    for (const slot of live.get(ses) ?? []) dropGroupIndex(ses, slot.context)
     return
   }
   if (enabled.has(ses)) return

@@ -331,6 +331,10 @@
 .switch-follow details > div {
   border-top: 1px solid var(--switch-line);
 }
+.switch-list > .checkbox:has(> .switch-pin-copy) {
+  border-top: 0;
+  padding: 2px 30px 12px 37px;
+}
 .switch-list .checkbox > span,
 .switch-follow span {
   flex: 1;
@@ -349,6 +353,17 @@
 .switch-list small,
 .switch-follow small {
   margin-top: 2px;
+}
+.switch-list small.switch-member {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 6px;
+}
+.switch-member canvas {
+  width: 39px;
+  height: 36px;
+  flex: none;
 }
 .switch-notes {
   color: rgb(var(--rgb) / 0.8);
@@ -565,6 +580,14 @@
   margin: 5px 0 0 23px;
 }
 
+.arc-switch .download-choice {
+  overflow-wrap: anywhere;
+}
+.switch-downloads footer small {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.switch-downloads .switch-filter input,
 .switch-follow .switch-filter input {
   width: 100%;
   font: inherit;

@@ -41,7 +41,7 @@ async function compass(d: Desktop, second = false) {
         manifest_version: 3,
         permissions: ['tabs'],
         action: { default_state: 'disabled' },
-        options_page: 'settings.html',
+        options_ui: { page: 'settings.html', open_in_tab: false },
         background: { service_worker: 'worker.js' },
       }),
     ),

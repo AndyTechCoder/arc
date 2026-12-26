@@ -203,3 +203,27 @@ test('a pending Profile move cannot follow a changed document or dismiss a Space
   expect(s.spaces[3].profileId).toBe(s.profiles[1].id)
   expect(s.spaces[0].today).toHaveLength(0)
 })
+test('moving an internal page keeps the section but leaves its searches and Back list in the original Profile', async ({
+  desktop: d,
+}) => {
+  await profiles(d)
+  const p = d.page
+  await d.open('arc://history/?q=Italian')
+  const history = p.locator('.web-history')
+  await expect(history.getByRole('searchbox')).toHaveValue('Italian')
+  await expect(history.getByRole('row')).toHaveCount(1)
+  await history.getByRole('tab', { name: 'By group' }).click()
+  const back = p.getByRole('button', { name: 'Back', exact: true }).first()
+  await expect(back).toBeEnabled()
+  await pick(d, p.locator('.today .side-row.current'), ['Move to', 'Space 1'])
+  const prompt = p.getByRole('dialog', { name: 'Move tab to Space 1?' })
+  await prompt.getByRole('button', { name: 'Move it' }).click()
+  await expect(prompt).toHaveCount(0)
+  await expect.poll(async () => (await d.snapshot()).spaces[1].today.length).toBe(1)
+  await p.evaluate(() => window.arc.request('command', { id: 'space:2' }))
+  await p.locator('.today .side-row.tab').filter({ hasText: 'History' }).click()
+  await expect(history).toHaveAttribute('data-view', 'grouped')
+  await expect(history.locator('input[aria-label="Search history"]')).toHaveValue('')
+  await expect(history.getByRole('row')).toHaveCount(0)
+  await expect(back).toBeDisabled()
+})

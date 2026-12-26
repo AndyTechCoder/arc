@@ -14,10 +14,13 @@ import { suggestPin, suggestTopics } from './localModel'
 import { controlExtensionPanel, panelController, selectPanel } from './extensionPanels'
 import { extensionMenu } from './extensionMenu'
 import { downloadMenu } from './downloadMenu'
+import { reconnectDownloads } from './reconnectDownloads'
 import { libraryDownloadIcon, previewDownload } from './previewDownload'
 import { httpWarning } from './secureConnection'
 import { failedCertificate } from './failedCertificate'
+import { groupLayoutChanged } from './extensionGroupIndex'
 import { extensionMembershipChanged, extensionSelectionChanged } from './extensionTabs'
+import { manageBookmarks } from './bookmarkManager'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { importArchive, cancelArchiveImport } from './archiveImport'
 import { importChoices, cancelChoiceImport } from './commandImport'
@@ -64,16 +67,20 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron'
-import type { Patch } from 'immer'
+import { produceWithPatches, type Patch } from 'immer'
+import { resetSitePermissions } from '../shared/browsingData'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
-import { webURL } from '../shared/urls'
+import { webURL, searchOrigin } from '../shared/urls'
+import { cardPrint } from '../shared/cardDesign'
+import { siteVisits } from '../shared/siteHistory'
 import { grantFiles, chooseDocument, documentLocation, revealDocument } from './localDocuments'
 import { answerDevice, forgetDevices } from './deviceChooser'
 import { deviceOrigin } from '../shared/devices'
 import {
   extensionSize,
   extensions,
+  siteRestrictions,
   profileSession,
   refreshDoNotTrack,
   refreshLanguages,
@@ -113,12 +120,15 @@ import {
 import {
   chooseDirectory,
   controlDownload,
+  browsingCounts,
+  forgetDownloads,
   downloadImages,
   recentFolder,
   downloadsDirectory,
   revertDownloadName,
 } from './downloads'
 import { installed } from './extensions'
+import { keywordInput } from './extensionOmnibox'
 import { nativeMenu, syncViewMenu, windowAction } from './menus'
 import { muteTabs, resetPins } from './tabBatch'
 import { promoteLittle, restoreLittle, focusRestoredLittle, transferTabs } from './standalone'
@@ -206,6 +216,7 @@ export function serveIPC(
           updateMenu()
         },
         open,
+        registerLittle,
       ),
     sidebarSync: syncRequest,
     sheetAnswer: answerSheet,
@@ -271,6 +282,7 @@ export function serveIPC(
         recovered: ctx.store.recovered,
         downloads: ctx.library.downloads(),
         firstDay: ctx.options.mode === 'settings' ? ctx.library.firstDay : undefined,
+        hasCardPrint: ctx.options.mode === 'settings' && ctx.library.hasMemberPrint(),
         defaultBrowser: app.isDefaultProtocolClient('https'),
       }
     },
@@ -283,6 +295,7 @@ export function serveIPC(
       const previous = ctx.state.highlighted
       ctx.state = state
       extensionSelectionChanged(ctx, previous)
+      groupLayoutChanged(ctx)
       selectPanel(ctx)
       checkSheetOwner(ctx)
       syncViewMenu(ctx)
@@ -550,11 +563,25 @@ export function serveIPC(
     openExternal: openProtocol,
     secureDNS,
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),
+    siteSearchHistory: async (ctx, { profileId, id, template }) => {
+      if (ctx.options.mode === 'incognito') return []
+      const available = () =>
+        ctx.store.data.profiles
+          .find((p) => p.id === profileId)
+          ?.searches.some((s) => s.id === id && !s.inactive && s.template === template)
+      if (!available()) return []
+      const keywordOrigin = searchOrigin(template)
+      if (!keywordOrigin) return []
+      const rows = await ctx.library.search(ctx.window.id, { profileId, keywordOrigin })
+      return available() ? siteVisits(template, rows) : []
+    },
     commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
+    bookmarks: manageBookmarks,
     visits: (ctx, query) => ctx.library.visits.list(query),
     forgetVisits: (ctx, { profileId, rows }) => forgetHistory(ctx, profileId, { rows }),
-    history: (ctx, arg) => ctx.library.search(ctx.window.id, arg),
+    history: (ctx, { profileId, query, limit, offset, ranked }) =>
+      ctx.library.search(ctx.window.id, { profileId, query, limit, offset, ranked }),
     visit: (ctx, arg) => {
       ctx.library.visit(arg.profileId, arg.page, arg.count, Date.now(), arg.transition)
       broadcast(ctx.store, 'visitRecorded', arg.profileId)
@@ -606,11 +633,39 @@ export function serveIPC(
       }
       return Array.from(counts, ([domain, count]) => ({ domain, count }))
     },
-    clear: async (ctx, { profileId, kinds, since, origin }) => {
+    browsingCounts: async (ctx, { profileId, since }) => {
+      if (!Number.isSafeInteger(since) || since < 0) throw Error('Invalid time range')
+      const ses = profileSession(ctx, profileId)
+      return {
+        ...browsingCounts(ctx, profileId, since),
+        cache: await ses.getCacheSize().catch(() => undefined),
+      }
+    },
+    clear: async (ctx, { profileId, kinds, since = 0, origin }) => {
+      if (!Number.isSafeInteger(since) || since < 0 || !Array.isArray(kinds))
+        throw Error('Invalid browsing data selection')
+      if (
+        origin !== undefined &&
+        kinds.some((key) => key === 'history' || key === 'downloads' || key === 'permissions')
+      )
+        throw Error('Choose a Profile to delete browsing data.')
       if (origin !== undefined && (!webURL(origin) || webURL(origin)?.origin !== origin))
         throw Error('Invalid site origin')
       const ses = profileSession(ctx, profileId)
+      if (kinds.includes('permissions')) {
+        const { store } = ctx
+        const [, patches] = produceWithPatches(store.data, (data) => {
+          resetSitePermissions(data.profiles.find((profile) => profile.id === profileId)!)
+        })
+        if (patches.length) {
+          if (store.commit(store.revision, patches)) throw Error('Unable to reset site permissions.')
+          broadcast(store, 'patch', { revision: store.revision, patches })
+        }
+        forgetDevices(ses)
+        refreshPermissions(ctx)
+      }
       if (kinds.includes('history')) forgetHistory(ctx, profileId, { since })
+      if (kinds.includes('downloads')) forgetDownloads(ctx, profileId, since)
       if (kinds.includes('cookies')) {
         forgetDevices(ses, origin)
         await ses.clearStorageData({
@@ -715,6 +770,7 @@ export function serveIPC(
       return ctx.library.downloadPage({ ...input, profiles })
     },
     downloadMenu,
+    reconnectDownloads,
     download: (ctx, { id, op, trayOrder }) => controlDownload(ctx, id, op, trayOrder),
     revertDownloadName: (ctx, id) => revertDownloadName(ctx, id),
     recentFolder,
@@ -745,6 +801,17 @@ export function serveIPC(
     openEasels,
     easelPicture,
     saveFile,
+    cardPrint: (ctx, input) => {
+      if (ctx.options.mode !== 'settings') throw Error('Open Settings to manage your card.')
+      if (input.op === 'get') {
+        const image = ctx.library.get('member-print', null)
+        return cardPrint(image) ? image : null
+      }
+      if (input.op !== 'set' || (input.image !== null && !cardPrint(input.image)))
+        throw Error('Choose a valid card PNG.')
+      ctx.library.saveMemberPrint(input.image)
+      return null
+    },
     capture,
     copyPortrait,
     shareCapture,
@@ -752,6 +819,8 @@ export function serveIPC(
     libraryMedia,
     filterStorage,
     extensions,
+    keywordInput: (ctx, args) => keywordInput(ctx, args, profileSession),
+    siteRestrictions,
     extensionSize,
     extensionMenu,
     extensionPanel: (ctx, input) => {
@@ -859,9 +928,13 @@ export function serveIPC(
         patches.some(
           (p) =>
             p.path[0] === 'profiles' &&
-            ['sites', 'blockedPermissions', 'allowPopups', 'blockProtocolHandlers'].includes(
-              String(p.path[2]),
-            ),
+            [
+              'sites',
+              'blockedPermissions',
+              'blockedSitePatterns',
+              'allowPopups',
+              'blockProtocolHandlers',
+            ].includes(String(p.path[2])),
         )
       )
         refreshPermissions(ctx)

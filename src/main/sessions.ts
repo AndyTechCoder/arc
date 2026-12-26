@@ -7,16 +7,20 @@ import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
 import { isDeviceType } from '../shared/devices'
 import { storeUpdates } from './extensionSchedule'
 import { forgetExtensionMenus } from './extensionPageMenus'
+import { extensionBookmarks } from './extensionBookmarks'
+import { contentControls, extensionBlock } from './extensionLimits'
 import { extensionHistory } from './extensionHistory'
 import { panelController } from './extensionPanels'
+import { showOptions } from './extensionOptions'
 import { extensionWindow } from './extensionWindow'
 import { app, dialog, session, shell, type Session, type WebContents } from 'electron'
+import { forgetKeyword } from './extensionOmnibox'
 import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { checkGrants, permissionKeys, promptPermission, setGrant } from '../shared/permissions'
+import { checkSiteGrants, permissionKeys, promptPermission, setGrant } from '../shared/permissions'
 import { listenForDownloads } from './downloads'
 import { multipleFiles } from './automaticDownloads'
 import {
@@ -62,9 +66,17 @@ export function refreshPermissions(ctx: WindowContext) {
   refreshQuestions(ctx)
 }
 
-function policy(store: WindowContext['store'], profileId: ID, origin: string, keys: string[]) {
+function policy(
+  ses: Session,
+  store: WindowContext['store'],
+  profileId: ID,
+  origin: string,
+  keys: string[],
+) {
+  if (keys.some((key) => extensionBlock(ses, origin, key)))
+    return { denied: true, allowed: false, unanswered: [] }
   const p = store.data.profiles.find((p) => p.id === profileId)
-  return checkGrants(p?.sites[origin]?.permissions, keys, p?.blockedPermissions)
+  return checkSiteGrants(p, origin, keys)
 }
 
 type Application = NonNullable<PermissionRequest['application']> & { name: string; valid: () => boolean }
@@ -79,7 +91,8 @@ export function requestSitePermission(
   app?: Application,
 ) {
   const store = app ? owner.store : owner.shared
-  const { denied, allowed, unanswered } = policy(store, profileId, origin, keys)
+  const ses = guest.session
+  const { denied, allowed, unanswered } = policy(ses, store, profileId, origin, keys)
   if (denied || (app && !app.valid())) return callback(false)
   if (allowed && (!app || app.remember)) return callback(true)
   const key = app ? keys[0] : promptPermission(unanswered)
@@ -94,7 +107,7 @@ export function requestSitePermission(
     },
     (allow, save) => {
       if (!allow && !save) return callback(false)
-      const now = policy(store, profileId, origin, keys)
+      const now = policy(ses, store, profileId, origin, keys)
       if (now.denied || (app && !app.valid()) || !store.data.profiles.some((p) => p.id === profileId))
         return callback(false)
       if (save && (!app || (allow && app.remember))) {
@@ -113,7 +126,7 @@ export function requestSitePermission(
       callback(allow)
     },
     () => {
-      const { allowed, denied } = policy(store, profileId, origin, keys)
+      const { allowed, denied } = policy(ses, store, profileId, origin, keys)
       // A settings change alone must never launch an application.
       if (denied || (allowed && !app)) return allowed && webURL(guest.getURL())?.origin === origin
       return
@@ -130,6 +143,7 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
     if (permission === 'display-capture') return false
     if (implicit.has(permission)) return true
     return policy(
+      ses,
       ctx.shared,
       profileId,
       origin,
@@ -229,6 +243,20 @@ export function profileForSession(ctx: WindowContext, ses: Session) {
   )
 }
 
+export function siteRestrictions(
+  ctx: WindowContext,
+  { profileId, origin }: Requests['siteRestrictions'][0],
+) {
+  if (
+    ctx.options.mode === 'incognito' ||
+    !ctx.store.data.profiles.some((p) => p.id === profileId) ||
+    webURL(origin)?.origin !== origin
+  )
+    return {}
+  const ses = session.fromPartition(partition(profileId, false))
+  return contentControls.get(ses)?.owners(origin) ?? {}
+}
+
 export async function extensions(ctx: WindowContext, args: Requests['extensions'][0]) {
   const { profileId, op, id } = args
   if (ctx.options.mode === 'incognito') return []
@@ -249,6 +277,23 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
       disabledKey,
       list.filter((item) => item.id !== id),
     )
+    broadcast(ctx.shared, 'extensionsChanged', profileId)
+  }
+  if (op === 'grantSiteRules' || op === 'revokeSiteRules') {
+    const controls = contentControls.get(ses)
+    if (!id || !controls) throw Error('Site restrictions are unavailable.')
+    controls.change(id, op === 'grantSiteRules')
+    broadcast(ctx.shared, 'extensionsChanged', profileId)
+  }
+  if (
+    op === 'grantBookmarks' ||
+    op === 'revokeBookmarks' ||
+    op === 'grantBookmarkEdits' ||
+    op === 'revokeBookmarkEdits'
+  ) {
+    const access = extensionBookmarks(ses)
+    if (!id || !access) throw Error('Choose an extension.')
+    access.change(id, op === 'revokeBookmarks' ? 'off' : op === 'grantBookmarkEdits' ? 'write' : 'read')
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
   if (
@@ -347,6 +392,9 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
       panelController(ses)?.forget(id)
       extensionHistory(ses)?.change(id, false)
       extensionHistory(ses)?.change(id, false, 'topSites')
+      extensionBookmarks(ses)?.change(id, 'off')
+      forgetKeyword(ses, id)
+      contentControls.get(ses)?.change(id, false)
       forgetExtensionMenus(ses, id)
     }
   }
@@ -360,7 +408,8 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     )
   if (op === 'open' || op === 'options') {
     const ext = all.find((e) => e.id === id)
-    if (ext) await extensionWindow(ctx, ses, ext, args)
+    if (ext && op === 'options') await showOptions(ses, ext.id, ctx)
+    else if (ext) await extensionWindow(ctx, ses, ext, args)
   }
   if (args.manager)
     return [
@@ -369,6 +418,10 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     ]
       .map((ext) => {
         const unpacked = !storeExtension(ses, ext.path)
+        const declaredRules = ext.permissions?.includes('contentSettings')
+        const restrictions = declaredRules ? contentControls.get(ses)?.read(ext) : undefined
+        const declaredBookmarks = ext.permissions?.includes('bookmarks')
+        const bookmarkGrant = declaredBookmarks ? extensionBookmarks(ses)?.read(ext) : undefined
         const historyAccess = ext.permissions?.includes('history')
           ? extensionHistory(ses)?.allowed(ext.id, ext.path)
           : undefined
@@ -380,6 +433,10 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
           unpacked,
           historyAccess,
           topSitesAccess,
+          siteRulesAccess: declaredRules ? restrictions !== undefined : undefined,
+          siteRuleCount: restrictions,
+          bookmarksAccess: declaredBookmarks ? !!bookmarkGrant : undefined,
+          bookmarksEdit: declaredBookmarks ? !!bookmarkGrant?.edit : undefined,
           updates: unpacked ? undefined : updates.status(ext.id),
         }
       })

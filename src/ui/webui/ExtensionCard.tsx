@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, ExternalLink, RotateCw, Settings } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ExternalLink, RotateCw, Settings } from 'lucide-react'
 import type { ExtensionInfo, Requests } from '../../shared/bridge'
 import type { Profile } from '../../shared/types'
 import { request } from '../store'
@@ -251,6 +251,11 @@ export function ExtensionDetails(props: ExtensionControls) {
         </Info>
       )}
       <Info label="Version">{item.version}</Info>
+      {item.keyword && (
+        <Info label="Command Bar shortcut">
+          Type <b>{item.keyword}</b> and press Tab to send your next search to this extension.
+        </Info>
+      )}
       <StoreUpdates {...props} />
       <Info label="Size">{size || 'Calculating…'}</Info>
       {dev && <Info label="ID">{item.id}</Info>}
@@ -279,6 +284,62 @@ export function ExtensionDetails(props: ExtensionControls) {
           <p>
             Read addresses, page titles and visit times in this Profile, including imported visits.
             You’ll be asked before any changes.
+          </p>
+        </div>
+      )}
+      {item.siteRulesAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow site restrictions"
+            value={item.siteRulesAccess}
+            disabled={props.busy || (!!item.disabled && !item.siteRulesAccess)}
+            toggle={() => run(item.siteRulesAccess ? 'revokeSiteRules' : 'grantSiteRules', item.id)}
+          >
+            Allow site restrictions
+          </ExtensionSwitch>
+          <p>
+            Check site settings and block features like JavaScript, images, sound or notifications in
+            this Profile. Only you can grant site access.
+          </p>
+          {item.siteRulesAccess && (
+            <p>
+              {item.siteRuleCount === 1 ? '1 saved rule.' : (item.siteRuleCount ?? 0) + ' saved rules.'}{' '}
+              Turning this off removes this extension’s rules.
+            </p>
+          )}
+        </div>
+      )}
+      {item.bookmarksAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow access to bookmarks"
+            value={item.bookmarksAccess}
+            disabled={props.busy || (!!item.disabled && !item.bookmarksAccess)}
+            toggle={() => run(item.bookmarksAccess ? 'revokeBookmarks' : 'grantBookmarks', item.id)}
+          >
+            Allow access to bookmarks
+          </ExtensionSwitch>
+          <p>
+            Read bookmark titles, addresses and folders in this Profile, including imported bookmarks.
+            Sidebar pins stay separate.
+          </p>
+        </div>
+      )}
+      {item.bookmarksAccess && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow changes to bookmarks"
+            value={!!item.bookmarksEdit}
+            disabled={props.busy || !!item.disabled}
+            toggle={() =>
+              run(item.bookmarksEdit ? 'revokeBookmarkEdits' : 'grantBookmarkEdits', item.id)
+            }
+          >
+            Allow changes to bookmarks
+          </ExtensionSwitch>
+          <p>
+            This extension can add, edit, move and permanently delete bookmarks and folders without
+            asking each time.
           </p>
         </div>
       )}
@@ -312,6 +373,10 @@ export function ExtensionDetails(props: ExtensionControls) {
           'No host permissions requested'
         )}
       </Info>
+      <button className="ex-detail-link" onClick={() => go('sitePermissions')}>
+        Site permissions
+        <ChevronRight size={17} />
+      </button>
       <div className="ex-detail-section">
         <ExtensionSwitch
           label="Pin to toolbar"

@@ -3,6 +3,7 @@ import { buildFilters } from './filters.mjs'
 import { buildLocalModel } from './local-model.mjs'
 import { buildDockTile } from './dock-tile.mjs'
 import { buildMacWindow } from './mac-window.mjs'
+import { easelAssets } from './easel-assets.mjs'
 import { spaceTextures } from './space-textures.mjs'
 import { buildIcons } from './icons.mjs'
 import { build } from 'esbuild'
@@ -116,6 +117,7 @@ const [, , main, ui] = await Promise.all([
       'theme-panel': 'src/ui/spaces/ThemeWindow.tsx',
       'boost-panel': 'src/ui/tools/BoostWindow.tsx',
       'easel-worker': 'src/ui/tools/easelWorker.ts',
+      'easel-publisher': 'src/ui/tools/export/publisher.ts',
       'portrait-worker': 'src/ui/tools/portraitWorker.ts',
     },
     platform: 'browser',
@@ -123,6 +125,7 @@ const [, , main, ui] = await Promise.all([
     // version strings are not needed in the browser.
     plugins: [
       spaceTextures,
+      easelAssets,
       {
         name: 'emoji-index',
         setup(builder) {

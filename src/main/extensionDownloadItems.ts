@@ -8,6 +8,7 @@ export function visibleTransfer(d: Download | undefined): d is Download {
   return !!(
     d &&
     !d.imported &&
+    !d.arcDownload &&
     d.path &&
     typeof d.mime === 'string' &&
     Number.isFinite(new Date(d.started).getTime()) &&

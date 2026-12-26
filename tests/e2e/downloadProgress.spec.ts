@@ -386,3 +386,27 @@ for (const trigger of ['Command Bar', 'target=_blank']) {
     },
   )
 }
+
+test('the first move after Cancel dismisses the tray even when its removed button delivered no mouseout', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async () => {
+    const p = d.page
+    await d.guest('document.querySelector("#file").click()')
+    await expect(p.locator('.download-bin')).toHaveAttribute('data-state', 'progressing')
+    await p.getByRole('button', { name: 'Library', exact: true }).hover()
+    const row = p.locator('.recent-download')
+    await row.getByRole('button', { name: 'Cancel Download' }).click()
+    await expect(row.locator('small')).toHaveText('Cancelled · from 127.0.0.1')
+    // AppKit can detach the hovered control before its boundary event.
+    // Reproduce the event sequence while still moving the actual pointer.
+    await p.evaluate(() => {
+      window.addEventListener('mouseout', (event) => event.stopImmediatePropagation(), {
+        capture: true,
+        once: true,
+      })
+    })
+    await p.mouse.move(110, 166)
+    await expect(row).toHaveCount(0, { timeout: 2500 })
+  })
+})

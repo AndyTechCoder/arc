@@ -116,3 +116,88 @@ test('Site Search dips on Tab and Backspace and sends a short splash of the site
   await expect(bar.locator('.scope')).toHaveText('YouTube')
   expect(await bar.evaluate((el) => el.getAnimations().length)).toBe(0)
 })
+
+test('GitHub Site Search remembers exact keyword visits, orders all prefixes above the literal and accepts just a selected suffix', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const profile = (await d.snapshot()).profiles[0]
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'light'
+  })
+  await p.evaluate(async (profileId) => {
+    for (const word of ['swi', 'swi', 'swi', 'swift']) {
+      await window.arc.request('visit', {
+        profileId,
+        page: {
+          title: 'Repository search results · GitHub',
+          url: 'https://github.com/search?q=' + word,
+        },
+        count: true,
+        transition: 'keyword',
+      })
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    }
+    await window.arc.request('visit', {
+      profileId,
+      page: { title: 'Other page', url: 'https://github.com/search?q=second' },
+      count: true,
+      transition: 'link',
+    })
+  }, profile.id)
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  const rows = p.locator('.command .result')
+  const selection = () => field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])
+  await field.fill('git')
+  await field.press('Tab')
+  await expect(rows).toHaveText(['Repository search results · GitHub'])
+  await expect(field).toHaveValue('')
+  // Both edges must come from the same frame during the 200 ms dip.
+  await expect
+    .poll(() =>
+      p
+        .locator('.command')
+        .evaluate(
+          (el) =>
+            el.querySelector('.scope')!.getBoundingClientRect().left - el.getBoundingClientRect().left,
+        ),
+    )
+    .toBeCloseTo(54, 1)
+  await expect(p.locator('.command .command-leading svg')).toBeVisible()
+  await field.press('s')
+  await expect(rows).toHaveText(['swi', 'swift', 's'])
+  await expect(field).toHaveValue('swi')
+  await expect.poll(selection).toEqual([1, 3])
+  await d.snap(info.outputPath('github-complete-s.png'))
+  await field.press('w')
+  await expect(rows).toHaveText(['swift', 'swi', 'sw'])
+  await expect(field).toHaveValue('swift')
+  await expect.poll(selection).toEqual([2, 5])
+  await d.snap(info.outputPath('github-complete-sw.png'))
+  await field.press('i')
+  await expect(rows).toHaveText(['swi', 'swift'])
+  await expect(field).toHaveValue('swi')
+  await expect.poll(selection).toEqual([3, 3])
+  await field.press('f')
+  await expect(field).toHaveValue('swift')
+  await expect.poll(selection).toEqual([4, 5])
+  await field.press('Backspace')
+  await expect(field).toHaveValue('swif')
+  await expect(rows).toHaveText(['swif', 'swift'])
+  await field.press('ArrowDown')
+  await expect(field).toHaveValue('swift')
+  await field.press('ArrowRight')
+  await expect(rows).toHaveText(['swift'])
+  await expect.poll(selection).toEqual([5, 5])
+  await field.fill('')
+  await field.press('s')
+  await expect(field).toHaveValue('swi')
+  await p.evaluate(
+    (profileId) => window.arc.request('clear', { profileId, kinds: ['history'] }),
+    profile.id,
+  )
+  await expect(field).toHaveValue('s')
+  await expect(rows).toHaveText(['s'])
+})

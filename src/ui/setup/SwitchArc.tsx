@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
   BadgeCheck,
@@ -25,6 +25,8 @@ import {
   availableCounts,
   assignedSpaces,
   switchCategories,
+  type DownloadCheck,
+  type DownloadReview,
   type SwitchChoice,
   type SwitchPreview,
   type SwitchProgress,
@@ -32,12 +34,18 @@ import {
   type SwitchReport,
   type SwitchSpace,
 } from '../../shared/arcSwitch'
+import { drawCutout, cutoutColors } from '../settings/cardPatterns'
+import type { SwitchedCard } from '../../shared/cardDesign'
+import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList, themeValues } from '../../shared/themes'
 import { CheckBox, Modal } from '../common/Controls'
+import { switchChanges } from '../../shared/arcPreferences'
+import { littleShortcut } from '../../shared/commands'
+import { useSettingLabels } from './SettingsImport'
 import { SymbolMark } from '../common/SymbolMark'
 import { openURL } from '../browser/navigation'
 import { locate } from '../../shared/workspace'
-import { dismiss, get, present, request, useUI } from '../store'
+import { dismiss, get, isMac, present, request, useUI } from '../store'
 import { chooseCollection, saveCollection } from '../tools/importEasels'
 import type { ImportedEasels } from '../../shared/easelArchive'
 import { assignEasels, remainingDocuments } from '../../shared/documentLinks'
@@ -120,6 +128,29 @@ function Swatch({ space, index }: { space: SwitchSpace; index: number }) {
     </div>
   )
 }
+function MembershipPreview({ card }: { card: SwitchedCard }) {
+  const art = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = art.current!.getContext('2d')
+    if (!c) return
+    c.reset()
+    drawCutout(c, card.design)
+  }, [card])
+  return (
+    <small className="switch-member">
+      <canvas aria-hidden ref={art} width={208} height={192} />
+      <span>
+        {card.design.shape} · {cutoutColors[card.design.palette - 1][0]}
+        {card.title && (
+          <>
+            {' '}
+            · <bdi>{card.title}</bdi>
+          </>
+        )}
+      </span>
+    </small>
+  )
+}
 function ProfileRow({
   p,
   selected,
@@ -159,6 +190,49 @@ function ProfileRow({
         <div className="switch-previous">Already imported. Selecting this creates a separate copy.</div>
       )}
     </section>
+  )
+}
+
+function AdditionalSettings({
+  optional,
+  choice,
+  update,
+}: {
+  optional: NonNullable<SwitchPreview['optional']>
+  choice: SwitchChoice
+  update: (choice: SwitchChoice) => void
+}) {
+  const current = useUI((s) => s.data.settings)
+  const labels = useSettingLabels(optional)
+  const changes = switchChanges(current, optional.values)
+  if (!changes.length) return null
+  return (
+    <>
+      <p className="switch-fine">These settings apply across Profiles. Choose each change you want.</p>
+      <section aria-label="Additional Arc settings" className="switch-card switch-list">
+        {changes.map((key) => {
+          const [name, help] = labels[key]
+          const on = optional.values[key]
+          return (
+            <CheckBox
+              key={key}
+              disabled={key === 'globalLittle' && on && !littleShortcut(current.shortcuts, isMac())}
+              checked={choice.optional?.includes(key) ?? false}
+              onChange={() => update({ ...choice, optional: change(choice.optional ?? [], key) })}
+              label={
+                <>
+                  <span>
+                    <strong>{name}</strong>
+                    {help && <small>{help}</small>}
+                  </span>
+                  <b>{on ? 'On in Arc' : 'Off in Arc'}</b>
+                </>
+              }
+            />
+          )
+        })}
+      </section>
+    </>
   )
 }
 
@@ -212,29 +286,46 @@ function Options({
       {categories.length > 0 && (
         <section className="switch-card switch-list">
           {categories.map(([id, title, body]) => (
-            <CheckBox
-              key={id}
-              checked={choice.categories.includes(id)}
-              onChange={() =>
-                update({
-                  ...choice,
-                  categories: change(choice.categories, id),
-                  ...(id === 'profile' ? { defaultSearchProfiles: [] } : {}),
-                })
-              }
-              label={
-                <>
-                  <span>
-                    <strong>{title}</strong>
-                    <small>{body}</small>
-                    {id === 'previews' && preview.previews?.length ? (
-                      <small>{preview.previews.join('  /  ')}</small>
-                    ) : null}
-                  </span>
-                  <b>{counts[id]?.toLocaleString()}</b>
-                </>
-              }
-            />
+            <Fragment key={id}>
+              <CheckBox
+                checked={choice.categories.includes(id)}
+                onChange={() =>
+                  update({
+                    ...choice,
+                    categories: change(choice.categories, id),
+                    ...(id === 'profile' ? { defaultSearchProfiles: [] } : {}),
+                  })
+                }
+                label={
+                  <>
+                    <span>
+                      <strong>{title}</strong>
+                      <small>{body}</small>
+                      {id === 'card' && preview.card && <MembershipPreview card={preview.card} />}
+                      {id === 'previews' && preview.previews?.length ? (
+                        <small>{preview.previews.join('  /  ')}</small>
+                      ) : null}
+                    </span>
+                    <b>{counts[id]?.toLocaleString()}</b>
+                  </>
+                }
+              />
+              {id === 'bookmarks' && choice.categories.includes(id) && (
+                <CheckBox
+                  checked={choice.pinBookmarks !== false}
+                  onChange={(pinBookmarks) => update({ ...choice, pinBookmarks })}
+                  label={
+                    <span className="switch-pin-copy">
+                      <strong>Pin a copy of my bookmarks</strong>
+                      <small>
+                        Add a separate Bookmarks folder to the first Space of each Profile. Edits to pins
+                        won’t change your bookmarks.
+                      </small>
+                    </span>
+                  }
+                />
+              )}
+            </Fragment>
           ))}
         </section>
       )}
@@ -289,6 +380,9 @@ function Options({
               ),
           )}
         </section>
+      )}
+      {preview.optional && (
+        <AdditionalSettings optional={preview.optional} choice={choice} update={update} />
       )}
       {choice.categories.includes('preferences') && (
         <Notes items={preview.settings} summary="Arc preferences to apply" />
@@ -454,18 +548,28 @@ function PendingDocuments({
 function Receipt({
   report,
   review,
+  reviewDownloads,
+  initialProfile,
   summary,
 }: {
   report: SwitchReport
   review: (value: EaselReview) => void
+  reviewDownloads: (plan: DownloadReview) => void
+  initialProfile?: string
   summary: string
 }) {
   const [id, select] = useState(
-    report.profiles.find((p) => p.spaceId === report.spaceId)?.id ?? report.profiles[0].id,
+    report.profiles.find((p) => p.id === initialProfile)?.id ??
+      report.profiles.find((p) => p.spaceId === report.spaceId)?.id ??
+      report.profiles[0].id,
   )
   const [busy, working] = useState(false)
   const [error, warn] = useState('')
   const [notice, inform] = useState(summary)
+  const status = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (notice) status.current?.scrollIntoView({ block: 'nearest' })
+  }, [notice])
   type InstallState = Record<string, 'off' | 'on'>
   const [installed, mark] = useState<InstallState>({})
   const alive = useRef(true)
@@ -504,6 +608,59 @@ function Receipt({
   const p = report.profiles.find((p) => p.id === id)!
   const data = useUI((s) => s.data)
   const remaining = useMemo(() => remainingDocuments(data, id), [data, id])
+  const [matching, showMatching] = useState(false)
+  const [progress, track] = useState<DownloadCheck>()
+  const pendingFiles = useRef<string>(undefined)
+  useEffect(
+    () =>
+      window.arc.on('downloadCheck', (p) => {
+        if (pendingFiles.current === p.profileId) track(p)
+      }),
+    [],
+  )
+  useEffect(
+    () => () => {
+      const profileId = pendingFiles.current
+      if (profileId) void request('reconnectDownloads', { profileId, op: 'cancel' }).catch(() => {})
+    },
+    [],
+  )
+  async function findDownloads() {
+    if (matching) {
+      await request('reconnectDownloads', { profileId: id, op: 'cancel' }).catch(() => {})
+      return
+    }
+    if (busy) return
+    working(true)
+    track(undefined)
+    showMatching(true)
+    pendingFiles.current = id
+    inform('')
+    warn('')
+    try {
+      const answer = await request('reconnectDownloads', { profileId: id, op: 'choose' })
+      if (!answer || !alive.current) return
+      if (answer.stage === 'review') {
+        pendingFiles.current = undefined
+        reviewDownloads(answer)
+      } else {
+        inform(
+          answer.remaining
+            ? 'No matches in this folder. Choose Locate Download… in Library → Downloads to select one file.'
+            : 'No downloads left to reconnect.',
+        )
+      }
+    } catch {
+      if (alive.current)
+        warn('Couldn’t check that folder. Choose a readable folder that contains the original files.')
+    } finally {
+      pendingFiles.current = undefined
+      if (alive.current) {
+        showMatching(false)
+        working(false)
+      }
+    }
+  }
   async function chooseDocument(item: (typeof remaining)[number]) {
     if (busy) return
     if (item.type === 'easel') return follow('easels')
@@ -613,6 +770,11 @@ function Receipt({
           ].join(' · ')}
         </p>
       </div>
+      {notice && (
+        <p role="status" ref={status}>
+          {notice}
+        </p>
+      )}
       <details className="switch-notes">
         <summary>
           <ChevronRight size={13} />
@@ -691,10 +853,30 @@ function Receipt({
         <button disabled={busy} onClick={() => follow('easels')}>
           <BookOpen size={17} />
           <span>
-            Import Easels…<small>Choose the ZIP or JSON you saved from Arc</small>
+            Import Easels…<small>Choose a ZIP, folder or individual board</small>
           </span>
           <ChevronRight size={14} />
         </button>
+        {!!p.counts.downloads && (
+          <button disabled={busy && !matching} onClick={findDownloads}>
+            <FolderOpen size={17} />
+            <span>
+              {matching ? 'Cancel Download Check' : 'Reconnect Downloads…'}
+              <small>
+                {matching
+                  ? progress
+                    ? 'Checking file ' +
+                      progress.current.toLocaleString() +
+                      ' of ' +
+                      progress.total.toLocaleString() +
+                      (progress.percent === undefined ? '…' : ' · ' + progress.percent + '%')
+                    : 'Checking the selected folder…'
+                  : 'Choose a folder and review matching files from Arc'}
+              </small>
+            </span>
+            <ChevronRight size={14} />
+          </button>
+        )}
         <PendingDocuments key={'documents-' + id} rows={remaining} busy={busy} choose={chooseDocument} />
         {p.liveFolders?.map((key) => {
           const folder = data.items[key]
@@ -802,7 +984,6 @@ function Receipt({
         )}
       </section>
       <Warning>{error}</Warning>
-      {notice && <p role="status">{notice}</p>}
       <p className="switch-fine">
         Sign in again on websites. You can return to this list from Switch from Arc → View last switch.
       </p>
@@ -810,7 +991,7 @@ function Receipt({
   )
 }
 
-type Step = 'easels' | 'welcome' | 'scanning' | 'profiles' | 'options' | 'copying' | 'done'
+type Step = 'downloads' | 'easels' | 'welcome' | 'scanning' | 'profiles' | 'options' | 'copying' | 'done'
 export function SwitchArc() {
   const [step, show] = useState<Step>('welcome')
   const [backup, setBackup] = useState(false)
@@ -821,6 +1002,46 @@ export function SwitchArc() {
   const [report, finish] = useState<SwitchReport>()
   const [reports, listReports] = useState<SwitchReport[]>([])
   const [boards, setBoards] = useState<EaselReview>()
+  const [files, setFiles] = useState<ReviewedFiles>()
+  const [lastProfile, setLastProfile] = useState<string>()
+  const checkingFiles = useRef<string>(undefined)
+  function releaseFiles() {
+    const profileId = checkingFiles.current
+    checkingFiles.current = undefined
+    if (profileId) void request('reconnectDownloads', { profileId, op: 'cancel' }).catch(() => {})
+  }
+  function finishFiles(summary = '') {
+    releaseFiles()
+    setFiles(undefined)
+    setMessage(summary)
+    show('done')
+  }
+  async function saveFiles() {
+    if (!files || saving || !files.selected.size) return
+    setSaving(true)
+    try {
+      const result = await request('reconnectDownloads', {
+        op: 'link',
+        profileId: files.profileId,
+        ticket: files.ticket,
+        ids: [...files.selected],
+      })
+      if (result?.stage !== 'done') return finishFiles('Check the folder again to reconnect downloads.')
+      const skipped = files.selected.size - result.linked
+      const status = quantity(result.linked, 'download') + ' reconnected.'
+      finishFiles(
+        status +
+          (skipped
+            ? ' ' + quantity(skipped, 'file or record', 'files or records') + ' changed during review.'
+            : '') +
+          (result.remaining ? ' For other files, choose Locate Download… in Library → Downloads.' : ''),
+      )
+    } catch {
+      finishFiles('Couldn’t reconnect these files. Check the folder and try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
   function closeBoards() {
@@ -869,6 +1090,7 @@ export function SwitchArc() {
     return () => {
       active = false
       mounted.current = false
+      releaseFiles()
       release()
       off()
     }
@@ -963,6 +1185,7 @@ export function SwitchArc() {
   }
   function close() {
     if (saving) return
+    if (step === 'downloads') return finishFiles()
     release()
     dismiss()
   }
@@ -1196,6 +1419,7 @@ export function SwitchArc() {
               value={report.id}
               onChange={(event) => {
                 setMessage('')
+                setLastProfile(undefined)
                 finish(reports.find((r) => r.id === event.target.value))
               }}
             >
@@ -1212,12 +1436,27 @@ export function SwitchArc() {
             key={report.id}
             report={report}
             summary={message}
+            initialProfile={lastProfile}
+            reviewDownloads={(plan) => {
+              checkingFiles.current = plan.profileId
+              setLastProfile(plan.profileId)
+              setFiles(reviewFiles(plan))
+              show('downloads')
+            }}
             review={(value) => {
               setBoards(value)
               setMessage('')
               warn('')
               show('easels')
             }}
+          />
+        )}
+        {step === 'downloads' && files && report && (
+          <ReviewDownloads
+            plan={files}
+            name={report.profiles.find((p) => p.id === files.profileId)?.name ?? 'this Profile'}
+            update={setFiles}
+            saving={saving}
           />
         )}
         {step === 'easels' && boards && report && (
@@ -1244,6 +1483,7 @@ export function SwitchArc() {
                     {doc.title}
                     <small>
                       {description} · {quantity(doc.objects.length, 'object')}
+                      {boards.selection.recovered?.includes(doc.id) && ' · From HTML'}
                     </small>
                   </span>
                   <select
@@ -1317,6 +1557,18 @@ export function SwitchArc() {
               {saving
                 ? 'Saving…'
                 : 'Import ' + quantity(boards?.targets.filter(Boolean).length ?? 0, 'Easel')}
+            </button>
+          </>
+        ) : step === 'downloads' && files ? (
+          <>
+            <small role="status">
+              {files.selected.size.toLocaleString()} of {files.files.length.toLocaleString()} selected
+            </small>
+            <button className="secondary" disabled={saving} onClick={close}>
+              Cancel
+            </button>
+            <button className="primary" disabled={saving || !files.selected.size} onClick={saveFiles}>
+              {saving ? 'Reconnecting…' : 'Reconnect Selected'}
             </button>
           </>
         ) : step === 'done' ? (

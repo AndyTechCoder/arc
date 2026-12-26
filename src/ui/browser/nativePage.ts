@@ -250,7 +250,10 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     if (event.target === area) queue()
   }
   for (const event of transitions) area.addEventListener(event, slide)
-  const resize = new ResizeObserver(queue)
+  // ResizeObserver already runs after layout, before the resized controls
+  // are painted. Waiting for the next RAF would keep the previous native
+  // clip visible through the newly enlarged opening for an extra frame.
+  const resize = new ResizeObserver(place)
   resize.observe(view)
   const watcher = new MutationObserver(queue)
   watcher.observe(frame, {

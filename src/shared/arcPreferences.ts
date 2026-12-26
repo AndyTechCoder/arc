@@ -10,6 +10,9 @@ export const arcSwitches = [
   ['tidyDownloads', 'renameDownloadsEnabled'],
   ['hoverCards', 'hoverCardsEnabled'],
   ['instantLinks', 'instantLinksEnabled'],
+  ['chatGPT', 'gptSiteSearchEnabled'],
+  ['maxAutoOptIn', 'arcMaxAutoOptInEnabled'],
+  ['shareTheme', 'themeToCSSSharingAllowed'],
 ] as const satisfies readonly [keyof Preferences, string][]
 
 export type ArcSwitch = (typeof arcSwitches)[number][0]
@@ -26,11 +29,15 @@ export function switchChanges(current: Preferences, values: ArcSwitches): ArcSwi
   )
 }
 
+export function needsReview(key: ArcSwitch, enabled: boolean, inferredShift: boolean) {
+  if (key === 'shiftPeek' && inferredShift) return true
+  return enabled && !['peek', 'shiftPeek', 'optionLittle', 'tidyTabs'].includes(key)
+}
+
 export function suggestedSwitches(current: Preferences, preview: ArcSettingsPreview) {
   return switchChanges(current, preview.values).filter((key) => {
     // Don't opt people into network requests, automatic renaming or a
     // system-wide shortcut based on an old file. Always ask about guesses.
-    if (key === 'shiftPeek' && preview.inferredShift) return false
-    return !preview.values[key] || ['peek', 'shiftPeek', 'optionLittle', 'tidyTabs'].includes(key)
+    return !needsReview(key, !!preview.values[key], preview.inferredShift)
   })
 }

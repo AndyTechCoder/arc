@@ -2,7 +2,9 @@ import {
   createContext,
   useContext,
   useLayoutEffect,
+  useEffect,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -24,7 +26,13 @@ type Props = {
   children: ReactNode
 }
 export function SettingsDialog({ title, className, children, close }: Props) {
-  const host = useContext(SettingsSurface)?.current
+  const surface = useContext(SettingsSurface)
+  // A direct link can open a dialog on the very first render, before
+  // its Settings page ref is populated.
+  const [host, mount] = useState(surface?.current)
+  useEffect(() => {
+    mount(surface?.current)
+  }, [surface])
   const panel = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const current = panel.current
@@ -34,7 +42,11 @@ export function SettingsDialog({ title, className, children, close }: Props) {
       (el): el is HTMLElement => el instanceof HTMLElement && !el.inert && !el.contains(current),
     )
     for (const el of behind) el.inert = true
-    ;(buttons(current)[0] ?? current).focus({ preventScroll: true })
+    ;(
+      current.querySelector<HTMLElement>('[data-initial-focus]') ??
+      buttons(current)[0] ??
+      current
+    ).focus({ preventScroll: true })
     return () => {
       for (const el of behind) el.inert = false
       if (

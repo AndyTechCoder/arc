@@ -248,3 +248,57 @@ test('pressing New Tab twice returns to the same selection in the live editor', 
     today: before.today,
   })
 })
+
+test('a click during the floating sidebar entrance keeps the compact Command Bar on the moving field', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.mouse.move(800, 450)
+  await p.evaluate(() => window.arc.request('command', { id: 'sidebar' }))
+  await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
+  const side = p.locator('.sidebar')
+  await expect(side).toHaveCSS('visibility', 'hidden')
+  await side.evaluate((el) => {
+    const start = (event: Event) => {
+      if (event.target !== el || (event as TransitionEvent).propertyName !== 'transform') return
+      el.removeEventListener('transitionrun', start)
+      const motion = el
+        .getAnimations()
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'transform')!
+      motion.pause()
+      motion.currentTime = 85
+    }
+    el.addEventListener('transitionrun', start)
+  })
+  await d.guestKey('Space', ['control'])
+  await expect
+    .poll(() => side.evaluate((el) => el.getAnimations().some((a) => a.playState === 'paused')))
+    .toBe(true)
+  const address = side.locator('.address')
+  const start = (await address.boundingBox())!
+  expect(start.x).toBeLessThan(9)
+  expect(start.x + start.width).toBeGreaterThan(45)
+  await p.mouse.click(29, start.y + 16)
+  const bar = p.locator('.command')
+  await expect(bar.locator('input')).toBeFocused()
+  for (const time of [130, 170]) {
+    await side.evaluate((el, t) => {
+      const slide = el
+        .getAnimations()
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'transform')!
+      slide.currentTime = t
+    }, time)
+    const step = (await address.boundingBox())!
+    await expect.poll(async () => (await bar.boundingBox())?.x).toBeCloseTo(Math.max(0, step.x), 1)
+  }
+  await side.evaluate((el) => el.getAnimations().forEach((m) => m.finish()))
+  const end = (await address.boundingBox())!
+  expect(end.x).toBeGreaterThan(start.x + 1)
+  await expect.poll(() => bar.boundingBox()).toMatchObject({ x: end.x, y: end.y, width: 350 })
+  await p.keyboard.press('Escape')
+  await expect(bar).toHaveCount(0)
+})

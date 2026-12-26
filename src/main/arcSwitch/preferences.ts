@@ -6,6 +6,7 @@ import { pictureDescription, readArcPicture, type ArcPicturePosition } from '../
 import type { Preferences, Profile } from '../../shared/types'
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
+import { arcSwitches, needsReview, type ArcSwitches } from '../../shared/arcPreferences'
 import { readRegular, type SourceFolder } from './files'
 import { arcLanguageChoices, archiveHours, profileDirectory, validHost } from './profiles'
 import type { Location } from './source'
@@ -117,6 +118,9 @@ const names: Partial<Record<keyof Preferences, string>> = {
   tidyDownloads: 'Tidy Downloads',
   hoverCards: '5-Second Previews',
   instantLinks: 'Instant Links',
+  chatGPT: 'ChatGPT in the Command Bar',
+  maxAutoOptIn: 'Future Max features',
+  shareTheme: 'Share theme colors with websites',
 }
 // Arc saves each control as it changes. A missing key says nothing about
 // the corresponding control in the destination browser.
@@ -241,12 +245,17 @@ export function decodePreferences(bytes?: Buffer) {
   const settings: SwitchPreferences = value?.values ?? {}
   const portrait = portraitChoices(extra)
   if (portrait) settings.portrait = portrait
-  // System-wide shortcuts and features that contact a service require
-  // separate opt-in. The single-file preferences screen offers those.
-  delete settings.globalLittle
-  if (value?.inferredShift) delete settings.shiftPeek
-  for (const k of ['hoverCards', 'instantLinks', 'tidyTitles', 'tidyDownloads'] as const)
-    if (settings[k]) delete settings[k]
+  // Never enable automatic renaming, sharing, service requests or a
+  // system-wide shortcut through the general preferences checkbox.
+  const optional: ArcSwitches = {}
+  for (const [key] of arcSwitches) {
+    const saved = settings[key]
+    if (typeof saved !== 'boolean') continue
+    if (key === 'globalLittle' || needsReview(key, saved, !!value?.inferredShift)) {
+      optional[key] = saved
+      delete settings[key]
+    }
+  }
   for (const [key, name, negative] of toggles) {
     const enabled = extra.get(name)
     if (typeof enabled === 'boolean') settings[key] = negative ? !enabled : enabled
@@ -304,6 +313,9 @@ export function decodePreferences(bytes?: Buffer) {
   const provider = choices.find((name) => name === app)
   return {
     settings,
+    optional: Object.keys(optional).length
+      ? { values: optional, inferredShift: !!value?.inferredShift }
+      : undefined,
     previews,
     hours,
     globalHours,

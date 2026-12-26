@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { dict, readLocalTheme } from '../../shared/arcFormat'
 import { webURL } from '../../shared/urls'
+import { groupColor } from '../../shared/groupColors'
 import { MAX_PANES } from '../../shared/workspace'
 import type { ID, Axis, Theme, TodayGroup } from '../../shared/types'
 
@@ -92,7 +93,14 @@ function content(input: unknown): Body {
     axis: v.axis,
     weights: v.weights,
     group:
-      v.group === undefined ? undefined : { id: checkedId(group.id), title: text(group.title, 160) },
+      v.group === undefined
+        ? undefined
+        : {
+            id: checkedId(group.id),
+            title: text(group.title, 160),
+            ...(groupColor(group.color) ? { color: group.color } : {}),
+            ...(group.unnamed === true ? { unnamed: true as const } : {}),
+          },
   }
 }
 function position(input: unknown): Order {

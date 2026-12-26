@@ -41,6 +41,8 @@ export class VisitLog {
         PRIMARY KEY (profile,url,visited),
         FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
       ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS keyword_visits ON visitTypes(profile,url,visited)
+        WHERE kind IN (9,10);
     `)
     this.days = new VisitDays(db)
     this.checkCalendar()

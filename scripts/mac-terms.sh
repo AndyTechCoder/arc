@@ -33,6 +33,8 @@ sample() {
 sample spaces 'set spaceTitles to title of every space of front window'
 sample address 'set currentURL to URL of active tab of front window'
 sample create 'tell front window to make new tab with properties {URL:"https://example.com/"}'
+sample position 'tell front window' 'set adjacent to make new tab at after active tab with properties {URL:"https://example.net/"}' 'set location of adjacent to "pinned"' 'end tell'
+sample endOfSpace 'tell front window to make new tab at end of tabs of active space with properties {URL:"https://example.net/", location:"unpinned"}'
 sample history 'tell active tab of front window to go back'
 sample focus 'focus space 1 of front window'
 sample find 'tell front window' 'set matchingTabs to every tab whose URL contains "example.com"' 'if (count of matchingTabs) > 0 then select item 1 of matchingTabs' 'end tell'
