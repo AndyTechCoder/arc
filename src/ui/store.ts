@@ -41,7 +41,7 @@ import { cloneTheme } from '../shared/themes'
 import { developerMode } from '../shared/developerMode'
 import { selectedPages, selectionPins } from '../shared/sidebarSelection'
 import type { PageMenu } from '../shared/pageCommands'
-import { webUIEntry } from '../shared/webUI'
+import { webUIEntry, webDocumentURL } from '../shared/webUI'
 import { documentURL, routedSpace, webURL } from '../shared/urls'
 import { localFile } from '../shared/localFile'
 import { extensionDocumentKey } from '../shared/extensionOptions'
@@ -170,7 +170,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   tabActivity: TabActivity[]
   previousTabs: { spaceId: ID; id?: ID }[]
   awake: Record<ID, GuestState>
-  webUIHistory: Record<ID, PageHistory & { reload?: number }>
+  webUIHistory: Record<ID, PageHistory & { reload?: number; typedAt?: number; profileId?: ID }>
   multi: ID[]
   multiAnchor?: ID
   instant?: { ticket: ID; spaceId: ID; profileId: ID; query: string; active: boolean; failed?: boolean }
@@ -396,6 +396,12 @@ export function pendingSplit(s: BrowserState) {
     return bar
   return undefined
 }
+export function pageAddress(page: Page, s = state) {
+  const stack = s.webUIHistory[page.id]
+  const url = stack?.entries[stack.index]?.url
+  return url && webDocumentURL(url, page.url) === page.url ? url : page.url
+}
+
 export function pageById(s: BrowserState, id: ID) {
   if (s.peek?.id === id) return s.peek
   if (s.little?.id === id) return s.little
@@ -588,7 +594,17 @@ function reconcile(s: BrowserState) {
     if (remaining.length !== s.closedPins.length) s.closedPins = remaining
   }
   for (const [id, history] of Object.entries(s.webUIHistory)) {
-    if (pageById(s, id)?.url !== history.entries[history.index]?.url) delete s.webUIHistory[id]
+    const page = pageById(s, id)
+    if (!page || page.url !== webDocumentURL(history.entries[history.index].url, page.url)) {
+      delete s.webUIHistory[id]
+    } else if (history.profileId) {
+      // A moved page can keep its identity. Do not carry searches across
+      // Profiles, including searches further back in the navigation list.
+      const owner = findPage(data, id)
+      const position = owner && locate(data, owner.tab.id, s.spaceId)
+      const profileId = position ? spaceById(data, position.spaceId).profileId : profile.id
+      if (profileId !== history.profileId) delete s.webUIHistory[id]
+    }
   }
   const live = livePages(data, isDraft(s.awake) ? original(s.awake)! : s.awake)
   if (s.libraryPreview?.under) live.add(s.libraryPreview.under.id)

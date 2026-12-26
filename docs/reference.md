@@ -1888,3 +1888,13 @@ The selectors were checked against both files of [0.36.0](https://github.com/And
 An Intel Mac run exposed a missing first keyword query, a hover that never revealed the suggestion action, and a fourth capture during a Peek. A worker fixture that delays registration reproduces the first problem. This build holds the scope’s early edits in memory for up to 3.2 seconds while the background worker registers. Cancelling a pending scope drops its buffer. The suggestion button now follows a first mouse position even on a zero-delta entry event.
 
 Holding the first valid frame for 340 ms after two simulated compositor errors also reproduced the extra capture in both local runs. The 260 ms backup now reuses the active overlay’s pending image. A different overlay never inherits it. Four repeats with that delay returned exactly three capture attempts and verified both the still’s color and the transition to live video.
+
+### 0.38.0 · Search addresses in History, Settings and Bookmarks
+
+The 1.178.2 bundle’s History and Bookmarks routers use `q`. Settings reads `search`. In Arc’s History interface, **More from this site** sets a `host:` token. Chromium’s [History handler](https://github.com/chromium/chromium/blob/main/chrome/browser/ui/webui/history/browsing_history_handler.cc) takes the first domain separately and applies the remaining words to the results. A match includes subdomains and respects label boundaries.
+
+History’s bundled router defaults to a two-second interval for combining changes. Bookmarks sets 200 ms. We apply those intervals to consecutive edits and use the longer interval for Settings. Choosing another view or going Back ends a typing sequence. The displayed address can be copied or opened explicitly. Each window keeps the terms in memory. The sidebar, archive and Command Bar’s learned choices omit them. Moving to a different Profile discards the stack. A Bookmarks search leaves the selected folder intact.
+
+### 0.38.0 · Download file identity
+
+During verification a filesystem reused the file number of an unlinked file before the next timestamp tick. Two different six-byte files appeared identical to the rename checks. Tidy Downloads now keeps the original file open through the suggestion and Revert period. It inspects only file metadata and still rejects hard links, symbolic links, changed paths and occupied destinations. A regression test deliberately supplies colliding metadata for a replacement file.

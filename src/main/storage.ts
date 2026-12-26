@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'nod
 import { localFile } from '../shared/localFile'
 import { downloadMatches, type DownloadPage, type DownloadQuery } from '../shared/downloads'
 import { hostOf, searchOrigin } from '../shared/urls'
+import { webSearch } from '../shared/webUI'
 import type { ChosenFile } from './fileReader'
 import type { SavedResources } from './archiveResources'
 import { maxDefaults } from '../shared/max'
@@ -365,6 +366,9 @@ export class LibraryDB {
   // Learn from a selection, never from a keystroke alone. An exact query
   // lookup only influences a row that independently matches this search.
   recordPick(profile: ID, query: string, choice: string, now = Date.now()) {
+    // Editable local search addresses belong only to a window's Back list.
+    // Even a hashed input would otherwise retain its plain-text destination.
+    if ([query, choice].some((value) => webSearch(value.trim().replace(/^chrome:/i, 'arc:')))) return
     recordAction(this.db, profile, choice, now)
     if (!query.trim() || query.length > 128 || !choice || choice.length > 2048) return
     this.db

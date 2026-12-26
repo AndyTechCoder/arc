@@ -23,7 +23,7 @@ import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
 import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
 import { chatSite, completeAddress, matchSite } from '../../shared/search'
-import { current, dismiss, isMac, request, useUI } from '../store'
+import { current, dismiss, isMac, pageAddress, request, useUI } from '../store'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { Keys } from '../common/Controls'
 import { useSiteColor } from './useSiteColor'
@@ -136,7 +136,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
     if (bar.text !== undefined) return actionQuery(bar.text, bar.mode) ?? bar.text
     if (!location || !page) return ''
     const file = localFile(page.url)
-    return file ? (state.awake[page.id]?.fileURL ?? 'file:' + file.title) : page.url
+    return file ? (state.awake[page.id]?.fileURL ?? 'file:' + file.title) : pageAddress(page, state)
   })
   const [text, setText] = useState(initial)
   const [actions, setActions] = useState(

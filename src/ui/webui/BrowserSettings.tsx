@@ -32,6 +32,7 @@ import type { Page } from '../../shared/types'
 import { current, get, useUI } from '../store'
 import { execute } from '../browser/actions'
 import { guestAction, openSettingsRoute } from '../browser/navigation'
+import { webSearchURL } from '../../shared/webUI'
 import { useWebUI, WebDrawer, WebHeader } from './WebUI'
 import { Group, Jump, type SectionProps } from './Rows'
 import { Fonts } from './Fonts'
@@ -144,7 +145,7 @@ function Results({ query, go }: { query: string; go: SectionProps['go'] }) {
 export function BrowserSettings({ page, route }: { page: Page; route: SettingsRoute }) {
   const mode = useUI((s) => s.options.mode)
   const profile = useUI((s) => current(s).profile)
-  const frame = useWebUI(page, 981)
+  const frame = useWebUI(page, 981, false, undefined, (text) => webSearchURL('arc://settings', text))
   const { dark, root, input, reload, narrow, search, reset, query, drawer, expanded } = frame
   const content = useRef<HTMLElement>(null)
   const [scrolled, scroll] = useState(false)
@@ -153,7 +154,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
   const up = origin ? 'content/all' : parent(route)
   const active = origin ? 'privacy' : up !== undefined ? (parent(up) ?? up) : route
   function go(next: SettingsRoute) {
-    reset()
+    frame.collapseSearch()
     openSettingsRoute(page, next)
   }
   function back() {
@@ -163,7 +164,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
     else go(up)
   }
   useLayoutEffect(() => {
-    reset()
+    if (!query) frame.collapseSearch()
     content.current?.scrollTo(0, 0)
     if (current().page?.id !== page.id || get().panel || !get().focused) return
     if (up !== undefined)

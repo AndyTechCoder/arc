@@ -54,7 +54,13 @@ function ProfileBookmarks({ page, view, visible, profileId }: Props & { profileI
   const [clip, setClip] = useState<Clipboard>()
   const split = useRef<{ start: number; width: number } | null>(null)
   const closeMenu = useCallback(() => showMenu(undefined), [])
-  const frame = useWebUI(page, 654, !!draft || !!popup || !!confirmation, () => selection.clear())
+  const frame = useWebUI(
+    page,
+    654,
+    !!draft || !!popup || !!confirmation,
+    () => selection.clear(),
+    (text) => bookmarkURL(view.folder, text),
+  )
   const { root, query, narrow, drawer, search } = frame
   const { data, message, setMessage, failure, busy, perform, refresh } = useBookmarks(
     profileId,
@@ -76,7 +82,6 @@ function ProfileBookmarks({ page, view, visible, profileId }: Props & { profileI
   )
   const canUndo = message?.undo !== undefined && message.undo === revision
   useLayoutEffect(() => {
-    frame.setQuery(view.query)
     setDraft(undefined)
     setConfirmation(undefined)
     closeMenu()
@@ -93,7 +98,7 @@ function ProfileBookmarks({ page, view, visible, profileId }: Props & { profileI
     body.current?.focus({ preventScroll: true })
   }
   function browse(parentId: string, show?: string) {
-    frame.reset()
+    frame.collapseSearch()
     selection.reveal.current = show
     openWebUI(page, bookmarkURL(parentId))
     requestAnimationFrame(focus)

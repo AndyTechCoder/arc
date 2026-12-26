@@ -21,6 +21,19 @@ export interface HistoryPageResults {
   total: number
 }
 
+// Arc's bundled History sends host:<domain> through the same query field
+// as free text. Only the first nonempty host token gets special treatment.
+export function historyFilter(query: string) {
+  let domain = ''
+  const words: string[] = []
+  for (const token of query.trim().split(/\s+/)) {
+    if (!domain && token.startsWith('host:')) domain = token.slice(5)
+    else if (token) words.push(token)
+  }
+  const text = words.join(' ')
+  return { domain: domain.toLowerCase(), text, label: text || domain }
+}
+
 // An address can appear on multiple days. Keep the selection attached to
 // its original row when the tab receives a new visit from another window.
 export function visitKey(row: VisitRange) {

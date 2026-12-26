@@ -1,7 +1,12 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
-import { hostOf } from '../shared/urls'
+import { hostOf, webURL } from '../shared/urls'
 import { localDay } from '../shared/membership'
-import type { HistoryPageQuery, HistoryPageResults, Visit } from '../shared/visits'
+import {
+  historyFilter,
+  type HistoryPageQuery,
+  type HistoryPageResults,
+  type Visit,
+} from '../shared/visits'
 
 // One row per local day and address. Keep the complete log separately so
 // clearing an hour or changing time zones can split or merge these rows.
@@ -12,6 +17,14 @@ export class VisitDays {
   constructor(private db: DatabaseSync) {
     db.function('history_day', (time) => localDay(new Date(Number(time))))
     db.function('history_host', { deterministic: true }, (url) => hostOf(String(url)))
+    db.function('history_domain', { deterministic: true }, (url, domain) => {
+      const host = webURL(String(url))?.hostname.replace(/\.$/, '')
+      const term = String(domain)
+      return Number(
+        !!host &&
+          (term.startsWith('.') ? host.endsWith(term) : host === term || host.endsWith('.' + term)),
+      )
+    })
     db.function('history_lower', { deterministic: true }, (text) => String(text).toLowerCase())
     db.exec(`
       CREATE TABLE IF NOT EXISTS visitDays(
@@ -85,10 +98,23 @@ export class VisitDays {
   }
 
   list({ profileId, query = '', site, limit = 100, offset = 0 }: HistoryPageQuery): HistoryPageResults {
-    const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 12)
+    const { domain, text } = historyFilter(query)
+    const terms = text.toLowerCase().split(' ').filter(Boolean).slice(0, 12)
     const search = terms.map(() => ' AND instr(terms,?)>0').join('')
-    const filter = ' WHERE profile=?' + search + (site ? ' AND host=?' : '')
+    let filter = ' WHERE profile=?' + search + (site ? ' AND host=?' : '')
     const args = [profileId, ...terms, ...(site ? [site.toLowerCase()] : [])]
+    if (domain) {
+      // The display host removes "www.". Check the original URL when
+      // the prefix matters, including hosts with a trailing DNS dot.
+      const suffix = domain.replace(/\.$/, '')
+      if (suffix.startsWith('www.') || suffix.startsWith('.')) {
+        filter += ' AND instr(host,?)>0 AND history_domain(url,?)'
+        args.push(suffix.replace(/^\.?/, '').replace(/^www\./, ''), suffix)
+      } else {
+        filter += " AND (rtrim(host,'.')=? OR substr(rtrim(host,'.'),-length(?))=?)"
+        args.push(suffix, '.' + suffix, '.' + suffix)
+      }
+    }
     const { total } = this.db.prepare('SELECT count(*) AS total FROM visitDays' + filter).get(...args)!
     if (!total || offset >= Number(total)) return { total: Number(total), entries: [] }
     // Keep icons and page titles out of the sort, and out of every result

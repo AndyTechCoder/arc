@@ -51,6 +51,7 @@ import {
   liveViews,
   notifyError,
   organize,
+  pageAddress,
   pageById,
   patchWorkspace,
   present,
@@ -179,7 +180,10 @@ export async function copyPages(pages: Page[], mode = 'copy') {
     if (mode === 'quote') mode = 'copy'
   }
   if (mode === 'quote') return shareQuote(pages[0])
-  const links = pages.map((p) => (mode === 'copy' ? cleanURL(p.url) : markdownLink(p)))
+  const links = pages.map((p) => {
+    const url = pageAddress(p)
+    return mode === 'copy' ? cleanURL(url) : markdownLink({ ...p, url })
+  })
   const single = pages.length === 1
   const type = mode === 'markdown' ? ' as Markdown' : ''
   const label = single

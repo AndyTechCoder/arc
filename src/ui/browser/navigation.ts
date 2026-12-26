@@ -14,7 +14,7 @@ import { readArchive } from '../../shared/archivePatches'
 import { listCommandTab } from '../../shared/folderListing'
 import { TabHistory } from '../../shared/tabHistory'
 import { settingsURL, type SettingsRoute } from '../../shared/browserSettings'
-import { webUIEntry, visitWebUI } from '../../shared/webUI'
+import { webDocumentURL, webUIEntry, visitWebUI } from '../../shared/webUI'
 import { ignoresCache } from './site'
 import { animatePeek } from './peekMotion'
 import type { GuestOp, LinkMessage } from '../../shared/bridge'
@@ -72,6 +72,7 @@ import {
   notifyError,
   organize,
   irreversible,
+  pageAddress,
   pageById,
   present,
   libraryDestination,
@@ -246,17 +247,29 @@ export function openSettingsRoute(page: Page, route: SettingsRoute) {
   openWebUI(page, settingsURL(route))
 }
 
-export function openWebUI(page: Page, url: string) {
+export function openWebUI(page: Page, url: string, typing = false) {
   const entry = webUIEntry(url)
-  if (!entry || page.url === entry.url) return
+  if (!entry || pageAddress(page) === entry.url) return
   update((s) => {
     const p = pageById(s, page.id)
     if (!p || p.url !== page.url) return
-    const from = webUIEntry(p.url)
+    const from = webUIEntry(pageAddress(p, s))
     if (!from) return
-    s.webUIHistory[p.id] = visitWebUI(s.webUIHistory[p.id], from, entry)
-    Object.assign(p, entry)
-    hidePanel(s)
+    const history = s.webUIHistory[p.id]
+    // CrRouter updates one entry during a burst of keystrokes. The first
+    // edit after a pause or Back starts a fresh, independently reachable one.
+    const now = performance.now()
+    const dwell = entry.url.startsWith('arc://bookmarks') ? 200 : 2000
+    const replace = typing && history?.typedAt !== undefined && now - history.typedAt < dwell
+    const base = webDocumentURL(entry.url, p.url)
+    s.webUIHistory[p.id] = {
+      ...visitWebUI(history, from, entry, replace),
+      typedAt: typing ? now : undefined,
+      profileId: history?.profileId ?? (base !== entry.url ? current(s).profile.id : undefined),
+      reload: history?.reload,
+    }
+    Object.assign(p, { ...entry, url: base })
+    if (!typing) hidePanel(s)
   })
 }
 
@@ -269,7 +282,7 @@ function moveInWebUI(op: GuestOp, page: Page, index?: number) {
   if (op === 'selection') return noticeFrame(page.id)?.contentWindow?.getSelection()?.toString()
   if (op === 'reload' || op === 'hardReload') {
     update((draft) => {
-      draft.webUIHistory[page.id] = { ...stack, reload: performance.now() }
+      draft.webUIHistory[page.id] = { ...stack, reload: performance.now(), typedAt: undefined }
     })
     return
   }
@@ -281,8 +294,8 @@ function moveInWebUI(op: GuestOp, page: Page, index?: number) {
   update((draft) => {
     const p = pageById(draft, page.id)
     if (!p || p.url !== page.url) return
-    draft.webUIHistory[page.id] = { ...stack, index: next }
-    Object.assign(p, entry)
+    draft.webUIHistory[page.id] = { ...stack, index: next, typedAt: undefined }
+    Object.assign(p, { ...entry, url: webDocumentURL(entry.url, p.url) })
     hidePanel(draft)
   })
   return undefined
@@ -363,9 +376,12 @@ export async function replacePage(id: ID, url: string, title = '', transition?: 
   const previous = pageById(get(), id)
   if (!previous) return
   const entry = webUIEntry(url)
-  if (entry && webUIEntry(previous.url) && previous.url !== entry.url)
+  if (entry && webUIEntry(previous.url) && pageAddress(previous) !== entry.url)
     return openWebUI(previous, entry.url)
-  if (entry) title = entry.title
+  if (entry) {
+    title = entry.title
+    url = webDocumentURL(entry.url)
+  }
   const reload = previous.url === url
   const live = !reload && !!get().awake[id]?.hasDocument && liveViews.has(id)
   const changeSession =
@@ -384,6 +400,8 @@ export async function replacePage(id: ID, url: string, title = '', transition?: 
       if (s.find?.pageId === id) s.find = undefined
       if (changeSession) delete s.awake[id]
       page.url = url
+      if (entry && entry.url !== url)
+        s.webUIHistory[id] = { ...visitWebUI(undefined, entry, entry), profileId: current(s).profile.id }
       page.title = title || displayURL(url)
       page.favicon = undefined
       delete page.developer
@@ -541,7 +559,12 @@ export function openURL(
     else
       update((s) => {
         hidePanel(s)
-        s.little = pageFor(url, options.title)
+        s.little = pageFor(webDocumentURL(url), options.title)
+        if (entry && entry.url !== s.little.url)
+          s.webUIHistory[s.little.id] = {
+            ...visitWebUI(undefined, entry, entry),
+            profileId: space.profileId,
+          }
       })
     return
   }
@@ -558,7 +581,8 @@ export function openURL(
   // Profile receives only the address and a fresh document identity.
   const promoting = !!options.page && options.page.id === state.peek?.id
   const changeProfile = promoting && spaceById(state.data, dest.spaceId).profileId !== space.profileId
-  const created = options.page && !changeProfile ? { ...options.page } : pageFor(url, options.title)
+  const created =
+    options.page && !changeProfile ? { ...options.page } : pageFor(webDocumentURL(url), options.title)
   let addedId = ''
   organize(
     changeProfile ? irreversible : split ? 'Add Split View' : promoting ? 'Open Peek in Tab' : 'New Tab',
@@ -600,6 +624,11 @@ export function openURL(
           : dest
       const previous = s.selected[target.id] === undefined ? target.activeId : s.selected[target.id]
       const added = addTab(s.data, created, position, !options.background)
+      if (entry && entry.url !== created.url)
+        s.webUIHistory[created.id] = {
+          ...visitWebUI(undefined, entry, entry),
+          profileId: target.profileId,
+        }
       if (options.transition && webURL(created.url)) {
         wake(s, created, target.profileId)
         s.awake[created.id].pendingVisit = { url: created.url, kind: options.transition }
@@ -657,7 +686,13 @@ export function peek(url: string, title?: string, sourceId?: ID, rect?: LinkMess
   update((s) => {
     hidePanel(s)
     s.library = undefined
-    s.peek = pageFor(url, title)
+    const entry = webUIEntry(url)
+    s.peek = pageFor(webDocumentURL(url), title || entry?.title)
+    if (entry && entry.url !== s.peek.url)
+      s.webUIHistory[s.peek.id] = {
+        ...visitWebUI(undefined, entry, entry),
+        profileId: current(s).profile.id,
+      }
     s.peekOwner = current(s).tab?.id
     s.peekNew = s.peek.id
     if (sourceId && rect) s.peekOrigins[s.peek.id] = { sourceId, rect }

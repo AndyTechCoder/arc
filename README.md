@@ -68,6 +68,8 @@ Inside Site Search, the Command Bar completes a previous search from this Profil
 
 Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and addresses, or choose **Actions → More from this site** on a row. Shift-click a second checkbox to select a range. Open the selected pages together or delete their visits for the dates shown. **By group** organizes visits by site. Archived tabs remain in Library.
 
+Type `host:example.com receipt` in History to find receipts on a domain and its subdomains. Use ⌘L to copy a search from History, Settings or Bookmarks. For example, `arc://settings/?search=memory` opens matching settings. Back and Forward remember these searches in the current window. Restarting clears the terms.
+
 To clear a Profile’s recent history, open `arc://settings/clearBrowserData` and choose a period from **Last 15 min** to **All time**. Use **Show more** to select download history or reset site settings. Clearing download history leaves the files on your computer. Cookies, cache and site settings each apply to all time and start unchecked.
 
 Command-click a folder to select it alongside the current tab. Shift-click to extend that selection within Pinned or Today. Drag the highlighted rows together or right-click one to copy, share, move or group them. Click an empty part of the sidebar to clear the selection.
