@@ -1604,3 +1604,9 @@ A real extension worker now changes its action on a page, sends a drawing from a
 [Arc 1.171 measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#one-space-arc-1171-static) and Arc 1.178.2’s “Show Space Header” and “Hide Space Header” menu titles distinguish an untitled Space with no icon from a named Space or one with an icon. The switch remembers that difference and reads `showSpaceHeaderOnSingleUnnamedSpaces` with Arc preferences.
 
 With the sidebar address field visible, the line dividing Today sits 54.5 pt below the Favorites or address field when the header is shown. With the header hidden, the gaps measure 18.5 pt below Favorites and 15.5 pt below the address field. Each pinned row adds 41 pt. The first Today row begins 11.5 pt below the line. The tests exercise each combination and a folded section restored from disk. A hidden header always leaves its pins accessible.
+
+### 0.29.0 · Website questions on Intel Tahoe
+
+In the [standalone Cocoa check](https://github.com/AndyTechCoder/arc/actions/runs/51921736879), AppKit created a panel, attached it to a window and focused its response field. The system alert on the same Mac blocked inside `NSAlert.init` while decoding the system nib. This reproduces the problem on the hosted macOS 26 Intel image without Electron. It does not establish that every Mac has this issue.
+
+On Intel macOS 26 the browser builds its attached panel directly with AppKit controls. The prompt still belongs to the page that opened it. Closing, replacing or navigating away from that document cancels the response. Both implementations use the same test for the displayed origin, editor focus, selection, Return, Escape, repeated questions, a long scrolling message and a Unicode response.
