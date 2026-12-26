@@ -13,6 +13,7 @@ export type PageLocation = Electron.Rectangle & {
   visible: boolean
   covered: boolean
   underneath: boolean
+  sidebarOverPeek?: boolean
   blank: boolean
   chrome: boolean
   radius: number

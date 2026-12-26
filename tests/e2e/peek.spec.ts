@@ -654,6 +654,14 @@ test('a floating sidebar over Peek handles the click above its page and its back
     } else await p.mouse.click(x, y)
   }
   try {
+    // Let the post-⌘S viewport reach Chromium before measuring the
+    // link. Reflow during a click can leave it on a different line.
+    await expect
+      .poll(async () => {
+        const pane = await p.locator('.page-frame.visible webview').boundingBox()
+        return pane?.x === 10 && pane.width === (await d.guest('innerWidth'))
+      })
+      .toBe(true)
     await d.guestClick('#new')
     await d.ready('Around Rome')
     const peek = p.locator('.page-frame.visible.peek webview')
@@ -675,9 +683,32 @@ test('a floating sidebar over Peek handles the click above its page and its back
       } else expect(x).toBeLessThan(card.x)
       await move(x, y)
       await expect.poll(() => row.evaluate((el) => el.matches(':hover'))).toBe(true)
+      if (process.env.ARC_NATIVE_PAGES !== '0') {
+        const handle = await d.app.browserWindow(p)
+        try {
+          await expect
+            .poll(() =>
+              handle.evaluate((win) => {
+                const stack = win.contentView.children.filter((v: Electron.View) => v.getVisible())
+                const top = stack.at(-1) as Electron.WebContentsView | undefined
+                return top?.webContents === win.webContents
+              }),
+            )
+            .toBe(true)
+        } finally {
+          await handle.dispose()
+        }
+      }
+      await row.evaluate((el) => {
+        el.removeAttribute('data-native-press')
+        el.addEventListener('pointerdown', () => el.setAttribute('data-native-press', 'yes'), {
+          once: true,
+        })
+      })
       await d.snap(info.outputPath('sidebar-over-peek-' + over + '.png'))
       expect(await d.guest('window.overPage')).toBe(0)
       await press(x, y)
+      await expect(row).toHaveAttribute('data-native-press', 'yes')
       await expect(peek).toHaveCount(0)
       await d.ready('A postcard from Rome')
       expect(await d.guest('window.postcardDraft')).toBe('A note for home')

@@ -274,8 +274,13 @@ class NativePage {
     const controls = foreground(win)
     const shell = controls ? elements.indexOf(controls) : -1
     const behindControls = index < shell
-    if (visible && index !== -1 && shell !== -1 && bounds.underneath !== behindControls) {
-      if (bounds.underneath) root.addChildView(this.clip, 0)
+    // A native child can still hit-test beyond its visible left clip on
+    // macOS. While the floating sidebar overlaps a Peek, put both the
+    // Peek and its owner behind the shell as soon as the shell has the
+    // live layer. No window activation, document freeze or viewport resize.
+    const behind = bounds.underneath || (bounds.sidebarOverPeek && bounds.covered && this.underlay)
+    if (visible && index !== -1 && shell !== -1 && !!behind !== behindControls) {
+      if (behind) root.addChildView(this.clip, 0)
       else root.addChildView(this.clip)
     }
     if (visible && chrome) focusChild(win, win.webContents)

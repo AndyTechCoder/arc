@@ -220,6 +220,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       visible,
       blank,
       underneath,
+      sidebarOverPeek: !!(state.edge && state.peek),
       covered: covered && !underneath,
       remaining,
       chrome,
