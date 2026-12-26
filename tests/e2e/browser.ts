@@ -11,12 +11,10 @@ import type { Workspace } from '../../src/shared/types'
 
 // The same loopback-only launch policy applies to Playwright and to
 // independent Chromium timing probes on the hosted Linux runner.
-const isolatedLinux = process.platform === 'linux' && process.env.ARC_E2E_NO_SANDBOX === '1'
 export function fixtureArgs(entry: string) {
   // Never use a physical camera or microphone. Keep CSS-to-canvas
   // sampling independent of the test host's display profile.
-  const flags = isolatedLinux ? ['--no-sandbox', '--disable-gpu'] : []
-  return [entry, ...flags, '--force-color-profile=srgb', '--use-fake-device-for-media-stream']
+  return [entry, '--force-color-profile=srgb', '--use-fake-device-for-media-stream']
 }
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
@@ -46,7 +44,7 @@ export class Desktop {
   async launch(entry = '.', notificationBus?: string) {
     this.app = await electron.launch({
       // Playwright otherwise silently disables Chromium's sandbox on every Linux launch.
-      chromiumSandbox: !isolatedLinux,
+      chromiumSandbox: true,
       args: [
         ...fixtureArgs(entry),
         ...(this.mapSecureFixture ? ['--host-resolver-rules=MAP timetable.test 127.0.0.1'] : []),

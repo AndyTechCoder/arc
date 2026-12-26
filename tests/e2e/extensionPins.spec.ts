@@ -138,10 +138,6 @@ test('the extension picker tracks dynamic popup size, badges, icons and click ev
   desktop: d,
 }, info) => {
   await d.skip()
-  // Electron doesn't load service-worker preloads with --no-sandbox.
-  // In the restricted Linux fixture, register the same event handler in
-  // the extension’s options page. Standard launches use a real MV3 worker.
-  const pageListener = await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('no-sandbox'))
   const dir = join(d.profile, 'city')
   await mkdir(dir)
   await writeFile(
@@ -153,9 +149,7 @@ test('the extension picker tracks dynamic popup size, badges, icons and click ev
       permissions: ['tabs'],
       icons: { 32: 'red.png' },
       action: { default_icon: 'blue.png', default_popup: 'guide.html' },
-      ...(pageListener
-        ? { options_page: 'options.html' }
-        : { background: { service_worker: 'events.js' } }),
+      background: { service_worker: 'events.js' },
     }),
   )
   await writeFile(
@@ -196,8 +190,6 @@ test('the extension picker tracks dynamic popup size, badges, icons and click ev
   )
   for (const [i, name] of ['red', 'blue', 'green'].entries())
     await writeFile(join(dir, name + '.png'), Buffer.from(images[i], 'base64'))
-  if (pageListener)
-    await writeFile(join(dir, 'options.html'), '<script src="events.js"></script><h1>Listening</h1>')
   await add(d, [dir])
   await d.open()
   await d.ready('Hotel de Russie')
@@ -247,18 +239,6 @@ test('the extension picker tracks dynamic popup size, badges, icons and click ev
   await d.snap(info.outputPath('extension-actions.png'))
   await p.keyboard.press('Escape')
   await p.locator('.sidebar .address').hover()
-  if (pageListener) {
-    const ready = d.app.waitForEvent('window', { timeout: 7000 })
-    const profile = (await d.snapshot()).profiles[0]
-    await p.evaluate(
-      ({ profileId, id }) => window.arc.request('extensions', { profileId, id, op: 'options' }),
-      { profileId: profile.id, id: profile.pinnedExtensions![0] },
-    )
-    const options = await ready
-    await expect(options.locator('h1')).toHaveText('Listening')
-    await p.bringToFront()
-    await p.locator('.sidebar .address').hover()
-  }
   await pin.click()
   await expect(badge).toHaveText('1234')
   expect(await badge.boundingBox()).toMatchObject({ width: 14, height: 7 })

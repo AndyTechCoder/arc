@@ -33,8 +33,10 @@ concurrency:
 jobs:
   linux:
     if: ${{ !inputs.mac_checks && !inputs.reference_check }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # Electron's service-worker preloads need Chromium's sandbox. Jammy's
+    # hosted image supports unprivileged user namespaces without host changes.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
@@ -72,11 +74,8 @@ jobs:
           # Electron loads libnotify at runtime, separately from the D-Bus service.
           /usr/bin/python3 -c 'from gi.repository import GLib, Gio; import ctypes; ctypes.CDLL("libnotify.so.4")'
       - name: Test browser interactions on a virtual desktop
-        # Only the isolated, loopback-only fixture suite opts out of the
-        # Chromium sandbox on runners without unprivileged user namespaces.
         run: xvfb-run -a -s '-screen 0 1600x1000x24' npm run test:e2e
         env:
-          ARC_E2E_NO_SANDBOX: '1'
           ARC_TEST_VIRTUAL_SCREEN: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
       - name: Package Linux
