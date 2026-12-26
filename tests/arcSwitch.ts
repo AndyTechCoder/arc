@@ -694,3 +694,29 @@ export function addTabVisits(
     db.close()
   }
 }
+
+export function addRecentSwitches(root: string) {
+  const name = join(root, 'StorableCommandBarAdditionalRanking.json')
+  const ranking = JSON.parse(readFileSync(name, 'utf8'))
+  const buffer = (...offsets: number[]) => ({ maxSize: 10, elements: offsets.map((n) => sec + n) })
+  ranking.dataByProfile[1].recentlySwitchedToTabs = [
+    'parent',
+    buffer(4, 17.5, 6, 4),
+    'duo',
+    buffer(10, 5),
+    'right',
+    buffer(10, 8),
+    'left',
+    buffer(9),
+    'task',
+    buffer(144),
+    'inner',
+    buffer(54),
+    'old',
+    buffer(55),
+  ]
+  ranking.dataByProfile.push(business, {
+    recentlySwitchedToTabs: { project: buffer(-33, -50), parent: buffer(133) },
+  })
+  writeFileSync(name, JSON.stringify(ranking))
+}

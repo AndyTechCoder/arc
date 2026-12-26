@@ -1,3 +1,4 @@
+import { latestActivity, type TabActivity } from '../../shared/tabActivity'
 import type { SourcePlan } from './source'
 import type {
   SwitchChoice,
@@ -39,6 +40,7 @@ export type StagedSwitch = {
   data: Workspace
   report: SwitchReport
   choices: Map<ID, CommandChoice[]>
+  activity: TabActivity[]
   downloads: Download[]
   navigation: ImportedNavigation[]
   routes?: RoutePlan
@@ -167,6 +169,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     skipped: issues,
   }
   const choices = new Map<ID, CommandChoice[]>()
+  const activity: TabActivity[] = []
   const downloads: Download[] = []
   const navigation: ImportedNavigation[] = []
   const destinations = new Map<ID, SwitchDestination>()
@@ -284,6 +287,11 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
               (target.arcSpaceId && plan.layout.recent.get(target.arcSpaceId) === key))
           )
             explicit = true
+        }
+        const times = use('switches') && p.switches.get(source)
+        if (times) {
+          latest = Math.max(latest, times[0])
+          activity.push({ id, profileId: p.id, times })
         }
         if (source.referrer) links.set(id, { source: itemKey(source.referrer), profile: p.id })
         if (latest) {
@@ -421,6 +429,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     data,
     report,
     choices,
+    activity: latestActivity(activity),
     downloads,
     navigation,
     windows,

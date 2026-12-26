@@ -240,7 +240,7 @@ Open **Developer Tools** with ⌥⌘I. Choose a dock side in the tools’ own me
 
 ## Move a workspace
 
-For the [guided switch](docs/switch-from-arc.md), select your **Arc** application support folder once. Preview your Profiles with their Spaces and choose categories, window layout and archive destinations. **Back and Forward** appears under **Browsing history** for tabs with matching visits. Finish with separate reviews for passwords, addresses, extensions, GitHub Live Folders and Easels. To return to a checklist, choose **Switch from Arc… → View last switch**. The individual import tools below are useful for partial exports.
+For the [guided switch](docs/switch-from-arc.md), select your **Arc** application support folder once. Preview your Profiles with their Spaces and choose categories, window layout and archive destinations. **Back and Forward** appears under **Browsing history** for tabs with matching visits. **Recent tab switches** can restore the order and recent use of tabs matched by Profile in the current sidebar. Finish with separate reviews for passwords, addresses, extensions, GitHub Live Folders and Easels. To return to a checklist, choose **Switch from Arc… → View last switch**. The individual import tools below are useful for partial exports.
 
 **Arc → Export Data…** or **Settings → Advanced → Export Data** saves `Arc Data Export.md` with the links in every Space. To export bookmarks instead, use **More Settings → Your profile → Export bookmarks as HTML**.
 

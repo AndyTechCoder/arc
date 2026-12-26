@@ -26,6 +26,7 @@ import {
   addLocalFileLinks,
   addWebsiteIcons,
   addTabVisits,
+  addRecentSwitches,
   addDocumentFixture,
   multipleLayouts,
   contentLayouts,
@@ -100,6 +101,75 @@ function fixture(t: TestContext, extra = 0) {
   }
   return { temp, root, home, store, lib, plan, choice, stage, read, hash, before }
 }
+
+test('recent switches resolve current Profile tabs and Split panes without loading or archiving a page', (t) => {
+  const { root, read, choice, temp } = fixture(t)
+  addRecentSwitches(root)
+  const plan = read()
+  const [home, work] = plan.profiles
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.counts.switches),
+    [2, 1],
+  )
+  assert.ok(plan.preview.defaults.includes('switches'))
+  assert.ok(!JSON.stringify(plan.preview).includes(String(base + 17500)))
+  const options = {
+    ...choice,
+    profiles: [home.id, work.id],
+    ticket: plan.preview.ticket,
+    archiveTargets: undefined,
+  }
+  const now = Date.now()
+  const { data, report, activity, choices } = prepareSwitch(
+    plan,
+    { ...options, categories: ['switches'] },
+    now,
+  )
+  assert.equal(choices.size, 0)
+  assert.deepEqual(report.counts, { switches: 3 })
+  assert.equal(activity.length, 3)
+  const [parent, split, project] = activity
+  assert.equal(parent.id, data.spaces[0].today[1])
+  assert.equal(parent.profileId, home.id)
+  assert.deepEqual(parent.times, [base + 17500, base + 6000, base + 4000])
+  assert.equal(tabById(data, parent.id)?.lastActive, base + 17500)
+  assert.equal(tabById(data, parent.id)?.receivedAt, now)
+  assert.equal(tabById(data, split.id)?.pages.length, 2)
+  assert.deepEqual(split.times, [base + 10000, base + 9000, base + 8000, base + 5000])
+  assert.equal(project.profileId, work.id)
+  assert.equal(project.id, data.spaces[1].pinned[0])
+  // A later sidebar timestamp wins over the switch.
+  assert.equal(tabById(data, project.id)?.lastActive, base)
+  assert.equal(tabById(data, data.spaces[1].today[0])?.lastActive, base)
+  assert.ok(activity.every((a) => tabById(data, a.id)?.sleeping))
+  assert.ok(data.spaces.every((s) => !s.activeId))
+  assert.ok(!JSON.stringify({ data, report }).includes(String(base + 6000)))
+  assert.deepEqual(autoArchive(data, now + 60000, new Set()), [])
+  const skip = prepareSwitch(plan, { ...options, categories: ['commands'] })
+  assert.equal(skip.activity.length, 0)
+  assert.equal(skip.choices.size, 1)
+  assert.equal(tabById(skip.data, skip.data.spaces[0].today[1])?.lastActive, base)
+  assert.equal(skip.report.counts.switches, undefined)
+  const personal = prepareSwitch(plan, {
+    ...options,
+    profiles: [home.id],
+    categories: ['switches'],
+    reopen: true,
+  })
+  assert.equal(personal.activity.length, 2)
+  assert.equal(personal.data.spaces[0].activeId, personal.data.spaces[0].today[1])
+  const backup = readSource({
+    root,
+    standard: join(temp, 'live'),
+    preferences: '',
+    ticket: uid(),
+    setup: true,
+    backupSidebar: join(root, 'StorableSidebar.json'),
+  })
+  assert.equal(backup.preview.sidebarSource, 'backup')
+  assert.ok(backup.profiles.every((p) => !p.summary.counts.switches))
+  assert.equal(backup.profiles[0].summary.counts.commands, 1)
+})
 
 test('a live Arc Boost cache contributes only current visual designs to one selected Profile', (t) => {
   const { temp, root, hash } = fixture(t)

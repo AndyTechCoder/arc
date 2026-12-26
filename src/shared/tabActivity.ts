@@ -8,11 +8,18 @@ export interface TabActivity {
   times: number[]
 }
 
+const maxTabs = 80
+
+// The switch creates fresh local tab IDs, so none can overlap live entries.
+export function latestActivity(activity: TabActivity[]) {
+  return activity.sort((a, b) => b.times[0] - a.times[0]).slice(0, maxTabs)
+}
+
 export function recordSwitch(activity: TabActivity[], profileId: ID, id: ID, now: number) {
   const index = activity.findIndex((row) => row.id === id && row.profileId === profileId)
   const times = index < 0 ? [] : activity.splice(index, 1)[0].times.slice(0, 9)
   activity.unshift({ profileId, id, times: [now, ...times] })
-  if (activity.length > 80) activity.length = 80
+  if (activity.length > maxTabs) activity.length = maxTabs
 }
 
 // Only break close matches. Never create a result, change the text index,

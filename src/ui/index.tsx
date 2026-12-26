@@ -1,3 +1,4 @@
+import { latestActivity } from '../shared/tabActivity'
 import { visualBoost } from './browser/boost'
 import { highlightedPages, extensionHighlight } from '../shared/extensionHighlight'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
@@ -193,12 +194,13 @@ async function start() {
   const on = window.arc.on
   on('patch', acceptPatch)
   on('sidebarRestored', acceptRestore)
-  on('switchReady', ({ report, downloads, window: frame }) => {
+  on('switchReady', ({ report, downloads, activity, window: frame }) => {
     update((s) => {
       const space = s.data.spaces.find((x) => x.id === report.spaceId)
       if (!space || s.options.mode !== 'browser') return
       s.intro = false
       s.downloads = downloads
+      if (activity.length) s.tabActivity = latestActivity([...s.tabActivity, ...activity])
       if (frame) {
         Object.assign(s.selected, frame.selection)
         const { folders, collapsed, peeked, ...layout } = frame.layout

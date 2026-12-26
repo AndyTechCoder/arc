@@ -630,6 +630,7 @@ export interface Events {
   childClosed: number
   switchProgress: import('./arcSwitch').SwitchProgress
   switchReady: {
+    activity: import('./tabActivity').TabActivity[]
     report: import('./arcSwitch').SwitchReport
     downloads: Download[]
     window?: import('./arcSwitch').SwitchWindow

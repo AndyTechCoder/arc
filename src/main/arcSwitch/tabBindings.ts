@@ -58,6 +58,44 @@ export function sourcePageKey(tab: SourceTab, index: number) {
   return key ? itemKey(key) : ''
 }
 
+function eachTab(spaces: ImportSpace[], accept: (tab: SourceTab) => void) {
+  function visit(items: ImportItem[]) {
+    for (const row of items) {
+      if (row.type === 'group') visit(row.children)
+      else accept(row)
+    }
+  }
+  visit(spaces[0]?.favorites ?? [])
+  for (const space of spaces) {
+    visit(space.pinned)
+    visit(space.today)
+  }
+}
+
+// A Split has one place in the tab list. Resolve both the group ID and
+// individual web pane IDs, once, in the original Profile. Do not guess by
+// address or attach a switch to an ID shared by two imported rows.
+export function boundSwitches(switches: Map<string, number[]> | undefined, spaces: ImportSpace[]) {
+  const matched = new Map<SourceTab, number[]>()
+  if (!switches?.size) return matched
+  const owners = new Map<string, SourceTab | null>()
+  function claim(key: string, row: SourceTab) {
+    if (switches!.has(key)) owners.set(key, owners.has(key) ? null : row)
+  }
+  eachTab(spaces, (row) => {
+    const ids = row.sourceIds ?? []
+    if (ids.length === row.pages.length + 1 && row.pages.every((page) => webURL(page.url)))
+      claim(itemKey(ids[0]), row)
+    for (const [i, page] of row.pages.entries()) if (webURL(page.url)) claim(sourcePageKey(row, i), row)
+  })
+  for (const [key, row] of owners) {
+    if (!row) continue
+    const times = new Set([...(matched.get(row) ?? []), ...switches.get(key)!])
+    matched.set(row, [...times].sort((a, b) => b - a).slice(0, 10))
+  }
+  return matched
+}
+
 export interface TabTarget {
   item: string
   address: string
@@ -79,30 +117,19 @@ export function boundPages(bindings: Binding[], spaces: ImportSpace[]) {
     used.set(item, tab)
   }
   const pages = new Set<string>()
-  function visit(items: ImportItem[]) {
-    for (const row of items) {
-      if (row.type === 'group') {
-        visit(row.children)
+  eachTab(spaces, (row) => {
+    for (const [i, page] of row.pages.entries()) {
+      const item = sourcePageKey(row, i)
+      const tab = used.get(item)
+      if (!tab || ambiguous.has(item)) continue
+      if (pages.has(item)) {
+        targets.delete(tab)
         continue
       }
-      for (const [i, page] of row.pages.entries()) {
-        const item = sourcePageKey(row, i)
-        const tab = used.get(item)
-        if (!tab || ambiguous.has(item)) continue
-        if (pages.has(item)) {
-          targets.delete(tab)
-          continue
-        }
-        pages.add(item)
-        const address = webURL(page.url)?.href
-        if (address && address === page.url) targets.set(tab, { item, address })
-      }
+      pages.add(item)
+      const address = webURL(page.url)?.href
+      if (address && address === page.url) targets.set(tab, { item, address })
     }
-  }
-  visit(spaces[0]?.favorites ?? [])
-  for (const space of spaces) {
-    visit(space.pinned)
-    visit(space.today)
-  }
+  })
   return targets
 }

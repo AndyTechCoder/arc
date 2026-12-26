@@ -95,6 +95,42 @@ test('exclude search suggestions, actions, files, malformed picks and non-web ad
     assert.throws(() => readCommandChoices(value))
 })
 
+test('only the guided switch reads bounded, unambiguous in-Profile recency from the live sidebar', () => {
+  const id = '38482E1B-6CE8-40B4-AC56-75842742FE21'
+  const buffer = {
+    maxSize: 10,
+    elements: [3, 2, 11, 9, 14, 1, 6, 6, 5, 4, 8, 7, 10, -10, null, '4', 50, 1e28],
+  }
+  const group = {
+    queriesToSelectedArchetype: { good: pick('https://one.test', 4) },
+    recentlySwitchedToTabs: [
+      { rawValue: id },
+      buffer,
+      'bad',
+      { elements: Array(101).fill(50) },
+      'dupe',
+      buffer,
+      'dupe',
+      buffer,
+      'future',
+      { elements: [80] },
+      'other',
+      {},
+    ],
+  }
+  const body = JSON.stringify({ version: 1, dataByProfile: [{ default: true }, group] })
+  const base = Date.UTC(2001, 0, 1)
+  const now = base + 14000
+  assert.equal(readCommandChoices(body, now).sources[0].switches, undefined)
+  const { switches } = readCommandChoices(body, now, { switches: true }).sources[0]
+  assert.deepEqual(
+    [...switches!],
+    [[id.toLowerCase(), [14, 11, 10, 9, 8, 7, 6, 5, 4, 3].map((n) => base + n * 1000)]],
+  )
+  const duplicate = JSON.stringify({ dataByProfile: [{ default: true }, group, 'Default', group] })
+  assert.ok(readCommandChoices(duplicate, now, { switches: true }).sources.every((p) => !p.switches))
+})
+
 test('import preserves local choices, adds no visits, merges repeated rows once, and follows history clearing', () => {
   const db = new LibraryDB()
   try {

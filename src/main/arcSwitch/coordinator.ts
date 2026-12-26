@@ -260,7 +260,12 @@ class Job {
         // refresh must never convert that success into a retry that duplicates data.
         try {
           broadcast(store, 'patch', { patches, revision: store.revision })
-          send(this.ctx, 'switchReady', { report, downloads: library.downloads(), window: frames[0] })
+          send(this.ctx, 'switchReady', {
+            report,
+            downloads: library.downloads(),
+            window: frames[0],
+            activity: tx.bundle.activity,
+          })
           try {
             const top = frames[0]?.stayOnTop
             if (

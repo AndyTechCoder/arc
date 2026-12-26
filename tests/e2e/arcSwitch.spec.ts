@@ -17,6 +17,7 @@ import {
   arcAddon,
   writeArcFolder,
   addTabVisits,
+  addRecentSwitches,
 } from '../arcSwitch'
 import { boostFolder } from '../arcBoostCache'
 import { garden } from '../chromiumHistory'
@@ -40,6 +41,7 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
 }, info) => {
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
+  addRecentSwitches(root)
   const { historyIcon, saved } = addWebsiteIcons(root)
   const original = await readFile(join(root, 'StorableSidebar.json'))
   await folderPicker(d, root)
@@ -57,6 +59,7 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect((await d.snapshot()).onboarded).toBe(false)
   await button(d, 'Continue').click()
   await expect(dialog.getByRole('checkbox', { name: /Reopen active/ })).not.toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: /Recent tab switches/ })).toBeChecked()
   await d.snap(info.outputPath('switch-options.png'))
   await dialog.getByLabel('Archive destination for Little Arc').selectOption({ label: 'Reading · Home' })
   await button(d, 'Start Switch').click()
@@ -70,6 +73,13 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   const data = await d.snapshot()
   expect(data.spaces.map((s) => s.name)).toEqual(['Fieldwork', 'Client work', 'Reading'])
   expect(data.archive).toHaveLength(3)
+  const parent = data.items[data.spaces[0].today[1]]
+  expect(parent).toMatchObject({
+    kind: 'tab',
+    sleeping: true,
+    lastActive: Date.UTC(2025, 1, 1, 12, 0, 17, 500),
+  })
+  expect(JSON.stringify(data)).not.toContain(String(Date.UTC(2025, 1, 1, 12, 0, 6)))
   expect(data.archive[0].from.spaceId).toBe(data.spaces[2].id)
   expect(data.spaces.every((s) => s.activeId === null)).toBe(true)
   expect(data.spaces[0].theme.colors).toEqual(['#f7a342', '#69b3de'])

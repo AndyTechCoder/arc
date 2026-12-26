@@ -130,6 +130,8 @@ The standalone import fills the available places across Profiles, starting with 
 
 ### Command Bar choices
 
+In **Switch from Arc**, **Recent tab switches** is a separate choice. Only the current sidebar can connect a switch to an imported web tab or a Split in the same Profile. A newer switch updates that tab’s last active time in the sidebar. For the 80 most recently used tabs, the window can also remember up to ten switch times each to sort close matches. These extra times disappear when you close the window or clear that Profile’s history. The receipt contains counts. The standalone file importer below ignores switch times.
+
 In a regular browser window, **Import → Choose File…** accepts Arc’s `StorableCommandBarAdditionalRanking.json` file. A worker reads only the selected file. The preview shows source Profile names and counts. An exact, unambiguous Profile name match preselects a destination. Check the destinations before continuing. Choosing the same destination twice combines choices from those Profiles. Cancel leaves all saved choices alone. A preview expires after ten minutes.
 
 Each saved choice pairs a digest of the typed text with a web address and a time. The address can include a private path or query. As with choices learned here, the address is readable in the local database. The import skips searches, commands, files, embedded credentials and unsupported entries. It never visits a page. Only matching results that would already appear can move up the list. An existing local choice wins. Among imported choices the most recent wins. Each destination holds up to 2,048 choices. Use **Clear Browsing Data → Browsing history → All time** in the destination Profile to remove them along with the rest of its history.

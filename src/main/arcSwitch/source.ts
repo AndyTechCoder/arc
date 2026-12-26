@@ -23,7 +23,7 @@ import { localProfiles, profileInfo, readProfile } from './profiles'
 import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
 import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
-import { boundPages, readBindings } from './tabBindings'
+import { boundPages, boundSwitches, readBindings } from './tabBindings'
 import { readTabVisits } from './tabVisits'
 import { documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
@@ -243,7 +243,9 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     files.problem(routes.skipped + ' unsupported link destinations or rules were skipped.')
   const commands = files.optional('Command Bar', () => {
     const body = files.text(['StorableCommandBarAdditionalRanking.json'], 64 * MB)
-    return body === undefined ? undefined : readCommandChoices(body)
+    return body === undefined
+      ? undefined
+      : readCommandChoices(body, Date.now(), { switches: !sidebarSource })
   })
   if (commands?.skipped)
     files.problem(commands.skipped + ' Command Bar entries were duplicates or unsupported.')
@@ -373,7 +375,9 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       else if (urls.has(address)) optionalIcons.bookmarks++
       else optionalIcons.history++
     }
-    const choices = commands?.sources.find((s) => s.name === directory)?.choices ?? []
+    const ranking = commands?.sources.find((s) => s.name === directory)
+    const choices = ranking?.choices ?? []
+    const switches = boundSwitches(ranking?.switches, spaces)
     const favorites = spaces[0].favorites.length
     if (favorites > MAX_FAVORITES)
       files.problem(
@@ -406,6 +410,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         profile: profile.count + tables.searches.length,
         bookmarks: bookmarks ? counts(bookmarks).links : 0,
         commands: choices.length,
+        switches: switches.size,
         history: history?.preview.visits ?? 0,
         navigation: navigation?.size ?? 0,
         downloads: tables.downloads.length,
@@ -427,6 +432,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       documents,
       summary,
       choices,
+      switches,
       profile,
       tables,
       history,
@@ -434,7 +440,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     }
   })
   if (commands?.sources.some((s) => !groups.has(s.name)))
-    files.problem('Some Command Bar choices did not match a Profile and were left out.')
+    files.problem('Some Command Bar entries did not match a Profile and were left out.')
   const shared: SwitchCounts = {
     ...(sharedBoosts.length && { boosts: sharedBoosts.length }),
     archive: 0,
