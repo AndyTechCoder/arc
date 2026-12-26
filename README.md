@@ -134,6 +134,8 @@ In **Library → Boosts**, click a saved design to edit it over a live Peek. Cli
 
 On a Mac, the Boost editor can extend past the edge of the browser. Drag the background to move it. **Code** expands the panel to the left when there’s room. Reopening the editor brings it back to the right edge. On a small display the controls stay inside the browser.
 
+In **Code → CSS**, start a rule and type a few letters of a property. Use ↑ and ↓ to select a suggestion and Tab to insert it. Click a color swatch to adjust the value on the live page. Escape closes the picker. CSS and JS keep separate drafts and undo histories while the editor is open. The editor runs locally. In **JS**, ⌘S opens a confirmation before saving changed code for the site.
+
 In **New Boost**, move the large handle to tint light colors. Drag the small one to change the hue of the shadows. Use **Advanced color controls** to adjust contrast, brightness and how much of the original saturation to keep. **Reset to original colors** keeps your other edits. Click **Size** to cycle site zoom through 110%, 125%, 150%, 90% and back to the site’s own setting. Your usual zoom shortcut can take over at any point. Click **Case** to cycle uppercase, lowercase, capitalized and original text. Opening an inactive design previews how it looks. It stays off until you enable it.
 
 Choose **Zap** and click part of the page. Move across **Zap all related elements** to preview larger groups, or use the arrow keys. Click to hide the highlighted items. Restore them with the buttons on the shelf, then choose **Done**.

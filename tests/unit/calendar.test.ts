@@ -140,3 +140,94 @@ test('calendar columns reserve space for short meetings and merge back after a g
   assert.equal(layout[0].height, 41)
   assert.equal(layout[1].height, 17)
 })
+
+test('visible clocks use local calendar days, including date-first labels and abbreviated ranges', () => {
+  const events = calendarEvents(
+    source,
+    [
+      { label: '2026-12-17, 09:00 – 09:30, First' },
+      { label: '10:00 – 10:30, Second, 17 December 2026' },
+      { label: '11 a.m. to 1, Lunch, Today' },
+      { label: '2 – 3.15 pm, Visit, 17 Dec 2026' },
+      { label: '15h45 – 16h15, Réunion', day: '20261217' },
+      { label: '11 – 1 AM, Night shift, Today' },
+      { title: 'Late', start: '23:55', end: '00:05', day: '2026-12-17' },
+      { title: 'After hours', start: '2026-12-17T23:57:00', end: '00:07' },
+      { label: '2026-12-16, 09:00 – 09:30, Yesterday' },
+      { label: '1 PM to 3 PM, Holiday, 17 December 2025' },
+      { label: '12:00 – 12:00, No duration, Today' },
+      { label: '2026-12-17, Chapter 1-2, Today' },
+      { title: 'Reversed timestamp', start: String(day(18)), end: String(day(17)) },
+      { title: 'Invite', status: 'declined', label: '10:00–12:30, Today' },
+    ],
+    day(9),
+  )
+  assert.deepEqual(
+    events.map(({ title, start, end }) => [title, start, end]),
+    [
+      ['First', day(9), day(9, 30)],
+      ['Second', day(10), day(10, 30)],
+      ['Lunch', day(11), day(13)],
+      ['Visit', day(14), day(15, 15)],
+      ['Réunion', day(15, 45), day(16, 15)],
+      ['Night shift', day(23), day(25)],
+      ['Late', day(23, 55), day(24, 5)],
+      ['After hours', day(23, 57), day(24, 7)],
+    ],
+  )
+})
+
+test('all-day entries stay out of timed previews even when local midnight is only 23 hours away', () => {
+  const original = process.env.TZ
+  try {
+    process.env.TZ = 'America/Los_Angeles'
+    const local = (hour: number, minute = 0) => new Date(2026, 2, 8, hour, minute).getTime()
+    assert.equal(local(24) - local(0), 23 * 3600000)
+    const events = calendarEvents(
+      source,
+      [
+        { title: 'Spring forward', start: '2026-03-08T00:00', end: '2026-03-09T00:00', links: [call] },
+        { title: 'In another time zone', start: String(local(2)), end: String(local(24)), allDay: true },
+        { title: 'Timed', start: '2026-03-08T01:30', end: '2026-03-08T03:15' },
+        { title: 'Day began', start: String(local(0)), end: String(local(0, 30)) },
+        { title: 'Short night', start: '23:55', end: '00:15', day: '2026-03-08' },
+        { title: 'Yesterday', start: String(local(-1)), end: String(local(0)) },
+      ],
+      local(9),
+    )
+    assert.deepEqual(
+      events.map(({ title, start, end }) => [title, start, end]),
+      [
+        ['Day began', local(0), local(0, 30)],
+        ['Timed', local(1, 30), local(3, 15)],
+        ['Short night', local(23, 55), local(24, 15)],
+      ],
+    )
+    assert.equal(nextMeeting(events, local(9), true), undefined)
+  } finally {
+    if (original === undefined) delete process.env.TZ
+    else process.env.TZ = original
+  }
+})
+
+test('a short overnight event keeps its minimum tappable height without covering the next event', () => {
+  const events = calendarEvents(
+    source,
+    [
+      { title: 'Overnight', start: String(day(-1)), end: String(day(0, 2)) },
+      { title: 'Next', start: String(day(0, 5)), end: String(day(0, 30)) },
+      { title: 'Later', start: String(day(1)), end: String(day(1, 15)) },
+    ],
+    day(0),
+  )
+  const layout = eventLanes(events, day(0))
+  assert.deepEqual(
+    layout.map(({ height, lane, columns }) => [height, lane, columns]),
+    [
+      [17, 0, 2],
+      [17, 1, 2],
+      [17, 0, 1],
+    ],
+  )
+  assert.equal(layout[0].event.start, day(-1))
+})

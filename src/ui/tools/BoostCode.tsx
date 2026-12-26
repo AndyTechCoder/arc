@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, Hammer, Pipette, RefreshCw } from 'lucide-react'
 import type { EditorModel, EditorAction, EditorCommand } from '../../shared/boostPanel'
 import { IconButton } from '../common/IconButton'
 import { Toggle } from '../common/TextEntry'
 
 export function BoostCode({
-  model: { boost: b, selector, origin, picker },
+  model: { boost: b, selector, origin, picker, dark },
   back,
   send,
 }: {
@@ -49,31 +49,14 @@ export function BoostCode({
         </div>
       </header>
       <div className="boost-code-wrap">
-        <textarea
-          key={js ? 'js' : 'css'}
-          aria-label={js ? 'Boost JavaScript' : 'Boost CSS'}
-          autoFocus
-          maxLength={2000000}
-          autoComplete="off"
-          spellCheck={false}
-          autoCorrect="off"
-          placeholder={js ? '// JavaScript for ' + b.host : '/* Custom CSS for ' + b.host + ' */'}
+        <CodeField
+          js={js}
+          dark={dark}
           value={js ? draft : b.css}
-          onChange={(e) => (js ? type(e.target.value) : css(e.target.value))}
-          onKeyDown={(e) => {
-            if (e.key === 'Tab') {
-              e.preventDefault()
-              const node = e.currentTarget
-              node.setRangeText('  ', node.selectionStart, node.selectionEnd, 'end')
-              if (js) type(node.value)
-              else css(node.value)
-            }
-            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-              e.stopPropagation()
-              e.preventDefault()
-              if (js && draft !== b.js) ask(true)
-              else command('saved')
-            }
+          change={js ? type : css}
+          save={() => {
+            if (js && draft !== b.js) ask(true)
+            else command('saved')
           }}
         />
         {selector && (
@@ -169,5 +152,80 @@ export function BoostCode({
         )}
       </footer>
     </>
+  )
+}
+
+type Monaco = typeof import('./boostMonaco')
+type CodeOptions = Parameters<Monaco['start']>[1]
+let loading: Promise<Monaco> | undefined
+
+function loadEditor() {
+  if (loading) return loading
+  const css = new Promise<void>((resolve, reject) => {
+    const link = document.createElement('link')
+    link.rel = 'stylesheet'
+    link.href = './boost-code.css'
+    link.onload = () => resolve()
+    link.onerror = () => reject(new Error('Cannot load editor styles'))
+    document.head.append(link)
+  })
+  const source = new URL('./boost-code.js', document.baseURI)
+  loading = Promise.all([import(source.href), css]).then(([editor]) => editor)
+  return loading
+}
+
+function CodeField(options: CodeOptions) {
+  const host = useRef<HTMLDivElement>(null)
+  const latest = useRef(options)
+  const instance = useRef<ReturnType<Monaco['start']> | undefined>(undefined)
+  const [plain, fallback] = useState(false)
+  useLayoutEffect(() => {
+    latest.current = options
+    instance.current?.update(options)
+  })
+  useLayoutEffect(() => {
+    let disposed = false
+    loadEditor()
+      .then(({ start }) => {
+        if (!disposed && host.current) instance.current = start(host.current, latest.current)
+      })
+      .catch(() => {
+        if (!disposed) fallback(true)
+      })
+    return () => {
+      disposed = true
+      instance.current?.dispose()
+      instance.current = undefined
+    }
+  }, [])
+
+  // Keep the user's text editable even if the optional module failed to load.
+  if (!plain) return <div ref={host} className="boost-code-editor" />
+  const { js, value, change, save } = options
+  return (
+    <textarea
+      key={js ? 'js' : 'css'}
+      aria-label={js ? 'Boost JavaScript' : 'Boost CSS'}
+      autoFocus
+      maxLength={2_000_000}
+      autoComplete="off"
+      spellCheck={false}
+      autoCorrect="off"
+      value={value}
+      onChange={(e) => change(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault()
+          const node = e.currentTarget
+          node.setRangeText('  ', node.selectionStart, node.selectionEnd, 'end')
+          change(node.value)
+        }
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault()
+          e.stopPropagation()
+          save()
+        }
+      }}
+    />
   )
 }

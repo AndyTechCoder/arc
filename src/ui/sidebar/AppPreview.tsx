@@ -319,11 +319,10 @@ function Timeline({
             </div>
           )
         })}
-        {eventLanes(events).map(({ event, lane, columns, height }, i) => {
+        {eventLanes(events, first).map(({ event, lane, columns, height }, i) => {
           const label = event.title + ', ' + timeText(event.start) + ' – ' + timeText(event.end)
           const join = event.meeting
           const top = offset(Math.max(first, event.start))
-          const visibleHeight = event.start < first ? Math.max(17, offset(event.end) - top - 1) : height
           return (
             <div
               className={'calendar-block ' + event.status}
@@ -331,7 +330,7 @@ function Timeline({
               style={
                 {
                   top,
-                  height: visibleHeight,
+                  height,
                   '--event-color': event.color,
                   '--lane': lane,
                   '--columns': columns,
@@ -352,7 +351,7 @@ function Timeline({
                 <span className="truncate" dir="auto">
                   {event.title}
                 </span>
-                {visibleHeight >= 33 && (
+                {height >= 33 && (
                   <small className="truncate">
                     {event.status === 'tentative'
                       ? 'Maybe · '
