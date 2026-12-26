@@ -71,3 +71,19 @@ test('temporary downloads require exact bytes and never clobber a destination th
   assert.equal(await readFile(target, 'utf8'), 'View')
   assert.deepEqual((await readdir(root)).sort(), ['shortcut', 'trip.txt'])
 })
+
+test('cancellation keeps the private target until the last writer drains and cannot publish it', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'cancelled-download-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const pending = holdDownload(root, 'Rome.txt')
+  pending.discard(true)
+  pending.discard()
+  // The download was cancelled while Chromium was assigning its target.
+  // Its file task finishes after the synchronous cancellation callback.
+  t.mock.timers.tick(80)
+  await writeFile(pending.path, 'View')
+  await assert.rejects(pending.publish({ path: join(root, 'trip.txt') }, 4, () => true))
+  t.mock.timers.tick(500)
+  assert.deepEqual(await readdir(root), [])
+})

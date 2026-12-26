@@ -21,6 +21,35 @@ export function extensionRemoved(ses: Session, id: string) {
   sessions.get(ses)?.forget(id)
 }
 
+// loadExtension may resolve while Chromium is still installing the
+// manifest's worker. Allow one startup to finish before a developer can
+// reload the same folder again. A broken worker must not block the UI.
+export async function awaitExtensionActivation(ses: Session, ext: Extension) {
+  if (ext.manifest.manifest_version !== 3 || !ext.manifest.background?.service_worker) return
+  const scope = 'chrome-extension://' + ext.id + '/'
+  let expired = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, 900).unref()
+  })
+  async function ready() {
+    for (const wait of [0, 25, 50, 100, 200, 400]) {
+      if (wait) await new Promise<void>((resolve) => setTimeout(resolve, wait).unref())
+      if (expired) break
+      const now = ses.extensions.getExtension(ext.id)
+      if (now?.path !== ext.path || now.version !== ext.version) break
+      const worker = await ses.serviceWorkers.startWorkerForScope(scope).catch(() => undefined)
+      if (worker && !worker.isDestroyed()) break
+    }
+  }
+  try {
+    await Promise.race([ready(), deadline])
+  } finally {
+    expired = true
+    clearTimeout(timer)
+  }
+}
+
 export function bindExtensionLifecycle(ses: Session, ctx: WindowContext, profileId: string) {
   const key = 'extension-versions-' + profileId
   const versions = ctx.library.get<Record<string, LoadVersion>>(key, {})

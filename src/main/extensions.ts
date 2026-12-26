@@ -6,7 +6,7 @@ import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
 import { bindExtensionBookmarks } from './extensionBookmarks'
 import { bindExtensionOmnibox } from './extensionOmnibox'
-import { bindExtensionLifecycle, extensionLoaded } from './extensionLifecycle'
+import { awaitExtensionActivation, bindExtensionLifecycle, extensionLoaded } from './extensionLifecycle'
 import { bindExtensionContent } from './extensionContent'
 import { bindExtensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
@@ -24,6 +24,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import type { ExtensionInfo } from '../shared/bridge'
 import { positionActionPopup } from './extensionWindow'
+import { bindExtensionListeners } from './extensionHost'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { installChromeWebStore, uninstallExtension, loadAllExtensions } from 'electron-chrome-web-store'
 import { broadcast, fromGuest, send, type WindowContext } from './windows'
@@ -93,6 +94,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
         : false
     },
   })
+  bindExtensionListeners(ses)
   windowAPI.bind()
   bindExtensionButtons(ses, ctx.shared, profileId)
   bindExtensionMenus(ses, library, profileId)
@@ -297,6 +299,7 @@ export async function enableExtension(ses: Session, inactive: ExtensionInfo) {
     api.removeExtension(loaded.id)
     throw changed
   }
+  await awaitExtensionActivation(ses, loaded)
   return loaded
 }
 

@@ -77,6 +77,7 @@ async function install(
       'chrome.runtime.onMessage.addListener((message,_,reply)=>{',
       ' if(message==="events"){ reply({events,available:!!api}); return }',
       ' if(message==="opened"){ reply(opened||null);return }',
+      ' if(message==="version"){ reply(chrome.runtime.getManifest().version); return }',
       ' api.setDefaultSuggestion({description:"Search for <match>%s</match> on paper"},()=>reply(chrome.runtime.lastError?.message||"ok"))',
       ' return true',
       '})',
@@ -329,4 +330,33 @@ test('a late keyword worker receives the changes that arrived during registratio
   await expect
     .poll(() => events(page))
     .toEqual([['start'], ['change', ''], ['change', 'brush'], ['cancel']])
+})
+
+test('rapid keyword reactivation keeps the current worker after an immediate folder update', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const { id, profileId, version } = await install(d)
+  for (const next of ['2.0', '3.0', '4.0']) {
+    await control(d, profileId, id, 'disable')
+    await control(d, profileId, id, 'enable')
+    await version(next)
+    await control(d, profileId, id, 'reload')
+    // No extension UI or probe should have to wake the worker before a
+    // keyword edit. The initial text and subsequent query arrive once.
+    const field = await open(d)
+    await field.fill('ink')
+    await expect(d.page.locator('.command .result')).toHaveText([
+      'ink',
+      'Rome at the museum',
+      'Art & design',
+    ])
+    await field.press('Escape')
+    await field.press('Escape')
+    const page = await options(d, profileId, id)
+    expect(await page.evaluate(() => chrome.runtime.sendMessage('version'))).toBe(next)
+    await expect
+      .poll(() => events(page))
+      .toEqual([['start'], ['change', ''], ['change', 'ink'], ['cancel']])
+  }
 })

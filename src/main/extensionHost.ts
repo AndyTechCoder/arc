@@ -55,6 +55,11 @@ export function extensionHost(ses: Session) {
       }
       router: {
         handlers: Map<string, { callback: Handler; extensionContext: boolean; allowRemote: boolean }>
+        addListener(
+          listener: { type: 'frame' | 'service-worker'; extensionId: string },
+          id: string,
+          event: string,
+        ): void
         listeners: Map<string, { type: 'frame' | 'service-worker'; extensionId: string }[]>
         handle(
           name: string,
@@ -75,6 +80,19 @@ export function extensionHost(ses: Session) {
     }
   }
   return ElectronChromeExtensions.fromSession(ses) as unknown as Host | undefined
+}
+
+// A worker's final listener messages can arrive during the gap between
+// removeExtension and the next load. The host throws on an unregistered
+// ID, turning a routine reload into an uncaught main-process exception.
+// Only forward listeners for packages still registered in this Session.
+export function bindExtensionListeners(ses: Session) {
+  const router = extensionHost(ses)?.ctx?.router
+  if (!router) return
+  const add = router.addListener.bind(router)
+  router.addListener = (listener, id, event) => {
+    if (listener.extensionId === id && ses.extensions.getExtension(id)) add(listener, id, event)
+  }
 }
 
 // The last live page can close while the window remains open in Arc.
