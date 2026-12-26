@@ -156,7 +156,8 @@ jobs:
             'AppKit video controls' 'the managed Arc Max policy' 'Show Media is opt-in' 'undocked DevTools'
             'Site Control fits' 'Site Control grows' 'Site Control anchors' 'Boost wheel, fonts'
             'Zap inspects without following' 'Zap updates a stalled' 'owns clicks even over a link' 'Boost Size scales'
-            'tabs.duplicate' 'workers can duplicate' 'the Actions scope puts' 'switching to a lower pin' 'secureConnections.spec.ts'
+            'tabs.duplicate' 'workers can duplicate' 'extension zoom follows' 'tabs.detectLanguage' 'worker sees the Profile'
+            'tabs.move keeps' 'an extension moves a live' 'the Actions scope puts' 'switching to a lower pin' 'secureConnections.spec.ts'
             'native Capture menus' 'copying an arrow' 'full-page and portrait captures' 'a pinned extension opens' 'chrome.action.openPopup'
             'the macOS Dock' 'named Undo waits' 'Command Bar finds an inactive Split' 'crossing Profiles clears completion'
             'Little Arc releases its system shortcut' 'skin tone choices follow' 'a typed new-tab address' 'a Peek crossing Profiles'
@@ -325,8 +326,8 @@ jobs:
             browserInfo.spec.ts browserSettings.spec.ts pageFonts.spec.ts pulls.spec.ts commandActions.spec.ts savedData.spec.ts incognito.spec.ts spaceMenu.spec.ts sidebarSelection.spec.ts windowSession.spec.ts splitLayout.spec.ts splitDrop.spec.ts searchProvider.spec.ts arcSwitch.spec.ts settings.spec.ts libraryMedia.spec.ts refresh.spec.ts \
             linkPreview.spec.ts activeSites.spec.ts quotes.spec.ts folderListing.spec.ts documentPicture.spec.ts media.spec.ts menuBar.spec.ts gamut.spec.ts languages.spec.ts siteDetails.spec.ts \
             tour.spec.ts translation.spec.ts sync.spec.ts secureConnections.spec.ts \
-            commandEditing.spec.ts commandScope.spec.ts commandSpaces.spec.ts \
-            -g 'commandEditing.spec.ts|commandScope.spec.ts|commandSpaces.spec.ts|the Actions scope puts|secureConnections.spec.ts|tour.spec.ts|translation.spec.ts|two encrypted sidebars|languages.spec.ts|siteDetails.spec.ts|a same-origin embedded call|Developer toolbar uses the dark|Library and Developer menu verbs|Tabs menu (groups|and shortcut)|documentPicture.spec.ts|AppKit video controls stay attached|linkPreview.spec.ts|activeSites.spec.ts|address menu verbs|Paste as New Tab|the last Space|Boost wheel, fonts|pageFonts.spec.ts|repository menu|Live Folder menu shows|only reconnecting a GitHub|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches|Media swipe|refresh.spec.ts|incognito.spec.ts|Spaces shows Clear|Spaces drags|Clear unselected Today|Clear from the Library' \
+            extensionTabs.spec.ts tabTransfer.spec.ts handoff.spec.ts pageZoom.spec.ts \
+            -g 'extensionTabs.spec.ts|tabTransfer.spec.ts|handoff.spec.ts|pageZoom.spec.ts|the Actions scope puts|secureConnections.spec.ts|tour.spec.ts|translation.spec.ts|two encrypted sidebars|languages.spec.ts|siteDetails.spec.ts|a same-origin embedded call|Developer toolbar uses the dark|Library and Developer menu verbs|Tabs menu (groups|and shortcut)|documentPicture.spec.ts|AppKit video controls stay attached|linkPreview.spec.ts|activeSites.spec.ts|address menu verbs|Paste as New Tab|the last Space|Boost wheel, fonts|pageFonts.spec.ts|repository menu|Live Folder menu shows|only reconnecting a GitHub|about.spec.ts|credits.spec.ts|popups.spec.ts|browserInfo.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches|Media swipe|refresh.spec.ts|incognito.spec.ts|Spaces shows Clear|Spaces drags|Clear unselected Today|Clear from the Library' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
