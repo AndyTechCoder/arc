@@ -352,15 +352,15 @@ jobs:
       - *install-electron
       - run: npm run build
       - *switch-fixture
-      - name: Check the floating Boost editor, application questions, profile permissions and live Cast audio
+      - name: Check archived and deleted folders, Profile isolation, and background audio recovery
         if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test boostPanel.spec.ts extensionHistory.spec.ts cast.spec.ts appPreview.spec.ts pageDialogs.spec.ts \
-            -g 'boostPanel.spec.ts|extensionHistory.spec.ts|real tab casts|the Calendar grid|application panel|native website alerts' \
+          node_modules/.bin/playwright test archiveImport.spec.ts closedFolders.spec.ts cast.spec.ts appPreview.spec.ts pageDialogs.spec.ts archiveScale.spec.ts archiveActions.spec.ts \
+            -g 'archiveImport.spec.ts|closedFolders.spec.ts|real tab casts|the Calendar grid|application panel|native website alerts|full archive|Archive closure filters' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
