@@ -6,6 +6,7 @@ import {
   type WebContents,
 } from 'electron'
 import { setTimeout as wait } from 'node:timers/promises'
+import { mediaDocuments } from '../shared/mediaDocuments'
 import { documentViewport } from '../shared/pageViewport'
 import type { Box } from '../shared/capture'
 import { send, type WindowContext } from './windows'
@@ -283,29 +284,38 @@ const operations = new WeakMap<WebContents, Promise<boolean>>()
 
 // Run these DOM actions in a separate world. Closing a manually opened
 // video belongs to its user, so tab return only exits an automatic one.
-async function videoAction(request: typeof requestVideo, action: PictureAction, url: string) {
+async function videoAction(
+  request: typeof requestVideo,
+  documents: typeof mediaDocuments,
+  action: PictureAction,
+  url: string,
+) {
   if (location.href !== url) return false
   const key = 'arcAutomaticVideo'
   const previous = Reflect.get(globalThis, key) as WeakRef<HTMLVideoElement> | undefined
   if (action === 'return') {
     const item = previous?.deref()
     Reflect.deleteProperty(globalThis, key)
-    if (!item || document.pictureInPictureElement !== item) return false
-    await document.exitPictureInPicture()
+    if (!item || item.ownerDocument.pictureInPictureElement !== item) return false
+    await item.ownerDocument.exitPictureInPicture()
     return true
   }
-  if (document.pictureInPictureElement) {
+  const owners = documents()
+  const current = owners.find((owner) => owner.pictureInPictureElement)
+  if (current) {
     if (action !== 'toggle') return false
-    await document.exitPictureInPicture()
+    await current.exitPictureInPicture()
     return true
   }
-  const videos = Array.from(document.querySelectorAll('video')).filter(
-    (el) => !el.ended && el.videoWidth > 0 && (el.duration > 5 || !Number.isFinite(el.duration)),
-  )
+  const videos = owners
+    .flatMap((owner) =>
+      owner.pictureInPictureEnabled ? Array.from(owner.querySelectorAll('video')) : [],
+    )
+    .filter((el) => !el.ended && el.videoWidth > 0 && (el.duration > 5 || !Number.isFinite(el.duration)))
   const item =
     videos.find((el) => !el.paused) ??
     (action === 'toggle' ? videos.find((el) => el.currentTime > 0) : undefined)
-  if (!item || !document.pictureInPictureEnabled) return false
+  if (!item) return false
   if (action === 'eligible') return true
   await request(item)
   if (action === 'leave') {
@@ -318,12 +328,12 @@ async function videoAction(request: typeof requestVideo, action: PictureAction, 
     const discarded = () => {
       if (
         Reflect.get(globalThis, key) !== automatic ||
-        document.pictureInPictureElement !== item ||
+        item.ownerDocument.pictureInPictureElement !== item ||
         item.isConnected
       )
         return
       if (!item.ended && (item.readyState || item.srcObject || item.currentSrc)) return
-      void document.exitPictureInPicture().catch(() => {})
+      void item.ownerDocument.exitPictureInPicture().catch(() => {})
     }
     item.addEventListener('emptied', discarded)
     item.addEventListener('ended', discarded)
@@ -347,7 +357,7 @@ export function picture(guest: WebContents, action: Exclude<PictureAction, 'elig
   const url = guest.getURL()
   async function run(op: PictureAction) {
     if (guest.isDestroyed() || guest.getURL() !== url || guest.isLoadingMainFrame()) return false
-    const code = `(${videoAction.toString()})(${requestVideo.toString()},...${JSON.stringify([op, url])})`
+    const code = `(${videoAction.toString()})(${requestVideo.toString()},${mediaDocuments.toString()},...${JSON.stringify([op, url])})`
     return (
       (await guest.executeJavaScriptInIsolatedWorld(
         218,

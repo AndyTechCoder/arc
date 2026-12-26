@@ -218,26 +218,67 @@ async function inPicture(d: Desktop) {
     el.executeJavaScript('!!document.pictureInPictureElement', false),
   )
 }
-async function film(d: Desktop) {
+async function film(d: Desktop, embedded?: 'allowed' | 'denied') {
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
   await d.guest(`(async()=>{
-    const c=document.createElement('canvas')
+    let doc=document
+    if (${!!embedded}) {
+      for (let depth=0;depth<2;depth++) {
+        const frame=doc.createElement('iframe')
+        frame.srcdoc='<body></body>'
+        if (depth && ${embedded === 'denied'}) frame.allow="picture-in-picture 'none'"
+        await new Promise(resolve=>{ frame.onload=resolve;doc.body.append(frame) })
+        doc=frame.contentDocument
+      }
+    }
+    const c=doc.createElement('canvas')
     c.width=300;c.height=166
     const context=c.getContext('2d')
     context.fillStyle='#7dabc9'
-    const film=document.createElement('video')
+    const film=doc.createElement('video')
+    window.movie=film
     film.muted=true
     film.controls=true
     film.srcObject=c.captureStream(10)
-    document.body.appendChild(film)
+    doc.body.appendChild(film)
     setInterval(()=>context.fillRect(0,0,300,166),95)
     await film.play()
     return true
   })()`)
-  await expect.poll(() => d.guest('document.querySelector("video").videoWidth')).toBe(300)
+  await expect.poll(() => d.guest('window.movie.videoWidth')).toBe(300)
 }
+
+test('picture in picture follows a video two same-origin frames deep and comes back inline', async ({
+  desktop: d,
+}) => {
+  await film(d, 'allowed')
+  const pip = '!!movie.ownerDocument.pictureInPictureElement'
+  expect(await d.guest('movie.ownerDocument.pictureInPictureEnabled')).toBe(true)
+  await start(d)
+  await expect.poll(() => d.guest(pip, '.page-frame.sleep webview')).toBe(true)
+  await expect(d.page.locator('.mini-player')).toHaveCount(0)
+  await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => d.guest(pip)).toBe(false)
+  expect(await d.guest('movie.paused')).toBe(false)
+})
+
+test('a frame’s Picture in Picture policy stays in force while the Mini Player can still pause it', async ({
+  desktop: d,
+}) => {
+  await film(d, 'denied')
+  expect(await d.guest('movie.ownerDocument.pictureInPictureEnabled')).toBe(false)
+  await start(d)
+  const card = d.page.locator('.mini-player')
+  await card.hover()
+  await expect(card.getByLabel('Open Picture in Picture')).toHaveCount(0)
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  expect(await read('!!movie.ownerDocument.pictureInPictureElement')).toBe(false)
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('movie.paused')).toBe(true)
+})
 test('an explicit picture-in-picture request opens the background video and retires its card', async ({
   desktop: d,
 }) => {

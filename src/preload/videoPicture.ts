@@ -3,6 +3,10 @@ import { enforceTime, validVideoAction, type VideoStatus } from '../shared/pictu
 
 // Only the browser's own Picture-in-Picture events can create a controller.
 // The page keeps its original video, audio, buffering and Media Session.
+let watch: ((owner: Document) => void) | undefined
+export function watchVideoPicture(owner: Document) {
+  watch?.(owner)
+}
 if (process.platform === 'darwin' && window === window.top) {
   let current: { video: HTMLVideoElement; token: string; close: () => void } | undefined
   const attach = (video: HTMLVideoElement) => {
@@ -24,7 +28,7 @@ if (process.platform === 'darwin' && window === window.top) {
     ]
     const update = () => {
       if (current?.token !== token) return
-      if (document.pictureInPictureElement !== video) {
+      if (video.ownerDocument.pictureInPictureElement !== video) {
         current.close()
         return
       }
@@ -54,24 +58,27 @@ if (process.platform === 'darwin' && window === window.top) {
     for (const type of events) video.addEventListener(type, update)
     update()
   }
-  document.addEventListener(
-    'enterpictureinpicture',
-    (event) => {
-      const video = document.pictureInPictureElement
-      if (event.isTrusted && video instanceof HTMLVideoElement) attach(video)
-    },
-    true,
-  )
-  window.addEventListener('pagehide', (event) => {
-    if (event.isTrusted) current?.close()
-  })
+  watch = (owner) => {
+    owner.addEventListener(
+      'enterpictureinpicture',
+      (event) => {
+        const video = owner.pictureInPictureElement
+        if (event.isTrusted && video?.localName === 'video') attach(video as HTMLVideoElement)
+      },
+      true,
+    )
+    owner.defaultView?.addEventListener('pagehide', (event) => {
+      if (event.isTrusted && (owner === document || current?.video.ownerDocument === owner))
+        current?.close()
+    })
+  }
   ipcRenderer.on('arc:video-control', (_, token: string, action: unknown) => {
     if (!current || token !== current.token || !validVideoAction(action)) return
     const { video } = current
-    if (document.pictureInPictureElement !== video) return
+    if (video.ownerDocument.pictureInPictureElement !== video) return
     if (action === 'back' || action === 'minimize' || action === 'close') {
       if (action === 'close') video.pause()
-      void document.exitPictureInPicture().catch(() => {})
+      void video.ownerDocument.exitPictureInPicture().catch(() => {})
     } else if (action === 'toggle' || action === 'play' || action === 'pause') {
       if (action === 'pause' || (action === 'toggle' && !video.paused)) video.pause()
       else void video.play().catch(() => {})

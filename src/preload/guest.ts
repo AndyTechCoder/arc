@@ -14,7 +14,8 @@ import './pageFilters'
 import { configureJSON } from './jsonViewer'
 import type { JsonDisplay } from '../shared/jsonDocument'
 import './shortcutChoice'
-import './videoPicture'
+import { watchVideoPicture } from './videoPicture'
+import { mediaDocuments } from '../shared/mediaDocuments'
 import { reportCallPicture } from './documentPicture'
 import { darkCanvas, desktopScheme } from './canvasAppearance'
 import './tint'
@@ -222,8 +223,8 @@ window.addEventListener(
   true,
 )
 
-function currentMedia() {
-  const list = [...document.querySelectorAll<HTMLMediaElement>('video, audio')]
+function currentMedia(owners = mediaDocuments()) {
+  const list = owners.flatMap((owner) => [...owner.querySelectorAll<HTMLMediaElement>('video, audio')])
   const session = navigator.mediaSession?.playbackState ?? 'none'
   const candidates = list.filter((item) => hasTransport(item.duration, session) && !item.ended)
   return candidates.find((item) => !item.paused) ?? candidates.find((item) => item.currentTime > 0)
@@ -236,7 +237,9 @@ let sharing = false
 function mediaStatus() {
   scheduled = false
   clearTimeout(timer)
-  const el = currentMedia()
+  const owners = mediaDocuments()
+  const el = currentMedia(owners)
+  const video = el?.localName === 'video' ? (el as HTMLVideoElement) : null
   const { next, previous, play, pause, call, display, callPicture } = readSession()
   reportCallPicture(!!call, !!callPicture)
   if (display !== undefined && display !== sharing) {
@@ -251,12 +254,12 @@ function mediaStatus() {
     el || call || explicit
       ? {
           playing: call ? true : el ? !el.paused : session.playbackState === 'playing',
-          video: el instanceof HTMLVideoElement && el.videoWidth > 0 && document.pictureInPictureEnabled,
+          video: !!video && video.videoWidth > 0 && video.ownerDocument.pictureInPictureEnabled,
           position: el?.currentTime ?? 0,
           duration: el && Number.isFinite(el.duration) ? el.duration : 0,
           title: (meta?.title || document.title).slice(0, 180),
           artist: (meta?.artist || '').slice(0, 180),
-          pip: !!document.pictureInPictureElement,
+          pip: owners.some((owner) => !!owner.pictureInPictureElement),
           next,
           previous,
           call,
@@ -278,7 +281,7 @@ function scheduleMedia() {
   scheduled = true
   queueMicrotask(mediaStatus)
 }
-for (const event of [
+const mediaEvents = [
   'arc-session-change',
   'play',
   'pause',
@@ -290,9 +293,29 @@ for (const event of [
   'volumechange',
   'enterpictureinpicture',
   'leavepictureinpicture',
-]) {
-  document.addEventListener(event, scheduleMedia, true)
+]
+// Media events do not bubble out of an embedded document. Listen once on
+// each accessible document, including nested frames that navigate later.
+const listening = new WeakSet<Document>()
+function watchMedia(root: Document) {
+  for (const owner of mediaDocuments(root)) {
+    if (listening.has(owner)) continue
+    listening.add(owner)
+    watchVideoPicture(owner)
+    for (const event of mediaEvents) owner.addEventListener(event, scheduleMedia, true)
+    owner.addEventListener(
+      'load',
+      (event) => {
+        const frame = event.target as HTMLIFrameElement | null
+        if (!event.isTrusted || (frame?.localName !== 'iframe' && frame?.localName !== 'frame')) return
+        if (frame.contentDocument) watchMedia(frame.contentDocument)
+        scheduleMedia()
+      },
+      true,
+    )
+  }
 }
+watchMedia(document)
 
 ipcRenderer.on('configure', (_, next: typeof config) => {
   if (!next.visible) releaseFrame?.()
