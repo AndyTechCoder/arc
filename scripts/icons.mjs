@@ -195,12 +195,51 @@ async function menuSymbols() {
   await writeFile('dist/menu-symbols.json', JSON.stringify(images))
 }
 
+// Document types visible to a download manager. The browser only needs
+// these fallbacks when there is no installed CoreTypes image to draw.
+async function documentIcons() {
+  const designs = {
+    GenericDocumentIcon: '',
+    GenericTextDocumentIcon: line('M10 15h12 M10 18h12 M10 21h12 M10 24h7', '#8192a8', 1.45),
+    GenericPictureIcon:
+      '<rect x="8" y="12" width="16" height="13" rx="2.5" fill="#6ab1ef"/>' +
+      '<circle cx="19.5" cy="15.5" r="1.75" fill="#fff"/>' +
+      '<path d="M8 21l5-5 5 5 3-3 3 3v1.5Q24 25 21.5 25h-11Q8 25 8 22.5Z" fill="#308078"/>',
+    PDFDocumentIcon:
+      '<rect x="3" y="13" width="25" height="12" rx="3" fill="#dc3943"/>' +
+      line(
+        'M7.5 22v-6h2a1.8 1.8 0 0 1 0 3.6h-2 M14 16h1.4c3.6 0 3.6 6 0 6H14Z M21 22v-6h3.2 M21 19h2.5',
+        '#fff',
+        1.45,
+      ),
+    GenericMovieIcon:
+      '<circle cx="16" cy="18.5" r="7" fill="#735cc6"/><path d="M14 15v7l6-3.5Z" fill="#fff"/>',
+    GenericAudioIcon:
+      '<path fill="#d84f75" d="M13 14l9-2v10a3 2.5 0 1 1-2-2.4v-4l-5 1.1V24a3 2.5 0 1 1-2-2.4Z"/>',
+  }
+  await Promise.all(
+    Object.entries(designs).map(([name, body]) => {
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 32 32">' +
+        '<defs>' +
+        gradient('paper', '#fff', '#e8eef5', 'x2="0" y2="100%"') +
+        '</defs>' +
+        '<path d="M8 2h11l7 7v18a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3Z" fill="url(#paper)" stroke="#a3afbf" stroke-linejoin="round"/>' +
+        '<path d="M18.5 2v5a2.5 2.5 0 0 0 2.5 2.5h5Z" fill="#bdcada"/>' +
+        body +
+        '</svg>'
+      return writeFile('dist/file-' + name + '.png', new Resvg(svg).render().asPng())
+    }),
+  )
+}
+
 export async function buildIcons() {
   const sizes = { ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512 }
   const cache = new Map(Object.values(sizes).map((size) => [size, image(0, size)]))
   const chunks = Object.entries(sizes).map(([code, size]) => record(code, cache.get(size)))
   await Promise.all([
     menuSymbols(),
+    documentIcons(),
     writeFile('dist/icon.icns', record('icns', Buffer.concat(chunks))),
     writeFile('dist/icon.png', cache.get(512)),
     writeFile('dist/icon-sheet.png', image(0, 256, 'dim')),
