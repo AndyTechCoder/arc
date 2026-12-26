@@ -151,6 +151,32 @@ jobs:
     env: &mac-desktop
       ARC_IN_PLACE_FULLSCREEN: ${{ (endsWith(inputs.mac_runner, '-intel') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[intel-mac]'))) && '1' || '0' }}
     steps:
+      # actions/runner-images#14751. In this VM the per-user icon service
+      # crashes loading the Metal shader for its virtual GPU. Keep Metal
+      # diagnostics on, log instead of aborting and permit shader compilation.
+      # Only the disposable hosted VM's copy receives this environment.
+      - &hosted-icons
+        name: Restore file icons on Intel Tahoe hosted runners
+        if: ${{ runner.environment == 'github-hosted' && runner.os == 'macOS' && runner.arch == 'X64' }}
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          [[ "$(sw_vers -productVersion)" == 26.* ]] || exit 0
+          agent=com.apple.iconservices.iconservicesagent
+          gui="gui/$(id -u)"
+          source="/System/Library/LaunchAgents/$agent.plist"
+          plist="$RUNNER_TEMP/$agent.plist"
+          plutil -convert xml1 -o "$plist" "$source"
+          if ! plutil -extract EnvironmentVariables xml1 -o - "$plist" >/dev/null 2>&1; then
+            plutil -insert EnvironmentVariables -json '{}' "$plist"
+          fi
+          plutil -insert EnvironmentVariables.MTL_ERROR_MODE -string nslog "$plist"
+          plutil -lint "$plist"
+          launchctl bootout "$gui/$agent" || echo 'User icon service has already stopped'
+          if ! launchctl bootstrap "$gui" "$plist"; then
+            launchctl bootstrap "$gui" "$source"
+            exit 1
+          fi
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -346,6 +372,7 @@ jobs:
     timeout-minutes: 60
     env: *mac-desktop
     steps:
+      - *hosted-icons
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -397,12 +424,13 @@ jobs:
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test archiveActions.spec.ts downloadProgress.spec.ts -g 'Restore uses the explicit Space|a direct URL has' --repeat-each=3 --retries=0 --output=test-return
       - name: Exercise the native Save Page As sheet
+        id: save-sheet
         if: ${{ !cancelled() }}
         run: node_modules/.bin/playwright test savePage.spec.ts --retries=0 --output=test-sheet
       # If the dialog fails, time the same system service in an independent
       # Cocoa process on this runner. No chooser is shown or path selected.
       - name: Check the Mac file chooser service on a dialog failure
-        if: failure()
+        if: ${{ !cancelled() && steps.save-sheet.outcome == 'failure' }}
         run: |
           cat > "$RUNNER_TEMP/CheckChooser.swift" <<'SWIFT'
           import AppKit
@@ -489,6 +517,7 @@ jobs:
     timeout-minutes: 110
     env: *mac-desktop
     steps:
+      - *hosted-icons
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -499,8 +528,7 @@ jobs:
       - *install-dependencies
       - *install-electron
       - name: Exercise the Mac browser with the standard Chromium sandbox
-        # mac-checks runs the real chooser on every commit.
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --grep-invert '@system-file-chooser'
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         env:
           ARC_TEST_DOWNLOAD_MODEL: '1'
       - name: Save browser test screenshots
@@ -541,6 +569,7 @@ jobs:
     runs-on: ${{ needs.mac.outputs.other-runner == 'macos-15' && github.run_attempt > 1 && 'macos-26' || needs.mac.outputs.other-runner }}
     timeout-minutes: 26
     steps:
+      - *hosted-icons
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -588,6 +617,7 @@ jobs:
     permissions:
       contents: read
     steps:
+      - *hosted-icons
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
