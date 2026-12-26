@@ -326,15 +326,20 @@ jobs:
             linkPreview.spec.ts quotes.spec.ts folderListing.spec.ts media.spec.ts menuBar.spec.ts gamut.spec.ts languages.spec.ts siteDetails.spec.ts \
             library.spec.ts littleSearch.spec.ts archiveActions.spec.ts archiveImport.spec.ts peek.spec.ts \
             downloadPreview.spec.ts icons.spec.ts theme.spec.ts themeTexture.spec.ts edgeDrag.spec.ts dock.spec.ts \
-            libraryRail.spec.ts boostLibrary.spec.ts profileMove.spec.ts routing.spec.ts switcher.spec.ts \
-            -g 'boostLibrary.spec.ts|libraryRail.spec.ts|edgeDrag.spec.ts|dock.spec.ts|themeTexture.spec.ts|theme.spec.ts|icons.spec.ts|spaceMenu.spec.ts|downloadPreview.spec.ts|libraryMedia.spec.ts|littleSearch.spec.ts|archiveActions.spec.ts|review closed Arc tabs|a reopened Peek|typed new-tab|profileMove.spec.ts|a Peek crossing|switcher.spec.ts|the recording chip|shortcut details keep|Switch resolves content|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|spell check follows|the Actions scope puts|library.spec.ts|a same-origin embedded call|Developer toolbar uses the dark|Library and Developer menu verbs|Tabs menu (groups|and shortcut)|AppKit video controls stay attached|linkPreview.spec.ts|address menu verbs|Paste as New Tab|the last Space|Boost wheel, fonts|Boost sliders activate|pageFonts.spec.ts|repository menu|Live Folder menu shows|only reconnecting a GitHub|about.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches|Media swipe|refresh.spec.ts|incognito.spec.ts' \
+            libraryRail.spec.ts boostLibrary.spec.ts boostPreview.spec.ts profileMove.spec.ts routing.spec.ts switcher.spec.ts \
+            -g 'boostPreview.spec.ts|boostLibrary.spec.ts|libraryRail.spec.ts|edgeDrag.spec.ts|dock.spec.ts|themeTexture.spec.ts|theme.spec.ts|icons.spec.ts|spaceMenu.spec.ts|downloadPreview.spec.ts|libraryMedia.spec.ts|littleSearch.spec.ts|archiveActions.spec.ts|review closed Arc tabs|a reopened Peek|typed new-tab|profileMove.spec.ts|a Peek crossing|switcher.spec.ts|the recording chip|shortcut details keep|Switch resolves content|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|spell check follows|the Actions scope puts|library.spec.ts|a same-origin embedded call|Developer toolbar uses the dark|Library and Developer menu verbs|Tabs menu (groups|and shortcut)|AppKit video controls stay attached|linkPreview.spec.ts|address menu verbs|Paste as New Tab|the last Space|Boost wheel, fonts|Boost sliders activate|pageFonts.spec.ts|repository menu|Live Folder menu shows|only reconnecting a GitHub|about.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches|Media swipe|refresh.spec.ts|incognito.spec.ts' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
         with:
           name: macOS-sidebar-samples
-          path: test-detail/**/*.png
+          path: |
+            test-detail/**/*.png
+            test-detail/**/error-context.md
           retention-days: 7
+      - name: Repeat Profile confirmation and a fresh hover over Library
+        if: ${{ inputs.mac_checks && !cancelled() }}
+        run: node_modules/.bin/playwright test archiveActions.spec.ts downloadProgress.spec.ts -g 'Restore uses the explicit Space|a direct URL has' --repeat-each=3 --retries=0 --output=test-return
       - name: Exercise the native Save Page As sheet
         if: ${{ !cancelled() }}
         run: node_modules/.bin/playwright test savePage.spec.ts --retries=0 --output=test-sheet

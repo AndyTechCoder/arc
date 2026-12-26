@@ -209,7 +209,8 @@ test('Restore uses the explicit Space rule and asks before the address enters a 
   await expect(p.locator('.library-row')).toHaveCount(2)
   expect((await d.snapshot()).spaces[2].today).toHaveLength(0)
   await restore('Auto')
-  await expect(prompt).toBeVisible()
+  // Return is ignored until the window confirms presentation to the host.
+  await expect(prompt.getByRole('button', { name: 'Move it' })).toBeEnabled()
   await p.keyboard.press('Enter')
   const notice = by('Tab restored to Studio. Click to view.')
   await expect(notice).toBeVisible()

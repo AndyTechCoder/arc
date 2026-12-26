@@ -135,7 +135,12 @@ test('a direct URL has no pointer flight, and Cancel leaves the site and no file
       'true',
     )
     await p.getByRole('button', { name: 'Back to Sidebar' }).click()
+    // Back and Library occupy the same corner. Re-enter the dock after
+    // the transition so the hover is a real pointer crossing on AppKit.
+    await expect(button).toBeVisible()
+    await p.mouse.move(290, 330)
     await button.hover()
+    await expect(row.locator('small')).toHaveText('Cancelled · from 127.0.0.1')
     await pick(d, row, ['Hide from Arc'])
     await expect(row).toHaveCount(0)
   })
