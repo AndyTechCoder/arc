@@ -1882,3 +1882,9 @@ Moves use live pane positions, with insertion at the start of a neighboring spli
 Arc’s 1.178.2 updater includes a download action and Later. This project’s Mac panel identifies the chip and archive size from a matching public Actions artifact. An Intel build under Rosetta selects the native Apple Silicon download. The version line opens the workflow run. If the file list is ambiguous, incomplete, expired or unavailable, the panel keeps its existing build page link. It ignores supplied download URLs and constructs links for this repository only. A GitHub sign-in is required and installation remains manual. There is no signing identity for unattended updates.
 
 The selectors were checked against both files of [0.36.0](https://github.com/AndyTechCoder/arc/actions/runs/51984747479). Tests cover both architectures, duplicate files, different repositories and commits, expired artifacts, the available and current panels, cancellation and dismissal.
+
+### 0.37.0 · First input and Peek timing
+
+An Intel Mac run exposed a missing first keyword query, a hover that never revealed the suggestion action, and a fourth capture during a Peek. A worker fixture that delays registration reproduces the first problem. This build holds the scope’s early edits in memory for up to 3.2 seconds while the background worker registers. Cancelling a pending scope drops its buffer. The suggestion button now follows a first mouse position even on a zero-delta entry event.
+
+Holding the first valid frame for 340 ms after two simulated compositor errors also reproduced the extra capture in both local runs. The 260 ms backup now reuses the active overlay’s pending image. A different overlay never inherits it. Four repeats with that delay returned exactly three capture attempts and verified both the still’s color and the transition to live video.
