@@ -198,6 +198,7 @@ export interface Profile {
   pinNewExtensions?: boolean
   extensionShortcuts?: Record<string, string>
   suggest?: boolean
+  dataTimePeriod?: import('./browsingData').TimePeriod
   askDownload?: boolean
   blockProtocolHandlers?: boolean
   downloadPDFs?: boolean

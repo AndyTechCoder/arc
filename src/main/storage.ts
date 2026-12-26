@@ -279,6 +279,12 @@ export class WorkspaceStore {
   }
 }
 
+const finished =
+  "json_valid(payload) AND json_extract(payload,'$.state') IN ('completed','cancelled','interrupted')"
+// A final write to disk can outlive the last Chromium progress event.
+const clearable = `profile=? AND started>=? AND ${finished}
+  AND id NOT IN (SELECT value FROM json_each(?))`
+
 export class LibraryDB {
   private db: DatabaseSync
   private reader?: HistoryReader
@@ -306,6 +312,7 @@ export class LibraryDB {
       CREATE INDEX IF NOT EXISTS history_date ON history(profile,lastVisit DESC);
       CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY, profile TEXT, started INTEGER, payload TEXT);
       CREATE INDEX IF NOT EXISTS ordered_downloads ON downloads(started DESC,id DESC);
+      CREATE INDEX IF NOT EXISTS finished_downloads ON downloads(profile,started) WHERE ${finished};
       CREATE TABLE IF NOT EXISTS downloadNumbers(number INTEGER PRIMARY KEY AUTOINCREMENT, download TEXT UNIQUE NOT NULL);
       CREATE TABLE IF NOT EXISTS savedPages(download TEXT PRIMARY KEY, profile TEXT, document TEXT, payload TEXT);
       CREATE INDEX IF NOT EXISTS saved_documents ON savedPages(profile,document);
@@ -808,6 +815,59 @@ export class LibraryDB {
         return { items, next: { started: item.started, id: item.id } }
     }
     return { items }
+  }
+
+  browsingCounts(profile: ID, since: number, active: ID[] = []) {
+    const pages = this.db
+      .prepare('SELECT count(*) AS n FROM history WHERE profile=? AND lastVisit>=?')
+      .get(profile, since)
+    const downloads = this.db
+      .prepare('SELECT count(*) AS n FROM downloads WHERE ' + clearable)
+      .get(profile, since, JSON.stringify(active))
+    const saved = this.db
+      .prepare(
+        'SELECT 1 FROM savedPages WHERE profile=? AND EXISTS (SELECT 1 FROM downloads WHERE id=savedPages.download AND ' +
+          clearable +
+          ') LIMIT 1',
+      )
+      .get(profile, profile, since, JSON.stringify(active))
+    return {
+      pages: Number(pages?.n),
+      downloads: Number(downloads?.n),
+      ...(saved ? { hasResources: true } : {}),
+    }
+  }
+
+  // The Library shelf is only the first 500 rows. Use the same timestamp
+  // predicate for the preview and removal, including older imported pages.
+  // Never open, move or delete the downloaded files.
+  forgetDownloads(profile: ID, since: number, active: ID[] = []) {
+    const changed = this.transfers.get(profile)
+    const args = [profile, since, JSON.stringify(active)]
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const notify = changed
+        ? ",CASE WHEN json_type(payload,'$.mime')='text' THEN payload END AS previous"
+        : ''
+      const rows = this.db
+        .prepare('DELETE FROM downloads WHERE ' + clearable + ' RETURNING id' + notify)
+        .all(...args)
+      const ids = rows.map((row) => String(row.id))
+      const gone = JSON.stringify(ids)
+      this.db
+        .prepare('DELETE FROM savedPages WHERE download IN (SELECT value FROM json_each(?))')
+        .run(gone)
+      // Let the extension router look up the original transfer numbers.
+      if (changed) for (const row of rows) if (row.previous) changed(JSON.parse(String(row.previous)))
+      this.db
+        .prepare('DELETE FROM downloadNumbers WHERE download IN (SELECT value FROM json_each(?))')
+        .run(gone)
+      this.db.exec('COMMIT')
+      return ids
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
   }
 
   forgetDownload(id: ID) {

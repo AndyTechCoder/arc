@@ -171,17 +171,20 @@ export function Popover({
 export { Toggle } from './TextEntry'
 
 export function CheckBox({
+  disabled,
   label,
   checked,
   onChange,
 }: {
   label: ReactNode
   checked: boolean
+  disabled?: boolean
   onChange: (next: boolean) => void
 }) {
   return (
     <button
       className="checkbox"
+      disabled={disabled}
       role="checkbox"
       aria-checked={checked}
       onClick={() => onChange(!checked)}

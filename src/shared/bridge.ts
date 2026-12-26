@@ -159,7 +159,7 @@ export type WindowOp =
   | 'copyInfo'
   | 'about'
   | 'startDrag'
-export type ClearKind = 'history' | 'cache' | 'cookies' | 'cookiesOnly'
+export type ClearKind = 'history' | 'downloads' | 'permissions' | 'cache' | 'cookies' | 'cookiesOnly'
 export interface StoreUpdateStatus {
   automatic: boolean
   checked?: number
@@ -441,6 +441,10 @@ export interface Requests {
   forget: [{ profileId: ID; url: string }, void]
   siteUsage: [{ profileId: ID; origin: string; guestId?: number }, { cookies: number; bytes?: number }]
   siteCounts: [ID, { domain: string; count: number }[]]
+  browsingCounts: [
+    { profileId: ID; since: number },
+    { pages: number; downloads: number; cache?: number; hasResources?: boolean },
+  ]
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
   favicon: [{ id: number; url: string }, string | null]
   httpWarning: [{ id: number; url: string; code: number; proceed?: boolean }, string | undefined]
@@ -690,7 +694,7 @@ export interface Events {
   downloadRenamed: { id: ID; profileId: ID; original: string; name: string }
   downloadNavigation: { pageId: ID; guestId: number }
   downloadStarted: { id: ID; profileId: ID; point?: MenuPosition }
-  removeDownload: string
+  removeDownload: string | string[]
   fullscreen: boolean
   maxDisabledByPolicy: boolean
   appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent'>

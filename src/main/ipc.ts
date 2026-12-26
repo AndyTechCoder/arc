@@ -66,7 +66,8 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron'
-import type { Patch } from 'immer'
+import { produceWithPatches, type Patch } from 'immer'
+import { resetSitePermissions } from '../shared/browsingData'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL } from '../shared/urls'
@@ -116,6 +117,8 @@ import {
 import {
   chooseDirectory,
   controlDownload,
+  browsingCounts,
+  forgetDownloads,
   downloadImages,
   recentFolder,
   downloadsDirectory,
@@ -610,11 +613,39 @@ export function serveIPC(
       }
       return Array.from(counts, ([domain, count]) => ({ domain, count }))
     },
-    clear: async (ctx, { profileId, kinds, since, origin }) => {
+    browsingCounts: async (ctx, { profileId, since }) => {
+      if (!Number.isSafeInteger(since) || since < 0) throw Error('Invalid time range')
+      const ses = profileSession(ctx, profileId)
+      return {
+        ...browsingCounts(ctx, profileId, since),
+        cache: await ses.getCacheSize().catch(() => undefined),
+      }
+    },
+    clear: async (ctx, { profileId, kinds, since = 0, origin }) => {
+      if (!Number.isSafeInteger(since) || since < 0 || !Array.isArray(kinds))
+        throw Error('Invalid browsing data selection')
+      if (
+        origin !== undefined &&
+        kinds.some((key) => key === 'history' || key === 'downloads' || key === 'permissions')
+      )
+        throw Error('Choose a Profile to delete browsing data.')
       if (origin !== undefined && (!webURL(origin) || webURL(origin)?.origin !== origin))
         throw Error('Invalid site origin')
       const ses = profileSession(ctx, profileId)
+      if (kinds.includes('permissions')) {
+        const { store } = ctx
+        const [, patches] = produceWithPatches(store.data, (data) => {
+          resetSitePermissions(data.profiles.find((profile) => profile.id === profileId)!)
+        })
+        if (patches.length) {
+          if (store.commit(store.revision, patches)) throw Error('Unable to reset site permissions.')
+          broadcast(store, 'patch', { revision: store.revision, patches })
+        }
+        forgetDevices(ses)
+        refreshPermissions(ctx)
+      }
       if (kinds.includes('history')) forgetHistory(ctx, profileId, { since })
+      if (kinds.includes('downloads')) forgetDownloads(ctx, profileId, since)
       if (kinds.includes('cookies')) {
         forgetDevices(ses, origin)
         await ses.clearStorageData({

@@ -1,4 +1,5 @@
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
+import { timePeriod } from '../../shared/browsingData'
 import { readRestrictions } from './restrictions'
 import { customSearch } from './engines'
 import { profileKey } from '../../shared/transfer'
@@ -363,6 +364,13 @@ export function profilePreferences(
   }
   if (typeof dict(prefs.download).prompt_for_download === 'boolean') {
     changes.askDownload = !!dict(prefs.download).prompt_for_download
+    count++
+  }
+  // A range preference is safe to show again. Never import a request
+  // to delete anything or preselect destructive categories from disk.
+  const range = timePeriod(dict(dict(prefs.browser).clear_data).time_period)
+  if (range) {
+    changes.dataTimePeriod = range.id
     count++
   }
   const spelling = dict(prefs.browser).enable_spellchecking

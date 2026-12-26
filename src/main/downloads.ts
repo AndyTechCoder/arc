@@ -481,6 +481,20 @@ export async function checkDownload(ctx: WindowContext, data: Download) {
   return stamp
 }
 
+export function browsingCounts(ctx: WindowContext, profile: ID, since: number) {
+  return ctx.library.browsingCounts(profile, since, [...running.keys()])
+}
+
+export function forgetDownloads(ctx: WindowContext, profile: ID, since: number) {
+  const ids = ctx.library.forgetDownloads(profile, since, [...running.keys()])
+  if (!ids.length) return
+  for (const id of ids) {
+    pendingNames.delete(id)
+    reversible.delete(id)
+  }
+  broadcast(ctx.store, 'removeDownload', ids)
+}
+
 export async function controlDownload(
   ctx: WindowContext,
   id: ID,

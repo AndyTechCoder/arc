@@ -669,12 +669,13 @@ async function start() {
       })
     })
   })
-  on('removeDownload', (id) =>
+  on('removeDownload', (removed) => {
+    const ids = new Set(Array.isArray(removed) ? removed : [removed])
     update((s) => {
-      s.downloads = s.downloads.filter((d) => d.id !== id)
-      if (s.downloadPopup?.id === id) s.downloadPopup = undefined
-    }),
-  )
+      s.downloads = s.downloads.filter((d) => !ids.has(d.id))
+      if (s.downloadPopup && ids.has(s.downloadPopup.id)) s.downloadPopup = undefined
+    })
+  })
   on('linkPoint', moveLinkPreview)
   on('linkKeys', (keys) =>
     update((s) => {

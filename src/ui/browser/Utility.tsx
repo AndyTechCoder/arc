@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useActionIcons } from './ExtensionIcon'
 import { Plus, Puzzle } from 'lucide-react'
-import type { ClearKind, ExtensionInfo, Requests } from '../../shared/bridge'
-import type { ID } from '../../shared/types'
-import { HOUR } from '../../shared/workspace'
+import type { ExtensionInfo, Requests } from '../../shared/bridge'
+import type { ID, Profile } from '../../shared/types'
+import { timePeriod, timePeriods } from '../../shared/browsingData'
+import { useBrowsingData } from './useBrowsingData'
 import { CheckBox, Modal, Popover } from '../common/Controls'
 import { current, dismiss, notifyError, request, toast, useUI } from '../store'
 import { execute } from './actions'
@@ -12,35 +13,37 @@ import { TaskTable } from '../tasks/TaskTable'
 import type { TaskClient } from '../../shared/tasks'
 
 export function ClearData({ id }: { id?: string }) {
-  const s = useUI()
-  const [profileId, setProfile] = useState(id ?? current(s).profile.id)
-  const [range, setRange] = useState('0')
-  const [options, setOptions] = useState<ClearKind[]>(['history', 'cache'])
-  const [busy, setBusy] = useState(false)
-  async function clear() {
-    setBusy(true)
-    try {
-      await request('clear', {
-        profileId,
-        kinds: options,
-        since: range === '0' ? 0 : Date.now() - Number(range) * HOUR,
-      })
-      dismiss()
-      toast('Browsing data cleared')
-    } catch (e) {
-      notifyError(e)
-      setBusy(false)
-    }
-  }
+  const profiles = useUI((s) => s.data.profiles)
+  const [selected, setProfile] = useState(id ?? current().profile.id)
+  const profile = profiles.find((p) => p.id === selected)
+  if (!profile) return null
+  return <ClearSheet profile={profile} profiles={profiles} setProfile={setProfile} key={profile.id} />
+}
+
+function ClearSheet({
+  profile,
+  profiles,
+  setProfile,
+}: {
+  profile: Profile
+  profiles: Profile[]
+  setProfile: (value: string) => void
+}) {
+  const { range, choose, choices, items, toggle, busy, remove } = useBrowsingData(profile, dismiss)
   return (
     <Modal label="Clear Browsing Data" className="clear-data" close={busy ? () => {} : dismiss}>
       <h2>Clear Browsing Data</h2>
-      {s.data.profiles.length > 1 && (
+      {profiles.length > 1 && (
         <label className="row">
           Profile
           <i className="spacer" />
-          <select className="field" value={profileId} onChange={(e) => setProfile(e.target.value)}>
-            {s.data.profiles.map((p) => (
+          <select
+            className="field"
+            disabled={busy}
+            value={profile.id}
+            onChange={(e) => setProfile(e.target.value)}
+          >
+            {profiles.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -49,32 +52,28 @@ export function ClearData({ id }: { id?: string }) {
         </label>
       )}
       <label className="row">
-        History range
+        Time range
         <i className="spacer" />
-        <select className="field" value={range} onChange={(e) => setRange(e.target.value)}>
-          <option value="1">Last hour</option>
-          <option value="24">Last 24 hours</option>
-          <option value="168">Last 7 days</option>
-          <option value="672">Last 4 weeks</option>
-          <option value="0">All time</option>
+        <select
+          className="field"
+          disabled={busy}
+          value={range}
+          onChange={(e) => choose(timePeriod(Number(e.target.value))!.id)}
+        >
+          {timePeriods.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
         </select>
       </label>
-      {(
-        [
-          ['history', 'Browsing history', 'The Archive and your sidebar are kept.'],
-          [
-            'cookies',
-            'Cookies and other site data',
-            'Signs you out of most sites in this Profile, for all time.',
-          ],
-          ['cache', 'Cached images and files', 'Clears the full cache. Sites may take longer to load.'],
-        ] as const
-      ).map(([key, label, note]) => (
+      {choices.map(([key, label, note]) => (
         <div className="clear-choice" key={key}>
           <CheckBox
-            checked={options.includes(key)}
+            checked={items.includes(key)}
+            disabled={busy}
             label={label}
-            onChange={(on) => setOptions(on ? [...options, key] : options.filter((k) => k !== key))}
+            onChange={(on) => toggle(key, on)}
           />
           <small>{note}</small>
         </div>
@@ -83,7 +82,7 @@ export function ClearData({ id }: { id?: string }) {
         <button className="secondary" disabled={busy} onClick={dismiss}>
           Cancel
         </button>
-        <button className="primary" disabled={busy || !options.length} onClick={() => void clear()}>
+        <button className="primary" disabled={busy || !items.length} onClick={() => void remove()}>
           {busy ? 'Clearing…' : 'Clear Data'}
         </button>
       </div>
