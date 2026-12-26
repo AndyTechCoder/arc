@@ -1,4 +1,5 @@
-import { Image, LockKeyhole } from 'lucide-react'
+import { useId } from 'react'
+import { Image, ShieldCheck, X } from 'lucide-react'
 import type { MediaItem } from '../../shared/types'
 import { mediaSources, type MediaSource, type LocalMedia } from '../../shared/libraryMedia'
 import { current, get, notifyError, organize, request, useUI } from '../store'
@@ -37,66 +38,87 @@ function action(item: Item, op: 'viewer' | 'drag') {
   else void mediaAction(item, op)
 }
 
-function Welcome({ sources }: { sources: MediaSource[] }) {
-  const screenshots = get().platform === 'darwin' && sources.includes('screenshots')
-  const folders = new Intl.ListFormat('en').format(
-    (['documents', 'desktop', 'downloads'] as const)
-      .filter((key) => sources.includes(key))
-      .map((key) => mediaSources[key]),
-  )
+function Photographs({ intro = false }: { intro?: boolean }) {
+  const gradient = useId()
+  const color = intro ? 'url(#' + gradient + ')' : 'currentColor'
   return (
-    <article className="media-welcome">
-      <div className="media-welcome-symbol" aria-hidden>
-        <svg width="92" height="74" viewBox="0 0 92 74" fill="none">
-          <defs>
-            <linearGradient id="media-cloud" x1="0" y1="0" x2="0.85" y2="1">
-              <stop stopColor="var(--pink)" />
-              <stop offset="1" stopColor="var(--blue)" />
-            </linearGradient>
-          </defs>
-          <g transform="rotate(-11 42 39)">
-            <rect x="9" y="11" width="58" height="45" rx="11" fill="url(#media-cloud)" />
-            <circle cx="24" cy="25" r="5" fill="white" opacity=".94" />
-            <path
-              d="M14 47 26 34Q28 32 30 34L36 40 48 26Q50 24 52 26L62 38V45Q62 51 56 51H21Q15 51 14 47Z"
-              fill="white"
-              opacity=".89"
-            />
-          </g>
-          <g transform="rotate(10 61 45)">
-            <rect
-              x="39"
-              y="27"
-              width="44"
-              height="36"
-              rx="10"
-              fill="url(#media-cloud)"
-              stroke="var(--media-card)"
-              strokeWidth="3"
-            />
-            <path d="M57 38Q55 37 55 39.5V51Q55 53 57 52L67.5 46.5Q70 45 67.5 43.5Z" fill="white" />
-          </g>
-        </svg>
+    <svg width={intro ? 44 : 58} height={intro ? 36 : 48} viewBox="0 0 44 36" fill="none" aria-hidden>
+      <defs>
+        <linearGradient id={gradient} x1={0} x2={44} y1={0} y2={36} gradientUnits="userSpaceOnUse">
+          <stop stopColor="#c592c1" />
+          <stop offset={1} stopColor="#6670e9" />
+        </linearGradient>
+      </defs>
+      <g stroke={color} strokeWidth={intro ? 4 : 2.5}>
+        <path d="M8 28Q5 28 4.5 24.5L2.3 11Q1.5 6.8 5.7 6.1L26 2.4Q30 1.8 30.8 5.9L31.5 9" />
+        <rect x={12} y={11} width={30} height={23} rx={4} />
+      </g>
+      <g fill={color}>
+        <circle cx={22} cy={19} r={3.5} />
+        <path d="M11 30L17 24Q19 22 21 24L24 27L30 21Q32 19 34 21L43 29V31Q43 35 38 35H16Q11 35 11 30Z" />
+      </g>
+    </svg>
+  )
+}
+
+function Welcome({ sources }: { sources: MediaSource[] }) {
+  const choices = sources
+    .filter((s) => s !== 'screenshots' || get().platform === 'darwin')
+    .map((s) => mediaSources[s])
+  const folders = choices.length ? new Intl.ListFormat('en').format(choices) : 'No folders selected'
+  return (
+    <div className="media-intro">
+      <div className="media-placeholder" aria-hidden>
+        <strong>Today</strong>
+        {Array.from({ length: 5 }, (_, i) => (
+          <i key={i} />
+        ))}
+        <strong>Yesterday</strong>
+        {Array.from({ length: 12 }, (_, i) => (
+          <i key={i} />
+        ))}
       </div>
-      <h2>Your Media in the Library</h2>
-      <p>
-        Quickly grab screenshots, images, and videos from your computer by showing them in the Arc
-        Library!
-      </p>
-      <button className="show-media" onClick={() => void libraryAction({ op: 'show' })}>
-        Show Media
-      </button>
-      <button className="media-choices" onClick={() => void sourceMenu().catch(notifyError)}>
-        Choose Folders…
-      </button>
-      <footer>
-        <LockKeyhole size={11} />
-        <span>
-          Media stays on this computer. {folders && 'Use ' + folders + '. '}
-          {screenshots && 'Include Mac screenshots in those folders and your screenshot location.'}
-        </span>
-      </footer>
-    </article>
+      <article className="media-welcome">
+        <button
+          type="button"
+          className="media-dismiss"
+          aria-label="Dismiss Media introduction"
+          onClick={() => void libraryAction({ op: 'dismissIntro' })}
+        >
+          <X size={14} strokeWidth={2.5} />
+        </button>
+        <div className="media-welcome-symbol" aria-hidden>
+          <Photographs intro />
+        </div>
+        <h2>Your Media in the Library</h2>
+        <p>
+          Quickly grab screenshots, images, and videos from your computer by showing them in the Arc
+          Library!
+        </p>
+        <button
+          className="show-media"
+          aria-description={folders}
+          title={folders}
+          onClick={() => void libraryAction({ op: 'show' })}
+        >
+          Show Media
+        </button>
+        <footer>
+          <ShieldCheck size={13} />
+          <span>
+            Media previews stay on your computer.{' '}
+            <button
+              className="media-choices"
+              title={folders}
+              aria-haspopup="menu"
+              onClick={() => void sourceMenu().catch(notifyError)}
+            >
+              Choose Folders…
+            </button>
+          </span>
+        </footer>
+      </article>
+    </div>
   )
 }
 function Thumbnail({ item }: { item: Item }) {
@@ -136,19 +158,35 @@ export function Media({ query }: { query: string }) {
   if (!local) return null
   return (
     <>
-      {!local.enabled && !query && <Welcome sources={local.sources} />}
+      {!local.enabled && !query && !local.introductionHidden && <Welcome sources={local.sources} />}
       {!!local.blocked.length && (
         <p className="media-blocked">
           Allow access to {local.blocked.map((name) => mediaSources[name]).join(', ')} in System Settings
           to see more media.
         </p>
       )}
-      {!items.length && (query || local.enabled) && (
-        <Empty icon={<Image size={40} />} title={query ? 'No matching media' : 'Nothing here yet!'}>
-          {query
-            ? 'Try another name.'
-            : 'Save media to your Documents, Desktop, and Download Folders to see them here, alongside your Captures in Arc.'}
-        </Empty>
+      {!items.length && (query || local.enabled || local.introductionHidden) && (
+        <div className="empty-library empty-media">
+          <Photographs />
+          <strong>{query ? 'No matching media' : 'Nothing here yet!'}</strong>
+          <p>
+            {query
+              ? 'Try another name.'
+              : 'Save media to your Documents, Desktop, and Download Folders to see them here, alongside your Captures in Arc.'}
+          </p>
+          {!query && (
+            <button
+              type="button"
+              className="media-learn"
+              onClick={() => {
+                if (local.enabled) void sourceMenu().catch(notifyError)
+                else void libraryAction({ op: 'learnMore' })
+              }}
+            >
+              {local.enabled ? 'Choose Folders…' : 'Learn more'}
+            </button>
+          )}
+        </div>
       )}
       {!!items.length && (
         <div className="collection-grid">

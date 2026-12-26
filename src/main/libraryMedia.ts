@@ -10,6 +10,12 @@ import { MediaIndex } from './mediaIndex'
 import { send, windows, type WindowContext } from './windows'
 
 let index: MediaIndex | undefined
+// A dismissal belongs to this launch. It must not enumerate folders or
+// alter the permission choices shared by regular and blank windows.
+let introductionHidden = false
+function changed() {
+  for (const ctx of windows.values()) if (eligible(ctx)) send(ctx, 'libraryMediaChanged', undefined)
+}
 const eligible = (ctx: WindowContext) => ctx.options.mode === 'browser' || ctx.options.mode === 'blank'
 function catalog() {
   if (index) return index
@@ -34,9 +40,7 @@ function catalog() {
             },
       isScreenshot: appKit?.isScreenshot,
     },
-    () => {
-      for (const ctx of windows.values()) if (eligible(ctx)) send(ctx, 'libraryMediaChanged', undefined)
-    },
+    changed,
   )
   app.once('will-quit', () => index?.close())
   return index
@@ -58,9 +62,15 @@ export async function libraryMedia(ctx: WindowContext, request: MediaRequest): P
   const local = catalog()
   switch (request.op) {
     case 'read':
-      return local.read()
+      break
+    case 'dismissIntro':
+    case 'learnMore':
+      introductionHidden = request.op === 'dismissIntro'
+      changed()
+      break
     case 'show':
     case 'stop':
+      introductionHidden = false
       local.enable(request.op === 'show')
       break
     case 'toggle':
@@ -117,7 +127,8 @@ export async function libraryMedia(ctx: WindowContext, request: MediaRequest): P
     default:
       throw Error('Unknown Media action.')
   }
-  return local.read()
+  const media = await local.read()
+  return introductionHidden && !media.enabled ? { ...media, introductionHidden } : media
 }
 
 const mediaHeaders = {

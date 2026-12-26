@@ -278,7 +278,7 @@ Regular tabs and their archives retain filenames and identifiers. To reopen a do
 
 ## Media in the Library
 
-Local files start off. **Library → Media → Show Media** lets the app list images and videos in the selected folders on this computer and watch for changes. **Choose Folders…** lets you change the sources first. This setting applies to regular and Blank windows across Profiles. Incognito and Little Arc cannot request the list. Arc Captures saved within the browser remain specific to each Profile.
+Local files start off. **Library → Media → Show Media** lets the app list images and videos in the selected folders on this computer and watch for changes. **Choose Folders…** lets you change the sources first. The × on the introduction hides the card for this launch without scanning or enabling any folders. Choose **Learn more** to return to the introduction. This setting applies to regular and Blank windows across Profiles. Incognito and Little Arc cannot request the list. Arc Captures saved within the browser remain specific to each Profile.
 
 - **Documents**, **Desktop** and **Downloads** refer to the system folders. The app skips subfolders, hidden names, symbolic links, hard links and executable files. macOS can ask for access. Supported previews depend on installed codecs.
 - **Screenshots** looks for the Mac screen-capture mark in those three folders and in the system screenshot location, independently of the switches for ordinary pictures. Hovering over Library includes marked files less than a day old. Turning off Screenshots removes them from Media and the hover list.

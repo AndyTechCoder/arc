@@ -29,13 +29,14 @@ export interface LocalMedia {
 }
 export interface LibraryMedia {
   enabled: boolean
+  introductionHidden?: boolean
   sources: MediaSource[]
   files: LocalMedia[]
   blocked: ComputerSource[]
   hidden: number
 }
 export type MediaRequest =
-  | { op: 'read' | 'show' | 'stop' | 'resetHidden' }
+  | { op: 'read' | 'show' | 'stop' | 'resetHidden' | 'dismissIntro' | 'learnMore' }
   | { op: 'toggle'; source: MediaSource }
   | {
       op: 'hide' | 'trash' | 'open' | 'viewer' | 'showInFolder' | 'drag' | 'copy'

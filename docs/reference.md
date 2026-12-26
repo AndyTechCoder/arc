@@ -1370,3 +1370,7 @@ A low click near (983, 612) rises to about y = 300. The earlier capture dropped 
 ### 0.23.0 · Downloaded images
 
 The [December capture, item 17](https://github.com/crabrowser/cra/issues/2320) shows the Preview window over filtered Downloads with the search intact and **Image** below the name. The 1,200 × 840 pt window leaves about 145 pt at each side and 110 pt at each end. Together with the [1,728 × 1,084 measurement](https://github.com/crabrowser/cra/blob/main/docs/arc-parity.md#library-measured-arc-11721-victors-arc-8-nov-2026), that suggests an inset of 10% plus 25 pt on both axes. Both Downloads and Media use that fit, with the 46 pt toolbar over a full-bleed blurred copy of the image. An enabled source is only needed in Media. Download previews use the original file version and a transient in-memory URL. The button for a Mac explicitly chooses Preview. In the file’s context menu Open still follows the user’s default.
+
+### 0.23.0 · Media introduction
+
+[Item 18](https://github.com/crabrowser/cra/issues/2320) shows a 248 × 254 pt card centered below Search. The illustration is about 44 × 36 pt and the button is 42 pt high. Dismissing the card shows the empty Media view and **Learn more**, also on a return to the Library. The new illustration is drawn here. The privacy line includes a direct way to choose the sources before enabling them. Learn more reopens the card. Closing the card changes only the running app’s presentation state.

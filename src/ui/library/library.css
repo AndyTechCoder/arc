@@ -973,52 +973,118 @@
     gap: 8px;
   }
 }
+.media-intro {
+  position: relative;
+  min-height: 296px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: clip;
+}
+.media-placeholder {
+  position: absolute;
+  inset: 0 12px;
+  pointer-events: none;
+  color: rgb(var(--rgb) / 0.28);
+  font-size: 12px;
+}
+.media-placeholder strong {
+  display: block;
+  line-height: 16px;
+  margin-bottom: 12px;
+  font-weight: 610;
+}
+.media-placeholder i {
+  display: block;
+  height: 48px;
+  border-radius: var(--curve-12);
+  corner-shape: var(--continuous);
+  background: rgb(var(--rgb) / 0.036);
+  margin-bottom: 12px;
+}
+.media-placeholder i + strong {
+  margin-top: 20px;
+}
 .media-welcome {
   --blue: color(display-p3 0 0.27843 1);
   --pink: color(display-p3 1 0.6 0.6);
-  --media-card: #fff;
-  margin: 10px 12px 12px;
-  padding: 20px 17px 15px;
+  width: min(248px, calc(100% - 24px));
+  position: relative;
+  padding: 30px 14px 14px;
+  top: -1px;
   border-radius: calc(18px * var(--continuous-scale));
   corner-shape: var(--continuous);
-  color: #704067;
-  background: var(--media-card);
+  color: #472842;
+  background: linear-gradient(135deg, #fffafc, #f7f8ff);
   box-shadow:
-    0 1px 4px #00001412,
-    0 10px 28px #0000140b;
-  text-align: center;
+    inset 0 0 0 1px #fff3,
+    0 1px 5px #0f00192b;
+}
+.media-welcome::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  background: linear-gradient(135deg, var(--pink), var(--blue));
+  opacity: 0.59;
+  filter: blur(24px);
+  border-radius: inherit;
+  pointer-events: none;
 }
 .dark .media-welcome {
-  --media-card: #131418;
-  color: #e1cede;
+  color: #f0e5f0;
+  background: linear-gradient(135deg, #140d13, #060919);
+}
+.media-dismiss {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  top: 14px;
+  right: 14px;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  color: inherit;
+  opacity: 0.91;
+}
+.media-dismiss:hover {
+  background: rgb(var(--rgb) / 0.09);
+}
+.media-dismiss:active {
+  background: rgb(var(--rgb) / 0.15);
 }
 .media-welcome-symbol {
   display: grid;
   place-items: center;
-  margin: 0 auto 10px;
+  margin: 0 auto 8px;
 }
 .media-welcome h2 {
-  font-size: 17px;
-  letter-spacing: -0.48px;
-  line-height: 21px;
-  font-weight: 740;
+  text-align: center;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 690;
   margin: 0;
 }
 .media-welcome p {
-  margin: 8px 0 17px;
+  margin: 6px 0 10px;
   font-size: 13px;
   line-height: 17px;
-  text-wrap: pretty;
+  letter-spacing: -0.02em;
+  font-weight: 470;
 }
 .media-welcome .show-media {
-  font-size: 13px;
-  font-weight: 670;
-  letter-spacing: -0.2px;
+  font-size: 14px;
+  font-weight: 580;
   width: 100%;
-  height: 36px;
-  border-radius: 10px;
+  height: 42px;
+  border-radius: var(--curve-8);
+  corner-shape: var(--continuous);
   color: white;
-  background: linear-gradient(110deg, var(--pink) -42%, var(--blue) 94%);
+  background: linear-gradient(103deg, var(--pink) -34%, var(--blue) 122%);
+  box-shadow:
+    inset 0 0 0 1px #fff2,
+    0 3px 14px #042bb626;
   transition:
     filter 130ms,
     transform 130ms var(--spring);
@@ -1030,12 +1096,8 @@
   transform: scale(0.977);
   filter: brightness(0.93);
 }
-.media-welcome .media-choices {
-  display: block;
-  margin: 7px auto 11px;
-  font-size: 12px;
-  font-weight: 560;
-  padding: 4px;
+.media-choices {
+  font-weight: 570;
 }
 .media-choices:hover {
   text-decoration: underline;
@@ -1043,18 +1105,48 @@
 .media-welcome footer {
   display: flex;
   align-items: flex-start;
-  border-top: 1px solid color-mix(in srgb, currentColor 13%, transparent);
-  padding-top: 12px;
-  justify-content: center;
+  margin-top: 11px;
   font-size: 11px;
   line-height: 14px;
-  opacity: 0.76;
-  gap: 6px;
+  opacity: 0.64;
+  gap: 5px;
   text-align: left;
 }
 .media-welcome footer svg {
   flex: none;
   margin-top: 1px;
+}
+.library-media .empty-media {
+  color: rgb(var(--rgb) / 0.81);
+  padding: 0 14px 54px;
+}
+.library-media .empty-media > svg {
+  opacity: 0.32;
+  margin-bottom: 16px;
+}
+.empty-media strong {
+  font-size: 17px;
+  font-weight: 610;
+}
+.empty-media p {
+  max-width: 274px;
+  margin: 8px 0 15px;
+  line-height: 17px;
+  font-size: 14px;
+  font-weight: 480;
+  letter-spacing: -0.025em;
+  opacity: 0.81;
+}
+.media-learn {
+  height: 28px;
+  font-size: 13px;
+  font-weight: 530;
+  border-radius: var(--curve-8);
+  padding: 0 16px;
+  background: rgb(var(--rgb) / 0.055);
+}
+.media-learn:hover {
+  background: rgb(var(--rgb) / 0.12);
 }
 .media-blocked {
   font-size: 13px;
