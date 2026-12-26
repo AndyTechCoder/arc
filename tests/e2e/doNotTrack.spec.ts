@@ -7,7 +7,7 @@ test('Do Not Track asks first and follows the Profile through live requests, Inc
 }, info) => {
   const requests = new Map<string, string>()
   const server = createServer((req, res) => {
-    const value = req.headers.dnt ?? ''
+    const value = String(req.headers.dnt ?? '')
     if (req.url === '/probe') {
       res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' })
       res.end(value)
