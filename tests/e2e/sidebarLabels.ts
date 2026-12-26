@@ -213,11 +213,11 @@ export async function sampleRetinaRows(
   info: TestInfo,
 ) {
   const sources = [
-    ['space', '.space-name', 0, 570],
-    ['new', '.new-tab-label', 0, 370],
-    ['short', '.side-row.folder .row-title', 0, 540],
-    ['long', '.side-row.folder .row-title', 2, 540],
-    ['title', '.side-row.tab.current .row-title', 0, 345],
+    ['space', '.space-name', 0, 595],
+    ['new', '.new-tab-label', 0, 420],
+    ['short', '.side-row.folder .row-title', 0, 605],
+    ['long', '.side-row.folder .row-title', 2, 605],
+    ['title', '.side-row.tab.current .row-title', 0, 375],
   ] as const
   for (const [name, selector, index, start] of sources) {
     await page.evaluate(
@@ -243,7 +243,9 @@ export async function sampleRetinaRows(
           item.style.setProperty(field, style.getPropertyValue(field))
         }
         item.textContent = source.textContent
-        for (let i = 0; i < 162; i++) {
+        // Keep a grid within a single 640-pixel high capture tile. Some
+        // headless macOS displays repeat the first tile below that limit.
+        for (let i = 0; i < 13 * 6; i++) {
           const span = item.cloneNode(true) as HTMLElement
           span.style.left = 160 * (i % 6) + origin + 'px'
           span.style.top = 24 * Math.floor(i / 6) + 'px'
@@ -260,7 +262,7 @@ export async function sampleRetinaRows(
         format: 'png',
         fromSurface: true,
         captureBeyondViewport: true,
-        clip: { x: 0, y: 0, width: 960, height: 648, scale: 1 },
+        clip: { x: 0, y: 0, width: 960, height: 312, scale: 1 },
       })
       const { writeFile } = await import('node:fs/promises')
       await writeFile(info.outputPath('retina-' + name + '.png'), Buffer.from(data, 'base64'))

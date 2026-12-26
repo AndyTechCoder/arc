@@ -190,53 +190,41 @@ export function FolderIcon({
 }: FolderProps) {
   const fill = useId()
   const symbol = symbolName(icon)
+  // The rear tab and the front lip share an 18pt drawing grid. Both
+  // layers rotate about the same lower edge when the folder opens.
+  const back =
+    'M2.68 .5H6.88Q7.7 .5 8.34 .98L9.76 2.02Q10.4 2.5 11.22 2.5H15.32Q17.5 2.5 17.5 4.68V15.32Q17.5 17.5 15.32 17.5H2.68Q.5 17.5 .5 15.32V2.68Q.5 .5 2.68 .5Z'
+  const front = { x: 0.5, y: 4.5, width: 17, height: 13, rx: 2.18 }
   return (
     <span
       className={'folder-glyph' + (open ? ' expanded' : preview ? ' previewed' : '')}
       style={{ width: size, height: size }}
       aria-hidden
     >
-      <svg viewBox="0 0 16 16" className="folder-back">
+      <svg viewBox="0 0 18 18" className="folder-back">
         <defs>
           <linearGradient id={fill + 'b'} x1="0" y1="0" x2=".6" y2="1">
             <stop stopOpacity={0} />
             <stop offset="1" stopOpacity=".36" />
           </linearGradient>
         </defs>
-        <path
-          d="M2.5.5H6q.6 0 1.05.4L8.7 2.2q.45.3 1 .3h3.8q2 0 2 2v9q0 2-2 2h-11q-2 0-2-2v-11q0-2 2-2Z"
-          fill="var(--tone-mid)"
-        />
-        <path
-          className="folder-shade"
-          d="M2.5.5H6q.6 0 1.05.4L8.7 2.2q.45.3 1 .3h3.8q2 0 2 2v9q0 2-2 2h-11q-2 0-2-2v-11q0-2 2-2Z"
-          fill={'url(#' + fill + 'b)'}
-          stroke="none"
-        />
+        <path d={back} fill="var(--tone-mid)" />
+        <path className="folder-shade" d={back} fill={'url(#' + fill + 'b)'} stroke="none" />
       </svg>
-      <svg viewBox="0 0 16 16" className="folder-front">
+      <svg viewBox="0 0 18 18" className="folder-front">
         <defs>
           <linearGradient id={fill + 'f'} x1=".1" y1="0" x2=".9" y2="1">
             <stop stopOpacity={0} />
             <stop offset="1" stopOpacity=".15" />
           </linearGradient>
         </defs>
-        <rect x=".5" y="4.5" width="15" height="11" rx="2" fill="var(--folder-front)" />
-        <rect
-          className="folder-shade"
-          x=".5"
-          y="4.5"
-          width="15"
-          height="11"
-          rx="2"
-          fill={'url(#' + fill + 'f)'}
-          stroke="none"
-        />
+        <rect {...front} fill="var(--folder-front)" />
+        <rect className="folder-shade" {...front} fill={'url(#' + fill + 'f)'} stroke="none" />
         {peeked && !symbol && !github && (
           <g className="folder-dots" fill="currentColor" stroke="none">
-            <circle cx="4" cy="10" r="1" />
-            <circle cx="8" cy="10" r="1" />
-            <circle cx="12" cy="10" r="1" />
+            <circle cx="4.5" cy="11" r="1" />
+            <circle cx="9" cy="11" r="1" />
+            <circle cx="13.5" cy="11" r="1" />
           </g>
         )}
       </svg>

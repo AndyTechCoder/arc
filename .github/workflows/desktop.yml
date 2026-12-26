@@ -385,7 +385,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure active and dimmed Mac buttons and the Retina folder and title samples
+      - name: Check the Retina sidebar and measured Mac labels after calibration
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
