@@ -352,16 +352,15 @@ jobs:
       - *install-electron
       - run: npm run build
       - *switch-fixture
-      - name: Check attached Mac prompts, menu persistence, the Dock choice and cancelled history staging
+      - name: Check extension worker drawings, search targets and the single Space sidebar
         if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test pageDialogs.spec.ts extensionMenus.spec.ts extensionHistory.spec.ts arcSwitch.spec.ts extensionPanel.spec.ts extensionManager.spec.ts nativePages.spec.ts \
-            appPreview.spec.ts sheets.spec.ts extensionTabs.spec.ts settings.spec.ts \
-            -g 'pageDialogs.spec.ts|extensionMenus.spec.ts|extensionHistory.spec.ts|Stop during a large switch|Switch previews Mini Player placement|the extension action opens|worker clicks|an extension action menu|Find stays above|the Calendar grid|the floating sidebar stays|Quit respects|a worker|tabs.highlight|Icon uses one keyboard group' \
+          node_modules/.bin/playwright test extensionButtons.spec.ts extensionTabs.spec.ts extensionPins.spec.ts appPreview.spec.ts spaceMenu.spec.ts pageDialogs.spec.ts \
+            -g 'extensionButtons.spec.ts|extension searches|another Profile|default and can reset|dynamic popup|chrome.action.openPopup|Site Control|the Calendar grid|single unnamed|a site prompt shows|an early inline' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
