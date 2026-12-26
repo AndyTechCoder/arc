@@ -89,7 +89,8 @@ type WindowAddon = {
 function openAddon(): WindowAddon | undefined {
   // ELECTRON_RUN_AS_NODE also exposes process.versions.electron.
   // Only the bundled browser process owns AppKit and its adjacent addon.
-  if (process.platform !== 'darwin' || process.type !== 'browser' || typeof __dirname !== 'string') return
+  if (process.platform !== 'darwin' || process.type !== 'browser' || typeof __dirname !== 'string')
+    return
   const path = join(__dirname, 'window.node')
   try {
     if (existsSync(path)) return require(path)
