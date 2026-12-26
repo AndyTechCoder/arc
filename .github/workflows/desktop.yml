@@ -385,17 +385,17 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check native page resizing, Library artwork and stable folder items on Mac
+      - name: Check Profile rules, browsing data, live transfers and native page sizing
         if: ${{ inputs.mac_checks && !cancelled() && steps.build-checks.outcome == 'success' }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test bookmarks.spec.ts extensionBookmarks.spec.ts extensionHistory.spec.ts libraryGlyph.spec.ts nativePages.spec.ts sidebarDetails.spec.ts sidebarScroll.spec.ts \
+          node_modules/.bin/playwright test extensionContent.spec.ts browsingData.spec.ts libraryGlyph.spec.ts nativePages.spec.ts bookmarks.spec.ts sidebarDetails.spec.ts sidebarScroll.spec.ts \
             extensionManager.spec.ts spaceMenu.spec.ts extensionPanel.spec.ts arcSwitch.spec.ts library.spec.ts extensionTabs.spec.ts command.spec.ts \
-            commandPaint.spec.ts downloads.spec.ts downloadProgress.spec.ts paneDrag.spec.ts \
-            -g 'bookmarks.spec.ts|extensionBookmarks.spec.ts|extensionHistory.spec.ts|libraryGlyph.spec.ts|nativePages.spec.ts|last Space fills|narrow sidebar|closing a long folder|only tab rows move|current-tab disc|a page opened behind|options|Options|iconless Space names|extension action opens|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|keep Profile bookmark|Switch from Arc during setup|bookmark icons|Notes, Easel objects|zoom|autoDiscardable|Memory Saver choice|runtime.openOptionsPage|options_ui|package tab|package document|bundled welcome|the sidebar field anchors|floating sidebar entrance|Command Bar shadow falls|four most recent|tray fans out|optional Downloads folder|direct URL has no pointer|first move after Cancel|live ring moves|split resizing previews' \
+            commandPaint.spec.ts downloads.spec.ts downloadProgress.spec.ts paneDrag.spec.ts siteDetails.spec.ts settings.spec.ts extensionDownloads.spec.ts \
+            -g 'extensionContent.spec.ts|browsingData.spec.ts|libraryGlyph.spec.ts|nativePages.spec.ts|bookmarks.spec.ts|last Space fills|narrow sidebar|closing a long folder|only tab rows move|current-tab disc|a page opened behind|options|Options|iconless Space names|extension action opens|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|keep Profile bookmark|Switch from Arc during setup|bookmark icons|Notes, Easel objects|zoom|autoDiscardable|Memory Saver choice|runtime.openOptionsPage|options_ui|package tab|package document|bundled welcome|the sidebar field anchors|floating sidebar entrance|Command Bar shadow falls|four most recent|tray fans out|optional Downloads folder|direct URL has no pointer|first move after Cancel|live ring moves|split resizing previews|a site pattern blocks|site content preferences|Apps on device|selected site pattern block|deleting download history|only an authorized Profile receives' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
