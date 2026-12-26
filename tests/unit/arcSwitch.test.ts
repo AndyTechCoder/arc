@@ -24,6 +24,7 @@ import { decodePreferences, preferenceLabels } from '../../src/main/arcSwitch/pr
 import {
   arcMarkdown,
   addLocalFileLinks,
+  addCalendarFixture,
   addWebsiteIcons,
   addTabVisits,
   addRecentSwitches,
@@ -2000,4 +2001,60 @@ test('old Developer Mode and badge settings are fallbacks only when their replac
   assert.equal(changes().developerHosts, undefined)
   rmSync(state)
   assert.deepEqual(changes().developerHosts, { 'build.test': true })
+})
+
+test('current Live Calendar IDs and host choices restore on the matching pins independently of service access', (t) => {
+  const { root, read, hash } = fixture(t)
+  addCalendarFixture(root)
+  const before = hash()
+  const plan = read()
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.counts.calendars),
+    [1, 2],
+  )
+  assert.ok(plan.preview.defaults.includes('calendars'))
+  assert.ok(!plan.preview.defaults.includes('previews'))
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /live-(home|studio)|calendar\.google\.com|fiveMinutesBefore/,
+  )
+  const copy = (enabled: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: enabled ? ['calendars'] : ['previews'],
+      reopen: false,
+    })
+  const { data, report } = copy(true)
+  assert.equal(report.counts.calendars, 3)
+  assert.equal(data.settings.googleCalendarPreview, false)
+  const pins = data.profiles.map((p) => tabById(data, p.favorites[0]))
+  assert.deepEqual(pins[0]?.calendar, { hover: false, countdown: false, lead: 5 })
+  assert.deepEqual(pins[1]?.calendar, { hover: true, countdown: false, lead: 0 })
+  assert.equal(pins[0]?.sleeping, true)
+  assert.deepEqual(tabById(data, data.spaces[1].pinned[0])?.calendar, { lead: -1 })
+  assert.doesNotMatch(JSON.stringify(data), /live-(home|studio|pin)|liveItemID/)
+  const skipped = copy(false)
+  assert.equal(skipped.report.counts.calendars, undefined)
+  assert.ok(Object.values(skipped.data.items).every((item) => item.kind !== 'tab' || !item.calendar))
+  assert.deepEqual(hash(), before)
+})
+
+test('repeated calendar IDs cannot connect preferences between Profiles', (t) => {
+  const { root, read } = fixture(t)
+  addCalendarFixture(root)
+  const path = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(path, 'utf8'))
+  raw.sidebar.containers[1].items.studio.data.tab.liveItemID = 'live-home'
+  writeFileSync(path, JSON.stringify(raw))
+  const plan = read()
+  const { data } = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    categories: ['calendars'],
+    reopen: false,
+  })
+  const [first, second] = data.profiles.map((p) => tabById(data, p.favorites[0])?.calendar)
+  assert.deepEqual(first, { countdown: false, lead: -1 })
+  assert.deepEqual(second, { hover: true })
 })

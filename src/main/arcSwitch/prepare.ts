@@ -288,6 +288,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           )
             explicit = true
         }
+        const calendar = use('calendars') && p.calendar?.get(source)
+        if (calendar) tab.calendar = { ...calendar }
         const times = use('switches') && p.switches.get(source)
         if (times) {
           latest = Math.max(latest, times[0])

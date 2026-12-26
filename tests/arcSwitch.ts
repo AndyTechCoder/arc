@@ -720,3 +720,39 @@ export function addRecentSwitches(root: string) {
   })
   writeFileSync(name, JSON.stringify(ranking))
 }
+
+export function addCalendarFixture(root: string) {
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  const first = items.favorite.data.tab
+  first.savedURL = 'https://calendar.google.com/calendar/u/1/r'
+  first.liveItemID = { rawValue: 'live-home' }
+  const work = items.studio.data.tab
+  work.savedURL = 'https://outlook.office.com/calendar/0/view/week'
+  work.liveItemID = { _0: 'live-studio' }
+  const pinned = items.project.data.tab
+  pinned.savedURL = 'https://calendar.notion.so/'
+  pinned.liveItemID = 'live-pin'
+  writeFileSync(file, JSON.stringify(raw))
+  const json = (v: unknown) => '<data>' + Buffer.from(JSON.stringify(v)).toString('base64') + '</data>'
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    '<plist version="1.0"><dict>' +
+      '<key>calendarPreviewEnabled</key><true/>' +
+      '<key>topAppsSubtitleDisabledHosts</key><array><string>calendar.google.com</string><string>calendar.notion.so</string></array>' +
+      '<key>liveCalendarPreviewPreferences</key>' +
+      json([{ rawValue: 'live-home' }, false, 'studio', true]) +
+      '<key>liveCalendarBadgePreferences</key>' +
+      json({ 'live-studio': false, child: true }) +
+      '<key>liveCalendarNotificationPreferences</key>' +
+      json({
+        favorite: 'never',
+        'live-home': { fiveMinutesBefore: {} },
+        'live-studio': 'onStart',
+        project: 'never',
+        child: 'tenMinutesBefore',
+      }) +
+      '</dict></plist>',
+  )
+}

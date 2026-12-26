@@ -23,6 +23,7 @@ import { localProfiles, profileInfo, readProfile } from './profiles'
 import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
 import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
+import { calendarPins } from './calendars'
 import { boundPages, boundSwitches, readBindings } from './tabBindings'
 import { readTabVisits } from './tabVisits'
 import { documentLinks } from './documents'
@@ -275,6 +276,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     )
   if (groups.size > 100)
     throw new SwitchError('More than 100 Profiles were found. Choose a smaller copy of the Arc folder.')
+  const calendars = sidebarSource ? undefined : calendarPins(groups, prefs.calendars)
   const ids = new Map([...groups.keys()].map((directory) => [directory, uid()]))
   const { boosts, sharedBoosts } = readBoosts(files, ids, where.boostCache ? where.standard : undefined)
   const captures = readCaptures(files, ids)
@@ -388,6 +390,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const ranking = commands?.sources.find((s) => s.name === directory)
     const choices = ranking?.choices ?? []
     const switches = boundSwitches(ranking?.switches, spaces)
+    const calendar = calendars?.get(directory)
     const favorites = spaces[0].favorites.length
     if (favorites > MAX_FAVORITES)
       files.problem(
@@ -421,6 +424,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         bookmarks: bookmarks ? counts(bookmarks).links : 0,
         commands: choices.length,
         switches: switches.size,
+        ...(calendar && { calendars: calendar.size }),
         history: history?.preview.visits ?? 0,
         navigation: navigation?.size ?? 0,
         downloads: tables.downloads.length,
@@ -443,6 +447,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       summary,
       choices,
       switches,
+      calendar,
       profile,
       tables,
       history,

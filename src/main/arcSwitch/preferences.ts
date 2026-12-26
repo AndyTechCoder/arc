@@ -1,3 +1,4 @@
+import { calendarChoices } from './calendars'
 import { appIconIndex, appIcons } from '../../shared/appIcons'
 import { panelWidth } from '../../shared/extensionPanel'
 import { archivePeriod } from '../../shared/workspace'
@@ -59,6 +60,10 @@ const keys = new Set<string>([
   'LastDocumentPIPPosition',
   'LastPiPPosition',
   'topAppsBadgingDisabledHosts',
+  'topAppsSubtitleDisabledHosts',
+  'liveCalendarPreviewPreferences',
+  'liveCalendarBadgePreferences',
+  'liveCalendarNotificationPreferences',
   'topAppsEmptyStateDismissedForProfiles',
   'topAppsEmptyStateDismissed',
   'defaultNoteDocumentApp',
@@ -267,6 +272,7 @@ export function decodePreferences(bytes?: Buffer) {
     provider,
     pip: hostList(extra.get('autoPipDisabledForHosts')),
     badging,
+    calendars: calendarChoices(extra, hostList(extra.get('topAppsSubtitleDisabledHosts'))),
     languages: arcLanguageChoices(extra.get('translateSourceLanguagesAlwaysOrNever')),
     developerHosts: hostList(extra.get('developerModeEnabledForHosts')),
     favoritesInvitation: favoritesInvitation(extra),

@@ -1694,3 +1694,9 @@ When AppKit supplies two indirect touches alongside a precise wheel, [HistorySwi
 The 1.178.2 Mac preferences include `translateSourceLanguagesAlwaysOrNever`, `developerModeEnabledForHosts`, separate badge switches and `commandBarSearchSuggestionsPrivacyHasBeenExplicitlyDismissed`. The latter hides only the information button. It grants no permission to contact a search provider. A modern host list or Developer Mode file takes priority, including when empty.
 
 The importer recognizes language codes paired with explicit always/never strings and matching empty enum cases. These encodings are inferred from the setting names and tested with generated files. Unrecognized or numeric choices are ignored. A language block in the Mac list or a Chromium Profile overrides an automatic rule. A pair with a specified destination takes priority over a rule that follows the current destination. Both automatic forms await approval.
+
+### 0.32.0 · Live Calendar choices
+
+The 1.178.2 Mac app names `liveCalendarPreviewPreferences`, `liveCalendarBadgePreferences`, `liveCalendarNotificationPreferences`, `liveItemID` and `topAppsSubtitleDisabledHosts`. Its Live Calendar choices include On Start, Two Minutes Before, Five Minutes Before and Ten Minutes Before. The switch accepts explicit on/off values and the named link intervals, including Never. Unknown values stay behind.
+
+The importer checks a matching live item first, then a matching sidebar ID. It ignores repeated IDs and skips joins to historical sidebars and Markdown. A hidden subtitle for a hostname is a fallback for Favorites. These relationships and dictionary encodings are inferred and tested with generated records. The review counts affected pins per Profile. Service toggles are a separate choice, unchecked by default. Importing these settings does not require opening an account or receiving an event.
