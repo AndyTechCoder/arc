@@ -239,15 +239,17 @@ test('Incognito cannot read or change device DNS or language downloads and can o
   await expect(web.getByRole('switch')).toHaveCount(0)
   expect(
     await incog.evaluate(async () => {
+      const profileId = (await window.arc.request('bootstrap', undefined)).data.profiles[0].id
       const attempts = await Promise.allSettled([
         window.arc.request('secureDNS', undefined),
         window.arc.request('secureDNS', { mode: 'off' }),
         window.arc.request('translationStorage', {}),
         window.arc.request('translationStorage', { clear: true }),
+        window.arc.request('resetProfileSettings', { profileId, siteData: true }),
       ])
       return attempts.map((v) => v.status)
     }),
-  ).toEqual(['rejected', 'rejected', 'rejected', 'rejected'])
+  ).toEqual(['rejected', 'rejected', 'rejected', 'rejected', 'rejected'])
   await web.getByRole('button', { name: 'Open Settings' }).click()
   await expect(d.page.locator('.web-settings')).toHaveAttribute('data-route', '')
   expect(await d.page.evaluate(() => window.arc.request('secureDNS', undefined))).toEqual({
@@ -325,4 +327,28 @@ test('Payment and address settings open the corresponding isolated manager only 
     await expect(web).toHaveAttribute('data-route', 'autofill')
   }
   expect((await d.snapshot()).profiles[0].disabledFill).toEqual(['cards', 'addresses'])
+})
+
+test('Reset settings is reachable from search in a narrow pane and starts with a safe cancel', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings')
+  const web = p.locator('.web-settings')
+  await resize(d, 390)
+  await p.keyboard.press(mod + '+f')
+  await web.getByRole('textbox', { name: 'Search settings' }).fill('restore defaults')
+  await web.getByRole('button', { name: 'Restore settings to their original defaults' }).click()
+  const dialog = web.getByRole('dialog', { name: 'Reset settings?' })
+  await expect(dialog).toContainText('No extensions are enabled in this Profile.')
+  await expect(dialog.getByRole('checkbox', { name: /Disable extensions/ })).toBeDisabled()
+  await expect(dialog.getByRole('checkbox', { name: /Delete cookies/ })).not.toBeChecked()
+  const cancel = dialog.getByRole('button', { name: 'Cancel' })
+  await expect(cancel).toBeFocused()
+  await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await d.snap(info.outputPath('reset-compact.png'))
+  await p.keyboard.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(web).toHaveAttribute('data-route', 'reset')
 })

@@ -998,3 +998,29 @@
 .ws-language-picker label input {
   flex: none;
 }
+
+.ws-reset.ws-site-confirm {
+  width: min(460px, calc(100% - 32px));
+  line-height: 1.5;
+}
+.ws-reset label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+  cursor: pointer;
+}
+.ws-reset label input {
+  flex: 0 0 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--ws-accent);
+}
+.ws-reset small {
+  display: block;
+  color: var(--ws-second);
+  font-size: 12px;
+}
+.ws-reset .ws-actions {
+  flex-wrap: wrap;
+}

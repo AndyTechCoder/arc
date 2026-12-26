@@ -208,6 +208,8 @@ Open **Settings → Advanced → More Settings…** or type `arc://settings` in 
 
 Open `arc://about` for the directory of internal pages. Choose `arc://version` to check the running build, engine versions and architecture. Its copy button copies only the version string. Find and Print work inside both pages.
 
+Open **More Settings → Reset settings** or `arc://settings/reset` to restore one Profile’s search, site permissions, link handlers, PDF, zoom and language defaults. Check the Profile name before confirming. You can leave extensions enabled. Deleting site data is optional and may sign you out or remove offline work. Your Spaces, pinned tabs, bookmarks, custom search shortcuts, history and saved passwords stay.
+
 In **More Settings → Appearance**, choose the default **Page zoom** for this Profile. Use ⌘+ and ⌘− to change a site, or ⌘0 to return to the Profile default. **Zoom levels** lists the sites you’ve changed. A pinch on the page zooms in temporarily without changing the saved percentage.
 
 In **More Settings → Languages**, choose **Add languages** and search by name, local spelling or language code. Use the three dots beside a language to move it up or down. The next request in this Profile uses the new order, even from a tab that’s already open. Sites that use JavaScript to check your system language may still show a different language.

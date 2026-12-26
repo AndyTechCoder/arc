@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   periodStart,
+  resetBrowserSettings,
   resetSitePermissions,
   timePeriod,
   timePeriods,
@@ -126,4 +127,42 @@ test('the download count and deletion reach all Library pages, protect active do
   } finally {
     db.close()
   }
+})
+
+test('a Profile reset preserves the sidebar, site search definitions and Arc-specific or privacy choices', () => {
+  const w = createWorkspace()
+  const p = w.profiles[0]
+  p.sites = { 'https://film.test': { picturePausedUntil: 42, muted: true, blockAds: false } }
+  p.archiveHours = 48
+  p.askDownload = true
+  p.httpsFirst = 'strict'
+  p.doNotTrack = true
+  p.disabledFill = ['passwords']
+  p.developerHosts = { 'dev.example': true }
+  p.suggest = false
+  p.pinnedExtensions = ['old']
+  p.searches.push({
+    name: 'Reference',
+    id: 'custom',
+    template: 'https://test.example/?q=%s',
+    keyword: 'rr',
+  })
+  const expected = structuredClone(w)
+  p.engine = 'Bing'
+  p.defaultSearchId = 'custom'
+  p.siteSearchSpace = false
+  p.defaultZoom = 2
+  p.sites['https://film.test'].zoom = 1.5
+  p.sites['https://example.test'] = { zoom: 1.75, permissions: { notifications: 'allow' }, handlers: [] }
+  p.blockedPermissions = ['sound']
+  p.allowPopups = true
+  p.blockProtocolHandlers = true
+  p.downloadPDFs = true
+  p.webLanguages = ['fr']
+  p.translation = { never: ['fr'] }
+  p.spellcheck = false
+  resetBrowserSettings(p)
+  assert.deepEqual(w, expected)
+  resetBrowserSettings(p)
+  assert.deepEqual(w, expected)
 })
