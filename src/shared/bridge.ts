@@ -172,6 +172,7 @@ export interface StoreUpdateStatus {
 }
 export interface ExtensionInfo {
   historyAccess?: boolean
+  topSitesAccess?: boolean
   updates?: StoreUpdateStatus
   id: string
   name: string
@@ -531,6 +532,8 @@ export interface Requests {
         | 'reveal'
         | 'grantHistory'
         | 'revokeHistory'
+        | 'grantTopSites'
+        | 'revokeTopSites'
         | 'enableUpdates'
         | 'disableUpdates'
         | 'checkUpdate'

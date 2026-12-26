@@ -21,7 +21,13 @@ async function settings(d: Desktop, profileId: string, id: string) {
   return options
 }
 
-async function reviewer(d: Desktop, profileId: string, permission = true, worker = false) {
+async function reviewer(
+  d: Desktop,
+  profileId: string,
+  permission = true,
+  worker = false,
+  topSites = false,
+) {
   const name = permission ? 'Reading log' : 'Notebook'
   const dir = join(d.profile, name)
   await mkdir(dir, { recursive: true })
@@ -29,7 +35,7 @@ async function reviewer(d: Desktop, profileId: string, permission = true, worker
     manifest_version: 3,
     name,
     version: '1.0',
-    permissions: permission ? ['history'] : [],
+    permissions: [...(permission ? ['history'] : []), ...(topSites ? ['topSites'] : [])],
     options_page: 'options.html',
     background: worker ? { service_worker: 'worker.js' } : undefined,
   }
@@ -37,17 +43,24 @@ async function reviewer(d: Desktop, profileId: string, permission = true, worker
   if (worker)
     await writeFile(
       join(dir, 'worker.js'),
-      [
-        'const seen = [], removed = []',
-        'chrome.history.onVisited.addListener(item=>seen.push(item.url))',
-        'chrome.history.onVisitRemoved.addListener(item=>removed.push(item))',
-        'chrome.runtime.onMessage.addListener((url,_,send)=>{',
-        '  chrome.history.search({text:""},rows=>{',
-        '    chrome.history.getVisits({url},visits=>send({rows,visits,seen,removed}))',
-        '  })',
-        '  return true',
-        '})',
-      ].join('\n'),
+      topSites
+        ? [
+            'chrome.runtime.onMessage.addListener((_,sender,send) => {',
+            '  chrome.topSites.get(sites => send({sites, error:chrome.runtime.lastError?.message}))',
+            '  return true',
+            '})',
+          ].join('\n')
+        : [
+            'const seen = [], removed = []',
+            'chrome.history.onVisited.addListener(item=>seen.push(item.url))',
+            'chrome.history.onVisitRemoved.addListener(item=>removed.push(item))',
+            'chrome.runtime.onMessage.addListener((url,_,send)=>{',
+            '  chrome.history.search({text:""},rows=>{',
+            '    chrome.history.getVisits({url},visits=>send({rows,visits,seen,removed}))',
+            '  })',
+            '  return true',
+            '})',
+          ].join('\n'),
     )
   await writeFile(join(dir, 'options.html'), '<!doctype html><title>History</title><p>Visit log</p>')
   await d.app.evaluate(({ dialog }, dir) => {
@@ -175,6 +188,7 @@ test('an extension without history permission gets no module or approval control
   await d.open('arc://extensions/?id=' + ordinary.id)
   await expect(d.page.getByText('No special permissions')).toBeVisible()
   await expect(grant(d.page)).toHaveCount(0)
+  await expect(d.page.getByRole('switch', { name: 'Allow access to most visited sites' })).toHaveCount(0)
   const { id, options } = await reviewer(d, profileId)
   const change = (op: 'grantHistory' | 'remove') =>
     d.page.evaluate(({ op, id, profileId }) => window.arc.request('extensions', { op, id, profileId }), {
@@ -305,4 +319,85 @@ test('revoking history access while an extension deletion waits invalidates that
   await d.app.evaluate(() => Reflect.get(globalThis, 'review')())
   expect(await removal).toBe(false)
   expect(await search(options)).toMatchObject([{ url: d.url }])
+})
+
+test('most visited sites have an independent grant, work in a worker and a window, and follow deletions', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const [personal, studio] = (await d.snapshot()).profiles
+  const p = d.page
+  const { id, options } = await reviewer(d, personal.id, true, true, true)
+  const service = () => options.evaluate(() => chrome.runtime.sendMessage('sites'))
+  const fromPage = () => options.evaluate(() => chrome.topSites.get())
+  const permissionError = () =>
+    options.evaluate(async () => {
+      try {
+        await chrome.topSites.get()
+        return false
+      } catch {
+        return true
+      }
+    })
+  await p.evaluate(
+    (profileId) =>
+      window.arc.request('visit', {
+        profileId,
+        transition: 'typed',
+        count: true,
+        page: { url: 'https://work.example/', title: 'Work' },
+      }),
+    studio.id,
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.open('arc://extensions/?id=' + id)
+  const allow = p.getByRole('switch', { name: 'Allow access to most visited sites' })
+  await expect(allow).toHaveAttribute('aria-checked', 'false')
+  expect(await permissionError()).toBe(true)
+  await grant(p).click()
+  await expect(grant(p)).toHaveAttribute('aria-checked', 'true')
+  expect(await permissionError()).toBe(true)
+  expect((await service()).error).toMatch(/most visited sites/i)
+  await grant(p).click()
+  await expect(grant(p)).toHaveAttribute('aria-checked', 'false')
+  await allow.click()
+  await expect(allow).toHaveAttribute('aria-checked', 'true')
+  await d.snap(info.outputPath('most-visited-sites.png'))
+  expect(await denied(options)).toBe(true)
+  const expected = [{ url: d.url, title: 'Hotel de Russie' }]
+  expect(await fromPage()).toEqual(expected)
+  expect(await service()).toEqual({ sites: expected })
+  await p.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+    profileId: personal.id,
+    url: d.url,
+  })
+  expect(await service()).toEqual({ sites: [] })
+  await allow.click()
+  await expect(allow).toHaveAttribute('aria-checked', 'false')
+  expect(await permissionError()).toBe(true)
+})
+
+test('an extension declaring only topSites has no full history and loses access on removal', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const { id, options } = await reviewer(d, profileId, false, false, true)
+  await d.open('arc://extensions/?id=' + id)
+  const allow = d.page.getByRole('switch', { name: 'Allow access to most visited sites' })
+  await expect(allow).toHaveAttribute('aria-checked', 'false')
+  await expect(grant(d.page)).toHaveCount(0)
+  await allow.click()
+  await expect(allow).toHaveAttribute('aria-checked', 'true')
+  expect(await options.evaluate(() => typeof chrome.history?.search)).toBe('undefined')
+  expect(await options.evaluate(() => chrome.topSites.get())).toEqual([])
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'remove', profileId, id }),
+    { profileId, id },
+  )
+  const reinstalled = await reviewer(d, profileId, false, false, true)
+  expect(reinstalled.id).toBe(id)
+  await expect(reinstalled.options.evaluate(() => chrome.topSites.get())).rejects.toThrow()
 })

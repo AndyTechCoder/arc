@@ -1,15 +1,15 @@
 import { Worker } from 'node:worker_threads'
 import { join } from 'node:path'
 import type { HistoryEntry } from '../shared/types'
-import type { SearchReply, SearchQuery, SearchTask } from './historySearch'
-
+import type { SearchReply, SearchQuery, SearchTask, APIQuery, APIResult } from './historySearch'
+import type { TopSitesRequest, TopSitesAnswer } from './topSites'
 import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
 
 type WindowJob = { api?: false; args: SearchQuery; finish: (entries: HistoryEntry[]) => void }
 type APIJob = {
   api: true
-  args: HistoryRequest
-  finish: (entries: HistoryAnswer) => void
+  args: APIQuery
+  finish: (entries: APIResult) => void
   unavailable: () => void
 }
 
@@ -68,10 +68,12 @@ export class HistoryReader {
   }
   // Extension queries have independent promises. Bound their backlog and
   // service the user's Command Bar first between requests.
-  extension(args: HistoryRequest) {
+  extension(args: HistoryRequest): Promise<HistoryAnswer>
+  extension(args: TopSitesRequest): Promise<TopSitesAnswer>
+  extension(args: APIQuery) {
     this.start()
     if (this.disabled || this.apiQueue.length >= 8) throw Error('History search is unavailable.')
-    return new Promise<HistoryAnswer>((finish, reject) => {
+    return new Promise<APIResult>((finish, reject) => {
       const unavailable = () => reject(Error('History search is unavailable.'))
       this.apiQueue.push({ api: true, args, finish, unavailable })
       this.next()

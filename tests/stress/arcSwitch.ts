@@ -3,7 +3,7 @@ import type { SwitchMessage } from '../../src/main/arcSwitch/worker'
 import { Worker } from 'node:worker_threads'
 import { once } from 'node:events'
 import { historyRequest } from '../../src/main/extensionHistoryQuery'
-import { garden } from '../chromiumHistory'
+import { chromiumTime, garden } from '../chromiumHistory'
 import { join, resolve } from 'node:path'
 import { strict as assert } from 'node:assert'
 import { writeFileSync, mkdtempSync, readFileSync, rmSync, lstatSync, readdirSync } from 'node:fs'
@@ -48,9 +48,12 @@ async function main() {
     // Make a fifth of the large sample typed entries and another fifth
     // reloads. Count the eligible generated ones before the read-only scan.
     const source = new DatabaseSync(join(root, 'User Data/Default/History'))
-    source.exec(
-      'UPDATE visits SET transition=transition+(CASE id%5 WHEN 0 THEN 1 ELSE 8 END) WHERE id>16 AND id%5 IN (0,1)',
-    )
+    // Keep the new visits within the rolling most-visited interval.
+    source
+      .prepare(
+        'UPDATE visits SET visit_time=?+id*1000,transition=transition+(CASE id%5 WHEN 0 THEN 1 ELSE 8 END) WHERE id>16 AND id%5 IN (0,1)',
+      )
+      .run(chromiumTime(Date.now() - 172800000))
     const typed =
       Number(source.prepare('SELECT count(*) n FROM visits WHERE id>16 AND id%5=0').get()!.n) + 2
     const reloads = Number(
@@ -284,6 +287,14 @@ async function main() {
       assert.equal(reply.entries.length, 1)
       assert.equal(reply.entries[0].url, garden)
       assert.equal(reply.entries[0].typedCount, distinct ? 1 : typed - 1)
+      const started = performance.now()
+      reader.postMessage({ id: 2, api: true, args: { profile, op: 'topSites' } })
+      const [popular] = await once(reader, 'message')
+      assert.equal(popular.entries.length, distinct ? 10 : 1)
+      if (distinct) {
+        for (const row of popular.entries) assert.match(row.url, /^https:\/\/u\.test\/\d+$/)
+      } else assert.equal(popular.entries[0].url, garden)
+      log('verified most visited addresses in ' + Math.round(performance.now() - started) + ' ms')
       log(
         'verified ' +
           typed +
