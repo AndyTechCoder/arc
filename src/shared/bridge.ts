@@ -436,6 +436,7 @@ export interface Requests {
     void,
   ]
   siteSearchIcon: [{ profileId: ID; template: string }, string | undefined]
+  siteSearchHistory: [{ profileId: ID; id: ID; template: string }, import('./siteHistory').SiteVisit[]]
   commandMemory: [{ profileId: ID; query: string }, CommandMemory]
   recordPick: [{ profileId: ID; query: string; choice: string }, void]
   forget: [{ profileId: ID; url: string }, void]

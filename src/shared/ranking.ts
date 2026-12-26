@@ -1,3 +1,4 @@
+import { recentSearches, type SiteVisit } from './siteHistory'
 import { maxEnabled } from './max'
 import { allowsPageCommand, sidebarCommand, type PageMenu } from './pageCommands'
 import { searchFields, tabIndex } from './tabSearch'
@@ -11,7 +12,7 @@ import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
 import { chatSite, completeAddress, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
-import { searchProvider, asAddress, displayURL, hostOf, isShareURL, navigateTo } from './urls'
+import { searchProvider, asAddress, displayURL, hostOf, isShareURL, navigateTo, webURL } from './urls'
 import {
   activePage,
   MAX_PANES,
@@ -29,7 +30,13 @@ export type Result = Base &
     | { kind: 'command'; action: Command }
     | { kind: 'space' | 'move'; id: ID; icon: string }
     | { kind: 'tab'; id: ID; page: Page; icon?: string; spaceId: ID }
-    | { kind: 'history' | 'address' | 'search'; url: string; favicon?: string; chat?: boolean }
+    | {
+        kind: 'history' | 'address' | 'search'
+        url: string
+        favicon?: string
+        chat?: boolean
+        siteTerm?: string
+      }
     | { kind: 'folder'; id: ID; spaceId: ID; pin: boolean; folderName: string }
     | { kind: 'answer'; value: string }
   )
@@ -51,6 +58,7 @@ export function suggestionAddress(url: string, short = false) {
 }
 
 export function resultPreview(row: Result) {
+  if (row.kind === 'search' && row.siteTerm) return row.siteTerm
   if (row.kind === 'tab') return suggestionAddress(row.page.url)
   if (row.kind === 'history' || row.kind === 'address') return suggestionAddress(row.url)
   if ((row.kind === 'space' || row.kind === 'move') && row.trailing && row.title.endsWith(' '))
@@ -158,6 +166,7 @@ interface Query {
   suggestions: string[]
   extensions?: ExtensionInfo[]
   site?: SiteSearch
+  siteVisits?: SiteVisit[]
   actionsOnly: boolean
   windowMode?: Mode
   menu?: PageMenu
@@ -673,7 +682,35 @@ export function matches(args: Query): Result[] {
   }
   if (actionsOnly) return ranked()
   const typed = q ? navigateTo(q, profile, site) : null
-  if (site) return typed ? [{ kind: 'search', url: typed, title: q, trailing: site.name }] : []
+  if (site) {
+    const literal: Result[] = typed
+      ? [{ kind: 'search', url: typed, title: q, trailing: site.name }]
+      : []
+    if (!args.siteVisits || site === chatSite || site.inactive || args.windowMode === 'incognito')
+      return literal
+    const previous: Result[] = []
+    let exact = false
+    for (const entry of recentSearches(args.siteVisits, q)) {
+      if (entry.term.toLowerCase() === q.toLowerCase()) {
+        exact = true
+        continue
+      }
+      const url = navigateTo(entry.term, profile, site)
+      if (!url || !webURL(url)) continue
+      previous.push({
+        kind: 'search',
+        title: q ? entry.term : entry.title,
+        siteTerm: entry.term,
+        url,
+        trailing: site.name,
+      })
+    }
+    // A selected suffix is safe to accept with Return. If the user
+    // deletes it or pastes a literal, preserve that explicit edit.
+    return exact || args.complete === false || input !== q
+      ? [...literal, ...previous]
+      : [...previous, ...literal]
+  }
   const address = asAddress(q)
   const used = new Set<string>()
   const domain = args.complete === false ? undefined : popularAddress(q)

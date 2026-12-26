@@ -7,7 +7,8 @@ import { matches, TabScores } from '../../shared/ranking'
 import type { CommandMemory } from '../../shared/bridge'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
 import { fileHint } from '../../shared/localFile'
-import { offersSuggestions } from '../../shared/search'
+import { chatSite, offersSuggestions } from '../../shared/search'
+import type { SiteVisit } from '../../shared/siteHistory'
 import { asAddress } from '../../shared/urls'
 import { current, editLabels, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
 
@@ -17,6 +18,53 @@ interface LocalMatches extends CommandMemory {
   query: string
   history: HistoryEntry[]
 }
+// Fetch the scoped history once on entry. Typing and erasing a prefix
+// then update the field and the selected row on exactly the same render.
+function useSiteVisits(profileId: string, site?: SiteSearch) {
+  const [results, update] = useState<{
+    profileId: string
+    id: string
+    template: string
+    rows: SiteVisit[]
+  }>()
+  const id = site?.id,
+    template = site?.template
+  useEffect(() => {
+    update(undefined)
+    if (!id || !template) return
+    const key = { profileId, id, template }
+    let revision = 0
+    const read = () => {
+      const current = ++revision
+      void request('siteSearchHistory', key).then(
+        (rows) => {
+          if (revision === current) update({ ...key, rows })
+        },
+        () => {
+          if (revision === current) update(undefined)
+        },
+      )
+    }
+    read()
+    const changed = window.arc.on('historyChanged', (next) => {
+      if (next !== profileId) return
+      update(undefined)
+      read()
+    })
+    const visit = window.arc.on('visitRecorded', (next) => {
+      if (next === profileId) read()
+    })
+    return () => {
+      revision++
+      changed()
+      visit()
+    }
+  }, [profileId, id, template])
+  return results?.profileId === profileId && results.id === id && results.template === template
+    ? results.rows
+    : undefined
+}
+
 export function useResults(
   bar: Bar,
   text: string,
@@ -40,6 +88,15 @@ export function useResults(
     [state.tabActivity, profile.id],
   )
   const moving = bar.mode === 'move'
+  const siteVisits = useSiteVisits(
+    profile.id,
+    state.options.mode === 'incognito' ||
+      !site ||
+      site === chatSite ||
+      !profile.searches.some((s) => !s.inactive && s.id === site.id && s.template === site.template)
+      ? undefined
+      : site,
+  )
   const { items: extensions } = useExtensions(
     profile.id,
     !moving && !site && !['split', 'vertical'].includes(bar.mode) && state.options.mode !== 'incognito',
@@ -138,6 +195,7 @@ export function useResults(
           ? remote.items
           : [],
       site,
+      siteVisits,
       actionsOnly: actions,
       currentId: tab?.id,
       complete,
@@ -169,6 +227,7 @@ export function useResults(
     state.peek,
     state.little,
     site,
+    siteVisits,
     actions,
     tab?.id,
     complete,

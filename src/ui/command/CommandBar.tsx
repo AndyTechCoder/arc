@@ -183,17 +183,24 @@ export function CommandBar({ bar }: { bar: Bar }) {
         : 'Search or Enter URL…'
   const editPane = location && !bar.placement && !state.peek && tab && tab.pages.length > 1
   const placement = usePlacement(split ? 'split' : editPane ? 'pane' : bar.placement, initial)
-  const suffix =
-    completion && preview === undefined && !scope && selected === 0
-      ? completeAddress(
-          text,
-          top?.kind === 'tab'
-            ? top.page.url
-            : top?.kind === 'history' || top?.kind === 'address'
-              ? top.url
-              : undefined,
-        )
+  const siteTerm = site && top?.kind === 'search' ? top.siteTerm : undefined
+  const siteSuffix =
+    siteTerm && text && siteTerm.slice(0, text.length).toLowerCase() === text.toLowerCase()
+      ? siteTerm.slice(text.length)
       : ''
+  const suffix =
+    completion && preview === undefined && site && selected === 0
+      ? siteSuffix
+      : completion && preview === undefined && !scope && selected === 0
+        ? completeAddress(
+            text,
+            top?.kind === 'tab'
+              ? top.page.url
+              : top?.kind === 'history' || top?.kind === 'address'
+                ? top.url
+                : undefined,
+          )
+        : ''
   const value = preview ?? text + suffix
   // A partial keyword still offers Tab. Only let Space take a whole
   // shortcut or its inline completion so a word like “a” can start a query.
@@ -396,7 +403,13 @@ export function CommandBar({ bar }: { bar: Bar }) {
         input.current.setSelectionRange(text.length + suffix.length, text.length + suffix.length)
       } else if ('url' in top || top.kind === 'tab') {
         e.preventDefault()
-        change(top.kind === 'tab' ? top.page.url : top.kind === 'search' ? top.title : top.url)
+        change(
+          top.kind === 'tab'
+            ? top.page.url
+            : top.kind === 'search'
+              ? (top.siteTerm ?? top.title)
+              : top.url,
+        )
       }
     } else if ((e.key === 'ArrowLeft' || e.key === 'Home') && suffix) {
       allowCompletion(false)
@@ -445,6 +458,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
           className={
             'command' +
             (site ? ' scoped-site' : '') +
+            (siteSuffix && (suffix || preview) ? ' site-completion' : '') +
             (chat ? ' compose-message' : '') +
             (notice ? ' show-notice' : '')
           }
@@ -455,14 +469,14 @@ export function CommandBar({ bar }: { bar: Bar }) {
           }}
         >
           <div className="command-input">
-            {(!scope || chat || (actions && value)) && (
+            {(!scope || site || (actions && value)) && (
               <div
                 className={
                   'command-leading' +
                   (value && top?.kind === 'command' && !developer && !chat ? ' command-symbol' : '')
                 }
               >
-                {chat ? (
+                {site ? (
                   <Search size={14} strokeWidth={2.4} />
                 ) : developer ? (
                   page?.url.startsWith('https:') ? (

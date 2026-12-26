@@ -64,6 +64,8 @@ In the Command Bar, type **Pin to** while a tab is open to see every folder. Add
 
 Use ↑ and ↓ to preview up to fifteen regular search matches. To delete a visited page from History, hover over that suggestion and click ×, or select it and press ⌥⌘⌫. When a pinned tab has moved away from its home address, type **Replace Pin with Current Page** to keep the new address without reloading the page.
 
+Inside Site Search, the Command Bar completes a previous search from this Profile and selects just the suggested ending. Keep typing to replace it, press Backspace to remove it or press ⇧Return to search for exactly what you typed. The arrow keys let you choose a different match.
+
 Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and addresses, or choose **Actions → More from this site** on a row. Shift-click a second checkbox to select a range. Open the selected pages together or delete their visits for the dates shown. **By group** organizes visits by site. Archived tabs remain in Library.
 
 To clear a Profile’s recent history, open `arc://settings/clearBrowserData` and choose a period from **Last 15 min** to **All time**. Use **Show more** to select download history or reset site settings. Clearing download history leaves the files on your computer. Cookies, cache and site settings each apply to all time and start unchecked.

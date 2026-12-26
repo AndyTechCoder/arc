@@ -6,7 +6,7 @@ import type { HistoryEntry } from '../shared/types'
 
 export type APIQuery = HistoryRequest | TopSitesRequest
 export type APIResult = HistoryAnswer | TopSitesAnswer
-export type SearchQuery = Requests['history'][0]
+export type SearchQuery = Requests['history'][0] & { keywordOrigin?: string }
 export type SearchTask = { id: number } & (
   { api?: false; args: SearchQuery } | { api: true; args: APIQuery }
 )
@@ -26,8 +26,26 @@ export function prepareSearch(db: DatabaseSync) {
 
 export function historySearch(
   db: DatabaseSync,
-  { profileId, query = '', limit = 100, offset = 0, ranked = false }: SearchQuery,
+  { profileId, query = '', limit = 100, offset = 0, ranked = false, keywordOrigin }: SearchQuery,
 ) {
+  // 9 and 10 are Chromium's KEYWORD and KEYWORD_GENERATED visits. A
+  // regular link or form submission to a lookalike URL is not a search.
+  // Limit before joining titles. The partial index is updated by the
+  // same foreign keys as a History deletion, including on Switch imports.
+  if (keywordOrigin !== undefined)
+    return db
+      .prepare(
+        `
+      SELECT hits.url, substr(log.title,1,512) AS title,hits.lastVisit,hits.visits
+      FROM (
+        SELECT url,max(visited) AS lastVisit,count(*) AS visits
+        FROM visitTypes WHERE profile=? AND url>=? AND url<? AND kind IN (9,10) AND length(url)<=8192
+        GROUP BY url ORDER BY lastVisit DESC LIMIT 2048
+      ) hits JOIN visitLog log ON log.profile=? AND log.url=hits.url AND log.visited=hits.lastVisit
+      ORDER BY hits.lastVisit DESC
+    `,
+      )
+      .all(profileId, keywordOrigin + '/', keywordOrigin + '0', profileId) as unknown as HistoryEntry[]
   const words = query.trim() ? query.trim().split(/\s+/).slice(0, 8) : []
   const conditions = words.map(() => `AND instr(${text},lower(?))>0`).join(' ')
   return db

@@ -46,6 +46,24 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
   addRecentSwitches(root)
+  const otherHistory = new DatabaseSync(join(root, 'User Data/Profile 2/History'))
+  try {
+    otherHistory.exec(`
+      CREATE TABLE urls(id INTEGER PRIMARY KEY,url TEXT,title TEXT,hidden INTEGER);
+      CREATE TABLE visits(id INTEGER PRIMARY KEY,url INTEGER,visit_time INTEGER,transition INTEGER);
+      INSERT INTO urls VALUES(1,'https://work.example/search?q=arc+design','Studio results',0);
+      INSERT INTO urls VALUES(2,'https://work.example/search?q=link','Just a link',0);
+    `)
+    const insert = otherHistory.prepare('INSERT INTO visits(url,visit_time,transition) VALUES (?,?,?)')
+    insert.run(1, chromiumTime(base + 10), 9)
+    insert.run(2, chromiumTime(base + 30), 0)
+  } finally {
+    otherHistory.close()
+  }
+  const preferences = join(root, 'User Data/Profile 2/Preferences')
+  const former = JSON.parse(await readFile(preferences, 'utf8'))
+  former.browser.clear_data = { time_period: 6, download_history: true }
+  await writeFile(preferences, JSON.stringify(former))
   const { historyIcon, saved } = addWebsiteIcons(root)
   const original = await readFile(join(root, 'StorableSidebar.json'))
   await folderPicker(d, root)
@@ -124,6 +142,18 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
     { url: garden, visits: 2, favicon: historyIcon },
   ])
   expect(await search(data.profiles[1].id)).toEqual([])
+  const shortcut = data.profiles[1].searches.find((site) => site.keyword === 'work')!
+  const terms = (profileId: string) =>
+    d.page.evaluate((args) => window.arc.request('siteSearchHistory', args), {
+      profileId,
+      id: shortcut.id,
+      template: shortcut.template,
+    })
+  expect(data.profiles[1].dataTimePeriod).toBe(6)
+  expect(await terms(data.profiles[1].id)).toMatchObject([
+    { term: 'arc design', title: 'Studio results' },
+  ])
+  expect(await terms(data.profiles[0].id)).toEqual([])
   const [home, studio] = data.profiles.map((p) => data.items[p.favorites[0]])
   expect(home).toMatchObject({ kind: 'tab', pages: [{ favicon: saved, home: { favicon: saved } }] })
   expect(studio.kind === 'tab' && studio.pages[0].favicon).toBeUndefined()
@@ -133,6 +163,9 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect((await d.snapshot()).spaces.map((s) => s.id)).toEqual(data.spaces.map((s) => s.id))
   expect(await search(data.profiles[0].id)).toMatchObject([
     { url: garden, visits: 2, favicon: historyIcon },
+  ])
+  expect(await terms(data.profiles[1].id)).toMatchObject([
+    { term: 'arc design', title: 'Studio results' },
   ])
   await applicationAction(d, 'switchArc')
   await button(d, 'View last switch').click()

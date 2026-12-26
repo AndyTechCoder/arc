@@ -1842,3 +1842,9 @@ The Profile sheet uses the same range and count queries. Electron has no date fi
 ### 0.36.0 · Fallback website icon
 
 The inactive pinned tab in [the 263 pt reference](https://github.com/crabrowser/cra/issues/2206) has a 14 × 14 pt fallback square. At standard density, the first four pixels along its top edge carry about 0.6%, 13.6%, 21.7% and 24.6% white against a 25.8% center. A quarter-width round corner keeps the same bounds and brings the outline closer to those samples. This correction leaves split previews, the larger drag preview and Retina displays on their existing curves.
+
+### 0.36.0 · Site Search history
+
+[Two Arc 1.167.1 recordings](https://github.com/crabrowser/cra/issues/2478) show GitHub Site Search. On entry the last search appears under its page title. Typing “s” selects “wi” in “swi”, with “swift” and the typed “s” below. Typing the second letter switches the completion to “swift”. An exact “swi” comes first without a duplicate. The leading magnifier remains visible, the pill starts 54 pt from the left edge and the selection uses the site accent.
+
+The ranking approximates those examples with exact matches, a bounded frequency bonus for a single letter and recency for longer prefixes. There is no separate query log. Tests cover a regular link, repeated searches, accepting and replacing a suffix, erasing it, switching Profiles, imported keyword visits and clearing History while the bar is open.

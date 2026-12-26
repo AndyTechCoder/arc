@@ -70,7 +70,8 @@ import { produceWithPatches, type Patch } from 'immer'
 import { resetSitePermissions } from '../shared/browsingData'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
-import { webURL } from '../shared/urls'
+import { webURL, searchOrigin } from '../shared/urls'
+import { siteVisits } from '../shared/siteHistory'
 import { grantFiles, chooseDocument, documentLocation, revealDocument } from './localDocuments'
 import { answerDevice, forgetDevices } from './deviceChooser'
 import { deviceOrigin } from '../shared/devices'
@@ -556,12 +557,25 @@ export function serveIPC(
     openExternal: openProtocol,
     secureDNS,
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),
+    siteSearchHistory: async (ctx, { profileId, id, template }) => {
+      if (ctx.options.mode === 'incognito') return []
+      const available = () =>
+        ctx.store.data.profiles
+          .find((p) => p.id === profileId)
+          ?.searches.some((s) => s.id === id && !s.inactive && s.template === template)
+      if (!available()) return []
+      const keywordOrigin = searchOrigin(template)
+      if (!keywordOrigin) return []
+      const rows = await ctx.library.search(ctx.window.id, { profileId, keywordOrigin })
+      return available() ? siteVisits(template, rows) : []
+    },
     commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
     bookmarks: manageBookmarks,
     visits: (ctx, query) => ctx.library.visits.list(query),
     forgetVisits: (ctx, { profileId, rows }) => forgetHistory(ctx, profileId, { rows }),
-    history: (ctx, arg) => ctx.library.search(ctx.window.id, arg),
+    history: (ctx, { profileId, query, limit, offset, ranked }) =>
+      ctx.library.search(ctx.window.id, { profileId, query, limit, offset, ranked }),
     visit: (ctx, arg) => {
       ctx.library.visit(arg.profileId, arg.page, arg.count, Date.now(), arg.transition)
       broadcast(ctx.store, 'visitRecorded', arg.profileId)

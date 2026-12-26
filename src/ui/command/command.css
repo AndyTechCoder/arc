@@ -93,6 +93,9 @@
   color: inherit;
   background-color: var(--scope-color, var(--field-selection));
 }
+.site-completion .command-input input::selection {
+  background-color: color-mix(in srgb, var(--scope-color, var(--focus)) 40%, transparent);
+}
 .command-caret {
   position: absolute;
   top: 21px;
@@ -658,7 +661,7 @@
   }
 }
 
-.centered .compose-message .command-input {
+.centered .scoped-site .command-input {
   gap: 10px;
 }
 .centered .compose-message .scope {

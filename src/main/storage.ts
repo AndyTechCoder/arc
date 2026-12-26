@@ -463,7 +463,8 @@ export class LibraryDB {
   }
 
   search(windowId: number, args: SearchQuery) {
-    if (!this.file || !args.ranked || !args.query?.trim()) return historySearch(this.db, args)
+    if (!this.file || (!args.keywordOrigin && (!args.ranked || !args.query?.trim())))
+      return historySearch(this.db, args)
     // Small profiles can return in less time than a thread round trip.
     if (!this.reader) {
       const large = this.db
