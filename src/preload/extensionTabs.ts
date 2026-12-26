@@ -76,6 +76,18 @@ function install(api: {
   panelClose: (options: unknown) => Promise<void>
   panelOpened: Signal
   panelClosed: Signal
+  groups: {
+    group: (options: unknown) => Promise<number>
+    ungroup: (ids: unknown) => Promise<void>
+    get: (id: number) => Promise<unknown>
+    query: (options: unknown) => Promise<unknown>
+    update: (id: number, options: unknown) => Promise<unknown>
+    move: (id: number, options: unknown) => Promise<unknown>
+    created: Signal
+    removed: Signal
+    moved: Signal
+    updated: Signal
+  }
   highlighted: Signal
   zoomChanged: Signal
   getZoom: (id?: number) => Promise<number>
@@ -270,6 +282,32 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
+  if (manifest.permissions?.includes('tabGroups')) {
+    const groups = api.groups
+    const edit =
+      (fn: typeof groups.update) =>
+      (id: number, options: unknown, callback?: (result: unknown) => void) =>
+        invoke(fn(id, options), callback)
+    const tabGroups = {
+      TAB_GROUP_ID_NONE: -1,
+      ColorEnum: Object.fromEntries(
+        ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'].map((k) => [
+          k.toUpperCase(),
+          k,
+        ]),
+      ),
+      get: method(groups.get),
+      query: method(groups.query),
+      update: edit(groups.update),
+      move: edit(groups.move),
+      onCreated: event(groups.created),
+      onRemoved: event(groups.removed),
+      onMoved: event(groups.moved),
+      onUpdated: event(groups.updated),
+    }
+    if (chrome.tabGroups) Object.assign(chrome.tabGroups, tabGroups)
+    else if (Object.isExtensible(chrome)) Object.assign(chrome, { tabGroups })
+  }
   if (chrome.search && manifest.permissions?.includes('search')) {
     Object.assign(chrome.search, {
       Disposition: { CURRENT_TAB: 'CURRENT_TAB', NEW_TAB: 'NEW_TAB', NEW_WINDOW: 'NEW_WINDOW' },
@@ -474,6 +512,8 @@ function install(api: {
     highlight(options: chrome.tabs.HighlightInfo, callback?: (window: unknown) => void) {
       return invoke(api.highlight(options), callback)
     },
+    group: method(api.groups.group),
+    ungroup: method(api.groups.ungroup),
     onHighlighted: event(api.highlighted),
     onZoomChange: event(api.zoomChanged),
     onMoved: event(api.moved),
@@ -623,6 +663,21 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'sidePanel.close', options),
     panelOpened: signal('sidePanel.onOpened'),
     panelClosed: signal('sidePanel.onClosed'),
+    groups: {
+      group: (options: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.group', options),
+      ungroup: (ids: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.ungroup', ids),
+      get: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabGroups.get', id),
+      query: (options: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'tabGroups.query', options),
+      update: (id: number, options: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'tabGroups.update', id, options),
+      move: (id: number, options: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'tabGroups.move', id, options),
+      created: signal('tabGroups.onCreated'),
+      removed: signal('tabGroups.onRemoved'),
+      moved: signal('tabGroups.onMoved'),
+      updated: signal('tabGroups.onUpdated'),
+    },
     highlighted: signal('tabs.onHighlighted'),
     zoomChanged: signal('tabs.onZoomChange'),
     getZoom: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.getZoom', id),

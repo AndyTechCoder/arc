@@ -1,4 +1,5 @@
 import { maxEnabled } from '../../shared/max'
+import { groupColors } from '../../shared/groupColors'
 import { setGroupFolded } from '../../shared/folderListing'
 import { ChevronRight, EyeOff, FolderPlus, X } from 'lucide-react'
 import { type MouseEvent } from 'react'
@@ -262,6 +263,13 @@ export function GroupHeading({ first, group, spaceId }: { first: ID; group: Toda
   return (
     <div className="today-group" onContextMenu={context} data-first={first}>
       <span className="truncate" role="heading" aria-level={3}>
+        {group.color && (
+          <i
+            aria-hidden
+            className="group-swatch"
+            style={{ backgroundColor: groupColors[group.color] }}
+          />
+        )}
         <button className="truncate" aria-expanded={!folded} onClick={toggle}>
           {folded && <ChevronRight size={12} strokeWidth={2.25} aria-hidden />}
           {group.title}

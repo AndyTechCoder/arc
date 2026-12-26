@@ -78,6 +78,8 @@ export interface GitHubFeed {
 export interface TodayGroup {
   id: ID
   title: string
+  color?: chrome.tabGroups.ColorEnum
+  unnamed?: true
 }
 export interface Tab extends Item {
   todayGroup?: TodayGroup

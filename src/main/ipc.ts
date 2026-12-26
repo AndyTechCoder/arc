@@ -18,6 +18,7 @@ import { reconnectDownloads } from './reconnectDownloads'
 import { libraryDownloadIcon, previewDownload } from './previewDownload'
 import { httpWarning } from './secureConnection'
 import { failedCertificate } from './failedCertificate'
+import { groupLayoutChanged } from './extensionGroupIndex'
 import { extensionMembershipChanged, extensionSelectionChanged } from './extensionTabs'
 import { manageBookmarks } from './bookmarkManager'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
@@ -293,6 +294,7 @@ export function serveIPC(
       const previous = ctx.state.highlighted
       ctx.state = state
       extensionSelectionChanged(ctx, previous)
+      groupLayoutChanged(ctx)
       selectPanel(ctx)
       checkSheetOwner(ctx)
       syncViewMenu(ctx)

@@ -11,9 +11,10 @@ import {
   readLocalTheme,
   type Dict,
 } from './arcFormat'
+import { groupColor } from './groupColors'
 import { originalSpace, readArcRoutes, type RoutePlan } from './arcRoutes'
 import { Parser } from 'htmlparser2'
-import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme } from './types'
+import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme, TodayGroup } from './types'
 import { displayURL, webURL } from './urls'
 import { themeList, emptyTheme } from './themes'
 import {
@@ -62,7 +63,7 @@ export type ImportItem =
   | {
       type: 'tab'
       bookmark?: ImportedBookmark
-      todayGroup?: { id: string; title: string }
+      todayGroup?: TodayGroup
       sourceIds?: string[]
       liveItemId?: string
       referrer?: string
@@ -682,7 +683,16 @@ function readLocalSidebar(data: Dict) {
           name: title(item.name) || undefined,
           icon: icon(item.icon),
           sourceIds: [id],
-          ...(groupName && groupId ? { todayGroup: { title: groupName, id: groupId } } : {}),
+          ...(groupName && groupId
+            ? {
+                todayGroup: {
+                  title: groupName,
+                  id: groupId,
+                  ...(groupColor(group.color) ? { color: group.color } : {}),
+                  ...(group.unnamed === true ? { unnamed: true as const } : {}),
+                },
+              }
+            : {}),
           referrer: string(item.referrerId) || undefined,
           unread: item.unread === true || undefined,
           ...splitLayout(
@@ -814,9 +824,9 @@ export function importInto(
     const tab = addTab(data, first, pos, false)
     if (item.unread === true) tab.unread = true
     if (zone === 'today' && item.todayGroup) {
-      const { id, title } = item.todayGroup
+      const { id } = item.todayGroup
       if (!groups.has(id)) groups.set(id, uid())
-      tab.todayGroup = { id: groups.get(id)!, title }
+      tab.todayGroup = { ...item.todayGroup, id: groups.get(id)! }
     }
     for (const page of rest) {
       if (zone !== 'today') page.home = bookmark(page)

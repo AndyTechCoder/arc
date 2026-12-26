@@ -80,6 +80,8 @@ Open **Extensions → Manage Extensions…** to search, disable, pin or remove e
 
 Some extensions have a **Command Bar shortcut** under **Manage Extensions → Details**. Type the full keyword, check the extension name next to the puzzle piece, then press Tab. The extension receives what you type next and can offer suggestions. Press Escape to leave the shortcut. Use ⌘⌥Delete on a removable suggestion to ask the extension to forget it.
 
+Tab organizers can group live Today tabs from a single Space. The groups appear as regular headers in the sidebar. A split stays together even if the extension selected only one pane. With the **tabGroups** permission, an extension can name a group, color its marker, fold it or move it within the Space. Click a title to unfold it, or right-click and choose **Remove header** to keep its tabs loose.
+
 For a compatible extension, right-click its icon and choose **Open side panel**. Some extensions also open it when you click their icon or press their shortcut. Drag the divider to resize. Double-click it to restore the default width. A panel can follow a single tab or stay open across tabs in one window and Profile.
 
 A download manager with the **downloads** permission can request a file from an HTTPS link. Check the host and extension in the Save dialog and choose where the file should go. Cancelling leaves the link unopened. The manager can track web transfers in its Profile, request a file-type icon, pause, resume or cancel a transfer, and remove an individual finished entry from the tray and Library. Removing the entry leaves the file on disk.

@@ -340,6 +340,7 @@ export interface TabChange {
   pinned?: boolean
   muted?: boolean
   move?: import('./extensionMove').ExtensionMove
+  group?: import('./extensionGroups').GroupEdit
 }
 
 export interface CommandMemory {

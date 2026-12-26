@@ -1,5 +1,6 @@
 import { latestActivity } from '../shared/tabActivity'
 import { visualBoost } from './browser/boost'
+import { applyGroup } from '../shared/extensionGroups'
 import { highlightedPages, extensionHighlight } from '../shared/extensionHighlight'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
 import { requestedZoom } from '../shared/extensionZoom'
@@ -573,7 +574,7 @@ async function start() {
     if (item.tab.pages.length > 1) void separate(item.tab.id, item.page.id, true)
     else void closeTabs([item.tab.id])
   })
-  on('extensionTabState', ({ key, id, pinned, muted, move, zoom, highlight }) => {
+  on('extensionTabState', ({ key, id, pinned, muted, move, group, zoom, highlight }) => {
     const pageId = guestPageId(id)
     if (!pageId) return
     const here = get()
@@ -596,6 +597,22 @@ async function start() {
     const pos = item && locate(here.data, item.tab.id, here.spaceId)
     if (item && pos && here.options.mode === 'browser' && pinned !== (pos.zone !== 'today'))
       pin(item.tab, pos.spaceId)
+    if (
+      group &&
+      !here.drag &&
+      !here.editing &&
+      !here.sheet &&
+      !here.permissions.length &&
+      group.profileId === here.awake[pageId]?.profileId
+    ) {
+      organize(
+        group.label,
+        (s) => {
+          applyGroup(s.data, s.layout, group)
+        },
+        group.order ? group.rows : undefined,
+      )
+    }
     if (move) {
       const { ids, destination } = move
       const space = here.data.spaces.find((s) => s.id === destination.spaceId)

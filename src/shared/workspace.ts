@@ -19,6 +19,7 @@ import { current as snapshot, isDraft, original } from 'immer'
 import { editArchive, readArchive } from './archivePatches'
 import { maxDefaults } from './max'
 import { pageLabel } from './tabTitles'
+import { groupColor } from './groupColors'
 import { siteSearches } from './search'
 import { insertionWeights, normalise } from './splitLayout'
 import { THEMES, cloneTheme, incognitoBase } from './themes'
@@ -1036,6 +1037,8 @@ export function validateTab(item: Tab, pages = new Set<ID>()) {
       typeof item.todayGroup.title !== 'string' ||
       !item.todayGroup.title.trim() ||
       item.todayGroup.title.length > 160 ||
+      (item.todayGroup.color !== undefined && !groupColor(item.todayGroup.color)) ||
+      (item.todayGroup.unnamed !== undefined && item.todayGroup.unnamed !== true) ||
       item.pages.some((page) => !!page.home))
   )
     throw Error('Invalid Today tab group')
