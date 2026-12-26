@@ -1144,6 +1144,7 @@ function closeConfirmed(
         if (next) selectTab(s.data, next, spaceId)
       }
       s.mru = s.mru.filter((id) => !affected.has(id))
+      if (s.unopenedCopies.length) s.unopenedCopies = s.unopenedCopies.filter((id) => !affected.has(id))
     },
   )
   if (clearing && ids.some((id) => get().data.items[id])) return false

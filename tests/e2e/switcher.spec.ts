@@ -1,7 +1,7 @@
-import { test, expect, primary, type Desktop } from './browser'
+import { test, expect, primary, mod, type Desktop } from './browser'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { createWorkspace, openTab, combine, selectTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
 import { sampleSwitcherLabels } from './switcherLabels'
 
@@ -403,4 +403,109 @@ test('closing a highlighted card slides only later contents and admits the sixth
   await p.keyboard.up('Control')
   await expect(panel).toHaveCount(0)
   await expect(d.page.locator('.side-row.current')).toContainText('Card 4')
+})
+
+test('duplicating an open pinned split puts the unopened copy next in Recent Tabs and Control-Tab returns to the source', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace('blank')
+  data.onboarded = true
+  data.settings.shortcuts.duplicate = 'Mod+Alt+D'
+  data.settings.devLocalhost = false
+  const space = data.spaces[0]
+  const pos = { spaceId: space.id, zone: 'pinned' as const }
+  const a = openTab(data, d.url, pos, 'Hotel de Russie')
+  const b = openTab(data, d.url + 'next', pos, 'Italian Gardens')
+  combine(data, a.id, b.id, 'horizontal', false, space.id, { surface: 'row', kind: 'insert', index: 1 })
+  selectTab(data, a.id, space.id, a.pages[0].id)
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("input").value="source"')
+  await d.guestKey('D', [primary, 'alt'])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].pinned.length).toBe(2)
+  const after = await d.snapshot()
+  const copy = after.spaces[0].pinned[1]
+  expect(after.spaces[0].activeId).toBe(a.id)
+  expect(after.items[copy]).toMatchObject({ kind: 'tab', sleeping: true })
+  await expect(p.locator('.page-frame.visible webview')).toHaveCount(2)
+  await pressControlTab(d)
+  const picked = p.locator('.switcher .picked')
+  await expect(picked).toHaveAttribute('id', 'recent-1')
+  await expect(picked.locator('.preview-pane')).toHaveCount(2)
+  await p.keyboard.up('Control')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].activeId).toBe(copy)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).not.toBe('source')
+  await pressControlTab(d)
+  await p.keyboard.up('Control')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].activeId).toBe(a.id)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('source')
+})
+test('Control-Tab from Site Control Center dismisses the prior site and enters the recent Today copy', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const source = (await d.snapshot()).spaces[0].today[0]
+  await d.guestKey('T', [primary])
+  const bar = p.locator('.command input')
+  await bar.fill('/ Duplicate Current Tab')
+  await expect(p.locator('.result.selected strong').first()).toHaveText('Duplicate Current Tab')
+  await bar.press('Enter')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(2)
+  const after = await d.snapshot()
+  expect(after.spaces[0].activeId).toBe(source)
+  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await expect(p.locator('.site-card')).toBeVisible()
+  await p.keyboard.down('Control')
+  await p.keyboard.press('Tab')
+  await expect(p.locator('.site-card')).toHaveCount(0)
+  await expect(p.locator('.switcher .picked')).toHaveAccessibleName('Hotel de Russie')
+  await p.keyboard.up('Control')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].activeId).toBe(after.spaces[0].today[1])
+  await expect(p.locator('.site-card')).toHaveCount(0)
+})
+
+test('the assigned Duplicate shortcut copies all selected tabs in one undoable edit', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace('blank')
+  data.settings.shortcuts.duplicate = 'Mod+Alt+D'
+  data.settings.animations = false
+  const space = data.spaces[0]
+  const pos = { spaceId: space.id, zone: 'today' as const }
+  const a = openTab(data, d.url, pos, 'Hotel de Russie')
+  const b = openTab(data, d.url + 'next', pos, 'Italian Gardens')
+  const original = space.today.slice()
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await d.ready('Italian Gardens')
+  await p
+    .locator('.side-row[data-item="' + a.id + '"]')
+    .first()
+    .click({ modifiers: [mod] })
+  await expect(p.locator('.side-row.multi')).toHaveCount(2)
+  await p.keyboard.press(mod + '+Alt+d')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(4)
+  const after = await d.snapshot()
+  expect(after.spaces[0].activeId).toBe(b.id)
+  for (const [index, id] of original.entries()) {
+    const pair = after.spaces[0].today.slice(index * 2, index * 2 + 2)
+    expect(pair[0]).toBe(id)
+    expect(pair[1]).not.toBe(id)
+    const source = after.items[id]
+    expect(source.kind).toBe('tab')
+    if (source.kind === 'tab')
+      expect(after.items[pair[1]]).toMatchObject({ pages: [{ url: source.pages[0].url }] })
+  }
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual(original)
 })

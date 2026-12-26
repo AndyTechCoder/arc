@@ -29,6 +29,7 @@ import {
   duplicate,
   locate,
   makeFolder,
+  selectionRoots,
   MAX_PANES,
   tabById,
   tabsIn,
@@ -215,7 +216,7 @@ export function duplicateItems(ids: ID[]) {
   const copies = new Map<ID, ID>()
   organize(ids.length === 1 ? 'Duplicate Tab' : 'Duplicate Items', (s) => {
     copies.clear()
-    for (const id of ids) {
+    for (const id of selectionRoots(s.data, ids)) {
       const pos = locate(s.data, id, s.spaceId)
       if (!pos) continue
       const copy = duplicate(
@@ -225,6 +226,8 @@ export function duplicateItems(ids: ID[]) {
       )
       if (copy) copies.set(id, copy)
     }
+    const pinned = [...copies.values()].filter((id) => tabById(s.data, id)?.sleeping)
+    if (pinned.length) s.unopenedCopies = [...pinned, ...s.unopenedCopies].slice(0, 5)
     // Duplicating a sidebar item must not change which page owns focus.
     hidePanel(s)
   })
@@ -394,11 +397,11 @@ export function escape() {
 }
 
 export function switcher(direction: number) {
-  const { panel, data, mru, options } = get()
+  const { panel, data, mru, options, unopenedCopies } = get()
   if (options.mode === 'little' || options.mode === 'settings') return
   const { tab } = current()
   const previous = panel?.kind === 'switcher' ? panel : undefined
-  const ids = previous?.ids ?? recentTabs(data, tab?.id, mru)
+  const ids = previous?.ids ?? recentTabs(data, tab?.id, mru, unopenedCopies)
   if (!ids.length || (!previous && ids.length === 1 && tab)) return
   const index = switcherIndex(ids.length, direction, previous?.keyIndex ?? (tab ? 0 : undefined))
   const key = keyFor(direction > 0 ? 'switcher' : 'reverseSwitcher', data.settings.shortcuts)
@@ -618,6 +621,7 @@ export function execute(binding: string) {
   const switching = id.startsWith('space:') || id === 'nextSpace' || id === 'previousSpace'
   if (panel && !(switching && followsSpace(state))) dismiss()
   if (id === 'pin' && state.multi.length) return pinSelection()
+  if (id === 'duplicate' && state.multi.length && !state.peek) return duplicateItems(state.multi)
   if (
     page?.url.startsWith('arc://easel/') &&
     ['undo', 'redo', 'zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload', 'share'].includes(id)

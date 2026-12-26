@@ -1,4 +1,4 @@
-import type { ID, Tab, Theme, Workspace } from './types'
+import type { ID, Tab, Theme, Workspace, SidebarItem } from './types'
 import { primaryPalette } from './colors'
 import { hoverColor } from './siteTheme'
 import { semanticColor, displayColor } from './gamut'
@@ -15,12 +15,23 @@ export function switcherHighlight(theme: Theme, dark: boolean, format: 'css' | '
     : displayColor(hover, tones.extended?.[appearance ? 'darkHover' : 'lightHover'])
 }
 
-export function recentTabs(data: Workspace, active: ID | undefined, mru: ID[]) {
+// A freshly duplicated pin is a recent tab before it is a live page.
+// Keep this exception in the copying window, never in the saved sidebar.
+export function switcherTab(tab: SidebarItem | undefined, copies: readonly ID[]): tab is Tab {
+  return tab?.kind === 'tab' && (!tab.sleeping || copies.includes(tab.id))
+}
+
+export function recentTabs(
+  data: Workspace,
+  active: ID | undefined,
+  mru: ID[],
+  copies: readonly ID[] = [],
+) {
   // The visible tab always occupies slot zero. A tab opened in the
   // background is otherwise as recent as one visited in the foreground.
   const tie = new Map(mru.map((id, i) => [id, i]))
   return Object.values(data.items)
-    .filter((t): t is Tab => t.kind === 'tab' && !t.sleeping)
+    .filter((t) => switcherTab(t, copies))
     .sort(
       (a, b) =>
         Number(b.id === active) - Number(a.id === active) ||
