@@ -62,6 +62,11 @@ test('off-window origins are constrained and hidden sidebars use a floating bin'
   close(flight.frame(flight.duration).x, 71)
   close(flight.frame(flight.duration).y, 429)
   assert.deepEqual(flightGeometry({ x: 2500, y: -200 }, 800, 500).start, { x: 800, y: 0 })
+  const reversed = flightGeometry({ x: -10, y: 15 }, 800, 500)
+  close(reversed.frame(reversed.contact).x, 33)
+  assert.ok(reversed.end.x > 33)
+  const vertical = flightGeometry({ x: 33, y: 15 }, 800, 500)
+  close(vertical.end.x, 33)
 })
 test('a low click follows the observed high arc and rebounds onto the floating Library button', () => {
   const { frame, duration, apex } = flightGeometry({ x: 983, y: 612 }, 1200, 840, true)
