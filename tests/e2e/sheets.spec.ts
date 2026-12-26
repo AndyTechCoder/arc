@@ -190,7 +190,9 @@ test('Quit respects the app appearance, preserves Command Bar input and remember
           'px}',
       })
       await d.snap(info.outputPath('quit-type-' + heading + '-' + button + '-' + stroke + '.png'))
-      await probe.evaluate((node) => node.remove())
+      await probe.evaluate((node) => {
+        node.parentNode?.removeChild(node)
+      })
     }
   }
   await card.getByRole('button', { name: 'Cancel' }).click()
