@@ -12,6 +12,7 @@ import type {
   Page,
   SearchEngine,
   Workspace,
+  Zone,
 } from './types'
 
 export interface Snapshot {
@@ -269,7 +270,14 @@ export interface MenuPosition {
 }
 
 export type ScriptAction =
-  | { type: 'create'; spaceId: string; url: string }
+  | {
+      type: 'create'
+      spaceId: string
+      url: string
+      zone?: Zone
+      placement?: { edge: 'first' | 'last' } | { side: 'before' | 'after'; anchor: string }
+    }
+  | { type: 'move'; spaceId: string; tabId: string; zone: Zone }
   | { type: 'focus'; spaceId: string }
   | { type: 'set'; spaceId: string; tabId: string; url: string }
   | { type: 'close' | 'select' | 'back' | 'forward' | 'reload' | 'stop'; spaceId: string; tabId: string }

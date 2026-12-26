@@ -102,7 +102,20 @@ async function makeWindow(open: Open, options: WindowOptions) {
   return created
 }
 
-async function run(open: Open, entry: Item, { type, property, value }: Action) {
+function tabZone(value: unknown) {
+  switch (value) {
+    case 'topApp':
+      return 'favorites'
+    case 'pinned':
+      return 'pinned'
+    case 'unpinned':
+      return 'today'
+    default:
+      throw new EventError('Use topApp, pinned or unpinned for the tab location.', -1700)
+  }
+}
+
+async function run(open: Open, entry: Item, { type, property, value, placement }: Action) {
   if (type === 'create') {
     if (value != null && !descriptor(value)) return invalid()
     const props = value ?? {}
@@ -119,16 +132,26 @@ async function run(open: Open, entry: Item, { type, property, value }: Action) {
     }
     if (property !== 'tAbB') return invalid()
     const url = props['URL '] === undefined ? 'arc://newtab' : address(props['URL '])
+    const zone = props.loca === undefined ? undefined : tabZone(props.loca)
     if (entry.kind === 'capp') {
-      if (url === 'arc://newtab') return invalid()
+      if (url === 'arc://newtab' || (zone && zone !== 'today')) return invalid()
       const little = await makeWindow(open, { mode: 'little', url })
       return little.fields.acTa
     }
-    if (entry.kind !== 'sPaC' && entry.kind !== 'WiND') return invalid()
+    if (entry.kind !== 'sPaC' && entry.kind !== 'WiND' && entry.kind !== 'tAbB') return invalid()
     const ctx = context(entry)
     if (ctx.options.mode === 'incognito' || ctx.options.mode === 'little') return invalid()
-    const spaceId = entry.kind === 'sPaC' ? entry.id : ctx.state.spaceId
-    const id = await askWindow(ctx, { type: 'create', url, spaceId })
+    const spaceId = ancestor(entry, 'sPaC')?.id ?? ctx.state.spaceId
+    const id = await askWindow(ctx, {
+      type: 'create',
+      url,
+      spaceId,
+      zone,
+      placement:
+        placement === 'before' || placement === 'after'
+          ? { side: placement, anchor: entry.id }
+          : placement && { edge: placement },
+    })
     return (
       browserCatalog()
         .children.WiND?.find((w) => w.id === String(ctx.window.id))
@@ -177,6 +200,11 @@ async function run(open: Open, entry: Item, { type, property, value }: Action) {
     return typeof result === 'object' ? JSON.stringify(result) : String(result ?? '')
   }
   if (type === 'set') {
+    if (property === 'loca') {
+      if (ctx.options.mode === 'little') return invalid()
+      await askWindow(ctx, { type: 'move', spaceId, tabId, zone: tabZone(value) })
+      return
+    }
     if (property !== 'URL ') return invalid()
     await askWindow(ctx, { type, spaceId, tabId, url: address(value) })
     return

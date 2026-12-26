@@ -33,6 +33,19 @@ end tell
 
 You can also use `title of active tab of front window`, `loading of newPage`, `set URL of newPage to "https://example.net/"`, `go back newPage`, `go forward newPage`, `reload newPage`, `stop newPage` and `close newPage`. Closing a tab follows the browser’s ordinary rules for pinned pages and drafts. A website may still be loading when a command returns.
 
+## Place tabs in the sidebar
+
+```applescript
+tell application "Arc Rebuilt"
+    tell front window
+        set adjacent to make new tab at after active tab with properties {URL:"https://example.net/"}
+        set location of adjacent to "pinned"
+    end tell
+end tell
+```
+
+Use `before` or `after` a specific tab to keep the new tab beside it, including inside a folder or Today group. An explicit `location` in the properties must agree with the neighbor. Use `at end of tabs of active space` or `at beginning of tabs of active space` for the edges of Today. Set `location` to `"pinned"` or `"topApp"` to target the pinned section or the Profile's Favorites instead. The limit of 12 Favorites applies. Changing a location keeps the page running and can be undone in the browser.
+
 ## Open a separate window
 
 ```applescript
@@ -55,4 +68,4 @@ macOS manages the sending app's permission under **Privacy & Security → Automa
 
 **View → Developer → Allow JavaScript from Apple Events** is off at launch. Turning it on requires a separate confirmation and lets authorized apps run code on the selected, loaded website in a regular or Blank Window. Such code could read private page content or act with your signed-in permissions. Turn the switch off after use. Quitting resets it.
 
-The dictionary covers the browser commands above. Complex AppleScript object expressions, inserting at a particular tab index and changing an existing window's mode are unsupported. Setting the window's index to 1 brings it to the front.
+The dictionary covers the browser commands above. Replacing a tab with an insertion command, changing an existing window's mode and moving tabs between Profiles are unsupported. Little Arc and Blank Windows do not accept pins or Favorites. Setting the window's index to 1 brings it to the front.

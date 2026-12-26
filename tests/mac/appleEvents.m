@@ -11,6 +11,7 @@ typedef struct {
   napi_async_work work;
   napi_deferred promise;
   char result[1024];
+  BOOL placeTab;
 } Sample;
 
 static NSAppleEventDescriptor *object(uint32_t type, uint32_t form, NSAppleEventDescriptor *key, NSAppleEventDescriptor *owner) {
@@ -41,6 +42,44 @@ static NSAppleEventDescriptor *query(NSAppleEventDescriptor *target, Sample *sam
   return result;
 }
 
+// Exercise the SDK's real insertion/location descriptors on our own
+// window. Changing a location keeps the same object identity.
+static void placeTab(NSAppleEventDescriptor *anchor, Sample *sample) {
+  NSAppleEventDescriptor *target = [NSAppleEventDescriptor descriptorWithProcessIdentifier:getpid()];
+  NSAppleEventDescriptor *at = NSAppleEventDescriptor.recordDescriptor;
+  [at setDescriptor:anchor forKeyword:keyAEObject];
+  [at setDescriptor:[NSAppleEventDescriptor descriptorWithEnumCode:kAEAfter] forKeyword:keyAEPosition];
+  NSAppleEventDescriptor *attrs = NSAppleEventDescriptor.recordDescriptor;
+  [attrs setDescriptor:query(property(anchor,'URL '),sample) forKeyword:'URL '];
+  NSAppleEventDescriptor *make = [NSAppleEventDescriptor appleEventWithEventClass:kAECoreSuite eventID:kAECreateElement
+    targetDescriptor:target returnID:-1 transactionID:0];
+  [make setParamDescriptor:[NSAppleEventDescriptor descriptorWithTypeCode:'tAbB'] forKeyword:keyAEObjectClass];
+  [make setParamDescriptor:[at coerceToDescriptorType:typeInsertionLoc] forKeyword:keyAEInsertHere];
+  [make setParamDescriptor:attrs forKeyword:'prdt'];
+  NSError *error = nil;
+  NSAppleEventDescriptor *reply = [make sendEventWithOptions:NSAppleEventSendWaitForReply|NSAppleEventSendNeverInteract
+    timeout:6 error:&error];
+  NSAppleEventDescriptor *created = [reply paramDescriptorForKeyword:'----'];
+  if (created.descriptorType != 'obj ') {
+    NSString *summary = [NSString stringWithFormat:@"Could not create: %@ / %@",error,reply];
+    snprintf(sample->result,sizeof sample->result,"%s",summary.UTF8String);
+    return;
+  }
+  uint32_t previous = kAEPrevious;
+  NSAppleEventDescriptor *index = [NSAppleEventDescriptor descriptorWithDescriptorType:typeRelativeDescriptor bytes:&previous length:4];
+  NSAppleEventDescriptor *neighbor = object('tAbB',formRelativePosition,index,created);
+  NSAppleEventDescriptor *title = query(property(neighbor,'pnam'),sample);
+  if (!title) return;
+  NSAppleEventDescriptor *set = [NSAppleEventDescriptor appleEventWithEventClass:kAECoreSuite eventID:kAESetData
+    targetDescriptor:target returnID:-1 transactionID:0];
+  [set setParamDescriptor:property(created,'loca') forKeyword:keyDirectObject];
+  [set setParamDescriptor:[NSAppleEventDescriptor descriptorWithString:@"pinned"] forKeyword:keyAEData];
+  [set sendEventWithOptions:NSAppleEventSendWaitForReply|NSAppleEventSendNeverInteract timeout:6 error:&error];
+  NSAppleEventDescriptor *where = query(property(created,'loca'),sample);
+  if (!where) return;
+  snprintf(sample->result,sizeof sample->result,"%s / %s",title.stringValue.UTF8String,where.stringValue.UTF8String);
+}
+
 static void execute(napi_env env, void *data) {
   Sample *sample = data;
   @autoreleasepool {
@@ -54,6 +93,10 @@ static void execute(napi_env env, void *data) {
       if (!tab) return;
       if (tab.descriptorType != 'obj ') {
         snprintf(sample->result, sizeof sample->result, "Expected tab reference: %s", tab.description.UTF8String);
+        return;
+      }
+      if (sample->placeTab) {
+        placeTab(tab,sample);
         return;
       }
       NSAppleEventDescriptor *title = query(property(tab,'pnam'),sample);
@@ -76,6 +119,12 @@ static void complete(napi_env env, napi_status status, void *data) {
 }
 static napi_value readPage(napi_env env, napi_callback_info info) {
   Sample *sample = calloc(1, sizeof(Sample));
+  size_t count = 1;
+  napi_value option;
+  bool place = false;
+  napi_get_cb_info(env, info, &count, &option, NULL, NULL);
+  if (count) napi_get_value_bool(env, option, &place);
+  sample->placeTab = place;
   napi_value value, label;
   napi_create_promise(env, &sample->promise, &value);
   napi_create_string_utf8(env, "Browser test", NAPI_AUTO_LENGTH, &label);

@@ -20,6 +20,7 @@ type Encoded = string | number | boolean | null | Encoded[] | { [k: string]: Enc
 export type Action = {
   type:
     'create' | 'set' | 'select' | 'close' | 'focus' | 'back' | 'forward' | 'reload' | 'stop' | 'execute'
+  placement?: 'first' | 'last' | 'before' | 'after'
   property?: string
   value?: unknown
 }
@@ -125,6 +126,14 @@ export async function handleEvent(root: Item, event: EventBody, run: Run) {
       return parent.fields[seld]
     }
     if (want === 'capp') return root
+    if (form === 'rele') {
+      if (parent.kind !== want || !parent.parent) return missing()
+      const siblings = parent.parent.children[parent.kind] ?? []
+      const i = siblings.indexOf(parent)
+      const delta = seld === 'prev' ? -1 : seld === 'next' ? 1 : unsupported()
+      if (i < 0) return missing()
+      return siblings[i + delta] ?? missing()
+    }
     const choices = parent.children[kindFor(want)] ?? []
     if (form === 'indx') {
       if (seld === 'all ') return choices
@@ -181,10 +190,44 @@ export async function handleEvent(root: Item, event: EventBody, run: Run) {
     }
     case 'corecrel': {
       const container = event.insh ?? direct
-      const owner = item(resolve(container))
+      let target = container
+      const property = kindFor(event.kocl)
+      let placement: Action['placement']
+      if (descriptor(container) && container.$ === 'insl') {
+        const { kpos, kobj } = container
+        switch (kpos) {
+          case 'befo':
+          case 'afte':
+            placement = kpos === 'befo' ? 'before' : 'after'
+            target = kobj
+            break
+          case 'bgng':
+          case 'end ':
+            placement = kpos === 'bgng' ? 'first' : 'last'
+            // "end of tabs of window 1" names a collection even when
+            // there are no tabs. Resolve its owner, not the last tab.
+            target =
+              descriptor(kobj) &&
+              kobj.$ === 'obj ' &&
+              kobj.want === property &&
+              kobj.form === 'indx' &&
+              kobj.seld === 'all '
+                ? kobj.from
+                : kobj
+            break
+          default:
+            return unsupported()
+        }
+      }
+      const owner = resolve(target)
+      if (!isItem(owner)) return unsupported()
+      if (placement === 'before' || placement === 'after') {
+        if (property !== 'tAbB' || owner.kind !== 'tAbB') return unsupported()
+      } else if (owner.kind === 'tAbB') return unsupported()
       const result = await run(owner, {
         type: 'create',
-        property: kindFor(event.kocl),
+        property,
+        placement,
         value: event.prdt,
       })
       return result === undefined ? undefined : encode(result)
