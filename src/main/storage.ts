@@ -650,6 +650,12 @@ export class LibraryDB {
     this.put('extension-history-' + id, {})
     this.put('extension-topSites-' + id, {})
     this.put('extension-bookmarks-' + id, {})
+    // Content restrictions have one record per package. Match the entire
+    // Profile prefix before a fixed-width extension ID, even for imported
+    // identifiers containing dashes or SQL wildcard characters.
+    this.db
+      .prepare('DELETE FROM prefs WHERE substr(key,1,length(key)-32)=?')
+      .run('extension-content-' + id + '-')
     this.put('extension-menus-' + id, {})
     this.put('extension-pages-' + id, [])
     this.put('store-updates-' + id, {})

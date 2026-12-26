@@ -372,3 +372,22 @@ test('Profile observers see committed settings in order without seeing rejected 
   await Promise.resolve()
   assert.deepEqual(received, [[id], []])
 })
+
+test('deleting a Profile removes every extension rule including disabled packages and preserves distinct keys', () => {
+  const library = new LibraryDB()
+  try {
+    const ids = ['a', 'p'].map((c) => c.repeat(32))
+    const profiles = ['a_%', 'a_%' + '-two', 'abb']
+    const key = (profile: string, id: string) => 'extension-content-' + profile + '-' + id
+    for (const profile of profiles) for (const id of ids) library.put(key(profile, id), { profile })
+    library.clearProfile(profiles[0])
+    for (const profile of profiles)
+      for (const id of ids)
+        assert.deepEqual(
+          library.get(key(profile, id), null),
+          profile === profiles[0] ? null : { profile },
+        )
+  } finally {
+    library.close()
+  }
+})
