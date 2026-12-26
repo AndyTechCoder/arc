@@ -236,6 +236,8 @@ test('Chromium hands off an edited text field without putting it into the saved 
   await expect(b.locator('.command')).toBeVisible()
   await focus(d, b)
   await b.keyboard.press('Escape')
+  await expect(b.locator('.command')).toHaveCount(0)
+  await expect(b.locator('.app')).not.toHaveClass(/inactive/)
   await b.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
   await expect.poll(() => title(b)).toBe('Hotel de Russie')
   const field = () =>
@@ -353,6 +355,8 @@ test('regular windows pass the current recording, volume and speed while a relau
   await expect(b.locator('.command')).toBeVisible()
   await focus(d, b)
   await b.keyboard.press('Escape')
+  await expect(b.locator('.command')).toHaveCount(0)
+  await expect(b.locator('.app')).not.toHaveClass(/inactive/)
   await b.locator('.side-row.tab').filter({ hasText: 'Night Train' }).click()
   await expect.poll(() => title(b)).toBe('Night Train')
   const read = (p: Page, js: string) =>
@@ -403,6 +407,8 @@ test('a different recording on the same URL never inherits a prior tab position'
   await focus(d, b)
   await expect(b.locator('.command')).toBeVisible()
   await b.keyboard.press('Escape')
+  await expect(b.locator('.command')).toHaveCount(0)
+  await expect(b.locator('.app')).not.toHaveClass(/inactive/)
   await b.locator('.side-row.tab').filter({ hasText: 'Night Train' }).click()
   await expect.poll(() => title(b)).toBe('Night Train')
   const status = () =>
