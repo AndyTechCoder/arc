@@ -27,6 +27,48 @@
   height: 28px;
   border-radius: 6px;
 }
+.reload-glyph {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  --swap: var(--reload-out);
+}
+.reload-glyph[data-icon='stop'] {
+  --swap: var(--reload-in);
+}
+.reload-arrow,
+.reload-cross {
+  grid-area: 1 / 1;
+  transition:
+    scale var(--swap),
+    opacity var(--swap);
+}
+.reload-arrow {
+  rotate: 0deg;
+}
+.reload-cross,
+.reload-glyph[data-icon='stop'] .reload-arrow {
+  opacity: 0;
+  scale: 0.7;
+}
+.reload-glyph[data-icon='stop'] .reload-cross {
+  opacity: 1;
+  scale: 1;
+}
+/* The double arrow rotates about its ring rather than the center of the
+   button. One continuous transition lets a short load reverse mid-turn. */
+.reload-glyph[data-icon='double'] .reload-arrow {
+  transform-origin: 50% calc(50% + 1.5px);
+  transition: rotate var(--reload-turn);
+}
+.reload-glyph[data-turn] .reload-arrow {
+  rotate: 360deg;
+}
+@starting-style {
+  .reload-glyph[data-turn] .reload-arrow {
+    rotate: 0deg;
+  }
+}
 .page-toolbar .nav-controls {
   margin-left: 0;
   gap: 5px;

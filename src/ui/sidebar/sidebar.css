@@ -1759,7 +1759,7 @@
 }
 .window-header .icon-btn {
   width: 32px;
-  height: 30px;
+  height: 32px;
   flex: none;
 }
 .window-header.narrow .nav-controls {
@@ -2507,7 +2507,6 @@
   display: flex;
   align-items: center;
   gap: 0;
-  margin-right: -2px;
 }
 .window-header .dev-refresh .icon-btn {
   width: 14px;
@@ -2516,10 +2515,15 @@
   border-radius: 5px;
 }
 .window-header .dev-refresh .refresh-button {
-  width: 20px;
+  width: 19px;
 }
+.window-header .dev-refresh .refresh-button[data-ignore-cache] {
+  width: clamp(19px, var(--width) - 199px, 32px);
+  margin-right: clamp(0px, var(--width) - 216px, 2px);
+}
+.window-header .dev-refresh .icon-btn:hover,
 .window-header .dev-refresh .icon-btn[aria-expanded='true'] {
-  background: rgb(var(--rgb) / 0.095);
+  background: rgb(var(--rgb) / 0.075);
 }
 
 .sidebar:has(.site-trigger.active) .url-actions {

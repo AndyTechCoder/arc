@@ -29,7 +29,7 @@ test('the developer refresh choice changes the HTTP cache policy for this host a
     const ignoring = () => expect(refresh()).toHaveAttribute('data-ignore-cache', 'true')
     const ordinary = () => expect(refresh()).not.toHaveAttribute('data-ignore-cache', 'true')
     await expect(refresh()).toBeVisible()
-    expect(await refresh().boundingBox()).toMatchObject({ width: 20, height: 32 })
+    expect(await refresh().boundingBox()).toMatchObject({ width: 19, height: 32 })
     expect(await d.page.getByLabel('Reload Options').boundingBox()).toMatchObject({
       width: 14,
       height: 32,
@@ -128,4 +128,62 @@ test('Developer Mode follows the hostname across ports and a restart without sha
     server.close()
     server.closeAllConnections()
   }
+})
+
+test('Developer Mode matches the separate Mac hover targets and anchors Reload Options at the click', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const rail = p.locator('.window-header')
+  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const start = (await grip.boundingBox())!
+  const width = Number(await grip.getAttribute('aria-valuenow'))
+  await p.mouse.move(start.x + start.width / 2, 210)
+  await p.mouse.down()
+  await p.mouse.move(start.x + start.width / 2 + 262 - width, 210, { steps: 5 })
+  await p.mouse.up()
+  await expect(grip).toHaveAttribute('aria-valuenow', '262')
+  const reload = rail.locator('.refresh-button')
+  const options = rail.getByLabel('Reload Options')
+  for (const [target, x, w] of [
+    [rail.getByLabel('Hide Sidebar'), 77, 32],
+    [rail.getByLabel('Back', { exact: true }), 155, 32],
+    [rail.getByLabel('Forward', { exact: true }), 189, 32],
+    [reload, 223, 19],
+    [options, 242, 14],
+  ] as const) {
+    await expect.poll(() => target.boundingBox()).toEqual({ x, y: 8, width: w, height: 32 })
+  }
+  const menu = await d.app.evaluateHandle(({ Menu }) => {
+    const state: { entries: string[]; x?: number; y?: number; close?: () => void } = { entries: [] }
+    const original = Menu.prototype.popup
+    Menu.prototype.popup = function (options) {
+      Menu.prototype.popup = original
+      state.entries = this.items.map((item) => item.label)
+      state.x = options?.x
+      state.y = options?.y
+      state.close = () => options?.callback?.()
+    }
+    return state
+  })
+  await options.click({ position: { x: 10, y: 22 } })
+  await expect(options).toHaveAttribute('aria-expanded', 'true')
+  await p.mouse.move(26, 158)
+  const { entries, x, y } = await menu.evaluate(({ entries, x, y }) => ({ entries, x, y }))
+  expect(entries).toEqual(['Reload', 'Refresh (Ignore Cache)', '', 'Clear Cookies and Refresh'])
+  expect({ x, y }).toEqual({ x: 252, y: 30 })
+  await expect(options).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await d.snap(info.outputPath('reload-options-open.png'))
+  await menu.evaluate((m) => m.close?.())
+  await menu.dispose()
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  await pick(d, options, ['Refresh (Ignore Cache)'], false, 'left')
+  await expect(reload).toHaveAttribute('data-ignore-cache', 'true')
+  await expect.poll(() => reload.boundingBox()).toEqual({ x: 208, y: 8, width: 32, height: 32 })
+  await expect.poll(() => options.boundingBox()).toEqual({ x: 242, y: 8, width: 14, height: 32 })
+  await reload.hover()
+  await d.snap(info.outputPath('double-arrow-hover.png'))
 })

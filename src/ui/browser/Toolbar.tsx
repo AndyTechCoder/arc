@@ -1,7 +1,9 @@
 import {
   type DragEvent,
   type ReactNode,
+  type CSSProperties,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -17,6 +19,7 @@ import {
   LockKeyholeOpen,
   X,
 } from 'lucide-react'
+import { springTiming } from '../../shared/spring'
 import { webUIEntry } from '../../shared/webUI'
 import { holdHistory, historyRows } from '../../shared/backForward'
 import { toolbarStyle } from './toolbarColor'
@@ -213,6 +216,60 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
   )
 }
 
+const refreshMotion = {
+  '--reload-turn': springTiming(0.395, 0.61, 0.65),
+  '--reload-in': springTiming(0.18, 0.7, 0.15),
+  '--reload-out': springTiming(0.19, 0.61, 0.22),
+} as CSSProperties
+
+// Stop works from the first navigation event. Only its drawing waits, so a
+// fast response never flashes a cross. Time belongs to the page even if
+// its toolbar moves or another window was showing the tab.
+function ReloadGlyph({
+  loading,
+  start,
+  dev,
+  force,
+}: {
+  loading: boolean
+  start?: number
+  dev: boolean
+  force: boolean
+}) {
+  const ordinary = loading && !dev && !force
+  const [delayed, setDelayed] = useState(false)
+  useLayoutEffect(() => {
+    if (!ordinary) {
+      setDelayed(false)
+      return
+    }
+    const wait = 500 - (start === undefined ? 0 : performance.now() - start)
+    setDelayed(wait <= 0)
+    if (wait <= 0) return
+    const id = setTimeout(() => setDelayed(true), wait)
+    return () => clearTimeout(id)
+  }, [ordinary, start])
+  const stop = ordinary && delayed
+  return (
+    <span
+      className="reload-glyph"
+      style={refreshMotion}
+      aria-hidden="true"
+      data-icon={force ? 'double' : stop ? 'stop' : 'reload'}
+      data-turn={(force && loading) || undefined}
+    >
+      <span className="reload-arrow">
+        {force ? <IgnoreCacheIcon size={19} /> : <ReloadIcon size={19} />}
+      </span>
+      {!dev && !force && (
+        <span className="reload-cross">
+          <X size={20} strokeWidth={2} />
+        </span>
+      )}
+    </span>
+  )
+}
+
 function Refresh({ page }: { page?: Page }) {
   const status = useUI((s) => page && s.awake[page.id])
   const dev = useUI(
@@ -222,7 +279,8 @@ function Refresh({ page }: { page?: Page }) {
   const bindings = useUI((s) => s.data.settings.shortcuts)
   const [shown, setShown] = useState(false)
   async function choose(e: MouseEvent<HTMLButtonElement>) {
-    if (!page) return
+    e.preventDefault()
+    if (!page || shown || !webURL(page.url)) return
     activate(page)
     const r = e.currentTarget.getBoundingClientRect()
     setShown(true)
@@ -242,19 +300,23 @@ function Refresh({ page }: { page?: Page }) {
           key: keyFor('clearSiteCookies', bindings),
         },
       ],
-      point: { x: r.left + 4, y: r.top + 18 },
+      point:
+        e.detail || e.clientX || e.clientY
+          ? { x: e.clientX, y: e.clientY }
+          : { x: r.left + 4, y: r.top + 18 },
     }).finally(() => setShown(false))
     if (!result || current().page?.id !== page.id || current().page?.url !== page.url) return
     if (result === 'reload' || result === 'forceReload') chooseReload(page, result === 'forceReload')
     execute(result)
   }
-  const Glyph = force ? IgnoreCacheIcon : ReloadIcon
   const main = (
     <IconButton
       label={status?.loading ? 'Stop Loading' : 'Reload'}
       disabled={!status && (!page || !webUIEntry(page.url))}
       className="refresh-button"
       data-ignore-cache={force || undefined}
+      aria-haspopup={page && webURL(page.url) ? 'menu' : undefined}
+      onContextMenu={(e) => void choose(e)}
       data-tip={status?.loading ? 'Stop Loading' : force ? 'Refresh (Ignore Cache)' : 'Reload'}
       action={status?.loading ? 'stop' : 'reload'}
       onClick={(e) => {
@@ -262,7 +324,13 @@ function Refresh({ page }: { page?: Page }) {
         void guestAction(status?.loading ? 'stop' : e.shiftKey ? 'hardReload' : 'reload', page)
       }}
     >
-      {status?.loading ? <X size={17} strokeWidth={2.4} /> : <Glyph size={19} />}
+      <ReloadGlyph
+        key={page?.id}
+        loading={!!status?.loading}
+        start={status?.loadStart}
+        dev={!!dev}
+        force={!!force}
+      />
     </IconButton>
   )
   if (!dev) return main

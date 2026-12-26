@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the crashed tab and test Picture in Picture on Mac
+      - name: Check the Mac developer reload control and stopped tab
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test tasks.spec.ts media.spec.ts -g 'window Picture in Picture|AppKit video controls stay attached|ending one background|a stopped split' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test tasks.spec.ts refresh.spec.ts loading.spec.ts -g 'stops immediately|keeps its arrow|matches the separate|developer refresh choice|ending one background' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
