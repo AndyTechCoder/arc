@@ -25,6 +25,8 @@ import {
   availableCounts,
   assignedSpaces,
   switchCategories,
+  type DownloadCheck,
+  type DownloadReview,
   type SwitchChoice,
   type SwitchPreview,
   type SwitchProgress,
@@ -32,6 +34,7 @@ import {
   type SwitchReport,
   type SwitchSpace,
 } from '../../shared/arcSwitch'
+import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList, themeValues } from '../../shared/themes'
 import { CheckBox, Modal } from '../common/Controls'
 import { SymbolMark } from '../common/SymbolMark'
@@ -454,18 +457,28 @@ function PendingDocuments({
 function Receipt({
   report,
   review,
+  reviewDownloads,
+  initialProfile,
   summary,
 }: {
   report: SwitchReport
   review: (value: EaselReview) => void
+  reviewDownloads: (plan: DownloadReview) => void
+  initialProfile?: string
   summary: string
 }) {
   const [id, select] = useState(
-    report.profiles.find((p) => p.spaceId === report.spaceId)?.id ?? report.profiles[0].id,
+    report.profiles.find((p) => p.id === initialProfile)?.id ??
+      report.profiles.find((p) => p.spaceId === report.spaceId)?.id ??
+      report.profiles[0].id,
   )
   const [busy, working] = useState(false)
   const [error, warn] = useState('')
   const [notice, inform] = useState(summary)
+  const status = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (notice) status.current?.scrollIntoView({ block: 'nearest' })
+  }, [notice])
   type InstallState = Record<string, 'off' | 'on'>
   const [installed, mark] = useState<InstallState>({})
   const alive = useRef(true)
@@ -504,6 +517,59 @@ function Receipt({
   const p = report.profiles.find((p) => p.id === id)!
   const data = useUI((s) => s.data)
   const remaining = useMemo(() => remainingDocuments(data, id), [data, id])
+  const [matching, showMatching] = useState(false)
+  const [progress, track] = useState<DownloadCheck>()
+  const pendingFiles = useRef<string>(undefined)
+  useEffect(
+    () =>
+      window.arc.on('downloadCheck', (p) => {
+        if (pendingFiles.current === p.profileId) track(p)
+      }),
+    [],
+  )
+  useEffect(
+    () => () => {
+      const profileId = pendingFiles.current
+      if (profileId) void request('reconnectDownloads', { profileId, op: 'cancel' }).catch(() => {})
+    },
+    [],
+  )
+  async function findDownloads() {
+    if (matching) {
+      await request('reconnectDownloads', { profileId: id, op: 'cancel' }).catch(() => {})
+      return
+    }
+    if (busy) return
+    working(true)
+    track(undefined)
+    showMatching(true)
+    pendingFiles.current = id
+    inform('')
+    warn('')
+    try {
+      const answer = await request('reconnectDownloads', { profileId: id, op: 'choose' })
+      if (!answer || !alive.current) return
+      if (answer.stage === 'review') {
+        pendingFiles.current = undefined
+        reviewDownloads(answer)
+      } else {
+        inform(
+          answer.remaining
+            ? 'No matches in this folder. Choose Locate Download… in Library → Downloads to select one file.'
+            : 'No downloads left to reconnect.',
+        )
+      }
+    } catch {
+      if (alive.current)
+        warn('Couldn’t check that folder. Choose a readable folder that contains the original files.')
+    } finally {
+      pendingFiles.current = undefined
+      if (alive.current) {
+        showMatching(false)
+        working(false)
+      }
+    }
+  }
   async function chooseDocument(item: (typeof remaining)[number]) {
     if (busy) return
     if (item.type === 'easel') return follow('easels')
@@ -613,6 +679,11 @@ function Receipt({
           ].join(' · ')}
         </p>
       </div>
+      {notice && (
+        <p role="status" ref={status}>
+          {notice}
+        </p>
+      )}
       <details className="switch-notes">
         <summary>
           <ChevronRight size={13} />
@@ -695,6 +766,26 @@ function Receipt({
           </span>
           <ChevronRight size={14} />
         </button>
+        {!!p.counts.downloads && (
+          <button disabled={busy && !matching} onClick={findDownloads}>
+            <FolderOpen size={17} />
+            <span>
+              {matching ? 'Cancel Download Check' : 'Reconnect Downloads…'}
+              <small>
+                {matching
+                  ? progress
+                    ? 'Checking file ' +
+                      progress.current.toLocaleString() +
+                      ' of ' +
+                      progress.total.toLocaleString() +
+                      (progress.percent === undefined ? '…' : ' · ' + progress.percent + '%')
+                    : 'Checking the selected folder…'
+                  : 'Choose a folder and review matching files from Arc'}
+              </small>
+            </span>
+            <ChevronRight size={14} />
+          </button>
+        )}
         <PendingDocuments key={'documents-' + id} rows={remaining} busy={busy} choose={chooseDocument} />
         {p.liveFolders?.map((key) => {
           const folder = data.items[key]
@@ -802,7 +893,6 @@ function Receipt({
         )}
       </section>
       <Warning>{error}</Warning>
-      {notice && <p role="status">{notice}</p>}
       <p className="switch-fine">
         Sign in again on websites. You can return to this list from Switch from Arc → View last switch.
       </p>
@@ -810,7 +900,7 @@ function Receipt({
   )
 }
 
-type Step = 'easels' | 'welcome' | 'scanning' | 'profiles' | 'options' | 'copying' | 'done'
+type Step = 'downloads' | 'easels' | 'welcome' | 'scanning' | 'profiles' | 'options' | 'copying' | 'done'
 export function SwitchArc() {
   const [step, show] = useState<Step>('welcome')
   const [backup, setBackup] = useState(false)
@@ -821,6 +911,46 @@ export function SwitchArc() {
   const [report, finish] = useState<SwitchReport>()
   const [reports, listReports] = useState<SwitchReport[]>([])
   const [boards, setBoards] = useState<EaselReview>()
+  const [files, setFiles] = useState<ReviewedFiles>()
+  const [lastProfile, setLastProfile] = useState<string>()
+  const checkingFiles = useRef<string>(undefined)
+  function releaseFiles() {
+    const profileId = checkingFiles.current
+    checkingFiles.current = undefined
+    if (profileId) void request('reconnectDownloads', { profileId, op: 'cancel' }).catch(() => {})
+  }
+  function finishFiles(summary = '') {
+    releaseFiles()
+    setFiles(undefined)
+    setMessage(summary)
+    show('done')
+  }
+  async function saveFiles() {
+    if (!files || saving || !files.selected.size) return
+    setSaving(true)
+    try {
+      const result = await request('reconnectDownloads', {
+        op: 'link',
+        profileId: files.profileId,
+        ticket: files.ticket,
+        ids: [...files.selected],
+      })
+      if (result?.stage !== 'done') return finishFiles('Check the folder again to reconnect downloads.')
+      const skipped = files.selected.size - result.linked
+      const status = quantity(result.linked, 'download') + ' reconnected.'
+      finishFiles(
+        status +
+          (skipped
+            ? ' ' + quantity(skipped, 'file or record', 'files or records') + ' changed during review.'
+            : '') +
+          (result.remaining ? ' For other files, choose Locate Download… in Library → Downloads.' : ''),
+      )
+    } catch {
+      finishFiles('Couldn’t reconnect these files. Check the folder and try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
   function closeBoards() {
@@ -869,6 +999,7 @@ export function SwitchArc() {
     return () => {
       active = false
       mounted.current = false
+      releaseFiles()
       release()
       off()
     }
@@ -963,6 +1094,7 @@ export function SwitchArc() {
   }
   function close() {
     if (saving) return
+    if (step === 'downloads') return finishFiles()
     release()
     dismiss()
   }
@@ -1196,6 +1328,7 @@ export function SwitchArc() {
               value={report.id}
               onChange={(event) => {
                 setMessage('')
+                setLastProfile(undefined)
                 finish(reports.find((r) => r.id === event.target.value))
               }}
             >
@@ -1212,12 +1345,27 @@ export function SwitchArc() {
             key={report.id}
             report={report}
             summary={message}
+            initialProfile={lastProfile}
+            reviewDownloads={(plan) => {
+              checkingFiles.current = plan.profileId
+              setLastProfile(plan.profileId)
+              setFiles(reviewFiles(plan))
+              show('downloads')
+            }}
             review={(value) => {
               setBoards(value)
               setMessage('')
               warn('')
               show('easels')
             }}
+          />
+        )}
+        {step === 'downloads' && files && report && (
+          <ReviewDownloads
+            plan={files}
+            name={report.profiles.find((p) => p.id === files.profileId)?.name ?? 'this Profile'}
+            update={setFiles}
+            saving={saving}
           />
         )}
         {step === 'easels' && boards && report && (
@@ -1317,6 +1465,18 @@ export function SwitchArc() {
               {saving
                 ? 'Saving…'
                 : 'Import ' + quantity(boards?.targets.filter(Boolean).length ?? 0, 'Easel')}
+            </button>
+          </>
+        ) : step === 'downloads' && files ? (
+          <>
+            <small role="status">
+              {files.selected.size.toLocaleString()} of {files.files.length.toLocaleString()} selected
+            </small>
+            <button className="secondary" disabled={saving} onClick={close}>
+              Cancel
+            </button>
+            <button className="primary" disabled={saving || !files.selected.size} onClick={saveFiles}>
+              {saving ? 'Reconnecting…' : 'Reconnect Selected'}
             </button>
           </>
         ) : step === 'done' ? (

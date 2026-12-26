@@ -636,6 +636,15 @@ async function start() {
       else s.downloads[index] = d
     })
   })
+  on('downloadLinks', (items) => {
+    const byId = new Map(items.map((item) => [item.id, item]))
+    update((s) => {
+      s.downloads.forEach((item, index) => {
+        const replacement = byId.get(item.id)
+        if (replacement) s.downloads[index] = replacement
+      })
+    })
+  })
   on('removeDownload', (id) =>
     update((s) => {
       s.downloads = s.downloads.filter((d) => d.id !== id)

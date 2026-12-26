@@ -674,6 +674,45 @@ export class LibraryDB {
       throw error
     }
   }
+  // Linking is a change to an imported history row, not a transfer.
+  // Never recreate a row removed since the user reviewed it, allocate
+  // a Chromium transfer ID or send a local path to extension listeners.
+  updateArcFiles(changes: { before: Download; after: Download }[]) {
+    const changed: Download[] = []
+    const update = this.db.prepare(
+      'UPDATE downloads SET payload=? WHERE id=? AND profile=? AND payload=?',
+    )
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const { before, after } of changes) {
+        if (
+          before.id !== after.id ||
+          before.profileId !== after.profileId ||
+          before.started !== after.started ||
+          before.mime !== undefined ||
+          after.mime !== undefined ||
+          !(
+            (before.imported && after.arcDownload?.linked) ||
+            (before.arcDownload?.linked && after.imported)
+          )
+        )
+          throw Error('Invalid imported download change.')
+        const result = update.run(
+          JSON.stringify(after),
+          before.id,
+          before.profileId,
+          JSON.stringify(before),
+        )
+        if (result.changes) changed.push(after)
+      }
+      this.db.exec('COMMIT')
+      return changed
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   watchDownloads(profile: ID, listener?: (before?: Download, after?: Download) => void) {
     if (listener) this.transfers.set(profile, listener)
     else this.transfers.delete(profile)

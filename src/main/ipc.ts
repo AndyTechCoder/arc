@@ -14,6 +14,7 @@ import { suggestPin, suggestTopics } from './localModel'
 import { controlExtensionPanel, panelController, selectPanel } from './extensionPanels'
 import { extensionMenu } from './extensionMenu'
 import { downloadMenu } from './downloadMenu'
+import { reconnectDownloads } from './reconnectDownloads'
 import { libraryDownloadIcon, previewDownload } from './previewDownload'
 import { httpWarning } from './secureConnection'
 import { failedCertificate } from './failedCertificate'
@@ -715,6 +716,7 @@ export function serveIPC(
       return ctx.library.downloadPage({ ...input, profiles })
     },
     downloadMenu,
+    reconnectDownloads,
     download: (ctx, { id, op, trayOrder }) => controlDownload(ctx, id, op, trayOrder),
     revertDownloadName: (ctx, id) => revertDownloadName(ctx, id),
     recentFolder,

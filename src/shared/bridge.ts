@@ -481,6 +481,7 @@ export interface Requests {
   suggestion: [{ profileId: ID; query: string; engine: SearchEngine }, string[]]
   downloadPage: [import('./downloads').DownloadQuery, import('./downloads').DownloadPage]
   downloadMenu: [ID, void]
+  reconnectDownloads: [import('./arcSwitch').DownloadChoice, import('./arcSwitch').DownloadResult]
   download: [{ id: ID; op: DownloadOp; trayOrder?: number }, void]
   revertDownloadName: [ID, boolean]
   recentFolder: [import('./downloads').FolderRequest, import('./downloads').FolderResult]
@@ -658,6 +659,8 @@ export interface Events {
   recentFolderChanged: ID
   libraryMediaChanged: undefined
   download: Download
+  downloadCheck: import('./arcSwitch').DownloadCheck
+  downloadLinks: Download[]
   downloadRenamed: { id: ID; profileId: ID; original: string; name: string }
   downloadNavigation: { pageId: ID; guestId: number }
   downloadStarted: { id: ID; profileId: ID; point?: MenuPosition }

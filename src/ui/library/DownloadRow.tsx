@@ -60,7 +60,12 @@ function detail(d: Download, file?: DownloadFile) {
   if (file?.unavailable === 'missing') return 'File deleted or moved'
   if (file?.unavailable === 'changed') return 'File changed'
   if (imageDownload(d)) return 'Image'
-  return (d.imported ? 'From Arc · ' : '') + sizeText(d.bytes) + ' · ' + displayURL(d.source)
+  return (
+    (d.imported || d.arcDownload?.linked ? 'From Arc · ' : '') +
+    sizeText(d.bytes) +
+    ' · ' +
+    displayURL(d.source)
+  )
 }
 
 export const DownloadRow = memo(function DownloadRow({

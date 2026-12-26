@@ -240,6 +240,14 @@ function DownloadList({ query, choices }: Filter) {
   )
   useEffect(
     () =>
+      window.arc.on('downloadLinks', (updates) => {
+        const byId = new Map(updates.map((item) => [item.id, item]))
+        append((rows) => rows.map((row) => byId.get(row.id) ?? row))
+      }),
+    [],
+  )
+  useEffect(
+    () =>
       window.arc.on('removeDownload', (id) => {
         removed.current.add(id)
         append((rows) => rows.filter((d) => d.id !== id))

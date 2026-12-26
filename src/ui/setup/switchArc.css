@@ -565,6 +565,14 @@
   margin: 5px 0 0 23px;
 }
 
+.arc-switch .download-choice {
+  overflow-wrap: anywhere;
+}
+.switch-downloads footer small {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.switch-downloads .switch-filter input,
 .switch-follow .switch-filter input {
   width: 100%;
   font: inherit;

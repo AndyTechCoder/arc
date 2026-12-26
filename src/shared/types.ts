@@ -464,8 +464,14 @@ export interface Download {
   // Bind file operations to the version that actually finished downloading.
   fileVersion?: string
   openWhenDone?: true
-  // A record from a former browser has no local file capability.
+  // A record from a former browser has no local file capability until
+  // the user selects a local file or reviews matches in a chosen folder.
   imported?: true
+  arcDownload?: {
+    sha256?: string
+    completed?: number
+    linked?: true
+  }
   id: ID
   profileId: ID
   name: string

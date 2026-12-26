@@ -1,5 +1,22 @@
 import type { ID, Theme } from './types'
 
+export interface DownloadReview {
+  stage: 'review'
+  ticket: ID
+  profileId: ID
+  folder: string
+  files: { id: ID; name: string; bytes: number; verified: boolean }[]
+}
+export interface DownloadCheck {
+  profileId: ID
+  current: number
+  total: number
+  percent?: number
+}
+export type DownloadChoice =
+  { op: 'choose' | 'cancel'; profileId: ID } | { op: 'link'; profileId: ID; ticket: ID; ids: ID[] }
+export type DownloadResult = DownloadReview | { stage: 'done'; linked: number; remaining: number } | null
+
 export const switchCategories = [
   ['bookmarks', 'Bookmarks', 'Nested under Bookmarks in the first Space of each Profile.'],
   ['history', 'Browsing history', 'Visits, dates, page titles and local address suggestions.'],
@@ -11,7 +28,11 @@ export const switchCategories = [
   ['archive', 'Archived tabs', 'Tabs, Splits and folders keep their closure dates in matching Spaces.'],
   ['commands', 'Command Bar choices', 'Addresses previously picked in the same Profile.'],
   ['switches', 'Recent tab switches', 'Keep the order and recent use of matching tabs in each Profile.'],
-  ['downloads', 'Download history', 'Names and source links. Files stay where you saved them.'],
+  [
+    'downloads',
+    'Download history',
+    'File details and source links. Reconnect originals after switching.',
+  ],
   ['icons', 'Website icons', 'Saved icons from Arc, with no background requests.'],
   [
     'profile',

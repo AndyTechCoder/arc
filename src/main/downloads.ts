@@ -464,6 +464,7 @@ export async function revertDownloadName(ctx: WindowContext, id: ID) {
 export async function downloadFile(data: Download) {
   const stamp = !data.imported && data.path ? await fileStamp(data.path) : undefined
   if (!stamp) return 'missing' as const
+  if (data.arcDownload?.linked && (!data.fileVersion || stamp.mode & 0o111n)) return 'changed' as const
   if (data.fileVersion && archiveVersion(stamp) !== data.fileVersion) return 'changed' as const
   return stamp
 }
@@ -522,12 +523,18 @@ export async function controlDownload(
       break
     case 'show':
       if (data.path && !data.imported) {
+        if (data.arcDownload?.linked) await checkDownload(ctx, data)
         const part = data.path + '.crdownload'
         shell.showItemInFolder(item && existsSync(part) ? part : data.path)
       }
       break
     case 'open':
-      if (data.state !== 'completed' || !data.path) return
+      if (data.state !== 'completed' || !data.path || data.imported) return
+      if (data.arcDownload?.linked && !openableDownload(data)) {
+        await checkDownload(ctx, data)
+        shell.showItemInFolder(data.path)
+        return
+      }
       if (
         /\.(?:exe|app|dmg|pkg|bat|cmd|com|msi|sh|command|desktop|js|mjs|ps1|vbs|run|appimage)$/i.test(
           data.path,

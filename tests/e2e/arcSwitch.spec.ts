@@ -1,6 +1,7 @@
 import { join } from 'node:path'
-import { readFile, realpath, rename, writeFile } from 'node:fs/promises'
-import { generateKeyPairSync } from 'node:crypto'
+import { mkdir, readFile, realpath, rename, utimes, writeFile } from 'node:fs/promises'
+import { createHash, generateKeyPairSync } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
 import { zipSync, strToU8 } from 'fflate'
 import { signedExtension } from '../../src/main/crx'
 import { publisherID } from '../../src/main/verifyExtension'
@@ -21,7 +22,7 @@ import {
   addCalendarFixture,
 } from '../arcSwitch'
 import { boostFolder } from '../arcBoostCache'
-import { garden } from '../chromiumHistory'
+import { base, chromiumTime, garden } from '../chromiumHistory'
 import { applicationAction, pick } from './nativeMenu'
 import { test, expect, type Desktop } from './browser'
 
@@ -698,6 +699,129 @@ test('download history scrolls past the recent shelf and searches older records 
     studio.id,
   )
   expect(found.items).toHaveLength(0)
+
+  // This hit is outside both the recent shelf and all loaded pages. A
+  // reconnect has to replace it in place without reordering or reloading.
+  const path = join(d.profile, 'Study 1398.pdf')
+  const original = Buffer.alloc(1300, 7)
+  await writeFile(path, original)
+  await folderPicker(d, path)
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  })
+  await pick(d, old, ['Locate Download…'])
+  await expect(old.locator('.row-info')).toHaveAttribute('draggable', 'true')
+  await expect(old.locator('.row-info')).toHaveAttribute('title', path)
+  await pick(d, old, ['Disconnect File'])
+  await expect(old.locator('.row-info')).not.toHaveAttribute('draggable', 'true')
+  expect(await readFile(path)).toEqual(original)
+})
+
+test('Switch reconnects local downloads by content, keeps unverified matches optional and never moves a file', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const folder = join(d.profile, 'Local downloads')
+  await mkdir(folder)
+  const pdf = join(folder, 'Guide.pdf')
+  const plain = join(folder, 'Guide.txt')
+  const original = Buffer.alloc(1300, 42)
+  await writeFile(pdf, original)
+  await writeFile(plain, 'text')
+  const time = base + 5000
+  await utimes(plain, time / 1000, time / 1000)
+  const db = new DatabaseSync(join(root, 'User Data/Default/History'))
+  try {
+    db.exec(
+      'ALTER TABLE downloads ADD COLUMN hash BLOB; ALTER TABLE downloads ADD COLUMN end_time INTEGER',
+    )
+    db.prepare('UPDATE downloads SET hash=? WHERE id=1').run(
+      createHash('sha256').update(original).digest(),
+    )
+    db.prepare('INSERT INTO downloads VALUES(2,?,4,?,1,NULL,?)').run(
+      '/private/fixture/Guide.txt',
+      chromiumTime(base + 4000),
+      chromiumTime(time),
+    )
+    db.prepare('INSERT INTO downloads_url_chains VALUES(2,0,?)').run(garden + '?two')
+  } finally {
+    db.close()
+  }
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const receipt = modal(d)
+  await expect(receipt.getByText('Your Spaces are ready')).toBeVisible()
+  await receipt.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  const downloads = () =>
+    d.page.evaluate(async () =>
+      (await window.arc.request('downloadPage', { profiles: [], query: 'Guide' })).items.map(
+        ({ name, path }) => [name, path],
+      ),
+    )
+  expect(await downloads()).toEqual([
+    ['Guide.txt', ''],
+    ['Guide.pdf', ''],
+  ])
+  await folderPicker(d, folder)
+  const choose = () => receipt.getByRole('button', { name: /^Reconnect Downloads…/ }).click()
+  const check = (name: string) => receipt.getByRole('checkbox', { name: new RegExp(name) })
+  await choose()
+  await expect(check('Guide.pdf')).toBeChecked()
+  await expect(check('Guide.txt')).not.toBeChecked()
+  await expect(receipt.getByText('1 of 2 selected')).toBeVisible()
+  await d.snap(info.outputPath('switch-downloads.png'))
+  await check('Guide.pdf').click()
+  await expect(button(d, 'Reconnect Selected')).toBeDisabled()
+  await button(d, 'Cancel').click()
+  expect(await downloads()).toEqual([
+    ['Guide.txt', ''],
+    ['Guide.pdf', ''],
+  ])
+  await choose()
+  await button(d, 'Reconnect Selected').click()
+  await expect(receipt.getByText(/1 download reconnected.*Locate Download/)).toBeVisible()
+  expect(await downloads()).toEqual([
+    ['Guide.txt', ''],
+    ['Guide.pdf', await realpath(pdf)],
+  ])
+  await choose()
+  await expect(button(d, 'Reconnect Selected')).toBeDisabled()
+  await check('Guide.txt').click()
+  // Swapping the file while the review is open must revoke this match.
+  await writeFile(plain, 'swap')
+  await button(d, 'Reconnect Selected').click()
+  await expect(receipt.getByText(/1 file or record changed during review/)).toBeVisible()
+  expect((await downloads())[0]).toEqual(['Guide.txt', ''])
+  await writeFile(plain, 'text')
+  await utimes(plain, time / 1000, time / 1000)
+  await choose()
+  await check('Guide.txt').click()
+  await button(d, 'Reconnect Selected').click()
+  await expect(receipt.getByText('1 download reconnected.', { exact: true })).toBeVisible()
+  expect(await downloads()).toEqual([
+    ['Guide.txt', await realpath(plain)],
+    ['Guide.pdf', await realpath(pdf)],
+  ])
+  await button(d, 'Done').click()
+  await d.restart()
+  const p = d.page
+  await p.getByLabel('Library', { exact: true }).click()
+  await p.getByRole('button', { name: 'Downloads', exact: true }).click()
+  const row = p.locator('.download-row').filter({ hasText: 'Guide.pdf' })
+  await expect(row.locator('.row-info')).toHaveAttribute('draggable', 'true')
+  await expect(row).toContainText('From Arc')
+  await pick(d, row, ['Disconnect File'])
+  await expect(row.locator('.row-info')).toHaveAttribute('title', garden)
+  expect(await readFile(pdf)).toEqual(original)
+  await folderPicker(d, pdf)
+  await pick(d, row, ['Locate Download…'])
+  await expect(row.locator('.row-info')).toHaveAttribute('draggable', 'true')
+  expect(await readFile(plain, 'utf8')).toBe('text')
 })
 
 test('a separate sidebar backup restores missing Spaces against the selected User Data folder', async ({
@@ -1495,4 +1619,56 @@ test('Switch previews Portrait Capture controls and restores them in the capture
   await portrait.getByLabel('Use Website Color').click()
   await expect(portrait.getByLabel('Use Website Color')).toHaveAttribute('aria-pressed', 'true')
   await expect(portrait.getByLabel('Portrait Color')).toHaveValue('0.225')
+})
+
+test('Switch searches download matches across result pages and reconnects only the filtered selection', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const count = 88
+  addOlderDownloads(root, count)
+  const folder = join(d.profile, 'Long set of downloads')
+  await mkdir(folder)
+  const db = new DatabaseSync(join(root, 'User Data/Default/History'))
+  try {
+    db.exec('ALTER TABLE downloads ADD COLUMN end_time INTEGER')
+    db.prepare('UPDATE downloads SET end_time=?').run(chromiumTime(base))
+  } finally {
+    db.close()
+  }
+  for (let i = 1; i <= count; i++) {
+    const file = join(folder, 'Study ' + i + '.pdf')
+    await writeFile(file, Buffer.alloc(1300, i))
+    await utimes(file, base / 1000, base / 1000)
+  }
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const receipt = modal(d)
+  await expect(receipt.getByText('Your Spaces are ready')).toBeVisible()
+  await receipt.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  await folderPicker(d, folder)
+  await receipt.getByRole('button', { name: /^Reconnect Downloads/ }).click()
+  await expect(receipt.getByRole('checkbox')).toHaveCount(60)
+  await d.snap(info.outputPath('switch-many-downloads.png'))
+  await button(d, 'Show more downloads').click()
+  await expect(receipt.getByRole('checkbox')).toHaveCount(count)
+  const search = receipt.getByLabel('Find a download')
+  await search.fill('STUDY 8')
+  await expect(receipt.getByRole('checkbox')).toHaveCount(10)
+  await button(d, 'Select All Results').click()
+  await expect(receipt.getByText('10 of 88 selected')).toBeVisible()
+  await button(d, 'Reconnect Selected').click()
+  await expect(receipt.getByRole('status')).toContainText('10 downloads reconnected')
+  const rows = await d.page.evaluate(
+    async () => (await window.arc.request('downloadPage', { profiles: [], query: 'Study' })).items,
+  )
+  const linked = rows.filter((r) => r.path)
+  expect(linked).toHaveLength(10)
+  expect(linked.every((r) => r.name.startsWith('Study 8') && r.arcDownload?.linked)).toBe(true)
+  expect(rows.filter((r) => r.imported)).toHaveLength(78)
 })

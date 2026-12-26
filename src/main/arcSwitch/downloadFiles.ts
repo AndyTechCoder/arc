@@ -1,0 +1,190 @@
+import { createHash } from 'node:crypto'
+import { constants, type BigIntStats } from 'node:fs'
+import { lstat, open, opendir, realpath } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import type { Download } from '../../shared/types'
+import { archiveIdentity, archiveVersion } from '../archiveResources'
+import { fileStamp } from '../downloadRename'
+
+export interface DownloadMatch {
+  record: Download
+  path: string
+  proof: 'content' | 'details' | 'choice'
+  version: string
+  changed: bigint
+}
+
+function key(name: string) {
+  // A file name participates only in equality. The candidate path always
+  // comes from the user's file picker or an actual directory entry.
+  if (!name || /^[.\s]|[/\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]|\s$/.test(name)) return
+  return name.normalize('NFC')
+}
+
+export function linkable(record: Download) {
+  return !!(
+    record.imported &&
+    record.state === 'completed' &&
+    !record.path &&
+    key(record.name) &&
+    record.bytes > 0 &&
+    Number.isSafeInteger(record.bytes)
+  )
+}
+
+function unchanged(stat: BigIntStats | undefined, match: DownloadMatch) {
+  return !!(
+    stat &&
+    stat.isFile() &&
+    stat.nlink === 1n &&
+    !(stat.mode & 0o111n) &&
+    archiveVersion(stat) === match.version &&
+    stat.ctimeNs === match.changed
+  )
+}
+
+export async function matchesFile(match: DownloadMatch) {
+  return unchanged(await fileStamp(match.path), match)
+}
+
+// Hash only files with a corresponding saved checksum, matching base
+// name and byte count. Stream from a checked handle and re-check the
+// handle and directory entry before using the result.
+async function checksum(match: DownloadMatch, valid: () => boolean, report?: (percent: number) => void) {
+  const handle = await open(match.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    if (!unchanged(await handle.stat({ bigint: true }), match)) return
+    const hash = createHash('sha256')
+    const chunk = Buffer.allocUnsafe(256 * 1024)
+    let remaining = match.record.bytes
+    while (remaining > 0 && valid()) {
+      const { bytesRead } = await handle.read(chunk, 0, Math.min(chunk.length, remaining), null)
+      if (!bytesRead) return
+      hash.update(chunk.subarray(0, bytesRead))
+      remaining -= bytesRead
+      if (remaining) report?.(Math.floor(100 * (1 - remaining / match.record.bytes)))
+    }
+    if (
+      remaining ||
+      !unchanged(await handle.stat({ bigint: true }), match) ||
+      !(await matchesFile(match))
+    )
+      return
+    return hash.digest('hex')
+  } finally {
+    await handle.close()
+  }
+}
+
+async function matchFile(
+  path: string,
+  rows: Download[],
+  single: boolean,
+  valid: () => boolean,
+  report?: (percent: number) => void,
+) {
+  const stat = await fileStamp(path)
+  if (!stat || stat.mode & 0o111n || !valid()) return
+  const candidates = rows.filter((r) => BigInt(r.bytes) === stat.size)
+  if (!candidates.length) return
+  const match: DownloadMatch = {
+    record: candidates[0],
+    path,
+    proof: 'choice',
+    version: archiveVersion(stat),
+    changed: stat.ctimeNs,
+  }
+  if (candidates.some((r) => r.arcDownload?.sha256)) {
+    const value = await checksum(match, valid, report)
+    if (!value) return
+    const exact = candidates.filter((r) => r.arcDownload?.sha256 === value)
+    // Never fall back to a timestamp when the recorded digest disagrees.
+    if (exact.length !== 1) return
+    return { ...match, record: exact[0], proof: 'content' as const }
+  }
+  if (single) return match
+  // Filesystems with two-second time granularity can round down. A
+  // source's Last-Modified date is often unrelated, so require a close
+  // completion time and explicit consent even when all three agree.
+  const possible = candidates.filter(
+    (r) => r.arcDownload?.completed && Math.abs(r.arcDownload.completed - Number(stat.mtimeMs)) <= 2000,
+  )
+  return possible.length === 1 ? { ...match, record: possible[0], proof: 'details' as const } : undefined
+}
+
+export async function selectedDownload(path: string, record: Download, valid: () => boolean) {
+  if (!linkable(record) || key(basename(path)) !== key(record.name) || !valid()) return
+  return matchFile(path, [record], true, valid)
+}
+
+export async function folderDownloads(
+  folder: string,
+  records: AsyncIterable<Download> | Download[],
+  valid: () => boolean,
+  progress?: (current: number, total: number, percent?: number) => void,
+) {
+  const reference = await lstat(folder, { bigint: true })
+  if (!reference.isDirectory()) throw Error('Choose a folder.')
+  const root = await realpath(folder)
+  const current = async () => {
+    const now = await lstat(root, { bigint: true })
+    return now.isDirectory() && archiveIdentity(now) === archiveIdentity(reference)
+  }
+  if (!(await current())) throw Error('The folder changed.')
+  const byName = new Map<string, Download[]>()
+  let count = 0
+  for await (const row of records) {
+    if (!valid()) return
+    if (!linkable(row)) continue
+    count++
+    if (!row.arcDownload?.sha256 && !row.arcDownload?.completed) continue
+    const id = key(row.name)!
+    const group = byName.get(id)
+    if (group) group.push(row)
+    else byName.set(id, [row])
+  }
+  const paths = new Map<string, string | undefined>()
+  const directory = await opendir(root)
+  for await (const item of directory) {
+    if (!valid()) return
+    const id = key(item.name)
+    if (!id || !byName.has(id) || !item.isFile()) continue
+    // Canonically equivalent names can coexist on a case-sensitive disk.
+    paths.set(id, paths.has(id) ? undefined : join(root, item.name))
+  }
+  const matches: DownloadMatch[] = []
+  let index = 0
+  for (const [id, path] of paths) {
+    index++
+    if (!valid()) return
+    if (!path) continue
+    if (!(await current())) throw Error('The folder changed.')
+    const report = (percent?: number) => progress?.(index, paths.size, percent)
+    report()
+    const match = await matchFile(path, byName.get(id)!, false, valid, report).catch(() => undefined)
+    if (match) matches.push(match)
+  }
+  if (!valid() || !(await current())) return
+  return { count, matches }
+}
+
+export function reconnect(match: DownloadMatch): Download {
+  const { imported, ...record } = match.record
+  return {
+    ...record,
+    path: match.path,
+    fileVersion: match.version,
+    arcDownload: { ...record.arcDownload, linked: true },
+  }
+}
+
+export function disconnect(row: Download): Download {
+  const { fileVersion, arcDownload, ...record } = row
+  const { linked, ...details } = arcDownload ?? {}
+  return {
+    ...record,
+    imported: true,
+    path: '',
+    ...(Object.keys(details).length && { arcDownload: details }),
+  }
+}

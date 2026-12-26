@@ -87,7 +87,7 @@ export function readDownloads(path: string, profileId: string, now = Date.now())
         downloads: ['id', 'target_path', 'start_time', 'total_bytes', 'state'],
         downloads_url_chains: ['id', 'chain_index', 'url'],
       },
-      (db) => {
+      (db, available) => {
         const urls = new Map<number, string>()
         let bytes = 0
         // Keep the address the user requested. Intermediate redirects are
@@ -109,10 +109,22 @@ export function readDownloads(path: string, profileId: string, now = Date.now())
           if (bytes > 8 * MB) throw new SwitchError('Too many download addresses.')
           urls.set(row.id, url.href)
         }
+        // A Chromium download may have a raw 32-byte SHA-256 and a
+        // completion time. Keep only matching metadata. Never follow
+        // target_path or treat it as permission to read the old file.
+        const hash = available('downloads', 'hash') ? 'substr(hash,1,33)' : 'NULL'
+        const end = available('downloads', 'end_time') ? 'end_time/1000 - 11644473600000' : 'NULL'
+        const received = available('downloads', 'received_bytes') ? 'received_bytes' : 'NULL'
         const items: Download[] = []
         for (const row of db
           .prepare(
-            'SELECT id,substr(target_path,-1024) AS file,start_time/1000 - 11644473600000 AS stamp,total_bytes AS bytes FROM main.downloads NOT INDEXED WHERE state=1 LIMIT 100001',
+            'SELECT id,substr(target_path,-1024) AS file,start_time/1000 - 11644473600000 AS stamp,total_bytes AS bytes,' +
+              hash +
+              ' AS digest,' +
+              end +
+              ' AS completed,' +
+              received +
+              ' AS received FROM main.downloads NOT INDEXED WHERE state=1 LIMIT 100001',
           )
           .iterate()) {
           if (++files > 100_000) throw new SwitchError(excess)
@@ -121,9 +133,20 @@ export function readDownloads(path: string, profileId: string, now = Date.now())
           if (!name || !source || typeof row.stamp !== 'number' || row.stamp < 1 || row.stamp > now)
             continue
           const size =
-            typeof row.bytes === 'number' && Number.isSafeInteger(row.bytes) && row.bytes > 0
-              ? row.bytes
-              : 0
+            [row.received, row.bytes].find(
+              (v): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0,
+            ) ?? 0
+          const sha256 =
+            row.digest instanceof Uint8Array && row.digest.byteLength === 32
+              ? Buffer.from(row.digest).toString('hex')
+              : undefined
+          const completed =
+            typeof row.completed === 'number' &&
+            Number.isSafeInteger(row.completed) &&
+            row.completed >= row.stamp &&
+            row.completed <= now
+              ? row.completed
+              : undefined
           items.push({
             id: uid(),
             profileId,
@@ -135,10 +158,12 @@ export function readDownloads(path: string, profileId: string, now = Date.now())
             size,
             state: 'completed',
             imported: true,
+            ...((sha256 || completed) && { arcDownload: { sha256, completed } }),
           })
         }
         return items.sort((a, b) => b.started - a.started)
       },
+      { downloads: ['hash', 'end_time', 'received_bytes'] },
     ) ?? []
   )
 }

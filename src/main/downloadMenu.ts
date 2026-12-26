@@ -6,6 +6,7 @@ import { webURL } from '../shared/urls'
 import { appKit } from './appKit'
 import { checkDownload, controlDownload, downloadFile } from './downloads'
 import { nativeMenu } from './menus'
+import { forgetArcFile, locateArcFile } from './reconnectDownloads'
 import type { WindowContext } from './windows'
 
 // Neither the file path nor a Trash instruction comes from the renderer.
@@ -21,6 +22,10 @@ export async function downloadMenu(ctx: WindowContext, id: string) {
   const choice = await nativeMenu(ctx, downloadItems(available, process.platform === 'darwin', kind))
   if (!choice || ctx.window.isDestroyed() || ctx.library.download(id)?.path !== data.path) return
   switch (choice) {
+    case 'locate':
+      return locateArcFile(ctx, data)
+    case 'disconnect':
+      return forgetArcFile(ctx, data)
     case 'open':
     case 'show':
     case 'remove':
@@ -36,7 +41,7 @@ export async function downloadMenu(ctx: WindowContext, id: string) {
       if (!appKit?.copyFile(data.path)) await clipboard.writeText(data.path)
       return
     case 'trash': {
-      if (!data.fileVersion) return
+      if (!data.fileVersion || data.arcDownload?.linked) return
       await checkDownload(ctx, data)
       const { response } = await askApplication(ctx.window, {
         type: 'warning',

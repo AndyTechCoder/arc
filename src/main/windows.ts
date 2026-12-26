@@ -146,6 +146,7 @@ export function broadcast<K extends keyof Events>(
     }
   } else if (
     name === 'download' ||
+    name === 'downloadLinks' ||
     name === 'removeDownload' ||
     name === 'historyChanged' ||
     name === 'visitRecorded' ||
