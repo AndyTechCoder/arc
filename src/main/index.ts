@@ -470,7 +470,13 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
     beginFrameClose(window)
     if (mode === 'browser' && !browserFullScreen(ctx) && !window.isMinimized())
       library.put('bounds', window.getNormalBounds())
-    if (mode === 'browser') library.put('window-layout', ctx.state.layout)
+    if (mode === 'browser') {
+      // WindowSession restores the actual window, including its listed
+      // pins, on Quit. A replacement after an explicit close inherits the
+      // disclosure state but has no open pages to list under a folder.
+      const { peeked, ...defaults } = ctx.state.layout
+      library.put('window-layout', defaults)
+    }
     if (!isPrivate) store.flush()
     else cancelDownloads(ctx)
   })

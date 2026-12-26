@@ -1476,3 +1476,9 @@ Tests cover originally hidden and originally docked sidebars. A canvas stream pl
 In [this 2× recording of Arc](https://github.com/crabrowser/cra/issues/1966), the notice measures about 207 × 42 points at rest. It reaches 51% of its width after 50 ms, 97% after 133 ms and about 104.4% at 217 ms. The fade settles before the scale does. On dismissal the notice contracts to about 88%, 67% and 44% after 33, 67 and 100 ms respectively, disappearing by 133 ms. The corner offsets and the 16-point gesture threshold are estimates. Reduced motion skips the spring.
 
 The Escape reminder uses a nonmodal top layer. The browser test checks its color in the composed window, the video's focus and playback time, and dismissal when the sidebar appears. Tests for the other notices cover both swipe directions, a drag over Share, momentum, and a second copy arriving during dismissal.
+
+### 0.25.0 · Folder listings when the last window closes
+
+[Direct observation of quitting and restoring Arc](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#return-in-the-command-bar-and-closed-folders-that-keep-their-tab-arc-1171-2-nov-2026-issue-85) and [the account of closing one window](https://github.com/crabrowser/cra/issues/2601) describe different paths. The latter is a recollection. A restored window retains its individual list of pins under closed folders. After closing the last browser window with the app still running, its replacement inherits which folders are collapsed. It has no list of other pins from the previous window. As before, the currently selected pin always remains visible.
+
+The browser test exercises both sequences with the same folder and pin. It leaves Settings open while the final browser window closes and then activates the application again.

@@ -180,3 +180,42 @@ test('Undo and Redo stay with a webpage editor or a web app which claims the key
     }))
     .toEqual({ value: 'Write a note', active: 'BODY', visible: true })
 })
+
+test('closed folders retain listed pins through Quit but a fresh window forgets the previous list', async ({
+  desktop: d,
+}) => {
+  const { hotel, root, first, folder, row } = await launch(d)
+  const pin = (id: string) => d.page.locator('.side-row[data-item="' + id + '"]')
+  await row(first.id).click()
+  await d.ready('Italian Gardens')
+  await folder.click()
+  await expect(folder).toHaveAttribute('aria-expanded', 'false')
+  await row(hotel.id).click()
+  await d.ready('Hotel de Russie')
+  await expect(row(first.id)).toBeVisible()
+  await d.shutdown()
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  await expect(pin(root)).toHaveAttribute('aria-expanded', 'false')
+  await expect(pin(first.id)).toBeVisible()
+
+  // Keep the application alive while the last browser window closes.
+  const settings = d.app.waitForEvent('window')
+  await d.guestKey(',', [primary])
+  await expect((await settings).locator('.settings-window')).toBeVisible()
+  const win = await d.app.browserWindow(d.page)
+  const closed = d.page.waitForEvent('close')
+  await win.evaluate((w) => w.close())
+  await closed
+  await win.dispose()
+  const opened = d.app.waitForEvent('window')
+  await d.app.evaluate(({ app }) => {
+    app.emit('activate', { preventDefault() {} }, false)
+  })
+  d.page = await opened
+  await d.ready('Hotel de Russie')
+  await expect(pin(root)).toHaveAttribute('aria-expanded', 'false')
+  await expect(pin(first.id)).toHaveCount(0)
+  await pin(root).click()
+  await expect(pin(first.id)).toBeVisible()
+})
