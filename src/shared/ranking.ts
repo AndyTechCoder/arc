@@ -5,6 +5,7 @@ import { pageCaption } from './tabTitles'
 import { activeBoost } from './boost'
 import type { CommandMemory, ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
+import { phraseScore } from './commandPhrases'
 import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
 import { chatSite, completeAddress, popularAddress } from './search'
@@ -606,6 +607,7 @@ export function matches(args: Query): Result[] {
         })
       }
     }
+    const phrase = q.toLowerCase()
     for (const action of commandBarActions) {
       const title = actionTitle(args, action)
       if (!title) continue
@@ -629,7 +631,13 @@ export function matches(args: Query): Result[] {
             ? 'remove from favorites'
             : 'add to favorites star'
           : (action.aliases ?? '')
-      let score = q ? Math.max(matchScore(q, title), matchScore(q, aliases) * 0.9) : 1
+      let score = q
+        ? Math.max(
+            matchScore(q, title),
+            matchScore(q, aliases) * 0.9,
+            phraseScore(action.id, phrase, actionsOnly),
+          )
+        : 1
       if (!score) continue
       // Typing “history” offers View History above the literal search.
       if (q && title.toLowerCase() === 'view ' + q.toLowerCase()) score = 112

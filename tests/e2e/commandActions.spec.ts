@@ -201,3 +201,38 @@ test('the Actions scope puts a more recent command first after reopening the bro
   await expect(d.page.locator('.result.selected strong').first()).toHaveText('View Downloads')
   await expect(d.page.locator('.result-main strong').nth(1)).toHaveText('View History')
 })
+
+test('Actions scrolls to the end of the command list and alternate menu names run the matching command', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await d.guestKey('T', [primary])
+  const field = p.locator('.command input')
+  await field.press('Tab')
+  await expect(p.locator('.command .scope')).toHaveText('Actions')
+  const list = p.getByRole('listbox')
+  const names = await list.locator('.result-main strong').allTextContents()
+  expect(names).toEqual(
+    expect.arrayContaining(['Close Window', 'Next Tab', 'New Easel', 'Contact the Team']),
+  )
+  expect(names.length).toBeGreaterThan(70)
+  const last = list.getByRole('option').last()
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toBeInViewport()
+  expect(await list.evaluate((node) => node.scrollTop)).toBeGreaterThan(1000)
+  await field.fill('CLEAR TABS')
+  const first = list.locator('.result.selected strong').first()
+  await expect(first).toHaveText('Clear Unpinned Tabs')
+  await expect(first).toBeInViewport()
+  await field.fill('mini window')
+  await expect(first).toHaveText('New Little Arc Window')
+  await field.fill('view spaces')
+  await expect(first).toHaveText('Manage Spaces…')
+  await d.snap(info.outputPath('actions-spaces.png'))
+  await field.press('Enter')
+  await expect(p.locator('.library-spaces .manager')).toBeVisible()
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
+})

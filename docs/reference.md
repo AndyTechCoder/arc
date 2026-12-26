@@ -1434,3 +1434,7 @@ The switcher thumbnail can fill the gap while the destination attaches the runni
 ### 0.24.0 · Library rail in a short window
 
 The [December rail measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) put the first tile at y = 57 in a 420-point window, y = 85 at 760. The [Downloads recording](https://github.com/crabrowser/cra/issues/2320) gives the same center for a taller window, about 265 points down at 840 points high. The six-page rail now keeps two points between short tiles, drops its labels at 506 points and restores them at 507. The 100 ms fade and 140 ms return are estimates.
+
+### 0.24.0 · Command Bar phrases
+
+The menu attributes in the 1.178.2 disk image and [the alternate command names](https://github.com/crabrowser/cra/issues/2590) supply additional search terms. “Clear Tabs” finds Clear Unpinned Tabs, “Mini Window” opens Little Arc, and “View Spaces” opens the card strip. A single word such as “memory” also offers Task Manager while leaving a web search first outside Actions. The [full Actions list](https://github.com/crabrowser/cra/issues/2588) includes tab and window commands and scrolls to the final result. A new search returns to its first match. The relative scores are local estimates.

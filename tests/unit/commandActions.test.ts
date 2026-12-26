@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { commandBarActions, creationURL, documentURLs, shortcutIndex } from '../../src/shared/commands'
 import { matches, resultKey, actionQuery } from '../../src/shared/ranking'
-import { createWorkspace } from '../../src/shared/workspace'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
 
 function actions() {
   const data = createWorkspace()
@@ -73,4 +73,36 @@ test('Slash Space and file entry resolve before navigation', () => {
   assert.equal(actionQuery('/ Work', 'move'), undefined)
   assert.equal(resultKey(run('/ New Google Doc', false)[0]), 'action:create:Google Doc')
   assert.equal(resultKey(run('/tmp/My files', false)[0]), 'action:openFile')
+})
+
+test('alternate menu names reach only available actions and keep ordinary one-word searches', () => {
+  const { data, space, run } = actions()
+  const keys = (q: string) => run(q).map(resultKey)
+  assert.ok(!keys('clear tabs').includes('action:clearToday'))
+  openTab(data, 'https://actions.example/', { spaceId: space.id, zone: 'today' }, 'Test page')
+  for (const [q, id] of [
+    ['Clear Tabs', 'clearToday'],
+    ['Close Unpinned Tabs', 'clearToday'],
+    ['mood board', 'newEasel'],
+    ['edit space theme', 'theme'],
+    ['copy link as markdown', 'markdown'],
+    ['Focus Next Space', 'nextSpace'],
+    ['go to current tab', 'reveal'],
+    ['duplicate window', 'newWindow'],
+    ['night mode', 'dark'],
+    ['memory', 'taskManager'],
+    ['Mini Window', 'little'],
+    ['unload', 'close'],
+    ['feature request', 'contact'],
+    ["what's new", 'releaseNotes'],
+  ]) {
+    assert.equal(keys(q)[0], 'action:' + id, q)
+  }
+  for (const q of ['memory', 'unload', 'plugins', 'cpu'])
+    assert.equal(run(q, false)[0].kind, 'search', q)
+  assert.ok(!keys('close split view').includes('action:removePane'))
+  const list = keys('')
+  assert.ok(list.length > 70)
+  for (const id of ['nextTab', 'closeWindow', 'editSpace', 'contact', 'newEasel'])
+    assert.ok(list.includes('action:' + id), id)
 })
