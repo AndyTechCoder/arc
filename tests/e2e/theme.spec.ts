@@ -127,3 +127,76 @@ test('the selected dark row loses its highlight and desktop translucency on blur
   await expect.poll(read).toEqual(active)
   await expect(favorite).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.094)')
 })
+
+test('an imported default has an empty pad in either appearance and Undo recovers both original fills', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const original = {
+    appearance: 'auto',
+    angle: 135,
+    colors: ['#c8caff', '#ffe5e5'],
+    intensity: 0.5,
+    grain: 0,
+    accent: '#1f2aff',
+    material: 'light',
+    vibrant: false,
+    darkFill: {
+      angle: 135,
+      colors: ['#01021f', '#1a001f'],
+      intensity: 0.8,
+      grain: 0,
+      extended: [
+        [1 / 255, 2 / 255, 31 / 255],
+        [26 / 255, 0, 31 / 255],
+      ],
+      accent: '#1f2aff',
+      material: 'dark',
+      vibrant: false,
+    },
+  }
+  await d.page.evaluate(async (theme) => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [{ op: 'replace', path: ['spaces', 0, 'theme'], value: theme }])
+  }, original)
+  await d.restart()
+  async function show() {
+    await d.page.locator('.space-heading').hover()
+    await pick(d, d.page.getByLabel('Edit Space', { exact: true }), ['Edit Theme Color…'], false, 'left')
+    await expect(d.page.locator('.dot-sheet')).toContainText('Tap to pick a color for this space')
+    await expect(d.page.locator('.pad-knob')).toHaveCount(0)
+    await expect(d.page.getByLabel('Remove color')).toBeDisabled()
+  }
+  await show()
+  const p = d.page
+  const slider = p.getByRole('slider', { name: 'Intensity' })
+  await p.getByRole('button', { name: 'Light', exact: true }).click()
+  await expect(slider).toHaveAttribute('aria-valuenow', '50')
+  await p.getByRole('button', { name: 'Dark', exact: true }).click()
+  await expect(slider).toHaveAttribute('aria-valuenow', '80')
+  await p.getByLabel('Preset 1').click()
+  await expect(p.locator('.pad-knob')).toHaveCount(1)
+  await p.keyboard.press('ControlOrMeta+z')
+  await expect(p.locator('.pad-knob')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.theme-editor')).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].theme).toMatchObject(original)
+  await d.restart()
+  await show()
+  await d.page.getByLabel('Add color').click()
+  await expect(d.page.locator('.pad-knob')).toHaveCount(1)
+  await d.page.getByLabel('Remove color').click()
+  await d.page.getByRole('button', { name: 'Light', exact: true }).click()
+  const reset = d.page.getByRole('slider', { name: 'Intensity' })
+  await expect(reset).toHaveAttribute('aria-valuenow', '50')
+  await reset.press('End')
+  await reset.press('Shift+ArrowLeft')
+  await reset.press('Shift+ArrowLeft')
+  await expect(reset).toHaveAttribute('aria-valuenow', '80')
+  await d.page.keyboard.press('Escape')
+  await expect(d.page.locator('.theme-editor')).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].theme).toMatchObject({ colors: [], intensity: 0.8, grain: 0 })
+  await d.restart()
+  await show()
+  await expect(d.page.getByRole('slider', { name: 'Intensity' })).toHaveAttribute('aria-valuenow', '80')
+})

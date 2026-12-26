@@ -4,7 +4,7 @@ import { readArcTheme, readLocalTheme } from '../../src/shared/arcFormat'
 import { switcherHighlight } from '../../src/shared/switcher'
 import { siteThemeCSS } from '../../src/shared/siteTheme'
 import { parseImport, importPlan } from '../../src/shared/transfer'
-import { emptyTheme, themeValues } from '../../src/shared/themes'
+import { emptyTheme, themeStops, themeValues } from '../../src/shared/themes'
 import { createWorkspace, validateWorkspace } from '../../src/shared/workspace'
 
 const rgb = (red: number, green: number, blue: number, alpha = 1) => ({
@@ -151,4 +151,61 @@ test('translucency and text appearance on a dark Mac stay independent after a ro
   assert.ok(Math.abs(grey(parked['--gradient']) - 72) < 1)
   assert.ok(Math.abs(grey(parked['--floating-gradient']) - 27) < 1)
   assert.ok(Math.abs(grey(sample(theme, true).style['--floating-gradient']) - 29) < 1)
+})
+
+test('the appearance-based default stores paint for both backdrops but no editable colors', () => {
+  const byte = (r: number, g: number, b: number) => rgb(r / 255, g / 255, b / 255)
+  const half = (light: boolean) => ({
+    isVibrant: false,
+    style: {
+      color: {
+        _0: {
+          blendedGradient: {
+            _0: {
+              baseColors: light
+                ? [byte(200, 202, 255), byte(255, 229, 229)]
+                : [byte(1, 2, 31), byte(26, 0, 31)],
+              modifiers: { intensityFactor: light ? 0.5 : 0.8, noiseFactor: 0 },
+            },
+          },
+        },
+      },
+    },
+  })
+  const theme = readArcTheme({
+    background: { appearanceBased: { _0: { light: half(true), dark: half(false) } } },
+    primaryColorPalette: {
+      _0: {
+        midTone: byte(131, 137, 259),
+        tintedLight: byte(237, 238, 255),
+        shaded: byte(49, 57, 255),
+        shadedDark: byte(31, 42, 255),
+      },
+    },
+  })!
+  assert.equal(theme.palette?.extended?.midTone?.[2], 259 / 255)
+  const saved = readLocalTheme(JSON.parse(JSON.stringify(theme)))!
+  for (const dark of [false, true]) {
+    const { empty, theme: fill, raw } = themeStops(saved, dark)
+    const fallback = themeStops(emptyTheme, dark)
+    assert.equal(empty, true)
+    assert.deepEqual(raw, fallback.raw)
+    assert.equal(fill.intensity, dark ? 0.8 : 0.5)
+    assert.equal(fill.intensity, fallback.theme.intensity)
+    assert.equal(fill.extended?.length, 2)
+    assert.equal(themeValues(saved, dark).style['--window-opacity'], 1)
+  }
+  assert.deepEqual(saved.colors, ['#c8caff', '#ffe5e5'])
+  assert.deepEqual(saved.darkFill?.colors, ['#01021f', '#1a001f'])
+  assert.equal(themeStops({ ...saved, darkFill: undefined }, false).empty, false)
+  assert.equal(
+    themeStops({ ...saved, darkFill: { ...saved.darkFill!, colors: ['#01021f', '#1a0020'] } }, true)
+      .empty,
+    false,
+  )
+  assert.equal(
+    themeStops({ ...saved, palette: { ...saved.palette!, midTone: '#8388ff' } }, false).empty,
+    false,
+  )
+  assert.equal(themeStops({ ...saved, colors: [...saved.colors, '#112233'] }, true).empty, false)
 })

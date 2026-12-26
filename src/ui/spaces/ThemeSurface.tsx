@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { ChevronLeft, ChevronRight, Minus, Moon, Plus, Sparkles, Sun } from 'lucide-react'
-import { nextTexture, textureStyle, themeStops } from '../../shared/themes'
+import { emptyTheme, nextTexture, textureStyle, themeStops } from '../../shared/themes'
 import { ThemeEdits, crossesMark, dialValue, wheelAdjustment } from './themeControls'
 import { springTiming } from '../../shared/spring'
 import type { Appearance, Theme, RGB } from '../../shared/types'
@@ -261,7 +261,7 @@ export function ThemeSurface({
 }: EditorProps) {
   const page = Number.isInteger(savedPage) && palettes[savedPage] ? savedPage : 0
   const [history] = useState(() => new ThemeEdits())
-  const fill = themeStops(value, global === 'auto' ? dark : global === 'dark').theme
+  const { theme: fill, empty } = themeStops(value, global === 'auto' ? dark : global === 'dark')
   function edit(next: Theme, control?: 'grain' | 'intensity') {
     if (history.record(value, next, control)) change(next)
   }
@@ -269,8 +269,21 @@ export function ThemeSurface({
     const before = fill[key]
     if (next === before) return
     if (crossesMark(key, before, next)) tick()
+    // Mark an explicit slider setting even at the default dark value.
+    const darkFill =
+      value.darkFill ??
+      (empty && key === 'intensity'
+        ? {
+            colors: [],
+            angle: value.angle,
+            accent: value.accent,
+            grain: value.grain,
+            overlay: value.overlay,
+            intensity: next,
+          }
+        : undefined)
     edit(
-      { ...value, [key]: next, darkFill: value.darkFill && { ...value.darkFill, [key]: next } },
+      { ...value, [key]: next, darkFill: darkFill && { ...darkFill, [key]: next } },
       wheel ? key : undefined,
     )
   }
@@ -283,11 +296,11 @@ export function ThemeSurface({
   const dragging = useRef<
     { index: number; dx: number; dy: number; base: string; precise?: RGB } | undefined
   >(undefined)
-  const colors = value.colors
+  const colors = empty ? [] : value.colors
   const count = colors.length
   const chosen = colors[0] || '#6cbad9'
   const wheel = value.wheel ?? 'analogous'
-  const primaryRGB = value.extended?.[0]
+  const primaryRGB = count ? value.extended?.[0] : undefined
   const points = colors.map((c, i) => padPoint(c, value.extended?.[i]))
   const left = detached ? 14 : clamp(x + 14, 8, innerWidth - 363)
   const top = detached ? 14 : clamp(y - 249, 14, Math.max(8, innerHeight - 522))
@@ -315,6 +328,7 @@ export function ThemeSurface({
     { colors: list, extended }: Pick<Theme, 'colors' | 'extended'>,
     arrangement = wheel,
   ) {
+    if (!list.length) return edit(emptyTheme)
     edit({
       ...value,
       grain: fill.grain,
@@ -325,12 +339,12 @@ export function ThemeSurface({
       darkFill: undefined,
       palette: undefined,
       semantic: undefined,
-      material: list.length ? 'light' : undefined,
+      material: 'light',
       contentAppearance: undefined,
-      vibrant: !!list.length,
+      vibrant: true,
       angle: 135,
       wheel: arrangement,
-      accent: paletteAccent(list[0] ?? '#8389ff', extended?.[0]),
+      accent: paletteAccent(list[0], extended?.[0]),
     })
   }
   useLayoutEffect(() => {

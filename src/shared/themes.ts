@@ -192,6 +192,23 @@ function gradient(colors: string[], angle: number, overlay: boolean) {
     )
   return 'linear-gradient(' + axis + colors.join(',') + ' 76%)'
 }
+const defaultLight = ['#c8caff', '#ffe5e5']
+const defaultDark = ['#01021f', '#1a001f']
+function matchesStops(fill: ThemeFill, stops: string[]) {
+  return fill.colors.length === stops.length && fill.colors.every((c, i) => c.toLowerCase() === stops[i])
+}
+
+// Arc can also serialize its unpicked backdrop as an appearanceBased
+// pair. Neither half represents editable dots. Keep both sets of precise
+// channels, textures and palette entries intact for painting and undo.
+function defaultPair(source: Theme) {
+  return (
+    !!source.darkFill &&
+    (!source.palette || source.palette.midTone.toLowerCase() === '#8389ff') &&
+    matchesStops(source, defaultLight) &&
+    matchesStops(source.darkFill, defaultDark)
+  )
+}
 export function themeStops(source: Theme, isDark: boolean) {
   const dark = source.appearance === 'auto' ? isDark : source.appearance === 'dark'
   const theme =
@@ -203,8 +220,12 @@ export function themeStops(source: Theme, isDark: boolean) {
           overlay: source.darkFill.overlay,
         }
       : source
-  const empty = !theme.colors.length
-  const raw = empty ? (dark ? ['#01021f', '#1a001f'] : ['#c8caff', '#ffe5e5']) : theme.colors
+  const empty = !theme.colors.length || defaultPair(source)
+  const raw = theme.colors.length ? theme.colors : [...(dark ? defaultDark : defaultLight)]
+  // An absent windowTheme stores no light setting. Its two slider
+  // positions are 50% and 80% until the user supplies an explicit value.
+  if (!dark && !source.darkFill && !theme.colors.length && theme.intensity === emptyTheme.intensity)
+    return { dark, theme: { ...theme, intensity: 0.5 }, empty, raw }
   return { dark, theme, empty, raw }
 }
 export function themeValues(source: Theme, isDark: boolean, env: Environment = {}) {
@@ -217,7 +238,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const preset = !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
   const glass = themeGround(mode, raw.length === 1, dark, env)
   const base = empty ? flat(dark ? 94 : 241) : glass
-  const alpha = solidAlpha(empty && !dark ? 0.5 : theme.intensity)
+  const alpha = solidAlpha(theme.intensity)
   // Keep the launch palettes' illustrated stops. Custom picks, including
   // pale colors on Dark, retain their own hue in either appearance.
   const samples = keys.map((c) => materialChannels(c, alpha, base, 127.5))
@@ -264,7 +285,8 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
           return precision[i] ? cssRGB(color) : hexColor(color)
         })
       : painted
-  const tones = theme.palette ?? primaryPalette(theme.colors[0], precision[0])
+  const tones =
+    theme.palette ?? (empty ? primaryPalette() : primaryPalette(theme.colors[0], precision[0]))
   // Developer Mode always uses the dark palette. Composite over black
   // before gamut mapping so out-of-range keys keep their full saturation.
   const focus = readRGBA(theme.semantic?.dark?.focus)
