@@ -292,11 +292,17 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const focus = readRGBA(theme.semantic?.dark?.focus)
   const developerFill = focus && cssRGB([focus[0] * focus[3], focus[1] * focus[3], focus[2] * focus[3]])
   const accent = lightInk ? mix(theme.accent, '#ffffff', 0.56) : theme.accent
-  // Neutral dark Spaces use a fixed gray title even when their window
-  // loses focus. Preserve the lighter titles on colored backgrounds.
-  const channels = rgb(raw[0])
-  const spread = Math.max(...channels) - Math.min(...channels)
-  const title = lightInk ? mix('#e0e0e0', '#fcfcff', Math.min(1, spread / 18)) : 'var(--ink)'
+  // A Space's dark title is white with 15% of its deepest tone. The
+  // light title uses 30% over black. Carry extended channels through the
+  // mix, and let the saved semantic palette take precedence on import.
+  const deep = matchingRGB(tones.shadedDark, tones.extended?.shadedDark) ?? components(tones.shadedDark)
+  // Older illustrated neutral themes contain only the visible backdrop.
+  // Keep the measured gray title for these instead of treating gray
+  // wallpaper as a source of chromatic information.
+  const neutral = preset && !theme.palette && lightInk && deep[0] === deep[1] && deep[1] === deep[2]
+  const title =
+    semanticColor(theme, lightInk, 'title') ??
+    (neutral ? '#e0e0e0' : cssRGB(deep.map((v) => (lightInk ? 0.85 + 0.15 * v : 0.3 * v)) as RGB))
   return {
     dark,
     lightInk,

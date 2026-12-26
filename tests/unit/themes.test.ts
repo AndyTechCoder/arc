@@ -102,3 +102,31 @@ test('a preset flattens over the actual desktop ground even with a different pag
   }
   assert.notEqual(inactive['--base'], lightDesktop['--base'])
 })
+
+test('sidebar titles keep the primary tone in both appearances, including extended blue', () => {
+  const title = (source: typeof emptyTheme, dark: boolean) =>
+    themeValues(source, dark).style['--tab-ink']
+  assert.equal(title(emptyTheme, true), 'color(srgb 0.86823529 0.87470588 1.00411765)')
+  assert.equal(title(emptyTheme, false), 'color(srgb 0.03647059 0.04941176 0.30823529)')
+  const gray = { ...emptyTheme, colors: ['#333333'], appearance: 'dark' as const }
+  assert.equal(title(gray, true), '#e0e0e0')
+  assert.equal(
+    title({ ...gray, palette: primaryPalette('#333333') }, true),
+    'color(srgb 0.88 0.88 0.88)',
+  )
+  const deep = themeValues({ ...gray, palette: primaryPalette() }, true, { focused: false })
+  assert.equal(deep.style['--tab-ink'], title(emptyTheme, true))
+})
+
+test('custom title colors from Arc follow the content appearance rather than the system', () => {
+  const base: typeof emptyTheme = {
+    ...emptyTheme,
+    colors: ['#17172b'],
+    material: 'light',
+    semantic: { light: { title: [0.2, 0.13, 0.02, 1] }, dark: { title: [0.97, 0.91, 1.015, 0.95] } },
+  }
+  const dark = themeValues({ ...base, contentAppearance: 'dark' }, false)
+  const light = themeValues({ ...base, contentAppearance: 'light' }, true)
+  assert.equal(dark.style['--tab-ink'], 'color(srgb 0.97 0.91 1.015 / 0.95)')
+  assert.equal(light.style['--tab-ink'], 'color(srgb 0.2 0.13 0.02)')
+})

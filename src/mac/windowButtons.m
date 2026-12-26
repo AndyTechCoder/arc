@@ -19,12 +19,12 @@ typedef struct {
 static void drawQuietButton(CGContextRef context, CGPoint center, int index,
                             BOOL lightInk, BOOL active, BOOL retina) {
   static const ArcButtonStop standard[] = {
-    {5.25, 0.30, 0,    0.30},
-    {5.70, 0.29, 0.18, 0.23},
-    {6.05, 0.28, 0.38, 0.17},
-    {6.50, 0.25, 0.62, 0.09},
-    {7.05, 0.13, 0.68, 0.03},
-    {7.65, 0,    0.68, 0},
+    {5.25, 0.300, 0,    0.308},
+    {5.70, 0.300, 0.16, 0.230},
+    {6.05, 0.300, 0.39, 0.170},
+    {6.50, 0.282, 0.61, 0.090},
+    {7.05, 0.146, 0.66, 0.030},
+    {7.70, 0,     0.66, 0},
   };
   static const ArcButtonStop highDensity[] = {
     {5.50, 0.30, 0,    0.30},
@@ -35,9 +35,15 @@ static void drawQuietButton(CGContextRef context, CGPoint center, int index,
     {6.90, 0.28, 0.80, 0.03},
     {7.30, 0,    0.80, 0},
   };
-  static const CGFloat hues[3][3] = {
+  // A standard-density outline has a different blended hue from a
+  // two-pixel rim, especially on the zoom button.
+  static const CGFloat standardHues[3][3] = {
+    {1, 0.32, 0.24}, {1, 0.80, 0.02}, {0.38, 0.80, 0.05}
+  };
+  static const CGFloat highDensityHues[3][3] = {
     {1, 0.26, 0.24}, {1, 0.81, 0}, {0.22, 0.81, 0.24}
   };
+  const CGFloat *hue = retina ? highDensityHues[index] : standardHues[index];
   const ArcButtonStop *stops = retina ? highDensity : standard;
   size_t count = (retina ? sizeof(highDensity) : sizeof(standard)) / sizeof(ArcButtonStop);
   CGFloat outer = stops[count - 1].radius;
@@ -47,7 +53,7 @@ static void drawQuietButton(CGContextRef context, CGPoint center, int index,
     locations[j] = stop.radius / outer;
     CGFloat mix = active ? stop.tint : 0;
     for (int c = 0; c < 3; ++c) {
-      colors[4 * j + c] = (lightInk ? 1 - mix : 0) + mix * hues[index][c];
+      colors[4 * j + c] = (lightInk ? 1 - mix : 0) + mix * hue[c];
     }
     colors[4 * j + 3] = (active ? stop.alpha : stop.inactiveAlpha) * (lightInk ? 1 : 1.0 / 3);
   }
