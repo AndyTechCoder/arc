@@ -306,7 +306,7 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
     if (!win.isVisible || win.frame.size.width < 50 || win.frame.size.height < 25) continue;
     [result addObject:@{@"kind": NSStringFromClass(win.class), @"level": @(win.level),
         @"id": @(win.windowNumber), @"parent": @(win.parentWindow.windowNumber),
-        @"nonactivating": @((win.styleMask & NSWindowStyleMaskNonactivatingPanel) != 0),
+        @"nonactivating": @((BOOL)((win.styleMask & NSWindowStyleMaskNonactivatingPanel) != 0)),
         @"shadow": @(win.hasShadow), @"width": @(win.frame.size.width), @"height": @(win.frame.size.height),
         @"x": @(win.frame.origin.x), @"y": @(win.frame.origin.y)}];
   }
