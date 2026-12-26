@@ -55,6 +55,7 @@ function Frame({
   const fullscreen = useUI((s) => s.mediaFullscreen)
   const little = useUI((s) => s.options.mode === 'little')
   const dev = useUI((s) => !peek && developer(page, s))
+  const elsewhere = useUI((s) => s.awake[page.id]?.elsewhere)
   const showToolbar = useUI(
     (s) =>
       usesToolbar(s) || (s.libraryPreview?.section === 'archive' && s.libraryPreview.id === page.id),
@@ -71,9 +72,10 @@ function Frame({
     active ? 'active' : '',
     peek ? 'peek' : '',
     dev ? 'dev' : '',
+    elsewhere ? 'inactive-page' : '',
   ].join(' ')
   function activate(e: PointerEvent<HTMLElement>) {
-    if (!split) return
+    if (!split || elsewhere) return
     update((s) => {
       const tab = current(s).tab
       if (tab) changeActivePage(s, tab, page.id)

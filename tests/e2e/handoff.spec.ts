@@ -1,11 +1,12 @@
 import { test, expect, primary, type Desktop } from './browser'
 import type { Page } from 'playwright'
-import { applicationAction, focusNativeWindow as focus } from './nativeMenu'
+import { applicationAction, focusNativeWindow as focus, pick } from './nativeMenu'
+import { windowPixel } from './windowCapture'
 
 async function title(page: Page) {
   return page
     .locator('.page-frame.active.visible webview')
-    .evaluate((el: Electron.WebviewTag) => el.getTitle())
+    .evaluateAll((nodes) => (nodes[0] as Electron.WebviewTag | undefined)?.getTitle() ?? '')
     .catch(() => '')
 }
 test('two regular windows follow one tab through navigation, back and foreground changes', async ({
@@ -50,7 +51,18 @@ test('two regular windows follow one tab through navigation, back and foreground
   await frame.dispose()
   await b.locator('.side-row.tab').filter({ hasText: 'A postcard from Rome' }).click()
   await expect.poll(() => title(b)).toBe('A postcard from Rome')
-  await expect(a.locator('.elsewhere img')).toBeVisible()
+  const copy = a.locator('.page-frame.visible.inactive-page')
+  const still = copy.locator('.elsewhere img')
+  await expect(still).toBeVisible()
+  await expect(copy).toHaveCSS('opacity', '0.6')
+  await expect(still).toHaveCSS('filter', 'none')
+  await expect(still).toHaveCSS('object-fit', 'contain')
+  await expect(copy.locator('.dev-toolbar input')).toHaveValue(new URL(d.url).host)
+  await expect(copy.locator('.dev-toolbar')).toHaveAttribute('inert', '')
+  await expect(copy.locator('.dev-toolbar .ext-menu')).toHaveCount(0)
+  await expect
+    .poll(() => still.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(630)
   await expect(a.locator('webview')).toHaveCount(0)
   await expect(a.locator('.side-row.current')).toContainText('A postcard from Rome')
   await d.snap(info.outputPath('shared-tab.png'))
@@ -115,6 +127,94 @@ test('two regular windows follow one tab through navigation, back and foreground
       ),
     )
     .toBe(1)
+})
+
+test('a shared tab stays sharp at 60 percent over its Space and the first click only brings it back', async ({
+  desktop: d,
+}, info) => {
+  test.skip(
+    process.env.ARC_NATIVE_PAGES === '0',
+    'This checks a running document moved between windows.',
+  )
+  await d.skip()
+  const a = d.page
+  const area = await d.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+  const width = Math.max(590, Math.min(760, Math.floor(area.width / 2) - 5))
+  const height = Math.min(610, area.height - 25)
+  const left = await d.app.browserWindow(a)
+  await left.evaluate((win, rect) => win.setBounds(rect), { x: area.x, y: area.y, width, height })
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await a.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await a.getByRole('switch', { name: 'Developer Mode' }).click()
+  await a.keyboard.press('Escape')
+  await d.guestKey('D', [primary, 'shift'])
+  const url = a.locator('.normal-toolbar .toolbar-url')
+  await pick(d, url, ['Show Full URL'])
+  await expect(url).toContainText('/postcard')
+  await d.guest(`const target=document.createElement('a')
+    document.documentElement.style.overflow='hidden'
+    target.id='stripe'
+    target.href='/next'
+    target.style='position:fixed;inset:0;display:block;margin:0;background:linear-gradient(to right,#000 50%,#fff 50%)'
+    document.body.append(target)
+    true`)
+  const pending = d.app.waitForEvent('window')
+  await d.guestKey('N', [primary])
+  const b = await pending
+  await expect(b.locator('.command')).toBeVisible()
+  const right = await d.app.browserWindow(b)
+  await right.evaluate((win, rect) => win.setBounds(rect), {
+    x: area.x + area.width - width,
+    y: area.y,
+    width,
+    height: height - 78,
+  })
+  await focus(d, b)
+  await b.keyboard.press('Escape')
+  await expect(b.locator('.command')).toHaveCount(0)
+  await expect(b.locator('.app')).not.toHaveClass(/inactive/)
+  await expect.poll(() => b.evaluate(() => innerWidth)).toBe(width)
+  await b.locator('.side-row.tab').filter({ hasText: 'A postcard from Rome' }).click()
+  await expect.poll(() => title(b)).toBe('A postcard from Rome')
+  const still = a.locator('.elsewhere img')
+  await expect(still).toHaveAttribute('src', /^data:image\/png/)
+  await expect(url).toHaveText(new URL(d.url).host)
+  const bounds = (await still.boundingBox())!
+  const x = Math.floor(bounds.x + bounds.width / 2)
+  const y = Math.floor(bounds.y + bounds.height / 2)
+  await d.snap(info.outputPath('shared-still.png'))
+  const dark = await windowPixel(d, x - 8, y)
+  const light = await windowPixel(d, x + 8, y)
+  const contrast = light.map((v, i) => v - dark[i])
+  for (const delta of contrast) expect(Math.abs(delta - 153)).toBeLessThanOrEqual(4)
+  // Focus the window and deliver its first press to chrome in the same event
+  // turn. The link underneath is only live after the document has returned.
+  await d.app.evaluate(({ app }) => app.focus({ steal: true }))
+  await left.evaluate(
+    (win, { x, y }) => {
+      win.show()
+      win.focus()
+      for (const type of ['mouseDown', 'mouseUp'] as const)
+        win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 })
+    },
+    { x, y },
+  )
+  await expect
+    .poll(async () => ({
+      focused: await left.evaluate((w) => w.isFocused()),
+      selected: await title(a),
+      inactive: await b.locator('webview').count(),
+      away: await a.locator('.inactive-page').count(),
+    }))
+    .toEqual({ focused: true, selected: 'A postcard from Rome', inactive: 0, away: 0 })
+  await d.ready('A postcard from Rome')
+  await expect(url).toContainText('/postcard')
+  await expect(a.locator('.elsewhere')).toHaveCount(0)
+  await d.guestClick('#stripe')
+  await d.ready('Italian Gardens')
+  await left.dispose()
+  await right.dispose()
 })
 
 test('Chromium hands off an edited text field without putting it into the saved workspace', async ({
@@ -214,6 +314,13 @@ test('both split panes follow rapid focus changes and a history clear discards t
     )
     .toEqual(['Hotel de Russie', 'Italian Gardens'])
   await expect(a.locator('.elsewhere img')).toHaveCount(2)
+  const frame = { pageId: ids[0], profileId, url: tab.pages[0].url }
+  const read = (owner: Page, args: typeof frame) =>
+    owner.evaluate(async (source) => !!(await window.arc.request('sharedTabFrame', source)), args)
+  await expect.poll(() => read(a, frame)).toBe(true)
+  expect(await read(b, frame)).toBe(false)
+  expect(await read(a, { ...frame, url: d.url + 'unrelated' })).toBe(false)
+  expect(await read(a, { ...frame, profileId: 'wrong' })).toBe(false)
   await b.evaluate(
     (profileId) => window.arc.request('clear', { profileId, kinds: ['history'] }),
     profileId,

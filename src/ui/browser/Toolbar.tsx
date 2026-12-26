@@ -539,6 +539,7 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
 
 function DeveloperAddress({ page, profile }: { page: Page; profile: Profile }) {
   const overlay = useUI((s) => s.panel?.kind === 'bar' && s.panel.placement === 'developer')
+  const elsewhere = useUI((s) => s.awake[page.id]?.elsewhere)
   const [text, edit] = useState<string>()
   const [rows, list] = useState<HistoryEntry[]>([])
   const [highlight, choose] = useState(-1)
@@ -576,7 +577,7 @@ function DeveloperAddress({ page, profile }: { page: Page; profile: Profile }) {
         aria-autocomplete="list"
         spellCheck="false"
         autoComplete="off"
-        value={text ?? page.url}
+        value={elsewhere ? displayURL(page.url) : (text ?? page.url)}
         onFocus={(e) => {
           edit(page.url)
           e.currentTarget.select()
@@ -640,7 +641,7 @@ function BarAddress({
   peek?: boolean
   split?: boolean
 }) {
-  const full = useUI((s) => s.data.settings.fullURL)
+  const full = useUI((s) => s.data.settings.fullURL && !s.awake[page.id]?.elsewhere)
   const parsed = webURL(page.url)
   const tail =
     parsed && (peek || full)
@@ -706,9 +707,10 @@ export function PageToolbar({
   const s = useUI()
   const runtime = s.awake[page.id]
   const profile = s.data.profiles.find((p) => p.id === runtime?.profileId) ?? current(s).profile
-  const pins = profile.pinnedExtensions?.length ? (
-    <ToolbarPins key={profile.id} profile={profile} tabId={runtime?.guestId} />
-  ) : null
+  const pins =
+    !runtime?.elsewhere && profile.pinnedExtensions?.length ? (
+      <ToolbarPins key={profile.id} profile={profile} tabId={runtime?.guestId} />
+    ) : null
   const site = (e: MouseEvent) => present({ kind: 'site' }, e.currentTarget)
   const options = (
     <IconButton
@@ -733,7 +735,7 @@ export function PageToolbar({
   const Lock = secure ? LockKeyhole : LockKeyholeOpen
   if (dev)
     return (
-      <div className="page-toolbar dev-toolbar">
+      <div className="page-toolbar dev-toolbar" inert={runtime?.elsewhere}>
         <IconButton
           label="Site Settings"
           className="site-trigger"
@@ -797,16 +799,22 @@ export function PageToolbar({
         </IconButton>
         <i className="dev-rule dev-tools" />
         <TranslationButton page={page} activate={() => activate(page)} />
-        <IconButton label="Extensions Menu" className="ext-menu" onClick={site}>
-          <ExtensionsIcon />
-        </IconButton>
+        {!runtime?.elsewhere && (
+          <IconButton label="Extensions Menu" className="ext-menu" onClick={site}>
+            <ExtensionsIcon />
+          </IconButton>
+        )}
         {pins}
         {options}
         {close}
       </div>
     )
   return (
-    <div className="page-toolbar normal-toolbar" style={toolbarStyle(page.toolbarColor)}>
+    <div
+      className="page-toolbar normal-toolbar"
+      style={toolbarStyle(page.toolbarColor)}
+      inert={runtime?.elsewhere}
+    >
       <div className="toolbar-left">
         {s.layout.sidebarHidden && !split && (
           <IconButton label="Show Sidebar" onClick={() => execute('sidebar')}>

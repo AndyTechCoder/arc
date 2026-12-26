@@ -206,3 +206,60 @@ export async function previews(ctx: WindowContext, { ids, refreshVisible }: Requ
     }
   return previews
 }
+
+// A visible page shared between regular windows needs legible type at pane
+// size. Send one still directly to the other selected copy. Never put it in
+// the switcher's thumbnail cache or keep a feed of the owning window.
+export async function sharedTabFrame(ctx: WindowContext, { pageId, profileId, url }: Source) {
+  if (ctx.options.mode !== 'browser' || !webURL(url)) return
+  const entry = [...guests.values()].find(
+    (g) =>
+      g.source.pageId === pageId &&
+      g.source.profileId === profileId &&
+      g.context.store === ctx.store &&
+      g.context !== ctx &&
+      g.visible,
+  )
+  if (!entry) return
+  const { contents, context, epoch } = entry
+  const allowed = () => {
+    if (
+      entry.context !== context ||
+      context.options.mode !== 'browser' ||
+      ctx.window.isDestroyed() ||
+      context.window.isDestroyed() ||
+      entry.epoch !== epoch ||
+      !entry.visible ||
+      contents.isDestroyed() ||
+      contents.getURL() !== url ||
+      contents.isLoadingMainFrame()
+    )
+      return false
+    const active = ctx.state.activePageId
+    const tab = active && findPage(ctx.store.data, active)?.tab
+    return !!tab && tab.pages.some((page) => page.id === pageId) && valid(ctx, pageId, profileId, url)
+  }
+  if (!allowed()) return
+  try {
+    const frame = await paintedFrame(contents, allowed)
+    if (!allowed() || frame.isEmpty()) return
+    const { width, height } = frame.getSize()
+    if (!width || !height) return
+    // Keep fine text lossless at common laptop sizes. Bound the scratch
+    // bitmap and IPC size on external displays and ultrawide desktops.
+    const factor = Math.min(1, 3200 / width, 2400 / height)
+    const image =
+      factor < 1
+        ? frame.resize({
+            width: Math.max(1, Math.round(width * factor)),
+            height: Math.max(1, Math.round(height * factor)),
+            quality: 'best',
+          })
+        : frame
+    const lossless = width * height <= 2_500_000
+    return lossless ? image.toDataURL() : 'data:image/jpeg;base64,' + image.toJPEG(96).toString('base64')
+  } catch {
+    // A window can take the page back while the compositor is drawing.
+    return
+  }
+}

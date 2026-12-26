@@ -438,6 +438,7 @@ export interface Requests {
     { source: string; resumed: boolean; native?: import('./nativePage').PageKey } | null,
   ]
   canReclaim: [Requests['prepareGuest'][0], boolean]
+  sharedTabFrame: [Requests['prepareGuest'][0], string | undefined]
   cloneHistory: [{ profileId: ID; pages: { from: ID; to: ID }[] }, void]
   feedback: ['snap' | 'reorder' | 'createSpace' | 'theme', void]
   grip: [{ id: number; area?: import('./windowDrag').Grip }, void]

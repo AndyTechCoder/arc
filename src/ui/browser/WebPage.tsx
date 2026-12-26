@@ -824,24 +824,41 @@ function Elsewhere({
   const [image, show] = useState<{ url: string; data: string }>()
   useEffect(() => {
     let canceled = false
-    async function read() {
+    let detailed = false
+    async function read(full = false) {
+      if (canceled || detailed) return
+      if (full) {
+        const data = await request('sharedTabFrame', { pageId: id, profileId, url })
+        if (canceled || detailed) return
+        if (data) {
+          detailed = true
+          show({ url, data })
+          return
+        }
+      }
       const pictures = await request('previews', { ids: [id] })
-      if (!canceled && pictures[id]) show({ url, data: pictures[id] })
+      if (!canceled && !detailed && pictures[id])
+        show((last) => (last?.url === url ? last : { url, data: pictures[id] }))
     }
     void read()
-    const timer = setTimeout(read, 900)
+    // The destination still needs to attach and position the live page.
+    // Avoid a full-size read for brief focus changes while cycling windows.
+    const settle = !waiting ? setTimeout(() => void read(true), 120) : undefined
+    const timer = setTimeout(() => void read(!waiting), 900)
     const stop = window.arc.on('historyChanged', (target) => {
       if (target !== profileId) return
       canceled = true
+      clearTimeout(settle)
       clearTimeout(timer)
       show(undefined)
     })
     return () => {
       canceled = true
       stop()
+      clearTimeout(settle)
       clearTimeout(timer)
     }
-  }, [id, url, profileId])
+  }, [id, url, profileId, waiting])
   if (waiting && image?.url !== url) return null
   return (
     <div

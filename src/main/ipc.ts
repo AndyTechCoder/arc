@@ -122,7 +122,7 @@ import { showWelcome, hideWelcome } from './welcome'
 import { clearNavigation } from './navigationGuest'
 import { nativePage, nativeFind } from './nativePage'
 import { canReclaim } from './ownership'
-import { clearPreviews, previews } from './previews'
+import { clearPreviews, previews, sharedTabFrame } from './previews'
 import { taskRequest, openTaskManager } from './taskWindow'
 import { broadcast, send, windows, type WindowContext } from './windows'
 
@@ -616,6 +616,7 @@ export function serveIPC(
     previews,
     nativePage,
     canReclaim,
+    sharedTabFrame,
     chooseDocument,
     revealDocument,
     documentLocation,

@@ -1420,3 +1420,9 @@ The recording at 4.76 s in item 32 shows a crossed-out lock beside Insecure on l
 [The shortcut experiment on Arc 1.152](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) for [issue 2516](https://github.com/crabrowser/cra/issues/2516) reports a naming dialog followed by a folder at the end of Pinned, with selected rows in sidebar order or no children when only the active tab is open. The prompt string is also present in Arc 1.178.2. The sheet uses the existing rename layout. Exact dimensions of the folder variant remain unmeasured.
 
 The menu bar, shortcut, Command Bar and plus menu wait for Create. Cancel leaves the selection alone. Committing a group and naming it is one Undo step. The separate contextual New Folder with Items and subfolder actions retain inline naming.
+
+### 0.24.0 · One tab in two windows
+
+[The comparison in issue 2290](https://github.com/crabrowser/cra/issues/2290) and the December 22 observation of Arc 1.178.2 show the inactive window at 60% over its own Space. Both the toolbar and the page are dimmed. The address shows the host and the toolbar has no extension pins. Different window shapes leave dark margins in the inactive pane.
+
+The switcher thumbnail can fill the gap while the destination attaches the running document. After 120 ms the inactive pane requests a single full-size image from the same selected tab. Large captures are scaled within 3200 × 2400 and compressed. The two-window test uses a high-contrast live link, samples the two sides of the edge, then verifies that a press on the inactive copy just brings it forward and a second press follows the link.
