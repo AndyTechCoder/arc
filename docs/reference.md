@@ -1720,3 +1720,9 @@ The best combined trial for the two titles used a weight of 380, 0.0015 em of tr
 [Electron 45’s isolated mode](https://github.com/electron/electron/blob/v45.8.2/shell/browser/web_contents_zoom_controller.cc) separates the physical scale of one WebContents from the other pages of its host. The extension sees the requested factor in manual mode while the underlying page uses the Profile default. This also handles a nonstandard default such as 90%. Disabled mode locks the View and site controls, rejects extension changes to the factor and keeps following the Profile default. Leaving a temporary mode restores the existing site value or Boost. Disabling the extension releases its overrides.
 
 The native tests compare `devicePixelRatio`, the reported extension factors and the saved Profile exception. They exercise the foreground and background tabs together, a worker callback, consecutive settings and zoom requests, a real navigation, temporary changes during handoff and extension removal. The physical scale stays independent of whether a site has a saved exception.
+
+### 0.33.0 · Live tab state for extensions
+
+Chrome’s [`autoDiscardable` and `frozen` properties](https://developer.chrome.com/docs/extensions/reference/api/tabs#type-Tab) represent two separate states. A tab can be exempt from automatic unloading and still participate in resource controls. The recreation reports suspension once Chromium acknowledges it. The background test opens a real extension page, observes both transitions through `tabs.onUpdated`, checks `tabs.query({ frozen: true })` and verifies that the page resumes with its JavaScript and scroll position intact. The test substitutes CPU samples only.
+
+A call to `tabs.update` can change Memory Saver eligibility within the extension’s Profile. Updating a tab twice to the same value sends one change. The setting is kept on the running page. A sleeping pin has no live tab ID.

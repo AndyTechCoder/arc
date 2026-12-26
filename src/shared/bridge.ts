@@ -623,7 +623,9 @@ export interface Events {
     id: number
     fileURL?: string | null
     tabZoom?: import('./extensionZoom').TabZoom
+    autoDiscardable?: boolean
   }
+  tabRetention: { id: number; autoDiscardable: boolean }
   clearTabZoom: { id: number; owner: string }
   guestPopups: { pageId: ID; id: number; count: number }
   guestAudio: { pageId: ID; id: number; audible: boolean }

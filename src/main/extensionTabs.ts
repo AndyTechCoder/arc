@@ -2,6 +2,8 @@ import type { Session, WebContents } from 'electron'
 import type { Patch } from 'immer'
 import type { Requests } from '../shared/bridge'
 import { resetActionTab } from './extensionButtons'
+import { autoDiscardable } from './extensionRetention'
+import { backgroundFrozen } from './backgroundCPU'
 import { applyZoomMode, committedZoom } from './extensionZoom'
 import { zoomSettings } from '../shared/extensionZoom'
 import { guestPreferences } from './guestInfo'
@@ -88,7 +90,14 @@ function apply(slot: Slot, details: object) {
     ? context.state.activePageId === pageId
     : extensionHost(ses)?.ctx?.store.getActiveTabFromWindow(context.window) === guest
   const highlighted = selectedPages(context)?.has(pageId) ?? active
-  Object.assign(details, { active, selected: active, highlighted, pinned })
+  Object.assign(details, {
+    active,
+    selected: active,
+    highlighted,
+    pinned,
+    autoDiscardable: autoDiscardable(guest),
+    frozen: backgroundFrozen(guest),
+  })
 }
 
 export function assignTabDetails(details: chrome.tabs.Tab, guest: WebContents) {

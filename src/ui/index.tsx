@@ -466,13 +466,22 @@ async function start() {
       if (live?.tabZoom?.owner === owner) delete live.tabZoom
     })
   })
-  on('guestReady', ({ pageId, profileId, id, fileURL, tabZoom }) => {
+  on('tabRetention', ({ id, autoDiscardable }) => {
+    const pageId = guestPageId(id)
+    if (!pageId) return
+    update((s) => {
+      const live = s.awake[pageId]
+      if (live?.guestId === id && !live.elsewhere) live.autoDiscardable = autoDiscardable
+    })
+  })
+  on('guestReady', ({ pageId, profileId, id, fileURL, tabZoom, autoDiscardable }) => {
     update((s) => {
       const runtime = s.awake[pageId]
       if (runtime && !runtime.elsewhere && runtime.profileId === profileId) {
         if (runtime.guestId !== id) {
           delete runtime.blockedPopups
           runtime.tabZoom = tabZoom
+          runtime.autoDiscardable = autoDiscardable
         }
         runtime.guestId = id
         if (fileURL && localFile(runtime.initialURL)) runtime.fileURL = fileURL

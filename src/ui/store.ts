@@ -130,6 +130,7 @@ export type Panel =
 export interface GuestState {
   profileId: ID
   tabZoom?: import('../shared/extensionZoom').TabZoom
+  autoDiscardable?: boolean
   initialURL: string
   pendingVisit?: { url: string; kind: import('../shared/historyImport').VisitKind }
   fileURL?: string

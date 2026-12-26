@@ -5,6 +5,7 @@ import { uid } from '../shared/workspace'
 import { changeTabWindow, extensionInsertion } from './extensionTabs'
 import { bindTabMethods } from './extensionTabMethods'
 import { tabZoom } from './extensionZoom'
+import { setDiscardable, watchRetention } from './extensionRetention'
 import {
   extensionHost,
   handleBrowserRequest,
@@ -305,6 +306,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         )
       })
     })
+    watchRetention(ses)
     handleBrowserRequest(ses, 'tabs.update', async (original, event, first, second) => {
       const tab =
         typeof first === 'number' ? store.getTabById(first) : store.getActiveTabOfCurrentWindow()
@@ -312,11 +314,21 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
       const props = (typeof first === 'number' ? second : first) as
         chrome.tabs.UpdateProperties | undefined
       if (props?.url !== undefined && !validURL(props.url)) throw Error('This address cannot be opened.')
+      if (props?.autoDiscardable !== undefined && typeof props.autoDiscardable !== 'boolean')
+        throw Error('Expected a boolean autoDiscardable value.')
       if (typeof props?.highlighted === 'boolean') await highlight?.(tab, props.highlighted)
       const pin = typeof props?.pinned === 'boolean' ? props.pinned : undefined
       const mute = typeof props?.muted === 'boolean' ? props.muted : undefined
       if (pin !== undefined || mute !== undefined) await change(tab, { pinned: pin, muted: mute })
       if (tab.isDestroyed()) return
+      if (
+        typeof props?.autoDiscardable === 'boolean' &&
+        tab.session === ses &&
+        fromGuest(tab)?.shared === ctx.shared
+      ) {
+        const { id } = (event as { extension: Electron.Extension }).extension
+        if (ses.extensions.getExtension(id)) setDiscardable(tab, id, props.autoDiscardable)
+      }
       // The page applies the effective sound policy, including blocked
       // sites. Never override that decision with a direct unmute.
       return original(event, tab.id, { url: props?.url, active: props?.active === true })

@@ -1172,3 +1172,110 @@ test('a queued zoom change obeys the mode requested immediately before it', asyn
   })
   expect(result).toEqual({ locked: [true, false], free: [true, true], zoom: 1.5 })
 })
+
+test('autoDiscardable protects just one live tab from Memory Saver until the extension releases it', async ({
+  desktop: d,
+}) => {
+  const main = d.page
+  await main.clock.install({ time: Date.now() })
+  await main.reload()
+  const options = await notebook(d)
+  const id = await options.evaluate(async () => {
+    const [active] = await chrome.tabs.query({ active: true })
+    const flags: boolean[][] = []
+    chrome.tabs.onUpdated.addListener((tabId, changed, tab) => {
+      if (tabId === active.id && changed.autoDiscardable !== undefined)
+        flags.push([changed.autoDiscardable, tab.autoDiscardable])
+    })
+    Object.assign(globalThis, { flags })
+    return active.id!
+  })
+  const kept = () =>
+    options.evaluate(async () => (await chrome.tabs.query({ autoDiscardable: false })).map((t) => t.id))
+  const flags = () => options.evaluate(() => Reflect.get(globalThis, 'flags'))
+  const update = (autoDiscardable: boolean) =>
+    options.evaluate(
+      async ({ id, autoDiscardable }) =>
+        (await chrome.tabs.update(id, { autoDiscardable }))?.autoDiscardable,
+      { id, autoDiscardable },
+    )
+  expect(await kept()).toEqual([])
+  expect(await update(false)).toBe(false)
+  expect(await update(false)).toBe(false)
+  await expect.poll(kept).toEqual([id])
+  await expect.poll(flags).toEqual([[false, false]])
+  await focusNativeWindow(d, main)
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  expect(await kept()).toEqual([id])
+  await d.guest("window.liveNote='retained'")
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const count = () => options.evaluate(async () => (await chrome.tabs.query({})).length)
+  await expect.poll(count).toBe(3)
+  await main.clock.fastForward(31 * 60_000)
+  await expect.poll(count).toBe(2)
+  expect(await kept()).toEqual([id])
+  expect(
+    await d.app.evaluate(
+      ({ webContents }, id) => webContents.fromId(id)?.executeJavaScript('liveNote'),
+      id,
+    ),
+  ).toBe('retained')
+  expect(await update(true)).toBe(true)
+  await expect.poll(flags).toEqual([
+    [false, false],
+    [true, true],
+  ])
+  await expect.poll(kept).toEqual([])
+  await main.clock.fastForward(2 * 60_000)
+  await expect.poll(count).toBe(1)
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(3)
+})
+
+test('a live tab keeps its Memory Saver choice while changing windows and releases it on extension removal', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Live transfers require a native view')
+  const options = await notebook(d)
+  const main = d.page
+  await focusNativeWindow(d, main)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const id = await options.evaluate(async () => {
+    const [active] = await chrome.tabs.query({ active: true })
+    await new Promise<void>((resolve) =>
+      chrome.tabs.update(active.id!, { autoDiscardable: false }, () => resolve()),
+    )
+    return active.id!
+  })
+  const opening = d.app.waitForEvent('window')
+  await options.evaluate((tabId) => chrome.windows.create({ tabId }), id)
+  d.page = await opening
+  await d.ready('Italian Gardens')
+  await expect
+    .poll(() => options.evaluate(async (id) => (await chrome.tabs.get(id)).autoDiscardable, id))
+    .toBe(false)
+  const profileId = (await d.snapshot()).profiles[0].id
+  const ext = new URL(options.url()).hostname
+  await main.evaluate((args) => window.arc.request('extensions', { ...args, op: 'disable' }), {
+    profileId,
+    id: ext,
+  })
+  const next = await main.evaluate(
+    async (args) => {
+      await window.arc.request('extensions', { ...args, op: 'enable' })
+      await window.arc.request('extensions', { ...args, op: 'options' })
+      return args.id
+    },
+    { id: ext, profileId },
+  )
+  const reopened = () =>
+    d.app.windows().find((p) => p.url() === 'chrome-extension://' + next + '/options.html')
+  await expect.poll(() => !!reopened()).toBe(true)
+  await expect
+    .poll(() => reopened()?.evaluate(async (id) => (await chrome.tabs.get(id)).autoDiscardable, id))
+    .toBe(true)
+})
