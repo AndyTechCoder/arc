@@ -147,6 +147,7 @@ export interface GuestState {
   audible: boolean
   media?: MediaStatus
   mediaStarted?: number
+  waitingForPicture?: number
   playerDismissed?: boolean
   color?: string
   error?: { code: number; reason: string; url: string; exitCode?: number }

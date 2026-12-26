@@ -22,7 +22,8 @@
   width: 100%;
   flex: none;
   isolation: isolate;
-  transition: height 0.2s ease-out;
+  --player-motion: 200ms cubic-bezier(0.35, 1, 0.74, 0.965);
+  transition: height var(--player-motion);
   --panel-background: color-mix(in srgb, var(--tone-deep) 1%, white);
   --player-action: rgb(0 0 0 / 0.5);
   --player-text: rgb(0 0 0 / 0.85);
@@ -47,9 +48,9 @@
   background: var(--panel-background);
   color: var(--player-action);
   transition:
-    height 0.2s ease-out,
-    bottom 0.2s ease-out,
-    inset-inline 0.2s ease-out,
+    height var(--player-motion),
+    bottom var(--player-motion),
+    inset-inline var(--player-motion),
     opacity 0.2s ease-out;
   app-region: no-drag;
 }
@@ -70,20 +71,20 @@
   inset-inline: 10px 9.75px;
   height: 33px;
   transition:
-    bottom 0.2s ease-out,
+    bottom var(--player-motion),
     opacity 0.2s ease-out;
 }
 .track-title {
   padding-left: 4.5px;
   height: 32.5px;
-  bottom: 33px;
+  /* The title travels with the top edge, behind the stationary controls. */
+  top: 0.75px;
   opacity: 0;
-}
-.adjusting .track-title {
-  bottom: 66px;
+  transition: opacity 112ms cubic-bezier(0.28, 0.765, 0.2, 0.83);
 }
 .open .track-title {
   opacity: 1;
+  transition: opacity 200ms linear(0, 0.12 12.5%, 0.38 30%, 0.72 50%, 0.89 69%, 0.96 86%, 1);
 }
 .track-title > .truncate {
   color: var(--player-text);
@@ -131,7 +132,7 @@
 }
 .sidebar .mini-player .icon-btn {
   width: 24px;
-  height: 23px;
+  height: 24px;
   border-radius: 4px;
   color: inherit;
 }
@@ -155,7 +156,7 @@
   align-items: center;
   transition:
     opacity 0.2s ease-out,
-    bottom 0.2s ease-out;
+    bottom var(--player-motion);
 }
 @starting-style {
   .volume-drawer {

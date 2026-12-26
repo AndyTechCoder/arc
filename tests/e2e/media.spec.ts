@@ -122,6 +122,107 @@ test('the latest three media cards unfold upward and retain a paused session', a
   await expect(cards).toHaveCount(2)
 })
 
+test('a paused track stays on the shelf until I visit it and leave it paused', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await play(d)
+  const p = d.page
+  const card = p.locator('.mini-player')
+  await d.guest("document.querySelector('audio').pause()")
+  await start(d)
+  await expect(background(d)).toHaveCount(1)
+  await expect(card).toHaveCount(0)
+  await d.guest("document.querySelector('audio').play().then(()=>true)", '.page-frame.sleep webview')
+  await card.hover()
+  await card.getByLabel('Pause', { exact: true }).click()
+  await expect(card.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await card.getByLabel('Back to Tab').click()
+  await d.ready('Night Train')
+  expect(await d.guest("document.querySelector('audio').paused")).toBe(true)
+  await start(d)
+  await expect(background(d)).toHaveCount(1)
+  await expect(card).toHaveCount(0)
+})
+
+test('the Mini Player title follows the top edge and folds behind its fixed transport', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await play(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await start(d)
+  await p.mouse.move(660, 300)
+  const card = p.locator('.mini-player')
+  await expect.poll(async () => (await card.boundingBox())?.height).toBe(33)
+  await card.evaluate((el) => {
+    const title = el.querySelector('.track-title')!
+    const controls = el.querySelector('.playback-buttons')!
+    el.addEventListener('transitionrun', (e) => {
+      if (e.target !== el || !(e instanceof TransitionEvent) || e.propertyName !== 'height') return
+      const group = el.parentElement!
+      const expanding = group.classList.contains('open')
+      const motions = group
+        .getAnimations({ subtree: true })
+        .filter(
+          (a) =>
+            a instanceof CSSTransition &&
+            (a.transitionProperty === 'height' ||
+              (a.effect instanceof KeyframeEffect && a.effect.target === title)),
+        )
+      for (const motion of motions) motion.pause()
+      const points = [0, 25, 60, 100].map((ms) => {
+        for (const motion of motions) motion.currentTime = ms
+        const rect = el.getBoundingClientRect()
+        return {
+          height: rect.height,
+          offset: title.getBoundingClientRect().top - rect.top,
+          bottom: controls.getBoundingClientRect().bottom,
+          opacity: Number(getComputedStyle(title).opacity),
+        }
+      })
+      for (const motion of motions) motion.finish()
+      el.setAttribute(expanding ? 'data-unfold' : 'data-fold', JSON.stringify(points))
+    })
+  })
+  const sample = async (direction: string) => {
+    await expect(card).toHaveAttribute('data-' + direction, /height/)
+    const points = JSON.parse((await card.getAttribute('data-' + direction))!) as Array<{
+      height: number
+      offset: number
+      bottom: number
+      opacity: number
+    }>
+    for (const point of points) {
+      expect(point.offset).toBe(0.75)
+      expect(point.bottom).toBeCloseTo(590, 1)
+    }
+    return points
+  }
+  await card.hover()
+  const open = await sample('unfold')
+  expect(open[1].opacity).toBeCloseTo(0.12, 2)
+  expect(open[2].opacity).toBeCloseTo(0.38, 2)
+  expect(open[3].opacity).toBeCloseTo(0.72, 2)
+  expect(open[3].height).toBeGreaterThan(60)
+  expect(open[3].height).toBeLessThan(62)
+  await expect
+    .poll(() => card.getByLabel('Close Mini Player').boundingBox())
+    .toMatchObject({ width: 24, height: 24 })
+  await expect
+    .poll(() => card.getByLabel('Adjust Tab Volume').boundingBox())
+    .toMatchObject({ width: 24, height: 24 })
+  await d.snap(info.outputPath('player-expanded.png'))
+  await p.mouse.move(660, 300)
+  const closed = await sample('fold')
+  expect(closed[1].opacity).toBeLessThan(0.5)
+  expect(closed[1].opacity).toBeGreaterThan(0.3)
+  expect(closed[2].opacity).toBeLessThan(0.15)
+  expect(closed[3].opacity).toBeLessThan(0.07)
+  expect(closed[3].height).toBeCloseTo(98.5 - open[3].height, 1)
+})
+
 test('a short looping notification does not become a mini player', async ({ desktop: d }) => {
   await d.skip()
   await play(d, 'ding', 'Notification')
@@ -342,8 +443,24 @@ test('automatic picture in picture floats only the playing opted-out video and r
     window.changed = 0
     new MutationObserver(() => window.changed++).observe(idle, { attributes: true })
     true`)
+  await d.page.evaluate(() => {
+    new MutationObserver((changes, observer) => {
+      for (const change of changes) {
+        for (const item of change.addedNodes) {
+          if (
+            item instanceof Element &&
+            (item.matches('.mini-player') || item.querySelector('.mini-player'))
+          ) {
+            document.body.setAttribute('data-flash', 'true')
+            observer.disconnect()
+          }
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true })
+  })
   await start(d)
   await expect.poll(() => inPicture(d)).toBe(true)
+  await expect(d.page.locator('body')).not.toHaveAttribute('data-flash', 'true')
   const here = d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
   await here.click()
   await d.ready('Hotel de Russie')
@@ -353,7 +470,7 @@ test('automatic picture in picture floats only the playing opted-out video and r
   expect(await d.guest("document.querySelector('video').paused")).toBe(false)
   await d.guest("document.querySelector('video').pause(); true")
   await start(d)
-  await expect(d.page.locator('.mini-player')).toBeVisible()
+  await expect(d.page.locator('.mini-player')).toHaveCount(0)
   expect(await inPicture(d)).toBe(false)
   await here.click()
   await d.ready('Hotel de Russie')

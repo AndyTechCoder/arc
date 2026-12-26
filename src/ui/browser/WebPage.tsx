@@ -201,6 +201,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
         delete r.language
         delete r.media
         delete r.mediaStarted
+        delete r.waitingForPicture
         delete r.playerDismissed
         r.audible = false
       })
@@ -275,6 +276,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       delete r.resuming
       delete r.media
       delete r.mediaStarted
+      delete r.waitingForPicture
       delete r.language
       delete r.highlight
       r.error = {
@@ -392,10 +394,12 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
         break
       case 'media':
         change(id, (r) => {
-          if (value && (!r.media || (value.playing && !r.media.playing))) {
+          if (value?.playing && !r.media?.playing) {
             r.mediaStarted = performance.now()
             delete r.playerDismissed
           }
+          if (!value) delete r.mediaStarted
+          if (!value?.video || value.pip) delete r.waitingForPicture
           r.media = value ?? undefined
         })
         if (!value?.call && get().peekClose?.id === id && get().peekClose?.reason === 'call')
@@ -520,6 +524,20 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     }
   }, [visible, focused, elsewhere, id, runtime?.profileId, page?.url])
   const autoPip = settings.pictureInPicture && site?.pictureInPicture !== false
+  // A paused session can stay in a card once it has reached the shelf.
+  // Visiting the tab retires that card until playback starts again.
+  const media = runtime?.media
+  useLayoutEffect(() => {
+    if (!media || !visible) return
+    const wait = media.playing && media.video && !media.call && !media.pip && autoPip
+    change(id, (r) => {
+      if (!media.playing) delete r.mediaStarted
+      // Arm this while the tab is still visible. The first render of the
+      // next tab otherwise flashes a card before the PiP request even starts.
+      if (wait) r.waitingForPicture = performance.now()
+      else delete r.waitingForPicture
+    })
+  }, [id, visible, autoPip, media])
   const blockSound = site?.permissions?.sound ?? permissionDefault('sound', profile?.blockedPermissions)
   const muted = !!(page?.muted || site?.muted || blockSound === 'deny')
   const zoom = zoomForPage(profile, page, design)
@@ -617,7 +635,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
         visible,
       })
       .catch(() => {})
-    void request('guestInfo', {
+    const configured = request('guestInfo', {
       id: runtime.guestId,
       pinned,
       peekPage,
@@ -633,8 +651,26 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       defaultZoom: baseZoom,
       language: languageDocument ? { document: languageDocument, code: languageCode ?? '' } : undefined,
       ticket: runtime.ticket,
-    }).catch(() => {})
+    }).catch(() => false)
     if (Math.abs(view.getZoomFactor() - zoom) > 0.0001) view.setZoomFactor(zoom)
+    const waiting = get().awake[id]?.waitingForPicture
+    if (!visible && waiting !== undefined) {
+      const release = () => {
+        if (get().awake[id]?.waitingForPicture === waiting)
+          change(id, (r) => {
+            delete r.waitingForPicture
+          })
+      }
+      // A successful request is followed by enterpictureinpicture. A
+      // declined request can show the fallback immediately. Bound the wait
+      // for an unresponsive document or a missed browser event.
+      const timeout = setTimeout(release, 1200)
+      void configured.then((opened) => {
+        if (opened === false) release()
+      })
+      return () => clearTimeout(timeout)
+    }
+    return undefined
   }, [
     doc,
     runtime?.guestId,

@@ -1492,3 +1492,9 @@ A window reports the active page and its multi-selection to its own extension ho
 ### 0.26.0 · Do Not Track
 
 Arc 1.178.2’s English resources 5564–5567 show the label and confirmation explaining that sites can ignore the request. The importer reads the Boolean `enable_do_not_track` from the selected Profile’s Preferences, named by [Chromium’s kEnableDoNotTrack](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h). The network switch sends the header on HTTP and HTTPS. Electron does not expose Chromium’s matching renderer preference. A local HTTP test checks the actual header before and after confirmation, on a live document with a draft, in a different Profile, in a private window and after restart.
+
+### 0.26.0 · Mini Player playback and motion
+
+[The report](https://github.com/crabrowser/cra/issues/1818) distinguishes leaving an already-paused tab from pausing an existing player. A current player stays available when paused on the shelf. Returning to the source resets that eligibility. When a playing video leaves the foreground, the shelf waits for the automatic Picture in Picture decision, including for a video inside an accessible iframe.
+
+In the [Arc clip](https://github.com/user-attachments/assets/bf1a2c25-dd1f-4674-88d7-a6d074b19f1e), frames 32–43, 352–361 and 381–391 put the player’s top at y 95 folded and y 62 expanded. Fitting the presentation timestamps across the three movements gives a 200 ms height transition. The fixed lower row stays at y 112. The title’s baseline follows the upper edge and fades behind the controls. Title brightness reaches about 38% at 60 ms and 72% at 100 ms while opening, then drops to roughly a third within 35 ms of folding. The test samples the renderer’s live transitions in both directions.

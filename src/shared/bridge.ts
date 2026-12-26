@@ -468,7 +468,7 @@ export interface Requests {
       muted?: boolean
       ticket?: string
     },
-    void,
+    boolean | undefined,
   ]
   suggestion: [{ profileId: ID; query: string; engine: SearchEngine }, string[]]
   downloadPage: [import('./downloads').DownloadQuery, import('./downloads').DownloadPage]

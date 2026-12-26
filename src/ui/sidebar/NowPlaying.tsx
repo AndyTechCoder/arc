@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Mic, MicOff, PictureInPicture2, Video, VideoOff, X } from 'lucide-react'
+import { Mic, MicOff, Video, VideoOff } from 'lucide-react'
 import type { ID, Page } from '../../shared/types'
 import type { MediaStatus } from '../../shared/bridge'
 import { maxPlayers, playerStack, type PlaybackAction } from '../../shared/nowPlaying'
@@ -87,12 +87,12 @@ export function playersFor(s: BrowserState) {
   const { tab, profile } = current(s)
   const players: Player[] = []
   for (const [id, r] of Object.entries(s.awake)) {
+    if (r.mediaStarted === undefined || r.waitingForPicture !== undefined) continue
     if (!r.media || r.media.pip || r.elsewhere || r.profileId !== profile.id || r.playerDismissed)
       continue
     if (tab?.pages.some((p) => p.id === id) || id === s.peek?.id) continue
     const page = pageById(s, id)
-    if (page && findPage(s.data, id))
-      players.push({ page, media: r.media, started: r.mediaStarted ?? 0 })
+    if (page && findPage(s.data, id)) players.push({ page, media: r.media, started: r.mediaStarted })
   }
   return players.sort((a, b) => b.started - a.started).slice(0, maxPlayers)
 }
@@ -375,11 +375,33 @@ export function NowPlaying({ players }: { players: Player[] }) {
                     }).catch(notifyError)
                   }}
                 >
-                  <PictureInPicture2 size={16} />
+                  <svg
+                    width="16"
+                    height="14"
+                    viewBox="0 0 16 14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.15"
+                    aria-hidden
+                  >
+                    <path d="M6.5 9.6H2.05A1.5 1.5 0 0 1 .55 8.1V2.2A1.5 1.5 0 0 1 2.05.7h8.5a1.5 1.5 0 0 1 1.5 1.5v3.5" />
+                    <rect x="6.5" y="5.7" width="8.95" height="6.8" rx="1.4" />
+                  </svg>
                 </IconButton>
               )}
               <IconButton label="Close Mini Player" onClick={close}>
-                <X size={15} strokeWidth={2.25} />
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.52"
+                  strokeLinecap="round"
+                  aria-hidden
+                >
+                  <path d="m1.28 1.28 9.44 9.44m0-9.44-9.44 9.44" />
+                </svg>
               </IconButton>
             </div>
             <div className="playback-buttons">
