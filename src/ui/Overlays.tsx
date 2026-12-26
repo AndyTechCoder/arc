@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { createFolder } from './browser/actions'
 import { readArchive } from '../shared/archivePatches'
 import { DialogSheet } from './common/DialogSheet'
 import { CastDialog } from './browser/CastDialog'
@@ -30,6 +32,29 @@ import { current, hidePanel, irreversible, organize, useUI, type Panel } from '.
 import { CommandBar } from './command/CommandBar'
 import { closeTabs } from './browser/navigation'
 import { ExtensionMenu, ClearData } from './browser/Utility'
+
+function NewFolder({ panel }: { panel: Extract<Panel, { kind: 'newFolder' }> }) {
+  const [name, setName] = useState('')
+  const title = name.trim()
+  return (
+    <DialogSheet
+      variant="rename"
+      title="New Folder…"
+      action="Create"
+      disabled={!title}
+      onConfirm={() => createFolder(undefined, panel.ids, title)}
+    >
+      <input
+        aria-label="Folder name"
+        className="field"
+        placeholder="What are you organizing?"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        maxLength={300}
+      />
+    </DialogSheet>
+  )
+}
 
 function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
   function accept() {
@@ -95,6 +120,8 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
       return <RenameFavorite id={p.id} />
     case 'editPin':
       return <PinnedEditor id={p.id} />
+    case 'newFolder':
+      return <NewFolder panel={p} />
     case 'newSpace':
       return <NewSpace move={p.move} convert={p.convert} swipe={p.swipe} />
     case 'theme':

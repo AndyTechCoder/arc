@@ -198,15 +198,100 @@ test('Tabs menu groups selected folders and counts each contained link once', as
   await expect
     .poll(() => p.evaluate(() => window.arc.request('clipboard', {})))
     .toBe([d.url, d.url + 'next', d.url + 'postcard'].join('\n'))
+  const before = (await d.snapshot()).spaces[0].pinned
+  const dialog = p.getByRole('dialog', { name: 'New Folder…' })
+  const name = dialog.getByLabel('Folder name')
+  const create = dialog.getByRole('button', { name: 'Create', exact: true })
   await menu(d, 'newFolder')
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAttribute('placeholder', 'What are you organizing?')
+  await name.fill('   ')
+  await expect(create).toBeDisabled()
+  await name.fill('Unfinished')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].pinned).toEqual(before)
+  await expect.poll(selected).toEqual([hotel, trip])
+  await menu(d, 'newFolder')
+  await expect(name).toHaveValue('')
+  await name.fill('  Italy  ')
+  await name.press('Enter')
+  await expect(dialog).toHaveCount(0)
   await expect
     .poll(async () => {
       const data = await d.snapshot()
       return data.spaces[0].pinned.map((id) => data.items[id])
     })
-    .toContainEqual(expect.objectContaining({ kind: 'folder', children: [hotel, trip] }))
+    .toContainEqual(expect.objectContaining({ kind: 'folder', name: 'Italy', children: [hotel, trip] }))
+  const updated = await d.snapshot()
+  expect(updated.items[updated.spaces[0].pinned.at(-1)!]).toMatchObject({ name: 'Italy' })
   expect((await d.snapshot()).items[trip]).toMatchObject({ children: sites })
   await expect.poll(() => command(d, 'newFolder')).toEqual(['New Folder…', true])
+  await p.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await expect.poll(async () => (await d.snapshot()).spaces[0].pinned).toEqual(before)
+})
+
+test('the New Folder shortcut and Command Bar wait for a name and leave the lone active tab in place', async ({
+  desktop: d,
+}, info) => {
+  const { p, hotel } = await itinerary(d)
+  const before = (await d.snapshot()).spaces[0]
+  const dialog = p.getByRole('dialog', { name: 'New Folder…' })
+  const field = dialog.getByLabel('Folder name')
+  await p.keyboard.press(mod + '+Alt+Shift+n')
+  await expect(field).toBeFocused()
+  await d.snap(info.outputPath('new-folder.png'))
+  expect((await d.snapshot()).spaces[0].pinned).toEqual(before.pinned)
+  await field.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await p.keyboard.press(mod + '+t')
+  await p.locator('.command input').fill('/ New Folder')
+  await p.locator('.command').getByText('New Folder…', { exact: true }).first().click()
+  await expect(field).toBeFocused()
+  await field.fill('Reading')
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect
+    .poll(async () => (await d.snapshot()).spaces[0].pinned.length)
+    .toBe(before.pinned.length + 1)
+  const {
+    items,
+    spaces: [space],
+  } = await d.snapshot()
+  expect(space.pinned.slice(0, -1)).toEqual(before.pinned)
+  expect(space.activeId).toBe(hotel)
+  expect(items[space.pinned.at(-1)!]).toMatchObject({ kind: 'folder', name: 'Reading', children: [] })
+  await expect(p.getByLabel('Folder name')).toHaveCount(0)
+})
+
+test('New Folder collects Today tabs in sidebar order and keeps the open document live through Undo', async ({
+  desktop: d,
+}) => {
+  const { p, row, selected, today } = await itinerary(d)
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  const before = (await d.snapshot()).spaces[0]
+  const [added] = before.today
+  expect(before.today).toEqual([added, today])
+  await row(today).click()
+  await expect(row(today)).toHaveClass(/current/)
+  await d.guest('window.documentMarker=29')
+  await row(added).click({ modifiers: [mod] })
+  await expect.poll(selected).toEqual(before.today)
+  await p.keyboard.press(mod + '+Alt+Shift+n')
+  const field = p.getByRole('dialog', { name: 'New Folder…' }).getByLabel('Folder name')
+  await field.fill('Next time')
+  await field.press('Enter')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual([])
+  const data = await d.snapshot()
+  const folder = data.spaces[0].pinned.at(-1)!
+  expect(data.items[folder]).toMatchObject({ name: 'Next time', children: before.today })
+  expect(data.spaces[0].activeId).toBe(today)
+  expect(await d.guest('window.documentMarker')).toBe(29)
+  await p.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual(before.today)
+  expect((await d.snapshot()).items[folder]).toBeUndefined()
+  expect(await d.guest('window.documentMarker')).toBe(29)
 })
 
 test('Tabs menu and shortcut pin and unpin a selection in one undoable move', async ({ desktop: d }) => {

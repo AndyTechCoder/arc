@@ -187,14 +187,14 @@ export async function copyPages(pages: Page[], mode = 'copy') {
   return copyText(links.join('\n'), label, !local && single && mode === 'copy' ? links[0] : undefined)
 }
 
-export function createFolder(position?: Position, ids = get().multi) {
+export function createFolder(position?: Position, ids = get().multi, name?: string) {
   const spaceId = get().spaceId
   organize('New Folder', (s) => {
     hidePanel(s)
-    const id = makeFolder(s.data, position ?? { spaceId, zone: 'pinned' }, 'Untitled', ids)
+    const id = makeFolder(s.data, position ?? { spaceId, zone: 'pinned' }, name, ids)
     if (id) {
       revealItem(s, id)
-      s.editing = { id, fresh: true }
+      if (!name) s.editing = { id, fresh: true }
     }
     s.multi = []
   })
@@ -747,7 +747,7 @@ export function execute(binding: string) {
       )
       break
     case 'newFolder':
-      createFolder()
+      present({ kind: 'newFolder', spaceId: space.id, profileId: space.profileId, ids: state.multi })
       break
     case 'collapseFolders':
     case 'expandFolders':

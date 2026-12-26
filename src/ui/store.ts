@@ -80,6 +80,7 @@ export type Panel =
   | { kind: 'site'; cycle?: number; released?: boolean; details?: boolean }
   | { kind: 'theme'; spaceId: ID }
   | { kind: 'newSpace'; move?: ID[]; convert?: ID; swipe?: number }
+  | { kind: 'newFolder'; spaceId: ID; profileId: ID; ids: ID[] }
   | { kind: 'editPin'; id: ID }
   | { kind: 'renameFavorite'; id: ID }
   | { kind: 'gift' }
@@ -460,6 +461,17 @@ function reconcile(s: BrowserState) {
     if (s.multi.some((id) => !members.has(id))) s.multi = s.multi.filter((id) => members.has(id))
   }
   if (s.multiAnchor && !s.multi.includes(s.multiAnchor)) s.multiAnchor = undefined
+  // A second window can move or archive the picked items while the name
+  // sheet is open. Never group a partial selection or move it across Profiles.
+  const sheet = s.panel
+  if (
+    sheet?.kind === 'newFolder' &&
+    (sheet.spaceId !== space.id ||
+      sheet.profileId !== profile.id ||
+      sheet.ids.length !== s.multi.length ||
+      sheet.ids.some((id, i) => s.multi[i] !== id))
+  )
+    hidePanel(s)
   const selectedId = s.selected[space.id]
   if (selectedId && (!tabInSpace(data, space, selectedId) || tabById(data, selectedId)?.sleeping))
     s.selected[space.id] = space.activeId

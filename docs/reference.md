@@ -1414,3 +1414,9 @@ Shuffle can change both color handles, inversion, the three advanced sliders, fo
 [Items 31 and 32](https://github.com/crabrowser/cra/issues/2320) show a playing video with an inline-only hint floating after a tab change and returning inline on selection. A paused player stays in the page. Only the automatically opened player closes on return. A manual request is independent of the site's automatic setting. The site’s document permissions policy still applies.
 
 The recording at 4.76 s in item 32 shows a crossed-out lock beside Insecure on loopback HTTP. The footer button spans approximately 92 × 32 pt when normalized to the 236 pt card. HTTP omits the 43 pt Automatic Picture-In-Picture row. As a compatibility exception here, a saved origin preference is still editable. HTTPS changes Allowed to Blocked in place and retains it per Profile and origin. The local browser tests compare two HTTPS origins served entirely in the test Profile, a loopback server and a nested frame with Picture in Picture denied by its owner.
+
+### 0.24.0 · New Folder command
+
+[The shortcut experiment on Arc 1.152](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) for [issue 2516](https://github.com/crabrowser/cra/issues/2516) reports a naming dialog followed by a folder at the end of Pinned, with selected rows in sidebar order or no children when only the active tab is open. The prompt string is also present in Arc 1.178.2. The sheet uses the existing rename layout. Exact dimensions of the folder variant remain unmeasured.
+
+The menu bar, shortcut, Command Bar and plus menu wait for Create. Cancel leaves the selection alone. Committing a group and naming it is one Undo step. The separate contextual New Folder with Items and subfolder actions retain inline naming.
