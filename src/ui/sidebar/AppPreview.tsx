@@ -124,10 +124,8 @@ export function PreviewAction({
       {children ?? (
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
           <path
-            d="M2.125 8h10.15M7.2 2.925v10.15"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
+            fill="currentColor"
+            d="M2.04 6.75h4.21V2.585a0.95 0.95 0 0 1 1.9 0v4.165h4.21a0.95 0.95 0 0 1 0 1.9H8.15v4.165a0.95 0.95 0 0 1-1.9 0V8.65H2.04a0.95 0.95 0 0 1 0-1.9Z"
           />
         </svg>
       )}
