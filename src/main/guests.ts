@@ -34,6 +34,7 @@ import {
   extensionDocumentURL,
 } from './extensionDocuments'
 import { documentURL, secureWebOrigin, webURL } from '../shared/urls'
+import { extensionBlock, updateGuestSound } from './extensionLimits'
 import { checkSiteGrants, popupRule } from '../shared/permissions'
 import { popupGesture, takePopupGesture, watchPopups, recordPopup, refreshBlockedPopups } from './popups'
 import { filePartition, localFile } from '../shared/localFile'
@@ -109,8 +110,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   if (!guest) return
   const prior = guestPreferences.get(settings.id)
   if (settings.active && !prior?.active) selectGuest(guest)
-  if (settings.muted !== undefined && settings.muted !== guest.audioMuted)
-    guest.setAudioMuted(settings.muted)
+  if (settings.muted !== undefined) updateGuestSound(guest, settings.muted)
   configureExtensionTab(guest, settings)
   if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
   let automaticVideo: Promise<boolean> | undefined
@@ -287,7 +287,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     const popup = features && disposition === 'new-window'
     const profile = source && ctx.shared.data.profiles.find((p) => p.id === source.profileId)
     const site = webURL(guest.getURL())?.origin
-    const grant = popupRule(profile, site)
+    const grant = extensionBlock(guest.session, site, 'popups') ? 'deny' : popupRule(profile, site)
     const floating = picture(details)
     // An automatic call has its own single-use media permission. An
     // explicit site restriction on separate windows still takes precedence.
@@ -639,7 +639,12 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       const origin = secureWebOrigin(guest.getURL())
       if (!origin || secureWebOrigin(guest.mainFrame.url) !== origin) return
       const profile = ctx.shared.data.profiles.find((p) => p.id === launch.profileId)
-      if (!profile || !checkSiteGrants(profile, origin, ['notifications']).allowed) return
+      if (
+        !profile ||
+        extensionBlock(guest.session, origin, 'notifications') ||
+        !checkSiteGrants(profile, origin, ['notifications']).allowed
+      )
+        return
       const win = ctx.window
       if (win.isMinimized()) win.restore()
       win.show()
@@ -647,6 +652,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       popupGesture(guest, true)
       send(ctx, 'notificationClicked', guest.id)
     })
+    guest.on('did-navigate', () => updateGuestSound(guest))
     guest.on('did-start-navigation', (event) => {
       if (event.isMainFrame && !event.isSameDocument && !event.initiator) downloadInteraction(guest)
     })

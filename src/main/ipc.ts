@@ -76,6 +76,7 @@ import { deviceOrigin } from '../shared/devices'
 import {
   extensionSize,
   extensions,
+  siteRestrictions,
   profileSession,
   refreshDoNotTrack,
   refreshLanguages,
@@ -756,6 +757,7 @@ export function serveIPC(
     libraryMedia,
     filterStorage,
     extensions,
+    siteRestrictions,
     extensionSize,
     extensionMenu,
     extensionPanel: (ctx, input) => {

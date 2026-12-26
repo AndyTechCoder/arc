@@ -169,6 +169,8 @@ export interface StoreUpdateStatus {
 export interface ExtensionInfo {
   historyAccess?: boolean
   topSitesAccess?: boolean
+  siteRulesAccess?: boolean
+  siteRuleCount?: number
   bookmarksAccess?: boolean
   bookmarksEdit?: boolean
   updates?: StoreUpdateStatus
@@ -533,6 +535,7 @@ export interface Requests {
   capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]
   libraryMedia: [import('./libraryMedia').MediaRequest, import('./libraryMedia').LibraryMedia]
   media: [{ id: ID; op: 'copy' | 'open' | 'viewer' | 'show' | 'save' | 'remove' | 'drag' }, void]
+  siteRestrictions: [{ profileId: ID; origin: string }, import('./extensionContent').ContentOwners]
   extensions: [
     {
       profileId: ID
@@ -549,6 +552,8 @@ export interface Requests {
         | 'reveal'
         | 'grantHistory'
         | 'revokeHistory'
+        | 'grantSiteRules'
+        | 'revokeSiteRules'
         | 'grantBookmarks'
         | 'grantBookmarkEdits'
         | 'revokeBookmarkEdits'

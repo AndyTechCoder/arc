@@ -41,7 +41,7 @@ import type { Grant, Profile } from '../../shared/types'
 import { contentPattern, matchingBlocks, patternLimit, setPatternBlock } from '../../shared/sitePatterns'
 import { asAddress, webURL } from '../../shared/urls'
 import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
-import { siteEdit } from '../settings/Permissions'
+import { siteEdit, useSiteRestrictions } from '../settings/Permissions'
 import { editProfile, Group, Jump, Row, type SectionProps } from './Rows'
 
 type Permission = {
@@ -325,18 +325,27 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
 export function SitePermissionRows({ profile: p, origin }: { profile: Profile; origin: string }) {
   const grants = p.sites[origin]?.permissions
   const rules = matchingBlocks(p.blockedSitePatterns, origin)
+  const restricted = useSiteRestrictions(p.id, origin)
   return categories.map((item) => {
+    const owners = restricted?.[item.key]
     const rule = rules.find(([, keys]) => keys.includes(item.key))
     return (
       <Row
         key={item.key}
         label={settingsPages[item.route]}
         icon={item.icon}
-        detail={rule && !siteGrant(grants, item.key) ? 'Blocked by ' + rule[0] : undefined}
+        detail={
+          owners?.length
+            ? 'Blocked by ' + owners.join(', ')
+            : rule && !siteGrant(grants, item.key)
+              ? 'Blocked by ' + rule[0]
+              : undefined
+        }
       >
         <select
           aria-label={settingsPages[item.route]}
-          value={siteGrant(grants, item.key) ?? 'default'}
+          value={owners?.length ? 'deny' : (siteGrant(grants, item.key) ?? 'default')}
+          disabled={!!owners?.length}
           onChange={(e) => {
             const value = e.target.value
             siteEdit(p.id, origin, (s) =>

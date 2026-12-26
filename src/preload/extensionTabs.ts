@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { contentTypes } from '../shared/extensionContent'
 
 // Add a narrow set of methods alongside the installed extension host.
 // Every call has a fixed operation and the ID of this extension document
@@ -14,6 +15,13 @@ function install(api: {
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
   searchQuery: (query: chrome.search.QueryInfo) => Promise<void>
+  sites: {
+    categories: string[]
+    get: (type: string, value: unknown) => Promise<unknown>
+    set: (type: string, value: unknown) => Promise<void>
+    clear: (type: string, value: unknown) => Promise<void>
+    resources: (type: string) => Promise<unknown>
+  }
   bookmarks: {
     get: (ids: unknown) => Promise<unknown>
     getTree: () => Promise<unknown>
@@ -135,6 +143,31 @@ function install(api: {
   // methods backed by the browser's real transfer list.
   function method<T, R>(fn: (value: T) => Promise<R>) {
     return (value: T, callback?: (result: R | undefined) => void) => invoke(fn(value), callback)
+  }
+  if (chrome.contentSettings && chrome.runtime.getManifest().permissions?.includes('contentSettings')) {
+    const sites = api.sites
+    Object.assign(chrome.contentSettings, {
+      Scope: { REGULAR: 'regular', INCOGNITO_SESSION_ONLY: 'incognito_session_only' },
+    })
+    for (const type of sites.categories) {
+      const prefix =
+        type === 'automaticDownloads'
+          ? 'MultipleAutomaticDownloads'
+          : type[0].toUpperCase() + type.slice(1)
+      const ask = !['images', 'javascript', 'popups', 'sound'].includes(type)
+      const write = (op: typeof sites.set) => (details: unknown, callback?: () => void) =>
+        invoke(op(type, details), callback ? () => callback() : undefined)
+      Object.assign(chrome.contentSettings, {
+        [type]: {
+          get: method((details: unknown) => sites.get(type, details)),
+          set: write(sites.set),
+          clear: write(sites.clear),
+          getResourceIdentifiers: (callback?: (ids: unknown) => void) =>
+            invoke(sites.resources(type), callback),
+        },
+        [prefix + 'ContentSetting']: { ALLOW: 'allow', BLOCK: 'block', ...(ask ? { ASK: 'ask' } : {}) },
+      })
+    }
   }
   if (chrome.bookmarks && chrome.runtime.getManifest().permissions?.includes('bookmarks')) {
     const bookmark = api.bookmarks
@@ -469,6 +502,17 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
     searchQuery: (query: chrome.search.QueryInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'search.query', query),
+    sites: {
+      categories: Object.keys(contentTypes),
+      get: (type: string, value: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'contentSettings.get', type, value),
+      set: (type: string, value: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'contentSettings.set', type, value),
+      clear: (type: string, value: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'contentSettings.clear', type, value),
+      resources: (type: string) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'contentSettings.getResourceIdentifiers', type),
+    },
     bookmarks: {
       get: (ids: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.get', ids),
       getTree: () => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.getTree'),

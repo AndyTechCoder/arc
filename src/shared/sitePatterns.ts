@@ -35,20 +35,19 @@ export function contentPattern(input: string): { origin: string } | { pattern: s
 
 // Look up host suffixes on label boundaries. Work per request depends on
 // the number of labels in the address, even with thousands of exceptions.
-export function matchingBlocks(rules: PatternBlocks | undefined, origin: string) {
-  if (!rules) return []
+export function patternKeys(origin: string) {
   const url = webURL(origin)
   if (!url || url.hostname.length > 254) return []
   const host = url.hostname.replace(/\.+$/, '')
   const port = url.port || (url.protocol === 'https:' ? '443' : '80')
   const scheme = url.protocol.slice(0, -1)
-  const matched: [string, string[]][] = []
+  // Exact origins take precedence, followed by domain, port, scheme
+  // and finally an extension's all-sites fallback.
+  const matched = [url.origin]
   function match(name: string) {
     for (const p of [port, '*']) {
       for (const s of [scheme, '*']) {
-        const key = s + '://' + name + ':' + p
-        const blocks = rules?.[key]
-        if (Array.isArray(blocks)) matched.push([key, blocks])
+        matched.push(s + '://' + name + ':' + p)
       }
     }
   }
@@ -63,6 +62,17 @@ export function matchingBlocks(rules: PatternBlocks | undefined, origin: string)
     }
   }
   match('*')
+  matched.push('*')
+  return matched
+}
+
+export function matchingBlocks(rules: PatternBlocks | undefined, origin: string) {
+  const matched: [string, string[]][] = []
+  if (rules)
+    for (const key of patternKeys(origin)) {
+      const blocks = rules[key]
+      if (Array.isArray(blocks)) matched.push([key, blocks])
+    }
   return matched
 }
 

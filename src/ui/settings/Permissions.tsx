@@ -2,7 +2,9 @@ import { type Grant, type Profile, type SitePreferences } from '../../shared/typ
 import { appGrantLabel } from '../../shared/appLinks'
 import { isDeviceType } from '../../shared/devices'
 import { setGrant, siteGrant, profileDefault } from '../../shared/permissions'
-import { patchWorkspace } from '../store'
+import { useEffect, useState } from 'react'
+import type { ContentOwners } from '../../shared/extensionContent'
+import { patchWorkspace, request, notifyError } from '../store'
 import { Choice } from './Fields'
 
 export const permissions = [
@@ -41,6 +43,30 @@ export function siteEdit(profileId: string, origin: string, edit: (site: SitePre
     if (!Object.keys(site).length) delete p.sites[origin]
   })
 }
+// Ask only for restrictions on the selected origin. Do not copy the
+// extension's rule list into synchronized settings or the page renderer.
+export function useSiteRestrictions(profileId: string, origin: string) {
+  const [active, show] = useState<{ profileId: string; origin: string; owners: ContentOwners }>()
+  useEffect(() => {
+    let epoch = 0
+    const refresh = () => {
+      const current = ++epoch
+      void request('siteRestrictions', { profileId, origin }).then((owners) => {
+        if (epoch === current) show({ profileId, origin, owners })
+      }, notifyError)
+    }
+    const stop = window.arc.on('extensionsChanged', (id) => {
+      if (id === profileId) refresh()
+    })
+    refresh()
+    return () => {
+      epoch++
+      stop()
+    }
+  }, [profileId, origin])
+  return active?.profileId === profileId && active.origin === origin ? active.owners : undefined
+}
+
 export function SitePermissions({
   profile,
   origin,
@@ -51,6 +77,7 @@ export function SitePermissions({
   only?: string
 }) {
   const active = profile.sites[origin]?.permissions
+  const restricted = useSiteRestrictions(profile.id, origin)
   const all: ReadonlyArray<readonly [string, string]> = [
     ...permissions,
     ...Object.keys(active ?? {})
@@ -61,6 +88,13 @@ export function SitePermissions({
     <div className="site-permissions">
       {all.map(([key, label]) => {
         if (only && key !== only) return null
+        if (restricted?.[key]?.length)
+          return (
+            <div className="permission-choice" key={key}>
+              <span>{label}</span>
+              <span>Blocked by {restricted[key].join(', ')}</span>
+            </div>
+          )
         const value = siteGrant(active, key)
         return (
           <div className="permission-choice" key={key}>

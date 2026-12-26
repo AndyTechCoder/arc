@@ -282,6 +282,28 @@ export function ExtensionDetails(props: ExtensionControls) {
           </p>
         </div>
       )}
+      {item.siteRulesAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow site restrictions"
+            value={item.siteRulesAccess}
+            disabled={props.busy || (!!item.disabled && !item.siteRulesAccess)}
+            toggle={() => run(item.siteRulesAccess ? 'revokeSiteRules' : 'grantSiteRules', item.id)}
+          >
+            Allow site restrictions
+          </ExtensionSwitch>
+          <p>
+            Check site settings and block features like JavaScript, images, sound or notifications in
+            this Profile. Only you can grant site access.
+          </p>
+          {item.siteRulesAccess && (
+            <p>
+              {item.siteRuleCount === 1 ? '1 saved rule.' : (item.siteRuleCount ?? 0) + ' saved rules.'}{' '}
+              Turning this off removes this extension’s rules.
+            </p>
+          )}
+        </div>
+      )}
       {item.bookmarksAccess !== undefined && (
         <div className="ex-detail-section">
           <ExtensionSwitch
