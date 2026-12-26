@@ -288,6 +288,12 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       profile.changes.noteProvider = prefs.provider
       profile.count++
     }
+    const invitation = prefs.favoritesInvitation
+    const dismissed = invitation?.values.get(directory) ?? invitation?.unlisted
+    if (dismissed !== undefined) {
+      profile.changes.dismissedFavorites = dismissed
+      profile.count++
+    }
     if (prefs.badging.length) {
       profile.changes.badgingDisabledHosts = prefs.badging
       profile.count += prefs.badging.length

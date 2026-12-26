@@ -1679,3 +1679,55 @@ test('a single unnamed Space honors the optional header setting only when Arc pr
   space.title = 'Space 1'
   assert.equal(restored(), false)
 })
+
+test('the Favorites invitation follows the original Profile, including a deliberate empty list', (t) => {
+  const { root, read } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(file, 'utf8'))
+  const container = sidebar.sidebar.containers[1]
+  container.items.apps.childrenIds = []
+  container.items['work-apps'].childrenIds = []
+  writeFileSync(file, JSON.stringify(sidebar))
+  const run = (setting: string, prefs = true) => {
+    writeFileSync(
+      join(root, 'company.thebrowser.Browser.plist'),
+      '<plist version="1.0"><dict>' + setting + '</dict></plist>',
+    )
+    const plan = read()
+    const { data } = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: prefs ? ['profile'] : [],
+      reopen: false,
+    })
+    return data.profiles.map((p) => [p.favorites.length, p.dismissedFavorites])
+  }
+  const key = '<key>topAppsEmptyStateDismissedForProfiles</key>'
+  const custom = { custom: { _0: { directoryBasename: 'Profile 2' } } }
+  const packed = (v: unknown) =>
+    key + '<data>' + Buffer.from(JSON.stringify(v)).toString('base64') + '</data>'
+  assert.deepEqual(run(packed([custom])), [
+    [0, false],
+    [0, true],
+  ])
+  assert.deepEqual(run(packed([{ default: {} }, true, custom, false])), [
+    [0, true],
+    [0, false],
+  ])
+  assert.deepEqual(run(key + '<array/>'), [
+    [0, false],
+    [0, false],
+  ])
+  assert.deepEqual(run(key + '<array/>', false), [
+    [0, true],
+    [0, true],
+  ])
+  assert.deepEqual(run(packed([{}])), [
+    [0, true],
+    [0, true],
+  ])
+  assert.deepEqual(run('<key>topAppsEmptyStateDismissed</key><false/>'), [
+    [0, false],
+    [0, true],
+  ])
+})

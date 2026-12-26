@@ -1616,3 +1616,7 @@ On Intel macOS 26 the browser builds its attached panel directly with AppKit con
 [Observed in Arc 1.174.3](https://github.com/crabrowser/cra/issues/1040), Open and Pin to show the Space, ancestor folders and final name separately. A plain parent name lists that folder. The Pin action appends to the destination and follows the running tab to its new Space. An explicit [Pin to search](https://github.com/crabrowser/cra/issues/2798) offers the full list below the literal search. The matching rules for a misspelled word, a path prefix or a name with accents are estimates.
 
 The tests cover an open page and a live Peek, 363 folders, a jump to the last row, scrolling away from the highlighted option, then narrowing to a nested destination. The scrolling list keeps its active accessibility option mounted and a 50 pt row pitch. The folder query stays out of online search suggestions.
+
+### 0.30.0 · Favorites invitation
+
+Closing the [empty Favorites card](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#favorites-empty-state-arc-1171-live-3-nov-issue-157) writes `topAppsEmptyStateDismissedForProfiles`. This is a separate choice from removing the last Favorite. The switch reads it with the other Profile preferences. The supported list and map encodings are estimates tested on synthetic property lists. The old single value applies only to Default. A missing or unreadable preference leaves the previous behavior in place for empty Profiles.

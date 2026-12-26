@@ -330,7 +330,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       const n = space.favorites.length
       for (const [i, fav] of space.favorites.entries())
         importer.add(fav, i < MAX_FAVORITES ? 'favorites' : 'pinned')
-      if (!n) data.profiles.find((v) => v.id === p.id)!.dismissedFavorites = true
+      if (!n) data.profiles.find((v) => v.id === p.id)!.dismissedFavorites ??= true
     }
     for (const tab of space.pinned) importer.add(tab, 'pinned')
     for (const tab of space.today) importer.add(tab, 'today')

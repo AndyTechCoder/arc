@@ -54,6 +54,8 @@ const keys = new Set<string>([
   'LastDocumentPIPPosition',
   'LastPiPPosition',
   'topAppsBadgingDisabledHosts',
+  'topAppsEmptyStateDismissedForProfiles',
+  'topAppsEmptyStateDismissed',
   'defaultNoteDocumentApp',
 ])
 const names: Partial<Record<keyof Preferences, string>> = {
@@ -161,6 +163,31 @@ export function performancePreferences(localState: Dict) {
     prefs.sleepMinutes = minutes
   return prefs
 }
+// A set contains only the Profiles that closed the Favorites invitation.
+// A keyed value can also explicitly leave it visible. Never use these
+// identifiers to open directories or to create extra Profiles.
+function favoritesInvitation(extra: Map<string, unknown>) {
+  const values = new Map<string, boolean>()
+  const raw = unwrap(extra.get('topAppsEmptyStateDismissedForProfiles'))
+  if (raw === undefined) {
+    const old = extra.get('topAppsEmptyStateDismissed')
+    if (typeof old === 'boolean') values.set('Default', old)
+  } else if (Array.isArray(raw) && !raw.some((v) => typeof v === 'boolean')) {
+    if (raw.length > 500) return
+    for (const entry of raw) {
+      const directory = profileDirectory(entry)
+      if (!directory) return
+      values.set(directory, true)
+    }
+    return { values, unlisted: false }
+  } else {
+    for (const [key, value] of pairs(raw).slice(0, 500)) {
+      const directory = profileDirectory(key)
+      if (directory && typeof value === 'boolean') values.set(directory, value)
+    }
+  }
+  return { values, unlisted: undefined }
+}
 export function decodePreferences(bytes?: Buffer) {
   const extra = new Map<string, unknown>()
   const value = bytes && readArcPreferences(bytes, { names: keys, values: extra })
@@ -227,6 +254,7 @@ export function decodePreferences(bytes?: Buffer) {
     provider,
     pip: hostList(extra.get('autoPipDisabledForHosts')),
     badging: hostList(extra.get('topAppsBadgingDisabledHosts')),
+    favoritesInvitation: favoritesInvitation(extra),
   }
 }
 
