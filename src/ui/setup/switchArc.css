@@ -354,6 +354,17 @@
 .switch-follow small {
   margin-top: 2px;
 }
+.switch-list small.switch-member {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 6px;
+}
+.switch-member canvas {
+  width: 39px;
+  height: 36px;
+  flex: none;
+}
 .switch-notes {
   color: rgb(var(--rgb) / 0.8);
   font-size: 12px;

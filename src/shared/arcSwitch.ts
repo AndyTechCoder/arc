@@ -60,6 +60,11 @@ export const switchCategories = [
     'Keep hover previews, countdowns and meeting link timing on matching pins. This leaves service access unchanged.',
   ],
   [
+    'card',
+    'Membership card',
+    'Use this design and title on your local card. Your name and join date stay unchanged.',
+  ],
+  [
     'previews',
     'Mail and calendar previews',
     'Restore these settings across Profiles. Hovering can contact the service and show messages or meetings after sign-in.',
@@ -120,6 +125,7 @@ export interface SwitchPreview {
   problems: string[]
   setup: boolean
   settings: string[]
+  card?: import('./cardDesign').SwitchedCard
   previews?: string[]
   shortcuts: string[]
   archiveGroups: { index: number; label: string; count: number; icons?: number; folders?: number }[]

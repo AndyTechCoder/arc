@@ -2229,3 +2229,73 @@ test('bookmark manager import is independent of pinning a copy and remains scope
     assert.deepEqual(hash(), before)
   }
 })
+
+test('Switch previews card art separately and accepts only known settings without any account identity', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'StorableMembershipCard.json')
+  const existing = createWorkspace()
+  Object.assign(existing.settings, {
+    accountName: 'Local Name',
+    memberSince: '2021-08-03',
+    memberNickname: 'Earlier',
+    memberArt: 5,
+  })
+  const card = {
+    shapeName: 'Shape2',
+    paletteNumber: 4,
+    title: 'The Birdwatcher',
+    createdAt: '2020-06-11',
+    name: 'Other Person',
+    email: 'private@example.org',
+    backgroundBlobInfo: ['private'],
+  }
+  writeFileSync(path, JSON.stringify({ version: 1, membershipCardState: { _0: card } }))
+  const before = hash()
+  const plan = read()
+  assert.deepEqual(plan.preview.card, { design: { shape: 'Leaf', palette: 4 }, title: card.title })
+  assert.equal(plan.preview.counts.card, 1)
+  assert.ok(!plan.preview.defaults.includes('card'))
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /private@example|Other Person|2020-06-11|backgroundBlobInfo/,
+  )
+  const stage = (on: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: on ? ['card'] : ['preferences'],
+      reopen: false,
+    })
+  const kept = combine(existing, stage(false))
+  assert.equal(kept.settings.memberNickname, 'Earlier')
+  assert.equal(kept.settings.memberDesign, undefined)
+  const bundle = stage(true)
+  const next = combine(existing, bundle)
+  assert.equal(next.settings.memberNickname, card.title)
+  assert.equal(next.settings.memberArt, 5)
+  assert.deepEqual(next.settings.memberDesign, plan.preview.card.design)
+  assert.equal(next.settings.accountName, 'Local Name')
+  assert.equal(next.settings.memberSince, '2021-08-03')
+  assert.equal(bundle.report.counts.card, 1)
+  assert.equal(bundle.report.counts.preferences, undefined)
+  assert.doesNotMatch(JSON.stringify(bundle.report), /The Birdwatcher|2021-08-03/)
+  assert.deepEqual(hash(), before)
+})
+
+test('card designs use the four catalog names, drop unsafe titles and reject ambiguous or partial files', (t) => {
+  const { root, read } = fixture(t)
+  const path = join(root, 'StorableMembershipCard.json')
+  const decode = (value: unknown) => {
+    writeFileSync(path, JSON.stringify(value))
+    return read().preview.card
+  }
+  for (const [index, shape] of ['Squiggle', 'Leaf', 'Curve', 'Arch'].entries()) {
+    const item = { shapeName: 'Shape' + (index + 1), paletteNumber: index + 5, title: 'bad\u202etitle' }
+    assert.deepEqual(decode({ value: item }), { design: { shape, palette: index + 5 } })
+    assert.deepEqual(decode(item), { design: { shape, palette: index + 5 } })
+    assert.equal(decode({ ...item, paletteNumber: 9 }), undefined)
+    assert.equal(decode({ ...item, shapeName: 'Unknown' }), undefined)
+    assert.equal(decode({ ...item, membershipCardState: { ...item, paletteNumber: 1 } }), undefined)
+    assert.equal(decode({ unrelated: item }), undefined)
+  }
+})

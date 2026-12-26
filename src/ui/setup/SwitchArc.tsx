@@ -34,6 +34,8 @@ import {
   type SwitchReport,
   type SwitchSpace,
 } from '../../shared/arcSwitch'
+import { drawCutout, cutoutColors } from '../settings/cardPatterns'
+import type { SwitchedCard } from '../../shared/cardDesign'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList, themeValues } from '../../shared/themes'
 import { CheckBox, Modal } from '../common/Controls'
@@ -121,6 +123,29 @@ function Swatch({ space, index }: { space: SwitchSpace; index: number }) {
       <span className="truncate">{space.name}</span>
       <small>{detail || 'Empty Space'}</small>
     </div>
+  )
+}
+function MembershipPreview({ card }: { card: SwitchedCard }) {
+  const art = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = art.current!.getContext('2d')
+    if (!c) return
+    c.reset()
+    drawCutout(c, card.design)
+  }, [card])
+  return (
+    <small className="switch-member">
+      <canvas aria-hidden ref={art} width={208} height={192} />
+      <span>
+        {card.design.shape} · {cutoutColors[card.design.palette - 1][0]}
+        {card.title && (
+          <>
+            {' '}
+            · <bdi>{card.title}</bdi>
+          </>
+        )}
+      </span>
+    </small>
   )
 }
 function ProfileRow({
@@ -230,6 +255,7 @@ function Options({
                     <span>
                       <strong>{title}</strong>
                       <small>{body}</small>
+                      {id === 'card' && preview.card && <MembershipPreview card={preview.card} />}
                       {id === 'previews' && preview.previews?.length ? (
                         <small>{preview.previews.join('  /  ')}</small>
                       ) : null}

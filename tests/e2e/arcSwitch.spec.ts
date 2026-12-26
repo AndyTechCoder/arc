@@ -1828,3 +1828,58 @@ test('Switch restores bookmark icons offline after declining History and a pinne
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })
+
+test('Switch shows the saved membership cutout and title before consent and restores the design in Account', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Card on Mac')
+  writeArcFolder(root)
+  const card = join(root, 'StorableMembershipCard.json')
+  const original = JSON.stringify({
+    shapeName: 'Shape2',
+    paletteNumber: 4,
+    title: 'The Rambler',
+    createdAt: '2023-02-01',
+    name: 'Original Name',
+  })
+  await writeFile(card, original)
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await expect(dialog.getByRole('checkbox', { name: /Studio/ })).toBeChecked()
+  await button(d, 'Continue').click()
+  const pick = dialog.getByRole('checkbox', { name: /Membership card/ })
+  await expect(pick).not.toBeChecked()
+  await pick.click()
+  await expect(dialog.locator('.switch-member')).toHaveText('Leaf · Pool · The Rambler')
+  await d.snap(info.outputPath('switch-membership.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await dialog.locator('summary').filter({ hasText: 'What was copied' }).click()
+  await expect(dialog.getByText('Membership card (1)', { exact: true })).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  expect(await readFile(card, 'utf8')).toBe(original)
+  await d.restart()
+  const next = d.app.waitForEvent('window')
+  await d.page.evaluate(() => window.arc.request('openWindow', { mode: 'settings', section: 'Account' }))
+  const page = await next
+  const face = page.getByRole('img', { name: /Membership Card, Arc Member, The Rambler/ })
+  await expect(face).toBeVisible()
+  await expect(face).not.toHaveAttribute('aria-label', /February 1, 2023/)
+  await expect(page.locator('.member-light.cutout')).toHaveCSS('width', '208px')
+  const edit = page.getByRole('button', { name: 'Edit Name…' })
+  await edit.click()
+  await expect(page.getByLabel('Card design')).toHaveValue('Leaf')
+  await expect(page.getByRole('button', { name: 'Pool' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByLabel('Display Name', { exact: true }).fill('Mara Ito')
+  await page.getByLabel('Date joined').fill('2023-02-01')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(
+    page.getByRole('img', { name: /Mara Ito, The Rambler, joined February 1, 2023/ }),
+  ).toBeVisible()
+  await page.mouse.move(2, 118)
+  await page.screenshot({ path: info.outputPath('member-restored.png') })
+})

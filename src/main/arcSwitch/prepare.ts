@@ -47,6 +47,7 @@ export type StagedSwitch = {
   bookmarks: Map<ID, StagedBookmarks>
   routes?: RoutePlan
   settings: SourcePlan['settings']
+  card?: SourcePlan['preview']['card']
   keys?: SourcePlan['keys']
   setup: boolean
   windows: ReturnType<typeof restoreLayouts>
@@ -433,6 +434,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       )
   }
   report.counts = countSwitch(report.profiles.map((v) => v.counts))
+  const card = use('card') ? plan.preview.card : undefined
+  if (card) report.counts.card = 1
   if (use('previews') && Object.keys(plan.previews).length)
     report.counts.previews = Object.keys(plan.previews).length
   numberUnnamedSpaces(data.spaces)
@@ -448,6 +451,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     windows,
     routes: use('routes') ? plan.routes : undefined,
     keys: use('shortcuts') ? plan.keys : undefined,
+    card,
     settings: {
       ...(use('preferences') ? plan.settings : {}),
       ...(use('previews') ? plan.previews : {}),
@@ -510,6 +514,8 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
     settings: {
       ...current.settings,
       ...settings,
+      ...(bundle.card && { memberDesign: bundle.card.design }),
+      ...(bundle.card?.title && { memberNickname: bundle.card.title }),
       portrait: { ...current.settings.portrait, ...settings.portrait },
       shortcuts: { ...current.settings.shortcuts },
       priorities: { ...current.settings.priorities },

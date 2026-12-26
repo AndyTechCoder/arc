@@ -1,3 +1,5 @@
+import { drawCutout } from './cardPatterns'
+import type { CardDesign } from '../../shared/cardDesign'
 import { membership } from '../../shared/membership'
 
 export const editions = [
@@ -97,6 +99,7 @@ export function renderCard(
   name: string,
   nickname: string,
   art: number,
+  design?: CardDesign,
 ) {
   const c = canvas.getContext('2d', { willReadFrequently: true })
   if (!c) return
@@ -108,13 +111,21 @@ export function renderCard(
   c.clip()
   c.fillStyle = cream
   c.fillRect(0, 0, 240, 360)
-  landscape(c, art)
-  badge(c, 18, 16, 27, cream)
-  c.fillStyle = cream
+  if (design) {
+    c.save()
+    c.translate(16, 16)
+    drawCutout(c, design)
+    c.restore()
+    badge(c, 23, 22, 25, design.shape === 'Squiggle' || design.shape === 'Curve' ? cream : ink)
+  } else {
+    landscape(c, art)
+    badge(c, 18, 16, 27, cream)
+  }
+  c.fillStyle = design && (design.shape === 'Arch' || design.shape === 'Squiggle') ? ink : cream
   c.font = 'bold 9px ' + mono
   c.letterSpacing = '0.55px'
   c.textAlign = 'right'
-  c.fillText(season, 221, 32)
+  c.fillText(season, design ? 212 : 221, design ? 34 : 32)
   c.textAlign = 'left'
   c.fillStyle = ink
   c.font = '640 24px ' + sans
@@ -125,11 +136,11 @@ export function renderCard(
   while (words.length > 1 && c.measureText(words.join(' ')).width > 200)
     tail = (words.pop() + ' ' + tail).trim()
   if (tail) c.font = '640 20px ' + sans
-  c.fillText(words.join(' '), 19, tail ? 215 : 223, 202)
-  if (tail) c.fillText(tail, 19, 236, 202)
+  c.fillText(words.join(' '), 19, design ? (tail ? 227 : 233) : tail ? 215 : 223, 202)
+  if (tail) c.fillText(tail, 19, design ? 246 : 236, 202)
   c.font = 'italic 15px Georgia, "Times New Roman", serif'
   c.letterSpacing = '-0.25px'
-  c.fillText(nickname, 19, tail ? 254 : 243, 202)
+  c.fillText(nickname, 19, design ? (tail ? 262 : 252) : tail ? 254 : 243, 202)
 
   if (years) {
     const n = Math.min(5, years)
@@ -139,7 +150,7 @@ export function renderCard(
       milestone(
         c,
         44 + i * 41,
-        285 + (i % 2 ? 3 : 0),
+        (design ? 291 : 285) + (i % 2 ? 3 : 0),
         i % 2 ? 0.23 : -0.25,
         ['#155bef', '#ed4b2f', '#099777', '#b844a6'][(year - 1) % 4],
         String(year),
@@ -151,7 +162,7 @@ export function renderCard(
     milestone(
       c,
       44,
-      285,
+      design ? 291 : 285,
       -0.25,
       '#165bf3',
       months ? String(months) : '✦',

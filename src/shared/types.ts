@@ -275,6 +275,8 @@ export interface Preferences {
   accountName: string
   memberNickname?: string
   memberArt?: number
+  memberDesign?: import('./cardDesign').CardDesign
+  memberSince?: string
   icon: number
   priorities: Record<string, 'web' | 'both' | 'browser'>
   defaultSpace?: ID

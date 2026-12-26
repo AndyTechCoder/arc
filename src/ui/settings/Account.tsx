@@ -5,11 +5,22 @@ import { settings } from '../browser/actions'
 import { AppMark } from '../common/Icons'
 import { SidebarSync } from './SidebarSync'
 import { isMac, notifyError, patchWorkspace, present, request, toast, useUI } from '../store'
-import { Card, Row, Sheet } from './Fields'
+import { cardShape, cardShapes, validCardDate } from '../../shared/cardDesign'
+import { cutoutColors, patterns } from './cardPatterns'
+import { Card, Row, Sheet, Choice } from './Fields'
 import { artShape, editions, renderCard } from './membershipArt'
 
 function DisplayName({ close }: { close: () => void }) {
-  const { accountName, memberArt = 0, memberNickname } = useUI((s) => s.data.settings)
+  const {
+    accountName,
+    memberArt = 0,
+    memberNickname,
+    memberDesign,
+    memberSince,
+  } = useUI((s) => s.data.settings)
+  const [since, setSince] = useState(memberSince ?? '')
+  const [shape, setShape] = useState(cardShape(memberDesign?.shape))
+  const [palette, setPalette] = useState((memberDesign?.palette ?? 1) - 1)
   const [name, setName] = useState(accountName === 'Account' ? '' : accountName)
   const [nickname, setNickname] = useState(memberNickname ?? '')
   const [art, setArt] = useState(memberArt)
@@ -22,6 +33,10 @@ function DisplayName({ close }: { close: () => void }) {
             d.settings.accountName = name.trim() || 'Account'
             d.settings.memberNickname = nickname.trim()
             d.settings.memberArt = art
+            if (shape) d.settings.memberDesign = { shape, palette: palette + 1 }
+            else delete d.settings.memberDesign
+            if (validCardDate(since, localDay())) d.settings.memberSince = since
+            else delete d.settings.memberSince
           })
           close()
         }}
@@ -42,21 +57,34 @@ function DisplayName({ close }: { close: () => void }) {
           Nickname
           <input
             className="field"
-            maxLength={30}
+            maxLength={60}
             autoComplete="off"
             placeholder="Space Traveler"
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
           />
         </label>
+        <div className="member-choice">
+          <span>Design</span>
+          <Choice
+            label="Card design"
+            value={shape ?? ''}
+            onChange={(value) => setShape(cardShape(value))}
+          >
+            <option value="">Landscape</option>
+            {cardShapes.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </Choice>
+        </div>
         <div className="member-editions" role="group" aria-label="Card colors">
-          {editions.map(([title, base, left, top, right], index) => (
+          {(shape ? cutoutColors : editions).map(([title, base, left, top, right], index) => (
             <button
               type="button"
               key={title}
               title={title}
               aria-label={title}
-              aria-pressed={art === index}
+              aria-pressed={(shape ? palette : art) === index}
               style={{
                 background:
                   'radial-gradient(circle at 15% 20%, ' +
@@ -69,15 +97,25 @@ function DisplayName({ close }: { close: () => void }) {
                   right +
                   ')',
               }}
-              onClick={() => setArt(index)}
+              onClick={() => (shape ? setPalette(index) : setArt(index))}
             >
-              {art === index && <Check size={15} strokeWidth={3} />}
+              {(shape ? palette : art) === index && <Check size={15} strokeWidth={3} />}
             </button>
           ))}
         </div>
+        <label>
+          Date joined (optional)
+          <input
+            className="field"
+            type="date"
+            max={localDay()}
+            value={since}
+            onChange={(e) => setSince(e.target.value)}
+          />
+        </label>
         <small>
-          Anyone you share the card with can see both names and the date you started using Arc Rebuilt on
-          this device.
+          Enter the date on your Arc card or leave it blank to use the date you started here. Sharing the
+          card shows both names and the printed date.
         </small>
         <div className="actions">
           <button type="button" className="secondary" onClick={close}>
@@ -104,8 +142,16 @@ function tilt(e: PointerEvent<HTMLDivElement>) {
 }
 
 function MembershipCard() {
-  const { accountName, memberNickname, memberArt = 0 } = useUI((s) => s.data.settings)
-  const day = useUI((s) => s.firstDay)
+  const {
+    accountName,
+    memberNickname,
+    memberArt = 0,
+    memberDesign,
+    memberSince,
+  } = useUI((s) => s.data.settings)
+  const firstDay = useUI((s) => s.firstDay)
+  const day = memberSince && validCardDate(memberSince, localDay()) ? memberSince : firstDay
+  const cutout = memberDesign && patterns[memberDesign.shape]
   const name = accountName === 'Account' ? 'Arc Member' : accountName
   const nickname = memberNickname || 'Space Traveler'
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -119,7 +165,7 @@ function MembershipCard() {
     const paper = canvas.current!
     const proof = preview.current!
     const draw = () => {
-      renderCard(paper, day, name, nickname, memberArt)
+      renderCard(paper, day, name, nickname, memberArt, memberDesign)
       // Chromium samples a transformed canvas bilinearly. Prefilter the 3x
       // print to a 2x texture to preserve the fine lines on non-Retina screens.
       const c = proof.getContext('2d')!
@@ -136,7 +182,7 @@ function MembershipCard() {
     return () => {
       current = false
     }
-  }, [day, today, name, nickname, memberArt])
+  }, [day, today, name, nickname, memberArt, memberDesign])
 
   async function send(button: HTMLButtonElement, action: 'share' | 'save' | 'copy') {
     const title = 'Arc Membership Card'
@@ -166,7 +212,10 @@ function MembershipCard() {
             role="img"
             aria-label={'Membership Card, ' + name + ', ' + nickname + ', joined ' + joined}
           />
-          <div className="member-light" style={{ clipPath: 'path("' + artShape + '")' }} />
+          <div
+            className={'member-light' + (cutout ? ' cutout' : '')}
+            style={{ clipPath: 'path("' + (cutout || artShape) + '")' }}
+          />
         </div>
       </div>
       <div className="member-actions" role="group" aria-label="Membership Card">

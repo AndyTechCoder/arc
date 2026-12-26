@@ -114,7 +114,7 @@ Click an archived title to preview the page without removing it. Close the previ
 
 Option–Command-click a sidebar tab, Favorite or split pane to open its address in Little Arc while keeping your place. Incognito asks before opening the address in a regular window. Its **Open in** button follows the last browser window you used. Press ⌘O to continue there or ⇧⌘O to search Spaces and pick one with Return. A move within the same Profile keeps the running page, including unsent forms. Another Profile opens the address in its own session. With more than one Profile, click the name in Little Arc’s address field to switch. The app remembers this choice for future links to that site on this computer.
 
-Open **Settings → Account** to customize your local membership card, then save it as a PNG, copy it or share it on a Mac. The tab takes your first name after you edit it. **Gift Arc to a Friend** shares a link to this project.
+Open **Settings → Account** to customize your local membership card, then save it as a PNG, copy it or share it on a Mac. The tab takes your first name after you edit it. **Edit Name…** also lets you choose a design or enter the original date you joined Arc. Clear that field to use the date this library was created. **Gift Arc to a Friend** shares a link to this project.
 
 A Gmail, WhatsApp Web or X Favorite gets a small dot when its page title reports unread items. Right-click it and toggle **Show Unread Badge** to change that setting for the site in this Profile. The dot works with Previews off and sends no extra requests.
 
