@@ -184,6 +184,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     selected.flatMap((p) => p.spaces.map((s, i) => [s, p.summary.spaces[i].id] as const)),
   )
   const folders = new Map<string, ID>()
+  const todayGroups = new Map<string, ID>()
   const mapped = new Map<string, { id: ID; profile: ID; page?: ID }>()
   const links = new Map<ID, { source: string; profile: ID }>()
   const selectedTabs = new Map<ID, { id: ID; when: number }>()
@@ -281,6 +282,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       target.id,
       (source, id) => {
         const tab = tabById(data, id)!
+        if (source.todayGroup && tab.todayGroup && use('layout'))
+          todayGroups.set(itemKey(source.todayGroup.id), tab.todayGroup.id)
         let latest = 0,
           explicit = false
         for (const raw of source.sourceIds ?? []) {
@@ -425,7 +428,15 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   }
   if (use('media'))
     data.media = plan.captures.filter((c) => destinations.has(c.data.profileId)).map((c) => c.data)
-  const windows = restoreLayouts(data, frames, report.spaceId, choice.reopen, mapped, folders)
+  const windows = restoreLayouts(
+    data,
+    frames,
+    report.spaceId,
+    choice.reopen,
+    mapped,
+    folders,
+    todayGroups,
+  )
   if (frames.length > 0) {
     report.layout = plan.layout.layout
     if (frames.length > windows.length)

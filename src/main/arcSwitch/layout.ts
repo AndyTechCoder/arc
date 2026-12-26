@@ -88,6 +88,7 @@ function regularWindow(row: Dict) {
 
 function windowData(row: Dict) {
   const expanded = new Set<string>()
+  const folded = new Set<string>()
   const dates = new Map<string, number>()
   const created = new Map<string, number>()
   const peeked = new Map<string, string[]>()
@@ -110,6 +111,8 @@ function windowData(row: Dict) {
     if (!id) continue
     if (Object.hasOwn(dict(value), 'expanded') || value === 'expanded' || value === true)
       expanded.add(id)
+    if (Object.hasOwn(dict(value), 'collapsed') || value === 'collapsed' || value === false)
+      folded.add(id)
     const visible = list(unwrap(dict(value).peeked))
       .map(itemKeyOf)
       .filter(Boolean)
@@ -137,6 +140,7 @@ function windowData(row: Dict) {
     open: new Map<string, { profile: string; when: number }>(),
     layout,
     expanded,
+    folded,
     peeked,
     dates,
     created,

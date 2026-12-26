@@ -28,6 +28,7 @@ export interface WindowLayout {
   folders: Record<ID, boolean>
   peeked?: Record<ID, ID[]>
   collapsed: Record<ID, boolean>
+  foldedGroups?: Record<ID, boolean>
 }
 
 export interface PageHistory {

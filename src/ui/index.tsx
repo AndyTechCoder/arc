@@ -209,11 +209,12 @@ async function start() {
       if (activity.length) s.tabActivity = latestActivity([...s.tabActivity, ...activity])
       if (frame) {
         Object.assign(s.selected, frame.selection)
-        const { folders, collapsed, peeked, ...layout } = frame.layout
+        const { folders, collapsed, peeked, foldedGroups, ...layout } = frame.layout
         Object.assign(s.layout, layout)
         if (folders) Object.assign(s.layout.folders, folders)
         if (collapsed) Object.assign(s.layout.collapsed, collapsed)
         if (peeked) Object.assign((s.layout.peeked ??= {}), peeked)
+        if (foldedGroups) Object.assign((s.layout.foldedGroups ??= {}), foldedGroups)
       }
       selectInWindow(s, frame?.selection[space.id] ?? space.activeId, space.id)
       if (report.layout) Object.assign(s.layout, report.layout)

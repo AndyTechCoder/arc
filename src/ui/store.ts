@@ -5,7 +5,7 @@ import { recordSwitch, type TabActivity } from '../shared/tabActivity'
 import { retireNavigation } from '../shared/downloadNavigation'
 import { applyWorkspacePatches, archivePatches } from '../shared/archivePatches'
 import { canReopenFolder, type ClosedFolder } from '../shared/closedFolders'
-import { pruneListings } from '../shared/folderListing'
+import { pruneListings, setGroupFolded } from '../shared/folderListing'
 import { useSyncExternalStore } from 'react'
 import { livePages, departingPages } from '../shared/pageRetention'
 import { isDraft, original, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
@@ -429,6 +429,8 @@ export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.space
   s.spaceId = spaceId
   s.sidebarRing = undefined
   s.selected[spaceId] = id
+  const group = id && tabById(s.data, id)?.todayGroup
+  if (group) setGroupFolded(s.layout, group.id, false)
   if (s.instant) s.instant.active = false
   syncPeeks(s, id)
   s.find = undefined
@@ -851,6 +853,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       s.layout.folders = {}
       delete s.layout.peeked
       s.layout.collapsed = {}
+      delete s.layout.foldedGroups
       s.permissions = []
       s.status = undefined
     }

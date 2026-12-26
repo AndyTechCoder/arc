@@ -38,6 +38,7 @@ export function restoreLayouts(
   reopen: boolean,
   tabs: Map<string, MappedTab>,
   folders: Map<string, ID>,
+  todayGroups: Map<string, ID>,
 ) {
   const windows: SwitchWindow[] = []
   const focusedPanes = new Set<ID>()
@@ -50,8 +51,13 @@ export function restoreLayouts(
     const listing: {
       folders: Record<ID, boolean>
       collapsed: Record<ID, boolean>
+      foldedGroups?: Record<ID, boolean>
       peeked: Record<ID, ID[]>
     } = { folders: {}, collapsed: {}, peeked: {} }
+    for (const key of frame.folded) {
+      const group = todayGroups.get(key)
+      if (group && !frame.expanded.has(key)) (listing.foldedGroups ??= {})[group] = true
+    }
     for (const [original, id] of folders) {
       const open = frame.expanded.has(original)
       const folder = data.items[id]

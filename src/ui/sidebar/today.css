@@ -102,6 +102,16 @@
 .today-group > span {
   flex: 1;
 }
+.today-group > span button {
+  width: 100%;
+  height: 32px;
+  text-align: left;
+  border-radius: 6px;
+}
+.today-group > span svg {
+  vertical-align: -1.5px;
+  margin-right: 4px;
+}
 .today-group .icon-btn {
   width: 26px;
   height: 26px;

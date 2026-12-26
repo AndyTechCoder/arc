@@ -901,6 +901,41 @@ test('window content maps, split focus and unique per-window bindings survive wi
   assert.equal(read().layout.active, '')
 })
 
+test('an explicit collapsed item in a saved window follows its Today header through Switch', (t) => {
+  const { root, read } = fixture(t)
+  multipleLayouts(root)
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(file, 'utf8'))
+  const items = sidebar.sidebar.containers[1].items
+  items.topic = { data: { tabGroup: { title: 'Design' } }, childrenIds: items.today.childrenIds }
+  items.today.childrenIds = ['topic']
+  writeFileSync(file, JSON.stringify(sidebar))
+  const path = join(root, 'StorableWindows.json')
+  const saved = JSON.parse(readFileSync(path, 'utf8'))
+  saved.windows.find((w: { id: string }) => w.id === 'second').expandedItems = [
+    'topic',
+    { collapsed: {} },
+    'absent',
+    { collapsed: {} },
+  ]
+  writeFileSync(path, JSON.stringify(saved))
+  const plan = read()
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: plan.preview.profiles.map((p) => p.id),
+    categories: ['layout'],
+    reopen: true,
+    otherWindows: true,
+  }
+  const { data, windows } = prepareSwitch(plan, choice)
+  const first = tabById(data, data.spaces[0].today[0])!.todayGroup!
+  assert.equal(first.title, 'Design')
+  assert.notEqual(first.id, 'topic')
+  assert.equal(windows[0].layout.foldedGroups, undefined)
+  assert.deepEqual(windows[1].layout.foldedGroups, { [first.id]: true })
+  assert.equal(prepareSwitch(plan, { ...choice, categories: [], otherWindows: false }).windows.length, 0)
+})
+
 test('two regular windows sharing a Space keep separate saved selections and disclosure overrides, and reopening is opt-in', (t) => {
   const { root, read } = fixture(t)
   multipleLayouts(root)

@@ -174,7 +174,7 @@ With **Settings → Max → Instant Links** enabled, type a search in ⌘T and p
 
 Turn on **Settings → Max → 5-Second Previews** to preview story links on Hacker News, results on Google and links in posts on X. Elsewhere hold Shift before moving onto a link. Pause about a second to open the card. The browser contacts the linked site and looks for a public page without using your cookies. Use the share button to copy a summary or its image. See [preview privacy and limitations](docs/privacy.md#link-previews).
 
-Under **Settings → Max**, enable **Tidy Tabs** to group your Today tabs. With six or more tabs, hover over the line above New Tab and click **Tidy**. Hover over a group heading to create a pinned folder or close the group. Right-click the heading and choose **Remove header** to keep the tabs without the group.
+Under **Settings → Max**, enable **Tidy Tabs** to group your Today tabs. With six or more tabs, hover over the line above New Tab and click **Tidy**. Click a heading to fold or reopen the group in this window. Hover over a group heading to create a pinned folder or close the group. Right-click the heading and choose **Remove header** to keep the tabs without the group.
 
 Enable **Tidy Tab Titles** to shorten the names of new pins. The Mac version can use Apple Intelligence on supported systems. The fallback uses local naming rules. Double-click a pinned name to edit it. The [site-specific formatting](docs/reference.md#page-names-in-the-sidebar) of ordinary page titles works with this setting off.
 
