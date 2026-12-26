@@ -1,15 +1,16 @@
 import { contextBridge } from 'electron'
 
 // The extension host freezes the chrome namespace as soon as it has
-// populated its built-in modules. Reserve only the declared sidePanel
-// module before that point. The later API preload installs its methods.
+// populated its built-in modules. Reserve only the declared extension
+// modules before that point. The later API preload installs its methods.
 function reserve() {
   const url = globalThis.location
   if (url?.protocol !== 'chrome-extension:') return
   const api = globalThis.chrome
-  if (api?.runtime?.id !== url.hostname || !Object.isExtensible(api) || api.sidePanel) return
+  if (api?.runtime?.id !== url.hostname || !Object.isExtensible(api)) return
   const manifest = api.runtime.getManifest()
-  if (manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel'))
+  if (!api.history && manifest.permissions?.includes('history')) Object.assign(api, { history: {} })
+  if (!api.sidePanel && manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel'))
     Object.assign(api, { sidePanel: {} })
 }
 

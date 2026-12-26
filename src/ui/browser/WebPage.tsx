@@ -60,14 +60,17 @@ function change(id: ID, edit: (runtime: GuestState) => void) {
   })
 }
 
-function logVisit(id: ID, count: boolean) {
+function logVisit(id: ID, count: boolean, transition?: import('../../shared/historyImport').VisitKind) {
   const s = get()
   const page = pageById(s, id)
   const runtime = s.awake[id]
   if (page && runtime && webURL(page.url) && !runtime.error) {
-    void request('visit', { profileId: runtime.profileId, page: bookmark(page), count }).catch(
-      notifyError,
-    )
+    void request('visit', {
+      profileId: runtime.profileId,
+      page: bookmark(page),
+      count,
+      transition,
+    }).catch(notifyError)
   }
 }
 
@@ -85,7 +88,7 @@ function engage(id: ID) {
 
 function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
   if (!documentURL(url) || get().awake[id]?.elsewhere) return
-  const resuming = get().awake[id]?.resuming
+  const { resuming, pendingVisit } = get().awake[id] ?? {}
   update((s) => {
     const p = pageById(s, id)
     const runtime = s.awake[id]
@@ -97,6 +100,7 @@ function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
       runtime.color = undefined
     }
     runtime.hasDocument = true
+    delete runtime.pendingVisit
     delete runtime.openingTab
     delete runtime.resuming
     p.url = url
@@ -105,7 +109,7 @@ function updateLocation(view: Electron.WebviewTag, id: ID, url: string) {
     runtime.forward = view.canGoForward()
     s.status = undefined
   })
-  logVisit(id, !resuming)
+  logVisit(id, !resuming, pendingVisit?.kind)
 }
 
 function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
@@ -119,6 +123,9 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       if (!runtime.loading || runtime.hasDocument) runtime.loadStart = performance.now()
       runtime.loading = true
       runtime.highlight = false
+      // Only a matching navigation consumes a Command Bar or reload intent.
+      // Subsequent server redirects commit with the initiating kind.
+      if (runtime.pendingVisit && runtime.pendingVisit.url !== e.url) delete runtime.pendingVisit
       runtime.error = undefined
     })
   })
@@ -163,6 +170,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     if (!connected() || !get().awake[id]?.loading) return
     change(id, (runtime) => {
       runtime.loading = false
+      delete runtime.pendingVisit
       runtime.forward = view.canGoForward()
       runtime.back = view.canGoBack()
     })
@@ -249,6 +257,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       runtime.back = view.canGoBack()
       runtime.forward = view.canGoForward()
       delete runtime.resuming
+      delete runtime.pendingVisit
       delete runtime.waitingForFrame
       delete runtime.openingTab
       runtime.error = { code: e.errorCode, reason: e.errorDescription, url: e.validatedURL }

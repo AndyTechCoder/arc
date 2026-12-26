@@ -1,4 +1,5 @@
 import { bindExtensionPanels } from './extensionPanels'
+import { bindExtensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
 import { extensionWindows } from './extensionWindows'
 import { watchStore } from './extensionSchedule'
@@ -84,6 +85,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   })
   windowAPI.bind()
   bindExtensionDownloads(ses, library, profileId, owner)
+  bindExtensionHistory(ses, library, profileId, owner)
   bindExtensionPanels(ses, library, profileId)
   for (const type of ['frame', 'service-worker'] as const) {
     ses.registerPreloadScript({

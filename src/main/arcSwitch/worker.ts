@@ -34,15 +34,21 @@ function* sequence(plan: SourcePlan, choice: SwitchChoice): Generator<SwitchMess
     for (const p of profiles) {
       if (!p.history) continue
       let rows: ImportedVisit[] = [],
-        chars = 0
+        chars = 0,
+        addresses = 0
       const icons = choice.categories.includes('icons') ? p.tables.icons : undefined
       for (const row of p.history.rows(icons)) {
+        // The reader groups times by URL. Most of the index work is per
+        // address, so cap those separately to keep the browser responsive
+        // for Profiles with hundreds of thousands of distinct pages.
+        if (row.url !== rows.at(-1)?.url) addresses++
         rows.push(row)
         chars += row.url.length + row.title.length + (row.favicon?.length ?? 0)
-        if (rows.length >= 288 || chars >= 128 * 1024) {
+        if (rows.length >= 288 || addresses >= 96 || chars >= 128 * 1024) {
           yield { rows, profile: p.id }
           rows = []
           chars = 0
+          addresses = 0
         }
       }
       if (rows.length) yield { rows, profile: p.id }

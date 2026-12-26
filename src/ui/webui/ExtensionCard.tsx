@@ -266,6 +266,22 @@ export function ExtensionDetails(props: ExtensionControls) {
           'No special permissions'
         )}
       </Info>
+      {item.historyAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow access to browsing history"
+            value={item.historyAccess}
+            disabled={props.busy || (!!item.disabled && !item.historyAccess)}
+            toggle={() => run(item.historyAccess ? 'revokeHistory' : 'grantHistory', item.id)}
+          >
+            Allow access to browsing history
+          </ExtensionSwitch>
+          <p>
+            Read addresses, page titles and visit times in this Profile, including imported visits.
+            You’ll be asked before any changes.
+          </p>
+        </div>
+      )}
       <Info label="Site access">
         {item.hosts?.length ? (
           <>

@@ -2,7 +2,12 @@ import { constants, DatabaseSync } from 'node:sqlite'
 import { lstatSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { webURL } from '../shared/urls'
-import type { HistoryPreview, ImportedVisit } from '../shared/historyImport'
+import {
+  visitKind,
+  type HistoryPreview,
+  type ImportedVisit,
+  type VisitKind,
+} from '../shared/historyImport'
 
 const maxFile = 1024 ** 3
 const maxVisits = 1_000_000
@@ -41,7 +46,7 @@ function permits(
 // Forward, reloads and legacy rows without any redirect-chain qualifiers.
 const query = `
   SELECT substr(u.url,1,16385) AS address, substr(u.title,1,1024) AS title,
-         v.visit_time/1000 - 11644473600000 AS stamp
+         v.visit_time/1000 - 11644473600000 AS stamp, (v.transition & 255) AS core
   FROM main.visits AS v NOT INDEXED CROSS JOIN main.urls AS u NOT INDEXED
   WHERE u.id=v.url AND u.hidden=0 AND typeof(u.url)='text' AND typeof(v.visit_time)='integer'
     AND (v.transition & 255) NOT IN (3,4)
@@ -49,7 +54,7 @@ const query = `
   LIMIT ${maxScanned + 1}
 `
 
-type Page = { title: string; times: number | Set<number> }
+type Page = { title: string; times: number | Map<number, VisitKind | undefined>; initial?: VisitKind }
 
 // The picker and the confirmation can be minutes apart. Retain only web
 // visits in memory. Close the source before sending the preview, so later
@@ -95,7 +100,7 @@ export function readHistorySource(path: string, now = Date.now()) {
         throw new HistoryFileError(wrongFile)
     }
     db.setAuthorizer(permits)
-    for (const { address, title, stamp } of db.prepare(query).iterate()) {
+    for (const { address, title, stamp, core } of db.prepare(query).iterate()) {
       if (++scanned > maxScanned)
         throw new HistoryFileError('This file has more than two million entries.')
       if (
@@ -113,16 +118,20 @@ export function readHistorySource(path: string, now = Date.now()) {
       if (!site || site.href.length > 16384) continue
       const url = site.href
       const existing = pages.get(url)
+      const transition = visitKind(core)
       if (!existing) {
         const clean = typeof title === 'string' ? title.replace(/[\x00-\x1f\x7f]/g, ' ').trim() : ''
         bytes += (url.length + clean.length) * 2
-        pages.set(url, { title: clean || site.hostname, times: stamp })
+        pages.set(url, { title: clean || site.hostname, times: stamp, initial: transition })
       } else if (typeof existing.times === 'number') {
         if (existing.times === stamp) continue
-        existing.times = new Set([existing.times, stamp])
+        existing.times = new Map([
+          [existing.times, existing.initial],
+          [stamp, transition],
+        ])
       } else {
         if (existing.times.has(stamp)) continue
-        existing.times.add(stamp)
+        existing.times.set(stamp, transition)
       }
       visits++
       if (visits > maxVisits || bytes > maxText)
@@ -137,15 +146,20 @@ export function readHistorySource(path: string, now = Date.now()) {
   }
   const preview: HistoryPreview = { visits, pages: pages.size, first: visits ? first : 0, last }
   function* rows(icons?: ReadonlyMap<string, string>): Generator<ImportedVisit> {
-    for (const [url, { title, times }] of pages) {
+    for (const [url, { title, times, initial }] of pages) {
       // Only the first row for a URL needs to carry the local icon.
       // Avoid repeating a large image for every visit to a busy page.
       let favicon = icons?.get(url)
-      if (typeof times === 'number')
-        yield favicon ? { url, title, time: times, favicon } : { url, title, time: times }
+      function row(time: number, transition?: VisitKind): ImportedVisit {
+        const input: ImportedVisit = { url, title, time }
+        if (favicon) input.favicon = favicon
+        if (transition && transition !== 'link') input.transition = transition
+        return input
+      }
+      if (typeof times === 'number') yield row(times, initial)
       else
-        for (const time of times) {
-          yield favicon ? { url, title, time, favicon } : { url, title, time }
+        for (const [time, transition] of times) {
+          yield row(time, transition)
           favicon = undefined
         }
     }

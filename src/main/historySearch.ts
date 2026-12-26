@@ -1,10 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
 import type { Requests } from '../shared/bridge'
 import type { HistoryEntry } from '../shared/types'
 
 export type SearchQuery = Requests['history'][0]
-export type SearchTask = { id: number; args: SearchQuery }
-export type SearchReply = { id: number; entries: HistoryEntry[] }
+export type SearchTask = { id: number } & (
+  { api?: false; args: SearchQuery } | { api: true; args: HistoryRequest }
+)
+export type SearchReply = { id: number } & (
+  { api?: false; entries: HistoryEntry[] } | { api: true; entries: HistoryAnswer }
+)
 
 const rank = 'visits * 0.2 + lastVisit / 86400000.0'
 const text = "lower(coalesce(title,'') || ' ' || url)"

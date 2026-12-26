@@ -5,6 +5,7 @@ import { knownBlocker } from '../shared/contentBlocking'
 import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
 import { isDeviceType } from '../shared/devices'
 import { storeUpdates } from './extensionSchedule'
+import { extensionHistory } from './extensionHistory'
 import { panelController } from './extensionPanels'
 import { extensionWindow } from './extensionWindow'
 import { app, dialog, session, shell, type Session, type WebContents } from 'electron'
@@ -248,6 +249,12 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     )
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
+  if (op === 'grantHistory' || op === 'revokeHistory') {
+    const access = extensionHistory(ses)
+    if (!id || !access) throw Error('Choose an extension.')
+    access.change(id, op === 'grantHistory')
+    broadcast(ctx.shared, 'extensionsChanged', profileId)
+  }
   if (op === 'enableUpdates' || op === 'disableUpdates' || op === 'checkUpdate') {
     if (!id) throw Error('Choose an extension.')
     if (op === 'checkUpdate') await updates.manual(ctx, id)
@@ -329,6 +336,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     if (!api.getExtension(id)) {
       changeExtensionPin(ctx, profileId, id, false)
       panelController(ses)?.forget(id)
+      extensionHistory(ses)?.change(id, false)
     }
   }
   const all = await enabledExtensions(ses)
@@ -350,7 +358,15 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     ]
       .map((ext) => {
         const unpacked = !storeExtension(ses, ext.path)
-        return { ...ext, unpacked, updates: unpacked ? undefined : updates.status(ext.id) }
+        const historyAccess = ext.permissions?.includes('history')
+          ? extensionHistory(ses)?.allowed(ext.id, ext.path)
+          : undefined
+        return {
+          ...ext,
+          unpacked,
+          historyAccess,
+          updates: unpacked ? undefined : updates.status(ext.id),
+        }
       })
       .sort((a, b) => a.name.localeCompare(b.name))
   return all

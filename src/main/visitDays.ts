@@ -28,8 +28,8 @@ export class VisitDays {
 
   // Always called in the same write transaction as the underlying log.
   update(profile: string, url: string, title: string, count: boolean, time: number) {
-    const terms = (title + ' ' + url).toLowerCase()
     if (!count) {
+      const terms = (title + ' ' + url).toLowerCase()
       this.db
         .prepare(
           `
@@ -40,15 +40,28 @@ export class VisitDays {
         .run(terms, profile, url, profile, url)
       return
     }
+    this.addRange(profile, url, title, time, time, 1, localDay(new Date(time)))
+  }
+
+  addRange(
+    profile: string,
+    url: string,
+    title: string,
+    first: number,
+    last: number,
+    count: number,
+    day: string,
+  ) {
+    const terms = (title + ' ' + url).toLowerCase()
     this.add ??= this.db.prepare(
       `
-      INSERT INTO visitDays VALUES(?,?,?,?,?,1,?,?)
+      INSERT INTO visitDays VALUES(?,?,?,?,?,?,?,?)
       ON CONFLICT(profile,url,day) DO UPDATE SET
         firstVisit=min(firstVisit,excluded.firstVisit), lastVisit=max(lastVisit,excluded.lastVisit),
-        visits=visits+1, terms=iif(lastVisit<=excluded.lastVisit,excluded.terms,terms)
+        visits=visits+excluded.visits, terms=iif(lastVisit<=excluded.lastVisit,excluded.terms,terms)
     `,
     )
-    this.add.run(profile, url, localDay(new Date(time)), time, time, hostOf(url), terms)
+    this.add.run(profile, url, day, first, last, count, hostOf(url), terms)
   }
 
   rebuild(profile?: string, urls?: Set<string>) {

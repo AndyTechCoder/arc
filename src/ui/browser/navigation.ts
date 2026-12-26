@@ -1,3 +1,4 @@
+import type { VisitKind } from '../../shared/historyImport'
 import { selectionPins } from '../../shared/sidebarSelection'
 import { protectedHere } from './protectedTabs'
 import { maxEnabled } from '../../shared/max'
@@ -311,6 +312,11 @@ export async function guestAction(
     result = moveInWebUI(op, page, index)
   } else {
     if (!id) return
+    if ((op === 'reload' || op === 'hardReload') && webURL(page.url))
+      update((s) => {
+        const runtime = s.awake[page.id]
+        if (runtime?.guestId === id) runtime.pendingVisit = { url: page.url, kind: 'reload' }
+      })
     result = await request('guest', { id, op, index, expectedURL }).catch(notifyError)
   }
   if (op !== 'back' || result !== 'noBackEntry') return result
@@ -335,7 +341,7 @@ function loadInGuest(id: ID, url: string) {
   })
 }
 
-export async function replacePage(id: ID, url: string, title = '') {
+export async function replacePage(id: ID, url: string, title = '', transition?: VisitKind) {
   if (!documentURL(url) && !internalURL(url)) return
   const previous = pageById(get(), id)
   if (!previous) return
@@ -367,6 +373,7 @@ export async function replacePage(id: ID, url: string, title = '') {
     const runtime = s.awake[id]
     if (runtime) {
       delete runtime.error
+      runtime.pendingVisit = transition && webURL(url) ? { url, kind: transition } : undefined
       runtime.loading = true
       runtime.loadStart = performance.now()
       runtime.lastUsed = Date.now()
@@ -441,6 +448,7 @@ export function openURL(
     title?: string
     replace?: boolean
     page?: Page
+    transition?: VisitKind
     axis?: Axis
     before?: boolean
     insertAt?: number
@@ -506,11 +514,11 @@ export function openURL(
     page?.home &&
     ((nextHost && nextHost !== webURL(page.url)?.hostname) || (localFile(url) && url !== page.url))
   if (options.replace && !options.background && page && !replacePinned) {
-    replacePage(page.id, url, options.title)
+    replacePage(page.id, url, options.title, options.transition)
     return
   }
   if (state.options.mode === 'little') {
-    if (state.little) replacePage(state.little.id, url, options.title)
+    if (state.little) replacePage(state.little.id, url, options.title, options.transition)
     else
       update((s) => {
         hidePanel(s)
@@ -573,6 +581,10 @@ export function openURL(
           : dest
       const previous = s.selected[target.id] === undefined ? target.activeId : s.selected[target.id]
       const added = addTab(s.data, created, position, !options.background)
+      if (options.transition && webURL(created.url)) {
+        wake(s, created, target.profileId)
+        s.awake[created.id].pendingVisit = { url: created.url, kind: options.transition }
+      }
       if (!promoting && !split && position.zone === 'today' && webURL(created.url)) {
         wake(s, created, target.profileId)
         s.awake[created.id].openingTab = { id: added.id, spaceId: target.id, previous }

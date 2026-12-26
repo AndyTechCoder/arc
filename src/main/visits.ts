@@ -1,13 +1,20 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { ImportedVisit } from '../shared/historyImport'
+import { visitCode, type ImportedVisit, type VisitKind } from '../shared/historyImport'
 import type { Bookmark, ID } from '../shared/types'
 import type { HistoryPageQuery, HistoryPageResults, VisitRange } from '../shared/visits'
+import { localDay } from '../shared/membership'
 import { webURL } from '../shared/urls'
+import { visitedPage } from './extensionHistoryQuery'
 import { VisitDays } from './visitDays'
+
+type HistoryChange =
+  | { type: 'onVisited'; item: chrome.history.HistoryItem }
+  | { type: 'onVisitRemoved'; item: chrome.history.RemovedResult }
 
 // Keep times separately from the one-per-URL history used for completion.
 // Title changes at the same address should not rename a visit from last week.
 export class VisitLog {
+  private listeners = new Map<ID, (event: HistoryChange) => void>()
   private days: VisitDays
   constructor(private db: DatabaseSync) {
     db.exec('PRAGMA foreign_keys=ON')
@@ -25,8 +32,28 @@ export class VisitLog {
       `),
       )
     }
+    // Keep the five-column visitLog compatible with existing Library files
+    // and older builds. Ordinary links need no additional storage.
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS visitTypes(
+        profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
+        kind INTEGER NOT NULL,
+        PRIMARY KEY (profile,url,visited),
+        FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
+      ) WITHOUT ROWID;
+    `)
     this.days = new VisitDays(db)
     this.checkCalendar()
+  }
+
+  watch(profile: ID, listener?: (event: HistoryChange) => void) {
+    if (listener) this.listeners.set(profile, listener)
+    else this.listeners.delete(profile)
+  }
+
+  private removed(profile: ID, urls: string[], allHistory = false) {
+    if (!allHistory && !urls.length) return
+    this.listeners.get(profile)?.({ type: 'onVisitRemoved', item: { allHistory, urls } })
   }
 
   private transaction(write: () => void) {
@@ -40,7 +67,7 @@ export class VisitLog {
     }
   }
 
-  record(profile: ID, page: Bookmark, count: boolean, now: number) {
+  record(profile: ID, page: Bookmark, count: boolean, now: number, transition?: VisitKind) {
     if (!webURL(page.url)) return
     this.transaction(() => {
       if (count) {
@@ -62,6 +89,13 @@ export class VisitLog {
         `,
           )
           .run(profile, page.url, now, page.title)
+        const kind = visitCode(transition)
+        // The log groups visits within one millisecond. Keep the first
+        // specific kind, including across title and favicon updates.
+        if (kind)
+          this.db
+            .prepare('INSERT OR IGNORE INTO visitTypes VALUES(?,?,?,?)')
+            .run(profile, page.url, now, kind)
       } else {
         this.db
           .prepare('UPDATE history SET title=?, favicon=coalesce(?,favicon) WHERE profile=? AND url=?')
@@ -77,6 +111,13 @@ export class VisitLog {
       }
       this.days.update(profile, page.url, page.title, count, now)
     })
+    // Only committed, counted navigations emit a visit. Retitling a page,
+    // resuming a tab and importing an old library don't replay activity.
+    const notify = count && this.listeners.get(profile)
+    if (notify) {
+      const item = visitedPage(this.db, profile, page.url)
+      if (item) notify({ type: 'onVisited', item })
+    }
   }
 
   // Insert each batch together with its daily and completion records.
@@ -84,27 +125,61 @@ export class VisitLog {
   // visited more recently or clear its locally cached favicon.
   merge(profile: ID, rows: ImportedVisit[]) {
     const page = this.db.prepare(`
-      INSERT INTO history(profile,url,title,lastVisit,visits,favicon)
-      SELECT ?,?,?,?,1,? WHERE NOT EXISTS (
-        SELECT 1 FROM visitLog WHERE profile=? AND url=? AND visited=?
-      )
+      INSERT INTO history(profile,url,title,lastVisit,visits,favicon) VALUES(?,?,?,?,?,?)
       ON CONFLICT(profile,url) DO UPDATE SET
         title=iif(lastVisit<excluded.lastVisit,excluded.title,title),
-        visits=visits+1, lastVisit=max(lastVisit,excluded.lastVisit)
+        visits=visits+excluded.visits, lastVisit=max(lastVisit,excluded.lastVisit)
     `)
-    const log = this.db.prepare('INSERT INTO visitLog VALUES(?,?,?,1,?)')
+    const log = this.db.prepare(
+      'INSERT INTO visitLog VALUES(?,?,?,1,?) ON CONFLICT(profile,url,visited) DO NOTHING',
+    )
+    const type = this.db.prepare('INSERT INTO visitTypes VALUES(?,?,?,?)')
     let added = 0
     this.transaction(() => {
-      for (const { url, title, time, favicon } of rows) {
-        const image =
-          favicon && favicon.length <= 44000 && favicon.startsWith('data:image/png;base64,')
-            ? favicon
-            : null
-        if (!page.run(profile, url, title, time, image, profile, url, time).changes) continue
-        log.run(profile, url, time, title)
-        this.days.update(profile, url, title, true, time)
+      // The exact visit key decides whether this row is new. Defer the
+      // visit → page check to COMMIT so a run of visits to one address
+      // can maintain its ranking and day indexes with a single write.
+      this.db.exec('PRAGMA defer_foreign_keys=ON')
+      let group:
+        | {
+            url: string
+            day: string
+            first: number
+            last: number
+            title: string
+            count: number
+            image: string | null
+          }
+        | undefined
+      const flush = () => {
+        if (!group) return
+        const { url, day, first, last, title, count, image } = group
+        page.run(profile, url, title, last, count, image)
+        this.days.addRange(profile, url, title, first, last, count, day)
+      }
+      for (const { url, title, time, favicon, transition } of rows) {
+        if (!log.run(profile, url, time, title).changes) continue
+        const kind = visitCode(transition)
+        if (kind) type.run(profile, url, time, kind)
+        const day = localDay(new Date(time))
+        if (group && group.url === url && group.day === day) {
+          group.count++
+          group.first = Math.min(group.first, time)
+          if (time > group.last) {
+            group.last = time
+            group.title = title
+          }
+        } else {
+          flush()
+          const image =
+            favicon && favicon.length <= 44000 && favicon.startsWith('data:image/png;base64,')
+              ? favicon
+              : null
+          group = { url, day, first: time, last: time, title, count: 1, image }
+        }
         added++
       }
+      flush()
     })
     return added
   }
@@ -127,6 +202,7 @@ export class VisitLog {
   }
 
   private refresh(profile: ID, urls: Set<string>) {
+    const deleted: string[] = []
     const latest = this.db.prepare(`
       SELECT title,max(visited) AS time,sum(weight) AS visits
       FROM visitLog WHERE profile=? AND url=?
@@ -139,13 +215,15 @@ export class VisitLog {
       // SQLite returns title from the row supplying the unique maximum.
       const row = latest.get(profile, url)
       if (row?.time != null) update.run(row.title, row.time, row.visits, profile, url)
-      else remove.run(profile, url)
+      else if (remove.run(profile, url).changes) deleted.push(url)
     }
     if (urls.size) this.days.rebuild(profile, urls)
+    return deleted
   }
 
   forget(profile: ID, ranges: VisitRange[]) {
     const urls = new Set<string>()
+    let deleted: string[] = []
     this.transaction(() => {
       const remove = this.db.prepare(
         'DELETE FROM visitLog WHERE profile=? AND url=? AND visited BETWEEN ? AND ?',
@@ -156,10 +234,39 @@ export class VisitLog {
         if (remove.run(profile, url, firstVisit, lastVisit).changes) urls.add(url)
       }
       if (!urls.size) return
-      this.refresh(profile, urls)
+      deleted = this.refresh(profile, urls)
       this.forgetSuggestions(profile, urls)
     })
+    this.removed(profile, deleted)
     return urls
+  }
+
+  forgetRange(profile: ID, start: number, end: number) {
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= end)
+      throw Error('Invalid visit range')
+    let deleted: string[] = []
+    const urls = new Set<string>()
+    this.transaction(() => {
+      const touched = this.db.prepare(
+        'SELECT DISTINCT url FROM visitLog WHERE profile=? AND visited>=? AND visited<?',
+      )
+      for (const row of touched.iterate(profile, start, end)) urls.add(String(row.url))
+      if (!urls.size) return
+      this.db
+        .prepare('DELETE FROM visitLog WHERE profile=? AND visited>=? AND visited<?')
+        .run(profile, start, end)
+      deleted = this.refresh(profile, urls)
+      this.forgetSuggestions(profile, urls)
+    })
+    this.removed(profile, deleted)
+    return urls
+  }
+
+  addLink(profile: ID, url: string) {
+    const site = webURL(url)
+    if (!site) throw Error('Expected a web address.')
+    const entry = visitedPage(this.db, profile, site.href)
+    this.record(profile, { url: site.href, title: entry?.title ?? site.hostname }, true, Date.now())
   }
 
   private forgetSuggestions(profile: ID, urls: Set<string>) {
@@ -180,9 +287,11 @@ export class VisitLog {
   }
 
   clear(profile: ID, url?: string, since = 0) {
+    let deleted: string[] = []
     this.transaction(() => {
       if (url) {
-        this.db.prepare('DELETE FROM history WHERE profile=? AND url=?').run(profile, url)
+        if (this.db.prepare('DELETE FROM history WHERE profile=? AND url=?').run(profile, url).changes)
+          deleted.push(url)
         this.forgetSuggestions(profile, new Set([url]))
         return
       }
@@ -191,11 +300,12 @@ export class VisitLog {
           .prepare('SELECT DISTINCT url FROM visitLog WHERE profile=? AND visited>=?')
           .all(profile, since)
         this.db.prepare('DELETE FROM visitLog WHERE profile=? AND visited>=?').run(profile, since)
-        this.refresh(profile, new Set(touched.map((row) => String(row.url))))
+        deleted = this.refresh(profile, new Set(touched.map((row) => String(row.url))))
       } else this.db.prepare('DELETE FROM history WHERE profile=?').run(profile)
       this.db.prepare('DELETE FROM picks WHERE profile=? AND touched>=?').run(profile, since)
       this.db.prepare('DELETE FROM actionUsage WHERE profile=? AND touched>=?').run(profile, since)
       this.db.prepare('DELETE FROM navigation WHERE profile=? AND touched>=?').run(profile, since)
     })
+    this.removed(profile, deleted, !url && since <= 0)
   }
 }

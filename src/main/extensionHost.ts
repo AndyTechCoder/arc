@@ -1,4 +1,4 @@
-import type { MenuItem, Session } from 'electron'
+import { BrowserWindow, type MenuItem, type Session } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import type { WindowContext } from './windows'
 
@@ -9,6 +9,15 @@ export function selectedExtensionProfile(ctx: WindowContext, profileId: string) 
     ctx.options.mode === 'browser' &&
     ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId === profileId
   )
+}
+
+export function extensionFocused(ctx: WindowContext, ses: Session, id: string) {
+  if (ctx.window.isDestroyed()) return false
+  if (ctx.window.isFocused()) return true
+  const page = BrowserWindow.getFocusedWindow()?.webContents
+  if (!page || page.isDestroyed() || page.session !== ses) return false
+  const url = URL.parse(page.getURL())
+  return url?.protocol === 'chrome-extension:' && url.hostname === id
 }
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown

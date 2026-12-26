@@ -1,4 +1,4 @@
-import { BrowserWindow, type Extension, type Session } from 'electron'
+import type { Extension, Session } from 'electron'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Download } from '../shared/types'
 import { runningDownload } from '../shared/downloads'
@@ -17,7 +17,12 @@ import {
   transferDelta,
   visibleTransfer,
 } from './extensionDownloadItems'
-import { addExtensionMethod, extensionHost, selectedExtensionProfile } from './extensionHost'
+import {
+  addExtensionMethod,
+  extensionHost,
+  selectedExtensionProfile,
+  extensionFocused,
+} from './extensionHost'
 import type { LibraryDB } from './storage'
 import type { WindowContext } from './windows'
 
@@ -80,14 +85,7 @@ export function bindExtensionDownloads(
     if (!ctx || ctx.library !== library || !selectedExtensionProfile(ctx, profile))
       throw Error('Open a window in this Profile first.')
     if (requesting) throw Error('Another extension download is waiting.')
-    const focused = () => {
-      if (ctx.window.isDestroyed()) return false
-      if (ctx.window.isFocused()) return true
-      const page = BrowserWindow.getFocusedWindow()?.webContents
-      if (!page || page.isDestroyed() || page.session !== ses) return false
-      const url = URL.parse(page.getURL())
-      return url?.protocol === 'chrome-extension:' && url.hostname === ext.id
-    }
+    const focused = () => extensionFocused(ctx, ses, ext.id)
     if (!focused()) throw Error('Use an active window to request a download.')
     let unloaded = false
     const invalidate = (_: unknown, other: Extension) => {

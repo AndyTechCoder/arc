@@ -30,6 +30,10 @@ test('Chromium timestamps, redirects, subframes, hidden addresses and credential
       ['https://journals.example/rome', base + 40],
     ],
   )
+  assert.deepEqual(
+    [...info.rows()].map((v) => v.transition),
+    ['typed', undefined, 'typed', undefined],
+  )
   assert.deepEqual(before, readFileSync(path))
   assert.equal(readdirSync(dir).length, 1)
 })
@@ -104,4 +108,85 @@ test('rejects symlinks, active write-ahead logs, views and generated columns wit
   const invalid = join(dir, 'invalid')
   writeFileSync(invalid, 'no database')
   reject(invalid)
+})
+
+test('core transition kinds survive restart, merging, retitling, selective removal and Profile cleanup', (t) => {
+  const { dir, path } = fixture(t)
+  const rows = [...readHistorySource(path).rows()]
+  const first = new LibraryDB(dir)
+  first.visits.merge('a', rows)
+  first.visits.merge('b', rows)
+  first.close()
+  const db = new LibraryDB(dir)
+  t.after(() => db.close())
+  const source = new DatabaseSync(join(dir, 'Library.sqlite'), { readOnly: true })
+  t.after(() => source.close())
+  const types = () =>
+    source
+      .prepare('SELECT visited,kind FROM visitTypes WHERE profile=? ORDER BY visited')
+      .all('a')
+      .map((v) => [v.visited, v.kind])
+  assert.equal(db.visits.merge('a', rows), 0)
+  assert.deepEqual(types(), [
+    [base, 1],
+    [base + 20, 1],
+  ])
+  db.visit('a', { url: garden, title: 'Reload' }, true, last + 1, 'reload')
+  db.visit('a', { url: garden, title: 'Updated' }, false, last + 2, 'typed')
+  assert.deepEqual(types(), [
+    [base, 1],
+    [base + 20, 1],
+    [last + 1, 8],
+  ])
+  db.visits.forget('a', [{ url: garden, firstVisit: base, lastVisit: base }])
+  assert.deepEqual(types(), [
+    [base + 20, 1],
+    [last + 1, 8],
+  ])
+  db.removeHistory('a', undefined, last)
+  assert.deepEqual(types(), [[base + 20, 1]])
+  db.removeHistory('a')
+  assert.deepEqual(types(), [])
+  assert.equal(source.prepare('SELECT count(*) n FROM visitTypes').get()?.n, 2)
+  assert.deepEqual(source.prepare('PRAGMA foreign_key_check').all(), [])
+})
+
+test('a bulk update coalesces one day without losing out-of-order visits, retries or the actual latest title', (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const url = garden
+  const rows = [
+    { url, title: 'Newest', time: last + 4, transition: 'typed' as const },
+    { url, title: 'Old', time: last, transition: 'generated' as const },
+    { url, title: 'Duplicate', time: last + 4 },
+    { url, title: 'Missed meeting', time: last + 2, transition: 'reload' as const },
+    { url, title: 'Earlier', time: base },
+    { url: 'https://other.example/', title: 'Another', time: last },
+    { url, title: 'Older', time: last + 1 },
+  ]
+  assert.equal(db.visits.merge('a', rows), 6)
+  assert.equal(db.visits.merge('a', rows), 0)
+  assert.deepEqual(
+    db.history('a', 'gardens').map((r) => [r.title, r.visits, r.lastVisit]),
+    [['Newest', 5, last + 4]],
+  )
+  const page = db.visits.list({ profileId: 'a', query: 'gardens' })
+  assert.deepEqual(
+    page.entries.map((r) => [r.title, r.firstVisit, r.lastVisit, r.visits]),
+    [
+      ['Newest', last, last + 4, 4],
+      ['Earlier', base, base, 1],
+    ],
+  )
+  db.visits.forget('a', [{ url, firstVisit: last + 3, lastVisit: last + 4 }])
+  assert.equal(db.history('a', 'gardens')[0].title, 'Missed meeting')
+  assert.throws(() =>
+    db.visits.merge('a', [
+      { url, title: 'Bad batch', time: last + 5 },
+      { url, title: null!, time: last + 6 },
+    ]),
+  )
+  assert.equal(db.history('a', 'gardens')[0].visits, 4)
+  assert.equal(db.visits.merge('a', rows), 1)
+  assert.equal(db.history('a', 'gardens')[0].title, 'Newest')
 })

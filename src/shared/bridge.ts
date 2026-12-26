@@ -171,6 +171,7 @@ export interface StoreUpdateStatus {
   version?: string
 }
 export interface ExtensionInfo {
+  historyAccess?: boolean
   updates?: StoreUpdateStatus
   id: string
   name: string
@@ -411,7 +412,10 @@ export interface Requests {
     { profileId: ID; query?: string; limit?: number; offset?: number; ranked?: boolean },
     HistoryEntry[],
   ]
-  visit: [{ profileId: ID; page: Bookmark; count: boolean }, void]
+  visit: [
+    { profileId: ID; page: Bookmark; count: boolean; transition?: import('./historyImport').VisitKind },
+    void,
+  ]
   siteSearchIcon: [{ profileId: ID; template: string }, string | undefined]
   commandMemory: [{ profileId: ID; query: string }, CommandMemory]
   recordPick: [{ profileId: ID; query: string; choice: string }, void]
@@ -524,6 +528,8 @@ export interface Requests {
         | 'disable'
         | 'reload'
         | 'reveal'
+        | 'grantHistory'
+        | 'revokeHistory'
         | 'enableUpdates'
         | 'disableUpdates'
         | 'checkUpdate'

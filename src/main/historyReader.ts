@@ -3,7 +3,15 @@ import { join } from 'node:path'
 import type { HistoryEntry } from '../shared/types'
 import type { SearchReply, SearchQuery, SearchTask } from './historySearch'
 
-type Job = { args: SearchQuery; finish: (entries: HistoryEntry[]) => void }
+import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
+
+type WindowJob = { api?: false; args: SearchQuery; finish: (entries: HistoryEntry[]) => void }
+type APIJob = {
+  api: true
+  args: HistoryRequest
+  finish: (entries: HistoryAnswer) => void
+  unavailable: () => void
+}
 
 // A rare prefix can require scanning the entire profile. Keep it off the
 // UI thread. Never allow an old keystroke to queue up behind another one
@@ -11,8 +19,9 @@ type Job = { args: SearchQuery; finish: (entries: HistoryEntry[]) => void }
 export class HistoryReader {
   private worker?: Worker
   private disabled = false
-  private waiting = new Map<number, Job>()
-  private current?: Job
+  private waiting = new Map<number, WindowJob>()
+  private apiQueue: APIJob[] = []
+  private current?: WindowJob | APIJob
   private id = 0
 
   constructor(
@@ -27,9 +36,11 @@ export class HistoryReader {
           name: 'history-search',
         })
         this.worker = worker
-        worker.on('message', ({ id, entries }: SearchReply) => {
-          if (id !== this.id || !this.current) return
-          this.current.finish(entries)
+        worker.on('message', (reply: SearchReply) => {
+          if (worker !== this.worker || reply.id !== this.id || !this.current) return
+          if (this.current.api && reply.api) this.current.finish(reply.entries)
+          else if (!this.current.api && !reply.api) this.current.finish(reply.entries)
+          else return
           this.current = undefined
           this.next()
         })
@@ -55,10 +66,27 @@ export class HistoryReader {
       this.next()
     })
   }
+  // Extension queries have independent promises. Bound their backlog and
+  // service the user's Command Bar first between requests.
+  extension(args: HistoryRequest) {
+    this.start()
+    if (this.disabled || this.apiQueue.length >= 8) throw Error('History search is unavailable.')
+    return new Promise<HistoryAnswer>((finish, reject) => {
+      const unavailable = () => reject(Error('History search is unavailable.'))
+      this.apiQueue.push({ api: true, args, finish, unavailable })
+      this.next()
+    })
+  }
   private next() {
     if (this.current || !this.worker) return
     const entry = this.waiting.entries().next().value
-    if (!entry) return
+    if (!entry) {
+      const job = this.apiQueue.shift()
+      if (!job) return
+      this.current = job
+      this.worker.postMessage({ id: ++this.id, api: true, args: job.args } satisfies SearchTask)
+      return
+    }
     const [windowId, job] = entry
     this.waiting.delete(windowId)
     this.current = job
@@ -69,8 +97,12 @@ export class HistoryReader {
     const worker = this.worker
     this.worker = undefined
     void worker?.terminate()
-    for (const job of [this.current, ...this.waiting.values()]) {
+    for (const job of [this.current, ...this.waiting.values(), ...this.apiQueue.splice(0)]) {
       if (!job) continue
+      if (job.api) {
+        job.unavailable()
+        continue
+      }
       let entries: HistoryEntry[] = []
       if (retry) {
         try {

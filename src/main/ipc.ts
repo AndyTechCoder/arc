@@ -122,10 +122,10 @@ import { promoteLittle, restoreLittle, focusRestoredLittle, transferTabs } from 
 import { previewTransfer, confirmDrop } from './tabTransferTarget'
 import { changeLittleProfile, openSidebarLittle } from './littleProfile'
 import { showWelcome, hideWelcome } from './welcome'
-import { clearNavigation } from './navigationGuest'
+import { forgetHistory } from './forgetHistory'
 import { nativePage, nativeFind } from './nativePage'
 import { canReclaim } from './ownership'
-import { clearPreviews, previews, sharedTabFrame } from './previews'
+import { previews, sharedTabFrame } from './previews'
 import { taskRequest, openTaskManager } from './taskWindow'
 import { broadcast, send, windows, type WindowContext } from './windows'
 
@@ -529,27 +529,13 @@ export function serveIPC(
     commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
     visits: (ctx, query) => ctx.library.visits.list(query),
-    forgetVisits: (ctx, { profileId, rows }) => {
-      stopHistoryWrites(ctx, profileId)
-      const urls = ctx.library.visits.forget(profileId, rows)
-      if (!urls.size) return
-      clearPreviews(ctx, profileId, urls)
-      clearNavigation(ctx, profileId, urls)
-      broadcast(ctx.store, 'historyChanged', profileId)
-    },
+    forgetVisits: (ctx, { profileId, rows }) => forgetHistory(ctx, profileId, { rows }),
     history: (ctx, arg) => ctx.library.search(ctx.window.id, arg),
     visit: (ctx, arg) => {
-      ctx.library.visit(arg.profileId, arg.page, arg.count)
+      ctx.library.visit(arg.profileId, arg.page, arg.count, Date.now(), arg.transition)
       broadcast(ctx.store, 'visitRecorded', arg.profileId)
     },
-    forget: (ctx, arg) => {
-      stopHistoryWrites(ctx, arg.profileId)
-      const urls = new Set([arg.url])
-      clearPreviews(ctx, arg.profileId, urls)
-      clearNavigation(ctx, arg.profileId, urls)
-      ctx.library.removeHistory(arg.profileId, arg.url)
-      broadcast(ctx.store, 'historyChanged', arg.profileId)
-    },
+    forget: (ctx, { profileId, url }) => forgetHistory(ctx, profileId, { url }),
     siteUsage: async (ctx, { profileId, origin, guestId }) => {
       const site = webURL(origin)
       if (ctx.options.mode !== 'browser' || !site || site.origin !== origin)
@@ -600,13 +586,7 @@ export function serveIPC(
       if (origin !== undefined && (!webURL(origin) || webURL(origin)?.origin !== origin))
         throw Error('Invalid site origin')
       const ses = profileSession(ctx, profileId)
-      if (kinds.includes('history')) {
-        stopHistoryWrites(ctx, profileId)
-        clearPreviews(ctx, profileId)
-        clearNavigation(ctx, profileId)
-        ctx.library.removeHistory(profileId, undefined, since)
-        broadcast(ctx.store, 'historyChanged', profileId)
-      }
+      if (kinds.includes('history')) forgetHistory(ctx, profileId, { since })
       if (kinds.includes('cookies')) {
         forgetDevices(ses, origin)
         await ses.clearStorageData({

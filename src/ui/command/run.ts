@@ -89,7 +89,11 @@ export function runResult(
   if (force || !result) {
     if (!actions && bar.mode !== 'move') {
       const url = navigateTo(text, profile, site)
-      if (url) openURL(url, options)
+      if (url)
+        openURL(url, {
+          ...options,
+          transition: site ? 'keyword' : asAddress(text) ? 'typed' : 'generated',
+        })
     }
     return
   }
@@ -157,6 +161,10 @@ export function runResult(
     case 'address':
     case 'history':
     case 'search':
-      openURL(result.url, { ...options, title: result.kind === 'history' ? result.title : '' })
+      openURL(result.url, {
+        ...options,
+        title: result.kind === 'history' ? result.title : '',
+        transition: result.kind === 'search' ? (site ? 'keyword' : 'generated') : 'typed',
+      })
   }
 }

@@ -1,0 +1,308 @@
+import type { Page } from 'playwright'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { test, expect, mod, type Desktop } from './browser'
+import { focusNativeWindow } from './nativeMenu'
+import { addStudioProfile } from './studio'
+
+async function settings(d: Desktop, profileId: string, id: string) {
+  // A restored website and a child settings window can be created
+  // together. Identify the extension document by its actual package.
+  const current = () =>
+    d.app.windows().find((page) => page.url() === 'chrome-extension://' + id + '/options.html')
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'options', profileId, id }),
+    { profileId, id },
+  )
+  await expect.poll(() => !!current()).toBe(true)
+  const options = current()!
+  await expect(options.getByText('Visit log')).toBeVisible()
+  await focusNativeWindow(d, d.page)
+  return options
+}
+
+async function reviewer(d: Desktop, profileId: string, permission = true, worker = false) {
+  const name = permission ? 'Reading log' : 'Notebook'
+  const dir = join(d.profile, name)
+  await mkdir(dir, { recursive: true })
+  const manifest = {
+    manifest_version: 3,
+    name,
+    version: '1.0',
+    permissions: permission ? ['history'] : [],
+    options_page: 'options.html',
+    background: worker ? { service_worker: 'worker.js' } : undefined,
+  }
+  await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest))
+  if (worker)
+    await writeFile(
+      join(dir, 'worker.js'),
+      [
+        'const seen = [], removed = []',
+        'chrome.history.onVisited.addListener(item=>seen.push(item.url))',
+        'chrome.history.onVisitRemoved.addListener(item=>removed.push(item))',
+        'chrome.runtime.onMessage.addListener((url,_,send)=>{',
+        '  chrome.history.search({text:""},rows=>{',
+        '    chrome.history.getVisits({url},visits=>send({rows,visits,seen,removed}))',
+        '  })',
+        '  return true',
+        '})',
+      ].join('\n'),
+    )
+  await writeFile(join(dir, 'options.html'), '<!doctype html><title>History</title><p>Visit log</p>')
+  await d.app.evaluate(({ dialog }, dir) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] })
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  }, dir)
+  const id = await d.page.evaluate(
+    async ({ profileId, name }) => {
+      const extensions = await window.arc.request('extensions', { op: 'add', profileId })
+      return extensions.find((item) => item.name === name)!.id
+    },
+    { profileId, name },
+  )
+  return { id, options: await settings(d, profileId, id) }
+}
+
+const grant = (p: Page) => p.getByRole('switch', { name: 'Allow access to browsing history' })
+const search = (p: Page) => p.evaluate(() => chrome.history.search({ text: '' }))
+const checkVisits = (p: Page, url: string) => p.evaluate((url) => chrome.history.getVisits({ url }), url)
+const denied = (p: Page) =>
+  p.evaluate(async () => {
+    try {
+      await chrome.history.search({ text: '' })
+      return false
+    } catch {
+      return true
+    }
+  })
+
+test('a history extension needs a separate grant and sees only its own Profile, typed navigation, reloads and links', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const [personal, studio] = (await d.snapshot()).profiles
+  const p = d.page
+  const { id, options } = await reviewer(d, personal.id)
+  await p.evaluate(
+    (profileId) =>
+      window.arc.request('visit', {
+        profileId,
+        count: true,
+        page: { url: 'https://work.example/', title: 'Work' },
+      }),
+    studio.id,
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  expect(await denied(options)).toBe(true)
+  await d.open('arc://extensions/?id=' + id)
+  const control = grant(p)
+  await expect(control).toHaveAttribute('aria-checked', 'false')
+  await control.click()
+  await expect(control).toHaveAttribute('aria-checked', 'true')
+  await d.snap(info.outputPath('history-access.png'))
+  const first = await search(options)
+  expect(first).toMatchObject([{ url: d.url, title: 'Hotel de Russie', visitCount: 1, typedCount: 1 }])
+  expect(await checkVisits(options, d.url)).toMatchObject([{ id: first[0].id, transition: 'typed' }])
+  await p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  await p.keyboard.press(mod + '+r')
+  await expect
+    .poll(() => checkVisits(options, d.url))
+    .toMatchObject([{ transition: 'typed' }, { transition: 'reload' }])
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  expect(await checkVisits(options, d.url + 'next')).toMatchObject([{ transition: 'link' }])
+  await d.restart()
+  const restored = await settings(d, personal.id, id)
+  expect((await search(restored)).find((row) => row.url === d.url)).toMatchObject({
+    id: first[0].id,
+    typedCount: 1,
+  })
+  await d.open('arc://extensions/?id=' + id)
+  const reopened = grant(d.page)
+  await expect(reopened).toHaveAttribute('aria-checked', 'true')
+  await reopened.click()
+  await expect(reopened).toHaveAttribute('aria-checked', 'false')
+  expect(await denied(restored)).toBe(true)
+})
+
+test('an MV3 worker receives visit and deletion events only while authorized, callbacks return real rows', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const { id, options } = await reviewer(d, profileId, true, true)
+  const state = () => options.evaluate((url) => chrome.runtime.sendMessage(url), d.url)
+  expect(await state()).toMatchObject({ seen: [], removed: [] })
+  const access = (op: 'grantHistory' | 'revokeHistory') =>
+    d.page.evaluate(({ op, id, profileId }) => window.arc.request('extensions', { op, id, profileId }), {
+      op,
+      id,
+      profileId,
+    })
+  await access('grantHistory')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await expect.poll(state).toMatchObject({
+    seen: [d.url],
+    rows: [{ url: d.url, title: 'Hotel de Russie' }],
+    visits: [{ transition: 'typed' }],
+  })
+  await d.page.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+    profileId,
+    url: d.url,
+  })
+  const removed = [{ allHistory: false, urls: [d.url] }]
+  await expect.poll(state).toMatchObject({ rows: [], visits: [], removed })
+  await access('revokeHistory')
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await access('grantHistory')
+  expect(await state()).toMatchObject({ seen: [d.url], removed, rows: [{ url: d.url + 'elsewhere' }] })
+})
+
+test('an extension without history permission gets no module or approval control, removing an extension forgets its grant', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const ordinary = await reviewer(d, profileId, false)
+  expect(await ordinary.options.evaluate(() => typeof chrome.history?.search)).toBe('undefined')
+  await d.open('arc://extensions/?id=' + ordinary.id)
+  await expect(d.page.getByText('No special permissions')).toBeVisible()
+  await expect(grant(d.page)).toHaveCount(0)
+  const { id, options } = await reviewer(d, profileId)
+  const change = (op: 'grantHistory' | 'remove') =>
+    d.page.evaluate(({ op, id, profileId }) => window.arc.request('extensions', { op, id, profileId }), {
+      op,
+      id,
+      profileId,
+    })
+  await change('grantHistory')
+  expect(await search(options)).toEqual([])
+  await change('remove')
+  const again = await reviewer(d, profileId)
+  expect(again.id).toBe(id)
+  expect(await denied(again.options)).toBe(true)
+})
+
+test('history edits require a fresh native approval, show the extension and preserve unrelated visits', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const { id, options } = await reviewer(d, profileId)
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'grantHistory', profileId, id }),
+    { profileId, id },
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const site = 'https://reading.example/articles'
+  const other = 'https://reading.example/other'
+  await d.app.evaluate(({ dialog }) => {
+    const reviews: Electron.MessageBoxOptions[] = []
+    Reflect.set(globalThis, 'reviews', reviews)
+    dialog.showMessageBox = async (
+      owner: Electron.BaseWindow | Electron.MessageBoxOptions,
+      options?: Electron.MessageBoxOptions,
+    ) => {
+      const message = options ?? (owner as Electron.MessageBoxOptions)
+      reviews.push(message)
+      return { response: reviews.length === 1 ? 0 : 1, checkboxChecked: false }
+    }
+  })
+  const add = (url: string) => options.evaluate((url) => chrome.history.addUrl({ url }), url)
+  await expect(add(site)).rejects.toThrow()
+  expect(await checkVisits(options, site)).toEqual([])
+  await add(site)
+  await add(other)
+  await d.page.evaluate(
+    ({ profileId, url }) =>
+      window.arc.request('visit', {
+        profileId,
+        count: false,
+        page: { url, title: 'Café della Vittoria' },
+      }),
+    { profileId, url: other },
+  )
+  const matches = await options.evaluate(() =>
+    Promise.all(
+      ['CAFÉ', 'reading.example', 'No matches'].map((text) => chrome.history.search({ text })),
+    ),
+  )
+  expect(matches.map((rows) => rows.length)).toEqual([1, 2, 0])
+  expect(matches[0][0].title).toBe('Café della Vittoria')
+  expect(await search(options)).toHaveLength(3)
+  const [visit] = await checkVisits(options, site)
+  expect(visit.transition).toBe('link')
+  const recorded = visit.visitTime!
+  await options.evaluate(
+    (at) => chrome.history.deleteRange({ startTime: at, endTime: at + 1 }),
+    recorded,
+  )
+  expect(await checkVisits(options, site)).toEqual([])
+  expect(await checkVisits(options, other)).toHaveLength(1)
+  await options.evaluate((url) => chrome.history.deleteUrl({ url }), other)
+  expect(await search(options)).toMatchObject([{ url: d.url }])
+  await options.evaluate(() => chrome.history.deleteAll())
+  expect(await search(options)).toEqual([])
+  const reviews = await d.app.evaluate(
+    () => Reflect.get(globalThis, 'reviews') as Electron.MessageBoxOptions[],
+  )
+  expect(reviews.map((r) => r.buttons?.[1])).toEqual([
+    'Add Visit',
+    'Add Visit',
+    'Add Visit',
+    'Delete Visits',
+    'Delete Visits',
+    'Delete All History',
+  ])
+  expect(reviews[0].detail).toBe(site)
+  for (const item of reviews) {
+    expect(item.message).toContain('Reading log')
+    expect(item.defaultId).toBe(0)
+    expect(item.cancelId).toBe(0)
+  }
+})
+
+test('revoking history access while an extension deletion waits invalidates that decision', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const { id, options } = await reviewer(d, profileId)
+  const access = (op: 'grantHistory' | 'revokeHistory') =>
+    d.page.evaluate(({ op, id, profileId }) => window.arc.request('extensions', { op, id, profileId }), {
+      op,
+      id,
+      profileId,
+    })
+  await access('grantHistory')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () =>
+      new Promise((resolve) =>
+        Reflect.set(globalThis, 'review', () => resolve({ response: 1, checkboxChecked: false })),
+      )
+  })
+  const removal = options.evaluate(() =>
+    chrome.history.deleteAll().then(
+      () => true,
+      () => false,
+    ),
+  )
+  await expect
+    .poll(() => d.app.evaluate(() => typeof Reflect.get(globalThis, 'review')))
+    .toBe('function')
+  await access('revokeHistory')
+  await access('grantHistory')
+  await d.app.evaluate(() => Reflect.get(globalThis, 'review')())
+  expect(await removal).toBe(false)
+  expect(await search(options)).toMatchObject([{ url: d.url }])
+})

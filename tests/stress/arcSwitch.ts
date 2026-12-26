@@ -1,6 +1,9 @@
 import { writeArcFolder, addOlderDownloads } from '../arcSwitch'
 import type { SwitchMessage } from '../../src/main/arcSwitch/worker'
 import { Worker } from 'node:worker_threads'
+import { once } from 'node:events'
+import { historyRequest } from '../../src/main/extensionHistoryQuery'
+import { garden } from '../chromiumHistory'
 import { join, resolve } from 'node:path'
 import { strict as assert } from 'node:assert'
 import { writeFileSync, mkdtempSync, readFileSync, rmSync, lstatSync, readdirSync } from 'node:fs'
@@ -42,6 +45,18 @@ async function main() {
   try {
     writeArcFolder(root, nvis - 4)
     addOlderDownloads(root, ndownload)
+    // Make a fifth of the large sample typed entries and another fifth
+    // reloads. Count the eligible generated ones before the read-only scan.
+    const source = new DatabaseSync(join(root, 'User Data/Default/History'))
+    source.exec(
+      'UPDATE visits SET transition=transition+(CASE id%5 WHEN 0 THEN 1 ELSE 8 END) WHERE id>16 AND id%5 IN (0,1)',
+    )
+    const typed =
+      Number(source.prepare('SELECT count(*) n FROM visits WHERE id>16 AND id%5=0').get()!.n) + 2
+    const reloads = Number(
+      source.prepare('SELECT count(*) n FROM visits WHERE id>16 AND id%5=1').get()!.n,
+    )
+    source.close()
     if (distinct) {
       const n = distinct
       const db = new DatabaseSync(join(root, 'User Data/Default/History'))
@@ -100,8 +115,8 @@ async function main() {
     })
     thread = worker
     let tx: SwitchTransaction | undefined,
-      visitCount = 0,
-      maxBlock = 0
+      visitCount = 0
+    const batches: number[] = []
     log('source ready')
     await new Promise<void>((done, fail) => {
       worker.once('error', fail)
@@ -142,12 +157,18 @@ async function main() {
           } else if ('rows' in m) {
             const t = performance.now()
             tx!.stage(m.profile, m.rows)
-            maxBlock = Math.max(maxBlock, performance.now() - t)
+            batches.push(performance.now() - t)
             visitCount += m.rows.length
           } else if ('picture' in m) {
             tx!.picture(m.picture, m.bytes)
           } else if ('complete' in m) {
-            log('staged ' + visitCount + ' visits, max batch ' + maxBlock.toFixed(1) + 'ms')
+            assert.equal(visitCount, nvis)
+            batches.sort((a, b) => a - b)
+            const percentile = (fraction: number) =>
+              batches[Math.ceil(fraction * batches.length) - 1].toFixed(1)
+            log(
+              `staged ${visitCount} visits in ${batches.length} batches (ms): p50 ${percentile(0.5)}, p95 ${percentile(0.95)}, p99 ${percentile(0.99)}, max ${percentile(1)}`,
+            )
             const report = tx!.finish()
             assert.equal(report.counts.history, nvis)
             assert.equal(report.counts.archive, narc)
@@ -179,7 +200,39 @@ async function main() {
     const db = new DatabaseSync(join(home, 'Library.sqlite'), { readOnly: true })
     const result = db.prepare('SELECT count(*) n FROM visitLog').get()
     const downloaded = db.prepare('SELECT count(*) n FROM downloads').get()
+    const kinds = db.prepare('SELECT kind,count(*) n FROM visitTypes GROUP BY kind ORDER BY kind').all()
+    assert.deepEqual(
+      kinds.map((row) => [row.kind, row.n]),
+      [
+        [1, typed],
+        [8, reloads],
+      ],
+    )
+    const profile = String(db.prepare('SELECT profile FROM history WHERE url=?').get(garden)!.profile)
     db.close()
+    const reader = new Worker(resolve('dist/history-worker.cjs'), {
+      workerData: join(home, 'Library.sqlite'),
+    })
+    try {
+      reader.postMessage({
+        id: 1,
+        api: true,
+        args: historyRequest(profile, 'search', { text: 'gardens.example', startTime: 0 }),
+      })
+      const [reply] = await once(reader, 'message')
+      assert.equal(reply.entries.length, 1)
+      assert.equal(reply.entries[0].url, garden)
+      assert.equal(reply.entries[0].typedCount, distinct ? 1 : typed - 1)
+      log(
+        'verified ' +
+          typed +
+          ' typed visits, ' +
+          reloads +
+          ' reloads and a lookup in the built history reader',
+      )
+    } finally {
+      await reader.terminate()
+    }
     assert.equal(result!.n, nvis)
     assert.equal(downloaded!.n, ndownload + 1)
     assert.deepEqual(hash(), before)

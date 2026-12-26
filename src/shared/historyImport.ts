@@ -20,9 +20,35 @@ export interface HistoryImported extends HistoryProgress {
 
 export type HistorySelection = HistoryPreview | { error: string } | null
 
+// Chromium PageTransition core values. Subframes and qualifiers do not
+// become independent visits, and unknown kinds keep the ordinary default.
+const transitions = [
+  'link',
+  'typed',
+  'auto_bookmark',
+  undefined,
+  undefined,
+  'generated',
+  'auto_toplevel',
+  'form_submit',
+  'reload',
+  'keyword',
+  'keyword_generated',
+] as const
+export type VisitKind = NonNullable<(typeof transitions)[number]>
+
+export function visitKind(index: unknown): VisitKind | undefined {
+  return typeof index === 'number' && Number.isInteger(index) ? transitions[index] : undefined
+}
+
+export function visitCode(kind?: VisitKind) {
+  return Math.max(0, transitions.indexOf(kind ?? 'link'))
+}
+
 export interface ImportedVisit {
   url: string
   title: string
   time: number
+  transition?: VisitKind
   favicon?: string
 }

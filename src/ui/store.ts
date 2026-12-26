@@ -127,6 +127,7 @@ export type Panel =
 export interface GuestState {
   profileId: ID
   initialURL: string
+  pendingVisit?: { url: string; kind: import('../shared/historyImport').VisitKind }
   fileURL?: string
   guestId?: number
   blockedPopups?: number

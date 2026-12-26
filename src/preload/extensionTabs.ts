@@ -8,6 +8,14 @@ type Signal = (receive: Listener) => () => void
 function install(api: {
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
+  searchHistory: (query: chrome.history.HistoryQuery) => Promise<chrome.history.HistoryItem[]>
+  getVisits: (details: chrome.history.Url) => Promise<chrome.history.VisitItem[]>
+  visited: Signal
+  addUrl: (details: chrome.history.Url) => Promise<void>
+  deleteUrl: (details: chrome.history.Url) => Promise<void>
+  deleteRange: (range: chrome.history.Range) => Promise<void>
+  deleteAll: () => Promise<void>
+  visitRemoved: Signal
   downloadsDownload: (options: chrome.downloads.DownloadOptions) => Promise<number>
   downloadsSearch: (query: chrome.downloads.DownloadQuery) => Promise<chrome.downloads.DownloadItem[]>
   downloadsErase: (query: chrome.downloads.DownloadQuery) => Promise<number[]>
@@ -79,10 +87,22 @@ function install(api: {
   }
   // The host provides the permission-scoped events. Replace only the
   // methods backed by the browser's real transfer list.
+  function method<T, R>(fn: (value: T) => Promise<R>) {
+    return (value: T, callback?: (result: R | undefined) => void) => invoke(fn(value), callback)
+  }
+  if (chrome.history && chrome.runtime.getManifest().permissions?.includes('history')) {
+    Object.assign(chrome.history, {
+      search: method(api.searchHistory),
+      getVisits: method(api.getVisits),
+      addUrl: method(api.addUrl),
+      deleteUrl: method(api.deleteUrl),
+      deleteRange: method(api.deleteRange),
+      deleteAll: (callback?: () => void) => invoke(api.deleteAll(), callback),
+      onVisited: event(api.visited),
+      onVisitRemoved: event(api.visitRemoved),
+    })
+  }
   if (chrome.downloads && chrome.runtime.getManifest().permissions?.includes('downloads')) {
-    function method<T, R>(fn: (value: T) => Promise<R>) {
-      return (value: T, callback?: (result: R | undefined) => void) => invoke(fn(value), callback)
-    }
     Object.assign(chrome.downloads, {
       download: method(api.downloadsDownload),
       search: method(api.downloadsSearch),
@@ -174,6 +194,19 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
     highlight: (options: chrome.tabs.HighlightInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
+    searchHistory: (query: chrome.history.HistoryQuery) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'history.search', query),
+    getVisits: (details: chrome.history.Url) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'history.getVisits', details),
+    addUrl: (details: chrome.history.Url) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'history.addUrl', details),
+    deleteUrl: (details: chrome.history.Url) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'history.deleteUrl', details),
+    deleteRange: (range: chrome.history.Range) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'history.deleteRange', range),
+    deleteAll: () => ipcRenderer.invoke('crx-msg', extensionId, 'history.deleteAll'),
+    visited: signal('history.onVisited'),
+    visitRemoved: signal('history.onVisitRemoved'),
     downloadsDownload: (options: chrome.downloads.DownloadOptions) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'downloads.download', options),
     downloadsSearch: (query: chrome.downloads.DownloadQuery) =>

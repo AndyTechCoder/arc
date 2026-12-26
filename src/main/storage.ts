@@ -6,8 +6,10 @@ import type { ChosenFile } from './fileReader'
 import type { SavedResources } from './archiveResources'
 import { maxDefaults } from '../shared/max'
 import { localDay } from '../shared/membership'
+import type { VisitKind } from '../shared/historyImport'
 import { VisitLog } from './visits'
 import { historySearch, prepareSearch, type SearchQuery } from './historySearch'
+import { historyAnswer, type HistoryRequest } from './extensionHistoryQuery'
 import { HistoryReader } from './historyReader'
 import { atomicWrite, atomicWriteInParts } from './atomic'
 import { forgetSwitch } from './arcSwitch/receipts'
@@ -367,9 +369,9 @@ export class LibraryDB {
     }
   }
 
-  visit(profile: ID, page: Bookmark, count = true, now = Date.now()) {
+  visit(profile: ID, page: Bookmark, count = true, now = Date.now(), transition?: VisitKind) {
     // A final title or location can arrive after will-quit closed SQLite.
-    if (this.db.isOpen) this.visits.record(profile, page, count, now)
+    if (this.db.isOpen) this.visits.record(profile, page, count, now, transition)
   }
 
   // A custom engine need not have been used for a search yet. Sample a
@@ -421,6 +423,12 @@ export class LibraryDB {
       this.reader = new HistoryReader(this.file, (q) => historySearch(this.db, q))
     }
     return this.reader.query(windowId, args)
+  }
+
+  queryHistory(args: HistoryRequest) {
+    if (!this.file) return historyAnswer(this.db, args)
+    this.reader ??= new HistoryReader(this.file, (q) => historySearch(this.db, q))
+    return this.reader.extension(args)
   }
 
   saveNavigation(profile: ID, page: ID, url: string, stack: SavedNavigation, now = Date.now()) {
@@ -520,6 +528,7 @@ export class LibraryDB {
   clearProfile(id: ID) {
     forgetSwitch(this, id)
     this.db.prepare('DELETE FROM littleProfiles WHERE profile=?').run(id)
+    this.visits.watch(id)
     this.removeHistory(id)
     this.db.prepare('DELETE FROM documents WHERE profile=?').run(id)
     this.db.prepare('DELETE FROM savedPages WHERE profile=?').run(id)
@@ -533,6 +542,7 @@ export class LibraryDB {
     this.put('extensions-' + id, [])
     this.put('disabled-extensions-' + id, [])
     this.put('panel-action-' + id, {})
+    this.put('extension-history-' + id, {})
     this.put('store-updates-' + id, {})
     this.put('directory-' + id, '')
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('tray-' + id)
