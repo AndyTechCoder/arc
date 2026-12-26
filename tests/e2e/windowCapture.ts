@@ -36,7 +36,11 @@ export async function captureNative(
   if (hostedMac) await run('screencapture', ['-x', '-o', '-l', String(id), file])
   else {
     try {
-      await run('import', ['-window', String(id), file])
+      // Xvfb gives us the sRGB bytes from our --force-color-profile=srgb
+      // launch. ImageMagick 6 tags these with an approximate 2.2 curve,
+      // which nativeImage then converts again (35,29,10 becomes 30,23,3).
+      // Keep the pixels unchanged and leave the extra PNG metadata out.
+      await run('import', ['-window', String(id), '-strip', file])
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       // Other Xvfb installations may have no ImageMagick. Run the same
