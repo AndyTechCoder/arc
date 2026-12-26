@@ -340,6 +340,58 @@ jobs:
     timeout-minutes: 60
     env: *mac-desktop
     steps:
+      # actions/runner-images#14751. In this VM the per-user icon service
+      # crashes loading the Metal shader for its virtual GPU. Keep Metal
+      # diagnostics on, log instead of aborting and permit shader compilation.
+      # Only the disposable hosted VM's copy receives this environment.
+      - name: Restore file icons on Intel Tahoe hosted runners
+        if: ${{ runner.environment == 'github-hosted' && runner.os == 'macOS' && runner.arch == 'X64' }}
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          [[ "$(sw_vers -productVersion)" == 26.* ]] || exit 0
+          agent=com.apple.iconservices.iconservicesagent
+          gui="gui/$(id -u)"
+          source="/System/Library/LaunchAgents/$agent.plist"
+          plist="$RUNNER_TEMP/$agent.plist"
+          plutil -convert xml1 -o "$plist" "$source"
+          if ! plutil -extract EnvironmentVariables xml1 -o - "$plist" >/dev/null 2>&1; then
+            plutil -insert EnvironmentVariables -json '{}' "$plist"
+          fi
+          plutil -insert EnvironmentVariables.MTL_ERROR_MODE -string nslog "$plist"
+          plutil -lint "$plist"
+          launchctl bootout "$gui/$agent" || echo 'User icon service has already stopped'
+          if ! launchctl bootstrap "$gui" "$plist"; then
+            launchctl bootstrap "$gui" "$source"
+            exit 1
+          fi
+      - name: Check native file icons, alerts and chooser without Electron
+        timeout-minutes: 3
+        run: |
+          cat >"$RUNNER_TEMP/TestAppKit.swift" <<'SWIFT'
+          import AppKit
+          import UniformTypeIdentifiers
+          let app = NSApplication.shared
+          app.setActivationPolicy(.accessory)
+          let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
+            var start = Date()
+            let icon = NSWorkspace.shared.icon(for: .plainText)
+            print("Text icon", icon.size, Date().timeIntervalSince(start))
+            start = Date()
+            let alert = NSAlert()
+            print("Alert", alert.messageText, Date().timeIntervalSince(start))
+            start = Date()
+            let choose = NSOpenPanel()
+            print("Open panel", type(of: choose), Date().timeIntervalSince(start))
+            start = Date()
+            let save = NSSavePanel()
+            print("Save panel", type(of: save), Date().timeIntervalSince(start))
+            exit(0)
+          }
+          app.run()
+          SWIFT
+          swiftc "$RUNNER_TEMP/TestAppKit.swift" -o "$RUNNER_TEMP/TestAppKit"
+          python3 -c 'import subprocess,os; subprocess.run([os.environ["RUNNER_TEMP"] + "/TestAppKit"], timeout=32, check=True)'
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -350,11 +402,10 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Verify native trackpad calculations and release on a Mac
-        timeout-minutes: 10
+      - name: Exercise all Save Page formats, dismissal and real alerts
+        timeout-minutes: 8
         run: |
-          node_modules/.bin/tsx --test tests/unit/historyTouch.test.ts
-          node_modules/.bin/playwright test historySwipe.spec.ts paging.spec.ts --retries=0 --output=test-detail
+          node_modules/.bin/playwright test savePage.spec.ts pageDialogs.spec.ts --retries=0 --output=test-detail
 
   # Keep a single interactive desktop per suite. Separate native hosts
   # limit the work lost when a hosted Mac disconnects mid-run.
