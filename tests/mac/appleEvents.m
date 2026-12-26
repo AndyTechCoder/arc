@@ -384,18 +384,19 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
       [labels addObject:((NSTextView *)view).string];
     [views addObjectsFromArray:view.subviews];
   }
-  if (!field || !accept || !cancel) return result;
+  if (!accept || (field && !cancel)) return result;
   NSText *editor = field.currentEditor;
   NSRange range = editor ? editor.selectedRange : NSMakeRange(0, 0);
   NSDictionary *sample = @{
     // C comparisons box as NSNumber integers on Intel. The fixture
     // reports JSON booleans for both architectures.
     @"labels": labels, @"repeat": quiet ? @YES : @NO,
+    @"field": field ? @YES : @NO, @"cancel": cancel ? @YES : @NO,
     @"checked": quiet.state == NSControlStateValueOn ? @YES : @NO,
     @"focused": editor && editor == sheet.firstResponder ? @YES : @NO,
     @"key": sheet.isKeyWindow ? @YES : @NO,
     @"selection": @[@(range.location), @(range.length)],
-    @"value": editor.string ?: field.stringValue,
+    @"value": field ? (editor.string ?: field.stringValue) : @"",
     @"window": @(sheet.windowNumber),
     @"height": @(sheet.frame.size.height), @"screenHeight": @(sheet.screen.visibleFrame.size.height)
   };
@@ -403,7 +404,7 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
   if (!json || napi_create_string_utf8(env, json.bytes, json.length, &result) != napi_ok) return result;
   NSString *action = [NSString stringWithUTF8String:command];
   if ([action isEqualToString:@"quiet"]) [quiet performClick:nil];
-  if ([action isEqualToString:@"cancel"]) [cancel performClick:nil];
+  if ([action isEqualToString:@"cancel"]) [(cancel ?: accept) performClick:nil];
   if ([action isEqualToString:@"accept"]) [accept performClick:nil];
   if ([action isEqualToString:@"type"] && editor && editor == sheet.firstResponder)
     [(id<NSTextInputClient>)editor insertText:[NSString stringWithUTF8String:text] replacementRange:range];

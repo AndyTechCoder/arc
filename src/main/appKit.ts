@@ -18,6 +18,7 @@ type WindowAddon = {
     message: string,
     initial: string,
     repeat: boolean,
+    mode: 'prompt' | 'confirm' | 'alert',
   ) => Promise<{ value: string | null; silence: boolean } | null> | undefined
   dismissSitePrompt: (token: string) => void
   savePagePanel: (

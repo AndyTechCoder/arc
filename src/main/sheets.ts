@@ -69,8 +69,9 @@ export function answerSheet(
     if (delayedSheet(op.sheet) && performance.now() - op.shown < sheetActionDelay) return false
   }
   if (op.sheet.kind === 'prompt') {
-    if (choice === 'accept' && (typeof value !== 'string' || value.length > promptLimit)) return false
-    op.finish(choice, choice === 'accept' ? value : undefined, op.sheet.repeat && silence === true)
+    const text = op.sheet.mode === 'prompt' ? value : ''
+    if (choice === 'accept' && (typeof text !== 'string' || text.length > promptLimit)) return false
+    op.finish(choice, choice === 'accept' ? text : undefined, op.sheet.repeat && silence === true)
   } else op.finish(choice)
   return true
 }
@@ -201,6 +202,7 @@ function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
           sheet.message,
           sheet.initial.replace(/[\r\n]/g, ''),
           sheet.repeat,
+          sheet.mode,
         )
         if (!response) return cancel()
         void response.then((answer) => {

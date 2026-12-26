@@ -278,6 +278,7 @@ export type ScriptAction =
 
 export interface SitePrompt {
   kind: 'prompt'
+  mode: 'prompt' | 'confirm' | 'alert'
   id: string
   pageId: ID
   guestId: number

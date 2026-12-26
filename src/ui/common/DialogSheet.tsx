@@ -30,6 +30,7 @@ interface Props {
   heading?: ReactNode
   children?: ReactNode
   disabled?: boolean
+  acknowledgeOnly?: boolean
   onCancel?: () => void
   onConfirm: (suppress: boolean) => void
   action: string
@@ -162,6 +163,7 @@ export function DialogSheet({
   children,
   extension,
   disabled,
+  acknowledgeOnly,
   onConfirm,
   onCancel = dismiss,
 }: Props) {
@@ -185,7 +187,11 @@ export function DialogSheet({
     void slide.finished.then(finish, finish)
   }
   const single =
-    variant === 'previews' || variant === 'info' || variant === 'stalled' || variant === 'resubmit'
+    acknowledgeOnly ||
+    variant === 'previews' ||
+    variant === 'info' ||
+    variant === 'stalled' ||
+    variant === 'resubmit'
   const dark = useUI((s) =>
     s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
   )
@@ -408,6 +414,7 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
         variant="prompt"
         title={sheet.origin + ' says'}
         action="OK"
+        acknowledgeOnly={sheet.mode === 'alert'}
         disabled={!armed}
         onCancel={() => answer('cancel')}
         onConfirm={() => answer('accept')}
@@ -417,18 +424,20 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
             {sheet.message}
           </p>
         )}
-        <input
-          ref={field}
-          type="text"
-          className="field"
-          aria-label="Your response"
-          aria-describedby={sheet.message ? 'site-question' : undefined}
-          defaultValue={sheet.initial}
-          maxLength={promptLimit}
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-        />
+        {sheet.mode === 'prompt' && (
+          <input
+            ref={field}
+            type="text"
+            className="field"
+            aria-label="Your response"
+            aria-describedby={sheet.message ? 'site-question' : undefined}
+            defaultValue={sheet.initial}
+            maxLength={promptLimit}
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+        )}
         {sheet.repeat && (
           <label className="silence-prompts">
             <input ref={silence} type="checkbox" />
