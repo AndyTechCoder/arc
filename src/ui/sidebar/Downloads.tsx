@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { FileText, X } from 'lucide-react'
+import { springTiming } from '../../shared/spring'
 import {
   binHold,
   binSettle,
@@ -90,7 +91,7 @@ export function DownloadFlights() {
       }
       update((d) => {
         d.libraryDownload = id
-        d.downloadPopup = { id, profileId, landing: Date.now() + (trajectory?.duration ?? 0) }
+        d.downloadPopup = { id, profileId, appeared: performance.now() }
       })
     })
     return () => {
@@ -103,7 +104,7 @@ export function DownloadFlights() {
   const phase = file?.state
   useEffect(() => {
     if (!popup || !phase || phase === 'progressing' || phase === 'paused') return
-    const { id, profileId, landing } = popup
+    const { id, profileId, appeared } = popup
     const clear = () =>
       update((d) => {
         if (d.downloadPopup?.id === id) d.downloadPopup = undefined
@@ -125,8 +126,8 @@ export function DownloadFlights() {
         })
       })
       .catch(notifyError)
-    // Long transfers keep their ring for the duration. Start the hold
-    // at completion, or at touchdown for short files.
+    // The 30 seconds start when the badge appears. A running transfer
+    // still keeps its controls until it finishes.
     let timer = window.setTimeout(
       () => {
         if (get().downloadPopup?.id !== id) return
@@ -135,7 +136,7 @@ export function DownloadFlights() {
         })
         timer = window.setTimeout(clear, transferTime + binSettle)
       },
-      binHold + Math.max(0, landing - Date.now()),
+      Math.max(0, appeared + binHold - performance.now()),
     )
     return () => {
       stopped = true
@@ -321,6 +322,10 @@ function act(d: TrayFile, op: 'open' | 'drag' | 'show' | 'remove', trayOrder?: n
     })
   else void request('download', { op, id: d.id, trayOrder }).catch(notifyError)
 }
+// The four row centers start 14 pt apart, then separate on one
+// critically damped spring. Opacity follows each row in turn.
+const trayMotion = { '--tray-rise': springTiming((2 * Math.PI) / 45, 1, 0.22) } as CSSProperties
+
 function RecentFiles({
   cards,
   closing,
@@ -361,7 +366,11 @@ function RecentFiles({
     void menu.catch(notifyError).finally(() => hold(false))
   }
   return (
-    <div className={'recent-files' + (closing ? ' closing' : '')} aria-label="Recent Downloads">
+    <div
+      className={'recent-files' + (closing ? ' closing' : '')}
+      aria-label="Recent Downloads"
+      style={trayMotion}
+    >
       {cards.map((d, i) => {
         const live = 'state' in d && runningDownload(d)
         const ready = !('state' in d) || d.state === 'completed'
@@ -554,7 +563,7 @@ export function DownloadDock() {
       let timer = window.setTimeout(
         () => {
           close(true)
-          timer = window.setTimeout(() => setFiles([]), 185)
+          timer = window.setTimeout(() => setFiles([]), 290)
         },
         hovered ? 0 : trayLeave,
       )

@@ -260,7 +260,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   downloadPopup?: {
     id: ID
     profileId: ID
-    landing: number
+    appeared: number
     image?: string
     thumbnail?: boolean
     fading?: boolean

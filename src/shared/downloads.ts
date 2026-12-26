@@ -19,13 +19,13 @@ export interface DownloadPage {
 export const downloadMatches = (item: Download, query: string) =>
   (item.name + ' ' + item.source).toLowerCase().includes(query)
 export type Point = { x: number; y: number }
-const gravity = 2630
-// A 1,361 pt run with an 840 pt drop has a measured 90 pt rise. A
-// launch lower in the window takes about as long but travels higher.
-const airtime = Math.sqrt(180 / gravity) + Math.sqrt(1860 / gravity)
+// A 1,361 pt run with an 840 pt drop has a measured 90 pt rise.
+// Lower clicks get a longer upswing. Seven short throws in the
+// 502 × 592 pt recording cross the bin at about 1.19 seconds.
+const longDropTime = Math.sqrt(180 / 2630) + Math.sqrt(1860 / 2630)
 export const binHold = 30_000
 export const trayPitch = 56
-export const trayWait = 200
+export const trayWait = 125
 export const transferTime = 150
 export const binSettle = 250
 export const trayLimit = 4
@@ -39,24 +39,31 @@ export const trayMask = 170
 // rise so the disc does not spend the flight above the window.
 export function downloadPath(origin: Point, destination: Point, detached = false) {
   const fall = destination.y - origin.y
+  // Interpolate up to the 175 pt drop measured with the sidebar tucked.
+  const low = detached ? 0 : Math.max(0, Math.min(1, (175 - fall) / (175 - 18)))
+  const gravity = 2630 - 50 * low
+  const airtime = longDropTime + (1.19 - longDropTime) * low
   const speed = (gravity * airtime) / 2 - fall / airtime
   const rise = Math.max(90, Math.min(origin.y - 24, Math.max(0, speed) ** 2 / (2 * gravity)))
   const apex = Math.sqrt((2 * rise) / gravity)
-  const end = apex + Math.sqrt((2 * (rise + fall)) / gravity)
+  const contact = apex + Math.sqrt((2 * (rise + fall)) / gravity)
+  // In the open sidebar, the disc passes through the file and keeps
+  // falling at the same velocity until its trailing edge clears the window.
+  const end = detached ? contact : apex + Math.sqrt((2 * (rise + fall + 43)) / gravity)
   const peak = detached ? 44 : 48
   function frame(ms: number) {
     const t = Math.max(0, Math.min(end, ms / 1000))
     const ascent = Math.min(1, t / apex)
-    const descent = Math.max(0, (t - apex) / (end - apex))
+    const descent = Math.max(0, (t - apex) / (contact - apex))
     return {
-      x: origin.x + ((destination.x - origin.x) * t) / end,
+      x: origin.x + ((destination.x - origin.x) * t) / contact,
       y: origin.y - rise + (gravity * (t - apex) ** 2) / 2,
-      diameter: 32 + (peak - 32) * ascent - (peak - (detached ? 21 : 10)) * descent,
+      diameter: Math.max(8, 32 + (peak - 32) * ascent - (peak - (detached ? 21 : 10)) * descent),
       opacity: ascent,
-      angle: -45 * Math.max(0, 1 - (2 * t) / end),
+      angle: -45 * Math.max(0, 1 - (2 * t) / contact),
     }
   }
-  return { apex: apex * 1000, duration: end * 1000, frame }
+  return { apex: apex * 1000, contact: contact * 1000, duration: end * 1000, frame }
 }
 
 // Offsets from the floating Library button’s centre, sampled at 30 Hz.
@@ -80,7 +87,10 @@ export function flightGeometry(source: Point, width: number, height: number, hid
   const target = hidden ? { x: 53, y: height - 53 } : { x: 33, y: height - 37 }
   const start = { x: Math.max(0, Math.min(source.x, width)), y: Math.max(0, Math.min(source.y, height)) }
   const path = downloadPath(start, target, hidden)
-  if (!hidden) return { ...path, start, end: target }
+  if (!hidden) {
+    const { x, y } = path.frame(path.duration)
+    return { ...path, start, end: { x, y } }
+  }
   const end = { x: target.x + 18, y: target.y - 18 }
   const arrival = path.frame(path.duration)
   function frame(ms: number) {

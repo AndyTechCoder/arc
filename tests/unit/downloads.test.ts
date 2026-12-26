@@ -17,7 +17,7 @@ function close(a: number, b: number) {
 }
 test('download flight uses constant horizontal speed, a 90-point apex and the Library bin', () => {
   const flight = flightGeometry({ x: 1394, y: 207 }, 1728, 1084)
-  const { frame, apex, duration } = flight
+  const { frame, apex, contact, duration } = flight
   close(frame(0).x, 1394)
   close(frame(0).y, 207)
   close(frame(0).opacity, 0)
@@ -26,11 +26,35 @@ test('download flight uses constant horizontal speed, a 90-point apex and the Li
   close(frame(apex).y, 117)
   close(frame(apex).diameter, 48)
   close(frame(apex).opacity, 1)
-  close(frame(duration / 2).x, (1394 + 33) / 2)
-  close(frame(duration / 2).angle, 0)
-  close(frame(duration).x, 33)
-  close(frame(duration).y, 1084 - 37)
-  close(((1394 - 33) / duration) * 1000, 1361 / (Math.sqrt(180 / 2630) + Math.sqrt(1860 / 2630)))
+  close(frame(contact / 2).x, (1394 + 33) / 2)
+  close(frame(contact / 2).angle, 0)
+  close(frame(contact).x, 33)
+  close(frame(contact).y, 1084 - 37)
+  close(((1394 - 33) / contact) * 1000, 1361 / (Math.sqrt(180 / 2630) + Math.sqrt(1860 / 2630)))
+  assert.ok(frame(duration).y - frame(duration).diameter / 2 > 1084)
+  assert.ok(frame(duration).x < 33)
+  assert.deepEqual(frame(duration + 400), frame(duration))
+})
+test('a short throw rises above the tray and continues through the bin without slowing down', () => {
+  const { frame, apex, contact, duration } = flightGeometry({ x: 323, y: 537 }, 502, 592)
+  close(contact, 1190)
+  const peak = frame(apex)
+  assert.ok(Math.abs(peak.x - 179.5) < 1 && Math.abs(peak.y - 89) < 1)
+  for (const [x, y] of [
+    [271, 270],
+    [241.5, 173],
+    [179.5, 89],
+    [55.5, 423.5],
+    [33, 556],
+    [31, 569],
+  ]) {
+    const at = frame((contact * (323 - x)) / 290)
+    close(at.x, x)
+    assert.ok(Math.abs(at.y - y) < 2, x + ' at ' + at.y)
+  }
+  close(frame(contact).diameter, 10)
+  assert.ok(frame(duration).y > 592)
+  close((frame(duration).x - 33) / (duration - contact), -290 / contact)
 })
 test('off-window origins are constrained and hidden sidebars use a floating bin', () => {
   const flight = flightGeometry({ x: -350, y: 2000 }, 800, 500, true)

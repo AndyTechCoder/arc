@@ -101,8 +101,13 @@ test('the completed file travels to the Library and lands under the thumbnail', 
   await d.snap(info.outputPath('download-flight.png'))
   const bin = (await p.locator('.download-bin').boundingBox())!
   expect(bin).toMatchObject({ width: 32, height: 32 })
-  expect(frames.at(-1)!.x).toBeCloseTo(bin.x + 16, 1)
-  expect(frames.at(-1)!.y).toBeCloseTo(bin.y + 16, 1)
+  const last = frames.at(-1)!
+  expect(last.y - last.diameter / 2).toBeGreaterThan(await p.evaluate(() => innerHeight))
+  const contact = frames.findLastIndex((f) => f.y <= bin.y + 16)
+  const a = frames[contact]
+  const b = frames[contact + 1]
+  expect(a.x + ((b.x - a.x) * (bin.y + 16 - a.y)) / (b.y - a.y)).toBeCloseTo(bin.x + 16, 1)
+  expect(last.x).toBeLessThan(bin.x + 16)
   const disk = (await flight.boundingBox())!
   // Sample the navy ring next to the arrow. A native guest can otherwise
   // cut off the part of the animation crossing the document.
@@ -381,7 +386,11 @@ test('an unviewed completed file turns into the glyph after thirty seconds and t
   const start = new Date()
   await p.clock.install({ time: start })
   await p.clock.pauseAt(new Date(start.getTime() + 2000))
-  await download(d)
+  // Launch a real flight so a delay measured from touchdown instead
+  // of the first frame of the badge is observable.
+  await pauseFlight(d)
+  await d.guestClick('#file')
+  await expect(p.locator('.download-flight')).toHaveCount(1)
   const bin = p.locator('.download-bin')
   await expect(bin).toHaveAttribute('data-file', 'Rome.txt', { timeout: 25000 })
   await bin.evaluate((el) =>
@@ -554,4 +563,78 @@ test('Library recognizes moved, replaced and restored files when returning from 
   await expect(row).toHaveCount(0)
   expect(await moved(d)).toEqual([])
   expect(await readFile(path, 'utf8')).toBe('Travel journal')
+})
+
+test('the Downloads tray fans out from the Library on one spring, then drops its rows in order', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Downloads')
+  await mkdir(root, { recursive: true })
+  const now = Date.now() / 1000
+  for (let i = 0; i < 4; i++) {
+    const file = join(root, 'Photo ' + i + '.txt')
+    await writeFile(file, String(i))
+    await utimes(file, now - i, now - i)
+  }
+  await d.skip()
+  await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), root)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await pick(d, p.getByRole('button', { name: 'Library', exact: true }), [
+    'Show Recent Items from Downloads on Hover',
+  ])
+  await p.mouse.move(380, 140)
+  await p.addStyleTag({ content: '.recent-download {animation-play-state: paused !important}' })
+  const start = new Date()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(new Date(start.getTime() + 2000))
+  const rows = p.locator('.recent-download')
+  const measure = (ms: number) =>
+    rows.evaluateAll(
+      (items, time) =>
+        items.reverse().map((el) => {
+          for (const animation of el.getAnimations()) animation.currentTime = time
+          const style = getComputedStyle(el)
+          return { y: Math.round(new DOMMatrix(style.transform).f), opacity: Number(style.opacity) }
+        }),
+      ms,
+    )
+  await p.getByRole('button', { name: 'Library', exact: true }).hover()
+  await p.clock.runFor(120)
+  await expect(rows).toHaveCount(0)
+  await p.clock.runFor(5)
+  await expect
+    .poll(async () => {
+      await p.clock.runFor(1)
+      return rows.count()
+    })
+    .toBe(4)
+  expect((await measure(0)).map((r) => r.y)).toEqual([24, 66, 108, 150])
+  expect(
+    await p.locator('.library-trigger').evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(rect.x + 16, rect.y + 16))
+    }),
+  ).toBe(true)
+  const rise = await measure(60)
+  for (const [i, row] of rise.entries()) {
+    expect(Math.abs(row.y - [6, 16, 27, 37][i])).toBeLessThanOrEqual(1)
+    if (i > 0) expect(row.opacity).toBeLessThan(rise[i - 1].opacity)
+  }
+  if (process.env.ARC_DETAIL_SAMPLES === '1') await d.snap(info.outputPath('tray-rise-60.png'))
+  expect((await measure(220)).map((r) => r.y)).toEqual([0, 0, 0, 0])
+  await p.mouse.move(380, 140)
+  await p.clock.runFor(75)
+  const tray = p.locator('.recent-files.closing')
+  await expect(tray).toHaveCount(1)
+  const falling = await measure(55)
+  expect(falling[0].y).toBe(28)
+  expect(falling[3].y).toBeLessThan(3)
+  expect(falling[0].opacity).toBeLessThan(falling[3].opacity)
+  expect(await measure(160)).toEqual(Array(4).fill({ y: 56, opacity: 0 }))
+  await p.clock.runFor(300)
+  await expect(rows).toHaveCount(0)
+  await p.clock.resume()
 })
