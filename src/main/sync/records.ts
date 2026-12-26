@@ -7,7 +7,7 @@ import type { ID, Axis, Theme, TodayGroup } from '../../shared/types'
 // Only these properties cross devices. In particular a bookmark has no
 // navigation stack, live URL of a pin, cookies, favicon bytes or Profile.
 type Link = { url: string; title: string }
-type SpaceInfo = { kind: 'space'; name: string; icon: string; theme: Theme }
+type SpaceInfo = { kind: 'space'; name: string; automaticName?: true; icon: string; theme: Theme }
 type FolderInfo = { kind: 'folder'; name: string; icon?: string }
 export type TabInfo = {
   kind: 'tab'
@@ -66,7 +66,9 @@ function content(input: unknown): Body {
   if (v.kind === 'space') {
     const theme = readLocalTheme(v.theme)
     if (!theme || name === undefined) throw Error('Invalid synced Space.')
-    return { kind: 'space', name, icon: icon ?? '', theme }
+    const space: SpaceInfo = { kind: 'space', name, icon: icon ?? '', theme }
+    if (v.automaticName === true) space.automaticName = true
+    return space
   }
   if (v.kind === 'folder' && name !== undefined) return { kind: 'folder', name, icon }
   if (
