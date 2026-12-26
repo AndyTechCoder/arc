@@ -358,6 +358,9 @@ test('a transient compositor loss and an empty frame recover before the live Pee
       progress.count++
       if (progress.count === 1) throw Error('UnknownVizError')
       if (progress.count === 2) return nativeImage.createEmpty()
+      // Hold the real frame past the mandatory fallback. The delayed
+      // request should share the in-flight capture, not start a fourth.
+      if (progress.count === 3) await new Promise((resolve) => setTimeout(resolve, 340))
       return capture(rect, options)
     }
     return progress

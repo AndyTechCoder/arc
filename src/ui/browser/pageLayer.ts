@@ -47,12 +47,20 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       if (primed === started) primed = undefined
     }, 400)
   }
+  // The immediate transition and the 260 ms backup can race on a
+  // busy compositor. Share the capture for this cover only. A different
+  // document or an aborted overlay must start with a fresh surface.
+  let pending: { signal: AbortSignal; image: ReturnType<typeof frame> } | undefined
   async function fallback(signal: AbortSignal, optional = false) {
     if (signal.aborted || painted || (optional && requested)) return
     requested = true
-    const task = primed ?? frame()
-    primed = undefined
-    const image = await task
+    if (pending?.signal !== signal) {
+      pending = { signal, image: primed ?? frame() }
+      primed = undefined
+    }
+    const task = pending
+    const image = await task.image
+    if (pending === task) pending = undefined
     if (signal.aborted || painted) return
     if (image) {
       view.prepend(image)
@@ -189,6 +197,7 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       return
     }
     requested = false
+    pending = undefined
     cancelRefresh?.()
     current?.abort()
     view.querySelector('.page-layer.still')?.remove()
