@@ -1944,3 +1944,9 @@ The [Mac Capture recording](https://github.com/crabrowser/cra/issues/2154) shows
 [Arc's Mac release notes](https://resources.arc.net/hc/en-us/articles/20498463803799) describe turning the Mini Player off for the day or indefinitely and reversing the choice from site settings. The current app names `autoPipDisabledDeadlines` and `autoPipDisabledForHosts`. Its PictureInPicture bundle names “Open automatically” and “Keep Window on Top.” The daily menu wording and local midnight cutoff here are inferred from the earlier behavior.
 
 Switch recognizes a host map with plist dates or Swift timestamps. This shape is inferred and tested with generated files. It discards expired dates, dates more than 26 hours ahead, and entries already covered by a permanent block. A live test uses a simulated call to check automatic entry before and after restoring the option in Site Control Center.
+
+### 0.39.0 · Video placement with multiple displays
+
+The [multiple display report](https://github.com/crabrowser/cra/issues/316) describes saved size and screen coordinates. Arc also distinguishes a saved corner from an absolute position. A missing display previously reset a video to the default size and upper right corner. A 400 × 225 pt window at the lower right of a disconnected screen now keeps its width and margins even when the new video changes aspect. The fallback uses the browser window’s display. The player remembers the previous display until the user moves or resizes it. Those fallback rules are inferred.
+
+The AppKit test supplies a generated record for an absent display and checks the frame of the real player. Geometry tests also cover screen rearrangement and scaling down to fit a smaller work area.

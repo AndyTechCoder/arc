@@ -16,6 +16,7 @@ import { pictureFlight } from '../shared/documentPicture'
 import { pictureOrigin, pictureTarget } from '../shared/arcPicture'
 import {
   placeVideo,
+  restoreVideo,
   videoLaunch,
   resizeVideo,
   zoomVideo,
@@ -133,7 +134,9 @@ class FloatingVideo {
       // animation put the video back at its provisional size.
       const entering = this.entering
       this.stopMotion()
-      const next = entering ? this.restore() : placeVideo(this.screen(), this.aspect, frame.width, frame)
+      const next = entering
+        ? this.restore()
+        : restoreVideo(this.screen(), this.aspect, frame, this.screen().workArea)
       if (next) this.place(next, entering)
     }
     this.showState()
@@ -162,13 +165,12 @@ class FloatingVideo {
       ctx.options.mode === 'browser'
         ? ctx.library.get<Placement | undefined>(savedKey, undefined)
         : undefined
-    const saved =
-      previous && validBox(previous.box) && validBox(previous.area)
-        ? screen.getAllDisplays().find((d) => d.id === previous.screenId)
-        : undefined
-    const base = saved ?? screen.getDisplayMatching(ctx.window.getBounds())
-    const imported =
-      !previous && ctx.options.mode === 'browser' ? ctx.store.data.settings.videoPosition : undefined
+    const base = screen.getDisplayMatching(ctx.window.getBounds())
+    if (previous && validBox(previous.box) && validBox(previous.area)) {
+      this.display = screen.getAllDisplays().find((d) => d.id === previous.screenId) ?? base
+      return restoreVideo(this.display, this.aspect, previous.box, previous.area)
+    }
+    const imported = ctx.options.mode === 'browser' ? ctx.store.data.settings.videoPosition : undefined
     const location = pictureTarget(
       imported,
       screen.getPrimaryDisplay().bounds.height,
@@ -176,19 +178,10 @@ class FloatingVideo {
       base,
     )
     this.display = location.display
-    const prior =
-      saved && previous
-        ? {
-            ...previous.box,
-            x: previous.box.x + saved.workArea.x - previous.area.x,
-            y: previous.box.y + saved.workArea.y - previous.area.y,
-          }
-        : undefined
     const frame = placeVideo(
       this.display,
       this.aspect,
       location.width ?? (this.state.presentedWidth || this.frame?.width || 224),
-      prior,
     )
     return onScreen(pictureOrigin(frame, this.display.workArea, location), this.display)
   }
@@ -264,8 +257,13 @@ class FloatingVideo {
     this.stopMotion()
     const current = this.screen()
     const next = screen.getAllDisplays().find((d) => d.id === current.id)
-    this.display = next ?? screen.getPrimaryDisplay()
-    this.place(placeVideo(this.display, this.aspect, this.frame.width, next ? this.frame : undefined))
+    const owner = fromGuest(this.guest)?.window
+    this.display =
+      next ??
+      (owner && !owner.isDestroyed()
+        ? screen.getDisplayMatching(owner.getBounds())
+        : screen.getPrimaryDisplay())
+    this.place(restoreVideo(this.display, this.aspect, this.frame, current.workArea))
   }
   private create() {
     const window = new BrowserWindow({

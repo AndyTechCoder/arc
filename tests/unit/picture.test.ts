@@ -7,6 +7,7 @@ import {
   onScreen,
   placeVideo,
   videoLaunch,
+  restoreVideo,
   resizeVideo,
   zoomVideo,
   scrub,
@@ -151,5 +152,41 @@ test('a daily pause expires at local midnight and never replaces an explicit blo
     assert.equal(automaticPicture(site, now), 'paused')
     changeAutomaticPicture(site, 'allowed', now)
     assert.deepEqual(site, { muted: true, pictureInPicture: true })
+  }
+})
+
+test('unplugging, rotating or rearranging the saved screen keeps the video size and corner', () => {
+  const area = side.workArea
+  const moved = { x: 850, y: 229, width: 1440, height: 835 }
+  const movedScreen = { bounds: moved, workArea: moved }
+  const free = { x: area.x + 130, y: area.y + 100, width: 400, height: 225 }
+  assert.deepEqual(restoreVideo(movedScreen, wide, free, area), {
+    ...free,
+    x: moved.x + 130,
+    y: moved.y + 100,
+  })
+  const small = {
+    bounds: { x: 0, y: 0, width: 900, height: 630 },
+    workArea: { x: 0, y: 25, width: 900, height: 545 },
+  }
+  for (const display of [main, side, movedScreen, small]) {
+    for (const right of [false, true])
+      for (const bottom of [false, true]) {
+        const box = {
+          x: area.x + (right ? area.width - 650 : 10),
+          y: area.y + (bottom ? area.height - 370 : 10),
+          width: 640,
+          height: 360,
+        }
+        for (const aspect of [wide, 4 / 3, 9 / 16]) {
+          const fit = fitVideo(display, aspect, 640)
+          const work = display.workArea
+          assert.deepEqual(restoreVideo(display, aspect, box, area), {
+            ...fit,
+            x: work.x + (right ? work.width - fit.width - 10 : 10),
+            y: work.y + (bottom ? work.height - fit.height - 10 : 10),
+          })
+        }
+      }
   }
 })

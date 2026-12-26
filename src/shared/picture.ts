@@ -116,6 +116,29 @@ export function placeVideo(
   )
 }
 
+// A corner stays ten points in, including when a display moves, its work
+// area changes or a new video changes the frame's aspect ratio. A deliberate
+// position away from the edges keeps its offset from the old work area.
+export function restoreVideo(display: PictureDisplay, aspect: number, box: Rectangle, area: Rectangle) {
+  const next = display.workArea
+  const { width, height } = fitVideo(display, aspect, box.width)
+  const offset = (start: number, end: number, available: number) => {
+    if (Math.abs(end - pictureInset) <= 1 && end < start) return available - pictureInset
+    return start
+  }
+  const left = box.x - area.x
+  const top = box.y - area.y
+  return onScreen(
+    {
+      x: next.x + offset(left, area.width - left - box.width, next.width - width),
+      y: next.y + offset(top, area.height - top - box.height, next.height - height),
+      width,
+      height,
+    },
+    display,
+  )
+}
+
 // Wheel anchors are fractions of the controls' current size. An earlier
 // resize may still be making its way through Chromium's compositor.
 export function zoomVideo(
