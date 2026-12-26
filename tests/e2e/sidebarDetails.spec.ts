@@ -3,7 +3,58 @@ import { join } from 'node:path'
 import { primaryPalette } from '../../src/shared/colors'
 import { createWorkspace, newFolder, newSpace, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
-import { expect, mod, test } from './browser'
+import type { CDPSession } from 'playwright'
+import { expect, mod, test, type Desktop } from './browser'
+
+// An Intel Mac's 1× Cocoa surface can wrap at the original 640-pixel
+// bottom edge during 2× emulation. Keep our tallest 740px measurement
+// inside the physical window even when the emulated viewport is smaller.
+async function roomForRetina(d: Desktop) {
+  const host = await d.app.browserWindow(d.page)
+  try {
+    await host.evaluate((w) => w.setContentSize(1024, 820))
+  } finally {
+    await host.dispose()
+  }
+  await expect.poll(() => d.page.evaluate(() => innerHeight)).toBeGreaterThanOrEqual(740)
+}
+
+async function sidebarPixels(
+  d: Desktop,
+  session: CDPSession,
+  scale: number,
+  width: number,
+  height: number,
+  y = 0,
+) {
+  // A CDP clip with captureBeyondViewport can resize the document to
+  // the clip, making Favorites wrap to a second row. Settle the density
+  // change, then crop the actual composed frame in device pixels.
+  const viewport = await d.page.evaluate(
+    () =>
+      new Promise<number[]>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve([innerWidth, innerHeight]))),
+      ),
+  )
+  const { data: frame } = await session.send('Page.captureScreenshot', {
+    format: 'png',
+    fromSurface: true,
+    captureBeyondViewport: false,
+  })
+  return d.app.evaluate(
+    ({ nativeImage }, { frame, viewport, scale, width, height, y }) => {
+      const screen = nativeImage.createFromBuffer(Buffer.from(frame, 'base64'))
+      const size = screen.getSize()
+      if (size.width !== viewport[0] * scale || size.height !== viewport[1] * scale)
+        throw Error('Incorrect sidebar frame size: ' + JSON.stringify(size))
+      return screen
+        .crop({ x: 0, y: y * scale, width: width * scale, height: height * scale })
+        .toPNG()
+        .toString('base64')
+    },
+    { frame, viewport, scale, width, height, y },
+  )
+}
 
 test('the narrow sidebar holds its row pitch and replaces a Peek badge with the close target at both scales', async ({
   desktop: d,
@@ -37,6 +88,7 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
   await d.ready('Hotel de Russie')
   const p = d.page
   await p.emulateMedia({ reducedMotion: 'reduce' })
+  await roomForRetina(d)
   const grip = (await p.getByRole('separator', { name: 'Resize Sidebar' }).boundingBox())!
   const start = grip.x + grip.width / 2
   const sidebarWidth = () => p.locator('.sidebar').evaluate((s) => s.clientWidth)
@@ -107,12 +159,7 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
         ['youtube', 43, centerY, 20, 14],
         ['gmail', 121, centerY, 14.5, 11],
       ])
-      const { data: png } = await session.send('Page.captureScreenshot', {
-        format: 'png',
-        fromSurface: true,
-        captureBeyondViewport: true,
-        clip: { x: 0, y: 0, width: 164, height: 350, scale: 1 },
-      })
+      const png = await sidebarPixels(d, session, scale, 164, 350)
       await writeFile(info.outputPath('narrow-' + scale + 'x.png'), Buffer.from(png, 'base64'))
       // A centered 1 pt CSS stroke previously occupied y=233 at 1× and
       // two device pixels at 2×. Scan the actual pane, including its ends.
@@ -644,12 +691,7 @@ test('the empty Favorites border wraps from the right and the first tile replace
           title: 16,
           hint: [150, 30, 53],
         })
-        const { data: shot } = await session.send('Page.captureScreenshot', {
-          format: 'png',
-          fromSurface: true,
-          captureBeyondViewport: true,
-          clip: { x: 0, y: 82, width: 253, height: 110, scale: 1 },
-        })
+        const shot = await sidebarPixels(d, session, scale, 253, 110, 82)
         const file = info.outputPath('empty-card-' + name + '-' + scale + 'x.png')
         await writeFile(file, Buffer.from(shot, 'base64'))
         if (name === 'dark' && scale === 2) {
@@ -764,13 +806,7 @@ test('a Retina sidebar keeps the palette title on all three folders and the sele
   await d.launch()
   await d.ready('Hotel de Russie')
   const p = d.page
-  // CDP emulates a 2× renderer. On an Intel Mac its outer 1× Cocoa
-  // surface can wrap at the original 640-pixel window edge. Keep the
-  // whole 740-pixel measurement inside the real backing store.
-  const host = await d.app.browserWindow(p)
-  await host.evaluate((w) => w.setContentSize(1024, 820))
-  await host.dispose()
-  await expect.poll(() => p.evaluate(() => innerHeight)).toBeGreaterThanOrEqual(740)
+  await roomForRetina(d)
   if (await p.locator('.sidebar .address').isVisible()) await p.keyboard.press(mod + '+Shift+d')
   await expect(p.locator('.sidebar .address')).toHaveCount(0)
   await p.mouse.move(650, 300)
@@ -796,24 +832,7 @@ test('a Retina sidebar keeps the palette title on all three folders and the sele
       width: 14,
       height: 14,
     })
-    // Clip only after the compositor has delivered the full Retina frame.
-    await p.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        ),
-    )
-    const { data: frame } = await session.send('Page.captureScreenshot', {
-      format: 'png',
-      fromSurface: true,
-      captureBeyondViewport: false,
-    })
-    const png = await d.app.evaluate(({ nativeImage }, image) => {
-      const screen = nativeImage.createFromBuffer(Buffer.from(image, 'base64'))
-      if (screen.getSize().width !== 2020 || screen.getSize().height !== 1390)
-        throw Error('Incorrect Retina frame size: ' + JSON.stringify(screen.getSize()))
-      return screen.crop({ x: 0, y: 0, width: 456, height: 740 }).toPNG().toString('base64')
-    }, frame)
+    const png = await sidebarPixels(d, session, 2, 228, 370)
     await writeFile(info.outputPath('sidebar-retina.png'), Buffer.from(png, 'base64'))
     const rows = await sidebar.locator('.side-row.folder, .side-row.tab.current').evaluateAll((rs) =>
       rs.map((r) => {
