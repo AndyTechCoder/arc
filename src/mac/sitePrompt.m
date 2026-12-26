@@ -123,10 +123,12 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
                field:(NSTextField *)field suppression:(NSString *)suppression
               action:(NSString *)action cancel:(NSString *)cancelLabel
         preferCancel:(BOOL)preferCancel warning:(BOOL)warning {
+  NSLog(@"Preparing fields");
   NSTextField *heading = questionLabel(title, [NSFont boldSystemFontOfSize:13]);
   NSTextField *body = detail.length ? questionLabel(detail, [NSFont systemFontOfSize:11]) : nil;
   NSButton *accept = [self button:action confirm:YES];
   NSButton *cancel = cancelLabel ? [self button:cancelLabel confirm:NO] : nil;
+  NSLog(@"Finished buttons");
   if (preferCancel && cancel) {
     accept.keyEquivalent = @"";
     cancel.keyEquivalent = @"\r";
@@ -155,14 +157,25 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
     y = NSMaxY(body.frame) + 8;
   }
   [heading setFrameOrigin:NSMakePoint(16, y)];
-  NSImage *image = warning ? [NSImage imageNamed:NSImageNameCaution] : nil;
+  NSLog(@"Preparing warning icon");
+  NSImage *image = nil;
+  if (warning) {
+    NSImage *symbol = [NSImage imageWithSystemSymbolName:@"exclamationmark.triangle.fill"
+                               accessibilityDescription:@"Warning"];
+    NSImageSymbolConfiguration *colors = [NSImageSymbolConfiguration
+      configurationWithPaletteColors:@[NSColor.blackColor, NSColor.systemYellowColor]];
+    image = [symbol imageWithSymbolConfiguration:colors];
+  }
+  NSLog(@"Finished warning icon");
   NSImageView *icon = [NSImageView imageViewWithImage:image ?: NSApp.applicationIconImage];
   icon.imageScaling = NSImageScaleProportionallyUpOrDown;
   icon.frame = NSMakeRect(124, NSMaxY(heading.frame) + 18, 64, 64);
   NSRect frame = NSMakeRect(0, 0, 312, NSMaxY(icon.frame) + 20);
+  NSLog(@"Making user sheet");
   NSPanel *sheet = [[ArcSitePanel alloc] initWithContentRect:frame
       styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView
       backing:NSBackingStoreBuffered defer:NO];
+  NSLog(@"Finished user sheet");
   sheet.releasedWhenClosed = NO;
   sheet.hidesOnDeactivate = NO;
   sheet.titlebarAppearsTransparent = YES;
