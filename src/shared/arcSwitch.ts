@@ -18,7 +18,11 @@ export type DownloadChoice =
 export type DownloadResult = DownloadReview | { stage: 'done'; linked: number; remaining: number } | null
 
 export const switchCategories = [
-  ['bookmarks', 'Bookmarks', 'Keep the folder tree in each Profile’s bookmark manager.'],
+  [
+    'bookmarks',
+    'Bookmarks',
+    'Keep links and folders, including empty folders, in each Profile’s bookmark manager.',
+  ],
   ['history', 'Browsing history', 'Visits, dates, page titles and local address suggestions.'],
   [
     'navigation',

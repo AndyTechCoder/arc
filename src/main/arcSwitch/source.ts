@@ -4,6 +4,7 @@ import { dict, records, string, unwrap } from '../../shared/arcFormat'
 import {
   counts,
   fullSidebar,
+  bookmarkItemCount,
   isLiveFolder,
   parseImport,
   readSidebar,
@@ -423,7 +424,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       counts: {
         notes: documents.notes.size,
         profile: profile.count + tables.searches.length,
-        bookmarks: bookmarks ? counts(bookmarks).links : 0,
+        bookmarks: bookmarks ? bookmarkItemCount(bookmarks.pinned) : 0,
         commands: choices.length,
         switches: switches.size,
         ...(calendar && { calendars: calendar.size }),

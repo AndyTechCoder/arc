@@ -328,3 +328,37 @@ test('search, move and copy handle overlapping selections, empty folders and loc
   assert.throws(() => book.copy([id], { parentId: '0' }, book.revision))
   assert.equal(book.revision, revision + 1)
 })
+
+test('folder-only imports keep empty nested folders through JSON, HTML, and the extension import bracket', (t) => {
+  const { book, second, events } = shelf(t)
+  const data = parseImport(
+    JSON.stringify({
+      roots: {
+        other: {
+          name: 'Autres favoris',
+          children: [{ name: 'Dessins', children: [{ name: 'Vides', children: [] }] }],
+        },
+      },
+    }),
+  )
+  const items = data.spaces[0].pinned
+  assert.throws(() => book.import(items, undefined, 0, 3), /missing/)
+  assert.equal(book.revision, 0)
+  assert.equal(events.length, 0)
+  assert.equal(book.import(items, undefined, 0, 2), 0)
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ['onImportBegan', 'onCreated', 'onCreated', 'onImportEnded'],
+  )
+  const html = exportBookmarkTree(book.snapshot().root)
+  const plan = parseImport(html)
+  second.import(plan.spaces[0].pinned, undefined, 0, 2)
+  assert.deepEqual(
+    second.read('search', 'Vides').map((node) => node.title),
+    ['Vides'],
+  )
+  assert.deepEqual(
+    second.read('getSubTree', '2')[0].children?.map((node) => node.title),
+    ['Dessins'],
+  )
+})

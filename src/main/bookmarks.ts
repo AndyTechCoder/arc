@@ -577,13 +577,19 @@ export class BookmarkModel {
   // Switch inputs have already passed the inert bookmark reader. Allocate
   // new IDs in one transaction. Never use a source GUID, parent ID, meta_info
   // payload or source ordering number as a local database key.
-  import(items: ImportItem[], expectedLinks?: number, expectedRevision?: number) {
+  import(
+    items: ImportItem[],
+    expectedLinks?: number,
+    expectedRevision?: number,
+    expectedItems?: number,
+  ) {
     return this.apply((events) => {
       const now = Date.now()
       let sequence = Number(
         this.sql('SELECT sequence FROM bookmarkState WHERE profile=?').get(this.profile)!.sequence,
       )
-      let count = this.size()
+      const initial = this.size()
+      let count = initial
       let links = 0
       const next = new Map<string, number>()
       const create = (item: ImportItem, parent: string, depth: number) => {
@@ -614,17 +620,26 @@ export class BookmarkModel {
           dateGroupModified: url ? undefined : item.bookmark?.dateGroupModified,
           dateLastUsed: url ? item.bookmark?.dateLastUsed : undefined,
         })
+        // A small import supplies all created nodes in tree order. Large
+        // changes use a single invalidation bracket to avoid flooding workers.
+        if (events.length <= 256) events.push({ type: 'onCreated', args: [id, this.find(id)] })
         if (item.type === 'group') {
           next.set(id, 0)
           for (const child of item.children) create(child, id, depth + 1)
         } else links++
       }
       for (const item of items) create(item, '2', 1)
-      if (expectedLinks !== undefined && expectedLinks !== links)
+      if (
+        (expectedItems !== undefined && count - initial !== expectedItems) ||
+        (expectedLinks !== undefined && expectedLinks !== links)
+      )
         throw Error('Some bookmarks were missing.')
       this.sql('UPDATE bookmarkState SET sequence=? WHERE profile=?').run(sequence, this.profile)
-      if (next.size)
-        events.push({ type: 'onImportBegan', args: [] }, { type: 'onImportEnded', args: [] })
+      if (next.size) {
+        if (events.length > 256) events.length = 0
+        events.unshift({ type: 'onImportBegan', args: [] })
+        events.push({ type: 'onImportEnded', args: [] })
+      }
       return links
     }, expectedRevision)
   }

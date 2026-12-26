@@ -145,8 +145,13 @@ class Reader {
       this.plan.skipped++
       return
     }
-    if (++this.count > MAX_LINKS)
-      throw Error('This file contains more than 30,000 links. Import a smaller selection.')
+    const limit = this.plan.source === 'Bookmarks' ? bookmarkLimit : MAX_LINKS
+    if (++this.count > limit)
+      throw Error(
+        'This file contains more than ' +
+          limit.toLocaleString('en-US') +
+          ' links. Import a smaller selection.',
+      )
     return { type: 'tab', pages: [{ url: url.href, title: title(label) || displayURL(url.href) }] }
   }
   reserveDocument() {
@@ -159,6 +164,12 @@ class Reader {
     return space
   }
   finish() {
+    if (this.plan.source === 'Bookmarks') {
+      const size = bookmarkItemCount(this.plan.spaces[0].pinned)
+      if (size > bookmarkLimit)
+        throw Error('There are too many bookmark folders and links in this file.')
+      if (size) return this.plan
+    }
     if (!this.count && !(this.plan.source === 'Arc sidebar' && this.plan.spaces.length))
       throw Error('No web links were found. Choose an Arc export, an Arc sidebar, or browser bookmarks.')
     return this.plan
@@ -223,9 +234,24 @@ function withBookmark(item: ImportItem, details: ImportedBookmark) {
   return item
 }
 
+// Switch counts every user-created folder, even when it contains no links.
+// Chromium's permanent roots already exist in every destination Profile.
+export function bookmarkItemCount(items: ImportItem[]) {
+  let total = 0
+  function visit(item: ImportItem, level: number) {
+    const root = item.type === 'group' && level === 1 && item.bookmark?.root
+    if (level > MAX_DEPTH) throw Error('This bookmarks file is nested too deeply.')
+    if (!root) total++
+    if (item.type === 'group') for (const child of item.children) visit(child, root ? 1 : level + 1)
+  }
+  for (const item of items) visit(item, 1)
+  return total
+}
+
 function readHtml(body: string) {
   const reader = new Reader('Bookmarks')
   const root = reader.space('Bookmarks').pinned
+  let folders = 0
   const stack: ImportItem[][] = [root]
   let next: ImportItem[] | undefined
   let attributes: Record<string, string> = {}
@@ -239,7 +265,7 @@ function readHtml(body: string) {
     {
       onopentag(name, attrs) {
         if (name === 'dl') {
-          if (stack.length > MAX_DEPTH) throw Error('This bookmarks file is nested too deeply.')
+          if (stack.length > MAX_DEPTH + 2) throw Error('This bookmarks file is nested too deeply.')
           stack.push(next ?? stack.at(-1)!)
           next = undefined
         }
@@ -262,6 +288,8 @@ function readHtml(body: string) {
           dateAdded: stamp(attributes.add_date),
         }
         if (name === 'h3') {
+          if (++folders > bookmarkLimit + 3)
+            throw Error('There are too many bookmark folders in this file.')
           next = []
           bookmark.dateGroupModified = stamp(attributes.last_modified)
           if (stack.at(-1) === root) {

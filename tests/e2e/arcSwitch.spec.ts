@@ -1680,3 +1680,52 @@ test('Switch searches download matches across result pages and reconnects only t
   expect(linked.every((r) => r.name.startsWith('Study 8') && r.arcDownload?.linked)).toBe(true)
   expect(rows.filter((r) => r.imported)).toHaveLength(78)
 })
+
+test('Switch can keep Profile bookmark folders without duplicating them in the sidebar, even without links', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Bookmarks on Mac')
+  writeArcFolder(root)
+  const backup = join(root, 'User Data', 'Default', 'Bookmarks')
+  const original = JSON.stringify({
+    roots: {
+      bookmark_bar: {
+        name: 'Lesezeichenleiste',
+        children: [{ name: 'Next trip', children: [{ name: 'Hotels', children: [] }] }],
+      },
+      other: { name: 'Sonstiges', children: [{ name: 'Archive', children: [] }] },
+    },
+  })
+  await writeFile(backup, original)
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const studio = dialog.getByRole('checkbox', { name: /Studio/ })
+  await expect(studio).toBeChecked()
+  await studio.click()
+  await button(d, 'Continue').click()
+  const pin = dialog.getByRole('checkbox', { name: /Pin a copy of my bookmarks/ })
+  await expect(pin).toBeChecked()
+  await pin.click()
+  await expect(pin).not.toBeChecked()
+  await d.snap(info.outputPath('switch-bookmark-folders.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const data = await d.snapshot()
+  expect(
+    Object.values(data.items).filter((item) => item.kind === 'folder' && item.name === 'Bookmarks'),
+  ).toHaveLength(0)
+  await d.restart()
+  await d.open('arc://bookmarks')
+  const view = d.page.locator('.web-bookmarks')
+  await expect(view.getByRole('option', { name: 'Next trip' })).toBeVisible()
+  await view.getByRole('option', { name: 'Next trip' }).dblclick()
+  await expect(view.getByRole('option', { name: 'Hotels' })).toBeVisible()
+  await view.getByRole('treeitem', { name: 'Other bookmarks' }).click()
+  await expect(view.getByRole('option', { name: 'Archive' })).toBeVisible()
+  expect(await readFile(backup, 'utf8')).toBe(original)
+})

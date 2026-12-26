@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
   BadgeCheck,
@@ -215,29 +215,45 @@ function Options({
       {categories.length > 0 && (
         <section className="switch-card switch-list">
           {categories.map(([id, title, body]) => (
-            <CheckBox
-              key={id}
-              checked={choice.categories.includes(id)}
-              onChange={() =>
-                update({
-                  ...choice,
-                  categories: change(choice.categories, id),
-                  ...(id === 'profile' ? { defaultSearchProfiles: [] } : {}),
-                })
-              }
-              label={
-                <>
-                  <span>
-                    <strong>{title}</strong>
-                    <small>{body}</small>
-                    {id === 'previews' && preview.previews?.length ? (
-                      <small>{preview.previews.join('  /  ')}</small>
-                    ) : null}
-                  </span>
-                  <b>{counts[id]?.toLocaleString()}</b>
-                </>
-              }
-            />
+            <Fragment key={id}>
+              <CheckBox
+                checked={choice.categories.includes(id)}
+                onChange={() =>
+                  update({
+                    ...choice,
+                    categories: change(choice.categories, id),
+                    ...(id === 'profile' ? { defaultSearchProfiles: [] } : {}),
+                  })
+                }
+                label={
+                  <>
+                    <span>
+                      <strong>{title}</strong>
+                      <small>{body}</small>
+                      {id === 'previews' && preview.previews?.length ? (
+                        <small>{preview.previews.join('  /  ')}</small>
+                      ) : null}
+                    </span>
+                    <b>{counts[id]?.toLocaleString()}</b>
+                  </>
+                }
+              />
+              {id === 'bookmarks' && choice.categories.includes(id) && (
+                <CheckBox
+                  checked={choice.pinBookmarks !== false}
+                  onChange={(pinBookmarks) => update({ ...choice, pinBookmarks })}
+                  label={
+                    <span className="switch-pin-copy">
+                      <strong>Pin a copy of my bookmarks</strong>
+                      <small>
+                        Add a separate Bookmarks folder to the first Space of each Profile. Edits to pins
+                        won’t change your bookmarks.
+                      </small>
+                    </span>
+                  }
+                />
+              )}
+            </Fragment>
           ))}
         </section>
       )}
@@ -339,21 +355,6 @@ function Options({
         </>
       )}
       <section className="switch-card switch-list">
-        {choice.categories.includes('bookmarks') && selected.some((p) => p.counts.bookmarks) && (
-          <CheckBox
-            checked={choice.pinBookmarks !== false}
-            onChange={() => update({ ...choice, pinBookmarks: choice.pinBookmarks === false })}
-            label={
-              <span>
-                <strong>Pin a copy of my bookmarks</strong>
-                <small>
-                  Add a Bookmarks folder in the first Space of each Profile. Changes to these pins and to
-                  the bookmark manager stay separate.
-                </small>
-              </span>
-            }
-          />
-        )}
         {preview.otherWindows > 0 && choice.categories.includes('layout') && (
           <CheckBox
             checked={!!choice.otherWindows}

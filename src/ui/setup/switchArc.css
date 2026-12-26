@@ -331,6 +331,10 @@
 .switch-follow details > div {
   border-top: 1px solid var(--switch-line);
 }
+.switch-list > .checkbox:has(> .switch-pin-copy) {
+  border-top: 0;
+  padding: 2px 30px 12px 37px;
+}
 .switch-list .checkbox > span,
 .switch-follow span {
   flex: 1;
