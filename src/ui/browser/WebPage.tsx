@@ -456,6 +456,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const active = useUI((s) => current(s).page?.id === id)
   const focused = useUI((s) => (s.focused ? s.focusRevision : undefined))
   const languageDocument = runtime?.language?.document
+  const languageCode = runtime?.language?.code
   useEffect(() => {
     if (
       active &&
@@ -625,6 +626,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       muted,
       zoom,
       defaultZoom: baseZoom,
+      language: languageDocument ? { document: languageDocument, code: languageCode ?? '' } : undefined,
       ticket: runtime.ticket,
     }).catch(() => {})
     if (Math.abs(view.getZoomFactor() - zoom) > 0.0001) view.setZoomFactor(zoom)
@@ -651,6 +653,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     muted,
     zoom,
     baseZoom,
+    languageDocument,
+    languageCode,
   ])
 
   const grip = useUI(

@@ -633,3 +633,71 @@ test('extension zoom follows Profile site zoom, callbacks, keyboard changes and 
   ).toEqual([true, true, true])
   expect(await recorded()).toBeUndefined()
 })
+
+test('tabs.detectLanguage returns the original language and forgets it on a new document', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const id = await options.evaluate(async (url) => {
+    const [active] = await chrome.tabs.query({ active: true })
+    await chrome.tabs.update(active.id!, { url })
+    return active.id!
+  }, d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  expect(
+    await options.evaluate(
+      async (id) =>
+        Promise.all([
+          chrome.tabs.detectLanguage(),
+          chrome.tabs.detectLanguage(id),
+          new Promise<string>((resolve) => chrome.tabs.detectLanguage(resolve)),
+          new Promise<string>((resolve) => chrome.tabs.detectLanguage(id, resolve)),
+        ]),
+      id,
+    ),
+  ).toEqual(['fr', 'fr', 'fr', 'fr'])
+  await d.guest("document.documentElement.lang='de'")
+  expect(await options.evaluate(() => chrome.tabs.detectLanguage())).toBe('fr')
+  await options.evaluate(({ id, url }) => chrome.tabs.update(id, { url }), { id, url: d.url + 'feed' })
+  await d.ready('Reading list')
+  expect(await options.evaluate((id) => chrome.tabs.detectLanguage(id), id)).toBe('und')
+  await d.guest('history.back()')
+  await d.ready('Jardin de Paris')
+  await expect.poll(() => options.evaluate(() => chrome.tabs.detectLanguage())).toBe('fr')
+})
+
+test('a worker sees the Profile default and can reset a background tab without selecting it', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(
+    d,
+    false,
+    `chrome.runtime.onMessage.addListener((id, _, reply) => {
+    chrome.tabs.getZoomSettings(id, async settings => {
+      await chrome.tabs.setZoom(id, 0)
+      reply([settings.defaultZoomFactor, await chrome.tabs.getZoom(id), await chrome.tabs.detectLanguage(id)])
+    })
+    return true
+  })`,
+  )
+  const id = await options.evaluate(async (url) => {
+    const [active] = await chrome.tabs.query({ active: true })
+    await chrome.tabs.update(active.id!, { url })
+    return active.id!
+  }, d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await options.evaluate((id) => chrome.tabs.setZoom(id, 1.5), id)
+  await focusNativeWindow(d, d.page)
+  await d.open('arc://settings/appearance')
+  const zoom = d.page.getByRole('combobox', { name: 'Page zoom' })
+  await zoom.selectOption({ label: '90%' })
+  await expect
+    .poll(() =>
+      options.evaluate(async (id) => (await chrome.tabs.getZoomSettings(id)).defaultZoomFactor, id),
+    )
+    .toBe(0.9)
+  expect(await options.evaluate((id) => chrome.tabs.getZoom(id), id)).toBe(1.5)
+  expect(await options.evaluate((id) => chrome.runtime.sendMessage(id), id)).toEqual([0.9, 0.9, 'fr'])
+  await expect(zoom).toBeVisible()
+  expect((await d.snapshot()).profiles[0].sites[new URL(d.url).origin]?.zoom).toBeUndefined()
+})

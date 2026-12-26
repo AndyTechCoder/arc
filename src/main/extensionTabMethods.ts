@@ -1,5 +1,5 @@
 import type { Extension, Session, WebContents } from 'electron'
-import { changeTabWindow, planExtensionMove, zoomSettings } from './extensionTabs'
+import { changeTabWindow, detectTabLanguage, planExtensionMove, zoomSettings } from './extensionTabs'
 import { guestPreferences } from './guestInfo'
 import { webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
@@ -32,6 +32,11 @@ export function bindTabMethods(
     if (!guest || !context || !candidates().includes(context)) throw Error('Tab is no longer available.')
     return { guest, context }
   }
+  addTabMethod(ses, 'tabs.detectLanguage', (_, id) => {
+    const guest = liveTab(id === undefined ? store.getActiveTabOfCurrentWindow()?.id : id).guest
+    if (!webURL(guest.getURL())) throw Error('Language detection requires a web page.')
+    return detectTabLanguage(guest)
+  })
   const zoomTarget = (id: unknown) =>
     liveTab(id === undefined || id === -1 ? store.getActiveTabOfCurrentWindow()?.id : id).guest
   addTabMethod(ses, 'tabs.getZoom', (_, id) => {

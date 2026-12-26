@@ -1308,3 +1308,7 @@ Between windows, `tabs.move` and `windows.create({ tabId })` reuse the native tr
 ### Zoom from a browser extension
 
 The [tabs zoom methods](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-setZoom) use the same host levels as the View menu. An extension page or service worker can read the automatic zoom settings, set 25–500% or reset to the Profile default. The change follows the host across ports. A queued request cannot set zoom for a different host if the tab navigates. `onZoomChange` also reports changes from the keyboard, including both factors and the Profile default. Manual and isolated per-tab zoom modes are unavailable.
+
+### Detecting a document’s language
+
+`chrome.tabs.detectLanguage` returns the source code already identified for translation. Concurrent calls during load share a pending result. The code survives translation, clears on navigation to a different document and is identified again on Back. Unknown or unsupported text returns `und`. No page text goes to an extension or a language service through this method.

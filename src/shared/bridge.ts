@@ -443,6 +443,7 @@ export interface Requests {
       confirmingPeek: boolean
       zoom: number
       defaultZoom: number
+      language?: { document: string; code: string }
       retry?: string
       autoPip: boolean
       visible: boolean

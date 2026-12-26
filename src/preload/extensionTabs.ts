@@ -6,6 +6,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 type Listener = (...args: unknown[]) => void
 type Signal = (receive: Listener) => () => void
 function install(api: {
+  detectLanguage: (id?: number) => Promise<string>
   zoomChanged: Signal
   getZoom: (id?: number) => Promise<number>
   getZoomSettings: (id?: number) => Promise<chrome.tabs.ZoomSettings>
@@ -60,6 +61,7 @@ function install(api: {
       typeof id === 'function' ? invoke(request(), id) : invoke(request(id), callback)
   }
   Object.assign(tabs, {
+    detectLanguage: read(api.detectLanguage),
     getZoom: read(api.getZoom),
     getZoomSettings: read(api.getZoomSettings),
     setZoom(id: number, factor?: number | (() => void), callback?: () => void) {
@@ -114,6 +116,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       }
     }
   const api = {
+    detectLanguage: (id?: number) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
     zoomChanged: signal('tabs.onZoomChange'),
     getZoom: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.getZoom', id),
     getZoomSettings: (id?: number) =>

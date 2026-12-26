@@ -18,6 +18,8 @@ interface Slot {
   index: number
   position?: { spaceId: string; index: number }
   creating: boolean
+  language?: string
+  detecting?: { result: Promise<string>; finish: (code?: string) => void }
 }
 const slots = new WeakMap<WebContents, Slot>()
 const live = new Map<Session, Set<Slot>>()
@@ -306,12 +308,38 @@ export function registerExtensionTab(
       order(ses, next)
     })
   })
+  guest.on('did-navigate', () => {
+    slot.detecting?.finish()
+    delete slot.language
+  })
   guest.once('destroyed', () => {
+    slot.detecting?.finish()
     group.delete(slot)
     slots.delete(guest)
     if (!group.size) live.delete(ses)
     order(ses, slot.context)
   })
+}
+
+// The page preload identifies the original document once, before any
+// translation. Share its result for concurrent calls during page load.
+// A blocked or unsupported document never reports a language.
+export function detectTabLanguage(guest: WebContents) {
+  const slot = slots.get(guest)
+  if (!slot) throw Error('Tab is no longer available.')
+  if (slot.language) return slot.language
+  if (slot.detecting) return slot.detecting.result
+  let finish: (code?: string) => void
+  const result = new Promise<string>((resolve) => {
+    const timeout = setTimeout(() => finish(), 5000)
+    finish = (code) => {
+      clearTimeout(timeout)
+      delete slot.detecting
+      resolve(code || 'und')
+    }
+  })
+  slot.detecting = { result, finish: finish! }
+  return result
 }
 
 export function zoomSettings(defaultZoomFactor = 1) {
@@ -326,6 +354,10 @@ export function configureExtensionTab(guest: WebContents, settings: Requests['gu
   const { store } = host
   const { pinned, active, zoom } = settings
   const prior = guestPreferences.get(guest.id)
+  if (settings.language && prior?.language?.document !== settings.language.document) {
+    slot.language = settings.language.code || 'und'
+    slot.detecting?.finish(slot.language)
+  }
   if (prior && prior.zoom !== zoom)
     host.router.broadcastEvent('tabs.onZoomChange', {
       tabId: guest.id,
