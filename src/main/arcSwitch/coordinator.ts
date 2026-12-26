@@ -72,6 +72,7 @@ const cancelled: SwitchResult = { stage: 'cancelled' }
 const quitArc =
   'Quit Arc with ⌘Q before choosing its live folder. You can also pick a closed backup copy.'
 class Job {
+  closing?: Promise<void>
   private timer?: NodeJS.Timeout
   private worker?: Worker
   private done?: (result: SwitchResult) => void
@@ -100,29 +101,34 @@ class Job {
   }
   private live() {
     return (
+      this.state !== 'closed' &&
       jobs.get(this.ctx.store) === this &&
       !this.ctx.window.isDestroyed() &&
       !this.ctx.window.webContents.isDestroyed()
     )
   }
   private finish(result: SwitchResult) {
-    if (this.state === 'closed') return
+    if (this.state === 'closed') return this.closing
     this.state = 'closed'
     clearTimeout(this.timer)
     const { window, store } = this.ctx
-    if (jobs.get(store) === this) jobs.delete(store)
     if (!window.isDestroyed()) {
       window.off('closed', this.cancel)
       if (!window.webContents.isDestroyed()) window.webContents.off('render-process-gone', this.cancel)
     }
     void this.worker?.terminate()
-    try {
-      this.tx?.cancel()
-    } catch {
-      result = error('The switch stopped. Reopen Arc Rebuilt to finish cleaning up the staged copy.')
+    const release = (answer: SwitchResult) => {
+      if (jobs.get(store) === this) jobs.delete(store)
+      this.reply(answer)
     }
+    if (!this.tx) return release(result)
+    this.closing = this.tx.cancel().then(
+      () => release(result),
+      () =>
+        release(error('The switch stopped. Reopen Arc Rebuilt to finish cleaning up the staged copy.')),
+    )
     this.tx = undefined
-    this.reply(result)
+    return this.closing
   }
   private reply(result: SwitchResult) {
     const resolve = this.done
@@ -333,7 +339,7 @@ export async function switchArc(
       return reports.length ? { stage: 'done', report: reports[0], reports } : { stage: 'empty' }
     }
     if (action.op === 'choose') {
-      if (job) return error('A switch is already open. Finish or cancel it first.')
+      if (job && !job.closing) return error('A switch is already open. Finish or cancel it first.')
       const standard = join(app.getPath('appData'), 'Arc')
       const { filePaths, canceled } = await dialog.showOpenDialog(window, {
         title: 'Switch from Arc',
@@ -344,6 +350,8 @@ export async function switchArc(
         properties: ['openDirectory', 'showHiddenFiles'],
       })
       if (canceled || !filePaths[0] || window.isDestroyed()) return cancelled
+      if (job?.closing) await job.closing
+      if (window.isDestroyed()) return cancelled
       if (jobs.has(store)) return error('Finish the open switch first.')
       const folder = new SourceFolder(filePaths[0])
       if (folder.isStandard(standard) && appKit?.arcRunning?.()) return error(quitArc)
@@ -470,7 +478,7 @@ export async function switchArc(
     if (action.op === 'inspect') return await job.inspect()
     if (action.op === 'sidebar') return await job.compare(action.name)
     if (action.op === 'apply') return await job.apply(action.choice)
-    if (action.op === 'cancel') job.cancel()
+    if (action.op === 'cancel') await job.cancel()
     return cancelled
   } catch (e) {
     if (job && job.ctx === ctx) job.cancel()

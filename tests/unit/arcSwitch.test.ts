@@ -469,7 +469,7 @@ test('an existing sidebar, even an unsaved edit made after the preview, stays in
   assert.equal(next.archive.length + next.boosts.length + next.media.length, 0)
 })
 
-test('cancellation or interrupted staging discards only new rows and images, and failure to save never publishes the sidebar', (t) => {
+test('cancellation or interrupted staging discards only new rows and images, and failure to save never publishes the sidebar', async (t) => {
   const { home, lib, store, stage, plan } = fixture(t, 100)
   const prior = store.data
   const keep = prior.profiles[0].id
@@ -494,7 +494,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
         assert.throws(() => tx.finish(), /Storage unavailable/)
         store.publishSwitch = original
       }
-      tx.cancel()
+      await tx.cancel()
     }
     assert.equal(store.data, prior)
     assert.equal(existsSync(file), false)
@@ -1556,4 +1556,55 @@ test('the last palette choice is a bounded Arc preset page, independent of the S
   assert.equal(page('<integer>5</integer>'), undefined)
   assert.equal(page('<integer>-1</integer>'), undefined)
   assert.equal(page('<string>3</string>'), undefined)
+})
+
+test('an interrupted incremental rollback retains the marker and retries only unpublished Profiles', async (t) => {
+  const { home, lib, store, stage, plan, hash, before } = fixture(t, 3200)
+  const keep = store.data.profiles[0].id
+  const target = plan.profiles[0].id
+  const { tx, copy } = stage()
+  copy()
+  const original = lib.afterHistoryBatch
+  let calls = 0
+  lib.afterHistoryBatch = () => {
+    if (++calls === 2) throw Error('Interrupted')
+    return undefined
+  }
+  try {
+    await assert.rejects(tx.cancel(), /Interrupted/)
+  } finally {
+    lib.afterHistoryBatch = original
+  }
+  assert.equal(calls, 2)
+  assert.ok(lib.get('arc-switch-staging', null))
+  assert.throws(() => tx.finish(), /closed/)
+  assert.throws(() => stage(), /previous switch/)
+  lib.visit(keep, { url: garden, title: 'Recent' })
+  recoverSwitch(home, store, lib)
+  assert.equal(lib.get('arc-switch-staging', null), null)
+  assert.equal(lib.history(target).length, 0)
+  assert.equal(lib.history(keep).length, 1)
+  assert.equal(lib.history(keep)[0].title, 'Recent')
+  assert.deepEqual(hash(), before)
+})
+
+test('the browser accepts writes to an existing Profile between cancellation batches', async (t) => {
+  const { lib, store, stage, plan } = fixture(t, 2500)
+  const keep = store.data.profiles[0].id
+  const target = plan.profiles[0].id
+  const { tx, copy } = stage()
+  copy()
+  const pending = tx.cancel()
+  await new Promise<void>((ready) => setImmediate(ready))
+  assert.ok(lib.get('arc-switch-staging', null))
+  assert.throws(() => tx.stage(target, []), /Invalid destination/)
+  lib.visit(keep, { url: garden, title: 'Live browser' })
+  await pending
+  assert.equal(lib.get('arc-switch-staging', null), null)
+  assert.equal(lib.history(target).length, 0)
+  assert.equal(lib.history(keep)[0].title, 'Live browser')
+  const retry = stage()
+  retry.copy()
+  assert.equal(retry.tx.finish().profiles[0].id, target)
+  assert.equal(lib.history(target).length, 2)
 })

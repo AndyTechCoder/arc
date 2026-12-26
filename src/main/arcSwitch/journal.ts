@@ -143,9 +143,18 @@ export class SwitchTransaction {
     }
     return report
   }
-  cancel() {
+  async cancel() {
     if (!this.active) return
     this.active = false
+    // Keep the marker until all batches and assets have been discarded.
+    // If the app exits mid-cleanup, recoverSwitch finishes at launch.
+    for (const [id, count] of this.visits) {
+      if (count < 512) continue
+      await this.library.discardStagedHistory(
+        id,
+        () => !this.store.data.profiles.some((p) => p.id === id),
+      )
+    }
     clearUnused(this.home, this.store.data, this.library, this.marker)
     this.library.put(pending, null)
   }

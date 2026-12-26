@@ -1571,6 +1571,8 @@ For 500,000 visits including 450,000 distinct addresses, capping each batch at 9
 
 The regular SQLite writer still commits each batch and retains automatic checkpointing. When at least 720 pages are waiting, a separate connection can perform a [passive checkpoint](https://www.sqlite.org/pragma.html#pragma_wal_checkpoint) between batches. It reads no source data and never waits on the browser’s history reader. Two runs of the distinct-address case saw the 95th percentile fall to 6.2 and 4.2 ms. The longest single batch still took 146 ms. Run `node --import tsx --test tests/stress/checkpoint.test.ts` after building to exercise an open reader, shared requests and shutdown.
 
+The `--cancel` option stops the switch after staging every visit and verifies the old sidebar, database and source files after restart. With 500,000 visits the previous single delete blocked the event loop for 22 seconds. Deleting unpublished rows in groups of 384 took 11 seconds, with a 95th percentile timer gap of 7.7 ms and a maximum gap of 85.5 ms. The staging record remains until all tables and captures are cleaned up.
+
 ### 0.28.0 · Returning a Favorite to its saved page
 
 [The Mac behavior report](https://github.com/crabrowser/cra/issues/1460) records two different outcomes in Arc 1.176.1. Double-clicking an away Favorite dismisses that tab’s Peek and returns to the saved URL. At the saved URL, a double-click leaves the current document and any open Peek intact. The [split tile report](https://github.com/crabrowser/cra/issues/264) identifies the affected pane. A pending call or unsaved-changes prompt still takes priority. Cancelling leaves the draft and the page underneath untouched.

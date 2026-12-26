@@ -527,6 +527,27 @@ export class LibraryDB {
       this.db.prepare('INSERT OR REPLACE INTO littleProfiles VALUES(?,?)').run(queryHash(host), profile)
   }
 
+  // Only for unpublished, journaled imports. Deleting a Profile of
+  // hundreds of thousands of pages in one cascading statement can block
+  // input for many seconds. Empty the child indexes first so even one
+  // address with a very long history cannot create a large final cascade.
+  async discardStagedHistory(id: ID, unowned: () => boolean) {
+    for (const [table, key] of [
+      ['visitLog', 'profile,url,visited'],
+      ['visitDays', 'profile,url,day'],
+      ['history', 'rowid'],
+    ]) {
+      const remove = this.db.prepare(`
+        DELETE FROM ${table} WHERE (${key}) IN
+          (SELECT ${key} FROM ${table} WHERE profile=? ORDER BY url LIMIT 384)
+      `)
+      while (unowned() && remove.run(id).changes) {
+        await this.afterHistoryBatch()
+        await new Promise<void>((ready) => setImmediate(ready))
+      }
+    }
+  }
+
   clearProfile(id: ID) {
     forgetSwitch(this, id)
     this.db.prepare('DELETE FROM littleProfiles WHERE profile=?').run(id)

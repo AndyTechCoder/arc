@@ -84,6 +84,7 @@ async function main() {
     writeFileSync(path, JSON.stringify(sidebar))
     const older = 'StorableSidebar.2026-03-11-09-10-12-858.json'
     const review = process.argv.includes('--review')
+    const cancel = process.argv.includes('--cancel')
     if (review) writeFileSync(join(root, older), JSON.stringify(sidebar))
     const archived = JSON.parse(readFileSync(a, 'utf8')).items[0]
     writeFileSync(
@@ -105,6 +106,8 @@ async function main() {
       })
     const before = hash()
     const store = new WorkspaceStore(home)
+    if (cancel) assert(store.flush())
+    const previous = store.data
     lib = new LibraryDB(home)
     let ticket = randomUUID()
     const versions = review ? [older, 'StorableSidebar.json', older] : []
@@ -175,6 +178,29 @@ async function main() {
             log(
               `staged ${visitCount} visits in ${batches.length} batches with ${checkpoints} background checkpoints (ms): p50 ${percentile(0.5)}, p95 ${percentile(0.95)}, p99 ${percentile(0.99)}, max ${percentile(1)}`,
             )
+            if (cancel) {
+              const pauses: number[] = []
+              let last = performance.now()
+              const sample = setInterval(() => {
+                const now = performance.now()
+                pauses.push(now - last)
+                last = now
+              }, 5)
+              try {
+                await tx!.cancel()
+                pauses.push(performance.now() - last)
+              } finally {
+                clearInterval(sample)
+              }
+              pauses.sort((a, b) => a - b)
+              log(
+                `cleanup timer ran ${pauses.length - 1} times, p95 gap ${pauses[Math.floor(pauses.length * 0.95)].toFixed(1)} ms, max ${pauses.at(-1)!.toFixed(1)} ms`,
+              )
+              assert.equal(store.data, previous)
+              log('cancelled')
+              done()
+              return
+            }
             const report = tx!.finish()
             assert.equal(report.counts.history, nvis)
             assert.equal(report.counts.archive, narc)
@@ -195,6 +221,35 @@ async function main() {
     lib = undefined
     const next = new WorkspaceStore(home)
     validateWorkspace(next.data)
+    if (cancel) {
+      const after = new LibraryDB(home)
+      lib = after
+      assert.equal(readReport(after, next.data), undefined)
+      assert.equal(after.get('arc-switch-staging', null), null)
+      after.close()
+      lib = undefined
+      assert.deepEqual(next.data.profiles, previous.profiles)
+      assert.deepEqual(next.data.spaces, previous.spaces)
+      const db = new DatabaseSync(join(home, 'Library.sqlite'), { readOnly: true })
+      try {
+        for (const table of [
+          'history',
+          'visitLog',
+          'visitTypes',
+          'visitDays',
+          'downloads',
+          'navigation',
+        ]) {
+          assert.equal(db.prepare('SELECT count(*) n FROM ' + table).get()?.n, 0)
+        }
+        assert.equal(db.prepare('PRAGMA quick_check').get()?.quick_check, 'ok')
+      } finally {
+        db.close()
+      }
+      assert.deepEqual(hash(), before)
+      log('verified cancelled staging, prior sidebar, unchanged source and database after restart')
+      return
+    }
     assert.equal(next.data.archive.length, narc)
     assert.equal(next.data.spaces[0].pinned.length, npins + 2)
     assert.equal(next.data.profiles.length, 2)

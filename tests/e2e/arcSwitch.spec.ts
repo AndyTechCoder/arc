@@ -1285,3 +1285,62 @@ test('Back and Forward from an Arc switch work on the page and across restart', 
   await go('Forward').click()
   await d.ready('Hotel de Russie')
 })
+
+test('Stop during a large switch waits for rollback before an immediate second picker can import', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const before = await d.snapshot()
+  const root = join(d.profile, 'Large Arc Copy')
+  writeArcFolder(root, 60000)
+  await folderPicker(d, root)
+  const restart = await d.page.evaluate(async () => {
+    const chosen = await window.arc.request('switchArc', { op: 'choose' })
+    if (chosen.stage !== 'chosen') throw Error('Missing fixture')
+    const { ticket } = chosen
+    const review = await window.arc.request('switchArc', { op: 'inspect', ticket })
+    if (review.stage !== 'review') throw Error('Missing preview')
+    const profiles = review.preview.profiles.map((p) => p.id)
+    const stop = async () => {
+      const cancel = window.arc.request('switchArc', { op: 'cancel', ticket })
+      const retry = window.arc.request('switchArc', { op: 'choose' })
+      return Promise.all([cancel, retry])
+    }
+    let pending: ReturnType<typeof stop> | undefined
+    const off = window.arc.on('switchProgress', (p) => {
+      if (!pending && p.ticket === ticket && p.stage === 'copying' && p.step >= 5000) pending = stop()
+    })
+    try {
+      const first = await window.arc.request('switchArc', {
+        op: 'apply',
+        choice: { profiles, ticket, categories: ['history'], reopen: false },
+      })
+      return { first, next: await pending }
+    } finally {
+      off()
+    }
+  })
+  expect(restart.first.stage).toBe('cancelled')
+  expect(restart.next).toMatchObject([{ stage: 'cancelled' }, { stage: 'chosen' }])
+  expect((await d.snapshot()).profiles).toEqual(before.profiles)
+  expect(await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))).toEqual({
+    stage: 'empty',
+  })
+  const chosen = restart.next![1]
+  if (chosen.stage !== 'chosen') throw Error('Missing retry')
+  const report = await d.page.evaluate(async (ticket) => {
+    const retry = await window.arc.request('switchArc', { op: 'inspect', ticket })
+    if (retry.stage !== 'review') throw Error('Missing second preview')
+    return window.arc.request('switchArc', {
+      op: 'apply',
+      choice: {
+        ticket,
+        profiles: retry.preview.profiles.map((p) => p.id),
+        categories: ['history'],
+        reopen: false,
+      },
+    })
+  }, chosen.ticket)
+  expect(report).toMatchObject({ stage: 'done', report: { counts: { history: 60004 } } })
+  expect((await d.snapshot()).profiles).toHaveLength(before.profiles.length + 2)
+})

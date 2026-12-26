@@ -80,6 +80,7 @@ jobs:
         run: |
           node --import tsx --test tests/stress/checkpoint.test.ts
           node_modules/.bin/tsx tests/stress/arcSwitch.ts standard
+          node_modules/.bin/tsx tests/stress/arcSwitch.ts standard --cancel
       # An unmanaged X display can revert the outer frame mid-transition
       # while Chromium stays at display size. Run the entire windows suite
       # with a real window manager, including minimize and reactivation.
