@@ -1,9 +1,9 @@
 import { fileHint, localFile } from '../../shared/localFile'
 import { runExtension } from '../browser/site'
 import { resultKey, type Result } from '../../shared/ranking'
-import { asAddress, isShareURL, navigateTo, routeFor } from '../../shared/urls'
+import { asAddress, isShareURL, linkDestination, navigateTo } from '../../shared/urls'
 import type { SiteSearch } from '../../shared/types'
-import { current, get, notifyError, present, request, update } from '../store'
+import { current, get, notifyError, present, request, toast, update } from '../store'
 import { copyText, execute } from '../browser/actions'
 import {
   focusSpace,
@@ -43,20 +43,25 @@ export function runResult(
     !background
       ? asAddress(text)
       : null
-  const route =
+  const match =
     typed &&
     (force ||
       !result ||
       ((result.kind === 'address' || result.kind === 'history') && result.url === typed))
-      ? routeFor(typed, state.data.settings.routes)
+      ? linkDestination(state.data, typed)
       : undefined
+  if (match === null) {
+    toast('Review the destination in Air Traffic Control before opening this link.')
+    return
+  }
+  const route = match?.target
   if (typed && route === 'little') {
     present()
     void request('openWindow', {
       mode: 'little',
       url: typed,
       spaceId: state.spaceId,
-      profileId: profile.id,
+      profileId: match?.profileId ?? profile.id,
     }).catch(notifyError)
     return
   }

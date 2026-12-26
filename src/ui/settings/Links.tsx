@@ -1,4 +1,5 @@
 import { archivePeriod } from '../../shared/workspace'
+import { defaultRoute, routeChoice, routeTarget, setDefaultRoute } from '../../shared/arcRoutes'
 import { littleShortcut, shortcutText } from '../../shared/commands'
 import { textIcon } from '../../shared/symbols'
 import { useState } from 'react'
@@ -23,8 +24,7 @@ import { Card, Choice, Option, preference, Row, Sheet } from './Fields'
 
 function destination(target: string) {
   patchWorkspace((d) => {
-    d.settings.littleArc = target === 'little'
-    d.settings.defaultSpace = target === 'current' || target === 'little' ? undefined : target
+    setDefaultRoute(d.settings, target)
   })
 }
 
@@ -49,6 +49,15 @@ function Destination({
         ))}
       </optgroup>
       <option value="little">Little Arc</option>
+      {routeTarget(value).inLittleArc && (
+        <optgroup label="Little Arc using the Profile in">
+          {spaces.map((space) => (
+            <option value={routeChoice(space.id, true)} key={space.id}>
+              Little Arc · {space.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
     </Choice>
   )
 }
@@ -145,8 +154,8 @@ function AirTrafficControl() {
               </span>
               <Destination
                 label="Open in"
-                value={rule.target}
-                choose={(v) => change(rule.id, { target: v })}
+                value={routeChoice(rule.target, rule.inLittleArc)}
+                choose={(v) => change(rule.id, { inLittleArc: undefined, ...routeTarget(v) })}
               />
             </div>
           </div>
@@ -154,11 +163,7 @@ function AirTrafficControl() {
       </div>
       <div className="route-default">
         Default
-        <Destination
-          label="Default destination"
-          value={prefs.littleArc ? 'little' : (prefs.defaultSpace ?? 'current')}
-          choose={destination}
-        />
+        <Destination label="Default destination" value={defaultRoute(prefs)} choose={destination} />
       </div>
     </Sheet>
   )

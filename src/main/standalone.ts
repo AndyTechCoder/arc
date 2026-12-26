@@ -14,7 +14,7 @@ import {
 } from '../shared/standalone'
 import { addTab, findPage, moveItems, pageFor, selectTab, validateWorkspace } from '../shared/workspace'
 import { localFile } from '../shared/localFile'
-import { documentURL, internalURL, routeFor } from '../shared/urls'
+import { documentURL, internalURL, restoreInLittle } from '../shared/urls'
 import { archivePatches, readArchive } from '../shared/archivePatches'
 import { canMovePage, stagePages } from './ownership'
 import { broadcast, send, windows, type WindowContext } from './windows'
@@ -37,7 +37,7 @@ export function restoreLittle(source: WindowContext, id: string, open: Open) {
     entry.profileId !== space.profileId ||
     entry.tab.pages.length !== 1 ||
     findPage(store.data, page.id) ||
-    routeFor(page.url, store.data.settings.routes) !== 'little'
+    !restoreInLittle(store.data, page.url, space.profileId)
   )
     return null
 

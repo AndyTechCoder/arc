@@ -191,7 +191,7 @@ export function markdownLink(item: Bookmark) {
   return '[' + title + '](' + cleanURL(item.url).replaceAll('(', '%28').replaceAll(')', '%29') + ')'
 }
 
-export function routeFor(url: string, rules: Route[]): Route['target'] | undefined {
+function matchRoute(url: string, rules: Route[]) {
   const parsed = webURL(url)
   if (!parsed) return
   const normalize = (s: string) =>
@@ -217,7 +217,41 @@ export function routeFor(url: string, rules: Route[]): Route['target'] | undefin
       case 'contains':
         return href.includes(needle)
     }
-  })?.target
+  })
+}
+
+export function routeFor(url: string, rules: Route[]): Route['target'] | undefined {
+  const match = matchRoute(url, rules)
+  return match?.inLittleArc ? 'little' : match?.target
+}
+
+// A Space-bound Little Arc rule borrows a Profile, never the main
+// window. A missing Space must not turn it into an unrestricted link.
+export function linkDestination(data: Workspace, url: string, external = false) {
+  const { routes, littleArc, defaultSpace, defaultLittleSpace } = data.settings
+  const match = matchRoute(url, routes)
+  if (!match && !external) return
+  const scope = match
+    ? match.inLittleArc
+      ? match.target
+      : undefined
+    : littleArc
+      ? defaultLittleSpace
+      : undefined
+  if (scope !== undefined) {
+    const space = data.spaces.find((s) => s.id === scope)
+    return space && data.profiles.some((p) => p.id === space.profileId)
+      ? { target: 'little', profileId: space.profileId }
+      : null
+  }
+  return { target: match?.target ?? (littleArc ? 'little' : (defaultSpace ?? 'current')) }
+}
+
+// Restoring a page can revive a local back stack. Only honor a Little
+// Arc route in the original Profile, otherwise restore the regular tab.
+export function restoreInLittle(data: Workspace, url: string, profileId: string) {
+  const route = linkDestination(data, url)
+  return route?.target === 'little' && (!route.profileId || route.profileId === profileId)
 }
 
 // An internal open has an existing window. It can switch to a named

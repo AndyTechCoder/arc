@@ -48,6 +48,7 @@ import {
   documentURL,
   hostOf,
   internalURL,
+  restoreInLittle,
   routeFor,
   secureWebOrigin,
   webURL,
@@ -1383,7 +1384,7 @@ export async function restoreEntry(entryId?: ID) {
   const route = routeFor(address, state.data.settings.routes)
   // Little Arc can host a single document. Keep a split together in its
   // Space so restoring one URL never silently discards adjacent panes.
-  if (entryId && route === 'little' && entry.tab.pages.length === 1) {
+  if (entryId && entry.tab.pages.length === 1 && restoreInLittle(state.data, address, profile)) {
     try {
       const window = await request('restoreLittle', entryId)
       if (window === null) return toast('Unable to restore this tab.')

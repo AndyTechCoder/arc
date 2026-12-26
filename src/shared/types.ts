@@ -218,6 +218,8 @@ export interface Route {
   match: 'contains' | 'equals' | 'host' | 'startsWith' | 'endsWith'
   pattern: string
   target: ID | 'little' | 'current'
+  // When set, target names the Space whose Profile Little Arc should use.
+  inLittleArc?: true
 }
 
 export interface Preferences {
@@ -255,6 +257,7 @@ export interface Preferences {
   icon: number
   priorities: Record<string, 'web' | 'both' | 'browser'>
   defaultSpace?: ID
+  defaultLittleSpace?: ID
   littleArchiveHours: number
   captureHintSeen: boolean
   portrait: { mode: 'site' | 'color' | 'theme' | 'wallpaper'; value: number; watermark: boolean }

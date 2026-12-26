@@ -56,12 +56,14 @@ export function restoredWorkspace(current: Workspace, copy: SidebarCopy, now = D
   for (const { id } of profiles)
     if (!live.has(id)) throw Error('A Profile in this backup has been removed.')
   const targets = new Set([...spaces.map((s) => s.id), 'little', 'current'])
-  const { defaultSpace, routes } = current.settings
+  const { defaultSpace, defaultLittleSpace, routes } = current.settings
   const next: Workspace = {
     ...current,
     settings: {
       ...current.settings,
       defaultSpace: defaultSpace && targets.has(defaultSpace) ? defaultSpace : undefined,
+      defaultLittleSpace:
+        defaultLittleSpace && targets.has(defaultLittleSpace) ? defaultLittleSpace : undefined,
       routes: routes.filter((r) => targets.has(r.target)),
     },
     items,

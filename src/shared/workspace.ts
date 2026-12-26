@@ -773,6 +773,7 @@ export function spaceIntoFolder(data: Workspace, sourceId: ID, destinationId: ID
     destination.activeId = source.activeId
   if (data.lastSpaceId === sourceId) data.lastSpaceId = destinationId
   if (data.settings.defaultSpace === sourceId) data.settings.defaultSpace = destinationId
+  if (data.settings.defaultLittleSpace === sourceId) data.settings.defaultLittleSpace = destinationId
   for (const route of data.settings.routes) if (route.target === sourceId) route.target = destinationId
   data.spaces.splice(data.spaces.indexOf(source), 1)
   return folder.id
@@ -785,6 +786,7 @@ export function removeSpace(data: Workspace, id: ID) {
   data.spaces.splice(data.spaces.indexOf(space), 1)
   if (data.lastSpaceId === id) data.lastSpaceId = data.spaces[0].id
   if (data.settings.defaultSpace === id) delete data.settings.defaultSpace
+  if (data.settings.defaultLittleSpace === id) delete data.settings.defaultLittleSpace
   data.settings.routes = data.settings.routes.filter((r) => r.target !== id)
   return true
 }

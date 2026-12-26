@@ -48,7 +48,7 @@ import {
   tabFor,
   uid,
 } from '../shared/workspace'
-import { documentURL, routeFor, webURL } from '../shared/urls'
+import { documentURL, linkDestination, webURL } from '../shared/urls'
 import type { WindowOptions, WindowLayout } from '../shared/bridge'
 import type { Appearance } from '../shared/types'
 
@@ -184,14 +184,20 @@ function external(url: string) {
     pending.push(url)
     return
   }
-  const settings = workspace.data.settings
-  const route =
-    routeFor(url, settings.routes) ??
-    (settings.littleArc ? 'little' : (settings.defaultSpace ?? 'current'))
+  const data = workspace.data
+  const destination = linkDestination(data, url, true)
+  if (!destination) {
+    send(
+      mainBrowser(),
+      'toast',
+      'Review the destination in Air Traffic Control before opening this link.',
+    )
+    return
+  }
+  const route = destination.target
   if (route === 'little') {
-    const data = workspace.data
     const recent = recentBrowser()?.state.spaceId ?? data.lastSpaceId
-    const saved = library.profileForLink(url)
+    const saved = destination.profileId ?? library.profileForLink(url)
     const preferred = data.profiles.find((p) => p.id === saved)
     const space = littleSpace(data, recent, preferred?.id)
     const profileId = preferred?.id ?? space.profileId

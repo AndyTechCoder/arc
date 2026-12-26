@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { project } from '../../src/main/sync/sidebar'
 import { importRoutes, originalSpace, readArcRoutes, suggestRoutes } from '../../src/shared/arcRoutes'
 import { importPlan, parseImport } from '../../src/shared/transfer'
-import { routeFor } from '../../src/shared/urls'
-import { createWorkspace, validateWorkspace } from '../../src/shared/workspace'
+import { linkDestination, restoreInLittle, routedSpace, routeFor } from '../../src/shared/urls'
+import { createWorkspace, newProfile, removeSpace, validateWorkspace } from '../../src/shared/workspace'
 import { projectSpace, projectId, otherId, recent, little, named, rule, routing } from '../arcRoutes'
 
 test('route review matches one imported Space by source UUID after a rename, not a local ID or name', () => {
@@ -64,7 +64,7 @@ test('unknown rule styles, multiple conditions, invalid targets and ambiguous de
     rule('x', recent, 'regexp'),
     rule('x', { ...recent, ...little }),
     { ...good, sourceComponents: [...good.sourceComponents, ...good.sourceComponents] },
-    rule('y', { littleArc: named(otherId).space }),
+    rule('y', { littleArc: named(otherId + '?').space }),
     rule('y', { space: { _0: { space: { _0: 'little' } } } }),
     rule('a'.repeat(2049), little),
     rule(' ', little),
@@ -84,4 +84,53 @@ test('unknown rule styles, multiple conditions, invalid targets and ambiguous de
     /no longer/,
   )
   assert.deepEqual(data.settings, before)
+})
+
+test('Little Arc can use one imported Space’s Profile without routing to its main window', () => {
+  const data = createWorkspace()
+  const [personal, work] = data.spaces
+  const studio = newProfile('Studio')
+  data.profiles.push(studio)
+  work.profileId = studio.id
+  work.arcSpaceId = projectId.toLowerCase()
+  const target = { littleArc: named(projectId).space }
+  const plan = readArcRoutes({
+    version: 1,
+    rules: [
+      rule('named.test', target),
+      rule('named.test', named(projectId)),
+      rule('recent.test', recent),
+      rule('plain.test', little),
+    ],
+    defaultDestination: target,
+  })
+  assert.equal(plan.skipped, 0)
+  const picked = suggestRoutes(plan, data.spaces)
+  assert.deepEqual(picked, ['little:' + work.id, work.id, 'current', 'little', 'little:' + work.id])
+  assert.equal(importRoutes(data, plan, picked), 5)
+  const rules = structuredClone(data.settings.routes)
+  assert.equal(importRoutes(data, plan, picked), 5)
+  assert.deepEqual(data.settings.routes, rules)
+  const url = 'https://named.test'
+  const result = { target: 'little', profileId: studio.id }
+  assert.equal(routeFor(url, rules), 'little')
+  assert.equal(routedSpace(data, url), undefined)
+  assert.deepEqual(linkDestination(data, url), result)
+  assert.deepEqual(linkDestination(data, 'https://unmatched.test', true), result)
+  assert.equal(linkDestination(data, 'https://unmatched.test'), undefined)
+  assert.deepEqual(linkDestination(data, 'https://recent.test', true), { target: 'current' })
+  assert.deepEqual(linkDestination(data, 'https://plain.test', true), { target: 'little' })
+  assert.equal(restoreInLittle(data, url, studio.id), true)
+  assert.equal(restoreInLittle(data, url, personal.profileId), false)
+  assert.throws(() => importRoutes(data, plan, ['little:' + projectId]), /no longer/)
+  const stale = structuredClone(data)
+  stale.spaces = stale.spaces.filter((s) => s.id !== work.id)
+  assert.equal(linkDestination(stale, url), null)
+  assert.equal(linkDestination(stale, 'https://other.test', true), null)
+  personal.arcSpaceId = work.arcSpaceId
+  assert.deepEqual(suggestRoutes(plan, data.spaces), ['', '', 'current', 'little', ''])
+  removeSpace(data, work.id)
+  assert.equal(data.settings.defaultLittleSpace, undefined)
+  assert.equal(linkDestination(data, url), undefined)
+  validateWorkspace(data)
 })

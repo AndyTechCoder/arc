@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowRight, Route } from 'lucide-react'
-import { importRoutes, suggestRoutes, type RoutePlan } from '../../shared/arcRoutes'
+import { importRoutes, routeChoice, suggestRoutes, type RoutePlan } from '../../shared/arcRoutes'
 import { textIcon } from '../../shared/symbols'
 import { dismiss, hidePanel, notifyError, organize, toast, useUI } from '../store'
 import { Modal } from '../common/Controls'
@@ -38,7 +38,8 @@ export function RouteImport({
   for (const [i, option] of options.entries())
     if (repeated.has(option.label)) option.label += ' (' + (i + 1) + ')'
   const labels = new Map(options.map((o) => [o.id, o.label]))
-  const targets = new Set(['little', 'current', ...spaces.map((s) => s.id)])
+  for (const { id, label } of options) labels.set(routeChoice(id, true), 'Little Arc · ' + label)
+  const targets = new Set(['little', 'current', ...labels.keys()])
   const choices = values.map((v) => (targets.has(v) ? v : ''))
   const chosen = choices.filter(Boolean).length
   const hasDefault = plan.entries.at(-1)?.match === 'default'
@@ -50,7 +51,10 @@ export function RouteImport({
     const title = fallback ? 'Default destination' : rule.pattern
     const original =
       typeof rule.target === 'object'
-        ? (labels.get(suggestions[i]) ?? 'Arc Space ' + rule.target.space.slice(0, 8))
+        ? (labels.get(suggestions[i]) ??
+          (rule.target.inLittleArc ? 'Little Arc · ' : '') +
+            'Arc Space ' +
+            rule.target.space.slice(0, 8))
         : rule.target === 'little'
           ? 'Little Arc'
           : 'Most Recent Space'
@@ -86,6 +90,15 @@ export function RouteImport({
             ))}
           </optgroup>
           <option value="little">Little Arc</option>
+          {typeof rule.target === 'object' && rule.target.inLittleArc && (
+            <optgroup label="Little Arc using the Profile in">
+              {options.map(({ id, label }) => (
+                <option key={id} value={routeChoice(id, true)}>
+                  Little Arc · {label}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </div>
     )

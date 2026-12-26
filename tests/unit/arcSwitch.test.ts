@@ -15,7 +15,8 @@ import {
   symlinkSync,
   existsSync,
 } from 'node:fs'
-import { navigateTo } from '../../src/shared/urls'
+import { linkDestination, navigateTo } from '../../src/shared/urls'
+import { named, otherId, rule } from '../arcRoutes'
 import { fileAddress } from '../../src/shared/localFile'
 import { attachEasels, reconnectDocument, reconnectLocalFile } from '../../src/shared/documentLinks'
 import { readCollection } from '../../src/shared/easelArchive'
@@ -383,6 +384,42 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   )
   validateWorkspace(prior)
   assert.deepEqual(hash(), before)
+})
+
+test('the switch resolves Little Arc’s scoped default and rules only through selected source Spaces', (t) => {
+  const { root, read, choice } = fixture(t)
+  const target = { littleArc: named(otherId).space }
+  writeFileSync(
+    join(root, 'StorableLinkRouting.json'),
+    JSON.stringify({
+      version: 1,
+      rules: [rule('studio.test', target)],
+      defaultDestination: target,
+    }),
+  )
+  const plan = read()
+  const run = (selected: number[]) => {
+    const bundle = prepareSwitch(plan, {
+      ...choice,
+      ticket: plan.preview.ticket,
+      profiles: selected.map((i) => plan.profiles[i].id),
+      archiveTargets: undefined,
+    })
+    const data = combine(createWorkspace(), bundle)
+    return { data, count: bundle.report.counts.routes }
+  }
+  const both = run([0, 1])
+  const profileId = both.data.profiles[1].id
+  assert.equal(both.count, 2)
+  assert.deepEqual(linkDestination(both.data, 'https://studio.test'), { target: 'little', profileId })
+  assert.deepEqual(linkDestination(both.data, 'https://else.test', true), {
+    target: 'little',
+    profileId,
+  })
+  const only = run([0])
+  assert.equal(only.count, 0)
+  assert.equal(only.data.settings.defaultLittleSpace, undefined)
+  assert.equal(linkDestination(only.data, 'https://studio.test'), undefined)
 })
 
 test('skipping a Profile excludes its history, archive entries, data and routes, even with shared names', (t) => {

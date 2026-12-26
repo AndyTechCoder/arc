@@ -114,7 +114,7 @@ When you import an Arc sidebar, each Space gets a new local ID. Its original Spa
 
 Only the file you select is read. The preview does not navigate to any site. URL patterns can include private query text. Review which Profile each link will open in before you import. An imported default changes the destination for links arriving from other apps. Selected rules take priority in file order. Identical entries use the existing rule. All remaining rules stay below them in their previous order. Cancel or press Escape to leave the router unchanged.
 
-The reader supports version 1 files with up to 1,000 rules and 2,048 characters per pattern. Each rule must contain a single **Contains** or **Is equal to** condition. Supported destinations are **Most Recent Space**, **Little Arc** and individual Spaces. The preview counts unsupported entries, including destinations tied directly to a Profile. Accepted rules are editable in **Settings → Links → Air Traffic Control**.
+The reader supports version 1 files with up to 1,000 rules and 2,048 characters per pattern. Each rule must contain a single **Contains** or **Is equal to** condition. Supported destinations are **Most Recent Space**, **Little Arc** and individual Spaces. A Little Arc destination can also use a specific Space’s Profile. This choice takes priority over a Profile remembered for the site. Restoring an archived tab keeps its local history in the original Profile, even when a Little Arc rule points elsewhere. The preview counts unsupported entries, including destinations tied directly to a Profile. Accepted rules are editable in **Settings → Links → Air Traffic Control**.
 
 ### Archived tabs import
 

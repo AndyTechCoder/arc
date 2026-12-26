@@ -204,6 +204,9 @@ export function joinBase(data: Workspace, rows: Sidebar): Workspace {
       defaultSpace: data.settings.defaultSpace
         ? (ids.get(data.settings.defaultSpace) ?? data.settings.defaultSpace)
         : undefined,
+      defaultLittleSpace: data.settings.defaultLittleSpace
+        ? (ids.get(data.settings.defaultLittleSpace) ?? data.settings.defaultLittleSpace)
+        : undefined,
       routes: data.settings.routes.map((r) => ({ ...r, target: ids.get(r.target) ?? r.target })),
     },
   }
@@ -277,7 +280,7 @@ export function materialize(current: Workspace, rows: Sidebar, now = Date.now())
   }
   keepPrivate(current, before, spaces, items)
   const valid = new Set(spaces.map((s) => s.id))
-  const { defaultSpace, routes } = current.settings
+  const { defaultSpace, defaultLittleSpace, routes } = current.settings
   // A remote restore or edit can return a tab that is still in this
   // computer's Archive. Keep that local snapshot independently restorable,
   // including its page identities and original navigation history.
@@ -295,6 +298,8 @@ export function materialize(current: Workspace, rows: Sidebar, now = Date.now())
     settings: {
       ...current.settings,
       defaultSpace: defaultSpace && valid.has(defaultSpace) ? defaultSpace : undefined,
+      defaultLittleSpace:
+        defaultLittleSpace && valid.has(defaultLittleSpace) ? defaultLittleSpace : undefined,
       routes: routes.filter((r) => ['little', 'current'].includes(r.target) || valid.has(r.target)),
     },
   }
