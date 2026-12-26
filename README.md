@@ -76,6 +76,8 @@ Hover over a link and hold a modifier to see where it will open. ⌘-click opens
 
 Choose **Window → Stay On Top** to float just that window. **View → Appearance** changes the browser and sites that follow the system color scheme in every window.
 
+Fresh installations ask before quitting after setup. Cancel with Escape or choose **Quit, and don’t ask again** to skip this warning next time. You can turn it back on in **Settings → General → Warn before quitting**. Download and unsaved-page checks work independently of this choice.
+
 Use ⌘N for another window with its own selected tab, sidebar width, toolbar and open folders. Quit with both windows open to bring them back together next time. Change this under **Settings → Advanced → When opening Arc, restore windows from previous session**.
 
 Drag a Today tab outside the window to move it into a Blank Window. In another window’s sidebar, drop on an insertion line, a folder or a Favorite slot to choose its exact position. A pin makes a separate copy in a Blank Window. Use **Move to…** beside **This Window** to return the tabs to a Space. A transfer within a Profile keeps running pages, including background tabs and splits.

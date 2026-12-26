@@ -36,6 +36,54 @@ test.afterEach(async ({ desktop: d }, info) => {
     .catch(() => {})
 })
 
+test.describe('A new workspace', () => {
+  test.use({ firstLaunchDefaults: true })
+  test('Quit asks by default and keeps only an empty Space’s floating sidebar under the sheet', async ({
+    desktop: d,
+  }, info) => {
+    expect((await d.snapshot()).onboarded).toBe(false)
+    // The setup screen has no browsing windows to protect. Exercise the
+    // same stop-and-relaunch path as the mounted and installed Mac images.
+    await d.restart()
+    await d.skip()
+    expect((await d.snapshot()).settings.warnBeforeQuit).toBe(true)
+    const p = d.page
+    const root = p.locator('.app')
+    const sidebar = p.locator('.sidebar')
+    const card = p.getByRole('dialog', { name: 'Quit Arc?' })
+    await p.getByLabel('Switch to Work', { exact: true }).click()
+    await p.mouse.move(681, 415)
+    await p.keyboard.press(mod + '+s')
+    await expect(root).toHaveClass(/hold-sidebar/)
+    await quit(d)
+    await expect(card).toBeVisible()
+    await expect.poll(() => sidebar.boundingBox()).toMatchObject({ x: 5.5, y: 5.5 })
+    await d.snap(info.outputPath('quit-empty-space.png'))
+    await p.keyboard.press('Escape')
+    await expect(card).toHaveCount(0)
+    await p.getByLabel('Switch to Personal', { exact: true }).click()
+    await expect(root).not.toHaveClass(/hold-sidebar/)
+    await expect(root).toHaveClass(/edge/)
+    await quit(d)
+    await expect(card).toBeVisible()
+    await expect(sidebar).toBeHidden()
+    await p.mouse.move(2, 220)
+    await p.mouse.move(0, 225)
+    await d.snap(info.outputPath('quit-page.png'))
+    await expect(sidebar).toBeHidden()
+    const closed = d.app.waitForEvent('close')
+    await card
+      .getByRole('button', { name: 'Quit, and don’t ask again' })
+      .click()
+      .catch((e) => {
+        if (!String(e).includes('closed')) throw e
+      })
+    await closed
+    await d.launch()
+    expect((await d.snapshot()).settings.warnBeforeQuit).toBe(false)
+  })
+})
+
 test('Quit respects the app appearance, preserves Command Bar input and remembers suppression', async ({
   desktop: d,
 }, info) => {

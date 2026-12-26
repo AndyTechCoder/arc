@@ -101,7 +101,9 @@ function mainBrowser(spaceId?: string): WindowContext {
 }
 
 function confirmQuit() {
-  if (!workspace.data.settings.warnBeforeQuit) return true
+  // The introduction has no browsing windows to close. Documents and
+  // transfers still get their independent checks in guardQuit.
+  if (!workspace.data.onboarded || !workspace.data.settings.warnBeforeQuit) return true
   const visible = [...windows.values()].filter(
     (c) =>
       c.ready &&
@@ -564,6 +566,10 @@ if (!testing && !app.requestSingleInstanceLock()) {
       // Match the Links pane on a new installed Mac. Development builds
       // must not claim a running copy's system shortcut.
       fresh.settings.globalLittle = mac && app.isPackaged
+      // Only a new workspace gets the Quit warning. Preserve saved choices,
+      // including a previous “don’t ask again”. Scripted test workspaces
+      // normally quit unattended as part of their teardown.
+      fresh.settings.warnBeforeQuit = !testing || process.env.ARC_TEST_FIRST_LAUNCH === '1'
       workspace = new WorkspaceStore(home, fresh)
       workspace.onWriteError = (error) => {
         console.error('Failed to save the sidebar', error)

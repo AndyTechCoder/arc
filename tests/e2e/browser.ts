@@ -40,6 +40,7 @@ export class Desktop {
     readonly profile: string,
     readonly url: string,
     private readonly mapSecureFixture = false,
+    private readonly firstLaunchDefaults = false,
   ) {}
   async launch(entry = '.', notificationBus?: string) {
     this.app = await electron.launch({
@@ -55,6 +56,7 @@ export class Desktop {
         ...process.env,
         ...(notificationBus && { DBUS_SESSION_BUS_ADDRESS: notificationBus }),
         ARC_TEST_PROFILE: this.profile,
+        ARC_TEST_FIRST_LAUNCH: this.firstLaunchDefaults ? '1' : '0',
       },
       timeout: 20_000,
     })
@@ -389,10 +391,11 @@ export class Desktop {
     }
   }
 }
-type Fixtures = { desktop: Desktop; mapSecureFixture: boolean }
+type Fixtures = { desktop: Desktop; mapSecureFixture: boolean; firstLaunchDefaults: boolean }
 export const test = base.extend<Fixtures>({
   mapSecureFixture: [false, { option: true }],
-  desktop: async ({ mapSecureFixture }, use, testInfo) => {
+  firstLaunchDefaults: [false, { option: true }],
+  desktop: async ({ mapSecureFixture, firstLaunchDefaults }, use, testInfo) => {
     const profile = await mkdtemp(join(tmpdir(), 'arc-e2e-'))
     let hits = 0
     const server = createServer((req, res) => {
@@ -557,6 +560,7 @@ export const test = base.extend<Fixtures>({
       profile,
       'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/',
       mapSecureFixture,
+      firstLaunchDefaults,
     )
     try {
       await desktop.launch()

@@ -55,6 +55,7 @@ export function useEdge(enabled: boolean) {
         s.drag ||
         s.editing ||
         document.body.classList.contains('resizing-sidebar') ||
+        document.querySelector('dialog.dialog-sheet[open]') ||
         document.querySelector('.dragging-space')
       )
         return clear()

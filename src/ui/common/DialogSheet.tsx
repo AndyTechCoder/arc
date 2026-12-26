@@ -7,7 +7,7 @@ import {
   type SheetRequest,
   type SheetChoice,
 } from '../../shared/bridge'
-import { dismiss, notifyError, request, useUI } from '../store'
+import { current, dismiss, get, notifyError, request, update, useUI } from '../store'
 import { ArchiveMark } from './ArchiveMark'
 import './dialogSheet.css'
 
@@ -178,6 +178,12 @@ export function DialogSheet({
   useLayoutEffect(() => {
     const el = ref.current!
     el.showModal()
+    // An empty Space keeps its sidebar under the scrim. Over an open
+    // document, fold the transient sidebar even if the pointer is still on it.
+    if (get().edge && current().page)
+      update((s) => {
+        s.edge = false
+      })
     const input = el.querySelector<HTMLInputElement>('input:not([type="checkbox"])')
     if (input) {
       input.focus()
