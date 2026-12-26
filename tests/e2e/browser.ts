@@ -417,6 +417,10 @@ export const test = base.extend<Fixtures>({
             }
           })
         </script>`)
+      } else if (uri === '/submitted-form') {
+        req.resume()
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(webpage('Received ' + req.method))
       } else if (uri === '/little-redirect') {
         const port = (server.address() as AddressInfo).port
         res.writeHead(302, { Location: 'http://localhost:' + port + '/next' })

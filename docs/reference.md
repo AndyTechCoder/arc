@@ -1438,3 +1438,7 @@ The [December rail measurements](https://github.com/crabrowser/cra/blob/main/doc
 ### 0.24.0 · Command Bar phrases
 
 The menu attributes in the 1.178.2 disk image and [the alternate command names](https://github.com/crabrowser/cra/issues/2590) supply additional search terms. “Clear Tabs” finds Clear Unpinned Tabs, “Mini Window” opens Little Arc, and “View Spaces” opens the card strip. A single word such as “memory” also offers Task Manager while leaving a web search first outside Actions. The [full Actions list](https://github.com/crabrowser/cra/issues/2588) includes tab and window commands and scrolls to the final result. A new search returns to its first match. The relative scores are local estimates.
+
+### 0.24.0 · Scripted navigation from a pin
+
+[Arc 1.178.2 click observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) show that a script on a button or link can open a Peek by navigating to another host. The isolated preload listens during the trusted click for the actual navigation. A canceled click has no destination, a same-host link stays in the pin and a form submission retains its method. A later script does not inherit the click. Tests use two loopback hosts, a rewritten link, a canceled link, a button, and a POST.

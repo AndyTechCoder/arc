@@ -538,3 +538,71 @@ test('a reopened Peek owns both directions of navigation and ignores a secondary
   await d.ready('Hotel de Russie')
   expect(await d.guest('window.ownerPageMarker')).toBe('intact')
 })
+
+test('a pinned site can choose the destination of Peek from a link handler or a button', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('D', [primary])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].pinned.length).toBe(3)
+  const other = d.url.replace('127.0.0.1', 'localhost')
+  await d.guest(`
+    document.body.innerHTML = '<button id="go">Go</button><a id="route">Choose</a><a id="cancel">Cancel</a><a id="plain">Plain</a><button id="local">Next</button>'
+    const other = ${JSON.stringify(other)}
+    document.getElementById('go').onclick=()=>location.assign(other+'next')
+    document.getElementById('local').onclick=()=>location.assign('/postcard')
+    for (const id of ['route','cancel','plain']) document.getElementById(id).href=other+'elsewhere'
+    document.getElementById('route').onclick=e=>{e.preventDefault();location.href=other+'postcard'}
+    window.cancelled=0
+    document.getElementById('cancel').onclick=e=>{e.preventDefault();window.cancelled++}
+    true`)
+  const card = d.page.locator('.page-frame.visible.peek')
+  await d.guestClick('#cancel')
+  await expect.poll(() => d.guest('window.cancelled')).toBe(1)
+  await expect(card).toHaveCount(0)
+  for (const [id, title] of [
+    ['go', 'Italian Gardens'],
+    ['route', 'A postcard from Rome'],
+    ['plain', 'Around Rome'],
+  ]) {
+    await d.guestClick('#' + id)
+    await expect(card).toBeVisible()
+    await d.ready(title)
+    expect(await d.guest('location.hostname')).toBe('localhost')
+    await d.guestKey('Escape')
+    await expect(card).toHaveCount(0)
+    await d.ready('Hotel de Russie')
+    expect(await d.guest('window.cancelled')).toBe(1)
+  }
+  await d.guestClick('#local')
+  await d.ready('A postcard from Rome')
+  await expect(card).toHaveCount(0)
+})
+
+test('a pinned document posts its form intact and a later navigation stays in the tab', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('D', [primary])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].pinned.length).toBe(3)
+  const other = d.url.replace('127.0.0.1', 'localhost')
+  await d.guest(`
+    document.body.innerHTML='<form method=post id="send"><input name="city" value="Rome"></form><button id="submit" form="send">Post</button>'
+    document.querySelector('form').action=${JSON.stringify(other + 'submitted-form')};true`)
+  await d.guestClick('#submit')
+  await d.ready('Received POST')
+  const card = d.page.locator('.page-frame.visible.peek')
+  await expect(card).toHaveCount(0)
+  expect(await d.guest('location.hostname')).toBe('localhost')
+  await d.guest(`
+    document.body.innerHTML='<button id="wait">Next</button>'
+    document.querySelector('#wait').onclick=()=>setTimeout(()=>location.assign(${JSON.stringify(d.url + 'next')}),50);true`)
+  await d.guestClick('#wait')
+  await d.ready('Italian Gardens')
+  await expect(card).toHaveCount(0)
+  expect(await d.guest('location.hostname')).toBe('127.0.0.1')
+})

@@ -175,9 +175,70 @@ function linkIn(event: MouseEvent) {
     )
 }
 
+// Observe the navigation the website actually chooses. A link handler
+// may cancel the default click or replace its target, and a button can
+// navigate without any anchor. Only follow this trusted click's task.
+function watchPinnedClick(target: Element) {
+  const rect = visibleLink(target.getBoundingClientRect(), documentViewport())
+  const controller = new AbortController()
+  const stop = () => controller.abort()
+  const timer = setTimeout(stop, 0)
+  window.navigation.addEventListener(
+    'navigate',
+    (e) => {
+      if (!e.isTrusted) return
+      clearTimeout(timer)
+      stop()
+      if (
+        !config.visible ||
+        !config.pinned ||
+        !e.cancelable ||
+        e.defaultPrevented ||
+        e.downloadRequest !== null ||
+        e.formData ||
+        e.hashChange ||
+        (e.navigationType !== 'push' && e.navigationType !== 'replace')
+      )
+        return
+      const to = new URL(e.destination.url)
+      if (
+        !['https:', 'http:'].includes(to.protocol) ||
+        to.hostname === location.hostname ||
+        to.username ||
+        to.password
+      )
+        return
+      e.preventDefault()
+      if (e.defaultPrevented) post('link', { url: to.href, where: 'peek', rect })
+    },
+    { capture: true, signal: controller.signal },
+  )
+}
+
 function handleLink(event: MouseEvent) {
   if (!event.isTrusted || event.defaultPrevented || event.button > 1) return
   const link = linkIn(event)
+  if (
+    config.pinned &&
+    config.visible &&
+    window === top &&
+    window.navigation &&
+    !event.button &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !event.metaKey &&
+    !event.ctrlKey
+  ) {
+    const target = event.composedPath().find((node): node is Element => node instanceof Element)
+    if (
+      target &&
+      !target.closest('form, [download]') &&
+      (!link || ['', '_self', '_top', '_parent'].includes(link.target.toLowerCase()))
+    ) {
+      watchPinnedClick(link ?? target)
+      if (link && ['https:', 'http:'].includes(link.protocol)) return
+    }
+  }
   if (!link || !['https:', 'http:'].includes(link.protocol)) {
     // Let page handlers cancel the default navigation. A direct app link
     // must still match the final address if a site has a saved grant.
