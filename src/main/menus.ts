@@ -484,6 +484,10 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
 }
 
 export function nativeMenu(ctx: WindowContext, items: NativeMenuItem[], point?: MenuPosition) {
+  return utilityMenu(ctx.window, items, point)
+}
+
+export function utilityMenu(window: Electron.BaseWindow, items: NativeMenuItem[], point?: MenuPosition) {
   return new Promise<string | null>((resolve) => {
     const convert = (item: NativeMenuItem): MenuEntry => {
       if (!item.label) return divider
@@ -504,7 +508,7 @@ export function nativeMenu(ctx: WindowContext, items: NativeMenuItem[], point?: 
     }
     const menu = Menu.buildFromTemplate(items.map(convert))
     menu.popup({
-      window: ctx.window,
+      window,
       x: point && Math.round(point.x),
       y: point && Math.round(point.y),
       callback: () => setImmediate(() => resolve(null)),

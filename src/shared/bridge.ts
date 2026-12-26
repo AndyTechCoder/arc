@@ -110,6 +110,7 @@ export interface Bootstrap extends Snapshot {
   version: string
   chromium: string
   systemMasks?: import('./systemSymbols').SystemMasks
+  floatingBoost?: boolean
   maxDisabledByPolicy?: boolean
   dark: boolean
   systemDark: boolean
@@ -335,6 +336,7 @@ export interface CommandMemory {
 }
 
 export interface Requests {
+  boostPanel: [import('./boostPanel').BoostPanelRequest, boolean]
   themePanel: [import('./themePanel').ThemePanelRequest, boolean]
   chooseDocument: [string, { url: string; title: string } | null]
   documentLocation: [string, string | null]
@@ -582,6 +584,7 @@ export interface Requests {
 }
 
 export interface Events {
+  boostPanel: import('./boostPanel').BoostPanelEvent
   themePanel: import('./themePanel').ThemePanelEvent
   aboutLink: 'project' | 'credits' | 'acknowledgements'
   sidebarSync: import('./sidebarSync').SyncStatus

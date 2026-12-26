@@ -714,3 +714,23 @@
     translate: 0;
   }
 }
+
+/* The utility window is measured on the display. Its 588 pt viewport
+   already accounts for the margin and has an AppKit shadow. */
+.boost-utility .boost-editor,
+.boost-utility .boost-editor.zapping {
+  max-height: none;
+  box-shadow: inset 0 0 0 0.5px rgb(var(--rgb) / 0.16);
+}
+.boost-utility .boost-editor .boost-body {
+  gap: 15px;
+  overflow: visible;
+}
+.boost-utility .boost-flyout.advanced-colors {
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+  width: 224px;
+  margin-left: var(--tip-offset, 0px);
+  padding: 28px 19px 23px;
+}

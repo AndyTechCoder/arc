@@ -71,7 +71,7 @@ export function useBoostHistory(boost: Boost | undefined) {
   return {
     edit,
     canUndo,
-    undo: () => step(),
+    undo: step,
     startGesture: () => {
       boundary.current = true
     },

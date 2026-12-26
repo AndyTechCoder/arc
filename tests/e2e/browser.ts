@@ -41,6 +41,7 @@ export class Desktop {
     readonly url: string,
     private readonly mapSecureFixture = false,
     private readonly firstLaunchDefaults = false,
+    private readonly boostWindow = false,
   ) {}
   async launch(entry = '.', notificationBus?: string) {
     this.app = await electron.launch({
@@ -56,6 +57,9 @@ export class Desktop {
         ...process.env,
         ...(notificationBus && { DBUS_SESSION_BUS_ADDRESS: notificationBus }),
         ARC_TEST_PROFILE: this.profile,
+        // Single-window pixel tests compare the in-window fallback on every platform.
+        // The panel suite uses the normal Mac path and the same window on Linux.
+        ARC_BOOST_PANEL: this.boostWindow ? (process.platform === 'darwin' ? '' : '1') : '0',
         ARC_TEST_FIRST_LAUNCH: this.firstLaunchDefaults ? '1' : '0',
       },
       timeout: 20_000,
@@ -421,11 +425,17 @@ export class Desktop {
     }
   }
 }
-type Fixtures = { desktop: Desktop; mapSecureFixture: boolean; firstLaunchDefaults: boolean }
+type Fixtures = {
+  boostWindow: boolean
+  desktop: Desktop
+  mapSecureFixture: boolean
+  firstLaunchDefaults: boolean
+}
 export const test = base.extend<Fixtures>({
   mapSecureFixture: [false, { option: true }],
   firstLaunchDefaults: [false, { option: true }],
-  desktop: async ({ mapSecureFixture, firstLaunchDefaults }, use, testInfo) => {
+  boostWindow: [false, { option: true }],
+  desktop: async ({ mapSecureFixture, firstLaunchDefaults, boostWindow }, use, testInfo) => {
     const profile = await mkdtemp(join(tmpdir(), 'arc-e2e-'))
     let hits = 0
     const server = createServer((req, res) => {
@@ -591,6 +601,7 @@ export const test = base.extend<Fixtures>({
       'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/',
       mapSecureFixture,
       firstLaunchDefaults,
+      boostWindow,
     )
     try {
       await desktop.launch()

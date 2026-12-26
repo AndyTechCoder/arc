@@ -1,0 +1,217 @@
+import { test, expect, mod, type Desktop } from './browser'
+import { pick } from './nativeMenu'
+import { captureNative } from './windowCapture'
+import { boostFrame, boostPosition } from '../../src/shared/boostPanel'
+
+test.use({ boostWindow: true })
+
+async function setup(d: Desktop) {
+  await d.skip()
+  const p = d.page
+  const area = await d.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+  const owner = await d.app.browserWindow(p)
+  await owner.evaluate(
+    (win, work) => win.setBounds({ x: work.x + 12, y: work.y + 35, width: 800, height: 564 }),
+    area,
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const host = await owner.evaluate((w) => w.getContentBounds())
+  await owner.dispose()
+  const open = async () => {
+    await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+    const opening = d.app.waitForEvent('window')
+    await p.getByRole('button', { name: 'New Boost' }).click()
+    return opening
+  }
+  const panel = await open()
+  const editor = panel.getByRole('dialog', { name: 'Boost Editor' })
+  await expect(editor).toBeVisible()
+  const handle = await d.app.browserWindow(panel)
+  const bounds = () => handle.evaluate((w) => w.getContentBounds())
+  const expected = boostFrame(area, boostPosition(host), 'palette')!
+  await expect.poll(bounds).toEqual(expected.frame)
+  await expect
+    .poll(() => editor.evaluate((el) => Math.round(el.getBoundingClientRect().width)))
+    .toBe(183)
+  return { panel, editor, handle, bounds, host, area, expected }
+}
+
+test('the floating Boost editor spans the window edge, edits the live site and groups a drag into one undo', async ({
+  desktop: d,
+}, info) => {
+  const { panel, editor, handle, bounds, host, area, expected } = await setup(d)
+  try {
+    expect(expected.frame.x + 183).toBeGreaterThan(host.x + host.width)
+    await expect(d.page.locator('.boost-editor')).toHaveCount(0)
+    expect(await panel.evaluate(() => typeof window.arc)).toBe('undefined')
+    expect(
+      await handle.evaluate((w) => [
+        w.getParentWindow()?.getTitle() !== undefined,
+        w.webContents.getLastWebPreferences()?.sandbox,
+        w.webContents.getLastWebPreferences()?.nodeIntegration,
+      ]),
+    ).toEqual([true, true, false])
+    await captureNative(handle, info.outputPath('boost-window.png'), true)
+    const wheel = editor.getByLabel('Boost color wheel')
+    const box = (await wheel.boundingBox())!
+    const brush = async () => (await d.snapshot()).boosts[0]
+    await panel.mouse.move(box.x + 73, box.y + 55)
+    await panel.mouse.down()
+    await panel.mouse.move(box.x + 117, box.y + 76, { steps: 10 })
+    await panel.mouse.up()
+    await expect.poll(async () => (await brush()).strength).toBeGreaterThan(0.65)
+    const tint = await brush()
+    await editor.getByLabel('Undo').click()
+    await expect.poll(async () => (await brush()).strength).toBeUndefined()
+    await expect(editor.getByLabel('Undo')).toBeDisabled()
+    await panel.keyboard.press(mod + '+Shift+z')
+    await expect.poll(brush).toEqual(tint)
+    const advanced = editor.getByLabel('Advanced color controls')
+    await advanced.click()
+    await expect.poll(bounds).toEqual(boostFrame(area, expected.at, 'advanced')!.frame)
+    const fly = editor.locator('.advanced-colors')
+    await expect(fly).toBeVisible()
+    await expect.poll(async () => Math.round((await fly.boundingBox())!.width)).toBe(224)
+    const flyBox = (await fly.boundingBox())!
+    expect(flyBox.x).toBeGreaterThanOrEqual(0)
+    expect(flyBox.x + flyBox.width).toBeLessThanOrEqual(250)
+    await captureNative(handle, info.outputPath('boost-advanced.png'), true)
+    await fly.getByLabel('Brightness').press('ArrowRight')
+    await expect.poll(async () => (await brush()).brightness).toBe(102)
+    await panel.keyboard.press('Escape')
+    await expect(fly).toBeHidden()
+    await expect.poll(bounds).toEqual(expected.frame)
+    await editor.getByRole('button', { name: 'Avenir', exact: true }).click()
+    await expect.poll(() => d.guest('getComputedStyle(document.body).fontFamily')).toContain('Avenir')
+    await pick(d, editor.locator('.boost-title'), ['Rename this Boost…'], false, 'left')
+    const name = editor.getByLabel('Boost name')
+    await name.fill('Reading')
+    await name.press('Enter')
+    await expect.poll(async () => (await brush()).name).toBe('Reading')
+    await editor.getByLabel('Done', { exact: true }).click()
+    await expect.poll(() => panel.isClosed()).toBe(true)
+  } finally {
+    await handle.dispose()
+  }
+})
+
+test('the floating Code pane expands leftward, keeps CSS typing local and requires a separate script decision', async ({
+  desktop: d,
+}, info) => {
+  const { panel, editor, handle, bounds, area, expected } = await setup(d)
+  try {
+    await editor.getByRole('button', { name: 'Code', exact: true }).click()
+    const wide = boostFrame(area, expected.at, 'code')!
+    await expect.poll(bounds).toEqual(wide.frame)
+    expect(wide.at.right).toBe(expected.at.right)
+    const css = editor.getByLabel('Boost CSS')
+    const stylesheet = 'body { --example: garden; }'
+    await css.pressSequentially(stylesheet)
+    await expect(css).toHaveValue(stylesheet)
+    await expect
+      .poll(() => d.guest("getComputedStyle(document.body).getPropertyValue('--example').trim()"))
+      .toBe('garden')
+    await captureNative(handle, info.outputPath('boost-code.png'), true)
+    await editor.getByRole('tab', { name: 'JS', exact: true }).click()
+    await editor.getByLabel('Boost JavaScript').fill('window.localTest = 47')
+    await editor.getByRole('button', { name: 'Save Script…' }).click()
+    await expect(editor.locator('.script-permission')).toContainText(new URL(d.url).origin)
+    await editor.getByRole('button', { name: 'Cancel' }).click()
+    expect(await d.guest('window.localTest')).toBeUndefined()
+    await editor.getByRole('button', { name: 'Save Script…' }).click()
+    await editor.getByRole('button', { name: 'Save and Run' }).click()
+    await expect.poll(() => d.guest('window.localTest')).toBe(47)
+    await editor.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect.poll(bounds).toEqual(expected.frame)
+    await panel.keyboard.down(mod)
+    await panel.keyboard.down('w')
+    await expect.poll(() => panel.isClosed()).toBe(true)
+    expect(await d.guest('window.localTest')).toBe(47)
+  } finally {
+    await handle.dispose()
+  }
+})
+
+test('the palette moves past the browser edge and page Zaps undo in the same window', async ({
+  desktop: d,
+}) => {
+  const { panel, editor, handle, bounds, expected, area } = await setup(d)
+  const p = d.page
+  try {
+    await panel.mouse.move(110, 565)
+    await panel.mouse.down()
+    await panel.mouse.move(70, 545)
+    await panel.mouse.up()
+    const moved = boostFrame(
+      area,
+      { right: expected.at.right - 40, top: expected.at.top - 20 },
+      'palette',
+    )!
+    await expect.poll(bounds).toEqual(moved.frame)
+    await editor.getByLabel('Zap', { exact: true }).click()
+    const veil = p.locator('.zap-veil')
+    await expect(veil).toBeVisible()
+    const box = (await veil.boundingBox())!
+    const point = await d.guest<{ x: number; y: number }>(`(()=>{
+      const r=document.querySelector('#link').getBoundingClientRect()
+      return {x:(r.x+r.width/2)/innerWidth,y:(r.y+r.height/2)/innerHeight}
+    })()`)
+    await p.mouse.move(box.x + box.width * point.x, box.y + box.height * point.y)
+    await expect(veil.locator('i')).toBeVisible()
+    await p.mouse.down()
+    await p.mouse.up()
+    await p.getByRole('button', { name: 'Zap this', exact: true }).click()
+    const hidden = () => d.guest('getComputedStyle(document.querySelector("#link")).display')
+    await expect.poll(hidden).toBe('none')
+    await expect(editor.locator('.boost-hidden-count')).toHaveText('1')
+    await editor.getByLabel('Undo').click()
+    await expect.poll(hidden).not.toBe('none')
+    await expect.poll(bounds).toEqual(moved.frame)
+    await panel.keyboard.press('Escape')
+    await expect(veil).toBeHidden()
+    await expect(editor).toBeVisible()
+    // Keydown closes the native target before Playwright can send keyup.
+    await panel.keyboard.down('Escape')
+    await expect.poll(() => panel.isClosed()).toBe(true)
+  } finally {
+    await handle.dispose()
+  }
+})
+
+test('in a short Library Peek the floating palette keeps full-size tools and closes with the page', async ({
+  desktop: d,
+}) => {
+  const { panel, editor, handle, expected } = await setup(d)
+  try {
+    await editor.getByRole('button', { name: 'Avenir', exact: true }).click()
+    await editor.getByLabel('Done', { exact: true }).click()
+    await expect.poll(() => panel.isClosed()).toBe(true)
+    const p = d.page
+    await p.getByRole('button', { name: 'Library', exact: true }).click()
+    await p.locator('.library-rail').getByRole('button', { name: 'Boosts' }).click()
+    const query = p.locator('.library-tools input')
+    await query.fill('my boo')
+    const opening = d.app.waitForEvent('window')
+    await p.locator('.boost-row .row-info').click()
+    const tools = await opening
+    const boost = tools.getByRole('dialog', { name: 'Boost Editor' })
+    await expect(boost).toBeVisible()
+    const h = await d.app.browserWindow(tools)
+    try {
+      await expect.poll(() => h.evaluate((w) => w.getContentBounds())).toEqual(expected.frame)
+      await expect(boost.getByRole('button', { name: 'Avenir', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      await expect(boost.getByRole('button', { name: 'Code', exact: true })).toBeInViewport({ ratio: 1 })
+      await p.getByLabel('Close Peek', { exact: true }).click()
+      await expect.poll(() => tools.isClosed()).toBe(true)
+      await expect(query).toHaveValue('my boo')
+    } finally {
+      await h.dispose()
+    }
+  } finally {
+    await handle.dispose()
+  }
+})

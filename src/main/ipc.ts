@@ -44,6 +44,7 @@ import { answerSheet, checkSheetOwner, confirmProfileMove, shieldPages } from '.
 import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback, appKit, browserLightPosition } from './appKit'
 import { themePanel } from './themePanel'
+import { boostPanel, floatingBoost } from './boostPanel'
 import { systemMasks } from './systemSymbols'
 import { setGrip } from './windowDrag'
 import { pointer, trackEdge } from './edge'
@@ -261,6 +262,7 @@ export function serveIPC(
         chromium: process.versions.chrome,
         maxDisabledByPolicy: maxDisabledByPolicy(),
         systemMasks: systemMasks(),
+        floatingBoost,
         ...appearance(),
         recovered: ctx.store.recovered,
         downloads: ctx.library.downloads(),
@@ -270,6 +272,7 @@ export function serveIPC(
     },
     feedback,
     themePanel,
+    boostPanel,
     grip: (ctx, { id, area }) => setGrip(ownedGuest(ctx, id), area),
     windowState: (ctx, state) => {
       if (ctx.options.mode === 'settings') return

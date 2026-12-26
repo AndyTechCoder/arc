@@ -116,6 +116,8 @@ Under **Settings → General → Previews Settings**, choose which mail and cale
 
 In **Library → Boosts**, click a saved design to edit it over a live Peek. Click Done to close the editor or close Peek to return to the same search results. The site opens in a fresh page in your current Profile. Your existing tabs stay in place.
 
+On a Mac, the Boost editor can extend past the edge of the browser. Drag the background to move it. **Code** expands the panel to the left when there’s room. Reopening the editor brings it back to the right edge. On a small display the controls stay inside the browser.
+
 In **New Boost**, move the large handle to tint light colors. Drag the small one to change the hue of the shadows. Use **Advanced color controls** to adjust contrast, brightness and how much of the original saturation to keep. **Reset to original colors** keeps your other edits. Click **Size** to cycle site zoom through 110%, 125%, 150%, 90% and back to the site’s own setting. Your usual zoom shortcut can take over at any point. Click **Case** to cycle uppercase, lowercase, capitalized and original text. Opening an inactive design previews how it looks. It stays off until you enable it.
 
 Choose **Zap** and click part of the page. Move across **Zap all related elements** to preview larger groups, or use the arrow keys. Click to hide the highlighted items. Restore them with the buttons on the shelf, then choose **Done**.
