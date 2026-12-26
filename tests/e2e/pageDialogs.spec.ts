@@ -1,4 +1,6 @@
 import { dismissTestPrompt, pageQuestion } from './pageQuestion'
+import { buildFixture } from './macFixture'
+import { focusNativeWindow } from './nativeMenu'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, type Desktop } from './browser'
@@ -232,3 +234,93 @@ test('a same-origin frame can confirm and navigating away closes a waiting confi
   await dialog.hidden()
   await d.ready('Italian Gardens')
 })
+
+if (process.platform === 'darwin') {
+  test('the application panel honors Cancel defaults, Escape, scrolling, checkbox and app-modal Quit', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await focusNativeWindow(d, d.page)
+    const driver = buildFixture(d)
+    const owner = await d.app.browserWindow(d.page)
+    try {
+      const shown = await owner.evaluate(async (win, driver) => {
+        const local = process.getBuiltinModule('node:module')!.createRequire(driver)
+        const { browserQuestion } = local(driver)
+        const binding = Object.values(local.cache).find((m) =>
+          m?.filename.endsWith('/window.node'),
+        )?.exports
+        if (!binding?.browserMessage) throw Error('Mac application questions are unavailable')
+        async function run(
+          action: string,
+          options: Electron.MessageBoxOptions,
+          sync = false,
+          alone = false,
+        ) {
+          browserQuestion(action)
+          const response = await binding.browserMessage(
+            alone ? undefined : win.getNativeWindowHandle(),
+            JSON.stringify(options),
+            sync,
+          )
+          return { ...JSON.parse(browserQuestion()), response }
+        }
+        const warning = {
+          type: 'warning' as const,
+          message: 'Load this extension?',
+          detail: 'These permissions apply to one Profile.\n'.repeat(48),
+          buttons: ['Cancel', 'Load Extension'],
+          defaultId: 0,
+          cancelId: 0,
+        }
+        const leave = {
+          message: 'Leave site?',
+          buttons: ['Cancel', 'OK'],
+          defaultId: 1,
+          cancelId: 0,
+        }
+        return [
+          await run('Return', warning),
+          await run('Load Extension', warning),
+          await run('Change Profile', {
+            message: 'Change Profile to “Studio”?',
+            checkboxLabel: 'Don’t ask again',
+            buttons: ['Change Profile', 'Cancel'],
+            defaultId: 0,
+            cancelId: 1,
+          }),
+          await run('Escape', leave, true),
+          await run('Return', leave, true),
+          await run(
+            'Return',
+            { ...leave, message: 'Quit Arc?', buttons: ['Cancel', 'Quit'] },
+            true,
+            true,
+          ),
+        ]
+      }, driver)
+      expect(shown).toHaveLength(6)
+      const [cancel, allow, remember, escape, leave, quit] = shown
+      expect(shown.every((s) => s.fits)).toBe(true)
+      expect(cancel).toMatchObject({
+        title: 'Load this extension?',
+        attached: true,
+        scroll: true,
+        primary: 'Cancel',
+        response: { response: 0, checkboxChecked: false },
+      })
+      expect(allow.response).toEqual({ response: 1, checkboxChecked: false })
+      expect(remember).toMatchObject({
+        attached: true,
+        scroll: false,
+        primary: 'Change Profile',
+        response: { response: 0, checkboxChecked: true },
+      })
+      expect(escape).toMatchObject({ title: 'Leave site?', attached: true, primary: 'OK', response: 0 })
+      expect(leave).toMatchObject({ attached: true, response: 1 })
+      expect(quit).toMatchObject({ title: 'Quit Arc?', attached: false, primary: 'Quit', response: 1 })
+    } finally {
+      await owner.dispose()
+    }
+  })
+}

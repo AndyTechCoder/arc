@@ -1,4 +1,5 @@
-import { dialog, type Extension, type Session } from 'electron'
+import { askApplication } from './browserQuestions'
+import { type Extension, type Session } from 'electron'
 import { broadcast, type WindowContext } from './windows'
 import { forgetHistory } from './forgetHistory'
 import {
@@ -167,7 +168,7 @@ export function bindExtensionHistory(
       if (detail.length > 1600) throw Error('The address is too long to review.')
       pending = true
       try {
-        const { response } = await dialog.showMessageBox(ctx.window, {
+        const { response } = await askApplication(ctx.window, {
           type: adding ? 'question' : 'warning',
           message: 'Allow “' + by + '” to ' + action + ' in “' + inProfile + '”?',
           detail: detail + (adding ? '' : '\n\nThis can’t be undone.'),

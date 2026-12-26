@@ -11,6 +11,14 @@ export function browserLightPosition() {
 }
 
 type WindowAddon = {
+  browserMessage: {
+    (
+      view: Buffer,
+      options: string,
+      blocking: false,
+    ): Promise<Electron.MessageBoxReturnValue | null> | undefined
+    (view: Buffer | undefined, options: string, blocking: true): number | undefined
+  }
   sitePrompt: (
     view: Buffer,
     token: string,

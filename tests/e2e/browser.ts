@@ -72,6 +72,36 @@ export class Desktop {
       page.on('pageerror', (error) => this.errors.push(error.stack ?? error.message)),
     )
     this.page = await this.app.firstWindow()
+    // Tests that replace Electron's question methods must make the same
+    // decision on Tahoe. Keep the actual panel when no mock is installed.
+    if (process.platform === 'darwin' && process.arch === 'x64')
+      await this.app.evaluate(({ BaseWindow, dialog }) => {
+        if (parseInt(process.getSystemVersion(), 10) < 26) return
+        const local = process
+          .getBuiltinModule('node:module')!
+          .createRequire(process.cwd() + '/question.cjs')
+        const binding = Object.values(local.cache).find((m) => m?.filename.endsWith('/window.node'))
+          ?.exports as
+          | {
+              browserMessage?: (handle: Buffer | undefined, options: string, sync: boolean) => unknown
+            }
+          | undefined
+        const message = binding?.browserMessage
+        if (!binding || !message) return
+        const { showMessageBox, showMessageBoxSync } = dialog
+        binding.browserMessage = (handle, options, sync) => {
+          const method = sync ? dialog.showMessageBoxSync : dialog.showMessageBox
+          if (method === (sync ? showMessageBoxSync : showMessageBox))
+            return message(handle, options, sync)
+          const win =
+            handle &&
+            BaseWindow.getAllWindows().find(
+              (w) => !w.isDestroyed() && w.getNativeWindowHandle().equals(handle),
+            )
+          const payload = JSON.parse(options)
+          return win ? method(win, payload) : method(payload)
+        }
+      })
     // Chromium announces restored renderers as they attach. The first one
     // Playwright sees can be a background window. WindowSession creates the
     // foreground browser first, so select by native ID before changing its frame.

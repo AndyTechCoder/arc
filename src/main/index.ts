@@ -1,3 +1,4 @@
+import { askApplicationSync } from './browserQuestions'
 import { grantFile } from './localDocuments'
 import { isWebLocation, readWebLocation } from './webLocation'
 import { moveDocumentPanel } from './documentMotion'
@@ -5,7 +6,7 @@ import { videoScroll } from './videoPicture'
 import { startSidebarSync, syncFocusChanged } from './sync/service'
 import { nativeMode } from './nativePage'
 import { beginFrameClose, focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
-import { app, dialog, globalShortcut, nativeTheme, protocol, screen, type Rectangle } from 'electron'
+import { app, globalShortcut, nativeTheme, protocol, screen, type Rectangle } from 'electron'
 import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { archivePatches } from '../shared/archivePatches'
@@ -120,7 +121,7 @@ function confirmQuit() {
   // The Mac application may still be running with no open windows.
   if (!ctx)
     return (
-      dialog.showMessageBoxSync({
+      askApplicationSync(undefined, {
         type: 'question',
         buttons: ['Cancel', 'Quit'],
         defaultId: 1,

@@ -1,3 +1,4 @@
+import { askApplication } from './browserQuestions'
 import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
 import { bindExtensionHistory } from './extensionHistory'
@@ -6,7 +7,7 @@ import { extensionWindows } from './extensionWindows'
 import { watchStore } from './extensionSchedule'
 import { bindExtensionMenus, extensionPageMenus } from './extensionPageMenus'
 import { assignTabDetails, extensionAccessChanged, registerExtensionTab } from './extensionTabs'
-import { type BaseWindow, dialog, session, webContents, type Session, type WebContents } from 'electron'
+import { type BaseWindow, session, webContents, type Session, type WebContents } from 'electron'
 import { askSheet } from './sheets'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { refreshExtensions } from './extensionIndex'
@@ -37,7 +38,7 @@ function browserSelection(guest: WebContents, change: () => void) {
 }
 const ready = new WeakMap<Session, Promise<void>>()
 async function ask(win: BaseWindow, message: string, detail: string, ok = 'Allow') {
-  const { response } = await dialog.showMessageBox(win, {
+  const { response } = await askApplication(win, {
     type: 'question',
     buttons: ['Cancel', ok],
     defaultId: 0,

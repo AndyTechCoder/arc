@@ -1,3 +1,4 @@
+import { askApplicationSync } from './browserQuestions'
 import { canUseMax } from './maxPolicy'
 import {
   app,
@@ -573,9 +574,7 @@ export function downloadCloseCheck(privateWindow?: WindowContext) {
       cancelId: 0,
       noLink: true,
     }
-    const choice = privateWindow
-      ? dialog.showMessageBoxSync(privateWindow.window, options)
-      : dialog.showMessageBoxSync(options)
+    const choice = askApplicationSync(privateWindow?.window, options)
     if (choice !== 1) return false
     for (const { data } of current) approved.add(data.id)
     return true

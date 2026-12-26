@@ -1,3 +1,4 @@
+import { askApplication } from './browserQuestions'
 import { networkLanguages } from '../shared/webLanguages'
 import { browserAgent } from './browserInfo'
 import { noteCallPermission } from './documentPicture'
@@ -282,7 +283,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
       properties: ['openDirectory'],
     })
     if (!canceled && filePaths[0]) {
-      const { response } = await dialog.showMessageBox(ctx.window, {
+      const { response } = await askApplication(ctx.window, {
         type: 'warning',
         message: 'Load this extension?',
         detail: 'Extensions can read and change pages in this profile. Only load a folder you trust.',

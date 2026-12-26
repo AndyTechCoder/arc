@@ -81,18 +81,30 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
 }
 
 @interface ArcSitePanel : NSPanel
+- (void)finish:(NSModalResponse)result;
 @end
 @implementation ArcSitePanel
+- (void)finish:(NSModalResponse)result {
+  if (self.sheetParent) [self.sheetParent endSheet:self returnCode:result];
+  else if (NSApp.modalWindow == self) [NSApp stopModalWithCode:result];
+}
 - (void)cancelOperation:(id)sender {
-  if (self.sheetParent) [self.sheetParent endSheet:self returnCode:NSModalResponseCancel];
+  [self finish:NSModalResponseCancel];
+}
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+  if (event.keyCode == 53) {
+    [self cancelOperation:self];
+    return YES;
+  }
+  return [super performKeyEquivalent:event];
 }
 @end
 
 @implementation ArcSiteQuestion
 - (void)answer:(NSButton *)sender {
   NSWindow *sheet = self.sheet;
-  if (sender.window == sheet && sheet.sheetParent)
-    [sheet.sheetParent endSheet:sheet returnCode:sender.tag];
+  if (sender.window == sheet && [sheet isKindOfClass:ArcSitePanel.class])
+    [(ArcSitePanel *)sheet finish:sender.tag];
 }
 
 - (NSButton *)button:(NSString *)label confirm:(BOOL)confirm {
@@ -107,20 +119,27 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
 // initWithCoder: loading the system nib. Construct the same controls
 // directly. Keep the question attached to just its own browser window.
 - (void)preparePanel:(NSString *)title detail:(NSString *)detail area:(NSView *)area
-               field:(NSTextField *)field suppression:(NSString *)suppression alertOnly:(BOOL)alertOnly {
+               field:(NSTextField *)field suppression:(NSString *)suppression
+              action:(NSString *)action cancel:(NSString *)cancelLabel
+        preferCancel:(BOOL)preferCancel warning:(BOOL)warning {
   NSTextField *heading = questionLabel(title, [NSFont boldSystemFontOfSize:13]);
   NSTextField *body = detail.length ? questionLabel(detail, [NSFont systemFontOfSize:11]) : nil;
-  NSButton *accept = [self button:@"OK" confirm:YES];
-  NSButton *cancel = alertOnly ? nil : [self button:@"Cancel" confirm:NO];
+  NSButton *accept = [self button:action confirm:YES];
+  NSButton *cancel = cancelLabel ? [self button:cancelLabel confirm:NO] : nil;
+  if (preferCancel && cancel) {
+    accept.keyEquivalent = @"";
+    cancel.keyEquivalent = @"\r";
+  }
   field.target = accept;
   if (suppression) {
     self.silence = [NSButton checkboxWithTitle:suppression target:nil action:nil];
     [self.silence sizeToFit];
     [self.silence setFrameOrigin:NSMakePoint(floor((312 - self.silence.frame.size.width) / 2), 14)];
-    cancel.frame = NSMakeRect(36, 48, 240, 32);
-    accept.frame = NSMakeRect(36, alertOnly ? 48 : 84, 240, 32);
-  } else if (alertOnly) {
-    accept.frame = NSMakeRect(36, 14, 240, 32);
+  }
+  if (suppression || !cancel || accept.fittingSize.width > 110 || cancel.fittingSize.width > 110) {
+    CGFloat bottom = suppression ? 48 : 14;
+    cancel.frame = NSMakeRect(36, bottom, 240, 32);
+    accept.frame = NSMakeRect(36, bottom + (cancel ? 36 : 0), 240, 32);
   } else {
     cancel.frame = NSMakeRect(42, 14, 110, 32);
     accept.frame = NSMakeRect(160, 14, 110, 32);
@@ -135,7 +154,8 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
     y = NSMaxY(body.frame) + 8;
   }
   [heading setFrameOrigin:NSMakePoint(16, y)];
-  NSImageView *icon = [NSImageView imageViewWithImage:NSApp.applicationIconImage];
+  NSImage *image = warning ? [NSImage imageNamed:NSImageNameCaution] : nil;
+  NSImageView *icon = [NSImageView imageViewWithImage:image ?: NSApp.applicationIconImage];
   icon.imageScaling = NSImageScaleProportionallyUpOrDown;
   icon.frame = NSMakeRect(124, NSMaxY(heading.frame) + 18, 64, 64);
   NSRect frame = NSMakeRect(0, 0, 312, NSMaxY(icon.frame) + 20);
@@ -168,7 +188,8 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
 #if defined(__x86_64__)
   if (@available(macOS 26.0, *)) {
     [self preparePanel:title detail:brief ? message : nil area:area field:field
-           suppression:suppression alertOnly:alertOnly];
+           suppression:suppression action:@"OK" cancel:alertOnly ? nil : @"Cancel"
+          preferCancel:NO warning:NO];
     return;
   }
 #endif
@@ -278,9 +299,126 @@ static napi_value dismissSitePrompt(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Application confirmations use the browser's own labels and indices.
+// A failed presentation, a window closing or Escape is always cancellation.
+static void finishBrowserMessage(napi_env env, napi_value unused, void *context, void *data) {
+  NSArray *choice = data ? CFBridgingRelease(data) : nil;
+  if (!env) return;
+  napi_value result, fields, response, checked;
+  napi_get_null(env, &result);
+  if (choice.count == 2 &&
+      napi_create_int32(env, [choice[0] intValue], &response) == napi_ok &&
+      napi_get_boolean(env, [choice[1] boolValue], &checked) == napi_ok &&
+      napi_create_object(env, &fields) == napi_ok &&
+      napi_set_named_property(env, fields, "response", response) == napi_ok &&
+      napi_set_named_property(env, fields, "checkboxChecked", checked) == napi_ok) result = fields;
+  napi_resolve_deferred(env, (napi_deferred)context, result);
+}
+
+static napi_value browserMessage(napi_env env, napi_callback_info info) {
+  size_t count = 3, size;
+  napi_value args[3], fallback;
+  napi_get_undefined(env, &fallback);
+  bool sync;
+  napi_valuetype type;
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 3 ||
+      napi_get_value_bool(env, args[2], &sync) != napi_ok ||
+      napi_typeof(env, args[0], &type) != napi_ok) return fallback;
+  NSWindow *owner = nil;
+  if (type != napi_undefined) {
+    void *buffer = NULL, *handle = NULL;
+    if (napi_get_buffer_info(env, args[0], &buffer, &size) != napi_ok ||
+        size != sizeof(handle) || !buffer) return fallback;
+    memcpy(&handle, buffer, sizeof(handle));
+    for (NSWindow *window in NSApp.windows) {
+      if (handle && (__bridge void *)window.contentView == handle) {
+        owner = window;
+        break;
+      }
+    }
+    if (!owner || owner.attachedSheet) return fallback;
+    if (!owner.visible) owner = nil;
+  }
+  if ((!sync && !owner) || (sync && NSApp.modalWindow)) return fallback;
+
+  NSString *json = readText(env, args[1], 4 * textLimit);
+  if (!json.length) return fallback;
+  NSDictionary *options = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
+                                                          options:0 error:nil];
+  if (![options isKindOfClass:NSDictionary.class]) return fallback;
+  NSString *title = options[@"message"];
+  NSString *detail = options[@"detail"] ?: @"";
+  NSString *suppression = options[@"checkboxLabel"];
+  NSArray *buttons = options[@"buttons"] ?: @[@"OK"];
+  if (![title isKindOfClass:NSString.class] || !title.length ||
+      ![detail isKindOfClass:NSString.class] ||
+      (suppression && ![suppression isKindOfClass:NSString.class]) ||
+      ![buttons isKindOfClass:NSArray.class] || !buttons.count || buttons.count > 2) return fallback;
+  for (NSString *label in buttons)
+    if (![label isKindOfClass:NSString.class] || !label.length) return fallback;
+  int cancel = [options[@"cancelId"] intValue];
+  int preferred = [options[@"defaultId"] intValue];
+  if (cancel < 0 || preferred < 0 || cancel >= (int)buttons.count || preferred >= (int)buttons.count)
+    return fallback;
+  int accept = buttons.count == 2 ? 1 - cancel : 0;
+  if (title.length > 150 || [title rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location != NSNotFound) {
+    detail = detail.length ? [NSString stringWithFormat:@"%@\n\n%@", title, detail] : title;
+    title = @"Arc Rebuilt";
+  }
+  BOOL scroll = detail.length > 240 ||
+    [detail componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].count > 5;
+  ArcSiteQuestion *question = [[ArcSiteQuestion alloc] init];
+  [question preparePanel:title detail:scroll ? nil : detail area:scroll ? responseArea(detail, nil) : nil
+                   field:nil suppression:suppression action:buttons[accept]
+                  cancel:buttons.count == 2 ? buttons[cancel] : nil
+            preferCancel:preferred == cancel warning:[options[@"type"] isEqual:@"warning"]];
+  NSWindow *sheet = question.sheet;
+  sheet.identifier = @"ArcBrowserMessage";
+  if (sync) {
+    // Match AppKit's attached-sheet run loop for synchronous callbacks.
+    // The target of a button is weak, so retain it through the modal loop.
+    __block NSModalResponse result = NSModalResponseCancel;
+    if (owner) {
+      [owner beginSheet:sheet completionHandler:^(NSModalResponse code) {
+        result = code;
+        [NSApp stopModal];
+      }];
+      [NSApp runModalForWindow:owner];
+    } else {
+      [sheet center];
+      result = [NSApp runModalForWindow:sheet];
+      [sheet orderOut:nil];
+    }
+    napi_value response;
+    const int index = question.sheet == sheet && result == NSAlertFirstButtonReturn ? accept : cancel;
+    if (napi_create_int32(env, index, &response) != napi_ok) return fallback;
+    return response;
+  }
+
+  napi_deferred completion;
+  napi_threadsafe_function reply;
+  napi_value label, promise;
+  if (napi_create_string_utf8(env, "ArcBrowserMessage", NAPI_AUTO_LENGTH, &label) != napi_ok ||
+      napi_create_promise(env, &completion, &promise) != napi_ok ||
+      napi_create_threadsafe_function(env, NULL, NULL, label, 1, 1, NULL, NULL,
+                                      (void *)completion, finishBrowserMessage, &reply) != napi_ok) return fallback;
+  [owner beginSheet:sheet completionHandler:^(NSModalResponse result) {
+    int index = result == NSAlertFirstButtonReturn ? accept : cancel;
+    BOOL checked = question.silence.state == NSControlStateValueOn;
+    void *payload = (void *)CFBridgingRetain(@[@(index), @(checked)]);
+    if (napi_call_threadsafe_function(reply, payload, napi_tsfn_nonblocking) != napi_ok)
+      CFRelease(payload);
+    napi_release_threadsafe_function(reply, napi_tsfn_release);
+  }];
+  return promise;
+}
+
 bool registerSitePrompt(napi_env env, napi_value exports) {
-  napi_value show, dismiss;
-  return napi_create_function(env, "sitePrompt", NAPI_AUTO_LENGTH, sitePrompt, NULL, &show) == napi_ok &&
+  napi_value show, dismiss, message;
+  return napi_create_function(env, "browserMessage", NAPI_AUTO_LENGTH, browserMessage, NULL, &message) == napi_ok &&
+    napi_set_named_property(env, exports, "browserMessage", message) == napi_ok &&
+    napi_create_function(env, "sitePrompt", NAPI_AUTO_LENGTH, sitePrompt, NULL, &show) == napi_ok &&
     napi_set_named_property(env, exports, "sitePrompt", show) == napi_ok &&
     napi_create_function(env, "dismissSitePrompt", NAPI_AUTO_LENGTH, dismissSitePrompt, NULL, &dismiss) == napi_ok &&
     napi_set_named_property(env, exports, "dismissSitePrompt", dismiss) == napi_ok;
