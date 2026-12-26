@@ -1,4 +1,5 @@
 import { HistoryShield } from '../browser/HistoryShield'
+import { ResetProfileSettings } from './ResetProfileSettings'
 import { DeleteBrowsingData } from './DeleteBrowsingData'
 import { SettingsSurface } from './SettingsDialog'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -16,6 +17,7 @@ import {
   PanelsTopLeft,
   Power,
   Puzzle,
+  RotateCcw,
   Search,
   ShieldHalf,
   UserRound,
@@ -55,6 +57,7 @@ const sections: [SettingsRoute | 'extensions', LucideIcon][] = [
   ['downloads', Download],
   ['accessibility', Accessibility],
   ['system', Wrench],
+  ['reset', RotateCcw],
   ['extensions', Puzzle],
   ['help', Globe2],
 ]
@@ -92,10 +95,12 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
     'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs',
   system:
     'developer mode localhost json formatter raw parsed picture in picture video window dragging data folder',
+  resetProfileSettings: 'reset settings disable extensions site permissions search engine languages',
   help: 'version updates report issue chromium build privacy',
 }
 function parent(route: SettingsRoute): SettingsRoute | undefined {
   if (route === 'manageProfile') return ''
+  if (route === 'resetProfileSettings') return 'reset'
   if (route === 'payments' || route === 'addresses' || route === 'passwords') return 'autofill'
   if (route === 'fonts') return 'appearance'
   if (route === 'searchEngines') return 'search'
@@ -151,6 +156,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
   const [scrolled, scroll] = useState(false)
   const origin = siteSettingsOrigin(page.url)
   const deleting = route === 'clearBrowserData'
+  const resetting = route === 'resetProfileSettings'
   const up = origin ? 'content/all' : parent(route)
   const active = origin ? 'privacy' : up !== undefined ? (parent(up) ?? up) : route
   function go(next: SettingsRoute) {
@@ -238,7 +244,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
             <div className="ws-column">
               {search ? (
                 <Results query={query} go={go} />
-              ) : up !== undefined && !deleting ? (
+              ) : up !== undefined && !deleting && !resetting ? (
                 <article className="ws-card ws-subpage">
                   <div className="ws-row ws-toprow">
                     <button
@@ -275,12 +281,15 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
                 <Section
                   pageId={page.id}
                   key={route + profile.id + reload}
-                  route={deleting ? 'privacy' : route}
+                  route={deleting ? 'privacy' : resetting ? 'reset' : route}
                   profile={profile}
                   go={go}
                 />
               )}
             </div>
+            {resetting && (
+              <ResetProfileSettings key={profile.id + reload} profile={profile} close={back} />
+            )}
             {deleting && <DeleteBrowsingData key={profile.id + reload} profile={profile} close={back} />}
           </SettingsSurface>
         </main>

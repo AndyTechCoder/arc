@@ -29,3 +29,26 @@ export function resetSitePermissions(p: Profile) {
     if (!Object.keys(site).length) delete p.sites[origin]
   }
 }
+
+// Chrome's reset works on a single Profile. Arc's pinned tabs, Favorites,
+// Boosts, shortcuts, archive rules, download choices and workspace-wide
+// settings are independent. Reset the default search without losing the
+// user's site search definitions or activating suggestions.
+export function resetBrowserSettings(p: Profile) {
+  p.engine = 'Google'
+  delete p.defaultSearchId
+  delete p.siteSearchSpace
+  delete p.blockedPermissions
+  delete p.allowPopups
+  delete p.blockProtocolHandlers
+  delete p.downloadPDFs
+  delete p.webLanguages
+  delete p.translation
+  delete p.spellcheck
+  delete p.defaultZoom
+  resetSitePermissions(p)
+  for (const [origin, site] of Object.entries(p.sites)) {
+    delete site.zoom
+    if (!Object.keys(site).length) delete p.sites[origin]
+  }
+}

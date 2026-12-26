@@ -209,12 +209,46 @@
   position: relative;
   top: 0.5px;
 }
+#pref-Account .settings-glyph,
 #pref-Icon .settings-glyph {
   margin-right: 0;
 }
 #pref-Links .settings-glyph {
   position: relative;
   top: 0.5px;
+}
+@media (min-resolution: 1.5dppx) {
+  /* AppKit's 17 pt symbols have fractional optical bounds. Keep their
+     rasterization independent of rounding in the 24 pt grid cell. */
+  .settings-glyph [data-system-symbol='settingsGeneral'] {
+    transform: translate3d(-0.35px, 0, 0) scaleX(1.016);
+  }
+  .settings-glyph [data-system-symbol='settingsProfiles'] {
+    transform: translate3d(0.3px, -0.18px, 0) scale(0.972, 0.965);
+  }
+  .settings-glyph [data-system-symbol='settingsLinks'] {
+    transform: translate3d(-0.38px, -0.125px, 0) scale(0.967, 0.962);
+  }
+  .settings-glyph [data-system-symbol='settingsShortcuts'] {
+    transform: translate3d(0.245px, -0.13px, 0) scale(1.023, 0.953);
+  }
+  .settings-glyph [data-system-symbol='settingsAdvanced'] {
+    transform: translate3d(-0.37px, 0.19px, 0) scale(1.012, 0.977);
+  }
+  #pref-Max .settings-glyph {
+    transform: translateY(-0.67px);
+    filter: blur(0.47px);
+  }
+  #pref-Icon .settings-glyph {
+    filter: blur(0.33px);
+  }
+  /* Vector fallbacks don't have the whitespace of a system mask. */
+  :is(#pref-Account, #pref-Icon, #pref-Advanced) .settings-glyph > svg {
+    transform: translateX(-0.5px);
+  }
+  :is(#pref-Profiles, #pref-Shortcuts, #pref-Links) .settings-glyph > svg {
+    transform: translateY(-1px);
+  }
 }
 .settings-window > [role='tablist'] button > span {
   position: relative;

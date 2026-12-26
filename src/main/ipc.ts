@@ -68,7 +68,7 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron'
 import { produceWithPatches, type Patch } from 'immer'
-import { resetSitePermissions } from '../shared/browsingData'
+import { resetBrowserSettings, resetSitePermissions } from '../shared/browsingData'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL, searchOrigin } from '../shared/urls'
@@ -640,6 +640,38 @@ export function serveIPC(
         ...browsingCounts(ctx, profileId, since),
         cache: await ses.getCacheSize().catch(() => undefined),
       }
+    },
+    resetProfileSettings: async (ctx, { profileId, disable, siteData }) => {
+      if (ctx.options.mode !== 'browser' || typeof siteData !== 'boolean')
+        throw Error('Open Settings in a regular window.')
+      const ses = profileSession(ctx, profileId)
+      const store = ctx.store
+      if (disable !== undefined) {
+        // Disable precisely the extensions that were reviewed, including
+        // their normal update cancellation and restart persistence.
+        if (!Array.isArray(disable)) throw Error('Review your extensions first.')
+        const items = await extensions(ctx, { profileId, op: 'list' })
+        const expected = new Set(disable)
+        if (
+          disable.length !== items.length ||
+          expected.size !== items.length ||
+          items.some((item) => !expected.has(item.id))
+        )
+          throw Error('The active extensions changed. Review them and try again.')
+        for (const item of items) await extensions(ctx, { profileId, id: item.id, op: 'disable' })
+      }
+      const [, patches] = produceWithPatches(store.data, (data) => {
+        const profile = data.profiles.find((p) => p.id === profileId)
+        if (!profile) throw Error('Profile no longer available.')
+        resetBrowserSettings(profile)
+      })
+      if (patches.length) {
+        if (store.commit(store.revision, patches)) throw Error('Could not restore the Profile defaults.')
+        broadcast(store, 'patch', { revision: store.revision, patches })
+      }
+      forgetDevices(ses)
+      refreshPermissions(ctx)
+      if (siteData) await handlers.clear(ctx, { profileId, kinds: ['cookies', 'cache'] })
     },
     clear: async (ctx, { profileId, kinds, since = 0, origin }) => {
       if (!Number.isSafeInteger(since) || since < 0 || !Array.isArray(kinds))

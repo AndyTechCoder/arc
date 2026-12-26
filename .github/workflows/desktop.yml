@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Exercise daily picture choices and video display fallback on a Mac
+      - name: Check the Retina toolbar and New Space geometry on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test captureText.spec.ts easel.spec.ts media.spec.ts documentPicture.spec.ts -g 'drawing colors flip|New Easel|controls stay beside|Turn Off for Today|AppKit video controls|automatic call|document menu' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test settings.spec.ts browserSettings.spec.ts extensionManager.spec.ts desktop.spec.ts paging.spec.ts sidebarDetails.spec.ts -g 'Settings retains point geometry|Icon uses one keyboard group|Reset settings|Space creation|draft reached|165 point dark|a Retina sidebar|narrow sidebar' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

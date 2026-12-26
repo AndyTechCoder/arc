@@ -1301,9 +1301,11 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
         ?.focus({ preventScroll: true })
     })
   }
+  const toolbar = usesToolbar(s)
   return (
     <aside
       ref={sidebar}
+      data-toolbar={toolbar}
       className={'sidebar' + (drafting ? ' draft-origin' : '')}
       inert={drafting || !!s.library}
       aria-label="Sidebar"
@@ -1312,7 +1314,7 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
       style={origin ? (origin.style as CSSProperties) : undefined}
     >
       {drafting ? <div className="window-header" /> : <WindowHeader movingLights={movingLights} />}
-      {!usesToolbar(s) && (
+      {!toolbar && (
         <div className="url-wrap">
           {s.sidebarRing ? (
             <SidebarSearch />

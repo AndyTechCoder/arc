@@ -1950,3 +1950,13 @@ Switch recognizes a host map with plist dates or Swift timestamps. This shape is
 The [multiple display report](https://github.com/crabrowser/cra/issues/316) describes saved size and screen coordinates. Arc also distinguishes a saved corner from an absolute position. A missing display previously reset a video to the default size and upper right corner. A 400 × 225 pt window at the lower right of a disconnected screen now keeps its width and margins even when the new video changes aspect. The fallback uses the browser window’s display. The player remembers the previous display until the user moves or resizes it. Those fallback rules are inferred.
 
 The AppKit test supplies a generated record for an absent display and checks the frame of the real player. Geometry tests also cover screen rearrangement and scaling down to fit a smaller work area.
+
+### 0.39.0 · Reset settings
+
+The Mac resource pack includes `/reset` and the navigable dialog `/resetProfileSettings` in 20516, with labels 5629, 5630 and 5632. [Chromium’s profile resetter](https://github.com/chromium/chromium/blob/main/chrome/browser/profile_resetter/profile_resetter.cc) groups settings, extensions and site data with separate operations.
+
+This implementation leaves Arc’s workspace and pins alone. It presents extension disabling and data deletion separately, keeps deletion off by default, and focuses Cancel. A test with two Profiles and a pair of local extensions checks cancellation, a changed extension list, retained site storage, explicit deletion and extension state across restart.
+
+### 0.39.0 · Settings toolbar at two pixels per point
+
+In the [Mac light Profiles pane](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settings-window/arc-light-profiles.png) the three custom symbols have ink centers at (274.23, 96.50), (610.87, 95.76) and (963.09, 97.97) in the 1368 × 1300 image. In 0.38, the Max flower was 1.22 px low and a path accidentally joined two separate strokes near the top of Icon. The Retina test checks those three rendered centers, overall coverage and the empty area inside the mark. The system symbols use separate optical corrections on the Mac at Retina density.

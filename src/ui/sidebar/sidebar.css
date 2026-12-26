@@ -104,7 +104,7 @@
 }
 /* Moving the address to the toolbar saves another 2 pt above
    Favorites. The control centers stay at y = 24 in both layouts. */
-.sidebar > .window-header:not(:has(+ .url-wrap)) {
+.sidebar[data-toolbar='true'] > .window-header {
   height: 44px;
   padding-top: 4px;
 }

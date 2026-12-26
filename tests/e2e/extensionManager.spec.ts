@@ -693,3 +693,82 @@ test('blocker choices wait for the last Profile and preflight a change from anot
   expect((await list(studio)).filter((e) => e.disabled).map((e) => e.name)).toEqual(['Privacy Badger'])
   await expect(d.page.locator('.blocker-offer')).toHaveCount(0)
 })
+
+test('Reset settings checks active extensions, keeps site data by default and isolates the other Profile', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const { profileId, loaded } = await add(d, ['Journal', 'Atlas'])
+  const p = d.page
+  const list = () =>
+    d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list', manager: true }),
+      profileId,
+    )
+  const enabled = async () => (await list()).filter((e) => !e.disabled).map((e) => e.name)
+  await p.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      { op: 'replace', path: ['profiles', 0, 'engine'], value: 'Bing' },
+      { op: 'replace', path: ['profiles', 1, 'engine'], value: 'Brave' },
+    ])
+  })
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("localStorage.setItem('test-note','keep me')")
+  await d.open('chrome://settings/resetProfileSettings')
+  const web = p.locator('.web-settings')
+  const dialog = web.getByRole('dialog', { name: 'Reset settings?' })
+  const reset = dialog.getByRole('button', { name: 'Reset settings', exact: true })
+  const turnOff = dialog.getByRole('checkbox', { name: /Disable extensions/ })
+  const cookies = dialog.getByRole('checkbox', { name: /Delete cookies/ })
+  await expect(dialog).toContainText('Disable extensions (2)')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await expect(cookies).not.toBeChecked()
+  await expect(turnOff).toBeChecked()
+  await d.snap(info.outputPath('reset-profile.png'))
+  await p.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(web).toHaveAttribute('data-route', 'reset')
+  expect(await enabled()).toEqual(['Atlas', 'Journal'])
+  await expect(
+    p.evaluate(
+      ({ profileId, id }) =>
+        window.arc.request('resetProfileSettings', {
+          profileId,
+          disable: [id],
+          siteData: true,
+        }),
+      { profileId, id: loaded[0].id },
+    ),
+  ).rejects.toThrow('active extensions changed')
+  expect((await d.snapshot()).profiles[0].engine).toEqual('Bing')
+  const open = () =>
+    web.getByRole('button', { name: 'Restore settings to their original defaults' }).click()
+  await open()
+  await turnOff.uncheck()
+  await reset.click()
+  await expect(dialog).toHaveCount(0)
+  expect((await d.snapshot()).profiles.map((p) => p.engine)).toEqual(['Google', 'Brave'])
+  expect(await enabled()).toEqual(['Atlas', 'Journal'])
+  const tab = p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
+  await tab.click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("localStorage.getItem('test-note')")).toBe('keep me')
+  await d.open('arc://settings/reset')
+  await open()
+  await expect(dialog).toContainText('Disable extensions (2)')
+  await cookies.check()
+  await reset.click()
+  await expect(dialog).toHaveCount(0)
+  expect(await enabled()).toEqual([])
+  await tab.click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("localStorage.getItem('test-note')")).toBe(null)
+  await d.restart()
+  expect((await list()).map((e) => [e.name, e.disabled])).toEqual([
+    ['Atlas', true],
+    ['Journal', true],
+  ])
+})

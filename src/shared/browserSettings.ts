@@ -49,6 +49,8 @@ export const settingsPages = {
   downloads: 'Downloads',
   accessibility: 'Accessibility',
   system: 'System',
+  reset: 'Reset settings',
+  resetProfileSettings: 'Restore settings to their original defaults',
   help: 'About Arc',
 } as const
 export type SettingsRoute = keyof typeof settingsPages

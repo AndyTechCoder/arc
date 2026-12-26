@@ -312,6 +312,15 @@ export function Other(props: SectionProps) {
       return <Downloads {...props} />
     case 'languages':
       return <Languages {...props} />
+    case 'reset':
+      return (
+        <Group title="Reset settings">
+          <Jump
+            label="Restore settings to their original defaults"
+            action={() => go('resetProfileSettings')}
+          />
+        </Group>
+      )
     case 'help':
       return (
         <Group title="About Arc Rebuilt">

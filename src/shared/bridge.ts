@@ -460,6 +460,7 @@ export interface Requests {
     { pages: number; downloads: number; cache?: number; hasResources?: boolean },
   ]
   clear: [{ profileId: ID; kinds: ClearKind[]; since?: number; origin?: string }, void]
+  resetProfileSettings: [{ profileId: ID; disable?: ID[]; siteData: boolean }, void]
   favicon: [{ id: number; url: string }, string | null]
   httpWarning: [{ id: number; url: string; code: number; proceed?: boolean }, string | undefined]
   failedCertificate: [
