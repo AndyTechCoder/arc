@@ -534,7 +534,8 @@ export function execute(binding: string) {
   }
   if (id === 'edit:spellcheck') {
     patchWorkspace((data) => {
-      data.settings.spellcheck = !data.settings.spellcheck
+      const profile = data.profiles.find((p) => p.id === current(state).profile.id)
+      if (profile) profile.spellcheck = !(profile.spellcheck ?? data.settings.spellcheck)
     })
     return
   }

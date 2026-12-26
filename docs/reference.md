@@ -1299,6 +1299,10 @@ This implementation uses the Profile’s main-frame request callback and Chromiu
 
 The [Chrome tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-duplicate) can address an individual document. When an extension calls `chrome.tabs.duplicate`, one live web page gets its own tab and a copy of the saved Back and Forward list in the same Profile. A pin stays next to the original, in its existing folder. A Favorite duplicates into Today. A split pane opens on its own. Test coverage includes a promise in an extension document, a callback in a Manifest V3 worker, independent Back navigation and the original form draft. Arc’s own sidebar Duplicate command continues to duplicate the whole item in the background.
 
+### 0.22.0 · Extension tabs and Profile spelling
+
+[Chromium’s spelling preference](https://github.com/chromium/chromium/blob/main/components/spellcheck/browser/pref_names.h) belongs to one Profile. The switch uses the boolean `browser.enable_spellchecking` when present. **Edit → Spelling and Grammar** and **More Settings → Languages** use that Profile’s session, including for running pages. A private window starts with its originating Profile’s choice and can change it independently. Earlier installations use the old shared setting until a Profile makes its own choice.
+
 ### Moving a tab from an extension
 
 The [tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-move) uses live document positions. Within a window, `tabs.move` maps that index back into the original folder, Space and section, keeping a split or a named Today group together. A move of several rows keeps the order in the request and needs one source list. A move that would only change sleeping neighbors leaves them alone. A pin or a reorder in the sidebar can fire `tabs.onMoved` for the items being moved. Neighboring tabs that slide one spot do not emit the event.

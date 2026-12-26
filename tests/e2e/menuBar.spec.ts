@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { buildFixture, editorArrows } from './macFixture'
+import { addStudioProfile } from './studio'
 import { applicationAction as menu, focusNativeWindow } from './nativeMenu'
 
 const item = (d: Desktop, id: string) =>
@@ -417,4 +418,51 @@ test('Library and Developer menu verbs track the visible pane and site', async (
   await label('archive').toBe('Hide Archive')
   await menu(d, 'archive')
   await label('library').toBe('Open Library')
+})
+
+test('spell check follows the focused Profile and leaves a second live page unchanged', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const p = d.page
+  const spelling = () =>
+    d.app.evaluate(({ webContents }, url) => {
+      const guests = webContents.getAllWebContents()
+      return [url, url + 'fr'].map((address) =>
+        guests.find((g) => g.getURL() === address)?.session.isSpellCheckerEnabled(),
+      )
+    }, d.url)
+  const switchTo = (name: string) => p.getByLabel('Switch to ' + name, { exact: true }).click()
+  const checkMenu = async (value: boolean) => {
+    if (process.platform === 'darwin')
+      await expect.poll(() => item(d, 'spellcheck')).toMatchObject({ checked: value })
+  }
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("input").value = "first profile draft"')
+  await switchTo('Work')
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await expect.poll(spelling).toEqual([true, true])
+  await d.open('arc://settings/languages')
+  const toggle = p.getByRole('switch', { name: /Check for spelling errors/ })
+  await toggle.click()
+  await expect.poll(spelling).toEqual([true, false])
+  await checkMenu(false)
+  await switchTo('Personal')
+  await d.ready('Hotel de Russie')
+  await checkMenu(true)
+  expect(await d.guest('document.querySelector("input").value')).toBe('first profile draft')
+  await switchTo('Work')
+  await expect(toggle).not.toBeChecked()
+  await checkMenu(false)
+  if (process.platform === 'darwin') {
+    await menu(d, 'spellcheck')
+    await expect.poll(spelling).toEqual([true, true])
+    await expect(toggle).toBeChecked()
+    await menu(d, 'spellcheck')
+  }
+  await expect.poll(spelling).toEqual([true, false])
+  expect((await d.snapshot()).profiles.map((p) => p.spellcheck ?? true)).toEqual([true, false])
 })

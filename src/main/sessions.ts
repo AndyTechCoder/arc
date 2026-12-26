@@ -161,6 +161,14 @@ export function refreshLanguages(ctx: WindowContext, index: number) {
     ses.setUserAgent(ses.getUserAgent(), networkLanguages(profile.webLanguages) ?? app.getLocale())
 }
 
+export function refreshSpelling(ctx: WindowContext, index: number) {
+  const profile = ctx.store.data.profiles[index]
+  if (!profile) return
+  const ses = session.fromPartition(partition(profile.id, ctx.options.mode === 'incognito'))
+  if (initialized.has(ses))
+    ses.setSpellCheckerEnabled(profile.spellcheck ?? ctx.store.data.settings.spellcheck)
+}
+
 export function profileSession(ctx: WindowContext, profileId: ID): Session {
   const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
   if (!profile) throw Error('Unknown profile')
@@ -172,7 +180,7 @@ export function profileSession(ctx: WindowContext, profileId: ID): Session {
     const languages = networkLanguages(profile.webLanguages, isPrivate)
     if (languages) ses.setUserAgent(agent, languages)
     else ses.setUserAgent(agent)
-    ses.setSpellCheckerEnabled(ctx.store.data.settings.spellcheck)
+    ses.setSpellCheckerEnabled(profile.spellcheck ?? ctx.store.data.settings.spellcheck)
     setupPermissions(ses, ctx, profileId)
     listenForDownloads(ses, profileId, (owner, guest, origin, answer) =>
       requestSitePermission(owner, profileId, guest, origin, [multipleFiles], answer),

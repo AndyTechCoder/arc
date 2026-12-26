@@ -175,7 +175,8 @@ export function syncViewMenu(ctx: WindowContext) {
   command('stayOnTop', mode !== 'settings')
   check('stayOnTop', floating)
   if (mac) {
-    check('spellcheck', ctx.store.data.settings.spellcheck)
+    const profile = profileFor(ctx.store.data, space, ctx.options)
+    check('spellcheck', profile.spellcheck ?? ctx.store.data.settings.spellcheck)
     command('spellcheck', ctx.store.data.onboarded)
   }
 }

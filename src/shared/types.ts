@@ -178,6 +178,7 @@ export interface Profile {
   pageFonts?: import('./pageFonts').PageFonts
   activeSites?: string[]
   webLanguages?: string[]
+  spellcheck?: boolean
   translation?: import('./languages').TranslationRules
   httpsFirst?: 'balanced' | 'strict'
   httpsPrivate?: boolean

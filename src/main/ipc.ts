@@ -70,6 +70,7 @@ import {
   extensions,
   profileSession,
   refreshLanguages,
+  refreshSpelling,
   refreshPermissions,
 } from './sessions'
 import { switchArc } from './arcSwitch/coordinator'
@@ -803,10 +804,14 @@ export function serveIPC(
       broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
       extensionMembershipChanged(ctx, patches, moved)
       const languageEdits = new Set<number>()
-      for (const { path } of patches)
-        if (path[0] === 'profiles' && path[2] === 'webLanguages' && typeof path[1] === 'number')
-          languageEdits.add(path[1])
+      const spellingEdits = new Set<number>()
+      for (const { path } of patches) {
+        if (path[0] !== 'profiles' || typeof path[1] !== 'number') continue
+        if (path[2] === 'webLanguages') languageEdits.add(path[1])
+        if (path[2] === 'spellcheck') spellingEdits.add(path[1])
+      }
       for (const index of languageEdits) refreshLanguages(ctx, index)
+      for (const index of spellingEdits) refreshSpelling(ctx, index)
       if (patches.some((p) => p.path[0] === 'profiles' && (!p.path[2] || p.path[2] === 'activeSites')))
         refreshActiveSites(ctx)
       if (
@@ -846,8 +851,7 @@ export function serveIPC(
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'icon'))
         applyIcon(ctx.store.data.settings.icon)
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'spellcheck')) {
-        for (const p of ctx.store.data.profiles)
-          profileSession(ctx, p.id).setSpellCheckerEnabled(ctx.store.data.settings.spellcheck)
+        for (const index of ctx.store.data.profiles.keys()) refreshSpelling(ctx, index)
         syncViewMenu(ctx)
       }
     }

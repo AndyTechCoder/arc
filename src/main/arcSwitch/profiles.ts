@@ -320,6 +320,11 @@ export function profilePreferences(
     changes.askDownload = !!dict(prefs.download).prompt_for_download
     count++
   }
+  const spelling = dict(prefs.browser).enable_spellchecking
+  if (typeof spelling === 'boolean') {
+    changes.spellcheck = spelling
+    count++
+  }
   const pdf = dict(prefs.plugins).always_open_pdf_externally
   if (typeof pdf === 'boolean') {
     changes.downloadPDFs = pdf

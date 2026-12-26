@@ -83,6 +83,7 @@ function Downloads({ profile: p }: SectionProps) {
 }
 function Languages({ profile }: SectionProps) {
   const [bytes, size] = useState(0)
+  const spellcheck = useUI((s) => profile.spellcheck ?? s.data.settings.spellcheck)
   useEffect(() => {
     void request('translationStorage', {}).then(size, notifyError)
   }, [])
@@ -90,7 +91,15 @@ function Languages({ profile }: SectionProps) {
     <>
       <PreferredLanguages key={profile.id} profile={profile} />
       <Group title="Spell check">
-        <Setting label="Check for spelling errors when you type text on web pages" name="spellcheck" />
+        <Switch
+          label="Check for spelling errors when you type text on web pages"
+          value={spellcheck}
+          change={(value) =>
+            editProfile(profile.id, (p) => {
+              p.spellcheck = value
+            })
+          }
+        />
       </Group>
       <Group title="Translation">
         <TranslationOptions key={profile.id} profile={profile} />

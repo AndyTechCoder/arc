@@ -169,6 +169,9 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.deepEqual(saved.profiles[1].webLanguages, ['de-CH', 'fr-CA', 'it'])
   assert.equal(saved.profiles[0].webLanguages, undefined)
   assert.equal(plain.data.profiles[1].webLanguages, undefined)
+  assert.equal(saved.profiles[1].spellcheck, false)
+  assert.equal(saved.profiles[0].spellcheck, undefined)
+  assert.equal(plain.data.profiles[1].spellcheck, undefined)
   assert.deepEqual(saved.profiles[1].translation, {
     target: 'de',
     never: ['de', 'it'],
