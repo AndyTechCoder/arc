@@ -8,6 +8,7 @@ import { type WindowContext, broadcast } from '../windows'
 import { profileSession } from '../sessions'
 import { disabledExtensions, installed } from '../extensions'
 import { freshStorePackage } from '../extensionUpdate'
+import { extensionLoaded } from '../extensionLifecycle'
 import { manifestAccess, shortcutAccess } from '../extensionAccess'
 import { shortcutText } from '../../shared/commands'
 import { validExtensionStroke } from '../../shared/extensionActions'
@@ -142,6 +143,7 @@ export async function reviewExtension(
           path: join(directory, version),
           ...accessInfo,
           disabled: true,
+          pendingInstall: true,
         }
         ctx.library.put(key, [...disabled, off])
         try {
@@ -161,6 +163,7 @@ export async function reviewExtension(
           api.removeExtension(loaded.id)
           throw Error()
         }
+        extensionLoaded(ses, loaded, 'install')
         return { stage: 'installed', name: label(loaded.name) || title }
       } catch {
         await rm(directory, { recursive: true, force: true })

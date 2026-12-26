@@ -1970,3 +1970,9 @@ Arc 1.178.2 declares PDF, HTML and XHTML as Viewer types in its Mac Info.plist. 
 The Mac bundle declares **Email Address URL** for `mailto`. The English permission text reads “Make %@ your default mail app?” The first website registration uses the host in this question and explains its Profile scope. macOS still owns the system default.
 
 The incoming link confirmation is a local privacy choice. It checks the website again in both processes before opening a tab, can offer the system Mail composer when no handler is enabled and rejects attachment directives. The browser tests simulate the OS boundary with an ordinary loopback site. They check two successive requests, a revoked handler and cancellation without launching a real mail client.
+
+### 0.40.0 · Extension setup and startup
+
+[Chrome’s runtime API](https://developer.chrome.com/docs/extensions/reference/api/runtime#event-onInstalled) distinguishes first installation, extension updates, browser updates and Profile startup. [Chromium posts its installation event](https://github.com/chromium/chromium/blob/main/extensions/browser/api/runtime/runtime_api.cc) after a successful load. In Electron 45.8.2 a real Manifest V3 worker restored ordinary local storage and persistent alarms, but received neither setup nor startup in our test.
+
+The browser now delivers these events to the loaded version’s own worker, merges duplicate notifications with the native event and cancels pending delivery on unload. A small Profile index tracks extension and Chromium versions to recognize updates during startup. The [lifecycle test](../tests/e2e/extensionLifecycle.spec.ts) also checks session storage, persistent and temporary alarms, disabling and developer reloads. Switch and update tests listen to signed fixture packages, including the first explicit enable after a restart.

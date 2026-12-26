@@ -609,7 +609,10 @@ if (process.platform === 'darwin') {
         const launch = card.getByLabel('Open Picture in Picture')
         await expect(launch).toBeVisible()
         const area = await d.app.evaluate(
-          ({ screen, systemPreferences }, { path, reduced }) => {
+          async ({ screen, systemPreferences }, { path, reduced }) => {
+            // Inspector calls can interrupt the timer loop. Start and stop
+            // sampling in normal event-loop turns, outside native window moves.
+            await new Promise<void>((resolve) => setImmediate(resolve))
             // The runners often have Reduce Motion on. Test both outcomes without
             // changing any system preference outside this disposable process.
             const settings = systemPreferences.getAnimationSettings()
@@ -658,9 +661,10 @@ if (process.platform === 'darwin') {
           await expect
             .poll(() => win.evaluate((w) => w.getBounds()))
             .toMatchObject({ width: 320, x: target, y: area.y + 10 })
-          const frames = await d.app.evaluate(
-            () => Reflect.get(globalThis, 'takeFrames')() as number[][],
-          )
+          const frames = await d.app.evaluate(async () => {
+            await new Promise<void>((resolve) => setImmediate(resolve))
+            return Reflect.get(globalThis, 'takeFrames')() as number[][]
+          })
           const positions = frames.filter(([, , w]) => w === 320).map(([x]) => Math.round(x))
           console.log('Mini Player horizontal travel', [...new Set(positions)])
           expect(positions.at(-1)).toBe(target)

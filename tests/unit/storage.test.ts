@@ -379,8 +379,15 @@ test('deleting a Profile removes every extension rule including disabled package
     const ids = ['a', 'p'].map((c) => c.repeat(32))
     const profiles = ['a_%', 'a_%' + '-two', 'abb']
     const key = (profile: string, id: string) => 'extension-content-' + profile + '-' + id
-    for (const profile of profiles) for (const id of ids) library.put(key(profile, id), { profile })
+    for (const profile of profiles) {
+      for (const id of ids) library.put(key(profile, id), { profile })
+      library.put('extension-versions-' + profile, { [ids[0]]: { version: '1.0', chromium: '150' } })
+    }
     library.clearProfile(profiles[0])
+    assert.deepEqual(library.get('extension-versions-' + profiles[0], null), {})
+    assert.deepEqual(library.get('extension-versions-' + profiles[1], null), {
+      [ids[0]]: { version: '1.0', chromium: '150' },
+    })
     for (const profile of profiles)
       for (const id of ids)
         assert.deepEqual(

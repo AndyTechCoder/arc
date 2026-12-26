@@ -7,6 +7,7 @@ import { Worker } from 'node:worker_threads'
 import type { unpackUpdate } from './verifyExtension'
 import { storeRootFor } from './extensionPaths'
 import { requestsNativeMessaging, nativeMessagingNotice } from '../shared/extensionCompatibility'
+import { extensionLoaded } from './extensionLifecycle'
 import { additionalAccess } from './extensionAccess'
 
 const endpoint = 'https://clients2.google.com/service/update2/crx'
@@ -172,6 +173,7 @@ export async function updateStorePackage(
         api.removeExtension(installed.id)
         throw Error('Extension identity mismatch.')
       }
+      extensionLoaded(ses, installed, 'update', version)
     } catch (error) {
       // A new manifest can require APIs that the installed engine lacks.
       // Roll back the failed version before the startup scanner can see it.

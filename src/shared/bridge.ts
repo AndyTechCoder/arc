@@ -169,6 +169,7 @@ export interface StoreUpdateStatus {
   version?: string
 }
 export interface ExtensionInfo {
+  pendingInstall?: boolean
   nativeMessaging?: boolean
   keyword?: string
   historyAccess?: boolean

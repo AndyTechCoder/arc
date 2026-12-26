@@ -369,7 +369,7 @@ jobs:
   mac-checks:
     if: inputs.mac_checks || !inputs.reference_check
     runs-on: ${{ inputs.mac_checks && inputs.mac_runner || 'macos-15-intel' }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     env: *mac-desktop
     steps:
       - *hosted-icons
@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify the Mac desktop backing store and a second window
+      - name: Verify idle extensions after a Mac relaunch and update
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test historySearch.spec.ts sidebarDetails.spec.ts -g 'the large-history worker|a Retina sidebar' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test arcSwitch.spec.ts extensionLifecycle.spec.ts extensionUpdate.spec.ts media.spec.ts -g 'Review in order|the Update button|unloadable package|a clock extension|a disabled worker|AppKit video controls travel' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

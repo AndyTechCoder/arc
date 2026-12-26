@@ -429,6 +429,8 @@ Restoring a local backup closes regular tabs and Peeks across regular windows. I
 
 ## Extensions
 
+Enabled extensions may run in the background when their Profile opens, including before you click an extension button. They can set timers and keep their own local preferences. A disabled extension brought over through Switch waits for you to turn it on before running its setup. A new copy can show its welcome page and ask you to sign in again.
+
 The browser can load compatible Manifest V3 extensions from the Chrome Web Store and local developer folders. Electron implements a subset of Chrome's APIs. An extension can install successfully and still have missing features. Automatic updates are off by default. Only load code you trust, including the contents of any folder you choose to load unpacked. The browser reads that folder again when you restart or re-enable the extension.
 
 In **Manage Extensions**, open **Details** to inspect permissions and site patterns. A right-click on the extension's icon also shows its requested access to the current site. These are read-only descriptions of manifest requests. Electron does not implement Chrome’s controls for withholding individual site permissions. Keyboard shortcuts apply inside the browser and are saved per Profile.
