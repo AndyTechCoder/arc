@@ -374,8 +374,11 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
   NSText *editor = field.currentEditor;
   NSRange range = editor ? editor.selectedRange : NSMakeRange(0, 0);
   NSDictionary *sample = @{
-    @"labels": labels, @"repeat": @(quiet != nil), @"checked": @(quiet.state == NSControlStateValueOn),
-    @"focused": @(editor && editor == sheet.firstResponder),
+    // C comparisons box as NSNumber integers on Intel. The fixture
+    // reports JSON booleans for both architectures.
+    @"labels": labels, @"repeat": quiet ? @YES : @NO,
+    @"checked": quiet.state == NSControlStateValueOn ? @YES : @NO,
+    @"focused": editor && editor == sheet.firstResponder ? @YES : @NO,
     @"selection": @[@(range.location), @(range.length)],
     @"value": editor.string ?: field.stringValue,
     @"window": @(sheet.windowNumber),
