@@ -206,6 +206,7 @@ export interface NativeMenuItem {
   optionId?: string | null
 }
 export interface LinkMessage {
+  email?: { profileId: ID; template: string }
   id?: number
   childPageId?: ID
   url: string

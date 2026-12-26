@@ -422,9 +422,47 @@ static napi_value browserMessage(napi_env env, napi_callback_info info) {
   return promise;
 }
 
+// Launch the system Mail composer only after the user chose that button.
+// Asking for the default mailto application here could loop back to us.
+static void finishAppleMail(napi_env env, napi_value unused, void *context, void *data) {
+  if (!env) return;
+  napi_value value;
+  if (napi_get_boolean(env, data != NULL, &value) == napi_ok)
+    napi_resolve_deferred(env, (napi_deferred)context, value);
+}
+
+static napi_value openAppleMail(napi_env env, napi_callback_info info) {
+  napi_value fallback, arg, label, promise;
+  napi_get_undefined(env, &fallback);
+  size_t argc = 1;
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &argc, &arg, NULL, NULL) != napi_ok || argc != 1) return fallback;
+  NSString *text = readText(env, arg, 32768);
+  if (![text hasPrefix:@"mailto:"] || [text hasPrefix:@"mailto:/"]) return fallback;
+  NSURL *url = [NSURL URLWithString:text];
+  if (!url || ![url.scheme isEqualToString:@"mailto"] || url.host.length) return fallback;
+  NSURL *mail = [NSURL fileURLWithPath:@"/System/Applications/Mail.app" isDirectory:YES];
+  napi_deferred completion;
+  napi_threadsafe_function reply;
+  if (napi_create_string_utf8(env, "ArcOpenAppleMail", NAPI_AUTO_LENGTH, &label) != napi_ok ||
+      napi_create_promise(env, &completion, &promise) != napi_ok ||
+      napi_create_threadsafe_function(env, NULL, NULL, label, 1, 1, NULL, NULL,
+                                      (void *)completion, finishAppleMail, &reply) != napi_ok) return fallback;
+  [NSWorkspace.sharedWorkspace openURLs:@[url] withApplicationAtURL:mail
+                         configuration:NSWorkspaceOpenConfiguration.configuration
+                     completionHandler:^(NSRunningApplication *application, NSError *error) {
+    napi_call_threadsafe_function(reply, application && !error ? (void *)completion : NULL,
+                                  napi_tsfn_nonblocking);
+    napi_release_threadsafe_function(reply, napi_tsfn_release);
+  }];
+  return promise;
+}
+
 bool registerSitePrompt(napi_env env, napi_value exports) {
-  napi_value show, dismiss, message;
-  return napi_create_function(env, "browserMessage", NAPI_AUTO_LENGTH, browserMessage, NULL, &message) == napi_ok &&
+  napi_value show, dismiss, message, mail;
+  return napi_create_function(env, "openAppleMail", NAPI_AUTO_LENGTH, openAppleMail, NULL, &mail) == napi_ok &&
+    napi_set_named_property(env, exports, "openAppleMail", mail) == napi_ok &&
+    napi_create_function(env, "browserMessage", NAPI_AUTO_LENGTH, browserMessage, NULL, &message) == napi_ok &&
     napi_set_named_property(env, exports, "browserMessage", message) == napi_ok &&
     napi_create_function(env, "sitePrompt", NAPI_AUTO_LENGTH, sitePrompt, NULL, &show) == napi_ok &&
     napi_set_named_property(env, exports, "sitePrompt", show) == napi_ok &&

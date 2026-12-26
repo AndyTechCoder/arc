@@ -1960,3 +1960,13 @@ This implementation leaves Arc’s workspace and pins alone. It presents extensi
 ### 0.39.0 · Settings toolbar at two pixels per point
 
 In the [Mac light Profiles pane](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settings-window/arc-light-profiles.png) the three custom symbols have ink centers at (274.23, 96.50), (610.87, 95.76) and (963.09, 97.97) in the 1368 × 1300 image. In 0.38, the Max flower was 1.22 px low and a path accidentally joined two separate strokes near the top of Icon. The Retina test checks those three rendered centers, overall coverage and the empty area inside the mark. The system symbols use separate optical corrections on the Mac at Retina density.
+
+### 0.39.0 · XHTML in Finder
+
+Arc 1.178.2 declares PDF, HTML and XHTML as Viewer types in its Mac Info.plist. The installer check reads all three type identifiers from the mounted app. Opening .xht or .xhtml uses Chromium’s XML parser and the same per-document isolation as a selected HTML file. The transfer retains a filename until the user chooses the corresponding file.
+
+### 0.39.0 · Email links from other apps
+
+The Mac bundle declares **Email Address URL** for `mailto`. The English permission text reads “Make %@ your default mail app?” The first website registration uses the host in this question and explains its Profile scope. macOS still owns the system default.
+
+The incoming link confirmation is a local privacy choice. It checks the website again in both processes before opening a tab, can offer the system Mail composer when no handler is enabled and rejects attachment directives. The browser tests simulate the OS boundary with an ordinary loopback site. They check two successive requests, a revoked handler and cancellation without launching a real mail client.

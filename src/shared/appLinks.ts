@@ -41,3 +41,39 @@ export function appGrantLabel(key: string) {
   if (!result || !isAppScheme(result[1])) return
   return 'Open ' + schemes[result[1]] + ' links in ' + result[2]
 }
+
+// An email link from another application is not a request from a trusted
+// page. Only handle ordinary compose fields. In particular do not pass
+// file or attachment directives to a desktop mail application.
+export function incomingEmail(text: string) {
+  const target = appLink(text)
+  if (target?.scheme !== 'mailto:' || target.href.length > 32768 || /^mailto:[/\\]/i.test(text)) return
+  const url = new URL(target.href)
+  if (url.host || url.hash) return
+  const recipients: string[] = []
+  try {
+    const to = decodeURIComponent(url.pathname)
+    if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(to)) return
+    if (to) recipients.push(to)
+    // mailto is not form data. A plus in a recipient is a literal plus.
+    for (const pair of url.search.slice(1).split('&')) {
+      if (!pair) continue
+      const index = pair.indexOf('=')
+      if (index < 1) return
+      const field = pair.slice(0, index).toLowerCase()
+      const value = decodeURIComponent(pair.slice(index + 1))
+      if (field === 'body') {
+        if (/\p{Cc}/u.test(value.replace(/[\n\r\t]/g, ''))) return
+        continue
+      }
+      if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)) return
+      if (field === 'subject') continue
+      if (field !== 'to' && field !== 'cc' && field !== 'bcc') return
+      if (value) recipients.push((field === 'to' ? '' : field.toUpperCase() + ' ') + value)
+    }
+  } catch {
+    return
+  }
+  const names = recipients.join(', ')
+  return { href: target.href, recipients: names.length > 170 ? names.slice(0, 169) + '…' : names }
+}

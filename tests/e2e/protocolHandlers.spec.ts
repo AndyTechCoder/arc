@@ -25,7 +25,8 @@ test('direct mail links use the chosen web app after restart, including links in
   const card = await site(d)
   const { origin, host } = new URL(d.url)
   await enroll(d)
-  await expect(card).toHaveAccessibleName('Allow ' + host + ' to open all email links?')
+  await expect(card).toHaveAccessibleName('Make ' + host + ' your default mail app?')
+  await expect(card).toContainText('Only for email links in this Profile.')
   await d.snap(info.outputPath('mail-handler.png'))
   // The registering document can own keyboard focus before the first
   // click. Deliver Escape through Electron's actual guest input path.
@@ -164,4 +165,124 @@ test('an Incognito window does not route mail to a Profile website or offer to r
   await d.page.keyboard.press('Escape')
   await expect(d.page.locator('.permission')).toHaveCount(0)
   expect(await d.guest('location.href')).toBe(d.url)
+})
+
+type MailQuestions = typeof globalThis & {
+  questions: Electron.MessageBoxOptions[]
+  applications: string[]
+  answer: (response: number) => void
+}
+
+// Simulate only the two OS edges. Never ask an installed mail client to
+// compose a message and never put test data on the system clipboard.
+async function installMail(d: Desktop) {
+  await d.app.evaluate(({ dialog, shell }) => {
+    const log = globalThis as MailQuestions
+    log.questions = []
+    log.applications = []
+    shell.openExternal = async (text) => {
+      log.applications.push('shell:' + text)
+    }
+    if (process.platform === 'darwin') {
+      const req = process
+        .getBuiltinModule('node:module')!
+        .createRequire(process.cwd() + '/dist/main.cjs')
+      const binding = req('./window.node')
+      if (typeof binding.openAppleMail !== 'function') throw Error('Missing native Mail handler')
+      binding.openAppleMail = async (text: string) => {
+        log.applications.push(text)
+        return true
+      }
+    }
+    dialog.showMessageBox = (...args: unknown[]) =>
+      new Promise<Electron.MessageBoxReturnValue>((resolve) => {
+        log.questions.push(args.at(-1) as Electron.MessageBoxOptions)
+        log.answer = (response) => resolve({ response, checkboxChecked: false })
+      })
+  })
+}
+async function fromAnotherApp(d: Desktop, link = message) {
+  await d.app.evaluate(({ app }, url) => app.emit('open-url', { preventDefault() {} }, url), link)
+}
+function questions(d: Desktop) {
+  return d.app.evaluate(() => (globalThis as MailQuestions).questions)
+}
+function answerMail(d: Desktop, response: number) {
+  return d.app.evaluate((_, id) => (globalThis as MailQuestions).answer(id), response)
+}
+function applications(d: Desktop) {
+  return d.app.evaluate(() => (globalThis as MailQuestions).applications)
+}
+
+test('incoming mail asks about the active Profile, serializes requests, and cancels a stale destination', async ({
+  desktop: d,
+}) => {
+  test.setTimeout(80000)
+  await d.skip()
+  const card = await site(d)
+  const { origin, host } = new URL(d.url)
+  await enroll(d)
+  await card.getByRole('button', { name: 'Allow' }).click()
+  await expect
+    .poll(async () => (await d.snapshot()).profiles[0].sites[origin]?.handlers?.[0].state)
+    .toBe('default')
+  await installMail(d)
+  const windows = () =>
+    d.app.evaluate(({ BaseWindow }) =>
+      BaseWindow.getAllWindows()
+        .filter((w) => w.isVisible())
+        .map((w) => w.id),
+    )
+  const original = await windows()
+  await fromAnotherApp(d, 'mailto:a@test?attach=file:///tmp/other')
+  await fromAnotherApp(d)
+  await fromAnotherApp(d, message + '2')
+  await expect.poll(() => questions(d)).toHaveLength(1)
+  const first = (await questions(d))[0]
+  expect(first).toMatchObject({
+    message: 'Open this email link in ' + host + '?',
+    buttons: ['Cancel', 'Open'],
+    cancelId: 0,
+    defaultId: 0,
+  })
+  expect(first.detail).toContain('hello@example.test')
+  expect(first.detail).toContain('Default')
+  expect(first.detail).not.toContain('One')
+  expect(JSON.stringify(await d.snapshot())).not.toContain('hello@example.test')
+  await answerMail(d, 0)
+  await expect.poll(() => questions(d)).toHaveLength(2)
+  await answerMail(d, 1)
+  const expected = origin + '/next?open=' + encodeURIComponent(message + '2')
+  await expect.poll(() => d.guest('location.href').catch(() => undefined)).toBe(expected)
+  await d.open('arc://settings/handlers')
+  const more = d.page.getByRole('button', { name: 'More actions for ' + host, exact: true })
+  await expect(more).toBeVisible()
+  await fromAnotherApp(d)
+  await expect.poll(() => questions(d)).toHaveLength(3)
+  await pick(d, () => more.click(), ['Remove'])
+  await expect.poll(async () => (await d.snapshot()).profiles[0].sites[origin]?.handlers).toBeUndefined()
+  await answerMail(d, 1)
+  await expect(d.page.getByText('Your email settings changed. Open the link again.')).toBeVisible()
+  expect(await applications(d)).toEqual([])
+  expect(await windows()).toEqual(original)
+})
+
+test('incoming email with no website asks before offering a compose action and avoids the default-app loop', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await installMail(d)
+  await fromAnotherApp(d)
+  await expect.poll(() => questions(d)).toHaveLength(1)
+  expect((await questions(d))[0].detail).toContain('Protocol handlers')
+  await answerMail(d, 0)
+  await fromAnotherApp(d)
+  await expect.poll(() => questions(d)).toHaveLength(2)
+  expect(await applications(d)).toEqual([])
+  if (process.platform === 'darwin') {
+    expect((await questions(d))[1].buttons).toEqual(['Cancel', 'Open in Mail'])
+    await answerMail(d, 1)
+    await expect.poll(() => applications(d)).toEqual([message])
+  } else await answerMail(d, 0)
+  expect(JSON.stringify(await d.snapshot())).not.toContain('hello@example.test')
 })

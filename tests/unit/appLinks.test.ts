@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { appLink, appGrant, appGrantLabel } from '../../src/shared/appLinks'
+import { appLink, appGrant, appGrantLabel, incomingEmail } from '../../src/shared/appLinks'
 
 test('communication and music links preserve the original destination and escaped message', () => {
   for (const href of [
@@ -38,4 +38,38 @@ test('ordinary pages, unrecognized schemes and ambiguous links never enter OS ha
     'tel:\n1234',
   ])
     assert.equal(appLink(href), undefined)
+})
+
+test('incoming email keeps plus addressing, UTF-8 and compose fields without putting the draft in the question', () => {
+  const link =
+    'mailto:hello+archive@example.test?CC=cl%C3%A9%40example.test&bcc=b+1@example.test&subject=Secret&body=A%20B%0D%0AC'
+  assert.deepEqual(incomingEmail(link), {
+    href: link,
+    recipients: 'hello+archive@example.test, CC clé@example.test, BCC b+1@example.test',
+  })
+  assert.deepEqual(incomingEmail('mailto:?body=One%20%26%20two'), {
+    href: 'mailto:?body=One%20%26%20two',
+    recipients: '',
+  })
+  assert.equal(incomingEmail('MAILTO:?to=studio%40example.test')?.recipients, 'studio@example.test')
+  assert.equal(incomingEmail('mailto:' + 'a'.repeat(250) + '@example.test')?.recipients.length, 170)
+})
+
+test('links from outside the browser cannot pass attachments, controls or unrelated schemes to Mail', () => {
+  for (const text of [
+    'https://test.local/',
+    'mailto://test.local',
+    'mailto:/tmp/file',
+    'mailto:hi%0aBcc:me',
+    'mailto:a?subject=hi%0d%0abcc:b',
+    'mailto:a?bcc=b%E2%80%AE',
+    'mailto:a?body=hi%00',
+    'mailto:a?attach=file:///tmp/secret',
+    'mailto:a?%61ttach=file',
+    'mailto:a?from=b',
+    'mailto:a?body=%aa',
+    'mailto:a?body=' + 't'.repeat(33000),
+  ]) {
+    assert.equal(incomingEmail(text), undefined, text.slice(0, 40))
+  }
 })

@@ -789,12 +789,26 @@ test('a Retina sidebar keeps the palette title on all three folders and the sele
       width: 14,
       height: 14,
     })
-    const { data: png } = await session.send('Page.captureScreenshot', {
+    // Clip only after the compositor has delivered the full Retina frame.
+    // On Mac a captureBeyondViewport clip can repeat its first 100 rows
+    // starting at physical row 640, right over the current tab.
+    await p.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    )
+    const { data: frame } = await session.send('Page.captureScreenshot', {
       format: 'png',
       fromSurface: true,
-      captureBeyondViewport: true,
-      clip: { x: 0, y: 0, width: 228, height: 370, scale: 1 },
+      captureBeyondViewport: false,
     })
+    const png = await d.app.evaluate(({ nativeImage }, image) => {
+      const screen = nativeImage.createFromBuffer(Buffer.from(image, 'base64'))
+      if (screen.getSize().width !== 2020 || screen.getSize().height !== 1390)
+        throw Error('Incorrect Retina frame size: ' + JSON.stringify(screen.getSize()))
+      return screen.crop({ x: 0, y: 0, width: 456, height: 740 }).toPNG().toString('base64')
+    }, frame)
     await writeFile(info.outputPath('sidebar-retina.png'), Buffer.from(png, 'base64'))
     const rows = await sidebar.locator('.side-row.folder, .side-row.tab.current').evaluateAll((rs) =>
       rs.map((r) => {

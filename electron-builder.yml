@@ -28,6 +28,10 @@ protocols:
       - http
       - https
 mac:
+  protocols:
+    - name: Email Address URL
+      schemes:
+        - mailto
   category: public.app-category.productivity
   icon: dist/icon.icns
   identity: "-"
@@ -48,16 +52,29 @@ mac:
     NSAppleScriptEnabled: true
     NSDockTilePlugIn: ArcRebuilt.docktileplugin
     CFBundleDocumentTypes:
+      - CFBundleTypeName: PDF document
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes:
+          - com.adobe.pdf
+      - CFBundleTypeName: HTML document
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes:
+          - public.html
+      - CFBundleTypeName: XHTML document
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes:
+          - public.xhtml
       - CFBundleTypeName: Browser Document
         CFBundleTypeRole: Viewer
         LSHandlerRank: Alternate
         LSItemContentTypes:
           - com.apple.web-internet-location
           - com.apple.internet-location
-          - public.html
           - org.ietf.mhtml
           - public.plain-text
-          - com.adobe.pdf
           - public.png
           - public.jpeg
           - com.compuserve.gif

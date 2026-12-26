@@ -81,6 +81,7 @@ type WindowAddon = {
   desktopPicture: () => Promise<Buffer | undefined> | undefined
   copyCard: (bytes: Buffer, picture: boolean) => boolean
   copyPortrait: (image: Buffer) => boolean
+  openAppleMail?: (link: string) => Promise<boolean> | undefined
   composeImage: (image: Buffer) => boolean
   listen: (handler: (message: string) => void) => boolean
   reply: (token: number, result: string) => void
