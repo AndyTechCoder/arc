@@ -352,15 +352,15 @@ jobs:
       - *install-electron
       - run: npm run build
       - *switch-fixture
-      - name: Check Command Bar positioning, local address completion and translation of selected text
+      - name: Check selected Command Bar lettering, recent tab switches and archived folders
         if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test commandEditing.spec.ts translation.spec.ts pageMenu.spec.ts commandPaint.spec.ts appPreview.spec.ts cast.spec.ts \
-            -g 'commandEditing.spec.ts|Translate Selection|selection translation|same-language selection|native page menus|Focus on a Space|the Calendar grid|real tab casts' \
+          node_modules/.bin/playwright test commandEditing.spec.ts arcSwitch.spec.ts translation.spec.ts archiveImport.spec.ts cast.spec.ts \
+            -g 'commandEditing.spec.ts|Switch from Arc during setup|reviewing saved sidebars|Back and Forward from an Arc switch|Translate Selection|same-language selection|folder|real tab casts' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
