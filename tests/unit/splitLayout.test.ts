@@ -10,6 +10,7 @@ import {
   layoutWeights,
   paneLengths,
   slideDivider,
+  balanceDivider,
 } from '../../src/shared/splitLayout'
 import {
   combine,
@@ -156,4 +157,29 @@ test('pane drag uses fixed divider positions, hysteresis and each page’s own w
   assert.equal(movePane(tab, two.id, 3), false)
   assert.equal(movePane(tab, one.id, 2), false)
   validateWorkspace(data)
+})
+
+test('balancing a seam shares only the visible pair and preserves the other expanded minima', () => {
+  const sizes = (
+    weights: number[],
+    length: number,
+    index: number,
+    axis: 'horizontal' | 'vertical' = 'horizontal',
+    scale = 1,
+  ) => paneLengths(balanceDivider(weights, axis, length, index, scale), axis, length, scale)
+  assert.deepEqual(sizes([0, 1, 0], 1708, 1), [734, 734, 220])
+  assert.deepEqual(sizes([0, 1, 0], 1708, 2), [220, 734, 734])
+  assert.deepEqual(sizes([0, 1, 0], 1064, 2, 'vertical'), [210, 417, 417])
+  assert.deepEqual(sizes([0, 1, 0, 0], 1709, 2, 'horizontal', 2), [220, 619.5, 619.5, 220])
+  const weights = [0.19, 0.25, 0.31, 0.25]
+  for (const axis of ['horizontal', 'vertical'] as const) {
+    for (const scale of [1, 2]) {
+      for (let index = 1; index < 4; index++) {
+        const before = paneLengths(weights, axis, 1541, scale)
+        const after = sizes(weights, 1541, index, axis, scale)
+        assert.ok(Math.abs(after[index] - after[index - 1]) <= 1 / scale)
+        for (let i = 0; i < 4; i++) if (i < index - 1 || i > index) assert.equal(after[i], before[i])
+      }
+    }
+  }
 })

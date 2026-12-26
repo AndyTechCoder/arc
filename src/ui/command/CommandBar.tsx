@@ -110,7 +110,7 @@ function identity(result: Result) {
 
 export function CommandBar({ bar }: { bar: Bar }) {
   const state = useUI()
-  const { page, profile, space } = current(state)
+  const { page, profile, space, tab } = current(state)
   const location = bar.mode === 'location'
   const developer = bar.placement === 'developer'
   const compact = bar.placement === 'compact'
@@ -168,7 +168,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
       : scope
         ? 'Search…'
         : 'Search or Enter URL…'
-  const placement = usePlacement(split ? 'split' : bar.placement, initial)
+  const editPane = location && !bar.placement && !state.peek && tab && tab.pages.length > 1
+  const placement = usePlacement(split ? 'split' : editPane ? 'pane' : bar.placement, initial)
   const suffix =
     completion && preview === undefined && !scope && selected === 0
       ? completeAddress(

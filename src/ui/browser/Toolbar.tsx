@@ -665,7 +665,11 @@ function BarAddress({
         aria-label="Edit URL"
         data-tip={page.title || page.url}
         data-tip-cursor
-        onClick={() => openBar('location')}
+        onClick={() => {
+          // A keyboard or accessibility press has no pointer-down on the pane.
+          if (split) activate(page)
+          openBar('location')
+        }}
       >
         <span className="truncate">
           {parsed ? displayURL(page.url) : page.title}

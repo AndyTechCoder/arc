@@ -237,3 +237,73 @@ test('all four pane close buttons remain 24 pt at minimum sidebar width', async 
   await buttons.last().click()
   await expect(p.locator('.page-frame.split.visible')).toHaveCount(3)
 })
+
+test('the split address editor follows the clicked or keyboard-selected pane and remains clamped as results change', async ({
+  desktop: d,
+}, info) => {
+  await normal(d)
+  const p = d.page
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const panes = p.locator('.page-frame.visible.split')
+  const editor = p.locator('.command-position')
+  const field = editor.getByRole('combobox')
+  const left = panes.first().locator('.toolbar-url')
+  const right = panes.last().locator('.toolbar-url')
+  async function check(url: string, x: number, y: number) {
+    await expect(field).toHaveValue(url)
+    await expect.poll(async () => (await editor.boundingBox())?.x).toBe(x)
+    expect(await editor.boundingBox()).toMatchObject({ width: 766, y })
+    await field.fill('new search')
+    expect(await editor.boundingBox()).toMatchObject({ x, y })
+    await field.press('Escape')
+    await expect(editor).toHaveCount(0)
+  }
+  await left.click()
+  await expect(field).toHaveValue(d.url)
+  await d.snap(info.outputPath('address-left.png'))
+  await check(d.url, 80, 151)
+  await right.click()
+  await check(d.url + 'next', 178, 151)
+  await d.guestKey('L', [primary])
+  await check(d.url + 'next', 178, 151)
+  await left.press('Enter')
+  await check(d.url, 80, 151)
+  await command(d, 'flip')
+  await expect.poll(() => cards(d)).toEqual([786, 786])
+  await left.click()
+  await check(d.url, 178, 80)
+  await right.click()
+  await expect(field).toHaveValue(d.url + 'next')
+  await d.snap(info.outputPath('address-below.png'))
+  await check(d.url + 'next', 178, 232)
+  await d.guestKey('T', [primary])
+  await check('', 129, 151)
+})
+
+test('double-click and Return on a three-pane divider redistribute only its neighbors', async ({
+  desktop: d,
+}) => {
+  await normal(d)
+  for (const path of ['next', 'elsewhere']) {
+    await d.guestKey('=', ['control', 'shift'])
+    await d.enter(d.url + path)
+    await d.ready(path === 'next' ? 'Italian Gardens' : 'Around Rome')
+  }
+  const p = d.page
+  const active = p.locator('.page-frame.visible.split.active')
+  const id = await active.getAttribute('data-page')
+  const dividers = p.getByRole('separator', { name: 'Resize Split View' })
+  await expect(dividers).toHaveCount(2)
+  await dividers.first().press('Home')
+  await dividers.last().press('End')
+  await expect.poll(() => cards(d)).toEqual([220, 326, 220])
+  await dividers.first().dblclick()
+  await expect.poll(() => cards(d)).toEqual([273, 273, 220])
+  await expect(active).toHaveAttribute('data-page', id!)
+  await dividers.last().press('Enter')
+  await expect.poll(() => cards(d)).toEqual([273, 247, 246])
+  await expect(active).toHaveAttribute('data-page', id!)
+  await d.ready('Around Rome')
+})

@@ -1,5 +1,5 @@
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
-import { slideDivider, samePaneLayout } from '../../shared/splitLayout'
+import { balanceDivider, slideDivider, samePaneLayout } from '../../shared/splitLayout'
 import type { Tab } from '../../shared/types'
 import { pulse } from '../common/haptics'
 import { current, get, organize, subscribe } from '../store'
@@ -24,11 +24,10 @@ type Props = {
 
 export function SplitDivider({ tab, index, lengths, style, preview }: Props) {
   const vertical = tab.axis === 'vertical'
-  function balance() {
-    resize(
-      tab,
-      tab.pages.map(() => 1 / tab.pages.length),
-    )
+  function balance(e: { currentTarget: HTMLDivElement }) {
+    const parent = e.currentTarget.parentElement!
+    const length = vertical ? parent.clientHeight : parent.clientWidth
+    resize(tab, balanceDivider(tab.weights, tab.axis, length, index, devicePixelRatio))
   }
 
   function begin(e: PointerEvent<HTMLDivElement>) {
@@ -121,7 +120,7 @@ export function SplitDivider({ tab, index, lengths, style, preview }: Props) {
     if (!['Home', 'End', 'Enter', back, forward].includes(e.key)) return
     e.preventDefault()
     e.stopPropagation()
-    if (e.key === 'Enter') return balance()
+    if (e.key === 'Enter') return balance(e)
     const parent = e.currentTarget.parentElement!
     const length = vertical ? parent.clientHeight : parent.clientWidth
     const delta =

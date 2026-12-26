@@ -91,6 +91,15 @@ export function slideDivider(
   return { weights: normalise(shares), snapped }
 }
 
+// A double click moves just this seam to the midpoint of the two visible
+// panes. Their weights can be zero or clamped at the per-pane minimum.
+export function balanceDivider(weights: number[], axis: Axis, length: number, index: number, scale = 1) {
+  if (index < 1 || index >= weights.length) return weights
+  const lengths = paneLengths(weights, axis, length, scale)
+  const delta = (lengths[index] - lengths[index - 1]) / 2
+  return slideDivider(weights, axis, length, index, delta, true, scale).weights
+}
+
 export function samePaneLayout(source: Tab, active?: Tab) {
   return (
     active?.id === source.id &&
