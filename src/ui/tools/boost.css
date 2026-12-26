@@ -541,15 +541,21 @@
 }
 .code-back {
   position: absolute;
-  left: 14px;
+  left: 15px;
   display: flex;
   gap: 8px;
   align-items: center;
-  font-weight: 620;
+  font-weight: 660;
+}
+.boost-code-editor .monaco-scrollable-element > .scrollbar > .slider {
+  border-radius: 6px;
 }
 .boost-code-wrap {
   height: calc(100% - 109px);
   position: relative;
+}
+.boost-code-field {
+  height: 100%;
 }
 .boost-code-editor {
   width: 100%;
@@ -561,15 +567,15 @@
   font-weight: normal;
   user-select: text;
 }
-/* The suggestion widget reserves 14 pt at its leading edge for a details
-   panel. Restore the measured right inset inside the narrow utility. */
+/* Monaco reserves room for a details panel. Align its right edge to
+   the 16 pt inset in the 480 pt floating window. */
 .boost-utility .boost-code-editor .suggest-widget {
-  translate: 14px 0;
+  translate: 15px 0;
 }
 .dark .boost-code-editor {
   background: #202124;
 }
-.boost-code-wrap > textarea {
+.boost-code-field > textarea {
   height: 100%;
   width: 100%;
   resize: none;
@@ -589,10 +595,10 @@
 }
 .code-actions {
   display: flex;
-  gap: 9px;
-  padding: 15px 16px;
+  padding: 15px;
   align-items: center;
   height: 69px;
+  gap: 10px;
   font-size: 13px;
   max-width: 100%;
   overflow: hidden;
