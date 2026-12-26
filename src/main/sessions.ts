@@ -14,6 +14,7 @@ import { panelController } from './extensionPanels'
 import { showOptions } from './extensionOptions'
 import { extensionWindow } from './extensionWindow'
 import { app, dialog, session, shell, type Session, type WebContents } from 'electron'
+import { extensionLoaded, extensionRemoved } from './extensionLifecycle'
 import { forgetKeyword } from './extensionOmnibox'
 import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
@@ -351,7 +352,14 @@ export async function extensions(
           [...api.getAllExtensions(), ...disabledExtensions(ctx, profileId)].map((e) => e.id),
         )
         const ext = await api.loadExtension(filePaths[0])
+        const disabled = disabledExtensions(ctx, profileId).find((item) => item.id === ext.id)
         forgetDisabled(ext.id)
+        extensionLoaded(
+          ses,
+          ext,
+          !old.has(ext.id) || disabled?.pendingInstall ? 'install' : 'enable',
+          disabled?.version,
+        )
         if (!old.has(ext.id)) changeExtensionPin(ctx, profileId, ext.id, true)
       }
     }
@@ -376,14 +384,16 @@ export async function extensions(
       if (op === 'reload') {
         // If the edited manifest is invalid, retain a disabled row. The
         // developer can repair the files and retry without losing the pin.
-        await enableExtension(ses, ext)
+        const next = await enableExtension(ses, ext)
         forgetDisabled(id)
+        extensionLoaded(ses, next, 'reload', ext.version)
       }
     }
   }
   if (op === 'enable' && id && inactive) {
-    await enableExtension(ses, inactive)
+    const next = await enableExtension(ses, inactive)
     forgetDisabled(id)
+    extensionLoaded(ses, next, inactive.pendingInstall ? 'install' : 'enable', inactive.version)
     updates.schedule()
   }
   if (op === 'remove' && id) {
@@ -397,6 +407,7 @@ export async function extensions(
       extensionHistory(ses)?.change(id, false, 'topSites')
       extensionBookmarks(ses)?.change(id, 'off')
       forgetKeyword(ses, id)
+      extensionRemoved(ses, id)
       contentControls.get(ses)?.change(id, false)
       forgetExtensionMenus(ses, id)
     }

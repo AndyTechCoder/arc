@@ -6,6 +6,7 @@ import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
 import { bindExtensionBookmarks } from './extensionBookmarks'
 import { bindExtensionOmnibox } from './extensionOmnibox'
+import { bindExtensionLifecycle, extensionLoaded } from './extensionLifecycle'
 import { bindExtensionContent } from './extensionContent'
 import { bindExtensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
@@ -99,6 +100,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionHistory(ses, library, profileId, owner)
   bindExtensionBookmarks(ses, library, profileId)
   bindExtensionContent(ses, ctx, profileId)
+  bindExtensionLifecycle(ses, ctx, profileId)
   bindExtensionOmnibox(ses, library, profileId)
   bindExtensionPanels(ses, library, profileId)
   for (const type of ['frame', 'service-worker'] as const) {
@@ -124,8 +126,10 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   const installing = new Set<string>()
   ses.extensions.on('extension-loaded', (_event, ext) => {
     if (updates.applying(ext.id)) return
-    if (installing.delete(ext.id) && storeExtension(ses, ext.path))
+    if (installing.delete(ext.id) && storeExtension(ses, ext.path)) {
       changeExtensionPin(ctx, profileId, ext.id, true)
+      extensionLoaded(ses, ext, 'install')
+    }
     changed()
   })
   ses.extensions.on('extension-unloaded', (_event, ext) => {
@@ -239,6 +243,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   ready.set(
     ses,
     Promise.all([task, ...local]).then(() => {
+      for (const ext of ses.extensions.getAllExtensions()) extensionLoaded(ses, ext, 'startup')
       updates.schedule(30000)
       if (ctx.shared.data.profiles.some((p) => p.id === profileId && p.useExtensionBlocker))
         restoreContentBlocker(ctx, profileId, ses.extensions.getAllExtensions())
@@ -292,6 +297,7 @@ export async function enableExtension(ses: Session, inactive: ExtensionInfo) {
     api.removeExtension(loaded.id)
     throw changed
   }
+  return loaded
 }
 
 export async function removeExtension(ses: Session, id: string, disabled?: ExtensionInfo) {

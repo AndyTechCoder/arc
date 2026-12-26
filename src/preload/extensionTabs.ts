@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { LoadEvents } from '../shared/extensionLifecycle'
 import { contentTypes } from '../shared/extensionContent'
 
 // Add a narrow set of methods alongside the installed extension host.
@@ -7,6 +8,7 @@ import { contentTypes } from '../shared/extensionContent'
 type Listener = (...args: unknown[]) => void
 type Signal = (receive: Listener) => () => void
 function install(api: {
+  lifecycle?: (listen: (version: string, events: LoadEvents) => void) => void
   button: (op: string, tab?: number, value?: unknown) => Promise<unknown>
   buttonIcon: (details: unknown) => Promise<void>
   buttonPopup: (options?: chrome.action.OpenPopupOptions) => Promise<void>
@@ -154,6 +156,46 @@ function install(api: {
         return listeners.size > 0
       },
     }
+  }
+  if (
+    api.lifecycle &&
+    ['onStartup', 'onInstalled'].every(
+      (name) => Object.getOwnPropertyDescriptor(chrome.runtime, name)?.writable,
+    )
+  ) {
+    // Native events can arrive on some load paths. Keep them, and deliver
+    // either source to the worker's listeners only once for this activation.
+    const runtime = chrome.runtime
+    const version = runtime.getManifest().version
+    function once(native: {
+      addListener: (fn: Listener) => void
+      removeListener: (fn: Listener) => void
+    }) {
+      let deliver: Listener | undefined
+      let delivered = false
+      const emit = (...args: unknown[]) => {
+        if (delivered || !deliver) return
+        delivered = true
+        deliver(...args)
+      }
+      const signal = event((receive) => {
+        deliver = receive
+        native.addListener(emit)
+        return () => {
+          native.removeListener(emit)
+          deliver = undefined
+        }
+      })
+      return { signal, emit }
+    }
+    const installed = once(runtime.onInstalled)
+    const startup = once(runtime.onStartup)
+    Object.assign(runtime, { onInstalled: installed.signal, onStartup: startup.signal })
+    api.lifecycle((expected, events) => {
+      if (version !== expected) return
+      if (events.installed) installed.emit(events.installed)
+      if (events.startup) startup.emit()
+    })
   }
   function read<T>(request: (id?: number) => Promise<T>) {
     type Callback = (value: T | undefined) => void
@@ -562,6 +604,17 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       }
     }
   const api = {
+    lifecycle:
+      process.type === 'service-worker'
+        ? (listen: (version: string, events: LoadEvents) => void) => {
+            ipcRenderer.on(
+              'arc:extension-loaded',
+              (_event, id: string, version: string, events: LoadEvents) => {
+                if (extensionId === id) listen(version, events)
+              },
+            )
+          }
+        : undefined,
     button: (op: string, tab?: number, value?: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'browserAction.state', op, tab, value),
     buttonIcon: (details: unknown) =>

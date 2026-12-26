@@ -5,6 +5,7 @@ import { mkdir, readFile, realpath, rename, utimes, writeFile } from 'node:fs/pr
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { zipSync, strToU8 } from 'fflate'
+import { reportWorker, watchWorkers } from './reportWorker'
 import { signedExtension } from '../../src/main/crx'
 import { publisherID } from '../../src/main/verifyExtension'
 import {
@@ -1078,9 +1079,10 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       action: {},
       permissions: ['storage'],
       ...(name === 'Morning' && { optional_permissions: ['nativeMessaging'] }),
+      background: { service_worker: 'worker.js' },
     }
     const bytes = signedExtension(
-      zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)) }),
+      zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), 'worker.js': reportWorker }),
       pair.privateKey,
     )
     const source = {
@@ -1147,6 +1149,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       manager,
     })
   await expect(report).toContainText('Arc Rebuilt doesn’t support native messaging')
+  const reports = await watchWorkers(d, studio.id)
   const dawn = report.getByRole('checkbox', { name: /Dawn/ })
   const morning = report.getByRole('checkbox', { name: /Morning/ })
   await expect(morning).toContainText('Requests native messaging')
@@ -1183,6 +1186,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   expect((await calls()).requests).toEqual([missing, off, off, on])
   expect((await calls()).loads).not.toContain(off)
   expect((await calls()).loads).toContain(on)
+  await expect.poll(reports).toEqual([on + ' install'])
   expect(await list(false)).toMatchObject([{ id: on }])
   expect(await list(true)).toMatchObject([
     { id: on, unpacked: false },
@@ -1193,7 +1197,9 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await d.snap(info.outputPath('switch-kept-off.png'))
   await button(d, 'Done').click()
   await d.restart()
+  const restarted = await watchWorkers(d, studio.id)
   expect(await list(false)).toMatchObject([{ id: on }])
+  await expect.poll(restarted).toEqual([on + ' startup'])
   expect(await list(true)).toMatchObject([
     { id: on, unpacked: false },
     { id: off, disabled: true, unpacked: false },
@@ -1210,6 +1216,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
     profileId: studio.id,
     id: off,
   })
+  await expect.poll(restarted).toEqual([on + ' startup', off + ' install'])
   expect((await list(false)).map((e) => e.id).sort()).toEqual([off, on].sort())
   expect(await list(true)).toMatchObject([
     { id: on, unpacked: false },
@@ -1220,7 +1227,9 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
     id: off,
   })
   await d.restart()
+  const finalEvents = await watchWorkers(d, studio.id)
   expect(await list(true)).toMatchObject([{ id: on, unpacked: false }])
+  await expect.poll(finalEvents).toEqual([on + ' startup'])
 })
 
 test('reviewing saved sidebars changes only the preview and recovers from a damaged alternative', async ({

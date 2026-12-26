@@ -3,6 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { zipSync, strToU8 } from 'fflate'
+import { reportWorker, watchWorkers } from './reportWorker'
 import { signedExtension } from '../../src/main/crx'
 import { publisherID } from '../../src/main/verifyExtension'
 import { test, expect, type Desktop } from './browser'
@@ -15,6 +16,7 @@ const manifest = (version: string, missing = false) => ({
   name: 'Notebook',
   version,
   action: {},
+  ...(!version.startsWith('1.') && { background: { service_worker: 'worker.js' } }),
   content_scripts: [{ matches: ['http://127.0.0.1/*'], js: [missing ? 'absent.js' : 'marker.js'] }],
   permissions: version.startsWith('1.') ? [] : ['storage'],
 })
@@ -64,6 +66,7 @@ async function start(d: Desktop) {
     const data = zipSync({
       'manifest.json': strToU8(JSON.stringify(manifest(version, missing))),
       'marker.js': strToU8(contents(version)),
+      'worker.js': reportWorker,
     })
     const response = signedExtension(data, key.privateKey).toString('base64')
     await d.app.evaluate(
@@ -83,7 +86,8 @@ async function start(d: Desktop) {
 test('the Update button asks for new grants, installs a verified store update and restarts on its new version', async ({
   desktop: d,
 }) => {
-  const { id, root, stage, read } = await start(d)
+  const { id, profileId, root, stage, read } = await start(d)
+  const reports = await watchWorkers(d, profileId)
   await stage('2.0.0', false)
   await d.open('arc://extensions')
   const web = d.page.locator('.web-extensions')
@@ -105,6 +109,7 @@ test('the Update button asks for new grants, installs a verified store update an
   await stage('2.0.0', true)
   await update.click()
   await expect(card).toContainText('2.0.0')
+  await expect.poll(reports).toEqual([id + ' update 1.0.0'])
   expect(JSON.parse(await readFile(join(root, '2.0.0_0', 'manifest.json'), 'utf8')).version).toBe(
     '2.0.0',
   )
