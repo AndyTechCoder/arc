@@ -22,7 +22,7 @@ export async function writeNotices(results) {
     included.sort().map(async (path) => {
       const { name, version, license } = JSON.parse(await readFile(join(path, 'package.json'), 'utf8'))
       const licenses = (await readdir(path)).filter((file) =>
-        /^(?:licen[cs]e|copying|notice)(?:[.\-_].*)?$/i.test(file),
+        /^(?:licen[cs]e|copying|notice|thirdpartynotices)(?:[.\-_].*)?$/i.test(file),
       )
       const texts = await Promise.all(licenses.sort().map((file) => readFile(join(path, file), 'utf8')))
       const link = 'https://www.npmjs.com/package/' + name + '/v/' + version

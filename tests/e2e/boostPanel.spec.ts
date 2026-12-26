@@ -215,3 +215,68 @@ test('in a short Library Peek the floating palette keeps full-size tools and clo
     await handle.dispose()
   }
 })
+
+test('Boost Code completes CSS locally, changes a color on the live page and keeps both buffers', async ({
+  desktop: d,
+}, info) => {
+  const { panel, editor, handle } = await setup(d)
+  const external: string[] = []
+  const errors: string[] = []
+  panel.on('request', (req) => {
+    if (/^https?:/i.test(req.url())) external.push(req.url())
+  })
+  panel.on('pageerror', (e) => errors.push(e.message))
+  try {
+    await editor.getByRole('button', { name: 'Code', exact: true }).click()
+    const area = editor.locator('.boost-code-editor')
+    const css = editor.getByLabel('Boost CSS')
+    await expect(css).toBeFocused()
+    await expect(area.locator('.monaco-editor')).toBeVisible()
+    await panel.keyboard.type('article {')
+    await panel.keyboard.press('Enter')
+    await panel.keyboard.type('bac')
+    const hints = area.locator('.suggest-widget.visible')
+    await expect(hints).toBeVisible()
+    await expect(hints.locator('.monaco-list-row').first()).toContainText('background-color')
+    await panel.screenshot({ path: info.outputPath('boost-hints.png') })
+    await panel.keyboard.press('Tab')
+    await expect(area.locator('.view-lines')).toContainText('background-color')
+    await expect(hints).toHaveCount(0)
+
+    await panel.keyboard.press(mod + '+a')
+    await panel.keyboard.insertText('h1 { color: #c8537a !important; }')
+    const ink = () => d.guest('getComputedStyle(document.querySelector("h1")).color')
+    await expect.poll(ink).toBe('rgb(200, 83, 122)')
+    const swatch = area.locator('.colorpicker-color-decoration')
+    await expect(swatch).toBeVisible()
+    await swatch.hover()
+    const palette = area.locator('.colorpicker-widget')
+    await expect(palette).toBeVisible()
+    await panel.screenshot({ path: info.outputPath('boost-picker.png') })
+    await palette.locator('.saturation-wrap').click({ position: { x: 21, y: 41 } })
+    await expect.poll(ink).not.toBe('rgb(200, 83, 122)')
+    const changed = await ink()
+    await expect(palette).toBeVisible()
+    await panel.keyboard.press('Escape')
+    await expect(palette).not.toBeVisible()
+    await expect(editor).toBeVisible()
+    await editor.getByRole('tab', { name: 'JS', exact: true }).click()
+    await expect(editor.getByLabel('Boost JavaScript')).toBeFocused()
+    await panel.keyboard.insertText('window.unapproved = true')
+    await panel.keyboard.press(mod + '+s')
+    await expect(editor.locator('.script-permission')).toBeVisible()
+    await editor.getByRole('button', { name: 'Cancel' }).click()
+    await editor.getByRole('tab', { name: 'CSS', exact: true }).click()
+    await expect(css).toBeFocused()
+    await expect.poll(ink).toBe(changed)
+    await panel.keyboard.press(mod + '+z')
+    await expect.poll(ink).toBe('rgb(200, 83, 122)')
+    await editor.getByRole('tab', { name: 'JS', exact: true }).click()
+    await expect(area.locator('.view-lines')).toContainText('window.unapproved')
+    expect(await d.guest('window.unapproved')).toBeUndefined()
+    expect(external).toEqual([])
+    expect(errors).toEqual([])
+  } finally {
+    await handle.dispose()
+  }
+})

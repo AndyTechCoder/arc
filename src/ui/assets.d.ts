@@ -22,3 +22,4 @@ declare module 'arc:easel-export' {
   }
   export default viewer
 }
+declare module 'monaco-editor/editor/contrib/suggest/browser/suggestController'

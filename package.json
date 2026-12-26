@@ -48,6 +48,7 @@
     "immer": "11.2.14",
     "ionicons": "8.1.1",
     "lucide-react": "1.93.0",
+    "monaco-editor": "0.58.0",
     "multicast-dns": "7.2.5",
     "node-api-headers": "1.9.0",
     "pngjs": "7.0.0",
