@@ -1408,3 +1408,9 @@ A manual zoom, including a reset, takes precedence for that host in the Profile 
 [Items 28 and 29](https://github.com/crabrowser/cra/issues/2320) show Rename, Delete and Reset dimmed in the initial editor. After a first edit, Reset clears the appearance, Zaps and code together. The saved design remains in the list with its name, and Rename and Delete stay available. Undo reverses the reset. A design saved with Done is available on the next visit.
 
 Shuffle can change both color handles, inversion, the three advanced sliders, font, case and Size in one action. It preserves Zaps, CSS and scripts. The distributions are estimates. We keep the sliders between 25 and 75 for legibility.
+
+### 0.24.0 · Automatic Picture in Picture and Site Control
+
+[Items 31 and 32](https://github.com/crabrowser/cra/issues/2320) show a playing video with an inline-only hint floating after a tab change and returning inline on selection. A paused player stays in the page. Only the automatically opened player closes on return. A manual request is independent of the site's automatic setting. The site’s document permissions policy still applies.
+
+The recording at 4.76 s in item 32 shows a crossed-out lock beside Insecure on loopback HTTP. The footer button spans approximately 92 × 32 pt when normalized to the 236 pt card. HTTP omits the 43 pt Automatic Picture-In-Picture row. As a compatibility exception here, a saved origin preference is still editable. HTTPS changes Allowed to Blocked in place and retains it per Profile and origin. The local browser tests compare two HTTPS origins served entirely in the test Profile, a loopback server and a nested frame with Picture in Picture denied by its owner.

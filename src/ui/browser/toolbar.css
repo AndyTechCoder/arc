@@ -552,6 +552,11 @@
   width: 82px;
   padding: 0;
 }
+.site-card footer .site-insecure {
+  width: 92px;
+  padding: 0;
+  color: #cc4011;
+}
 .site-card footer button[aria-label='Reset Zoom'] {
   padding: 0 5px;
   min-width: 48px;

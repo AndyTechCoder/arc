@@ -109,7 +109,7 @@ test('an app choice survives restart and can be revoked from Site Settings', asy
   const p = d.page
   await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
   const controls = p.locator('.site-card')
-  await controls.getByRole('button', { name: 'Secure', exact: true }).click()
+  await controls.getByRole('button', { name: 'Insecure', exact: true }).click()
   const choice = controls.getByLabel('Open email links in Mail')
   await expect(choice).toHaveValue('allow')
   await choice.selectOption('ask')

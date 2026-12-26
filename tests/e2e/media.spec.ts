@@ -1,3 +1,4 @@
+import { openSiteCard, serveSites } from './siteOrigin'
 import { test, expect, type Desktop, primary } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { buildFixture } from './macFixture'
@@ -218,9 +219,10 @@ async function inPicture(d: Desktop) {
     el.executeJavaScript('!!document.pictureInPictureElement', false),
   )
 }
-async function film(d: Desktop, embedded?: 'allowed' | 'denied') {
+async function film(d: Desktop, mode?: 'allowed' | 'denied' | 'secure') {
   await d.skip()
-  await d.open()
+  const embedded = mode === 'secure' ? undefined : mode
+  await d.open(mode === 'secure' ? await serveSites(d) : d.url)
   await d.ready('Hotel de Russie')
   await d.guest(`(async()=>{
     let doc=document
@@ -282,10 +284,10 @@ test('a frame’s Picture in Picture policy stays in force while the Mini Player
 test('an explicit picture-in-picture request opens the background video and retires its card', async ({
   desktop: d,
 }) => {
-  await film(d)
+  await film(d, 'secure')
   await d.guest("document.querySelector('video').disablePictureInPicture=true")
   const p = d.page
-  await p.locator('.page-frame.active .site-trigger').click()
+  await openSiteCard(d)
   await p.getByRole('switch', { name: 'Automatic Picture-in-Picture' }).click()
   await p.keyboard.press('Escape')
   await start(d)
@@ -467,7 +469,7 @@ if (process.platform === 'darwin') {
         const path = buildFixture(d)
         const p = d.page
         await p.emulateMedia({ reducedMotion: 'no-preference' })
-        await film(d)
+        await film(d, 'secure')
         await p.evaluate(async () => {
           const { revision } = await window.arc.request('bootstrap', undefined)
           window.arc.commit(revision, [
@@ -478,7 +480,7 @@ if (process.platform === 'darwin') {
             },
           ])
         })
-        await p.locator('.page-frame.active .site-trigger').click()
+        await openSiteCard(d)
         await p.getByRole('switch', { name: 'Automatic Picture-in-Picture' }).click()
         await p.keyboard.press('Escape')
         await start(d)

@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { openSiteCard, secureSite, serveSites } from './siteOrigin'
+import { createWorkspace } from '../../src/shared/workspace'
 import { THEMES } from '../../src/shared/themes'
 import { test, expect } from './browser'
 import { pick } from './nativeMenu'
@@ -11,17 +12,18 @@ test('All Site Settings opens the current origin in a Peek and preserves the pag
 }, info) => {
   await d.skip()
   const p = d.page
-  await d.open(d.url + '?private=example#selection')
+  await serveSites(d)
+  await d.open(secureSite + '?private=example#selection')
   await d.ready('A postcard from Rome')
   await d.guest(
     'document.cookie="session_test=one";localStorage.setItem("sample","saved");window.pageMarker=14',
   )
-  const { origin, host } = new URL(d.url)
+  const { origin, host } = new URL(secureSite)
   const card = p.locator('.site-card')
   const details = p.locator('.peek .ws-site-details')
   const start = (await d.snapshot()).spaces[0]
   const preferences = async () => (await d.snapshot()).profiles[0].sites[origin]
-  await p.getByLabel('Site Settings', { exact: true }).click()
+  await openSiteCard(d)
   await card.locator('.site-preferences h3').hover()
   const more = card.getByRole('button', { name: 'All Site Settings' })
   await expect(more).toHaveCSS('opacity', '1')
@@ -39,7 +41,7 @@ test('All Site Settings opens the current origin in a Peek and preserves the pag
   await p.getByRole('button', { name: 'Close Peek' }).click()
   await expect(details).toHaveCount(0)
   expect(await d.guest('window.pageMarker')).toBe(14)
-  await p.getByLabel('Site Settings', { exact: true }).click()
+  await openSiteCard(d)
   await card.getByRole('switch', { name: 'Automatic Picture-In-Picture' }).click()
   await pick(
     d,
@@ -143,7 +145,7 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
     name,
     id: 'boost-' + i,
     profileId: data.profiles[0].id,
-    host: new URL(d.url).hostname,
+    host: new URL(secureSite).hostname,
     enabled: i === 1,
     brightness: 100,
     saturation: 100,
@@ -158,10 +160,10 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
     js: '',
     jsEnabled: false,
   }))
-  openTab(data, d.url, { spaceId: data.spaces[0].id, zone: 'today' })
   await d.shutdown()
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
   await d.launch()
+  await d.open(await serveSites(d))
   await d.ready('Hotel de Russie')
   await d.guest("document.body.style.backgroundColor='#0d1115'")
   const p = d.page
@@ -222,7 +224,7 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
   await p.mouse.down()
   await expect.poll(async () => (await secure.boundingBox())!.width).toBeCloseTo(80.36, 1)
   await p.mouse.up()
-  await expect(card.locator('.site-security')).toContainText('Local connection (HTTP)')
+  await expect(card.locator('.site-security')).toContainText('Connection is secure')
   await card.getByLabel('Back to Site Controls').click()
   await expect(card.getByRole('switch', { name: 'Block Ads & Trackers' })).toBeVisible()
   const switches = card.locator('.boost-site-row [role=switch]')
@@ -236,10 +238,18 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
   await expect(switches.nth(1)).toBeChecked()
   await card.getByLabel('Edit Increase width of comments').click()
   await p.getByLabel('Invert lightness').click()
-  const enabled = async () => (await d.snapshot()).boosts.map((b) => b.enabled)
-  await expect.poll(enabled).toEqual([true, false])
+  const designs = async () =>
+    (await d.snapshot()).boosts.map(({ enabled, invert }) => ({ enabled, invert }))
+  // Previewing the first design must leave the active one enabled.
+  await expect.poll(designs).toEqual([
+    { enabled: false, invert: true },
+    { enabled: true, invert: false },
+  ])
   await p.locator('.boost-editor').getByLabel('Undo', { exact: true }).click()
-  await expect.poll(enabled).toEqual([false, true])
+  await expect.poll(designs).toEqual([
+    { enabled: false, invert: false },
+    { enabled: true, invert: false },
+  ])
   await p.keyboard.press('Escape')
   await expect(p.locator('.boost-editor')).toBeHidden()
   await p.evaluate(() => window.arc.request('command', { id: 'boost' }))

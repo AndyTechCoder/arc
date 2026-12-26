@@ -238,7 +238,9 @@ With interactive Picture in Picture, the website owns the area **below** the str
 
 For `https://meet.google.com` the floating document can show a chat shortcut in the header. An isolated script watches for an available chat button or menu item by its English control label. It reports whether the control is visible and selected. Pressing the shortcut invokes that control in the meeting. It does not read or store the conversation, type text or send a message. The shortcut may be absent on different Meet layouts and languages.
 
-The controls use the main frame. A site with a custom player, a player inside another frame, or its own media API overrides may offer fewer controls. To turn off automatic Picture in Picture, open **Settings → Advanced** or use the per-site switch.
+The Mini Player and automatic video window can follow HTML media in the main document and accessible same-origin frames. Cross-origin players, custom players and sites that override media APIs may offer fewer controls. The browser respects the document’s Picture in Picture permissions policy. If the video element requests inline presentation with `disablePictureInPicture`, the browser temporarily clears that hint on the selected video while floating it. It restores the value on exit or a failed request, leaving any replacement value set by the site alone.
+
+To turn off automatic Picture in Picture, open **Settings → Advanced** or use the per-site switch on HTTPS pages. The floating window’s **Open automatically** command also saves a per-site preference. Existing per-site choices remain editable in Site Control on HTTP pages.
 
 ## Screen sharing
 

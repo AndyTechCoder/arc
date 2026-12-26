@@ -93,7 +93,7 @@ test('Developer Mode follows the hostname across ports and a restart without sha
     await developer().getByLabel('Site Settings').click()
     const card = d.page.locator('.site-card')
     await card.getByRole('switch', { name: 'Developer Mode' }).click()
-    await card.getByRole('button', { name: 'Secure', exact: true }).click()
+    await card.getByRole('button', { name: 'Insecure', exact: true }).click()
     await card.getByLabel('Notifications').selectOption('deny')
     await d.page.keyboard.press('Escape')
     await expect(developer()).toHaveCount(0)

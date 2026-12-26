@@ -48,7 +48,7 @@ export const systemSymbols = {
   siteGear: ['gearshape.fill', 12, 'medium', 13.5, 13.5],
   sitePin: ['pin.fill', 9, 'medium', 8, 10],
   siteLock: ['lock.fill', 12, 'medium', 10, 13.5],
-  siteUnlocked: ['lock.open.fill', 12, 'medium', 13, 13.5],
+  siteUnlocked: ['lock.slash.fill', 12, 'medium', 14, 14],
   siteMore: ['ellipsis', 13, 'semibold', 13, 3],
   shareTab: ['rectangle.inset.filled.and.person.filled', 12.5, 'semibold', 17.5, 11.5],
 } as const

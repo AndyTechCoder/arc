@@ -1,3 +1,4 @@
+import { openSiteCard, secureSite, serveSites } from './siteOrigin'
 import { test, expect, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 import { DatabaseSync } from 'node:sqlite'
@@ -16,16 +17,16 @@ async function exitVia(header: NonNullable<ReturnType<typeof panel>>, name: stri
   await expect.poll(() => header.isClosed()).toBe(true)
 }
 
-async function begin(d: Desktop) {
+async function begin(d: Desktop, secure = false) {
   await d.skip()
-  await d.open()
+  await d.open(secure ? await serveSites(d) : d.url)
   await d.ready('Hotel de Russie')
   return (await d.snapshot()).spaces[0].activeId
 }
-async function floating(d: Desktop) {
+async function floating(d: Desktop, address = d.url) {
   await expect.poll(() => !!panel(d)).toBe(true)
   const control = panel(d)!
-  await expect(control.locator('#host')).toHaveText(new URL(d.url).host)
+  await expect(control.locator('#host')).toHaveText(new URL(address).host)
   await expect(control.getByLabel('Close Picture in Picture')).toBeVisible()
   return control
 }
@@ -138,8 +139,8 @@ test('floating document requests check activation, dimensions and the popup deci
   await expect(p.locator('.today .tab')).toHaveCount(1)
 })
 
-async function installCall(d: Desktop) {
-  await begin(d)
+async function installCall(d: Desktop, secure = false) {
+  await begin(d, secure)
   expect(
     await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('use-fake-device-for-media-stream')),
   ).toBe(true)
@@ -209,10 +210,10 @@ test('an active call can show its interactive document on tab switch and take it
 test('an automatic call respects the site switch and does not close a manual panel on return', async ({
   desktop: d,
 }) => {
-  await installCall(d)
+  await installCall(d, true)
   await capture(d)
   const p = d.page
-  await p.getByLabel('Site Settings', { exact: true }).click()
+  await openSiteCard(d)
   const setting = p.locator('.site-card').getByRole('switch', { name: 'Automatic Picture-In-Picture' })
   await setting.click()
   await expect(setting).toHaveAttribute('aria-checked', 'false')
@@ -223,7 +224,7 @@ test('an automatic call respects the site switch and does not close a manual pan
   expect(panel(d)).toBeUndefined()
   await back(d)
   await d.guest('documentPictureInPicture.requestWindow().then(()=>true)')
-  const header = await floating(d)
+  const header = await floating(d, secureSite)
   await away(d)
   await back(d)
   await d.ready('Hotel de Russie')

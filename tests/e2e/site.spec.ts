@@ -1,3 +1,4 @@
+import { openSiteCard, serveSites } from './siteOrigin'
 import { test, expect, mod, primary, type Desktop } from './browser'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -39,7 +40,7 @@ test('Developer bar, site preferences, split controls and zoom follow the active
   const anchor = await p.locator('.sidebar .site-trigger').boundingBox()
   const box = (await card.boundingBox())!
   expect(box.width).toBe(236)
-  expect(box.height).toBe(340)
+  expect(box.height).toBe(297)
   expect(box.x + box.width / 2).toBeCloseTo(anchor!.x + anchor!.width / 2, 1)
   expect(box.y).toBeCloseTo(anchor!.y + anchor!.height + 12, 1)
   await expect(card.locator('.site-material')).toHaveAttribute('data-tip-x', '118')
@@ -51,8 +52,12 @@ test('Developer bar, site preferences, split controls and zoom follow the active
   await expect(dev).toHaveAttribute('aria-checked', 'true')
   await dev.click()
   await expect(developer).toHaveCount(0)
-  await card.getByRole('switch', { name: 'Automatic Picture-In-Picture' }).click()
-  await card.getByRole('button', { name: 'Secure', exact: true }).click()
+  await expect(card.getByRole('switch', { name: 'Automatic Picture-In-Picture' })).toHaveCount(0)
+  const insecure = card.getByRole('button', { name: 'Insecure', exact: true })
+  expect(await insecure.boundingBox()).toMatchObject({ width: 92, height: 32 })
+  await expect(insecure).toHaveCSS('color', 'rgb(204, 64, 17)')
+  await insecure.click()
+  await expect(card.locator('.site-security')).toContainText('Local connection (HTTP)')
   await card.getByLabel('Notifications').selectOption('deny')
   await card.getByLabel('Zoom In').click()
   await expect.poll(() => d.guest<number>('devicePixelRatio')).toBeGreaterThan(1)
@@ -61,8 +66,8 @@ test('Developer bar, site preferences, split controls and zoom follow the active
   expect(profile.developerHosts).toEqual({ '127.0.0.1': false })
   const prefs = profile.sites[new URL(d.url).origin]
   expect(prefs.developer).toBeUndefined()
+  expect(prefs.pictureInPicture).toBeUndefined()
   expect(prefs).toMatchObject({
-    pictureInPicture: false,
     permissions: { notifications: 'deny' },
   })
   await d.guestKey('D', [primary, 'shift'])
@@ -604,4 +609,40 @@ test('Edit carries the bitmap from its lens to the center, returns it and can un
   await expect(editor).toHaveCount(0)
   await expect(selected).toHaveAttribute('src', original)
   await expect(menu.getByLabel('Send To')).toBeFocused()
+})
+
+test('HTTPS Site Controls remember Allowed and Blocked independently and keep the switch in place', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const address = await serveSites(d)
+  const p = d.page
+  const card = p.locator('.site-card:not(.site-departure)')
+  const pip = card.getByRole('switch', { name: 'Automatic Picture-In-Picture' })
+  const check = async (url: string, value: boolean) => {
+    await d.open(url)
+    await d.ready('Hotel de Russie')
+    await openSiteCard(d)
+    await expect(card.getByRole('button', { name: 'Secure', exact: true })).toBeVisible()
+    await expect(pip).toHaveAttribute('aria-checked', String(value))
+    await expect(pip.locator('small')).toHaveText(value ? 'Allowed' : 'Blocked')
+  }
+  await check(address, true)
+  await expect.poll(() => card.boundingBox()).toMatchObject({ width: 236, height: 340 })
+  const before = await pip.boundingBox()
+  await pip.click()
+  await expect(pip).not.toBeChecked()
+  await expect(pip.locator('small')).toHaveText('Blocked')
+  await d.snap(info.outputPath('site-pip-blocked.png'))
+  expect(await pip.boundingBox()).toEqual(before)
+  await p.keyboard.press('Escape')
+  await check('https://studio.example/', true)
+  await p.keyboard.press('Escape')
+  await check(address + 'room', false)
+  await pip.click()
+  await expect(pip).toBeChecked()
+  await expect(pip.locator('small')).toHaveText('Allowed')
+  await expect
+    .poll(async () => (await d.snapshot()).profiles[0].sites[new URL(address).origin].pictureInPicture)
+    .toBe(true)
 })
