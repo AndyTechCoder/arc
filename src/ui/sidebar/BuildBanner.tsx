@@ -1,14 +1,16 @@
 import { type CSSProperties, useEffect, useState } from 'react'
-import { settings } from '../browser/actions'
+import { execute, settings } from '../browser/actions'
+import { SystemSymbol } from '../common/SystemSymbol'
 import { archivePeriod } from '../../shared/workspace'
 import { springTiming } from '../../shared/spring'
-import { Check, Heart, X } from 'lucide-react'
+import { Check, Gift, X } from 'lucide-react'
 import type { BuildNotice } from '../../shared/updates'
 import { request, useUI, notifyError, patchWorkspace, update } from '../store'
 
 const motion = {
   '--offer-open': springTiming(0.352, 0.716, 0.44),
   '--offer-close': springTiming(0.226, 0.897, 0.22),
+  '--offer-press': springTiming(0.21, 0.65, 0.24),
 } as CSSProperties
 
 export function BuildBanner() {
@@ -67,22 +69,37 @@ function BuildOffer({ notice }: { notice: BuildNotice }) {
   }
   const dismiss = (
     <button className="build-close" aria-label="Dismiss update" onClick={() => perform('dismiss')}>
-      <X size={13} strokeWidth={2.4} />
+      <SystemSymbol name="emptyFavoriteDismiss">
+        <X size={12} strokeWidth={2.35} />
+      </SystemSymbol>
     </button>
   )
   if (installed)
     return (
-      <div className="build-banner build-installed" role="status">
-        <button className="build-summary" onClick={() => perform('open')}>
-          <span className="build-heart" aria-hidden>
-            <Heart size={14} strokeWidth={1.3} fill="currentColor" />
-          </span>
-          <div>
-            <strong>Updated!</strong>
-            <small>See What’s New</small>
-          </div>
-        </button>
+      <div className="build-banner build-offer open build-installed" role="status" style={motion}>
+        <div className="build-caption">Update Complete!</div>
         {dismiss}
+        <button className="build-summary" onClick={() => perform('open')}>
+          <span aria-hidden>
+            <SystemSymbol name="buildHeart">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm0 12.2c.4-.2 4.5-2.8 4.5-5.3 0-2.7-3.1-3.4-4.5-1.4-1.4-2-4.5-1.3-4.5 1.4 0 2.5 4.1 5.1 4.5 5.3Z"
+                />
+              </svg>
+            </SystemSymbol>
+          </span>
+          <span className="truncate">See What’s New</span>
+        </button>
+        <button className="build-gift" onClick={() => execute('shareArc')}>
+          <span aria-hidden>
+            <SystemSymbol name="buildGift">
+              <Gift size={14} strokeWidth={1.6} />
+            </SystemSymbol>
+          </span>
+          <span className="truncate">Gift Arc</span>
+        </button>
       </div>
     )
   const name = notice.kind === 'available' ? 'New Arc Version Available' : 'Latest Desktop Build'
@@ -127,7 +144,9 @@ function BuildOffer({ notice }: { notice: BuildNotice }) {
           Automatic Checks
         </label>
         <button className="build-view" onClick={() => perform('open')}>
-          <span>View Build {notice.number}</span>
+          <span className="build-face">
+            <span>View Build {notice.number}</span>
+          </span>
         </button>
       </div>
       {dismiss}

@@ -23,6 +23,8 @@ export const systemSymbols = {
   libraryFilter: ['line.3.horizontal.decrease.circle', 15, 'regular', 15, 15],
   libraryBack: ['arrow.left', 16, 'medium', 14.5, 12],
   libraryGift: ['gift', 16, 'medium', 15.5, 16.5],
+  buildHeart: ['heart.circle.fill', 12, 'regular', 13, 13],
+  buildGift: ['gift', 13, 'regular', 12, 13],
   libraryRestore: ['arrow.uturn.backward', 14, 'medium', 14, 12],
   libraryTrash: ['trash', 14, 'medium', 12.5, 14.5],
   libraryMore: ['ellipsis', 14, 'medium', 13.5, 3],

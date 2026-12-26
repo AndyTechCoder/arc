@@ -746,7 +746,7 @@ The [General pane](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settin
 
 In the [later General recording](https://github.com/user-attachments/assets/24060e49-13e3-429f-9a15-1f1f63d6e2e2), the blocker card starts at (64, 287) in the 684 × 650 pt window. Its switches start at x 574 and y 342, 379 and 416. A 45 pt prompt to manage overlapping blockers brings the total height to 245 pt. The desktop build identifies common blockers by extension ID or an exact known name. Disabling the built-in blocker affects advertising and tracking rules independently of the cookie switch.
 
-The [update observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) include the installed and available states, a heart and an action opening release notes. The reference banner itself wasn’t captured. Our banner’s dimensions and animation are estimates. Because builds have no trusted automatic installer, the opt-in switch checks for published builds and the notice opens a manual review window. A newer numbered installation can show a GitHub comparison with the earlier installed commit. Source checkouts show the latest successful build without making claims about which version is newer.
+The [update observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) include the installed and available states, a heart and an action opening release notes. Later recordings provided the dimensions and motion for both the available and installed states. Because builds have no trusted automatic installer, the opt-in switch checks for published builds and the notice opens a manual review window. A newer numbered installation can show a GitHub comparison with the earlier installed commit. Source checkouts show the latest successful build without making claims about which version is newer.
 
 ### Profiles
 
@@ -1538,3 +1538,9 @@ The right alignment, 360 pt default, 240–800 pt preferred width range and 34 p
 ### 0.27.0 · Downloads requested by an extension
 
 The [download method](https://developer.chrome.com/docs/extensions/reference/api/downloads#method-download) returns a numeric transfer ID. The worker and extension page both use Chromium’s live transfer, the same Library row and the same events. This implementation accepts simple GET requests, requires a native Save dialog and limits redirects to the original origin. An empty, dedicated initiator identifies each approval. The tests request the same URL in a tab while a chooser is open, confirm that only the chosen transfer can replace the selected file, and pause and resume a partially received response from the worker’s ID.
+
+### 0.27.0 · Update Complete
+
+[The two Arc recordings in issue 2002](https://github.com/crabrowser/cra/issues/2002) put the installed card’s lower edge at the same height as the update pill. Its 80 pt surface has a 24 pt header, a 20 pt close target and two 24 pt actions with 4 pt above and below them. The heart and gift are 13 pt high. The highlight crosses the heart around 3, 7, 11 and 15 seconds. The 4 s light pass and 50%, 71% and full intensities approximate the recorded sweep and hover states. The older availability recording also shows the 232 pt action easing inward by about 3.5 pt on both sides. Only its face scales to 97%, so a press next to the edge still lands on the action.
+
+**See What’s New** opens the installed build comparison. **Gift Arc** opens the project’s existing share dialog without dismissing the card. The available action opens a build review because the app has no signed automatic installer.

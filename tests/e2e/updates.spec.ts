@@ -363,3 +363,74 @@ test('the update pill expands above the dock, and the Library shades the player 
   await p.keyboard.press('Tab')
   await expect(notice.locator('.build-close')).toBeFocused()
 })
+
+test('the update action presses inside its hit area and Update Complete keeps both links above the dock', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const notify = async (kind: 'available' | 'updated') => {
+    const win = await d.app.browserWindow(p)
+    try {
+      await win.evaluate(
+        (w, kind) => w.webContents.send('arc:notice:buildNotice', { number: 888888, kind }),
+        kind,
+      )
+    } finally {
+      await win.dispose()
+    }
+  }
+  await p.mouse.move(640, 354)
+  await notify('available')
+  const box = p.locator('.build-offer')
+  await box.hover()
+  const action = box.locator('.build-view')
+  const face = action.locator('.build-face')
+  await expect.poll(() => box.boundingBox()).toMatchObject({ height: 88 })
+  await action.hover()
+  await p.mouse.down()
+  await expect.poll(async () => (await face.boundingBox())!.width).toBeCloseTo(196 * 0.97, 1)
+  expect(await action.boundingBox()).toMatchObject({ x: 16, width: 196, height: 24, y: 550 })
+  await d.snap(info.outputPath('build-pressed.png'))
+  await p.mouse.move(640, 354)
+  await p.mouse.up()
+  await expect.poll(() => box.boundingBox()).toMatchObject({ height: 24 })
+  await notify('updated')
+  await expect(box.getByText('Update Complete!')).toBeVisible()
+  expect(await box.boundingBox()).toEqual({ x: 8, y: 502, width: 212, height: 80 })
+  const news = box.getByRole('button', { name: 'See What’s New' })
+  const gift = box.getByRole('button', { name: 'Gift Arc' })
+  const dismiss = box.getByRole('button', { name: 'Dismiss update' })
+  expect(await news.boundingBox()).toEqual({ x: 8, y: 530, width: 212, height: 24 })
+  expect(await gift.boundingBox()).toEqual({ x: 8, y: 554, width: 212, height: 24 })
+  expect(await dismiss.boundingBox()).toEqual({ x: 198, y: 504, width: 20, height: 20 })
+  const shine = await news.evaluate(
+    (el) =>
+      el
+        .getAnimations()
+        .find((a) => a instanceof CSSAnimation && a.animationName === 'build-summary-shine')
+        ?.effect?.getTiming().duration,
+  )
+  expect(shine).toBe(4000)
+  await d.snap(info.outputPath('build-complete.png'))
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await expect(p.locator('.app')).toHaveClass(/light-ink/)
+  await news.hover()
+  await expect(news).toHaveCSS('--summary-floor', '0.71')
+  await d.snap(info.outputPath('build-complete-dark.png'))
+  await dismiss.hover()
+  await expect(dismiss).toHaveCSS('opacity', '1')
+  await gift.click()
+  const dialog = p.getByRole('dialog', { name: 'Gift Arc to a Friend' })
+  await expect(dialog.getByLabel('Project link')).toHaveValue('https://github.com/AndyTechCoder/arc')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(box).toBeVisible()
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(() => news.evaluate((el) => el.getAnimations().length)).toBe(0)
+  await dismiss.click()
+  await expect(box).toHaveCount(0)
+})
