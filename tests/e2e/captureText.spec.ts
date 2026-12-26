@@ -1,7 +1,7 @@
 import { pick } from './nativeMenu'
 import { test, expect, mod, type Desktop } from './browser'
 
-async function editorOnBlue(d: Desktop) {
+async function editorOnBlue(d: Desktop, tall = false) {
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
@@ -12,9 +12,9 @@ async function editorOnBlue(d: Desktop) {
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await p.locator('.dev-toolbar').getByLabel('Capture', { exact: true }).click()
   const field = (await p.locator('.capture-field').boundingBox())!
-  await p.mouse.move(field.x + 23, field.y + 46)
+  await p.mouse.move(field.x + 23, field.y + (tall ? 6 : 46))
   await p.mouse.down()
-  await p.mouse.move(field.x + 703, field.y + 396, { steps: 6 })
+  await p.mouse.move(field.x + 703, field.y + (tall ? field.height - 6 : 396), { steps: 6 })
   await p.mouse.up()
   const menu = p.getByRole('menu', { name: 'Capture actions' })
   await menu.getByText('Edit', { exact: true }).click()
@@ -306,4 +306,39 @@ test('Capture previews a shape as an outline, traces individual strokes and neve
       ]
     }, art.width)
   expect(exported).toEqual(stroke)
+})
+
+test('drawing colors flip below a top line and leave the Capture tools clickable on a tall selection', async ({
+  desktop: d,
+}, info) => {
+  const { p, editor, art } = await editorOnBlue(d, true)
+  const bar = editor.getByRole('toolbar', { name: 'Capture tools' })
+  const colors = editor.getByRole('group', { name: 'Drawing Color' })
+  const draw = async (label: string, bottom: number) => {
+    await bar.getByLabel(label, { exact: true }).click()
+    await p.mouse.move(art.x + 36, art.y + 11)
+    await p.mouse.down()
+    await p.mouse.move(art.x + 198, art.y + bottom, { steps: 9 })
+    await p.mouse.up()
+    await expect(colors).toBeVisible()
+    await expect(colors).toBeInViewport({ ratio: 1 })
+    await expect(colors.getByRole('button')).toHaveCount(11)
+  }
+  await draw('Arrow', 14)
+  const frame = (await editor.locator('.easel-frame.arrow').boundingBox())!
+  expect((await colors.boundingBox())!.y).toBeGreaterThan(frame.y + frame.height)
+  await colors.getByLabel('Pink').click()
+  await expect(colors.getByLabel('Pink')).toHaveAttribute('aria-pressed', 'true')
+  await draw('Rectangle', art.height - 12)
+  await p.mouse.move(30, 40)
+  await d.snap(info.outputPath('capture-tall.png'))
+  const a = (await colors.boundingBox())!
+  const b = (await bar.boundingBox())!
+  expect(
+    a.y + a.height <= b.y || b.y + b.height <= a.y || a.x + a.width <= b.x || b.x + b.width <= a.x,
+    JSON.stringify({ a, b }),
+  ).toBe(true)
+  await colors.getByLabel('Pink').click()
+  await bar.getByLabel('Ellipse', { exact: true }).click()
+  await expect(colors).toHaveCount(0)
 })

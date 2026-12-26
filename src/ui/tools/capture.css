@@ -345,6 +345,16 @@
   top: -4px;
   bottom: auto;
 }
+.capture-edit-card .easel-colors:is(.right, .left) .color-tip {
+  bottom: auto;
+  transform: translateY(-50%) rotate(45deg);
+}
+.capture-edit-card .easel-colors.right .color-tip {
+  left: -4px;
+}
+.capture-edit-card .easel-colors.left .color-tip {
+  right: -4px;
+}
 .capture-edit-card .easel-colors button {
   box-shadow: inset 0 0 0 1px #ffffff35;
 }
