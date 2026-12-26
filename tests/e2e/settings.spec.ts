@@ -811,6 +811,44 @@ test('Settings retains point geometry at double backing scale in both desktop ap
         const bytes = Buffer.from(data, 'base64')
         await writeFile(info.outputPath([name.toLowerCase(), appearance, '2x.png'].join('-')), bytes)
         expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1368, 1300])
+        if (name === 'Profiles' && !dark) {
+          // A centered 24 pt cell can hide a one-pixel error in the actual
+          // symbol. Compare the three custom glyphs to the Mac reference.
+          const glyphs = await d.app.evaluate(({ nativeImage }, png) => {
+            const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
+            return [275, 611, 963].map((center) => {
+              const x = center - 26,
+                y = 70
+              const crop = image.crop({ x, y, width: 52, height: 52 }).toBitmap()
+              let ink = 0,
+                u = 0,
+                v = 0,
+                hole = 0
+              for (let i = 0; i < 52 * 52; i++) {
+                const amount = (255 - crop[i * 4 + 1]) / 127
+                if (amount < 0.082) continue
+                const px = x + (i % 52),
+                  py = y + Math.floor(i / 52)
+                ink += amount
+                u += amount * (px + 0.5)
+                v += amount * (py + 0.5)
+                if (px >= 959 && px <= 961 && py >= 86 && py <= 89) hole += amount
+              }
+              return { ink, x: u / ink, y: v / ink, hole }
+            })
+          }, data)
+          for (const [i, x, y, ink] of [
+            [0, 274.23, 96.5, 704],
+            [1, 610.87, 95.76, 669],
+            [2, 963.09, 97.97, 575],
+          ]) {
+            expect(Math.abs(glyphs[i].x - x)).toBeLessThan(0.5)
+            expect(Math.abs(glyphs[i].y - y)).toBeLessThan(0.5)
+            expect(Math.abs(glyphs[i].ink / ink - 1)).toBeLessThan(0.07)
+          }
+          // No accidental closing stroke across the open top of the icon.
+          expect(glyphs[2].hole).toBeLessThan(1)
+        }
         if (process.env.ARC_TYPE_SAMPLES === '1' && name === 'Profiles' && !dark) {
           await sampleSettingsLabels(p, session, info)
         }
