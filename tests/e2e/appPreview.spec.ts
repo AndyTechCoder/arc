@@ -189,6 +189,45 @@ function calendar() {
   )
 }
 
+test('Live Calendar drops stale cards at midnight and follows the clock back to today', async ({
+  desktop: d,
+}) => {
+  await fixture(
+    d,
+    `<div data-calendar-view data-day="Today">
+    <div data-eventid="reminder" data-all-day data-start="00:00" data-end="23:59" data-title="Reminder"><a href="${meetingLink}">Join</a></div>
+    <div data-event-id="visit" data-all-day="false" aria-label="11 a.m. to 1, Lunch">Lunch</div>
+    <div data-eventid="train"><time datetime="16:00">4</time><time datetime="16:30">4:30</time><span data-event-title>Train</span></div>
+  </div>`,
+  )
+  const p = d.page
+  const morning = new Date().setHours(10, 45, 0, 0)
+  await p.clock.setFixedTime(morning)
+  await enable(d, 'Google Calendar')
+  const tile = await pin(d, calendarHome)
+  const countdown = tile.locator('.calendar-countdown')
+  await expect(countdown).toHaveText('15m')
+  await tile.hover()
+  const card = p.getByRole('dialog', { name: 'Google Calendar Preview' })
+  await expect(card).toContainText('Lunch')
+  await expect(card).toContainText('Train')
+  await expect(card).not.toContainText('Reminder')
+  await expect(p.getByRole('button', { name: 'Join Meeting', exact: true })).toHaveCount(0)
+  // The service stays on today's date as the local display crosses midnight.
+  // Show no events from yesterday, then re-read the changed page on return.
+  await p.clock.setFixedTime(new Date(morning).setHours(24, 0))
+  await expect(card.locator('.calendar-now')).toHaveAttribute('aria-label', /Now, 12:00\sAM/)
+  await expect(card.locator('.calendar-block')).toHaveCount(0)
+  await expect(countdown).toHaveCount(0)
+  await d.guest(
+    "document.querySelector('[data-event-title]').textContent = 'Return'",
+    '.page-frame.sleep webview',
+  )
+  await p.clock.setFixedTime(morning)
+  await expect(card).toContainText('Return')
+  await expect(countdown).toHaveText('15m')
+})
+
 test('Live Calendar anchors to the hour, refreshes on request and respects per-Favorite settings', async ({
   desktop: d,
 }, info) => {

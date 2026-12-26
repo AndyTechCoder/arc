@@ -20,9 +20,11 @@ type Entry = CalendarResult & { key: string; updated: number }
 const cards = new Map<string, Entry>()
 const pending = new Map<string, { key: string; job: Promise<void> }>()
 const listeners = new Set<() => void>()
-let clock = 0
+let clock = { now: Date.now() }
 function notify() {
-  clock = Math.max(clock + 1, Date.now())
+  // An immutable snapshot allows a refresh in the same millisecond and
+  // follows the system clock when it moves backwards.
+  clock = { now: Date.now() }
   for (const listener of listeners) listener()
 }
 function subscribe(listener: () => void) {
@@ -47,6 +49,9 @@ function target(s: BrowserState, id: string) {
       s.spaceId,
       id,
       page.id,
+      // Invalidate both completed and in-flight reads at local midnight,
+      // including when the computer wakes in a different time zone.
+      new Date().setHours(0, 0, 0, 0),
       source.base,
       page.url,
       status?.guestId,
@@ -70,12 +75,7 @@ export async function refreshCalendar(id: string, age = 0) {
   if (!item || !s.focused) return
   const { key, profileId } = item
   const data = cached(id)
-  if (
-    data &&
-    Date.now() - data.updated < age &&
-    new Date(data.updated).toDateString() === new Date().toDateString()
-  )
-    return
+  if (data && Date.now() >= data.updated && Date.now() - data.updated < age) return
   const old = pending.get(id)
   if (old?.key === key) return old.job
   const job = request('calendarPreview', { id, profileId })
@@ -142,10 +142,13 @@ export function useLiveCalendars() {
     )
       return
     let last = 0
+    let day = 0
     const timer = window.setInterval(() => {
       const now = Date.now()
-      if (now - last >= 15000) {
+      const today = new Date(now).setHours(0, 0, 0, 0)
+      if (now < last || now - last >= 15000 || today !== day) {
         last = now
+        day = today
         sync()
       }
       if (cards.size) notify()
@@ -155,7 +158,7 @@ export function useLiveCalendars() {
 }
 
 function useClock() {
-  return useSyncExternalStore(subscribe, () => clock) || Date.now()
+  return useSyncExternalStore(subscribe, () => clock).now
 }
 export function useCalendar(id: string) {
   const now = useClock()

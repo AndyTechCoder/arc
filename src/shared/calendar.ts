@@ -5,6 +5,7 @@ export interface CalendarRow {
   start?: string
   end?: string
   day?: string
+  allDay?: boolean
   title?: string
   label?: string
   status?: string
@@ -99,10 +100,10 @@ function parseDay(value: string, now: number) {
     const n = Number(value)
     return dayNumber(n >> 9, (n >> 5) & 15, n & 31)
   }
-  const us = value.match(
-    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(20\d\d))?/i,
+  const date = value.match(
+    /(?:\b(\d{1,2})(?:st|nd|rd|th)?\s+)?\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?(?:\s+(\d{1,2})(?:st|nd|rd|th)?\b)?(?:,?\s+(20\d\d))?/i,
   )
-  if (us) {
+  if (date && (date[1] || date[3])) {
     const m = [
       'jan',
       'feb',
@@ -116,8 +117,8 @@ function parseDay(value: string, now: number) {
       'oct',
       'nov',
       'dec',
-    ].indexOf(us[1].slice(0, 3).toLowerCase())
-    return dayNumber(Number(us[3]) || new Date(now).getFullYear(), m, +us[2])
+    ].indexOf(date[2].slice(0, 3).toLowerCase())
+    return dayNumber(Number(date[4]) || new Date(now).getFullYear(), m, +(date[1] || date[3]))
   }
   if (/\btoday\b/i.test(value)) return new Date(now).setHours(0, 0, 0, 0)
   return undefined
@@ -126,35 +127,56 @@ function parseDay(value: string, now: number) {
 function clock(hour: string, minutes: string | undefined, am: string | undefined) {
   let h = Number(hour)
   if (h > 23 || (am && (h > 12 || h < 1))) return
-  if (am) h = (h % 12) + (am.toLowerCase() === 'pm' ? 12 : 0)
+  if (am) h = (h % 12) + (am[0].toLowerCase() === 'p' ? 12 : 0)
   return h * 60 + Number(minutes || 0)
 }
-function time(value: string | undefined, day: number | undefined) {
+
+function timestamp(value?: string) {
   if (!value) return
   if (/^\d{10}$/.test(value)) return Number(value) * 1000
   if (/^\d{13}$/.test(value)) return Number(value)
   if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value)) return Date.parse(value)
-  const match = value.match(/^(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?$/i)
-  if (day === undefined || !match) return
-  const mins = clock(match[1], match[2], match[3])
-  return mins === undefined ? undefined : new Date(day).setMinutes(mins)
+  return undefined
 }
+
+function clockMinutes(value?: string) {
+  const match = value?.trim().match(/^(\d{1,2})(?:[:.h]([0-5]\d)(?::[0-5]\d)?)?\s*([ap]\.?m\.?)?$/i)
+  if (!match) return
+  return clock(match[1], match[2], match[3])
+}
+
+function atMinute(day: number, minutes: number, start?: number) {
+  const time = new Date(day).setMinutes(minutes)
+  // Clock-only end times roll into the next local day. Explicit timestamps
+  // are authoritative, including on days with 23 or 25 hours.
+  return start !== undefined && time < start ? new Date(day).setMinutes(minutes + 1440) : time
+}
+
 function times(row: CalendarRow, label: string, now: number) {
-  const day = parseDay(row.day ?? '', now) ?? parseDay(label, now)
-  let start = time(row.start, day)
-  let end = time(row.end, day)
+  let start = timestamp(row.start)
+  let end = timestamp(row.end)
+  const day =
+    start !== undefined
+      ? new Date(start).setHours(0, 0, 0, 0)
+      : (parseDay(row.day ?? '', now) ?? parseDay(label, now))
+  if (day === undefined) return
+  let from = clockMinutes(row.start)
+  let to = clockMinutes(row.end)
   let title = row.title
+  // A date before the time (e.g. 2026-03-08) must not consume the match.
   const span = label.match(
-    /\b(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?\s*(?:to|until|[-–—])\s*(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?\b/i,
+    /(?<![\w:.-])(\d{1,2})(?:[:.h]([0-5]\d))?\s*([ap]\.?m\.?)?\s*(?:to|until|[-–—])\s*(\d{1,2})(?:[:.h]([0-5]\d))?\s*([ap]\.?m\.?)?(?!\w)/i,
   )
-  if (span && day !== undefined && (span[2] || span[3] || span[5] || span[6])) {
-    let from = clock(span[1], span[2], span[3] || span[6])
-    const to = clock(span[4], span[5], span[6] || span[3])
-    if (from !== undefined && to !== undefined) {
-      if (!span[3] && span[6] && from > to) from = (from + 720) % 1440
-      start ??= new Date(day).setMinutes(from)
-      end ??= new Date(day).setMinutes(to < from ? to + 1440 : to)
+  if (span && (span[2] || span[3] || span[5] || span[6])) {
+    let a = clock(span[1], span[2], span[3] || span[6])
+    let b = clock(span[4], span[5], span[6] || span[3])
+    // Shared AM/PM markers can straddle noon or midnight in either direction.
+    if (a !== undefined && b !== undefined && a > b) {
+      if (!span[3] && span[6]) a = (a + 720) % 1440
+      if (span[3] && !span[6]) b = (b + 720) % 1440
     }
+    from ??= a
+    to ??= b
     const after = label
       .slice(span.index! + span[0].length)
       .replace(/^[ ,.:–—-]+/, '')
@@ -162,13 +184,16 @@ function times(row: CalendarRow, label: string, now: number) {
     const before = label.slice(0, span.index).replace(/[, ]+$/, '')
     title ||= after && !parseDay(after, now) ? after : before
   }
+  if (from !== undefined) start ??= atMinute(day, from)
+  if (to !== undefined) end ??= atMinute(day, to, start)
   if (
     start === undefined ||
     end === undefined ||
     !Number.isFinite(start) ||
     !Number.isFinite(end) ||
     end <= start ||
-    end - start >= 24 * hour
+    end - start >= 24 * hour ||
+    (start === day && end === new Date(day).setHours(24))
   )
     return
   return { start, end, title }
@@ -204,6 +229,7 @@ export function calendarEvents(
   const tomorrow = new Date(now).setHours(24, 0, 0, 0)
   const known = new Map<string, CalendarEvent>()
   for (const row of rows.slice(0, 600)) {
+    if (row.allDay) continue
     const label = clean((row.label || '').slice(0, 1200))
     const status = row.status || label
     if (/\b(?:declined|cancelled|canceled|not attending|all[- ]day)\b/i.test(status + ' ' + label))
@@ -264,20 +290,23 @@ export function hourLabel(date: Date) {
   return (date.getHours() % 12 || 12) + (date.getHours() >= 12 ? ' PM' : ' AM')
 }
 
-export function eventLanes(events: CalendarEvent[]) {
+export function eventLanes(events: CalendarEvent[], first = -Infinity) {
   // An overlap chain keeps a stable column width until every event in that
   // chain has ended. A short meeting still gets a readable, clickable row.
   const groups: { event: CalendarEvent; lane: number; columns: number; height: number }[][] = []
-  let edge = 0
+  let edge = -Infinity
   let ends: number[] = []
   for (const event of [...events].sort((a, b) => a.start - b.start || b.end - a.end)) {
-    const height = Math.max(17, ((event.end - event.start) * 42) / hour - 1)
-    const until = event.start + ((height + 1) * hour) / 42
-    if (event.start >= edge) {
+    if (event.end <= first) continue
+    // An event clipped by midnight still needs its full hit area in the day.
+    const start = Math.max(first, event.start)
+    const height = Math.max(17, ((event.end - start) * 42) / hour - 1)
+    const until = start + ((height + 1) * hour) / 42
+    if (start >= edge) {
       groups.push([])
       ends = []
     }
-    const lane = ends.findIndex((until) => until <= event.start)
+    const lane = ends.findIndex((until) => until <= start)
     const col = lane === -1 ? ends.length : lane
     ends[col] = until
     groups.at(-1)!.push({ event, lane: col, columns: 0, height })

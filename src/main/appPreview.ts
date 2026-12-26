@@ -176,7 +176,7 @@ function readCalendar(): CalendarRow[] | undefined {
     const end = ds.end || ds.endTime || ds.eventEnd || clock[1]?.getAttribute('datetime')
     if (
       !(start && end) &&
-      (!label || !/\d\s*(?::\d\d)?\s*(?:[ap]m)?\s*(?:to|until|[-–—])\s*\d/i.test(label))
+      (!label || !/\d\s*(?:[:.h]\d\d)?\s*(?:[ap]\.?m\.?)?\s*(?:to|until|[-–—])\s*\d/i.test(label))
     )
       continue
     const title =
@@ -204,6 +204,9 @@ function readCalendar(): CalendarRow[] | undefined {
       start: start?.slice(0, 50),
       end: end?.slice(0, 50),
       day: (date?.date || date?.datekey || date?.day)?.slice(0, 50),
+      allDay: [ds.allDay, ds.allday, ds.isAllDay].some(
+        (v) => v !== undefined && /^(?:true|1)?$/i.test(v),
+      ),
       id: (ds.eventid || ds.eventId || ds.itemid)?.slice(0, 768),
       status: (ds.responseStatus || ds.status)?.slice(0, 64),
       title: title?.slice(0, 200),
