@@ -571,6 +571,56 @@ test('Boost grows from the middle right, Code widens left and Back takes the sho
   await expect(panel).toHaveCount(0)
 })
 
+test('Boost sliders activate the resting wheel and preserve the original saturation at 100', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`(() => {
+    const swatch = document.createElement('span')
+    swatch.id = 'advanced-swatch'
+    swatch.style.cssText = 'background:white;color:black'
+    swatch.textContent='Black and white'
+    document.body.append(swatch)
+  })()`)
+  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await p.getByRole('button', { name: 'New Boost' }).click()
+  const panel = p.locator('.boost-editor')
+  const paint = () =>
+    d.guest(`(() => {
+    const s = getComputedStyle(document.getElementById('advanced-swatch'))
+    return [s.color,s.backgroundColor]
+  })()`)
+  const untouched = ['rgb(0, 0, 0)', 'rgb(255, 255, 255)']
+  await expect.poll(paint).toEqual(untouched)
+  await panel.getByLabel('Advanced color controls').click()
+  const slider = (name: string) => panel.getByRole('slider', { name, exact: true })
+  const [contrast, brightness, saturation] = ['Contrast', 'Brightness', 'Original Saturation'].map(
+    slider,
+  )
+  for (const entry of [contrast, brightness, saturation]) {
+    await expect(entry).toHaveValue('50')
+    await expect(entry).toHaveAttribute('max', '100')
+  }
+  await contrast.press('End')
+  await expect(panel.locator('.boost-wheel')).toHaveClass(/tinted/)
+  await expect
+    .poll(async () => (await d.snapshot()).boosts[0])
+    .toMatchObject({ hue: 0, strength: 40 / 56, contrast: 200 })
+  await expect.poll(paint).toEqual(untouched)
+  await brightness.press('Home')
+  await expect.poll(paint).toEqual(['rgb(0, 0, 0)', 'rgb(221, 187, 187)'])
+  await saturation.press('End')
+  await expect.poll(paint).toEqual(['rgb(0, 0, 0)', 'rgb(204, 204, 204)'])
+  await p.keyboard.press('Escape')
+  await panel.getByLabel('Undo').click()
+  await expect.poll(paint).toEqual(['rgb(0, 0, 0)', 'rgb(221, 187, 187)'])
+  await panel.getByLabel('Reset to original colors').click()
+  await expect.poll(paint).toEqual(untouched)
+})
+
 test('Boost wheel orbits, gesture-level undo, redo and panel dragging stay local to the editor', async ({
   desktop: d,
 }, info) => {

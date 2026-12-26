@@ -38,7 +38,8 @@ function DesignDetails({ look: d }: { look: BoostCard['design'] }) {
           </p>
         )}
         <p>
-          Brightness {d.brightness}% · Contrast {d.contrast}% · Saturation {d.saturation}%
+          Brightness {Math.round(d.brightness / 2)}% · Contrast {Math.round(d.contrast / 2)}% · Original
+          Saturation {Math.round(d.saturation / 2)}%
         </p>
         {!!d.hidden.length && (
           <>

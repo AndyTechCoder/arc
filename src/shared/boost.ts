@@ -7,6 +7,9 @@ export function activeBoost(data: Workspace, profileId: string | undefined, url:
   return data.boosts.find((b) => b.profileId === profileId && b.host === host && b.enabled)
 }
 
+// Arc's resting color handle sits 40 pt from the center of a 56 pt radius.
+export const restingStrength = 40 / 56
+
 export type Tint = Pick<
   Boost,
   'hue' | 'darkOffset' | 'brightness' | 'saturation' | 'contrast' | 'strength' | 'invert'
@@ -42,12 +45,20 @@ export function tintColor(css: string, tint: Tint) {
   let s = sat,
     h = angle * 60
   if (tint.strength !== undefined) {
-    const ps = 0.5 * Math.pow(clamp(tint.strength), 1.2)
+    // Arc mixes the source and wheel in HSL. The 0–100 sliders use
+    // twice their display value in existing workspaces and shared cards.
+    const strength = Math.pow(clamp(tint.strength), 1.2)
+    const preserve = clamp(tint.saturation / 200)
+    const compress = strength * (1 - clamp(tint.contrast / 200))
+    const shift = 0.4 * (clamp(tint.brightness / 200) - 0.5)
     h = tint.hue + (tint.darkOffset ?? 45) * (1 - l)
-    s = clamp(ps + (0.5 * sat * tint.saturation) / 100)
-    l = 0.4 * ps + (1 - 0.6 * ps) * l
-  } else s = clamp((s * tint.saturation) / 100)
-  l = clamp(((((l - 0.5) * tint.contrast) / 100 + 0.5) * tint.brightness) / 100)
+    s = strength * (1 - preserve) + sat * preserve
+    l = clamp(0.4 * compress + shift + (1 - 0.6 * compress) * l)
+  } else {
+    // Older saved designs could adjust a page without switching on the wheel.
+    s = clamp((s * tint.saturation) / 100)
+    l = clamp(((((l - 0.5) * tint.contrast) / 100 + 0.5) * tint.brightness) / 100)
+  }
   return 'hsl(' + h + ' ' + s * 100 + '% ' + l * 100 + '% / ' + a + ')'
 }
 

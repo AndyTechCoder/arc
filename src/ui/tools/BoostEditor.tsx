@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
-import { boostFonts as fonts, boostSizes as sizes } from '../../shared/boost'
+import { boostFonts as fonts, boostSizes as sizes, restingStrength } from '../../shared/boost'
 import { useBoostHistory } from './boostHistory'
 import { hostOf } from '../../shared/urls'
 import { clamp } from '../../shared/colors'
@@ -266,12 +266,24 @@ export function BoostEditor({ id }: { id: string }) {
                         type="range"
                         aria-label={title}
                         min={0}
-                        max={200}
-                        value={b[key]}
+                        max={100}
+                        value={b[key] / 2}
                         onDoubleClick={() => edit({ [key]: 100 })}
                         onPointerDown={startGesture}
                         onKeyDown={startGesture}
-                        onChange={(e) => edit({ [key]: Number(e.target.value) }, false)}
+                        onChange={(e) =>
+                          edit(
+                            {
+                              ...(b.strength === undefined && {
+                                hue: 0,
+                                darkOffset: undefined,
+                                strength: restingStrength,
+                              }),
+                              [key]: 2 * Number(e.target.value),
+                            },
+                            false,
+                          )
+                        }
                         style={{
                           background:
                             'linear-gradient(to right,#b5b5b6 ' +

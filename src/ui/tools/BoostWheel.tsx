@@ -1,4 +1,5 @@
 import { useRef, type PointerEvent } from 'react'
+import { restingStrength } from '../../shared/boost'
 import { clamp } from '../../shared/colors'
 import type { Boost } from '../../shared/types'
 
@@ -20,7 +21,7 @@ export function BoostWheel({
   const holding = useRef<string | undefined>(undefined)
   const strength = b.strength
   const has = strength !== undefined
-  const r = has ? 56 * strength : 40
+  const r = 56 * (strength ?? restingStrength)
   const hue = has ? b.hue : 0
   const offset = has ? (b.darkOffset ?? 45) : 45
   const a = toPoint(hue, r),
@@ -32,7 +33,7 @@ export function BoostWheel({
     const angle = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
     if (holding.current === 'dark') {
       const delta = ((angle - hue + 540) % 360) - 180
-      edit({ darkOffset: delta, strength: strength ?? 40 / 56 }, false)
+      edit({ darkOffset: delta, strength: strength ?? restingStrength }, false)
     } else edit({ hue: angle, strength: clamp(Math.hypot(x, y) / 56) }, false)
   }
   function begin(e: PointerEvent) {
@@ -83,9 +84,11 @@ export function BoostWheel({
         }}
         onKeyDown={(e) => {
           const n = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
-          if (n) edit({ hue: (hue + n * 5 + 360) % 360, strength: strength ?? 0.6 })
+          if (n) edit({ hue: (hue + n * 5 + 360) % 360, strength: strength ?? restingStrength })
           else if (e.key === 'ArrowUp' || e.key === 'ArrowDown')
-            edit({ strength: clamp((strength ?? 0.6) + (e.key === 'ArrowUp' ? 0.05 : -0.05)) })
+            edit({
+              strength: clamp((strength ?? restingStrength) + (e.key === 'ArrowUp' ? 0.05 : -0.05)),
+            })
         }}
       />
       <button
@@ -99,7 +102,10 @@ export function BoostWheel({
         }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
-            edit({ darkOffset: offset + (e.key === 'ArrowLeft' ? -5 : 5), strength: strength ?? 0.6 })
+            edit({
+              darkOffset: offset + (e.key === 'ArrowLeft' ? -5 : 5),
+              strength: strength ?? restingStrength,
+            })
         }}
       />
     </div>
