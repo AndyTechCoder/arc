@@ -435,6 +435,12 @@ test('cancelling a swipe dismissal of Peek preserves the unsent draft', async ({
   await d.ready('Hotel de Russie')
 })
 
+// The Profile warning precedes the site's independent leave decision.
+async function confirmWork(d: Desktop) {
+  const prompt = d.page.getByRole('dialog', { name: 'Move tab to Work?' })
+  await prompt.getByRole('button', { name: 'Move it' }).click()
+}
+
 test('a Little Arc move to another Profile can be cancelled and never takes cookies or forms across', async ({
   desktop: d,
 }) => {
@@ -452,6 +458,7 @@ test('a Little Arc move to another Profile can be cancelled and never takes cook
   async function work() {
     await little.getByLabel('Choose Space').click()
     await little.locator('.open-in-menu button').filter({ hasText: 'Work' }).click()
+    await confirmWork(d)
   }
   await work()
   await verify(d, 1)
@@ -493,8 +500,13 @@ test('a Blank Window asks before discarding a draft and keeps the new Profile in
   await d.guest('document.cookie="signed=yes"')
   await answer(d, [0, 1])
   await draft(d)
-  const move = () =>
-    blank.evaluate((spaceId) => window.arc.request('transferTabs', { spaceId }), work.id)
+  const move = async () => {
+    const [result] = await Promise.all([
+      blank.evaluate((spaceId) => window.arc.request('transferTabs', { spaceId }), work.id),
+      confirmWork(d),
+    ])
+    return result
+  }
   expect(await move()).toBe(false)
   await verify(d, 1)
   expect(await d.guest('document.cookie')).toBe('signed=yes')
@@ -643,6 +655,7 @@ test('dragging a Library row across Profiles consults the live document before m
     await p.mouse.down()
     await p.mouse.move(to.x + 60, to.y + 24, { steps: 12 })
     await p.mouse.up()
+    await confirmWork(d)
   }
   await move()
   await expect.poll(async () => (await questions(d)).length).toBe(1)

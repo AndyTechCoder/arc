@@ -65,8 +65,9 @@ test('native Little Arc close archives its latest location exactly once, promoti
     const wait = d.app.waitForEvent('window')
     await main.keyboard.press(mod + '+Alt+n')
     const page = await wait
-    await expect(page.locator('.little-toolbar')).toBeVisible()
+    await expect(page.locator('.little-search')).toBeVisible()
     await typeURL(page, d.url)
+    await expect(page.locator('.little-toolbar')).toBeVisible()
     d.page = page
     await d.ready('Hotel de Russie')
     return page
