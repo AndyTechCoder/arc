@@ -2,7 +2,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } fro
 import { ArrowLeft, Menu, Search, X } from 'lucide-react'
 import type { Page } from '../../shared/types'
 import { watchHistorySwipe } from '../../shared/historySwipe'
-import { swipeHistory } from '../browser/historySwipe'
+import { swipeHistory, windowHistoryPhases } from '../browser/historySwipe'
 import { AppMark } from '../common/Icons'
 import { get, useUI } from '../store'
 
@@ -33,7 +33,7 @@ export function useWebUI(page: Page, breakpoint: number, blocked = false, before
       () =>
         !!surface.closest('.page-frame.visible') && !get().panel && !surface.querySelector('.ws-shade'),
       (distance, released) => swipeHistory(page.id, distance, released, surface),
-      (notify) => window.arc.on('scrollPhase', notify),
+      windowHistoryPhases,
     )
   }, [page.id, page.url, drawer, reload, blocked])
   useLayoutEffect(() => {

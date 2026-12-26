@@ -144,6 +144,8 @@ A visit already present at the same address and millisecond is skipped. The impo
 
 The preview expires after ten minutes. The source is limited to a 1 GB regular file, two million matching records, one million distinct visits and 64 MB of title and address text. Stop or dismiss the import to cancel subsequent batches. Visits already added remain available until you delete them or clear History.
 
+On Mac, Back and Forward gestures use local AppKit events from the active window. The browser keeps a two-finger gesture in memory to measure movement. Only a completion fraction or cancellation reaches the browser interface and the isolated page helper. The positions are neither saved nor sent to sites.
+
 ## Mac automation
 
 Apps that macOS allows to send Apple Events to Arc Rebuilt can inspect regular windows, titles and URLs and control tabs. The browser withholds Incognito tab and Space details. The optional **Allow JavaScript from Apple Events** switch applies only to this launch and requires a separate confirmation. It lets authorized apps read and change the selected website using JavaScript. A website may be signed in. Review [script permissions](applescript.md#permissions-and-limits) before enabling it.

@@ -24,7 +24,7 @@ import {
 import { pageFor } from '../../shared/workspace'
 import { addressMenu, QuoteButton, BlockedPopups } from './Toolbar'
 import { openBar, promote, guestAction } from './navigation'
-import { swipeHistory } from './historySwipe'
+import { swipeHistory, windowHistoryPhases } from './historySwipe'
 import { closePanel, copyPages } from './actions'
 import { openControl } from './site'
 
@@ -185,7 +185,7 @@ export function LittleToolbar() {
       bar.current,
       () => true,
       (distance, released) => swipeHistory(id, distance, released),
-      (notify) => window.arc.on('scrollPhase', notify),
+      windowHistoryPhases,
     )
   }, [id])
   const shortcut = shortcutText(keyFor('moveHere', state.data.settings.shortcuts, isMac()), isMac())

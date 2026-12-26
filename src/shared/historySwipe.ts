@@ -1,7 +1,7 @@
 import type { Events } from './bridge'
 
-type Phase = Events['scrollPhase']
-type Phases = (notify: (phase: Phase) => void) => () => void
+export type HistoryPhase = Events['scrollPhase'] | Events['historyTravel']
+type Phases = (notify: (phase: HistoryPhase) => void) => () => void
 
 // Chromium reports continuous horizontal trackpad movement in CSS pixels.
 // Keep the entire gesture with its initial target (including momentum).
@@ -28,23 +28,37 @@ export function watchHistorySwipe(
 ) {
   let last = -Infinity
   let distance = 0
+  let wheel = 0
+  let direction = 0
+  let travel: number | undefined
   let blocked = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let href = ''
   let touching = false
   let momentum = false
+  function present() {
+    // The first trusted wheel chooses the page and direction. Physical
+    // travel can refine its progress but can never start a gesture, change
+    // panes or turn a retreat through zero into the opposite navigation.
+    const delta = travel === undefined ? wheel : travel * historyDistance
+    distance = direction * delta > 0 ? delta : 0
+    report(distance, false)
+  }
+  function stop() {
+    direction = wheel = distance = 0
+    travel = undefined
+    blocked = true
+  }
   function cancel() {
     if (!touching && !momentum) clearTimeout(timer)
     if (distance) report(0, true)
-    distance = 0
-    blocked = true
+    stop()
   }
   function finish() {
     clearTimeout(timer)
     if (!available() || href !== location.href) return cancel()
     if (distance) report(distance, true)
-    blocked = true
-    distance = 0
+    stop()
   }
   function reset() {
     touching = momentum = false
@@ -54,6 +68,16 @@ export function watchHistorySwipe(
   // A phase may reach this renderer a frame after the first wheel delta.
   // Retain that delta. A missing release should never navigate a page.
   const off = phases((phase) => {
+    if (typeof phase !== 'string') {
+      if (!touching || momentum || blocked) return
+      if (phase === null || !Number.isFinite(phase) || Math.abs(phase) > 1) return cancel()
+      travel = phase
+      if (direction) {
+        if (!available() || href !== location.href) return cancel()
+        present()
+      }
+      return
+    }
     clearTimeout(timer)
     if (phase === 'begin') {
       if (touching) cancel()
@@ -78,18 +102,19 @@ export function watchHistorySwipe(
       return
     }
     if (!touching && e.timeStamp - last > 180) {
-      if (distance) cancel()
+      if (direction) cancel()
       blocked = false
     }
     last = e.timeStamp
     if (blocked) return
     if (!canSwipe(e) || !available()) return cancel()
-    if (!distance) {
+    if (!direction) {
       if (!e.deltaX || Math.abs(e.deltaY) * 1.5 > Math.abs(e.deltaX) || handlesScroll(e)) return cancel()
       href = location.href
-    } else if (href !== location.href || Math.abs(e.deltaY) > Math.abs(distance) + 8) return cancel()
-    distance += e.deltaX
-    report(distance, false)
+      direction = Math.sign(e.deltaX)
+    } else if (href !== location.href || Math.abs(e.deltaY) > Math.abs(wheel) + 8) return cancel()
+    wheel += e.deltaX
+    present()
     clearTimeout(timer)
     timer = touching ? setTimeout(reset, 10_000) : setTimeout(finish, 86)
   }

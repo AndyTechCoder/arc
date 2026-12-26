@@ -625,6 +625,12 @@ if (!testing && !app.requestSingleInstanceLock()) {
       updateDock(open)
       installAppleEvents(open, !!testing)
       appKit?.scrollPhases((code, x, y, time, amount, id) => {
+        if (code === 16 && amount !== undefined) {
+          const active = focusedHost()
+          const owner = active && windows.get(active.webContents.id)
+          if (owner?.ready) scrollPhase(owner, Math.abs(amount) <= 1 ? amount : null)
+          return
+        }
         if (code === 13 || code === 14 || code === 15) {
           if (id) moveDocumentPanel(id, code, x ?? 0, y ?? 0, amount ?? 0)
           return
