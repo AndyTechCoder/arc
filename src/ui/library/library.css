@@ -873,8 +873,41 @@
   width: 100%;
   font-size: 13.5px;
 }
-.manager-item:hover {
-  background: rgb(var(--rgb) / 0.08);
+.manager-entry {
+  position: relative;
+}
+.manager-close {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--curve-6);
+  corner-shape: var(--continuous);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    background-color 100ms,
+    opacity 100ms;
+}
+.manager:not(.lifting)
+  .manager-entry:has(> :is(.manager-item, .manager-close):is(:hover, :focus-visible)) {
+  > .manager-item {
+    background: rgb(var(--rgb) / 0.08);
+  }
+  > .manager-item:has(+ .manager-close) {
+    padding-right: 35px;
+  }
+  > .manager-close {
+    opacity: 0.6;
+    pointer-events: auto;
+  }
+  > .manager-close:is(:hover, :focus-visible) {
+    opacity: 1;
+    background: rgb(var(--rgb) / 0.09);
+  }
 }
 .manager-card footer {
   height: 44px;
@@ -903,9 +936,6 @@
 .manager.lifting,
 .manager.lifting * {
   cursor: grabbing;
-}
-.manager.lifting .manager-item:hover {
-  background: transparent;
 }
 .manager-lift,
 .manager-lift * {

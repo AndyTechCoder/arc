@@ -964,6 +964,47 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
   return closeConfirmed(ids, spaceId, remove, clearing, returnTo)
 }
 
+// A card belongs to its own Space. Recheck both the row and its action
+// after any leave prompt, including a change from Close to Remove Pin.
+export function cardCloseAction(item: Tab, zone: Position['zone'], selected?: ID) {
+  if (zone === 'today') return 'archive'
+  const page = activePage(item)
+  const away = item.pages.length === 1 && page.home && page.url !== page.home.url
+  return selected === item.id || away ? 'keep' : 'remove'
+}
+
+export async function closeCardTab(id: ID, pos: Position) {
+  const start = get()
+  const original = tabById(start.data, id)
+  const owner = current({ ...start, spaceId: pos.spaceId })
+  if (!original || owner.space.id !== pos.spaceId || start.library !== 'spaces') return
+  const action = cardCloseAction(original, pos.zone, owner.tab?.id)
+  if (!(await canCloseTabs([id]))) return
+  const s = get()
+  if (s.library !== 'spaces' || s.spaceId !== start.spaceId) return
+  const at = locate(s.data, id, pos.spaceId)
+  const now = tabById(s.data, id)
+  const { space, tab } = current({ ...s, spaceId: pos.spaceId })
+  if (
+    !now ||
+    at?.spaceId !== pos.spaceId ||
+    at.folderId !== pos.folderId ||
+    at.zone !== pos.zone ||
+    space.profileId !== owner.space.profileId ||
+    cardCloseAction(now, at.zone, tab?.id) !== action ||
+    !sameTabPages(original, now)
+  )
+    return
+  closeConfirmed([id], pos.spaceId, action === 'remove', false, undefined, true)
+}
+
+function sameTabPages(before: Tab, now: Tab) {
+  return (
+    before.pages.length === now.pages.length &&
+    before.pages.every((page, i) => page.id === now.pages[i].id && page.url === now.pages[i].url)
+  )
+}
+
 const pendingClear = new Set<ID>()
 
 // Clear on a Space card targets that Space even when it isn't the one
@@ -993,12 +1034,7 @@ export async function clearToday(spaceId: ID, card = false) {
       if (keep.has(id) || !listed.has(id)) return false
       const before = tabById(start.data, id)
       const now = tabById(s.data, id)
-      return (
-        before &&
-        now &&
-        before.pages.length === now.pages.length &&
-        before.pages.every((page, i) => page.id === now.pages[i].id && page.url === now.pages[i].url)
-      )
+      return before && now && sameTabPages(before, now)
     })
   }
   try {
@@ -1040,7 +1076,7 @@ function closeConfirmed(
     (s) => {
       // A revision conflict can replay this edit on a newer sidebar. A
       // confirmed batch must never follow a tab into a different Space.
-      if (clearing && get().data !== confirmedData) return
+      if ((clearing || card) && get().data !== confirmedData) return
       const { tab, space, profile } = current(s)
       if (tab && ids.includes(tab.id) && !remove && !clearing && activePage(tab).home) {
         const pages = tab.pages.map((p) => ({ ...p, home: p.home ? { ...p.home } : undefined }))
@@ -1098,10 +1134,14 @@ function closeConfirmed(
         s.editing = undefined
         if (s.panel?.kind !== 'switcher') hidePanel(s)
       }
-      if (!card && active && (!s.data.items[active] || ids.includes(active))) {
+      if (card && s.spaceId !== spaceId && ids.includes(s.selected[spaceId] ?? '')) {
+        s.selected[spaceId] = spaceById(s.data, spaceId).activeId
+      }
+      if ((!card || !clearing) && active && (!s.data.items[active] || ids.includes(active))) {
         if (fallback === null) space.activeId = null
         const next = fallback && s.data.items[fallback] ? fallback : space.activeId
         selectInWindow(s, next)
+        if (card) s.library = 'spaces'
         if (next) selectTab(s.data, next, spaceId)
       }
       s.mru = s.mru.filter((id) => !affected.has(id))

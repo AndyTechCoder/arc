@@ -660,3 +660,32 @@ test('dragging a Library row across Profiles consults the live document before m
   await d.ready('Hotel de Russie')
   expect(await d.guest("document.querySelector('input').value")).toBe('Testing')
 })
+
+test('closing a tab on a Library Space card respects Cancel and leaves the Library open after OK', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await answer(d, [0, 1])
+  await draft(d)
+  const p = d.page
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Spaces', exact: true }).click()
+  const deck = p.locator('.manager')
+  const row = deck.locator('.manager-item').filter({ hasText: 'Hotel de Russie' })
+  await row.hover()
+  const close = deck.getByLabel('Archive Hotel de Russie', { exact: true })
+  await close.click()
+  await verify(d, 1)
+  await expect(row).toBeVisible()
+  expect((await d.snapshot()).archive).toHaveLength(0)
+  await close.click()
+  await expect(row).toHaveCount(0)
+  expect(await questions(d)).toHaveLength(2)
+  await expect(p.locator('.app')).toHaveClass(/with-library/)
+  await p.keyboard.press('Escape')
+  await d.ready('Italian Gardens')
+})

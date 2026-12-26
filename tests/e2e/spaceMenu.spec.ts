@@ -679,3 +679,66 @@ test('Library Space cards shade the whole header, keep controls in the corners a
   await plus.hover()
   await expect(plus).toHaveCSS('animation-duration', '0.001s')
 })
+
+test('Space card close controls distinguish folders, sleeping pins and tabs in other Spaces', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const [personal, work] = data.spaces
+  const remote = openTab(
+    data,
+    d.url + 'next',
+    { spaceId: work.id, zone: 'today' },
+    'Italian Gardens',
+    false,
+  )
+  remote.sleeping = true
+  const hotel = openTab(data, d.url, { spaceId: personal.id, zone: 'pinned' }, 'Hotel de Russie')
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await d.guest("document.querySelector('input').value = 'still here'")
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Spaces', exact: true }).click()
+  const deck = p.locator('.manager')
+  const row = (id: string) => deck.locator('[data-entry="' + id + '"]')
+  const folder = deck.locator('.manager-item[aria-expanded]').first()
+  await folder.hover()
+  await expect(folder).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(deck.locator('.manager-item[aria-expanded] + .manager-close')).toHaveCount(0)
+  const archive = deck.getByLabel('Archive Italian Gardens', { exact: true })
+  await expect(archive).toHaveCSS('opacity', '0')
+  await row(remote.id).hover()
+  await expect(archive).toHaveCSS('opacity', '0.6')
+  await archive.hover()
+  await expect(archive).toHaveCSS('opacity', '1')
+  await expect(row(remote.id)).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await d.snap(info.outputPath('space-card-close.png'))
+  await archive.click()
+  await expect(row(remote.id)).toHaveCount(0)
+  expect((await d.snapshot()).archive[0]).toMatchObject({
+    tab: { id: remote.id },
+    from: { spaceId: work.id },
+    reason: 'closed',
+  })
+  expect(await d.guest("document.querySelector('input').value")).toBe('still here')
+  await p.keyboard.press(mod + '+z')
+  await expect(row(remote.id)).toBeVisible()
+  await row(hotel.id).hover()
+  await deck.getByLabel('Close Hotel de Russie', { exact: true }).click()
+  await expect(deck.getByLabel('Archive Hotel de Russie', { exact: true })).toHaveCount(1)
+  const after = await d.snapshot()
+  expect(after.items[hotel.id]).toMatchObject({ sleeping: true })
+  expect(after.archive).toHaveLength(0)
+  await row(hotel.id).click({ button: 'middle' })
+  await expect(row(hotel.id)).toHaveCount(0)
+  expect((await d.snapshot()).archive[0]).toMatchObject({
+    tab: { id: hotel.id },
+    from: { spaceId: personal.id, zone: 'pinned' },
+    reason: 'removed',
+  })
+  await expect(deck).toBeVisible()
+})

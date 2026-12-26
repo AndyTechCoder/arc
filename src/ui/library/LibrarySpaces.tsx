@@ -2,14 +2,14 @@ import { SymbolMark } from '../common/SymbolMark'
 import { useState, type CSSProperties } from 'react'
 import { ClearTodayButton } from '../sidebar/Today'
 import { SpaceDisc } from '../spaces/SpaceDisc'
-import { Ellipsis, GripHorizontal, Paintbrush } from 'lucide-react'
+import { Ellipsis, GripHorizontal, Minus, Paintbrush } from 'lucide-react'
 import type { Position, Space } from '../../shared/types'
 import { activePage, titleOf } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
 import { execute } from '../browser/actions'
-import { focusTab } from '../browser/navigation'
-import { organize, present, update, useUI } from '../store'
-import { Favicon, FolderIcon } from '../common/Icons'
+import { cardCloseAction, closeCardTab, focusTab } from '../browser/navigation'
+import { current, organize, present, update, useUI } from '../store'
+import { ArchiveIcon, Favicon, FolderIcon } from '../common/Icons'
 import { IconButton, LineEdit } from '../common/Controls'
 import { openSpaceMenu } from '../spaces/menu'
 import { moveSpaceAt } from '../spaces/Spaces'
@@ -17,19 +17,25 @@ import { beginCardDrag } from './cardDrag'
 
 function CardList({ ids, pos }: { ids: string[]; pos: Position }) {
   const s = useUI()
+  const selected = current({ ...s, spaceId: pos.spaceId }).tab?.id
   return (
     <div className="manager-list" data-zone={pos.zone} data-folder={pos.folderId}>
       {ids.map((id) => {
         const item = s.data.items[id]
         const folder = item.kind === 'folder'
+        const keep = !folder && cardCloseAction(item, pos.zone, selected) === 'keep'
+        const title = titleOf(item)
         const into = { spaceId: pos.spaceId, zone: 'pinned', folderId: id } as const
         return (
-          <div key={id}>
+          <div key={id} className="manager-entry">
             <button
               data-entry={id}
               aria-expanded={folder ? (s.layout.folders[id] ?? item.open) : undefined}
               onPointerDown={(e) => beginCardDrag(e, id)}
               className="manager-item"
+              onAuxClick={(e) => {
+                if (!folder && e.button === 1) void closeCardTab(id, pos)
+              }}
               onClick={() => {
                 if (folder)
                   update((s) => {
@@ -48,8 +54,18 @@ function CardList({ ids, pos }: { ids: string[]; pos: Position }) {
               ) : (
                 <Favicon {...activePage(item)} icon={item.icon} />
               )}
-              <span className="truncate">{titleOf(item)}</span>
+              <span className="truncate">{title}</span>
             </button>
+            {!folder && (
+              <button
+                className="manager-close"
+                aria-label={(keep ? 'Close ' : 'Archive ') + title}
+                data-tip={keep ? 'Close and Keep Pinned' : 'Archive this tab'}
+                onClick={() => void closeCardTab(id, pos)}
+              >
+                {keep ? <Minus size={18} strokeWidth={8 / 3} /> : <ArchiveIcon />}
+              </button>
+            )}
             {folder && (s.layout.folders[id] ?? item.open) && (
               <CardList ids={item.children} pos={into} />
             )}
