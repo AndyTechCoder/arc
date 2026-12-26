@@ -23,6 +23,8 @@ import { localProfiles, profileInfo, readProfile } from './profiles'
 import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
 import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
+import { boundPages, readBindings } from './tabBindings'
+import { readTabVisits } from './tabVisits'
 import { documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
 import { itemIcons, assignItemIcons } from './itemIcons'
@@ -212,6 +214,11 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const settings = { ...performancePreferences(localState), ...prefs.settings }
   const developer = files.json(['StorableDeveloperModeState.json'])
   const layout = readLayout(files.json(['StorableWindows.json']))
+  // A dated recovery or export can refer to an older generation of the same item.
+  const bindings =
+    sidebarSource || !layout.windows.length
+      ? undefined
+      : readBindings(files.json(['StorableSessionRestorationData.json'], 16 * MB), layout.windows)
   if (layout.count > 20)
     files.problem(
       'Only the first 20 regular window layouts are supported. All Spaces will still be included.',
@@ -331,6 +338,15 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         throw new SwitchError(historyFailure(error))
       }
     })
+    const mapped = bindings?.get(directory)
+    const navigation =
+      history &&
+      mapped &&
+      files.optional(directory + ' · Back and Forward', () => {
+        const path = files.path(['User Data', directory, 'History'])
+        if (!path) return
+        return readTabVisits(path, boundPages(mapped, spaces), history.visitTitle)
+      })
     const pinned = new Set(urls)
     if (bookmarks) pagesOf(bookmarks.pinned, urls)
     const tables = profileTables(files, directory, id, urls, history?.hasPage)
@@ -376,6 +392,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         bookmarks: bookmarks ? counts(bookmarks).links : 0,
         commands: choices.length,
         history: history?.preview.visits ?? 0,
+        navigation: navigation?.size ?? 0,
         downloads: tables.downloads.length,
         icons: new Set([...cachedIcons, ...tables.icons.keys()]).size,
         extensions: profile.extensions.length,
@@ -398,6 +415,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       profile,
       tables,
       history,
+      navigation,
     }
   })
   if (commands?.sources.some((s) => !groups.has(s.name)))

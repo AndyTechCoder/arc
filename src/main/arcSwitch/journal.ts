@@ -83,7 +83,7 @@ export class SwitchTransaction {
   finish() {
     if (!this.active) throw new Error('Switch was closed.')
     const { store, library, bundle } = this
-    const { report, choices, downloads } = bundle
+    const { report, choices, downloads, navigation } = bundle
     // An exact count check catches interrupted streams, not just failures
     // reported by the reader. A short copy never becomes an empty Profile.
     for (const p of report.profiles) {
@@ -94,6 +94,14 @@ export class SwitchTransaction {
       throw new SwitchError('A capture could not be saved.')
     if (choices.size) library.importChoices(choices)
     if (downloads.length) library.stageDownloads(downloads)
+    if (
+      navigation.length !== (report.counts.navigation ?? 0) ||
+      navigation.some((n) => !this.marker.profiles.includes(n.profile))
+    )
+      throw new SwitchError(
+        'The Back and Forward lists were incomplete. The import has been rolled back.',
+      )
+    if (navigation.length) library.stageNavigation(navigation)
     const revision = store.revision
     const next = combine(store.data, { ...bundle, settings: availableSettings(bundle.settings) })
     if (!store.flush())

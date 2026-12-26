@@ -87,7 +87,18 @@ function windowData(row: Dict) {
       contents.focusedContentID,
   )
   if (focus && active) recent.set(focus, active)
-  return { layout, expanded, peeked, dates, created, recent, collapsed, focus, active }
+  return {
+    id: name(row.id ?? row.windowID),
+    layout,
+    expanded,
+    peeked,
+    dates,
+    created,
+    recent,
+    collapsed,
+    focus,
+    active,
+  }
 }
 function itemKeyOf(value: unknown) {
   return name(value)

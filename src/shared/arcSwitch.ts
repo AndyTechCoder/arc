@@ -3,6 +3,11 @@ import type { ID, Theme } from './types'
 export const switchCategories = [
   ['bookmarks', 'Bookmarks', 'Nested under Bookmarks in the first Space of each Profile.'],
   ['history', 'Browsing history', 'Visits, dates, page titles and local address suggestions.'],
+  [
+    'navigation',
+    'Back and Forward',
+    'Restore linked visits for matching tabs. Page contents and forms stay behind.',
+  ],
   ['archive', 'Archived tabs', 'Original dates, names and archive reasons go to their matching Spaces.'],
   ['commands', 'Command Bar choices', 'Addresses previously picked in the same Profile.'],
   ['downloads', 'Download history', 'Names and source links. Files stay where you saved them.'],
@@ -174,16 +179,17 @@ export type SwitchResult =
 
 export function availableCounts(profile: SwitchProfile, categories: SwitchCategory[]): SwitchCounts {
   const { counts, optionalIcons } = profile
-  if (!counts.icons || !optionalIcons) return counts
-  const bookmarks = categories.includes('bookmarks')
   const history = categories.includes('history')
+  const selectable = history || !counts.navigation ? counts : { ...counts, navigation: 0 }
+  if (!counts.icons || !optionalIcons) return selectable
+  const bookmarks = categories.includes('bookmarks')
   const icons =
     counts.icons -
     (categories.includes('archive') ? 0 : (profile.archiveIcons ?? 0)) -
     (bookmarks ? 0 : optionalIcons.bookmarks) -
     (history ? 0 : optionalIcons.history) -
     (bookmarks || history ? 0 : optionalIcons.both)
-  return { ...counts, icons }
+  return { ...selectable, icons }
 }
 
 export function countSwitch(sources: SwitchCounts[]) {

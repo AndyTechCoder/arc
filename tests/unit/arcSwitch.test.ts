@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
 import {
   mkdtempSync,
   mkdirSync,
@@ -23,6 +24,7 @@ import {
   arcMarkdown,
   addLocalFileLinks,
   addWebsiteIcons,
+  addTabVisits,
   addDocumentFixture,
   multipleLayouts,
   writeArcFolder,
@@ -1143,4 +1145,137 @@ test('custom Arc defaults reuse the source site shortcut and skip incompatible p
     { url: 'https://work.example/?q={searchTerms}', search_url_post_params: 'query={searchTerms}' },
   ])
     assert.equal(inspect(bad).preview.profiles[1].searchOrigin, undefined)
+})
+
+test('Back and Forward lists require chosen History and matching window, Profile, document and visits', (t) => {
+  const { root, read, hash, store, lib, home } = fixture(t)
+  addTabVisits(root)
+  const before = hash()
+  const plan = read()
+  const profile = plan.profiles.find((p) => p.directory === 'Default')!
+  const options: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [profile.id],
+    categories: ['navigation', 'history'],
+    reopen: false,
+  }
+  assert.equal(profile.summary.counts.navigation, 2)
+  assert.deepEqual(hash(), before)
+  assert.equal(plan.profiles.find((p) => p.directory === 'Profile 2')!.summary.counts.navigation, 0)
+  for (const categories of [['navigation'], ['history'], []] as SwitchChoice['categories'][]) {
+    const copy = prepareSwitch(plan, { ...options, categories })
+    assert.equal(copy.navigation.length, 0)
+    assert.equal(copy.report.counts.navigation, undefined)
+  }
+  const bundle = prepareSwitch(plan, options)
+  assert.equal(bundle.report.counts.navigation, 2)
+  assert.equal(bundle.navigation.length, 2)
+  const [first, second] = bundle.navigation.sort((a, b) => a.url.localeCompare(b.url))
+  const split = Object.values(bundle.data.items).find(
+    (item) => item.kind === 'tab' && item.pages.length === 2,
+  )
+  assert.ok(split?.kind === 'tab')
+  assert.equal(first.page, split.pages[0].id)
+  assert.equal(first.url, url + 'a')
+  assert.equal(second.url, url + 'parent')
+  assert.deepEqual(
+    second.stack.entries.map((e) => e.url),
+    ['before', 'parent', 'after'].map((p) => url + p),
+  )
+  assert.equal(second.stack.index, 1)
+  assert.equal(JSON.stringify(bundle.navigation).includes('private'), false)
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  tx.stage(profile.id, [...profile.history!.rows()])
+  tx.finish()
+  const saved = () => lib.navigation(profile.id, second.page, second.url)
+  assert.deepEqual(saved(), second.stack)
+  assert.deepEqual(lib.navigation(profile.id, first.page, first.url), first.stack)
+  assert.equal(lib.navigation(profile.id, first.page, second.url), undefined)
+  lib.removeHistory(profile.id, url + 'before')
+  assert.equal(saved(), undefined)
+  assert.deepEqual(lib.navigation(profile.id, first.page, first.url), first.stack)
+  assert.deepEqual(hash(), before)
+})
+
+test('a stale visit, a missing predecessor or a disallowed middle page breaks the tab chain', (t) => {
+  const { root, read } = fixture(t)
+  const { path, first, second, third, back } = addTabVisits(root)
+  const update = (sql: string) => {
+    const db = new DatabaseSync(path)
+    try {
+      db.exec(sql)
+    } finally {
+      db.close()
+    }
+  }
+  const saved = () =>
+    read()
+      .profiles.find((p) => p.directory === 'Default')!
+      .navigation?.get('parent')
+  assert.equal(saved()?.index, 1)
+  update('DELETE FROM context_annotations WHERE visit_id=' + back)
+  assert.equal(saved(), undefined)
+  update(
+    'INSERT INTO context_annotations VALUES(' +
+      back +
+      ',21,31,200); UPDATE visits SET from_visit=0 WHERE id=' +
+      second,
+  )
+  assert.equal(saved()?.index, 0)
+  assert.deepEqual(
+    saved()?.entries.map((e) => e.url),
+    [url + 'parent', url + 'after'],
+  )
+  update(
+    'UPDATE visits SET from_visit=' +
+      first +
+      ' WHERE id=' +
+      second +
+      '; UPDATE visits SET transition=7 WHERE id=' +
+      third,
+  )
+  assert.equal(saved(), undefined)
+  update("UPDATE visits SET transition=0,originator_cache_guid='remote' WHERE id=" + third)
+  assert.equal(saved(), undefined)
+  update(
+    'UPDATE visits SET originator_cache_guid=NULL; UPDATE context_annotations SET window_id=1234 WHERE visit_id=' +
+      third,
+  )
+  assert.equal(saved(), undefined)
+  update(
+    'UPDATE context_annotations SET window_id=21; UPDATE context_annotations SET response_code=404 WHERE visit_id=' +
+      third,
+  )
+  assert.equal(saved(), undefined)
+  update(
+    'UPDATE context_annotations SET response_code=200; UPDATE visits SET transition=0x40000000 WHERE id=' +
+      third,
+  )
+  assert.equal(saved(), undefined)
+})
+
+test('ambiguous tab numbers and malformed bindings cannot attach visits to a different pane', (t) => {
+  const { root, read } = fixture(t)
+  addTabVisits(root)
+  const path = join(root, 'StorableSessionRestorationData.json')
+  const original = JSON.parse(readFileSync(path, 'utf8')).mapping.keysToValues
+  const inspect = (keysToValues: unknown[]) => {
+    writeFileSync(path, JSON.stringify({ mapping: { keysToValues } }))
+    return read().profiles.find((p) => p.directory === 'Default')!.summary.counts.navigation
+  }
+  assert.equal(inspect(original), 2)
+  assert.equal(inspect([...original, { ...original[0], itemId: 'wrong' }, 31]), 1)
+  assert.equal(inspect([...original, original[0], 42]), 1)
+  assert.equal(
+    inspect([
+      {
+        ...original[0],
+        browser: { windowID: 'main', contextID: { profile: { default: true }, isIncognito: true } },
+      },
+      31,
+    ]),
+    0,
+  )
+  assert.equal(inspect([original[0], 32, original[2], 31]), 0)
+  assert.equal(inspect([original[0], 31, original[2]]), 0)
 })

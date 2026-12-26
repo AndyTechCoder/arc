@@ -23,7 +23,7 @@ import { applyWorkspacePatches } from '../shared/archivePatches'
 import { createWorkspace, defaults, validateWorkspace } from '../shared/workspace'
 import type { Bookmark, Download, HistoryEntry, ID, Workspace } from '../shared/types'
 import { upgradeSearches } from '../shared/search'
-import { navigationSnapshot, type SavedNavigation } from './navigation'
+import { navigationSnapshot, type SavedNavigation, type ImportedNavigation } from './navigation'
 
 enablePatches()
 
@@ -529,6 +529,23 @@ export class LibraryDB {
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('tray-' + id)
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('protected-data-' + id)
   }
+  stageNavigation(items: ImportedNavigation[]) {
+    const insert = this.db.prepare('INSERT INTO navigation VALUES (?,?,?,?)')
+    const now = Date.now()
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const { profile, page, url, stack } of items) {
+        const snapshot = navigationSnapshot(stack, url)
+        if (!snapshot) throw Error('Invalid entry in Back and Forward history.')
+        insert.run(profile, page, now, JSON.stringify(snapshot))
+      }
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   stageDownloads(items: Download[]) {
     const insert = this.db.prepare('INSERT INTO downloads VALUES(?,?,?,?)')
     this.db.exec('BEGIN IMMEDIATE')

@@ -150,7 +150,13 @@ export function readHistorySource(path: string, now = Date.now()) {
         }
     }
   }
-  return { preview, rows, hasPage: (url: string) => pages.has(url) }
+  function visitTitle(url: string, time: number) {
+    const page = pages.get(url)
+    if (!page) return
+    const { times, title } = page
+    return (typeof times === 'number' ? times === time : times.has(time)) ? title : undefined
+  }
+  return { preview, rows, hasPage: (url: string) => pages.has(url), visitTitle }
 }
 
 export function historyFailure(error: unknown) {

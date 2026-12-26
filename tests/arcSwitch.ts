@@ -560,3 +560,77 @@ export function addWebsiteIcons(root: string) {
   const uri = (d: Buffer) => 'data:image/png;base64,' + d.toString('base64')
   return { historyIcon: uri(historyIcon), saved: uri(saved) }
 }
+
+export function addTabVisits(
+  root: string,
+  current = url + 'parent',
+  before = url + 'before',
+  after = url + 'after',
+) {
+  const sidebar = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(sidebar, 'utf8'))
+  raw.sidebar.containers[1].items.parent.data.tab.savedURL = current
+  writeFileSync(sidebar, JSON.stringify(raw))
+  writeFileSync(
+    join(root, 'StorableWindows.json'),
+    JSON.stringify({
+      focusedWindowID: 'main',
+      windows: [
+        { id: 'private', focusedSpaceID: projectId, isIncognito: true },
+        { id: 'main', focusedSpaceID: projectId, focusedItemID: 'parent' },
+      ],
+    }),
+  )
+  const binding = (itemId: string, windowID = 'main', profile: object = original) => ({
+    itemId,
+    browser: { windowID, contextID: { profile } },
+  })
+  writeFileSync(
+    join(root, 'StorableSessionRestorationData.json'),
+    JSON.stringify({
+      mapping: {
+        keysToValues: [
+          binding('parent'),
+          31,
+          binding('left'),
+          32,
+          binding('right', 'private'),
+          33,
+          binding('book', 'main', business),
+          34,
+        ],
+      },
+    }),
+  )
+  const path = join(root, 'User Data', 'Default', 'History')
+  const db = new DatabaseSync(path)
+  try {
+    db.exec(`
+      ALTER TABLE visits ADD COLUMN from_visit INTEGER DEFAULT 0;
+      ALTER TABLE visits ADD COLUMN originator_cache_guid TEXT;
+      CREATE TABLE context_annotations(visit_id INTEGER PRIMARY KEY,window_id INTEGER,tab_id INTEGER,response_code INTEGER);
+    `)
+    const page = db.prepare('INSERT INTO urls(url,title,hidden) VALUES (?,?,0)')
+    const visit = db.prepare('INSERT INTO visits(url,visit_time,transition,from_visit) VALUES (?,?,?,?)')
+    const match = db.prepare('INSERT INTO context_annotations VALUES (?,?,?,200)')
+    let tick = 0
+    const add = (tab: number, addr: string, from = 0, kind = 0x30000000) => {
+      const p = page.run(addr, 'Entry ' + tick).lastInsertRowid
+      const id = Number(visit.run(p, chromiumTime(base + 5000 + tick++), kind, from).lastInsertRowid)
+      match.run(id, 21, tab)
+      return id
+    }
+    // A real Chrome 159 trip Back used from_visit of the original referrer.
+    const first = add(31, before, 0, 0x38000001)
+    const second = add(31, current, first)
+    const third = add(31, after, second)
+    const back = add(31, current, first, 0x31000000)
+    const pane = add(32, url + 'before-a')
+    add(32, url + 'a', pane)
+    add(33, url + 'b', add(33, url + 'private'))
+    add(34, url + 'book', add(34, url + 'another-profile'))
+    return { path, first, second, third, back }
+  } finally {
+    db.close()
+  }
+}

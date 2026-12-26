@@ -15,6 +15,7 @@ import {
   multipleLayouts,
   arcAddon,
   writeArcFolder,
+  addTabVisits,
 } from '../arcSwitch'
 import { garden } from '../chromiumHistory'
 import { applicationAction } from './nativeMenu'
@@ -1119,4 +1120,46 @@ test('Switch previews the custom search destination by Profile and applies only 
   expect(home.defaultSearchId).toBeUndefined()
   expect(studio.searches.find((s) => s.id === studio.defaultSearchId)?.keyword).toBe('work')
   expect(await readFile(file, 'utf8')).toBe(source)
+})
+
+test('Back and Forward from an Arc switch work on the page and across restart', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addTabVisits(root, d.url, d.url + 'fr', d.url + 'feed')
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const stored = dialog.getByRole('checkbox', { name: /Back and Forward/ })
+  const history = dialog.getByRole('checkbox', { name: /Browsing history/ })
+  await expect(stored).toBeChecked()
+  await history.click()
+  await expect(stored).toHaveCount(0)
+  await history.click()
+  await expect(stored).toBeChecked()
+  await stored.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-navigation.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.page.locator('.today .side-row.tab').filter({ hasText: 'Journal parent' }).click()
+  await d.ready('Hotel de Russie')
+  const go = (name: string) => d.page.getByRole('button', { name, exact: true }).first()
+  await expect(go('Back')).toBeEnabled()
+  await expect(go('Forward')).toBeEnabled()
+  await go('Forward').click()
+  await d.ready('Reading list')
+  await go('Back').click()
+  await d.ready('Hotel de Russie')
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  await go('Back').click()
+  await d.ready('Jardin de Paris')
+  await go('Forward').click()
+  await d.ready('Hotel de Russie')
 })

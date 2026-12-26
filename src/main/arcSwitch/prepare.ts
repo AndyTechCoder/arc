@@ -25,12 +25,15 @@ import type { CommandChoice } from '../commandChoices'
 import { SwitchError } from './files'
 import { applyShortcuts, itemKey } from './layout'
 import { restoreLayouts } from './windows'
+import { sourcePageKey } from './tabBindings'
+import type { ImportedNavigation } from '../navigation'
 
 export type StagedSwitch = {
   data: Workspace
   report: SwitchReport
   choices: Map<ID, CommandChoice[]>
   downloads: Download[]
+  navigation: ImportedNavigation[]
   routes?: RoutePlan
   settings: SourcePlan['settings']
   keys?: SourcePlan['keys']
@@ -156,6 +159,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   }
   const choices = new Map<ID, CommandChoice[]>()
   const downloads: Download[] = []
+  const navigation: ImportedNavigation[] = []
   const destinations = new Map<ID, SwitchDestination>()
   const spaces = new Map(selected.flatMap((p) => p.spaces.map((space) => [space, p] as const)))
   const targetIds = new Map(
@@ -280,6 +284,11 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         if (explicit || latest > (selectedTabs.get(target.id)?.when ?? 0))
           selectedTabs.set(target.id, { id, when: explicit ? Infinity : latest })
         for (const [index, page] of tab.pages.entries()) {
+          if (use('history') && use('navigation') && p.navigation) {
+            const stack = p.navigation.get(sourcePageKey(source, index))
+            if (stack && stack.entries[stack.index]?.url === page.url)
+              navigation.push({ profile: p.id, page: page.id, url: page.url, stack })
+          }
           if (use('icons')) {
             const icon = source.pages[index]?.favicon ?? p.tables.icons.get(page.url)
             if (icon) {
@@ -378,6 +387,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     report,
     choices,
     downloads,
+    navigation,
     windows,
     routes: use('routes') ? plan.routes : undefined,
     keys: use('shortcuts') ? plan.keys : undefined,

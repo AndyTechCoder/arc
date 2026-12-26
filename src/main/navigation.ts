@@ -7,6 +7,12 @@ export interface ScrollOffset {
   left: number
   top: number
 }
+export interface ImportedNavigation {
+  profile: string
+  page: string
+  url: string
+  stack: PageHistory
+}
 export interface SavedNavigation extends PageHistory {
   scroll?: ScrollOffset
   // Other Back/Forward entries, by index. A URL can appear more than once.

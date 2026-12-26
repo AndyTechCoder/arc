@@ -14,6 +14,7 @@ export function fromTables<T>(
   tables: Record<string, string[]>,
   read: (db: DatabaseSync, available: (table: string, field: string) => boolean) => T,
   optional: Record<string, string[]> = {},
+  integerKeys: Record<string, string> = {},
 ) {
   const stat = lstatSync(path)
   if (!stat.isFile() || stat.size > 1024 * MB)
@@ -42,6 +43,17 @@ export function fromTables<T>(
         !columns.every((col) => fields.some((c) => c.name === col))
       )
         throw new SwitchError('Unrecognized columns.')
+      // Only run per-visit lookups against a single INTEGER PRIMARY KEY.
+      // An unindexed replacement would turn a large import into repeated scans.
+      const key = integerKeys[table]
+      if (
+        key &&
+        (fields.filter((c) => c.pk).length !== 1 ||
+          !fields.some(
+            (c) => c.name === key && c.pk === 1 && String(c.type).toUpperCase() === 'INTEGER',
+          ))
+      )
+        throw new SwitchError('Unrecognized table key.')
       const extras = (optional[table] ?? []).filter((name) => fields.some((c) => c.name === name))
       allowed.set(table, new Set([...columns, ...extras]))
     }
