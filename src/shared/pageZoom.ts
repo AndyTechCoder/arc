@@ -1,5 +1,5 @@
 import { isDraft, current } from 'immer'
-import type { Page, Profile } from './types'
+import type { Boost, Page, Profile } from './types'
 import { webURL } from './urls'
 
 // Blink's desktop presets. The two fractional magnifications must not be
@@ -73,15 +73,51 @@ function zoomIndex(sites: Profile['sites']) {
   return levels
 }
 
-export function zoomForPage(profile: Profile | undefined, page?: Pick<Page, 'url' | 'zoom'>) {
-  const host = webURL(page?.url ?? '')?.hostname
-  if (!host || !profile) return valid(page?.zoom) ? page.zoom : 1
-  return zoomIndex(profile.sites).get(host)?.factor ?? defaultZoom(profile)
+// Keep an ordinary zoom exception underneath an active Boost. Turning it
+// off can then put the site back exactly as it was. A subsequent manual
+// choice (including Reset Zoom) takes precedence until the next Size edit.
+type Design = Pick<Boost, 'profileId' | 'host' | 'size' | 'zoomOverrides'>
+function boostFactor(profile: Profile, host: string, boost?: Design) {
+  if (
+    !boost ||
+    boost.profileId !== profile.id ||
+    boost.size === 100 ||
+    boost.host !== host.replace(/^www\./i, '') ||
+    boost.zoomOverrides?.includes(host)
+  )
+    return
+  const factor = boost.size / 100
+  return valid(factor) ? factor : undefined
 }
 
-export function zoomExceptions(profile: Profile) {
+export function zoomForPage(
+  profile: Profile | undefined,
+  page?: Pick<Page, 'url' | 'zoom'>,
+  boost?: Design,
+) {
+  const host = webURL(page?.url ?? '')?.hostname
+  if (!host || !profile) return valid(page?.zoom) ? page.zoom : 1
+  return (
+    boostFactor(profile, host, boost) ??
+    zoomIndex(profile.sites).get(host)?.factor ??
+    defaultZoom(profile)
+  )
+}
+
+export function zoomExceptions(profile: Profile, boosts: readonly Boost[] = []) {
   const base = defaultZoom(profile)
-  return Array.from(zoomIndex(profile.sites), ([host, entry]) => ({ host, factor: entry.factor }))
+  const levels = new Map(
+    Array.from(zoomIndex(profile.sites), ([host, entry]) => [host, entry.factor] as const),
+  )
+  for (const boost of boosts) {
+    if (!boost.enabled || boost.profileId !== profile.id) continue
+    for (const host of [boost.host, 'www.' + boost.host]) {
+      if (host !== boost.host && !levels.has(host)) continue
+      const factor = boostFactor(profile, host, boost)
+      if (factor !== undefined) levels.set(host, factor)
+    }
+  }
+  return Array.from(levels, ([host, factor]) => ({ host, factor }))
     .filter(({ factor }) => Math.abs(factor - base) > 0.001)
     .sort((a, b) => a.host.localeCompare(b.host))
 }
@@ -100,14 +136,15 @@ function editableLevels(profile: Profile) {
   return zoomIndex(isDraft(sites) ? current(sites) : sites)
 }
 
-export function removeZoom(profile: Profile, host: string) {
+export function removeZoom(profile: Profile, host: string, boost?: Design) {
+  if (boost && boostFactor(profile, host, boost) !== undefined) (boost.zoomOverrides ??= []).push(host)
   const entry = editableLevels(profile).get(host)
   if (entry) clear(profile, entry.origins)
 }
 
-export function setPageZoom(profile: Profile, url: URL, level: number) {
+export function setPageZoom(profile: Profile, url: URL, level: number, boost?: Design) {
   if (!valid(level)) return
-  removeZoom(profile, url.hostname)
+  removeZoom(profile, url.hostname, boost)
   if (Math.abs(level - defaultZoom(profile)) > 0.001) {
     profile.sites[url.origin] ??= {}
     profile.sites[url.origin].zoom = level

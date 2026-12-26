@@ -1,20 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent, type CSSProperties } from 'react'
-import {
-  Ban,
-  Braces,
-  ChevronDown,
-  Lightbulb,
-  Minus,
-  Plus,
-  RotateCcw,
-  SlidersHorizontal,
-  X,
-} from 'lucide-react'
-import { boostFonts as fonts, boostSizes as sizes, restingStrength } from '../../shared/boost'
+import { Ban, Braces, ChevronDown, Lightbulb, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { boostFonts as fonts, caseLabels, nextCase, nextSize, restingStrength } from '../../shared/boost'
 import { useBoostHistory } from './boostHistory'
 import { hostOf } from '../../shared/urls'
 import { clamp } from '../../shared/colors'
-import { current, dismiss, request, update, useUI } from '../store'
+import { current, dismiss, request, showToast, update, useUI } from '../store'
 import { IconButton, LineEdit } from '../common/Controls'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { confirm, execute } from '../browser/actions'
@@ -30,7 +20,7 @@ const neutral = {
   contrast: 100,
   invert: false,
 }
-type Control = 'advanced' | 'size' | 'case'
+type Control = 'advanced'
 
 export function BoostEditor({ id }: { id: string }) {
   const s = useUI()
@@ -160,9 +150,10 @@ export function BoostEditor({ id }: { id: string }) {
       )
     if (action === 'list') execute('boosts')
   }
-  function size(step: number) {
-    const next = step > 0 ? sizes.find((n) => n > boost.size) : sizes.findLast((n) => n < boost.size)
-    if (next) edit({ size: next })
+  function cycleSize() {
+    const size = nextSize(boost.size)
+    edit({ size })
+    showToast({ message: size + '%', click: 'dismiss' })
   }
   const leftOffset = Math.min(0, right - 33.5) + Math.max(0, 33.5 - (innerWidth - right - width))
   const sliders = [
@@ -340,63 +331,17 @@ export function BoostEditor({ id }: { id: string }) {
               ))}
             </div>
             <div className="boost-text-controls">
-              <button
-                data-tip="Change text size"
-                className={'popup-action ' + (control === 'size' ? 'is-on' : '')}
-                onClick={() => popup('size')}
-              >
+              <button data-tip="Change text size" data-size={b.size} onClick={cycleSize}>
                 {b.size === 100 ? 'Size' : b.size + '%'}
               </button>
               <button
                 data-tip="Change text case"
-                className={'popup-action ' + (control === 'case' ? 'is-on' : '')}
-                onClick={() => popup('case')}
-                style={{ textTransform: b.case }}
+                data-case={b.case}
+                aria-label={b.case === 'none' ? 'Case' : 'Case: ' + b.case}
+                onClick={() => edit({ case: nextCase(b.case) })}
               >
-                Case
+                {caseLabels[b.case]}
               </button>
-              {control === 'size' && (
-                <div className="boost-flyout boost-size">
-                  <IconButton
-                    label="Decrease text size"
-                    onClick={() => size(-1)}
-                    disabled={b.size <= 60}
-                  >
-                    <Minus size={16} />
-                  </IconButton>
-                  <button onClick={() => edit({ size: 100 })}>{b.size}%</button>
-                  <IconButton
-                    label="Increase text size"
-                    onClick={() => size(1)}
-                    disabled={b.size >= 200}
-                  >
-                    <Plus size={16} />
-                  </IconButton>
-                </div>
-              )}
-              {control === 'case' && (
-                <div className="boost-flyout boost-case">
-                  {(['none', 'lowercase', 'uppercase', 'capitalize'] as const).map((value) => (
-                    <button
-                      key={value}
-                      className="menu-line"
-                      aria-pressed={b.case === value}
-                      onClick={() => {
-                        edit({ case: value })
-                        open(undefined)
-                      }}
-                    >
-                      {value === 'none'
-                        ? 'Original'
-                        : value === 'capitalize'
-                          ? 'Title Case'
-                          : value === 'lowercase'
-                            ? 'lowercase'
-                            : 'UPPERCASE'}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
             <button
               className={'boost-wide boost-zap' + (zapping ? ' is-on' : '')}

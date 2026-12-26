@@ -91,7 +91,20 @@ export const boostFonts = [
 export function extraFamily(font: string) {
   return /^"([\p{L}\p{N}][\p{L}\p{M}\p{N} ._'-]{0,95})"$/u.exec(font)?.[1]
 }
+// Older and shared designs can store intermediate sizes even though
+// the Mac editor only cycles through five values.
 export const boostSizes = [60, 70, 80, 90, 100, 110, 120, 125, 130, 150, 175, 200]
+export const sizeCycle = [100, 110, 125, 150, 90] as const
+export const caseCycle = ['none', 'uppercase', 'lowercase', 'capitalize'] as const
+export const caseLabels = { none: 'Case', uppercase: 'AA', lowercase: 'aa', capitalize: 'Aa' }
+
+export function nextSize(value: number) {
+  return sizeCycle[(sizeCycle.findIndex((size) => size === value) + 1) % sizeCycle.length]
+}
+
+export function nextCase(value: Boost['case']) {
+  return caseCycle[(caseCycle.indexOf(value) + 1) % caseCycle.length]
+}
 
 // A Profile can keep more than one design for a site. The paint pipeline
 // renders one design, so all activation paths must agree on which one.

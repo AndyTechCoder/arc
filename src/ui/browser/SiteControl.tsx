@@ -1,3 +1,4 @@
+import { visualBoost } from './boost'
 import { zoomForPage, defaultZoom } from '../../shared/pageZoom'
 import { previewSource, previewApps } from '../../shared/appPreview'
 import { recentService } from '../../shared/preview'
@@ -165,7 +166,7 @@ function WebControls({ panel }: SiteProps) {
   const pip = prefs.pictureInPicture && site?.pictureInPicture !== false
   const secure = !!secureWebOrigin(page.url) && !status?.error
   const incognito = s.options.mode === 'incognito'
-  const percent = Math.round(100 * zoomForPage(profile, page))
+  const percent = Math.round(100 * zoomForPage(profile, page, visualBoost(s, profile.id, page)))
   async function share(button: Element) {
     const r = button.getBoundingClientRect()
     if (isMac() && page) {

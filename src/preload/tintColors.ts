@@ -51,7 +51,7 @@ function destinations(el: Element, style: CSSStyleDeclaration, pseudo?: string) 
     if (!(anim instanceof CSSTransition) || !(anim.effect instanceof KeyframeEffect)) continue
     if ((anim.effect.pseudoElement || '') !== (pseudo || '')) continue
     const property = anim.transitionProperty
-    if (property !== 'font-size' && !/(?:color|shadow)$/.test(property)) continue
+    if (!/(?:color|shadow)$/.test(property)) continue
     const name = property
       .replace(/^-webkit-/, 'webkit-')
       .replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase())
@@ -60,14 +60,7 @@ function destinations(el: Element, style: CSSStyleDeclaration, pseudo?: string) 
   }
   return values
 }
-function declarations(
-  el: Element,
-  style: CSSStyleDeclaration,
-  colors: boolean,
-  scale: number,
-  canvas?: string,
-  pseudo?: string,
-) {
+function declarations(el: Element, style: CSSStyleDeclaration, canvas?: string, pseudo?: string) {
   if (style.display === 'none') return ''
   const targets = destinations(el, style, pseudo)
   type PaintKey = Extract<
@@ -80,14 +73,6 @@ function declarations(
   const add = (prop: string, value: string) => {
     if (value && value !== 'none' && value !== transparent) rules.push(prop + ':' + value + '!important')
   }
-  // The Boost sheet is disabled for the whole read. Resolve relative sizes
-  // before enlarging a parent so that nested em values scale once. Keep
-  // the root unchanged because rem also sizes images and page layout.
-  if (scale !== 1 && el !== document.documentElement) {
-    const size = parseFloat(targets?.get('fontSize') ?? style.fontSize)
-    if (Number.isFinite(size)) add('font-size', size * scale + 'px')
-  }
-  if (!colors) return rules.join(';')
   add('background-color', bg === transparent && canvas ? canvas : bg)
   const image = style.backgroundImage
   // Only recompose gradients. Reassigning a URL, image set, or paint()
@@ -126,16 +111,16 @@ function declarations(
   return rules.join(';')
 }
 
-export function naturalPaint(el: Element, colors: boolean, scale: number, canvas?: string) {
+export function naturalPaint(el: Element, canvas?: string) {
   const base = getComputedStyle(el)
   if (base.display === 'none') return ''
-  const parts = [declarations(el, base, colors, scale, canvas)]
+  const parts = [declarations(el, base, canvas)]
   for (const pseudo of ['::before', '::after']) {
     const style = getComputedStyle(el, pseudo)
     parts.push(
       style.content === 'none' || style.content === 'normal'
         ? ''
-        : declarations(el, style, colors, scale, undefined, pseudo),
+        : declarations(el, style, undefined, pseudo),
     )
   }
   return parts.some(Boolean) ? parts.join('\n') : ''

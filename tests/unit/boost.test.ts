@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { tintColor, type Tint } from '../../src/shared/boost'
+import { boostFonts, caseLabels, nextSize, nextCase, tintColor, type Tint } from '../../src/shared/boost'
 
 const palette: Tint = {
   hue: 210,
@@ -62,4 +62,20 @@ test('the three advanced Boost sliders mix the original HSL with the wheel at th
     assert.equal(channels('rgb(127, 127, 127)', { strength, saturation: value })[1], gray)
     assert.equal(channels('rgb(255, 0, 0)', { strength, saturation: value })[1], red)
   }
+})
+
+test('Size and Case each cycle once, and the second and last font samples stay in their measured slots', () => {
+  let size = 100
+  for (const n of [110, 125, 150, 90, 100]) {
+    size = nextSize(size)
+    assert.equal(size, n)
+  }
+  assert.equal(nextSize(120), 100)
+  let casing: keyof typeof caseLabels = 'none'
+  for (const label of ['AA', 'aa', 'Aa', 'Case']) {
+    casing = nextCase(casing)
+    assert.equal(caseLabels[casing], label)
+  }
+  assert.equal(boostFonts[1][0], 'Helvetica Neue')
+  assert.equal(boostFonts.at(-1)?.[0], 'Wingdings')
 })

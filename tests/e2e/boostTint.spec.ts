@@ -1,4 +1,4 @@
-import { expect, test, type Desktop } from './browser'
+import { expect, test, primary, type Desktop } from './browser'
 
 async function openEditor(d: Desktop, fixture: string) {
   await d.skip()
@@ -232,7 +232,7 @@ test('a transparent page tints the canvas chosen by the site and gives it back o
   expect(await bg('html')).toBe('rgba(0, 0, 0, 0)')
 })
 
-test('Boost Size scales fixed, relative, generated and newly inserted type exactly once and leaves images alone', async ({
+test('Boost Size cycles the whole viewport without rewriting fonts or image CSS and Case cycles in place', async ({
   desktop: d,
 }, info) => {
   const panel = await openEditor(
@@ -255,33 +255,110 @@ test('Boost Size scales fixed, relative, generated and newly inserted type exact
   })()`)
   const original = [18, 25, 16, 30, 20, 15, 80, 60]
   expect(await sizes()).toEqual(original)
-  await panel.getByRole('button', { name: 'Size', exact: true }).click()
-  const increase = panel.getByLabel('Increase text size')
-  await increase.click()
-  await expect.poll(sizes).toEqual([19.8, 27.5, 17.6, 33, 22, 16.5, 80, 60])
-  await increase.click()
-  const enlarged = [21.6, 30, 19.2, 36, 24, 18, 80, 60]
-  await expect.poll(sizes).toEqual(enlarged)
+  const ratio = await d.guest<number>('devicePixelRatio')
+  const width = await d.guest<number>('innerWidth')
+  const size = panel.locator('[data-size]')
+  const letterCase = panel.locator('[data-case]')
+  await expect(size).toHaveText('Size')
+  await expect(letterCase).toHaveText('Case')
+  const grow = async (percent: number) => {
+    await size.click()
+    await expect(size).toHaveText(percent === 100 ? 'Size' : percent + '%')
+    await expect(d.page.locator('.toast')).toHaveText(percent + '%')
+    await expect.poll(() => d.guest<number>('devicePixelRatio')).toBeCloseTo((ratio * percent) / 100, 3)
+    expect(Math.abs((await d.guest<number>('innerWidth')) - (width * 100) / percent)).toBeLessThan(1.5)
+    expect((await sizes()).map((v) => Math.round(v * 10) / 10)).toEqual(original)
+  }
+  await grow(110)
+  await grow(125)
+  await grow(150)
   await d.snap(info.outputPath('boost-size.png'))
   await d.guest(
     `document.querySelector('#live').innerHTML='<strong style="font-size:10px">added</strong>'`,
   )
   const liveSize = () =>
     d.guest<string>("getComputedStyle(document.querySelector('#live strong')).fontSize")
-  await expect.poll(liveSize).toBe('12px')
+  await expect.poll(liveSize).toBe('10px')
   await d.guest("document.querySelector('#live strong').style.fontSize='15px'")
-  await expect.poll(liveSize).toBe('18px')
-  await panel.getByRole('button', { name: 'Case', exact: true }).click()
-  await panel.locator('.boost-case').getByRole('button', { name: 'UPPERCASE', exact: true }).click()
-  await expect
-    .poll(() => d.guest("getComputedStyle(document.querySelector('#em')).textTransform"))
-    .toBe('uppercase')
-  await panel.getByLabel('Highlight color').press('ArrowUp')
-  await expect.poll(sizes).toEqual(enlarged)
-  await panel.getByLabel('Reset to original colors').click()
-  await expect.poll(sizes).toEqual(enlarged)
-  await panel.locator('.boost-text-controls > button').first().click()
-  await panel.locator('.boost-size').getByRole('button', { name: '120%', exact: true }).click()
+  await expect.poll(liveSize).toBe('15px')
+  for (const [label, expected] of [
+    ['AA', 'uppercase'],
+    ['aa', 'lowercase'],
+    ['Aa', 'capitalize'],
+    ['Case', 'none'],
+  ]) {
+    await letterCase.click()
+    await expect(letterCase).toHaveText(label)
+    await expect
+      .poll(() => d.guest("getComputedStyle(document.querySelector('#px')).textTransform"))
+      .toBe(expected)
+  }
+  await panel.locator('.boost-wheel').click({ position: { x: 50, y: 45 } })
+  await grow(90)
+  await grow(100)
   await expect.poll(sizes).toEqual(original)
   await expect.poll(liveSize).toBe('15px')
+})
+
+test('Boost zoom follows the site, honors a later manual choice and previews when off', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const ratio = await d.guest<number>('devicePixelRatio')
+  const zoom = (level: number) =>
+    expect.poll(() => d.guest<number>('devicePixelRatio')).toBeCloseTo(level * ratio, 3)
+  await d.guestKey('=', [primary])
+  await zoom(1.1)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const site = () => d.page.locator('.page-frame.active .dev-toolbar').getByLabel('Site Settings')
+  const editor = () => d.page.getByRole('dialog', { name: 'Boost Editor' })
+  const size = () => editor().locator('[data-size]')
+  const toggle = () => d.page.getByRole('switch', { name: 'My Boost' })
+  const edit = () => d.page.getByLabel('Edit My Boost')
+  const done = () => editor().getByLabel('Done', { exact: true }).click()
+  await site().click()
+  await d.page.getByRole('button', { name: 'New Boost' }).click()
+  for (let i = 0; i < 3; i++) await size().click()
+  await zoom(1.5)
+  await done()
+  await d.page.locator('.today .tab').filter({ hasText: 'Italian Gardens' }).click()
+  await d.ready('Italian Gardens')
+  await zoom(1.5)
+  await site().click()
+  await expect(d.page.getByLabel('Reset Zoom')).toHaveText('150%')
+  await toggle().click()
+  await zoom(1.1)
+  await edit().click()
+  await zoom(1.5)
+  expect((await d.snapshot()).boosts[0].enabled).toBe(false)
+  await done()
+  await zoom(1.1)
+  await site().click()
+  await toggle().click()
+  await zoom(1.5)
+  await d.page.keyboard.press('Escape')
+  await d.guestKey('=', [primary])
+  await zoom(1.75)
+  await d.guestKey('r', [primary])
+  await d.ready('Italian Gardens')
+  await zoom(1.75)
+  await d.restart()
+  await d.ready('Italian Gardens')
+  await zoom(1.75)
+  await site().click()
+  await edit().click()
+  await expect(size()).toHaveText('150%')
+  await size().click()
+  await zoom(0.9)
+  await editor().getByLabel('Undo').click()
+  await zoom(1.75)
+  await size().click()
+  await zoom(0.9)
+  await done()
+  await site().click()
+  await toggle().click()
+  await zoom(1.75)
 })

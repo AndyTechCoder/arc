@@ -306,6 +306,31 @@
 .code-apply:hover {
   background: var(--boost-hover);
 }
+.boost-text-controls
+  > button:is([data-size]:not([data-size='100']), [data-case]:not([data-case='none'])) {
+  color: #fff;
+  background: var(--boost-accent, #df5934);
+}
+.boost-text-controls > button:is([data-size='110'], [data-case='uppercase']) {
+  --boost-accent: #ee9f40;
+  --boost-over: #d28a33;
+}
+.boost-text-controls > button:is([data-size='125'], [data-case='lowercase']) {
+  --boost-accent: #e35b36;
+  --boost-over: #c74722;
+}
+.boost-text-controls > button:is([data-size='150'], [data-case='capitalize']) {
+  --boost-accent: #de2024;
+  --boost-over: #c2151a;
+}
+.boost-text-controls > button[data-size='90'] {
+  --boost-accent: #350aec;
+  --boost-over: #1e00d3;
+}
+.boost-text-controls
+  > button:is([data-size]:not([data-size='100']), [data-case]:not([data-case='none'])):hover {
+  background: var(--boost-over, #c74722);
+}
 .boost-editor button.is-on,
 .boost-editor button.is-on:hover {
   background: var(--boost-chosen);
@@ -463,22 +488,6 @@
     0 1px 2px #0002,
     0 0 0 0.5px #0001,
     0 2px 6px #0001;
-}
-.boost-size {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px;
-}
-.boost-case {
-  width: 146px;
-}
-.boost-case .menu-line {
-  font-size: 12px;
-  height: 28px;
-}
-.boost-case [aria-pressed='true'] {
-  font-weight: 700;
 }
 .zap-help {
   position: fixed;

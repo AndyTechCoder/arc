@@ -87,3 +87,53 @@ test('imported defaults retain exact factors and become real steps including the
   const { changes } = profilePreferences({ partition: { default_zoom_level: 0 } }, {})
   assert.equal(changes.defaultZoom, 1)
 })
+
+test('a visual Boost overlays site zoom without erasing a manual setting or crossing Profiles', () => {
+  const profile = createWorkspace().profiles[0]
+  const www = new URL('https://www.story.example/')
+  const site = new URL('https://story.example/')
+  const b: import('../../src/shared/types').Boost = {
+    id: 'design',
+    profileId: profile.id,
+    host: site.hostname,
+    enabled: true,
+    name: 'Type',
+    size: 150,
+    case: 'uppercase',
+    hidden: [],
+    css: '',
+    js: '',
+    jsEnabled: false,
+    font: '',
+    hue: 0,
+    saturation: 100,
+    brightness: 100,
+    contrast: 100,
+    invert: false,
+  }
+  setPageZoom(profile, site, 1.1)
+  setPageZoom(profile, www, 1.25)
+  const level = (url: URL) => zoomForPage(profile, { url: url.href }, b)
+  assert.equal(level(site), 1.5)
+  assert.equal(level(www), 1.5)
+  assert.equal(level(new URL('https://other.example/')), 1)
+  assert.equal(zoomForPage(profile, { url: site.href }, { ...b, profileId: 'other' }), 1.1)
+  assert.deepEqual(zoomExceptions(profile, [b]), [
+    { host: site.hostname, factor: 1.5 },
+    { host: www.hostname, factor: 1.5 },
+  ])
+  assert.equal(zoomForPage(profile, { url: site.href }), 1.1)
+  setPageZoom(profile, site, 1.75, b)
+  assert.equal(level(site), 1.75)
+  assert.equal(level(www), 1.5)
+  removeZoom(profile, www.hostname, b)
+  assert.equal(level(www), 1)
+  assert.deepEqual(zoomExceptions(profile, [b]), [{ host: site.hostname, factor: 1.75 }])
+  removeZoom(profile, site.hostname, b)
+  assert.equal(level(site), 1)
+  assert.deepEqual(zoomExceptions(profile, [b]), [])
+  delete b.zoomOverrides
+  assert.equal(level(site), 1.5)
+  b.size = 100
+  assert.equal(level(site), 1)
+})

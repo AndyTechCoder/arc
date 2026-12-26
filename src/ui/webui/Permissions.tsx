@@ -33,12 +33,13 @@ import {
 } from 'lucide-react'
 import { ProtocolHandlers, protocolBehavior } from './ProtocolHandlers'
 import { settingsPages, type SettingsRoute } from '../../shared/browserSettings'
+import { activeBoost } from '../../shared/boost'
 import { removeZoom, zoomExceptions, zoomLabel } from '../../shared/pageZoom'
 import { isDeviceType } from '../../shared/devices'
 import { setGrant, siteGrant, permissionDefault, profileDefault } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
 import { asAddress, webURL } from '../../shared/urls'
-import { notifyError, request, toast, useUI } from '../store'
+import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
 import { siteEdit } from '../settings/Permissions'
 import { editProfile, Group, Jump, Row, type SectionProps } from './Rows'
 
@@ -477,11 +478,12 @@ function PDFDocuments({ profile }: SectionProps) {
 
 export function Permissions(props: SectionProps) {
   const { profile, route, go } = props
+  const boosts = useUI((s) => (s.data.settings.boosts ? s.data.boosts : undefined))
   if (route === 'handlers') return <ProtocolHandlers {...props} />
   if (route === 'content/all') return <AllSites {...props} />
   if (route === 'content/pdfDocuments') return <PDFDocuments {...props} />
   if (route === 'content/zoomLevels') {
-    const sites = zoomExceptions(profile)
+    const sites = zoomExceptions(profile, boosts)
     if (!sites.length) return <p className="ws-explanation">No sites added</p>
     return (
       <>
@@ -492,7 +494,12 @@ export function Permissions(props: SectionProps) {
               className="ws-round"
               aria-label={'Remove zoom level for ' + host}
               title="Remove zoom level"
-              onClick={() => editProfile(profile.id, (p) => removeZoom(p, host))}
+              onClick={() =>
+                patchWorkspace((data) => {
+                  const p = data.profiles.find((item) => item.id === profile.id)
+                  if (p) removeZoom(p, host, activeBoost(data, profile.id, 'https://' + host))
+                })
+              }
             >
               <X size={18} />
             </button>

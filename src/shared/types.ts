@@ -393,6 +393,8 @@ export interface Boost {
   invert: boolean
   font: string
   size: number
+  // A later manual zoom wins on this hostname until Size changes.
+  zoomOverrides?: string[]
   case: 'none' | 'lowercase' | 'uppercase' | 'capitalize'
   hidden: string[]
   css: string

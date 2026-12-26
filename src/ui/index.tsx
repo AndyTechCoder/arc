@@ -1,3 +1,4 @@
+import { visualBoost } from './browser/boost'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
 import { webURL } from '../shared/urls'
 import { watchSidebarDrops } from './sidebar/externalDrop'
@@ -526,7 +527,7 @@ async function start() {
         // Navigation can win the race with a queued change.
         if (profile && url?.hostname === zoom.host) {
           page.zoom = zoom.factor || defaultZoom(profile)
-          setPageZoom(profile, url, page.zoom)
+          setPageZoom(profile, url, page.zoom, visualBoost(s, profile.id, page))
         }
       }
       live.ticket = key

@@ -1,3 +1,4 @@
+import { visualBoost } from './boost'
 import { editableBoost, activeBoost } from '../../shared/boost'
 import { selectedPages } from '../../shared/sidebarSelection'
 import { setFolderOpen } from '../../shared/folderListing'
@@ -307,13 +308,13 @@ export function zoom(delta: number) {
   if (!page || !documentURL(page.url)) return
   const view = liveViews.get(page.id)
   const url = webURL(page.url)
-  const now = zoomForPage(profile, page)
+  const now = zoomForPage(profile, page, visualBoost(get(), profile.id, page))
   const level = pageZoom(now, delta, url ? defaultZoom(profile) : 1)
   update((s) => {
     const p = pageById(s, page.id)
     if (!p) return
     p.zoom = level
-    if (url) setPageZoom(current(s).profile, url, level)
+    if (url) setPageZoom(current(s).profile, url, level, visualBoost(s, profile.id, p))
   })
   view?.setZoomFactor(level)
   showToast({ message: zoomLabel(level), click: 'dismiss' })

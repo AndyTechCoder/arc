@@ -13,7 +13,6 @@ let watched = new Set<Element>()
 let scopes = new Set<Document | ShadowRoot>()
 let sheet: CSSStyleSheet | undefined
 let palette: Tint | undefined
-let scale = 1
 let natural = ''
 let active = ''
 let frame = 0
@@ -45,7 +44,7 @@ function clear() {
 }
 
 function enqueue(tree = false, styles = true) {
-  if (!palette && scale === 1) return
+  if (!palette) return
   needsTree ||= tree
   needsStyles ||= styles
   if (!frame) frame = requestAnimationFrame(draw)
@@ -125,7 +124,7 @@ function readPaint() {
   const groups = new Map<string, string>()
   const read = (el: Element) => {
     if (!el.isConnected) return
-    const style = naturalPaint(el, !!palette, scale, el === root ? canvas : undefined)
+    const style = naturalPaint(el, el === root ? canvas : undefined)
     if (!style) return
     let id = groups.get(style)
     if (id === undefined) {
@@ -161,7 +160,7 @@ function readPaint() {
 
 function draw() {
   frame = 0
-  if (!palette && scale === 1) return
+  if (!palette) return
   if (needsTree) collect()
   sheet ??= new CSSStyleSheet()
   try {
@@ -170,7 +169,7 @@ function draw() {
       natural = readPaint()
     }
     needsTree = needsStyles = false
-    const css = palette ? tintRules(natural, palette) : natural
+    const css = tintRules(natural, palette)
     if (active !== css) {
       sheet.replaceSync(css)
       active = css
@@ -213,11 +212,9 @@ desktopScheme.addEventListener('change', refresh)
 // insertCSS and webFrame styles don't create a DOM mutation.
 ipcRenderer.on('site-palette', refresh)
 ipcRenderer.on('boost-style-applied', refresh)
-ipcRenderer.on('tint', (_event, value: Tint | undefined, percent = 100) => {
-  const next = Number.isFinite(percent) ? Math.max(60, Math.min(200, percent)) / 100 : 1
-  const remeasure = !!palette !== !!value || next !== scale
+ipcRenderer.on('tint', (_event, value: Tint | undefined) => {
+  const remeasure = !!palette !== !!value
   palette = value
-  scale = next
-  if (value || scale !== 1) enqueue(!sheet, !sheet || remeasure)
+  if (value) enqueue(!sheet, !sheet || remeasure)
   else clear()
 })

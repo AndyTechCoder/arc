@@ -519,7 +519,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const autoPip = settings.pictureInPicture && site?.pictureInPicture !== false
   const blockSound = site?.permissions?.sound ?? permissionDefault('sound', profile?.blockedPermissions)
   const muted = !!(page?.muted || site?.muted || blockSound === 'deny')
-  const zoom = zoomForPage(profile, page)
+  const zoom = zoomForPage(profile, page, design)
   const baseZoom = defaultZoom(profile)
   const jsonDisplay = profile && page && developer(page) ? (profile.jsonDisplay ?? 'device') : 'off'
 
@@ -710,10 +710,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   }, [doc, id, sheet])
 
   const tint = tintFor(design)
-  const textSize = design?.size ?? 100
   useEffect(() => {
     const view = liveViews.get(id)
-    if (view && doc?.view === view) void view.send('tint', tint, textSize).catch(() => {})
+    if (view && doc?.view === view) void view.send('tint', tint).catch(() => {})
   }, [
     doc,
     id,
@@ -724,7 +723,6 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     tint?.contrast,
     tint?.saturation,
     tint?.invert,
-    textSize,
   ])
   const css = boostStyle(design)
   useEffect(() => {
