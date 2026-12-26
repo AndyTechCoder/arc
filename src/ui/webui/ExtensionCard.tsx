@@ -282,6 +282,22 @@ export function ExtensionDetails(props: ExtensionControls) {
           </p>
         </div>
       )}
+      {item.topSitesAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow access to most visited sites"
+            value={item.topSitesAccess}
+            disabled={props.busy || (!!item.disabled && !item.topSitesAccess)}
+            toggle={() => run(item.topSitesAccess ? 'revokeTopSites' : 'grantTopSites', item.id)}
+          >
+            Allow access to most visited sites
+          </ExtensionSwitch>
+          <p>
+            Read titles and addresses for up to 10 pages you visit frequently in this Profile. The list
+            can include imported visits from the last 90 days.
+          </p>
+        </div>
+      )}
       <Info label="Site access">
         {item.hosts?.length ? (
           <>

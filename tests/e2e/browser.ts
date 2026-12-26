@@ -80,7 +80,7 @@ export class Desktop {
         const local = process
           .getBuiltinModule('node:module')!
           .createRequire(process.cwd() + '/question.cjs')
-        const binding = Object.values(local.cache).find((m) => m?.filename.endsWith('/window.node'))
+        const binding = Object.values(local.cache).find((m) => m?.filename?.endsWith('/window.node'))
           ?.exports as
           | {
               browserMessage?: (handle: Buffer | undefined, options: string, sync: boolean) => unknown

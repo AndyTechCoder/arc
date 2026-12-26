@@ -251,10 +251,17 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     )
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
-  if (op === 'grantHistory' || op === 'revokeHistory') {
+  if (
+    op === 'grantHistory' ||
+    op === 'revokeHistory' ||
+    op === 'grantTopSites' ||
+    op === 'revokeTopSites'
+  ) {
     const access = extensionHistory(ses)
     if (!id || !access) throw Error('Choose an extension.')
-    access.change(id, op === 'grantHistory')
+    if (op === 'grantTopSites' || op === 'revokeTopSites')
+      access.change(id, op === 'grantTopSites', 'topSites')
+    else access.change(id, op === 'grantHistory')
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
   if (op === 'enableUpdates' || op === 'disableUpdates' || op === 'checkUpdate') {
@@ -339,6 +346,7 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
       changeExtensionPin(ctx, profileId, id, false)
       panelController(ses)?.forget(id)
       extensionHistory(ses)?.change(id, false)
+      extensionHistory(ses)?.change(id, false, 'topSites')
       forgetExtensionMenus(ses, id)
     }
   }
@@ -364,10 +372,14 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
         const historyAccess = ext.permissions?.includes('history')
           ? extensionHistory(ses)?.allowed(ext.id, ext.path)
           : undefined
+        const topSitesAccess = ext.permissions?.includes('topSites')
+          ? extensionHistory(ses)?.allowed(ext.id, ext.path, 'topSites')
+          : undefined
         return {
           ...ext,
           unpacked,
           historyAccess,
+          topSitesAccess,
           updates: unpacked ? undefined : updates.status(ext.id),
         }
       })

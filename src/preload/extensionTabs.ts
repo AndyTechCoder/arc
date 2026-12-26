@@ -14,6 +14,7 @@ function install(api: {
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
   searchQuery: (query: chrome.search.QueryInfo) => Promise<void>
+  topSites: () => Promise<chrome.topSites.MostVisitedURL[]>
   searchHistory: (query: chrome.history.HistoryQuery) => Promise<chrome.history.HistoryItem[]>
   getVisits: (details: chrome.history.Url) => Promise<chrome.history.VisitItem[]>
   visited: Signal
@@ -112,6 +113,12 @@ function install(api: {
   // methods backed by the browser's real transfer list.
   function method<T, R>(fn: (value: T) => Promise<R>) {
     return (value: T, callback?: (result: R | undefined) => void) => invoke(fn(value), callback)
+  }
+  if (chrome.topSites && chrome.runtime.getManifest().permissions?.includes('topSites')) {
+    Object.assign(chrome.topSites, {
+      get: (callback?: (sites?: chrome.topSites.MostVisitedURL[]) => void) =>
+        invoke(api.topSites(), callback),
+    })
   }
   if (chrome.history && chrome.runtime.getManifest().permissions?.includes('history')) {
     Object.assign(chrome.history, {
@@ -391,6 +398,7 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
     searchQuery: (query: chrome.search.QueryInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'search.query', query),
+    topSites: () => ipcRenderer.invoke('crx-msg', extensionId, 'topSites.get'),
     searchHistory: (query: chrome.history.HistoryQuery) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'history.search', query),
     getVisits: (details: chrome.history.Url) =>

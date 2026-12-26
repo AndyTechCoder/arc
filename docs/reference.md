@@ -1632,3 +1632,17 @@ The per-guest adapter depends on the internal `-run-dialog` and `-cancel-dialogs
 [Chromium’s Opus encoder](https://github.com/chromium/chromium/blob/main/media/audio/audio_opus_encoder.cc) bases output time on the first input timestamp and a count of the samples encoded. A pause in capture can leave every later packet outside the sender’s 800 ms window, even while video continues. The sender now remembers where the audio timeline skips so packets already in the encoder keep their old times and later packets return to the live video clock.
 
 The loopback test interrupts capture for 1.2 seconds without stopping the track. It checks continuous delivery before and after the gap, the jump on the 48 kHz RTP clock and decoded sound from the recovered packets. Unit tests also cover an interruption halfway through a packet, an input clock reset, a backed-up encoder and rounding with 128-sample inputs.
+
+### 0.30.0 · Application confirmations on Intel Tahoe
+
+In an [isolated Electron run on Intel macOS 26](https://github.com/AndyTechCoder/arc/actions/runs/51924741271), a message box with a 1.5-second dismissal timer took 25.4 seconds to finish. A separate AppKit test on this image stalled on NSAlert creation. Directly assembled panels remained responsive. The app now uses the same native panel controls as the site prompts for browser-owned confirmations on Intel Tahoe. Other systems retain their platform message boxes.
+
+A browser decision can be asynchronous, synchronous with a parent window or synchronous during quit without a remaining window. The adapter carries the caller’s default and cancel buttons, detail text and optional checkbox through each applicable route. A missing answer or a missing parent for an attached confirmation returns the cancel choice. Web pages cannot choose these buttons or supply a permission grant.
+
+### 0.30.0 · Most visited sites for extensions
+
+[Chrome’s topSites API](https://developer.chrome.com/docs/extensions/reference/api/topSites) returns addresses and titles. The Profile manager offers a separate opt-in for each extension that declares the permission. It works in extension pages and Manifest V3 workers. The browser checks the grant again after a background read and forgets it on removal.
+
+The ranking follows Chromium’s [segment names](https://github.com/chromium/chromium/blob/main/components/history/core/browser/visitsegment_database.cc), [daily score](https://github.com/chromium/chromium/blob/main/components/history/core/browser/segment_scorer.cc) and [list limits](https://github.com/chromium/chromium/blob/main/components/history/core/browser/top_sites_constants.h). It groups each path across common mobile and desktop host aliases. Visits on different local days contribute separately, with diminishing returns for repeats on one day. The returned address comes from a real visit. Dates, scores and counts stay local.
+
+The local visit index identifies typed and bookmark visits, including those from Arc. It lacks Chromium’s complete referring-visit chains. The ranking leaves unattributed clicks out, so the order can differ from Chrome. A dedicated history worker scans on demand, leaving Command Bar searches on their own worker.

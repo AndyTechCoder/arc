@@ -10,6 +10,7 @@ function reserve() {
   if (api?.runtime?.id !== url.hostname || !Object.isExtensible(api)) return
   const manifest = api.runtime.getManifest()
   if (!api.search && manifest.permissions?.includes('search')) Object.assign(api, { search: {} })
+  if (!api.topSites && manifest.permissions?.includes('topSites')) Object.assign(api, { topSites: {} })
   if (!api.history && manifest.permissions?.includes('history')) Object.assign(api, { history: {} })
   if (!api.sidePanel && manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel'))
     Object.assign(api, { sidePanel: {} })

@@ -1,14 +1,17 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
+import type { TopSitesRequest, TopSitesAnswer } from './topSites'
 import type { Requests } from '../shared/bridge'
 import type { HistoryEntry } from '../shared/types'
 
+export type APIQuery = HistoryRequest | TopSitesRequest
+export type APIResult = HistoryAnswer | TopSitesAnswer
 export type SearchQuery = Requests['history'][0]
 export type SearchTask = { id: number } & (
-  { api?: false; args: SearchQuery } | { api: true; args: HistoryRequest }
+  { api?: false; args: SearchQuery } | { api: true; args: APIQuery }
 )
 export type SearchReply = { id: number } & (
-  { api?: false; entries: HistoryEntry[] } | { api: true; entries: HistoryAnswer }
+  { api?: false; entries: HistoryEntry[] } | { api: true; entries: APIResult }
 )
 
 const rank = 'visits * 0.2 + lastVisit / 86400000.0'

@@ -11,6 +11,7 @@ import { VisitLog } from './visits'
 import { historySearch, prepareSearch, type SearchQuery } from './historySearch'
 import { historyAnswer, type HistoryRequest } from './extensionHistoryQuery'
 import { HistoryReader } from './historyReader'
+import { topSites, type TopSitesAnswer } from './topSites'
 import { HistoryCheckpoint } from './historyCheckpoint'
 import { atomicWrite, atomicWriteInParts } from './atomic'
 import { forgetSwitch } from './arcSwitch/receipts'
@@ -280,6 +281,9 @@ export class WorkspaceStore {
 export class LibraryDB {
   private db: DatabaseSync
   private reader?: HistoryReader
+  private topReader?: HistoryReader
+  private topIdle?: NodeJS.Timeout
+  private topRead?: { profile: ID; rev: number; until: number; sites: Promise<TopSitesAnswer> }
   private checkpoint?: HistoryCheckpoint
   private readonly transfers = new Map<ID, (before?: Download, after?: Download) => void>()
   private file?: string
@@ -467,6 +471,37 @@ export class LibraryDB {
     return this.reader.extension(args)
   }
 
+  // Scoring a full quarter of visits must never delay a Command Bar
+  // keystroke. Start an independent read-only connection only on demand.
+  queryTopSites(profile: ID) {
+    if (!this.file) return topSites(this.db, profile)
+    const rev = Number(this.db.prepare('SELECT total_changes() AS n').get()?.n)
+    const cached = this.topRead
+    if (cached?.profile === profile && cached.rev === rev && cached.until > Date.now())
+      return cached.sites
+    this.topReader ??= new HistoryReader(this.file, (q) => historySearch(this.db, q))
+    const sites = this.topReader.extension({ op: 'topSites', profile })
+    const until = Math.min(Date.now() + 30000, new Date().setHours(24, 0, 0, 0))
+    clearTimeout(this.topIdle)
+    this.topRead = { profile, rev, until, sites }
+    void sites.then(
+      () => {
+        if (this.topRead?.sites === sites)
+          this.topIdle = setTimeout(() => this.closeTopSites(), 30000).unref()
+      },
+      () => {
+        if (this.topRead?.sites === sites) this.closeTopSites()
+      },
+    )
+    return sites
+  }
+  private closeTopSites() {
+    clearTimeout(this.topIdle)
+    this.topReader?.close()
+    this.topReader = undefined
+    this.topRead = undefined
+  }
+
   saveNavigation(profile: ID, page: ID, url: string, stack: SavedNavigation, now = Date.now()) {
     const snapshot = navigationSnapshot(stack, url)
     if (!snapshot)
@@ -544,6 +579,7 @@ export class LibraryDB {
 
   removeHistory(profile: ID, url?: string, since = 0) {
     this.visits.clear(profile, url, since)
+    if (this.topRead?.profile === profile) this.topRead.until = 0
   }
 
   // Keep an explicit Little Arc pick on this device. Match the host
@@ -600,6 +636,7 @@ export class LibraryDB {
     this.put('disabled-extensions-' + id, [])
     this.put('panel-action-' + id, {})
     this.put('extension-history-' + id, {})
+    this.put('extension-topSites-' + id, {})
     this.put('extension-menus-' + id, {})
     this.put('store-updates-' + id, {})
     this.put('directory-' + id, '')
@@ -754,6 +791,7 @@ export class LibraryDB {
   close() {
     this.checkpoint?.close()
     this.reader?.close()
+    this.closeTopSites()
     this.db.close()
   }
 }
