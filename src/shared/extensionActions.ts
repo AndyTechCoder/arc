@@ -54,6 +54,9 @@ export interface Rect {
   height: number
 }
 export interface ActionDetails {
+  title?: string
+  enabled?: boolean
+  textColor?: number[]
   popup?: string
   text?: string
   color?: string | number[]
@@ -64,8 +67,17 @@ export interface ExtensionAction extends ActionDetails {
   tabs: Record<number, ActionDetails>
 }
 export function tabAction(action: ExtensionAction, tabId?: number): ActionDetails {
-  const { text, color, popup, iconModified } = action
-  return { text, color, popup, iconModified, ...(tabId !== undefined ? action.tabs[tabId] : undefined) }
+  const { title, enabled, text, color, textColor, popup, iconModified } = action
+  return {
+    title,
+    enabled,
+    text,
+    color,
+    textColor,
+    popup,
+    iconModified,
+    ...(tabId !== undefined ? action.tabs[tabId] : undefined),
+  }
 }
 
 export function extensionPosition(

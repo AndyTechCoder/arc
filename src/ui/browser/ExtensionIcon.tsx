@@ -14,11 +14,21 @@ export function useActionIcons(profileId: string, enabled: boolean, tabId?: numb
     if (!enabled) return
     return window.arc.watchExtensionActions(profileId, (entries) => show({ profileId, entries }))
   }, [profileId, enabled])
-  return (item: ExtensionInfo, size: number) => {
+  const details = (item: ExtensionInfo) => {
     const action =
       group?.profileId === profileId ? group.entries.find((e) => e.id === item.id) : undefined
-    return <ExtensionIcon item={item} size={size} action={action} profileId={profileId} tabId={tabId} />
+    return action && tabAction(action, tabId)
   }
+  const render = (item: ExtensionInfo, size: number) => (
+    <ExtensionIcon item={item} size={size} info={details(item)} profileId={profileId} tabId={tabId} />
+  )
+  return Object.assign(render, {
+    disabled: (item: ExtensionInfo) => details(item)?.enabled === false || undefined,
+    hint: (item: ExtensionInfo) => {
+      const title = details(item)?.title
+      return title && title !== item.name ? title : undefined
+    },
+  })
 }
 
 function ExtensionIcon({
@@ -26,16 +36,15 @@ function ExtensionIcon({
   profileId,
   size,
   tabId,
-  action,
+  info,
 }: {
   item: ExtensionInfo
   profileId: string
   size: number
   tabId?: number
-  action?: ExtensionAction
+  info?: ReturnType<typeof tabAction>
 }) {
   const [failed, fail] = useState<string>()
-  const info = action && tabAction(action, tabId)
   const modified = info?.iconModified
   const dynamic =
     modified && Number.isFinite(modified)
@@ -96,7 +105,9 @@ function ExtensionIcon({
             left: badge.left,
             top: badge.top,
             backgroundColor: color,
-            color: color && CSS.supports('color', color) ? 'contrast-color(' + color + ')' : undefined,
+            color:
+              actionColor(info?.textColor) ??
+              (color && CSS.supports('color', color) ? 'contrast-color(' + color + ')' : undefined),
           }}
         >
           {badge.text}

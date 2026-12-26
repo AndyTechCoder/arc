@@ -1,3 +1,4 @@
+import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
 import { bindExtensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
@@ -85,6 +86,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     },
   })
   windowAPI.bind()
+  bindExtensionButtons(ses, ctx.shared, profileId)
   bindExtensionMenus(ses, library, profileId)
   bindExtensionDownloads(ses, library, profileId, owner)
   bindExtensionHistory(ses, library, profileId, owner)

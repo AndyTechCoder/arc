@@ -347,3 +347,28 @@ test('download pages retain ties and only match the desired Profiles even as row
     rows[12].id,
   )
 })
+
+test('Profile observers see committed settings in order without seeing rejected edits or other data', async () => {
+  const workspace = new WorkspaceStore()
+  const profile = workspace.data.profiles[0].id
+  const received: string[][] = []
+  const stop = workspace.watchProfile(profile, (p) => received.push(p.pinnedExtensions ?? []))
+  const id = 'a'.repeat(32)
+  const pin = (value: string[]) => [
+    { op: 'add' as const, path: ['profiles', 0, 'pinnedExtensions'], value },
+  ]
+  assert.equal(workspace.commit(0, pin([id])), null)
+  assert.equal(workspace.commit(0, pin([]))?.revision, 1)
+  assert.equal(
+    workspace.commit(1, [{ op: 'replace', path: ['spaces', 0, 'name'], value: 'Near' }]),
+    null,
+  )
+  assert.equal(workspace.commit(2, pin([])), null)
+  assert.deepEqual(received, [])
+  await Promise.resolve()
+  assert.deepEqual(received, [[id], []])
+  assert.equal(workspace.commit(3, pin([id])), null)
+  stop()
+  await Promise.resolve()
+  assert.deepEqual(received, [[id], []])
+})
