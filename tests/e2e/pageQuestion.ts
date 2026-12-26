@@ -44,7 +44,7 @@ export async function pageQuestion(d: Desktop) {
         { fixture, op, text },
       )
       if(op==='cancel' && (result?.views || result?.status))console.log('Native sheet state',JSON.stringify(result))
-      return result
+      return result?.status ? null : result
     } finally {
       await owner.dispose()
     }
