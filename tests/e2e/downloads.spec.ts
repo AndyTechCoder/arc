@@ -106,8 +106,12 @@ test('the completed file travels to the Library and lands under the thumbnail', 
   const contact = frames.findLastIndex((f) => f.y <= bin.y + 16)
   const a = frames[contact]
   const b = frames[contact + 1]
-  expect(a.x + ((b.x - a.x) * (bin.y + 16 - a.y)) / (b.y - a.y)).toBeCloseTo(bin.x + 16, 1)
-  expect(last.x).toBeLessThan(bin.x + 16)
+  const atBin = contact + (bin.y + 16 - a.y) / (b.y - a.y)
+  expect(a.x + (b.x - a.x) * (atBin - contact)).toBeCloseTo(bin.x + 16, 1)
+  // The actual desktop pointer can be on either side of the button
+  // (or off the window). Keep the same horizontal velocity through it.
+  const projected = frames[0].x + ((bin.x + 16 - frames[0].x) * (frames.length - 1)) / atBin
+  expect(last.x).toBeCloseTo(projected, 1)
   const disk = (await flight.boundingBox())!
   // Sample the navy ring next to the arrow. A native guest can otherwise
   // cut off the part of the animation crossing the document.

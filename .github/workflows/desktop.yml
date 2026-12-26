@@ -381,6 +381,8 @@ jobs:
         run: |
           node_modules/.bin/electron -p "'SQLite ' + process.versions.sqlite"
           node_modules/.bin/electron --import tsx --test tests/stress/checkpoint.test.ts
+          node_modules/.bin/electron --import tsx tests/stress/arcSwitch.ts standard --folders
+          node_modules/.bin/electron --import tsx tests/stress/arcSwitch.ts standard --cancel
       - name: Check native alerts with and without icons, the chooser, tray motion and sidebar
         if: ${{ !cancelled() }}
         timeout-minutes: 14
@@ -388,7 +390,7 @@ jobs:
           ARC_DETAIL_SAMPLES: '1'
         run: |
           node_modules/.bin/playwright test savePage.spec.ts pageDialogs.spec.ts spaceMenu.spec.ts downloads.spec.ts \
-            -g 'pageDialogs.spec.ts|savePage.spec.ts|iconless Space names|one spring|a direct URL|under the thumbnail|unviewed completed|a tucked sidebar|the four most recent' \
+            -g 'system alert until|a site prompt shows|the Mac Save Page As sheet|iconless Space names|one spring|under the thumbnail|unviewed completed' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
