@@ -15,9 +15,15 @@ test('Command Bar shadow falls further below the card and fades across the white
   })
   await d.open()
   await d.ready('Hotel de Russie')
-  await d.guest(
-    'document.documentElement.style.background="white";document.body.replaceChildren();document.body.style.background="white"',
-  )
+  // A tiny colored marker outside the sampled paths identifies the
+  // page's own frame. Its renderer can present later than the controls.
+  await d.guest(`(() => {
+    document.documentElement.style.background = 'white'
+    document.body.style.background = 'white'
+    const marker = document.createElement('span')
+    marker.style.cssText = 'position:fixed;right:6px;bottom:6px;width:4px;height:4px;background:#00c858'
+    document.body.replaceChildren(marker)
+  })()`)
   await d.guestKey('T', [primary])
   const panel = p.getByRole('dialog', { name: 'Command Bar' })
   await expect(panel).toBeVisible()
@@ -58,6 +64,11 @@ test('Command Bar shadow falls further below the card and fades across the white
             // after Chromium reports the new layout. Inspect the selected
             // row's two edges to identify the first resized frame. Measure
             // the shadow on that same frame, without polling its values.
+            const marker =
+              4 *
+              (Math.floor((page.y + page.height - 8) * scale) * width +
+                Math.floor((page.x + page.width - 8) * scale))
+            if (!(pixels[marker + 1] - pixels[marker + 2] > 80)) return []
             const green = (y: number) =>
               pixels[4 * (Math.floor(y * scale) * width + Math.floor(width / 2)) + 1]
             if (
