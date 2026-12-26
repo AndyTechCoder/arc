@@ -385,16 +385,17 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check sidebar motion, Command Bar placement, Apple Events, Easel exports and extension pages on Mac
+      - name: Check recovering the download tray, bookmark management, Profile grants and Switch on Mac
         if: ${{ inputs.mac_checks && !cancelled() && steps.build-checks.outcome == 'success' }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test easelArchive.spec.ts switcher.spec.ts appleEvents.spec.ts sidebarDetails.spec.ts sidebarScroll.spec.ts extensionManager.spec.ts spaceMenu.spec.ts \
-            extensionPanel.spec.ts arcSwitch.spec.ts library.spec.ts extensionTabs.spec.ts command.spec.ts commandPaint.spec.ts \
-            -g 'easelArchive.spec.ts|switcher.spec.ts|appleEvents.spec.ts|last Space fills|narrow sidebar|closing a long folder|only tab rows move|current-tab disc|a page opened behind|options|Options|iconless Space names|extension action opens|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|Notes, Easel objects|zoom|autoDiscardable|Memory Saver choice|runtime.openOptionsPage|options_ui|package tab|package document|bundled welcome|the sidebar field anchors|floating sidebar entrance|Command Bar shadow falls' \
+          node_modules/.bin/playwright test bookmarks.spec.ts extensionBookmarks.spec.ts extensionHistory.spec.ts sidebarDetails.spec.ts sidebarScroll.spec.ts extensionManager.spec.ts spaceMenu.spec.ts \
+            extensionPanel.spec.ts arcSwitch.spec.ts library.spec.ts extensionTabs.spec.ts command.spec.ts commandPaint.spec.ts downloads.spec.ts \
+            downloadProgress.spec.ts \
+            -g 'bookmarks.spec.ts|extensionBookmarks.spec.ts|extensionHistory.spec.ts|last Space fills|narrow sidebar|closing a long folder|only tab rows move|current-tab disc|a page opened behind|options|Options|iconless Space names|extension action opens|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|keep Profile bookmark|Switch from Arc during setup|Notes, Easel objects|zoom|autoDiscardable|Memory Saver choice|runtime.openOptionsPage|options_ui|package tab|package document|bundled welcome|the sidebar field anchors|floating sidebar entrance|Command Bar shadow falls|four most recent|tray fans out|direct URL has no pointer|first move after Cancel|live ring moves' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
